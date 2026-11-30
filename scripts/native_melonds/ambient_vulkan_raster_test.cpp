@@ -1020,7 +1020,17 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     const auto prefixBytes=upload.used()-beforePrefix;
     require((prefixBytes==512||prefixBytes==2048)&&fullPaletteBytes==65*prefixBytes,
             "standard palette update did not use exactly one row");
+    const auto beforeObj=upload.used();
+    require(inputs.updatePalettePrefix(cmd,upload,true,objPalette.data(),256,1)==VK_ERROR_INITIALIZATION_FAILED&&
+            upload.used()==beforeObj&&!inputs.objPalette(),"partial OBJ palette before initialization");
     check(inputs.updatePalette(cmd,upload,true,objPalette.data(),objPalette.size()),"actual OBJ palette");
+    const auto fullObjBytes=upload.used()-beforeObj;
+    const auto beforeObjPrefix=upload.used();
+    for(unsigned i=0;i<256;++i)objPalette[i]=0x03e0;
+    check(inputs.updatePalettePrefix(cmd,upload,true,objPalette.data(),256,1),"standard OBJ palette update");
+    const auto objPrefixBytes=upload.used()-beforeObjPrefix;
+    require((objPrefixBytes==512||objPrefixBytes==2048)&&fullObjBytes==17*objPrefixBytes,
+            "standard OBJ palette update did not use exactly one row");
     const auto beforeDirty=upload.used();
     check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"clean BG VRAM");
     require(upload.used()==beforeDirty,"clean VRAM was redundantly uploaded");
@@ -1076,8 +1086,8 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     const auto* bytes=static_cast<const uint8_t*>(mapped);
     for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
         const auto* p=bytes+(y*256+x)*4;
-        const bool blank=y>=96,red=x<8&&y<8;
-        const int expected[]{blank?255:(red?248:0),blank?255:0,blank?255:(red?0:248),255};
+        const bool blank=y>=96,sprite=x<8&&y<8;
+        const int expected[]{blank?255:0,blank?255:(sprite?248:0),blank?255:(sprite?0:248),255};
         for(unsigned c=0;c<4;++c)require(std::abs(int(p[c])-expected[c])<=1,"2D BG/OBJ/forced blank mismatch");
     }
     check(upload.begin(),"2D retired upload");require(upload.discard(),"2D discard retired upload");

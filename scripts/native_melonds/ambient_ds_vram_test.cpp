@@ -449,7 +449,8 @@ int main(){
     // either dirty palette source and initial/resumed rendering must.
     for(unsigned flags=0;flags<16;++flags){
         const bool uploaded=flags&1,visible=flags&2,standard=flags&4,extended=flags&8;
-        assert(spritePaletteNeedsUpload(uploaded,visible,standard,extended)==(flags!=3));
+        const unsigned expected=flags==3?0u:flags==7?1u:17u;
+        assert(spritePaletteUploadRows(uploaded,visible,standard,extended)==expected);
     }
     std::puts("PASS 16 sprite palette upload admission states");
     for(unsigned flags=0;flags<16;++flags){

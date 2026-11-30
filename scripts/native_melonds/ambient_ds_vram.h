@@ -46,9 +46,9 @@ bool dirtyVramRows(const Word* words,unsigned height,Emit&& emit) {
 // Sprite geometry or texture dirtiness alone does not invalidate its
 // palette. Refresh after screen reactivation to preserve conservative
 // initialization and any changes accumulated while rendering was skipped.
-constexpr bool spritePaletteNeedsUpload(bool uploaded,bool previouslyVisible,
-                                        bool standardDirty,bool extendedDirty) noexcept {
-    return !uploaded||!previouslyVisible||standardDirty||extendedDirty;
+constexpr unsigned spritePaletteUploadRows(bool uploaded,bool previouslyVisible,
+                                             bool standardDirty,bool extendedDirty) noexcept {
+    return !uploaded||!previouslyVisible||extendedDirty?17u:standardDirty?1u:0u;
 }
 // Row zero holds the standard BG palette; the other 64 rows hold
 // extended palettes. Retain the full refresh for initialization,
