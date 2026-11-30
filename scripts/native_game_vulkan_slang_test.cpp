@@ -30,6 +30,7 @@ enum class Fault { None, DescriptorSets, GraphicsPipeline, Framebuffer };
 static std::atomic<Fault> armedFault { Fault::None };
 static std::atomic<unsigned> injectedFaults { 0 };
 static std::atomic<unsigned> descriptorSetCalls { 0 };
+static std::atomic<unsigned> physicalPropertyLookups { 0 };
 static bool inject(Fault site) {
     if (!armedFault.compare_exchange_strong(site, Fault::None)) return false;
     ++injectedFaults;
@@ -76,6 +77,7 @@ static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL faultDeviceProc(VkDevice device,
     return vkGetDeviceProcAddr(device, name);
 }
 static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL faultInstanceProc(VkInstance instance, const char* name) {
+    if (std::strcmp(name, "vkGetPhysicalDeviceProperties") == 0) ++physicalPropertyLookups;
     if (std::strcmp(name, "vkGetDeviceProcAddr") == 0)
         return reinterpret_cast<PFN_vkVoidFunction>(faultDeviceProc);
     if (const auto replacement = faultFunction(name)) return replacement;
@@ -491,7 +493,9 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
             !history.ready() && !history.failed() && history.retryableGeometryRejection() && history.originalHistoryCount() == 0 &&
             history.passFeedbackMask() == 0, "reflected budget rejection must release the chain without poisoning it");
     const unsigned afterRejection = descriptorSetCalls.load();
-    require(afterRejection > beforeRejection, "test geometry was rejected before real chain construction");
+    const unsigned propertiesAfterRejection = physicalPropertyLookups.load();
+    require(afterRejection > beforeRejection && propertiesAfterRejection > 0,
+            "test geometry was rejected before real chain construction");
     arm(Fault::DescriptorSets);
     for (unsigned frame=0; frame<120; ++frame) {
         require(!history.ensure(d.instance,d.physical,d.device,d.queue,faultInstanceProc,&overBudget,0) &&
@@ -500,6 +504,8 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
     }
     require(armedFault == Fault::DescriptorSets && descriptorSetCalls == afterRejection,
             "rejected frame reached constructor allocation");
+    require(physicalPropertyLookups == propertiesAfterRejection,
+            "rejected frame repeatedly queried immutable device limits");
     armedFault = Fault::None;
     // The actual small-image render below proves that recovery recompiles
     // successfully and that old reflected state does not pollute the new chain.

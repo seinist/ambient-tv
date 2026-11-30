@@ -19,6 +19,7 @@ struct Fixture {
     bool presetRequested = true, geometryAllowed = true, reflectionAllowed = true;
     unsigned selectedTransfer = 1;
     unsigned maxImageDimension = 8192;
+    libretrodroid::SlangFrameAdmissionCache probeAdmissionCache;
     libretrodroid::SlangDeviceLimitCache<std::array<unsigned,4>> deviceLimits;
     bool rejectsProbeSource(unsigned width, unsigned height, unsigned transfer) {
 #include "slang_probe_rejection_under_test.h"
@@ -35,6 +36,13 @@ struct Fixture {
     }
     bool allowsGeometry(const libretrodroid::SlangFrameGeometry& geometry) const {
         return allowsGeometry(geometry, historyCount, feedbackMask);
+    }
+    bool allowsGeometry(libretrodroid::SlangFrameAdmissionCache& cache,
+                        const libretrodroid::SlangFrameGeometry& geometry,
+                        unsigned history, unsigned feedback) {
+        return cache.allows(geometry,maxImageDimension,history,feedback,[&] {
+            return allowsGeometry(geometry,history,feedback);
+        });
     }
     // -1 denotes continuation to the real Vulkan device/chain construction.
     int admissionPrefix(const libretrodroid::SlangFrameGeometry* geometry, unsigned transfer) {

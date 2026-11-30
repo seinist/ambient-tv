@@ -14,6 +14,23 @@ using Budget = Policy::Budget;
 
 int main() {
     {
+        libretrodroid::SlangFrameAdmissionCache actual, probe;
+        const SlangFrameGeometry full {320,240,16,16,0,2,16,12};
+        const SlangFrameGeometry minimum {320,240,16,16,0,0,1,1};
+        unsigned actualChecks = 0, probeChecks = 0;
+        for (unsigned frame = 0; frame < 10000; ++frame) {
+            assert(!actual.allows(full,8192,0,0,[&] { ++actualChecks; return false; }));
+            assert(probe.allows(minimum,8192,0,0,[&] { ++probeChecks; return true; }));
+        }
+        assert(actualChecks == 1 && probeChecks == 1);
+        assert(!probe.allows(minimum,8192,1,0,[&] { ++probeChecks; return false; }));
+        assert(probeChecks == 2 && actualChecks == 1);
+        actual.reset(); probe.reset();
+        assert(actual.allows(full,8192,0,0,[&] { ++actualChecks; return true; }));
+        assert(!probe.allows(minimum,8192,0,0,[&] { ++probeChecks; return false; }));
+        assert(actualChecks == 2 && probeChecks == 3);
+    }
+    {
         using Key = std::array<unsigned,4>;
         for (unsigned field = 0; field < 4; ++field) {
             libretrodroid::SlangDeviceLimitCache<Key> cache;

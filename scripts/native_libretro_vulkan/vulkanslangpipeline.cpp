@@ -37,6 +37,7 @@ void VulkanSlangPipeline::setPresetPath(const std::string& path) {
     geometryBudget = SlangGeometryPolicy::classify(presetPath);
     graphBudget.parse(presetPath);
     admissionCache.reset();
+    probeAdmissionCache.reset();
     errorForThisPreset = false;
 }
 
