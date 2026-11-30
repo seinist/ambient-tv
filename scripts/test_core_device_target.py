@@ -10,11 +10,10 @@ from core_device_target import ABIS, select_target
 class TargetTest(unittest.TestCase):
     def query(self, devices, changed=None):
         def query(*args):
-            if args == ("devices",):
-                return "List of devices attached\n" + "\n".join(f"{name}\t{state}" for name, state, _, _ in devices)
-            self.assertEqual(args[0], "-s")
-            name = args[1]
-            state, abis, page = next((s, a, p) for n, s, a, p in devices if n == name)
+            if args == ("devices", "-l"):
+                return "List of devices attached\n" + "\n".join(f"{name}\t{state} transport_id:{index + 1}" for index, (name, state, _, _) in enumerate(devices))
+            self.assertEqual(args[0], "-t")
+            name, state, abis, page = devices[int(args[1]) - 1]
             self.assertEqual(state, "device")
             if args[2:] == ("get-serialno",):
                 return changed or name
@@ -55,10 +54,10 @@ class TargetTest(unittest.TestCase):
             adb.write_text("""#!/bin/sh
 set -eu
 if [ "$1" = devices ]; then
-    printf 'List of devices attached\\narm4\\tdevice\\narm16\\tdevice\\n'
+    printf 'List of devices attached\\narm4\\tdevice transport_id:1\\narm16\\tdevice transport_id:2\\n'
 else
-    [ "$1" = -s ]
-    serial=$2
+    [ "$1" = -t ]
+    case "$2" in 1) serial=arm4 ;; 2) serial=arm16 ;; *) exit 98 ;; esac
     shift 2
     case "$*" in
         get-serialno) echo "$serial" ;;
@@ -102,7 +101,7 @@ fi
                 inventories = 0
                 def query(*args):
                     nonlocal inventories
-                    if args == ("devices",):
+                    if args == ("devices", "-l"):
                         inventories += 1
                         devices = stable
                         if inventories >= 2:
@@ -114,13 +113,13 @@ fi
                                 devices = [("one", "unauthorized", "arm64-v8a", 4096), stable[1]]
                         return self.query(devices)(*args)
                     if inventories >= 2:
-                        if change == "selected-page" and args[1:] == ("one", "shell", "getconf", "PAGE_SIZE"):
+                        if change == "selected-page" and args[1:] == ("1", "shell", "getconf", "PAGE_SIZE"):
                             return "16384"
-                        if change == "other-page" and args[1:] == ("two", "shell", "getconf", "PAGE_SIZE"):
+                        if change == "other-page" and args[1:] == ("2", "shell", "getconf", "PAGE_SIZE"):
                             return "4096"
-                        if change == "other-abi" and args[1:] == ("two", "shell", "getprop", "ro.product.cpu.abilist"):
+                        if change == "other-abi" and args[1:] == ("2", "shell", "getprop", "ro.product.cpu.abilist"):
                             return "x86"
-                        if change == "serial" and args[1:] == ("one", "get-serialno"):
+                        if change == "serial" and args[1:] == ("1", "get-serialno"):
                             return "different"
                     return self.query(stable)(*args)
                 with self.assertRaises(ValueError):
@@ -146,12 +145,35 @@ fi
         with self.assertRaises(ValueError):
             select_target("arm64-v8a", 4096, query=query)
 
+    def test_transport_identity_and_inventory_validation(self):
+        stable = [("one", "device", "arm64-v8a", 4096)]
+        base = self.query(stable)
+        for changed_at in (2, 3):
+            for explicit in (None, "one"):
+                inventories = 0
+                def query(*args):
+                    nonlocal inventories
+                    answer = base(*args)
+                    if args == ("devices", "-l"):
+                        inventories += 1
+                        if inventories >= changed_at:
+                            return answer.replace("transport_id:1", "transport_id:42")
+                    return answer
+                with self.subTest(changed_at=changed_at, explicit=explicit), self.assertRaises(ValueError):
+                    select_target("arm64-v8a", 4096, explicit, query)
+        for suffix in ("", "transport_id:0", "transport_id:01", "transport_id:-1",
+                       "transport_id:18446744073709551616", "transport_id:1 transport_id:2",
+                       "transport_id:1\ntwo device transport_id:1"):
+            inventory = "List of devices attached\none device " + suffix
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                select_target("arm64-v8a", 4096, query=lambda *args: inventory)
+
     def test_explicit_target_ignores_unrelated_changes(self):
         stable = [("one", "device", "arm64-v8a", 4096)]
         inventories = 0
         def query(*args):
             nonlocal inventories
-            if args == ("devices",):
+            if args == ("devices", "-l"):
                 inventories += 1
                 devices = stable + ([("two", "device", "arm64-v8a", 4096)] if inventories > 1 else [])
                 return self.query(devices)(*args)
