@@ -155,8 +155,10 @@ public:
         barrier.image=active_->image.image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
         vkCmdPipelineBarrier(cmd,active_->defined?VK_PIPELINE_STAGE_ALL_COMMANDS_BIT:VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+        if(deviceLost()){poisoned_=true;return false;}
         VkClearValue clear{};clear.color=color;
         inside_=active_->target.begin(cmd,&clear,1);
+        if(deviceLost()){poisoned_=true;return false;}
         return inside_;
     }
     bool endOutput() noexcept {
@@ -164,6 +166,8 @@ public:
         const auto cmd=active_->frame.command();
         if(!cmd)return false;
         vkCmdEndRenderPass(cmd);
+        inside_=false;
+        if(deviceLost()){poisoned_=true;return false;}
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         barrier.oldLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -174,7 +178,8 @@ public:
         barrier.image=active_->image.image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
             0,0,nullptr,0,nullptr,1,&barrier);
-        inside_=false;finished_=true;return true;
+        if(deviceLost()){poisoned_=true;return false;}
+        finished_=true;return true;
     }
     // Required only for an emulated CPU read from an unsynchronized
     // capture bank. The caller invalidates mapped memory and restores

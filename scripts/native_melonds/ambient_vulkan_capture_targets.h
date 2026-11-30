@@ -105,7 +105,7 @@ public:
             return fail(VK_ERROR_INITIALIZATION_FAILED);
         auto& dst=plan.size?large_:small_;
         if(!dst.begin(cmd,plan.destinationLayer))return fail(VK_ERROR_INITIALIZATION_FAILED);
-        const bool ok=raster_.recordCapture(cmd,plan,scale_,set,uploads.buffer(),vertexOffset);
+        const bool ok=!deviceLost()&&raster_.recordCapture(cmd,plan,scale_,set,uploads.buffer(),vertexOffset);
         const bool ended=dst.end(cmd);
         return ok&&ended?VK_SUCCESS:fail(VK_ERROR_INITIALIZATION_FAILED);
     }
@@ -140,10 +140,10 @@ public:
         if(!descriptors.writeImages(program,set,21,&image,1)||!sync_.begin(cmd,0))
             return fail(VK_ERROR_INITIALIZATION_FAILED);
         const bool ok=visitDirtyRows(rows,[&](unsigned first,unsigned last){
-            return raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset,first,last);
+            return !deviceLost()&&raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset,first,last);
         });
         const bool ended=sync_.end(cmd);
-        syncWidth_=ok&&ended?width:0;
+        syncWidth_=ok&&ended&&!deviceLost()?width:0;
         syncRows_=syncWidth_?rows:std::bitset<256>{};
         return syncWidth_?VK_SUCCESS:fail(VK_ERROR_INITIALIZATION_FAILED);
     }

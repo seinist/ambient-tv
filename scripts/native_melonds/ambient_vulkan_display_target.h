@@ -64,6 +64,7 @@ public:
         if(!target_.beginDisplay(cmd))return fail();
         const auto extent=target_.image().extent();
         const VkRect2D rect{{0,int32_t(first*scale_)},{extent.width,uint32_t(last-first)*scale_}};
+        if(deviceLost())return fail();
         bool ok=true;
         if(screensEnabled){
             const VkViewport viewport{0,0,float(extent.width),float(extent.height),0,1};

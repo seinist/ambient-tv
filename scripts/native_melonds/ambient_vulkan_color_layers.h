@@ -134,7 +134,7 @@ public:
     bool copyRows(VkCommandBuffer cmd,unsigned srcLayer,SampledColorLayers& dst,
                   unsigned dstLayer,const VkRect2D* rows,unsigned count) noexcept {
         if(!cmd||this==&dst||device_!=dst.device_||!rows||!count||count>2||
-           srcLayer>=layers_||dstLayer>=dst.layers_||!ready()||!dst.prepare(cmd))
+           srcLayer>=layers_||dstLayer>=dst.layers_||!ready()||dst.deviceLost())
             return false;
         const auto srcExtent=image_.extent(),dstExtent=dst.image_.extent();
         VkImageCopy copies[2]{};
@@ -151,13 +151,17 @@ public:
             c.srcOffset=c.dstOffset={r.offset.x,r.offset.y,0};
             c.extent={r.extent.width,r.extent.height,1};
         }
-        if(!transition(cmd,srcLayer,1,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)||
+        // Validate every region before initializing the destination. An
+        // invalid request must not consume GPU work or change its ledger.
+        if(!dst.prepare(cmd)||deviceLost()||
+           !transition(cmd,srcLayer,1,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)||
            !dst.transition(cmd,dstLayer,1,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)||
            deviceLost()||dst.deviceLost())return false;
         vkCmdCopyImage(cmd,image_.image(),VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,dst.image_.image(),
             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,count,copies);
+        if(deviceLost()||dst.deviceLost())return false;
         return transition(cmd,srcLayer,1,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)&&
-            dst.transition(cmd,dstLayer,1,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            dst.transition(cmd,dstLayer,1,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)&&!deviceLost();
     }
     // Buffer must have transfer-dst usage and sufficient storage. Caller
     // adds transfer-to-host visibility and waits for retirement before read.
@@ -198,6 +202,7 @@ public:
     // Only after discarding the speculative recording and retiring the
     // queue. The submitted state, not the abandoned recording, owns layout.
     void restoreSubmittedColorState(bool prepared) noexcept {
+        if(deviceLost())return;
         prepared_=prepared;failed_=false;active_=-1;command_=VK_NULL_HANDLE;
     }
     void invalidateRecording() noexcept{failed_=true;}
