@@ -61,7 +61,7 @@ class ChannelIndexGitTest(unittest.TestCase):
             first[profile] = self.head(profile)
             publish(self.release, profile)
             self.assertEqual(self.head(profile), first[profile])
-            self.signed_release(profile, 1, "2026-11-30T12:00:00Z", [{"core": "mgba"}])
+            self.signed_release(profile, 1, "2026-11-30T12:00:00Z", [{"core": "mgba", "abi": "arm64-v8a", "asset": "arm64-v8a--mgba_libretro_android.so.zip", "sha256": "a" * 64, "size": 1}])
             with self.assertRaisesRegex(ValueError, "same release tag"):
                 publish(self.release, profile)
             self.assertEqual(self.head(profile), first[profile])
@@ -210,6 +210,35 @@ class ChannelIndexGitTest(unittest.TestCase):
                 with self.subTest(profile=profile, envelope=value):
                     with self.assertRaises(ValueError):
                         verified_payload(json.dumps(value), profile)
+
+
+    def test_signed_invalid_core_entries_never_advance_public_ref(self):
+        from core_channel_index import MAX_CORE_ZIP_BYTES
+        for profile in PROFILES:
+            self.signed_release(profile, 1, "2026-11-30T12:00:00Z")
+            publish(self.release, profile)
+            old = self.head(profile)
+            entry = {"core": "mgba", "abi": "arm64-v8a", "asset": "arm64-v8a--mgba_libretro_android.so.zip",
+                     "sha256": "a" * 64, "size": MAX_CORE_ZIP_BYTES}
+            invalid = [None, {}, [entry, entry], [dict(entry, size=True)], [dict(entry, size=0)],
+                       [dict(entry, size=MAX_CORE_ZIP_BYTES + 1)], [dict(entry, sha256="g" * 64)],
+                       [dict(entry, asset="../core.zip")], [dict(entry, core="../mgba")],
+                       [dict(entry, commit=None)], [dict(entry, repo=2)]]
+            if profile == "optimized-a57":
+                invalid.append([dict(entry, abi="x86", asset="x86--mgba_libretro_android.so.zip")])
+            for cores in invalid:
+                with self.subTest(profile=profile, cores=cores):
+                    data = self.signed_release(profile, 2, "2026-11-30T12:00:01Z")
+                    data["cores"] = cores
+                    (self.release / "manifest.json").write_text(json.dumps(data))
+                    self.run_command("openssl", "dgst", "-sha256", "-sign", str(self.key),
+                                     "-out", str(self.release / "manifest.json.sig"), str(self.release / "manifest.json"))
+                    with self.assertRaises(ValueError):
+                        publish(self.release, profile)
+                    self.assertEqual(self.head(profile), old)
+            self.signed_release(profile, 2, "2026-11-30T12:00:01Z", [entry])
+            publish(self.release, profile)
+            self.assertNotEqual(self.head(profile), old)
 
 
 if __name__ == "__main__":
