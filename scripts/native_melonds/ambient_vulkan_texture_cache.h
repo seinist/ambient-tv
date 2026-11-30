@@ -207,7 +207,9 @@ public:
     using Admission=VkResult(*)(void*) noexcept;
     bool beginFrame(VkCommandBuffer cmd,TextureUploadArena& arena,
                     Rollover rollover=nullptr,void* context=nullptr,VkDeviceSize reserve=0,
-                    Admission admission=nullptr,void* admissionContext=nullptr) noexcept {
+                    Admission admission=nullptr,void* admissionContext=nullptr,
+                    VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost()){failed(VK_ERROR_DEVICE_LOST);return false;}
         if(!device_||cmd_||!cmd||!arena.recording()||failure_!=VK_SUCCESS||
            (rollover&&!context)||(!rollover&&(context||reserve))||
            bool(admission)!=bool(admissionContext))return false;
@@ -216,14 +218,17 @@ public:
             if(r!=VK_SUCCESS){failed(r);return false;}
         }
         cmd_=cmd;arena_=&arena;rollover_=rollover;context_=context;reserve_=reserve;
-        admission_=admission;admissionContext_=admissionContext;return true;
+        admission_=admission;admissionContext_=admissionContext;health_=health;
+        if(!deviceHealthy()){endFrame(false);return false;}
+        return true;
     }
     void endFrame(bool complete=true) noexcept{
         // A failed decode is abandoned by the owner; never record more
         // commands into a possibly failed slot. Reset drops its ledger.
         if(complete&&cmd_&&admitRecording())flushWrites();
+        (void)deviceHealthy();
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
-        admission_=nullptr;admissionContext_=nullptr;
+        admission_=nullptr;admissionContext_=nullptr;health_=nullptr;
     }
     VkResult status() const noexcept{return failure_;}
     VkDeviceSize allocatedBytes() const noexcept{return allocated_;}
@@ -255,14 +260,17 @@ public:
         // for device-memory exhaustion. Never retry a lost device.
         VkResult result=VK_ERROR_INITIALIZATION_FAILED;
         layers=allocateTextureLayers(layers,actualLayers!=nullptr,[&](uint32_t candidate) noexcept {
+            if(!deviceHealthy()){result=VK_ERROR_DEVICE_LOST;return TextureLayerAttempt::Stop;}
             const VkDeviceSize nominal=VkDeviceSize(width)*height*candidate*4;
             result=nominal>remainingBytes()?VK_ERROR_OUT_OF_DEVICE_MEMORY:
                 entry->image.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{width,height},
-                    candidate,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes());
+                    candidate,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes(),nullptr,health_);
+            if(health_)result=health_->observe(result);
             return result==VK_SUCCESS?TextureLayerAttempt::Success:
                 result==VK_ERROR_OUT_OF_DEVICE_MEMORY?TextureLayerAttempt::Retry:TextureLayerAttempt::Stop;
         });
         if(!layers)return failed(result);
+        if(!admitRecording())return 0;
         const auto bytes=entry->image.allocationBytes();
         if(allocated_>budget_||bytes>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         entry->width=width;entry->height=height;entry->layers=layers;
@@ -277,8 +285,8 @@ public:
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
         barrier.image=entry->image.image();
         barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,layers};
-        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
-            0,0,nullptr,0,nullptr,1,&barrier);
+        // Retain the image before the first recorded reference, even if
+        // device loss is observed immediately after recording the barrier.
         (void)entry->pendingClear.markAll(layers);
         (void)entry->writes.markAll(layers);
         dirtyArrays_[dirtyCount_++]=uint32_t(slot);
@@ -286,6 +294,10 @@ public:
         arrays_[slot]=std::move(entry);
         if(slot==used_)++used_;
         ++activeCount_;
+        if(!deviceHealthy())return 0;
+        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+            0,0,nullptr,0,nullptr,1,&barrier);
+        if(!deviceHealthy())return 0;
         if(actualLayers)*actualLayers=layers;
         return uint32_t(slot+1);
     }
@@ -304,6 +316,7 @@ public:
             // Finish all pending layer transitions before submitting
             // this command buffer and resetting its staging resources.
             flushWrites();
+            if(!admitRecording())return;
             const auto retired=rollover_(context_);
             if(retired!=VK_SUCCESS){failed(retired);return;}
             if(!admitRecording())return;
@@ -312,6 +325,7 @@ public:
         VkDeviceSize offset=0;
         const auto r=arena_->append(data,bytes,offset);
         if(r!=VK_SUCCESS){failed(r);return;}
+        if(!deviceHealthy())return;
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         const bool rewriting=entry->writes.contains(layer);
@@ -334,13 +348,16 @@ public:
         VkBufferImageCopy copy{};
         copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
         copy.imageExtent={width,height,1};
+        if(!deviceHealthy())return;
         vkCmdCopyBufferToImage(cmd_,arena_->buffer(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
         if(entry->writes.empty())dirtyArrays_[dirtyCount_++]=handle-1;
         (void)entry->writes.mark(layer);
+        (void)deviceHealthy();
     }
     VkImageView view(uint32_t handle) const noexcept {
         const auto* entry=find(handle);
-        return entry&&entry->writes.empty()?entry->image.view():VK_NULL_HANDLE;
+        return failure_==VK_SUCCESS&&(!health_||!health_->lost())&&entry&&entry->writes.empty()?
+            entry->image.view():VK_NULL_HANDLE;
     }
     VkImage image(uint32_t handle) const noexcept {
         const auto* entry=find(handle);return entry?entry->image.image():VK_NULL_HANDLE;
@@ -368,7 +385,7 @@ public:
     // its handles. Also required after a failed/discarded upload frame.
     void reset() noexcept {
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
-        admission_=nullptr;admissionContext_=nullptr;
+        admission_=nullptr;admissionContext_=nullptr;health_=nullptr;
         for(size_t i=0;i<used_;++i)arrays_[i].reset();
         used_=activeCount_=dirtyCount_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
         physical_=VK_NULL_HANDLE;device_=VK_NULL_HANDLE;
@@ -389,11 +406,13 @@ private:
         uint32_t count=0;
         auto emit=[&](){
             if(!count)return;
-            vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            if(deviceHealthy())vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                 0,0,nullptr,0,nullptr,count,barriers.data());
             count=0;
+            (void)deviceHealthy();
         };
         for(size_t i=0;i<dirtyCount_;++i){
+            if(!deviceHealthy())return;
             auto& entry=*arrays_[dirtyArrays_[i]];
             if(!entry.pendingClear.empty()){
                 // Only layers not overwritten by an upload require a clear.
@@ -404,8 +423,10 @@ private:
                     ranges[rangeCount++]={VK_IMAGE_ASPECT_COLOR_BIT,0,1,first,layers};
                 });
                 VkClearColorValue zero{};
+                if(!deviceHealthy())return;
                 vkCmdClearColorImage(cmd_,entry.image.image(),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                     &zero,rangeCount,ranges.data());
+                if(!deviceHealthy())return;
             }
             entry.writes.drain([&](unsigned first,unsigned layers){
                 auto& b=barriers[count++];
@@ -417,7 +438,8 @@ private:
                 if(count==barriers.size())emit();
             });
         }
-        emit();dirtyCount_=0;
+        emit();
+        if(deviceHealthy())dirtyCount_=0;
     }
     Entry* find(uint32_t h) noexcept {
         return h&&h<=used_&&arrays_[h-1]&&!arrays_[h-1]->retired?arrays_[h-1].get():nullptr;
@@ -429,14 +451,22 @@ private:
     // allocations/uploads. A retained command handle is not admission to
     // allocate or record more GPU work after that nested operation failed.
     bool admitRecording() noexcept {
-        if(failure_!=VK_SUCCESS)return false;
+        if(!deviceHealthy()||failure_!=VK_SUCCESS)return false;
         if(admission_){
             const auto r=admission_(admissionContext_);
             if(r!=VK_SUCCESS){failed(r);return false;}
         }
-        return true;
+        return deviceHealthy();
     }
-    uint32_t failed(VkResult r) noexcept{if(failure_==VK_SUCCESS)failure_=r;return 0;}
+    bool deviceHealthy() noexcept {
+        if(!health_||!health_->lost())return true;
+        failure_=VK_ERROR_DEVICE_LOST;return false;
+    }
+    uint32_t failed(VkResult r) noexcept{
+        if(health_)r=health_->observe(r);
+        if(failure_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)failure_=r;
+        return 0;
+    }
     VkPhysicalDevice physical_=VK_NULL_HANDLE;
     VkDevice device_=VK_NULL_HANDLE;
     VkCommandBuffer cmd_=VK_NULL_HANDLE;
@@ -445,6 +475,7 @@ private:
     void* context_=nullptr;
     Admission admission_=nullptr;
     void* admissionContext_=nullptr;
+    VulkanQueueHealth* health_=nullptr;
     VkDeviceSize reserve_=0;
     std::array<std::unique_ptr<Entry>,256> arrays_{};
     std::array<uint32_t,256> dirtyArrays_{};

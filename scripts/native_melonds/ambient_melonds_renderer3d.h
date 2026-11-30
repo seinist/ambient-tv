@@ -159,7 +159,7 @@ private:
         if(!textures_.beginFrame(cmd,upload,rollover_,rolloverContext_,reserve,
             [](void* context) noexcept {
                 return static_cast<NativeFrameSlot*>(context)->recordingStatus();
-            },frame_))
+            },frame_,frame_->queueHealth()))
             return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
         if(!dummy_)dummy_=textures_.generate(8,8,1);
         if(!dummy_)return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();

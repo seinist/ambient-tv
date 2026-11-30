@@ -3,9 +3,12 @@
 #include <cstdio>
 #include <cstdint>
 #include <initializer_list>
+#include "ambient_queue_retirement.h"
 
 enum VkResult {VK_SUCCESS=0,VK_ERROR_OUT_OF_HOST_MEMORY=-1,
-               VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4};
+               VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2};
+using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
+    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 constexpr VkResult results[]{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,
                              VK_ERROR_INITIALIZATION_FAILED,VK_ERROR_DEVICE_LOST};
 struct Frame {
@@ -13,7 +16,6 @@ struct Frame {
     State state_=State::Recording;
     unsigned cmd_=1;
     bool deviceLost_=false,abandoned_=false;
-    struct VulkanQueueHealth;
     struct Descriptors {
         bool lost=false;
         bool deviceLost() const noexcept{return lost;}
@@ -90,6 +92,7 @@ struct TexturePool {
     TextureUploadArena* arena_=nullptr;
     void* context_=nullptr;void* admissionContext_=nullptr;
     VkDeviceSize reserve_=0;
+    VulkanQueueHealth* health_=nullptr;
     void flushWrites(){++flushes;}
 #include "texture_admission_lifecycle.inc"
     Rollover rollover_=nullptr;
