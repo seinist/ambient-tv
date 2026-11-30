@@ -203,6 +203,10 @@ public:
     // Called only after the driver accepted a complete command buffer.
     // These are tiny layout checkpoints, not a per-frame GPU readback.
     bool checkpointSubmitted() noexcept {
+        // An accepted new submission supersedes the older layout ledger,
+        // even if its own checkpoint cannot be established. Never restore
+        // layouts from an earlier generation after newer GPU writes.
+        haveSubmitted_=false;submittedPrepared_={};
         std::array<bool,4> prepared{};
         if(failed_||!small_.checkpointColorState(prepared[0])||
            !large_.checkpointColorState(prepared[1])||

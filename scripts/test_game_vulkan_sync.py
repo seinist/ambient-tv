@@ -127,6 +127,29 @@ def main():
                 "void LibretroDroid::runCoreFrame(",
                 "void LibretroDroid::checkVulkanFrameError(",
             )))
+        # Compile the exact production publication boundaries, independently
+        # of Android WSI and shader dispatch. A false result must keep the
+        # producer's allocation pinned even if native WSI is disabled.
+        software_present = cpp_function(source, "bool VulkanBackend::presentSoftwareFrame(")
+        entry_start = software_present.index("    invalidateNativeFrame();")
+        entry_end = software_present.index("    // The software ABI supplies", entry_start)
+        retire_start = software_present.index("    // On device loss, keep the imported source pinned")
+        retire_end = software_present.index("    if (!recorded ||", retire_start)
+        (work / "software_present_entry_under_test.h").write_text(
+            software_present[entry_start:entry_end])
+        (work / "software_present_retire_under_test.h").write_text(
+            software_present[retire_start:retire_end])
+        recovery = cpp_function(source, "bool VulkanBackend::recoverSoftwareWsiOutOfDate(")
+        (work / "software_wsi_recovery_under_test.h").write_text(
+            recovery[recovery.index("{")+1:recovery.rindex("}")])
+        # These two call sites must run before acquisition ownership begins,
+        # or after fence/foreign-release retirement, respectively.
+        acquire_recovery = "if (acquired == VK_ERROR_OUT_OF_DATE_KHR) return recoverSoftwareWsiOutOfDate();"
+        present_recovery = "if (recorded && presented == VK_ERROR_OUT_OF_DATE_KHR) return recoverSoftwareWsiOutOfDate();"
+        if not (software_present.index(acquire_recovery) < software_present.index("nativeAcquireState.markAcquired(0)")
+                and software_present.index(present_recovery) > software_present.index("source->retireRead(true)")
+                and software_present.index("softwareWsiRecoveryAttempted = false;") > software_present.index(present_recovery)):
+            raise RuntimeError("Unsafe software WSI recovery integration")
         # Preserve the actual C++ include scope. Including the exception header
         # inside namespace libretrodroid creates a different nested type even
         # when changing the catch spelling would make that JNI unit compile.
@@ -165,6 +188,10 @@ def main():
         # Fault queues are finite. A policy regression must fail this host test,
         # not leave CI waiting for a fabricated permanently stalled driver.
         subprocess.run([str(binary)], check=True, timeout=20)
+        publication_binary = work / "software-publication-test"
+        subprocess.run(command + [str(root / "scripts/native_game_software_publication_test.cpp"),
+            "-o", str(publication_binary)], check=True)
+        subprocess.run([str(publication_binary)], check=True, timeout=20)
         jni_binary = work / "vulkan-jni-test"
         subprocess.run(command + [str(root / "scripts/native_game_jni_error_test.cpp"),
             str(thrower), str(native / "utils/libretrodroidexception.cpp"),

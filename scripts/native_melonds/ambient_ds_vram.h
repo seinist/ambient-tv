@@ -4,6 +4,7 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include "ambient_ds_capture_pixels.h"
 
 namespace ambient::melonds {
 
@@ -44,16 +45,6 @@ constexpr uint16_t dsR5G5B5A1(uint16_t word) noexcept {
 }
 constexpr uint16_t dsA1R5G5B5(uint16_t word) noexcept {
     return uint16_t((word&0x83e0u)|((word&31u)<<10)|((word&0x7c00u)>>10));
-}
-constexpr uint16_t dsRgba8To5551(uint8_t r,uint8_t g,uint8_t b,uint8_t a) noexcept {
-    return uint16_t((unsigned(r)*31+127)/255|(((unsigned(g)*31+127)/255)<<5)|
-        (((unsigned(b)*31+127)/255)<<10)|(a>=128?0x8000:0));
-}
-// CaptureDownscaleFS truncates RGB to five bits and treats any
-// nonzero alpha as opaque. A native-size raw transfer can do exactly
-// that on the CPU, avoiding the separate GPU downscale render pass.
-constexpr uint16_t dsRawCaptureTo5551(uint8_t r,uint8_t g,uint8_t b,uint8_t a) noexcept {
-    return uint16_t((r>>3)|((g>>3)<<5)|((b>>3)<<10)|(a?0x8000:0));
 }
 inline std::array<int8_t,256*16> dsMosaicTable() noexcept {
     std::array<int8_t,256*16> out{};
@@ -110,12 +101,8 @@ bool applyVramSync(unsigned bank,unsigned start,unsigned len,const uint8_t* rgba
     for(unsigned i=0;i<plan.count;++i){
         const auto span=plan.spans[i];
         const size_t count=size_t(span.last-span.first)*plan.width;
-        for(size_t p=0;p<count;++p){
-            const auto word=dsRgba8To5551(rgba[cursor],rgba[cursor+1],rgba[cursor+2],rgba[cursor+3]);
-            cursor+=4;
-            const size_t offset=(span.wordOffset+p)*2;
-            vram[offset]=uint8_t(word);vram[offset+1]=uint8_t(word>>8);
-        }
+        packCapturePixels<false>(rgba+cursor,vram+size_t(span.wordOffset)*2,count);
+        cursor+=count*4;
         markDirty(span.dirtyFirst,span.dirtyCount);
     }
     return true;
@@ -171,6 +158,11 @@ public:
         const unsigned logical=(wordOffset/256+256-start*64)%256;
         return logical<height(e.size)&&e.rows.test(logical);
     }
+    // Require the precise live capture size as well as a valid row.
+    // The owner index alone is insufficient after a size-changing remap.
+    bool hasLargeRow(unsigned bank,unsigned start,unsigned size,unsigned wordOffset) const noexcept {
+        return size>0&&size<4&&rows(bank,start,size)&&hasLargeRow(bank,start,wordOffset);
+    }
     // Valid rows remain available to GPU sampling after CPU synchronization.
     // Only rows modified since the last successful readback need DMA.
     const Rows* dirtyRows(unsigned bank,unsigned start,unsigned size) const noexcept {
@@ -207,6 +199,37 @@ constexpr bool captureFlagsMatch(unsigned flags,unsigned bank,unsigned start,uns
     return bank<4&&start<4&&size<4&&(flags&0x8000u)&&
         (flags&15u)==(bank*4+start)&&((flags>>6)&3u)==size&&
         ((flags>>4)&3u)==(size?size:1u);
+}
+
+// Resolve one physical 256-word row only if its current flags and
+// coverage agree. Return -1 for a native VRAM snapshot otherwise.
+inline int resolveLargeCaptureRow(const CaptureCoverage& coverage,unsigned bank,
+                                  unsigned flags,unsigned wordOffset) noexcept {
+    if(bank>=4||wordOffset>=65536||wordOffset%256)return -1;
+    const unsigned start=flags&3u,size=(flags>>6)&3u,block=wordOffset/16384;
+    if(!size||!captureFlagsMatch(flags,bank,start,size)||
+       ((block+4-start)&3u)>=size)return -1;
+    return coverage.hasLargeRow(bank,start,size,wordOffset)?int(bank*4+start):-1;
+}
+
+// Raw display/source-B snapshots are aligned 256-word physical rows.
+// A 128px capture packs two logical rows into one such row. Dirty data
+// elsewhere in the owner must not force a readback for an untouched row.
+// Unknown/inconsistent metadata is conservative: use the normal callback.
+inline bool captureRawRowNeedsSync(const CaptureCoverage& coverage,unsigned bank,
+                                   unsigned flags,unsigned wordOffset) noexcept {
+    if(!(flags&0x8000u))return false;
+    if(bank>=4||wordOffset>=65536||wordOffset%256)return true;
+    const unsigned start=flags&3u,size=(flags>>6)&3u,block=wordOffset/16384;
+    if(!captureFlagsMatch(flags,bank,start,size)||
+       ((block+4-start)&3u)>=(size?size:1u))return true;
+    const auto* dirty=coverage.dirtyRows(bank,start,size);
+    if(!dirty)return true;
+    const unsigned width=size?256u:128u;
+    const unsigned first=((wordOffset+65536-start*16384)&65535u)/width;
+    for(unsigned row=first;row<first+256/width&&row<CaptureCoverage::height(size);++row)
+        if(dirty->test(row))return true;
+    return false;
 }
 
 // A readback of one physical VRAM bank can contain up to four owners.
@@ -294,14 +317,7 @@ bool applyVramSyncSelected(unsigned bank,unsigned start,unsigned size,const Capt
             const unsigned logical=size?(row+256-start*64)%256:row;
             const size_t wordOffset=span.wordOffset+size_t(row-span.first)*plan.width;
             if(logical<CaptureCoverage::height(size)&&rows.test(logical)){
-                for(unsigned x=0;x<plan.width;++x){
-                    const size_t pos=cursor+x*4;
-                    const auto word=rawNative?
-                        dsRawCaptureTo5551(rgba[pos],rgba[pos+1],rgba[pos+2],rgba[pos+3]):
-                        dsRgba8To5551(rgba[pos],rgba[pos+1],rgba[pos+2],rgba[pos+3]);
-                    const size_t offset=(wordOffset+x)*2;
-                    vram[offset]=uint8_t(word);vram[offset+1]=uint8_t(word>>8);
-                }
+                packCapturePixels(rgba+cursor,vram+wordOffset*2,plan.width,rawNative);
                 dirty.set(wordOffset/256);
             }
             cursor+=plan.width*4;

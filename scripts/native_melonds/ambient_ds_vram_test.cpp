@@ -209,6 +209,61 @@ int main(){
         assert(!coverage.fullyCovered(bank,start,size));
         assert(!coverage.rows(bank,start,(size+1)%4));
       }
+    // Physical display/source-B reads must match the actual capture size,
+    // owner bank and physical block, not just a cached owner index.
+    unsigned rowCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size){
+        CaptureCoverage coverage;
+        assert(coverage.allocate(bank,start,size,false));
+        assert(coverage.record(bank,start,size,0,CaptureCoverage::height(size)));
+        for(unsigned row=0;row<256;++row)for(unsigned advertised=0;advertised<4;++advertised){
+            const unsigned flags=0x8000u|(bank*4+start)|((advertised?advertised:1u)<<4)|(advertised<<6);
+            const unsigned logical=(row+256-start*64)%256;
+            const int expected=size&&advertised==size&&logical<size*64?int(bank*4+start):-1;
+            assert(resolveLargeCaptureRow(coverage,bank,flags,row*256)==expected);
+            assert(resolveLargeCaptureRow(coverage,bank,flags^4u,row*256)==-1);
+            assert(resolveLargeCaptureRow(coverage,bank,flags^0x8000u,row*256)==-1);
+            assert(resolveLargeCaptureRow(coverage,bank,flags,row*256+1)==-1);
+            ++rowCases;
+        }
+      }
+    std::printf("PASS %u live capture row identity configurations\n",rowCases);
+    // A raw 256-word snapshot may cover two packed 128px rows. Check
+    // all physical rows, ring wraps, sparse dirty patterns and unrelated
+    // captures against explicit word membership.
+    unsigned rawRowCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size){
+        CaptureCoverage coverage;
+        assert(coverage.allocate(bank,start,size,false));
+        const unsigned width=size?256:128,height=CaptureCoverage::height(size);
+        const unsigned flags=0x8000u|(bank*4+start)|((size?size:1u)<<4)|(size<<6);
+        for(unsigned pattern=0;pattern<4;++pattern){
+            coverage.synchronized(bank,start,size);
+            for(unsigned row=0;row<height;++row)
+                if((row+pattern)%5==0)assert(coverage.record(bank,start,size,row,row+1));
+            for(unsigned row=0;row<256;++row){
+                const unsigned block=row/64;
+                if(((block+4-start)&3u)>=(size?size:1u))continue;
+                bool expected=false;
+                for(unsigned x=0;x<256;++x){
+                    const unsigned logical=(row*256+x+65536-start*16384)&65535u;
+                    const unsigned captureRow=logical/width;
+                    expected|=captureRow<height&&(captureRow+pattern)%5==0;
+                }
+                assert(captureRawRowNeedsSync(coverage,bank,flags,row*256)==expected);
+                assert(captureRawRowNeedsSync(coverage,bank,flags^4u,row*256));
+                assert(!captureRawRowNeedsSync(coverage,bank,flags^0x8000u,row*256));
+                ++rawRowCases;
+            }
+        }
+        coverage.synchronized(bank,start,size);
+        assert(!captureRawRowNeedsSync(coverage,bank,flags,start*16384));
+        coverage.invalidate(bank,start,size);
+        assert(captureRawRowNeedsSync(coverage,bank,flags,start*16384));
+    }
+    std::printf("PASS %u sparse raw capture row readback admission cases\n",rawRowCases);
     // Match the exact pinned capture flag ABI, including wrapped owner
     // starts and length. Synced/complete flags do not alter identity.
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)

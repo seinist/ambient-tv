@@ -905,6 +905,12 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
             bytes+q.offset,q.bytes,vram.data(),vram.size(),[](unsigned,unsigned){},true),
             "apply native direct readback");
     }
+    // A failed checkpoint for a newer accepted generation must not
+    // leave the previous checkpoint eligible for a later recovery.
+    require(targets.checkpointSubmitted(),"checkpoint completed direct readback");
+    targets.invalidateRecording();
+    require(!targets.checkpointSubmitted()&&!targets.hasSubmittedCheckpoint()&&!targets.restoreSubmitted(),
+            "failed checkpoint retained a stale submitted generation");
     recovery.reset();
     check(uploads.begin(),"retire capture uploads");require(uploads.discard(),"discard retired arena");
     arena.reset();vkDestroyFence(device,fence,nullptr);vkDestroyCommandPool(device,pool,nullptr);

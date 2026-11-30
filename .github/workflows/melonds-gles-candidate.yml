@@ -41,6 +41,8 @@ jobs:
           /tmp/melonds-capture
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_vram_test.cpp -o /tmp/melonds-vram
           /tmp/melonds-vram
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_capture_pixels_test.cpp -o /tmp/melonds-capture-pixels
+          /tmp/melonds-capture-pixels
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
           /tmp/melonds-display
           python3 scripts/native_melonds/test_capture_remap.py
@@ -68,6 +70,21 @@ jobs:
           path: candidate/vulkan-shaders
           if-no-files-found: error
           retention-days: 7
+  capture-neon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install ARM cross-compilers and user-mode emulators
+        run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu g++-arm-linux-gnueabihf qemu-user
+      - name: Execute the same pixel parity fixture on ARM64 and ARMv7 NEON
+        run: |
+          set -euo pipefail
+          source=scripts/native_melonds/ambient_ds_capture_pixels_test.cpp
+          aarch64-linux-gnu-g++ -std=c++17 -Wall -Wextra -Werror -O2 -mcpu=cortex-a57 -static "$source" -o /tmp/capture-a57
+          arm-linux-gnueabihf-g++ -std=c++17 -Wall -Wextra -Werror -O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -static "$source" -o /tmp/capture-armv7
+          qemu-aarch64 -cpu cortex-a57 /tmp/capture-a57
+          qemu-arm -cpu cortex-a15 /tmp/capture-armv7
   driver:
     runs-on: ubuntu-latest
     timeout-minutes: 10
