@@ -7,38 +7,77 @@ import java.io.InterruptedIOException
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.channels.Channels
+import java.nio.channels.FileChannel
 import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
 
 private fun ensureCoreMetadataActive() {
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Core metadata operation interrupted")
 }
 
+private fun metadataAttributes(path: Path): BasicFileAttributes? = try {
+    Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+} catch (_: NoSuchFileException) { null }
+
+private fun metadataDirectory(path: Path): BasicFileAttributes =
+    metadataAttributes(path)?.takeIf { it.isDirectory }
+        ?: throw IOException("Invalid core metadata directory")
+
+private fun metadataRegular(path: Path): BasicFileAttributes? = metadataAttributes(path)?.also {
+    if (!it.isRegularFile) throw IOException("Invalid core metadata file")
+}
+
+// On providers without file keys the type check still applies; do not compare directory
+// timestamps, since publishing a sibling file legitimately changes them.
+private fun sameMetadataIdentity(before: BasicFileAttributes, after: BasicFileAttributes): Boolean =
+    before.fileKey() == null || before.fileKey() == after.fileKey()
+
+private fun requireMetadataDirectory(path: Path, before: BasicFileAttributes) {
+    if (!sameMetadataIdentity(before, metadataDirectory(path)))
+        throw IOException("Core metadata directory changed")
+}
+
+private fun sameMetadataStamp(before: BasicFileAttributes, after: BasicFileAttributes): Boolean =
+    sameMetadataIdentity(before, after) && before.size() == after.size() &&
+        before.lastModifiedTime() == after.lastModifiedTime()
+
 /** Bound app-private JSON even when a file is malformed, replaced or unexpectedly large. */
 internal fun readCoreLocalMetadata(file: File, maxBytes: Int): String {
     require(maxBytes > 0)
     ensureCoreMetadataActive()
-    val path = file.toPath()
-    if (!Files.isRegularFile(path, NOFOLLOW_LINKS))
-        throw IOException("Invalid core metadata file")
-    return Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use { channel ->
+    val path = file.toPath().toAbsolutePath().normalize()
+    val parent = path.parent ?: throw IOException("Missing core metadata directory")
+    val directory = metadataDirectory(parent)
+    val before = metadataRegular(path) ?: throw IOException("Missing core metadata file")
+    val result = Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use { channel ->
         // Size and bytes must refer to the same opened inode, not a concurrently replaced path.
         val size = channel.size()
         ensureCoreMetadataActive()
-        if (size > maxBytes) throw IOException("Invalid core metadata file")
+        if (size !in 0L..maxBytes.toLong()) throw IOException("Invalid core metadata file")
         val bytes = readCoreLocalMetadataBytes(Channels.newInputStream(channel), size.toInt())
         if (channel.size() != size) throw IOException("Core metadata changed while reading")
-        val result = Charsets.UTF_8.newDecoder()
+        Charsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(bytes)).toString()
-        ensureCoreMetadataActive()
-        result
     }
+    ensureCoreMetadataActive()
+    requireMetadataDirectory(parent, directory)
+    val after = metadataRegular(path) ?: throw IOException("Missing core metadata file after read")
+    // An atomic replacement is normal for the options cache: the opened inode remains
+    // readable. Detect observed in-place mutations only when both stats identify the same inode.
+    if (before.fileKey() != null && before.fileKey() == after.fileKey() && !sameMetadataStamp(before, after))
+        throw IOException("Core metadata changed while reading")
+    ensureCoreMetadataActive()
+    return result
 }
 
 /** Read only the size observed on the opened channel, plus one EOF probe byte. */
@@ -80,17 +119,49 @@ internal fun encodeCoreLocalMetadata(text: String, maxBytes: Int): ByteArray {
 /** A failed options-cache update must not truncate the last readable snapshot. */
 internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
     val bytes = encodeCoreLocalMetadata(text, maxBytes)
-    val parent = file.absoluteFile.parentFile ?: throw IOException("Missing core metadata directory")
+    val target = file.toPath().toAbsolutePath().normalize()
+    val parent = target.parent ?: throw IOException("Missing core metadata directory")
     ensureCoreMetadataActive()
-    Files.createDirectories(parent.toPath())
+    val existingParent = metadataAttributes(parent)
+    if (existingParent == null) Files.createDirectories(parent)
+    val directory = metadataDirectory(parent)
+    if (existingParent != null && !sameMetadataIdentity(existingParent, directory))
+        throw IOException("Core metadata directory changed")
+    metadataRegular(target)
     ensureCoreMetadataActive()
-    val temporary = Files.createTempFile(parent.toPath(), "core-metadata-", ".tmp")
+    val temporary = Files.createTempFile(parent, "core-metadata-", ".tmp")
+    val identity = metadataRegular(temporary) ?: throw IOException("Missing core metadata stage")
     try {
+        FileChannel.open(temporary, WRITE, NOFOLLOW_LINKS).use { channel ->
+            val buffer = ByteBuffer.wrap(bytes)
+            while (buffer.hasRemaining()) {
+                ensureCoreMetadataActive()
+                if (channel.write(buffer) <= 0) throw IOException("Incomplete core metadata write")
+            }
+            ensureCoreMetadataActive()
+            channel.force(true)
+        }
         ensureCoreMetadataActive()
-        Files.write(temporary, bytes)
+        val written = metadataRegular(temporary) ?: throw IOException("Missing core metadata stage")
+        if (!sameMetadataIdentity(identity, written) || written.size() != bytes.size.toLong())
+            throw IOException("Core metadata stage changed")
+        Files.newByteChannel(temporary, READ, NOFOLLOW_LINKS).use { channel ->
+            if (channel.size() != bytes.size.toLong() ||
+                !readCoreLocalMetadataBytes(Channels.newInputStream(channel), bytes.size).contentEquals(bytes) ||
+                channel.size() != bytes.size.toLong())
+                throw IOException("Core metadata stage verification failed")
+        }
+        requireMetadataDirectory(parent, directory)
+        val verified = metadataRegular(temporary) ?: throw IOException("Missing core metadata stage")
+        if (!sameMetadataStamp(written, verified)) throw IOException("Core metadata stage changed")
+        // Concurrent valid writers may replace the target; never replace a nonregular entry.
+        metadataRegular(target)
         ensureCoreMetadataActive()
-        Files.move(temporary, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        Files.move(temporary, target, ATOMIC_MOVE, REPLACE_EXISTING)
     } finally {
-        Files.deleteIfExists(temporary)
+        val remaining = metadataAttributes(temporary)
+        if (remaining != null && remaining.isRegularFile && sameMetadataIdentity(identity, remaining) &&
+            metadataAttributes(parent)?.let { it.isDirectory && sameMetadataIdentity(directory, it) } == true)
+            Files.deleteIfExists(temporary)
     }
 }
