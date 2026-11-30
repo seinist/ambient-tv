@@ -26,53 +26,7 @@ public:
     bool requested() const { return !presetPath.empty(); }
     // Explicit built-in variants only. A 10-bit target alone never proves a
     // transfer, and unmodified SDR effects must not see HDR code values.
-    bool supportsTransfer(uint32_t transfer) const noexcept {
-        const auto ends = [&](std::string_view suffix) {
-            return presetPath.size() >= suffix.size() &&
-                std::string_view(presetPath).substr(presetPath.size() - suffix.size()) == suffix;
-        };
-        const bool pq = ends("/external-graph-pq.slangp") || ends("/sharp-bilinear-pq.slangp") || ends("/color-boost-pq.slangp") ||
-            ends("/crt-light-pq.slangp") ||
-            ends("/crt-geometry-pq.slangp") ||
-            ends("/crt-aperture-pq.slangp") ||
-            ends("/crt-glow-pq.slangp") ||
-            ends("/ntsc-pq.slangp") ||
-            ends("/sabr-pq.slangp") ||
-            ends("/xbr-lv2-pq.slangp") ||
-            ends("/xbrz-freescale-pq.slangp") ||
-            ends("/super-eagle-pq.slangp") ||
-            ends("/xsal-2x-pq.slangp") ||
-            ends("/super-2xsai-pq.slangp") ||
-            ends("/scalehq-2x-pq.slangp") || ends("/scalefx-pq.slangp") || ends("/gb-dmg-pq.slangp") || ends("/gbc-grid-pq.slangp");
-        const bool hlg = ends("/external-graph-hlg.slangp") || ends("/sharp-bilinear-hlg.slangp") || ends("/color-boost-hlg.slangp") ||
-            ends("/crt-light-hlg.slangp") ||
-            ends("/crt-geometry-hlg.slangp") ||
-            ends("/crt-aperture-hlg.slangp") ||
-            ends("/crt-glow-hlg.slangp") ||
-            ends("/ntsc-hlg.slangp") ||
-            ends("/sabr-hlg.slangp") ||
-            ends("/xbr-lv2-hlg.slangp") ||
-            ends("/xbrz-freescale-hlg.slangp") ||
-            ends("/super-eagle-hlg.slangp") ||
-            ends("/xsal-2x-hlg.slangp") ||
-            ends("/super-2xsai-hlg.slangp") ||
-            ends("/scalehq-2x-hlg.slangp") || ends("/scalefx-hlg.slangp") || ends("/gb-dmg-hlg.slangp") || ends("/gbc-grid-hlg.slangp");
-        const bool scrgb = ends("/external-graph-scrgb.slangp") || ends("/sharp-bilinear-scrgb.slangp") || ends("/color-boost-scrgb.slangp") ||
-            ends("/crt-light-scrgb.slangp") ||
-            ends("/crt-geometry-scrgb.slangp") ||
-            ends("/crt-aperture-scrgb.slangp") ||
-            ends("/crt-glow-scrgb.slangp") ||
-            ends("/ntsc-scrgb.slangp") ||
-            ends("/sabr-scrgb.slangp") ||
-            ends("/xbr-lv2-scrgb.slangp") ||
-            ends("/xbrz-freescale-scrgb.slangp") ||
-            ends("/super-eagle-scrgb.slangp") ||
-            ends("/xsal-2x-scrgb.slangp") ||
-            ends("/super-2xsai-scrgb.slangp") ||
-            ends("/scalehq-2x-scrgb.slangp") || ends("/scalefx-scrgb.slangp") || ends("/gb-dmg-scrgb.slangp") || ends("/gbc-grid-scrgb.slangp");
-        return transfer == 0 ? !pq && !hlg && !scrgb :
-               transfer == 1 ? pq : transfer == 2 ? hlg : transfer == 3 && scrgb;
-    }
+    bool supportsTransfer(uint32_t transfer) const noexcept { return transfer == selectedTransfer; }
     bool ready() const { return chain != nullptr; }
     bool failed() const { return errorForThisPreset; }
     bool supportsBorrowedSource() const { return renderBorrowed != nullptr; }
@@ -99,6 +53,7 @@ private:
     void releaseLibrary();
 
     std::string presetPath;
+    uint32_t selectedTransfer = 0;
     SlangGeometryPolicy::Budget geometryBudget = SlangGeometryPolicy::Budget::Ordinary;
     SlangGraphBudget graphBudget;
     void* dynamicLibrary = nullptr;
