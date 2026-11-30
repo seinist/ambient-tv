@@ -663,10 +663,71 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         self.assertIn('--matrix-file "$EXPECTED_MATRIX"', single)
         self.assertIn('--records-file "$REUSE"', single)
         self.assertNotIn("if: needs.plan.outputs.count != '0' && !inputs.publish_experimental", single)
-        self.assertIn("pattern: ${{ needs.plan.outputs.artifact_pattern }}", single)
+        self.assertNotIn("artifact_pattern", single)
+        self.assertIn('gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"', single)
         self.assertNotIn("format('candidate-{0}-*'", single)
         self.assertIn("force_rebuild: ${{ inputs.force_rebuild || false }}", all_profiles)
         self.assertFalse((root / "cores-experimental.yml").exists())
+
+    def test_exact_artifact_download_batches(self):
+        import os
+        import subprocess
+        import sys
+        import textwrap
+
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/cores.yml").read_text()
+        block = workflow.split("      - name: Download exact planned core artifacts\n", 1)[1]
+        script = textwrap.dedent(block.split("        run: |\n", 1)[1].split("\n      - name:", 1)[0])
+        fake = """import json, os, pathlib, sys
+args = sys.argv[1:]
+assert args[:5] == ['run', 'download', '123', '--repo', 'owner/repo']
+assert args[5] == '--dir'
+dest = pathlib.Path(args[6])
+names = args[8::2]
+assert args[7::2] == ['--name'] * len(names)
+assert 1 <= len(names) <= 32
+with open('calls.jsonl', 'a') as f:
+    f.write(json.dumps(names) + '\\n')
+for name in names:
+    if name == os.getenv('OMIT'):
+        continue
+    folder = dest if len(names) == 1 else dest / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'build.json').write_text(name)
+"""
+        def run(names, count=None, omit="", success=True):
+            with tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / "release-plan").mkdir()
+                (root / "release-plan/matrix.json").write_text(json.dumps({
+                    "include": [{"artifact": name} for name in names]}))
+                gh = root / "gh"
+                gh.write_text("#!" + sys.executable + "\n" + fake)
+                gh.chmod(0o755)
+                env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"],
+                           COUNT=str(len(names) if count is None else count),
+                           GITHUB_RUN_ID="123", GITHUB_REPOSITORY="owner/repo", OMIT=omit)
+                result = subprocess.run(["bash", "-c", script], cwd=root, env=env,
+                                        capture_output=True, text=True, timeout=60)
+                if not success:
+                    self.assertNotEqual(result.returncode, 0)
+                    return
+                self.assertEqual(result.returncode, 0, result.stderr)
+                batches = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
+                self.assertEqual([name for batch in batches for name in batch], names)
+                self.assertEqual(len(batches), (len(names) + 31) // 32)
+                for name in names:
+                    self.assertEqual((root / "artifacts" / name / "build.json").read_text(), name)
+
+        for count in (1, 32, 33, 257):
+            with self.subTest(count=count):
+                run([f"candidate-optimized-core_{i}-arm64-v8a" for i in range(count)])
+        for names in ([], ["x", "x"], ["../x"], ["x\n"], ["x" * 256], [None]):
+            with self.subTest(names=names):
+                run(names, success=False)
+        run(["x"], count=2, success=False)
+        run(["x"], omit="x", success=False)
+        run(["x", "y"], omit="y", success=False)
 
     def test_elf_program_header_bounds_and_congruence(self):
         from check_elf_pages import load_alignments

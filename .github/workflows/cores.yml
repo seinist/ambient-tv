@@ -122,7 +122,6 @@ jobs:
       publish: ${{ steps.plan.outputs.publish }}
       count: ${{ steps.plan.outputs.count }}
       total: ${{ steps.plan.outputs.total }}
-      artifact_pattern: ${{ steps.plan.outputs.artifact_pattern }}
     steps:
       - uses: actions/checkout@v5
       - name: Test core build policy
@@ -190,8 +189,6 @@ jobs:
             publish=$(jq -r '.publish' <<< "$result")
           fi
           count=$(jq '.include | length' <<< "$matrix")
-          # Exact names prevent optimized from matching optimized-a57 artifacts.
-          artifact_pattern=$(jq -r '[.include[].artifact] | if length == 0 then "" elif length == 1 then .[0] else "{" + join(",") + "}" end' <<< "$matrix")
           # Transfer the full incremental result once; shard only the build subset.
           # Each worker reads its bounded matrix from the exact same-run artifact.
           mkdir -p release-plan
@@ -207,7 +204,6 @@ jobs:
             echo "publish=$publish"
             echo "count=$count"
             echo "total=$total"
-            echo "artifact_pattern=$artifact_pattern"
           } >> "$GITHUB_OUTPUT"
           echo "Building $count of $total core/ABI combinations."
           echo "$matrix" | jq -r '.include[] | "\(.core) \(.abi) \(.profile)"'
@@ -283,11 +279,31 @@ jobs:
         with:
           name: ${{ needs.plan.outputs.plan_artifact }}
           path: release-plan
-      - uses: actions/download-artifact@v7
+      - name: Download exact planned core artifacts
         if: needs.plan.outputs.count != '0'
-        with:
-          pattern: ${{ needs.plan.outputs.artifact_pattern }}
-          path: artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNT: ${{ needs.plan.outputs.count }}
+        run: |
+          set -euo pipefail
+          matrix=release-plan/matrix.json
+          jq -e --argjson count "$COUNT" '[.include[].artifact] | length == $count and length > 0 and length == (unique | length) and all(.[]; type == "string" and length > 0 and (test("[^a-z0-9_-]") | not) and length <= 255)' "$matrix" >/dev/null
+          mapfile -t names < <(jq -r '.include[].artifact' "$matrix")
+          [[ "${#names[@]}" -eq "$COUNT" ]]
+          mkdir -p artifacts
+          # gh extracts a single selected artifact directly into --dir.
+          # Limit the exact name list so neither Actions outputs nor argv scale with the catalog.
+          for ((offset=0; offset<${#names[@]}; offset+=32)); do
+            batch=("${names[@]:offset:32}")
+            args=()
+            for name in "${batch[@]}"; do args+=(--name "$name"); done
+            destination=artifacts
+            if [[ ${#batch[@]} -eq 1 ]]; then destination="artifacts/${batch[0]}"; fi
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$destination" "${args[@]}"
+            for name in "${batch[@]}"; do
+              test -d "artifacts/$name" || { echo "::error::Missing artifact: $name"; exit 1; }
+            done
+          done
 
       - name: Install independent ELF verification tools
         run: |
