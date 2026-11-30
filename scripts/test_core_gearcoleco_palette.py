@@ -10,6 +10,8 @@ from core_hotpath_remaining import PATCHES
 
 OVERSCAN_WRAPPER = "static void NAME(const u16* srcFrameBuffer, u16* dst16, const u16* pal, int size,\n    int overscan_total_width, int overscan_total_height, int overscan_h_l,\n    int overscan_v, int overscan_content_h, int overscan_content_v, int overscan_color) {\n    u8* dstFrameBuffer = reinterpret_cast<u8*>(dst16);\n    int x = 0, y = 0;\n    const bool overscan_enabled = true;\n    const int buffer_size = size * 2;\n    (void)overscan_enabled;\nBLOCK\n}\n"
 
+TILE_WRAPPER = "static void NAME(u16* m_pFrameBuffer, u8* m_pInfoBuffer, int screen_offset, u8 pattern_line, u16 fg_color, u16 bg_color) {\n    const u16 left_color = fg_color, right_color = bg_color;\n    (void)left_color; (void)right_color; (void)pattern_line;\nBLOCK\n}\n"
+
 HARNESS = r"""
 static uint32_t seed = 0x4ab1c293u;
 static uint32_t rnd() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
@@ -66,8 +68,38 @@ static void overscan_cases()
     puts("overscan span comparisons passed");
 }
 
+
+static void tile_cases()
+{
+    unsigned count = 0;
+    for (unsigned fg = 0; fg < 64; ++fg)
+        for (unsigned bg = 0; bg < 64; ++bg)
+            for (unsigned pattern = 0; pattern < 256; ++pattern) {
+                u16 dst[16], ref[16];
+                u8 info[16], expected[16];
+                for (unsigned p = 0; p < 16; ++p) {
+                    dst[p] = ref[p] = 0xace1u;
+                    info[p] = expected[p] = 0xa5;
+                }
+                const unsigned offset = (fg + bg + pattern) & 7;
+                old_tile(ref, expected, offset, pattern, fg, bg);
+                new_tile(dst, info, offset, pattern, fg, bg);
+                assert(!memcmp(dst, ref, sizeof dst));
+                assert(!memcmp(info, expected, sizeof info));
+                if (pattern == 0xf0) {
+                    old_multi(ref, expected, offset, pattern, bg, fg);
+                    new_multi(dst, info, offset, pattern, bg, fg);
+                    assert(!memcmp(dst, ref, sizeof dst));
+                    assert(!memcmp(info, expected, sizeof info));
+                }
+                ++count;
+            }
+    printf("%u tile row and 4096 multicolor comparisons passed\n", count);
+}
+
 int main()
 {
+    tile_cases();
     overscan_cases();
     for (int n = 0; n <= 1024; ++n)
         for (int a = 0; a < 4; ++a) {
@@ -87,6 +119,9 @@ class GearcolecoPaletteTest(unittest.TestCase):
         source += "#if defined(AMBIENT_REQUIRE_NATIVE_NEON) && !defined(__ARM_NEON) && !defined(__ARM_NEON__)\n#error NEON required\n#endif\n"
         for path, name in (("src/TMS9918A.cpp", "tms"), ("src/F18A.cpp", "f18a")):
             pairs = [(old, new) for file, old, new in PATCHES["gearcoleco"] if file == path]
+            tile_pairs = [(old, new) for old, new in pairs if "ambient_gearcoleco_tile8" in new]
+            pairs = [(old, new) for old, new in pairs if "ambient_gearcoleco_tile8" not in new]
+            self.assertEqual(len(tile_pairs), 3)
             self.assertEqual(len(pairs), 3 if name == "tms" else 2)
             old, new = pairs[0]
             self.assertTrue(new.startswith(old))
@@ -95,8 +130,19 @@ class GearcolecoPaletteTest(unittest.TestCase):
             block = block[block.index("        int i = "):block.index("        return;")]
             source += "static void " + name + "(const u16* srcFrameBuffer, u16* dst, const u16* pal, int size) {\n" + block + "}\n"
             if name == "tms":
+                tile_anchor, tile_definition = tile_pairs[0]
+                self.assertTrue(tile_definition.endswith(tile_anchor))
+                source += tile_definition[:-len(tile_anchor)]
+                source += "#define IsSetBit(value, bit) ((value) & (1u << (bit)))\n"
+                for labels, blocks in zip((("old_tile", "new_tile"), ("old_multi", "new_multi")), tile_pairs[1:]):
+                    for label, block in zip(labels, blocks):
+                        source += TILE_WRAPPER.replace("NAME", label).replace("BLOCK", block)
+                tms_tile_pairs = tile_pairs
                 for label, block in zip(("old_overscan", "new_overscan"), pairs[2]):
                     source += OVERSCAN_WRAPPER.replace("NAME", label).replace("BLOCK", block)
+            else:
+                self.assertEqual(tile_pairs[0][1].split(tile_pairs[0][0])[0], tms_tile_pairs[0][1].split(tms_tile_pairs[0][0])[0])
+                self.assertEqual(tile_pairs[1:], tms_tile_pairs[1:])
         source += HARNESS
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "palette.cpp"
