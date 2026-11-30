@@ -151,6 +151,43 @@ class GameArtworkFilesTest {
         assertEquals(limit, sink.written)
     }
 
+    @Test fun artworkCopyConsumesAtMostOneByteOverBudgetAndValidatesFinalProbe() {
+        val limit = GameArtworkFiles.MAX_IMAGE_BYTES
+        for (invalid in listOf(null, 0, -2, 2, Int.MAX_VALUE)) {
+            var consumed = 0L
+            var written = 0L
+            var probes = 0
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Unexpected single-byte read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    assertTrue(len.toLong() <= limit - consumed + 1)
+                    if (consumed == limit) {
+                        assertEquals(1, len)
+                        assertEquals(1, ++probes)
+                        if (invalid != null) return invalid
+                    }
+                    consumed += len
+                    return len
+                }
+            }
+            val sink = object : java.io.OutputStream() {
+                override fun write(b: Int) { written++ }
+                override fun write(b: ByteArray, off: Int, len: Int) { written += len }
+            }
+            val failure = assertThrows(java.io.IOException::class.java) {
+                copyGameArtwork(stream, sink)
+            }
+            assertEquals(1, probes)
+            assertEquals(limit, written)
+            assertEquals(limit + if (invalid == null) 1L else 0L, consumed)
+            if (invalid == null) {
+                assertEquals(GameArtworkFailure.BYTES, (failure as GameArtworkValidationException).kind)
+            } else {
+                assertFalse(failure is GameArtworkValidationException)
+            }
+        }
+    }
+
     @Test fun interruptionDuringArtworkReadPreventsPublicationAndCleansStage() {
         val context = storageContext(temporary.newFolder("interrupted-stream"))
         val files = GameArtworkFiles(context)
