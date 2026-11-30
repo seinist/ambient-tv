@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from core_build_policy import validate_catalog
 from benchmark_core_matrix import matrix
 from run_core_benchmark import sha
-from core_benchmark_fixture import snapshot_tree
+from core_benchmark_fixture import snapshot_tree, validate_output_location
 
 ROOT=Path(__file__).resolve().parents[1]
 JITS={"citra2018":"citra-arm64-jit","yabause":"yabause-arm64-jit"}
@@ -84,7 +84,7 @@ def validate(args):
     catalog=json.loads(args.catalog.read_text())
     targets=selection(catalog,args.abi,args.cores,args.include_jit)
     entries={c["core"]:c for c in catalog["cores"]}
-    args.output.mkdir(parents=True,exist_ok=False)
+    validate_output_location(args.output, args.fixture_root).mkdir(parents=True,exist_ok=False)
     adb=["adb"]+(["-s",args.serial] if args.serial else [])
     serial=subprocess.check_output([*adb,"get-serialno"],text=True).strip()
     if not serial or serial=="unknown":
