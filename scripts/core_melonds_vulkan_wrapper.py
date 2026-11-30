@@ -205,7 +205,7 @@ NATIVE_ENGINE_PATCHES = [
     ["src/GPU.cpp","            info[b] = flags & 0xF;","            info[b] = Rend && Rend->AmbientCaptureMetadata() ? flags : (flags & 0xF);"],
     ["src/GPU.cpp","            info[b] = cbf & 0xF;","            info[b] = Rend && Rend->AmbientCaptureMetadata() ? cbf : (cbf & 0xF);"],
     ["src/GPU.h","    int GetCaptureBlock_LCDC(u32 offset);","    int GetCaptureBlock_LCDC(u32 offset);\n    // Native batching and recovery must match both owner and size.\n    u16 GetAmbientCaptureFlags(u32 bank, u32 block) const noexcept {\n        return bank < 4 && block < 4 ? VRAMCaptureBlockFlags[bank*4+block] : 0;\n    }"],
-    ["src/GPU.cpp","void GPU::SyncAllVRAMCaptures()\n{\n    for (u32 b = 0; b < 16; b++)","void GPU::SyncAllVRAMCaptures()\n{\n    // The native renderer may retire one batch per physical bank.\n    // The ordinary callbacks below still handle legacy renderers and\n    // any owners not included in the batch.\n    for (u32 bank = 0; bank < 4; ++bank)\n        Rend->SyncAmbientCaptureBank(bank);\n    for (u32 b = 0; b < 16; b++)"]
+    ["src/GPU.cpp","void GPU::SyncAllVRAMCaptures()\n{\n    for (u32 b = 0; b < 16; b++)","void GPU::SyncAllVRAMCaptures()\n{\n    if (!Rend) return;\n    // The native renderer may retire one batch per physical bank.\n    // The ordinary callbacks below still handle legacy renderers and\n    // any owners not included in the batch.\n    for (u32 bank = 0; bank < 4; ++bank)\n        Rend->SyncAmbientCaptureBank(bank);\n    for (u32 b = 0; b < 16; b++)"]
 ]
 NATIVE_ENGINE_SOURCES = tuple(p[0] for p in NATIVE_ENGINE_PATCHES)
 

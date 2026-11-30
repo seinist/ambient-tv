@@ -389,17 +389,20 @@ public:
     }
 
 private:
+    bool liveCaptureOwner(unsigned bank,unsigned start,unsigned size) const noexcept {
+        if(bank>=4||start>=4||size>=4)return false;
+        for(unsigned i=0;i<(size?size:1u);++i)
+            if(!captureFlagsMatch(GPU.GetAmbientCaptureFlags(bank,(start+i)&3u),bank,start,size))
+                return false;
+        return true;
+    }
     bool buildCaptureBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
         if(bank>=4)return false;
         for(unsigned start=0;start<4;++start){
             const unsigned flags=GPU.GetAmbientCaptureFlags(bank,start);
             const unsigned size=(flags>>6)&3u;
             if(!captureFlagsMatch(flags,bank,start,size))continue;
-            // Each physical block must still have the same owner.
-            for(unsigned i=0;i<(size?size:1u);++i)
-                if(!captureFlagsMatch(GPU.GetAmbientCaptureFlags(bank,(start+i)&3u),bank,start,size))
-                    return false;
-            if(!batch.append(bank,start,size,coverage_))return false;
+            if(!liveCaptureOwner(bank,start,size)||!batch.append(bank,start,size,coverage_))return false;
         }
         return true;
     }
@@ -476,7 +479,17 @@ private:
         status_=VK_SUCCESS;
         for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank){
             CaptureReadbackBatch batch;
-            if(buildCaptureBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
+            if(buildCaptureBankBatch(bank,batch)){
+                if(batch.count)syncCaptureBatch(batch);
+                continue;
+            }
+            // One inconsistent mapping must not suppress recovery of
+            // unrelated owners whose complete block identities still match.
+            for(unsigned start=0;start<4&&status_==VK_SUCCESS;++start){
+                const unsigned size=(GPU.GetAmbientCaptureFlags(bank,start)>>6)&3u;
+                if(liveCaptureOwner(bank,start,size)&&coverage_.pending(bank,start,size))
+                    SyncVRAMCapture(bank,start,size,false);
+            }
         }
         status_=failure;
         frame_=interrupted;
