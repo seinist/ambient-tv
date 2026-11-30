@@ -153,5 +153,36 @@ int main(){
         ++scanCases;
     }
     std::printf("PASS %u bounded cache scan cases\n",scanCases);
+    unsigned mixedCases=0;
+    for(unsigned mask=0;mask<4096;++mask){
+        std::unordered_map<uint64_t,Entry> c;
+        std::vector<Slot> f[8][8];
+        std::vector<uint64_t> required;
+        unsigned expected=0;
+        for(unsigned x=0;x<3;++x){
+            const unsigned demand=(mask>>(4*x))&3u;
+            const unsigned available=(mask>>(4*x+2))&1u;
+            const unsigned cold=1+((mask>>(4*x+3))&1u);
+            const uint64_t base=uint64_t(x)<<20;
+            c.emplace(base,Entry{{x+1,0}});
+            required.push_back(base);
+            for(unsigned i=0;i<cold;++i)c.emplace(base+16+i,Entry{{x+1,16+i}});
+            for(unsigned i=0;i<available;++i)f[x][0].push_back({x+1,32+i});
+            for(unsigned i=0;i<demand;++i)required.push_back(base+64+i);
+            expected+=std::min(cold,demand>available?demand-available:0u);
+        }
+        assert(recycleColdTextureLayers(c,f,required.data(),required.size())==expected);
+        for(unsigned x=0;x<3;++x){
+            const unsigned demand=(mask>>(4*x))&3u;
+            const unsigned available=(mask>>(4*x+2))&1u;
+            const unsigned cold=1+((mask>>(4*x+3))&1u);
+            const unsigned reclaimed=std::min(cold,demand>available?demand-available:0u);
+            const uint64_t base=uint64_t(x)<<20;
+            assert(c.count(base)&&f[x][0].size()==available+reclaimed);
+            assert(c.count(base+16)+(cold==2?c.count(base+17):0)==cold-reclaimed);
+        }
+        ++mixedCases;
+    }
+    std::printf("PASS %u mixed dimension cases\n",mixedCases);
     std::printf("PASS %u array reclamation, %u protected scene configurations, %u key cases, %u layer recycling cases\n",count,pressureCases,keyCases,layerCases);
 }
