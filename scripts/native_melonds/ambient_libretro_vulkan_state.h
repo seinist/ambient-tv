@@ -177,21 +177,32 @@ public:
     }
     // Ordinary settings changes and software fallback can be retried on
     // the next retro_run. Retain the old context on failed retirement.
-    bool TryReleaseEngine(melonDS::NDS* nds,bool allowLostDevice) noexcept {
+    bool TryReleaseEngine(melonDS::NDS* nds,bool allowLostDevice,bool allowCaptureDiscard=false) noexcept {
         if(ring_.frame())return false;
+        bool discarded=false;
         try {
             if(nds&&dynamic_cast<avk::EmulatorRenderer*>(&nds->GetRenderer())&&
-               !nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds),allowLostDevice))
+               !nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds),
+                                       allowLostDevice,allowCaptureDiscard,&discarded))
                 return false;
         }catch(...){return false;}
+        if(discarded){
+            try{retro::set_warn_message("Vulkan capture data could not be fully recovered; some graphics state may be lost.");}
+            catch(...){}
+        }
         return true;
     }
-    bool TryRelease(melonDS::NDS* nds) noexcept {
-        if(!TryReleaseEngine(nds,true))return fail();
+    bool TryRelease(melonDS::NDS* nds,bool allowCaptureDiscard=false) noexcept {
+        if(!TryReleaseEngine(nds,true,allowCaptureDiscard))return fail();
         if(ring_.tryReset()!=VK_SUCCESS)return fail();
         presentation_.reset();interface_=nullptr;presentationReady_=false;health_.reset();
         failed_=false;scale_=0;
         return true;
+    }
+    // Forced frontend context destruction cannot be deferred. Retry once
+    // with an explicit data-loss policy, never a weaker GPU retirement proof.
+    bool ForceRelease(melonDS::NDS* nds) noexcept {
+        return TryRelease(nds)||TryRelease(nds,true);
     }
     // Called after the engine renderer has been replaced, while its
     // frontend VkDevice and queue are still alive.

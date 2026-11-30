@@ -11,9 +11,10 @@ enum VkResult {
 };
 struct Evidence {
     unsigned syncs=0,prepares=0,installs=0,nativeDestroyed=0,softDestroyed=0;
-    unsigned ringResets=0,presentationResets=0,captureTransfers=0;
+    unsigned ringResets=0,presentationResets=0,captureTransfers=0,warnings=0;
     bool queueRetired=false,allowLost=false;
 } evidence;
+namespace retro {void set_warn_message(const char*){++evidence.warnings;}}
 namespace melonDS {
 using u16=unsigned short;
 using u32=unsigned;
@@ -21,7 +22,7 @@ struct NDS;
 struct Renderer {
     virtual ~Renderer()=default;
     virtual bool PrepareRendererRelease(bool) noexcept{return true;}
-    virtual bool PrepareCaptureTransfer(bool) noexcept{return true;}
+    virtual bool PrepareCaptureTransfer(bool,bool,bool& discarded) noexcept{discarded=false;return true;}
 };
 struct SoftRenderer final:Renderer {
     explicit SoftRenderer(NDS&){}
@@ -37,7 +38,7 @@ struct GPU {
     void InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer){
         ++evidence.installs;Rend=std::move(renderer);
     }
-    bool TrySetRenderer(std::unique_ptr<Renderer>&& renderer,bool allowLostDevice) noexcept;
+    bool TrySetRenderer(std::unique_ptr<Renderer>&& renderer,bool allowLostDevice,bool allowCaptureDiscard=false,bool* discardedCapture=nullptr) noexcept;
 };
 struct NDS {
     struct GPU GPU;
@@ -52,10 +53,11 @@ struct EmulatorRenderer final:melonDS::Renderer {
         assert(!requireProof||evidence.queueRetired);
         ++evidence.nativeDestroyed;
     }
-    bool PrepareCaptureTransfer(bool allowLost) noexcept override{
+    bool PrepareCaptureTransfer(bool allowLost,bool allowCaptureDiscard,bool& discarded) noexcept override{
         assert(evidence.queueRetired&&!evidence.installs);
         ++evidence.captureTransfers;evidence.allowLost=allowLost;
-        return capturesReady;
+        discarded=!capturesReady&&allowCaptureDiscard;
+        return capturesReady||allowCaptureDiscard;
     }
     bool PrepareRendererRelease(bool allowLost) noexcept override{
         ++evidence.prepares;evidence.allowLost=allowLost;
@@ -135,6 +137,28 @@ int main(){
         assert(evidence.captureTransfers==2&&evidence.prepares==3&&evidence.syncs==1&&evidence.installs==1);
         assert(evidence.nativeDestroyed==1&&!evidence.ringResets&&wrapper.interface_);
         for(auto flags:nds.GPU.VRAMCaptureBlockFlags)assert(!flags);
+        ++count;
+    }
+    // Forced teardown may explicitly discard unresolved capture data, but
+    // only after the second retirement gate commits the ownership change.
+    for(bool retirement:{false,true}){
+        evidence={};melonDS::NDS nds;
+        auto native=std::make_unique<avk::EmulatorRenderer>();
+        native->capturesReady=false;native->admitAfterSync=retirement;
+        auto* old=native.get();nds.GPU.Rend=std::move(native);
+        for(unsigned b=0;b<16;++b)nds.GPU.VRAMCaptureBlockFlags[b]=static_cast<melonDS::u16>(0x8000u+b);
+        VulkanRenderState wrapper;
+        assert(wrapper.ForceRelease(&nds)==retirement);
+        assert(evidence.captureTransfers==2&&evidence.syncs==1);
+        assert(evidence.warnings==unsigned(retirement)&&evidence.nativeDestroyed==unsigned(retirement));
+        assert(evidence.ringResets==unsigned(retirement)&&evidence.presentationResets==unsigned(retirement));
+        if(!retirement){
+            assert(nds.GPU.Rend.get()==old);
+            for(unsigned b=0;b<16;++b)assert(nds.GPU.VRAMCaptureBlockFlags[b]==0x8000u+b);
+            old->admitAfterSync=true;old->capturesReady=true;
+            assert(wrapper.TryRelease(&nds));
+            assert(!evidence.warnings&&evidence.nativeDestroyed==1);
+        }
         ++count;
     }
     // New capture work invalidates the first proof. Retain the renderer

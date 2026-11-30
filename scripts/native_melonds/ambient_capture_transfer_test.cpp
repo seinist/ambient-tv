@@ -17,7 +17,7 @@ struct Targets {
 };
 struct Base {
     virtual ~Base()=default;
-    virtual bool PrepareCaptureTransfer(bool) noexcept=0;
+    virtual bool PrepareCaptureTransfer(bool,bool,bool&) noexcept=0;
 };
 struct Renderer final:Base {
     Coverage coverage_,submittedCoverage_;
@@ -34,6 +34,7 @@ struct Renderer final:Base {
         const unsigned bit=1u<<bank;
         coverage_.mask&=~bit;submittedCoverage_.mask&=~bit;
     }
+    void fail(VkResult r) noexcept{if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)status_=r;}
     void recoverSubmittedCaptures() noexcept {
         assert(!frame_&&!recoveryAttempted_&&status()!=VK_SUCCESS&&status()!=VK_ERROR_DEVICE_LOST);
         assert(submittedCoverage_.anyPending()&&captures_.checkpoint);
@@ -48,7 +49,7 @@ int main(){
     for(auto status:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_INITIALIZATION_FAILED,VK_ERROR_DEVICE_LOST})
       for(bool initialized:{false,true})for(bool recording:{false,true})
       for(bool lost:{false,true})for(bool allowLost:{false,true})
-      for(bool checkpoint:{false,true})for(bool recovered:{false,true})
+      for(bool checkpoint:{false,true})for(bool recovered:{false,true})for(bool allowDiscard:{false,true})
       for(unsigned accepted=0;accepted<16;++accepted)for(unsigned speculative=0;speculative<16;++speculative){
         Renderer r;r.status_=status;r.initialized_=initialized;r.frame_=recording?&r:nullptr;
         r.sharedLost=lost;r.captures_.checkpoint=checkpoint;r.recoverySucceeds=recovered;
@@ -58,8 +59,12 @@ int main(){
         const bool sync=live&&status==VK_SUCCESS;
         const bool recover=live&&status!=VK_SUCCESS&&accepted&&checkpoint;
         const bool expected=!recording&&(terminal?allowLost:!initialized||sync||
-                                          !accepted||(recover&&recovered));
-        assert(r.PrepareCaptureTransfer(allowLost)==expected);
+                                          !accepted||(recover&&recovered)||allowDiscard);
+        const bool expectedDiscard=!recording&&(terminal?(allowLost&&accepted):
+            live&&!sync&&accepted&&!(recover&&recovered)&&allowDiscard);
+        bool discarded=true;
+        assert(r.PrepareCaptureTransfer(allowLost,allowDiscard,discarded)==expected);
+        assert(discarded==expectedDiscard);
         assert(r.banks==(sync?4u:0u)&&r.recoveries==unsigned(recover));
         assert(r.submittedCoverage_.mask==((sync||(recover&&recovered))?0u:accepted));
         assert(r.coverage_.mask==(sync?0u:speculative));
@@ -68,12 +73,14 @@ int main(){
     for(unsigned bank=0;bank<4;++bank)for(auto failure:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST})
       for(bool allowLost:{false,true}){
         Renderer r;r.coverage_.mask=r.submittedCoverage_.mask=15;r.failureBank=bank;r.failure=failure;
-        assert(r.PrepareCaptureTransfer(allowLost)==(failure==VK_ERROR_DEVICE_LOST&&allowLost));
+        bool discarded=false;
+        assert(r.PrepareCaptureTransfer(allowLost,false,discarded)==(failure==VK_ERROR_DEVICE_LOST&&allowLost));
+        assert(discarded==(failure==VK_ERROR_DEVICE_LOST&&allowLost));
         assert(r.banks==bank+1&&!r.recoveries&&r.submittedCoverage_.mask==(15u&~((1u<<bank)-1u)));
         if(failure!=VK_ERROR_DEVICE_LOST){
-            assert(!r.PrepareCaptureTransfer(allowLost)&&r.recoveries==1);
+            assert(!r.PrepareCaptureTransfer(allowLost,false,discarded)&&r.recoveries==1&&!discarded);
             r.recoverySucceeds=true;
-            assert(r.PrepareCaptureTransfer(allowLost)&&r.recoveries==2);
+            assert(r.PrepareCaptureTransfer(allowLost,true,discarded)&&r.recoveries==2&&!discarded);
         }
         ++count;
       }

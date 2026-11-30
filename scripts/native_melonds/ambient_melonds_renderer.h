@@ -118,9 +118,13 @@ public:
     }
     // Checked ownership changes have a retry boundary outside retro_run.
     // Preserve all GPU owner flags until accepted writes are materialized.
-    bool PrepareCaptureTransfer(bool allowLostDevice) noexcept override {
+    bool PrepareCaptureTransfer(bool allowLostDevice,bool allowCaptureDiscard,bool& discarded) noexcept override {
+        discarded=false;
         if(frame_)return false;
-        if(status()==VK_ERROR_DEVICE_LOST)return allowLostDevice;
+        if(status()==VK_ERROR_DEVICE_LOST){
+            discarded=allowLostDevice&&submittedCoverage_.anyPending();
+            return allowLostDevice;
+        }
         if(!initialized_)return true;
         if(status()==VK_SUCCESS){
             for(unsigned bank=0;bank<4&&status()==VK_SUCCESS;++bank)
@@ -132,11 +136,21 @@ public:
             recoveryAttempted_=false;
             recoverSubmittedCaptures();
         }
-        if(status()==VK_ERROR_DEVICE_LOST)return allowLostDevice;
+        if(status()==VK_ERROR_DEVICE_LOST){
+            discarded=allowLostDevice&&submittedCoverage_.anyPending();
+            return allowLostDevice;
+        }
         // Speculative writes in an abandoned frame are not recoverable.
-        // Accepted pending rows, however, cannot be silently discarded.
-        return !submittedCoverage_.anyPending()&&
+        const bool ready=!submittedCoverage_.anyPending()&&
             (status()!=VK_SUCCESS||!coverage_.anyPending());
+        if(ready||!allowCaptureDiscard)return ready;
+        // Only a forced context teardown can discard unresolved data.
+        // The engine still owns all mappings, and its second queue gate
+        // must independently prove retirement before installing a renderer.
+        discarded=true;
+        fail(VK_ERROR_INITIALIZATION_FAILED);
+        recoveryAttempted_=true;
+        return true;
     }
     void PreSavestate() override {
         hadCaptureAtSave_=false;

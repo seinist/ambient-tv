@@ -82,12 +82,12 @@ PATCHES = [
     [
         "render/render.cpp",
         "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {",
-        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        vk->Abort(nds);\n        // A forced frontend callback cannot leave live children of its old context.\n        if (!vk->TryRelease(&nds)) std::abort();\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
+        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        vk->Abort(nds);\n        // A forced frontend callback cannot leave live children of its old context.\n        if (!vk->ForceRelease(&nds)) std::abort();\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
     ],
     [
         "render/render.cpp",
         "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {",
-        "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (nds) vk->Abort(*nds);\n        if (!vk->TryRelease(nds)) std::abort();\n        return;\n    }"
+        "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (nds) vk->Abort(*nds);\n        if (!vk->ForceRelease(nds)) std::abort();\n        return;\n    }"
     ],
     [
         "render/render.cpp",
@@ -251,17 +251,17 @@ NATIVE_ENGINE_PATCHES = [
     [
         "src/GPU.h",
         "    void SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;",
-        "    void SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;\n    bool TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice) noexcept;\n    void InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;"
+        "    void SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;\n    bool TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice, bool allowCaptureDiscard = false, bool* discardedCapture = nullptr) noexcept;\n    void InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;"
     ],
     [
         "src/GPU.h",
         "    virtual void PostSavestate() {}",
-        "    virtual bool PrepareRendererRelease(bool allowLostDevice) noexcept { (void)allowLostDevice; return true; }\n    virtual bool PrepareCaptureTransfer(bool allowLostDevice) noexcept { (void)allowLostDevice; return true; }\n    virtual void PostSavestate() {}"
+        "    virtual bool PrepareRendererRelease(bool allowLostDevice) noexcept { (void)allowLostDevice; return true; }\n    virtual bool PrepareCaptureTransfer(bool allowLostDevice, bool allowCaptureDiscard, bool& discarded) noexcept { (void)allowLostDevice; (void)allowCaptureDiscard; discarded = false; return true; }\n    virtual void PostSavestate() {}"
     ],
     [
         "src/GPU.cpp",
         "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n\n    bool good = false;",
-        "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n    InstallAmbientRenderer(std::move(renderer));\n}\n\nbool GPU::TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice) noexcept\n{\n    if (!renderer) return false;\n    // Keep mappings intact until the first retirement preflight succeeds.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    // Recover all native captures while the complete owner map is still intact.\n    // Legacy renderers retain their original SyncAll callbacks below.\n    if (Rend && !Rend->PrepareCaptureTransfer(allowLostDevice)) return false;\n    // Preserve ownership metadata until the second retirement gate commits.\n    // Any already restored CPU rows remain valid across a retry.\n    u16 previousCaptureFlags[16];\n    for (u32 b = 0; b < 16; ++b) previousCaptureFlags[b] = VRAMCaptureBlockFlags[b];\n    SyncAllVRAMCaptures();\n    // A standalone capture readback can submit after the first preflight.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice))\n    {\n        for (u32 b = 0; b < 16; ++b) VRAMCaptureBlockFlags[b] = previousCaptureFlags[b];\n        return false;\n    }\n    InstallAmbientRenderer(std::move(renderer));\n    return true;\n}\n\nvoid GPU::InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    bool good = false;"
+        "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n    InstallAmbientRenderer(std::move(renderer));\n}\n\nbool GPU::TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice, bool allowCaptureDiscard, bool* discardedCapture) noexcept\n{\n    if (discardedCapture) *discardedCapture = false;\n    if (!renderer) return false;\n    // Keep mappings intact until the first retirement preflight succeeds.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    // Recover all native captures while the complete owner map is still intact.\n    // Legacy renderers retain their original SyncAll callbacks below.\n    bool discarded = false;\n    if (Rend && !Rend->PrepareCaptureTransfer(allowLostDevice, allowCaptureDiscard, discarded)) return false;\n    // Preserve ownership metadata until the second retirement gate commits.\n    // Any already restored CPU rows remain valid across a retry.\n    u16 previousCaptureFlags[16];\n    for (u32 b = 0; b < 16; ++b) previousCaptureFlags[b] = VRAMCaptureBlockFlags[b];\n    SyncAllVRAMCaptures();\n    // A standalone capture readback can submit after the first preflight.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice))\n    {\n        for (u32 b = 0; b < 16; ++b) VRAMCaptureBlockFlags[b] = previousCaptureFlags[b];\n        return false;\n    }\n    InstallAmbientRenderer(std::move(renderer));\n    if (discardedCapture) *discardedCapture = discarded;\n    return true;\n}\n\nvoid GPU::InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    bool good = false;"
     ],
     [
         "src/GPU.h",
