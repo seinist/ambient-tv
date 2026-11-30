@@ -57,6 +57,9 @@ public:
         interface_->wait_sync_index(interface_->handle);
         if(deviceLost())return VK_ERROR_DEVICE_LOST;
         auto& slot=slots_[index];
+        // The v5 index wait retires this index's previous frontend reads.
+        // Core submission retirement is still checked independently.
+        if(slot)slot->frontendLease=false;
         if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height)){
             // Frontend index retirement protects its image reads. A core
             // submission may nevertheless not have been consumed by the
@@ -80,13 +83,17 @@ public:
         return VK_SUCCESS;
     }
     NativeFrameSlot* frame() noexcept{return active_?&active_->frame:nullptr;}
+    VkResult recordingStatus() const noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
+        return active_&&!poisoned_?active_->frame.recordingStatus():VK_ERROR_INITIALIZATION_FAILED;
+    }
     VkRenderPass outputPass() const noexcept{return active_?active_->target.pass():VK_NULL_HANDLE;}
     VkExtent2D outputExtent() const noexcept{return active_?active_->image.extent():VkExtent2D{};}
 
     // Frontend output must be a single linearly sampleable 2D image.
     // The core compositor renders directly to this target, not a CPU copy.
     bool beginOutput(const VkClearColorValue& color) noexcept {
-        if(deviceLost()||!active_||inside_||finished_)return false;
+        if(recordingStatus()!=VK_SUCCESS||inside_||finished_)return false;
         const auto cmd=active_->frame.command();
         if(!cmd)return false;
         VkImageMemoryBarrier barrier{};
@@ -104,7 +111,7 @@ public:
         return inside_;
     }
     bool endOutput() noexcept {
-        if(deviceLost()||!active_||!inside_)return false;
+        if(recordingStatus()!=VK_SUCCESS||!inside_)return false;
         const auto cmd=active_->frame.command();
         if(!cmd)return false;
         vkCmdEndRenderPass(cmd);
@@ -141,6 +148,7 @@ public:
         auto r=submit();
         if(r!=VK_SUCCESS){poisoned_=true;return r;}
         active_->defined=true;
+        active_->frontendLease=true;
         interface_->set_image(interface_->handle,&active_->metadata,0,nullptr,VK_QUEUE_FAMILY_IGNORED);
         active_=nullptr;inside_=finished_=false;
         return VK_SUCCESS;
@@ -150,7 +158,9 @@ public:
     // image. This is a terminal path: no reuse of the output layout.
     VkResult submitWithoutPresentation() noexcept {
         if(deviceLost())return VK_ERROR_DEVICE_LOST;
-        if(!active_||inside_||!active_->frame.command())return VK_ERROR_INITIALIZATION_FAILED;
+        const auto admission=recordingStatus();
+        if(admission!=VK_SUCCESS)return admission;
+        if(inside_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=submit();
         if(r==VK_SUCCESS)r=noteResult(active_->frame.wait());
         poisoned_=true;
@@ -181,9 +191,18 @@ public:
                 [&]{interface_->unlock_queue(interface_->handle);},
                 [&]{return vkQueueWaitIdle(interface_->queue);});
             // A core fence does not retire the frontend's image readers.
-            // Keep every slot and the borrowed context alive on unknown idle.
+            // When no image remains leased, however, independent core
+            // fences can prove safe teardown despite a failed queue wait.
             if(retirement!=VK_SUCCESS&&retirement!=VK_ERROR_DEVICE_LOST){
-                for(const auto& slot:slots_)if(slot){poisoned_=true;return retirement;}
+                for(const auto& slot:slots_)
+                    if(slot&&slot->frontendLease){poisoned_=true;return retirement;}
+                for(const auto& slot:slots_){
+                    if(!slot||!slot->frame.submissionAccepted())continue;
+                    const auto proof=noteResult(slot->frame.wait());
+                    if(proof==VK_ERROR_DEVICE_LOST){retirement=proof;break;}
+                    if(proof!=VK_SUCCESS){poisoned_=true;return proof;}
+                }
+                if(retirement!=VK_ERROR_DEVICE_LOST)retirement=VK_SUCCESS;
             }
         }
         for(auto& slot:slots_){
@@ -205,7 +224,7 @@ private:
         RasterImage image;
         RasterTarget target;
         Image metadata{};
-        bool defined=false;
+        bool defined=false,frontendLease=false;
         ~Slot(){frame.reset();target.reset();image.reset();}
         VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget) noexcept {
             auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget);
