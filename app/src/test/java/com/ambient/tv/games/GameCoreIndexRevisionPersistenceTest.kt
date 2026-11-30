@@ -13,7 +13,7 @@ class GameCoreIndexRevisionPersistenceTest {
         if (profile == "baseline") "cores-$n" else "core-experiments-$profile--$n"
     private fun time(n: Int) = Instant.parse("2026-11-30T00:00:00Z").plusSeconds(n.toLong()).toString()
     private fun rejected(action: () -> Unit) {
-        check(runCatching(action).exceptionOrNull() is IOException)
+        check(runCatching(action).exceptionOrNull() is GameCoreSignatureException)
     }
     private fun fixture(action: (File) -> Unit) {
         val temp = Files.createTempDirectory("core-index-revision-test").toFile()
