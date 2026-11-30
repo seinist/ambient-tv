@@ -10,7 +10,7 @@ enum VkResult {
     VK_ERROR_OUT_OF_HOST_MEMORY=-1,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2,VK_NOT_READY=1,VK_TIMEOUT=2
 };
 struct Driver {
-    unsigned locks=0,unlocks=0,waits=0,failures=0,resets=0;
+    unsigned locks=0,unlocks=0,waits=0,failures=0,resets=0,frameWaits=0;
     bool locked=false;
     VkResult failure=VK_SUCCESS,final=VK_SUCCESS,proof=VK_NOT_READY;
 } driver;
@@ -33,11 +33,13 @@ struct Frame {
     VkResult result;
     unsigned waits=0,discards=0;
     bool submissionAccepted() const{return accepted;}
-    VkResult wait(){++waits;return result;}
+    VkResult wait(){++waits;++driver.frameWaits;return result;}
     VkResult discard(){++discards;return result;}
-    void reset(VkResult proof){assert(!driver.locked);++driver.resets;driver.proof=proof;assert(!waits);}
+    void reset(VkResult proof){assert(!driver.locked);++driver.resets;driver.proof=proof;}
 };
-struct Slot {Frame frame;};
+struct VkExtent2D {unsigned width,height;};
+struct Image {VkExtent2D size{256,384};VkExtent2D extent() const{return size;}};
+struct Slot {Frame frame;Image image{};};
 struct Ring {
     Slot* active_;
     bool inside_,finished_,poisoned_;
@@ -46,6 +48,10 @@ struct Ring {
     std::array<std::unique_ptr<Slot>,3> slots_{};
     unsigned mask_=0;
 #include "ambient_ring_reset_hook.inc"
+    VkResult resize(std::unique_ptr<Slot>& slot,VkExtent2D extent){
+#include "ambient_ring_resize_hook.inc"
+        return VK_SUCCESS;
+    }
 };
 
 int main(){
@@ -84,7 +90,7 @@ int main(){
         const unsigned calls=connected?(retry?(failures<2?failures+1:3):1):0;
         const auto proof=!connected?VK_NOT_READY:failures>=calls?failure:final;
         assert(driver.waits==calls&&driver.locks==unsigned(connected)&&driver.unlocks==unsigned(connected));
-        assert(driver.resets==2&&driver.proof==proof&&!driver.locked);
+        assert(driver.resets==2&&driver.proof==proof&&!driver.locked&&!driver.frameWaits);
         assert(!ring.interface_&&!ring.active_&&!ring.mask_&&!ring.inside_&&!ring.finished_&&!ring.poisoned_);
         for(const auto& slot:ring.slots_)assert(!slot);
         ++teardown;
@@ -103,5 +109,21 @@ int main(){
         assert(driver.waits==calls&&driver.locks==unsigned(valid)&&driver.unlocks==unsigned(valid)&&!driver.locked);
         ++engine;
       }
-    std::printf("PASS %u injected ring discard states, %u teardown states and %u engine queue states\n",count,teardown,engine);
+    unsigned resize=0;
+    for(bool present:{false,true})for(bool width:{false,true})for(bool height:{false,true})
+      for(bool poisoned:{false,true})
+      for(auto status:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_TIMEOUT}){
+        driver={};Ring ring{nullptr,false,false,poisoned};
+        auto slot=present?std::make_unique<Slot>(Slot{{true,status}}):nullptr;
+        const auto* previous=slot.get();
+        const bool changed=present&&(width||height);
+        assert(ring.resize(slot,{256u+unsigned(width),384u+unsigned(height)})==(changed?status:VK_SUCCESS));
+        assert(driver.frameWaits==unsigned(changed));
+        assert(driver.resets==unsigned(changed&&status==VK_SUCCESS));
+        if(changed&&status==VK_SUCCESS)assert(!slot&&driver.proof==VK_SUCCESS);
+        else assert(slot.get()==previous);
+        assert(ring.poisoned_==(poisoned||(changed&&status!=VK_SUCCESS)));
+        ++resize;
+      }
+    std::printf("PASS %u injected ring discard states, %u teardown states, %u engine queue states and %u resize states\n",count,teardown,engine,resize);
 }
