@@ -1080,6 +1080,32 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
         VK_IMAGE_ASPECT_COLOR_BIT,true,0,exact),"admit exactly budgeted texture");
     require(budgeted.allocationBytes()==exact,"probed image size differs from allocated size");
     budgeted.reset();
+
+    // Force an adaptive allocation under a real one-layer device budget.
+    // The returned layer count must match the successfully created image.
+    VkDeviceSize single{};
+    check(RasterImage::probeAllocation(physical,device,VK_FORMAT_R8G8B8A8_UINT,{128,128},1,usage,single),
+          "probe single adaptive texture layer");
+    TextureArrayPool adaptive;
+    require(adaptive.initialize(physical,device,single),"adaptive pool");
+    require(adaptive.beginFrame(frame.command(),frame.uploads()),"bind adaptive pool");
+    VulkanTexcacheLoader loader{&adaptive};
+    uint32_t layers=64,adaptiveHandle=0;
+    require(loader.TryAllocateTexture(128,128,layers,adaptiveHandle)&&adaptiveHandle&&layers>=1&&layers<=64,
+            "adaptive allocation failed despite available single layer");
+    require(adaptive.allocatedBytes()<=single&&adaptive.status()==VK_SUCCESS,
+            "adaptive allocation exceeded budget or retained a failed status");
+    VkDeviceSize admitted{};
+    check(RasterImage::probeAllocation(physical,device,VK_FORMAT_R8G8B8A8_UINT,{128,128},layers,usage,admitted),
+          "probe admitted adaptive layers");
+    require(admitted==adaptive.allocatedBytes(),"adaptive layer count differs from allocation");
+    adaptive.endFrame();
+    require(adaptive.view(adaptiveHandle),"adaptive texture not shader-ready");
+    check(frame.submit(queue),"submit adaptive texture clear");
+    check(frame.wait(),"retire adaptive allocation");
+    adaptive.reset();
+    check(frame.begin(),"begin normal rollover frame");
+
     TextureArrayPool pool;
     require(pool.initialize(physical,device),"rollover pool");
     struct Context {NativeFrameSlot* frame;VkQueue queue;unsigned count;VkCommandBuffer command;};

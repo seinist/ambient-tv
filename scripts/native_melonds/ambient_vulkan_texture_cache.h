@@ -160,10 +160,10 @@ public:
            (rollover&&!context)||(!rollover&&(context||reserve)))return false;
         cmd_=cmd;arena_=&arena;rollover_=rollover;context_=context;reserve_=reserve;return true;
     }
-    void endFrame() noexcept{
+    void endFrame(bool complete=true) noexcept{
         // A failed decode is abandoned by the owner; never record more
         // commands into a possibly failed slot. Reset drops its ledger.
-        if(cmd_&&failure_==VK_SUCCESS)flushWrites();
+        if(complete&&cmd_&&failure_==VK_SUCCESS)flushWrites();
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
     }
     VkResult status() const noexcept{return failure_;}
