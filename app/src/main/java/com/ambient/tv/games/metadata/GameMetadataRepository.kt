@@ -53,7 +53,9 @@ class GameMetadataRepository @Inject constructor(
     private val nameDatabaseLock = Mutex()
     private val jobsLock = Any()
     private val folderJobs = mutableMapOf<String, MutableMap<Job, Int>>()
-    private val previews get() = File(context.cacheDir, "game_metadata_previews")
+    private val previewCache by lazy {
+        GameArtworkPreviewCache(File(context.cacheDir, "game_metadata_previews"), GameArtworkFiles.MAX_IMAGE_BYTES)
+    }
     private val incoming get() = File(context.cacheDir, "game_metadata_fetch")
     private val maintenanceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val reconcileRequests = Channel<Unit>(Channel.CONFLATED)
@@ -291,24 +293,24 @@ class GameMetadataRepository @Inject constructor(
             register(owner, job)
             val key = gameMetadataTupleDigest("artwork-preview:v1", provider, reference)
             try { previewLocks[(key.hashCode() and Int.MAX_VALUE) % previewLocks.size].withLock {
-                val directory = File(previews, gameMetadataDigest(owner))
-                val output = File(directory, "$key.image")
-                if (ticket != null && library.metadataTicket(ticket.fileId) != ticket) return@withLock null
-                if (output.isFile && System.currentTimeMillis() - output.lastModified() < PREVIEW_TTL) {
-                    return@withLock output.absolutePath
+                val ownerKey = gameMetadataDigest(owner)
+                val requestContext = currentCoroutineContext()
+                fun current(): Boolean {
+                    requestContext.ensureActive()
+                    return ticket == null || library.metadataTicket(ticket.fileId) == ticket
                 }
-                directory.mkdirs()
-                val temporary = File.createTempFile("preview-", ".tmp", directory)
+                if (!current()) return@withLock null
+                previewCache.get(ownerKey, key)?.let { return@withLock it.absolutePath }
+                val stage = previewCache.begin(ownerKey)
                 try {
-                    val found = downloadSlots.withPermit { providers.downloadArtwork(provider, reference, temporary) }
-                    currentCoroutineContext().ensureActive()
+                    val found = downloadSlots.withPermit { providers.downloadArtwork(provider, reference, stage.file) }
+                    requestContext.ensureActive()
                     if (!found) return@withLock null
-                    validateImage(temporary)
-                    if (ticket != null && library.metadataTicket(ticket.fileId) != ticket) return@withLock null
-                    if (!temporary.renameTo(output)) throw IOException("The image preview cannot be stored")
-                    trimPreviews(output)
-                    output.absolutePath
-                } finally { temporary.delete() }
+                    previewCache.publish(stage, key, ::validateImage, ::current)?.absolutePath
+                } finally {
+                    try { previewCache.discard(stage) }
+                    catch (error: IOException) { timber.log.Timber.w(error, "Preview cleanup deferred") }
+                }
             } } finally { unregister(owner, job) }
         }
 
@@ -677,9 +679,7 @@ class GameMetadataRepository @Inject constructor(
         running.forEach { it.cancel() }
         running.forEach { it.join() }
         withContext(Dispatchers.IO) {
-            val directory = File(previews, gameMetadataDigest(folderId))
-            directory.listFiles()?.forEach { it.delete() }
-            directory.delete()
+            previewCache.removeOwner(gameMetadataDigest(folderId))
         }
     }
 
@@ -843,36 +843,16 @@ class GameMetadataRepository @Inject constructor(
 
     /** Folder/source/backup reconciliation also removes short-lived image chooser previews. */
     private fun reconcilePreviews() {
-        if (!previews.isDirectory) return
         val folders = library.folders().associateBy { gameMetadataDigest(it.id) }
-        for (directory in previews.listFiles().orEmpty()) {
-            val folder = folders[directory.name]
-            if ((folder == null || library.folderGameCount(folder.id) == 0) &&
-                directory.name.matches(Regex("[a-f0-9]{64}")) &&
-                directory.canonicalFile.parentFile == previews.canonicalFile) {
-                directory.listFiles()?.forEach { it.delete() }
-                directory.delete()
-            }
-        }
-    }
-
-    private fun trimPreviews(keep: File) {
-        val entries = previews.listFiles()?.filter { it.isDirectory && it.name.matches(Regex("[a-f0-9]{64}")) }
-            ?.flatMap { it.listFiles().orEmpty().asList() }?.filter { it.isFile && it.extension == "image" }
-            ?.sortedByDescending(File::lastModified).orEmpty()
-        var used = 0L
-        var retained = 0
-        for (entry in entries) {
-            if (entry != keep && (retained >= 48 || used + entry.length() > 32L * 1024 * 1024 ||
-                    System.currentTimeMillis() - entry.lastModified() > PREVIEW_TTL)) entry.delete()
-            else { used += entry.length(); retained++ }
+        val unassigned = gameMetadataDigest("unassigned")
+        previewCache.reconcile { owner ->
+            owner == unassigned || folders[owner]?.let { library.folderGameCount(it.id) > 0 } == true
         }
     }
 
     companion object {
         private const val FOUND_TTL = 30L * 24 * 60 * 60 * 1000
         private const val MISSING_TTL = 7L * 24 * 60 * 60 * 1000
-        private const val PREVIEW_TTL = 24L * 60 * 60 * 1000
         private const val BATCH_PULSE_NS = 250_000_000L
     }
 }
