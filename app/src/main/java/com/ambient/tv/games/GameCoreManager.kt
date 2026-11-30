@@ -402,7 +402,7 @@ class GameCoreManager @Inject constructor(
                         }
                         // Close the source before committing the replacement, including close failures.
                         owned.close()
-                        checkElf(partial, pageSize(), currentAbi)
+                        validateCoreElf(partial, pageSize(), currentAbi) { job?.ensureActive() }
                         if (!partial.setReadOnly()) throw IOException("Cannot protect core binary")
                         job?.ensureActive()
                         replaceInstalled(core, actualSource, partial, origin) { job?.ensureActive() }
