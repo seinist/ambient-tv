@@ -4,6 +4,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameVulkanSurfaceWorkTest {
+    @Test fun gateQueueInterleavingsKeepExplicitBarriersAndLatestIntent() {
+        for (bits in 0 until 4096) {
+            val requests = GameVulkanFullscreenRequests()
+            val tickets = mutableListOf<GameVulkanFullscreenRequests.Ticket>()
+            var expected: GameVulkanFullscreenRequests.Ticket? = null
+            var generation = 1L
+            repeat(6) { step ->
+                when ((bits shr (2 * step)) and 3) {
+                    0, 1 -> {
+                        val enable = ((bits shr (2 * step)) and 3) == 1
+                        if (step == 3) generation++
+                        val poll = step % 2 == 0
+                        val duplicate = (enable || poll) && expected?.enable == enable &&
+                            expected?.generation == generation
+                        val ticket = requests.request(generation, enable, poll)
+                        assertEquals(duplicate, ticket == null)
+                        if (ticket != null) {
+                            tickets.add(ticket)
+                            expected = ticket
+                        }
+                    }
+                    2 -> if (tickets.isNotEmpty()) {
+                        val ticket = tickets.removeAt(0)
+                        assertEquals(!ticket.enable || expected === ticket, requests.begin(ticket))
+                        if (expected === ticket) expected = null
+                    }
+                    3 -> if (tickets.isNotEmpty()) {
+                        val ticket = tickets.removeAt(tickets.lastIndex)
+                        requests.enqueueFailed(ticket)
+                        if (expected === ticket) expected = null
+                    }
+                }
+            }
+            for (ticket in tickets) {
+                assertEquals(!ticket.enable || expected === ticket, requests.begin(ticket))
+                if (expected === ticket) expected = null
+            }
+            val ticket = checkNotNull(requests.request(generation, true))
+            repeat(8) { assertNull(requests.request(generation, true)) }
+            assertTrue(requests.begin(ticket))
+        }
+    }
+
     @Test fun gateRequestsCoalesceOnlyWhilePositiveRequestIsQueued() {
         val requests = GameVulkanFullscreenRequests()
         val first = checkNotNull(requests.request(1, true))
