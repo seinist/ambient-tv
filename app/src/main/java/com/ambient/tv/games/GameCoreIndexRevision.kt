@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -24,9 +25,21 @@ internal class CoreIndexRevisionGuard(
 
     init { require(maxTagsPerProfile > 0) }
 
+    // Treat a failed local trust checkpoint as an integrity incident, not ordinary
+    // network unavailability that AUTO could present as a Buildbot fallback.
+    private inline fun <T> checkpoint(action: () -> T): T = try {
+        action()
+    } catch (error: GameCoreSignatureException) {
+        throw error
+    } catch (error: IOException) {
+        throw GameCoreSignatureException("Cannot verify or persist core index revision").apply { initCause(error) }
+    } catch (error: SecurityException) {
+        throw GameCoreSignatureException("Cannot access core index revision").apply { initCause(error) }
+    }
+
     private fun load(profile: String): CoreIndexRevisionSnapshot? {
         if (profile !in loaded) {
-            val snapshot = store?.load(profile)
+            val snapshot = checkpoint { store?.load(profile) }
             if (snapshot != null) {
                 if (snapshot.tags.size !in 1..maxTagsPerProfile || snapshot.tag !in snapshot.tags ||
                     parseCoreIndexCreated(snapshot.created) == null)
@@ -63,7 +76,7 @@ internal class CoreIndexRevisionGuard(
             throw GameCoreSignatureException("Core index revision history exceeds limit")
         val next = CoreIndexRevisionSnapshot(tag, created, digest, tags + tag)
         // Do not advance memory or expose the verified index before the durable store accepts it.
-        store?.save(profile, next)
+        checkpoint { store?.save(profile, next) }
         observed[profile] = next
     }
 }
