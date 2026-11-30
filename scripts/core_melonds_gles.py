@@ -786,13 +786,13 @@ def prepare_engine(root, revision=None):
 
 def prepare_texcache(source):
     source = replace(source, "    void Reset()\n    {",
-        "    size_t PruneUnusedArrays()\n    {\n"
+        "    size_t PruneUnusedArrays(const uint64_t* keys = nullptr, size_t count = 0)\n    {\n"
         "        return ambient::melonds::pruneUnusedTextureArrays(Cache, TexArrays, FreeTextures,\n"
-        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); });\n"
+        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); }, keys, count);\n"
         "    }\n\n"
         "    size_t PruneUnneededArrays(const uint64_t* keys, size_t count)\n    {\n"
         "        return ambient::melonds::pruneUnneededTextureArrays(Cache, TexArrays, FreeTextures, keys, count,\n"
-        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); });\n"
+        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); }, true);\n"
         "    }\n\n"
         "    uint64_t RequiredTextureBytes(const uint64_t* keys, size_t count) const\n    {\n"
         "        return ambient::melonds::requiredTextureBytes(Cache, FreeTextures, keys, count);\n"
