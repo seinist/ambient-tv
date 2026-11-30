@@ -340,4 +340,54 @@ class CompanionGamepadTest {
         assertEquals(GameTouchMode.HYBRID, companionDefaultTouchMode("n64"))
         assertEquals(GameTouchMode.DUAL, companionDefaultTouchMode("psx"))
     }
+
+    @Test fun gameTouchMetadataUpdatesWithoutReclaimingPortsOrChangingContext() {
+        val input = pad()
+        val key = "a".repeat(40)
+        val nextKey = "b".repeat(40)
+        val settings = com.ambient.tv.ui.gamepad.retro.RetroInputSettings
+        settings.attach(emptyMap()) {}
+        try {
+            CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
+                touchGameKey = key, touchGameVariant = "hexen-classic") {}
+            CompanionGamepadSession.setReady(input, true)
+            assertEquals(0, CompanionGamepadSession.claim("phone", "paired-phone"))
+            val original = requireNotNull(CompanionGamepadSession.info("phone"))
+            assertEquals(key, original.touchGameKey)
+            assertEquals("hexen-classic", original.touchGameVariant)
+            CompanionGamepadSession.setTouchGameVariant(input, "heretic-modern")
+            val ack = requireNotNull(CompanionGamepadSession.info("phone", includeDescriptions = false))
+            assertEquals(original.sessionId, ack.sessionId)
+            assertEquals(original.contextRevision, ack.contextRevision)
+            assertEquals(0, CompanionGamepadSession.port("phone"))
+            assertTrue(ack.ready)
+            assertEquals("heretic-modern", ack.touchGameVariant)
+            assertEquals(key, ack.touchGameKey)
+            val encoded = companionRealtimeJson.encodeToString(CompanionGamepadInfo.serializer(), ack)
+            assertEquals(ack, companionJson.decodeFromString(CompanionGamepadInfo.serializer(), encoded))
+            val oldPeer = companionJson.decodeFromString(CompanionGamepadInfo.serializer(), """{"sessionId":"legacy","systemId":"doom"}""")
+            assertNull(oldPeer.touchGameKey)
+            assertNull(oldPeer.touchGameVariant)
+            CompanionGamepadSession.setTouchGameVariant(input, null)
+            val cleared = requireNotNull(CompanionGamepadSession.info("phone", includeDescriptions = false))
+            assertNull(companionGamepadInfoWithMetadata(original, cleared)?.touchGameVariant)
+            CompanionGamepadSession.setTouchGameVariant(input, "/private/path")
+            assertNull(CompanionGamepadSession.info("phone")?.touchGameVariant)
+            CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
+                touchGameKey = nextKey, touchGameVariant = "auto") {}
+            val next = requireNotNull(CompanionGamepadSession.info())
+            assertNotEquals(original.sessionId, next.sessionId)
+            assertEquals(nextKey, next.touchGameKey)
+            assertEquals("auto", next.touchGameVariant)
+            assertFalse(next.ready)
+            CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
+                touchGameKey = "/private/path", touchGameVariant = "classic") {}
+            assertNull(CompanionGamepadSession.info()?.touchGameKey)
+            assertNull(CompanionGamepadSession.info()?.touchGameVariant)
+        } finally {
+            CompanionGamepadSession.detach(input)
+            settings.attach(emptyMap()) {}
+        }
+    }
+
 }
