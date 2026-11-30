@@ -1806,6 +1806,11 @@ def remaining_compatibility_patch(core, relative, old):
     return ((core == "gearcoleco" and relative == "platforms/libretro/libretro.cpp" and
              old.startswith(("#include <math.h>\n", "static bool read_file(",
                              "static bool read_game_info(", "static bool load_rom("))) or
+            (core == "gearcoleco" and relative == "src/GearcolecoCore.cpp" and
+             old.startswith(("    runtime_info.screen_width = m_pVideo->GetScreenWidth();",
+                             "            m_pVideo->Render16bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, true);",
+                             "            m_pVideo->Render32bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, true);",
+                             "    m_pVideo->RenderIndices(srcBuffer, finalIndexBuffer, size, true);"))) or
             (core == "gambatte" and relative == "libgambatte/libretro/libretro.cpp" and
              old.startswith(("static INLINE bool audio_out_buffer_resize(",
                              'extern "C" void audio_out_buffer_write(',
@@ -2875,6 +2880,30 @@ PATCHES["handy"] += [
     ]
 ]
 
+# Gearcoleco missing-firmware output: fixed geometry and no overscan in every profile.
+PATCHES["gearcoleco"] += [
+    [
+        "src/GearcolecoCore.cpp",
+        "    runtime_info.screen_width = m_pVideo->GetScreenWidth();\n    runtime_info.screen_height = m_pVideo->GetScreenHeight();",
+        "    // The missing-firmware image is always 256x192, regardless of the VDP mode.\n    runtime_info.screen_width = IsReady() ? m_pVideo->GetScreenWidth() : GC_RESOLUTION_WIDTH;\n    runtime_info.screen_height = IsReady() ? m_pVideo->GetScreenHeight() : GC_RESOLUTION_HEIGHT;"
+    ],
+    [
+        "src/GearcolecoCore.cpp",
+        "            m_pVideo->Render16bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, true);",
+        "            m_pVideo->Render16bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, IsReady());"
+    ],
+    [
+        "src/GearcolecoCore.cpp",
+        "            m_pVideo->Render32bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, true);",
+        "            m_pVideo->Render32bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, IsReady());"
+    ],
+    [
+        "src/GearcolecoCore.cpp",
+        "    m_pVideo->RenderIndices(srcBuffer, finalIndexBuffer, size, true);",
+        "    m_pVideo->RenderIndices(srcBuffer, finalIndexBuffer, size, IsReady());"
+    ]
+]
+
 # Gearcoleco pitched RGB565 conversion keeps padding untouched.
 PATCHES["gearcoleco"] += [
     [
@@ -2914,8 +2943,8 @@ PATCHES["gearcoleco"] += [
     ],
     [
         "src/GearcolecoCore.cpp",
-        "            m_pVideo->Render16bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, true);",
-        "            m_pVideo->Render16bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, true,\n                runtime_info.screen_width, output_pitch);"
+        "            m_pVideo->Render16bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, IsReady());",
+        "            m_pVideo->Render16bit(srcBuffer, finalFrameBuffer, m_pixelFormat, size, IsReady(),\n                runtime_info.screen_width, output_pitch);"
     ]
 ]
 

@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from core_hotpath_remaining import PATCHES
+from core_hotpath_remaining import PATCHES, remaining_compatibility_patch
 
 PREAMBLE = r"""#include <cassert>
 #include <cstdint>
@@ -102,6 +102,73 @@ class GearcolecoLoanTest(unittest.TestCase):
                                 "-fsanitize=undefined", "-fno-sanitize-recover=all",
                                 *flags, str(path), "-o", str(binary)], check=True)
                 subprocess.run([str(binary)], check=True, timeout=90)
+
+    def test_missing_firmware_geometry(self):
+        mandatory = [new for path, old, new in PATCHES["gearcoleco"]
+                     if path == "src/GearcolecoCore.cpp" and remaining_compatibility_patch("gearcoleco", path, old)]
+        self.assertEqual(len(mandatory), 4)
+        source = r"""#include <cassert>
+#include <cstdint>
+#include <cstdio>
+using u8 = uint8_t;
+using u16 = uint16_t;
+#define GC_RESOLUTION_WIDTH 256
+#define GC_RESOLUTION_HEIGHT 192
+struct Runtime { int screen_width, screen_height; };
+struct Video {
+    int w,h,kind=0;
+    bool expected=false;
+    int GetScreenWidth() {return w;}
+    int GetScreenHeight() {return h;}
+    void Render16bit(u16*,u8*,int,int size,bool overscan) {assert(kind==0 && overscan==expected && size==(expected?w*h:256*192));}
+    void Render32bit(u16*,u8*,int,int size,bool overscan) {assert(kind==1 && overscan==expected && size==(expected?w*h:256*192));}
+    void RenderIndices(u16*,u8*,int size,bool overscan) {assert(kind==2 && overscan==expected && size==(expected?w*h:256*192));}
+};
+struct Core {
+    Video video,*m_pVideo=&video;
+    bool ready;
+    int m_pixelFormat=0;
+    bool IsReady(){return ready;}
+    void Check(){
+        Runtime runtime_info;
+GEOMETRY
+        assert(runtime_info.screen_width==(ready?video.w:256));
+        assert(runtime_info.screen_height==(ready?video.h:192));
+        int size=runtime_info.screen_width*runtime_info.screen_height;
+        u16* srcBuffer=nullptr;
+        u8* finalFrameBuffer=nullptr;
+        u8* finalIndexBuffer=nullptr;
+        video.kind=0;
+RENDER16
+        video.kind=1;
+RENDER32
+        video.kind=2;
+INDICES
+    }
+};
+int main(){
+    unsigned count=0;
+    for(int w=256;w<=512;w+=64)
+        for(int h=192;h<=288;h+=24)
+            for(int ready=0;ready<2;++ready){
+                Core c;c.ready=ready;c.video.w=w;c.video.h=h;c.video.expected=ready;
+                c.Check();++count;
+            }
+    printf("%u firmware geometry and conversion cases passed\n",count);
+}
+"""
+        for key, block in zip(("GEOMETRY", "RENDER16", "RENDER32", "INDICES"), mandatory):
+            source = source.replace(key, block)
+        cc = shutil.which("c++")
+        self.assertIsNotNone(cc)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "firmware.cpp"
+            path.write_text(source)
+            binary = path.with_suffix("")
+            subprocess.run([cc, "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-fsanitize=undefined", "-fno-sanitize-recover=all",
+                            str(path), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True, timeout=90)
 
 if __name__ == "__main__":
     unittest.main()

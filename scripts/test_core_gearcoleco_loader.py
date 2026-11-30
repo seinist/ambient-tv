@@ -81,7 +81,7 @@ class GearcolecoLoaderTest(unittest.TestCase):
         path = "platforms/libretro/libretro.cpp"
         self.assertIn(core, COMPATIBILITY_HOTPATH_CORES)
         mandatory = [(p, old, new) for p, old, new in PATCHES[core]
-                     if remaining_compatibility_patch(core, p, old)]
+                     if p == path and remaining_compatibility_patch(core, p, old)]
         self.assertEqual(len(mandatory), 4)
         definitions = [(old, new) for _, old, new in mandatory if old.startswith("static bool ")]
         self.assertEqual(len(definitions), 3)
@@ -90,7 +90,7 @@ class GearcolecoLoaderTest(unittest.TestCase):
             self.assertEqual(new.splitlines()[1], "{")
             self.assertNotIn("void retro_init(void)", old)
             self.assertNotIn("void retro_deinit(void)", old)
-        self.assertEqual(patched_sources(core, "arm64-v8a", "baseline"), {path})
+        self.assertEqual(patched_sources(core, "arm64-v8a", "baseline"), {path, "src/GearcolecoCore.cpp"})
         for profile in ("baseline", "optimized", "optimized-a57"):
             self.assertIn(path, patched_sources(core, "arm64-v8a", profile))
         with tempfile.TemporaryDirectory() as temp:
@@ -104,11 +104,18 @@ class GearcolecoLoaderTest(unittest.TestCase):
                          "void retro_init(void) { /* sentinel */ }\n"
                          "void retro_deinit(void) { /* sentinel */ }\n")
             target.write_bytes((untouched + "".join(old + "\n/* fixture */\n" for _, old, new in mandatory)).encode())
+            video = root / "src/GearcolecoCore.cpp"
+            video.parent.mkdir(parents=True)
+            video_changes = [(old, new) for p, old, new in PATCHES[core]
+                             if p == "src/GearcolecoCore.cpp" and remaining_compatibility_patch(core, p, old)]
+            self.assertEqual(len(video_changes), 4)
+            video.write_text("".join(old + "\n/* fixture */\n" for old, new in video_changes))
             script = Path(__file__).with_name("core_build_policy.py")
             subprocess.run([sys.executable, str(script), "prepare-hotpaths", "--root", str(root),
                             "--core", core, "--profile", "baseline"], check=True)
             self.assertEqual(target.read_bytes(),
                              (untouched + "".join(new + "\n/* fixture */\n" for _, old, new in mandatory)).encode())
+            self.assertEqual(video.read_text(), "".join(new + "\n/* fixture */\n" for old, new in video_changes))
 
 if __name__ == "__main__":
     unittest.main()
