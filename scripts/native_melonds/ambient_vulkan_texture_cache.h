@@ -168,6 +168,9 @@ public:
     }
     VkResult status() const noexcept{return failure_;}
     VkDeviceSize allocatedBytes() const noexcept{return allocated_;}
+    bool pressured() const noexcept {
+        return allocated_>=budget_-budget_/4||activeCount_>=arrays_.size()*3/4;
+    }
     uint32_t preferredLayers(uint32_t width,uint32_t height,uint32_t ordinal,uint32_t upstream) const noexcept {
         return preferredTextureLayers(width,height,ordinal,upstream,
             allocated_<=budget_?budget_-allocated_:0);
@@ -176,7 +179,10 @@ public:
         if(failure_!=VK_SUCCESS)return 0;
         if(!cmd_||!width||!height||width>1024||height>1024||!layers||layers>64||
            (width&(width-1))||(height&(height-1))||width<8||height<8||
-           used_>=arrays_.size())return failed(VK_ERROR_INITIALIZATION_FAILED);
+           activeCount_>=arrays_.size())return failed(VK_ERROR_INITIALIZATION_FAILED);
+        size_t slot=0;
+        while(slot<used_&&arrays_[slot])++slot;
+        if(slot>=arrays_.size())return failed(VK_ERROR_INITIALIZATION_FAILED);
         const VkDeviceSize nominal=VkDeviceSize(width)*height*layers*4;
         if(allocated_>budget_||nominal>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         auto entry=std::unique_ptr<Entry>(new(std::nothrow) Entry);
@@ -204,10 +210,12 @@ public:
         VkClearColorValue zero{};
         vkCmdClearColorImage(cmd_,barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&zero,1,&barrier.subresourceRange);
         (void)entry->writes.markAll(layers);
-        dirtyArrays_[dirtyCount_++]=uint32_t(used_);
+        dirtyArrays_[dirtyCount_++]=uint32_t(slot);
         allocated_+=bytes;
-        arrays_[used_++]=std::move(entry);
-        return uint32_t(used_);
+        arrays_[slot]=std::move(entry);
+        if(slot==used_)++used_;
+        ++activeCount_;
+        return uint32_t(slot+1);
     }
     void upload(uint32_t handle,uint32_t width,uint32_t height,uint32_t layer,const void* data) noexcept {
         if(failure_!=VK_SUCCESS)return;
@@ -264,12 +272,26 @@ public:
     void retire(uint32_t handle) noexcept {
         if(auto* entry=find(handle))entry->retired=true;
     }
+    // Caller has removed all upstream references and retired every queue
+    // user. Never recycle a slot while its decode batch is still bound.
+    size_t releaseRetired() noexcept {
+        if(cmd_||dirtyCount_||failure_!=VK_SUCCESS)return 0;
+        size_t count=0;
+        for(size_t i=0;i<used_;++i){
+            auto& e=arrays_[i];
+            if(!e||!e->retired)continue;
+            allocated_-=e->image.allocationBytes();
+            e.reset();--activeCount_;++count;
+        }
+        while(used_&&!arrays_[used_-1])--used_;
+        return count;
+    }
     // Call only after all queue users retire and Texcache.Reset() drops
     // its handles. Also required after a failed/discarded upload frame.
     void reset() noexcept {
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
         for(size_t i=0;i<used_;++i)arrays_[i].reset();
-        used_=dirtyCount_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
+        used_=activeCount_=dirtyCount_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
         physical_=VK_NULL_HANDLE;device_=VK_NULL_HANDLE;
     }
 private:
@@ -320,7 +342,7 @@ private:
     VkDeviceSize reserve_=0;
     std::array<std::unique_ptr<Entry>,256> arrays_{};
     std::array<uint32_t,256> dirtyArrays_{};
-    size_t used_=0,dirtyCount_=0;
+    size_t used_=0,activeCount_=0,dirtyCount_=0;
     VkDeviceSize allocated_=0,budget_=0;
     VkResult failure_=VK_SUCCESS;
 };

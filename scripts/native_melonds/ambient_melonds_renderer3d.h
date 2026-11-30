@@ -87,7 +87,7 @@ public:
         unbindFrame();texcache_.Reset();textures_.reset();
         bitmapColor_.reset();bitmapDepth_.reset();target_.reset();
         if(device_)for(auto& sampler:samplers_)if(sampler){vkDestroySampler(device_,sampler,nullptr);sampler=VK_NULL_HANDLE;}
-        initialized_=used_=false;force_=true;bitmapDirty_=3;dummy_=0;
+        initialized_=used_=false;force_=true;bitmapDirty_=3;dummy_=0;lastPruneBytes_=0;
     }
 private:
     static VkSamplerAddressMode wrap(unsigned repeat,unsigned axis) noexcept {
@@ -101,6 +101,18 @@ private:
         const bool changed=texcache_.Update(dirty);
         bitmapDirty_|=dirty;
         if(!force_&&!changed&&GPU3D.RenderFrameIdentical)return VK_SUCCESS;
+        // Invalidated arrays can otherwise occupy the bounded Vulkan
+        // budget for an entire session. Prune at a scene boundary only,
+        // after Texcache.Update has removed its stale layer entries.
+        if(textures_.pressured()&&(changed||textures_.allocatedBytes()!=lastPruneBytes_)){
+            const auto retired=texcache_.PruneUnusedArrays();
+            if(retired){
+                const auto result=rollover_(rolloverContext_);
+                if(result!=VK_SUCCESS)return result;
+                if(textures_.releaseRetired()!=retired)return VK_ERROR_INITIALIZATION_FAILED;
+            }
+            lastPruneBytes_=textures_.allocatedBytes();
+        }
         int capture[16]{};
         GPU.GetCaptureInfo_Texture(capture);
         // All final geometry and clear-bitmap uploads must fit after the
@@ -197,6 +209,7 @@ private:
     bool initialized_=false,used_=false,force_=true;
     uint8_t bitmapDirty_=3;
     uint32_t dummy_=0;
+    VkDeviceSize lastPruneBytes_=0;
     NativeFrameSlot* frame_=nullptr;
     TextureArrayPool::Rollover rollover_=nullptr;
     void* rolloverContext_=nullptr;
