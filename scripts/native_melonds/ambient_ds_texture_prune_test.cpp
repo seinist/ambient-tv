@@ -229,11 +229,12 @@ int main(){
     for(uint64_t possible=0;possible<=16;++possible)
     for(uint64_t keys=0;keys<=possible;++keys)
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y)
-    for(unsigned delta=0;delta<3;++delta)
+    for(unsigned byteEdge=0;byteEdge<3;++byteEdge)
+    for(unsigned arrayEdge=0;arrayEdge<3;++arrayEdge)
     for(unsigned pressure=0;pressure<3;++pressure){
         const uint64_t bytes=keys*((8ull<<x)*(8ull<<y)*4);
-        const uint64_t remainingBytes=2*bytes+delta;
-        const uint64_t remainingArrays=2*keys+delta;
+        const uint64_t remainingBytes=2*bytes+byteEdge-(bytes||byteEdge?1u:0u);
+        const uint64_t remainingArrays=2*keys+arrayEdge-(keys||arrayEdge?1u:0u);
         const auto action=texturePressureAction({bytes,keys},remainingBytes,remainingArrays,
             pressure!=0,pressure==2);
         if(!needsTexturePressurePlan(possible,remainingBytes,remainingArrays,pressure!=0,pressure==2))
