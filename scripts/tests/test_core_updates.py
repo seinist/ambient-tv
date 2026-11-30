@@ -441,6 +441,7 @@ class CoreUpdateTest(unittest.TestCase):
         for name, graphics in (("mednafen_ngp", "mednafen/ngp/gfx.c"),
                                ("mednafen_vb", "mednafen/vb/vip.c"),
                                ("mednafen_wswan", "mednafen/wswan/tcache.c"),
+                               ("mednafen_wswan", "mednafen/wswan/gfx.c"),
                                ("mednafen_supergrafx", "mednafen/pce_fast/vdc.cpp"),
                                ("mednafen_supergrafx", "mednafen/pce_fast/vpc_mix_inner.inc"),
                                ("mednafen_pce_fast", "mednafen/pce_fast/vdc.c"),

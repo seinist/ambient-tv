@@ -14,6 +14,8 @@ from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWA
                                   NGP_OLD, NGP_NEW,
                                   WSWAN_ROTATE_OLD, WSWAN_ROTATE_NEW,
                                   WSWAN_TCACHE_TABLE_OLD, WSWAN_TCACHE_TABLE_NEW, WSWAN_TCACHE_OLD, WSWAN_TCACHE_NEW,
+                                  WSWAN_COLOR_HEAD_OLD, WSWAN_COLOR_HEAD_NEW, WSWAN_COLOR_BG_OLD,
+                                  WSWAN_COLOR_BG_NEW, WSWAN_COLOR_FG_OLD, WSWAN_COLOR_FG_NEW,
                                   NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
                                   VB_BRIGHT_OLD, VB_BRIGHT_NEW, VB_LUT_OLD, VB_LUT_NEW,
                                   VB_SELECT_OLD, VB_SELECT_NEW, VB_CALL_OLD, VB_CALL_NEW,
@@ -160,6 +162,8 @@ void co_switch(cothread_t handle) {
                     graphics = root / "mednafen/wswan/tcache.c"
                     graphics.parent.mkdir()
                     graphics.write_text(WSWAN_TCACHE_TABLE_OLD + WSWAN_TCACHE_OLD)
+                    color = graphics.with_name("gfx.c")
+                    color.write_text(WSWAN_COLOR_HEAD_OLD + WSWAN_COLOR_BG_OLD + WSWAN_COLOR_FG_OLD)
                 elif core == "mednafen_vb":
                     graphics = root / "mednafen/vb/vip.c"
                     graphics.parent.mkdir()
@@ -208,6 +212,7 @@ void co_switch(cothread_t handle) {
                 elif core == "mednafen_wswan":
                     self.assertIn(WSWAN_ROTATE_NEW, entry.read_text())
                     self.assertEqual(graphics.read_text(), WSWAN_TCACHE_TABLE_NEW + WSWAN_TCACHE_NEW)
+                    self.assertEqual(color.read_text(), WSWAN_COLOR_HEAD_NEW + WSWAN_COLOR_BG_NEW + WSWAN_COLOR_FG_NEW)
                 elif core == "mednafen_vb":
                     for new in (VB_BRIGHT_NEW, VB_LUT_NEW, VB_SELECT_NEW, VB_CALL_NEW, VB_PRESCALE_NEW):
                         self.assertIn(new, graphics.read_text())
