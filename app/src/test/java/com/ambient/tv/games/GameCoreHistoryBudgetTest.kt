@@ -16,9 +16,22 @@ class GameCoreHistoryBudgetTest {
     }
 
     @Test fun characterBudgetIsCumulativeAcrossPages() {
-        val budget = CoreReleaseHistoryBudget(4, core.length.toLong())
+        val budget = CoreReleaseHistoryBudget(4, ("cores-1".length + core.length).toLong())
         assertEquals(setOf(core), budget.compactAssets("cores-1", sequenceOf(core)))
         assertTrue(runCatching { budget.compactAssets("cores-2", sequenceOf("manifest.json")) }.exceptionOrNull() is IOException)
+    }
+
+    @Test fun releaseMetadataConsumesBudgetEvenWithoutCoreAssets() {
+        val tag = "cores-1"
+        val published = "2026-11-30T16:00:00Z"
+        val budget = CoreReleaseHistoryBudget(0, (tag.length + published.length).toLong())
+        assertTrue(budget.compactAssets(tag, sequenceOf("source.zip"), published).isEmpty())
+        assertTrue(runCatching {
+            budget.compactAssets("cores-2", emptySequence())
+        }.exceptionOrNull() is IOException)
+        assertTrue(runCatching {
+            CoreReleaseHistoryBudget(0, 100).compactAssets(tag, emptySequence(), "x".repeat(101))
+        }.exceptionOrNull() is IOException)
     }
 
     @Test fun duplicateTagsAndAssetsAreNotTreatedAsAbsence() {

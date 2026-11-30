@@ -213,10 +213,10 @@ class GameCoreChannel @Inject constructor() {
                 cachedAt = System.currentTimeMillis()
                 verified.clear()
             }
-            val candidates = cachedReleases.filter { matchesChannel(it.tag, it.prerelease, profile) }
-                .sortedByDescending { it.published.orEmpty() }
-            for (release in candidates) {
-                val expectedAsset = "$abi--${core.id}_libretro_android.so.zip"
+            val expectedAsset = "$abi--${core.id}_libretro_android.so.zip"
+            // History is already sorted at cache publication; filtering preserves tie order.
+            for (release in cachedReleases) {
+                if (!matchesChannel(release.tag, release.prerelease, profile)) continue
                 // Only the signed manifest may establish that a core is absent.
                 val entry = verified[release.tag] ?: run {
                     val assets = release.assets
@@ -290,10 +290,10 @@ class GameCoreChannel @Inject constructor() {
                 get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page").decodeToString())
             for (release in batch) {
                 if (release.draft || indexedProfiles.none { matchesChannel(release.tag, release.prerelease, it) }) continue
-                val assets = budget.compactAssets(release.tag, release.assets.asSequence().map { it.name })
+                val assets = budget.compactAssets(release.tag, release.assets.asSequence().map { it.name }, release.published)
                 releases += CachedRelease(release.tag, release.prerelease, release.published, assets)
             }
-            if (batch.size < pageSize) return releases
+            if (batch.size < pageSize) return releases.sortedByDescending { it.published.orEmpty() }
         }
         throw IOException("Core release history exceeds supported search limit")
     }
