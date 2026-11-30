@@ -20,7 +20,7 @@ class CoreLinkEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "a.d").write_text(rule)
-            self.assertEqual(source_dependencies(["-MMD", "-c", "src/a.c", "-MFa.d"], root),
+            self.assertEqual(source_dependencies(["-MMD", "-c", "src/a.c", "-MFa.d", "-MQ", "target with space.o"], root),
                              {root / name for name in expected})
 
     def test_unicode_whitespace_and_literal_backslash_before_colon(self):
