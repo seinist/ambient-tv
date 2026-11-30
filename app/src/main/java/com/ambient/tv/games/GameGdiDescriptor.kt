@@ -35,6 +35,7 @@ internal fun parseGdiTrackNames(text: String, maxTracks: Int = GameDiscCompanion
             throw IOException("Malformed GDI track filename")
         tracks.add(name)
     }
+    checkDiscDescriptorActive()
     if (tracks.size != count) throw IOException("Incomplete GDI track list")
     return tracks
 }
@@ -44,22 +45,10 @@ internal fun readDirectGdiNames(
     media: SeekableMedia, expectedSize: Long, descriptor: String, maxTracks: Int,
     checkActive: () -> Unit = {},
 ): List<String> {
-    if (media.size != expectedSize || expectedSize !in 1L..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong())
+    val observed = observeDiscDescriptorSize(media, checkActive)
+    if (observed != expectedSize || expectedSize !in 1L..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong())
         throw IOException("Invalid or changed GDI descriptor size")
-    val bytes = ByteArray(expectedSize.toInt())
-    val scratch = ByteArray(minOf(bytes.size, 8192))
-    var position = 0
-    while (position < bytes.size) {
-        checkActive()
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-        val wanted = minOf(scratch.size, bytes.size - position)
-        val count = media.read(position.toLong(), scratch, wanted)
-        if (count !in 1..wanted) throw IOException("Incomplete GDI descriptor")
-        scratch.copyInto(bytes, position, 0, count)
-        position += count
-    }
-    checkActive()
-    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    val bytes = readSeekableDiscSnapshot(media, expectedSize.toInt(), checkActive)
     val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
     val tracks = parseGdiTrackNames(text, maxTracks)
     val names = listOf(descriptor) + tracks
@@ -67,12 +56,10 @@ internal fun readDirectGdiNames(
     // The shared path graph also rejects malformed UTF-16 and overlong UTF-8 paths.
     val paths = GameArchivePathIndex()
     for (name in names) {
-        checkActive()
+        checkDiscDescriptorActive(checkActive)
         if ('/' in name || '\\' in name || paths.add(name) != name)
             throw IOException("Unsafe direct GDI filename: $name")
     }
-    checkActive()
-    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-    if (media.size != expectedSize) throw IOException("Changed GDI descriptor size")
+    if (observeDiscDescriptorSize(media, checkActive) != expectedSize) throw IOException("Changed GDI descriptor size")
     return names
 }
