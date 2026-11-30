@@ -515,7 +515,13 @@ class CompanionSettingsCompletenessTest {
         val key = "a".repeat(40)
         val otherKey = "b".repeat(40)
         val controllerKey = com.ambient.tv.ui.gamepad.retro.companionTouchProfileKey("tv-fingerprint", "doom")
+        val physicalContext = com.ambient.tv.ui.gamepad.retro.RetroInputProfileContext("doom", "prboom", key)
+        val physicalKind = com.ambient.tv.ui.gamepad.retro.RetroInputKind.GAMEPAD
+        val physicalKey = android.view.KeyEvent.KEYCODE_BUTTON_R1
         val retro = com.ambient.tv.ui.gamepad.retro.RetroInputConfig()
+            .assign(physicalKind, physicalContext, com.ambient.tv.ui.gamepad.retro.RetroInputLayerScope.GAME,
+                com.ambient.tv.ui.gamepad.retro.RetroInputTarget.Button(com.ambient.tv.ui.gamepad.retro.RetroPadButton.SELECT),
+                physicalKey)
             .withTouchVariant(null, variant = "retropad")
             .withTouchVariant("doom", variant = "modern")
             .withTouchVariant("doom", key, "hexen-classic")
@@ -556,6 +562,10 @@ class CompanionSettingsCompletenessTest {
                 assertEquals(canonical, gameSettings.state.values)
                 assertEquals(retro, retroSettings.config)
                 assertEquals(retro, com.ambient.tv.ui.gamepad.retro.RetroInputConfig.decode(target.retroInputSettings.orEmpty()))
+                assertEquals(com.ambient.tv.ui.gamepad.retro.RetroPadButton.SELECT,
+                    retroSettings.config.profile(physicalKind, physicalContext).button(physicalKey))
+                assertEquals(com.ambient.tv.ui.gamepad.retro.RetroPadButton.R,
+                    retroSettings.config.profile(physicalKind, physicalContext.copy(gameId = otherKey)).button(physicalKey))
                 val allowed = setOf("modern", "classic", "hexen-classic")
                 assertEquals("hexen-classic", companionTouchSelection(retroSettings.config.touchGameVariants[key],
                     "modern", retroSettings.config.touchVariant("doom"), allowed))
