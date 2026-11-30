@@ -89,4 +89,33 @@ class GameDiscDescriptorSnapshotTest {
             }
         } finally { file.delete(); Thread.interrupted() }
     }
+
+    @Test fun localSnapshotRejectsObservedSameLengthMutationAndAcceptsStableAlias() {
+        val root = Files.createTempDirectory("disc-identity").toFile()
+        val file = File(root, "game.cue").apply { writeText("track1") }
+        val link = File(root, "alias.cue")
+        try {
+            Files.createSymbolicLink(link.toPath(), file.toPath())
+            assertEquals("track1", readLocalDiscSnapshot(link, { it.toInt() }) { String(it) })
+            val oldTime = Files.getLastModifiedTime(file.toPath())
+            assertThrows(IOException::class.java) {
+                readLocalDiscSnapshot(file, { it.toInt() }) {
+                    file.writeText("track2")
+                    Files.setLastModifiedTime(file.toPath(),
+                        java.nio.file.attribute.FileTime.fromMillis(oldTime.toMillis() - 10_000))
+                }
+            }
+            val replacement = File(root, "replacement").apply { writeText("track3") }
+            Files.setLastModifiedTime(replacement.toPath(), Files.getLastModifiedTime(file.toPath()))
+            val attrs = Files.readAttributes(file.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java)
+            val replacementAttrs = Files.readAttributes(replacement.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java)
+            if (attrs.fileKey() != null && replacementAttrs.fileKey() != null) {
+                assertThrows(IOException::class.java) {
+                    readLocalDiscSnapshot(link, { it.toInt() }) {
+                        Files.move(replacement.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    }
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
 }
