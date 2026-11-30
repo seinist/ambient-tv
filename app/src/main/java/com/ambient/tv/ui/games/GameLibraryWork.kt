@@ -1,0 +1,218 @@
+package com.ambient.tv.ui.games
+
+import android.content.Context
+import com.ambient.tv.R
+import com.ambient.tv.data.files.FileStore
+import com.ambient.tv.games.library.GameLibraryFolder
+import com.ambient.tv.games.library.GameLibraryRepository
+import com.ambient.tv.games.metadata.GameMetadataBatchException
+import com.ambient.tv.games.metadata.GameMetadataRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** All queue mutations happen on Main; the active request stays durable until its cleanup. */
+@Singleton
+class GameLibraryWork @Inject constructor(
+    private val library: GameLibraryRepository,
+    private val files: FileStore,
+    private val metadata: GameMetadataRepository,
+    @ApplicationContext private val context: Context,
+) {
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val progress = MutableStateFlow(GameLibraryUiState())
+    internal var job: Job? = null
+        set(value) {
+            field = value
+            value?.invokeOnCompletion {
+                scope.launch { if (job === value) resumePending() }
+            }
+        }
+
+    internal data class Request(val folderId: String, val scanFiles: Boolean, val systemId: String? = null)
+    private val storage = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val requests = decode(storage.getString(KEY, null)).toMutableList()
+    private var active: Request? = null
+    private var metadataFailedGames = 0
+    private var firstMetadataFailureReason: String? = null
+
+    private fun persist() {
+        // This is a tiny bounded queue of local IDs, not ROM paths or credentials.
+        // Commit before starting IO so a killed process can replay an unfinished request.
+        if (!storage.edit().putString(KEY, encode(requests)).commit())
+            timber.log.Timber.w("ROM folder queue could not be persisted")
+        progress.update { it.copy(queuedScans = requests.count { request -> request != active }) }
+    }
+
+    internal fun enqueue(newRequests: List<Request>) {
+        for (request in newRequests) {
+            if (request.folderId in progress.value.removingFolders) continue
+            if (requests.any { it.folderId == request.folderId &&
+                    (it.systemId == null || it.systemId == request.systemId) &&
+                    (it.scanFiles || !request.scanFiles) }) continue
+            requests.removeAll { it != active && it.folderId == request.folderId &&
+                (request.systemId == null || it.systemId == request.systemId) &&
+                (request.scanFiles || !it.scanFiles) }
+            requests.add(request)
+        }
+        persist()
+        resumePending()
+    }
+
+    internal fun cancelAll() {
+        requests.clear()
+        persist()
+        job?.cancel()
+    }
+
+    internal fun removeQueued(folderId: String) {
+        requests.removeAll { it.folderId == folderId }
+        persist()
+    }
+
+    /** Called at application start and after every scan/management job, including cancellation. */
+    fun resumePending() {
+        if (job?.isCompleted == false || active != null) return
+        while (requests.isNotEmpty()) {
+            val request = requests.first()
+            val folder = library.folders().firstOrNull { it.id == request.folderId }
+            if (folder == null || folder.id in progress.value.removingFolders) {
+                requests.removeAt(0)
+                persist()
+                continue
+            }
+            active = request
+            persist()
+            val next = scope.launch(start = CoroutineStart.LAZY) {
+                resetMetadataFailures()
+                progress.update { it.copy(busy = true, scanning = true, activeScanFolderId = folder.id,
+                    scanPhase = if (request.scanFiles) GameLibraryScanPhase.FILES else GameLibraryScanPhase.METADATA,
+                    scanProcessed = 0, scanDiscovered = 0, scanFolderName = folder.path,
+                    error = null, message = null) }
+                try {
+                    scanAndEnrich(folder, request.scanFiles, systemId = request.systemId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    val fallback = if (request.scanFiles) R.string.game_error_scan else R.string.game_error_search
+                    progress.update { it.copy(error = gameOperationError(context, error, fallback)) }
+                } finally {
+                    requests.remove(request)
+                    active = null
+                    persist()
+                    progress.update { it.copy(busy = false, scanning = false,
+                        activeScanFolderId = null, enriching = false) }
+                }
+            }
+            job = next
+            next.start()
+            return
+        }
+    }
+
+    internal suspend fun scanAndEnrich(folder: GameLibraryFolder, scanFiles: Boolean,
+                                      matchingNames: Boolean = false, systemId: String? = null) {
+        progress.update { it.copy(activeScanFolderId = folder.id,
+            scanPhase = when {
+                !scanFiles -> GameLibraryScanPhase.METADATA
+                matchingNames -> GameLibraryScanPhase.MATCHING_NAMES
+                else -> GameLibraryScanPhase.FILES
+            },
+            scanFolderName = folder.path.ifBlank {
+                files.sources().firstOrNull { it.id == folder.sourceId }?.name
+                    ?: context.getString(R.string.game_folder_fallback)
+            },
+            scanProcessed = 0, scanDiscovered = 0, enriching = !scanFiles) }
+        if (scanFiles) {
+            val assigned = systemId ?: folder.systemId.takeUnless { it == "auto" }
+            // A remote catalog download must never delay the first raster.
+            val remote = files.sources().firstOrNull { it.id == folder.sourceId }?.kind != "local"
+            if (assigned != null && !remote) metadata.prepareNameCatalogs(listOf(assigned), automatic = true)
+            library.scan(folder.id, systemId = systemId) { processed, known ->
+                progress.update { it.copy(scanProcessed = processed, scanDiscovered = known) }
+            }
+            if ((assigned == null || remote) && library.folders().any { it.id == folder.id }) {
+                val detected = assigned?.let(::listOf)
+                    ?: library.indexedSystems().filter { folder.id in library.foldersWithSystem(it) }
+                val loaded = metadata.prepareNameCatalogs(detected, automatic = true)
+                // Import already resolves cached archive CRCs. Local folders may need one
+                // additional pass; remote folders use DAT filename matching without relisting.
+                if (!remote && loaded.any(com.ambient.tv.games.metadata.GameNameDatabases::usesChecksums) &&
+                    folder.id !in progress.value.removingFolders && library.folders().any { it.id == folder.id }) {
+                    progress.update { it.copy(scanPhase = GameLibraryScanPhase.MATCHING_NAMES,
+                        scanProcessed = 0, scanDiscovered = 0) }
+                    library.scan(folder.id, systemId = systemId) { processed, known ->
+                        progress.update { it.copy(scanProcessed = processed, scanDiscovered = known) }
+                    }
+                }
+            }
+            val sizes = library.datCatalogSizes()
+            progress.update { it.copy(nameCatalogs = sizes, nameCatalogsReady = true) }
+        }
+        if (folder.id in progress.value.removingFolders || library.folders().none { it.id == folder.id }) return
+        progress.update { it.copy(enriching = true, scanPhase = GameLibraryScanPhase.METADATA,
+            scanProcessed = 0, scanDiscovered = 0) }
+        if (scanFiles) metadata.importLocalFolder(folder.id, systemId = systemId)
+        try {
+            metadata.enrichFolder(folder.id, automatic = scanFiles, systemId = systemId, maxParallelism = 6,
+                onNamesProgress = { processed, known ->
+                    progress.update { it.copy(scanPhase = GameLibraryScanPhase.MATCHING_NAMES,
+                        scanProcessed = processed, scanDiscovered = known) }
+                }) { processed, known ->
+                progress.update { it.copy(scanPhase = GameLibraryScanPhase.METADATA,
+                    scanProcessed = processed, scanDiscovered = known) }
+            }
+        } catch (error: GameMetadataBatchException) {
+            // The folder was fully attempted. Keep its partial result visible while other
+            // folders continue, and accumulate counts for this operation instead of replacing them.
+            metadataFailedGames += error.failedGames
+            if (firstMetadataFailureReason == null) firstMetadataFailureReason =
+                gameOperationError(context, error.firstFailure, R.string.game_error_search)
+            progress.update { it.copy(error = context.getString(R.string.game_metadata_partial_failure,
+                metadataFailedGames, firstMetadataFailureReason)) }
+        }
+    }
+
+    internal fun resetMetadataFailures() {
+        metadataFailedGames = 0
+        firstMetadataFailureReason = null
+    }
+
+    companion object {
+        private const val PREFS = "game_folder_work"
+        private const val KEY = "requests"
+
+        fun hasPending(context: Context): Boolean =
+            decode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)).isNotEmpty()
+
+        internal fun encode(requests: List<Request>): String = JSONArray().apply {
+            requests.forEach { request ->
+                put(JSONObject().put("folder", request.folderId).put("scan", request.scanFiles)
+                    .put("system", request.systemId ?: ""))
+            }
+        }.toString()
+
+        internal fun decode(value: String?): List<Request> = runCatching {
+            val array = JSONArray(value ?: "[]")
+            buildList {
+                for (i in 0 until array.length().coerceAtMost(400)) {
+                    val item = array.getJSONObject(i)
+                    val folder = item.getString("folder")
+                    if (folder.isNotBlank()) add(Request(folder, item.getBoolean("scan"),
+                        item.optString("system").takeIf(String::isNotBlank)))
+                }
+            }.distinct()
+        }.getOrDefault(emptyList())
+    }
+}

@@ -576,7 +576,7 @@ class GameMetadataRepository @Inject constructor(
                 if (page.isEmpty()) break
                 for (game in page) {
                     currentCoroutineContext().ensureActive()
-                    withGame(game) { current ->
+                    withGame<Unit>(game) { current ->
                         val ticket = library.metadataTicket(current.fileId) ?: return@withGame
                         val previous = library.metadata(current.fileId)
                         catalogDisplayMetadata(current, previous, localCatalogMatches(current, previous))?.let {
@@ -598,6 +598,7 @@ class GameMetadataRepository @Inject constructor(
                              prioritizedFileIds: () -> List<String> = SharedGameArtworkPriority::prioritizedFileIds,
                              systemId: String? = null,
                              maxParallelism: Int = 1,
+                             onNamesProgress: (Int, Int) -> Unit = { _, _ -> },
                              onProgress: (Int, Int) -> Unit = { _, _ -> }): Unit =
         withContext(Dispatchers.IO) {
             coroutineScope {
@@ -610,7 +611,7 @@ class GameMetadataRepository @Inject constructor(
                     val systems = (systemId?.let(::listOf) ?: library.indexedSystems())
                         .filter { folderId in library.foldersWithSystem(it) }
                     prepareNameCatalogs(systems, automatic)
-                    resolveFolderCatalogNames(folderId, systemId)
+                    resolveFolderCatalogNames(folderId, systemId, onNamesProgress)
                     if (!options.enabled) {
                         if (!automatic) throw IOException(context.getString(
                             com.ambient.tv.R.string.game_metadata_settings_off_hint))
