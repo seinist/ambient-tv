@@ -42,4 +42,42 @@ class GameCoreArchiveDownloadTest {
         assertTrue(failure(byteArrayOf(), 1, null) is IOException)
         assertTrue(failure(data, data.size.toLong(), null, 206) is IOException)
     }
+
+    @Test fun unsignedStreamEnforcesLimitAndRejectsBrokenReads() {
+        for (length in listOf(null, 16L)) {
+            val out = ByteArrayOutputStream()
+            val input = java.io.ByteArrayInputStream(ByteArray(18) { it.toByte() })
+            assertTrue(runCatching {
+                copyUnsignedCoreArchive(input, out, 16, length, {})
+            }.exceptionOrNull() is IOException)
+            assertArrayEquals(ByteArray(16) { it.toByte() }, out.toByteArray())
+            assertEquals(1, input.available())
+            for (bad in listOf(0, -2, 17)) {
+                val broken = object : java.io.InputStream() {
+                    override fun read(): Int = error("unexpected single-byte read")
+                    override fun read(b: ByteArray, off: Int, len: Int): Int = bad
+                }
+                val rejected = ByteArrayOutputStream()
+                assertTrue(runCatching {
+                    copyUnsignedCoreArchive(broken, rejected, 16, length, {})
+                }.exceptionOrNull() is IOException)
+                assertEquals(0, rejected.size())
+            }
+            val exact = ByteArrayOutputStream()
+            copyUnsignedCoreArchive(java.io.ByteArrayInputStream(ByteArray(16)), exact, 16, length, {})
+            assertEquals(16, exact.size())
+        }
+    }
+
+    @Test fun unsignedStreamCancellationPrecedesWrite() {
+        val out = ByteArrayOutputStream()
+        var checks = 0
+        val error = runCatching {
+            copyUnsignedCoreArchive(java.io.ByteArrayInputStream(data), out, data.size.toLong(), null, {}, {
+                if (++checks == 2) throw java.io.InterruptedIOException()
+            })
+        }.exceptionOrNull()
+        assertTrue(error is java.io.InterruptedIOException)
+        assertEquals(0, out.size())
+    }
 }

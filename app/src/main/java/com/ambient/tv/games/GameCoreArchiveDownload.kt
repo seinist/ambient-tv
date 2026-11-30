@@ -31,23 +31,7 @@ internal suspend fun awaitCoreArchiveDownload(
                     onProgress(it)
                 }, checkActive)
             } else {
-                val buffer = ByteArray(256 * 1024)
-                var count = 0L
-                while (true) {
-                    checkActive()
-                    val n = input.read(buffer)
-                    checkActive()
-                    if (n < 0) break
-                    if (n == 0) continue
-                    if (n.toLong() > maxBytes - count || (length != null && n.toLong() > length - count))
-                        throw IOException("Core archive exceeds download limit or advertised size")
-                    output.write(buffer, 0, n)
-                    count += n
-                    checkActive()
-                    onProgress(length?.let { (count.toDouble() / it).toFloat() })
-                }
-                if (count == 0L || (length != null && count != length))
-                    throw IOException("Incomplete core archive")
+                copyUnsignedCoreArchive(input, output, maxBytes, length, onProgress, checkActive)
             }
         }
     }
