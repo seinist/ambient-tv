@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ambient_ds_vram.h"
+#include <cassert>
+#include <cstdio>
+using namespace ambient::melonds;
+int main(){
+    uint64_t words[16]{};
+    for(unsigned bit=0;bit<1024;++bit){
+        words[bit/64]=uint64_t(1)<<(bit%64);
+        for(unsigned start:{0u,1u,63u,64u,511u,1023u})
+            for(unsigned count:{0u,1u,32u,64u,65u,512u,1024u,2048u}){
+                const bool expected=count>=1024||((bit+1024-start)%1024)<count;
+                assert(dirtyCircular(words,1024,start,count)==expected);
+            }
+        words[bit/64]=0;
+    }
+    uint64_t palette=uint64_t(1)<<63;
+    assert(dirtyLinear(&palette,64,48,16));
+    assert(!dirtyLinear(&palette,64,48,64));
+    assert(!dirtyLinear(&palette,64,63,0));
+    words[1]=1;words[2]=1;words[5]=1;
+    unsigned calls=0;
+    assert(dirtyVramRows(words,256,[&](unsigned a,unsigned b){
+        if(calls++==0){assert(a==32&&b==96);}else{assert(a==160&&b==192);}
+        return true;
+    })&&calls==2);
+    assert(!dirtyVramRows(words,31,[](unsigned,unsigned){return true;}));
+    for(unsigned v=0;v<65536;++v){
+        const auto w=uint16_t(v),p=dsR5G5B5A1(w),q=dsA1R5G5B5(w);
+        assert(((p>>11)&31)==(w&31)&&((p>>6)&31)==((w>>5)&31)&&
+               ((p>>1)&31)==((w>>10)&31)&&(p&1)==(w>>15));
+        assert(((q>>10)&31)==(w&31)&&((q>>5)&31)==((w>>5)&31)&&
+               (q&31)==((w>>10)&31)&&(q>>15)==(w>>15));
+        auto rgba=[](unsigned x){return uint8_t((x*255+15)/31);};
+        assert(dsRgba8To5551(rgba(w&31),rgba((w>>5)&31),rgba((w>>10)&31),(w>>15)?255:0)==w);
+    }
+    const auto mosaic=dsMosaicTable();
+    for(unsigned m=0;m<16;++m)for(unsigned x=0;x<256;++x)assert(mosaic[m*256+x]==int(x%(m+1)));
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+        for(unsigned len=0;len<=4;++len){
+            VramSyncPlan p;assert(planVramSync(bank,start,len,p));
+            bool seen[4]{};unsigned total=0;
+            for(unsigned i=0;i<p.count;++i){
+                const auto s=p.spans[i];
+                assert(s.last>s.first&&s.wordOffset==s.dirtyFirst*256);
+                assert((s.last-s.first)*p.width==s.dirtyCount*256);
+                for(unsigned b=s.dirtyFirst/64;b<(s.dirtyFirst+s.dirtyCount)/64;++b){
+                    assert(b<4&&!seen[b]);seen[b]=true;++total;
+                }
+            }
+            assert(total==(len?len:1));
+            for(unsigned j=0;j<(len?len:1);++j)assert(seen[(start+j)%4]);
+        }
+    VramSyncPlan p;assert(!planVramSync(4,0,1,p)&&!planVramSync(0,4,0,p)&&!planVramSync(0,0,5,p));
+    std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
+}
