@@ -300,7 +300,7 @@ class GameMetadataRepository @Inject constructor(
                     return ticket == null || library.metadataTicket(ticket.fileId) == ticket
                 }
                 if (!current()) return@withLock null
-                previewCache.get(ownerKey, key)?.let { return@withLock it.absolutePath }
+                previewCache.get(ownerKey, key)?.let { return@withLock if (current()) it.absolutePath else null }
                 val stage = previewCache.begin(ownerKey)
                 try {
                     val found = downloadSlots.withPermit { providers.downloadArtwork(provider, reference, stage.file) }

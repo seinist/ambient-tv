@@ -25,6 +25,7 @@ internal class GameArtworkPreviewCache(
     private val digestName = Regex("[a-f0-9]{64}")
     private val imageName = Regex("[a-f0-9]{64}\\.image")
     private val stageName = Regex("preview-stage-[0-9]+")
+    private val legacyStageName = Regex("preview-[0-9]+\\.tmp")
     internal data class Directory(val path: Path, val key: Any?, val created: FileTime)
     internal class Stage internal constructor(
         internal val root: Directory, internal val owner: Directory, internal val directory: Directory,
@@ -47,7 +48,12 @@ internal class GameArtworkPreviewCache(
         return Directory(path, attrs.fileKey(), attrs.creationTime())
     }
 
-    private fun same(directory: Directory): Boolean = directory(directory.path) == directory
+    private fun same(directory: Directory): Boolean {
+        val current = directory(directory.path) ?: return false
+        // Some Android filesystems report mtime as creationTime; child creation changes mtime.
+        return if (directory.key != null || current.key != null) directory.key == current.key
+        else directory.created == current.created
+    }
 
     private fun ensureDirectory(path: Path): Directory {
         if (attributes(path) == null) {
@@ -96,16 +102,18 @@ internal class GameArtworkPreviewCache(
     private fun owned(stage: Stage): Boolean =
         same(stage.root) && same(stage.owner) && same(stage.directory)
 
+    private fun live(stage: Stage): Boolean = stage in active && stage !in invalid && owned(stage)
+
     /** Validate and publish only a live stage. The caller checks its current ROM ticket here. */
     @Synchronized
     fun publish(stage: Stage, key: String, validate: (File) -> Unit, checkActive: () -> Boolean): File? {
-        if (stage !in active || stage in invalid || !owned(stage) || !checkActive()) return null
+        if (!live(stage) || !checkActive() || !live(stage)) return null
         val path = stage.file.toPath()
         val before = attributes(path) ?: throw IOException("Missing preview payload")
         if (!before.isRegularFile || before.size() !in 1..minOf(maxImageBytes, maxBytes))
             throw IOException("Invalid preview payload")
         validate(stage.file)
-        if (!owned(stage) || !checkActive()) return null
+        if (!live(stage) || !checkActive() || !live(stage)) return null
         val after = attributes(path) ?: throw IOException("Missing preview payload")
         if (!sameFile(before, after)) throw IOException("Preview payload changed during validation")
         val output = imagePath(stage.owner, key)
@@ -114,7 +122,14 @@ internal class GameArtworkPreviewCache(
         // Refresh the timestamp only for the newly downloaded, validated payload.
         Files.getFileAttributeView(path, BasicFileAttributeView::class.java, NOFOLLOW_LINKS)
             .setTimes(FileTime.fromMillis(now()), null, null)
-        if (!owned(stage) || !checkActive()) return null
+        val sealed = attributes(path) ?: throw IOException("Missing preview payload")
+        if (!sealed.isRegularFile || sealed.size() != before.size() || sealed.fileKey() != before.fileKey())
+            throw IOException("Preview payload changed during validation")
+        if (!live(stage) || !checkActive() || !live(stage)) return null
+        val final = attributes(path) ?: throw IOException("Missing preview payload")
+        if (!sameFile(sealed, final)) throw IOException("Preview payload changed before publication")
+        val target = attributes(output)
+        if (target != null && !target.isRegularFile) throw IOException("Unsafe preview target")
         Files.move(path, output, ATOMIC_MOVE, REPLACE_EXISTING)
         trim(stage.root, output)
         return output.toFile()
@@ -163,6 +178,7 @@ internal class GameArtworkPreviewCache(
         forEachOwner(root) { owner ->
             Files.newDirectoryStream(owner.path).use { entries ->
                 for (path in entries) {
+                    if (!same(root) || !same(owner)) break
                     if (!imageName.matches(path.fileName.toString())) continue
                     val attrs = attributes(path) ?: continue
                     if (!attrs.isRegularFile) continue
@@ -230,6 +246,9 @@ internal class GameArtworkPreviewCache(
                     val attrs = attributes(path) ?: continue
                     if (attrs.isRegularFile && (removeImages || !valid(attrs, time)))
                         deleteEntry(root, Entry(owner, path, attrs))
+                } else if (legacyStageName.matches(name)) {
+                    val attrs = attributes(path) ?: continue
+                    if (attrs.isRegularFile) deleteEntry(root, Entry(owner, path, attrs))
                 } else if (stageName.matches(name) && active.none { it.directory.path == path }) {
                     directory(path)?.let(::cleanStage)
                 }
