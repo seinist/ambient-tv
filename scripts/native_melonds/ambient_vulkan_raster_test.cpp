@@ -2,6 +2,8 @@
 #include "raster_abi.h"
 #include "ambient_vulkan_target.h"
 #include "ambient_vulkan_descriptors.h"
+#include "ambient_ds_geometry.h"
+#include "ambient_vulkan_scene.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -165,6 +167,253 @@ static void executeClear(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     target.reset();
     vkDestroyImageView(device,depthAttachment,nullptr);
     std::puts("PASS actual DS clear shader color and attribute attachment readback");
+}
+
+static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t family, bool wbuffer) {
+    constexpr VkExtent2D extent{8,8};
+    constexpr VkDeviceSize pixels = extent.width * extent.height * 4;
+    constexpr VkDeviceSize vertexOffset=1280,indexOffset=1792,rectOffset=1920,readOffset=2048;
+    constexpr VkDeviceSize bufferBytes = readOffset + 2*pixels;
+    RasterImage color, attr, depth;
+    const auto usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                       VK_IMAGE_USAGE_SAMPLED_BIT;
+    check(color.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,usage,VK_IMAGE_ASPECT_COLOR_BIT), "color image");
+    check(attr.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,usage,VK_IMAGE_ASPECT_COLOR_BIT), "attribute image");
+    check(depth.initialize(physical,device,VK_FORMAT_D24_UNORM_S8_UINT,extent,1,
+          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+          VK_IMAGE_ASPECT_DEPTH_BIT), "depth image");
+    VkImageView depthAttachment{};
+    check(depth.layerView(0,VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,depthAttachment), "depth attachment");
+    TargetAttachment colors[2]{};
+    for (unsigned i=0;i<2;++i) {
+        colors[i].view = i ? attr.view() : color.view();
+        colors[i].format = VK_FORMAT_R8G8B8A8_UNORM;
+        colors[i].load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        colors[i].initial = VK_IMAGE_LAYOUT_UNDEFINED;
+    }
+    TargetAttachment depthSpec{};
+    depthSpec.view = depthAttachment;
+    depthSpec.format = VK_FORMAT_D24_UNORM_S8_UINT;
+    depthSpec.load = depthSpec.stencilLoad = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depthSpec.stencilStore = VK_ATTACHMENT_STORE_OP_STORE;
+    depthSpec.initial = VK_IMAGE_LAYOUT_UNDEFINED;
+    depthSpec.final = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    RasterTarget target;
+    check(target.initialize(device,extent,colors,2,&depthSpec), "clear framebuffer");
+    SceneRaster scene;
+    check(scene.initialize(device,target.pass(),VK_NULL_HANDLE,generated::clear,
+                           generated::zbuffer,generated::wbuffer),"native DS scene");
+    RasterImage integerTexture, capture128, capture256;
+    const auto sampleUsage=VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    check(integerTexture.initialize(physical,device,VK_FORMAT_R8G8B8A8_UINT,{1,1},1,
+          sampleUsage,VK_IMAGE_ASPECT_COLOR_BIT,true),"integer array texture");
+    check(capture128.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{1,1},1,
+          sampleUsage,VK_IMAGE_ASPECT_COLOR_BIT,true),"128 capture array");
+    check(capture256.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{1,1},1,
+          sampleUsage,VK_IMAGE_ASPECT_COLOR_BIT,true),"256 capture array");
+    VkBufferCreateInfo bc{};
+    bc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bc.size = bufferBytes;
+    bc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+               VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer buffer{};
+    check(vkCreateBuffer(device,&bc,nullptr,&buffer), "buffer");
+    VkMemoryRequirements requirements{};
+    vkGetBufferMemoryRequirements(device,buffer,&requirements);
+    VkMemoryAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    ai.allocationSize = requirements.size;
+    require(memoryType(physical,requirements.memoryTypeBits,
+                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                       ai.memoryTypeIndex), "coherent host memory");
+    VkDeviceMemory memory{};
+    check(vkAllocateMemory(device,&ai,nullptr,&memory), "buffer memory");
+    check(vkBindBufferMemory(device,buffer,memory,0), "bind buffer");
+    void* mapped=nullptr;
+    check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped), "map buffer");
+    // Real upstream std140 layout and the shared seven-word polygon ABI.
+    uint32_t config[308]{};
+    const float screen[2]{float(extent.width),float(extent.height)};
+    std::memcpy(config,screen,sizeof(screen));
+    std::memcpy(mapped,config,sizeof(config));
+    struct Vertex {
+        int32_t FinalPosition[2]{},HiresPosition[2]{},FinalColor[3]{};
+        int16_t TexCoords[2]{};
+    };
+    struct Polygon {
+        Vertex* Vertices[10]{};
+        uint32_t NumVertices=4,Attr=0,TexParam=0;
+        int32_t FinalZ[10]{},FinalW[10]{};
+        bool WBuffer=false,FacingView=true,IsShadowMask=false,Translucent=false,IsShadow=false;
+        int Type=0;
+    };
+    Vertex v[4]{};
+    Polygon p{};
+    p.WBuffer=wbuffer;
+    for(unsigned i=0;i<4;++i){
+        v[i].FinalPosition[0]=(i==1||i==2)?int(extent.width):0;
+        v[i].FinalPosition[1]=(i>=2)?int(extent.height):0;
+        p.Vertices[i]=&v[i];p.FinalW[i]=32768;
+    }
+    ambient::melonds::DsPolygonDraw draws[4]{};
+    auto* dst=static_cast<uint8_t*>(mapped);
+    auto* packedVertices=reinterpret_cast<uint32_t*>(dst+vertexOffset);
+    auto* packedIndices=reinterpret_cast<uint16_t*>(dst+indexOffset);
+    unsigned vertexBase=0,indexBase=0;
+    for(unsigned n=0;n<4;++n) {
+        const unsigned id=n==0?3:n==1?5:4;
+        const unsigned alpha=n<2?31:15;
+        p.Attr=(id<<24)|(alpha<<16);p.Translucent=n>=2;
+        for(unsigned j=0;j<4;++j){
+            p.FinalZ[j]=n==0?0x400000:n==1?0x800000:n==2?0x200000:0x100000;
+            v[j].FinalColor[0]=n==0?510:0;
+            v[j].FinalColor[1]=(n==1||n==3)?510:0;
+            v[j].FinalColor[2]=n==2?510:0;
+        }
+        ambient::melonds::PackedPolygon packed;
+        require(ambient::melonds::packPolygon(p,1,false,0xffffffff,packed),"pack actual DS polygon");
+        uint16_t edges[20]{};
+        require(ambient::melonds::appendPolygon(packed,packedVertices+vertexBase*7,
+                16-vertexBase,packedIndices+indexBase,24-indexBase,edges,20,vertexBase),
+                "append actual DS polygon");
+        draws[n].firstIndex=indexBase;draws[n].indexCount=packed.indexCount;
+        draws[n].attr=p.Attr;draws[n].translucent=p.Translucent;
+        draws[n].renderKey=ambient::melonds::polygonRenderKey(p,false);
+        vertexBase+=packed.vertexCount;indexBase+=packed.indexCount;
+    }
+    const float rectVertices[]{-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1};
+    std::memcpy(dst+rectOffset,rectVertices,sizeof(rectVertices));
+    VkSamplerCreateInfo si{};
+    si.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    si.magFilter=si.minFilter=VK_FILTER_NEAREST;
+    si.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    si.addressModeU=si.addressModeV=si.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    VkSampler sampler{};
+    check(vkCreateSampler(device,&si,nullptr,&sampler),"scene sampler");
+    DescriptorArena arena;
+    check(arena.initialize(device,1,1,3),"scene descriptors");
+    VkDescriptorSet set{};
+    const auto& program=scene.polygonProgram(wbuffer);
+    check(arena.allocate(program,set),"scene descriptor set");
+    VkDescriptorBufferInfo uniform{buffer,0,sizeof(config)};
+    require(arena.writeUniform(program,set,0,uniform),"3D config binding");
+    const VkImageView views[]{integerTexture.view(),capture128.view(),capture256.view()};
+    for(unsigned i=0;i<3;++i){
+        VkDescriptorImageInfo image{sampler,views[i],VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        require(arena.writeImages(program,set,1+i,&image,1),"3D texture binding");
+    }
+    VkCommandPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    poolInfo.queueFamilyIndex = family;
+    VkCommandPool pool{};
+    check(vkCreateCommandPool(device,&poolInfo,nullptr,&pool), "command pool");
+    VkCommandBufferAllocateInfo alloc{};
+    alloc.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    alloc.commandPool = pool;
+    alloc.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    alloc.commandBufferCount = 1;
+    VkCommandBuffer cmd{};
+    check(vkAllocateCommandBuffers(device,&alloc,&cmd), "command buffer");
+    VkCommandBufferBeginInfo begin{};
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    check(vkBeginCommandBuffer(cmd,&begin), "begin commands");
+    const VkImage textures[]{integerTexture.image(),capture128.image(),capture256.image()};
+    for(auto image:textures){
+        VkImageMemoryBarrier transition{};
+        transition.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        transition.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        transition.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+        transition.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        transition.srcQueueFamilyIndex=transition.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        transition.image=image;
+        transition.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+            0,0,nullptr,0,nullptr,1,&transition);
+        VkClearColorValue zero{};
+        vkCmdClearColorImage(cmd,image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&zero,1,&transition.subresourceRange);
+        transition.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        transition.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+        transition.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        transition.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            0,0,nullptr,0,nullptr,1,&transition);
+    }
+    VkClearValue clears[3]{};
+    clears[2].depthStencil={1.0f,0xff};
+    require(target.begin(cmd,clears,3),"begin DS polygon scene");
+    const VkViewport viewport{0,0,float(extent.width),float(extent.height),0,1};
+    const VkRect2D rect{{0,0},extent};
+    check(scene.record(cmd,wbuffer,draws,4,indexBase,0x8,0x1f0000,buffer,vertexOffset,
+          buffer,indexOffset,buffer,rectOffset,viewport,rect,
+          [&](const ambient::melonds::DsDrawPacket&,const RasterProgram&){return set;}),
+          "record DS polygon scene");
+    require(scene.pipelineCount()==2,"polygon IDs unexpectedly created new pipelines");
+    vkCmdEndRenderPass(cmd);
+    VkImageMemoryBarrier barriers[2]{};
+    for (unsigned i=0;i<2;++i) {
+        auto& b = barriers[i];
+        b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = i ? attr.image() : color.image();
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+    }
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,2,barriers);
+    for (unsigned i=0;i<2;++i) {
+        VkBufferImageCopy copy{};
+        copy.bufferOffset = readOffset + i*pixels;
+        copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+        copy.imageExtent = {extent.width,extent.height,1};
+        vkCmdCopyImageToBuffer(cmd,i ? attr.image() : color.image(),
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
+    }
+    VkBufferMemoryBarrier host{};
+    host.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+    host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+    host.srcQueueFamilyIndex = host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    host.buffer = buffer;
+    host.offset = readOffset;
+    host.size = 2*pixels;
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+                         0,0,nullptr,1,&host,0,nullptr);
+    check(vkEndCommandBuffer(cmd), "end commands");
+    VkQueue queue{};
+    vkGetDeviceQueue(device,family,0,&queue);
+    VkFenceCreateInfo fenceInfo{};
+    fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence{};
+    check(vkCreateFence(device,&fenceInfo,nullptr,&fence), "draw fence");
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &cmd;
+    check(vkQueueSubmit(queue,1,&submit,fence), "submit clear");
+    check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull), "retire clear");
+    const auto* bytes = static_cast<const uint8_t*>(mapped) + readOffset;
+    const int expected[2][4]{{132,0,123,255},{12,0,0,0}};
+    for (unsigned i=0;i<2;++i) for (unsigned pixel=0;pixel<extent.width*extent.height;++pixel)
+        for (unsigned ch=0;ch<4;++ch)
+            require(std::abs(int(bytes[i*pixels+pixel*4+ch])-expected[i][ch])<=1,
+                    "DS polygon depth, translucency or same-ID stencil mismatch");
+    check(arena.recycle(fence),"retire 3D descriptors");
+    arena.reset();
+    vkDestroyFence(device,fence,nullptr);
+    vkDestroyCommandPool(device,pool,nullptr);
+    vkUnmapMemory(device,memory);
+    vkDestroyBuffer(device,buffer,nullptr);
+    vkFreeMemory(device,memory,nullptr);
+    scene.reset();
+    vkDestroySampler(device,sampler,nullptr);
+    target.reset();
+    vkDestroyImageView(device,depthAttachment,nullptr);
+    std::printf("PASS actual DS %s polygon depth, translucency, same-ID stencil and cached variants\n",wbuffer?"W-buffer":"Z-buffer");
 }
 
 // Exercise the real two-screen final compositor including brightness,
@@ -485,6 +734,8 @@ int main() {
     require(tested == 13, "incomplete DS raster catalog");
     executeClear(physical,device,family);
     executeDisplay(physical,device,family);
+    executeScene(physical,device,family,false);
+    executeScene(physical,device,family,true);
     vkDestroyPipelineCache(device, cache, nullptr);
     vkDestroyDevice(device, nullptr);
     vkDestroyInstance(instance, nullptr);
