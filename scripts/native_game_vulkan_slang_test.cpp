@@ -476,6 +476,28 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
     normalizer.setPresetPath(stock); history.setPresetPath(temporal);
     require(normalizer.ensure(d.instance,d.physical,d.device,d.queue,vkGetInstanceProcAddr,&geometry,0),
             "normalizer chain creation");
+    // The unreflected graph fits, but its retained history/feedback does not.
+    // Arm an existing constructor fault after the first rejection: the old
+    // implementation would recompile and consume it on the next frame.
+    const libretrodroid::SlangFrameGeometry overBudget = finalFeedback
+        ? libretrodroid::SlangFrameGeometry{width,height,3840,2160,0,0,3840,2160}
+        : feedback
+        ? libretrodroid::SlangFrameGeometry{3072,2048,2560,1440,0,0,2560,1440}
+        : libretrodroid::SlangFrameGeometry{2048,2048,outputWidth,height,float(left),0,width,height};
+    require(!history.ensure(d.instance,d.physical,d.device,d.queue,faultInstanceProc,&overBudget,0) &&
+            !history.ready() && !history.failed() && history.originalHistoryCount() == 0 &&
+            history.passFeedbackMask() == 0, "reflected budget rejection must release the chain without poisoning it");
+    arm(Fault::DescriptorSets);
+    for (unsigned frame=0; frame<120; ++frame) {
+        require(!history.ensure(d.instance,d.physical,d.device,d.queue,faultInstanceProc,&overBudget,0) &&
+                !history.ready() && !history.failed() && injectedFaults == 0,
+                "reflected budget rejection recompiled or poisoned the chain");
+    }
+    require(armedFault == Fault::DescriptorSets, "rejected frame reached constructor allocation");
+    armedFault = Fault::None;
+    // The actual small-image render below proves that recovery recompiles
+    // successfully and that old reflected state does not pollute the new chain.
+    std::cout << "PASS 120 budget-rejected temporal frames without recompiling\n";
     require(history.ensure(d.instance,d.physical,d.device,d.queue,vkGetInstanceProcAddr,&geometry,0),
             "history chain creation");
     require(normalizer.supportsSampledOnlySource() &&
