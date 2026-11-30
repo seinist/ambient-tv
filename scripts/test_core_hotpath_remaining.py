@@ -161,10 +161,12 @@ int main(void) {
                 # Gearcoleco's palette prefix is contained in the subsequent
                 # overscan anchor. Its replacement deliberately preserves that
                 # prefix for the next patch. Do not invent a second copy of it.
-                for relative, old, new in changes:
-                    if core == "gearcoleco" and any(
-                            other_path == relative and old != other_old and old in other_old
-                            for other_path, other_old, _ in changes):
+                for index, (relative, old, new) in enumerate(changes):
+                    if core == "gearcoleco" and (
+                            any(other_path == relative and old != other_old and old in other_old
+                                for other_path, other_old, _ in changes)
+                            or any(previous_path == relative and old in previous_new
+                                   for previous_path, _, previous_new in changes[:index])):
                         continue
                     files[relative] = files.get(relative, "") + "\n/* fixture */\n" + old + "\n"
                 expected.update(files)
@@ -725,7 +727,7 @@ int main() {
         self.assertIsNotNone(clang, "Clang is required for the ARM64 candidate syntax check")
         _, snes = replacement("snes9x", "l = *input++;\n                    r = *input++;")
         _, handy = replacement("handy", "static void lcd_ghosting_apply_2frames_555")
-        _, gambatte = replacement("gambatte", "gambatte::video_pixel_t *curr")
+        _, gambatte = replacement("gambatte", "gambatte::video_pixel_t *prev = video_buf_prev_1;")
         _, gpsp = replacement("gpsp", "Mix colours:")
         _, race = replacement("race", "p[0] = sampleBuffer[i]")
         source = """
