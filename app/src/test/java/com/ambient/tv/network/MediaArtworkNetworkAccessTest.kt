@@ -27,6 +27,13 @@ class MediaArtworkNetworkAccessTest {
         assertFalse(artworkNetworkBlocked(true, null, null)) // Independent external artwork.
     }
 
+    @Test fun pendingProviderUsesCacheButDoesNotBlockUnrelatedArtwork() {
+        assertTrue(artworkNetworkBlocked(true, SourceHealth.UNKNOWN, HostHealth.UNKNOWN, pending = true))
+        assertTrue(artworkNetworkBlocked(true, SourceHealth.ONLINE, HostHealth.ONLINE, pending = true))
+        assertFalse(artworkNetworkBlocked(true, null, null, pending = false))
+        assertFalse(artworkNetworkBlocked(true, SourceHealth.ONLINE, HostHealth.ONLINE, pending = false))
+    }
+
     @Test fun onlyRecoveryRestartsPrimaryCandidateAndUnrelatedReportsAreStable() {
         val initial = ArtworkNetworkState()
         assertEquals(initial, initial.update(false))

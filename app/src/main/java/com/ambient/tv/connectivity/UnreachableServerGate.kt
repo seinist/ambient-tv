@@ -60,6 +60,8 @@ data class UnreachableServerGateState(
     val wakeReady: Set<String> = emptySet(),
     val hostHealth: Map<String, HostHealth> = emptyMap(),
     val serverAddresses: Map<String, String> = emptyMap(),
+    /** Individual checks/wakes, not the global dialog's pending flag. */
+    val pendingSystems: Set<String> = emptySet(),
 ) {
 }
 
@@ -440,6 +442,7 @@ class UnreachableServerGate @Inject constructor(
                 it == ServerConnectionState.SendingWakePacket || it is ServerConnectionState.Waking
             },
             offline = offlineNow,
+            pendingSystems = probes.filterValues { it == ServerProbe.PENDING }.keys,
             wakeUnavailable = offlineNow.isNotEmpty() && manualWakeReady.isEmpty(),
             wakeReady = manualWakeReady,
             hostHealth = offlineNow.associateWith { hosts.health(it) },
