@@ -50,7 +50,7 @@ def load_alignments(path):
             if (offset > file_size or filesz > file_size - offset or filesz > memsz or
                     vaddr > max_page_end or memsz > max_page_end - vaddr):
                 raise ValueError(f"{path}: invalid PT_LOAD file/memory bounds")
-            if align > 1 and (align & (align - 1) or (offset - vaddr) % align):
+            if (is64 and align >= 1 << 63) or (align > 1 and (align & (align - 1) or (offset - vaddr) % align)):
                 raise ValueError(f"{path}: invalid PT_LOAD alignment/congruence")
             found_nonempty_load |= memsz > 0
             result.append(align)
