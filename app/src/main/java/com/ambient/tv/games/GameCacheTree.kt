@@ -80,11 +80,15 @@ internal fun deleteGameCacheTree(root: File, checkActive: () -> Unit = {}): Bool
 
 /** Bind maintenance to an observed root; these checks are not a filesystem CAS. */
 private class CacheRoot(private val cache: File, private val identity: BasicFileAttributes) {
+    val isDirectory: Boolean get() = identity.isDirectory
+
     fun check() {
         val current = Files.readAttributes(cache.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
         val same = if (identity.fileKey() != null || current.fileKey() != null)
             identity.fileKey() == current.fileKey() else identity.creationTime() == current.creationTime()
-        if (!current.isDirectory || !same) throw IOException("Game cache root changed")
+        if (!same || current.isDirectory != identity.isDirectory ||
+            current.isRegularFile != identity.isRegularFile || current.isSymbolicLink != identity.isSymbolicLink)
+            throw IOException("Game cache root changed")
     }
 
     fun children(): List<File> {
@@ -99,7 +103,7 @@ private class CacheRoot(private val cache: File, private val identity: BasicFile
             val attrs = try {
                 Files.readAttributes(cache.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
             } catch (_: java.nio.file.NoSuchFileException) { return null }
-            return if (attrs.isDirectory) CacheRoot(cache, attrs) else null
+            return CacheRoot(cache, attrs)
         }
     }
 }
@@ -123,7 +127,7 @@ internal fun trimGameCacheTree(cache: File, keep: File, limit: Long, protectedKe
     require(limit >= 0L)
     checkActive()
     val root = CacheRoot.observe(cache)
-    if (root == null) { checkActive(); return }
+    if (root == null || !root.isDirectory) { checkActive(); return }
     val guard = { checkActive(); root.check() }
     val children = root.children()
     val sizes = children.associateWith { guard(); gameCacheTreeBytes(it, guard) }
@@ -150,10 +154,10 @@ internal fun reclaimGameCacheSpace(cache: File, keep: File, required: Long, prot
     checkActive()
     val root = CacheRoot.observe(cache)
     var available = freeBytes().coerceAtLeast(0L)
-    if (available < required && root != null) {
+    if (root != null && root.isDirectory) {
         val guard = { checkActive(); root.check() }
         guard()
-        for (entry in evictionCandidates(root.children(), keep, protectedKeys, guard)) {
+        if (available < required) for (entry in evictionCandidates(root.children(), keep, protectedKeys, guard)) {
             guard()
             deleteGameCacheTree(entry, guard)
             guard()
@@ -189,10 +193,12 @@ internal fun gameCacheWriteBudget(cache: File, keep: File, maximum: Long, requir
 internal fun clearGameCacheTree(cache: File, protectedKeys: Set<String>, checkActive: () -> Unit = {}) {
     checkActive()
     val root = CacheRoot.observe(cache)
-    if (root == null) {
+    if (root == null) { checkActive(); return }
+    if (!root.isDirectory) {
         checkActive()
-        // Never recurse into a replacement directory when cleaning up a non-directory root.
-        if (protectedKeys.isEmpty() && !Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+        // Remove only the observed non-directory root, never a later replacement.
+        root.check()
+        if (protectedKeys.isEmpty()) {
             try { Files.deleteIfExists(cache.toPath()) }
             catch (error: java.io.InterruptedIOException) { throw error }
             catch (error: java.nio.channels.ClosedByInterruptException) { throw error }
