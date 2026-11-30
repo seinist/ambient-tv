@@ -23,6 +23,8 @@ internal object GameVulkanSlangPresets {
     // This is the complete dependency closure. No runtime imports, downloaded
     // presets or user-controlled shader paths are accepted by the native path.
     private val supported: Map<GameShader, Preset> = mapOf(
+        GameShader.GBA_COLOR to preset("frontend-gba-color.slangp", "frontend-gba-color.slang"),
+        GameShader.DS_LCD to preset("frontend-ds-lcd.slangp", "frontend-ds-lcd.slang"),
         GameShader.CRT_LIGHT to preset("crt-light.slangp", "crt-light.slang"),
         GameShader.CRT_GEOMETRY to preset("crt-geometry.slangp", "crt-geometry.slang"),
         GameShader.CRT_APERTURE to preset("crt-aperture.slangp", "crt-aperture.slang"),

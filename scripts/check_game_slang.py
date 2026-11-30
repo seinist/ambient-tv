@@ -26,6 +26,8 @@ BICUBIC = (
     "upstream/interpolation/shaders/bicubic/bicubic-x",
 )
 ORIGINAL_PRESETS = {
+    "frontend-gba-color": ("frontend-gba-color",),
+    "frontend-ds-lcd": ("frontend-ds-lcd",),
     "crt-light": ("crt-light",),
     "crt-geometry": ("crt-geometry",),
     "crt-aperture": ("crt-aperture",),
