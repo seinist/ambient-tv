@@ -436,7 +436,8 @@ class RommGameData @Inject constructor(
         val local = storage.sramFile(game)
         val localChanged = local.isFile && (known == null || known.local != stamp(local))
         if (localChanged && local.lastModified() > (RommLibrary.parseInstant(remote.updatedAt) ?: 0L)) return
-        val bytes = client.assetBytes(account, remote.downloadPath ?: "/api/saves/${remote.id}/content", MAX_SRAM_BYTES)
+        val bytes = client.assetBytes(account, remote.downloadPath ?: "/api/saves/${remote.id}/content", MAX_SRAM_BYTES, remote.sizeBytes.takeIf { it > 0 })
+        currentCoroutineContext().ensureActive()
         if (localChanged) runCatching { local.copyTo(File(local.parentFile, local.name + ".before-server"), overwrite = true) }
         storage.write(local, bytes)
         writeMirror(game, readMirror(game).copy(sram = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, stamp(local))))
@@ -459,7 +460,8 @@ class RommGameData @Inject constructor(
 
     private suspend fun pullStates(account: RommAccount, game: PreparedGame, coreStamp: String) {
         val ref = game.remote ?: return
-        val copies = client.states(account, ref.romId)
+        val snapshot = client.stateSnapshot(account, ref.romId)
+        val copies = snapshot.assets
             .mapNotNull { asset -> RommStateNames.parse(asset.fileName, coreStamp)?.let { it to asset } }
             .groupBy { it.first.id }
             .mapValues { (_, list) -> list.sortedByDescending { RommLibrary.parseInstant(it.second.updatedAt) ?: 0L } }
@@ -478,23 +480,32 @@ class RommGameData @Inject constructor(
                 RommStateSync.Action.KEEP -> Unit
                 RommStateSync.Action.DOWNLOAD -> {
                     val bytes = client.assetBytes(account, asset.downloadPath ?: "/api/states/${asset.id}/content",
-                        GameStateStore.MAX_STATE_BYTES)
+                        GameStateStore.MAX_STATE_BYTES, asset.sizeBytes.takeIf { it > 0 })
                     val screenshot = asset.screenshot?.downloadPath?.let { path ->
-                        runCatching { client.assetBytes(account, path, MAX_SCREENSHOT_BYTES) }.getOrNull()
+                        try {
+                            client.assetBytes(account, path, MAX_SCREENSHOT_BYTES)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: IOException) {
+                            null
+                        }
                     }
+                    currentCoroutineContext().ensureActive()
                     val imported = states.putImported(game, entry, bytes, screenshot)
                     next[id] = RommMirrorEntry(asset.id, asset.fileName, asset.updatedAt, states.stamp(game, imported))
                 }
             }
         }
         // States that were matched before and are gone on the server were deleted elsewhere.
-        mirror.states.forEach { (id, known) ->
+        if (snapshot.complete) mirror.states.forEach { (id, known) ->
             if (id in remote) return@forEach
             val localEntry = local[id]
             if (localEntry != null && known.local == states.stamp(game, localEntry)) states.delete(game, localEntry)
             next.remove(id)
         }
+        currentCoroutineContext().ensureActive()
         writeMirror(game, readMirror(game).copy(states = next))
+        if (!snapshot.complete) throw IOException("Incomplete state listing; deletions were not reconciled")
         superseded.forEach { id ->
             try {
                 client.deleteStates(account, listOf(id))
