@@ -144,8 +144,8 @@ class GameArchiveSnapshotFailureTest {
             val expected = if (cause is CancellationException) CancellationException::class.java
                 else InterruptedIOException::class.java
             assertThrows(expected) {
-                gameArchiveProbeOrNull {
-                    withArchiveMediaSnapshot(media) { snapshot ->
+                gameArchiveProbeOrNull<String> {
+                    withArchiveMediaSnapshot<String>(media) { snapshot ->
                         media.readAction = { throw java.io.IOException("wrapped", cause) }
                         assertThrows(Exception::class.java) { snapshot.read(0, ByteArray(4), 4) }
                         Thread.interrupted()
