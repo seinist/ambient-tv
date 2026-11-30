@@ -17,7 +17,7 @@ import sys
 
 from check_elf_pages import MIN_ALIGN, stream_load_alignments
 from core_artifact_snapshot import (MAX_CATALOG_BYTES, directory_identity, read_snapshot, remember_path,
-                                    recheck_paths, snapshot, stat_identity)
+                                    recheck_paths, sha256_snapshot, snapshot, stat_identity)
 from core_catalog_artifacts import (artifact_reference, bind_inventory, inventory_entries,
                                     proof_ids, read_proof_zip)
 
@@ -169,7 +169,7 @@ def make_proof(catalog_bytes, identity, artifact, report_path, binary):
     with snapshot(binary, allow_empty=True) as (stream, size):
         if size != report["binary_bytes"]:
             raise ValueError("Actual build binary does not match report")
-        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        actual = sha256_snapshot(stream, size)
         if actual != report["binary_sha256"]:
             raise ValueError("Actual build binary does not match report")
         stream.seek(0)
