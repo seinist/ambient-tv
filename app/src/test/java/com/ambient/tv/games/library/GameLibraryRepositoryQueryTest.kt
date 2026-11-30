@@ -1897,6 +1897,43 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(4, library.folderGameCount("root"))
     }
 
+    @Test fun localMetadataMergesCurrentProviderIdentityAndManualLocksAtCommit() {
+        seed("local")
+        val library = repository()
+        val ticket = library.metadataTicket("local")!!
+        val manual = GameMetadata(title = "Manual", provider = "screenscraper", providerGameId = "42",
+            canonicalTitle = "", matchLocked = true, language = "de", lockedFields = setOf("title"))
+        assertTrue(library.saveMetadata(ticket, manual, manual = true))
+        assertTrue(library.saveLocalMetadata(ticket, GameMetadata(title = "Sidecar", summary = "Curated",
+            provider = "local", canonicalTitle = "Wrong identity")))
+        val merged = library.metadata("local")!!
+        assertEquals("Manual", merged.title)
+        assertEquals("Curated", merged.summary)
+        assertEquals("screenscraper", merged.provider)
+        assertEquals("42", merged.providerGameId)
+        assertEquals("", merged.canonicalTitle)
+        assertEquals("de", merged.language)
+        assertTrue(merged.matchLocked)
+        assertEquals(setOf("title", "summary"), merged.lockedFields)
+    }
+
+    @Test fun removedOverlappingFolderMembershipRejectsOldTextAndArtworkTickets() {
+        seed("same", folder = "root")
+        seed("same", folder = "snes")
+        val library = repository()
+        val old = library.metadataTicket("same", "root", library.folderToken("root"))!!
+        raw().use { it.execSQL("DELETE FROM game_entries WHERE folder_id='root' AND file_id='same'") }
+        assertNotNull(library.game("same"))
+        assertFalse(library.saveLocalMetadata(old, GameMetadata(title = "Stale")))
+        val staged = library.artworkFiles.stage(imageBytes().inputStream())
+        assertFalse(library.setLocalArtwork(old, GameArtworkKind.COVER, staged, "Stale"))
+        assertFalse(staged.file.exists())
+        assertNull(library.artworkPath("same", GameArtworkKind.COVER))
+        val current = library.metadataTicket("same", "snes", library.folderToken("snes"))!!
+        assertTrue(library.saveLocalMetadata(current, GameMetadata(title = "Current")))
+        assertEquals("Current", library.metadata("same")!!.title)
+    }
+
     @Test fun sidecarPointLookupsRequireExactPathsAndUniqueFilenames() {
         seed("us", filename = "Game.sfc")
         seed("eu", filename = "Game.sfc")
