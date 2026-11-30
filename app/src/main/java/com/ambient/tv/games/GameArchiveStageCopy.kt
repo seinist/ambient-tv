@@ -24,16 +24,17 @@ internal fun copyStagedGameRom(
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         val remaining = limit - total
         val wanted = if (remaining < buffer.size) (remaining + 1).toInt() else buffer.size
-        val n = input.read(buffer, 0, wanted)
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        val n = gameMediaIo { input.read(buffer, 0, wanted) }
         if (n == -1) break
         if (n !in 1..wanted) throw GameArchiveException("Archive read made no progress or returned an invalid length")
         if (n.toLong() > remaining) throw GameArchiveException("Unpacked ROM exceeds declared size or cache budget")
-        output.write(buffer, 0, n)
+        gameMediaIo { output.write(buffer, 0, n) }
         digest?.update(buffer, 0, n)
         total += n
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-        onProgress(if (expectedSize > 0L) (total.toDouble() / expectedSize).toFloat().coerceIn(0f, 1f) else null)
+        gameMediaIo {
+            onProgress(if (expectedSize > 0L) (total.toDouble() / expectedSize).toFloat().coerceIn(0f, 1f) else null)
+        }
     }
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
     if (total == 0L || (expectedSize >= 0L && total != expectedSize))
