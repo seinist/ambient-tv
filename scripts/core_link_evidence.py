@@ -326,7 +326,8 @@ def target_commands(log, cwd, root, library, required_sources=()):
         if final_objects.get(obj) is not objects[obj]:
             raise ValueError(f"Linked object was recompiled after selected link: {obj}")
         depfile = dependency_file(objects[obj], object_dirs[obj])
-        if depfile is not None and depfile_writers.get(depfile) is not objects[obj]:
+        if (depfile is not None and depfile.is_file()
+                and depfile_writers.get(depfile) is not objects[obj]):
             raise ValueError(f"Linked object's dependency file was overwritten: {depfile}")
         dependencies.update(source_dependencies(objects[obj], object_dirs[obj]))
     linked_sources = {str(dep.relative_to(root)) for dep in dependencies
