@@ -348,6 +348,10 @@ class SourcePackageTests(unittest.TestCase):
                 "src/direct-escape": "../outside.txt",
                 "src/absolute": str(root / "src/core.c"),
                 "src/cycle": "cycle",
+                "src/cycle-a": "cycle-b",
+                "src/cycle-b": "cycle-a",
+                "src/dangling": "missing",
+                "src/backslash": "x\\\\y",
                 "src/not-archived": "../scripts/check_elf_pages.py",
                 "scripts/native_core_candidates/safe": "patch.txt",
                 "scripts/native_core_candidates/escape": "../../src/core.c",
@@ -364,8 +368,14 @@ class SourcePackageTests(unittest.TestCase):
                 for name in safe:
                     self.assertTrue(archive.getmember(name).issym(), name)
                 for name in ("src/escape", "src/direct-escape", "src/absolute", "src/cycle",
+                             "src/cycle-a", "src/cycle-b", "src/dangling", "src/backslash",
                              "src/not-archived", "recipe/scripts/native_core_candidates/escape"):
                     self.assertNotIn(name, names)
+                extracted = root / "extracted"
+                archive.extractall(extracted, filter="data")
+                self.assertEqual((extracted / "src/safe.c").read_text(), "source")
+                self.assertEqual((extracted / "src/safe-generated.h").read_text(), "header")
+                self.assertEqual((extracted / "recipe/scripts/native_core_candidates/safe").read_text(), "patch")
 
     def test_compression_is_staged_and_failure_cleans_partial_output(self):
         with tempfile.TemporaryDirectory() as temp:
