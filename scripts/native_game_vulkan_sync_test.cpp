@@ -3088,6 +3088,28 @@ void softwareVulkanImportContracts() {
         assert(!image.matches(buffer,pixel,256,384,pitch));
         assert(sourceAcquires == 1 && driver.bufferFrees == 1 && destroyedViews == 1 && destroyedImages == 1 && freedMemory == 1);
     }
+    // Shutdown can destroy after proven idle/loss, even when shader
+    // recording never reached the foreign release barrier. It must not
+    // authorize normal producer reuse on the same incomplete ledger.
+    for (bool recordedRelease : {false, true}) {
+        reset(xrgb);
+        SoftwareVulkanImportedImage image;
+        assert(image.closeAfterDeviceRetired(false));
+        assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,
+                          256,384,1088,allocationSize) == VK_SUCCESS);
+        VkImageMemoryBarrier acquire{}, release{};
+        assert(image.beginRead(2,true,acquire));
+        if (recordedRelease) assert(image.endRead(release));
+        assert(!image.close() && !image.closeAfterDeviceRetired(false));
+        if (!recordedRelease) assert(!image.retireRead(true));
+        assert(!destroyedImages && !freedMemory && !destroyedViews && !driver.bufferFrees);
+        assert(image.closeAfterDeviceRetired(true));
+        assert(!image.image() && !image.view() && !image.buffer());
+        assert(sourceAcquires == 1 && driver.bufferFrees == 1 &&
+               destroyedImages == 1 && freedMemory == 1 && destroyedViews == 1);
+        assert(image.closeAfterDeviceRetired(false) && image.close());
+        assert(!image.beginRead(2,true,acquire));
+    }
     // GPU-only inputs do not promise a linear CPU pitch, and must have
     // been allocated as color-output + sampled images. Keep RGBA order.
     for (unsigned bad=0;bad<4;++bad) {
