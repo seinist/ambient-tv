@@ -172,7 +172,8 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
     private var cachedReleases = emptyList<CachedRelease>()
     private var cachedAt = 0L
     private val verified = CoreVerifiedManifestCache<Map<String, GameCoreBuild>>()
-    private data class VerifiedIndex(val manifest: GameCoreManifest, val digest: String)
+    private data class VerifiedIndex(val tag: String, val created: String, val digest: String,
+        val builds: Map<String, GameCoreBuild>)
     private data class CachedIndex(val checkedAt: Long, val index: VerifiedIndex?)
     private val channelIndices = mutableMapOf<String, CachedIndex>()
     // Scope the ledger to the exact repository and pinned trust key. Do not restore it
@@ -201,12 +202,11 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                     ?.takeIf { matchesCurrentIndex(profile, it.index) }
                     ?: CachedIndex(now, fetchSignedIndex(profile)).also { channelIndices[profile] = it }
                 cached.index?.let { index ->
-                    val manifest = index.manifest
-                    val build = manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
+                    val build = index.builds[coreManifestAssetName(core.id, abi)]
                     currentCoroutineContext().ensureActive()
                     if (!matchesCurrentIndex(profile, index))
                         throw GameCoreSignatureException("Core channel index advanced during lookup")
-                    return@withContext build?.let { Download(it, releaseUrl(manifest.tag, it.asset), manifest.tag) }
+                    return@withContext build?.let { Download(it, releaseUrl(index.tag, it.asset), index.tag) }
                 }
                 // No index on older repositories/channels: use the legacy signed
                 // history path. Integrity/network failures never trigger fallback.
@@ -278,7 +278,7 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
     @Serializable private data class IndexEnvelope(val manifest: String, val signature: String)
 
     private fun matchesCurrentIndex(profile: String, index: VerifiedIndex?): Boolean =
-        indexRevisions.matchesCached(profile, index?.manifest?.tag, index?.manifest?.created, index?.digest)
+        indexRevisions.matchesCached(profile, index?.tag, index?.created, index?.digest)
 
     private suspend fun fetchSignedIndex(profile: String): VerifiedIndex? {
         require(profile in indexedProfiles)
@@ -299,13 +299,15 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                 authenticateCoreManifestJson(bytes, signature, BuildConfig.CORES_PUBLIC_KEY, indexed = true) {
                     decodeContext.ensureActive()
                 })
-            if (!validIndexedTag(manifest.tag, profile) || !matchesManifest(manifest, manifest.tag, profile))
+            if (manifest.version != 1 || manifest.profile != profile || !validIndexedTag(manifest.tag, profile))
                 throw GameCoreSignatureException("channel index identity mismatch")
+            val builds = validatedCoreManifestIndex(manifest.cores, profile) { decodeContext.ensureActive() }
+                ?: throw GameCoreSignatureException("channel index manifest entries invalid")
             val digest = sha256(bytes)
             currentCoroutineContext().ensureActive()
             indexRevisions.accept(profile, manifest.tag, manifest.created, digest)
             currentCoroutineContext().ensureActive()
-            return VerifiedIndex(manifest, digest)
+            return VerifiedIndex(manifest.tag, manifest.created, digest, builds)
         } catch (error: kotlinx.serialization.SerializationException) {
             throw GameCoreSignatureException("invalid signed channel index")
         } catch (error: IllegalArgumentException) {
