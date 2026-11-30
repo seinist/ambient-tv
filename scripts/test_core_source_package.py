@@ -97,12 +97,20 @@ class SourcePackageTests(unittest.TestCase):
             report, output = root/"report.json", root/"source.tar.gz"
             original = '{"linked_source_files": ["src/core.c"]}'
             report.write_text(original)
-            with patch("core_source_package.os.replace", side_effect=OSError("replace failed")):
-                with self.assertRaisesRegex(OSError, "replace failed"):
-                    package(root, output, report)
-            self.assertEqual(report.read_text(), original)
-            self.assertFalse(output.exists())
-            self.assertEqual(list(root.glob(".core-report-*")), [])
+            replace = os.replace
+            for fail_target in (output, report):
+                def fail_replace(source, target):
+                    if target == fail_target:
+                        raise OSError("replace failed")
+                    return replace(source, target)
+                with self.subTest(target=fail_target):
+                    with patch("core_source_package.os.replace", side_effect=fail_replace):
+                        with self.assertRaisesRegex(OSError, "replace failed"):
+                            package(root, output, report)
+                    self.assertEqual(report.read_text(), original)
+                    self.assertFalse(output.exists())
+                    self.assertEqual(list(root.glob(".core-report-*")), [])
+                    self.assertEqual(list(root.glob(".core-source-*")), [])
             package(root, output, report)
             self.assertEqual(json.loads(report.read_text())["source_sha256"], digest(output))
             self.assertEqual(list(root.glob(".core-report-*")), [])
@@ -316,6 +324,81 @@ class SourcePackageTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Symlinked Git metadata"):
                     checkout_inventory(root)
                 git.assert_not_called()
+
+    def test_archive_omits_transitive_symlink_escapes_and_preserves_safe_links(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for directory in ("src/dir", "build", "cores", ".github/workflows",
+                              "scripts/native_core_candidates"):
+                (root / directory).mkdir(parents=True)
+            for name in ("cores/cores.json", ".github/workflows/cores.yml",
+                         ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py"):
+                (root / name).write_text("recipe")
+            (root / "src/LICENSE").write_text("license")
+            (root / "src/core.c").write_text("source")
+            (root / "build/generated.h").write_text("header")
+            (root / "outside.txt").write_text("not packaged")
+            candidates = root / "scripts/native_core_candidates"
+            (candidates / "patch.txt").write_text("patch")
+            links = {
+                "src/safe.c": "core.c",
+                "src/safe-generated.h": "../build/generated.h",
+                "src/dir/anchor": "..",
+                "src/escape": "dir/anchor/../outside.txt",
+                "src/direct-escape": "../outside.txt",
+                "src/absolute": str(root / "src/core.c"),
+                "src/cycle": "cycle",
+                "src/not-archived": "../scripts/check_elf_pages.py",
+                "scripts/native_core_candidates/safe": "patch.txt",
+                "scripts/native_core_candidates/escape": "../../src/core.c",
+            }
+            for path, target in links.items():
+                (root / path).symlink_to(target)
+            report, output = root / "report.json", root / "source.tar.gz"
+            report.write_text("{}")
+            package(root, output, report)
+            with tarfile.open(output) as archive:
+                names = set(archive.getnames())
+                safe = ("src/safe.c", "src/safe-generated.h", "src/dir/anchor",
+                        "recipe/scripts/native_core_candidates/safe")
+                for name in safe:
+                    self.assertTrue(archive.getmember(name).issym(), name)
+                for name in ("src/escape", "src/direct-escape", "src/absolute", "src/cycle",
+                             "src/not-archived", "recipe/scripts/native_core_candidates/escape"):
+                    self.assertNotIn(name, names)
+
+    def test_compression_is_staged_and_failure_cleans_partial_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for directory in ("src", "cores", ".github/workflows", "scripts/native_core_candidates"):
+                (root / directory).mkdir(parents=True)
+            for name in ("cores/cores.json", ".github/workflows/cores.yml",
+                         ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py"):
+                (root / name).write_text("recipe")
+            (root / "src/LICENSE").write_text("license")
+            (root / "src/core.c").write_text("source")
+            report, output = root / "report.json", root / "source.tar.gz"
+            report.write_text("{}")
+            output.write_bytes(b"old")
+            write = BoundedAssetWriter.write
+            observed = []
+            def inspect_write(writer, data):
+                self.assertEqual(output.read_bytes(), b"old")
+                self.assertEqual(len(list(root.glob(".core-source-*"))), 1)
+                observed.append(len(data))
+                return write(writer, data)
+            with patch.object(BoundedAssetWriter, "write", inspect_write):
+                package(root, output, report)
+            self.assertTrue(observed)
+            self.assertEqual(json.loads(report.read_text())["source_sha256"], digest(output))
+            self.assertEqual(list(root.glob(".core-source-*")), [])
+            old_report = report.read_bytes()
+            with patch("core_source_package.SOURCE_ASSET_LIMIT", 16):
+                with self.assertRaisesRegex(ValueError, "asset limit"):
+                    package(root, output, report)
+            self.assertFalse(output.exists())
+            self.assertEqual(report.read_bytes(), old_report)
+            self.assertEqual(list(root.glob(".core-source-*")), [])
 
     def test_streaming_hash_and_write_boundary(self):
         stream = io.BytesIO()
