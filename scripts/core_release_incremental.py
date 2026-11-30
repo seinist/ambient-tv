@@ -557,6 +557,7 @@ def release_asset_matches(asset, size, sha):
 
 
 def signed_history(repo, profile, desired, root=ROOT, latest_identity=None):
+    from core_release_snapshot import MAX_CORE_ZIP_BYTES
     pages = json.loads(gh("api", "--paginate", "--slurp",
                           f"repos/{repo}/releases?per_page=100"))
     published = [r for page in pages for r in page if not r["draft"]]
@@ -632,8 +633,13 @@ def signed_history(repo, profile, desired, root=ROOT, latest_identity=None):
             if source_ok:
                 e = dict(e, source_tag=source_tag)
             device_ok = profile in {"baseline", "optimized", "optimized-a57"} or (isinstance(e.get("device_proof_sha256"), str) and bool(HEX.fullmatch(e["device_proof_sha256"])))
+            # An old oversized signed asset is unavailable to the current
+            # Android installer. Keep its newest identity as a rebuild
+            # requirement rather than falling back to an older release.
+            installable = profile not in {"baseline", "optimized", "optimized-a57"} or e["size"] <= MAX_CORE_ZIP_BYTES
             records[k] = ({"tag": tag, "entry": e}
-                          if release_asset_matches(asset, e["size"], e["sha256"]) and source_ok and device_ok else None)
+                          if installable and release_asset_matches(asset, e["size"], e["sha256"])
+                          and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
             break
     return records, latest_keys
@@ -706,7 +712,7 @@ def prepare_index_repair(repo, profile, identity, reuse, destination, root=ROOT)
     # Verify exact binary bytes, including historical GitHub assets that do
     # not expose server digests, and validate referenced source packages.
     with tempfile.TemporaryDirectory(prefix="core-index-repair-") as temp:
-        stage_reuse(repo, reuse, Path(temp), retain_binaries=False)
+        stage_reuse(repo, reuse, Path(temp), retain_binaries=False, verify_installable=True)
     destination.mkdir(parents=True, exist_ok=True)
     gh("release", "download", identity["tag"], "--repo", repo, "--dir", str(destination),
        "--pattern", "manifest.json", "--pattern", "manifest.json.sig")
@@ -843,7 +849,8 @@ def reuse_batches(groups, retain_binaries):
             yield tag, group[offset:offset+limit]
 
 
-def stage_reuse(repo, reuse, destination, retain_binaries=True):
+def stage_reuse(repo, reuse, destination, retain_binaries=True, verify_installable=False):
+    from core_release_snapshot import MAX_CORE_ZIP_BYTES, installable_binary_digest
     entries = []
     groups = {}
     seen = set()
@@ -869,7 +876,8 @@ def stage_reuse(repo, reuse, destination, retain_binaries=True):
                 or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,159}", tag)
                 or name != f"{entry['abi']}--{entry['core']}_libretro_android.so.zip"
                 or Path(name).name != name or name in seen
-                or not valid_size_hash(entry, "size", "sha256")):
+                or not valid_size_hash(entry, "size", "sha256")
+                or (verify_installable and entry["size"] > MAX_CORE_ZIP_BYTES)):
             raise ValueError("Invalid or duplicate reuse asset")
         if any(field in entry for field in ("source_asset", "source_tag", "source_sha256", "source_size")):
             source_name = entry.get("source_asset")
@@ -895,6 +903,10 @@ def stage_reuse(repo, reuse, destination, retain_binaries=True):
                 actual = hashlib.file_digest(stream, "sha256").hexdigest()
             if actual != entry["sha256"] or target.stat().st_size != entry["size"]:
                 raise ValueError(f"Reused asset failed signature-bound hash/size: {name}")
+            if verify_installable:
+                binary_digest = installable_binary_digest(target, entry["core"], entry["size"])
+                if entry.get("binary_sha256") is not None and binary_digest != entry["binary_sha256"]:
+                    raise ValueError(f"Reused ZIP does not contain the verified binary: {name}")
             if not retain_binaries:
                 target.unlink()
             if "source_asset" in entry:
