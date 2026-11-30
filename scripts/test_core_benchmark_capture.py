@@ -13,8 +13,8 @@ from compare_core_profiles import compare
 from benchmark_core_matrix import matrix_once, validate_workload
 
 
-def trace(count=65, duration=10_000_000, native=True):
-    return [f'{DIRECT if native else MAIN},{i*16_000_000},{duration}' + (',60,48000' if native else '') for i in range(count)]
+def trace(count=65, duration=10_000_000, native=True, start=0):
+    return [f'{DIRECT if native else MAIN},{start+i*16_000_000},{duration}' + (',60,48000' if native else '') for i in range(count)]
 
 
 def csv_bytes(lines, native=True):
@@ -96,8 +96,9 @@ class CaptureTests(unittest.TestCase):
                     name = f'{n}-{profile}'
                     build = dict(identity, profile=profile, binary_sha256=str(i+4)*64)
                     (root/(name+'.json')).write_text(json.dumps(build)+'\r\n')
-                    (root/(name+'.csv')).write_bytes(csv_bytes(trace(duration=10_000_000-i*1_000_000)))
-                    (root/(name+'-thermal.csv')).write_text('ts,status\n0,0\n1100000000,1\n')
+                    start = (n*len(profiles)+i)*2_000_000_000
+                    (root/(name+'.csv')).write_bytes(csv_bytes(trace(duration=10_000_000-i*1_000_000, start=start)))
+                    (root/(name+'-thermal.csv')).write_text(f'ts,status\n{start},0\n{start+1100000000},1\n')
                     runs.append(dict(identity, profile=profile, round=n, binary_sha256=build['binary_sha256'],
                                      build_report=name+'.json', slices=name+'.csv', thermal=name+'-thermal.csv'))
             manifest = dict(identity, profiles=profiles, runs=runs, warmup_frames=5, frames=60, diagnostic_runner=True)
@@ -108,7 +109,7 @@ class CaptureTests(unittest.TestCase):
                 for source, key in (('slices','trace_sha256'), ('thermal','thermal_sha256'), ('build_report','build_report_sha256')):
                     self.assertEqual(row[key], hashlib.sha256((root/run[source]).read_bytes()).hexdigest())
             for source, corrupt in (('slices', lambda data: data+b'unrelated,0,1,60,48000\n'),
-                                    ('slices', lambda data: data.replace(b',80000000,8000000,60,48000', b',80000000,8000000,50,48000',1)),
+                                    ('slices', lambda data: data.replace(b',8000000,60,48000', b',8000000,50,48000',1)),
                                     ('thermal', lambda data: data+b'1100000000,3\n'),
                                     ('build_report', lambda data: data+b' ')):
                 path = root/runs[-1][source]
@@ -122,6 +123,34 @@ class CaptureTests(unittest.TestCase):
                 bad['runs'][-1]['round'] = value
                 with self.assertRaises(ValueError):
                     compare(bad, root)
+            # Duplicate a real measured window under a different filename and
+            # different textual representation (CRLF). No second run occurred.
+            last = root/runs[-1]['slices']
+            original = last.read_bytes()
+            last.write_bytes((root/runs[2]['slices']).read_bytes().replace(b'\n', b'\r\n'))
+            with self.assertRaisesRegex(ValueError, 'Repeated measured capture'):
+                compare(manifest, root)
+            last.write_bytes(original)
+            for updates in (dict(fps=True), dict(fps='60'), dict(profiles='baseline'),
+                            dict(profiles=['baseline', {}]), dict(runs=runs[:-1]),
+                            dict(runs=runs+[runs[0]]), dict(runs=[None]), dict(content_sha256=7)):
+                with self.subTest(updates=updates), patch('compare_core_profiles.snapshot') as read:
+                    with self.assertRaises(ValueError):
+                        compare(dict(manifest, **updates), root)
+                    read.assert_not_called()
+            for updates in (dict(binary_sha256=123), dict(slices=[]), dict(fps=True)):
+                invalid = copy.deepcopy(manifest)
+                invalid['runs'][-1].update(updates)
+                with patch('compare_core_profiles.snapshot') as read:
+                    with self.assertRaises(ValueError):
+                        compare(invalid, root)
+                    read.assert_not_called()
+            build_path = root/runs[0]['build_report']
+            original_build = build_path.read_bytes()
+            build_path.write_bytes(original_build.replace(b'{', b'{"profile":"baseline",', 1))
+            with self.assertRaisesRegex(ValueError, 'Duplicate JSON key'):
+                compare(manifest, root)
+            build_path.write_bytes(original_build)
 
     def test_workload_pair_identity(self):
         base = dict(round=1, profile='baseline', frames=65, warmup_frames=5, measured_frames=60,
@@ -176,8 +205,9 @@ class CaptureTests(unittest.TestCase):
                                    height=240, hardware=False, av_hash='a'*16, sample_rate=48000,
                                    fps=60, state_valid=True, state_hash='b'*16, renderer='software', page_size=4096)
                     (target/'build.json').write_text(json.dumps(build))
-                    (target/'capture.csv').write_bytes(csv_bytes(trace(duration=10_000_000-index*1_000_000)))
-                    (target/'capture-thermal.csv').write_text('ts,status\n0,0\n1100000000,1\n')
+                    start = len(calls)*2_000_000_000
+                    (target/'capture.csv').write_bytes(csv_bytes(trace(duration=10_000_000-index*1_000_000, start=start)))
+                    (target/'capture-thermal.csv').write_text(f'ts,status\n{start},0\n{start+1100000000},1\n')
                     if getattr(args,'verify_output',False):
                         proof = dict(audio_hash='c'*16, video_hash='d'*16, state_loaded=state_input is not None,
                                      rewind_checked=4, rewind_history_frames=4)
