@@ -234,6 +234,42 @@ class CompileEvidenceTests(unittest.TestCase):
             verify_compile_evidence([alternate] + commands[1:], source, wrapper, False)
 
 
+    def test_compile_mode_and_definition_matrix(self):
+        from itertools import product
+        import shlex
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source, wrapper = root / "engine", root / "wrapper"
+            sources = [source / "src" / name for name in
+                       ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp", "OpenGLSupport.cpp")]
+            sources.append(wrapper / "src/libretro/render/opengl.cpp")
+            native = source / "src/ambient_vulkan_candidate/renderer.cpp"
+            a, b = "AMBIENT_GLES_RASTER_ONLY", "HAVE_OPENGLES32"
+
+            def options(name):
+                return [([], False), (["-D" + name], True), (["-D", name + "=1"], True),
+                        (["-D" + name + "=0"], False), (["-D" + name, "-U" + name], False),
+                        (["-U", name, "-D" + name + "=1"], True),
+                        (["-DNOT_" + name], False), (["-I/tmp/" + name], False)]
+
+            for i, (af, ap), (bf, bp), mode, has_native, use_argv in product(
+                    range(len(sources)), options(a), options(b),
+                    (False, True), (False, True), (False, True)):
+                rows = []
+                for j, path in enumerate(sources):
+                    args = ["clang++"] + (af + bf if j == i else ["-D" + a, "-D" + b]) + ["-c", str(path)]
+                    rows.append({"directory": str(root), "file": str(path.relative_to(root)),
+                                 **({"arguments": args} if use_argv else {"command": shlex.join(args)})})
+                if has_native:
+                    rows.append({"directory": str(root), "file": str(native),
+                                 "arguments": ["clang++", "-c", str(native)]})
+                if ap and bp and mode == has_native:
+                    verify_compile_evidence(rows, source, wrapper, mode)
+                else:
+                    with self.assertRaises(RuntimeError):
+                        verify_compile_evidence(rows, source, wrapper, mode)
+
+
 class CheckoutTests(unittest.TestCase):
     def test_exact_upstream_pin(self):
         with tempfile.TemporaryDirectory() as work:
