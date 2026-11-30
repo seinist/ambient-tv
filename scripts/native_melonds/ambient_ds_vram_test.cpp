@@ -375,5 +375,29 @@ int main(){
         assert(paletteOutput.front()==0xdead&&paletteOutput[65536*stride+1]==0xdead);
     }
     std::puts("PASS 196608 palette format/word combinations");
+    // Exercise every word-aligned vector offset and all scalar tail lengths.
+    unsigned paletteTailCases=0;
+    for(auto format:{DsPalettePacking::R5G5B5A1,DsPalettePacking::A1R5G5B5,DsPalettePacking::RGBA16}){
+        const unsigned stride=format==DsPalettePacking::RGBA16?4:1;
+        for(unsigned start=0;start<8;++start)for(unsigned offset=1;offset<=8;++offset)
+          for(unsigned count=0;count<=39;++count){
+            std::vector<uint16_t> out(offset+count*stride+8,0xdead);
+            packDsPalette(paletteSource.data()+start+32750,out.data()+offset,count,format);
+            for(unsigned i=0;i<count;++i){
+                const unsigned w=start+32750+i;
+                const auto* pixel=out.data()+offset+i*stride;
+                if(stride==4){
+                    for(unsigned c=0;c<3;++c)assert(pixel[c]==(((w>>(c*5))&31u)*65535u+15u)/31u);
+                    assert(pixel[3]==((w&0x8000u)?65535:0));
+                }else if(format==DsPalettePacking::R5G5B5A1)
+                    assert(*pixel==((w&31u)<<11|((w>>5)&31u)<<6|((w>>10)&31u)<<1|(w>>15)));
+                else assert(*pixel==((w&31u)<<10|(w&0x83e0u)|((w>>10)&31u)));
+            }
+            for(unsigned i=0;i<offset;++i)assert(out[i]==0xdead);
+            for(unsigned i=offset+count*stride;i<out.size();++i)assert(out[i]==0xdead);
+            ++paletteTailCases;
+          }
+    }
+    std::printf("PASS %u palette vector offset/tail cases\n",paletteTailCases);
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }

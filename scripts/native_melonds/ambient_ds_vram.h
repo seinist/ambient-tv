@@ -5,6 +5,9 @@
 #include <cstddef>
 #include <cstdint>
 #include "ambient_ds_capture_pixels.h"
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+#endif
 
 namespace ambient::melonds {
 
@@ -50,8 +53,42 @@ constexpr uint16_t dsExpand5(unsigned v) noexcept {
     return uint16_t((v<<11)|(v<<6)|(v<<1)|(v>>4));
 }
 enum class DsPalettePacking { R5G5B5A1, A1R5G5B5, RGBA16 };
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+inline uint16x8_t dsExpand5x8(uint16x8_t v) noexcept {
+    return vorrq_u16(vorrq_u16(vshlq_n_u16(v,11),vshlq_n_u16(v,6)),
+                    vorrq_u16(vshlq_n_u16(v,1),vshrq_n_u16(v,4)));
+}
+#endif
 template<DsPalettePacking Format>
 inline void packDsPalette(const uint16_t* src,uint16_t* dst,size_t count) noexcept {
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+    while(count>=8){
+        const auto w=vld1q_u16(src);
+        if constexpr(Format==DsPalettePacking::R5G5B5A1){
+            const auto r=vshlq_n_u16(vandq_u16(w,vdupq_n_u16(31)),11);
+            const auto g=vshlq_n_u16(vandq_u16(w,vdupq_n_u16(0x03e0)),1);
+            const auto b=vshrq_n_u16(vandq_u16(w,vdupq_n_u16(0x7c00)),9);
+            vst1q_u16(dst,vorrq_u16(vorrq_u16(r,g),vorrq_u16(b,vshrq_n_u16(w,15))));
+            dst+=8;
+        }else if constexpr(Format==DsPalettePacking::A1R5G5B5){
+            const auto r=vshlq_n_u16(vandq_u16(w,vdupq_n_u16(31)),10);
+            const auto ga=vandq_u16(w,vdupq_n_u16(0x83e0));
+            const auto b=vandq_u16(vshrq_n_u16(w,10),vdupq_n_u16(31));
+            vst1q_u16(dst,vorrq_u16(vorrq_u16(r,ga),b));
+            dst+=8;
+        }else{
+            const auto mask=vdupq_n_u16(31);
+            uint16x8x4_t rgba;
+            rgba.val[0]=dsExpand5x8(vandq_u16(w,mask));
+            rgba.val[1]=dsExpand5x8(vandq_u16(vshrq_n_u16(w,5),mask));
+            rgba.val[2]=dsExpand5x8(vandq_u16(vshrq_n_u16(w,10),mask));
+            rgba.val[3]=vcgeq_u16(w,vdupq_n_u16(0x8000));
+            vst4q_u16(dst,rgba);
+            dst+=32;
+        }
+        src+=8;count-=8;
+    }
+#endif
     for(size_t i=0;i<count;++i){
         const auto w=src[i];
         if constexpr(Format==DsPalettePacking::R5G5B5A1)dst[i]=dsR5G5B5A1(w);
