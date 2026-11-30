@@ -108,7 +108,7 @@ class GameMetadataLocalImporter @Inject constructor(
                             source.kind == "local") ?: continue
                         // Opaque SAF IDs cannot identify the media subfolder. A duplicate
                         // basename must not attach one region's image to a different ROM.
-                        if (relative == game.filename && source.kind == "local" &&
+                        if ('/' !in relative && source.kind == "local" &&
                             library.folderGameByUniqueFilename(folderId, game.filename)?.fileId != game.fileId) continue
                         val base = gameSidecarMediaStem(relative)
                         if (base.isBlank() || base.endsWith('/')) continue
