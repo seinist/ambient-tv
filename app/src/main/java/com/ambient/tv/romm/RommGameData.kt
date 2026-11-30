@@ -323,19 +323,11 @@ class RommGameData @Inject constructor(
             val upToDate = target.isFile && sizeMatches && recorded != null &&
                 recorded.substringBeforeLast(':') == current &&
                 (firmware.md5 == null || recorded.substringAfterLast(':').equals(firmware.md5, ignoreCase = true))
-            if (!upToDate) {
-                val partial = File(directory, "$name.partial")
-                try {
-                    client.downloadFirmware(account, firmware, partial)
-                    val digest = GameBiosManager.md5(partial)
-                    if (firmware.md5 != null && !digest.equals(firmware.md5, ignoreCase = true)) {
-                        throw IOException("Firmware $serverName does not match its checksum on the server")
-                    }
-                    target.delete()
-                    if (!partial.renameTo(target)) throw IOException("Cannot store firmware $name")
-                } finally { partial.delete() }
+            val digest = if (upToDate) firmware.md5 ?: GameBiosManager.md5(target)
+            else RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5) { partial ->
+                client.downloadFirmware(account, firmware, partial)
             }
-            kept[name] = "${target.length()}:${target.lastModified()}:${firmware.md5 ?: GameBiosManager.md5(target)}"
+            kept[name] = "${target.length()}:${target.lastModified()}:$digest"
         }
         // Firmware removed on the server leaves this device's copy of it, too, unless another
         // platform of the server still uses a file of that name.
