@@ -78,16 +78,18 @@ public:
             // The staging buffer, descriptor arena, fence and command pool
             // do not depend on extent. Keep them instead of allocating a
             // fresh (normally 32 MiB) upload arena for each layout change.
+            VkDeviceSize required=0;
             const auto resized=allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
                 return noteResult(health_->run([&]{
-                    return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()));
+                    return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()),&required);
                 }));
             },[&]{
-                return releaseProvisionalSyncSlots(slots_,index,[](Slot& old){old.frame.reset(VK_SUCCESS);});
+                return reclaimAllocation(index,required,slot.get());
             });
             if(resized!=VK_SUCCESS){poisoned_=true;return resized;}
         }
         if(!slot){
+            VkDeviceSize required=0;
             const auto allocated=allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
                 // Avoid constructing a slot when its nominal upload
                 // allocation cannot fit. Driver size is checked separately.
@@ -97,12 +99,12 @@ public:
                 auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
                 if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
                 const auto result=noteResult(health_->run([&]{
-                    return next->initialize(*interface_,extent,budget_,remaining);
+                    return next->initialize(*interface_,extent,budget_,remaining,&required);
                 }));
                 if(result==VK_SUCCESS)slot=std::move(next);
                 return result;
             },[&]{
-                return releaseProvisionalSyncSlots(slots_,index,[](Slot& old){old.frame.reset(VK_SUCCESS);});
+                return reclaimAllocation(index,required);
             });
             if(allocated!=VK_SUCCESS)return allocated;
         }
@@ -285,22 +287,29 @@ private:
         bool defined=false,frontendLease=false,provisional=false;
         ~Slot(){frame.reset();target.reset();image.reset();}
         VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
-                            VkDeviceSize remaining) noexcept {
+                            VkDeviceSize remaining,VkDeviceSize* budgetRequired=nullptr) noexcept {
+            if(budgetRequired)*budgetRequired=0;
             const auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget,remaining);
             if(r!=VK_SUCCESS)return r;
             const auto upload=frame.allocationBytes();
             if(upload>=remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-            return resizeOutput(i,extent,remaining-upload);
+            VkDeviceSize outputRequired=0;
+            const auto result=resizeOutput(i,extent,remaining-upload,&outputRequired);
+            if(budgetRequired&&outputRequired&&outputRequired<=UINT64_MAX-upload)
+                *budgetRequired=upload+outputRequired;
+            return result;
         }
         // Both frontend lease and core submission must be retired before
         // replacing the output. Release old memory first to avoid a peak
         // double allocation on low-memory devices. A failure poisons the ring.
-        VkResult resizeOutput(const Interface& i,VkExtent2D extent,VkDeviceSize remaining) noexcept {
+        VkResult resizeOutput(const Interface& i,VkExtent2D extent,VkDeviceSize remaining,
+                              VkDeviceSize* budgetRequired=nullptr) noexcept {
+            if(budgetRequired)*budgetRequired=0;
             if(frontendLease)return VK_ERROR_INITIALIZATION_FAILED;
             target.reset();image.reset();metadata={};defined=false;
             auto r=image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining);
+                VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining,budgetRequired);
             if(r==VK_SUCCESS){
                 TargetAttachment a{};a.view=image.view();a.format=VK_FORMAT_R8G8B8A8_UNORM;
                 a.load=VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -328,6 +337,14 @@ private:
             remaining-=output;
         }
         return remaining;
+    }
+    unsigned reclaimAllocation(unsigned index,VkDeviceSize required,const Slot* replacing=nullptr) noexcept {
+        return reclaimProvisionalSyncSlots(slots_,index,required,
+            [](Slot& old){old.frame.reset(VK_SUCCESS);},
+            [](const Slot& old){
+                const auto upload=old.frame.allocationBytes(),output=old.image.allocationBytes();
+                return output>UINT64_MAX-upload?UINT64_MAX:upload+output;
+            },[&]{return remainingAllocation(replacing);});
     }
     VkResult submit() noexcept {
         return active_->frame.submit(interface_->queue,interface_->handle,

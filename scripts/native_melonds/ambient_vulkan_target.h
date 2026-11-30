@@ -69,7 +69,9 @@ public:
                         VkExtent2D extent, uint32_t layers, VkImageUsageFlags usage,
                         VkImageAspectFlags sampledAspect, bool arrayView = false,
                         VkImageCreateFlags flags = 0,
-                        VkDeviceSize allocationLimit = UINT64_MAX) noexcept {
+                        VkDeviceSize allocationLimit = UINT64_MAX,
+                        VkDeviceSize* budgetRequired = nullptr) noexcept {
+        if(budgetRequired)*budgetRequired=0;
         if (device_ || !physical || !device || format == VK_FORMAT_UNDEFINED ||
             !extent.width || !extent.height || !layers || !usage || !sampledAspect)
             return VK_ERROR_INITIALIZATION_FAILED;
@@ -88,7 +90,11 @@ public:
         if (result != VK_SUCCESS) return fail(result);
         VkMemoryRequirements requirements{};
         vkGetImageMemoryRequirements(device_, image_, &requirements);
-        if(requirements.size>allocationLimit)return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        if(!requirements.size)return fail(VK_ERROR_INITIALIZATION_FAILED);
+        if(requirements.size>allocationLimit){
+            if(budgetRequired)*budgetRequired=requirements.size;
+            return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        }
         VkMemoryAllocateInfo ai{};
         ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         ai.allocationSize = requirements.size;

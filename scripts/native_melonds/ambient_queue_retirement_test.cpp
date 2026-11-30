@@ -173,6 +173,40 @@ int main(){
         assert(calls==1+unsigned(retrying)&&reclaims==unsigned(first==Result::DeviceOom));
         ++retries;
     }
+    // Enumerate four sparse reservations with independently varied sizes
+    // and eligibility. Brute force the minimum number that can cover a
+    // known deficit; never release an active or leased resource.
+    unsigned selective=0;
+    for(unsigned sizes=0;sizes<256;++sizes)
+      for(unsigned eligible=0;eligible<16;++eligible)
+      for(unsigned need=1;need<=16;++need){
+        std::array<std::unique_ptr<Slot>,32> slots{};
+        unsigned weights[4]{},total=0;
+        for(unsigned n=0;n<4;++n){
+            weights[n]=1+((sizes>>(2*n))&3);
+            slots[indices[n]]=std::make_unique<Slot>(Slot{n});
+            slots[indices[n]]->provisional=bool(eligible&(1u<<n));
+            slots[indices[n]]->frontendLease=false;
+            if(eligible&(1u<<n))total+=weights[n];
+        }
+        unsigned minimum=5;
+        for(unsigned subset=0;subset<16;++subset){
+            if(subset&~eligible)continue;
+            unsigned sum=0,count=0;
+            for(unsigned n=0;n<4;++n)if(subset&(1u<<n)){sum+=weights[n];++count;}
+            if(sum>=need&&count<minimum)minimum=count;
+        }
+        unsigned released=0,freed=0;
+        const auto count=reclaimProvisionalSyncSlots(slots,32,need,[&](Slot& slot){
+            assert(eligible&(1u<<slot.identity));freed+=weights[slot.identity];++released;
+        },[&](const Slot& slot){return uint64_t(weights[slot.identity]);},[&]{return uint64_t(freed);});
+        assert(count==released);
+        if(total>=need)assert(freed>=need&&count==minimum);
+        else assert(freed==total);
+        for(unsigned n=0;n<4;++n)if(!(eligible&(1u<<n)))assert(slots[indices[n]]);
+        ++selective;
+      }
+    std::printf("PASS %u selective idle reservation eviction cases\n",selective);
     std::printf("PASS %u bounded allocation/reclaim cases\n",retries);
     std::printf("PASS %u shared device-loss and bounded queue retirement cases\n",cases);
 }

@@ -16,6 +16,7 @@ enum VkResult {
 using ambient::melonds::vk::allocateWithIdleReclaim;
 using ambient::melonds::vk::reassignIdleSyncSlots;
 using ambient::melonds::vk::releaseProvisionalSyncSlots;
+using ambient::melonds::vk::reclaimProvisionalSyncSlots;
 using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
     VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 struct Driver {
@@ -70,19 +71,28 @@ struct Slot {
     Frame frame;Image image{};bool frontendLease=true,provisional=false;
     unsigned resizes=0;VkResult resizeResult=VK_SUCCESS;
     VkDeviceSize resizeLimit=0;
-    VkResult resizeOutput(const Interface&,VkExtent2D extent,VkDeviceSize limit){
+    VkResult resizeOutput(const Interface&,VkExtent2D extent,VkDeviceSize limit,VkDeviceSize* required=nullptr){
+        if(required)*required=0;
         resizeLimit=limit;
         assert(!frontendLease);++resizes;
         if(resizeResult!=VK_SUCCESS)return resizeResult;
-        if(driver.requiredOutput>limit)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if(driver.requiredOutput>limit){
+            if(required)*required=driver.requiredOutput;
+            return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
         image.size=extent;image.bytes=driver.requiredOutput;
         return VK_SUCCESS;
     }
-    VkResult initialize(const Interface&,VkExtent2D extent,const FrameBudget& budget,VkDeviceSize limit){
+    VkResult initialize(const Interface&,VkExtent2D extent,const FrameBudget& budget,VkDeviceSize limit,VkDeviceSize* required=nullptr){
+        if(required)*required=0;
         ++driver.allocationCalls;driver.allocationLimit=limit;
         if(driver.allocationResult!=VK_SUCCESS)return driver.allocationResult;
-        if(budget.uploadBytes>limit||driver.requiredOutput>limit-budget.uploadBytes)
+        if(budget.uploadBytes>limit)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if(driver.requiredOutput>limit-budget.uploadBytes){
+            if(required&&driver.requiredOutput<=UINT64_MAX-budget.uploadBytes)
+                *required=driver.requiredOutput+budget.uploadBytes;
             return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
         frame={false,VK_SUCCESS};frame.bytes=budget.uploadBytes;
         image.size=extent;image.bytes=driver.requiredOutput;frontendLease=false;
         return VK_SUCCESS;

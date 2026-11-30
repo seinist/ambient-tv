@@ -101,6 +101,36 @@ unsigned releaseProvisionalSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots
     return released;
 }
 
+// Select the smallest single reservation that covers the deficit; if
+// none suffices, take the largest and repeat. This minimizes the number
+// of released arenas, not necessarily total released bytes. Remaining
+// budget is recalculated by the owner after every eviction.
+template<class Slot,class Retire,class Bytes,class Remaining>
+unsigned reclaimProvisionalSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
+    unsigned acquired,uint64_t required,Retire&& retire,Bytes&& bytes,Remaining&& remaining) noexcept {
+    if(!required)return releaseProvisionalSyncSlots(slots,acquired,retire);
+    unsigned released=0;
+    for(;;){
+        const auto free=remaining();
+        if(free>=required)return released;
+        const auto deficit=required-free;
+        unsigned best=32;
+        uint64_t bestBytes=0;
+        for(unsigned n=0;n<32;++n){
+            const auto& slot=slots[n];
+            if(n==acquired||!slot||!slot->provisional||slot->frontendLease)continue;
+            const auto size=bytes(*slot);
+            if(!size)continue;
+            if(best==32||(size>=deficit?(bestBytes<deficit||size<bestBytes):
+                                       (bestBytes<deficit&&size>bestBytes))){
+                best=n;bestBytes=size;
+            }
+        }
+        if(best==32)return released;
+        retire(*slots[best]);slots[best].reset();++released;
+    }
+}
+
 // Try the requested allocation first. Only explicit device-memory
 // exhaustion may evict idle reservations and trigger one retry.
 // The operation owns rollback of any partially constructed resource.

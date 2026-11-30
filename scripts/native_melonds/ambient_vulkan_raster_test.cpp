@@ -1783,6 +1783,29 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     frontend.index=3;
     check(ring.begin({16,16}),"acquire remaining small donor");publish();
     ring.reset();
+    // Three original slots: after the retained index resizes, only one
+    // provisional arena is needed to satisfy its exact allocation deficit.
+    require(large<=UINT64_MAX-3*(upload+small),"selective eviction budget overflow");
+    tight.ringBytes=3*upload+2*small+large;
+    frontend.mask=21;frontend.index=0;
+    check(ring.initialize(interface,tight),"selective eviction ring");
+    check(ring.begin({16,16}),"selective surviving slot");publish();
+    frontend.index=2;
+    check(ring.begin({16,16}),"selective small donor");
+    const auto preservedUpload=ring.frame()->uploads().buffer();
+    publish();
+    frontend.index=4;
+    check(ring.begin({512,512}),"selective large donor");publish();
+    check(vkQueueWaitIdle(frontend.queue),"idle for selective eviction");
+    frontend.mask=11;frontend.index=0;
+    check(ring.begin({512,512}),"resize with exact selective eviction");publish();
+    // The large donor was provisionally assigned to index 1 (extent
+    // match); the other donor to index 3. Large is sufficient alone.
+    frontend.index=3;
+    check(ring.begin({16,16}),"acquire preserved small donor");
+    require(ring.frame()->uploads().buffer()==preservedUpload,
+        "exact budget resize evicted more reservations than required");
+    publish();ring.reset();
     std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }
