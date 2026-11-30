@@ -352,6 +352,12 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
             GamePresentationRenderer.VULKAN -> true
         }
 
+    /** A GLES hardware context remains independent of the frontend Vulkan
+     * device. The GPU-copy bridge is explicit opt-in, never AUTO. */
+    fun glesNativePresentation(core: GameCore, coreVulkan: Boolean, nativeShaders: Boolean): Boolean =
+        core.hardware && !coreVulkan && nativeShaders &&
+            presentationRenderer(core) == GamePresentationRenderer.VULKAN
+
     /** Prefer the direct bridge copy when the native format and extent allow it. */
     val frameTransportMode: String get() = values["transport.direct"].takeIf { it == "0" || it == "1" } ?: "auto"
     val directBridge: Boolean get() = frameTransportMode != "0"

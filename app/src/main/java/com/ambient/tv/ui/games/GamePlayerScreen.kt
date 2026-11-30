@@ -403,8 +403,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val softwareNativeOutput = remember(session) {
         !session.vulkan && settings.softwareNativePresentation(core, BuildConfig.LIBRASHADER_NATIVE)
     }
+    val glesNativeOutput = remember(session) {
+        settings.glesNativePresentation(core, session.vulkan, BuildConfig.LIBRASHADER_NATIVE)
+    }
+    val frontendNativeOutput = softwareNativeOutput || glesNativeOutput
     val nativeOutputEligible = sessionOutputRenderer != GamePresentationRenderer.GLES &&
-        (session.vulkan || (softwareNativeOutput &&
+        (session.vulkan || (glesNativeOutput && nativeTransfer == GameVulkanTransferMode.SDR) || (softwareNativeOutput &&
             (nativeTransfer == GameVulkanTransferMode.SDR || nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR ||
                 nativeTransfer == GameVulkanTransferMode.PQ_BT2020)))
     val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, storedEffect, toneMap != GameHdrToneMap.OFF)
@@ -422,7 +426,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val nativeSlangRequest = shader.takeIf {
         BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible && effect == null &&
             (!GameRetroShaders.isCustom(shader) || kotlin.math.abs(shaderIntensity - 1f) < 0.0001f) &&
-            GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer, softwareNativeOutput)
+            GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer, frontendNativeOutput)
     }
     val packTransfer = when (nativeTransfer) {
         GameVulkanTransferMode.SDR -> "sdr"
@@ -442,16 +446,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (nativeSlangRequest == null && nativePackRequest == null) return@LaunchedEffect
         val prepared = withContext(Dispatchers.IO) {
             if (nativePackRequest != null) model.shaderPacks.prepareNative(nativePackRequest, checkNotNull(selectedPackDigest), packTransfer)
-            else GameVulkanSlangPresets.prepare(context.applicationContext, checkNotNull(nativeSlangRequest), null, nativeTransfer, softwareNativeOutput)
+            else GameVulkanSlangPresets.prepare(context.applicationContext, checkNotNull(nativeSlangRequest), null, nativeTransfer, frontendNativeOutput)
         }
         nativeSlangPreparation = true to prepared
     }
     val nativeSlangPath = nativeSlangPreparation.second
     // A temporal pack cannot choose its own normalization shader. Prepare
     // the pinned 1:1 sampler separately, and key it to this output transfer.
-    val softwareNormalizerPath by produceState<String?>(null, context, softwareNativeOutput, nativeTransfer) {
+    val softwareNormalizerPath by produceState<String?>(null, context, frontendNativeOutput, nativeTransfer) {
         value = null
-        if (softwareNativeOutput) value = withContext(Dispatchers.IO) {
+        if (frontendNativeOutput) value = withContext(Dispatchers.IO) {
             when (nativeTransfer) {
                 GameVulkanTransferMode.SDR -> GameVulkanSlangPresets.prepare(
                     context.applicationContext, GameShader.PIXEL, null, nativeTransfer, true)
@@ -677,7 +681,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         LibretroDroid.setPreferAsyncCoreBridge(
             session.vulkan && core.id == "mupen64plus_next_gles3" && settings.frameTransportMode == "1"
         )
-        LibretroDroid.setSoftwareVulkanOutputEnabled(softwareNativeOutput)
+        LibretroDroid.setSoftwareVulkanOutputEnabled(frontendNativeOutput)
         LibretroDroid.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
         LibretroDroid.resetSoftwareFramebufferStatus()
         GLRetroView(context, GLRetroViewData(context).apply {
@@ -2237,7 +2241,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             GamePanelHeading(stringResource(R.string.game_picture_output))
                             GamePresentationRenderer.entries.forEach { choice ->
                                 val available = choice != GamePresentationRenderer.VULKAN ||
-                                    session.vulkan || (!core.hardware && BuildConfig.LIBRASHADER_NATIVE)
+                                    session.vulkan || BuildConfig.LIBRASHADER_NATIVE
                                 GamePanelChoice(
                                     text = stringResource(choice.titleRes),
                                     subtitle = stringResource(if (available) R.string.game_picture_output_hint
@@ -2290,6 +2294,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     1 -> R.string.game_transport_software_shared
                                     2 -> R.string.game_transport_software_upload
                                     3 -> R.string.game_transport_software_copy
+                                    4 -> R.string.game_transport_gles_vulkan_copy
                                     else -> R.string.game_transport_pending
                                 }))
                             }
@@ -2777,6 +2782,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     1 -> R.string.game_transport_software_shared
                                     2 -> R.string.game_transport_software_upload
                                     3 -> R.string.game_transport_software_copy
+                                    4 -> R.string.game_transport_gles_vulkan_copy
                                     else -> R.string.game_transport_pending
                                 }))
                             }
