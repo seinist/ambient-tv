@@ -170,6 +170,21 @@ NATIVE_ENGINE_PATCHES = [
         "src/GPU.cpp",
         "    Rend->AllocCapture(dstbank, dstoff, size);",
         "    Rend->AllocCapture(dstbank, dstoff, size, preserve);"
+    ],
+    [
+        "src/GPU.h",
+        "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;",
+        "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;\n    virtual bool CaptureSyncPending(u32 bank, u32 start, u32 len) const noexcept {\n        (void)bank; (void)start; (void)len; return false;\n    }"
+    ],
+    [
+        "src/GPU.cpp",
+        "    if (flags & CBFlag_Synced)\n    {\n        if (write)",
+        "    if ((flags & CBFlag_Synced) && !Rend->CaptureSyncPending(bank, start, len))\n    {\n        if (write)"
+    ],
+    [
+        "src/GPU.cpp",
+        "        if (flags & CBFlag_Synced)\n            continue;\n\n        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;",
+        "        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n        if ((flags & CBFlag_Synced) && !Rend->CaptureSyncPending(bank, start, len))\n            continue;"
     ]
 ]
 NATIVE_ENGINE_SOURCES = tuple(p[0] for p in NATIVE_ENGINE_PATCHES)

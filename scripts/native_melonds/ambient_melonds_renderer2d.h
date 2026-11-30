@@ -65,6 +65,12 @@ public:
         if(status_==VK_SUCCESS){lastLine_=lastSpriteLine_=0;}
     }
     void VBlankEnd() override {}
+    VkResult flushThrough(int end) {
+        if(status_!=VK_SUCCESS||!frame_||end<0||end>192)return VK_ERROR_INITIALIZATION_FAILED;
+        if(end>lastSpriteLine_)status_=flushSprites(end);
+        if(status_==VK_SUCCESS&&end>lastLine_)status_=flushScreen(end);
+        return status_;
+    }
 private:
     bool admit(uint32_t line) noexcept {
         if(status_!=VK_SUCCESS)return false;

@@ -237,12 +237,26 @@ public:
         if(Rend2D_B)sub().captureChanged();
         if(Rend3D)scene().captureChanged();
     }
+    bool CaptureSyncPending(uint32_t bank,uint32_t start,uint32_t len) const noexcept override {
+        return initialized_&&status_==VK_SUCCESS&&
+            (coverage_.pending(bank,start,len)||pendingCaptureLines(bank,start,len));
+    }
     void SyncVRAMCapture(uint32_t bank,uint32_t start,uint32_t len,bool complete) override {
         if(!initialized_||status_!=VK_SUCCESS)return;
         // The upstream callback can also occur during save-state or
         // renderer switching, outside retro_run. Use a separate slot then.
         // Do not overwrite VRAM with rows that the capture has not produced.
         (void)complete;
+        // The CPU can read an LCDC capture before the VBlank batch.
+        // Flush only the already emulated scanlines, keeping the rest
+        // of the frame's compositor and capture ordering intact.
+        if(pendingCaptureLines(bank,start,len)){
+            const int end=std::min(lastDrawn_,int(CaptureCoverage::height(len)));
+            auto result=main().flushThrough(end);
+            if(result==VK_SUCCESS)result=recordCapture(lastCapture_,end);
+            if(result!=VK_SUCCESS){fail(result);return;}
+            lastCapture_=end;
+        }
         const auto* rows=coverage_.rows(bank,start,len);
         if(!rows||rows->none())return;
         auto* slot=frame_?frame_:&syncFrame_;
@@ -266,6 +280,7 @@ public:
             vramSyncBytes(plan),GPU.VRAM[bank],128*1024,[&](unsigned first,unsigned n){
                 for(unsigned i=first;i<first+n;++i)GPU.VRAMDirty[bank][i]=true;
             }))r=VK_ERROR_INITIALIZATION_FAILED;
+        if(r==VK_SUCCESS)coverage_.synchronized(bank,start,len);
         if(r==VK_SUCCESS&&!standalone)r=slot->begin();
         if(r!=VK_SUCCESS){
             if(standalone&&slot->command())(void)slot->discard();
@@ -274,6 +289,13 @@ public:
     }
 
 private:
+    bool pendingCaptureLines(unsigned bank,unsigned start,unsigned size) const noexcept {
+        if(!frame_||!frame_->command()||!GPU.CaptureEnable||
+           !coverage_.rows(bank,start,size)||!(GPU.VRAMMap_LCDC&(1u<<bank)))return false;
+        const auto c=registers_.capture;
+        return ((c>>16)&3u)==bank&&((c>>18)&3u)==start&&((c>>20)&3u)==size&&
+            lastCapture_<std::min(lastDrawn_,int(CaptureCoverage::height(size)));
+    }
     EmulatorRenderer2D& main() noexcept{return static_cast<EmulatorRenderer2D&>(*Rend2D_A);}
     EmulatorRenderer2D& sub() noexcept{return static_cast<EmulatorRenderer2D&>(*Rend2D_B);}
     EmulatorRenderer3D& scene() noexcept{return static_cast<EmulatorRenderer3D&>(*Rend3D);}

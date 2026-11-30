@@ -77,6 +77,11 @@ int main(){
         assert(!coverage.record(bank,start,size,height-1,height+1));
         assert(coverage.allocate(bank,start,size,true));
         assert(coverage.rows(bank,start,size)->count()==3);
+        assert(coverage.pending(bank,start,size));
+        coverage.synchronized(bank,start,size);
+        assert(!coverage.pending(bank,start,size));
+        // Rewriting an already valid row creates fresh GPU data too.
+        assert(coverage.record(bank,start,size,1,2)&&coverage.pending(bank,start,size));
         VramSyncPlan plan;
         assert(planVramSync(bank,start,size,plan));
         std::vector<uint8_t> source(vramSyncBytes(plan),255);
@@ -95,7 +100,7 @@ int main(){
         }
         assert(marked==expectedDirty);
         assert(coverage.allocate(bank,start,size,false));
-        assert(coverage.rows(bank,start,size)->none());
+        assert(coverage.rows(bank,start,size)->none()&&!coverage.pending(bank,start,size));
         assert(coverage.allocate(bank,start,(size+1)%4,true));
         assert(!coverage.rows(bank,start,size));
         assert(coverage.rows(bank,start,(size+1)%4)->none());

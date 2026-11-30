@@ -124,7 +124,7 @@ public:
     bool allocate(unsigned bank,unsigned start,unsigned size,bool preserve) noexcept {
         if(bank>=4||start>=4||!height(size))return false;
         auto& e=entries_[bank][start];
-        if(!preserve||e.size!=size)e.rows.reset();
+        if(!preserve||e.size!=size){e.rows.reset();e.dirty=false;}
         e.size=size;return true;
     }
     bool record(unsigned bank,unsigned start,unsigned size,unsigned first,unsigned last) noexcept {
@@ -132,15 +132,21 @@ public:
         auto& e=entries_[bank][start];
         if(e.size!=size)return false;
         for(unsigned row=first;row<last;++row)e.rows.set(row);
-        return true;
+        e.dirty=true;return true;
     }
     const Rows* rows(unsigned bank,unsigned start,unsigned size) const noexcept {
         if(bank>=4||start>=4||!height(size)||entries_[bank][start].size!=size)return nullptr;
         return &entries_[bank][start].rows;
     }
+    bool pending(unsigned bank,unsigned start,unsigned size) const noexcept {
+        return rows(bank,start,size)&&entries_[bank][start].dirty;
+    }
+    void synchronized(unsigned bank,unsigned start,unsigned size) noexcept {
+        if(rows(bank,start,size))entries_[bank][start].dirty=false;
+    }
     void reset() noexcept{entries_={};}
 private:
-    struct Entry { unsigned size=4; Rows rows{}; };
+    struct Entry { unsigned size=4; Rows rows{}; bool dirty=false; };
     std::array<std::array<Entry,4>,4> entries_{};
 };
 
