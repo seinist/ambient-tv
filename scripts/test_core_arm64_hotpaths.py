@@ -81,6 +81,8 @@ int main(void) {
             "test_core_handy_blend.HandyBlendTest.test_differential",
             "test_core_gambatte_blend.GambatteBlendTest.test_differential",
             "test_core_race_plot.RacePlotTest.test_all_patterns",
+            "test_core_race_clip.RaceClipTest.test_exact_clip",
+            "test_core_race_clip.RaceClipTest.test_complete_scrollplane",
             "test_core_mgba_blend.MgbaBlendTest.test_scalar_and_vector_differential",
             "test_core_gpsp_mix.GpspMixTest.test_native_differential",
             "test_core_fceumm_delay.FceummDelayTest.test_native",
