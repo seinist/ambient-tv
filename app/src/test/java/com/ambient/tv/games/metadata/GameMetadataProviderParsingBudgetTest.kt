@@ -74,6 +74,29 @@ class GameMetadataProviderParsingBudgetTest {
         assertTrue(parseTheGamesDb(dbPayload, null, absent, setOf("4"), emptyMap(), emptyMap(), emptyMap(), true).isEmpty())
     }
 
+    @Test fun duplicateArtworkAcrossGameIdsDoesNotStarveUniqueResults() {
+        fun screenArt(prefix: String) = (1..20).joinToString(",") {
+            """{"type":"box-2D","region":"eu","url":"https://media.screenscraper.fr/$prefix-$it.png"}"""
+        }
+        val screenResults = screen(listOf(screenGame(1, media = screenArt("shared")),
+            screenGame(2, media = screenArt("shared")), screenGame(3, media = screenArt("unique"))), GameArtworkKind.COVER)
+        val expected = List(20) { "1" } + List(10) { "3" }
+        assertEquals(expected, screenResults.map { it.metadata.providerGameId })
+        assertEquals(30, screenResults.map { it.metadata.coverUrl }.distinct().size)
+
+        fun dbArt(prefix: String) = (1..20).joinToString(",") {
+            """{"type":"boxart","side":"front","filename":"$prefix-$it.jpg"}"""
+        }
+        val rows = (1..3).map { gamesDbGame(it) }
+        val payload = Json.parseToJsonElement("""{"data":{"games":[${rows.joinToString(",")}]}}""").jsonObject
+        val images = Json.parseToJsonElement("""{"data":{"base_url":{"large":"https://cdn.thegamesdb.net/images/large/"},
+            "images":{"1":[${dbArt("shared")}],"2":[${dbArt("shared")}],"3":[${dbArt("unique")}]}}}""").jsonObject
+        val dbResults = parseTheGamesDb(payload, images, query, setOf("4"), emptyMap(), emptyMap(), emptyMap(),
+            false, GameArtworkKind.COVER)
+        assertEquals(expected, dbResults.map { it.metadata.providerGameId })
+        assertEquals(30, dbResults.map { it.metadata.coverUrl }.distinct().size)
+    }
+
     @Test fun artworkBudgetIsGlobalAndEmptyDuplicatesDoNotHideLaterArt() {
         fun art(id: Int, count: Int) = (1..count).joinToString(",") {
             """{"type":"box-2D","region":"eu","url":"https://media.screenscraper.fr/$id-$it.png"}"""
