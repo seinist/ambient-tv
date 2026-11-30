@@ -11,11 +11,9 @@ namespace ambient::melonds {
 // Upstream Cache entries own individual texture layers. FreeTextures
 // contains the remaining layers. Remove only arrays with no cached layer;
 // the loader retains their images until its queue owner retires all work.
-template<class Cache,class Arrays,class Free,class Retire>
-size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Retire&& retire) {
+template<class Arrays,class Free,class Live,class Retire>
+size_t pruneTextureArrays(Arrays& arrays,Free& free,const Live& live,Retire&& retire) {
     using Handle=std::decay_t<decltype(arrays[0][0][0])>;
-    std::unordered_set<Handle> live;
-    for(const auto& item:cache)live.insert(item.second.Texture.TextureID);
     size_t count=0;
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         auto& handles=arrays[x][y];
@@ -31,6 +29,15 @@ size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Ret
         }),slots.end());
     }
     return count;
+}
+
+// Build the live set before changing any cache or free-list state.
+template<class Cache,class Arrays,class Free,class Retire>
+size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Retire&& retire) {
+    using Handle=std::decay_t<decltype(arrays[0][0][0])>;
+    std::unordered_set<Handle> live;
+    for(const auto& item:cache)live.insert(item.second.Texture.TextureID);
+    return pruneTextureArrays(arrays,free,live,retire);
 }
 
 // Match upstream GetTexture's key exactly. In particular direct color
@@ -60,7 +67,9 @@ size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
         if(!protectedArrays.count(it->second.Texture.TextureID))it=cache.erase(it);
         else ++it;
     }
-    return pruneUnusedTextureArrays(cache,arrays,free,retire);
+    // Every surviving entry belongs to protectedArrays. Reuse that proof
+    // instead of allocating a second hash set after mutating the cache.
+    return pruneTextureArrays(arrays,free,protectedArrays,retire);
 }
 
 // Lower bound of new decoded layer allocation, excluding driver alignment
