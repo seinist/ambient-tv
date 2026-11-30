@@ -512,6 +512,31 @@ class CheckoutTests(unittest.TestCase):
 
 
 class ManifestSyntaxTests(unittest.TestCase):
+    def test_manifest_size_and_numeric_types(self):
+        with tempfile.TemporaryDirectory() as work:
+            descriptor = Path(work) / "candidate.json"
+            limit = 256 * 1024
+            for size in (2, limit - 1, limit):
+                descriptor.write_bytes(b"{}" + b" " * (size - 2))
+                self.assertEqual(read_candidate_manifest(descriptor), {})
+            for size in (limit + 1, 4 * limit):
+                descriptor.write_bytes(b"{}" + b" " * (size - 2))
+                with self.assertRaisesRegex(ValueError, "exceeds 256 KiB"):
+                    read_candidate_manifest(descriptor)
+            for value in ("1.0", "1e0", "-0.0", "1e9999", "-1e9999", "1e-9999"):
+                with self.subTest(value=value):
+                    descriptor.write_text('{"elf": {"load_alignments": [' + value + ']}}')
+                    with self.assertRaises(ValueError):
+                        read_candidate_manifest(descriptor)
+            descriptor.write_bytes(b'{"x":' + b"[" * 10000 + b"0" + b"]" * 10000 + b"}")
+            with self.assertRaisesRegex(ValueError, "nesting"):
+                read_candidate_manifest(descriptor)
+            descriptor.write_bytes(b'{"x":"\xff"}')
+            with self.assertRaises(ValueError):
+                read_candidate_manifest(descriptor)
+            descriptor.write_text('{"elf":{"elf_class":64,"elf_machine":183,"load_alignments":[16384]}}')
+            self.assertEqual(read_candidate_manifest(descriptor)["elf"]["load_alignments"], [16384])
+
     def test_strict_manifest_syntax(self):
         with tempfile.TemporaryDirectory() as work:
             descriptor = Path(work) / "candidate.json"
