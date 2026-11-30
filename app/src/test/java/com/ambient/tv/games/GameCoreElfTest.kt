@@ -141,7 +141,7 @@ class GameCoreElfTest {
             }
             for ((abi, machine) in listOf("arm64-v8a" to 183, "x86_64" to 62)) {
                 val maxEnd = Long.MAX_VALUE and -page
-                val start = maxEnd and -16384L
+                val start = (maxEnd and -16384L) - 16384L
                 fun segment(memsz: Long) = fixture(true) {
                     it.putShort(18, machine.toShort())
                     it.putLong(80, start)
@@ -153,5 +153,105 @@ class GameCoreElfTest {
                 verify(fixture(true) { it.putShort(18, machine.toShort()) }, abi, true, page)
             }
         }
+    }
+
+    private fun table(is64: Boolean, stride: Int, count: Int, order: ByteOrder): ByteArray {
+        val header = if (is64) 64 else 52
+        val buffer = ByteBuffer.allocate(header + stride * count).order(order)
+        buffer.put(fixture(is64).copyOf(header))
+        buffer.put(5, if (order == ByteOrder.LITTLE_ENDIAN) 1 else 2)
+        buffer.putShort(16, 3)
+        buffer.putShort(18, if (is64) 183 else 40)
+        if (is64) {
+            buffer.putLong(32, header.toLong())
+            buffer.putShort(54, stride.toShort())
+            buffer.putShort(56, count.toShort())
+        } else {
+            buffer.putInt(28, header)
+            buffer.putShort(42, stride.toShort())
+            buffer.putShort(44, count.toShort())
+        }
+        val last = header + stride * (count - 1)
+        buffer.putInt(last, 1)
+        if (is64) {
+            buffer.putLong(last + 32, 128)
+            buffer.putLong(last + 40, 128)
+            buffer.putLong(last + 48, 16384)
+        } else {
+            buffer.putInt(last + 16, 128)
+            buffer.putInt(last + 20, 128)
+            buffer.putInt(last + 28, 16384)
+        }
+        return buffer.array()
+    }
+
+    @Test fun batchedHeadersPreserveBothEndianModesAndExtendedStrides() {
+        for (is64 in listOf(false, true)) for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val prefix = if (is64) 56 else 32
+            for (stride in listOf(prefix, prefix + 7, 256, 257, 4096, 65535)) {
+                val batch = if (stride <= 256) 16384 / stride else 1
+                for (count in setOf(1, batch, batch + 1, batch * 2 + 3)) {
+                    val bytes = table(is64, stride, count, order)
+                    verify(bytes, null, true)
+                    val header = if (is64) 64 else 52
+                    val last = header + stride * (count - 1)
+                    // Add an early valid load, then make the final load invalid. A
+                    // successful first header cannot short-circuit later batches.
+                    if (count > 1) bytes.copyInto(bytes, header, last, last + prefix)
+                    val corrupt = ByteBuffer.wrap(bytes).order(order)
+                    if (is64) corrupt.putLong(last + 48, 4096) else corrupt.putInt(last + 28, 4096)
+                    verify(bytes, null, false)
+                }
+            }
+        }
+    }
+
+    @Test fun cancellationAndObservedFileMutationsRejectBeforeSuccessfulValidation() {
+        val root = java.nio.file.Files.createTempDirectory("elf-snapshot").toFile()
+        val file = File(root, "core.so")
+        val bytes = table(true, 56, 600, ByteOrder.LITTLE_ENDIAN)
+        try {
+            file.writeBytes(bytes)
+            var checks = 0
+            validateCoreElf(file, 16384, "arm64-v8a") { checks++ }
+            for (point in setOf(1, 2, 5, checks / 2, checks - 1, checks)) {
+                var visited = 0
+                val failure = java.util.concurrent.CancellationException("injected")
+                check(runCatching {
+                    validateCoreElf(file, 16384, "arm64-v8a") {
+                        if (++visited == point) throw failure
+                    }
+                }.exceptionOrNull() === failure)
+            }
+            for (kind in 0..2) {
+                file.writeBytes(bytes)
+                var visited = 0
+                val result = runCatching {
+                    validateCoreElf(file, 16384, "arm64-v8a") {
+                        if (++visited == checks) when (kind) {
+                            0 -> file.appendBytes(byteArrayOf(0))
+                            1 -> check(file.setLastModified(file.lastModified() - 10000))
+                            else -> {
+                                val replacement = File(root, "replacement").apply { writeBytes(bytes) }
+                                check(replacement.setLastModified(file.lastModified()))
+                                java.nio.file.Files.move(replacement.toPath(), file.toPath(),
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                            }
+                        }
+                    }
+                }
+                check(result.exceptionOrNull() is GameCoreIncompatibleException)
+            }
+            file.writeBytes(bytes)
+            val alias = File(root, "alias.so")
+            java.nio.file.Files.createSymbolicLink(alias.toPath(), file.toPath())
+            check(runCatching { validateCoreElf(alias, 16384, "arm64-v8a") }.exceptionOrNull() is GameCoreIncompatibleException)
+            check(runCatching { validateCoreElf(root, 16384, "arm64-v8a") }.exceptionOrNull() is GameCoreIncompatibleException)
+            Thread.currentThread().interrupt()
+            try {
+                check(runCatching { validateCoreElf(file, 16384, "arm64-v8a") }.exceptionOrNull() is java.io.InterruptedIOException)
+                check(Thread.currentThread().isInterrupted)
+            } finally { Thread.interrupted() }
+        } finally { root.deleteRecursively() }
     }
 }
