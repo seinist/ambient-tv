@@ -99,7 +99,7 @@ public:
         unbindFrame();texcache_.Reset();textures_.reset();
         bitmapColor_.reset();bitmapDepth_.reset();target_.reset();
         if(device_)for(auto& sampler:samplers_)if(sampler){vkDestroySampler(device_,sampler,nullptr);sampler=VK_NULL_HANDLE;}
-        initialized_=used_=false;force_=true;bitmapDirty_=3;dummy_=0;lastPruneBytes_=0;
+        initialized_=used_=false;force_=true;bitmapDirty_=3;dummy_=0;
     }
 private:
     static VkSamplerAddressMode wrap(unsigned repeat,unsigned axis) noexcept {
@@ -121,27 +121,29 @@ private:
         // after Texcache.Update has removed its stale layer entries.
         int capture[16]{};
         GPU.GetCaptureInfo_Texture(capture);
-        const bool critical=textures_.criticallyPressured();
-        if(textures_.pressured()&&(changed||force_||!GPU3D.RenderFrameIdentical||
-                                  textures_.allocatedBytes()!=lastPruneBytes_)){
+        // Even a moderately occupied pool may not fit the next scene.
+        // On the initial empty pool nothing can be reclaimed; skip lookup.
+        if(textures_.allocatedBytes()){
             size_t retired=0;
             std::array<uint64_t,DsFrameGeometry::maxPolygons> required{};
             size_t count=0;
             if(!DsFrameGeometry::requiredTextures(GPU3D,capture,required,count))
                 return VK_ERROR_INITIALIZATION_FAILED;
-            // Nominal layer demand is a lower bound. Reserve headroom
-            // for array growth and driver allocation alignment as well.
-            const auto demand=texcache_.RequiredTextureBytes(required.data(),count);
-            if(critical||demand>textures_.remainingBytes()/2){
+            const auto demand=texcache_.RequiredTextureDemand(required.data(),count);
+            const auto action=texturePressureAction(demand,textures_.remainingBytes(),
+                textures_.remainingArrays(),textures_.pressured(),textures_.criticallyPressured());
+            if(action==TexturePressureAction::Scene){
                 retired=texcache_.PruneUnneededArrays(required.data(),count);
                 texcache_.RecycleColdLayers(required.data(),count);
-            }else retired=texcache_.PruneUnusedArrays();
+            }else if(action==TexturePressureAction::Unused){
+                retired=texcache_.PruneUnusedArrays();
+            }
             if(retired){
                 const auto result=rollover_(rolloverContext_);
                 if(result!=VK_SUCCESS)return result;
+                if(const auto admission=frame_->recordingStatus();admission!=VK_SUCCESS)return admission;
                 if(textures_.releaseRetired()!=retired)return VK_ERROR_INITIALIZATION_FAILED;
             }
-            lastPruneBytes_=textures_.allocatedBytes();
         }
         // All final geometry and clear-bitmap uploads must fit after the
         // decoder finishes. No scene descriptors or render pass exist yet.
@@ -242,7 +244,6 @@ private:
     bool initialized_=false,used_=false,force_=true;
     uint8_t bitmapDirty_=3;
     uint32_t dummy_=0;
-    VkDeviceSize lastPruneBytes_=0;
     NativeFrameSlot* frame_=nullptr;
     TextureArrayPool::Rollover rollover_=nullptr;
     void* rolloverContext_=nullptr;
