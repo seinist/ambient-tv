@@ -15,10 +15,11 @@ public:
         if(image_.image()||!bytes||(bytes&(bytes-1))||bytes>8||!layers||layers>16)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=image_.initialize(physical,device,format,extent,layers,
             VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT,false,0,UINT64_MAX,nullptr,health);
-        if(r==VK_SUCCESS){bytes_=bytes;layers_=layers;}
+        if(r==VK_SUCCESS){bytes_=bytes;layers_=layers;health_=health;}
         return r;
     }
-    bool ready() const noexcept{return layers_&&preparedMask_==((1u<<layers_)-1u)&&!failed_;}
+    bool deviceLost() const noexcept{return health_&&health_->lost();}
+    bool ready() const noexcept{return !deviceLost()&&layers_&&preparedMask_==((1u<<layers_)-1u)&&!failed_;}
     VkImageView view() const noexcept{return ready()?image_.view():VK_NULL_HANDLE;}
     VkDeviceSize allocationBytes() const noexcept{return image_.allocationBytes();}
     VkResult uploadRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned first,unsigned last,
@@ -37,6 +38,7 @@ public:
     VkResult uploadRowBatch(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
                             const std::array<RowUpload,Capacity>& rows,unsigned count) noexcept {
         static_assert(Capacity>0&&Capacity<=256);
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         const auto extent=image_.extent();
         if(!cmd||failed_||!image_.image()||layer>=layers_||count>Capacity)
             return VK_ERROR_INITIALIZATION_FAILED;
@@ -66,8 +68,12 @@ public:
         for(unsigned i=0;i<count;++i){
             const auto& row=rows[i];
             VkDeviceSize offset=0;
+            if(deviceLost())return VK_ERROR_DEVICE_LOST;
             const auto r=upload.appendAligned(row.data,rowBytes*(row.last-row.first),alignment,offset);
-            if(r!=VK_SUCCESS)return r;
+            if(health_){
+                const auto observed=health_->observe(r);
+                if(observed!=VK_SUCCESS)return observed;
+            }else if(r!=VK_SUCCESS)return r;
             auto& copy=copies[i];copy={};
             copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
             copy.imageOffset={0,int32_t(row.first),0};copy.imageExtent={extent.width,row.last-row.first,1};
@@ -80,22 +86,27 @@ public:
         barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
         barrier.image=image_.image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,layer,1};
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         vkCmdPipelineBarrier(cmd,prepared?VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT:
             VkPipelineStageFlags(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT),VK_PIPELINE_STAGE_TRANSFER_BIT,
             0,0,nullptr,0,nullptr,1,&barrier);
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         vkCmdCopyBufferToImage(cmd,upload.buffer(),image_.image(),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,count,copies.data());
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
             0,0,nullptr,0,nullptr,1,&barrier);
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         preparedMask_|=1u<<layer;
         return VK_SUCCESS;
     }
     void invalidateRecording() noexcept{failed_=true;}
-    void reset() noexcept{image_.reset();bytes_=layers_=preparedMask_=0;failed_=false;}
+    void reset() noexcept{image_.reset();bytes_=layers_=preparedMask_=0;failed_=false;health_=nullptr;}
 private:
     RasterImage image_;
+    VulkanQueueHealth* health_=nullptr; // borrowed until the owning renderer retires this image
     unsigned bytes_=0,layers_=0,preparedMask_=0;
     bool failed_=false;
 };
@@ -146,6 +157,7 @@ public:
                objPal_.allocationBytes()+mosaic_.allocationBytes();
     }
     VkResult prepareMosaic(VkCommandBuffer cmd,TextureUploadArena& upload) noexcept {
+        if(bg_.deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_)return VK_ERROR_INITIALIZATION_FAILED;
         if(mosaic_.ready())return VK_SUCCESS;
         const auto table=dsMosaicTable();
@@ -154,6 +166,7 @@ public:
     template<class Word>
     VkResult updateVram(VkCommandBuffer cmd,TextureUploadArena& upload,bool sprite,
                         const uint8_t* data,size_t bytes,const Word* dirty) noexcept {
+        if(bg_.deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||!data)return VK_ERROR_INITIALIZATION_FAILED;
         auto& target=sprite?obj_:bg_;
         const unsigned height=sprite?objHeight_:bgHeight_;
@@ -184,6 +197,7 @@ public:
                                const uint16_t* words,size_t count,unsigned first,unsigned last) noexcept {
         auto& target=sprite?objPal_:bgPal_;
         const unsigned fullRows=sprite?17:65;
+        if(bg_.deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||!words||first>=last||last>fullRows||
            (!target.ready()&&(first!=0||last!=fullRows))||
            count!=size_t(last-first)*256||!paletteScratch_)
@@ -203,6 +217,7 @@ public:
                                 const uint16_t* words) noexcept {
         constexpr bool sprite=ExtendedRows==16;
         static_assert(sprite||ExtendedRows==64);
+        if(bg_.deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||!words||!paletteScratch_)return VK_ERROR_INITIALIZATION_FAILED;
         if(!plan.any())return VK_SUCCESS;
         auto& target=sprite?objPal_:bgPal_;

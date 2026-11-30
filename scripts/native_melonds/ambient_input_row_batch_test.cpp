@@ -2,6 +2,7 @@
 // Exercise the exact image upload and auxiliary conversion methods with
 // a deterministic Vulkan command sink and staging arena; actual palette packing.
 #include "ambient_ds_upload_budget.h"
+#include "ambient_queue_retirement.h"
 #include <array>
 #include <bitset>
 #include <cassert>
@@ -19,7 +20,10 @@ using VkResult=int;
 using VkDeviceSize=uint64_t;
 using VkCommandBuffer=unsigned;
 using VkPipelineStageFlags=unsigned;
-constexpr VkResult VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-1,VK_ERROR_OUT_OF_HOST_MEMORY=-2;
+constexpr VkResult VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-1,VK_ERROR_OUT_OF_HOST_MEMORY=-2,
+    VK_ERROR_DEVICE_LOST=-3,VK_ERROR_OUT_OF_DEVICE_MEMORY=-4;
+using VulkanQueueHealth=QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
+    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 enum {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER=1,VK_IMAGE_LAYOUT_UNDEFINED=0,
       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL=2,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL=3,
       VK_ACCESS_SHADER_READ_BIT=1,VK_ACCESS_TRANSFER_WRITE_BIT=2,VK_QUEUE_FAMILY_IGNORED=99,
@@ -41,19 +45,25 @@ struct Sink {
     std::vector<VkImageMemoryBarrier> barriers;
     std::vector<VkBufferImageCopy> regions;
     unsigned copies=0;
+    VulkanQueueHealth* health=nullptr;
+    unsigned loseAfter=0,calls=0;
+    void called(){if(++calls==loseAfter&&health)health->observe(VK_ERROR_DEVICE_LOST);}
 };
 static Sink sink;
 static void vkCmdPipelineBarrier(unsigned,unsigned,unsigned,unsigned,unsigned,const void*,unsigned,const void*,
                                  unsigned count,const VkImageMemoryBarrier* barrier){
-    assert(count==1);sink.barriers.push_back(*barrier);
+    assert(count==1);sink.barriers.push_back(*barrier);sink.called();
 }
 static void vkCmdCopyBufferToImage(unsigned,unsigned,unsigned,unsigned layout,unsigned count,const VkBufferImageCopy* regions){
     assert(layout==VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    ++sink.copies;sink.regions.assign(regions,regions+count);
+    ++sink.copies;sink.regions.assign(regions,regions+count);sink.called();
 }
 struct TextureUploadArena {
     uint64_t cursor=3,capacity=1024*1024;
     int failAt=-1;unsigned calls=0;
+    VulkanQueueHealth* health=nullptr;
+    unsigned loseAfter=0;
+    VkResult failure=VK_ERROR_OUT_OF_HOST_MEMORY;
     bool active=true;
     std::vector<uint8_t> data=std::vector<uint8_t>(1024*1024,0x55);
     bool recording()const{return active;}
@@ -62,7 +72,8 @@ struct TextureUploadArena {
         uint64_t offset=0;return active&&uploadPlacement(cursor,capacity,bytes,alignment,0,offset);
     }
     VkResult appendAligned(const void* src,uint64_t bytes,uint64_t alignment,uint64_t& offset){
-        if(int(calls++)==failAt)return VK_ERROR_OUT_OF_HOST_MEMORY;
+        if(int(calls++)==failAt)return failure;
+        if(calls==loseAfter&&health)health->observe(VK_ERROR_DEVICE_LOST);
         if(!uploadPlacement(cursor,capacity,bytes,alignment,0,offset))return VK_ERROR_OUT_OF_HOST_MEMORY;
         std::memcpy(data.data()+offset,src,size_t(bytes));cursor=offset+bytes;return VK_SUCCESS;
     }
@@ -72,7 +83,9 @@ public:
     Image image_{{7,16}};
     unsigned bytes_=1,layers_=2,preparedMask_=3;
     bool failed_=false;
-    bool ready()const{return preparedMask_==((1u<<layers_)-1u)&&!failed_;}
+    VulkanQueueHealth* health_=nullptr;
+    bool deviceLost()const{return health_&&health_->lost();}
+    bool ready()const{return !deviceLost()&&preparedMask_==((1u<<layers_)-1u)&&!failed_;}
     VkResult uploadRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned first,unsigned last,const void* data){
         return uploadLayerRows(cmd,upload,0,first,last,data);
     }
@@ -111,7 +124,7 @@ struct PaletteOwner {
     unsigned device_=1,paletteFormat_=1,paletteBytes_=2;
     bool failed_=false;
     std::unique_ptr<uint16_t[]> paletteScratch_;
-    DsInputTexture objPal_,bgPal_;
+    DsInputTexture objPal_,bgPal_,bg_;
 #include "ambient_palette_batch_hook.inc"
 };
 template<unsigned ExtendedRows>
@@ -217,7 +230,44 @@ static unsigned testVram(){
     assert(owner.bg_.ready());
     return cases;
 }
+static void testDeviceLoss(){
+    uint8_t pixels[112]{};
+    const std::array<DsInputTexture::RowUpload,1> rows{{{0,16,pixels}}};
+    // Loss at entry, during staging, or at each of the three driver calls.
+    for(unsigned phase=0;phase<5;++phase){
+        VulkanQueueHealth health;DsInputTexture image;image.health_=&health;image.preparedMask_=0;
+        TextureUploadArena upload;upload.health=&health;
+        sink={};sink.health=&health;
+        if(phase==0)health.observe(VK_ERROR_DEVICE_LOST);
+        if(phase==1)upload.loseAfter=1;
+        if(phase>=2)sink.loseAfter=phase-1;
+        assert(image.uploadRowBatch(1,upload,0,rows,1)==VK_ERROR_DEVICE_LOST);
+        assert(health.lost()&&!image.ready()&&!image.preparedMask_);
+        assert(upload.calls==unsigned(phase!=0));
+        assert(sink.calls==(phase>=2?phase-1:0));
+        const auto calls=sink.calls,staged=upload.calls;
+        assert(image.uploadRowBatch(1,upload,0,rows,0)==VK_ERROR_DEVICE_LOST);
+        assert(image.uploadRowBatch(1,upload,0,rows,1)==VK_ERROR_DEVICE_LOST);
+        assert(sink.calls==calls&&upload.calls==staged);
+    }
+    VulkanQueueHealth health;DsInputTexture image;image.health_=&health;
+    TextureUploadArena upload;upload.failAt=0;upload.failure=VK_ERROR_DEVICE_LOST;sink={};
+    assert(image.uploadRowBatch(1,upload,0,rows,1)==VK_ERROR_DEVICE_LOST);
+    assert(health.lost()&&!image.ready()&&!sink.calls);
+    Aux aux;aux.image_.health_=&health;
+    std::bitset<256> empty;
+    uint16_t word=0;
+    assert(aux.updateDirtyRows(1,upload,0,empty,&word)==VK_ERROR_DEVICE_LOST);
+    PaletteOwner palette;palette.bg_.health_=&health;
+    PaletteUploadPlan<16> emptyPalette(true,true,false,0);
+    assert(palette.updatePalettePlan(1,upload,emptyPalette,&word)==VK_ERROR_DEVICE_LOST);
+    VramOwner vram;vram.bg_.health_=&health;
+    uint8_t byte=0;
+    assert(vram.updateVram<uint64_t>(1,upload,false,&byte,1,nullptr)==VK_ERROR_DEVICE_LOST);
+    sink={};
+}
 int main(){
+    testDeviceLoss();
     unsigned cases=0;
     for(unsigned width:{1u,7u,16u})for(unsigned bytes:{1u,2u,4u,8u})
     for(unsigned mask=0;mask<256;++mask){

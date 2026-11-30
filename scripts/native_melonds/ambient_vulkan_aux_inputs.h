@@ -30,6 +30,7 @@ public:
     VkImageView view() const noexcept{return image_.view();}
     VkResult update(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
                     const uint16_t* words,unsigned rows) noexcept {
+        if(image_.deviceLost())return VK_ERROR_DEVICE_LOST;
         if(format_==VK_FORMAT_UNDEFINED||layer>1||!words||!rows||rows>256)return VK_ERROR_INITIALIZATION_FAILED;
         pack(words,rows);
         auto* packed=scratch_.get();
@@ -45,6 +46,7 @@ public:
     // words points at the first changed row, not the beginning of the layer.
     VkResult updateRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
                         unsigned first,unsigned last,const uint16_t* words) noexcept {
+        if(image_.deviceLost())return VK_ERROR_DEVICE_LOST;
         if(format_==VK_FORMAT_UNDEFINED||layer>1||!(prepared_&(1u<<layer))||
            !words||first>=last||last>256)return VK_ERROR_INITIALIZATION_FAILED;
         pack(words,last-first);
@@ -54,6 +56,7 @@ public:
     // all slices stay valid until the single batched upload stages them.
     VkResult updateDirtyRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
                              const std::bitset<256>& dirty,const uint16_t* words) noexcept {
+        if(image_.deviceLost())return VK_ERROR_DEVICE_LOST;
         if(format_==VK_FORMAT_UNDEFINED||layer>1||!(prepared_&(1u<<layer))||!words||!scratch_)
             return VK_ERROR_INITIALIZATION_FAILED;
         if(dirty.none())return VK_SUCCESS;
