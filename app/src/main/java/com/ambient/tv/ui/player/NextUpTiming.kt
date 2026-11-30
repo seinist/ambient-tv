@@ -26,3 +26,7 @@ internal fun nextUpTiming(
         ?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: leadSeconds.coerceAtLeast(1)
     return NextUpTiming(remaining, active, offer, window)
 }
+
+/** Millisecond-accurate presentation only; never used to trigger playback. */
+internal fun nextUpProgressFraction(remainingMs: Long, leadSeconds: Int): Float =
+    (remainingMs.toDouble() / (leadSeconds.coerceAtLeast(1) * 1_000L)).coerceIn(0.0, 1.0).toFloat()

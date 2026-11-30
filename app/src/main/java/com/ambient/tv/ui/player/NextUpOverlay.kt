@@ -4,6 +4,10 @@ import com.ambient.tv.ui.common.requestHeaders
 import coil3.request.crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.runtime.key
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -80,6 +84,9 @@ internal fun NextUpOverlay(
     minimal: Boolean = false,
     /** An outgoing fade is visual only; it must release remote, Back and pointer input at once. */
     interactive: Boolean = true,
+    remainingMs: Long = secondsRemaining.toLong() * 1_000L,
+    countdownPlaying: Boolean = true,
+    countdownSeekVersion: Long = 0L,
 ) {
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     var actionFocused by remember(candidate.source, candidate.mediaId) { mutableStateOf(false) }
@@ -149,10 +156,17 @@ internal fun NextUpOverlay(
             Text(countdownText, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         if (countdown == NextUpCountdown.COUNTDOWN) {
-            PlayerOsdProgressTrack(
-                progress = (secondsRemaining.toFloat() / leadSeconds.coerceAtLeast(1)).coerceIn(0f, 1f),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // The label is intentionally rounded; the bar follows the millisecond clock.
+            key(candidate.source, candidate.mediaId, creditsCountdown, leadSeconds, countdownSeekVersion, countdownPlaying) {
+                val target = nextUpProgressFraction(remainingMs, leadSeconds)
+                val progress by animateFloatAsState(
+                    targetValue = target,
+                    animationSpec = if (countdownPlaying && interactive && target > 0f)
+                        tween(durationMillis = 250, easing = LinearEasing) else snap(),
+                    label = "NextUp countdown",
+                )
+                PlayerOsdProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth())
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(if (handheld) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
             NextUpImage(candidate, compact = handheld)
