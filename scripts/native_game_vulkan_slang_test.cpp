@@ -273,7 +273,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     const auto inputFormat = fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : format;
     const size_t pixelBytes = scrgb ? 8 : 4;
     Image input(d, sourceWidth, sourceHeight, inputFormat, sampledOnly);
-    if (sampledOnly) require(borrowInput && !pq && !fp16 && !scrgb && pipeline.supportsSampledOnlySource(),
+    if (sampledOnly) require(borrowInput && !pq && !fp16 && pipeline.supportsSampledOnlySource(),
                              "software source must be sampled-only compatible");
     Image target(d, targetWidth, targetHeight, format);
     struct BorrowedView {
@@ -287,13 +287,13 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         info.image = input.image;
         info.viewType = VK_IMAGE_VIEW_TYPE_2D;
         info.format = inputFormat;
-        if (sampledOnly) info.components = {VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_G,
+        if (sampledOnly && !scrgb) info.components = {VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_G,
                                              VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_ONE};
         info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         check(vkCreateImageView(d.device, &info, nullptr, &borrowed.view), "create borrowed source view");
     }
     fillChart(d.mapped, sourceWidth, sourceHeight);
-    if (sampledOnly) {
+    if (sampledOnly && !scrgb) {
         auto* bytes = static_cast<uint8_t*>(d.mapped);
         for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
             bytes[4*i] = 16; bytes[4*i+1] = 32;
@@ -415,7 +415,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
                 require(rgb == 0, "nonblack border at " + std::to_string(x) + "," + std::to_string(y));
             } else {
                 contentColors.insert(rgb);
-                if (sampledOnly) require((pixel[0] == 192 || pixel[0] == 224) && pixel[1] == 32 &&
+                if (sampledOnly && !scrgb) require((pixel[0] == 192 || pixel[0] == 224) && pixel[1] == 32 &&
                                          pixel[2] == 16 && pixel[3] == 255, "XRGB software view channel/nearest mismatch");
                 if (rgb != 0) ++visible;
                 if (flat >= 0 && x >= border+8 && x < border+contentWidth-8 &&
@@ -518,6 +518,12 @@ int main(int argc, char** argv) {
             if (path.find("/software-pixel.slangp") != std::string::npos) {
                 renderFrame(device, pipeline, 4, false, true, false, false, false, false, -1, true);
                 std::cout << "PASS sampled-only XRGB source with opaque swizzled view and nearest sampling\n";
+            }
+            if (path.find("/sharp-bilinear-scrgb.slangp") != std::string::npos) {
+                // No TRANSFER_SRC usage, and no UNORM conversion: signed
+                // negative and >1 samples must survive the borrowed view.
+                renderFrame(device, pipeline, 4, false, true, false, false, true, false, 1, true);
+                std::cout << "PASS sampled-only signed FP16 software source reference\n";
             }
             const bool flatReference = path.find("/external-graph-") != std::string::npos &&
                 (path.find("/fsr1/") != std::string::npos ||
