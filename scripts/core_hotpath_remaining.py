@@ -1815,7 +1815,8 @@ def remaining_compatibility_patch(core, relative, old):
                              "void drawScrollPlane(unsigned short* draw,",
                              "\tdx+=x0;\n\ttiles = tile_table+((dy>>3)<<5)+(dx>>3);",
                              "    if (count<8)\n    {",
-                             "\t\t\t\tif (x1>NGPC_SIZEX)"))) or
+                             "\t\t\t\tif (x1>NGPC_SIZEX)",
+                             "        if (cx<x0)\n        {\n\t\t\tcnt = 8-(x0-cx);"))) or
             (core == "freeintv" and relative in {"src/cart.c", "src/intv.c", "src/intv.h"}) or
             (core == "freeintv" and relative == "src/cp1610.c" and old.startswith(("int AddSetSZOC(", "int readIndirect(", "int CP1610Tick(", "int Branch("))) or
             (core == "freeintv" and relative == "src/psg.c" and old.startswith("void PSGInit()")) or
@@ -2872,5 +2873,14 @@ PATCHES["vecx"] += [
         "libretro.c",
         "bool retro_serialize(void *data, size_t size)\n{\n\treturn vecx_serialize((char*)data, size);\n}\n\nbool retro_unserialize(const void *data, size_t size)\n{\n\treturn vecx_deserialize((char*)data, size);\n}",
         "bool retro_serialize(void *data, size_t size)\n{\n   const int expected = vecx_statesz();\n   return data && size >= (size_t)expected && vecx_serialize((char*)data, expected);\n}\n\nbool retro_unserialize(const void *data, size_t size)\n{\n   const int expected = vecx_statesz();\n   /* Bound the size_t to int conversion even if the caller offers extra storage. */\n   return data && vecx_deserialize((char*)data, size >= (size_t)expected ? expected : (int)size);\n}"
+    ]
+]
+
+# RACE sprite rows clipped on both window edges.
+PATCHES["race"] += [
+    [
+        "graphics.c",
+        "        if (cx<x0)\n        {\n\t\t\tcnt = 8-(x0-cx);\n\t\t\tif (spr->flip&0x80)\n\t\t\t{\n                pattern>>=((8-cnt)<<1);\n                for (cx=x0;pattern;++cx)\n                {\n                    pix = pattern & 0x3;\n                    if (pix)\n                        draw[cx] = pal[pix];\n                    pattern>>=2;\n                }\n\t\t\t}\n\t\t\telse\n\t\t\t{\n                pattern &= (0xffff>>((8-cnt)<<1));\n                for (cx = x0+cnt-1;pattern;--cx)\n                {\n                    pix = pattern & 0x3;\n                    if (pix)\n                        draw[cx] = pal[pix];\n                    pattern>>=2;\n                }\n\t\t\t}\n        }\n",
+        "        if (cx<x0)\n        {\n            const unsigned first = (unsigned)(x0-cx);\n            const unsigned remaining = (unsigned)(x1-x0);\n            const unsigned visible = remaining < 8-first ? remaining : 8-first;\n            const int flip = (spr->flip & 0x80) != 0;\n            for (unsigned p = 0; p < visible; ++p)\n            {\n                const unsigned shift = flip ? 2*(first+p) : 2*(7-first-p);\n                const unsigned pixel = (pattern >> shift) & 3;\n                if (pixel)\n                    draw[x0+p] = pal[pixel];\n            }\n        }\n"
     ]
 ]
