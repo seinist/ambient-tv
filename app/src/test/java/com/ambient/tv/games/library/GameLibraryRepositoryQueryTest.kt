@@ -1312,6 +1312,49 @@ class GameLibraryRepositoryQueryTest {
         } }
     }
 
+    @Test fun legacyUtf8ProjectionSignatureRebuildsOnceWithoutReadingTheRomSource() {
+        seed("one", verified = "DAT title", favorite = true)
+        val initial = repository()
+        initial.setCustomTitle("one", "My title")
+        assertEquals("My title", initial.game("one")!!.title)
+        val fields = listOf("11", prefs.getString("game_library_folders", "[]").orEmpty(),
+            prefs.getString("game_library_overrides", "[]").orEmpty(),
+            prefs.getString("file_playback_scopes", "{}").orEmpty()) +
+            files.sources().map { it.id }.distinct().sorted()
+        val legacyBytes = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(legacyBytes).use { output ->
+            fields.forEach { field ->
+                val bytes = field.toByteArray(Charsets.UTF_8)
+                output.writeInt(bytes.size)
+                output.write(bytes)
+            }
+        }
+        val legacySignature = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(legacyBytes.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
+        val expected = gameQueryDigest(listOf(GameLibraryQueryIndex.POLICY_VERSION.toString()) + fields.drop(1))
+        assertNotEquals(legacySignature, expected)
+        raw().use { db ->
+            GameLibraryQueryIndex.signature(db, legacySignature)
+            db.execSQL("UPDATE game_query SET title_auto='Stale projection',projection_stamp='old'")
+            db.execSQL("CREATE TABLE projection_writes(count INTEGER NOT NULL)")
+            db.execSQL("INSERT INTO projection_writes VALUES(0)")
+            db.execSQL("CREATE TRIGGER watch_projection AFTER INSERT ON game_query BEGIN UPDATE projection_writes SET count=count+1; END")
+        }
+        repeat(2) {
+            val reopened = repository()
+            val game = reopened.games(GameLibraryQuery(section = "favorites")).single()
+            assertEquals("My title", game.title)
+            assertTrue(game.favorite)
+        }
+        raw().use { db ->
+            assertEquals(expected, GameLibraryQueryIndex.signature(db))
+            db.rawQuery("SELECT count FROM projection_writes", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(1, it.getInt(0))
+            }
+        }
+    }
+
     @Test fun importedAssignmentChangesAndRemovedSourcesHideCachedRowsWithoutRescanning() {
         seed("one")
         val library = repository()
