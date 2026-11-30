@@ -380,36 +380,11 @@ def main():
             subprocess.run([str(executable)], check=True)
 
 
-        # Compare actual cached Vulkan command recording with the original
-        # full binding path, including equivalent effective index offsets.
+        # Standalone invocations retain raster coverage; CI runs it separately.
+        if os.environ.get("AMBIENT_RASTER_CONTRACTS_SEPARATE") != "1":
+            subprocess.run([os.environ.get("PYTHON", "python3"),
+                            str(ROOT / "scripts/test_melonds_raster_contract.py")], check=True)
         raster = (HERE / "ambient_vulkan_raster.h").read_text()
-        start = raster.index("    bool record(VkCommandBuffer cmd,")
-        end = raster.index("    VkPipelineLayout layout()", start)
-        (work / "ambient_raster_record_hook.inc").write_text(raster[start:end])
-        executable = work / "raster-record-test"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
-                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
-                        str(HERE / "ambient_raster_record_test.cpp"), "-o", str(executable)],
-                       check=True)
-        subprocess.run([str(executable)], check=True)
-
-
-        # Compile the exact production background batch method and target
-        # extent mapping against deterministic resource/recording failures.
-        targets = (HERE / "ambient_vulkan_2d_targets.h").read_text()
-        for prefix, suffix, name in (
-            ("    VkResult recordBackgrounds(", "    VkResult recordSpritePre(", "ambient_background_batch_hook.inc"),
-            ("    static VkExtent2D backgroundExtent(", "    template<class T>", "ambient_background_extent_hook.inc"),
-        ):
-            start = targets.index(prefix)
-            end = targets.index(suffix, start)
-            (work / name).write_text(targets[start:end])
-        executable = work / "2d-batch-test"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
-                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
-                        str(HERE / "ambient_2d_batch_test.cpp"), "-o", str(executable)],
-                       check=True)
-        subprocess.run([str(executable)], check=True)
 
         # Execute the actual negotiation method with deterministic Vulkan ABI stubs.
         negotiation = (HERE / "ambient_vulkan_retro_negotiation.h").read_text()
@@ -450,30 +425,6 @@ def main():
                         str(HERE / "ambient_context_admission_test.cpp"), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
 
-
-        # Verify the exact sparse image transfer and auxiliary conversion
-        # methods without relying on a Vulkan driver for fault injection.
-        inputs = (HERE / "ambient_vulkan_2d_inputs.h").read_text()
-        aux = (HERE / "ambient_vulkan_aux_inputs.h").read_text()
-        vram = (HERE / "ambient_ds_vram.h").read_text()
-        for production, prefix, suffix, name in (
-            (inputs, "    struct RowUpload {", "    void invalidateRecording()", "ambient_input_row_batch_hook.inc"),
-            (aux, "    VkResult updateDirtyRows(", "    void reset()", "ambient_aux_dirty_batch_hook.inc"),
-            (inputs, "    // The caller supplies a full-addressed snapshot", "    void invalidateRecording()", "ambient_palette_batch_hook.inc"),
-            (vram, "template<unsigned ExtendedRows>\nclass PaletteUploadPlan", "constexpr uint16_t dsR5G5B5A1", "ambient_palette_plan_hook.inc"),
-            (vram, "constexpr uint16_t dsR5G5B5A1", "inline std::array<int8_t,256*16> dsMosaicTable", "ambient_palette_pack_hook.inc"),
-            (vram, "template<class Word,class Emit>\nbool dirtyVramRows(", "// Each extended palette", "ambient_dirty_vram_rows_hook.inc"),
-            (inputs, "    template<class Word>\n    VkResult updateVram(", "    VkResult updatePalette(", "ambient_update_vram_batch_hook.inc"),
-        ):
-            start = production.index(prefix)
-            end = production.index(suffix, start)
-            (work / name).write_text(production[start:end])
-        executable = work / "input-row-batch-test"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
-                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
-                        str(HERE / "ambient_input_row_batch_test.cpp"), "-o", str(executable)],
-                       check=True)
-        subprocess.run([str(executable)], check=True)
 
         # Exercise the actual presentation and shader initialization gates.
         presentation = (HERE / "ambient_vulkan_presentation.h").read_text()

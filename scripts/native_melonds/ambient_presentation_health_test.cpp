@@ -56,8 +56,9 @@ struct ScreenVertex {float x,y,u,v,layer;};
 struct ScreenUniform {float width,height;unsigned scale,filter;};
 struct RasterProgram {
     VkDevice device_=0;const RasterSpec* spec_=nullptr;
+    VulkanQueueHealth* health_=nullptr;
     unsigned descriptors_=0,layout_=0,vertex_=0,fragment_=0;
-    void reset(){destroy(fragment_);destroy(vertex_);destroy(layout_);destroy(descriptors_);device_=0;spec_=nullptr;}
+    void reset(){destroy(fragment_);destroy(vertex_);destroy(layout_);destroy(descriptors_);device_=0;spec_=nullptr;health_=nullptr;}
     VkResult fail(VkResult r){reset();return r;}
     VkResult makeShader(ShaderWords,unsigned& out){return make(&out);}
 #include "ambient_raster_init_hook.inc"

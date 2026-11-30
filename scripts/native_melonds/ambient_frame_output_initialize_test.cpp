@@ -68,8 +68,9 @@ struct Image {
 #include "frame_image_initialize_hook.inc"
 };
 struct Target{
+    VulkanQueueHealth* health_=nullptr;
     unsigned device_=0,attachmentCount_=0,pass_=0,framebuffer_=0;VkExtent2D extent_{};
-    void reset(){d.destroy(framebuffer_);d.destroy(pass_);device_=attachmentCount_=pass_=framebuffer_=0;extent_={};}
+    void reset(){d.destroy(framebuffer_);d.destroy(pass_);device_=attachmentCount_=pass_=framebuffer_=0;extent_={};health_=nullptr;}
     VkResult fail(VkResult r){reset();return r;}
 #include "frame_target_initialize_hook.inc"
 };

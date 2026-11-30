@@ -25,6 +25,11 @@ def block(source, anchor):
     raise ValueError(f"Unterminated source block {anchor!r}")
 
 
+def between(source, first, last):
+    start = source.index(first)
+    return source[start:source.index(last, start)]
+
+
 def run(native, sanitize):
     frame = (native / "ambient_vulkan_frame_slot.h").read_text()
     ring = (native / "ambient_vulkan_retro_ring.h").read_text()
@@ -33,12 +38,18 @@ def run(native, sanitize):
     hooks = {
         "ambient_frame_submit_hook.inc": block(frame, "    VkResult submit(VkQueue"),
         "ambient_frame_begin_hook.inc": block(frame, "    VkResult begin(uint64_t"),
+        "ambient_frame_idle_hook.inc": block(frame, "    void noteDeviceIdle()") + block(frame, "    bool retirementKnown()"),
+        "ambient_frame_slot_discard_hook.inc": block(frame, "    VkResult discard(VulkanQueueHealth*"),
         "ambient_frame_wait_hook.inc": block(frame, "    VkResult wait(uint64_t"),
         "ambient_frame_reset_hook.inc": block(frame, "    VkResult tryReset(") + block(frame, "    void reset(VkResult"),
         "ambient_upload_retired_hook.inc": block(upload, "    VkResult beginAfterRetirement("),
         "ambient_frame_discard_hook.inc": block(ring, "    VkResult discard()"),
         "ambient_ring_reset_hook.inc": block(ring, "    VkResult tryReset()"),
-        "ambient_ring_resize_hook.inc": block(ring, "        if(slot&&(slot->image.extent().width"),
+        "ambient_ring_mask_hook.inc": between(ring, "        if(mask_!=mask){", "        interface_->wait_sync_index"),
+        "ambient_ring_acquire_hook.inc": between(ring, "        if(slot){\n            slot->frontendLease=false;", "        if(slot&&(slot->image.extent().width"),
+        "ambient_ring_resize_hook.inc": between(ring, "        if(slot&&(slot->image.extent().width", "        if(!slot){"),
+        "ambient_ring_new_slot_hook.inc": between(ring[ring.index("        if(slot&&(slot->image.extent().width"):], "        if(!slot){", "        const auto r=noteResult(health_->run([&]{return slot->frame.begin("),
+        "ambient_ring_allocation_hook.inc": between(ring, "    VkDeviceSize remainingAllocation(", "    VkResult submit() noexcept"),
         "ambient_emulator_queue_idle_hook.inc": block(engine, "    VkResult idle()"),
     }
     flags = ["-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror"]
