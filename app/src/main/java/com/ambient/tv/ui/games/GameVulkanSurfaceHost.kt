@@ -50,6 +50,9 @@ internal class GameVulkanSurfaceHost(
     // A re-enabled diagnostic must attach even if a previous detach never ran.
     @Volatile private var diagnosticRevision = 0L
     @Volatile private var probeSerial = 0L
+    @Volatile private var sourceRetirementRevision = 0L
+    // GL-thread only: a rejected detach must not acknowledge the new color contract.
+    private var retiredSourceRevision = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
     private val fullscreenRequests = GameVulkanFullscreenRequests()
     @Volatile private var disposed = false
@@ -250,10 +253,10 @@ internal class GameVulkanSurfaceHost(
             GameVulkanTransferGate.SourceTransition.RESET_PRESENTATION -> {
                 val wasRequested = fullscreenRequested || fullscreenVisible
                 fullscreenRequested = false
+                // Retire on the GL thread before the next probe attaches.
+                // Keep the request pending if the native detach is rejected.
+                sourceRetirementRevision++
                 demoteToProbe()
-                // Require a new native attachment and frame after changing
-                // the hardware-core color interpretation, even at 16x16.
-                detachNativeSdrSurface()
                 if (wasRequested) onFullscreenLost()
                 lastStatus = GameVulkanSdrStatus(1)
                 onNativeStatus(lastStatus)
@@ -384,13 +387,14 @@ internal class GameVulkanSurfaceHost(
     }
 
     /** Only the GL thread may retire the actual native window. */
-    private fun retireNativeAttachment() {
+    private fun retireNativeAttachment(): Boolean {
         val retired = surfaceWork.retireAttachment(
             disableFullscreen = { LibretroDroid.setNativeVulkanFullscreenActive(false) },
             detach = { LibretroDroid.setNativeSdrVulkanSurface(null) },
         )
         if (retired) nativeAttached = false
         else if (nativeAttached) Timber.w("Native Vulkan window retirement was rejected")
+        return retired
     }
 
     private fun detachNativeSdrSurface(): CountDownLatch? {
@@ -439,6 +443,7 @@ internal class GameVulkanSurfaceHost(
         val revision = surfaceRevision
         val window = windowRevision
         val diagnostic = diagnosticRevision
+        val sourceRetirement = sourceRetirementRevision
         val serial = ++probeSerial
         val caps = displayHdr
         val shaderRevision = presetRevision
@@ -452,6 +457,22 @@ internal class GameVulkanSurfaceHost(
                 // Coalesce superseded probes while preserving the GL FIFO lifecycle boundary.
                 // A real SurfaceChanged is a new revision even if Android reuses its object.
                 if (!current()) return@queueEvent
+                if (nativeSdrDiagnostic && retiredSourceRevision != sourceRetirement) {
+                    // A failed native detach may still own the old WSI
+                    // surface. Do not query or attach it as the new source.
+                    if (nativeAttached && !retireNativeAttachment()) {
+                        if (current() && evidenceKey() == key) presentationEvidence.record(key, false)
+                        main.post {
+                            if (current()) {
+                                onFormats(GameVulkanSurfaceFormats())
+                                onNativeStatus(readNativeStatus())
+                            }
+                        }
+                        return@queueEvent
+                    }
+                    retiredSourceRevision = sourceRetirement
+                    if (!current()) return@queueEvent
+                }
                 val bits = surfaceWork.cachedFormats(revision, caps, window) ?: runCatching {
                     val eotfs = if (caps.hdr10 || caps.hlg || caps.hdr10Plus || caps.dolbyVision) {
                         1 or (if (caps.hdr10) 2 else 0) or (if (caps.hlg) 4 else 0)
