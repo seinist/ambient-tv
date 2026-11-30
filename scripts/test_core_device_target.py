@@ -1,4 +1,8 @@
+import os
+from pathlib import Path
 import subprocess
+import sys
+import tempfile
 import unittest
 from core_device_target import ABIS, select_target
 
@@ -44,6 +48,38 @@ class TargetTest(unittest.TestCase):
             select_target("arm64-v8a", 16384, "one", self.query(devices))
         with self.assertRaises(ValueError):
             select_target("arm64-v8a", 4096, "one", self.query(devices, changed="other"))
+
+    def test_cli_with_real_subprocess_and_mock_adb(self):
+        with tempfile.TemporaryDirectory() as folder:
+            adb = Path(folder) / "adb"
+            adb.write_text("""#!/bin/sh
+set -eu
+if [ "$1" = devices ]; then
+    printf 'List of devices attached\\narm4\\tdevice\\narm16\\tdevice\\n'
+else
+    [ "$1" = -s ]
+    serial=$2
+    shift 2
+    case "$*" in
+        get-serialno) echo "$serial" ;;
+        'shell getprop ro.product.cpu.abilist') echo arm64-v8a,armeabi-v7a ;;
+        'shell getconf PAGE_SIZE')
+            if [ "$serial" = arm4 ]; then echo 4096; else echo 16384; fi ;;
+        *) exit 99 ;;
+    esac
+fi
+""")
+            adb.chmod(0o755)
+            env = dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"])
+            env.pop("ANDROID_SERIAL", None)
+            command = [sys.executable, str(Path(__file__).with_name("core_device_target.py")), "--abi", "arm64-v8a"]
+            for page, target in (("4096", "arm4"), ("16384", "arm16")):
+                result = subprocess.run(command + ["--page-size", page], env=env, text=True, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), target)
+            result = subprocess.run(command + ["--page-size", "16384"], env=dict(env, ANDROID_SERIAL="arm4"), text=True, capture_output=True, timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
 
     def test_bad_inventory_or_transport(self):
         for inventory in ("", "wrong header", "List of devices attached\nx", "List of devices attached\nx device\nx offline"):
