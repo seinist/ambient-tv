@@ -14,7 +14,13 @@ def output_file(args, cwd):
 LINK_VALUE_OPTIONS = {"-L", "-l", "--library-path", "--library", "-o", "-Map", "--Map",
                       "--exclude-libs", "--version-script", "-T", "--script", "-rpath",
                       "-rpath-link", "-soname", "--soname", "-u", "--undefined", "-m",
-                      "--defsym", "--retain-symbols-file", "--dynamic-list"}
+                      "--defsym", "--retain-symbols-file", "--dynamic-list",
+                      # These files/values are not linked object code, even
+                      # when their names end in .o, .obj or .a.
+                      "--just-symbols", "-R", "-z", "--dependency-file",
+                      "--out-implib", "--plugin", "-plugin", "--plugin-opt", "-plugin-opt",
+                      "--symbol-ordering-file", "--export-dynamic-symbol-list",
+                      "--wrap", "--trace-symbol", "-y", "--section-start"}
 
 
 def linker_tokens(args):
