@@ -103,9 +103,10 @@ class ChannelIndexGitTest(unittest.TestCase):
 
     def test_invalid_incoming_signature_never_creates_index(self):
         profile = "baseline"
-        self.signed_release(profile, 1, "2026-11-30T12:00:00Z")
-        (self.release / "manifest.json").write_text("{}")
-        with self.assertRaises((ValueError, KeyError, subprocess.CalledProcessError)):
+        data = self.signed_release(profile, 1, "2026-11-30T12:00:00Z")
+        data["created"] = "2026-11-30T12:00:01Z"
+        (self.release / "manifest.json").write_text(json.dumps(data) + "\n")
+        with self.assertRaises(subprocess.CalledProcessError):
             publish(self.release, profile)
         self.assertEqual(self.run_command("git", "--git-dir", str(self.remote), "for-each-ref",
                                           "refs/heads/core-index-baseline"), "")

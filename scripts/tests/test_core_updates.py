@@ -388,7 +388,9 @@ class CoreUpdateTest(unittest.TestCase):
             sources = dict.fromkeys(build_paths | CORE_SOURCES.get(name, set()), b"source")
             for path, old, _ in PATCHES[name]:
                 sources[path] = sources.get(path, b"") + old.encode() + b"\n"
-            drift = list({path: old for path, old, new in PATCHES[name] if old != new}.items())
+            # Every independent source anchor matters; several mandatory
+            # O2EM compatibility fixes share one translation unit.
+            drift = [(path, old) for path, old, new in PATCHES[name] if old != new]
             self.assertTrue(drift)
             def fetch(url):
                 path = url.split(NEW + "/", 1)[1]
