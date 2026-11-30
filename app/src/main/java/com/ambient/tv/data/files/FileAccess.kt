@@ -24,9 +24,8 @@ interface GameScanFileSession : java.io.Closeable {
                      accept: (FileEntry) -> Boolean = FileEntry::game): FileListing
     fun open(path: String): SeekableMedia
 
-    fun readText(path: String, maxBytes: Int = 256 * 1024): String = open(path).use { media ->
-        com.ambient.tv.vpn.decodeWireGuardBytes(readBoundedFile(media, maxBytes))
-    }
+    fun readText(path: String, maxBytes: Int = 256 * 1024): String =
+        readBoundedText(maxBytes, { open(path) }) { com.ambient.tv.vpn.decodeWireGuardBytes(it) }
 }
 
 @Singleton
@@ -159,10 +158,8 @@ class FileAccess @Inject constructor(
     suspend fun readText(source: FileSource, path: String, maxBytes: Int = 64 * 1024): String {
         prepare(source)
         return observedIO(source) {
-            open(source, path).use { media ->
-                // UTF-8, UTF-8 with BOM or the UTF-16 that Windows tools write.
-                com.ambient.tv.vpn.decodeWireGuardBytes(readBoundedFile(media, maxBytes))
-            }
+            // UTF-8, UTF-8 with BOM or the UTF-16 that Windows tools write.
+            readBoundedText(maxBytes, { open(source, path) }) { com.ambient.tv.vpn.decodeWireGuardBytes(it) }
         }
     }
     /** Brings up the WireGuard route (if this source uses it), then wakes the NAS when configured. */
