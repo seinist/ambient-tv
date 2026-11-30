@@ -586,7 +586,70 @@ def prepare_direct_software_core(root, core):
     path.write_bytes(source.encode("utf-8"))
 
 
+VITAQUAKE2_FRAME_PATCHES = {
+    "libretro/libretro.c": [
+        [
+            "#include <ctype.h>\n",
+            "#include <ctype.h>\n#include <limits.h>\n#include <stdint.h>\n"
+        ],
+        [
+            "unsigned sw_present_pitch  = 0;\n",
+            "unsigned sw_present_pitch  = 0;\nint sw_present_width = 0, sw_present_height = 0;\n"
+        ],
+        [
+            "static void sw_acquire_framebuffer(void)\n{",
+            "static bool ambient_valid_sw_frame(const struct retro_framebuffer *fb)\n{\n   return scr_width > 0 && scr_height > 0 && fb->data &&\n          fb->format == RETRO_PIXEL_FORMAT_RGB565 &&\n          fb->width == (unsigned)scr_width && fb->height == (unsigned)scr_height &&\n          (fb->access_flags & RETRO_MEMORY_ACCESS_WRITE) &&\n          (uintptr_t)fb->data % sizeof(uint16_t) == 0 &&\n          fb->pitch % sizeof(uint16_t) == 0 &&\n          (size_t)scr_width <= SIZE_MAX / sizeof(uint16_t) &&\n          fb->pitch >= (size_t)scr_width * sizeof(uint16_t) &&\n          fb->pitch <= UINT_MAX && fb->pitch <= SIZE_MAX / (size_t)scr_height;\n}\n\nstatic void sw_acquire_framebuffer(void)\n{"
+        ],
+        [
+            "   if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb))\n   {\n      if (sw_fb_status == SW_FB_UNKNOWN)",
+            "   if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) && ambient_valid_sw_frame(&fb))\n   {\n      if (sw_fb_status == SW_FB_UNKNOWN)"
+        ],
+        [
+            "      sw_present_pitch  = fb.pitch;\n",
+            "      sw_present_pitch  = (unsigned)fb.pitch;\n      sw_present_width = scr_width;\n      sw_present_height = scr_height;\n"
+        ],
+        [
+            "      if (sw_present_target)\n      {\n         /* SWimp_EndFrame",
+            "      if (sw_present_target && sw_present_width == scr_width && sw_present_height == scr_height)\n      {\n         /* SWimp_EndFrame"
+        ],
+        [
+            "               && fmt == RETRO_PIXEL_FORMAT_RGB565)\n         {",
+            "               && fmt == RETRO_PIXEL_FORMAT_RGB565 && ambient_valid_sw_frame(&fb))\n         {"
+        ],
+        [
+            "            memcpy(fb.data, tex_buffer, (size_t)scr_height * fb.pitch);",
+            "            size_t row = (size_t)scr_width * sizeof(uint16_t);\n            int y;\n            if (fb.pitch == row)\n               memcpy(fb.data, tex_buffer, (size_t)scr_height * row);\n            else for (y = 0; y < scr_height; ++y)\n               memcpy((uint8_t*)fb.data + (size_t)y * fb.pitch,\n                      (const uint8_t*)tex_buffer + (size_t)y * row, row);"
+        ],
+        [
+            "   if (shutdown_core)\n      return;\n   retro_run_video();\n   audio_callback();",
+            "   if (shutdown_core)\n   {\n      sw_present_target = NULL;\n      sw_present_active = 0;\n      return;\n   }\n   retro_run_video();\n   sw_present_target = NULL;\n   sw_present_active = 0;\n   audio_callback();"
+        ]
+    ],
+    "libretro/swimpl.c": [
+        [
+            "extern unsigned sw_present_pitch;\n",
+            "extern unsigned sw_present_pitch;\nextern int sw_present_width, sw_present_height;\n"
+        ],
+        [
+            "\tif (sw_present_target)\n\t{\n\t\t/* Convert straight",
+            "\tif (sw_present_target && (sw_present_width != scr_width || sw_present_height != scr_height))\n\t{\n\t\tsw_present_target = NULL;\n\t\tsw_present_active = 0;\n\t}\n\tif (sw_present_target)\n\t{\n\t\t/* Convert straight"
+        ]
+    ]
+}
+
+def prepare_vitaquake2_software_frame(root):
+    pending = {}
+    for relative, changes in VITAQUAKE2_FRAME_PATCHES.items():
+        path = root / relative
+        source = path.read_bytes().decode("utf-8")
+        for old, new in changes:
+            source = replace(source, old, new, f"vitaquake2 {relative} framebuffer")
+        pending[path] = source
+    for path, source in pending.items():
+        path.write_bytes(source.encode("utf-8"))
+
 CORE_SOURCES = {
+    "vitaquake2": set(VITAQUAKE2_FRAME_PATCHES),
     "pokemini": {"libretro/libretro.c"},
     "tyrquake": {"common/libretro.c"},
     "noods": {"src/libretro/libretro.cpp"},
@@ -599,7 +662,9 @@ CORE_SOURCES = {
 }
 
 def prepare_vulkan_frame_contract(root, core):
-    if core in SOFTWARE_CORE_PATCHES:
+    if core == "vitaquake2":
+        prepare_vitaquake2_software_frame(root)
+    elif core in SOFTWARE_CORE_PATCHES:
         prepare_direct_software_core(root, core)
     elif core == "noods":
         prepare_noods_software_frame(root)

@@ -33,3 +33,25 @@ class DirectSoftwareCoreTest(unittest.TestCase):
                          "PokeMini_VideoBlit(ambient_output, ambient_pitch)",
                          "video_cb(ambient_output, video_width, video_height"):
             self.assertIn(contract, patch)
+
+    def test_vitaquake2_padded_rows_and_resize(self):
+        from core_vulkan_frame_contract import VITAQUAKE2_FRAME_PATCHES
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            originals = {}
+            for name, changes in VITAQUAKE2_FRAME_PATCHES.items():
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                originals[target] = "\n".join(old for old, _ in changes)
+                target.write_bytes(originals[target].encode())
+            renderer = root / "libretro/swimpl.c"
+            renderer.write_text("invalid")
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root, "vitaquake2")
+            frontend = root / "libretro/libretro.c"
+            self.assertEqual(frontend.read_bytes().decode(), originals[frontend])
+            renderer.write_bytes(originals[renderer].encode())
+            prepare_vulkan_frame_contract(root, "vitaquake2")
+            self.assertIn("fb->pitch <= SIZE_MAX / (size_t)scr_height", frontend.read_text())
+            self.assertIn("(const uint8_t*)tex_buffer + (size_t)y * row, row", frontend.read_text())
+            self.assertIn("sw_present_width != scr_width || sw_present_height != scr_height", renderer.read_text())
