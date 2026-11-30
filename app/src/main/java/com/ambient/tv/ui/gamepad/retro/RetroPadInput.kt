@@ -189,9 +189,8 @@ class RetroPadInput(
         remoteProfiles[port] = null
         remoteProjections[port] = CompanionInputProjection()
         remoteAppliedProfiles[port] = if (reserved) companionProfile(port) else null
-        reconcileInputSettings()
-        // A physical auto-assignment may have moved when this port was reserved/freed.
-        recomputeAll()
+        // A reservation also changes routing without changing the config object.
+        reconcileInputSettings(forceRouting = true)
     }
 
     /** A disconnect/pause is a hard release, not a short tap: never generate a mapped pulse. */
@@ -633,13 +632,13 @@ class RetroPadInput(
     // before an unchanged heartbeat or a key now assigned to OFF.
     // Moving a held controller keeps its input but clears its old port.
     // A changed mapping retires the previous logical actions.
-    private fun reconcileInputSettings() {
+    private fun reconcileInputSettings(forceRouting: Boolean = false) {
         val settings = currentPortSettings()
         val previous = appliedSettings
-        if (previous === settings) return
+        if (previous === settings && !forceRouting) return
         appliedSettings = settings
-        var changed = previous != null &&
-            (previous.ports != settings.ports || previous.dpadAsStick != settings.dpadAsStick)
+        var changed = forceRouting || (previous != null &&
+            (previous.ports != settings.ports || previous.dpadAsStick != settings.dpadAsStick))
         val iterator = devices.values.iterator()
         while (iterator.hasNext()) {
             val state = iterator.next()
