@@ -155,5 +155,31 @@ class ChannelIndexGitTest(unittest.TestCase):
                 self.assertEqual(self.head(profile), winner[0])
 
 
+    def test_signed_noncanonical_identity_never_promoted(self):
+        for profile in PROFILES:
+            self.signed_release(profile, 1, "2026-11-30T12:00:00Z")
+            publish(self.release, profile)
+            old = self.head(profile)
+            for field, value in (
+                ("version", True), ("version", 1.0), ("version", "1"), ("version", None),
+                ("created", "2026-12-1T1:2:3Z"), ("created", "2026-12-01T01:02:03z"),
+                ("created", "2026-12-01t01:02:03Z"), ("created", "2026-12-01T01:02:03+00:00"),
+                ("created", "2026-12-01T01:02:03.000Z"), ("created", "2026-12-32T01:02:03Z"),
+                ("created", "2026-12-01T01:02:03Z\n"), ("created", None), ("created", 1),
+            ):
+                with self.subTest(profile=profile, field=field, value=value):
+                    data = self.signed_release(profile, 2, "2026-12-01T01:02:03Z")
+                    data[field] = value
+                    (self.release / "manifest.json").write_text(json.dumps(data) + "\n")
+                    self.run_command("openssl", "dgst", "-sha256", "-sign", str(self.key),
+                                     "-out", str(self.release / "manifest.json.sig"), str(self.release / "manifest.json"))
+                    with self.assertRaises(ValueError):
+                        publish(self.release, profile)
+                    self.assertEqual(self.head(profile), old)
+            self.signed_release(profile, 2, "2026-12-01T01:02:03Z")
+            publish(self.release, profile)
+            self.assertNotEqual(self.head(profile), old)
+
+
 if __name__ == "__main__":
     unittest.main()
