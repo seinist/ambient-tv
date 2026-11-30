@@ -107,6 +107,7 @@ jobs:
       - name: Execute paired performance and functional validation
         env:
           CATALOG_RUN: ${{ inputs.catalog_run_id }}
+          RUNNER_RUN: ${{ inputs.runner_run_id }}
           ABI: ${{ inputs.abi }}
           CORES: ${{ inputs.cores }}
           JIT_RUN: ${{ inputs.jit_run_id }}
@@ -130,8 +131,8 @@ jobs:
             --output "$CORE_DEVICE_WORK/results"
           # Bind the successful summary to the exact candidate artifact run and source.
           summary="$CORE_DEVICE_WORK/results/summary.json"
-          jq --arg sha "$GITHUB_SHA" --arg jit "$JIT_RUN" --arg run "$GITHUB_RUN_ID" --arg catalog "$CATALOG_RUN" \
-            '. + {source_sha:$sha,jit_run_id:$jit,device_run_id:$run,catalog_run_id:$catalog}' "$summary" > "$summary.tmp"
+          jq --arg sha "$GITHUB_SHA" --arg jit "$JIT_RUN" --arg run "$GITHUB_RUN_ID" --arg catalog "$CATALOG_RUN" --arg runner "$RUNNER_RUN" \
+            '. + {source_sha:$sha,jit_run_id:$jit,device_run_id:$run,catalog_run_id:$catalog,runner_run_id:$runner}' "$summary" > "$summary.tmp"
           mv "$summary.tmp" "$summary"
       - name: Validate JIT candidates in the actual Android app process
         if: inputs.jit_run_id != ''
