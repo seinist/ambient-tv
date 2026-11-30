@@ -312,4 +312,30 @@ class GameArchiveStageCopyTest {
             assertEquals(if (phase == 2) 3 else 0, output.size())
         }
     }
+    @Test fun wrappedCloseCancellationKeepsPreviousRomAndRemovesOwnedStage() {
+        val root = java.nio.file.Files.createTempDirectory("stage-wrapped-close").toFile()
+        val target = java.io.File(root, "rom.bin")
+        val previous = byteArrayOf(9, 8)
+        val bytes = byteArrayOf(1, 2, 3)
+        try {
+            for (outer in listOf(false, true)) for (suppressed in listOf(false, true)) {
+                target.writeBytes(previous)
+                val cancel = java.util.concurrent.CancellationException("stop")
+                val wrapper = java.io.IOException("close")
+                if (suppressed) wrapper.addSuppressed(cancel) else wrapper.initCause(cancel)
+                val input = object : ByteArrayInputStream(bytes) {
+                    override fun close() { if (!outer) throw wrapper }
+                }
+                assertSame(cancel, assertThrows(java.util.concurrent.CancellationException::class.java) {
+                    withGameRomStage {
+                        java.io.Closeable { if (outer) throw wrapper }.use { _ ->
+                            it.prepare(input, { target }, 3, 3, null) {}
+                        }
+                    }
+                })
+                assertArrayEquals(previous, target.readBytes())
+                assertEquals(listOf(target), root.listFiles()!!.toList())
+            }
+        } finally { root.deleteRecursively() }
+    }
 }
