@@ -271,6 +271,7 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
         val raw = try {
             get("https://raw.githubusercontent.com/${BuildConfig.CORES_REPO}/refs/heads/core-index-$profile/index.json", optional = true)
         } catch (_: CoreIndexNotFoundException) {
+            currentCoroutineContext().ensureActive()
             indexRevisions.checkMissing(profile)
             return null
         }
@@ -283,7 +284,10 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
             val manifest = json.decodeFromString(GameCoreManifest.serializer(), decodeCoreChannelUtf8(bytes))
             if (!validIndexedTag(manifest.tag, profile) || !matchesManifest(manifest, manifest.tag, profile))
                 throw GameCoreSignatureException("channel index identity mismatch")
-            indexRevisions.accept(profile, manifest.tag, manifest.created, sha256(bytes))
+            val digest = sha256(bytes)
+            currentCoroutineContext().ensureActive()
+            indexRevisions.accept(profile, manifest.tag, manifest.created, digest)
+            currentCoroutineContext().ensureActive()
             return manifest
         } catch (error: kotlinx.serialization.SerializationException) {
             throw GameCoreSignatureException("invalid signed channel index")
