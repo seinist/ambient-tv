@@ -442,6 +442,20 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         nativeSlangPreparation = true to prepared
     }
     val nativeSlangPath = nativeSlangPreparation.second
+    // A temporal pack cannot choose its own normalization shader. Prepare
+    // the pinned 1:1 sampler separately, and key it to this output transfer.
+    val softwareNormalizerPath by produceState<String?>(null, context, softwareNativeOutput, nativeTransfer) {
+        value = null
+        if (softwareNativeOutput) value = withContext(Dispatchers.IO) {
+            when (nativeTransfer) {
+                GameVulkanTransferMode.SDR -> GameVulkanSlangPresets.prepare(
+                    context.applicationContext, GameShader.PIXEL, null, nativeTransfer, true)
+                GameVulkanTransferMode.SCRGB_LINEAR -> GameVulkanSlangPresets.prepare(
+                    context.applicationContext, GameShader.SHARP_BILINEAR, null, nativeTransfer, true)
+                else -> null
+            }
+        }
+    }
     val nativeSlangPending = GameShaderPackPicturePolicy.pending(
         selectedPackPending, nativeSlangRequest != null || nativePackRequest != null, nativeSlangPreparation.first,
     )
@@ -784,7 +798,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(integerScaling, vulkanSurfaceHost) {
         vulkanSurfaceHost?.updateIntegerScaling(integerScaling)
     }
-    LaunchedEffect(nativeSlangPath, nativeSlangPending, vulkanSurfaceHost) {
+    LaunchedEffect(nativeSlangPath, nativeSlangPending, softwareNormalizerPath, vulkanSurfaceHost) {
         // Disarm fullscreen before replacing the active shader. Do not publish
         // a transient empty (raw Pixel) preset while an IO request is pending.
         if (nativeSlangPending) {
@@ -792,7 +806,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             nativeSdrFullscreenRequested = false
             vulkanSurfaceHost?.setFullscreenRequested(false)
             nativeSdrStatus = GameVulkanSdrStatus(1)
-        } else vulkanSurfaceHost?.updateShaderPreset(nativeSlangPath)
+        } else vulkanSurfaceHost?.updateShaderPreset(nativeSlangPath, softwareNormalizerPath)
     }
     LaunchedEffect(coreReady, vulkanSurfaceHost) {
         if (coreReady) vulkanSurfaceHost?.coreReady()
