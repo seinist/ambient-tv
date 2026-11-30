@@ -31,7 +31,9 @@ public:
             state->hardware_.context_reset=HardwareContextReset;
             state->hardware_.context_destroy=HardwareContextDestroyed;
             state->hardware_.bottom_left_origin=false;
-            if(!retro::set_hw_render(state->hardware_))return nullptr;
+            if(!retro::set_hw_render(state->hardware_)){
+                avk::RetroDeviceNegotiation::destroy();return nullptr;
+            }
             state->requested_=true;
             return state;
         }catch(...){return nullptr;}

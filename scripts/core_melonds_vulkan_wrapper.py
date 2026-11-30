@@ -103,6 +103,26 @@ PATCHES = [
         "core/core.cpp",
         "mode && UsesOpenGl(*mode)",
         "mode && (UsesOpenGl(*mode) || *mode == RenderMode::Vulkan)"
+    ],
+    [
+        "render/render.hpp",
+        "        bool _computeUnsupported = false;",
+        "        bool _computeUnsupported = false;\n        bool _vulkanUnsupported = false;"
+    ],
+    [
+        "render/render.cpp",
+        "    _fallbackMessage = std::move(message);\n    _softwareFallbackRequested = true;",
+        "    _fallbackMessage = std::move(message);\n    _softwareFallbackRequested = true;\n    if (dynamic_cast<VulkanRenderState*>(_renderState.get())) _vulkanUnsupported = true;"
+    ],
+    [
+        "render/render.cpp",
+        "    RenderMode wanted = config.ConfiguredRenderer();",
+        "    RenderMode wanted = config.ConfiguredRenderer();\n    if (wanted == RenderMode::Vulkan && _vulkanUnsupported) wanted = RenderMode::Software;"
+    ],
+    [
+        "render/render.cpp",
+        "            retro::set_warn_message(\"Vulkan negotiation unavailable; using software rendering.\");",
+        "            _vulkanUnsupported = true;\n            retro::set_warn_message(\"Vulkan negotiation unavailable; using software rendering.\");"
     ]
 ]
 

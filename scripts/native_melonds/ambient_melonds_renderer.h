@@ -118,7 +118,7 @@ public:
     // Called after NDS::RunFrame. Handles the emulator's blank-frame path
     // without publishing an incomplete image from the previous frame.
     bool finishFrame() {
-        if(!frame_||status_!=VK_SUCCESS)return false;
+        if(!frame_||status_!=VK_SUCCESS||!checkChildren())return false;
         if(!display_.view()){
             const auto r=recordDisplay(lastLine_,192,false);
             if(r!=VK_SUCCESS){fail(r);return false;}
@@ -202,6 +202,7 @@ public:
     void AllocCapture(uint32_t,uint32_t,uint32_t) override {
         if(Rend2D_A)main().captureChanged();
         if(Rend2D_B)sub().captureChanged();
+        if(Rend3D)scene().captureChanged();
     }
     void SyncVRAMCapture(uint32_t bank,uint32_t start,uint32_t len,bool complete) override {
         if(!initialized_||status_!=VK_SUCCESS)return;

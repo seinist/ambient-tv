@@ -59,6 +59,7 @@ public:
     }
     void unbindFrame() noexcept {frame_=nullptr;capture128_={};capture256_={};}
     VkResult status() const noexcept{return status_;}
+    void captureChanged() noexcept{force_=true;}
     VkImageView view() const noexcept {
         return status_==VK_SUCCESS&&target_.ready()?target_.color().view():VK_NULL_HANDLE;
     }

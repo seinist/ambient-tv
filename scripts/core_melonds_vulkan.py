@@ -333,6 +333,11 @@ def translate_wrapper_screen(stage, original):
         source = replace_once(source, "vec2(gl_FragCoord.x, uScreenSize.y - gl_FragCoord.y)",
                               "gl_FragCoord.xy", name)
         bindings[1] = "combined-image-sampler:ScreenTex:sampler2DArray"
+    expected = {"in": {0, 1} if stage == "vert" else {0}, "out": {0}}
+    if any(set(interfaces[direction]) != locations for direction, locations in expected.items()):
+        raise ValueError(f"{name}: wrapper stage interface changed")
+    if PUSH_DECL.search(source):
+        raise ValueError(f"{name}: unsupported standalone uniform")
     return source, bindings, interfaces
 
 
