@@ -64,10 +64,11 @@ def profiles_for(abi):
 
 def verify_proofs(proofs, profiles, state_loaded):
     require(isinstance(proofs, dict) and set(profiles) <= proofs.keys(), "Missing output proof")
-    baseline = proofs["baseline"]
+    baseline = proofs.get("baseline")
+    require(isinstance(baseline, dict), "Missing baseline output proof")
     for profile in profiles:
         proof = proofs[profile]
-        require(proof.get("state_loaded") is state_loaded and all(digest(proof.get(k), 16) and proof[k] == baseline[k] for k in ("audio_hash", "video_hash")), "Mismatching replay proof")
+        require(isinstance(proof, dict) and proof.get("state_loaded") is state_loaded and all(digest(proof.get(k), 16) and proof[k] == baseline.get(k) for k in ("audio_hash", "video_hash")), "Mismatching replay proof")
 
 
 CAPTURE_BASE = {"metadata.json", "build.json", "capture-summary.json",
@@ -138,6 +139,7 @@ def validate_capture_receipts(comparison, selected, seen_traces=None):
 
     cold = comparison.get("output_correctness")
     require(isinstance(cold, dict) and set(cold) == set(selected), "Incomplete cold replay receipt set")
+    verify_proofs(cold, selected, False)
     interchange = "state_interchange" in comparison
     require(interchange == ("reverse_state_interchange" in comparison), "Incomplete state interchange receipts")
     for profile in selected:
@@ -149,6 +151,7 @@ def validate_capture_receipts(comparison, selected, seen_traces=None):
         require(isinstance(forward, dict) and set(forward) == set(selected)
                 and isinstance(reverse, dict) and set(reverse) == set(selected) - {"baseline"},
                 "Incomplete bidirectional state receipt set")
+        verify_proofs(forward, selected, True)
         baseline_state = cold["baseline"]["state_output_sha256"]
         schedules = {replay("restore-" + profile, profile, forward[profile], baseline_state)
                      for profile in selected}
@@ -158,6 +161,7 @@ def validate_capture_receipts(comparison, selected, seen_traces=None):
                 continue
             pair = reverse[profile]
             require(isinstance(pair, dict) and set(pair) == {"baseline", profile}, "Invalid reverse state receipt pair")
+            verify_proofs(pair, ("baseline", profile), True)
             candidate_state = cold[profile]["state_output_sha256"]
             own = replay("restore-own-" + profile, profile, pair[profile], candidate_state)
             base = replay("restore-base-from-" + profile, "baseline", pair["baseline"], candidate_state)
@@ -167,6 +171,28 @@ def validate_capture_receipts(comparison, selected, seen_traces=None):
         require(not traces.intersection(seen_traces), "Repeated trace artifact across device summaries")
         seen_traces.update(traces)
     return {name: dict(receipts[name]) for name in sorted(expected)}
+
+
+def retain_replay_provenance(comparison, selected):
+    """Keep the replay-to-build, trace and state links even for limited rewind coverage."""
+    fields = ("audio_hash", "video_hash", "state_loaded", "timing_sha256",
+              "trace_sha256", "thermal_sha256", "build_report_sha256",
+              "output_proof_sha256", "state_input_sha256", "state_output_sha256",
+              "rewind_checked", "rewind_history_frames")
+    result = {}
+
+    def add(name, proof):
+        result[name] = {key: proof[key] for key in fields if key in proof}
+
+    for profile in selected:
+        add("verify-" + profile, comparison["output_correctness"][profile])
+        if "state_interchange" in comparison:
+            add("restore-" + profile, comparison["state_interchange"][profile])
+            if profile != "baseline":
+                pair = comparison["reverse_state_interchange"][profile]
+                add("restore-own-" + profile, pair[profile])
+                add("restore-base-from-" + profile, pair["baseline"])
+    return dict(sorted(result.items()))
 
 
 def verify_performance(comparison, profiles):
@@ -339,6 +365,7 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run, *, require_
             if receipt_evidence is not None:
                 retained["capture_evidence_sha256"] = receipt_evidence
                 retained["measured_timing_sha256"] = comparison["measured_timing_sha256"]
+                retained["replay_provenance"] = retain_replay_provenance(comparison, selected)
             cell["run_evidence"].append(retained)
             cell["state_verified"] |= state == "verified"
             if state == "limited" and limitation not in cell["limitations"]:
