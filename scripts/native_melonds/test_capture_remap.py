@@ -91,6 +91,27 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Extract child lifecycle and abort paths from the actual production
+        # headers so the failure-injection test cannot drift from the renderer.
+        child2d = (HERE / "ambient_melonds_renderer2d.h").read_text()
+        child3d = (HERE / "ambient_melonds_renderer3d.h").read_text()
+        for source, prefix, suffix, name in (
+            (child2d, "    void Reset() override", "    bool bindFrame", "child_2d_reset.inc"),
+            (child2d, "    void VBlank() override", "private:", "child_2d_flush.inc"),
+            (child3d, "    void Reset() override", "    bool bindFrame", "child_3d_reset.inc"),
+            (engine, "    bool checkChildren() noexcept", "    void fail(", "child_check_children.inc"),
+            (engine, "    void abortFrame(", "    void unbindFrame()", "child_abort.inc"),
+        ):
+            start = source.index(prefix)
+            end = source.index(suffix, start)
+            (work / name).write_text(source[start:end])
+        executable = work / "child-failure-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_child_failure_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Verify the exact frame-retirement and upload-fence admission
         # methods with deterministic driver outcomes, including timeouts.
         slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
