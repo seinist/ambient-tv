@@ -137,6 +137,17 @@ class CheckoutTests(unittest.TestCase):
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     checkout(root / "invalid", str(upstream), invalid)
                 self.assertFalse((root / "invalid").exists())
+            # A real annotated tag has a full SHA but peels to another commit.
+            subprocess.run(["git", "-C", str(upstream), "-c", "user.name=Test",
+                            "-c", "user.email=test@example.invalid", "-c", "tag.gpgSign=false",
+                            "tag", "-a", "-m", "not a commit", "annotated"], check=True)
+            tag = subprocess.check_output(["git", "-C", str(upstream), "rev-parse",
+                           "refs/tags/annotated"], text=True).strip()
+            self.assertNotEqual(tag, pin)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                checkout(root / "tag-object", str(upstream), tag)
+            self.assertNotEqual(subprocess.run(["git", "-C", str(root / "tag-object"),
+                                "rev-parse", "--verify", "HEAD"], capture_output=True).returncode, 0)
             with patch("subprocess.check_output", return_value="0" * 40 + "\n"):
                 with self.assertRaisesRegex(ValueError, "does not match"):
                     checkout(root / "mismatch", str(upstream), pin)
