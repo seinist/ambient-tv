@@ -2,6 +2,7 @@ package com.ambient.tv.data.files
 
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.nio.channels.ClosedByInterruptException
 
 private const val READ_BLOCK_BYTES = 8192
 
@@ -9,12 +10,23 @@ private fun checkBoundedFileInterrupted() {
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Bounded file read interrupted")
 }
 
+/** Some backends throw ordinary IO errors when cancellation interrupts their transport. */
+private inline fun <T> boundedFileIo(block: () -> T): T {
+    checkBoundedFileInterrupted()
+    val result = try { block() } catch (failure: IOException) {
+        if (Thread.currentThread().isInterrupted &&
+            failure !is InterruptedIOException && failure !is ClosedByInterruptException)
+            throw InterruptedIOException("Bounded file read interrupted").apply { initCause(failure) }
+        throw failure
+    }
+    checkBoundedFileInterrupted()
+    return result
+}
+
 /** Read a small descriptor/config in full, never silently accepting a truncated or oversized file. */
 internal fun readBoundedFile(media: SeekableMedia, maxBytes: Int): ByteArray {
     require(maxBytes >= 0)
-    checkBoundedFileInterrupted()
-    val size = media.size
-    checkBoundedFileInterrupted()
+    val size = boundedFileIo { media.size }
     if (size > maxBytes.toLong()) throw IOException("File too large")
     val known = size.takeIf { it > 0L }
     val limit = known?.toInt() ?: maxBytes
@@ -28,8 +40,7 @@ internal fun readBoundedFile(media: SeekableMedia, maxBytes: Int): ByteArray {
         checkBoundedFileInterrupted()
         val remaining = limit - position
         val requested = minOf(scratch.size, maxOf(1, remaining))
-        val count = media.read(position.toLong(), scratch, requested)
-        checkBoundedFileInterrupted()
+        val count = boundedFileIo { media.read(position.toLong(), scratch, requested) }
         if (count == -1) {
             if (known != null) throw IOException("Incomplete text file")
             break
@@ -51,9 +62,7 @@ internal fun readBoundedFile(media: SeekableMedia, maxBytes: Int): ByteArray {
         }
         position += count
     }
-    checkBoundedFileInterrupted()
-    val finalSize = media.size
-    checkBoundedFileInterrupted()
+    val finalSize = boundedFileIo { media.size }
     if ((known != null && finalSize != known) ||
         (known == null && finalSize > 0 && finalSize != position.toLong()))
         throw IOException("Text file changed while reading")
@@ -77,11 +86,10 @@ internal fun readBoundedFile(media: SeekableMedia, maxBytes: Int): ByteArray {
 internal fun readBoundedText(maxBytes: Int, open: () -> SeekableMedia, decode: (ByteArray) -> String): String {
     require(maxBytes >= 0)
     checkBoundedFileInterrupted()
-    val bytes = open().use { media ->
-        readBoundedFile(media, maxBytes)
+    // Keep ownership inside the checked block: if open returns a handle while setting
+    // the interrupt flag, use still closes it before cancellation is propagated.
+    val bytes = boundedFileIo {
+        open().use { media -> readBoundedFile(media, maxBytes) }
     }
-    checkBoundedFileInterrupted()
-    val text = decode(bytes)
-    checkBoundedFileInterrupted()
-    return text
+    return boundedFileIo { decode(bytes) }
 }
