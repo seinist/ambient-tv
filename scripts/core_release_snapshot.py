@@ -190,6 +190,11 @@ def validate_single_zip_directory(stream, size, name):
             and 46 <= length <= 46 + 3 * 65535
             and offset + length == size - tail_size + end,
             f"Invalid release ZIP contents: {name}")
+    # ZipFile also probes for a ZIP64 locator immediately before the EOCD.
+    # Reject it explicitly, even if embedded in a forged central-entry comment,
+    # so it cannot override the bounded 32-bit directory size above.
+    stream.seek(size - tail_size + end - 20)
+    require(stream.read(4) != b"PK\x06\x07", f"Invalid release ZIP contents: {name}")
     stream.seek(offset)
     header = stream.read(46)
     require(len(header) == 46 and header[:4] == b"PK\x01\x02"
