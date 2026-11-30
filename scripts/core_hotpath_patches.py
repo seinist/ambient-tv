@@ -499,6 +499,19 @@ WSWAN_SPRITE_OLD = "            if(wsVMode)\n            {\n               if(ws
 WSWAN_SPRITE_NEW = "            if(wsVMode)\n            {\n               ambient_ws_color_sprite(b_bg + xs + 7, b_bg_pal + xs + 7, wsTileRow,\n                     (DispControl & 8) ? in_window + xs + 7 : NULL, (uint8)(8 + palette),\n                     (wsVMode & 2) || (palette & 4), (as & 0x20) != 0, (as & 0x10) != 0);\n            }\n"
 
 
+# WonderSwan: keep derived host palette colors synchronized for scanout.
+WSWAN_RESOLVED_HEAD_OLD = "static uint32 ColorMap[4096];\n"
+WSWAN_RESOLVED_HEAD_NEW = "static uint32 ColorMap[4096];\n/* Derived host colors, never serialized. Keep in sync with palette RAM and\n * the output pixel format so scanout needs only one palette lookup. */\nstatic uint32 ambient_ws_colors[16][16];\n"
+WSWAN_RESOLVED_WRITE_OLD = "void WSwan_GfxWSCPaletteRAMWrite(uint32 ws_offset, uint8 data)\n{\n   ws_offset=(ws_offset&0xfffe)-0xfe00;\n   wsCols[(ws_offset>>1)>>4][(ws_offset>>1)&15] = wsRAM[ws_offset+0xfe00] | ((wsRAM[ws_offset+0xfe01]&0x0f) << 8);\n}\n"
+WSWAN_RESOLVED_WRITE_NEW = "void WSwan_GfxWSCPaletteRAMWrite(uint32 ws_offset, uint8 data)\n{\n   (void)data;\n   ws_offset=(ws_offset&0xfffe)-0xfe00;\n   const unsigned palette = ws_offset >> 5;\n   const unsigned entry = (ws_offset >> 1) & 15;\n   const uint32 color = wsRAM[ws_offset+0xfe00] | ((wsRAM[ws_offset+0xfe01]&0x0f) << 8);\n   wsCols[palette][entry] = color;\n   ambient_ws_colors[palette][entry] = ColorMap[color];\n}\n"
+WSWAN_RESOLVED_FORMAT_OLD = "   WSwan_SetMonoPalette(depth, mono_start, mono_end);\n"
+WSWAN_RESOLVED_FORMAT_NEW = "   /* Re-resolve every palette entry after changing the host color encoding. */\n   for(r = 0; r < 16; r++)\n      for(g = 0; g < 16; g++)\n         ambient_ws_colors[r][g] = ColorMap[wsCols[r][g]];\n\n   WSwan_SetMonoPalette(depth, mono_start, mono_end);\n"
+WSWAN_RESOLVED_RESET_OLD = "   for(u0=0;u0<16;u0++)\n      for(u1=0;u1<16;u1++)\n         wsCols[u0][u1]=0;\n"
+WSWAN_RESOLVED_RESET_NEW = "   for(u0=0;u0<16;u0++)\n      for(u1=0;u1<16;u1++)\n      {\n         wsCols[u0][u1]=0;\n         ambient_ws_colors[u0][u1]=ColorMap[0];\n      }\n"
+WSWAN_RESOLVED_SCAN_OLD = "      switch(depth)\n      {\n         case 15:\n         case 16: {\n            for(l=0;l<224;l++)\n               target[l] = ColorMap[wsCols[b_bg_pal[l+7]][b_bg[(l+7)]&0xf]];\n         } break;\n\n         case 24: {\n            for(l=0;l<224;l++)\n               ((uint32_t*)target)[l] = ColorMap[wsCols[b_bg_pal[l+7]][b_bg[(l+7)]&0xf]];\n         } break;\n      }\n"
+WSWAN_RESOLVED_SCAN_NEW = "      switch(depth)\n      {\n         case 15:\n         case 16: {\n            for(l=0;l<224;l++)\n               target[l] = ambient_ws_colors[b_bg_pal[l+7]][b_bg[(l+7)]&0xf];\n         } break;\n\n         case 24: {\n            for(l=0;l<224;l++)\n               ((uint32_t*)target)[l] = ambient_ws_colors[b_bg_pal[l+7]][b_bg[(l+7)]&0xf];\n         } break;\n      }\n"
+
+
 # The ordinary StateMem layout is deliberately unchanged. Existing dynamically
 # allocated state writers continue to use their existing ownership contract.
 # The fixed-buffer operation marks only its own StateMem on this API thread.
@@ -679,7 +692,12 @@ def prepare_fixed_states(root, core):
                          (WSWAN_COLOR_FG_OLD, WSWAN_COLOR_FG_NEW),
                          (WSWAN_WINDOW_OLD, WSWAN_WINDOW_NEW),
                          (WSWAN_SPRITE_HEAD_OLD, WSWAN_SPRITE_HEAD_NEW),
-                         (WSWAN_SPRITE_OLD, WSWAN_SPRITE_NEW)):
+                         (WSWAN_SPRITE_OLD, WSWAN_SPRITE_NEW),
+                         (WSWAN_RESOLVED_HEAD_OLD, WSWAN_RESOLVED_HEAD_NEW),
+                         (WSWAN_RESOLVED_WRITE_OLD, WSWAN_RESOLVED_WRITE_NEW),
+                         (WSWAN_RESOLVED_FORMAT_OLD, WSWAN_RESOLVED_FORMAT_NEW),
+                         (WSWAN_RESOLVED_RESET_OLD, WSWAN_RESOLVED_RESET_NEW),
+                         (WSWAN_RESOLVED_SCAN_OLD, WSWAN_RESOLVED_SCAN_NEW)):
             pixels = replace_once(pixels, old, new, core + " color tile composition")
         pending[graphics] = pixels
     if core == "mednafen_ngp":
