@@ -393,34 +393,11 @@ class RommClient @Inject constructor(
             transfers.newCall(get(url).withAuth(account.auth)).execute().use { response ->
                 check(response, account.auth)
                 if (response.code == 202) throw IOException("RomM is still preparing this file")
-                val declared = response.body.contentLength().takeIf { it >= 0L }
-                if (declared != null && expected != null && declared != expected)
-                    throw IOException("Download size differs from server metadata")
-                val total = declared ?: expected
-                if (total != null && total > maxBytes) throw IOException("File exceeds the available space")
+                val total = rommTransferLength(response.body.contentLength(), expected, maxBytes)
+                val transferContext = currentCoroutineContext()
                 response.body.byteStream().use { input ->
                     target.outputStream().buffered(256 * 1024).use { out ->
-                        val buffer = ByteArray(256 * 1024)
-                        var written = 0L
-                        var reported = -1
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
-                            if (count == -1) break
-                            if (count !in 1..buffer.size) throw IOException("Invalid or stalled download read")
-                            if (count.toLong() > maxBytes - written ||
-                                (total != null && count.toLong() > total - written))
-                                throw IOException("File exceeds declared size or available space")
-                            written += count
-                            out.write(buffer, 0, count)
-                            if (total != null) {
-                                val percent = (written * 100 / total).toInt()
-                                if (percent != reported) { reported = percent; onProgress((written.toFloat() / total).coerceIn(0f, 1f)) }
-                            } else onProgress(null)
-                        }
-                        currentCoroutineContext().ensureActive()
-                        if (written == 0L) throw IOException("Empty download")
-                        if (total != null && written != total) throw IOException("Incomplete download")
+                        copyRommDownload(input, out, total, maxBytes, { transferContext.ensureActive() }, onProgress)
                     }
                 }
             }
