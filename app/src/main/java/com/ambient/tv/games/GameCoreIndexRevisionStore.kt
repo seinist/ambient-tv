@@ -119,9 +119,25 @@ internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionSt
 
     override fun load(profile: String): CoreIndexRevisionSnapshot? = withLock(profile) { loadLocked(profile) }
 
+    // Each profile/trust copy has one staging name, protected by its stable OS lock.
+    // Recovery can discard an interrupted, uncommitted stage without scanning the directory.
+    private fun stagePath(file: Path): Path = file.resolveSibling(".${file.fileName}.revision.tmp")
+
+    private fun cleanStage(profile: String, file: Path) {
+        val parent = directoryAttributes(file.parent) ?: return
+        val stage = stagePath(file)
+        val stale = regular(stage) ?: return
+        requireSameDirectory(file.parent, parent)
+        if (!sameFile(stale, regular(stage))) throw IOException("Core index ledger stage changed during recovery")
+        checkLock(profile)
+        Files.delete(stage)
+    }
+
     private fun loadLocked(profile: String): CoreIndexRevisionSnapshot? {
         val file = path(profile)
         val anchor = anchorPath(profile)
+        cleanStage(profile, file)
+        cleanStage(profile, anchor)
         val anchored = readSnapshot(profile, anchor)
         val parent = directoryAttributes(root)
         val current = if (parent == null) null else readSnapshot(profile, file).also {
@@ -200,7 +216,8 @@ internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionSt
         val parent = file.parent
         val directory = directoryAttributes(parent) ?: throw IOException("Missing core index ledger parent")
         val existing = regular(file)
-        val stage = Files.createTempFile(parent, "revision-", ".tmp")
+        cleanStage(profile, file)
+        val stage = Files.createFile(stagePath(file))
         val stageIdentity = regular(stage) ?: throw IOException("Missing staged core index ledger")
         try {
             FileChannel.open(stage, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
