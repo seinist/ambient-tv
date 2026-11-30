@@ -151,7 +151,7 @@ class BeetlePsxScanoutTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, patterns in [
             (["--target=aarch64-none-elf"],("st4",)),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],("vst4.8",))]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],("vst4.8",))]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path = Path(temp) / "scan.c"
                 path.write_text(HEADER + helpers()[0] + "\nvoid run(uint32_t*d,const uint16_t*s,unsigned n,unsigned w,unsigned r){ambient_scanout15(d,s,n,w,r);}\n")
