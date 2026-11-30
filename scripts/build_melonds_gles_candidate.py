@@ -334,6 +334,8 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         raise ValueError("Preparation does not produce a candidate artifact")
     if host_smoke and (prepare_only or output is not None):
         raise ValueError("Host smoke is a test, not an artifact or preparation mode")
+    if host_smoke and not validate_vulkan:
+        raise ValueError("Host smoke requires the native Vulkan candidate")
     if output is not None:
         require_empty_output(output)
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
