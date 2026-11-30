@@ -32,6 +32,7 @@ internal fun parseScreenScraper(
         throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
     }
     val seen = HashSet<String>()
+    val seenArtwork = HashSet<String>()
     val pinned = query.providerGameId?.takeIf { it.matches(providerGameIdPattern) }
     return boundedGameMetadataResults(records, MAX_PROVIDER_RECORDS, providerResultLimit(artworkKind)) gameLoop@{ slot ->
         val game = slot as? JsonObject ?: return@gameLoop emptyList()
@@ -83,7 +84,7 @@ internal fun parseScreenScraper(
             GameArtworkKind.COVER -> coverChoices
             GameArtworkKind.BACKDROP -> backdropChoices
             GameArtworkKind.TITLE -> titleChoices
-        }, exact)
+        }.filter(seenArtwork::add), exact)
         if (candidates.isNotEmpty()) seen.add(id)
         candidates
     }
@@ -150,6 +151,7 @@ internal fun parseTheGamesDb(
     }
     val remoteBase = imageData?.let(::imageBase)?.toHttpUrlOrNull()
     val includedBase = imageBase(included)?.toHttpUrlOrNull()
+    val seenArtwork = HashSet<String>()
     return boundedGameMetadataResults(games.asSequence(), games.size, providerResultLimit(artworkKind)) { game ->
         val id = game.text("id")
         val title = game.text("game_title")
@@ -194,7 +196,7 @@ internal fun parseTheGamesDb(
             GameArtworkKind.COVER -> coverChoices
             GameArtworkKind.BACKDROP -> backdropChoices
             GameArtworkKind.TITLE -> titleChoices
-        }, exact)
+        }.filter(seenArtwork::add), exact)
         candidates
     }
 }
