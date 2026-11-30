@@ -13,7 +13,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -126,16 +131,32 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        val autoAdvance = rule.mainClock.autoAdvance
-        try {
-            // performScrollTo repeats until layout acknowledges each ScrollBy action.
-            rule.mainClock.autoAdvance = true
-            rule.onNodeWithText(title).performScrollTo()
-        } finally {
-            rule.mainClock.autoAdvance = autoAdvance
+        val row = rule.onNodeWithText(title)
+        if (!row.isDisplayed()) {
+            // Keep the frame clock manual even while the live overlay is sampling.
+            // performScrollTo can retry without a bound when focus restoration or a
+            // popup layout changes the viewport during a scroll.
+            val viewport = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText(title)))
+            fun scrollBy(pixels: Float) {
+                viewport.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+                    action(0f, pixels)
+                }
+                settle()
+            }
+            val range = viewport.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+            val initial = range.value()
+            if (initial > 0f) scrollBy(-initial)
+            repeat(24) {
+                if (row.isDisplayed()) {
+                    row.performClick()
+                    return
+                }
+                val height = viewport.fetchSemanticsNode().boundsInRoot.height
+                check(height > 0f) { "Panel has no scroll viewport: $title" }
+                scrollBy(height * 0.75f)
+            }
         }
-        settle()
-        rule.onNodeWithText(title).assertIsDisplayed().performClick()
+        row.assertIsDisplayed().performClick()
     }
 
     private fun openDropCard() {
