@@ -364,7 +364,8 @@ class CaptureTests(unittest.TestCase):
                       'post-transfer-trace','post-transfer-thermal','post-transfer-output','post-transfer-state',
                       'duplicate-output-json','injected-proof','post-transfer-report',
                       'replay-av-timing','restored-av-timing','replay-thermal','replay-overlap','wrong-rewind-flag',
-                      'late-replay-output','late-replay-metadata','late-replay-state','late-timed-summary'):
+                      'late-replay-output','late-replay-metadata','late-replay-state','late-timed-summary',
+                      'cold-workload','cold-av-config'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 config = dict(profiles={p: dict(binary=p+'.so', report=p+'.json') for p in profiles},
@@ -452,6 +453,11 @@ class CaptureTests(unittest.TestCase):
                             state_input.write_bytes(b'changed')
                         elif fault == 'wrong-state-metadata':
                             meta['state_input_sha256'] = '0'*64
+                    if target.name.startswith('verify-'):
+                        if fault == 'cold-workload':
+                            summary['audio_frames'] = 32000
+                        elif fault == 'cold-av-config':
+                            summary['av_hash'] = 'f'*16
                     (target/'capture-summary.json').write_text(json.dumps(summary))
                     if target.name == 'verify-optimized':
                         proof_path = target/'capture-output.json'
