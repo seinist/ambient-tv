@@ -265,6 +265,14 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             vulkan.write_text(original_vulkan.replace("ParaLLEl VI image ownership", "ParaLLEl revised ownership"))
             self.assertEqual({core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]}, {"parallel_n64"})
             vulkan.write_text(original_vulkan)
+            for core, before_text, after_text in (
+                    ("pokemini", "normal LCD blit overwrites every pixel", "normal LCD blit writes every pixel"),
+                    ("tyrquake", "fb.pitch <= SIZE_MAX / (size_t)height", "fb.pitch < SIZE_MAX / (size_t)height")):
+                self.assertIn(before_text, original_vulkan)
+                vulkan.write_text(original_vulkan.replace(before_text, after_text))
+                self.assertEqual({name for name, j in jobs.items() if fingerprint(j, self.ndk, root) != before[name]},
+                                 {core})
+            vulkan.write_text(original_vulkan)
             patches = root / "scripts/core_hotpath_remaining.py"
             patches.write_text(patches.read_text().replace("idle stick needs neither sqrt nor atan2", "idle stick skips sqrt and atan2"))
             changed = {core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]}

@@ -1,6 +1,7 @@
 """Plan incremental signed core releases against verified publication history."""
 import argparse
 import ast
+import copy
 import hashlib
 import json
 import os
@@ -130,21 +131,49 @@ def vulkan_fingerprint(core, root):
     table = definitions.get("CORE_SOURCES")
     if not isinstance(dispatch, ast.FunctionDef) or len(dispatch.body) != 1 or not isinstance(table, ast.Assign) or not isinstance(table.value, ast.Dict):
         return semantic(nodes)
+    def literal_entries(dictionary):
+        if not isinstance(dictionary, ast.Dict):
+            raise ValueError("Non-literal core mapping")
+        result = {}
+        for k, v in zip(dictionary.keys, dictionary.values):
+            name = ast.literal_eval(k)
+            if not isinstance(name, str) or name in result:
+                raise ValueError("Invalid core mapping key")
+            result[name] = (k, v)
+        return result
+
     branches = {}
+    software_entries = None
     branch = dispatch.body[0]
     while isinstance(branch, ast.If):
         test = branch.test
         if not (isinstance(test, ast.Compare) and isinstance(test.left, ast.Name)
                 and test.left.id == "core" and len(test.ops) == 1
-                and isinstance(test.ops[0], ast.Eq) and len(test.comparators) == 1
-                and isinstance(test.comparators[0], ast.Constant)
-                and isinstance(test.comparators[0].value, str)
-                and len(branch.body) == 1):
+                and len(test.comparators) == 1 and len(branch.body) == 1):
             return semantic(nodes)
-        name = test.comparators[0].value
-        if name in branches:
+        comparator = test.comparators[0]
+        if isinstance(test.ops[0], ast.Eq) and isinstance(comparator, ast.Constant) and isinstance(comparator.value, str):
+            names = (comparator.value,)
+        elif (isinstance(test.ops[0], ast.In) and isinstance(comparator, ast.Name)
+              and comparator.id == "SOFTWARE_CORE_PATCHES" and software_entries is None):
+            software_table = definitions.get("SOFTWARE_CORE_PATCHES")
+            helper = definitions.get("prepare_direct_software_core")
+            call = branch.body[0]
+            if (not isinstance(software_table, ast.Assign) or not isinstance(helper, ast.FunctionDef)
+                    or ast.dump(call, include_attributes=False) !=
+                    ast.dump(ast.parse("prepare_direct_software_core(root, core)").body[0], include_attributes=False)):
+                return semantic(nodes)
+            try:
+                software_entries = literal_entries(software_table.value)
+            except (ValueError, TypeError):
+                return semantic(nodes)
+            names = software_entries
+        else:
             return semantic(nodes)
-        branches[name] = branch.body[0]
+        for name in names:
+            if name in branches:
+                return semantic(nodes)
+            branches[name] = branch.body[0]
         if not branch.orelse:
             break
         if len(branch.orelse) != 1 or not isinstance(branch.orelse[0], ast.If):
@@ -159,6 +188,32 @@ def vulkan_fingerprint(core, root):
     if set(sources) != set(branches):
         return semantic(nodes)
     selected = branches.get(core)
+    if software_entries is not None and core in software_entries:
+        # The production helper indexes literal per-core maps by core ID.
+        # Scope only that exact AST shape; unexpected changes use the full hash.
+        scoped = dict(definitions)
+        patch_table = copy.deepcopy(definitions["SOFTWARE_CORE_PATCHES"])
+        k, v = software_entries[core]
+        patch_table.value = ast.Dict(keys=[k], values=[v])
+        scoped["SOFTWARE_CORE_PATCHES"] = patch_table
+
+        class ScopeCoreMap(ast.NodeTransformer):
+            def visit_Subscript(self, node):
+                if (isinstance(node.value, ast.Dict) and isinstance(node.slice, ast.Name)
+                        and node.slice.id == "core"):
+                    entries = literal_entries(node.value)
+                    if set(entries) != set(software_entries):
+                        raise ValueError("Unexpected direct framebuffer mapping")
+                    key_node, value_node = entries[core]
+                    node.value = ast.Dict(keys=[key_node], values=[value_node])
+                return self.generic_visit(node)
+
+        try:
+            scoped["prepare_direct_software_core"] = ScopeCoreMap().visit(
+                copy.deepcopy(definitions["prepare_direct_software_core"]))
+        except (ValueError, TypeError):
+            return semantic(nodes)
+        definitions = scoped
     # Include imports and any unnamed top-level statements conservatively.
     common = [n for n in nodes if named(n) is None]
     pending = [selected] if selected is not None else []
@@ -177,7 +232,7 @@ def vulkan_fingerprint(core, root):
                 if name in definitions and name not in used:
                     used.add(name)
                     pending.append(definitions[name])
-    relevant = common + [n for n in nodes if named(n) in used]
+    relevant = common + [definitions[named(n)] for n in nodes if named(n) in used]
     if selected is not None:
         relevant += [selected, sources[core]]
     return semantic(relevant)
