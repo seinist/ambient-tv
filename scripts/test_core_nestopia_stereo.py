@@ -64,7 +64,7 @@ class NestopiaStereoTest(unittest.TestCase):
             path.write_text("#include <stdint.h>\n"+helper()+r"""
 extern "C" void stereo(const int16_t *a,int16_t *b,unsigned n){ambient_nestopia_stereo(a,b,n);}
 """)
-            for target,flags,expected in (("aarch64-none-elf",[],"st2"),("armv7a-none-eabi",["-mfpu=neon"],"vst2.16")):
+            for target,flags,expected in (("aarch64-none-elf",[],"st2"),("armv7a-none-eabi",["-mfpu=neon", "-mfloat-abi=softfp"],"vst2.16")):
                 asm=path.with_suffix(".s")
                 subprocess.run([clang,"--target="+target,*flags,"-ffreestanding","-std=c++98","-O2","-S",str(path),"-o",str(asm)],check=True)
                 self.assertIn(expected,asm.read_text())
