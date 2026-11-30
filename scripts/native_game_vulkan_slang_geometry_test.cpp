@@ -67,6 +67,10 @@ int main() {
         assert(graph.requested() && graph.allows(g, 8192));
         assert(graph.allows(g, 8192, 1) && graph.allows(g, 8192, 2));
         assert(!graph.allows(g, 8192, 3));
+        assert(graph.allows(g,8192,0,1u));
+        assert(graph.allows(g,8192,2,1u));
+        assert(!graph.allows(g,8192,0,2u)); // final pass
+        assert(!graph.allows(g,8192,0,4u)); // nonexistent pass
         assert(libretrodroid::SlangGraphBudget::historyBytes(g, 0) == 0);
         const auto bytes = libretrodroid::SlangGraphBudget::historyBytes(g, 2);
         assert(bytes == 5ull * ((uint64_t(320)*8*240 + 65535)/65536)*65536);
@@ -88,6 +92,7 @@ int main() {
         { std::ofstream out(dir / "pass0.slang"); out << "#version 450\n#pragma format R16G16B16A16_SFLOAT\n"; }
         graph.parse(file.string());
         assert(graph.allows(g,8192));
+        assert(!graph.allows(g,8192,0,1u)); // FP16 feedback + resize exceeds budget
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
         assert(!graph.allows(g, 8192));
