@@ -73,6 +73,61 @@ void deviceLimitContracts() {
     }
     std::puts("PASS 7808 device-limit dispatch attempts across 64 state combinations");
 }
+struct RecordAdmission {
+    static constexpr unsigned VK_NULL_HANDLE = 0;
+    enum Format { VK_FORMAT_UNDEFINED, SDR, VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+        VK_FORMAT_R16G16B16A16_SFLOAT };
+    int* chain = nullptr;
+    bool errorForThisPreset = false, renderBorrowed = true, render = true;
+    unsigned activeTransfer = 0, geometryCalls = 0;
+    bool geometryAllowed = true;
+    bool allowsGeometry(const SlangFrameGeometry&) {
+        ++geometryCalls;
+        return geometryAllowed;
+    }
+    bool admit(unsigned commands, unsigned input, Format inputFormat,
+        unsigned target, Format targetFormat, unsigned borrowed) {
+        const unsigned sourceWidth=320, sourceHeight=240, targetWidth=640, targetHeight=480;
+        const float viewportX=0, viewportY=0;
+        const unsigned viewportWidth=640, viewportHeight=480;
+#include "slang_record_admission_under_test.h"
+        return true;
+    }
+};
+void recordAdmissionContracts() {
+    int handle = 1;
+    for (unsigned bits = 0; bits < 512; ++bits) {
+        for (unsigned transfer = 0; transfer < 4; ++transfer) {
+            for (unsigned in = 0; in < 4; ++in) for (unsigned out = 0; out < 4; ++out) {
+                RecordAdmission f;
+                f.chain = bits&1 ? &handle : nullptr;
+                f.errorForThisPreset = bits&2;
+                const unsigned commands = bits&4 ? 1 : 0, input = bits&8 ? 2 : 0;
+                const unsigned target = bits&16 ? (bits&32 ? input : 3) : 0;
+                const unsigned borrowed = bits&64 ? 4 : 0;
+                f.renderBorrowed = bits&128;
+                f.render = bits&256;
+                f.activeTransfer = transfer;
+                const bool validHandles = f.chain && !f.errorForThisPreset && commands &&
+                    input && target && input != target && in && out &&
+                    (borrowed ? f.renderBorrowed : f.render);
+                const bool validTransfer = transfer == 0 ||
+                    ((transfer == 1 || transfer == 2) && (in == 2 || in == 3) && out == 2) ||
+                    (transfer == 3 && in == 3 && out == 3);
+                for (bool allowed : {false,true}) {
+                    f.geometryAllowed = allowed;
+                    f.geometryCalls = 0;
+                    assert(f.admit(commands,input,static_cast<RecordAdmission::Format>(in),
+                        target,static_cast<RecordAdmission::Format>(out),borrowed) ==
+                        (validHandles && validTransfer && allowed));
+                    assert(f.geometryCalls == unsigned(validHandles));
+                    assert(f.errorForThisPreset == bool(bits&2) && f.chain == (bits&1 ? &handle : nullptr));
+                }
+            }
+        }
+    }
+    std::puts("PASS 65536 record admission states before GPU dispatch");
+}
 struct Fixture {
     bool errorForThisPreset = false;
     bool geometryRejected = true;
@@ -158,6 +213,7 @@ struct Fixture {
 }
 int main() {
     deviceLimitContracts();
+    recordAdmissionContracts();
     int handle = 1;
     for (unsigned bits = 0; bits < 64; ++bits) {
         Fixture f;

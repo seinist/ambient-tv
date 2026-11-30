@@ -45,6 +45,9 @@ def main():
             ("slang_admission_reflection_under_test.h", ensure[reflection_start:ensure.rindex("}")]),
         ):
             (work / name).write_text(body)
+        record = cpp_function(pipeline, "bool VulkanSlangPipeline::record(")
+        (work / "slang_record_admission_under_test.h").write_text(
+            record[record.index("{")+1:record.index("    libra_image_vk_t source")])
         binary = work / "sampled-source-test"
         command = shlex.split(os.environ.get("CXX", "c++")) + [
             "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror",

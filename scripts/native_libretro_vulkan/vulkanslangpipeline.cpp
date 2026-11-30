@@ -270,7 +270,9 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
     const SlangFrameGeometry geometry {sourceWidth, sourceHeight, targetWidth, targetHeight,
         viewportX, viewportY, viewportWidth, viewportHeight};
     if (chain == nullptr || errorForThisPreset || commands == VK_NULL_HANDLE ||
-        input == VK_NULL_HANDLE || target == VK_NULL_HANDLE ||
+        input == VK_NULL_HANDLE || target == VK_NULL_HANDLE || input == target ||
+        inputFormat == VK_FORMAT_UNDEFINED || targetFormat == VK_FORMAT_UNDEFINED ||
+        (borrowed != VK_NULL_HANDLE ? !renderBorrowed : !render) ||
         !allowsGeometry(geometry)) return false;
 
     if ((activeTransfer == 1 || activeTransfer == 2) &&
@@ -305,7 +307,6 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
         activeTransfer == 1 ? LIBRA_COLOR_SPACE_HDR10 : LIBRA_COLOR_SPACE_SDR;
     options.brightness_nits = 200.0f;
 
-    if (borrowed != VK_NULL_HANDLE && !renderBorrowed) return false;
     libra_error_t error = borrowed != VK_NULL_HANDLE
         ? renderBorrowed(&chain, commands, static_cast<size_t>(frameCount),
                          source, borrowed, output, &viewport, nullptr, &options)
