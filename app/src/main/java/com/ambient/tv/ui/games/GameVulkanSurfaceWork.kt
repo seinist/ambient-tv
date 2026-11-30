@@ -135,6 +135,31 @@ internal class GameVulkanPresentationEvidence {
     }
 }
 
+/** A failed native gate operation or rejected negative enqueue must not
+ * be overtaken by a later enable. Only a successful disable admitted
+ * after the latest failure can discharge this obligation. UI and GL
+ * threads may observe or update the barrier independently.
+ */
+internal class GameVulkanGateFailureBarrier {
+    data class Admission(val enable: Boolean, val revision: Long)
+    private var revision = 0L
+    private var pending = false
+
+    @Synchronized fun blocked(): Boolean = pending
+
+    @Synchronized fun admit(enable: Boolean): Admission =
+        Admission(enable && !pending, revision)
+
+    @Synchronized fun failed() {
+        revision++
+        pending = true
+    }
+
+    @Synchronized fun completed(admission: Admission) {
+        if (!admission.enable && admission.revision == revision) pending = false
+    }
+}
+
 /** Coalesce identical outstanding status polls for the same generation.
  * Explicit negative requests are FIFO barriers and always reach the GL thread.
  * A later negative request invalidates any queued positive request, even

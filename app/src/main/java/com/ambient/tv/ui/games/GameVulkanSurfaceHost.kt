@@ -53,6 +53,7 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var windowRetirementRevision = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
     private val fullscreenRequests = GameVulkanFullscreenRequests()
+    private val fullscreenGateFailures = GameVulkanGateFailureBarrier()
     @Volatile private var disposed = false
     // A rejected retirement may retain a live native window.
     @Volatile private var nativeAttached = false
@@ -77,13 +78,20 @@ internal class GameVulkanSurfaceHost(
     fun readNativeStatus(): GameVulkanSdrStatus {
         if (!disposed && nativeSdrDiagnostic && !surfaceMatchesMode)
             return GameVulkanSdrStatus(1)
-        return presentationEvidence.read(::evidenceKey) {
+        if (fullscreenGateFailures.blocked() && evidenceKey() != null)
+            return GameVulkanSdrStatus(9)
+        val status = presentationEvidence.read(::evidenceKey) {
             LibretroDroid.getNativeSdrVulkanStatus()
         }
+        // A queue rejection on the UI thread or a driver exception on
+        // the GL thread may arrive while native status is being read.
+        return if (fullscreenGateFailures.blocked() && evidenceKey() != null)
+            GameVulkanSdrStatus(9) else status
     }
 
     private fun confirmed(status: GameVulkanSdrStatus): Boolean =
-        GameVulkanTransferGate.frameConfirmed(outputTransfer, status) &&
+        !fullscreenGateFailures.blocked() &&
+            GameVulkanTransferGate.frameConfirmed(outputTransfer, status) &&
             (nativeShaderPreset.isEmpty() || status.shaderPresenting) &&
             presentationEvidence.isAccepted(evidenceKey())
     // Never treat a manual PQ/HLG selection as core source evidence.
@@ -341,7 +349,7 @@ internal class GameVulkanSurfaceHost(
     private fun promoteToFullscreen() {
         if (fullscreenVisible || disposed || !nativeSdrDiagnostic ||
             !confirmed(lastStatus)) return
-        setNativeFullscreenGate(false)
+        if (!setNativeFullscreenGate(false)) return
         fullscreenSurfaceReady = false
         surfaceMatchesMode = false
         generation++
@@ -433,10 +441,11 @@ internal class GameVulkanSurfaceHost(
             SURFACE_DETACH_WAIT_MS)
     }
 
-    private fun setNativeFullscreenGate(enabled: Boolean, statusPoll: Boolean = false) {
-        if (!canProbe) return
-        val ticket = fullscreenRequests.request(generation, enabled, statusPoll) ?: return
-        runCatching { retro.queueEvent {
+    private fun setNativeFullscreenGate(enabled: Boolean, statusPoll: Boolean = false): Boolean {
+        if (!canProbe) return false
+        val admission = fullscreenGateFailures.admit(enabled)
+        val ticket = fullscreenRequests.request(generation, admission.enable, statusPoll) ?: return true
+        return runCatching { retro.queueEvent {
             if (!fullscreenRequests.begin(ticket)) return@queueEvent
             // The native backend additionally checks success of the exact frame
             // being rendered. A delayed UI status never suppresses a failed frame.
@@ -451,13 +460,22 @@ internal class GameVulkanSurfaceHost(
                 },
                 retire = ::retireNativeAttachment,
             )
-            if (!applied) {
+            if (applied) {
+                fullscreenGateFailures.completed(admission)
+            } else {
+                fullscreenGateFailures.failed()
                 Timber.w("Native Vulkan fullscreen gate failed; presentation proof revoked")
                 main.post {
                     if (!disposed) onNativeStatus(readNativeStatus())
                 }
             }
-        } }.onFailure { fullscreenRequests.enqueueFailed(ticket) }
+        } }.onFailure {
+            fullscreenRequests.enqueueFailed(ticket)
+            if (!ticket.enable) {
+                fullscreenGateFailures.failed()
+                Timber.w(it, "Native Vulkan fullscreen disable could not be queued")
+            }
+        }.isSuccess
     }
 
     private fun tryProbe() {

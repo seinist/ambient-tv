@@ -63,6 +63,51 @@ class GameVulkanSurfaceWorkTest {
             }
     }
 
+    @Test fun failedGateCannotBeOvertakenByEnableOrStaleDisableCompletion() {
+        // Exhaustive sequences compare against an independent revision
+        // oracle, including overlapping UI/GL admissions and failures.
+        for (sequence in 0 until 46656) {
+            val barrier = GameVulkanGateFailureBarrier()
+            val pending = mutableListOf<GameVulkanGateFailureBarrier.Admission>()
+            var revision = 0L
+            var blocked = false
+            var bits = sequence
+            repeat(6) {
+                when (bits % 6) {
+                    0, 1 -> {
+                        val enable = bits % 6 == 1
+                        val admission = barrier.admit(enable)
+                        assertEquals(enable && !blocked, admission.enable)
+                        assertEquals(revision, admission.revision)
+                        pending += admission
+                    }
+                    2 -> {
+                        barrier.failed()
+                        revision++
+                        blocked = true
+                    }
+                    3, 4 -> if (pending.isNotEmpty()) {
+                        val admission = pending.removeAt(if (bits % 6 == 3) 0 else pending.lastIndex)
+                        barrier.completed(admission)
+                        if (!admission.enable && admission.revision == revision) blocked = false
+                    }
+                    5 -> if (pending.isNotEmpty()) {
+                        pending.removeAt(0)
+                        barrier.failed()
+                        revision++
+                        blocked = true
+                    }
+                }
+                assertEquals(blocked, barrier.blocked())
+                bits /= 6
+            }
+            val recovery = barrier.admit(false)
+            barrier.completed(recovery)
+            assertFalse(barrier.blocked())
+            assertTrue(barrier.admit(true).enable)
+        }
+    }
+
     @Test fun gateQueueInterleavingsKeepExplicitBarriersAndLatestIntent() {
         for (bits in 0 until 4096) {
             val requests = GameVulkanFullscreenRequests()
