@@ -71,7 +71,7 @@ def has_plain_path(root, path):
     return True
 
 
-def dependency_sources(root, data):
+def dependency_sources(root, data, observed_archives=None):
     inventory = {}
 
     @lru_cache(maxsize=None)
@@ -85,8 +85,11 @@ def dependency_sources(root, data):
         if relative.is_absolute() or ".." in relative.parts or not path.resolve().is_relative_to(root):
             raise ValueError("External linked archive outside build tree: "+archive)
         name = path.name.removeprefix("lib").removesuffix(".a")
-        if not path.is_file() or digest(path) != evidence["sha256"]:
+        resolved, observed, actual_digest = linked_archive_snapshot(root, path)
+        if actual_digest != evidence["sha256"]:
             raise ValueError("External linked archive changed: "+archive)
+        if observed_archives is not None:
+            observed_archives[path] = (resolved, observed)
         if data.get("core") == "armsx2":
             port = ARM_DEPS[name]
             candidates = [root/"src/deps-build"/port]
@@ -123,12 +126,28 @@ def checkout_inventory(root):
             directory = Path(current)
             if (directory / ".git").is_symlink():
                 raise ValueError("Symlinked Git metadata in source checkout: " + str(directory.relative_to(root)))
-            sha = subprocess.check_output(["git","-C",str(directory),"rev-parse","HEAD"],text=True).strip()
-            if not re.fullmatch(r"[0-9a-f]{40,64}",sha):
-                raise ValueError("Invalid nested source checkout")
+            sha = checkout_head(directory)
             # No credentials or remote URLs in the distributable inventory.
             records[str(directory.relative_to(root))] = sha
     return records
+
+
+def checkout_head(directory):
+    if (directory / ".git").is_symlink():
+        raise ValueError("Symlinked Git metadata in source checkout: " + str(directory))
+    sha = subprocess.check_output(["git","-C",str(directory),"rev-parse","HEAD"],text=True).strip()
+    if not re.fullmatch(r"[0-9a-f]{40,64}",sha):
+        raise ValueError("Invalid nested source checkout")
+    return sha
+
+
+def verify_checkouts(root, checkouts, archived_checkouts):
+    if checkouts.keys() != archived_checkouts:
+        raise ValueError("Source checkout inventory changed during packaging")
+    for relative, expected in checkouts.items():
+        directory = root / relative
+        if not has_plain_path(root, directory) or checkout_head(directory) != expected:
+            raise ValueError("Source checkout HEAD changed: " + relative)
 
 
 def digest(path):
@@ -256,6 +275,31 @@ def require_identity(path, expected, message):
         raise ValueError(message + ": " + str(path))
 
 
+def linked_archive_snapshot(root, path):
+    resolved = path.resolve(strict=True)
+    if not resolved.is_relative_to(root):
+        raise ValueError("External linked archive outside build tree: " + str(path))
+    expected = path_identity(resolved)
+    if expected is None or not stat.S_ISREG(expected[2]):
+        raise ValueError("External linked archive changed: " + str(path))
+    fd = os.open(resolved, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if member_identity(os.fstat(stream.fileno())) != expected:
+            raise ValueError("External linked archive changed: " + str(path))
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if member_identity(os.fstat(stream.fileno())) != expected:
+            raise ValueError("External linked archive changed: " + str(path))
+    verify_linked_archives({path: (resolved, expected)})
+    return resolved, expected, actual
+
+
+def verify_linked_archives(observed):
+    for path, (resolved, expected) in observed.items():
+        if path.resolve(strict=True) != resolved:
+            raise ValueError("External linked archive target changed: " + str(path))
+        require_identity(resolved, expected, "External linked archive changed")
+
+
 def read_report(path, expected):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
@@ -265,7 +309,10 @@ def read_report(path, expected):
         if len(raw) != expected[4] or member_identity(os.fstat(stream.fileno())) != expected:
             raise ValueError("Build provenance report changed during read")
     require_identity(path, expected, "Build provenance report changed")
-    return json.loads(raw.decode("utf-8"))
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid build provenance report object")
+    return data
 
 
 def directory_key(path):
@@ -284,7 +331,7 @@ def owned_unlink(path, expected, parent, *, inode_only=False):
         if actual is not None and expected is not None and (
                 actual[:3] == expected[:3] if inode_only else actual == expected):
             path.unlink()
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError, ValueError):
         pass
 
 
@@ -343,7 +390,7 @@ class SourceSnapshotTar(tarfile.TarFile):
         require_same(os.lstat(name))
 
 
-def publish_report(report, data, expected, parent):
+def publish_report(report, data, expected, parent, verify_output):
     """Replace provenance only after a complete report has been written."""
     temporary = None
     owned = None
@@ -362,8 +409,13 @@ def publish_report(report, data, expected, parent):
             raise ValueError("Build provenance report directory changed")
         require_identity(temporary, complete, "Build provenance report stage changed")
         require_identity(report, expected, "Build provenance report changed")
+        verify_output()
         os.replace(temporary, report)
         temporary = None
+        published = path_identity(report)
+        if published is None or published[:-1] != complete[:-1]:
+            raise ValueError("Build provenance report changed during publication")
+        return published
     finally:
         if temporary is not None:
             owned_unlink(temporary, owned, parent, inode_only=True)
@@ -374,7 +426,9 @@ def package(root, destination, report):
     # dangling or existing symlink silently redirects writes and failure cleanup.
     if destination.is_symlink() or report.is_symlink():
         raise ValueError("Source archive and report must not be symlinks")
-    root, destination, report = root.resolve(), destination.resolve(), report.resolve()
+    root = root.resolve()
+    destination = destination.parent.resolve() / destination.name
+    report = report.parent.resolve() / report.name
     # Do not archive an output that is growing during traversal, or overwrite
     # a source/recipe/report file through an accidentally selected output path.
     archived_roots = (root/"src", root/"build", root/"scripts", root/"cores", root/".github")
@@ -397,6 +451,10 @@ def package(root, destination, report):
         raise ValueError("Invalid source package build tree")
     # Explicit archive.add() paths can follow symlinked ancestors even with
     # dereference=False. Require the exact recipe tree from this checkout.
+    input_roots = {path: path_identity(path) for path in (
+        source, build, root/"cores", root/".github", root/".github/workflows", root/"scripts",
+        root/"scripts/native_core_candidates",
+    )}
     recipes = [root / relative for relative in (
         "cores/cores.json", ".github/workflows/cores.yml",
         ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py",
@@ -411,10 +469,14 @@ def package(root, destination, report):
     required_recipes = {"recipe/" + p.relative_to(root).as_posix() for p in recipes}
     licenses = []
     regular_members = set()
-    inventory = dependency_sources(root, data)
+    observed_archives = {}
+    inventory = dependency_sources(root, data, observed_archives)
     checkouts = checkout_inventory(root)
+    archived_checkouts = set()
     def include(info):
         name = PurePosixPath(info.name)
+        if name.parts[0] in ("src", "build") and name.name == ".git":
+            archived_checkouts.add(name.parent.as_posix())
         if set(name.parts) & EXCLUDED or name.suffix.lower() in BINARY_SUFFIX:
             return None
         if not (info.isfile() or info.isdir() or info.issym() or info.islnk()):
@@ -474,6 +536,10 @@ def package(root, destination, report):
         data.update(source_sha256=writer.sha256.hexdigest(), source_size=size,
                     source_license_files=sorted(set(licenses)), source_inventory=inventory,
                     source_checkouts=checkouts, linked_source_count=len(data.get("linked_source_files",[])))
+        verify_checkouts(root, checkouts, archived_checkouts)
+        verify_linked_archives(observed_archives)
+        for path, expected in input_roots.items():
+            require_identity(path, expected, "Source or recipe root changed")
         archive.verify_members()
         if (directory_key(destination.parent) != output_parent or
                 directory_key(report.parent) != report_parent):
@@ -488,7 +554,14 @@ def package(root, destination, report):
         if output_owner is None or output_owner[:-1] != stage_complete[:-1]:
             output_owner = None
             raise ValueError("Source package destination changed during publication")
-        publish_report(report, data, initial_report, report_parent)
+        def verify_output():
+            if directory_key(destination.parent) != output_parent:
+                raise ValueError("Source package output directory changed")
+            require_identity(destination, output_owner, "Source package destination changed")
+
+        published_report = publish_report(report, data, initial_report, report_parent, verify_output)
+        verify_output()
+        require_identity(report, published_report, "Build provenance report changed")
     except BaseException:
         # Keep the existing fail-closed contract: no archive with stale or
         # missing provenance survives an unsuccessful packaging attempt.

@@ -634,6 +634,103 @@ class SourcePackageTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertEqual(report.read_bytes(), original)
 
+    def test_external_archive_snapshot_rechecks_excluded_link_input(self):
+        for changed in ("stable", "content", "target"):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
+                root = self.package_fixture(temp)
+                source = root/"src/deps-build/freetype"
+                source.mkdir(parents=True)
+                (source/"LICENSE").write_text("license")
+                (source/"lib.c").write_text("code")
+                library = root/"build/libfreetype.a"
+                library.parent.mkdir()
+                target = root/"build/original.a"
+                target.write_bytes(b"archive")
+                library.symlink_to(target.name)
+                report, output = root/"report.json", root/"source.tar.gz"
+                report.write_text(json.dumps({"core": "armsx2", "external_archive_evidence": {
+                    "build/libfreetype.a": {"sha256": digest(target)}}}))
+                original = report.read_bytes()
+                addfile = SourceSnapshotTar.addfile
+
+                def mutate(archive, info, fileobj=None):
+                    result = addfile(archive, info, fileobj)
+                    if info.name == "recipe/source-inventory.json":
+                        if changed == "content":
+                            target.write_bytes(b"changed")
+                        elif changed == "target":
+                            alternate = target.with_name("alternate.a")
+                            alternate.write_bytes(b"archive")
+                            library.unlink()
+                            library.symlink_to(alternate.name)
+                    return result
+
+                with patch.object(SourceSnapshotTar, "addfile", mutate):
+                    if changed == "stable":
+                        package(root, output, report)
+                        self.assertEqual(json.loads(report.read_text())["source_sha256"], digest(output))
+                        with tarfile.open(output) as archive:
+                            self.assertNotIn("build/libfreetype.a", archive.getnames())
+                            self.assertIn("src/deps-build/freetype/LICENSE", archive.getnames())
+                    else:
+                        with self.assertRaisesRegex(ValueError, "External linked archive"):
+                            package(root, output, report)
+                        self.assertFalse(output.exists())
+                        self.assertEqual(report.read_bytes(), original)
+
+    def test_nested_checkout_and_recipe_inventory_rechecked(self):
+        for changed in ("stable", "head", "new_checkout", "new_recipe", "new_build"):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
+                root = self.package_fixture(temp)
+                (root/"src/.git").mkdir()
+                report, output = root/"report.json", root/"source.tar.gz"
+                original = report.read_bytes()
+                add = SourceSnapshotTar.add
+                heads = ["a"*40, "b"*40 if changed == "head" else "a"*40]
+
+                def mutate(archive, name, arcname=None, recursive=True, *, filter=None):
+                    if arcname == "src":
+                        if changed == "new_checkout":
+                            (root/"src/extra/.git").mkdir(parents=True)
+                        elif changed == "new_recipe":
+                            (root/"scripts/core_late.py").write_text("recipe")
+                        elif changed == "new_build":
+                            (root/"build").mkdir()
+                    return add(archive, name, arcname, recursive, filter=filter)
+
+                with patch("core_source_package.subprocess.check_output", side_effect=heads), \
+                     patch.object(SourceSnapshotTar, "add", mutate):
+                    if changed == "stable":
+                        package(root, output, report)
+                        self.assertEqual(json.loads(report.read_text())["source_checkouts"], {"src": "a"*40})
+                    else:
+                        with self.assertRaisesRegex(ValueError, "checkout|recipe root"):
+                            package(root, output, report)
+                        self.assertFalse(output.exists())
+                        self.assertEqual(report.read_bytes(), original)
+
+    def test_archive_replacement_during_report_staging_is_rejected(self):
+        import core_source_package as module
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.package_fixture(temp)
+            report, output = root/"report.json", root/"source.tar.gz"
+            original = report.read_bytes()
+            dumps = json.dumps
+
+            def mutate(*args, **kwargs):
+                result = dumps(*args, **kwargs)
+                if output.exists():
+                    output.rename(root/"original-archive")
+                    output.write_bytes(b"foreign")
+                return result
+
+            with patch.object(module.json, "dumps", mutate):
+                with self.assertRaisesRegex(ValueError, "destination changed"):
+                    package(root, output, report)
+            self.assertEqual(output.read_bytes(), b"foreign")
+            self.assertEqual(report.read_bytes(), original)
+            self.assertEqual(list(root.glob(".core-report-*")), [])
+
     def test_dependency_scan_prunes_binary_suffix_directories(self):
         from core_source_package import scan_dependency_tree, checkout_inventory
         with tempfile.TemporaryDirectory() as temp:
