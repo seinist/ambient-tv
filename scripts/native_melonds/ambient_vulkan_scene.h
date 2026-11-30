@@ -133,6 +133,7 @@ public:
         if(!device_||!cmd||!vertices||!indices||!rectangle||indexOffset%2)
             return VK_ERROR_INITIALIZATION_FAILED;
         VkResult status=VK_SUCCESS;
+        RasterDrawBindings bindings;
         const bool ok=planDsScene(polygons,count,indexLimit,display,clearAttr,[&](const DsDrawPacket& d){
             const bool resetMask=d.pass==DsPass::ResetShadow;
             auto& program=resetMask?clear_:(wbuffer?w_:z_);
@@ -144,13 +145,13 @@ public:
                 alignas(16) const uint32_t push[10]{};
                 recorded=program.record(cmd,pipeline,VK_NULL_HANDLE,rectangle,rectOffset,
                     VK_NULL_HANDLE,0,6,viewport,scissor,push,sizeof(push),
-                    d.stencilCompare,d.stencilWrite,d.stencilReference);
+                    d.stencilCompare,d.stencilWrite,d.stencilReference,&bindings);
             } else {
                 const int32_t mode=d.shaderMode();
                 const auto set=resolve(d,program);
                 recorded=program.record(cmd,pipeline,set,vertices,vertexOffset,indices,
-                    indexOffset+VkDeviceSize(d.firstIndex)*2,d.indexCount,viewport,scissor,
-                    &mode,sizeof(mode),d.stencilCompare,d.stencilWrite,d.stencilReference);
+                    indexOffset,d.indexCount,viewport,scissor,
+                    &mode,sizeof(mode),d.stencilCompare,d.stencilWrite,d.stencilReference,&bindings,d.firstIndex);
             }
             if(!recorded)status=VK_ERROR_INITIALIZATION_FAILED;
             return recorded;
