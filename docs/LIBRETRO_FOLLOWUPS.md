@@ -234,6 +234,25 @@ and rewind still require full emulator/device qualification.
 All 28 compatibility and 37 full-profile anchors were applied to the
 pinned source and synthetic replacement fixtures.
 
+Optimized/A57 also serialize directly into the caller's bounded state
+buffer. Nested chunk lengths are backpatched in place; the existing
+input footer, padding and state format are preserved. If the caller
+provides insufficient storage, excess bytes are discarded while the
+upstream chunk writer completes normally; serialization then returns
+false (the caller must discard that output). No out-of-bounds writes
+or early chunk-unwind on capacity failure. The default profile keeps
+its owning stream route. Actual GCC and Clang C++98 ASan/UBSan each
+passed 263,168 writer comparisons including nested chunks, exact/short
+capacities, random writes/seeks, guard bytes and extreme offsets,
+plus 16,962 full serialization wrapper/footer cases with a machine
+stub. Helper FNV-1a dacc3d7d, stream harness b302c6e and patched wrapper
+fd8de823 match the locally executed code.
+Isolated x86 microbenchmarks (64 synthetic chunks, median of seven
+runs, 2,000 iterations per run) showed 1.51–1.58x at 32 KiB,
+10.33–11.09x at 128 KiB and 28.24–29.10x at 512 KiB versus an
+owning stream plus readback; these are stream-only timings, not
+emulator or Android rewind benchmarks.
+
 
 ### Distinct rendering guarantees
 
