@@ -177,13 +177,17 @@ public:
     }
     // Ordinary settings changes and software fallback can be retried on
     // the next retro_run. Retain the old context on failed retirement.
-    bool TryRelease(melonDS::NDS* nds) noexcept {
-        if(ring_.frame())return fail();
+    bool TryReleaseEngine(melonDS::NDS* nds,bool allowLostDevice) noexcept {
+        if(ring_.frame())return false;
         try {
             if(nds&&dynamic_cast<avk::EmulatorRenderer*>(&nds->GetRenderer())&&
-               !nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds),true))
-                return fail();
-        }catch(...){return fail();}
+               !nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds),allowLostDevice))
+                return false;
+        }catch(...){return false;}
+        return true;
+    }
+    bool TryRelease(melonDS::NDS* nds) noexcept {
+        if(!TryReleaseEngine(nds,true))return fail();
         if(ring_.tryReset()!=VK_SUCCESS)return fail();
         presentation_.reset();interface_=nullptr;presentationReady_=false;health_.reset();
         failed_=false;scale_=0;
