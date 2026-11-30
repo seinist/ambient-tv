@@ -72,6 +72,37 @@ class GameMetadataArtworkDownloadTest {
     private fun missing(request: Request) = response(request, 404, byteArrayOf().toResponseBody())
     private fun destination() = File(temporary.newFolder(), "artwork.part").apply { writeText("stale staging bytes") }
 
+    @Test fun completeArtworkIndexSuppressesAutomaticMissesButNotExplicitRefresh() = runBlocking {
+        fixture { request ->
+            if (request.url.host == "api.github.com") response(request, body =
+                """{"truncated":false,"tree":[{"path":"Named_Boxarts/Another Game.png","type":"blob"}]}"""
+                    .toResponseBody("application/json".toMediaType()))
+            else missing(request)
+        }.use { fixture ->
+            // Use an isolated cache directory: other tests must not inherit index hints.
+            val cache = File(RuntimeEnvironment.getApplication().cacheDir, "game_libretro_artwork_index")
+            cache.deleteRecursively()
+            try {
+                fixture.providers.prepareLibretroArtworkIndexes(listOf("gb"))
+                val before = fixture.requests.size
+                assertTrue(before > 0)
+                assertFalse(fixture.providers.downloadArtwork(provider, canonical, destination(), useIndex = true))
+                assertEquals(before, fixture.requests.size)
+                assertFalse(fixture.providers.downloadArtwork(provider, canonical, destination()))
+                assertEquals(before + 2, fixture.requests.size)
+            } finally { cache.deleteRecursively() }
+        }
+    }
+
+    @Test fun truncatedOrMalformedIndexCannotBecomeAnAuthoritativeMiss() {
+        for (value in listOf(
+            """{"truncated":true,"tree":[{"path":"Named_Boxarts/Test.png","type":"blob"}]}""",
+            """{"tree":[{"path":"Named_Boxarts/Test.png","type":"blob"}]}""",
+            """{"truncated":false,"tree":[{"path":"../Test.png","type":"blob"}]}""")) {
+            assertNull(parseLibretroArtworkIndex(Json.parseToJsonElement(value) as kotlinx.serialization.json.JsonObject))
+        }
+    }
+
     @Test fun primaryNotFoundUsesTheOfficialMirrorWithoutForwardingQueriesOrCredentials() = runBlocking {
         fixture { request -> if (request.url.host == "thumbnails.libretro.com") missing(request) else response(request) }.use { fixture ->
             val target = destination()

@@ -467,7 +467,8 @@ class GameMetadataRepository @Inject constructor(
             val status = if (candidates.isNotEmpty() &&
                 (provider != GameMetadataProviderIds.LIBRETRO || names.distinct().size > 1))
                 "ambiguous" else "not_found"
-            library.saveLookupStatus(ticket, provider, fingerprint, status, System.currentTimeMillis() + MISSING_TTL)
+            library.saveLookupStatus(ticket, provider, fingerprint, status, System.currentTimeMillis() +
+                if (provider == GameMetadataProviderIds.LIBRETRO) LIBRETRO_MISSING_TTL else MISSING_TTL)
         }
         deferredFailure?.let { throw it }
         false
@@ -608,6 +609,8 @@ class GameMetadataRepository @Inject constructor(
                     }
                     if (automatic && !options.automatic) return@coroutineScope
                     val total = library.folderGameCount(folderId, systemId)
+                    if (options.provider == GameMetadataProviderIds.LIBRETRO && total >= 256)
+                        providers.prepareLibretroArtworkIndexes(systems)
                     var completed = 0
                     var failed = 0
                     var firstFailure: IOException? = null
@@ -728,7 +731,7 @@ class GameMetadataRepository @Inject constructor(
             probe@ for (alternative in alternatives) {
                 for (kind in listOf(GameArtworkKind.COVER, GameArtworkKind.BACKDROP, GameArtworkKind.TITLE)) {
                     val reference = alternative.artwork(kind) ?: continue
-                    try { confirmedImage = downloadStage(alternative.provider, reference) }
+                    try { confirmedImage = downloadStage(alternative.provider, reference, useIndex = !manual && !force) }
                     catch (error: IOException) {
                         // A corrupt/oversize cover must not block a valid screenshot or
                         // title screen. Transport, account and quota errors still stop IO.
@@ -809,11 +812,11 @@ class GameMetadataRepository @Inject constructor(
         } finally { library.artworkFiles.discard(staged) }
     }
 
-    private suspend fun downloadStage(provider: String, reference: String): GameArtworkFile? {
+    private suspend fun downloadStage(provider: String, reference: String, useIndex: Boolean = false): GameArtworkFile? {
         incoming.mkdirs()
         val temporary = File.createTempFile("art-", ".tmp", incoming)
         return try {
-            if (!downloadSlots.withPermit { providers.downloadArtwork(provider, reference, temporary) }) return null
+            if (!downloadSlots.withPermit { providers.downloadArtwork(provider, reference, temporary, useIndex) }) return null
             currentCoroutineContext().ensureActive()
             temporary.inputStream().use(library.artworkFiles::stage)
         } finally { temporary.delete() }
@@ -888,6 +891,7 @@ class GameMetadataRepository @Inject constructor(
 
     companion object {
         private const val FOUND_TTL = 30L * 24 * 60 * 60 * 1000
+        private const val LIBRETRO_MISSING_TTL = 24L * 60 * 60 * 1000
         private const val MISSING_TTL = 7L * 24 * 60 * 60 * 1000
         private const val PREVIEW_TTL = 24L * 60 * 60 * 1000
         private const val BATCH_PULSE_NS = 250_000_000L
