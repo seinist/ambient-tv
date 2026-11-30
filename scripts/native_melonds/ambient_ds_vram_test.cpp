@@ -189,5 +189,39 @@ int main(){
         assert(!coverage.fullyCovered(bank,start,size));
         assert(!coverage.rows(bank,start,(size+1)%4));
       }
+    // All four physical blocks may have separate capture owners.
+    // Their buffer slices must never overlap, even when only one row is dirty.
+    unsigned batchCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned key=0;key<256;++key){
+        CaptureCoverage coverage;
+        CaptureReadbackBatch batch;
+        unsigned occupied=0;
+        size_t bytes=0;
+        for(unsigned start=0;start<4;++start){
+            const unsigned size=(key>>(start*2))&3u;
+            assert(coverage.allocate(bank,start,size,false));
+            assert(coverage.record(bank,start,size,0,1));
+            unsigned mask=0;
+            for(unsigned i=0;i<(size?size:1u);++i)mask|=1u<<((start+i)&3u);
+            const bool valid=!(occupied&mask);
+            const unsigned oldCount=batch.count;
+            assert(batch.append(bank,start,size,coverage)==valid);
+            if(valid){
+                const auto& q=batch.requests[oldCount];
+                assert(q.bank==bank&&q.start==start&&q.size==size&&q.offset==bytes&&q.rows.count()==1);
+                bytes+=q.bytes;occupied|=mask;
+                assert(batch.count==oldCount+1&&batch.bytes==bytes&&bytes<=CaptureReadbackBatch::capacity);
+            }else assert(batch.count==oldCount&&batch.bytes==bytes);
+            ++batchCases;
+        }
+        assert(batch.occupied==occupied);
+        assert(!batch.append((bank+1)%4,0,0,coverage));
+        // A synchronized owner cannot enqueue another transfer.
+        const auto q=batch.requests[0];
+        coverage.synchronized(q.bank,q.start,q.size);
+        const auto count=batch.count;
+        assert(batch.append(q.bank,q.start,q.size,coverage)&&batch.count==count);
+    }
+    std::printf("PASS %u capture readback batch admission cases\n",batchCases);
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }

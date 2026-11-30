@@ -195,6 +195,35 @@ private:
     std::array<std::array<Entry,4>,4> entries_{};
 };
 
+// A readback of one physical VRAM bank can contain up to four owners.
+// Keep their full-layout offsets disjoint even for sparse row transfers.
+struct CaptureReadbackBatch {
+    struct Request {
+        unsigned bank=0,start=0,size=0;
+        size_t offset=0,bytes=0;
+        CaptureCoverage::Rows rows{};
+    };
+    static constexpr size_t capacity=256*256*4;
+    std::array<Request,4> requests{};
+    unsigned count=0;
+    size_t bytes=0;
+    unsigned bank=4,occupied=0;
+    bool append(unsigned b,unsigned start,unsigned size,const CaptureCoverage& coverage) noexcept {
+        if(b>=4||start>=4||size>=4||(bank!=4&&bank!=b))return false;
+        const auto* rows=coverage.dirtyRows(b,start,size);
+        if(!rows||rows->none())return true;
+        VramSyncPlan plan;
+        if(!planVramSync(b,start,size,plan))return false;
+        const size_t n=vramSyncBytes(plan);
+        unsigned mask=0;
+        for(unsigned i=0;i<(size?size:1u);++i)mask|=1u<<((start+i)&3u);
+        if(!n||count>=requests.size()||(occupied&mask)||n>capacity-bytes)return false;
+        requests[count++]={b,start,size,bytes,n,*rows};
+        bytes+=n;occupied|=mask;bank=b;
+        return true;
+    }
+};
+
 // Batch adjacent dirty rows while retaining individual sparse updates.
 template<size_t N,class Emit>
 bool visitDirtyRows(const std::bitset<N>& rows,Emit&& emit) {
