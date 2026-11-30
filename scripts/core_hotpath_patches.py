@@ -464,6 +464,13 @@ SGX_SPRITE_LOOP_OLD = "      else // No sprite0 hit:\n      {\n         const ui
 SGX_SPRITE_LOOP_NEW = "      else // No sprite0 hit:\n      {\n         const uint8 *pix_source = vdc->spr_tile_cache[SpriteList[i].no][SpriteList[i].sub_y];\n\n#ifdef AMBIENT_SGX_NEON\n         // Check the screen position before the scalar source cursor shadows it.\n         if (ambient_sgx_visible_sprite(pos, end))\n         {\n            ambient_sgx_blend_sprite(dest_pix, pix_source, prio_or,\n                                     (SpriteList[i].flags & SPRF_HFLIP) != 0);\n            continue;\n         }\n#endif\n         int32 inc = -1;\n         int32 pos  = 15;\n\n         if (SpriteList[i].flags & SPRF_HFLIP)\n         {\n            inc = 1;\n            pos  = 0;\n         }\n\n         // x must be signed, for \"pos + x\" to not be promoted to unsigned, which will cause a stack overflow.\n         {\n            for (int32 x = 0; x < 16; x++, pos += inc)\n            {\n               const uint32 raw_pixel = pix_source[pos];\n               if (raw_pixel)\n                  dest_pix[x] = raw_pixel | prio_or;\n            }\n         }\n\n      } // End no sprite0 hit\n"
 
 
+# PCE/SuperGrafx: copy the sprite attribute table in at most two VRAM spans.
+PCE_SAT_DMA_OLD = "static INLINE void DoSATDMA(vdc_t *vdc)\n{\n   unsigned i;\n   for(i = 0; i < 256; i++)\n      vdc->SAT[i] = vdc->VRAM[(vdc->SATB + i) & 0xFFFF];\n\n   RebuildSATCache(vdc);\n}\n"
+PCE_SAT_DMA_NEW = "static INLINE void DoSATDMA(vdc_t *vdc)\n{\n   // SATB is a 16-bit address, and the backing VRAM has 65536 words.\n   // Preserve the original wrap at 0xffff, including the unmapped half.\n   const unsigned start = vdc->SATB;\n   if (start <= 0x10000u - 256u)\n      __builtin_memcpy(vdc->SAT, vdc->VRAM + start, sizeof(vdc->SAT));\n   else\n   {\n      const unsigned first = 0x10000u - start;\n      __builtin_memcpy(vdc->SAT, vdc->VRAM + start, first * sizeof(vdc->SAT[0]));\n      __builtin_memcpy(vdc->SAT + first, vdc->VRAM, (256u - first) * sizeof(vdc->SAT[0]));\n   }\n\n   RebuildSATCache(vdc);\n}\n"
+SGX_SAT_DMA_OLD = "static INLINE void DoSATDMA(vdc_t *vdc)\n{\n   if (vdc->SATB > (VRAM_Size - 0x100))\n      VDC_UNDEFINED(\"Unmapped VRAM SATB DMA read\");\n\n   for (int i = 0; i < 256; i++)\n      vdc->SAT[i] = vdc->VRAM[(vdc->SATB + i) & 0xFFFF];\n\n   RebuildSATCache(vdc);\n}\n"
+SGX_SAT_DMA_NEW = "static INLINE void DoSATDMA(vdc_t *vdc)\n{\n   if (vdc->SATB > (VRAM_Size - 0x100))\n      VDC_UNDEFINED(\"Unmapped VRAM SATB DMA read\");\n\n   // SATB is a 16-bit address, and the backing VRAM has 65536 words.\n   // Preserve the original wrap at 0xffff, including the unmapped half.\n   const unsigned start = vdc->SATB;\n   if (start <= 0x10000u - 256u)\n      __builtin_memcpy(vdc->SAT, vdc->VRAM + start, sizeof(vdc->SAT));\n   else\n   {\n      const unsigned first = 0x10000u - start;\n      __builtin_memcpy(vdc->SAT, vdc->VRAM + start, first * sizeof(vdc->SAT[0]));\n      __builtin_memcpy(vdc->SAT + first, vdc->VRAM, (256u - first) * sizeof(vdc->SAT[0]));\n   }\n\n   RebuildSATCache(vdc);\n}\n"
+
+
 # The ordinary StateMem layout is deliberately unchanged. Existing dynamically
 # allocated state writers continue to use their existing ownership contract.
 # The fixed-buffer operation marks only its own StateMem on this API thread.
@@ -731,7 +738,8 @@ def prepare_hotpaths(root, core):
             vdc = root / "mednafen/pce_fast/vdc.c"
             vdc_source = vdc.read_bytes().decode("utf-8")
             for before, after in ((PCE_SPRITE_HEADER_OLD, PCE_SPRITE_HEADER_NEW),
-                                  (PCE_SPRITE_LOOP_OLD, PCE_SPRITE_LOOP_NEW)):
+                                  (PCE_SPRITE_LOOP_OLD, PCE_SPRITE_LOOP_NEW),
+                                  (PCE_SAT_DMA_OLD, PCE_SAT_DMA_NEW)):
                 vdc_source = replace_once(vdc_source, before, after, "PCE Fast sprite blend")
             vdc.write_bytes(vdc_source.encode("utf-8"))
         if core == "mednafen_supergrafx":
@@ -741,7 +749,8 @@ def prepare_hotpaths(root, core):
             vdc_source = replace_once(vdc_source, SGX_VPC_OLD, SGX_VPC_NEW,
                                       "SuperGrafx VPC priority spans")
             for before, after in ((SGX_SPRITE_HEADER_OLD, SGX_SPRITE_HEADER_NEW),
-                                  (SGX_SPRITE_LOOP_OLD, SGX_SPRITE_LOOP_NEW)):
+                                  (SGX_SPRITE_LOOP_OLD, SGX_SPRITE_LOOP_NEW),
+                                  (SGX_SAT_DMA_OLD, SGX_SAT_DMA_NEW)):
                 vdc_source = replace_once(vdc_source, before, after, "SuperGrafx sprite blend")
             inner = root / "mednafen/pce_fast/vpc_mix_inner.inc"
             if inner.read_bytes().decode("utf-8") != SGX_VPC_INNER_OLD:

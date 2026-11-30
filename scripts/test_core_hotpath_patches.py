@@ -7,9 +7,10 @@ from pathlib import Path
 from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW,
                                   BSNES_ARM_INIT_OLD, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, MESEN_OLD, MESEN_NEW, MESEN_SCANLINE_OLD, MESEN_SCANLINE_NEW, SAMEBOY_OLD, SAMEBOY_NEW, SAMEBOY_AUDIO_OLD, SAMEBOY_AUDIO_NEW,
                                   PCE_OLD, PCE_NEW, PCE_SPRITE_HEADER_OLD, PCE_SPRITE_HEADER_NEW,
-                                  PCE_SPRITE_LOOP_OLD, PCE_SPRITE_LOOP_NEW, SGX_OLD, SGX_NEW, SGX_VDC_OLD, SGX_VDC_NEW,
+                                  PCE_SPRITE_LOOP_OLD, PCE_SPRITE_LOOP_NEW, PCE_SAT_DMA_OLD, PCE_SAT_DMA_NEW, SGX_OLD, SGX_NEW, SGX_VDC_OLD, SGX_VDC_NEW,
                                   SGX_VPC_OLD, SGX_VPC_NEW, SGX_VPC_INNER_OLD, SGX_VPC_INNER_NEW,
                                   SGX_SPRITE_HEADER_OLD, SGX_SPRITE_HEADER_NEW, SGX_SPRITE_LOOP_OLD, SGX_SPRITE_LOOP_NEW,
+                                  SGX_SAT_DMA_OLD, SGX_SAT_DMA_NEW,
                                   NGP_OLD, NGP_NEW,
                                   WSWAN_ROTATE_OLD, WSWAN_ROTATE_NEW,
                                   NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
@@ -114,12 +115,12 @@ void co_switch(cothread_t handle) {
                 if core == "mednafen_pce_fast":
                     vdc = root / "mednafen/pce_fast/vdc.c"
                     vdc.parent.mkdir(parents=True)
-                    vdc.write_text(PCE_SPRITE_HEADER_OLD + "\n" + PCE_SPRITE_LOOP_OLD)
+                    vdc.write_text(PCE_SPRITE_HEADER_OLD + "\n" + PCE_SPRITE_LOOP_OLD + PCE_SAT_DMA_OLD)
                 if core == "mednafen_supergrafx":
                     vdc = root / "mednafen/pce_fast/vdc.cpp"
                     vdc.parent.mkdir(parents=True)
                     vdc.write_text("before\n" + SGX_VDC_OLD + SGX_VPC_OLD +
-                                   SGX_SPRITE_HEADER_OLD + SGX_SPRITE_LOOP_OLD + "after")
+                                   SGX_SPRITE_HEADER_OLD + SGX_SPRITE_LOOP_OLD + SGX_SAT_DMA_OLD + "after")
                     inner = vdc.with_name("vpc_mix_inner.inc")
                     inner.write_text(SGX_VPC_INNER_OLD)
                 prepare_hotpaths(root, core)
@@ -127,10 +128,10 @@ void co_switch(cothread_t handle) {
                 if core == "mesen":
                     self.assertEqual(video.read_text(), MESEN_SCANLINE_NEW)
                 if core == "mednafen_pce_fast":
-                    self.assertEqual(vdc.read_text(), PCE_SPRITE_HEADER_NEW + "\n" + PCE_SPRITE_LOOP_NEW)
+                    self.assertEqual(vdc.read_text(), PCE_SPRITE_HEADER_NEW + "\n" + PCE_SPRITE_LOOP_NEW + PCE_SAT_DMA_NEW)
                 if core == "mednafen_supergrafx":
                     self.assertEqual(vdc.read_text(), "before\n" + SGX_VDC_NEW + SGX_VPC_NEW +
-                                     SGX_SPRITE_HEADER_NEW + SGX_SPRITE_LOOP_NEW + "after")
+                                     SGX_SPRITE_HEADER_NEW + SGX_SPRITE_LOOP_NEW + SGX_SAT_DMA_NEW + "after")
                     self.assertEqual(inner.read_text(), SGX_VPC_INNER_NEW)
                 with self.assertRaises(ValueError):
                     prepare_hotpaths(root, core)

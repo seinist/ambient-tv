@@ -7,7 +7,7 @@ import unittest
 
 from core_hotpath_patches import (SGX_VPC_OLD, SGX_VPC_NEW, SGX_VPC_INNER_OLD,
                                   SGX_VPC_INNER_NEW, SGX_VDC_OLD, SGX_OLD,
-                                  SGX_SPRITE_HEADER_OLD, SGX_SPRITE_LOOP_OLD,
+                                  SGX_SPRITE_HEADER_OLD, SGX_SPRITE_LOOP_OLD, SGX_SAT_DMA_OLD,
                                   prepare_hotpaths, patched_sources)
 
 PREAMBLE = "#include <stdint.h>\n#include <assert.h>\n#include <string.h>\n#include <stdio.h>\n#include <chrono>\n#include <algorithm>\ntypedef uint32_t uint32;\ntypedef uint16_t uint16;\ntypedef uint8_t uint8;\n#define ALPHA_MASK 0x2000\nstatic struct { uint8 priority[2]; uint16 winwidths[2]; } vpc;\nstatic struct { uint8 CR; uint32 color_table_cache[512]; } vce;\nstatic uint16 systemColorMap16[2][512];\nstatic const int prio_select[4] = {1, 1, 0, 0};\nstatic const int prio_shift[4] = {4, 0, 4, 0};\n"
@@ -46,7 +46,7 @@ class SuperGrafxVpcTest(unittest.TestCase):
             entry.write_text(SGX_OLD)
             vdc = root / "mednafen/pce_fast/vdc.cpp"
             vdc.parent.mkdir(parents=True)
-            vdc.write_text(SGX_VDC_OLD + SGX_VPC_OLD + SGX_SPRITE_HEADER_OLD + SGX_SPRITE_LOOP_OLD)
+            vdc.write_text(SGX_VDC_OLD + SGX_VPC_OLD + SGX_SPRITE_HEADER_OLD + SGX_SPRITE_LOOP_OLD + SGX_SAT_DMA_OLD)
             inner = vdc.with_name("vpc_mix_inner.inc")
             inner.write_text(SGX_VPC_INNER_OLD + "/* drift */")
             snapshot = {p: p.read_bytes() for p in (entry, vdc, inner)}
