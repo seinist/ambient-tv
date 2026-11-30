@@ -44,12 +44,44 @@ class GameCoreRawInstallTest {
         }
     }
 
+    @Test fun cancellationBeforeValidationAndImmediatelyAfterWrite() {
+        val noRead = object : InputStream() {
+            override fun read(): Int = error("Unexpected read")
+            override fun read(b: ByteArray, off: Int, len: Int): Int = error("Unexpected read")
+        }
+        assertThrows(InterruptedIOException::class.java) {
+            copyRawCoreBinary(noRead, ByteArrayOutputStream(), 0) { throw InterruptedIOException() }
+        }
+        var reads = 0
+        var cancelled = false
+        val input = object : InputStream() {
+            override fun read(): Int = error("Unexpected single-byte read")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                assertFalse(cancelled)
+                reads++
+                b[off] = 42
+                return 1
+            }
+        }
+        val output = object : ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                super.write(b, off, len)
+                cancelled = true
+            }
+        }
+        assertThrows(InterruptedIOException::class.java) {
+            copyRawCoreBinary(input, output, 64) { if (cancelled) throw InterruptedIOException() }
+        }
+        assertEquals(1, reads)
+        assertArrayEquals(byteArrayOf(42), output.toByteArray())
+    }
+
     @Test fun cancellationAfterReadPrecedesWrite() {
         val out = ByteArrayOutputStream()
         var checks = 0
         assertTrue(runCatching {
             copyRawCoreBinary(ByteArray(64).inputStream(), out, 64) {
-                if (++checks == 2) throw InterruptedIOException()
+                if (++checks == 3) throw InterruptedIOException()
             }
         }.exceptionOrNull() is InterruptedIOException)
         assertEquals(0, out.size())
