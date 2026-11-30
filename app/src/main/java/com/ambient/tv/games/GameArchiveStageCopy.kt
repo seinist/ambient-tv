@@ -57,7 +57,91 @@ private fun validateStagedGameRomMetadata(expectedSize: Long, maxOutputBytes: Lo
         throw GameArchiveException("Unpacked ROM exceeds cache budget")
 }
 
-/** Do not expose a staged file until both decoder and buffered output have closed successfully. */
+/**
+ * Own a single staged ROM across nested decoder and archive-container lifetimes.
+ * Publication is a separate step, only after the caller has closed those owners.
+ */
+internal class GameRomStageTransaction : java.io.Closeable {
+    private var pending: Pending? = null
+    private var closed = false
+
+    private class Pending(val target: File, val staged: File, val copied: Long,
+                          val original: BasicFileAttributes, val sealed: BasicFileAttributes)
+
+    fun prepare(
+        input: InputStream,
+        targetFile: () -> File,
+        expectedSize: Long,
+        maxOutputBytes: Long,
+        expectedCrc: Long?,
+        onProgress: (Float?) -> Unit,
+    ) {
+        var partial: File? = null
+        try {
+            val prepared = input.use { source ->
+                check(!closed && pending == null)
+                checkArchiveReadInterrupted()
+                validateStagedGameRomMetadata(expectedSize, maxOutputBytes, expectedCrc)
+                val target = targetFile()
+                val staged = File.createTempFile(".rom-stage-", ".partial", target.parentFile).also { partial = it }
+                val original = Files.readAttributes(staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                if (!original.isRegularFile) throw GameArchiveException("Unsafe staged ROM")
+                checkArchiveReadInterrupted()
+                val copied = Files.newOutputStream(staged.toPath(), StandardOpenOption.WRITE,
+                    StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS).buffered(256 * 1024).use { output ->
+                    copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
+                }
+                val sealed = Files.readAttributes(staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                if (!sealed.isRegularFile || (original.fileKey() != null && original.fileKey() != sealed.fileKey()) ||
+                    sealed.size() != copied)
+                    throw GameArchiveException("Staged ROM changed during decoding")
+                checkArchiveReadInterrupted()
+                Pending(target, staged, copied, original, sealed)
+            }
+            checkArchiveReadInterrupted()
+            pending = prepared
+            partial = null // ownership transferred to the transaction
+        } finally {
+            partial?.delete()
+        }
+    }
+
+    fun publish(verifySource: () -> Unit): File? {
+        check(!closed)
+        val stage = pending ?: return null
+        checkArchiveReadInterrupted()
+        verifySource()
+        checkArchiveReadInterrupted()
+        val attributes = Files.readAttributes(stage.staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        checkArchiveReadInterrupted()
+        if (!attributes.isRegularFile ||
+            (stage.original.fileKey() != null && stage.original.fileKey() != attributes.fileKey()) ||
+            (stage.sealed.fileKey() != null && stage.sealed.fileKey() != attributes.fileKey()) ||
+            attributes.size() != stage.copied || attributes.lastModifiedTime() != stage.sealed.lastModifiedTime())
+            throw GameArchiveException("Staged ROM changed before publication")
+        if (!stage.staged.renameTo(stage.target))
+            throw GameArchiveException("Cannot complete extracted ROM")
+        pending = null
+        return stage.target
+    }
+
+    override fun close() {
+        closed = true
+        pending?.staged?.delete()
+        pending = null
+    }
+}
+
+/** Finish all nested owners before committing the one staged file. */
+internal fun withGameRomStage(
+    verifySource: () -> Unit = {},
+    block: (GameRomStageTransaction) -> Unit,
+): File? = GameRomStageTransaction().use { transaction ->
+    block(transaction)
+    transaction.publish(verifySource)
+}
+
+/** The standalone decoder path uses the same transaction and close-before-commit contract. */
 internal fun publishStagedGameRom(
     input: InputStream,
     targetFile: () -> File,
@@ -65,34 +149,6 @@ internal fun publishStagedGameRom(
     maxOutputBytes: Long,
     expectedCrc: Long?,
     onProgress: (Float?) -> Unit,
-): File {
-    var partial: File? = null
-    try {
-        val (target, copied, original) = input.use { source ->
-            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-            validateStagedGameRomMetadata(expectedSize, maxOutputBytes, expectedCrc)
-            val target = targetFile()
-            val staged = File.createTempFile(".rom-stage-", ".partial", target.parentFile).also { partial = it }
-            val original = Files.readAttributes(staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-            if (!original.isRegularFile) throw GameArchiveException("Unsafe staged ROM")
-            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-            val copied = Files.newOutputStream(staged.toPath(), StandardOpenOption.WRITE,
-                StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS).buffered(256 * 1024).use { output ->
-                copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
-            }
-            Triple(target, copied, original)
-        }
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-        val staged = checkNotNull(partial)
-        val attributes = Files.readAttributes(staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-        if (!attributes.isRegularFile || (original.fileKey() != null && original.fileKey() != attributes.fileKey()) ||
-            attributes.size() != copied)
-            throw GameArchiveException("Staged ROM changed before publication")
-        if (!staged.renameTo(target))
-            throw GameArchiveException("Cannot complete extracted ROM")
-        return target
-    } finally {
-        partial?.delete()
-    }
-}
+): File = checkNotNull(withGameRomStage { transaction ->
+    transaction.prepare(input, targetFile, expectedSize, maxOutputBytes, expectedCrc, onProgress)
+})

@@ -16,19 +16,26 @@ internal fun checkArchiveReadInterrupted() {
  * a same-length replacement or a backend returning cached size is not detectable here.
  */
 internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
-    private val initialSize = observeSize()
+    private val initialSize = observeSize().also {
+        if (it < 0L) throw GameArchiveException("Invalid archive source length")
+    }
+    private var invalidated = false
 
     private fun observeSize(): Long {
         checkArchiveReadInterrupted()
         val size = media.size
         checkArchiveReadInterrupted()
-        if (size < 0L) throw GameArchiveException("Invalid archive source length")
         return size
     }
 
     fun checkedSize(): Long {
+        checkArchiveReadInterrupted()
+        if (invalidated) throw GameArchiveException("Archive source length changed")
         val size = observeSize()
-        if (size != initialSize) throw GameArchiveException("Archive source length changed")
+        if (size != initialSize) {
+            invalidated = true
+            throw GameArchiveException("Archive source length changed")
+        }
         return size
     }
 
@@ -43,4 +50,13 @@ internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
             throw GameArchiveException("Archive source ended early or returned an invalid read length")
         return got
     }
+}
+
+/** A decoder may catch a read failure or buffer its final bytes. Check the same
+ * source after closing the container before accepting its probe result. */
+internal fun <T> withArchiveMediaSnapshot(media: SeekableMedia, block: (GameArchiveMediaSnapshot) -> T): T {
+    val source = GameArchiveMediaSnapshot(media)
+    val result = block(source)
+    source.checkedSize()
+    return result
 }
