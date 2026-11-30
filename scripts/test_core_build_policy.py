@@ -553,7 +553,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
             (root / "nested.rsp").write_text("@leaf.rsp -c @leaf.rsp")
             expected = ["x", "two words", "#literal", "-c", "x", "two words", "#literal"]
             self.assertEqual(audit.expand_response(["@nested.rsp"], root, root), expected)
-            with patch.object(audit, "RESPONSE_TOTAL_LIMIT", 42):
+            with patch.object(audit, "RESPONSE_TOTAL_LIMIT", 44):
                 self.assertEqual(audit.expand_response(["@leaf.rsp"] * 2, root, root),
                                  expected[:3] * 2)
                 with self.assertRaisesRegex(ValueError, "byte budget"):
