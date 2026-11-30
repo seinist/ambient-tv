@@ -21,7 +21,10 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.CancellationException
 import okio.Buffer
 import okio.Path.Companion.toOkioPath
 
@@ -87,14 +90,18 @@ class GameArtworkThumbFetcher(
                 )
             }
         }
-        val thumb = generation.withPermit { withContext(Dispatchers.IO) { makeGameArtworkThumb(data.file) } }
+        val thumb = generation.withPermit { runInterruptible(Dispatchers.IO) { makeGameArtworkThumb(data.file) } }
             ?: return original()
+        currentCoroutineContext().ensureActive()
         if (diskCache != null && options.diskCachePolicy.writeEnabled) {
             diskCache.openEditor(key)?.let { editor ->
                 runCatching {
                     diskCache.fileSystem.write(editor.data) { write(thumb) }
                     editor.commit()
-                }.onFailure { editor.abort() }
+                }.onFailure {
+                    editor.abort()
+                    if (it is CancellationException) throw it
+                }
             }
         }
         return SourceFetchResult(ImageSource(Buffer().write(thumb), options.fileSystem), null, DataSource.DISK)
@@ -129,34 +136,58 @@ private fun thumbKey(file: File) = "game-artwork-thumb:v1:${file.path}"
 
 /** Downscaled, upright JPEG (PNG when transparent); null when the original is small enough already. */
 internal fun makeGameArtworkThumb(file: File): ByteArray? {
+    checkThumbnailInterrupt()
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, bounds)
+    checkThumbnailInterrupt()
     val longEdge = maxOf(bounds.outWidth, bounds.outHeight)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || longEdge <= GAME_ARTWORK_THUMB_EDGE) return null
+    if (!GameArtworkFiles.validDimensions(bounds.outWidth, bounds.outHeight) || longEdge <= GAME_ARTWORK_THUMB_EDGE) return null
     var sample = 1
     while (longEdge / (sample * 2) >= GAME_ARTWORK_THUMB_EDGE) sample *= 2
-    val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-    val scale = GAME_ARTWORK_THUMB_EDGE.toFloat() / maxOf(decoded.width, decoded.height)
-    val scaled = if (scale < 1f) Bitmap.createScaledBitmap(decoded,
-        (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true)
-        else decoded
-    if (scaled !== decoded) decoded.recycle()
-    val orientation = try {
-        ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-    } catch (_: IOException) { ExifInterface.ORIENTATION_NORMAL }
-    val upright = applyOrientation(scaled, orientation)
-    if (upright !== scaled) scaled.recycle()
-    return ByteArrayOutputStream().use { out ->
-        val transparent = upright.hasAlpha() && hasTransparentPixel(upright)
-        upright.compress(if (transparent) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, out)
-        upright.recycle()
-        out.toByteArray()
+    var bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    try {
+        checkThumbnailInterrupt()
+        val scale = GAME_ARTWORK_THUMB_EDGE.toFloat() / maxOf(bitmap.width, bitmap.height)
+        if (scale < 1f) {
+            val scaled = Bitmap.createScaledBitmap(bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+            if (scaled !== bitmap) {
+                val previous = bitmap
+                bitmap = scaled
+                previous.recycle()
+            }
+        }
+        checkThumbnailInterrupt()
+        val orientation = try {
+            ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } catch (_: IOException) { ExifInterface.ORIENTATION_NORMAL }
+        val upright = applyOrientation(bitmap, orientation)
+        if (upright !== bitmap) {
+            val previous = bitmap
+            bitmap = upright
+            previous.recycle()
+        }
+        checkThumbnailInterrupt()
+        return ByteArrayOutputStream().use { out ->
+            val transparent = bitmap.hasAlpha() && hasTransparentPixel(bitmap)
+            checkThumbnailInterrupt()
+            val compressed = bitmap.compress(if (transparent) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, out)
+            checkThumbnailInterrupt()
+            if (compressed && out.size() > 0) out.toByteArray() else null
+        }
+    } finally {
+        bitmap.recycle()
     }
+}
+
+private fun checkThumbnailInterrupt() {
+    if (Thread.currentThread().isInterrupted) throw InterruptedException()
 }
 
 private fun hasTransparentPixel(bitmap: Bitmap): Boolean {
     val row = IntArray(bitmap.width)
     for (y in 0 until bitmap.height) {
+        checkThumbnailInterrupt()
         bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
         if (row.any { (it ushr 24) != 0xFF }) return true
     }
