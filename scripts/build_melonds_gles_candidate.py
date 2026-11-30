@@ -205,6 +205,7 @@ def retain_candidate(output, built_library, abi, validate_vulkan, core, root=ROO
         if len(encoded) > MAX_MANIFEST_BYTES:
             raise ValueError("Candidate manifest exceeds 256 KiB")
         (staging / "candidate.json").write_bytes(encoded)
+        read_candidate_manifest(staging / "candidate.json")
         # Same filesystem: replace only a missing or empty directory. If
         # another writer adds content, rename fails instead of deleting it.
         require_empty_output(output)
