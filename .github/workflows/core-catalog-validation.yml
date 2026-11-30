@@ -69,18 +69,28 @@ jobs:
           test "$POLICY_RESULT" = success
           test "$CATALOG_RESULT" = success
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: catalog-proof-*
-          path: catalog-evidence
-          merge-multiple: false
-      - name: Reconcile all public core, ABI and profile evidence
+      - name: Collect exact catalog artifact inventory
+        id: catalog-inventory
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > catalog-artifacts.json
+          ndk=$(sed -nE 's/^  NDK_VERSION: "([0-9.]+)"$/\1/p' .github/workflows/cores.yml)
+          python3 scripts/core_catalog_build_evidence.py proof-ids \
+            --head "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --ndk "$ndk" --inventory catalog-artifacts.json --output catalog-proof-ids.txt
+          printf 'ids=%s\n' "$(cat catalog-proof-ids.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v7
+        with:
+          artifact-ids: ${{ steps.catalog-inventory.outputs.ids }}
+          path: catalog-evidence
+          merge-multiple: false
+      - name: Reconcile all public core, ABI and profile evidence
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           ndk=$(sed -nE 's/^  NDK_VERSION: "([0-9.]+)"$/\1/p' .github/workflows/cores.yml)
           python3 scripts/core_catalog_build_evidence.py reconcile \
             --head "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
