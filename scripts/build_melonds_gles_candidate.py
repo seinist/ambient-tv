@@ -220,8 +220,17 @@ def read_candidate_manifest(descriptor):
     def reject_constant(value):
         raise ValueError(f"Invalid candidate manifest constant: {value}")
 
-    manifest = json.loads(descriptor.read_text(encoding="utf-8"),
-                          object_pairs_hook=unique_keys, parse_constant=reject_constant)
+    # Candidate provenance has only integer, string, Boolean and container
+    # fields. Bound the metadata read independently of the library size.
+    with descriptor.open("rb") as stream:
+        raw = stream.read(256 * 1024 + 1)
+    if len(raw) > 256 * 1024:
+        raise ValueError("Candidate manifest exceeds 256 KiB")
+    try:
+        manifest = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys,
+                              parse_constant=reject_constant, parse_float=reject_constant)
+    except RecursionError as exc:
+        raise ValueError("Candidate manifest nesting exceeds parser limit") from exc
     if not isinstance(manifest, dict):
         raise ValueError("Candidate manifest must be a JSON object")
     return manifest
@@ -249,7 +258,10 @@ def verify_candidate(output, abi, validate_vulkan, core, root=ROOT):
     library = output / manifest["library"]
     if not library.is_file() or library.is_symlink() or digest(library) != manifest.get("sha256"):
         raise ValueError("Candidate library integrity mismatch")
-    if manifest.get("elf") != candidate_elf_evidence(library, abi):
+    # Python equality treats True == 1; compare the canonical JSON
+    # representations to require the actual integer ELF evidence types.
+    if json.dumps(manifest.get("elf"), sort_keys=True) != json.dumps(
+            candidate_elf_evidence(library, abi), sort_keys=True):
         raise ValueError("Candidate ELF identity mismatch")
     return manifest
 
