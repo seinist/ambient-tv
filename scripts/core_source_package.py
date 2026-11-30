@@ -191,7 +191,9 @@ def safe_archive_symlink(info, root):
     try:
         # Resolve the original, unnormalized path: an intermediate symlink
         # followed by '..' can escape even when normpath() looks harmless.
-        target = ((root / relative).parent / link).resolve()
+        # strict=True also rejects cycles on Python 3.13+, where non-strict
+        # resolution can return an unresolved loop instead of raising.
+        target = ((root / relative).parent / link).resolve(strict=True)
     except (OSError, RuntimeError, ValueError):
         return False
     if recipe:
