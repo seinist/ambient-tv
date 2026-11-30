@@ -12,6 +12,8 @@ enum VkResult {
     VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4,
     VK_ERROR_OUT_OF_HOST_MEMORY=-1,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2,VK_NOT_READY=1,VK_TIMEOUT=2
 };
+using ambient::melonds::vk::reassignIdleSyncSlots;
+using ambient::melonds::vk::releaseProvisionalSyncSlots;
 using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
     VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 struct Driver {
@@ -52,7 +54,7 @@ struct Image {VkExtent2D size{256,384};VkDeviceSize bytes=0;
     VkExtent2D extent() const{return size;}
     VkDeviceSize allocationBytes() const{return bytes;}};
 struct Slot {
-    Frame frame;Image image{};bool frontendLease=true;
+    Frame frame;Image image{};bool frontendLease=true,provisional=false;
     unsigned resizes=0;VkResult resizeResult=VK_SUCCESS;
     VkDeviceSize resizeLimit=0;
     VkResult resizeOutput(const Interface&,VkExtent2D extent,VkDeviceSize limit){
@@ -82,7 +84,7 @@ struct Ring {
     void reconfigure(uint32_t mask,unsigned index){
 #include "ambient_ring_mask_hook.inc"
     }
-    VkResult resize(std::unique_ptr<Slot>& slot,VkExtent2D extent){
+    VkResult resize(std::unique_ptr<Slot>& slot,VkExtent2D extent,unsigned index=0){
 #include "ambient_ring_resize_hook.inc"
         return VK_SUCCESS;
     }
@@ -256,19 +258,30 @@ int main(){
             original[n]=ring.slots_[n].get();
             if(!(next&(1u<<n)))++removed;
         }
-        auto* expected=original[index];
-        if(!expected&&previous!=next){
-            for(unsigned n=0;n<3;++n)if(original[n]&&!(next&(1u<<n))){
-                expected=original[n];--removed;break;
-            }
+        // Independent expected mapping: surviving indices first, then
+        // acquired index, then the remaining new indices in numeric order.
+        std::array<Slot*,3> expected{};
+        std::array<Slot*,3> obsolete{};
+        unsigned available=0,consumed=0;
+        for(unsigned n=0;n<3;++n){
+            if(next&(1u<<n))expected[n]=original[n];
+            else if(original[n])obsolete[available++]=original[n];
         }
+        if(!expected[index]&&consumed<available)expected[index]=obsolete[consumed++];
+        for(unsigned n=0;n<3;++n)
+            if((next&(1u<<n))&&!expected[n]&&consumed<available)
+                expected[n]=obsolete[consumed++];
+        removed-=consumed;
         ring.reconfigure(next,index);
         assert(ring.mask_==next&&driver.resets==removed&&!driver.frameWaits);
         if(removed)assert(driver.proof==VK_SUCCESS);
         for(unsigned n=0;n<3;++n){
             const auto* slot=ring.slots_[n].get();
-            assert(slot==(n==index?expected:((next&(1u<<n))?original[n]:nullptr)));
-            if(slot)assert(slot->frontendLease==(previous==next&&bool(leased&(1u<<n))));
+            assert(slot==expected[n]);
+            if(slot){
+                assert(slot->frontendLease==(previous==next&&bool(leased&(1u<<n))));
+                assert(slot->provisional==(slot!=original[n]));
+            }
         }
         ++masks;
       }
@@ -279,10 +292,45 @@ int main(){
         const auto* before=ring.slots_[0].get();
         ring.reconfigure(0x80000000u,31);
         assert(ring.slots_[31].get()==before&&!ring.slots_[0]&&!driver.resets);
-        assert(!ring.slots_[31]->frontendLease);
+        assert(!ring.slots_[31]->frontendLease&&ring.slots_[31]->provisional);
         ++masks;
     }
     std::printf("PASS %u sparse sync-mask resource reuse cases\n",masks);
+    // Exercise actual reset/resize call sites, not just the helper.
+    // Provisional reservations are safe to drop even when queue idle
+    // fails; acquired or leased slots still require independent proof.
+    unsigned provisionalCases=0;
+    for(unsigned acquired=0;acquired<3;++acquired)
+      for(unsigned provisional=0;provisional<8;++provisional)
+      for(unsigned leased=0;leased<8;++leased)
+      for(auto idle:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST}){
+        driver={};Interface interface;
+        Ring ring{nullptr,false,false,false};ring.interface_=&interface;ring.mask_=7;
+        unsigned removable=0;
+        for(unsigned n=0;n<3;++n){
+            auto slot=std::make_unique<Slot>(Slot{{true,VK_SUCCESS},{},bool(leased&(1u<<n))});
+            slot->provisional=bool(provisional&(1u<<n));
+            if(n!=acquired&&slot->provisional&&!slot->frontendLease)++removable;
+            ring.slots_[n]=std::move(slot);
+        }
+        auto& current=ring.slots_[acquired];current->frontendLease=false;current->provisional=false;
+        auto* identity=current.get();
+        assert(ring.resize(current,{512,768},acquired)==VK_SUCCESS);
+        assert(current.get()==identity&&driver.resets==removable);
+        for(unsigned n=0;n<3;++n)
+            assert(bool(ring.slots_[n])==(n==acquired||!(provisional&(1u<<n))||bool(leased&(1u<<n))));
+        driver.final=idle;
+        const bool outstanding=(leased&~(1u<<acquired))!=0;
+        const auto expected=idle==VK_ERROR_OUT_OF_HOST_MEMORY&&outstanding?idle:VK_SUCCESS;
+        assert(ring.tryReset()==expected);
+        if(expected!=VK_SUCCESS){
+            assert(ring.interface_==&interface&&ring.poisoned_);
+            driver.final=VK_SUCCESS;assert(ring.tryReset()==VK_SUCCESS);
+        }
+        assert(driver.resets==3&&!ring.interface_);
+        ++provisionalCases;
+      }
+    std::printf("PASS %u integrated provisional resize and teardown cases\n",provisionalCases);
     // Independent arithmetic oracle over live sparse slots, including the
     // old image exclusion for a resize and adversarial overflow values.
     unsigned allocations=0;
