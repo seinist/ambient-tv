@@ -30,6 +30,7 @@ struct RasterState {
     VkPipelineDepthStencilStateCreateInfo depth{};
     std::array<VkPipelineColorBlendAttachmentState, 2> color{};
     std::array<float, 4> blendConstants{};
+    bool dynamicBlendConstants = false;
     RasterState() {
         depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
         depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
@@ -122,10 +123,10 @@ public:
         for (unsigned i = 0; i < 4; ++i) blend.blendConstants[i] = state.blendConstants[i];
         const VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
             VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
-            VK_DYNAMIC_STATE_STENCIL_REFERENCE};
+            VK_DYNAMIC_STATE_STENCIL_REFERENCE, VK_DYNAMIC_STATE_BLEND_CONSTANTS};
         VkPipelineDynamicStateCreateInfo dynamic{};
         dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-        dynamic.dynamicStateCount = uint32_t(sizeof(dynamicStates) / sizeof(*dynamicStates));
+        dynamic.dynamicStateCount = uint32_t(sizeof(dynamicStates) / sizeof(*dynamicStates)) - uint32_t(!state.dynamicBlendConstants);
         dynamic.pDynamicStates = dynamicStates;
         VkGraphicsPipelineCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;

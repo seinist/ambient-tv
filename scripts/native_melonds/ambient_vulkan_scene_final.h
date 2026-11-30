@@ -33,7 +33,7 @@ public:
         if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(false),cache,pipelines_[1]);
         if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(true),cache,pipelines_[2]);
         if(r!=VK_SUCCESS){reset();return r;}
-        extent_=extent;
+        extent_=extent;colorView_=color;
         return VK_SUCCESS;
     }
     static RasterState edgeState() noexcept {
@@ -52,6 +52,7 @@ public:
         a.blendEnable=VK_TRUE;
         a.srcColorBlendFactor=alphaOnly?VK_BLEND_FACTOR_ZERO:VK_BLEND_FACTOR_CONSTANT_COLOR;
         a.dstColorBlendFactor=alphaOnly?VK_BLEND_FACTOR_ONE:VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        s.dynamicBlendConstants=true;
         a.srcAlphaBlendFactor=VK_BLEND_FACTOR_CONSTANT_ALPHA;
         a.dstAlphaBlendFactor=VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         return s;
@@ -67,7 +68,7 @@ public:
                     VkSampler sampler,VkBuffer rectangle,VkDeviceSize offset) noexcept {
         if(!(display&0xa0u))return VK_SUCCESS;
         if(!device_||!cmd||!rectangle||!sampler||!color.image()||!attr.image()||
-           !depth.image()||!uniform.buffer||uniform.range<sizeof(DsShaderConfig)||
+           !depth.image()||color.view()!=colorView_||!uniform.buffer||uniform.range<sizeof(DsShaderConfig)||
            color.extent().width!=extent_.width||color.extent().height!=extent_.height||
            attr.extent().width!=extent_.width||attr.extent().height!=extent_.height||
            depth.extent().width!=extent_.width||depth.extent().height!=extent_.height||
@@ -133,11 +134,12 @@ public:
         if(device_)for(auto pipeline:pipelines_)if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);
         pipelines_={};
         edge_.reset();fog_.reset();target_.reset();
-        device_=VK_NULL_HANDLE;extent_={};
+        device_=VK_NULL_HANDLE;extent_={};colorView_=VK_NULL_HANDLE;
     }
 private:
     VkDevice device_=VK_NULL_HANDLE;
     VkExtent2D extent_{};
+    VkImageView colorView_=VK_NULL_HANDLE;
     RasterTarget target_;
     RasterProgram edge_,fog_;
     std::array<VkPipeline,3> pipelines_{};
