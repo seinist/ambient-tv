@@ -263,4 +263,34 @@ class GameCoreIndexRevisionPersistenceTest {
         secondStore.save(profile, second)
         check(firstStore.load(profile) == second)
     }
+
+    @Test fun interruptedStagesAreCleanedPerProfileWithoutFollowingSymlinks() = fixture { root ->
+        val profile = "baseline"
+        val store = FileCoreIndexRevisionStore(root)
+        val first = CoreIndexRevisionSnapshot("cores-1", time(1), hash, setOf("cores-1"))
+        val second = CoreIndexRevisionSnapshot("cores-2", time(2), hash, setOf("cores-1", "cores-2"))
+        store.save(profile, first)
+        val primaryStage = File(root, ".$profile.bin.revision.tmp")
+        val anchorStage = File(root.parentFile, ".${root.name}.$profile.anchor.revision.tmp")
+        val otherStage = File(root, ".optimized.bin.revision.tmp")
+        val unrelated = File(root.parentFile, "unrelated.tmp").apply { writeText("keep") }
+        primaryStage.writeText("interrupted primary")
+        anchorStage.writeText("interrupted anchor")
+        otherStage.writeText("other profile")
+        check(store.load(profile) == first)
+        check(!primaryStage.exists() && !anchorStage.exists())
+        check(otherStage.readText() == "other profile")
+        check(unrelated.readText() == "keep")
+        Files.createSymbolicLink(anchorStage.toPath(), unrelated.toPath())
+        rejected { CoreIndexRevisionGuard(store = store).accept(profile, second.tag, second.created, second.digest) }
+        check(Files.isSymbolicLink(anchorStage.toPath()))
+        check(unrelated.readText() == "keep")
+        check(anchorStage.delete())
+        store.save(profile, second)
+        check(store.load(profile) == second)
+        check(!primaryStage.exists() && !anchorStage.exists())
+        check(otherStage.isFile)
+        check(store.load("optimized") == null)
+        check(!otherStage.exists())
+    }
 }
