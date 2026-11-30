@@ -24,12 +24,11 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.CancellationException
 import okio.Buffer
 import okio.Path.Companion.toOkioPath
 
 /** A stored game cover drawn at card size; see [GameArtworkThumbInterceptor]. */
-data class GameArtworkThumb(val file: File)
+data class GameArtworkThumb internal constructor(val file: File, internal val root: File)
 
 /**
  * Card-sized requests for stored game artwork read a small cached copy instead of the original.
@@ -41,12 +40,14 @@ data class GameArtworkThumb(val file: File)
  * Stored covers are written once under a new name, so the path alone identifies the picture.
  * Detail pages and other large requests keep the original.
  */
-class GameArtworkThumbInterceptor : Interceptor {
+class GameArtworkThumbInterceptor(private val root: File) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-        val file = gameArtworkLocalFile(chain.request.data) ?: return chain.proceed()
+        val candidate = gameArtworkLocalFile(chain.request.data) ?: return chain.proceed()
         val edge = maxOf(chain.size.width.pxOrElse { 0 }, chain.size.height.pxOrElse { 0 })
         if (edge !in 1..GAME_ARTWORK_THUMB_MAX_REQUEST) return chain.proceed()
-        return chain.withRequest(chain.request.newBuilder().data(GameArtworkThumb(file)).build()).proceed()
+        val file = runInterruptible(Dispatchers.IO) { ownedArtworkThumbFile(root, candidate) }
+            ?: return chain.proceed()
+        return chain.withRequest(chain.request.newBuilder().data(GameArtworkThumb(file, root)).build()).proceed()
     }
 }
 
@@ -66,7 +67,7 @@ internal fun gameArtworkLocalFile(data: Any?): File? {
         is android.net.Uri -> data.takeIf { it.scheme == "file" }?.path
         else -> null
     } ?: return null
-    return if (storedArtworkPath.matches(path)) File(path) else null
+    return if (storedArtworkPath.matches(path) && path.split('/').none { it == "." || it == ".." }) File(path) else null
 }
 
 class GameArtworkThumbKeyer : Keyer<GameArtworkThumb> {
@@ -81,30 +82,55 @@ class GameArtworkThumbFetcher(
     override suspend fun fetch(): FetchResult {
         val key = thumbKey(data.file)
         val diskCache = imageLoader.diskCache
-        if (diskCache != null && options.diskCachePolicy.readEnabled) {
-            diskCache.openSnapshot(key)?.let { snapshot ->
-                return SourceFetchResult(
-                    source = ImageSource(snapshot.data, diskCache.fileSystem, key, snapshot),
-                    mimeType = null,
-                    dataSource = DataSource.DISK,
-                )
-            }
+        fun cached(): FetchResult? {
+            if (diskCache == null || !options.diskCachePolicy.readEnabled) return null
+            val snapshot = diskCache.openSnapshot(key) ?: return null
+            return SourceFetchResult(
+                source = ImageSource(snapshot.data, diskCache.fileSystem, key, snapshot),
+                mimeType = null,
+                dataSource = DataSource.DISK,
+            )
         }
-        val thumb = generation.withPermit { runInterruptible(Dispatchers.IO) { makeGameArtworkThumb(data.file) } }
-            ?: return original()
-        currentCoroutineContext().ensureActive()
-        if (diskCache != null && options.diskCachePolicy.writeEnabled) {
-            diskCache.openEditor(key)?.let { editor ->
-                runCatching {
-                    diskCache.fileSystem.write(editor.data) { write(thumb) }
-                    editor.commit()
-                }.onFailure {
-                    editor.abort()
-                    if (it is CancellationException) throw it
+        suspend fun requireOwned() {
+            if (runInterruptible(Dispatchers.IO) { ownedArtworkThumbFile(data.root, data.file) } != data.file)
+                throw IOException("Game artwork is missing or no longer owned")
+        }
+
+        requireOwned()
+        cached()?.let { return it }
+        return flights.withFlight(key) {
+            requireOwned()
+            // Another card or image loader may have filled the shared disk cache while
+            // this request waited. Do not consume a decoder permit on a cache hit.
+            cached()?.let { return@withFlight it }
+            val thumb = generation.withPermit {
+                runInterruptible(Dispatchers.IO) {
+                    if (ownedArtworkThumbFile(data.root, data.file) != data.file)
+                        throw IOException("Game artwork is missing or no longer owned")
+                    makeGameArtworkThumb(data.file)
                 }
             }
+            currentCoroutineContext().ensureActive()
+            requireOwned()
+            if (thumb == null) return@withFlight original()
+            if (diskCache != null && options.diskCachePolicy.writeEnabled) {
+                diskCache.openEditor(key)?.let { editor ->
+                    var committed = false
+                    try {
+                        diskCache.fileSystem.write(editor.data) { write(thumb) }
+                        currentCoroutineContext().ensureActive()
+                        editor.commit()
+                        committed = true
+                    } catch (_: IOException) {
+                        // A disk-cache write failure must not discard a valid decoded thumb.
+                    } finally {
+                        if (!committed) editor.abort()
+                    }
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            SourceFetchResult(ImageSource(Buffer().write(thumb), options.fileSystem), null, DataSource.DISK)
         }
-        return SourceFetchResult(ImageSource(Buffer().write(thumb), options.fileSystem), null, DataSource.DISK)
     }
 
     /** Already small, unreadable here or not decodable: the original, as before. */
@@ -121,6 +147,7 @@ class GameArtworkThumbFetcher(
     private companion object {
         /** A whole grid entering at once must not decode every original in parallel. */
         val generation = Semaphore(2)
+        val flights = GameArtworkThumbFlights()
     }
 }
 
@@ -132,7 +159,7 @@ internal const val GAME_ARTWORK_THUMB_MAX_REQUEST = 720
 /** Longest edge of the stored copy: never below a served request, so cards are not upscaled. */
 internal const val GAME_ARTWORK_THUMB_EDGE = 720
 
-private fun thumbKey(file: File) = "game-artwork-thumb:v1:${file.path}"
+private fun thumbKey(file: File) = "game-artwork-thumb:v2:${file.path}"
 
 /** Downscaled, upright JPEG (PNG when transparent); null when the original is small enough already. */
 internal fun makeGameArtworkThumb(file: File): ByteArray? {
