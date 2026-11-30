@@ -66,6 +66,21 @@ class GameLibraryQueryIndexTest {
         assertEquals(listOf("Mario Kart DS"), names(GameLibraryQuery(search = "0123")))
     }
 
+    @Test fun quakeRootsAreIndexedBeforeMetadataAndRawFilenameModeStaysLiteral() {
+        val base = game("1", "pak0", system = "quake").copy(path = "Games/quake/id1/pak0.pak",
+            filename = "pak0.pak", internalTitle = null)
+        val mission = base.copy(fileId = "2", path = "Games/quake/hipnotic/pak0.pak")
+        val sequel = base.copy(fileId = "3", path = "Games/quake2/baseq2/pak0.pak", systemId = "quake2")
+        insert(base)
+        insert(mission)
+        insert(sequel)
+        assertEquals(listOf("Quake Mission Pack 1: Scourge of Armagon"), names(GameLibraryQuery(search = "Armagon")))
+        assertEquals(listOf("Quake II"), names(GameLibraryQuery(section = "quake2")))
+        assertEquals(listOf("pak0"), names(GameLibraryQuery(section = "quake2"), "filename"))
+        GameLibraryQueryIndex.put(db, sequel.copy(customTitle = "Own title"), "quake2")
+        assertEquals(listOf("Own title"), names(GameLibraryQuery(section = "quake2")))
+    }
+
     @Test fun allTitleModesPreserveManualAndVerifiedNamePrecedence() {
         val original = game("1", "Internal").copy(filename = "Raw_Name.sfc", verifiedTitle = "Verified")
         insert(original)

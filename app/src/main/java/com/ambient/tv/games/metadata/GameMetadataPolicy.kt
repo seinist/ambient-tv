@@ -30,7 +30,8 @@ internal fun gameMetadataQuery(
         // Old automatic Libretro guesses can contain scene numbering in both title and image ID.
         // Never discard an explicit match or an actual remote provider ID.
         ?.takeUnless { it.provider == GameMetadataProviderIds.LIBRETRO && !it.matchLocked &&
-            (stripGameReleaseNumber(game.systemId, it.canonicalTitle) != it.canonicalTitle || oldEngineGuess(it.canonicalTitle)) }
+            (stripGameReleaseNumber(game.systemId, it.canonicalTitle) != it.canonicalTitle ||
+                oldEngineGuess(it.canonicalTitle) || oldEngineGuess(it.providerGameId.substringAfter('|', ""))) }
     // Newly loaded DAT names are the identity used by Libretro thumbnails. An earlier
     // guessed title or another provider's display name must not hide that correction.
     val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
