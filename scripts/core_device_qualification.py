@@ -102,13 +102,17 @@ def verify_performance(comparison, profiles):
 def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
     require(digest(source_sha, 40) and run_id(catalog_run) and run_id(runner_run), "Invalid source or artifact run identity")
     pins, expected = expected_matrix(catalog)
-    seen_runs, cells, binaries, runners = set(), {}, {}, {}
+    seen_runs, cells, binaries, runners = {}, {}, {}, {}
     for summary in summaries:
         run = summary["device_run_id"]
         require(run_id(run) and run not in seen_runs and summary.get("source_sha") == source_sha and summary.get("catalog_run_id") == catalog_run and summary.get("runner_run_id") == runner_run and summary.get("complete") is True, "Untrusted, duplicate or incomplete summary identity")
-        seen_runs.add(run)
+        attempt = summary.get("device_run_attempt")
+        require(type(attempt) is int and attempt > 0, "Missing device run attempt")
+        seen_runs[run] = attempt
         abi = summary["abi"]
         require(abi in ABIS, "Unknown summary ABI")
+        expected_page = summary.get("expected_page_size")
+        require(type(expected_page) is int and expected_page in ((4096, 16384) if abi == "arm64-v8a" else (4096,)), "Invalid requested page size")
         public = profiles_for(abi)
         requested, results = summary["requested_cores"], summary["results"]
         require(isinstance(requested, list) and requested and len(set(requested)) == len(requested) and isinstance(results, dict) and set(requested) == results.keys(), "Incomplete requested core set")
@@ -118,7 +122,7 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
             comparison = record["comparison"]
             page = comparison["page_size"]
             key = (core, abi, page)
-            require(type(page) is int and key in expected, "Unexpected core/ABI/page size")
+            require(type(page) is int and page == expected_page and key in expected, "Unexpected core/ABI/page size")
             identity = comparison["identity"]
             require(identity.get("core") == core and identity.get("abi") == abi and identity.get("commit") == pins[core], "Mismatching core build identity")
             require(all(digest(identity.get(k)) for k in ("content_sha256", "input_sha256", "settings_sha256", "app_commit")) and all(isinstance(identity.get(k), str) and identity[k] for k in ("device_fingerprint", "renderer", "ndk")), "Incomplete workload identity")
@@ -179,6 +183,7 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
             "shell_matrix_complete": not missing,
             "full_state_coverage": not missing and all(c["state_verified"] for c in cells.values()),
             "device_run_ids": sorted(seen_runs, key=int),
+            "device_run_attempts": {run: seen_runs[run] for run in sorted(seen_runs, key=int)},
             "runner_sha256_by_abi": {abi: value[0] for abi, value in sorted(runners.items())},
             "ndk_by_abi": {abi: value[1] for abi, value in sorted(runners.items())},
             "binaries": [{"core": k[0], "abi": k[1], "profile": k[2], "binary_sha256": v[0], "build_report_sha256": v[1]} for k, v in sorted(binaries.items())],
