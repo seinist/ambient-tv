@@ -2965,7 +2965,11 @@ void softwareVulkanImportContracts() {
     d.createImage = [](VkDevice, const VkImageCreateInfo* info, const VkAllocationCallbacks*, VkImage* image) {
         assert(info->format == expectedFormat && info->usage == VK_IMAGE_USAGE_SAMPLED_BIT);
         assert(info->extent.width == 256 && info->extent.height == 384 && info->initialLayout == VK_IMAGE_LAYOUT_UNDEFINED);
-        if (failure == 2) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if (failure == 2 || failure == 6) {
+            *image = object<VkImage>(599);
+            return failure == 6 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+        if (failure == 9) { *image = VK_NULL_HANDLE; return VK_SUCCESS; }
         ++creates; *image = object<VkImage>(513); return VK_SUCCESS;
     };
     d.allocateMemory = [](VkDevice, const VkMemoryAllocateInfo* info, const VkAllocationCallbacks*, VkDeviceMemory* memory) {
@@ -2974,7 +2978,11 @@ void softwareVulkanImportContracts() {
         assert(dedicated->image == object<VkImage>(513));
         const auto* imported = static_cast<const VkImportAndroidHardwareBufferInfoANDROID*>(dedicated->pNext);
         assert(imported->buffer == object<AHardwareBuffer*>(512));
-        if (failure == 3) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if (failure == 3 || failure == 7) {
+            *memory = object<VkDeviceMemory>(599);
+            return failure == 7 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+        if (failure == 10) { *memory = VK_NULL_HANDLE; return VK_SUCCESS; }
         ++allocs; *memory = object<VkDeviceMemory>(514); return VK_SUCCESS;
     };
     d.bindMemory = [](VkDevice, VkImage image, VkDeviceMemory memory, VkDeviceSize offset) {
@@ -2986,15 +2994,21 @@ void softwareVulkanImportContracts() {
         assert(info->format == expectedFormat && info->image == object<VkImage>(513));
         assert(info->components.r == expectedComponents.r && info->components.g == expectedComponents.g &&
                info->components.b == expectedComponents.b && info->components.a == expectedComponents.a);
-        if (failure == 5) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if (failure == 5 || failure == 8) {
+            *view = object<VkImageView>(599);
+            return failure == 8 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+        if (failure == 11) { *view = VK_NULL_HANDLE; return VK_SUCCESS; }
         ++views; *view = object<VkImageView>(515); return VK_SUCCESS;
     };
-    d.destroyView = [](VkDevice, VkImageView, const VkAllocationCallbacks*) { ++destroyedViews; };
-    d.destroyImage = [](VkDevice, VkImage, const VkAllocationCallbacks*) {
-        assert(destroyedViews == views); ++destroyedImages;
+    d.destroyView = [](VkDevice, VkImageView view, const VkAllocationCallbacks*) {
+        assert(view == object<VkImageView>(515)); ++destroyedViews;
     };
-    d.freeMemory = [](VkDevice, VkDeviceMemory, const VkAllocationCallbacks*) {
-        assert(destroyedImages == creates); ++freedMemory;
+    d.destroyImage = [](VkDevice, VkImage image, const VkAllocationCallbacks*) {
+        assert(image == object<VkImage>(513) && destroyedViews == views); ++destroyedImages;
+    };
+    d.freeMemory = [](VkDevice, VkDeviceMemory memory, const VkAllocationCallbacks*) {
+        assert(memory == object<VkDeviceMemory>(514) && destroyedImages == creates); ++freedMemory;
     };
     auto reset = [&](SoftwareVulkanSourceFormat f) {
         failure = creates = allocs = binds = views = destroyedImages = freedMemory = destroyedViews = 0;
@@ -3063,13 +3077,19 @@ void softwareVulkanImportContracts() {
             assert(result!=VK_SUCCESS && !sourceAcquires && !creates);
         }
     }
-    for (unsigned fail=1; fail<=5; ++fail) {
+    for (unsigned fail=1; fail<=11; ++fail) {
         reset(xrgb); failure=fail;
         SoftwareVulkanImportedImage image;
-        assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize) != VK_SUCCESS);
+        const auto result = image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize);
+        assert(result == (fail == 1 || fail == 4 || (fail >= 6 && fail <= 8) ?
+            VK_ERROR_DEVICE_LOST : fail >= 9 ? VK_ERROR_INITIALIZATION_FAILED : VK_ERROR_OUT_OF_DEVICE_MEMORY));
         assert(!image.image() && !image.view() && !image.allocationBytes());
         assert(sourceAcquires == driver.bufferFrees && destroyedImages == creates &&
                freedMemory == allocs && destroyedViews == views);
+        failure = 0;
+        assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize) == VK_SUCCESS);
+        assert(image.close() && sourceAcquires == driver.bufferFrees &&
+               destroyedImages == creates && freedMemory == allocs && destroyedViews == views);
     }
     for (unsigned bad=0;bad<9;++bad) {
         reset(xrgb);
