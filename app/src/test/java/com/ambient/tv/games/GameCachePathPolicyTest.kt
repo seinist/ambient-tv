@@ -20,15 +20,26 @@ class GameCachePathPolicyTest {
 
     private fun checkPath(path: String) {
         assertEquals(oldName(path), safeGameCacheName(path))
-        assertEquals(oldRelative(path), safeGameCacheRelativePath(path))
+        val wellFormed = path.codePoints().noneMatch { it in 0xD800..0xDFFF }
+        assertEquals(if (wellFormed) oldRelative(path) else null, safeGameCacheRelativePath(path))
     }
 
-    @Test fun allUtf16CodeUnitsPreservePreviousPathSemantics() {
+    @Test fun allUtf16CodeUnitsPreserveNameMappingAndRejectInvalidRelativePaths() {
         for (i in 0..65535) {
             val c = i.toChar()
             for (path in listOf("$c", "a" + c + "b", "dir/$c", "$c/file", "dir\\" + c + "foo", " $c "))
                 checkPath(path)
         }
+    }
+
+    @Test fun supplementaryUnicodeAndMalformedPairs() {
+        for (codePoint in 0x10000..0x10ffff) {
+            val path = "dir/" + String(Character.toChars(codePoint)) + ".rom"
+            assertEquals(path, safeGameCacheRelativePath(path))
+        }
+        assertNull(safeGameCacheRelativePath("dir/\uD800/\uDC00.rom"))
+        assertNull(safeGameCacheRelativePath("dir/\uDC00\uD800.rom"))
+        assertNull(safeGameCacheRelativePath("dir/\uD800\uD800.rom"))
     }
 
     @Test fun mixedSeparatorsUnicodeWhitespaceAndForbiddenCharactersPreservePolicy() {

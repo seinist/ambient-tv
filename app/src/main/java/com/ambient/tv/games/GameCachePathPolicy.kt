@@ -26,7 +26,11 @@ internal fun safeGameCacheRelativePath(name: String): String? {
     val normalized = name.replace('\\', '/')
     var segmentStart = true
     var nonBlank = false
-    for (c in normalized) {
+    for (i in normalized.indices) {
+        val c = normalized[i]
+        // A filesystem UTF-8 encoder may replace isolated surrogates, aliasing distinct paths.
+        if (c.isHighSurrogate() && (i == normalized.lastIndex || !normalized[i + 1].isLowSurrogate()) ||
+            c.isLowSurrogate() && (i == 0 || !normalized[i - 1].isHighSurrogate())) return null
         if (c == '/') {
             if (!nonBlank) return null
             segmentStart = true
