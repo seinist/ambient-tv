@@ -44,6 +44,8 @@ internal class GameProviderLabelCache(directory: File, private val maxBytes: Int
     private inline fun <T> optional(checkActive: () -> Unit, action: () -> T): T? {
         checkActive()
         return try { action().also { checkActive() } }
+        catch (error: java.io.InterruptedIOException) { throw error }
+        catch (error: java.nio.channels.ClosedByInterruptException) { throw error }
         catch (_: IOException) { checkActive(); null }
     }
 
@@ -83,8 +85,10 @@ internal class GameProviderLabelCache(directory: File, private val maxBytes: Int
         val previous = attrs(target)
         if (previous != null && !previous.isRegularFile) return@optional false
         val stage = Files.createTempFile(directory, ".labels-", ".part")
-        val initial = attrs(stage) ?: return@optional false
+        val initial = attrs(stage)?.takeIf { it.isRegularFile } ?: return@optional false
         try {
+            checkActive()
+            if (!sameDirectory(parent) || !sameFile(initial, attrs(stage))) return@optional false
             Files.newOutputStream(stage, WRITE, NOFOLLOW_LINKS).use { output ->
                 var offset = 0
                 while (offset < bytes.size) {
@@ -97,7 +101,7 @@ internal class GameProviderLabelCache(directory: File, private val maxBytes: Int
             checkActive()
             val sealed = attrs(stage) ?: return@optional false
             if (!sealed.isRegularFile || sealed.size() != bytes.size.toLong() ||
-                initial.fileKey() != null && initial.fileKey() != sealed.fileKey()) return@optional false
+                !sameIdentity(initial, sealed)) return@optional false
             checkActive()
             val current = attrs(target)
             if (!sameDirectory(parent) || !sameFile(sealed, attrs(stage)) ||
@@ -109,7 +113,7 @@ internal class GameProviderLabelCache(directory: File, private val maxBytes: Int
                 if (sameDirectory(parent)) {
                     val current = attrs(stage)
                     if (current != null && current.isRegularFile &&
-                        (initial.fileKey() == null || initial.fileKey() == current.fileKey())) Files.deleteIfExists(stage)
+                        sameIdentity(initial, current)) Files.deleteIfExists(stage)
                 }
             } catch (_: IOException) { /* Staging cleanup must not mask cancellation. */ }
         }
