@@ -173,6 +173,7 @@ class GameCoreChannel @Inject constructor() {
     private val verified = LinkedHashMap<String, VerifiedRelease>(16, 0.75f, true)
     private data class CachedIndex(val checkedAt: Long, val manifest: GameCoreManifest?)
     private val channelIndices = mutableMapOf<String, CachedIndex>()
+    private val indexRevisions = CoreIndexRevisionGuard()
 
     /** False in builds without the public key: the channel then never answers. */
     val available: Boolean get() = BuildConfig.CORES_PUBLIC_KEY.isNotBlank()
@@ -181,7 +182,8 @@ class GameCoreChannel @Inject constructor() {
 
     /** Resolve partial experimental releases per core and ABI; never mix channels. */
     suspend fun build(core: GameCore, abi: String, source: GameCoreSource = GameCoreSource.AMBIENT): Download? = lock.withLock {
-        if (!available) return@withLock null
+        if (!available || source == GameCoreSource.BUILDBOT || !source.supportsCore(core, abi) ||
+            abi !in GameCoreManager.BUILDBOT_ABIS) return@withLock null
         withContext(Dispatchers.IO) {
             val profile = source.experimentalProfile ?: "baseline"
             // Historical slots remain manageable, but retired channels are never downloaded.
@@ -260,6 +262,7 @@ class GameCoreChannel @Inject constructor() {
         val raw = try {
             get("https://raw.githubusercontent.com/${BuildConfig.CORES_REPO}/refs/heads/core-index-$profile/index.json", optional = true)
         } catch (_: CoreIndexNotFoundException) {
+            indexRevisions.checkMissing(profile)
             return null
         }
         try {
@@ -271,6 +274,7 @@ class GameCoreChannel @Inject constructor() {
             val manifest = json.decodeFromString(GameCoreManifest.serializer(), bytes.decodeToString())
             if (!validIndexedTag(manifest.tag, profile) || !matchesManifest(manifest, manifest.tag, profile))
                 throw GameCoreSignatureException("channel index identity mismatch")
+            indexRevisions.accept(profile, manifest.tag, manifest.created, sha256(bytes))
             return manifest
         } catch (error: kotlinx.serialization.SerializationException) {
             throw GameCoreSignatureException("invalid signed channel index")
