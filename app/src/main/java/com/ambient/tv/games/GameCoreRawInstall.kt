@@ -11,6 +11,7 @@ internal fun copyRawCoreBinary(
     maxBytes: Long,
     checkActive: () -> Unit = {},
 ) {
+    checkActive()
     require(maxBytes > 0)
     val buffer = ByteArray(minOf(64L * 1024, maxBytes).toInt())
     var written = 0L
@@ -24,7 +25,8 @@ internal fun copyRawCoreBinary(
         if (written == maxBytes) throw GameCoreIncompatibleException("Core binary exceeds size limit")
         output.write(buffer, 0, count)
         written += count
+        checkActive()
     }
-    if (written == 0L) throw GameCoreIncompatibleException("Empty core binary")
     checkActive()
+    if (written == 0L) throw GameCoreIncompatibleException("Empty core binary")
 }
