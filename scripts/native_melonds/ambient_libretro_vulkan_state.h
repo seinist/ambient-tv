@@ -51,7 +51,9 @@ public:
         }
     }
     bool Ready() const noexcept override{return interface_&&!failed_&&health_&&!health_->lost();}
-    bool Failed() const noexcept{return failed_;}
+    // The shared device may be lost between retro_run calls without this
+    // wrapper having received a direct Vulkan error yet.
+    bool Failed() const noexcept{return failed_||(health_&&health_->lost());}
     bool ContextReset(melonDS::NDS& nds,const CoreConfig& config) noexcept {
         ContextDestroyed();
         const retro_hw_render_interface* raw=nullptr;
