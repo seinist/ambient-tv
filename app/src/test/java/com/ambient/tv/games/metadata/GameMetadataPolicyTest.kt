@@ -306,4 +306,18 @@ class GameMetadataPolicyTest {
             executor.shutdownNow()
         }
     }
+
+    @Test fun combinedLocaleMatchingRetainsStrictCatalogAndPermissiveProviderRules() {
+        val query = GameMetadataQuery("nds", "Game", "Game (Europe) (En).nds")
+        val matching = GameMetadataCandidate(GameMetadata(title = "Game (Europe) (En)", providerGameId = "1"))
+        val wrongRegion = GameMetadataCandidate(GameMetadata(title = "Game (USA) (En)", providerGameId = "2"))
+        val wrongLanguage = GameMetadataCandidate(GameMetadata(title = "Game (Europe) (Fr)", providerGameId = "3"))
+        val unknownLocale = GameMetadataCandidate(GameMetadata(title = "Game", providerGameId = "4"))
+        val unrelated = GameMetadataCandidate(GameMetadata(title = "Game 2 (Europe) (En)", providerGameId = "5"))
+        assertEquals(matching, uniqueGameNameCandidate(query, listOf(wrongRegion, matching, wrongLanguage, unrelated)))
+        assertEquals(unknownLocale, uniqueGameNameCandidate(query, listOf(wrongRegion, unknownLocale, wrongLanguage)))
+        assertNull(uniqueGameNameCandidate(query, listOf(matching, unknownLocale)))
+        assertEquals(listOf("Game (Europe) (En) (Rev 1)"), matchingGameCatalogTitles(
+            "Game (Europe) (En)", listOf("Game (Europe) (En) (Rev 1)", "Game", "Game (Europe) (Fr)", "Game (USA) (En)")))
+    }
 }

@@ -3,8 +3,7 @@ package com.ambient.tv.games.metadata
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.library.gameDatSearchKey
 import com.ambient.tv.games.library.gameDisplayTitle
-import com.ambient.tv.games.library.gameTitleRegionLabel
-import com.ambient.tv.games.library.gameTitleLanguageLabel
+import com.ambient.tv.games.library.gameTitlePresentation
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -153,17 +152,18 @@ internal fun uniqueGameNameCandidate(query: GameMetadataQuery, candidates: List<
     if (query.providerGameId != null || candidates.any { it.exactMatch }) return null
     val expected = gameDatSearchKey(gameMetadataCatalogBase(query.title))
     if (expected.isBlank()) return null
-    val requestedRegion = gameTitleRegionLabel(gameSearchLocaleTags(query.filename))
-    val requestedLanguage = gameTitleLanguageLabel(gameSearchLocaleTags(query.filename))
+    val requested = gameTitlePresentation(gameSearchLocaleTags(query.filename))
+    val requestedRegion = requested.regionLabel?.let(::gameDatSearchKey)
+    val requestedLanguage = requested.languageLabel?.let(::gameDatSearchKey)
     return candidates.filter { candidate ->
         val title = candidate.metadata.canonicalTitle.ifBlank { candidate.metadata.title }
-        val region = gameTitleRegionLabel(gameSearchLocaleTags(title))
-        val language = gameTitleLanguageLabel(gameSearchLocaleTags(title))
-        gameDatSearchKey(gameMetadataCatalogBase(title)) == expected &&
-            (requestedRegion == null || region == null ||
-                gameDatSearchKey(requestedRegion) == gameDatSearchKey(region)) &&
-            (requestedLanguage == null || language == null ||
-                gameDatSearchKey(requestedLanguage) == gameDatSearchKey(language))
+        if (gameDatSearchKey(gameMetadataCatalogBase(title)) != expected) return@filter false
+        if (requestedRegion == null && requestedLanguage == null) return@filter true
+        val locale = gameTitlePresentation(gameSearchLocaleTags(title))
+        (requestedRegion == null || locale.regionLabel == null ||
+            requestedRegion == gameDatSearchKey(locale.regionLabel)) &&
+            (requestedLanguage == null || locale.languageLabel == null ||
+                requestedLanguage == gameDatSearchKey(locale.languageLabel))
     }.filter { it.metadata.providerGameId.isNotBlank() }.distinctBy { it.metadata.providerGameId }.singleOrNull()
 }
 
@@ -208,11 +208,13 @@ internal fun matchingGameCatalogTitles(hint: String, candidates: List<String>): 
     val full = candidates.filter { gameDatSearchKey(it) == exact }.distinct()
     if (full.isNotEmpty()) return full
     val base = gameDatSearchKey(gameDisplayTitle(hint))
-    val region = gameTitleRegionLabel(gameSearchLocaleTags(hint))?.let(::gameDatSearchKey)
-    val language = gameTitleLanguageLabel(gameSearchLocaleTags(hint))?.let(::gameDatSearchKey)
-    val compatible = candidates.filter {
-        (region == null || gameTitleRegionLabel(gameSearchLocaleTags(it))?.let(::gameDatSearchKey) == region) &&
-            (language == null || gameTitleLanguageLabel(gameSearchLocaleTags(it))?.let(::gameDatSearchKey) == language)
+    val requested = gameTitlePresentation(gameSearchLocaleTags(hint))
+    val region = requested.regionLabel?.let(::gameDatSearchKey)
+    val language = requested.languageLabel?.let(::gameDatSearchKey)
+    val compatible = if (region == null && language == null) candidates.distinct() else candidates.filter {
+        val locale = gameTitlePresentation(gameSearchLocaleTags(it))
+        (region == null || locale.regionLabel?.let(::gameDatSearchKey) == region) &&
+            (language == null || locale.languageLabel?.let(::gameDatSearchKey) == language)
     }.distinct()
     val normal = compatible.filter { gameDatSearchKey(gameDisplayTitle(it)) == base }
     if (normal.isNotEmpty()) return normal

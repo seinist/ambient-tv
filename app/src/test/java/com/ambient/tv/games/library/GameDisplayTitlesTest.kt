@@ -86,4 +86,17 @@ class GameDisplayTitlesTest {
         assertEquals("Game (The (Lost Levels))", gameDisplayTitle("Game (The (Lost Levels)) (Europe)"))
         assertEquals("Game (The (Lost Levels))", gameDisplayTitle("Game (The (Lost Levels)) (En,Ja)"))
     }
+
+    @Test fun combinedPresentationPreservesWhitespaceAndUnknownAnnotations() {
+        for (title in listOf("", "  ", "Game ", "Game\u00a0", "Game (II)  ", "Game [unknown]", "日本語")) {
+            val result = gameTitlePresentation(title)
+            assertEquals(title, result.title)
+            assertNull(result.regionLabel)
+            assertNull(result.languageLabel)
+        }
+        val result = gameTitlePresentation("Game (II) (Europe) [En,Fr]  ")
+        assertEquals("Game (II)", result.title)
+        assertEquals("Europe", result.regionLabel)
+        assertEquals("En, Fr", result.languageLabel)
+    }
 }

@@ -11,7 +11,7 @@ internal fun gameTitleRegionLabel(title: String): String? = gameTitlePresentatio
 /** Language editions remain distinguishable after their locale tags leave the primary title. */
 internal fun gameTitleLanguageLabel(title: String): String? = gameTitlePresentation(title).languageLabel
 
-private data class GameTitlePresentation(
+internal data class GameTitlePresentation(
     val title: String,
     val regionLabel: String? = null,
     val languageLabel: String? = null,
@@ -24,8 +24,11 @@ private data class GameTitleSuffix(
     val removable: Boolean get() = regions.isNotEmpty() || languages.isNotEmpty()
 }
 
-private fun gameTitlePresentation(title: String): GameTitlePresentation {
-    var prefix = title.trimEnd()
+internal fun gameTitlePresentation(title: String): GameTitlePresentation {
+    // The usual unannotated title needs no suffix lists, splitting or case folding.
+    val last = title.indexOfLast { !it.isWhitespace() }
+    if (last < 0 || (title[last] != ')' && title[last] != ']')) return GameTitlePresentation(title)
+    var prefix = if (last == title.lastIndex) title else title.substring(0, last + 1)
     val suffixes = mutableListOf<GameTitleSuffix>()
     while (prefix.isNotEmpty()) {
         val opening = when (prefix.last()) {
@@ -56,6 +59,7 @@ private fun gameTitlePresentation(title: String): GameTitlePresentation {
             else GameTitleSuffix(prefix.substring(start))
         prefix = prefix.substring(0, start).trimEnd()
     }
+    if (suffixes.none { it.removable }) return GameTitlePresentation(title)
     val orderedSuffixes = suffixes.asReversed()
     val regions = orderedSuffixes.flatMap { it.regions }
         .distinctBy { it.lowercase(Locale.ROOT) }
