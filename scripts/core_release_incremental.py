@@ -662,15 +662,14 @@ def index_matches_release(repo, profile, identity):
     # 1 MiB base64-encoding threshold as the catalog grows.
     response = gh("api", "-H", "Accept: application/vnd.github.raw+json",
                   f"repos/{repo}/contents/index.json?ref={sha}")
-    from core_channel_index import strict_json, verified_payload
+    from core_channel_index import decode_index_envelope, strict_json, verified_payload, validate_publishable_manifest
     try:
-        payload = strict_json(response)
-        if not all(isinstance(payload.get(field), str) and payload[field] for field in ("manifest", "signature")):
-            return False
-        manifest = base64.b64decode(payload["manifest"], validate=True)
-        signature = base64.b64decode(payload["signature"], validate=True)
+        manifest, signature = decode_index_envelope(response)
         if digest(manifest) != identity["manifest_sha256"]:
             return False
+        # The history lookup authenticated these exact manifest bytes. Both
+        # signature-equivalence paths must still satisfy current app admission.
+        validate_publishable_manifest(strict_json(manifest), profile)
         if digest(signature) == identity["signature_sha256"]:
             return True
         # The publisher preserves an already-authenticated ref when ECDSA
