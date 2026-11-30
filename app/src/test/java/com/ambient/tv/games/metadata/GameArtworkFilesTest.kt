@@ -309,4 +309,26 @@ class GameArtworkFilesTest {
         } finally { Files.deleteIfExists(linked.file.toPath()) }
     }
 
+
+    @Test fun equalLengthMutationWithRestoredMtimeCannotCommitDecodedArtwork() {
+        val context = storageContext(temporary.newFolder("stage-content"))
+        val files = GameArtworkFiles(context)
+        val png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAFElEQVR4nGPUSljAAANMDEgAhQMAKzgBMKX6+B0AAAAASUVORK5CYII=")
+        val staged = files.stage(png.inputStream())
+        try {
+            java.io.RandomAccessFile(staged.file, "rw").use { it.seek(0); it.write(0) }
+            Files.setLastModifiedTime(staged.file.toPath(), staged.stamp.modified)
+            assertEquals(staged.stamp, artworkStageStamp(staged.file.parentFile!!, staged.file))
+            assertThrows(java.io.IOException::class.java) {
+                files.commit("game", GameArtworkKind.COVER, staged)
+            }
+            val directory = File(File(context.filesDir, "game_artwork"), GameArtworkFiles.directoryKey("game"))
+            assertTrue(directory.listFiles().orEmpty().isEmpty())
+        } finally { files.discard(staged) }
+        val clean = files.stage(png.inputStream())
+        val result = File(files.commit("game", GameArtworkKind.COVER, clean))
+        assertArrayEquals(png, result.readBytes())
+        assertEquals(4 to 3, files.dimensions(result.absolutePath))
+    }
 }
