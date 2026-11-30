@@ -4,7 +4,6 @@ import com.ambient.tv.data.files.SeekableMedia
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
-import java.util.Locale
 
 private val gdiTrackPattern = Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+("[^"]+"|\S+)\s+\d+\s*$""")
 
@@ -58,11 +57,16 @@ internal fun readDirectGdiNames(
     val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
     val tracks = parseGdiTrackNames(text, maxTracks)
     val names = listOf(descriptor) + tracks
-    val seen = HashSet<String>()
+    // Validate every name before the caller opens any native VFS handles.
+    // The shared path graph also rejects malformed UTF-16 and overlong UTF-8 paths.
+    val paths = GameArchivePathIndex()
     for (name in names) {
-        if (GameRomPreparer.safeRelativePath(name) != name || '/' in name ||
-            !seen.add(name.lowercase(Locale.ROOT)))
-            throw IOException("Unsafe or colliding direct GDI filename: $name")
+        checkActive()
+        if ('/' in name || '\\' in name || paths.add(name) != name)
+            throw IOException("Unsafe direct GDI filename: $name")
     }
+    checkActive()
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    if (media.size != expectedSize) throw IOException("Changed GDI descriptor size")
     return names
 }
