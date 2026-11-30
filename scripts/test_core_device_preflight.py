@@ -5,7 +5,7 @@ import struct
 import tempfile
 import unittest
 
-from core_device_preflight import MACHINES, elf, verify_downloads
+from core_device_preflight import MACHINES, elf, runner_receipt, verify_downloads, verify_runner_receipt
 from core_device_qualification import ABIS, profiles_for
 
 SHA = "a"*40
@@ -111,6 +111,34 @@ class PreflightTest(unittest.TestCase):
                     jit_report.write_text(json.dumps(info))
                 with self.assertRaises((ValueError, OSError)):
                     self.check(fixture, abi, jit=True)
+
+    def test_runner_receipt_and_selective_reruns(self):
+        for abi in ABIS:
+            with self.subTest(abi=abi), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                runner, receipt = root/"runner", root/"runner-receipt.json"
+                runner.write_bytes(elf_bytes(abi, kind=2))
+                expected = runner_receipt(runner, abi, SHA, "20", 1)
+                receipt.write_text(json.dumps(expected))
+                for attempt in (1, 2, 9):
+                    self.assertEqual(verify_runner_receipt(runner, receipt, abi, SHA, "20", attempt), expected)
+                for key, value in (("schema", True), ("bytes", float(expected["bytes"])),
+                                   ("run_attempt", True), ("run_attempt", 3),
+                                   ("run_id", "21"), ("source_sha", "d"*40),
+                                   ("abi", "invalid"), ("sha256", "0"*64),
+                                   ("pt_load_alignments", [16384.0])):
+                    changed = dict(expected, **{key: value})
+                    receipt.write_text(json.dumps(changed))
+                    with self.assertRaises(ValueError):
+                        verify_runner_receipt(runner, receipt, abi, SHA, "20", 2)
+                receipt.write_text(json.dumps(expected))
+                runner.write_bytes(runner.read_bytes() + b"x")
+                with self.assertRaises(ValueError):
+                    verify_runner_receipt(runner, receipt, abi, SHA, "20", 2)
+                runner.write_bytes(elf_bytes(abi, kind=2))
+                receipt.unlink()
+                with self.assertRaises(ValueError):
+                    verify_runner_receipt(runner, receipt, abi, SHA, "20", 2)
 
     def test_elf_contract(self):
         with tempfile.TemporaryDirectory() as folder:
