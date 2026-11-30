@@ -59,6 +59,48 @@ class GameRomDatReaderTest {
         assertEquals(GameRomDatReader.Entry("0000ABCD", "Only Rom Name (Europe)"), seen[2])
     }
 
+    @Test fun partialTextCatalogsAndExcessiveNestingCannotReplaceThePreviousCatalog() {
+        val valid = "game ( name \"Complete\" rom ( name complete.pak crc 12345678 ) )"
+        for (tail in listOf(
+            " game ( name \"Truncated\" rom ( name partial.pak crc AABBCCDD )",
+            " game ( name \"unterminated",
+            " )",
+            " comment " + "(".repeat(65) + ")".repeat(65),
+        )) {
+            assertThrows(java.io.IOException::class.java) {
+                GameRomDatReader.parse(ByteArrayInputStream((valid + tail).toByteArray())) { }
+            }
+        }
+        val seen = mutableListOf<GameRomDatReader.Entry>()
+        assertEquals(1, GameRomDatReader.parse(ByteArrayInputStream(valid.toByteArray()), seen::add))
+        assertEquals(GameRomDatReader.Entry("12345678", "Complete"), seen.single())
+    }
+
+    @Test fun overlongCatalogNamesAreNotSilentlyTruncatedIntoAFalseIdentity() {
+        val longName = "X".repeat(161)
+        val text = "game ( name \"$longName\" rom ( name game.pak crc 12345678 ) )"
+        val xml = "<datafile><game name=\"$longName\"><rom crc=\"12345678\"/></game></datafile>"
+        for (data in listOf(text, xml)) {
+            assertEquals(0, GameRomDatReader.parse(ByteArrayInputStream(data.toByteArray())) {
+                throw AssertionError("Overlong title must not be published")
+            })
+        }
+    }
+
+    @Test fun interruptedAndStalledDatInputsFailRatherThanPublishPartialResults() {
+        Thread.currentThread().interrupt()
+        try {
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                GameRomDatReader.parse(ByteArrayInputStream("game ( )".toByteArray())) { }
+            }
+        } finally { Thread.interrupted() }
+        val stalled = object : java.io.InputStream() {
+            override fun read() = 0
+            override fun read(b: ByteArray, off: Int, len: Int) = 0
+        }
+        assertThrows(java.io.IOException::class.java) { GameRomDatReader.parse(stalled) { } }
+    }
+
     @Test fun xmlAfterWhitespaceIsStillReadAsXml() {
         val data = "\n  <datafile><game name=\"Tetris (World)\"><rom name=\"t.gb\" crc=\"46DF91AD\"/></game></datafile>"
         val seen = mutableListOf<GameRomDatReader.Entry>()

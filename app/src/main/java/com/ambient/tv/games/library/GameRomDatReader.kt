@@ -5,6 +5,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.InterruptedIOException
 import java.io.Reader
 import java.util.Locale
 import org.xmlpull.v1.XmlPullParser
@@ -18,6 +19,7 @@ object GameRomDatReader {
     data class Entry(val crc32: String, val title: String)
     private const val MAX_XML_BYTES = 32L * 1024 * 1024
     private const val MAX_ENTRIES = 150_000
+    private const val MAX_DEPTH = 64
 
     /**
      * Stream entries; the caller owns the InputStream and a transaction. No DTD/DOCTYPES,
@@ -27,12 +29,15 @@ object GameRomDatReader {
         val limited = object : FilterInputStream(input) {
             var total = 0L
             override fun read(): Int {
+                if (Thread.currentThread().isInterrupted) throw InterruptedIOException("DAT import interrupted")
                 val value = super.read()
                 if (value >= 0 && ++total > MAX_XML_BYTES) throw IOException("DAT exceeds size limit")
                 return value
             }
             override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (Thread.currentThread().isInterrupted) throw InterruptedIOException("DAT import interrupted")
                 val count = super.read(b, off, len)
+                if (len > 0 && count == 0) throw IOException("DAT input made no progress")
                 if (count > 0 && (total + count).also { total = it } > MAX_XML_BYTES)
                     throw IOException("DAT exceeds size limit")
                 return count
@@ -69,22 +74,23 @@ object GameRomDatReader {
             val event = parser.nextToken()
             if (event == XmlPullParser.END_DOCUMENT) break
             if (event == XmlPullParser.DOCDECL) throw IOException("DTD is not allowed in DAT")
+            if (parser.depth > MAX_DEPTH) throw IOException("DAT nesting exceeds limit")
             if (event == XmlPullParser.END_TAG && parser.name in listOf("game", "machine")) name = null
             if (event != XmlPullParser.START_TAG) continue
             when (parser.name) {
                 "game", "machine" -> {
-                    name = parser.getAttributeValue(null, "name")?.take(160)?.trim()
+                    name = parser.getAttributeValue(null, "name")?.trim()
                 }
                 "rom" -> {
                     val crc = parser.getAttributeValue(null, "crc")
                         ?.trim()?.uppercase(Locale.ROOT) ?: continue
-                    if (!crc.matches(Regex("[0-9A-F]{8}"))) continue
+                    if (!crc.matches(CRC)) continue
                     val title = name?.takeIf { it.isNotBlank() }
                         ?: parser.getAttributeValue(null, "name")?.substringBeforeLast('.')?.trim()
                         ?: continue
                     if (!validTitle(title)) continue
-                    receive(Entry(crc, title))
                     if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
+                    receive(Entry(crc, title))
                 }
             }
         }
@@ -104,19 +110,23 @@ object GameRomDatReader {
         var romName: String? = null
         var romCrc: String? = null
         var count = 0
+        fun open(block: String) {
+            if (blocks.size >= MAX_DEPTH) throw IOException("DAT nesting exceeds limit")
+            blocks.addLast(block)
+        }
         var token = tokens.next()
         while (token != null) {
             when (token) {
-                ClrMameProTokens.OPEN -> { blocks.addLast(""); token = tokens.next() }
+                ClrMameProTokens.OPEN -> { open(""); token = tokens.next() }
                 ClrMameProTokens.CLOSE -> {
-                    val closed = blocks.removeLastOrNull()
+                    val closed = blocks.removeLastOrNull() ?: throw IOException("Unexpected closing parenthesis in DAT")
                     if (closed == "rom" && blocks.lastOrNull() in GAME_BLOCKS) {
                         val crc = romCrc?.trim()?.uppercase(Locale.ROOT)
-                        val title = gameName?.trim()?.take(160)?.takeIf(String::isNotBlank)
+                        val title = gameName?.trim()?.takeIf(String::isNotBlank)
                             ?: romName?.substringBeforeLast('.')?.trim()
                         if (crc != null && crc.matches(CRC) && title != null && validTitle(title)) {
-                            receive(Entry(crc, title))
                             if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
+                            receive(Entry(crc, title))
                         }
                         romName = null
                         romCrc = null
@@ -128,7 +138,7 @@ object GameRomDatReader {
                     val next = tokens.next()
                     token = when {
                         next == ClrMameProTokens.OPEN -> {
-                            blocks.addLast(if (token.quoted) "" else key)
+                            open(if (token.quoted) "" else key)
                             if (key in GAME_BLOCKS) gameName = null
                             if (key == "rom") { romName = null; romCrc = null }
                             tokens.next()
@@ -145,6 +155,7 @@ object GameRomDatReader {
                 }
             }
         }
+        if (blocks.isNotEmpty()) throw IOException("Truncated DAT block")
         return count
     }
 
@@ -161,7 +172,7 @@ private class ClrMameProTokens(private val reader: Reader) {
 
     fun next(): Token? {
         var value = read()
-        while (value >= 0 && value.toChar().isWhitespace()) value = read()
+        while (value >= 0 && (value.toChar().isWhitespace() || value == 0xFEFF)) value = read()
         if (value < 0) return null
         return when (val char = value.toChar()) {
             '(' -> OPEN
@@ -170,7 +181,8 @@ private class ClrMameProTokens(private val reader: Reader) {
                 val text = StringBuilder()
                 while (true) {
                     val next = read()
-                    if (next < 0 || next == '"'.code) break
+                    if (next < 0) throw IOException("Unterminated quoted DAT value")
+                    if (next == '"'.code) break
                     if (text.length >= MAX_TOKEN) throw IOException("DAT value too long")
                     text.append(next.toChar())
                 }
