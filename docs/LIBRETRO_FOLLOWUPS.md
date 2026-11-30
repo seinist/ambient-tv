@@ -134,6 +134,11 @@ manifests retain the old optional version/profile/created defaults but must
 explicitly contain a tag and core array. Every core record requires a typed
 identity, archive digest and integer size. Existing signature, manifest
 identity, ABI and revision checks still apply before release selection.
+The complete authenticated index is validated and indexed by canonical asset
+name before advancing the persistent revision guard; subsequent core lookups
+use that index rather than scanning the manifest again. Both indexed and legacy
+manifests reject compressed archive sizes outside 1 byte through 128 MiB (the existing
+installer limit). This does not change profile fallback or signature policy.
 
 Validation is bounded to 8 MiB, 64 levels of nesting, 16384 keys per object and
 1024 UTF-16 code units per key. Unknown fields remain forward-compatible within
@@ -157,6 +162,16 @@ asset, including server SHA-256, size and uploaded state. The same check and
 recipe freshness gate run again before the app channel ref advances. Missing
 server digests for newly uploaded assets fail closed after bounded retries.
 This is not an atomic transaction across GitHub release, asset and Git ref APIs.
+New and reused core ZIPs must also satisfy the Android installer's 128 MiB
+compressed and expanded limits. The release gate checks the single canonical
+local entry against the central directory, CRC, exact compressed extent and
+actual bounded decompression; stored and raw-deflated seekable ZIPs from the
+production zip -q -X command are supported. Noncanonical historical ZIPs may
+require repackaging or rebuilding rather than bypassing this gate. Reuse adds
+a local verification pass, not an unconditional native rebuild. Host tests
+compared the Python gate with the real Kotlin/JDK archive extractor at the
+128 MiB expanded boundary and one byte beyond; Android execution remains
+unverified.
 
 Signed history uses the same strict UTF-8/unique-key JSON decoding as the index
 publisher and validates all signed core identities, including entries outside the
