@@ -105,7 +105,16 @@ void protectSceneFreeLayers(const Cache& cache,const Free& free,const uint64_t* 
                     return capacity[a]!=capacity[b]?capacity[a]>capacity[b]:priority[a]<priority[b];
                 });
                 for(unsigned i=0;remaining&&i<candidates;++i){
-                    const auto handle=order[i];
+                    auto handle=order[i];
+                    if(capacity[handle]>=remaining){
+                        // One array suffices for the residual demand.
+                        // Prefer the smallest sufficient free slab rather
+                        // than pinning a large fully free allocation for
+                        // a few layers. The first equal-capacity handle
+                        // retains the decoder's reverse-list tie break.
+                        for(unsigned j=i+1;j<candidates&&capacity[order[j]]>=remaining;++j)
+                            if(capacity[order[j]]<capacity[handle])handle=order[j];
+                    }
                     live.insert(static_cast<Handle>(handle));
                     remaining-=std::min(remaining,capacity[handle]);
                 }
