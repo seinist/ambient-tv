@@ -133,7 +133,7 @@ public:
         release();if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
     }
     bool beginFrame(NativeFrameSlot& frame) {
-        if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command())return false;
+        if(!initialized_||!checkChildren()||frame_||!frame.command())return false;
         frame_=&frame;used_=true;
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         cpuBackedCaptures_.reset();captureMapped_=false;allocatedCaptureKey_=64;
@@ -143,7 +143,10 @@ public:
                     return static_cast<EmulatorRenderer*>(context)->retireRecording();
                 },this)||
            !main().bindFrame(frame,captures_,scene())||!sub().bindFrame(frame,captures_,scene())){
-            fail(VK_ERROR_INITIALIZATION_FAILED);return false;
+            // Preserve a child device-loss result even when bind failed
+            // before the remaining children could be attached.
+            if(checkChildren())fail(VK_ERROR_INITIALIZATION_FAILED);
+            return false;
         }
         if(!aux_.view()){
             auto r=aux_.update(frame.command(),frame.uploads(),0,auxWords_[0].data(),256);
@@ -151,13 +154,12 @@ public:
             if(r!=VK_SUCCESS){fail(r);return false;}
         }
         if(!scene().view()||restart3D_){scene().RenderFrame();restart3D_=false;}
-        if(scene().status()!=VK_SUCCESS){fail(scene().status());return false;}
-        return true;
+        return checkChildren();
     }
     // Called after NDS::RunFrame. Handles the emulator's blank-frame path
     // without publishing an incomplete image from the previous frame.
     bool finishFrame() {
-        if(!frame_||status_!=VK_SUCCESS||!checkChildren())return false;
+        if(!initialized_||!checkChildren()||!frame_)return false;
         if(!display_.view()){
             const auto r=recordDisplay(lastLine_,192,false);
             if(r!=VK_SUCCESS){fail(r);return false;}
@@ -178,6 +180,9 @@ public:
     // is still usable. Never claim that unsubmitted writes survived.
     void abortFrame(VkResult cause=VK_ERROR_INITIALIZATION_FAILED) noexcept {
         fail(cause);
+        // A nested 2D/3D callback can report device loss after another
+        // failure was latched. Observe it before capture recovery.
+        (void)checkChildren();
         unbindFrame();
         recoverSubmittedCaptures();
         captures_.invalidateRecording();
@@ -573,7 +578,11 @@ private:
         return true;
     }
     bool checkChildren() noexcept {
-        for(auto status:{main().status(),sub().status(),scene().status()})
+        // Also valid during partial initialization and abort: null owners
+        // have no result, but any actual device loss takes precedence.
+        for(auto status:{Rend2D_A?main().status():VK_SUCCESS,
+                         Rend2D_B?sub().status():VK_SUCCESS,
+                         Rend3D?scene().status():VK_SUCCESS})
             if(status!=VK_SUCCESS)fail(status);
         return status_==VK_SUCCESS;
     }
