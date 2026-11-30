@@ -140,6 +140,42 @@ class PreflightTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify_runner_receipt(runner, receipt, abi, SHA, "20", 2)
 
+    def test_receipt_cli_and_strict_metadata(self):
+        import subprocess
+        import sys
+        script = Path(__file__).with_name("core_device_preflight.py")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            catalog, evidence, directory, runner = self.fixture(root, "arm64-v8a")
+            cat, proof, receipt = root/"catalog.json", root/"evidence.json", root/"runner-receipt.json"
+            cat.write_bytes(catalog)
+            proof.write_text(json.dumps(evidence))
+            cmd = [sys.executable, str(script), "--abi", "arm64-v8a", "--source", SHA,
+                   "--runner", str(runner)]
+            create = cmd + ["--run-id", "20", "--attempt", "1",
+                            "--write-runner-receipt", str(receipt)]
+            subprocess.run(create, check=True, capture_output=True, timeout=10)
+            verify = cmd + ["--run-id", "10", "--attempt", "2", "--catalog", str(cat),
+                            "--evidence", str(proof), "--directory", str(directory),
+                            "--runner-receipt", str(receipt), "--runner-run-id", "20",
+                            "--runner-run-attempt", "2"]
+            valid = subprocess.run(verify, check=True, capture_output=True, timeout=10)
+            self.assertIn(b"Verified 3 downloaded core artifacts", valid.stdout)
+            self.assertNotEqual(subprocess.run(create, capture_output=True, timeout=10).returncode, 0)
+            for raw in ("[]", "null", '{"schema":1,"schema":1}'):
+                receipt.write_text(raw)
+                with self.assertRaises(ValueError):
+                    verify_runner_receipt(runner, receipt, "arm64-v8a", SHA, "20", 2)
+                result = subprocess.run(verify, capture_output=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn(b"Verified", result.stdout)
+            for cat_bytes, proof_bytes, source, run in ((b"[]", proof.read_bytes(), SHA, "10"),
+                    (catalog, b"null", SHA, "10"), (catalog, proof.read_bytes(), "invalid", "10"),
+                    (catalog, proof.read_bytes(), SHA, "0")):
+                with self.assertRaises(ValueError):
+                    verify_downloads(cat_bytes, proof_bytes, source, run, 2, NDK,
+                                     "arm64-v8a", "", False, directory, runner)
+
     def test_elf_contract(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/"elf"
