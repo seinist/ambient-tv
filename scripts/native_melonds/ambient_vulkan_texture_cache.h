@@ -214,7 +214,8 @@ public:
            (rollover&&!context)||(!rollover&&(context||reserve))||
            bool(admission)!=bool(admissionContext))return false;
         if(admission){
-            const auto r=admission(admissionContext);
+            auto r=admission(admissionContext);
+            if(health)r=health->observe(r);
             if(r!=VK_SUCCESS){failed(r);return false;}
         }
         cmd_=cmd;arena_=&arena;rollover_=rollover;context_=context;reserve_=reserve;
@@ -230,7 +231,7 @@ public:
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
         admission_=nullptr;admissionContext_=nullptr;health_=nullptr;
     }
-    VkResult status() const noexcept{return failure_;}
+    VkResult status() const noexcept{return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:failure_;}
     VkDeviceSize allocatedBytes() const noexcept{return allocated_;}
     bool pressured() const noexcept {
         return allocated_>=budget_-budget_/4||activeCount_>=arrays_.size()*3/4;
@@ -341,6 +342,7 @@ public:
         // UNDEFINED -> TRANSFER_DST transition already admitted this write.
         // Repeated uploads and previously visible layers retain their WAW
         // or shader-read -> transfer-write dependencies.
+        if(!deviceHealthy())return;
         if(!entry->pendingClear.remove(layer))
             vkCmdPipelineBarrier(cmd_,rewriting?VK_PIPELINE_STAGE_TRANSFER_BIT:
                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,

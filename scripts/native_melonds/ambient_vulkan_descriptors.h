@@ -75,7 +75,7 @@ public:
         return observed;
     }
     bool pressured() const noexcept {return budget_.pressured();}
-    bool hasCapacity(DescriptorCounts request) const noexcept{return pool_&&budget_.fits(request);}
+    bool hasCapacity(DescriptorCounts request) const noexcept{return !deviceLost()&&pool_&&budget_.fits(request);}
     DescriptorCounts used() const noexcept{return budget_.used();}
     bool writeUniform(const RasterProgram& program, VkDescriptorSet set, uint32_t binding,
                       const VkDescriptorBufferInfo& buffer) const noexcept {

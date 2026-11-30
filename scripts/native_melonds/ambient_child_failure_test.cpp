@@ -204,5 +204,25 @@ int main(){
         assert(pool.admitRecording()==(expected==VK_SUCCESS)&&evidence.calls==calls);
         ++count;
       }
+    // Loss at entry or after a previously successful admission is
+    // terminal even when the child callback still reports success.
+    for(bool initial:{false,true})for(bool explicitGate:{false,true})for(bool complete:{false,true}){
+        VulkanQueueHealth health;TextureUploadArena arena;TexturePool pool;AdmissionEvidence evidence{};
+        if(initial)health.observe(VK_ERROR_DEVICE_LOST);
+        assert(pool.beginFrame(1,arena,nullptr,nullptr,0,admitTexture,&evidence,&health)==!initial);
+        assert(evidence.calls==unsigned(!initial));
+        health.observe(VK_ERROR_DEVICE_LOST);
+        if(explicitGate)assert(!pool.admitRecording());
+        pool.endFrame(complete);
+        assert(pool.failure_==VK_ERROR_DEVICE_LOST&&!pool.flushes&&!pool.health_);
+        ++count;
+    }
+    for(auto status:results){
+        VulkanQueueHealth health;TextureUploadArena arena;TexturePool pool;AdmissionEvidence evidence{status};
+        assert(pool.beginFrame(1,arena,nullptr,nullptr,0,admitTexture,&evidence,&health)==(status==VK_SUCCESS));
+        assert(health.lost()==(status==VK_ERROR_DEVICE_LOST));
+        pool.endFrame(false);
+        assert(!pool.health_);++count;
+    }
     std::printf("PASS %u native child lifecycle and abort cases\n",count);
 }
