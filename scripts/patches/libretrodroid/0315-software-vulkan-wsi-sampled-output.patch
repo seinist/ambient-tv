@@ -63,10 +63,17 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1850,3 +1850,10 @@
+@@ -1850,3 +1850,17 @@
      releaseRetainedBridge();
 +#if defined(__ANDROID__)
 +    // Device-idle (including device loss) above proves no pending reads.
++    // Shader framebuffers and residual views must die before their images.
++    softwareNormalizer.releaseGpu();
++    nativeSlang.releaseGpu();
++    if (!softwareCanonical.close(true)) return false;
++    softwareCanonicalWidth = softwareCanonicalHeight = 0;
++    softwareNormalizerPath.clear();
++    softwareNormalizer.setPresetPath("");
 +    for (auto& source : softwareSources) {
 +        if (!source.retireRead(true) || !source.close()) return false;
 +    }
@@ -77,11 +84,33 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1960,4 +1960,213 @@
+@@ -1960,4 +1960,304 @@
      return true;
  }
  
 +#if defined(__ANDROID__)
++bool VulkanBackend::setSoftwareNormalizerPath(const std::string& path) {
++    if (path == softwareNormalizerPath) return true;
++    if (hasFatalError() || shutdownReady || !waitForDeviceIdle()) return false;
++    // The path is prepared from the application's pinned assets. Do not
++    // permit a selected temporal pack to choose its own normalizing shader.
++    const auto suffix = [&](const char* name) {
++        const std::string end(name);
++        return path.size() >= end.size() && path.compare(path.size()-end.size(),end.size(),end) == 0;
++    };
++    if (!path.empty() && !suffix("/software-pixel.slangp") &&
++            !suffix("/sharp-bilinear-pq.slangp") &&
++            !suffix("/sharp-bilinear-scrgb.slangp")) return false;
++    softwareNormalizer.releaseGpu();
++    nativeSlang.releaseGpu();
++    if (!softwareCanonical.close(true)) return false;
++    softwareCanonicalWidth = softwareCanonicalHeight = 0;
++    softwareNormalizer.setPresetPath(path);
++    softwareNormalizerPath = path;
++    invalidateNativeFrame();
++    return true;
++}
++
 +bool VulkanBackend::presentSoftwareFrame(AHardwareBuffer* buffer, int pixelFormat,
 +        unsigned width, unsigned height, size_t pitch, float aspect, bool pictureCompatible,
 +        unsigned transfer) {
@@ -93,13 +122,17 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    if (hasFatalError() || shutdownReady) return false;
 +    // Software transfer evidence comes from the current callback's accepted
 +    // pixel-format ABI, not from the UI or from an old imported image.
++    const auto handshake = Environment::getInstance().getHdrSourceStatus();
 +    const bool linear = transfer == 3u && pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F &&
-+        (Environment::getInstance().getHdrSourceStatus() & 12u) == 12u;
++        (handshake & 12u) == 12u;
++    const bool pq = transfer == 1u && pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 &&
++        (handshake & 3u) == 3u;
 +    const bool sdr = transfer == 0u && (pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
-+        pixelFormat == RETRO_PIXEL_FORMAT_RGB565);
-+    setFrameTransferEvidence(linear ? 3u : 0u);
++        pixelFormat == RETRO_PIXEL_FORMAT_RGB565 ||
++        pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8);
++    setFrameTransferEvidence(linear ? 3u : pq ? 1u : 0u);
 +    if (hasFatalError() || shutdownReady) return false;
-+    if (!pictureCompatible || (!linear && !sdr) || nativeOutputTransfer != transfer ||
++    if (!pictureCompatible || (!linear && !pq && !sdr) || nativeOutputTransfer != transfer ||
 +            !nativeSlang.requested() || !buffer || !width || !height ||
 +            Environment::getInstance().getScreenRotation() != 0.0F)
 +        return true;
@@ -110,10 +143,46 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        width, height, coreAspect, nativeIntegerScaling, nativeIntegerScalingAuto);
 +    const SlangFrameGeometry geometry {width, height, nativeSdrExtent.width, nativeSdrExtent.height,
 +        static_cast<float>(viewport.x), static_cast<float>(viewport.y), viewport.width, viewport.height};
-+    if (!nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry, transfer) ||
-+            !nativeSlang.supportsSampledOnlySource()) {
-+        disableNativeSdrSwapchain("software input requires a sampled-only Vulkan shader chain; GLES retained");
++    // Resizing the canonical image must first destroy all filter-chain
++    // views and history that could still reference its old allocation.
++    const VkFormat canonicalFormat = linear ? VK_FORMAT_R16G16B16A16_SFLOAT :
++        pq ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
++    if (softwareCanonical.image() && (softwareCanonicalWidth != width ||
++            softwareCanonicalHeight != height || softwareCanonical.format() != canonicalFormat)) {
++        nativeSlang.releaseGpu();
++        softwareNormalizer.releaseGpu();
++        if (!softwareCanonical.close(true)) return false;
++        softwareCanonicalWidth = softwareCanonicalHeight = 0;
++    }
++    if (!nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry, transfer)) {
++        disableNativeSdrSwapchain("software Vulkan shader unavailable; GLES retained");
 +        return !hasFatalError();
++    }
++    const bool normalize = !nativeSlang.supportsSampledOnlySource();
++    if (normalize) {
++        // Old runtimes without a borrowed-view extension cannot safely
++        // normalize a swizzled AHB. Keep GLES rather than raw-copy its bytes.
++        const SlangFrameGeometry identity{width,height,width,height,0,0,width,height};
++        if (!softwareNormalizer.requested() ||
++                !softwareNormalizer.ensure(instance,gpu,device,queue,vk.getInstanceProcAddr,&identity,transfer) ||
++                !softwareNormalizer.supportsSampledOnlySource()) {
++            disableNativeSdrSwapchain("software history normalization unavailable; GLES retained");
++            return !hasFatalError();
++        }
++        const auto instanceFn = [&](const char* name) { return vk.getInstanceProcAddr(instance,name); };
++        const auto deviceFn = [&](const char* name) { return vk.getDeviceProcAddr(device,name); };
++        SoftwareVulkanCanonicalImage::Dispatch d{};
++        d.create = vk.createImage; d.destroy = vk.destroyImage;
++        d.requirements = reinterpret_cast<PFN_vkGetImageMemoryRequirements>(deviceFn("vkGetImageMemoryRequirements"));
++        d.memoryProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(instanceFn("vkGetPhysicalDeviceMemoryProperties"));
++        d.formatProperties = vk.getPhysicalDeviceFormatProperties;
++        d.allocate = vk.allocateMemory; d.free = vk.freeMemory; d.bind = vk.bindImageMemory;
++        if (!softwareCanonical.ensure(gpu,device,d,width,height,canonicalFormat,
++                SoftwareVulkanCanonicalImage::maxBytes,true)) {
++            disableNativeSdrSwapchain("software history canonical image unavailable; GLES retained");
++            return !hasFatalError();
++        }
++        softwareCanonicalWidth = width; softwareCanonicalHeight = height;
 +    }
 +    // Keep at most three exact imports under a separate 64 MiB cap. The
 +    // acquired AHB references prevent pointer recycling while cached.
@@ -215,10 +284,39 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        source->retireRead(false, true);
 +        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "software Vulkan Slang ownership");
 +    }
-+    const bool recorded = nativeSlang.record(commands, nativeSlangFrame++, source->image(), source->format(),
++    VkImage shaderInput = source->image();
++    VkFormat shaderFormat = source->format();
++    VkImageView shaderView = source->view();
++    bool normalized = true;
++    const auto fps = Environment::getInstance().getGameTimingFps();
++    if (normalize) {
++        // Source is sampled using its exact component map, then the
++        // canonical result is used for original-history raw transfers.
++        // Old contents are discarded: the normalizer covers every texel.
++        VkImageMemoryBarrier canonicalBarrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
++        canonicalBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++        canonicalBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++        canonicalBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++        canonicalBarrier.srcQueueFamilyIndex = canonicalBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        canonicalBarrier.image = softwareCanonical.image();
++        canonicalBarrier.subresourceRange = range;
++        vk.cmdPipelineBarrier(commands,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
++            0,0,nullptr,0,nullptr,1,&canonicalBarrier);
++        normalized = softwareNormalizer.record(commands,nativeSlangFrame,source->image(),source->format(),width,height,
++            softwareCanonical.image(),softwareCanonical.format(),width,height,0,0,width,height,
++            float(width)/float(height),fps,source->view());
++        canonicalBarrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++        canonicalBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
++        canonicalBarrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++        canonicalBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++        vk.cmdPipelineBarrier(commands,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
++            0,0,nullptr,0,nullptr,1,&canonicalBarrier);
++        shaderInput = softwareCanonical.image(); shaderFormat = softwareCanonical.format(); shaderView = VK_NULL_HANDLE;
++    }
++    const bool recorded = normalized && nativeSlang.record(commands, nativeSlangFrame++, shaderInput, shaderFormat,
 +        width, height, target, nativeSdrFormat, nativeSdrExtent.width, nativeSdrExtent.height,
 +        static_cast<float>(viewport.x), static_cast<float>(viewport.y), viewport.width, viewport.height,
-+        coreAspect, Environment::getInstance().getGameTimingFps(), source->view());
++        coreAspect, fps, shaderView);
 +    // Even partially recorded shader work is submitted and retired before
 +    // disabling WSI, and never presented as a completed picture.
 +    VkImageMemoryBarrier release{};
@@ -285,7 +383,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        return !hasFatalError();
 +    }
 +    nativePresentation.didPresentFrame();
-+    nativeSdrStatus.store(7u | 64u | (linear ? 128u : 0u), std::memory_order_release);
++    nativeSdrStatus.store(7u | 64u | (linear ? 128u : pq ? 16u : 0u), std::memory_order_release);
 +    return true;
 +}
 +#endif

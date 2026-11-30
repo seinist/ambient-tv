@@ -271,15 +271,6 @@ diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/so
              pitch > std::numeric_limits<size_t>::max() / height ||
              VkDeviceSize(pitch) > maxBytes / height)
              return VK_ERROR_FORMAT_NOT_SUPPORTED;
-diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
---- a/src/main/cpp/vulkan/vulkanbackend.cpp
-+++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -2010,3 +2010,4 @@
-     const bool sdr = transfer == 0u && (pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
--        pixelFormat == RETRO_PIXEL_FORMAT_RGB565);
-+        pixelFormat == RETRO_PIXEL_FORMAT_RGB565 ||
-+        pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8);
-     setFrameTransferEvidence(linear ? 3u : pq ? 1u : 0u);
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
