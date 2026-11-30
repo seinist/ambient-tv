@@ -324,11 +324,14 @@ class GameCoreManager @Inject constructor(
             }
             if (found != null) {
                 val (build, url, tag) = found
-                val archive = fetchCoreZip(url, CoreArchiveIntegrity(build.sha256, build.size), onProgress)
+                val integrity = CoreArchiveIntegrity(build.sha256, build.size)
+                val archive = fetchCoreZip(url, integrity, onProgress)
                 try {
-                    return@withContext install(core, archive.inputStream(), zipped = true,
+                    if (!Files.isRegularFile(archive.toPath(), NOFOLLOW_LINKS))
+                        throw GameCoreSignatureException("Invalid staged core archive")
+                    return@withContext installCore(core, Files.newInputStream(archive.toPath(), NOFOLLOW_LINKS), zipped = true,
                         origin = (if (source.experimentalProfile != null) SOURCE_EXPERIMENT_PREFIX else SOURCE_AMBIENT_PREFIX) + tag,
-                        source = source)
+                        source = source, integrity = integrity)
                 } finally {
                     archive.delete()
                 }
@@ -360,7 +363,13 @@ class GameCoreManager @Inject constructor(
      * a download; [origin] is shown in settings (the buildbot or the file it came from).
      */
     suspend fun install(core: GameCore, input: InputStream, zipped: Boolean, origin: String, source: GameCoreSource = GameCoreSource.AUTO): File =
-        CoreInstallInput(input).use { owned ->
+        installCore(core, input, zipped, origin, source, integrity = null)
+
+    private suspend fun installCore(
+        core: GameCore, input: InputStream, zipped: Boolean, origin: String, source: GameCoreSource,
+        integrity: CoreArchiveIntegrity?,
+    ): File = CoreInstallInput(input).use { owned ->
+            require(integrity == null || zipped)
             // The outer use also covers cancellation before the IO dispatcher starts.
             withContext(Dispatchers.IO) {
                 owned.use {
@@ -375,7 +384,11 @@ class GameCoreManager @Inject constructor(
                     try {
                         if (zipped) {
                             partial.outputStream().use { out ->
-                                extractCoreArchive(owned, out, core.id, MAX_CORE_ZIP, MAX_CORE_BINARY) { job?.ensureActive() }
+                                if (integrity != null) {
+                                    extractVerifiedCoreArchive(owned, out, core.id, MAX_CORE_ZIP, MAX_CORE_BINARY, integrity) { job?.ensureActive() }
+                                } else {
+                                    extractCoreArchive(owned, out, core.id, MAX_CORE_ZIP, MAX_CORE_BINARY) { job?.ensureActive() }
+                                }
                             }
                         } else {
                             partial.outputStream().use { out ->
@@ -441,7 +454,6 @@ class GameCoreManager @Inject constructor(
     }
 
     /** Where the installed core came from and when, or null (older installs, none). */
-    @Synchronized
     @Synchronized
     fun info(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): GameCoreInfo? {
         if (runCatching { recoverCoreSlots(core, source) }.isFailure) return null
