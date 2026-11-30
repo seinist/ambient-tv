@@ -96,4 +96,24 @@ class GameRomCopyStageIdentityTest {
             }
         } finally { root.deleteRecursively() }
     }
+    @Test fun wrappedWriterFailureCannotPublishOrLoseCancellation() = runBlocking {
+        val root = Files.createTempDirectory("rom-copy-wrapped").toFile()
+        try {
+            val target = File(root, "rom.bin").apply { writeText("old") }
+            for (suppressed in listOf(false, true)) {
+                val cancel = java.util.concurrent.CancellationException("stop")
+                val wrapper = IOException("close")
+                if (suppressed) wrapper.addSuppressed(cancel) else wrapper.initCause(cancel)
+                val failure = runCatching {
+                    publishGameCopy(target, {}) {
+                        it.write(byteArrayOf(1, 2, 3))
+                        throw wrapper
+                    }
+                }.exceptionOrNull()
+                assertSame(cancel, failure)
+                assertEquals("old", target.readText())
+                assertEquals(listOf(target), root.listFiles()!!.toList())
+            }
+        } finally { root.deleteRecursively() }
+    }
 }
