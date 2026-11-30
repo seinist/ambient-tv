@@ -8,6 +8,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -59,15 +61,18 @@ class GameBiosManager @Inject constructor(
      * Status of every firmware file of [system] in [directory] (the shared system folder, or a RomM
      * server's for its games); checksums are cached only for a stable file identity.
      */
-    fun status(system: GameSystem, directory: File = storage.systemDirectory): List<GameBiosStatus> = system.bios.map { bios ->
-        val file = file(bios, directory)
-        val digest = checked.lookup(file)
-        val state = when {
-            digest == null -> GameBiosState.MISSING
-            digest.equals(bios.md5, ignoreCase = true) -> GameBiosState.PRESENT
-            else -> GameBiosState.OTHER_VERSION
+    fun status(system: GameSystem, directory: File = storage.systemDirectory): List<GameBiosStatus> {
+        val safeDirectory = Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS)
+        return system.bios.map { bios ->
+            val file = file(bios, directory)
+            val digest = if (safeDirectory) checked.lookup(file) else null
+            val state = when {
+                digest == null -> GameBiosState.MISSING
+                digest.equals(bios.md5, ignoreCase = true) -> GameBiosState.PRESENT
+                else -> GameBiosState.OTHER_VERSION
+            }
+            GameBiosStatus(system, bios, state)
         }
-        GameBiosStatus(system, bios, state)
     }
 
     /** A firmware file [core] cannot start [system]'s game without, or null when it has what it needs. */
@@ -84,23 +89,32 @@ class GameBiosManager @Inject constructor(
         if (matches.isEmpty()) throw FileNotFoundException(name)
         access.prepare(source)
         val target = File(storage.systemDirectory, matches.first().second.file)
-        runInterruptible {
-            access.open(source, path).use { media ->
-                GameBiosInstall.install(target, media.size, matches.map { it.second.md5 }, media::read)
+        val digest = runInterruptible {
+            try {
+                GameBiosInstall.installFromSource(target, matches.map { it.second.md5 },
+                    open = { access.open(source, path) }, size = { it.size },
+                    readAt = { media, offset, buffer, count -> media.read(offset, buffer, count) })
+            } finally {
+                // Invalidate even when cancellation races an already committed rename.
+                checked.invalidate(target)
             }
         }
-        checked.invalidate(target)
         GameBiosImport(
             file = target.name,
-            systems = matches.map { it.first.name }.distinct(),
+            systems = matches.filter { it.second.md5.equals(digest, ignoreCase = true) }
+                .map { it.first.name }.distinct(),
             verified = true,
         )
     }
 
     fun remove(bios: GameBios) {
         val target = file(bios)
-        checked.invalidate(target)
-        target.delete()
+        if (!Files.isDirectory(target.absoluteFile.parentFile!!.toPath(), NOFOLLOW_LINKS)) return
+        try {
+            target.delete()
+        } finally {
+            checked.invalidate(target)
+        }
     }
 
     companion object {
