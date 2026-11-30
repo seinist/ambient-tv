@@ -42,7 +42,9 @@ int main(){
         for(unsigned shortfall=1;shortfall<=3;++shortfall){
             const size_t cap=expected.size()-shortfall;std::vector<char> mem(cap+32,'\x5a');
             AmbientNestopiaStateOutput buf(&mem[16],cap);std::ostream out(&buf);chunk(out,seed%4,seed);
-            assert(!out.good()&&!buf.valid());out.clear();out.put('x');assert(!out.good());
+            assert(out.good()&&!buf.valid()&&buf.length()==expected.size());
+            assert(!memcmp(&mem[16],expected.data(),cap));
+            out.seekp(0);out.put('x');assert(out.good()&&!buf.valid());
             for(size_t i=0;i<16;++i)assert(mem[i]=='\x5a');
             for(size_t i=16+cap;i<mem.size();++i)assert(mem[i]=='\x5a');
             ++checks;
