@@ -131,7 +131,7 @@ def main():
         end = replace_source.index("void GPU::InstallAmbientRenderer(", start)
         (work / "ambient_engine_try_replace_hook.inc").write_text(replace_source[start:end])
         wrapper = (HERE / "ambient_libretro_vulkan_state.h").read_text()
-        start = wrapper.index("    bool TryRelease(")
+        start = wrapper.index("    bool TryReleaseEngine(")
         end = wrapper.index("    // Called after the engine renderer has been replaced", start)
         (work / "ambient_wrapper_try_release_hook.inc").write_text(wrapper[start:end])
         executable = work / "renderer-replacement-test"
