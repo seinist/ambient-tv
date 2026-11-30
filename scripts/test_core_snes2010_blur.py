@@ -66,7 +66,7 @@ class Snes2010BlurTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, patterns in [
             (["--target=aarch64-none-elf"],("eor","ushr")),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],("veor","vshr.u16"))]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],("veor","vshr.u16"))]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path=Path(temp)/"blur.c"
                 path.write_text(kernel()+"\nvoid run(uint16_t *p,int w,int h,int pitch){hires_blend_frame(p,w,h,pitch);}\n")
