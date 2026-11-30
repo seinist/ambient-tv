@@ -11,7 +11,8 @@ enum VkResult {
 };
 struct Evidence {
     unsigned syncs=0,prepares=0,installs=0,nativeDestroyed=0,softDestroyed=0;
-    unsigned ringResets=0,presentationResets=0,captureTransfers=0,warnings=0;
+    unsigned ringResets=0,presentationResets=0,captureTransfers=0,warnings=0,ringTrims=0;
+    unsigned firstTrimPrepares=0,firstTrimSyncs=0;
     bool queueRetired=false,allowLost=false;
 } evidence;
 namespace retro {void set_warn_message(const char*){++evidence.warnings;}}
@@ -71,6 +72,11 @@ struct Ring {
     bool active=false;
     VkResult result=VK_SUCCESS;
     void* frame(){return active?this:nullptr;}
+    unsigned reclaimRetiredForTeardown(){
+        assert(!active);
+        if(!evidence.ringTrims){evidence.firstTrimPrepares=evidence.prepares;evidence.firstTrimSyncs=evidence.syncs;}
+        ++evidence.ringTrims;return 0;
+    }
     VkResult tryReset(){++evidence.ringResets;return result;}
 };
 struct Presentation {
@@ -151,6 +157,7 @@ int main(){
         assert(wrapper.ForceRelease(&nds)==retirement);
         assert(evidence.captureTransfers==2&&evidence.syncs==1);
         assert(evidence.warnings==unsigned(retirement)&&evidence.nativeDestroyed==unsigned(retirement));
+        assert(evidence.ringTrims==2&&!evidence.firstTrimPrepares&&!evidence.firstTrimSyncs);
         assert(evidence.ringResets==unsigned(retirement)&&evidence.presentationResets==unsigned(retirement));
         if(!retirement){
             assert(nds.GPU.Rend.get()==old);
@@ -196,6 +203,7 @@ int main(){
         assert(evidence.syncs==unsigned(!active&&hasNative&&admit));
         assert(evidence.prepares==(!active&&hasNative?(admit?2u:1u):0u));
         assert(evidence.installs==unsigned(engineReady&&hasNative));
+        assert(evidence.ringTrims==unsigned(!active)&&!evidence.firstTrimPrepares&&!evidence.firstTrimSyncs);
         assert(evidence.ringResets==unsigned(engineReady));
         assert(evidence.presentationResets==unsigned(ok));
         assert(wrapper.failed_==!ok);
@@ -230,7 +238,7 @@ int main(){
         else assert(dynamic_cast<melonDS::SoftRenderer*>(nds.GPU.Rend.get()));
         assert(evidence.nativeDestroyed==unsigned(ok&&native));
         if(!active&&native)assert(evidence.allowLost==allowLost);
-        assert(!evidence.ringResets&&!evidence.presentationResets);
+        assert(!evidence.ringTrims&&!evidence.ringResets&&!evidence.presentationResets);
         assert(wrapper.interface_&&wrapper.presentationReady_&&wrapper.health_&&!wrapper.failed_);
         if(!ok){
             wrapper.ring_.active=false;

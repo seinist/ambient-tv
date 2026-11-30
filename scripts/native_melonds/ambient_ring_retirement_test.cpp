@@ -148,6 +148,24 @@ int main(){
         ++transientCases;
       }
     std::printf("PASS %u transient ring fence OOM recovery cases\n",transientCases);
+    // The wrapper's preflight trim must not wait on a driver or disturb
+    // any active frame, pending submission or frontend lease.
+    for(bool connected:{false,true})for(bool active:{false,true})
+      for(bool leased:{false,true})for(bool submitted:{false,true})
+      for(bool retired:{false,true}){
+        driver={};Interface interface;Ring ring;
+        if(connected)ring.interface_=&interface;
+        ring.slots_[3]=std::make_unique<Slot>();
+        ring.slots_[3]->frontendLease=leased;
+        ring.slots_[3]->frame.submitted=submitted;ring.slots_[3]->frame.retired=retired;
+        if(active)ring.active_=ring.slots_[3].get();
+        const bool released=connected&&!active&&!leased&&(!submitted||retired);
+        assert(ring.reclaimRetiredForTeardown()==unsigned(released));
+        assert(bool(ring.slots_[3])==!released&&driver.resets==unsigned(released));
+        assert(!ring.reclaimRetiredForTeardown()&&!driver.waits&&!driver.locks);
+        assert(bool(ring.active_)==active);
+        ++cases;
+      }
     // Even an active accepted slot can be reclaimed when its own fence
     // retires, but a pending or frontend-leased active slot remains owned.
     for(bool leased:{false,true})for(bool retired:{false,true})

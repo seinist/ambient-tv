@@ -240,6 +240,23 @@ public:
         active_=nullptr;inside_=finished_=false;
         return r;
     }
+    // Call only at an ownership-change boundary, after frame recording
+    // has stopped. No driver waits, no frontend callbacks, no lease
+    // retirement assumptions. The wrapper can trim before retiring its
+    // engine; only the terminal ring reset may also discard an active slot.
+    unsigned reclaimRetiredForTeardown(bool terminalReset=false) noexcept {
+        if(!interface_||(active_&&!terminalReset))return 0;
+        unsigned released=0;
+        for(auto& slot:slots_){
+            if(!slot||slot->frontendLease||!slot->frame.retirementKnown())continue;
+            if(active_==slot.get()){
+                active_=nullptr;inside_=finished_=false;
+            }
+            slot->frame.reset(VK_SUCCESS);
+            slot.reset();++released;
+        }
+        return released;
+    }
     // Call while the frontend Vulkan context still exists, after it has
     // stopped accepting video frames. Do not retain this borrowed interface
     // across a context reset/destroy.
@@ -247,21 +264,9 @@ public:
         VkResult retirement=VK_NOT_READY;
         if(interface_){
             if(active_&&!active_->frame.submissionAccepted())(void)discard();
-            // Retire independent arenas before a potentially fallible
-            // queue wait. Releasing proven-safe storage reduces memory
-            // pressure without invalidating any frontend lease or pending
-            // core submission. A mask-change transplant already has proof.
-            auto releaseRetired=[&]{
-                for(auto& slot:slots_){
-                    if(!slot||slot->frontendLease||!slot->frame.retirementKnown())continue;
-                    if(active_==slot.get()){
-                        active_=nullptr;inside_=finished_=false;
-                    }
-                    slot->frame.reset(VK_SUCCESS);
-                    slot.reset();
-                }
-            };
-            releaseRetired();
+            // Release proven-safe storage before a fallible queue wait.
+            // A mask-change transplant already has retirement proof.
+            reclaimRetiredForTeardown(true);
             // The remaining slots have at least one unresolved owner.
             // Never infer frontend reader retirement from a core fence.
             bool known=true;
@@ -303,7 +308,7 @@ public:
                         // retired another slot even when the overall queue
                         // remains unresolved. Preserve only actual owners
                         // across retry, not already safe upload/image memory.
-                        releaseRetired();
+                        reclaimRetiredForTeardown(true);
                         poisoned_=true;return retirement;
                     }
                 }

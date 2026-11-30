@@ -55,7 +55,7 @@ def main():
         start = ring.index("    VkResult discard() noexcept {")
         end = ring.index("    // Call while the frontend Vulkan context", start)
         (work / "ambient_frame_discard_hook.inc").write_text(ring[start:end])
-        start = ring.index("    VkResult tryReset() noexcept {", end)
+        start = ring.index("    unsigned reclaimRetiredForTeardown(", end)
         end = ring.index("private:", start)
         (work / "ambient_ring_reset_hook.inc").write_text(ring[start:end])
         start = ring.index("        if(mask_!=mask){")
@@ -340,7 +340,7 @@ def main():
             (slot, "    void noteDeviceIdle()", "    VkResult wait(uint64_t", "ambient_frame_idle_hook.inc"),
             (slot, "    VkResult wait(uint64_t", "    // Discarding must", "ambient_frame_wait_hook.inc"),
             (slot, "    VkResult discard(VulkanQueueHealth*", "    // Queue retirement is proof", "ambient_frame_slot_discard_hook.inc"),
-            (ring, "    VkResult tryReset()", "    void reset() noexcept", "ambient_ring_reset_hook.inc"),
+            (ring, "    unsigned reclaimRetiredForTeardown(", "    void reset() noexcept", "ambient_ring_reset_hook.inc"),
             (slot, "    VkResult tryReset(VkResult queueRetirement", "private:", "ambient_frame_reset_hook.inc"),
             (uploads, "    VkResult beginAfterRetirement(", "    VkResult fail(", "ambient_upload_retired_hook.inc"),
         ):

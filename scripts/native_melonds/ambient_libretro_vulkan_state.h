@@ -217,6 +217,11 @@ public:
         return true;
     }
     bool TryRelease(melonDS::NDS* nds,bool allowCaptureDiscard=false) noexcept {
+        if(ring_.frame())return fail();
+        // Full fallback/context teardown can release independently retired
+        // output arenas before the engine's first queue-idle preflight.
+        // Console reset uses TryReleaseEngine directly and keeps its ring.
+        ring_.reclaimRetiredForTeardown();
         if(!TryReleaseEngine(nds,true,allowCaptureDiscard))return fail();
         if(ring_.tryReset()!=VK_SUCCESS)return fail();
         presentation_.reset();interface_=nullptr;presentationReady_=false;health_.reset();
