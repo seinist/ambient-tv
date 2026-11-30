@@ -46,7 +46,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     patchers on a disposable checkout, without compiling or executing it.
     CI must still build and differentially test the resulting catalog pin.
     """
-    from core_hotpath_patches import prepare_hotpaths, SUPPORTED
+    from core_hotpath_patches import prepare_hotpaths, patched_sources, SUPPORTED
     from core_hotpath_remaining import PATCHES
     from core_build_policy import prepare_cmake, prepare_ndk
     from core_vulkan_frame_contract import CORE_SOURCES
@@ -88,8 +88,9 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     elif name in {"mednafen_pce_fast", "mednafen_supergrafx"}:
         files = {"libretro.c" if name == "mednafen_pce_fast" else "libretro.cpp"}
     else:
-        files = {"mednafen/state.h", "mednafen/state.cpp" if name == "mednafen_lynx" else "mednafen/state.c",
-                 "libretro.cpp" if name in {"mednafen_vb", "mednafen_lynx"} else "libretro.c"}
+        # Fixed-state and graphics recipes share the production linked-source
+        # inventory. New translation units must be fetched before patching.
+        files = set(patched_sources(name, "arm64-v8a", "optimized"))
     files.update(CORE_SOURCES.get(name, ()))
     if core.get("build") == "ndk":
         prefix = Path(core["jni"]) / "jni"
