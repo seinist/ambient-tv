@@ -60,6 +60,30 @@ class GameCoreLocalMetadataTest {
         }
     }
 
+    @Test fun malformedUnicodeIsRejectedWithoutReplacingThePreviousSnapshot() = withDirectory { root ->
+        val file = File(root, "options.json")
+        val valid = "é☃😀\uFFFD"
+        writeCoreLocalMetadata(file, valid, 64)
+        for (invalid in listOf("\uD800", "\uDC00", "x\uDFFF", "\uD800x")) {
+            assertThrows(IOException::class.java) { encodeCoreLocalMetadata(invalid, 64) }
+            assertThrows(IOException::class.java) { writeCoreLocalMetadata(file, invalid, 64) }
+            assertEquals(valid, readCoreLocalMetadata(file, 64))
+        }
+        for (bytes in listOf(
+            byteArrayOf(0x80.toByte()),
+            byteArrayOf(0xC0.toByte(), 0xAF.toByte()),
+            byteArrayOf(0xE2.toByte(), 0x82.toByte()),
+            byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0x80.toByte()),
+            byteArrayOf(0xF4.toByte(), 0x90.toByte(), 0x80.toByte(), 0x80.toByte()),
+        )) {
+            file.writeBytes(bytes)
+            assertThrows(IOException::class.java) { readCoreLocalMetadata(file, 64) }
+        }
+        writeCoreLocalMetadata(file, valid, 64)
+        assertEquals(valid, readCoreLocalMetadata(file, 64))
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+    }
+
     @Test fun symbolicLinkIsNotReadAsLocalMetadata() = withDirectory { root ->
         val target = File(root, "target").apply { writeText("data") }
         val link = File(root, "link")
