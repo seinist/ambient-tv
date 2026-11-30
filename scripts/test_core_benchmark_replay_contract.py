@@ -5,7 +5,8 @@ import tempfile
 import unittest
 
 from benchmark_core_matrix import (correctness_requested, read_verified_window,
-                                   require_replay_schedule, require_sequential_window)
+                                   require_replay_schedule, require_sequential_window,
+                                   verify_capture_evidence)
 from core_benchmark_capture import DIRECT
 
 
@@ -57,6 +58,34 @@ class ReplayContractTests(unittest.TestCase):
         for start in (0, 10, 19):
             with self.assertRaisesRegex(ValueError, "capture windows"):
                 require_sequential_window(20, {"first_ns": start, "last_ns": 30})
+
+    def test_all_observed_receipts_revalidated_before_acceptance(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            receipts = {}
+            for i in range(19):
+                name = f"capture-{i}"
+                (root/name).mkdir()
+                receipts[name] = {}
+                for file in ("metadata.json", "build.json", "capture-summary.json",
+                             "capture.csv", "capture-thermal.csv", "capture-output.json",
+                             "capture-state.bin", "jit-counters.txt"):
+                    data = f"{name}:{file}".encode()
+                    (root/name/file).write_bytes(data)
+                    receipts[name][file] = hashlib.sha256(data).hexdigest()
+            verify_capture_evidence(root, receipts)
+            for name, files in receipts.items():
+                for file in files:
+                    with self.subTest(capture=name, file=file):
+                        target = root/name/file
+                        original = target.read_bytes()
+                        target.write_bytes(original+b"!")
+                        try:
+                            with self.assertRaisesRegex(ValueError, "changed before acceptance"):
+                                verify_capture_evidence(root, receipts)
+                        finally:
+                            target.write_bytes(original)
+            verify_capture_evidence(root, receipts)
 
     def test_explicit_video_requirement_enables_replay(self):
         self.assertTrue(correctness_requested({"verify_output": False, "require_video_hash": True}))
