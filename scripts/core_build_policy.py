@@ -116,7 +116,7 @@ def validate_catalog(catalog):
     return declared_abis, entries, ids
 
 
-def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", comparison="none"):
+def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", comparison="none", pr_diagnostics_only=False):
     if profile not in PROFILES:
         raise ValueError("Unknown build profile")
     declared_abis, entries, ids = validate_catalog(catalog)
@@ -242,6 +242,10 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
                        "makevars": "use_sh2drc=1" if (variant == "picodrive-sh2" or (variant in PUBLIC_EXPERIMENTS | PGO_PROFILES and core == "picodrive" and abi == "arm64-v8a")) else "",
                        "artifact": ("core" if variant == "baseline" else "candidate-" + variant)
                                    + "-" + core + "-" + abi})
+    if pr_diagnostics_only:
+        if event != "pull_request":
+            raise ValueError("Diagnostic-only matrix requires pull_request")
+        matrix = [job for job in matrix if job["profile"] not in {"baseline", "optimized", "optimized-a57"}]
     if not matrix or len(matrix) > 256:
         raise ValueError("Build matrix is empty or exceeds the Actions limit")
     return {"include": matrix}
@@ -891,6 +895,7 @@ def main():
     p.add_argument("--abis", default="")
     p.add_argument("--profile", choices=PROFILES, default="baseline")
     p.add_argument("--comparison", choices=("none", "baseline-thinlto", "o3-o3-thinlto"), default="none")
+    p.add_argument("--pr-diagnostics-only", action="store_true")
     p = sub.add_parser("prepare-cmake")
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--core", required=True)
@@ -929,7 +934,7 @@ def main():
     args = parser.parse_args()
     if args.action == "plan":
         print(json.dumps(plan(json.loads(args.catalog.read_text()), args.event, args.ref,
-                              args.publish == "true", args.cores, args.abis, args.profile, args.comparison),
+                              args.publish == "true", args.cores, args.abis, args.profile, args.comparison, args.pr_diagnostics_only),
                          separators=(",", ":")))
     elif args.action == "prepare-cmake":
         prepare_cmake(args.root, args.core, args.profile)

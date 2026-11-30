@@ -183,21 +183,28 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(all(item["artifact"].startswith("candidate-") for item in matrix))
 
     def test_pr_comparison(self):
-        matrix = plan(self.catalog, "pull_request", "refs/pull/1/merge", False)["include"]
+        matrix = plan(self.catalog, "pull_request", "refs/pull/1/merge", False,
+                      pr_diagnostics_only=True)["include"]
         self.assertLessEqual(len(matrix), 256)
         self.assertEqual({item["core"] for item in matrix if item["profile"] == "core-hotpaths"},
                          {core["core"] for core in self.catalog["cores"] if not core.get("extended")} - {"picodrive", "snes9x2010"})
         self.assertIn(("picodrive", "picodrive-sh2"), {(j["core"], j["profile"]) for j in matrix})
         self.assertIn(("snes9x2010", "snes9x2010-threaded"), {(j["core"], j["profile"]) for j in matrix})
+        # The reusable PR workflow builds each public profile in ABI shards.
+        public = []
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            for abi in (["arm64-v8a"] if profile == "optimized-a57" else self.catalog["abis"]):
+                public += plan(self.catalog, "workflow_dispatch", "refs/heads/feature", False,
+                               abis=abi, profile=profile)["include"]
         for core in self.catalog["cores"]:
-            if core.get("extended"):
-                actual = {(item["abi"], item["profile"]) for item in matrix if item["core"] == core["core"]}
-                expected = {(abi, profile) for abi in core.get("abis", self.catalog["abis"])
-                            for profile in ("baseline", "optimized")}
+            actual = {(item["abi"], item["profile"]) for item in public if item["core"] == core["core"]}
+            supported = core.get("abis", self.catalog["abis"])
+            expected = {(abi, profile) for abi in supported for profile in ("baseline", "optimized")}
+            if "arm64-v8a" in supported:
                 expected.add(("arm64-v8a", "optimized-a57"))
-                self.assertEqual(actual, expected)
+            self.assertEqual(actual, expected)
         self.assertEqual({item["profile"] for item in matrix},
-                         {"baseline", "thinlto", "picodrive-sh2", "tune-a57", "o3", "o3-thinlto", "snes9x2010-threaded", "core-hotpaths", "optimized", "optimized-a57"})
+                         {"thinlto", "picodrive-sh2", "tune-a57", "o3", "o3-thinlto", "snes9x2010-threaded", "core-hotpaths"})
         self.assertEqual(len({item["artifact"] for item in matrix}), len(matrix))
         self.assertEqual([item["makevars"] for item in matrix if item["profile"] == "picodrive-sh2"], ["use_sh2drc=1"])
 

@@ -162,14 +162,14 @@ jobs:
                "$COMPARISON" == none && ( "$PROFILE" == baseline || "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ]] || exit 1
             plan_event=workflow_dispatch
           fi
+          # Filter diagnostics before validating the 256-job matrix limit.
+          diagnostic_args=()
+          if [[ "$plan_event" == pull_request && -z "$ABIS" && "$PROFILE" == baseline ]]; then
+            diagnostic_args+=(--pr-diagnostics-only)
+          fi
           matrix=$(python3 scripts/core_build_policy.py plan --catalog cores/cores.json \
             --event "$plan_event" --ref "$GITHUB_REF" --publish "$PUBLISH" \
-            --cores "$ONLY" --abis "$ABIS" --profile "$PROFILE" --comparison "$COMPARISON")
-          # Full catalog shards cover every public profile/ABI. Keep only the
-          # specialized diagnostic profiles in this standalone PR workflow.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && -z "$ABIS" && "$PROFILE" == baseline ]]; then
-            matrix=$(jq -c '.include |= map(select(.profile != "baseline" and .profile != "optimized" and .profile != "optimized-a57"))' <<< "$matrix")
-          fi
+            --cores "$ONLY" --abis "$ABIS" --profile "$PROFILE" --comparison "$COMPARISON" "${diagnostic_args[@]}")
           reuse='[]'
           publish=false
           total=$(jq '.include | length' <<< "$matrix")
