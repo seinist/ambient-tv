@@ -70,9 +70,7 @@ public:
         if(r==VK_SUCCESS)r=run([&]{return descriptors.allocate(program_,set);});
         if(r!=VK_SUCCESS)return r;
         const VkDescriptorImageInfo image{samplers_[config.filter],source,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        r=run([&]{return descriptors.writeUniform(program_,set,0,{upload.buffer(),uo,sizeof(config)})?
-            VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
-        if(r==VK_SUCCESS)r=run([&]{return descriptors.writeImages(program_,set,1,&image,1)?
+        r=run([&]{return descriptors.writeBatch(program_,set,{{0,{upload.buffer(),uo,sizeof(config)}},{1,{},&image,1}})?
             VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
         if(r!=VK_SUCCESS)return r;
         VkClearColorValue clear{};clear.float32[3]=1;

@@ -73,8 +73,10 @@ struct Upload {
 };
 struct Descriptors {
     VkResult allocate(const RasterProgram&,unsigned& set){set=1;return e.step();}
-    bool writeUniform(const RasterProgram&,unsigned,unsigned,const VkDescriptorBufferInfo&){return e.step()==VK_SUCCESS;}
-    bool writeImages(const RasterProgram&,unsigned,unsigned,const VkDescriptorImageInfo*,unsigned){return e.step()==VK_SUCCESS;}
+    struct Binding {unsigned binding;VkDescriptorBufferInfo buffer{};const VkDescriptorImageInfo* images=nullptr;unsigned count=0;};
+    bool writeBatch(const RasterProgram&,unsigned,std::initializer_list<Binding> bindings){
+        assert(bindings.size()==2);return e.step()==VK_SUCCESS;
+    }
 };
 struct Frame {Upload u;Descriptors d;Upload& uploads(){return u;}Descriptors& descriptors(){return d;}unsigned command(){return 1;}};
 struct Ring {
@@ -195,11 +197,11 @@ int main(){
         Presentation p;p.device_=1;p.pipeline_=1;p.samplers_={1,1};Ring ring;
         ScreenVertex v[3]{};ScreenUniform config{256,384,1,0};
         VkResult expected=VK_SUCCESS;unsigned calls=0,ends=0;
-        for(unsigned i=0;i<8;++i){
-            ++calls;if(i==7)++ends;
+        for(unsigned i=0;i<7;++i){
+            ++calls;if(i==6)++ends;
             if(shared&&loss==i){expected=VK_ERROR_DEVICE_LOST;break;}
             if(failed==i){expected=i<3?failure:VK_ERROR_INITIALIZATION_FAILED;
-                if(i==6){++calls;++ends;if(shared&&loss==7)expected=VK_ERROR_DEVICE_LOST;}
+                if(i==5){++calls;++ends;if(shared&&loss==6)expected=VK_ERROR_DEVICE_LOST;}
                 break;}
         }
         assert(p.record(ring,1,v,3,config,e.health)==expected&&e.calls==calls&&ring.ends==ends);++record;

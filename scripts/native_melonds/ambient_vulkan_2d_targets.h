@@ -117,10 +117,12 @@ public:
         if(draws){
             const auto& program=raster_.backgroundProgram();
             auto r=descriptors.allocate(program,set);
-            if(r==VK_SUCCESS)r=writeUniform(program,set,4,config,upload,descriptors);
+            VkDescriptorBufferInfo uniform{};
+            if(r==VK_SUCCESS)r=stageUniform(config,upload,uniform);
             if(r!=VK_SUCCESS)return r;
-            if(!writeImage(program,set,11,vram,edge_,descriptors)||
-               !writeImage(program,set,12,palette,edge_,descriptors))return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
+            const auto v=imageInfo(vram,edge_),p=imageInfo(palette,edge_);
+            if(!descriptors.writeBatch(program,set,{{4,uniform},{11,{},&v,1},{12,{},&p,1}}))
+                return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
             if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
         }
         for(unsigned layer=0;layer<4;++layer){
@@ -154,10 +156,12 @@ public:
         const auto& program=raster_.spritePreProgram();
         VkDescriptorSet set{};
         if(r==VK_SUCCESS)r=descriptors.allocate(program,set);
-        if(r==VK_SUCCESS)r=writeUniform(program,set,7,config,upload,descriptors);
+        VkDescriptorBufferInfo uniform{};
+        if(r==VK_SUCCESS)r=stageUniform(config,upload,uniform);
         if(r!=VK_SUCCESS)return r;
-        if(!writeImage(program,set,11,vram,edge_,descriptors)||
-           !writeImage(program,set,12,palette,edge_,descriptors))return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
+        const auto v=imageInfo(vram,edge_),p=imageInfo(palette,edge_);
+        if(!descriptors.writeBatch(program,set,{{7,uniform},{11,{},&v,1},{12,{},&p,1}}))
+            return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
         if(!prepare(cmd)||!atlas_.begin(cmd,0))return fail(VK_ERROR_INITIALIZATION_FAILED);
         const bool ok=raster_.recordSpritePre(cmd,set,upload.buffer(),offset,n);
         const bool ended=atlas_.end(cmd);
@@ -185,12 +189,13 @@ public:
             if(r==VK_SUCCESS&&w)r=upload.appendAligned(windows.data(),w*10,2,wo);
             const auto& program=raster_.spriteProgram();
             if(r==VK_SUCCESS)r=descriptors.allocate(program,set);
-            if(r==VK_SUCCESS)r=writeUniform(program,set,7,config,upload,descriptors);
-            if(r==VK_SUCCESS)r=writeUniform(program,set,8,mosaicLines,upload,descriptors);
+            VkDescriptorBufferInfo uniform{},lines{};
+            if(r==VK_SUCCESS)r=stageUniform(config,upload,uniform);
+            if(r==VK_SUCCESS)r=stageUniform(mosaicLines,upload,lines);
             if(r!=VK_SUCCESS)return fail(r);
-            if(!writeImage(program,set,18,atlas_.image().view(),edge_,descriptors)||
-               !descriptors.writeImages(program,set,15,&capture128,1)||
-               !descriptors.writeImages(program,set,16,&capture256,1))
+            const auto atlas=imageInfo(atlas_.image().view(),edge_);
+            if(!descriptors.writeBatch(program,set,{{7,uniform},{8,lines},{18,{},&atlas,1},
+                {15,{},&capture128,1},{16,{},&capture256,1}}))
                 return fail(VK_ERROR_INITIALIZATION_FAILED);
         }
         if(!sprites_.beginSprite(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
@@ -236,15 +241,14 @@ public:
             }
             const auto& program=raster_.compositorProgram();
             auto r=descriptors.allocate(program,set);
-            if(r==VK_SUCCESS)r=writeUniform(program,set,4,layer,upload,descriptors);
-            if(r==VK_SUCCESS)r=writeUniform(program,set,5,scanlines,upload,descriptors);
-            if(r==VK_SUCCESS)r=writeUniform(program,set,6,config,upload,descriptors);
+            VkDescriptorBufferInfo layers{},lines{},compositor{};
+            if(r==VK_SUCCESS)r=stageUniform(layer,upload,layers);
+            if(r==VK_SUCCESS)r=stageUniform(scanlines,upload,lines);
+            if(r==VK_SUCCESS)r=stageUniform(config,upload,compositor);
             if(r!=VK_SUCCESS)return fail(r);
-            if(!descriptors.writeImages(program,set,13,bg,4)||
-               !writeImage(program,set,14,sprites_.image().view(),edge_,descriptors)||
-               !descriptors.writeImages(program,set,15,&capture128,1)||
-               !descriptors.writeImages(program,set,16,&capture256,1)||
-               !writeImage(program,set,17,mosaic,edge_,descriptors))
+            const auto sprite=imageInfo(sprites_.image().view(),edge_),mosaicImage=imageInfo(mosaic,edge_);
+            if(!descriptors.writeBatch(program,set,{{4,layers},{5,lines},{6,compositor},
+                {13,{},bg,4},{14,{},&sprite,1},{15,{},&capture128,1},{16,{},&capture256,1},{17,{},&mosaicImage,1}}))
                 return fail(VK_ERROR_INITIALIZATION_FAILED);
         }
         if(!output_.begin(cmd,0))return fail(VK_ERROR_INITIALIZATION_FAILED);
@@ -280,18 +284,14 @@ private:
         return {1024,1024};
     }
     template<class T>
-    VkResult writeUniform(const RasterProgram& program,VkDescriptorSet set,uint32_t binding,
-                          const T& value,TextureUploadArena& upload,DescriptorArena& descriptors) noexcept {
+    VkResult stageUniform(const T& value,TextureUploadArena& upload,VkDescriptorBufferInfo& info) noexcept {
         VkDeviceSize offset=0;
         const auto r=upload.appendAligned(&value,sizeof(value),uniformAlign_,offset);
-        if(r!=VK_SUCCESS)return r;
-        return descriptors.writeUniform(program,set,binding,{upload.buffer(),offset,sizeof(value)})?
-            VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        if(r==VK_SUCCESS)info={upload.buffer(),offset,sizeof(value)};
+        return r;
     }
-    static bool writeImage(const RasterProgram& program,VkDescriptorSet set,uint32_t binding,
-                           VkImageView view,VkSampler sampler,DescriptorArena& descriptors) noexcept {
-        const VkDescriptorImageInfo image{sampler,view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        return descriptors.writeImages(program,set,binding,&image,1);
+    static VkDescriptorImageInfo imageInfo(VkImageView view,VkSampler sampler) noexcept {
+        return {sampler,view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     }
     VkResult makeSampler(VkSamplerAddressMode wrap,VkSampler& sampler) noexcept {
         VkSamplerCreateInfo ci{};

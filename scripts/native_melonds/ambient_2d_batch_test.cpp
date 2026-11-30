@@ -23,12 +23,20 @@ struct TextureUploadArena {
     bool recording()const{return active;}
     unsigned buffer()const{return 1;}
 };
+struct VkDescriptorBufferInfo {unsigned buffer=0;VkDeviceSize offset=0,range=0;};
+struct VkDescriptorImageInfo {unsigned sampler=0,imageView=0,imageLayout=0;};
 struct DescriptorArena {
-    unsigned allocations=0;
+    struct Binding {unsigned binding;VkDescriptorBufferInfo buffer{};const VkDescriptorImageInfo* images=nullptr;unsigned count=0;};
+    unsigned allocations=0,images=0,batches=0;
     bool reject=false;
     VkResult allocate(unsigned,VkDescriptorSet& set){
         ++allocations;if(reject)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
         set=1;return VK_SUCCESS;
+    }
+    bool writeBatch(unsigned,unsigned set,std::initializer_list<Binding> bindings){
+        assert(set==1&&bindings.size()==3);++batches;
+        for(const auto& b:bindings){if(b.binding==4)assert(b.buffer.buffer&&b.buffer.range);else{assert(b.images&&b.count==1&&b.images->imageView);++images;}}
+        return true;
     }
 };
 struct Image {unsigned handle=0;unsigned image()const{return handle;}};
@@ -64,10 +72,10 @@ struct Owner {
     VkDeviceSize allocationBytes()const{
         VkDeviceSize n=0;for(const auto& t:backgrounds_)n+=t.bytes;return n;
     }
-    VkResult writeUniform(unsigned,unsigned,unsigned,const DsLayerConfig&,TextureUploadArena&,DescriptorArena&){
-        ++uniforms;return VK_SUCCESS;
+    VkResult stageUniform(const DsLayerConfig&,TextureUploadArena&,VkDescriptorBufferInfo& info){
+        ++uniforms;info={1,0,16};return VK_SUCCESS;
     }
-    bool writeImage(unsigned,unsigned,unsigned,unsigned,unsigned,DescriptorArena&){++images;return true;}
+    static VkDescriptorImageInfo imageInfo(unsigned view,unsigned sampler){return {sampler,view,1};}
     bool prepare(unsigned){++prepares;return true;}
     VkResult fail(VkResult r){failed_=true;return r;}
 #include "ambient_background_batch_hook.inc"
@@ -127,7 +135,8 @@ int main(){
         const bool admitted=!bad&&draws&&fault!=2;
         assert(descriptors.allocations==unsigned(admitted));
         assert(owner.uniforms==unsigned(admitted&&fault!=1));
-        assert(owner.images==2u*unsigned(admitted&&fault!=1));
+        assert(descriptors.images==2u*unsigned(admitted&&fault!=1));
+        assert(descriptors.batches==unsigned(admitted&&fault!=1));
         assert(owner.prepares==unsigned(admitted&&fault!=1));
         if(!bad&&draws&&(fault==0||fault==3))assert(owner.raster_.order==expected);
         else assert(owner.raster_.order.empty());
