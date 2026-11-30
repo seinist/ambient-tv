@@ -1,4 +1,5 @@
 """Shared regular-file snapshot and identity ledger for core build/device evidence."""
+import hashlib
 import os
 import stat
 from contextlib import contextmanager
@@ -77,3 +78,20 @@ def read_snapshot(path, *, max_bytes=MAX_METADATA_BYTES):
         if len(data) != size:
             raise ValueError(f"Artifact size changed during preflight: {path.name}")
         return data
+
+
+def sha256_snapshot(stream, size):
+    """Hash exactly the observed byte extent and reject truncation or growth."""
+    if type(size) is not int or size < 0:
+        raise ValueError("Invalid artifact size")
+    digest = hashlib.sha256()
+    remaining = size
+    while remaining:
+        block = stream.read(min(remaining, 1024 * 1024))
+        if not block or len(block) > remaining:
+            raise ValueError("Artifact size changed during preflight")
+        digest.update(block)
+        remaining -= len(block)
+    if stream.read(1):
+        raise ValueError("Artifact size changed during preflight")
+    return digest.hexdigest()
