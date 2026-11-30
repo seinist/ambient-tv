@@ -13,12 +13,21 @@ MAX_SHARDS = 256
 
 
 def encode(jobs):
-    return json.dumps({"include": jobs}, separators=(",", ":"), ensure_ascii=True)
+    return json.dumps({"include": jobs}, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
 
 
 def partition(matrix):
+    if not isinstance(matrix, dict) or not isinstance(matrix.get("include"), list):
+        raise ValueError("Core matrix include must be a list")
     jobs = matrix["include"]
-    artifacts = [job["artifact"] for job in jobs]
+    artifacts = []
+    for job in jobs:
+        if not isinstance(job, dict):
+            raise ValueError("Core matrix job must be an object")
+        artifact = job.get("artifact")
+        if not isinstance(artifact, str) or not artifact.strip():
+            raise ValueError("Core build artifact must be a nonempty string")
+        artifacts.append(artifact)
     if len(set(artifacts)) != len(artifacts):
         raise ValueError("Duplicate core build artifact")
     shards, batch = [], []
@@ -27,7 +36,7 @@ def partition(matrix):
     envelope_bytes = 2 * len(encode([]))
     batch_bytes = envelope_bytes
     for job in jobs:
-        job_bytes = 2 * len(json.dumps(job, separators=(",", ":"), ensure_ascii=True))
+        job_bytes = 2 * len(json.dumps(job, separators=(",", ":"), ensure_ascii=True, allow_nan=False))
         if envelope_bytes + job_bytes > MAX_OUTPUT_BYTES:
             raise ValueError("Single core recipe exceeds Actions output limit")
         separator_bytes = 2 if batch else 0
