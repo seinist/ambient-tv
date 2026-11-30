@@ -116,7 +116,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer); confirmHold.clear(); rewindHold.clear() }
     }
-    LaunchedEffect(info?.sessionId, info?.contextRevision) {
+    LaunchedEffect(info?.sessionId, info?.contextRevision, port) {
         confirmHold.clear(); rewindHold.clear()
     }
     LaunchedEffect(navigating, transmitting, info?.rewindAvailable) {
@@ -232,7 +232,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
         navigating -> GameInputMode.MENU
         else -> GameInputMode.BLOCKED
     }
-    SideEffect { physicalRouter.update(physicalMode, info?.contextRevision ?: 0L, info?.sessionId.orEmpty()) }
+    SideEffect { physicalRouter.update(physicalMode, info?.contextRevision ?: 0L, info?.sessionId.orEmpty(), port) }
     val currentTransmitting by rememberUpdatedState(transmitting)
     DisposableEffect(hardwareInput, physicalRouter, claimed, resumed, touchOptionsOpen, padFrame) {
         val enabled = claimed && resumed
