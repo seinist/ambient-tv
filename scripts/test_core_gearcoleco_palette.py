@@ -31,7 +31,7 @@ static void compare(convert_t convert, prefix_t prefix, int count, int width, in
 #if defined(__aarch64__) && (defined(__ARM_NEON) || defined(__ARM_NEON__))
     assert(processed == width / 16 * 16);
 #elif defined(__ARM_NEON) || defined(__ARM_NEON__)
-    assert(processed == (count == 16 ? width / 8 * 8 : 0));
+    assert(processed == width / 8 * 8);
 #else
     assert(processed == 0);
 #endif
