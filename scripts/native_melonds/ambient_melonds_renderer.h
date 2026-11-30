@@ -112,7 +112,8 @@ public:
         if(releaseProof_==VK_SUCCESS||!used_)return true;
         const auto r=queue_.idle();
         if(r==VK_SUCCESS){releaseProof_=r;return true;}
-        fail(r);
+        // Transient retirement failures must not poison later capture readback.
+        if(r==VK_ERROR_DEVICE_LOST)fail(r);
         return r==VK_ERROR_DEVICE_LOST&&allowLostDevice;
     }
     void PreSavestate() override {
@@ -500,6 +501,8 @@ private:
     void syncCaptureBatch(const CaptureReadbackBatch& batch) noexcept {
         if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return;}
         if(!batch.count)return;
+        // Standalone readback invalidates a previously cached retirement proof.
+        releaseProof_=VK_NOT_READY;used_=true;
         auto* slot=frame_?frame_:&syncFrame_;
         const bool standalone=!frame_;
         auto r=standalone?slot->begin():VK_SUCCESS;
@@ -550,9 +553,8 @@ private:
     void recoverSubmittedCaptures() noexcept {
         if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return;}
         if(recoveryAttempted_||status_==VK_SUCCESS)return;
-        recoveryAttempted_=true;
         if(status_==VK_ERROR_DEVICE_LOST||!submittedCoverage_.anyPending()||
-           !captures_.hasSubmittedCheckpoint())return;
+           !captures_.hasSubmittedCheckpoint()){recoveryAttempted_=true;return;}
         // A CPU read/write may trigger this before the wrapper's Abort.
         // Keep speculative frame resources alive until callbacks unwind.
         auto* interrupted=frame_;
@@ -563,6 +565,8 @@ private:
         // from the last accepted submission.
         const auto idle=queue_.idle();
         if(idle!=VK_SUCCESS){fail(idle);return;}
+        // No recovery recording has started. Transient idle failure is retryable.
+        recoveryAttempted_=true;
         if(!captures_.restoreSubmitted())return;
         coverage_=submittedCoverage_;
         const auto failure=status_;
