@@ -34,6 +34,8 @@ jobs:
           /tmp/melonds-scanline
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_layers_test.cpp -o /tmp/melonds-layers
           /tmp/melonds-layers
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_capture_range_test.cpp -o /tmp/melonds-capture-range
+          /tmp/melonds-capture-range
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_capture_test.cpp -o /tmp/melonds-capture
           /tmp/melonds-capture
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_vram_test.cpp -o /tmp/melonds-vram
