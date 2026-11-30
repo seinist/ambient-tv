@@ -193,7 +193,9 @@ public:
             GPU.RefreshAmbientCaptureMapping();
             if(status_!=VK_SUCCESS)return;
         }
-        const auto inputs=displayLineInputs(next,line,GPU.CaptureEnable,GPU.GPU3D.GetRenderXPos());
+        // An unmapped destination cannot produce a capture. Display-mode
+        // VRAM/FIFO inputs are still required independently of capture.
+        const auto inputs=displayLineInputs(next,line,nextMapped,GPU.GPU3D.GetRenderXPos());
         // Before choosing a GPU source or taking a raw VRAM snapshot,
         // materialize any earlier capture rows this scanline will read.
         // Non-overlapping same-bank captures still use the batched path.
