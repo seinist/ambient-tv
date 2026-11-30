@@ -106,6 +106,8 @@ int main(void) {
             "test_core_sameboy_audio.SameBoyAudioTest.test_default_and_optimized_source_contract",
             "test_core_sameboy_audio.SameBoyAudioTest.test_native_audio_buffer",
             "test_core_prosystem_frame.ProsystemFrameTest.test_presentation",
+            "test_core_genesis_pattern.GenesisPatternTest.test_cache_update_and_dirty_flags",
+            "test_core_genesis_pattern.GenesisPatternTest.test_native",
             "test_core_vice_crop.ViceCropTest.test_native",
             "test_core_prosystem_audio.ProsystemAudioTest.test_pokey_and_stereo",
             "test_core_pcsx_rgb888.PcsxRgb888Test.test_native",
