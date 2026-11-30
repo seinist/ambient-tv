@@ -139,7 +139,7 @@ public:
     // resources must survive until the wrapper has submitted/retired it.
     void Stop() override{}
     void SetRenderSettings(::melonDS::RendererSettings& settings) override {
-        if(status_==VK_ERROR_DEVICE_LOST)return;
+        if(status()==VK_ERROR_DEVICE_LOST)return;
         const auto scale=unsigned(settings.ScaleFactor);
         if(scale==scale_&&settings.BetterPolygons==better_)return;
         // Changing scale loses high-resolution capture history unless the
