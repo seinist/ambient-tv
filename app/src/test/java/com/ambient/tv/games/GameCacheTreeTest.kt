@@ -255,4 +255,38 @@ class GameCacheTreeTest {
         } finally { deleteGameCacheTree(base) }
     }
 
+
+    @Test fun writeBudgetSubtractsReserveExactlyOnceAndRejectsImpossibleRequestsBeforeEviction() {
+        val base = Files.createTempDirectory("game-cache-write-budget").toFile()
+        try {
+            val cache = File(base, "cache").apply { mkdir() }
+            val active = File(cache, "active").apply { mkdir() }
+            val old = File(cache, "old").apply { writeText("old") }
+            var reads = 0
+            val free = { reads++; 150L }
+            assertEquals(100L, gameCacheWriteBudget(cache, active, 200L, 100L, emptySet(), 50L, free))
+            assertEquals(1, reads)
+            assertTrue(old.exists())
+            assertEquals(80L, gameCacheWriteBudget(cache, active, 80L, 80L, emptySet(), 50L, free))
+            assertEquals(2, reads)
+            assertThrows(IOException::class.java) {
+                gameCacheWriteBudget(cache, active, 80L, 81L, emptySet(), 50L, free)
+            }
+            assertEquals(2, reads)
+            assertTrue(old.exists())
+            assertEquals(Long.MAX_VALUE - 50L, gameCacheWriteBudget(cache, active, Long.MAX_VALUE,
+                1L, emptySet(), 50L, { Long.MAX_VALUE }))
+            assertEquals(0L, gameCacheWriteBudget(cache, active, 0L, 0L, emptySet(),
+                Long.MAX_VALUE, { Long.MIN_VALUE }))
+            assertTrue(old.exists())
+            assertEquals(120L, gameCacheWriteBudget(cache, active, 200L, 120L, emptySet(), 50L,
+                { if (old.exists()) 150L else 170L }))
+            assertFalse(old.exists())
+            assertThrows(IOException::class.java) {
+                gameCacheWriteBudget(cache, active, 200L, 121L, emptySet(), 50L, { 170L })
+            }
+            assertTrue(active.exists())
+        } finally { deleteGameCacheTree(base) }
+    }
+
 }
