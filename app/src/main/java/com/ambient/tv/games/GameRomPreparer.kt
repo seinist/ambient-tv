@@ -245,11 +245,8 @@ class GameRomPreparer @Inject constructor(
         val parent = entry.path.substringBeforeLast('/', "")
         val parentName = parent.substringAfterLast('/').substringAfterLast(':')
             .lowercase(java.util.Locale.ROOT)
-        val base = when (system.id) {
-            "quake" -> if (parentName in setOf("id1", "hipnotic", "rogue", "quoth", "dopa")) parentName else "id1"
-            "quake2" -> "baseq2"
-            else -> ""
-        }
+        val base = engineContentRoot(system.id, parentName)
+            ?: throw IOException("Place Quake PAKs in an id1, baseq2 or dedicated game directory; mixed ROM folders are not supported")
         val assets = linkedMapOf<String, FileEntry>()
         val folded = hashSetOf<String>()
         var visited = 0
@@ -264,17 +261,11 @@ class GameRomPreparer @Inject constructor(
                     ?: throw IOException("Unsafe engine content path")
                 val dest = if (relative.isEmpty()) name else "$relative/$name"
                 val extension = GameSystems.extension(name)
-                // Never stage executables or unrelated directories. Doom's music may
-                // live next to the WAD or in music/; Quake's data tree includes maps,
-                // textures, models, audio, configuration and game-specific assets.
                 if (child.directory) {
-                    if (system.id != "doom" || name.equals("music", true))
+                    if (engineContentDirectoryAllowed(system.id, name))
                         collect(child.path, dest, depth + 1)
                 } else {
-                    val allowed = if (system.id == "doom")
-                        extension in setOf("wad", "iwad", "pwad", "pk3", "ipk3", "deh", "bex", "mp3", "ogg", "flac", "wav", "mid")
-                    else extension !in setOf("so", "dll", "exe", "apk", "bat", "sh", "com", "msi", "dex", "jar")
-                    if (!allowed && child.path != entry.path) continue
+                    if (!engineContentFileAllowed(system.id, name) && child.path != entry.path) continue
                     if (!folded.add(dest.lowercase(java.util.Locale.ROOT)))
                         throw IOException("Colliding engine content path: $dest")
                     assets[dest] = child
@@ -319,12 +310,15 @@ class GameRomPreparer @Inject constructor(
                 target.parentFile?.mkdirs()
                 val budget = minOf(CACHE_LIMIT_BYTES - copied,
                     StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES)
-                if (budget <= 0 || asset.size > budget) throw IOException("Engine content exceeds cache budget")
+                if (budget < 0 || asset.size > budget) throw IOException("Engine content exceeds cache budget")
                 copy(source, asset.path, asset.size, target, { fraction ->
                     onProgress(fraction?.let { ((copied + it * asset.size) / total).coerceIn(0f, 1f) })
-                }, budget)
-                copied += asset.size
+                }, minOf(budget, asset.size), exactSize = true)
+                val actual = target.length()
+                requireEngineContentSize(asset.size, actual)
+                copied += actual
             }
+            requireEngineContentSize(total, copied)
             marker.writeText(stamp)
         }
         folder.setLastModified(System.currentTimeMillis())
@@ -333,9 +327,11 @@ class GameRomPreparer @Inject constructor(
     }
 
     private suspend fun copy(source: FileSource, path: String, size: Long, target: File,
-                             onProgress: (Float?) -> Unit, maxBytes: Long = CACHE_LIMIT_BYTES) {
+                             onProgress: (Float?) -> Unit, maxBytes: Long = CACHE_LIMIT_BYTES,
+                             exactSize: Boolean = false) {
         try {
             access.open(source, path).use { media ->
+                if (exactSize && media.size >= 0) requireEngineContentSize(size, media.size)
                 val total = media.size.takeIf { it > 0 } ?: size
                 target.outputStream().buffered(256 * 1024).use { out ->
                     val buffer = ByteArray(1024 * 1024)
@@ -351,7 +347,8 @@ class GameRomPreparer @Inject constructor(
                         position += count
                         onProgress(if (total > 0) (position.toFloat() / total).coerceIn(0f, 1f) else null)
                     }
-                    if (total > 0 && position < total) throw IOException("Incomplete ROM copy: $path")
+                    if (exactSize) requireEngineContentSize(size, position)
+                    else if (total > 0 && position < total) throw IOException("Incomplete ROM copy: $path")
                 }
             }
         } catch (error: Exception) {
@@ -569,4 +566,39 @@ class GameRomPreparer @Inject constructor(
         internal fun m3uFiles(m3u: String): List<String> =
             m3u.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
     }
+}
+
+
+/** Keep engine trees separate from unrelated ROM collections and executable content. */
+internal fun engineContentRoot(systemId: String, parentName: String): String? {
+    val name = parentName.lowercase(java.util.Locale.ROOT)
+    return when (systemId) {
+        "quake" -> when (name) {
+            "id1", "hipnotic", "rogue", "quoth", "dopa" -> name
+            "quake", "quake1", "quake 1" -> "id1"
+            else -> null
+        }
+        "quake2" -> if (name in setOf("baseq2", "quake2", "quake 2", "quake ii")) "baseq2" else null
+        "doom" -> ""
+        else -> null
+    }
+}
+internal fun engineContentDirectoryAllowed(systemId: String, name: String): Boolean {
+    val lower = name.lowercase(java.util.Locale.ROOT)
+    return if (systemId == "doom") lower == "music"
+    else lower in setOf("maps", "sound", "music", "progs", "models", "players", "pics",
+        "textures", "gfx", "env", "video", "cinematics", "scripts", "sprites", "particles",
+        "shaders", "locs", "demos")
+}
+internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
+    val extension = GameSystems.extension(name)
+    return if (systemId == "doom") extension in setOf("wad", "iwad", "pwad", "pk3", "ipk3",
+        "deh", "bex", "mp3", "ogg", "flac", "wav", "mid")
+    else extension in setOf("pak", "pk3", "bsp", "mdl", "md2", "md3", "spr", "sp2", "lmp",
+        "wad", "wal", "pcx", "tga", "png", "jpg", "jpeg", "dds", "bmp", "wav", "ogg", "mp3",
+        "flac", "mid", "cfg", "rc", "dat", "ent", "vis", "lit", "loc", "dem", "dm2", "cin",
+        "roq", "shader", "txt")
+}
+internal fun requireEngineContentSize(expected: Long, actual: Long) {
+    if (expected < 0 || actual != expected) throw IOException("Engine content changed while copying; rescan the source")
 }
