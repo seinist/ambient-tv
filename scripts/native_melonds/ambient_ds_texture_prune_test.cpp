@@ -57,32 +57,35 @@ int main(){
     assert((arrays[7][7]==std::vector<uint32_t>{2,4}));
     assert((retired==std::vector<uint32_t>{1,3,5}));
     assert(free[7][7].size()==2&&free[7][7][0].TextureID==2&&free[7][7][1].TextureID==4);
-    // Every possible subset of required textures in four 3-layer
-    // arrays. Protect the whole array whenever any layer is required.
+    // Every subset of four four-layer arrays, including shared and
+    // disjoint dimensions. Protect the entire array for any required layer.
     unsigned pressureCases=0;
-    for(unsigned pattern=0;pattern<4096;++pattern){
+    for(unsigned placement=0;placement<4;++placement)
+    for(unsigned pattern=0;pattern<65536;++pattern){
         std::unordered_map<uint64_t,Entry> c;
         std::vector<uint32_t> a[8][8];
         std::vector<Slot> f[8][8];
-        std::vector<uint32_t> retired;
+        unsigned retired=0;
         for(unsigned handle=1;handle<=4;++handle){
-            a[0][0].push_back(handle);
-            for(unsigned layer=0;layer<3;++layer)
-                c.emplace((handle-1)*3+layer,Entry{{handle,layer}});
-            f[0][0].push_back({handle,3});
+            const unsigned x=placement?handle%placement:0, y=placement==3?handle:0;
+            a[x][y].push_back(handle);
+            for(unsigned layer=0;layer<4;++layer){
+                c.emplace((handle-1)*4+layer,Entry{{handle,layer}});
+            }
+            f[x][y].push_back({handle,4});
         }
-        const auto n=pruneUnneededTextureArrays(c,a,f,[&](uint64_t key){
-            return (pattern&(1u<<key))!=0;
-        },[&](uint32_t handle){retired.push_back(handle);});
-        unsigned keep=0;
-        for(unsigned handle=1;handle<=4;++handle){
-            const bool live=(pattern&(7u<<((handle-1)*3)))!=0;
-            for(unsigned layer=0;layer<3;++layer)
-                assert(c.count((handle-1)*3+layer)==unsigned(live));
-            assert(std::count(retired.begin(),retired.end(),handle)==unsigned(!live));
-            keep+=live;
+        const auto n=pruneUnneededTextureArrays(c,a,f,[&](uint64_t key){return (pattern&(1u<<key))!=0;},[&](uint32_t h){assert(!(retired&(1u<<h)));retired|=1u<<h;});
+        unsigned expected=0;
+        for(unsigned h=1;h<=4;++h){
+            const bool live=(pattern&(15u<<((h-1)*4)))!=0;
+            const unsigned x=placement?h%placement:0,y=placement==3?h:0;
+            for(unsigned layer=0;layer<4;++layer)assert(c.count((h-1)*4+layer)==unsigned(live));
+            assert(std::count(a[x][y].begin(),a[x][y].end(),h)==unsigned(live));
+            assert(std::count_if(f[x][y].begin(),f[x][y].end(),[&](auto s){return s.TextureID==h;})==unsigned(live));
+            assert(bool(retired&(1u<<h))==!live);expected+=!live;
         }
-        assert(n==4-keep&&a[0][0].size()==keep&&f[0][0].size()==keep&&c.size()==keep*3);
+        assert(n==expected);
+        assert(pruneUnusedTextureArrays(c,a,f,[](uint32_t){assert(false);})==0);
         ++pressureCases;
     }
     unsigned keyCases=0;
