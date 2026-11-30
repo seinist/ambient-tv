@@ -154,4 +154,44 @@ class GameDiscGroupingTest {
         assertEquals(setOf("/track.bin"),
             GameDiscGrouping.referenced("/disc.gdi", "1\n1 0 4 2352 track.bin 0"))
     }
+
+    @Test fun cancellationWithoutDescriptorsAndDuringFinalVisibilityIsPropagated() {
+        fun expectInterrupted(action: () -> Unit) {
+            try {
+                org.junit.Assert.assertThrows(java.io.InterruptedIOException::class.java) { action() }
+                assertTrue(Thread.currentThread().isInterrupted)
+            } finally { Thread.interrupted() }
+        }
+        Thread.currentThread().interrupt()
+        expectInterrupted { GameDiscGrouping.visiblePaths(emptySet(), emptyMap()) }
+        Thread.currentThread().interrupt()
+        expectInterrupted { GameDiscGrouping.referenced("not-a-descriptor.bin", "") }
+
+        val original = linkedSetOf("quake/id1/pak0.pak", "quake/id1/pak1.pak", "other.chd")
+        for (interruptAt in 1..original.size) {
+            val paths = object : Set<String> by original {
+                override fun iterator(): Iterator<String> {
+                    val source = original.iterator()
+                    var count = 0
+                    return object : Iterator<String> {
+                        override fun hasNext() = source.hasNext()
+                        override fun next(): String = source.next().also {
+                            if (++count == interruptAt) Thread.currentThread().interrupt()
+                        }
+                    }
+                }
+            }
+            expectInterrupted { GameDiscGrouping.visiblePaths(paths, emptyMap()) }
+        }
+        val engines = mapOf("quake/id1/pak0.pak" to "quake", "quake/id1/pak1.pak" to "quake")
+        val interruptingPaths = object : Set<String> by original {
+            override fun contains(element: String): Boolean {
+                Thread.currentThread().interrupt()
+                return original.contains(element)
+            }
+        }
+        expectInterrupted { GameDiscGrouping.visiblePaths(interruptingPaths, emptyMap(), engines) }
+        assertEquals(listOf("quake/id1/pak0.pak", "other.chd"),
+            GameDiscGrouping.visiblePaths(original, emptyMap(), engines).toList())
+    }
 }
