@@ -2,6 +2,9 @@ package com.ambient.tv.games
 
 import com.ambient.tv.data.files.SeekableMedia
 import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.nio.channels.ClosedByInterruptException
+import java.util.concurrent.CancellationException
 
 internal fun checkArchiveReadInterrupted() {
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
@@ -9,33 +12,63 @@ internal fun checkArchiveReadInterrupted() {
 
 /**
  * Bind all reads of one archive reader to its initially observed length.
- * A remote size change is not EOF, and a read that sets the interrupt flag
- * must not publish bytes or advance the caller's cursor.
+ * A remote size change or invalid strict read is not EOF, and a read that sets
+ * the interrupt flag must not publish bytes or advance the caller's cursor.
+ * Remember observed contract failures even if a decoder catches them.
  *
  * This is an observed length contract, not an atomic content snapshot:
  * a same-length replacement or a backend returning cached size is not detectable here.
  */
 internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
-    private val initialSize = observeSize().also {
+    private var invalidation: String? = null
+    private var interrupted = false
+    private var cancelled = false
+    private val initialSize = observe { media.size }.also {
         if (it < 0L) throw GameArchiveException("Invalid archive source length")
     }
-    private var invalidated = false
 
-    private fun observeSize(): Long {
-        checkArchiveReadInterrupted()
-        val size = media.size
-        checkArchiveReadInterrupted()
-        return size
+    private fun checkActive() {
+        if (Thread.currentThread().isInterrupted) interrupted = true
+        if (interrupted) throw InterruptedIOException("Archive read interrupted")
+        if (cancelled) throw CancellationException("Archive read cancelled")
+    }
+
+    private fun invalidate(message: String): Nothing {
+        invalidation = message
+        throw GameArchiveException(message)
+    }
+
+    private inline fun <T> observe(block: () -> T): T {
+        checkActive()
+        val result = try {
+            block()
+        } catch (error: CancellationException) {
+            cancelled = true
+            throw error
+        } catch (error: InterruptedException) {
+            interrupted = true
+            Thread.currentThread().interrupt()
+            throw error
+        } catch (error: ClosedByInterruptException) {
+            interrupted = true
+            throw InterruptedIOException("Archive read interrupted").apply { initCause(error) }
+        } catch (error: InterruptedIOException) {
+            // A socket timeout without an interrupt is an ordinary best-effort probe failure.
+            if (error !is SocketTimeoutException || Thread.currentThread().isInterrupted) interrupted = true
+            throw error
+        } catch (error: Exception) {
+            if (Thread.currentThread().isInterrupted) interrupted = true
+            throw error
+        }
+        checkActive()
+        return result
     }
 
     fun checkedSize(): Long {
-        checkArchiveReadInterrupted()
-        if (invalidated) throw GameArchiveException("Archive source length changed")
-        val size = observeSize()
-        if (size != initialSize) {
-            invalidated = true
-            throw GameArchiveException("Archive source length changed")
-        }
+        checkActive()
+        invalidation?.let { throw GameArchiveException(it) }
+        val size = observe { media.size }
+        if (size != initialSize) invalidate("Archive source length changed")
         return size
     }
 
@@ -44,10 +77,10 @@ internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
         val size = checkedSize()
         if (position > size || count.toLong() > size - position)
             throw GameArchiveException("Archive read exceeds source length")
-        val got = media.read(position, buffer, count)
+        val got = observe { media.read(position, buffer, count) }
         checkedSize() // includes cancellation, even for EOF, zero or malformed counts
         if (!allowShortFailure && got !in 1..count)
-            throw GameArchiveException("Archive source ended early or returned an invalid read length")
+            invalidate("Archive source ended early or returned an invalid read length")
         return got
     }
 }
