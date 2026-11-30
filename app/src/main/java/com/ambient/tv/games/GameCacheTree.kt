@@ -1,0 +1,70 @@
+package com.ambient.tv.games
+
+import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+
+/** Check each app-owned cache directory component before using paths below it. */
+internal fun checkedGameCacheDirectory(parent: File, name: String): File {
+    require(name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\\' !in name)
+    val child = File(parent, name)
+    val path = child.toPath()
+    if (Files.isSymbolicLink(path) ||
+        (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)))
+        throw IOException("Unsafe game cache directory: $name")
+    return child
+}
+
+/** Walk without FOLLOW_LINKS: a link is never treated as another game's bytes. */
+internal fun gameCacheTreeBytes(root: File): Long {
+    val path = root.toPath()
+    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return 0L
+    var total = 0L
+    Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+        override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+            if (attrs.isRegularFile) total = Math.addExact(total, attrs.size())
+            return FileVisitResult.CONTINUE
+        }
+    })
+    return total
+}
+
+/** Remove links themselves, not their targets. A failed deletion must not be counted as freed space. */
+internal fun deleteGameCacheTree(root: File): Boolean = try {
+    val path = root.toPath()
+    if (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+        Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.deleteIfExists(file)
+                return FileVisitResult.CONTINUE
+            }
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                if (exc != null) throw exc
+                Files.deleteIfExists(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+    true
+} catch (_: IOException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
+/** Evict oldest copies, measuring each folder once and retaining the active game. */
+internal fun trimGameCacheTree(cache: File, keep: File, limit: Long) {
+    require(limit >= 0L)
+    val folders = cache.listFiles()?.filter { Files.isDirectory(it.toPath(), LinkOption.NOFOLLOW_LINKS) } ?: return
+    val sizes = folders.map { it to gameCacheTreeBytes(it) }
+    var total = sizes.sumOf { it.second }
+    for ((folder, size) in sizes.filter { it.first != keep }.sortedBy { it.first.lastModified() }) {
+        if (total <= limit) return
+        if (deleteGameCacheTree(folder)) total -= size
+    }
+}

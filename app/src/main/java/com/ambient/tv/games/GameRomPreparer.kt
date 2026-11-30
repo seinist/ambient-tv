@@ -58,7 +58,9 @@ class GameRomPreparer @Inject constructor(
     private val directAccess: GameDirectAccess,
     private val remoteGames: javax.inject.Provider<com.ambient.tv.romm.RommGameData>,
 ) {
-    private val cache: File get() = File(context.cacheDir, "games/roms")
+    private val cache: File get() = checkedGameCacheDirectory(
+        checkedGameCacheDirectory(context.cacheDir.canonicalFile, "games"), "roms")
+    private fun gameFolder(key: String): File = checkedGameCacheDirectory(cache, key)
 
     suspend fun prepare(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean = false, systemOverride: String? = null, coreOverride: String? = null): PreparedGame = withContext(Dispatchers.IO) {
         // A RomM game is downloaded from its server into the same cache (see materialize).
@@ -146,7 +148,7 @@ class GameRomPreparer @Inject constructor(
             )
         }
 
-        val folder = File(cache, key)
+        val folder = gameFolder(key)
         fun preparedPath(file: File): String = if (ext in GameSystems.archiveExtensions)
             GameArchives.preparedSourcePath(entry.path, File(folder, "content"), file) else entry.path
         val marker = File(folder, ".complete")
@@ -166,8 +168,8 @@ class GameRomPreparer @Inject constructor(
                 ?.takeIf { GameSystems.forPreparedFile(it, preparedPath(it), assignedId) != null }
             // Do not re-copy already cached compressed archives or materialized single ROMs.
             val single = if (saved != null) saved else if (archiveCached) null else {
-                folder.deleteRecursively()
-                folder.mkdirs()
+                if (!deleteGameCacheTree(folder) || !folder.mkdirs())
+                    throw IOException("Cannot recreate game cache")
                 val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
                 val budget = minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES, free)
                 if (budget <= 0) throw IOException("Insufficient cache space for ROM extraction")
@@ -191,8 +193,8 @@ class GameRomPreparer @Inject constructor(
             }
         }
         if (!archiveCached) {
-            folder.deleteRecursively()
-            folder.mkdirs()
+            if (!deleteGameCacheTree(folder) || !folder.mkdirs())
+                throw IOException("Cannot recreate game cache")
             // A manual fallback is never allowed to exhaust the device or silently evict saves.
             if (entry.size > CACHE_LIMIT_BYTES) {
                 throw IOException("ROM exceeds the 4 GiB cache limit; direct access is required")
@@ -285,7 +287,7 @@ class GameRomPreparer @Inject constructor(
                 throw IOException("Engine content exceeds the 4 GiB cache limit")
             total += asset.size
         }
-        val folder = File(cache, key)
+        val folder = gameFolder(key)
         val marker = File(folder, ".engine.complete")
         val stamp = assets.toSortedMap().entries.joinToString("\n") { (name, asset) ->
             "$name\t${asset.size}\t${asset.modified}"
@@ -295,8 +297,8 @@ class GameRomPreparer @Inject constructor(
             File(content, name).let { it.isFile && it.length() == asset.size }
         }
         if (!valid) {
-            folder.deleteRecursively()
-            content.mkdirs()
+            if (!deleteGameCacheTree(folder) || !content.mkdirs())
+                throw IOException("Cannot recreate engine cache")
             val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
             if (total <= 0 || total > free) throw IOException("Insufficient cache space for engine data")
             var copied = 0L
@@ -344,7 +346,7 @@ class GameRomPreparer @Inject constructor(
         if (GameSystems.extension(main.name) !in setOf("cue", "gdi", "m3u")) return
         val parent = path.substringBeforeLast('/', "")
         val traversal = GameDiscCompanionTraversal()
-        var used = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        var used = gameCacheTreeBytes(folder)
         suspend fun walk(relative: String, depth: Int) {
             currentCoroutineContext().ensureActive()
             if (!traversal.begin(relative, depth)) return
@@ -389,8 +391,8 @@ class GameRomPreparer @Inject constructor(
         } else {
             // A failed refresh must never leave the old completion marker next to new files.
             if (done.exists() && !done.delete()) throw IOException("Cannot invalidate extracted game")
-            if (!content.deleteRecursively()) throw IOException("Cannot clear extracted game")
-            val used = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            if (!deleteGameCacheTree(content)) throw IOException("Cannot clear extracted game")
+            val used = gameCacheTreeBytes(folder)
             val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
             val budget = minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES - used, free)
             if (budget <= 0) throw IOException("Insufficient cache space for extracted game")
@@ -401,7 +403,7 @@ class GameRomPreparer @Inject constructor(
                 }
             } catch (failure: Exception) {
                 done.delete()
-                content.deleteRecursively()
+                deleteGameCacheTree(content)
                 throw failure
             }
         }
@@ -427,7 +429,7 @@ class GameRomPreparer @Inject constructor(
         acceptCached: Boolean = false,
         fetch: suspend (target: File, maxBytes: Long, onProgress: (Float?) -> Unit) -> Unit,
     ): File = withContext(Dispatchers.IO) {
-        val folder = File(cache, sha1(fileId))
+        val folder = gameFolder(sha1(fileId))
         val marker = File(folder, ".complete")
         // The actual transfer length differs from the server's aggregate size for ZIP bundles.
         val recorded = readRommGameCacheRecord(folder, stamp, acceptCached)
@@ -436,7 +438,7 @@ class GameRomPreparer @Inject constructor(
         })
         if (recorded == null) {
             if (acceptCached) throw IOException("No complete cached RomM game is available offline")
-            if (!folder.deleteRecursively() || !folder.mkdirs())
+            if (!deleteGameCacheTree(folder) || !folder.mkdirs())
                 throw IOException("Cannot recreate RomM game cache")
             if (expectedBytes > CACHE_LIMIT_BYTES) throw IOException("Game exceeds the 4 GiB cache limit")
             val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
@@ -464,22 +466,13 @@ class GameRomPreparer @Inject constructor(
     }
 
     /** Bytes the copied games take up. */
-    fun cacheBytes(): Long = cache.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+    fun cacheBytes(): Long = gameCacheTreeBytes(cache)
 
     /** Removes all copied games; saves and states stay. */
-    fun clearCache() { cache.deleteRecursively() }
+    fun clearCache() { deleteGameCacheTree(cache) }
 
-        /** Keeps the cache below [CACHE_LIMIT_BYTES], oldest games first. */
-    private fun trim(keep: File) {
-        val folders = cache.listFiles()?.filter { it.isDirectory } ?: return
-        var total = folders.sumOf { folder -> folder.walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
-        folders.filter { it != keep }.sortedBy { it.lastModified() }.forEach { folder ->
-            if (total <= CACHE_LIMIT_BYTES) return
-            val size = folder.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-            folder.deleteRecursively()
-            total -= size
-        }
-    }
+    /** Keeps the cache below [CACHE_LIMIT_BYTES], oldest games first. */
+    private fun trim(keep: File) = trimGameCacheTree(cache, keep, CACHE_LIMIT_BYTES)
 
     companion object {
         const val CACHE_LIMIT_BYTES = 4L * 1024 * 1024 * 1024
