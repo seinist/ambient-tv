@@ -43,7 +43,7 @@ class ChannelIndexTest(unittest.TestCase):
                         git.assert_not_called()
 
     def test_authenticated_same_manifest_with_distinct_signature_is_idempotent(self):
-        manifest = b'{"version":1,"tag":"cores-20261130-1-1","profile":"baseline","cores":[]}'
+        manifest = b'{"version":1,"tag":"cores-20261130-1-1","profile":"baseline","created":"2026-11-30T00:00:00Z","cores":[]}'
         def payload(signature):
             return json.dumps({"manifest": base64.b64encode(manifest).decode(),
                                "signature": base64.b64encode(signature).decode()})
