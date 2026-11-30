@@ -39,8 +39,8 @@ class HandySuzyTest(unittest.TestCase):
         patches = [(path, old, new) for path, old, new in PATCHES["handy"]
                    if remaining_compatibility_patch("handy", path, old)]
         self.assertEqual({path for path, _, _ in patches}, {"lynx/susie.cpp", "lynx/mikie.cpp", "lynx/ram.cpp",
-                                                             "lynx/cart.cpp", "lynx/system.cpp"})
-        self.assertEqual(len(patches), 7)
+                                                             "lynx/cart.cpp", "lynx/system.cpp", "libretro/libretro.cpp"})
+        self.assertEqual(len(patches), 12)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             originals = {}
@@ -50,14 +50,15 @@ class HandySuzyTest(unittest.TestCase):
                 expected[relative] = expected.get(relative, "") + new
             for relative, source in originals.items():
                 target = root / relative
-                target.parent.mkdir(exist_ok=True)
+                target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(source)
             prepare_remaining(root, "handy", replace_once, compatibility_only=True)
             for relative, source in expected.items():
                 self.assertEqual((root / relative).read_text(), source)
         for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"):
             for profile in ("baseline", "optimized", "optimized-a57"):
-                self.assertTrue({"lynx/susie.cpp", "lynx/mikie.cpp", "lynx/ram.cpp", "lynx/cart.cpp", "lynx/system.cpp"} <=
+                self.assertTrue({"lynx/susie.cpp", "lynx/mikie.cpp", "lynx/ram.cpp", "lynx/cart.cpp", "lynx/system.cpp",
+                                 "libretro/libretro.cpp"} <=
                                 patched_sources("handy", abi, profile))
 
 
