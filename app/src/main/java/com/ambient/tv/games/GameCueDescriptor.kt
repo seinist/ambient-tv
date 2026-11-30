@@ -1,6 +1,5 @@
 package com.ambient.tv.games
 
-import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -41,29 +40,12 @@ internal fun parseCueTrackNames(text: String): List<String> {
 }
 
 /** Read exactly the bounded descriptor snapshot, without silent UTF-8 replacement. */
-internal fun readDiscDescriptorText(file: File): String {
-    fun checkInterrupted() {
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-    }
-    checkInterrupted()
-    val size = file.length()
-    checkInterrupted()
+internal fun readDiscDescriptorText(file: File): String = readLocalDiscSnapshot(file, { size ->
     if (size !in 1L..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong())
         throw IOException("Invalid disc descriptor size: ${file.name}")
-    val bytes = ByteArray(size.toInt())
-    DataInputStream(file.inputStream().buffered()).use { input ->
-        input.readFully(bytes)
-        checkInterrupted()
-        val extra = input.read()
-        checkInterrupted()
-        if (extra != -1) throw IOException("Disc descriptor changed while reading")
-    }
-    checkInterrupted()
+    size.toInt()
+}) { bytes ->
     val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-    checkInterrupted()
     if ('\u0000' in text) throw IOException("NUL in disc descriptor")
-    val observedSize = file.length()
-    checkInterrupted()
-    if (observedSize != size) throw IOException("Disc descriptor changed while reading")
-    return text
+    text
 }
