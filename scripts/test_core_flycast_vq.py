@@ -1,4 +1,4 @@
-"""Flycast VQ RGB32: cached codebook, Morton layout and per-texture lifetime."""
+"""Flycast VQ RGB32/YUV422: cached codebook, Morton layout and per-texture lifetime."""
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +22,9 @@ template<typename P> struct Unpacker4444_32{using unpacked_type=u32;static u32 u
 template<typename T> struct PixelBuffer{T* mip;u32 pitch;T* line=nullptr;T* pixel=nullptr;void amove(u32 x,u32 y){line=mip+pitch*y;pixel=line+x;}void prel(u32 x,u32 y,T value){pixel[y*pitch+x]=value;}void rmovex(u32 n){pixel+=n;}void rmovey(u32 n){line+=pitch*n;pixel=line;}};
 template<typename Unpacker> struct ConvertTwiddle{using unpacked_type=typename Unpacker::unpacked_type;static constexpr u32 xpp=2,ypp=2;static void Convert(PixelBuffer<unpacked_type>*pb,const u8*data){const u16*p=(const u16*)data;pb->prel(0,0,Unpacker::unpack(p[0]));pb->prel(0,1,Unpacker::unpack(p[1]));pb->prel(1,0,Unpacker::unpack(p[2]));pb->prel(1,1,Unpacker::unpack(p[3]));}};
 template<typename PixelConvertor> void texture_VQ(PixelBuffer<typename PixelConvertor::unpacked_type>*pb,const u8*p_in,u32 width,u32 height){pb->amove(0,0);const u32 divider=PixelConvertor::xpp*PixelConvertor::ypp;const u32 bcx=bitscanrev(width),bcy=bitscanrev(height);for(u32 y=0;y<height;y+=PixelConvertor::ypp){for(u32 x=0;x<width;x+=PixelConvertor::xpp){u8 p=p_in[(detwiddle[0][bcy][x]+detwiddle[1][bcx][y])/divider];PixelConvertor::Convert(pb,&vq_codebook[p*8]);pb->rmovex(PixelConvertor::xpp);}pb->rmovey(PixelConvertor::ypp);}}
+static int clamp8(int a){return a<0?0:a>255?255:a;}
+template<typename P> static u32 YUV422(int y,int u,int v){u-=128;v-=128;return P::pack(clamp8(y+v*11/8),clamp8(y-(u*11+v*22)/32),clamp8(y+u*110/64),255);}
+template<typename Packer> struct ConvertTwiddleYUV{using unpacked_type=u32;static constexpr u32 xpp=2,ypp=2;static void Convert(PixelBuffer<u32>*pb,const u8*data){const u16*p=(const u16*)data;int Y0=p[0]>>8,Yu=p[0]&255,Y1=p[2]>>8,Yv=p[2]&255;pb->prel(0,0,YUV422<Packer>(Y0,Yu,Yv));pb->prel(1,0,YUV422<Packer>(Y1,Yu,Yv));Y0=p[1]>>8;Yu=p[1]&255;Y1=p[3]>>8;Yv=p[3]&255;pb->prel(0,1,YUV422<Packer>(Y0,Yu,Yv));pb->prel(1,1,YUV422<Packer>(Y1,Yu,Yv));}};
 """
 CASES = r"""#include <assert.h>
 #include <stdio.h>
@@ -29,7 +32,7 @@ CASES = r"""#include <assert.h>
 #include <chrono>
 static uint32_t state=42;
 static uint32_t rng(){return state=state*1664525u+1013904223u;}
-template<typename U> static size_t test(){
+template<typename Converter, void (*Convert)(PixelBuffer<u32>*,const u8*,u32,u32)> static size_t test(){
  size_t checks=0;
  alignas(16) u16 codebook[1024];
  vq_codebook=(const u8*)codebook;
@@ -40,14 +43,16 @@ template<typename U> static size_t test(){
   for(unsigned i=0;i<indices.size();i++)indices[i]=pattern==0?0:pattern==1?i%256:pattern==2?(rng()>>24)&7:rng()>>24;
   std::vector<u32> a(pitch*h+2,0xdeadbeef),b=a;
   PixelBuffer<u32> pa{a.data()+1,pitch},pb{b.data()+1,pitch};
-  texture_VQ<ConvertTwiddle<U>>(&pa,indices.data(),w,h);
-  ambient_texture_vq_rgb32<U>(&pb,indices.data(),w,h);
+  texture_VQ<Converter>(&pa,indices.data(),w,h);
+  Convert(&pb,indices.data(),w,h);
   assert(a==b);assert(pa.line==a.data()+1+pitch*h&&pb.line==b.data()+1+pitch*h);
   checks+=a.size();
  }
  return checks;
 }
-int main(){init_twiddle();size_t checks=test<Unpacker1555_32<RGBAPacker>>()+test<Unpacker565_32<RGBAPacker>>()+test<Unpacker4444_32<RGBAPacker>>()+test<Unpacker1555_32<BGRAPacker>>()+test<Unpacker565_32<BGRAPacker>>()+test<Unpacker4444_32<BGRAPacker>>();printf("%zu checks passed\n",checks);}
+template<typename U> static size_t rgb(){return test<ConvertTwiddle<U>,ambient_texture_vq_rgb32<U>>();}
+template<typename P> static size_t yuv(){return test<ConvertTwiddleYUV<P>,ambient_texture_vq_yuv32<P>>();}
+int main(){init_twiddle();size_t checks=rgb<Unpacker1555_32<RGBAPacker>>()+rgb<Unpacker565_32<RGBAPacker>>()+rgb<Unpacker4444_32<RGBAPacker>>()+rgb<Unpacker1555_32<BGRAPacker>>()+rgb<Unpacker565_32<BGRAPacker>>()+rgb<Unpacker4444_32<BGRAPacker>>()+yuv<RGBAPacker>()+yuv<BGRAPacker>();printf("%zu checks passed\n",checks);}
 """
 
 def kernel():
