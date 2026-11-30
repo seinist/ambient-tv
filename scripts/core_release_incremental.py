@@ -197,6 +197,34 @@ def cached_hotpath_fingerprint(core, primary_tree, remaining_tree, compatibility
             if any(isinstance(n, ast.Name) and n.id == "PATCHES" for n in ast.walk(node)):
                 return semantic(primary + remaining)
         executor.append(node)
+    # The build policy checks SUPPORTED before running optional patches.
+    # A changed or dynamically mutated registry must not reuse a binary
+    # fingerprint calculated when that recipe was still enabled.
+    registry = [n for n in primary if named(n) == "SUPPORTED"]
+    if len(registry) != 1:
+        return semantic(primary + remaining)
+    value = registry[0].value
+    if not (isinstance(value, ast.BinOp) and isinstance(value.op, ast.BitOr)
+            and isinstance(value.left, ast.Set)
+            and ast.dump(value.right) == ast.dump(ast.parse("set(PATCHES)", mode="eval").body)):
+        return semantic(primary + remaining)
+    try:
+        extra = ast.literal_eval(value.left)
+    except (ValueError, TypeError):
+        return semantic(primary + remaining)
+    if any(not isinstance(item, str) for item in extra):
+        return semantic(primary + remaining)
+    for node in primary:
+        if node is registry[0] or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if any(isinstance(n, ast.Name) and n.id in {"SUPPORTED", "PATCHES"}
+               for n in ast.walk(node)):
+            return semantic(primary + remaining)
+    if core not in extra and core not in entries:
+        return semantic(primary + remaining) if core in {
+            "bsnes", "mesen", "mednafen_pce_fast", "mednafen_supergrafx",
+            "mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"
+        } else semantic(primary)
     # Common patch execution is shared; only the selected entry's source
     # replacement data is hashed, never the entire unrelated PATCHES table.
     common = [n for n in primary if named(n) in {"replace_once", "prepare_hotpaths", "patched_sources"} or isinstance(n, (ast.Import, ast.ImportFrom))]
@@ -256,10 +284,15 @@ def cached_vulkan_fingerprint(core, tree):
     the selected recipe or require rebuilding unrelated cores.
     """
     nodes = tree.body
-    definitions = {named(n): n for n in nodes if named(n)}
+    defined = [n for n in nodes if named(n)]
+    definitions = {named(n): n for n in defined}
+    if len(definitions) != len(defined):
+        return semantic(nodes)
     dispatch = definitions.get("prepare_vulkan_frame_contract")
     table = definitions.get("CORE_SOURCES")
-    if not isinstance(dispatch, ast.FunctionDef) or len(dispatch.body) != 1 or not isinstance(table, ast.Assign) or not isinstance(table.value, ast.Dict):
+    if (not isinstance(dispatch, ast.FunctionDef) or dispatch.decorator_list
+            or len(dispatch.body) != 1 or not isinstance(table, ast.Assign)
+            or not isinstance(table.value, ast.Dict)):
         return semantic(nodes)
     def literal_entries(dictionary):
         if not isinstance(dictionary, ast.Dict):
@@ -327,7 +360,7 @@ def cached_vulkan_fingerprint(core, tree):
     else:
         return semantic(nodes)
     try:
-        sources = {ast.literal_eval(k): v for k, v in zip(table.value.keys, table.value.values)}
+        sources = {name: v for name, (_, v) in literal_entries(table.value).items()}
     except (ValueError, TypeError):
         return semantic(nodes)
     if set(sources) != set(branches):
@@ -390,6 +423,15 @@ def compatibility_hotpath_cores(root):
     registry = [node for node in nodes if named(node) == "COMPATIBILITY_HOTPATH_CORES"]
     if len(registry) != 1:
         return None  # Unknown registry: hash all patch source inputs.
+    # A literal assignment followed by an in-place update or mutation is
+    # not a literal registry. Hash all patch inputs rather than accidentally
+    # omit a compatibility patch that is active in the actual Default build.
+    for node in nodes:
+        if node is registry[0] or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if any(isinstance(n, ast.Name) and n.id == "COMPATIBILITY_HOTPATH_CORES"
+               for n in ast.walk(node)):
+            return None
     try:
         values = ast.literal_eval(registry[0].value)
     except (ValueError, TypeError):
