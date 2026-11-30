@@ -180,20 +180,6 @@ data class CompanionGamepadState(
 
 private fun validAxis(value: Float, limit: Float): Boolean = value.isFinite() && value in -limit..limit
 
-/** Compare the ordered pressed indices without allocating filtered/mapped lists per sample. */
-private fun samePressedContacts(a: List<CompanionPointerContact>?, b: List<CompanionPointerContact>?): Boolean {
-    if (a === b) return true
-    if (a == null || b == null) return false
-    var i = 0
-    var j = 0
-    while (true) {
-        while (i < a.size && !a[i].pressed) i++
-        while (j < b.size && !b[j].pressed) j++
-        if (i == a.size || j == b.size) return i == a.size && j == b.size
-        if (a[i++].index != b[j++].index) return false
-    }
-}
-
 /**
  * Edges (press/release, contact begin/end, gun reload and device/motion mode changes) must
  * remain ordered when the network queue is full. Continuous axes and drag coordinates
@@ -210,9 +196,7 @@ internal fun companionGamepadCriticalEdge(
     return previous.sessionId != next.sessionId || previous.contextRevision != next.contextRevision ||
         previous.buttons != next.buttons || previous.touchDirections != next.touchDirections ||
         ((previous.leftTrigger ?: 0f) > 0f) != ((next.leftTrigger ?: 0f) > 0f) ||
-        ((previous.rightTrigger ?: 0f) > 0f) != ((next.rightTrigger ?: 0f) > 0f) || a?.kind != b?.kind ||
-        a?.buttons != b?.buttons || a?.offscreen != b?.offscreen ||
-        !samePressedContacts(a?.contacts, b?.contacts) ||
+        ((previous.rightTrigger ?: 0f) > 0f) != ((next.rightTrigger ?: 0f) > 0f) || companionPointerEdge(a, b) ||
         previous.motion?.mask != next.motion?.mask
 }
 

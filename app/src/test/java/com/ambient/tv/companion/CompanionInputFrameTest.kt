@@ -82,6 +82,25 @@ class CompanionInputFrameTest {
         assertEquals(touch, sent.single().pointer)
     }
 
+    @Test fun pointerEdgeContractMatchesQueueForAllOrderedContactSubsets() {
+        val states = (0 until 16).map { mask ->
+            (0 until 4).map { index -> CompanionPointerContact(index, .25f, .5f, mask and (1 shl index) != 0) }
+        }.flatMap { listOf(it, it.reversed(), it.filter { contact -> contact.pressed }) }
+        for (a in states) for (b in states) {
+            val old = CompanionPointerState(contacts = a)
+            val next = CompanionPointerState(contacts = b.map { it.copy(x = .75f) })
+            val expected = a.filter { it.pressed }.map { it.index } != b.filter { it.pressed }.map { it.index }
+            assertEquals(expected, companionPointerEdge(old, next))
+            assertEquals(expected, companionGamepadCriticalEdge(
+                CompanionGamepadState(pointer = old), CompanionGamepadState(pointer = next)))
+        }
+        assertFalse(companionPointerEdge(null, null))
+        assertTrue(companionPointerEdge(null, mouse()))
+        assertTrue(companionPointerEdge(mouse(), mouse(buttons = 1)))
+        assertTrue(companionPointerEdge(mouse(), mouse().copy(offscreen = true)))
+        assertFalse(companionPointerEdge(mouse(.25f), mouse(-.25f)))
+    }
+
     @Test fun ticketRejectsEveryContextChangeButNotDescriptiveMetadata() {
         val info = CompanionGamepadInfo(sessionId = "game", contextRevision = 7L,
             interaction = "playing", ready = true)

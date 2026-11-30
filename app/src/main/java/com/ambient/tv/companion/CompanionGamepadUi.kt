@@ -177,11 +177,9 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     fun offerPad(frame: CompanionGamepadState): Boolean =
         ticket != null && currentPadFrame === padFrame && manager.gamepadInput(frame, ticket)
     fun publishPad(send: Boolean = true) {
-        val next = padFrame.value.copy(buttons = padInputs.buttons, leftX = padInputs.axis(0),
-            leftY = padInputs.axis(1), rightX = padInputs.axis(2), rightY = padInputs.axis(3),
-            leftTrigger = padInputs.trigger(0), rightTrigger = padInputs.trigger(1),
-            touchDirections = padInputs.touchDirections)
-        if (next != padFrame.value) {
+        val previous = padFrame.value
+        val next = padInputs.snapshot(previous)
+        if (next !== previous) {
             padFrame.value = next
             if (send) padFrame.send(::offerPad)
         }
@@ -237,22 +235,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     DisposableEffect(hardwareInput, physicalRouter, claimed, resumed, touchOptionsOpen, padFrame) {
         val enabled = claimed && resumed
         hardwareInput.onChanged = {
-            var buttons = 0
-            for (player in 0 until RetroPorts.COUNT) buttons = buttons or hardwareInput.buttons(player)
-            padInputs.hardwareButtons = buttons
-            for (axis in 0..3) {
-                var value = 0
-                for (player in 0 until RetroPorts.COUNT) {
-                    val candidate = hardwareInput.analog(player, axis / 2, axis % 2)
-                    if (kotlin.math.abs(candidate) > kotlin.math.abs(value)) value = candidate
-                }
-                padInputs.hardwareAxis(axis, value / 32767f)
-            }
-            for (trigger in 0..1) {
-                var value = 0
-                for (player in 0 until RetroPorts.COUNT) value = maxOf(value, hardwareInput.trigger(player, trigger))
-                padInputs.hardwareTrigger(trigger, value / 32767f)
-            }
+            padInputs.updateHardware(RetroPorts.COUNT, hardwareInput::snapshot)
             val previous = padFrame.value
             val edge = previous.buttons != padInputs.buttons ||
                 (previous.leftX != 0f && padInputs.axis(0) == 0f) ||

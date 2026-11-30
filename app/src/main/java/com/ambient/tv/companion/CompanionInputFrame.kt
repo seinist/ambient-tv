@@ -54,8 +54,21 @@ private fun hasMouseDelta(pointer: CompanionPointerState?): Boolean =
 internal fun companionPointerEdge(old: CompanionPointerState?, next: CompanionPointerState?): Boolean =
     old?.kind != next?.kind || old?.buttons != next?.buttons ||
         old?.offscreen != next?.offscreen ||
-        old?.contacts?.filter { it.pressed }?.map { it.index } !=
-        next?.contacts?.filter { it.pressed }?.map { it.index }
+        !samePressedContacts(old?.contacts, next?.contacts)
+
+/** Compare the ordered pressed indices without allocating filtered/mapped lists per sample. */
+private fun samePressedContacts(a: List<CompanionPointerContact>?, b: List<CompanionPointerContact>?): Boolean {
+    if (a === b) return true
+    if (a == null || b == null) return false
+    var i = 0
+    var j = 0
+    while (true) {
+        while (i < a.size && !a[i].pressed) i++
+        while (j < b.size && !b[j].pressed) j++
+        if (i == a.size || j == b.size) return i == a.size && j == b.size
+        if (a[i++].index != b[j++].index) return false
+    }
+}
 
 /** Bind UI callbacks to the game, interaction revision and port that actually produced them. */
 internal data class CompanionGamepadTicket(

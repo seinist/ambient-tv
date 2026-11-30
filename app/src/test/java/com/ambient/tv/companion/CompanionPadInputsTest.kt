@@ -4,6 +4,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CompanionPadInputsTest {
+    @Test fun hardwareAggregationUsesOneSamplePerPortAndKeepsStableTies() {
+        val input = CompanionPadInputs()
+        val ports = listOf(
+            com.ambient.tv.ui.gamepad.retro.RetroPortSnapshot(1, 12000, -6000, 0, 9000, 3000, 1000),
+            com.ambient.tv.ui.gamepad.retro.RetroPortSnapshot(2, -12000, 8000, -32768, -9000, 2000, 16000),
+            com.ambient.tv.ui.gamepad.retro.RetroPortSnapshot(4, 0, 0, 0, 0, 18000, 0),
+        )
+        val reads = mutableListOf<Int>()
+        input.updateHardware(ports.size) { reads += it; ports[it] }
+        assertEquals(listOf(0, 1, 2), reads)
+        assertEquals(7, input.buttons)
+        assertEquals(12000 / 32767f, input.axis(0), 0f)
+        assertEquals(8000 / 32767f, input.axis(1), 0f)
+        assertEquals(-1f, input.axis(2), 0f)
+        assertEquals(9000 / 32767f, input.axis(3), 0f)
+        assertEquals(18000 / 32767f, input.trigger(0), 0f)
+        assertEquals(16000 / 32767f, input.trigger(1), 0f)
+        input.touchButtons = 8
+        input.updateHardware(0) { error("unexpected sample") }
+        assertEquals(8, input.buttons)
+        assertEquals(0f, input.axis(2), 0f)
+        assertEquals(0f, input.trigger(0), 0f)
+    }
+
+    @Test fun unchangedSnapshotIsReusedAndOtherInputFieldsSurviveProjection() {
+        val input = CompanionPadInputs()
+        val initial = CompanionGamepadState(pointer = CompanionPointerState(kind = "mouse", dx = .25f),
+            motion = CompanionMotionState(mask = 1), sessionId = "game", contextRevision = 7L)
+        val neutral = input.snapshot(initial)
+        assertNotSame(initial, neutral)
+        assertSame(neutral, input.snapshot(neutral))
+        input.hardwareButtons = 1
+        input.touchStick(0, .5f, -0f)
+        val changed = input.snapshot(neutral)
+        assertEquals(1, changed.buttons)
+        assertEquals(.5f, changed.leftX, 0f)
+        assertSame(initial.pointer, changed.pointer)
+        assertSame(initial.motion, changed.motion)
+        assertEquals(initial.sessionId, changed.sessionId)
+        assertEquals(initial.contextRevision, changed.contextRevision)
+        assertSame(changed, input.snapshot(changed))
+    }
+
     @Test fun touchTriggersTemporarilyOverridePhysicalPressureAndClearIndependently() {
         val input = CompanionPadInputs()
         input.hardwareTrigger(0, .25f)
