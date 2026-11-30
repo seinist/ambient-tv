@@ -706,11 +706,16 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         liveInputs.offerGamepad(CompanionFrame(type = "gamepad_claim"), critical = true) else false
 
     /** Only axes/drag positions can be skipped; edges must eventually reach the TV in order. */
-    fun gamepadInput(state: CompanionGamepadState): Boolean {
-        if (!mutable.value.gamepadPanel || !mutable.value.online ||
-            (mutable.value.remote?.gamepadPort ?: -1) !in 0 until com.ambient.tv.ui.gamepad.retro.RetroPorts.COUNT) return false
+    fun gamepadInput(state: CompanionGamepadState): Boolean = gamepadInput(state, null)
+
+    internal fun gamepadInput(state: CompanionGamepadState, expected: CompanionGamepadTicket?): Boolean {
+        val current = mutable.value
+        val port = current.remote?.gamepadPort ?: -1
+        if (!current.gamepadPanel || !current.online ||
+            port !in 0 until com.ambient.tv.ui.gamepad.retro.RetroPorts.COUNT) return false
+        val info = current.remote?.gamepadInfo ?: return false
+        if (expected != null && !expected.matches(info, port)) return false
         state.validate()
-        val info = mutable.value.remote?.gamepadInfo ?: return false
         val stamped = if (info.interaction != null) state.copy(sessionId = info.sessionId,
             contextRevision = info.contextRevision) else state
         val critical = companionGamepadCriticalEdge(lastQueuedGamepadState, stamped)
