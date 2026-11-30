@@ -10,6 +10,16 @@ internal object RommSaveAssetListing {
     data class Snapshot(val assets: List<RommAsset>, val complete: Boolean)
     const val MAX_RECORDS = 16_384
 
+    enum class Retirement { UNCONFIRMED, ABSENT, MATCHED }
+
+    /** The last mirrored remote ID is not a deletion token for a changed server record. */
+    fun retirement(complete: Boolean, byId: Map<Long, RommAsset>, known: RommMirrorEntry): Retirement {
+        if (!complete) return Retirement.UNCONFIRMED
+        val remote = byId[known.serverId] ?: return Retirement.ABSENT
+        return if (remote.fileName == known.fileName && remote.updatedAt == known.updatedAt)
+            Retirement.MATCHED else Retirement.UNCONFIRMED
+    }
+
     suspend fun collect(romId: Long, load: suspend (Int) -> Page): Snapshot {
         val context = currentCoroutineContext()
         val assets = ArrayList<RommAsset>()
