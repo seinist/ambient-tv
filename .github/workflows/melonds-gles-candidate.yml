@@ -176,7 +176,7 @@ jobs:
           flags=()
           if [ "$MODE" = vulkan ]; then flags+=(--validate-vulkan); fi
           python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI" "${flags[@]}"
-          python3 scripts/build_melonds_gles_candidate.py --verify-output "candidate/$ABI" --abi "$ABI" "${flags[@]}"
+          python3 scripts/build_melonds_gles_candidate.py --verify-output "candidate/$ABI" --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" "${flags[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.mode == 'vulkan' && format('melonds-gpu-candidate-{0}', matrix.abi) || format('melonds-gles-candidate-{0}', matrix.abi) }}

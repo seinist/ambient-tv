@@ -125,6 +125,21 @@ def candidate_recipe(root, core, abi):
             "recipe_sha256": {str(path.relative_to(root)): digest(path) for path in paths}}
 
 
+def verify_linkage(library, nm, readelf=None):
+    missing = REQUIRED_EXPORTS - exports(str(nm), library)
+    if missing:
+        raise ValueError(f"Missing libretro ABI exports: {sorted(missing)}")
+    if readelf is not None:
+        dynamic_dependencies(str(readelf), library)
+
+
+def candidate_nm(ndk):
+    tools = list((ndk / "toolchains/llvm/prebuilt").glob("*/bin/llvm-nm"))
+    if len(tools) != 1 or not tools[0].is_file() or not tools[0].with_name("llvm-readelf").is_file():
+        raise ValueError("Could not identify NDK llvm-nm and llvm-readelf")
+    return tools[0]
+
+
 def candidate_elf_evidence(library, abi):
     identity = verify_elf_abi(library, abi)
     alignments = load_alignments(library)
@@ -254,16 +269,15 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     outputs = list(build_dir.rglob("melondsds_libretro.so" if host_smoke else "melondsds_libretro_android.so"))
     if len(outputs) != 1:
         raise RuntimeError(f"Expected one built candidate library, got {outputs}")
-    host_tools = [Path(shutil.which("nm"))] if host_smoke else list((ndk / "toolchains/llvm/prebuilt").glob("*/bin/llvm-nm"))
-    if len(host_tools) != 1:
-        raise RuntimeError("Could not identify NDK llvm-nm")
-    missing = REQUIRED_EXPORTS - exports(str(host_tools[0]), outputs[0])
-    if missing:
-        raise RuntimeError(f"Missing libretro ABI exports: {sorted(missing)}")
-    if not host_smoke:
+    if host_smoke:
+        nm = shutil.which("nm")
+        if nm is None:
+            raise RuntimeError("Host nm is missing")
+        verify_linkage(outputs[0], nm)
+    else:
         candidate_elf_evidence(outputs[0], abi)
-        readelf = host_tools[0].with_name("llvm-readelf")
-        dynamic_dependencies(str(readelf), outputs[0])
+        nm = candidate_nm(ndk)
+        verify_linkage(outputs[0], nm, nm.with_name("llvm-readelf"))
     print("PASS experimental GPU candidate compiled and linked:", outputs[0])
     if host_smoke:
         smoke = work / "libretro-smoke"
@@ -304,8 +318,10 @@ def main():
         core = next(c for c in entries if c["core"] == "melondsds")
         if args.abi not in core["abis"]:
             parser.error("Unsupported melonDS ABI")
-        verify_candidate(args.verify_output, args.abi, args.validate_vulkan, core)
-        print("PASS unpublished Android candidate provenance and library integrity")
+        manifest = verify_candidate(args.verify_output, args.abi, args.validate_vulkan, core)
+        nm = candidate_nm(args.ndk.resolve())
+        verify_linkage(args.verify_output / manifest["library"], nm, nm.with_name("llvm-readelf"))
+        print("PASS unpublished Android candidate provenance, library integrity and libretro linkage")
         return
     if args.host_smoke and (args.prepare_only or args.output):
         parser.error("--host-smoke is a test, not a publication or preparation mode")
