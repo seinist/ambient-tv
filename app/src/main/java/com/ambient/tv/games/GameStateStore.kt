@@ -163,16 +163,16 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         }
         val directory = storage.statesDirectory(game)
         // A shared slot must not discard the only checkpoint of another binary.
-        var existing = list(game)
-        val previous = existing.firstOrNull { it.kind == kind }
-        if (kind != GameStateKind.MANUAL && previous != null &&
-            (previous.coreId != coreId || previous.coreStamp != coreStamp)) {
+        // Frequent AUTO/UNDO replacements need only their own slot. Enumerate manual
+        // saves only when allocating a numbered state or preserving an incompatible build.
+        val existing = if (kind == GameStateKind.MANUAL) list(game) else emptyList()
+        val previous = if (kind == GameStateKind.MANUAL) null else entry(game, kind)
+        if (previous != null && (previous.coreId != coreId || previous.coreStamp != coreStamp)) {
             val previousBytes = read(game, previous)
                 ?: throw java.io.IOException("Cannot preserve incompatible checkpoint")
             val archived = previous.copy(id = manualId(directory, previous.createdAt),
-                kind = GameStateKind.MANUAL, number = nextManualNumber(existing))
+                kind = GameStateKind.MANUAL, number = nextManualNumber(list(game)))
             put(game, archived, previousBytes, screenshot(game, previous)?.let { storage.read(it) })
-            existing = existing + archived
         }
         // Two requests can share a millisecond. Never replace an earlier manual save.
         val entry = when (kind) {
