@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Catalog-driven native Vulkan raster shader candidate for melonDS.
+"""Catalog-driven native Vulkan raster and display shader candidate for melonDS.
 
 Uses the same upstream DS renderer shader sources as GLES, preserving emulated
 integer/color/depth expressions. This is the shader stage of the Vulkan port,
@@ -26,10 +26,22 @@ PROGRAMS = (
     ("wbuffer", "3DRenderVS", "3DRenderFS", True),
     ("edge", "3DFinalPassVS", "3DFinalPassEdgeFS", False),
     ("fog", "3DFinalPassVS", "3DFinalPassFogFS", False),
+    ("bg-layer", "2DLayerPreVS", "2DLayerPreFS", False),
+    ("sprite-pre", "2DSpritePreVS", "2DSpritePreFS", False),
+    ("sprite", "2DSpriteVS", "2DSpriteFS", False),
+    ("compositor", "2DCompositorVS", "2DCompositorFS", False),
+    ("display", "FinalPassVS", "FinalPassFS", False),
+    ("capture", "CaptureVS", "CaptureFS", False),
+    ("capture-downscale", "CaptureDownscaleVS", "CaptureDownscaleFS", False),
 )
-VERTICES = {"vPosition": 0, "vColor": 1, "vTexcoord": 2, "vPolygonAttr": 3}
-VARYINGS = {"fColor": 0, "fTexcoord": 1, "fPolygonAttr": 2, "fZ": 3}
-OUTPUTS = {"oColor": 0, "oAttr": 1}
+VERTICES = {"vPosition": 0, "vColor": 1, "vTexcoord": 2, "vPolygonAttr": 3, "vSpriteIndex": 4}
+VARYINGS = {"fColor": 0, "fTexcoord": 1, "fPolygonAttr": 2, "fZ": 3, "fSpriteIndex": 4, "fPosition": 5}
+OUTPUTS = {"oColor": 0, "oAttr": 1, "oFlags": 1, "oTopColor": 0, "oBottomColor": 1}
+# Descriptor numbers are stable across the shaders; binding reuse between
+# unrelated 3D programs remains unchanged. 2D blocks have distinct identities.
+UBOS = {"uConfig": 0, "ubBGConfig": 4, "ubScanlineConfig": 5, "ubCompositorConfig": 6,
+        "ubSpriteConfig": 7, "ubSpriteScanlineConfig": 8, "ubCaptureConfig": 9,
+        "ubFinalPassConfig": 10}
 SAMPLERS = {
     "CurTexture": (1, "usampler2DArray"),
     "Capture128Texture": (2, "sampler2DArray"),
@@ -38,16 +50,30 @@ SAMPLERS = {
     "ClearBitmapDepth": (2, "usampler2D"),
     "DepthBuffer": (1, "sampler2D"),
     "AttrBuffer": (2, "sampler2D"),
+    "VRAMTex": (11, "usampler2D"), "PalTex": (12, "sampler2D"),
+    "BGLayerTex": (13, "sampler2D", 4), "OBJLayerTex": (14, "sampler2DArray"),
+    "Capture128Tex": (15, "sampler2DArray"), "Capture256Tex": (16, "sampler2DArray"),
+    "MosaicTex": (17, "isampler2D"), "SpriteTex": (18, "sampler2D"),
+    "InputTexA": (19, "sampler2D"), "InputTexB": (20, "sampler2DArray"),
+    "InputTex": (21, "sampler2DArray"), "MainInputTexA": (22, "sampler2D"),
+    "MainInputTexB": (23, "sampler2D"), "AuxInputTex": (24, "sampler2DArray"),
 }
 PUSH = {
     "3DRenderFS": (("int", "uRenderMode", 0),),
     "3DClearVS": (("uint", "uDepth", 0),),
     "3DClearFS": (("uvec4", "uColor", 16), ("uint", "uOpaquePolyID", 32), ("uint", "uFogFlag", 36)),
     "3DClearBitmapFS": (("vec2", "uClearBitmapOffset", 0), ("uint", "uOpaquePolyID", 8)),
+    "2DLayerPreVS": (("int", "uCurBG", 0),),
+    "2DLayerPreFS": (("int", "uCurBG", 0),),
+    "2DCompositorVS": (("int", "uScaleFactor", 0),),
+    "2DCompositorFS": (("int", "uScaleFactor", 0),),
+    "2DSpriteFS": (("bool", "uRenderTransparent", 0),),
+    "CaptureDownscaleFS": (("int", "uInputLayer", 0),),
 }
 PUSH_DECL = re.compile(r"(?m)^\s*uniform\s+(\w+)\s+(\w+)\s*;[^\n]*$")
 IO_DECL = re.compile(r"(?m)^([ \t]*)((?:smooth|flat|noperspective)[ \t]+)?(in|out)[ \t]+(\w+)[ \t]+(\w+)[ \t]*;[ \t]*$")
-SAMPLER_DECL = re.compile(r"(?m)^uniform\s+([ui]?sampler\w+)\s+(\w+)\s*;")
+SAMPLER_DECL = re.compile(r"(?m)^uniform\s+([ui]?sampler\w+)\s+(\w+)(?:\[(\d+)\])?\s*;")
+UBO_DECL = re.compile(r"(?m)^layout\(std140\) uniform (\w+)\b")
 
 
 def replace_once(source, old, new, label):
@@ -63,21 +89,31 @@ def translate(name, source, wbuffer=False):
     source = replace_once(source, "#version 140\n", "#version 450\n" +
                           ("#define WBuffer\n" if wbuffer else ""), name)
     # Exact shared UBO packing. Preserve all std140 array strides.
-    source = source.replace("layout(std140) uniform uConfig",
-                            "layout(std140, set=0, binding=0) uniform uConfig")
     bindings = {}
-    if "uniform uConfig" in source:
-        bindings[0] = "uniform-buffer:uConfig"
+    descriptor_counts = {}
+
+    def block(m):
+        identifier = m[1]
+        if identifier not in UBOS or UBOS[identifier] in bindings:
+            raise ValueError(f"{name}: unreviewed uniform block {identifier}")
+        binding = UBOS[identifier]
+        bindings[binding] = f"uniform-buffer:{identifier}"
+        descriptor_counts[binding] = 1
+        return f"layout(std140, set=0, binding={binding}) uniform {identifier}"
+    source = UBO_DECL.sub(block, source)
 
     def sampler(m):
-        kind, identifier = m.groups()
-        if identifier not in SAMPLERS or SAMPLERS[identifier][1] != kind:
-            raise ValueError(f"{name}: unreviewed sampler {identifier}:{kind}")
-        binding = SAMPLERS[identifier][0]
+        kind, identifier, array = m.groups()
+        spec = SAMPLERS.get(identifier)
+        if spec is None or spec[1] != kind or array != (str(spec[2]) if len(spec) == 3 else None):
+            raise ValueError(f"{name}: unreviewed sampler {identifier}:{kind}[{array}]")
+        binding = spec[0]
         if binding in bindings:
             raise ValueError(f"{name}: duplicate descriptor binding {binding}")
         bindings[binding] = f"combined-image-sampler:{identifier}:{kind}"
-        return f"layout(set=0, binding={binding}) uniform {kind} {identifier};"
+        descriptor_counts[binding] = int(array) if array else 1
+        suffix = f"[{array}]" if array else ""
+        return f"layout(set=0, binding={binding}) uniform {kind} {identifier}{suffix};"
     source = SAMPLER_DECL.sub(sampler, source)
 
     push = PUSH.get(name, ())
@@ -88,12 +124,16 @@ def translate(name, source, wbuffer=False):
     if push:
         source = PUSH_DECL.sub("", source)
         block = "layout(push_constant, std430) uniform DsPush {\n" + "\n".join(
-            f"    layout(offset={offset}) {kind} {identifier};"
+            f"    layout(offset={offset}) {'uint' if kind == 'bool' else kind} {identifier};"
             for kind, identifier, offset in layout) + "\n};\n"
         line = source.index("\n")+1
         source = source[:line] + block + source[line:]
+        if name == "2DSpriteFS":
+            # Vulkan externally stored booleans use a 32-bit integer ABI.
+            source = replace_once(source, "if (uRenderTransparent)", "if (uRenderTransparent != 0u)", name)
 
     locations = {"in": set(), "out": set()}
+    interfaces = {"in": {}, "out": {}}
 
     def varying(m):
         indent, qualifier, direction, kind, identifier = m.groups()
@@ -103,6 +143,7 @@ def translate(name, source, wbuffer=False):
             raise ValueError(f"{name}: unreviewed {direction} location {identifier}")
         index = table[identifier]
         locations[direction].add(index)
+        interfaces[direction][index] = {"name": identifier, "type": kind, "interpolation": (qualifier or "").strip()}
         return f"{indent}layout(location={index}) {qualifier or ''}{direction} {kind} {identifier};"
     source = IO_DECL.sub(varying, source)
 
@@ -114,6 +155,9 @@ def translate(name, source, wbuffer=False):
     elif name == "3DClearVS":
         source = replace_once(source, "(float(uDepth) / 8388608.0) - 1.0",
                               "float(uDepth) / 16777216.0", name)
+    elif name == "2DSpriteVS":
+        # Preserve the desktop window-depth value (including the GL 0.5 bias).
+        source = replace_once(source, " - 1, z, 1);", " - 1, (z + 1.0) * 0.5, 1);", name)
     # Bitmap clear uses a fragment depth already in Vulkan's range.
     # Edge taps outside the image were undefined texelFetch in desktop GL;
     # explicitly clamp in the candidate to avoid out-of-bounds GPU access.
@@ -126,7 +170,8 @@ def translate(name, source, wbuffer=False):
             raise ValueError("Edge shader tap contract changed")
     if re.search(r"(?m)^\s*(?:smooth\s+|flat\s+)?(?:in|out)\s+\w+\s+\w+\s*;", source):
         raise ValueError(f"{name}: implicit shader location survived")
-    return source, {"bindings": bindings, "push": push, "push_layout": layout}
+    return source, {"bindings": bindings, "descriptor_counts": descriptor_counts,
+                    "push": push, "push_layout": layout, "interfaces": interfaces}
 
 
 def compile_raster(engine, output):
@@ -135,9 +180,13 @@ def compile_raster(engine, output):
     output.mkdir(parents=True, exist_ok=True)
     records = []
     shader_dir = engine / "src/OpenGL_shaders"
+    expected = {name + ".glsl" for _, vs, fs, _ in PROGRAMS for name in (vs, fs)}
+    if {p.name for p in shader_dir.glob("*.glsl")} != expected:
+        raise ValueError("Upstream raster/display shader catalog changed")
     for program, vs, fs, wbuffer in PROGRAMS:
         stages = []
         combined = {}
+        counts = {}
         for shader, stage in ((vs, "vert"), (fs, "frag")):
             path = shader_dir / (shader + ".glsl")
             original = path.read_text()
@@ -151,7 +200,11 @@ def compile_raster(engine, output):
             for binding, descriptor in abi["bindings"].items():
                 if binding in combined and combined[binding] != descriptor:
                     raise ValueError(f"{program}: conflicting stage descriptor ABI")
+                count = abi["descriptor_counts"][binding]
+                if binding in counts and counts[binding] != count:
+                    raise ValueError(f"{program}: conflicting descriptor array size")
                 combined[binding] = descriptor
+                counts[binding] = count
             stages.append({"stage": stage, "source": path.name,
                            "source_sha256": hashlib.sha256(original.encode()).hexdigest(),
                            "spirv": binary.name, "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
@@ -160,11 +213,12 @@ def compile_raster(engine, output):
         subprocess.run(["glslangValidator", "-V", "--target-env", "vulkan1.1", "-l",
                         "-o", str(output / f"{program}.linked.spv"),
                         str(output / f"{program}.vert"), str(output / f"{program}.frag")], check=True)
-        records.append({"program": program, "stages": stages})
-    manifest = {"candidate": "melonds-vulkan-raster-shaders", "publishable": False,
+        records.append({"program": program, "stages": stages,
+                        "bindings": combined, "descriptor_counts": counts})
+    manifest = {"candidate": "melonds-vulkan-raster-shaders", "abi_version": 2, "publishable": False,
                 "engine": entry, "programs": records}
     (output / "raster.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"PASS {len(records)} DS Vulkan shader programs compiled, validated and linked")
+    print(f"PASS {len(records)} DS Vulkan raster/display shader programs compiled, validated and linked")
 
 
 def main():
