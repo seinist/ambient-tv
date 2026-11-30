@@ -1,0 +1,58 @@
+package com.ambient.tv.games
+
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicReference
+import org.junit.Assert.*
+import org.junit.Test
+
+class GameCoreLocalMetadataTest {
+    private fun withDirectory(run: (File) -> Unit) {
+        val root = Files.createTempDirectory("core-metadata-test").toFile()
+        try { run(root) } finally { root.deleteRecursively() }
+    }
+
+    @Test fun byteBudgetAndFailurePreservePreviousSnapshot() = withDirectory { root ->
+        val file = File(root, "options.json")
+        val original = "é".repeat(4097)
+        writeCoreLocalMetadata(file, original, 8194)
+        assertEquals(original, readCoreLocalMetadata(file, 8194))
+        assertTrue(runCatching { readCoreLocalMetadata(file, 8193) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { writeCoreLocalMetadata(file, original + "x", 8194) }.exceptionOrNull() is IOException)
+        assertEquals(original, readCoreLocalMetadata(file, 8194))
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+        val blocked = File(root, "blocked").apply { mkdir(); File(this, "keep").writeText("keep") }
+        assertTrue(runCatching { writeCoreLocalMetadata(blocked, "new", 10) }.isFailure)
+        assertEquals("keep", File(blocked, "keep").readText())
+        assertFalse(root.listFiles()!!.any { it.name.startsWith("core-metadata-") })
+    }
+
+    @Test fun concurrentReadersSeeOnlyCompleteSnapshots() = withDirectory { root ->
+        val file = File(root, "options.json")
+        val a = "a".repeat(8193)
+        val b = "é".repeat(8193)
+        writeCoreLocalMetadata(file, a, 20000)
+        val failure = AtomicReference<Throwable?>()
+        val writer = thread {
+            try { repeat(100) { writeCoreLocalMetadata(file, if (it % 2 == 0) b else a, 20000) } }
+            catch (error: Throwable) { failure.set(error) }
+        }
+        try {
+            repeat(200) {
+                val value = readCoreLocalMetadata(file, 20000)
+                assertTrue(value == a || value == b)
+            }
+        } finally { writer.join() }
+        assertNull(failure.get())
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+    }
+
+    @Test fun symbolicLinkIsNotReadAsLocalMetadata() = withDirectory { root ->
+        val target = File(root, "target").apply { writeText("data") }
+        val link = File(root, "link")
+        Files.createSymbolicLink(link.toPath(), target.toPath())
+        assertTrue(runCatching { readCoreLocalMetadata(link, 64) }.exceptionOrNull() is IOException)
+    }
+}

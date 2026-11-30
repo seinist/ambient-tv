@@ -483,21 +483,22 @@ class GameCoreManager @Inject constructor(
         }
 
     private fun readInfo(path: File): GameCoreInfo? = runCatching {
-        json.decodeFromString(GameCoreInfo.serializer(), path.readText())
+        json.decodeFromString(GameCoreInfo.serializer(), readCoreLocalMetadata(path, MAX_CORE_INFO_BYTES))
     }.getOrNull()
 
     /** The options [core] declared when it last ran (key → description), for settings outside a game. */
     fun saveDeclaredOptions(core: GameCore, options: List<Pair<String, String?>>) {
         if (options.isEmpty()) return
         runCatching {
-            optionsDirectory.mkdirs()
             val list = options.map { (key, description) -> GameCoreDeclaredOption(key, description.orEmpty()) }
-            File(optionsDirectory, "${core.id}.json").writeText(json.encodeToString(declaredSerializer, list))
+            writeCoreLocalMetadata(File(optionsDirectory, "${core.id}.json"),
+                json.encodeToString(declaredSerializer, list), MAX_CORE_OPTIONS_BYTES)
         }
     }
 
     fun declaredOptions(core: GameCore): List<Pair<String, String>> = runCatching {
-        json.decodeFromString(declaredSerializer, File(optionsDirectory, "${core.id}.json").readText()).map { it.key to it.description }
+        json.decodeFromString(declaredSerializer,
+            readCoreLocalMetadata(File(optionsDirectory, "${core.id}.json"), MAX_CORE_OPTIONS_BYTES)).map { it.key to it.description }
     }.getOrDefault(emptyList())
 
     private val optionsDirectory: File get() = File(context.noBackupFilesDir, "games/options")
@@ -514,6 +515,8 @@ class GameCoreManager @Inject constructor(
         const val SOURCE_EXPERIMENT_PREFIX = "experiment:"
         private const val MAX_CORE_ZIP = 128L * 1024 * 1024
         private const val MAX_CORE_BINARY = 128L * 1024 * 1024
+        private const val MAX_CORE_INFO_BYTES = 64 * 1024
+        private const val MAX_CORE_OPTIONS_BYTES = 2 * 1024 * 1024
         private val json = Json { ignoreUnknownKeys = true }
         private val declaredSerializer = kotlinx.serialization.builtins.ListSerializer(GameCoreDeclaredOption.serializer())
         const val BUILDBOT = "https://buildbot.libretro.com/nightly/android/latest"
