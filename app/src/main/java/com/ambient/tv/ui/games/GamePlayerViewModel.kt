@@ -215,42 +215,22 @@ class GamePlayerViewModel @Inject constructor(
             val candidates = selectedCore?.let { listOf(it) } ?: settings.automaticCoreCandidates(
                 game.system, game.saveKey, GameSystems.extension(game.file.name),
             )
-            val compatible = candidates.filter { GameCoreSource.AUTO.supportsCore(it, abi) }
-            if (compatible.isEmpty()) {
-                mutable.value = GameUiState.Failed(GameFailure.NO_ABI, candidates.first().name)
-                return@launch
-            }
             val source = selection?.source ?: settings.gameCoreSource(game.system, game.saveKey)
             // Exact origins remain pinned; optimized profiles are preferences within an emulator.
-            val exactSource = source != GameCoreSource.AUTO && source !in GameCoreSource.publicExperiments &&
-                (selection != null || settings.exactGameCoreSource(game.system, game.saveKey))
-            val sourceCompatible = if (exactSource) compatible.filter { source.supportsCore(it, abi) } else compatible
-            if (sourceCompatible.isEmpty()) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, compatible.first().name)
-                return@launch
-            }
+            val exactSource = source.takeIf { it != GameCoreSource.AUTO && it !in GameCoreSource.publicExperiments &&
+                (selection != null || settings.exactGameCoreSource(game.system, game.saveKey)) }
             val extension = GameSystems.extension(game.file.name)
-            val firmware = withContext(Dispatchers.IO) {
-                val directory = storage.systemDirectory(game)
-                sourceCompatible.map { candidate ->
-                    candidate to bios.missingRequired(game.system, extension, candidate,
-                        directory, settings.effectiveCoreOptions(candidate, game.saveKey))
-                }
-            }
-            val eligible = firmware.filter { it.second == null }.map { it.first }
-            if (eligible.isEmpty()) {
-                mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, checkNotNull(firmware.first().second).file)
-                return@launch
-            }
-            // Only confirmed absence permits another automatic emulator candidate.
-            // Signature, transport and cancellation errors must stop resolution.
+            // Resolve the complete launch plan in strategy order. Firmware checks are lazy;
+            // integrity, transport and cancellation errors must stop automatic fallback.
             val resolution = try {
-                resolveGameCoreLaunch(eligible) { candidate ->
-                    when {
-                        exactSource -> source
-                        source == GameCoreSource.AUTO -> cores.resolveAutomaticSource(candidate, settings.coreStrategy)
-                        else -> cores.resolvePreferredSource(candidate, source)
+                resolveGameCoreLaunch(candidates, abi, exactSource, missingFirmware = { candidate ->
+                    withContext(Dispatchers.IO) {
+                        bios.missingRequired(game.system, extension, candidate, storage.systemDirectory(game),
+                            settings.effectiveCoreOptions(candidate, game.saveKey))?.file
                     }
+                }) { candidate ->
+                    if (source == GameCoreSource.AUTO) cores.resolveAutomaticSource(candidate, settings.coreStrategy)
+                    else cores.resolvePreferredSource(candidate, source)
                 }
             } catch (error: GameCoreIncompatibleException) {
                 mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)
@@ -262,6 +242,21 @@ class GamePlayerViewModel @Inject constructor(
                 return@launch
             }
             val chosen = resolution.core
+            when (resolution) {
+                is GameCoreLaunchResolution.NoAbi -> {
+                    mutable.value = GameUiState.Failed(GameFailure.NO_ABI, chosen.name)
+                    return@launch
+                }
+                is GameCoreLaunchResolution.Incompatible -> {
+                    mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name)
+                    return@launch
+                }
+                is GameCoreLaunchResolution.MissingFirmware -> {
+                    mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, resolution.file)
+                    return@launch
+                }
+                else -> Unit
+            }
             // Check the actual selected emulator, not the initial strategy preference.
             if (game.direct && !chosen.directFile) {
                 forceCache = true
@@ -276,6 +271,7 @@ class GamePlayerViewModel @Inject constructor(
                     if (core == null) mutable.value = GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolution.source)
                     else start(game, chosen, core, resolution.source)
                 }
+                else -> error("Unresolved game launch")
             }
         }
     }
