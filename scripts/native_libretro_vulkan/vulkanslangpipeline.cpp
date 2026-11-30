@@ -36,6 +36,7 @@ void VulkanSlangPipeline::setPresetPath(const std::string& path) {
     selectedTransfer = SlangGeometryPolicy::presetTransfer(presetPath);
     geometryBudget = SlangGeometryPolicy::classify(presetPath);
     graphBudget.parse(presetPath);
+    admissionCache.reset();
     errorForThisPreset = false;
 }
 
@@ -94,11 +95,9 @@ bool VulkanSlangPipeline::loadLibrary() {
 bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalDevice, VkDevice device,
                                  VkQueue graphicsQueue, PFN_vkGetInstanceProcAddr getInstanceProcAddr,
                                  const SlangFrameGeometry* geometry, uint32_t transfer) {
-    if (!supportsTransfer(transfer) || (graphBudget.requested() && !geometry)) return false;
-    if (chain != nullptr) return activeTransfer == transfer && (!geometry ||
-        (SlangGeometryPolicy::allows(geometryBudget, *geometry, maxImageDimension) &&
-         graphBudget.allows(*geometry, maxImageDimension, historyCount, feedbackMask)));
-    if (!requested() || errorForThisPreset) return false;
+    if (!requested() || errorForThisPreset || !supportsTransfer(transfer) ||
+        (graphBudget.requested() && !geometry)) return false;
+    if (chain != nullptr) return activeTransfer == transfer && (!geometry || allowsGeometry(*geometry));
     if (instance == VK_NULL_HANDLE || physicalDevice == VK_NULL_HANDLE || device == VK_NULL_HANDLE ||
         graphicsQueue == VK_NULL_HANDLE || getInstanceProcAddr == nullptr) {
         errorForThisPreset = true;
@@ -115,9 +114,7 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
     maxImageDimension = std::min(SlangGeometryPolicy::maxDimension, properties.limits.maxImageDimension2D);
     // Reject a known oversized or invalid frame before parsing, loading or
     // compiling its filter chain. Geometry rejection is not a preset failure.
-    if (graphBudget.requested() && !geometry) return false;
-    if (geometry && (!SlangGeometryPolicy::allows(geometryBudget, *geometry, maxImageDimension) ||
-                     !graphBudget.allows(*geometry, maxImageDimension))) return false;
+    if (geometry && !allowsGeometry(*geometry)) return false;
     if (!isRegular(presetPath) || !loadLibrary()) {
         errorForThisPreset = true;
         return false;
@@ -198,7 +195,7 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         errorForThisPreset = true;
         return false;
     }
-    if ((historyCount || feedbackMask) && (!geometry || !graphBudget.allows(*geometry, maxImageDimension, historyCount, feedbackMask))) {
+    if ((historyCount || feedbackMask) && (!geometry || !allowsGeometry(*geometry))) {
         releaseGpu();
         return false;
     }
@@ -231,8 +228,7 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
         viewportX, viewportY, viewportWidth, viewportHeight};
     if (chain == nullptr || errorForThisPreset || commands == VK_NULL_HANDLE ||
         input == VK_NULL_HANDLE || target == VK_NULL_HANDLE ||
-        (!SlangGeometryPolicy::allows(geometryBudget, geometry, maxImageDimension) ||
-         !graphBudget.allows(geometry, maxImageDimension, historyCount, feedbackMask))) return false;
+        !allowsGeometry(geometry)) return false;
 
     if ((activeTransfer == 1 || activeTransfer == 2) &&
         ((inputFormat != VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&

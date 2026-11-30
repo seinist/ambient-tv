@@ -101,4 +101,33 @@ public:
         return true;
     }
 };
+
+// One-entry memoization of pure geometry/graph admission. All reflected
+// allocation limits are part of the key; preset changes explicitly reset it.
+class SlangFrameAdmissionCache {
+    SlangFrameGeometry previous {};
+    uint32_t limit = 0, history = 0, feedback = 0;
+    bool known = false, admitted = false;
+public:
+    void reset() noexcept { known = false; }
+    template<typename Check>
+    bool allows(const SlangFrameGeometry& g, uint32_t deviceLimit,
+                uint32_t historyCount, uint32_t feedbackMask, Check check) {
+        if (known && limit == deviceLimit && history == historyCount && feedback == feedbackMask &&
+            previous.sourceWidth == g.sourceWidth && previous.sourceHeight == g.sourceHeight &&
+            previous.targetWidth == g.targetWidth && previous.targetHeight == g.targetHeight &&
+            previous.viewportX == g.viewportX && previous.viewportY == g.viewportY &&
+            previous.viewportWidth == g.viewportWidth && previous.viewportHeight == g.viewportHeight)
+            return admitted;
+        const bool result = check();
+        previous = g;
+        limit = deviceLimit;
+        history = historyCount;
+        feedback = feedbackMask;
+        admitted = result;
+        known = true;
+        return result;
+    }
+};
+
 } // namespace libretrodroid
