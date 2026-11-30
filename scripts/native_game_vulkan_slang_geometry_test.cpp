@@ -13,6 +13,32 @@ using Budget = Policy::Budget;
 
 int main() {
     {
+        const SlangFrameGeometry small {320,240,1920,1080,240,0,1440,1080};
+        const SlangFrameGeometry large {2048,2048,1920,1080,240,0,1440,1080};
+        const libretrodroid::SlangGraphBudget graph;
+        for (uint32_t history = 0; history <= 2; ++history) {
+            for (uint32_t feedback = 0; feedback < 4; ++feedback) {
+                libretrodroid::SlangRejectedReflection rejected {history, feedback};
+                unsigned checks = 0;
+                auto check = [&](const SlangFrameGeometry& g, uint32_t h, uint32_t f) {
+                    ++checks;
+                    return graph.allows(g,8192,h,f);
+                };
+                for (unsigned frame = 0; frame < 120; ++frame) {
+                    assert(rejected.allows(&small, check) == (feedback == 0));
+                    assert(rejected.allows(&large, check) == (history == 0 && feedback == 0));
+                    assert(rejected.allows(nullptr, check) == (history == 0 && feedback == 0));
+                }
+                assert(checks == 240);
+                rejected.reset();
+                assert(rejected.allows(nullptr, check));
+                assert(rejected.allows(&small, check));
+                assert(rejected.allows(&large, check));
+                assert(checks == 242);
+            }
+        }
+    }
+    {
         libretrodroid::SlangFrameAdmissionCache cache;
         const SlangFrameGeometry base {320,240,1920,1080,240,0,1440,1080};
         unsigned evaluations = 0;

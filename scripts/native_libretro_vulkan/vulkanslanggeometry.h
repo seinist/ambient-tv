@@ -130,4 +130,19 @@ public:
     }
 };
 
+// Keep reflected allocation requirements after a budget-only rejection.
+// This is not a live-chain capability: every newly created chain is queried
+// again, and a real release/preset change clears the remembered requirements.
+struct SlangRejectedReflection {
+    uint32_t history = 0, feedback = 0;
+
+    void reset() noexcept { history = feedback = 0; }
+
+    template<typename Check>
+    bool allows(const SlangFrameGeometry* geometry, Check check) const {
+        if (!geometry) return history == 0 && feedback == 0;
+        return check(*geometry, history, feedback);
+    }
+};
+
 } // namespace libretrodroid
