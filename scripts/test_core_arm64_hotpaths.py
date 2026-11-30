@@ -104,6 +104,12 @@ int main(void) {
             "test_core_sameboy_audio.SameBoyAudioTest.test_default_and_optimized_source_contract",
             "test_core_sameboy_audio.SameBoyAudioTest.test_native_audio_buffer",
             "test_core_prosystem_frame.ProsystemFrameTest.test_presentation",
+            "test_core_vice_crop.ViceCropTest.test_native",
+            "test_core_prosystem_audio.ProsystemAudioTest.test_pokey_and_stereo",
+            "test_core_pcsx_rgb888.PcsxRgb888Test.test_native",
+            "test_core_pcsx_rgb565.PcsxRgb565Test.test_adapter",
+            "test_core_pcsx_rgb565.PcsxRgb565Test.test_native_vector",
+            "test_core_pcsx_cspace.PcsxCspaceTest.test_native",
         )
         for name in cases:
             with self.subTest(case=name):
