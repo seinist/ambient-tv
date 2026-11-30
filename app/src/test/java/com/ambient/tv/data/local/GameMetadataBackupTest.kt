@@ -112,4 +112,63 @@ class GameMetadataBackupTest {
         preferences.gameLibraryOverrides = rows
         assertFalse(plain.getString("game_library_overrides", "").orEmpty().contains("url-secret"))
     }
+
+    @Test fun fileBackupKeepsOnlyRowsOwnedByExportedSourcesIncludingLocalSaf() {
+        val (preferences, _, manager) = store()
+        val nas = com.ambient.tv.data.files.FileSource(id = "nas", name = "NAS", kind = "smb",
+            host = "nas.home", share = "Games")
+        val local = com.ambient.tv.data.files.FileSource(id = "local", name = "Local", kind = "local",
+            treeUri = "content://provider/tree/primary%3AGames")
+        preferences.fileSources = listOf(nas, local)
+        val rows = listOf(GamePortableState("nas", "game.gb", favorite = true),
+            GamePortableState("local", "primary:Games/game.gb", favorite = true),
+            GamePortableState("orphan", "old.gb", favorite = true))
+        val folders = listOf(
+            com.ambient.tv.games.library.GameLibraryFolder(id = "nas-folder", sourceId = "nas", path = "", systemId = "gb"),
+            com.ambient.tv.games.library.GameLibraryFolder(id = "local-folder", sourceId = "local",
+                path = "primary:Games", systemId = "gb"),
+            com.ambient.tv.games.library.GameLibraryFolder(id = "orphan-folder", sourceId = "orphan", path = "", systemId = "gb"))
+        preferences.gameLibraryOverrides = rows
+        preferences.gameLibraryFolders = folders
+        val exported = manager.previewJson(manager.exportJson(false))
+        assertEquals(setOf("nas", "local"), exported.fileSources.map { it.id }.toSet())
+        assertEquals(rows.take(2), exported.extras?.portable?.gameLibraryOverrides)
+        assertEquals(folders.take(2), exported.extras?.portable?.gameLibraryFolders)
+        val (_, _, importer) = store()
+        val imported = importer.importJson(Json.encodeToString(exported))
+        assertEquals(rows.take(2), imported.extras?.portable?.gameLibraryOverrides)
+    }
+
+    @Test fun ambiguousSourceIdsRejectBackupBeforeChangingReceiver() {
+        val (preferences, _, manager) = store()
+        val original = com.ambient.tv.data.files.FileSource(id = "nas", name = "NAS", kind = "smb",
+            host = "nas.home", share = "Games")
+        preferences.fileSources = listOf(original)
+        val localChoice = GamePortableState("nas", "game.gb", favorite = true)
+        preferences.gameLibraryOverrides = listOf(localChoice)
+        val backup = manager.previewJson(manager.exportJson(false)).copy(
+            fileSources = listOf(original, original.copy(host = "other-nas.home")),
+            extras = SettingsBackupExtras(portable = PortableSettingsExtras(
+                gameLibraryOverrides = listOf(GamePortableState("nas", "wrong.gb", favorite = true)))))
+        val raw = Json.encodeToString(backup)
+        assertTrue(runCatching { manager.previewJson(raw) }.isFailure)
+        assertTrue(runCatching { manager.importJson(raw) }.isFailure)
+        assertEquals(listOf(original.validated()), preferences.fileSources)
+        assertEquals(listOf(localChoice), preferences.gameLibraryOverrides)
+    }
+
+    @Test fun omittedGraphRetainsChoicesOnlyWhileSourceIdentityRemainsTheSame() {
+        val (preferences, _, manager) = store()
+        val original = com.ambient.tv.data.files.FileSource(id = "nas", name = "NAS", kind = "smb",
+            host = "nas.home", share = "Games")
+        preferences.fileSources = listOf(original)
+        val choice = GamePortableState("nas", "game.gb", favorite = true)
+        preferences.gameLibraryOverrides = listOf(choice)
+        val snapshot = manager.previewJson(manager.exportJson(false))
+        val omitted = snapshot.copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras()))
+        manager.importJson(Json.encodeToString(omitted))
+        assertEquals(listOf(choice), preferences.gameLibraryOverrides)
+        manager.importJson(Json.encodeToString(omitted.copy(fileSources = listOf(original.copy(host = "other-nas.home")))))
+        assertTrue(preferences.gameLibraryOverrides.isEmpty())
+    }
 }
