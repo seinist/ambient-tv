@@ -85,6 +85,11 @@ PATCHES = {
       "src/platform/libretro/libretro-audio.c",
       "\tcase CONV_DOWNSAMPLE: // 2:1 or 4:1 averaging\n\t\tfor (i = 0; i < nFrames; ++i) {\n",
       "\tcase CONV_DOWNSAMPLE: // 2:1 or 4:1 averaging\n\t\tfor (i = 0; i < nFrames; ++i) {\n\t\t\tif (conv->accCount == 0) {\n\t\t\t\tconst size_t consumed = ambient_audio_downsample(in + i * 2, nFrames - i,\n\t\t\t\t                                                  out + outFrames * 2, conv->factor);\n\t\t\t\tif (consumed) {\n\t\t\t\t\ti += consumed;\n\t\t\t\t\toutFrames += consumed / conv->factor;\n\t\t\t\t\tif (i == nFrames) break;\n\t\t\t\t}\n\t\t\t}\n"
+    ],
+    [
+      "src/platform/libretro/libretro-audio.c",
+      "\tcase CONV_UPSAMPLE: // 2x linear interpolation\n\t\tfor (i = 0; i < nFrames; ++i) {\n",
+      "\tcase CONV_UPSAMPLE: // 2x linear interpolation\n\t\ti = 0;\n#ifdef AMBIENT_MGBA_AUDIO_NEON\n\t\tif (nFrames >= 4) {\n\t\t\tif (!conv->havePrev) {\n\t\t\t\tconv->prevLeft = in[0];\n\t\t\t\tconv->prevRight = in[1];\n\t\t\t\tconv->havePrev = true;\n\t\t\t}\n\t\t\tint16x8_t prior = vdupq_n_s16(0);\n\t\t\tprior = vsetq_lane_s16(conv->prevLeft, prior, 6);\n\t\t\tprior = vsetq_lane_s16(conv->prevRight, prior, 7);\n\t\t\tfor (; nFrames - i >= 4; i += 4, outFrames += 8) {\n\t\t\t\tconst int16x8_t current = vld1q_s16(in + i * 2);\n\t\t\t\tconst int16x8_t previous = vextq_s16(prior, current, 6);\n\t\t\t\tconst int16x8_t floor = vhaddq_s16(previous, current);\n\t\t\t\tconst uint16x8_t odd = vandq_u16(vreinterpretq_u16_s16(veorq_s16(previous, current)), vdupq_n_u16(1));\n\t\t\t\tconst uint16x8_t adjust = vandq_u16(vcltq_s16(floor, vdupq_n_s16(0)), odd);\n\t\t\t\tconst int16x8_t mean = vaddq_s16(floor, vreinterpretq_s16_u16(adjust));\n\t\t\t\t/* Interleave whole stereo pairs, then store as int16_t:\n\t\t\t\t * no wider typed pointer or alignment assumption. */\n\t\t\t\tconst int32x4x2_t pairs = vzipq_s32(vreinterpretq_s32_s16(mean), vreinterpretq_s32_s16(current));\n\t\t\t\tvst1q_s16(out + outFrames * 2, vreinterpretq_s16_s32(pairs.val[0]));\n\t\t\t\tvst1q_s16(out + outFrames * 2 + 8, vreinterpretq_s16_s32(pairs.val[1]));\n\t\t\t\tprior = current;\n\t\t\t}\n\t\t\tconv->prevLeft = vgetq_lane_s16(prior, 6);\n\t\t\tconv->prevRight = vgetq_lane_s16(prior, 7);\n\t\t}\n#endif\n\t\tfor (; i < nFrames; ++i) {\n"
     ]
   ],
   "handy": [
