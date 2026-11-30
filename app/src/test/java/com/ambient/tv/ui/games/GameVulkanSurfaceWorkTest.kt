@@ -281,13 +281,14 @@ class GameVulkanSurfaceWorkTest {
             val work = GameVulkanSurfaceWork<String>()
             var revision = 0L
             var retired = 0L
+            var pending = false
             var calls = 0
             repeat(4) { step ->
                 val state = (bits shr (3 * step)) and 7
                 if (state and 1 != 0) revision++
                 val attached = state and 2 != 0
                 val succeeds = state and 4 != 0
-                val needsRetirement = retired != revision && attached
+                val needsRetirement = pending || (retired != revision && attached)
                 val expected = !needsRetirement || succeeds
                 val before = calls
                 assertEquals(expected, work.retireForSourceRevision(revision, attached) {
@@ -295,12 +296,30 @@ class GameVulkanSurfaceWorkTest {
                     succeeds
                 })
                 assertEquals(if (needsRetirement) 1 else 0, calls - before)
+                pending = !expected
                 if (expected) retired = revision
             }
             // A previously failed request may be retried, but an already
             // acknowledged revision must not detach the newly attached WSI.
             assertTrue(work.retireForSourceRevision(revision, true) { true })
             assertTrue(work.retireForSourceRevision(revision, true) { error("duplicate retirement") })
+        }
+    }
+
+    @Test fun rejectedExplicitDetachBlocksEvenAnUnchangedRevision() {
+        for (throwOnDetach in listOf(false, true)) for (attached in listOf(false, true)) {
+            val work = GameVulkanSurfaceWork<String>()
+            assertFalse(work.retireAttachment({}, {
+                if (throwOnDetach) error("detach failure")
+                false
+            }))
+            var attempts = 0
+            repeat(3) {
+                assertFalse(work.retireForSourceRevision(0, attached) { attempts++; false })
+            }
+            assertTrue(work.retireForSourceRevision(0, attached) { attempts++; true })
+            assertEquals(4, attempts)
+            assertTrue(work.retireForSourceRevision(0, true) { error("duplicate retirement") })
         }
     }
 
