@@ -195,6 +195,14 @@ private:
     std::array<std::array<Entry,4>,4> entries_{};
 };
 
+// Capture flags carry the exact physical owner, size and occupied length.
+// Reject stale or inconsistent metadata before constructing a GPU readback.
+constexpr bool captureFlagsMatch(unsigned flags,unsigned bank,unsigned start,unsigned size) noexcept {
+    return bank<4&&start<4&&size<4&&(flags&0x8000u)&&
+        (flags&15u)==(bank*4+start)&&((flags>>6)&3u)==size&&
+        ((flags>>4)&3u)==(size?size:1u);
+}
+
 // A readback of one physical VRAM bank can contain up to four owners.
 // Keep their full-layout offsets disjoint even for sparse row transfers.
 struct CaptureReadbackBatch {

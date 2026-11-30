@@ -299,23 +299,27 @@ public:
                 if(r!=VK_SUCCESS)fail(r);
             }
         }
-        // All live owners in this bank have disjoint physical blocks.
-        // One fence wait is enough to materialize their dirty rows.
+        SyncAmbientCaptureBank(bank);
+        return true;
+    }
+    void SyncAmbientCaptureBank(uint32_t bank) noexcept override {
+        if(!initialized_||bank>=4)return;
         if(status_==VK_SUCCESS){
-            CaptureReadbackBatch batch;
-            bool valid=true;
-            for(unsigned start=0;start<4&&valid;++start){
-                const unsigned owner=bank*4+start;
-                if(GPU.GetCaptureBlock_LCDC(owner<<15)!=int(owner))continue;
-                for(unsigned size=0;size<4&&valid;++size)
-                    valid=batch.append(bank,start,size,coverage_);
+            // SyncAll normally runs outside retro_run. If it is invoked
+            // during a frame, materialize this bank's pending scanlines.
+            const auto c=registers_.capture;
+            if(((c>>16)&3u)==bank&&pendingCaptureLines(bank,(c>>18)&3u,(c>>20)&3u)){
+                const auto end=std::min(lastDrawn_,int(CaptureCoverage::height((c>>20)&3u)));
+                auto r=flushDisplayThrough(end);
+                if(r==VK_SUCCESS)r=flushCaptureThrough(end);
+                if(r!=VK_SUCCESS)fail(r);
             }
-            // Inconsistent ownership falls back to the original per-owner
-            // callbacks rather than risking overlapping readback regions.
-            if(valid&&batch.count)syncCaptureBatch(batch);
+            if(status_==VK_SUCCESS){
+                CaptureReadbackBatch batch;
+                if(buildCaptureBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
+            }
         }
         if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
-        return true;
     }
     bool AmbientCaptureMetadata() const noexcept override{return true;}
     bool CaptureFullyCovered(uint32_t bank,uint32_t start,uint32_t size) const noexcept override {
@@ -385,6 +389,20 @@ public:
     }
 
 private:
+    bool buildCaptureBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
+        if(bank>=4)return false;
+        for(unsigned start=0;start<4;++start){
+            const unsigned flags=GPU.GetAmbientCaptureFlags(bank,start);
+            const unsigned size=(flags>>6)&3u;
+            if(!captureFlagsMatch(flags,bank,start,size))continue;
+            // Each physical block must still have the same owner.
+            for(unsigned i=0;i<(size?size:1u);++i)
+                if(!captureFlagsMatch(GPU.GetAmbientCaptureFlags(bank,(start+i)&3u),bank,start,size))
+                    return false;
+            if(!batch.append(bank,start,size,coverage_))return false;
+        }
+        return true;
+    }
     // The capture slot owns all upload/descriptor data until retirement.
     // Every request reserves a distinct slice of the existing readback
     // buffer; the persistent downscale image is reused in queue order.
@@ -456,14 +474,10 @@ private:
         // frontend slot. The one-shot guard prevents recursive recovery.
         frame_=nullptr;
         status_=VK_SUCCESS;
-        for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank)
-            for(unsigned start=0;start<4&&status_==VK_SUCCESS;++start)
-                for(unsigned size=0;size<4&&status_==VK_SUCCESS;++size){
-                    if(!coverage_.pending(bank,start,size))continue;
-                    const unsigned owner=bank*4+start;
-                    if(GPU.GetCaptureBlock_LCDC(owner<<15)!=int(owner))continue;
-                    SyncVRAMCapture(bank,start,size,false);
-                }
+        for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank){
+            CaptureReadbackBatch batch;
+            if(buildCaptureBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
+        }
         status_=failure;
         frame_=interrupted;
     }

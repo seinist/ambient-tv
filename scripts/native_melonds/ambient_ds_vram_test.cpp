@@ -189,6 +189,19 @@ int main(){
         assert(!coverage.fullyCovered(bank,start,size));
         assert(!coverage.rows(bank,start,(size+1)%4));
       }
+    // Match the exact pinned capture flag ABI, including wrapped owner
+    // starts and length. Synced/complete flags do not alter identity.
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size){
+        const unsigned flags=0x8000u|(bank*4+start)|((size?size:1u)<<4)|(size<<6);
+        for(unsigned other=0;other<64;++other){
+            const bool same=other==(bank|(start<<2)|(size<<4));
+            assert(captureFlagsMatch(flags,other&3u,(other>>2)&3u,other>>4)==same);
+            assert(captureFlagsMatch(flags|0x6000u,other&3u,(other>>2)&3u,other>>4)==same);
+        }
+        assert(!captureFlagsMatch(flags^0x10u,bank,start,size));
+        assert(!captureFlagsMatch(flags^0x8000u,bank,start,size));
+      }
     // All four physical blocks may have separate capture owners.
     // Their buffer slices must never overlap, even when only one row is dirty.
     unsigned batchCases=0;
