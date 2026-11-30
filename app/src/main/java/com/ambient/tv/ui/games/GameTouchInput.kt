@@ -58,11 +58,16 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
         else -> .41421356f
     }
     private enum class Target { DPAD, LEFT_STICK, RIGHT_STICK, BUTTONS, IGNORED_STICK }
-    private data class Contact(val target: Target, var position: Offset)
+    private class Contact(val target: Target, var position: Offset) {
+        var buttons = 0
+        var stick = Offset.Zero
+        val holdsStick: Boolean get() = target == Target.LEFT_STICK || target == Target.RIGHT_STICK
+    }
 
     private val contacts = linkedMapOf<Long, Contact>()
     private val faces = layout.faceButtonsBounds
-    private val faceButtons = layout.faces.toSet()
+    private val faceButtons = layout.faces.fold(0) { mask, button -> mask or button.mask }
+    private var buttonMask = 0
 
     var state: GameTouchInputState = GameTouchInputState()
         private set
@@ -70,6 +75,7 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
     /** True also means a neutral cluster-center contact was captured and must be consumed. */
     fun press(id: Long, position: Offset): Boolean {
         if (id in contacts) return move(id, position)
+        if (!finiteTouchPosition(position)) return false
         var target = when {
             layout.dpad?.contains(position) == true -> Target.DPAD
             layout.leftStick?.contains(position) == true -> Target.LEFT_STICK
@@ -84,30 +90,51 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
             contacts.values.any { it.target == target }) {
             target = Target.IGNORED_STICK
         }
-        contacts[id] = Contact(target, position)
-        updateState()
+        val contact = Contact(target, position)
+        contacts[id] = contact
+        if (refresh(contact) || contact.holdsStick) updateState()
         return true
     }
 
     fun move(id: Long, position: Offset): Boolean {
         val contact = contacts[id] ?: return false
-        if (contact.position != position) {
+        if (contact.target != Target.IGNORED_STICK && contact.position != position) {
             contact.position = position
-            updateState()
+            if (refresh(contact)) updateState()
         }
         return true
     }
 
     fun release(id: Long): Boolean {
-        if (contacts.remove(id) == null) return false
-        updateState()
+        val contact = contacts.remove(id) ?: return false
+        if (contact.buttons != 0 || contact.holdsStick) updateState()
         return true
     }
 
     /** Cancel, orientation changes and removal of the overlay always leave a neutral pad. */
     fun clear() {
         contacts.clear()
+        buttonMask = 0
         state = GameTouchInputState()
+    }
+
+    /** Re-evaluate only the moving contact, without allocating digital button sets. */
+    private fun refresh(contact: Contact): Boolean {
+        val position = contact.position
+        val buttons = when (contact.target) {
+            Target.DPAD -> layout.dpad?.let { dpadMask(position, it, diagonalBoundary) } ?: 0
+            Target.BUTTONS -> buttonMaskAt(position)
+            else -> 0
+        }
+        val stick = when (contact.target) {
+            Target.LEFT_STICK -> layout.leftStick?.let { stickAxes(position, it, deadzone) } ?: Offset.Zero
+            Target.RIGHT_STICK -> layout.rightStick?.let { stickAxes(position, it, deadzone) } ?: Offset.Zero
+            else -> Offset.Zero
+        }
+        if (buttons == contact.buttons && stick == contact.stick) return false
+        contact.buttons = buttons
+        contact.stick = stick
+        return true
     }
 
     private fun updateState() {
@@ -115,43 +142,38 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
         var rightStick = Offset.Zero
         var leftStickHeld = false
         var rightStickHeld = false
-        val buttons = buildSet {
-            contacts.values.forEach { contact ->
-                when (contact.target) {
-                    Target.DPAD -> layout.dpad?.let { bounds ->
-                        addAll(dpadDirections(contact.position, bounds, diagonalBoundary))
-                    }
-                    Target.LEFT_STICK -> layout.leftStick?.let { bounds ->
-                        leftStick = stickAxes(contact.position, bounds, deadzone)
-                        leftStickHeld = true
-                    }
-                    Target.RIGHT_STICK -> layout.rightStick?.let { bounds ->
-                        rightStick = stickAxes(contact.position, bounds, deadzone)
-                        rightStickHeld = true
-                    }
-                    Target.BUTTONS -> addAll(buttonsAt(contact.position))
-                    Target.IGNORED_STICK -> Unit
-                }
+        var mask = 0
+        for (contact in contacts.values) {
+            mask = mask or contact.buttons
+            when (contact.target) {
+                Target.LEFT_STICK -> { leftStick = contact.stick; leftStickHeld = true }
+                Target.RIGHT_STICK -> { rightStick = contact.stick; rightStickHeld = true }
+                else -> Unit
             }
         }
+        if (mask == buttonMask && leftStick == state.leftStick && rightStick == state.rightStick &&
+            leftStickHeld == state.leftStickHeld && rightStickHeld == state.rightStickHeld) return
+        val buttons = if (mask == buttonMask) state.buttons else buttonsFromMask(mask)
+        buttonMask = mask
         state = GameTouchInputState(buttons, leftStick, rightStick, leftStickHeld, rightStickHeld)
     }
 
-    private fun buttonsAt(position: Offset): Set<RetroPadButton> {
+    private fun buttonMaskAt(position: Offset): Int {
+        if (!finiteTouchPosition(position)) return 0
         if (faces != null && faces.contains(position)) {
-            if (layout.faceShape != GameTouchFaceShape.DIAMOND) return rolledFaceButtons(position)
-            return eightWayButtons(
+            if (layout.faceShape != GameTouchFaceShape.DIAMOND) return rolledFaceMask(position)
+            return eightWayMask(
                 position, faces, deadzone = .16f,
                 up = RetroPadButton.X, down = RetroPadButton.B,
                 left = RetroPadButton.Y, right = RetroPadButton.A,
-            ).intersect(faceButtons)
+            ) and faceButtons
         }
         return layout.buttons.entries.firstOrNull { (_, bounds) -> bounds.contains(position) }
-            ?.let { setOf(it.key) }.orEmpty()
+            ?.key?.mask ?: 0
     }
 
     /** Two-/three-/six-button pads keep rolling chords without exposing phantom ABXY inputs. */
-    private fun rolledFaceButtons(position: Offset): Set<RetroPadButton> {
+    private fun rolledFaceMask(position: Offset): Int {
         var nearest: RetroPadButton? = null
         var next: RetroPadButton? = null
         var distance = Float.POSITIVE_INFINITY
@@ -168,24 +190,31 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
                 next = button; nextDistance = squared
             }
         }
-        return buildSet {
-            nearest?.takeIf { distance <= .64f }?.let(::add)
-            next?.takeIf { nextDistance <= .64f && nextDistance <= distance + .15f }?.let(::add)
-        }
+        var mask = 0
+        if (distance <= .64f) mask = mask or (nearest?.mask ?: 0)
+        if (nextDistance <= .64f && nextDistance <= distance + .15f) mask = mask or (next?.mask ?: 0)
+        return mask
     }
 }
 
 /** Angular sectors keep cardinal/diagonal directions consistent at every thumb distance. */
 internal fun touchDpadDirections(position: Offset, size: IntSize): Set<RetroPadButton> =
-    dpadDirections(position, Rect(0f, 0f, size.width.toFloat(), size.height.toFloat()))
+    buttonsFromMask(dpadMask(position, Rect(0f, 0f, size.width.toFloat(), size.height.toFloat())))
 
-private fun dpadDirections(position: Offset, bounds: Rect, diagonalBoundary: Float = .41421356f): Set<RetroPadButton> = eightWayButtons(
+private fun finiteTouchPosition(position: Offset): Boolean =
+    position != Offset.Unspecified && position.x.isFinite() && position.y.isFinite()
+
+private fun buttonsFromMask(mask: Int): Set<RetroPadButton> = if (mask == 0) emptySet() else buildSet {
+    for (button in RetroPadButton.entries) if (mask and button.mask != 0) add(button)
+}
+
+private fun dpadMask(position: Offset, bounds: Rect, diagonalBoundary: Float = .41421356f): Int = eightWayMask(
     position, bounds, deadzone = .22f, diagonalBoundary = diagonalBoundary,
     up = RetroPadButton.UP, down = RetroPadButton.DOWN,
     left = RetroPadButton.LEFT, right = RetroPadButton.RIGHT,
 )
 
-private fun eightWayButtons(
+private fun eightWayMask(
     position: Offset,
     bounds: Rect,
     deadzone: Float,
@@ -194,16 +223,16 @@ private fun eightWayButtons(
     left: RetroPadButton,
     right: RetroPadButton,
     diagonalBoundary: Float = .41421356f,
-): Set<RetroPadButton> {
-    if (bounds.width <= 0f || bounds.height <= 0f) return emptySet()
+): Int {
+    if (!finiteTouchPosition(position) || bounds.width <= 0f || bounds.height <= 0f) return 0
     val x = (position.x - bounds.center.x) / (bounds.width / 2f)
     val y = (position.y - bounds.center.y) / (bounds.height / 2f)
-    if (hypot(x, y) <= deadzone) return emptySet()
+    if (!x.isFinite() || !y.isFinite() || hypot(x, y) <= deadzone) return 0
     // tan(22.5 degrees): four cardinal and four diagonal sectors, each 45 degrees wide.
-    return buildSet {
-        if (abs(x) >= abs(y) * diagonalBoundary) add(if (x < 0f) left else right)
-        if (abs(y) >= abs(x) * diagonalBoundary) add(if (y < 0f) up else down)
-    }
+    var mask = 0
+    if (abs(x) >= abs(y) * diagonalBoundary) mask = mask or (if (x < 0f) left else right).mask
+    if (abs(y) >= abs(x) * diagonalBoundary) mask = mask or (if (y < 0f) up else down).mask
+    return mask
 }
 
 /** A small radial deadzone prevents center jitter; the remaining travel spans the full range. */
@@ -211,11 +240,11 @@ internal fun touchStickAxes(position: Offset, size: IntSize): Offset =
     stickAxes(position, Rect(0f, 0f, size.width.toFloat(), size.height.toFloat()))
 
 private fun stickAxes(position: Offset, bounds: Rect, deadzone: Float = .12f): Offset {
-    if (bounds.width <= 0f || bounds.height <= 0f) return Offset.Zero
+    if (!finiteTouchPosition(position) || bounds.width <= 0f || bounds.height <= 0f) return Offset.Zero
     val x = (position.x - bounds.center.x) / (bounds.width * .42f)
     val y = (position.y - bounds.center.y) / (bounds.height * .42f)
     val distance = hypot(x, y)
-    if (distance <= deadzone) return Offset.Zero
+    if (!distance.isFinite() || distance <= deadzone) return Offset.Zero
     val strength = (distance.coerceAtMost(1f) - deadzone) / (1f - deadzone)
     return Offset(x / distance * strength, y / distance * strength)
 }
@@ -268,7 +297,7 @@ internal fun gameTouchOutputState(
 
 /** A keypad press is a single cardinal; reject unassigned directions and diagonals as chords. */
 internal fun gameTouchKeypadDirection(axis: Offset, actions: Map<RetroPadButton, String>): RetroPadButton? {
-    if (hypot(axis.x, axis.y) < .25f) return null
+    if (!finiteTouchPosition(axis) || hypot(axis.x, axis.y) < .25f) return null
     val direction = if (abs(axis.x) >= abs(axis.y))
         (if (axis.x < 0f) RetroPadButton.LEFT else RetroPadButton.RIGHT)
     else (if (axis.y < 0f) RetroPadButton.UP else RetroPadButton.DOWN)
