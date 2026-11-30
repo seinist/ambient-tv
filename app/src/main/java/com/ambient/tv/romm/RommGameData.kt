@@ -308,7 +308,8 @@ class RommGameData @Inject constructor(
         val platformKey = ref.platformId.toString()
         val previous = manifest.platforms[platformKey].orEmpty()
         val kept = mutableMapOf<String, String>()
-        val planned = client.firmware(account, ref.platformId).map { firmware ->
+        val snapshot = client.firmware(account, ref.platformId)
+        val planned = snapshot.files.map { firmware ->
             val serverName = RommFiles.safeName(firmware.fileName)
                 ?: throw IOException("Invalid firmware file name")
             // A known dump goes where the cores look for it, whatever RomM calls the file.
@@ -338,8 +339,14 @@ class RommGameData @Inject constructor(
         // platform of the server still uses a file of that name.
         val others = manifest.platforms - platformKey
         val usedElsewhere = others.values.flatMapTo(hashSetOf()) { it.keys }
-        RommFirmwarePaths.removeStale(directory, previous.keys, kept.keys, usedElsewhere)
-        write(manifestFile, RommFirmwareManifest.serializer(), RommFirmwareManifest(platforms = others + (platformKey to kept)))
+        val currentPlatform = if (snapshot.complete) {
+            RommFirmwarePaths.removeStale(directory, previous.keys, kept.keys, usedElsewhere)
+            kept
+        } else {
+            // A wrapper without a total can contain valid new files, but cannot prove removals.
+            previous + kept
+        }
+        write(manifestFile, RommFirmwareManifest.serializer(), RommFirmwareManifest(platforms = others + (platformKey to currentPlatform)))
     }
 
     /**

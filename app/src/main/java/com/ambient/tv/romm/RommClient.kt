@@ -204,12 +204,34 @@ class RommClient @Inject constructor(
         download(account, url, target, maxBytes, rom.fsSizeBytes.takeIf { !rom.zipped && it > 0 }, onProgress)
     }
 
-    suspend fun firmware(account: RommAccount, platformId: Long): List<RommFirmware> = io {
-        val url = api(account.baseUrl, "firmware").newBuilder()
-            .addQueryParameter("platform_id", platformId.toString()).build()
-        items(json.parseToJsonElement(execute(http, get(url), account.auth))).mapNotNull {
-            runCatching { json.decodeFromJsonElement(RommFirmware.serializer(), it) }.getOrNull()
-        }.filter { it.platformId == 0L || it.platformId == platformId }
+    internal suspend fun firmware(account: RommAccount, platformId: Long): RommFirmwareListing.Snapshot = io {
+        RommFirmwareListing.collect(platformId) { offset ->
+            currentCoroutineContext().ensureActive()
+            val url = api(account.baseUrl, "firmware").newBuilder()
+                .addQueryParameter("platform_id", platformId.toString())
+                .apply {
+                    // Preserve the original unpaged request on older RomM servers.
+                    if (offset > 0) {
+                        addQueryParameter("offset", offset.toString())
+                        addQueryParameter("limit", PAGE.toString())
+                    }
+                }.build()
+            val root = json.parseToJsonElement(execute(http, get(url), account.auth))
+            val records = when (root) {
+                is JsonArray -> root
+                is JsonObject -> root["items"] as? JsonArray
+                    ?: throw IOException("Missing firmware listing")
+                else -> throw IOException("Invalid firmware listing")
+            }
+            val total = (root as? JsonObject)?.get("total")?.let {
+                (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toLongOrNull()
+                    ?: throw IOException("Invalid firmware listing total")
+            }
+            // Unlike display-only catalogs, a firmware listing can cause deletions.
+            // A malformed entry must fail the entire fetch, not silently disappear.
+            val files = records.map { json.decodeFromJsonElement(RommFirmware.serializer(), it) }
+            RommFirmwareListing.Page(files, total, unpaged = root is JsonArray)
+        }
     }
 
     suspend fun downloadFirmware(account: RommAccount, firmware: RommFirmware, target: File) = io {
