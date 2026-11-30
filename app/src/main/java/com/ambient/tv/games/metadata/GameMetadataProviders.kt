@@ -242,17 +242,14 @@ class GameMetadataProviders @Inject constructor(
         }
         val payload = getJson(GameMetadataProviderIds.THEGAMESDB, builder.build(), missingIsEmpty = true)
             ?: return onMiss()
-        val gamesElement = payload.obj("data")["games"]
-        if (gamesElement !is JsonArray && gamesElement !is JsonObject) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-        val games = payload.obj("data").objects("games").filter { it.text("platform") in ids }.take(MAX_MATCHES)
+        val games = selectTheGamesDbRecords(payload, ids, pinned)
         if (games.isEmpty()) return onMiss()
         // Reference catalogues are fetched once and persisted; browsing never fetches them.
         val genres = if (artworkKind == null && games.any { it["genres"] is JsonArray }) lookup("Genres", "genres") else emptyMap()
         // Developers are a default response field in the official API, not an optional fields token.
         val developers = if (artworkKind == null && games.any { it["developers"] is JsonArray }) lookup("Developers", "developers") else emptyMap()
         val publishers = if (artworkKind == null && games.any { it["publishers"] is JsonArray }) lookup("Publishers", "publishers") else emptyMap()
-        val gameIds = games.map { it.text("id") }.filter { it.matches(Regex("[0-9]{1,12}")) }
-        if (gameIds.isEmpty()) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
+        val gameIds = games.map { it.text("id") } // Validated, unique, and in parser order.
         val imageUrl = HttpUrl.Builder().scheme("https").host("api.thegamesdb.net").addPathSegments("v1/Games/Images")
             .addQueryParameter("games_id", gameIds.joinToString(","))
             .addQueryParameter("filter[type]", "boxart,screenshot,fanart,titlescreen").build()
