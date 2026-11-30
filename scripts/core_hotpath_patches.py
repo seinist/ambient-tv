@@ -107,6 +107,11 @@ MESEN_NEW = """\t\tstring saveStateData = ss.str();
 \t\tif (copied < size)
 \t\t\tmemset(static_cast<char*>(data) + copied, 0, size - copied);"""
 
+# Mesen: calculate the per-frame scanline color lookup once.
+MESEN_SCANLINE_OLD = "void DefaultVideoFilter::DecodePpuBuffer(uint16_t *ppuOutputBuffer, uint32_t* outputBuffer, bool displayScanlines)\n{\n\tuint32_t* out = outputBuffer;\n\tOverscanDimensions overscan = GetOverscan();\n\tuint8_t scanlineIntensity = (uint8_t)((1.0 - _console->GetSettings()->GetPictureSettings().ScanlineIntensity) * 255);\n\tfor(uint32_t i = overscan.Top, iMax = 240 - overscan.Bottom; i < iMax; i++) {\n\t\tif(displayScanlines && (i + overscan.Top) % 2 == 0) {\n\t\t\tfor(uint32_t j = overscan.Left, jMax = 256 - overscan.Right; j < jMax; j++) {\n\t\t\t\t*out = ApplyScanlineEffect(ppuOutputBuffer[i * 256 + j], scanlineIntensity);\n\t\t\t\tout++;\n\t\t\t}\n\t\t} else {\n\t\t\tfor(uint32_t j = overscan.Left, jMax = 256 - overscan.Right; j < jMax; j++) {\n\t\t\t\t*out = _calculatedPalette[ppuOutputBuffer[i * 256 + j]];\n\t\t\t\tout++;\n\t\t\t}\n\t\t}\n\t}\n}\n"
+MESEN_SCANLINE_NEW = "void DefaultVideoFilter::DecodePpuBuffer(uint16_t *ppuOutputBuffer, uint32_t* outputBuffer, bool displayScanlines)\n{\n\tuint32_t* out = outputBuffer;\n\tOverscanDimensions overscan = GetOverscan();\n\tconst uint32_t iMax = 240 - overscan.Bottom;\n\tconst uint32_t jMax = 256 - overscan.Right;\n\tif(overscan.Top >= iMax || overscan.Left >= jMax) {\n\t\treturn;\n\t}\n\tconst uint32_t width = jMax - overscan.Left;\n\t// The PPU emits nine-bit palette indices. Rebuild the scanline palette\n\t// from the current frame's colors, never from a stale settings cache.\n\tuint32_t scanlinePalette[512];\n\tif(displayScanlines) {\n\t\tconst uint8_t intensity = (uint8_t)((1.0 - _console->GetSettings()->GetPictureSettings().ScanlineIntensity) * 255);\n\t\tfor(unsigned pal = 0; pal < 512; pal++) {\n\t\t\tscanlinePalette[pal] = ApplyScanlineEffect((uint16_t)pal, intensity);\n\t\t}\n\t}\n\tfor(uint32_t i = overscan.Top; i < iMax; i++) {\n\t\tconst uint32_t* palette = displayScanlines && (i + overscan.Top) % 2 == 0\n\t\t\t? scanlinePalette : _calculatedPalette;\n\t\tconst uint16_t* src = ppuOutputBuffer + i * 256 + overscan.Left;\n\t\tfor(uint32_t j = 0; j < width; j++) {\n\t\t\tout[j] = palette[src[j]];\n\t\t}\n\t\tout += width;\n\t}\n}\n"
+
+
 # Public test aliases; the compatibility registry owns both literal patches.
 _, SAMEBOY_AUDIO_OLD, SAMEBOY_AUDIO_NEW = PATCHES["sameboy"][0]
 _, SAMEBOY_OLD, SAMEBOY_NEW = PATCHES["sameboy"][1]
@@ -659,7 +664,7 @@ def patched_sources(core, abi, profile):
             result.add("libco/arm.c")
         return result
     if core == "mesen":
-        return {"Libretro/libretro.cpp"}
+        return {"Libretro/libretro.cpp", "Core/DefaultVideoFilter.cpp"}
     if core == "mednafen_pce_fast":
         return {"libretro.c"}
     if core == "mednafen_supergrafx":
@@ -687,7 +692,12 @@ def prepare_hotpaths(root, core):
     elif core == "mesen":
         path = root / "Libretro/libretro.cpp"
         source = path.read_bytes().decode("utf-8")
-        path.write_bytes(replace_once(source, MESEN_OLD, MESEN_NEW, "Mesen save-state copy").encode("utf-8"))
+        source = replace_once(source, MESEN_OLD, MESEN_NEW, "Mesen save-state copy")
+        video = root / "Core/DefaultVideoFilter.cpp"
+        video_source = replace_once(video.read_bytes().decode("utf-8"),
+                                    MESEN_SCANLINE_OLD, MESEN_SCANLINE_NEW, "Mesen scanline palette")
+        video.write_bytes(video_source.encode("utf-8"))
+        path.write_bytes(source.encode("utf-8"))
     elif core in {"mednafen_pce_fast", "mednafen_supergrafx"}:
         relative, old, new = {
             "mednafen_pce_fast": ("libretro.c", PCE_OLD, PCE_NEW),
