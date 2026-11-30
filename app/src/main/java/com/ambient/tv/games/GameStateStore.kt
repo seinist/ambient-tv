@@ -46,6 +46,10 @@ internal fun GameStateEntry.sameSlotRevision(other: GameStateEntry): Boolean =
 
 private fun newStateRevision(): String = java.util.UUID.randomUUID().toString().replace("-", "")
 
+/** One observed local state version, including rename metadata and the mirror stamp. */
+internal data class GameStateSyncVersion(val entry: GameStateEntry, val stamp: String)
+internal data class GameStateSyncPayload(val version: GameStateSyncVersion, val bytes: ByteArray, val preview: ByteArray?)
+
 /**
  * Save states on this device, per game: `<id>.state`, `<id>.jpg` (screenshot) and `<id>.json`.
  * The layout keeps one directory per game so a server (RomM) can later mirror it.
@@ -241,6 +245,46 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         game: PreparedGame, entry: GameStateEntry, bytes: ByteArray, screenshotJpeg: ByteArray?,
     ): GameStateEntry = entry.copy(localRevision = newStateRevision()).also {
         put(game, it, bytes, screenshotJpeg)
+    }
+
+    /** Null proves an absent slot, not a malformed or unreadable local save. */
+    @Synchronized internal fun syncVersion(game: PreparedGame, id: String): GameStateSyncVersion? {
+        require(validGameStateSlotId(id))
+        val directory = storage.statesDirectory(game)
+        val current = recoveredSlot(directory, id)
+        if (current == null) {
+            if (listOf("state", "jpg", "json").any {
+                    !Files.notExists(File(directory, "$id.$it").toPath(), NOFOLLOW_LINKS)
+                }) throw IOException("Unreadable local save state slot")
+            return null
+        }
+        return GameStateSyncVersion(current, stamp(game, current))
+    }
+
+    /** Read metadata, state bytes and preview under the same store lock, never across a suspension. */
+    @Synchronized internal fun syncPayload(game: PreparedGame, expected: GameStateSyncVersion): GameStateSyncPayload? {
+        if (syncVersion(game, expected.entry.id) != expected) return null
+        val bytes = read(game, expected.entry) ?: throw IOException("Unreadable local save state")
+        val preview = screenshot(game, expected.entry)?.let { storage.read(it) }
+        if (syncVersion(game, expected.entry.id) != expected) return null
+        return GameStateSyncPayload(expected, bytes, preview)
+    }
+
+    /** A local save/rename/delete during a network download wins over that stale download. */
+    @Synchronized internal fun importIfUnchanged(
+        game: PreparedGame, expected: GameStateSyncVersion?, entry: GameStateEntry,
+        bytes: ByteArray, preview: ByteArray?,
+    ): GameStateSyncVersion? {
+        if (syncVersion(game, entry.id) != expected) return null
+        val imported = putImported(game, entry, bytes, preview)
+        return checkNotNull(syncVersion(game, imported.id))
+    }
+
+    /** Never delete a replacement or a renamed local slot based on an older inventory. */
+    @Synchronized internal fun deleteIfUnchanged(game: PreparedGame, expected: GameStateSyncVersion): Boolean {
+        if (syncVersion(game, expected.entry.id) != expected) return false
+        delete(game, expected.entry)
+        return true
     }
 
     /** Size/date and optional local generation tell whether a mirrored slot changed. */
