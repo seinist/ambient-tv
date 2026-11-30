@@ -55,6 +55,13 @@ class GameCoreManager @Inject constructor(
         else -> directory
     }
 
+    /** Complete interrupted install/rollback recovery before using trusted slot metadata. */
+    private fun recoverCoreSlots(core: GameCore, source: GameCoreSource) {
+        GameCoreSlotTransaction(directory(source), core.id).recover()
+        if (source == GameCoreSource.BUILDBOT)
+            GameCoreSlotTransaction(directory, core.id).recover()
+    }
+
     /** Old builds shared the baseline directory. Read them in place until the first write. */
     private fun variantDirectory(core: GameCore, source: GameCoreSource): File {
         val target = directory(source)
@@ -77,6 +84,7 @@ class GameCoreManager @Inject constructor(
     /** Preserve old original builds before a baseline install can replace their shared slot. */
     @Synchronized
     private fun migrateLegacyBuildbot(core: GameCore) {
+        recoverCoreSlots(core, GameCoreSource.BUILDBOT)
         val target = directory(GameCoreSource.BUILDBOT)
         val pairs = listOf(
             "${core.id}_libretro_android.so" to "${core.id}.json",
@@ -121,14 +129,16 @@ class GameCoreManager @Inject constructor(
     fun file(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File = File(variantDirectory(core, source), "${core.id}_libretro_android.so")
 
     @Synchronized
-    fun installed(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File? =
-        file(core, source).takeIf {
+    fun installed(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File? {
+        if (runCatching { recoverCoreSlots(core, source) }.isFailure) return null
+        return file(core, source).takeIf {
             (abi == null || source.supportsCore(core, abi)) &&
                 sourceMatches(source, infoFile(core, source)) && compatibleBinary(it)
         }
+    }
 
     private fun compatibleBinary(file: File): Boolean =
-        file.isFile && file.length() > 0 && runCatching { checkElf(file, pageSize(), abi) }.isSuccess
+        Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS) && file.length() > 0 && runCatching { checkElf(file, pageSize(), abi) }.isSuccess
 
     /** Only select an A57-tuned build automatically for a known matching SoC. */
     private val cortexA57: Boolean get() =
@@ -207,6 +217,7 @@ class GameCoreManager @Inject constructor(
 
     @Synchronized
     fun remove(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO, keepPrevious: Boolean = false) {
+        if (runCatching { recoverCoreSlots(core, source) }.isFailure) return
         // A legacy rollback may belong to a different source than the active file.
         if (source.experimentalProfile == null && runCatching { migrateLegacyBuildbot(core) }.isFailure) return
         // Incompatible or damaged binaries must still be removable by their recorded source.
@@ -241,6 +252,7 @@ class GameCoreManager @Inject constructor(
     /** The previous working binary is kept until a replacement has been tested. */
     @Synchronized
     fun canRollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean {
+        if (runCatching { recoverCoreSlots(core, source) }.isFailure) return false
         fun available(slot: File): Boolean =
             rollbackMetadataMatches(source, File(slot, "${core.id}.previous.json")) &&
                 compatibleBinary(File(slot, "${core.id}_libretro_android.previous.so"))
@@ -255,6 +267,7 @@ class GameCoreManager @Inject constructor(
      */
     @Synchronized
     fun rollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean {
+        if (runCatching { recoverCoreSlots(core, source) }.isFailure) return false
         if (source.experimentalProfile == null && runCatching { migrateLegacyBuildbot(core) }.isFailure) return false
         // Migration above consolidates Buildbot slots. Never select rollback paths
         // through variantDirectory(), which follows the active binary's legacy fallback.
@@ -265,47 +278,12 @@ class GameCoreManager @Inject constructor(
         val currentInfo = File(slot, "${core.id}.json")
         if (!rollbackMetadataMatches(source, oldInfo) || !regularOrAbsent(currentInfo) ||
             !compatibleBinary(old) || !old.setReadOnly()) return false
-        val stagedInfo = File(current.parentFile, "${core.id}.rollback-info.tmp")
-        val savedCurrentInfo = File(current.parentFile, "${core.id}.rollback-active-info.tmp")
-        var movedCurrentInfo = false
-        try {
-            // Prepare metadata before touching either binary. A full disk leaves the running
-            // core and the previous core untouched.
-            stagedInfo.delete()
-            if (oldInfo.isFile) oldInfo.copyTo(stagedInfo)
-            // Clear the origin before publishing another binary, including across process death.
-            savedCurrentInfo.delete()
-            if (currentInfo.exists()) {
-                Files.move(currentInfo.toPath(), savedCurrentInfo.toPath(), StandardCopyOption.ATOMIC_MOVE)
-                movedCurrentInfo = true
-            }
-            // The source and target live on the same app-private filesystem.
-            // ATOMIC_MOVE with REPLACE_EXISTING maps to a single filesystem rename.
-            // Never unlink the installed executable before the replacement succeeds.
-            // Java NIO also provides real rename semantics in JVM/Robolectric tests.
-            Files.move(
-                old.toPath(), current.toPath(),
-                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
-            )
+        return try {
+            GameCoreSlotTransaction(slot, core.id).rollback()
+            true
         } catch (_: Exception) {
-            stagedInfo.delete()
-            if (movedCurrentInfo) savedCurrentInfo.renameTo(currentInfo)
-            return false
+            false
         }
-        savedCurrentInfo.delete()
-        // A failed metadata move must not leave the replaced build's origin on the binary.
-        if (oldInfo.isFile) {
-            if (runCatching {
-                Files.move(
-                    stagedInfo.toPath(), currentInfo.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
-                )
-            }.isSuccess) {
-                oldInfo.delete()
-            }
-        }
-        stagedInfo.delete()
-        return true
     }
 
     /**
@@ -410,66 +388,16 @@ class GameCoreManager @Inject constructor(
     @Synchronized
     private fun replaceInstalled(core: GameCore, source: GameCoreSource, partial: File, origin: String): File {
         if (source.experimentalProfile == null) migrateLegacyBuildbot(core)
-        val target = File(directory(source), "${core.id}_libretro_android.so")
-        val previous = File(target.parentFile, "${core.id}_libretro_android.previous.so")
-        val oldInfo = File(target.parentFile, "${core.id}.previous.json")
-        val info = File(target.parentFile, "${core.id}.json")
-        // Fail before rotating a compatible binary if an obstructed metadata or
-        // executable path cannot be replaced with a regular file.
+        recoverCoreSlots(core, source)
+        val slot = directory(source)
+        val target = File(slot, "${core.id}_libretro_android.so")
         val backupActive = compatibleBinary(target)
-        val requiredSlots = listOf(target, info) + if (backupActive) listOf(previous, oldInfo) else emptyList()
-        if (requiredSlots.any { it.exists() && !it.isFile })
-            throw IOException("Core installation path is not a regular file")
-
-        // Stage the new origin before touching installed binaries. A full disk
-        // or failed metadata write must not consume the last rollback version.
-        val stagedInfo = File.createTempFile("core-origin-", ".tmp", target.parentFile)
+        val stagedInfo = File.createTempFile("core-origin-", ".tmp", slot)
         try {
             stagedInfo.writeBytes(encodeCoreLocalMetadata(
                 json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())),
                 MAX_CORE_INFO_BYTES))
-            if (backupActive) {
-                val stagedPreviousInfo = if (info.isFile) File.createTempFile("core-previous-origin-", ".tmp", target.parentFile) else null
-                var savedPreviousInfo: File? = null
-                var movedPrevious = false
-                var clearedPreviousInfo = false
-                try {
-                    // Prepare metadata and save its predecessor before moving either binary.
-                    if (stagedPreviousInfo != null) info.copyTo(stagedPreviousInfo, overwrite = true)
-                    if (oldInfo.isFile) {
-                        savedPreviousInfo = File.createTempFile("core-saved-origin-", ".tmp", target.parentFile)
-                        Files.move(oldInfo.toPath(), savedPreviousInfo.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                        clearedPreviousInfo = true
-                    }
-                    Files.move(target.toPath(), previous.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                    movedPrevious = true
-                    if (stagedPreviousInfo != null)
-                        Files.move(stagedPreviousInfo.toPath(), oldInfo.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                } catch (error: Exception) {
-                    if (movedPrevious) {
-                        // Origin is still at the original path; restore the corresponding binary.
-                        if (previous.renameTo(target)) oldInfo.delete()
-                    } else if (clearedPreviousInfo && savedPreviousInfo != null) {
-                        savedPreviousInfo.renameTo(oldInfo)
-                    }
-                    throw error
-                } finally {
-                    stagedPreviousInfo?.delete()
-                    savedPreviousInfo?.delete()
-                }
-            }
-            try {
-                if (info.exists() && !info.delete()) throw IOException("Cannot clear the previous core origin")
-                Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                // Publish origin only after the protected executable is in place.
-                Files.move(stagedInfo.toPath(), info.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (error: Exception) {
-                target.delete()
-                info.delete()
-                if (backupActive && previous.renameTo(target) && oldInfo.isFile)
-                    Files.move(oldInfo.toPath(), info.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                throw error
-            }
+            GameCoreSlotTransaction(slot, core.id).install(partial, stagedInfo, backupActive)
         } finally {
             stagedInfo.delete()
         }
@@ -498,10 +426,15 @@ class GameCoreManager @Inject constructor(
 
     /** Where the installed core came from and when, or null (older installs, none). */
     @Synchronized
-    fun info(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): GameCoreInfo? = file(core, source)
-        .takeIf { it.isFile && it.length() > 0 && sourceMatches(source, infoFile(core, source)) }?.let {
-            readInfo(infoFile(core, source)) ?: GameCoreInfo(SOURCE_UNKNOWN, it.lastModified())
-        }
+    @Synchronized
+    fun info(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): GameCoreInfo? {
+        if (runCatching { recoverCoreSlots(core, source) }.isFailure) return null
+        return file(core, source)
+            .takeIf { Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) && it.length() > 0 &&
+                sourceMatches(source, infoFile(core, source)) }?.let {
+                readInfo(infoFile(core, source)) ?: GameCoreInfo(SOURCE_UNKNOWN, it.lastModified())
+            }
+    }
 
     private fun readInfo(path: File): GameCoreInfo? = runCatching {
         json.decodeFromString(GameCoreInfo.serializer(), readCoreLocalMetadata(path, MAX_CORE_INFO_BYTES))
