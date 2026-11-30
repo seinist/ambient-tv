@@ -46,7 +46,9 @@ public:
     }
     template<class Ring>
     VkResult record(Ring& ring,VkImageView source,const ScreenVertex* vertices,uint32_t count,
-                    const ScreenUniform& config) noexcept {
+                    const ScreenUniform& config,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         const auto extent=ring.outputExtent();
         auto* frame=ring.frame();
         const auto admission=ring.recordingStatus();
@@ -62,21 +64,30 @@ public:
         }
         VkDeviceSize vo{},uo{};
         auto& upload=frame->uploads();auto& descriptors=frame->descriptors();
-        auto r=upload.append(vertices,sizeof(ScreenVertex)*count,vo);
-        if(r==VK_SUCCESS)r=upload.appendAligned(&config,sizeof(config),alignment_?alignment_:1,uo);
+        auto r=run([&]{return upload.append(vertices,sizeof(ScreenVertex)*count,vo);});
+        if(r==VK_SUCCESS)r=run([&]{return upload.appendAligned(&config,sizeof(config),alignment_?alignment_:1,uo);});
         VkDescriptorSet set{};
-        if(r==VK_SUCCESS)r=descriptors.allocate(program_,set);
+        if(r==VK_SUCCESS)r=run([&]{return descriptors.allocate(program_,set);});
         if(r!=VK_SUCCESS)return r;
         const VkDescriptorImageInfo image{samplers_[config.filter],source,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        if(!descriptors.writeUniform(program_,set,0,{upload.buffer(),uo,sizeof(config)})||
-           !descriptors.writeImages(program_,set,1,&image,1))return VK_ERROR_INITIALIZATION_FAILED;
+        r=run([&]{return descriptors.writeUniform(program_,set,0,{upload.buffer(),uo,sizeof(config)})?
+            VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
+        if(r==VK_SUCCESS)r=run([&]{return descriptors.writeImages(program_,set,1,&image,1)?
+            VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
+        if(r!=VK_SUCCESS)return r;
         VkClearColorValue clear{};clear.float32[3]=1;
-        if(!ring.beginOutput(clear))return VK_ERROR_INITIALIZATION_FAILED;
+        r=run([&]{return ring.beginOutput(clear)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
+        if(r!=VK_SUCCESS)return r;
         const VkViewport viewport{0,0,float(extent.width),float(extent.height),0,1};
-        const bool ok=program_.record(frame->command(),pipeline_,set,upload.buffer(),vo,VK_NULL_HANDLE,0,
-                                    count,viewport,{{0,0},extent},nullptr,0);
-        const bool ended=ring.endOutput();
-        return ok&&ended?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        r=run([&]{return program_.record(frame->command(),pipeline_,set,upload.buffer(),vo,VK_NULL_HANDLE,0,
+                                    count,viewport,{{0,0},extent},nullptr,0)?
+            VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
+        // A nonterminal draw rejection still closes the pass so valid
+        // engine capture work can be submitted without presentation.
+        // On device loss discard the recording instead of recording more.
+        if(r==VK_ERROR_DEVICE_LOST)return r;
+        const auto ended=run([&]{return ring.endOutput()?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
+        return ended==VK_ERROR_DEVICE_LOST?ended:r!=VK_SUCCESS?r:ended;
     }
     void reset() noexcept {
         if(device_){
