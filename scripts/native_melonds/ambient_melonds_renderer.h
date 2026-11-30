@@ -383,7 +383,8 @@ public:
             }
             if(status_==VK_SUCCESS){
                 CaptureReadbackBatch batch;
-                if(buildCaptureBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
+                if(!buildCaptureBankBatch(bank,batch))fail(VK_ERROR_INITIALIZATION_FAILED);
+                else if(batch.count)syncCaptureBatch(batch);
             }
         }
         if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
@@ -488,13 +489,9 @@ private:
     }
     bool buildCaptureBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
         if(bank>=4)return false;
-        for(unsigned start=0;start<4;++start){
-            const unsigned flags=GPU.GetAmbientCaptureFlags(bank,start);
-            const unsigned size=(flags>>6)&3u;
-            if(!captureFlagsMatch(flags,bank,start,size))continue;
-            if(!liveCaptureOwner(bank,start,size)||!batch.append(bank,start,size,coverage_))return false;
-        }
-        return true;
+        unsigned flags[4]{};
+        for(unsigned block=0;block<4;++block)flags[block]=GPU.GetAmbientCaptureFlags(bank,block);
+        return planLiveCaptureBank(bank,flags,coverage_,batch);
     }
     // The capture slot owns all upload/descriptor data until retirement.
     // Every request reserves a distinct slice of the existing readback
