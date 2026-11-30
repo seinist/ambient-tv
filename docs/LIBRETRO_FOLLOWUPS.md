@@ -24,7 +24,9 @@ Subsequent catalog additions must carry equivalent evidence.
 | Opera (3DO) | Digital input snapshot; ARM NEON fixed-CLUT scanlines for 0RGB1555/RGB565/XRGB8888 with scalar fallback | Persistent software output; dynamic scanline width and VRAM layout preclude a simple temporary direct lease | Not established |
 | vecx (Vectrex) | Two joypad bitmask snapshots, scalar/analog fallback | GLES hardware source; native Vulkan not established | Not established |
 | o2em (Odyssey²/Videopac) | NEON frame-mix arithmetic, scalar tail | Software frame; direct loan requires separate audit | Not established |
-| Gearcoleco (ColecoVision) | TMS9918A/F18A palette fast path, overscan fallback | Software frame; direct loan requires separate audit | Not established |
+| Gearcoleco (ColecoVision) | TMS9918A/F18A palette, tile and sprite fast paths; bounded ROM/media reads | Optimized/A57: frame-local RGB565 output after geometry negotiation, validated padded stride and heap fallback; persistent core-owned storage retained for screenshots, pause and key mapping | Not established |
+
+The Gearcoleco row reflects the later source changes in `25da3602` and subsequent follow-ups, including the current `ambient_gearcoleco_frame_target` implementation and `scripts/test_core_gearcoleco_loan.py`. The production loan checks geometry, RGB565 format, write access, pointer alignment, bounded stride and address arithmetic. It is not retained across frames; the native core screenshot pointer stays heap-owned. Local host-stub regression evidence is not an Android or GPU test. The complete pinned core build and device execution remain required.
 
 These are source findings only; **no Android gameplay, measured speedup, physical HDR
 signal or full zero-copy qualification is asserted**. The first five compiler checks
