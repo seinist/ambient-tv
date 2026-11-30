@@ -1,0 +1,161 @@
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -45,6 +45,8 @@
+-            format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4u :
+-            format == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u : 0u;
+-    }
+-    static constexpr bool swapsRedBlue(int format) noexcept {
+-        return format == RETRO_PIXEL_FORMAT_XRGB8888;
++            (format == RETRO_PIXEL_FORMAT_XRGB8888 ||
++             format == RETRO_PIXEL_FORMAT_HDR10_2101010) ? 4u :
++            format == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u : 0u;
++    }
++    static constexpr bool swapsRedBlue(int format) noexcept {
++        return format == RETRO_PIXEL_FORMAT_XRGB8888 ||
++            format == RETRO_PIXEL_FORMAT_HDR10_2101010;
+     }
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -300,4 +300,6 @@
+             const bool fp16 = f == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
+-            const auto ahbFormat = rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM :
+-                fp16 ? AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
++            const bool pq = f == RETRO_PIXEL_FORMAT_HDR10_2101010;
++            const auto ahbFormat = rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM :
++                fp16 ? AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT :
++                pq ? AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+             AHardwareBuffer_Desc desc {};
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+--- a/src/main/cpp/vulkan/softwarevulkanimport.h
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -40,3 +40,9 @@
++            case RETRO_PIXEL_FORMAT_HDR10_2101010:
++                // The libretro ABI is X:R10:G10:B10, but Android's packed
++                // R10G10B10A2 has R in the least significant bits.
++                return {AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM, VK_FORMAT_A2B10G10R10_UNORM_PACK32, 4,
++                    {VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_G,
++                     VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_ONE}};
+             case RETRO_PIXEL_FORMAT_SCRGB_RGBA16F:
+                 return {AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT, VK_FORMAT_R16G16B16A16_SFLOAT, 8, identity};
+             default: return {};
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -150,3 +150,6 @@
+     bool softwareOutputActive() const noexcept { return softwarePresentation; }
++    bool softwareOutputEnabled() const noexcept {
++        return softwareOutputRequested.load(std::memory_order_relaxed);
++    }
+ #if defined(__ANDROID__)
+     bool setSoftwareNormalizerPath(const std::string& path);
+diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
+--- a/src/main/cpp/environment.h
++++ b/src/main/cpp/environment.h
+@@ -85,2 +85,3 @@
+     bool canNegotiateScRgb() const;
++    bool canNegotiateHdr10() const;
+     /** Atomic handshake: bit 0 requested HDR10, bit 1 accepted HDR10, bit 2 requested scRGB. */
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -90,2 +90,9 @@
++bool Environment::canNegotiateHdr10() const {
++    if (configuredHdrOutput != 1u) return false;
++    auto& backend = libretrodroid::VulkanBackend::getInstance();
++    return backend.isAvailable() && (useVulkan ||
++        (!useHWAcceleration && softwareScRgbAvailable && backend.softwareOutputEnabled()));
++}
++
+ bool Environment::canNegotiateScRgb() const {
+     if (configuredHdrOutput != 2u) return false;
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -510,4 +510,3 @@
+             if (requested == RETRO_PIXEL_FORMAT_HDR10_2101010) {
+-                const bool accepted = configuredHdrOutput == 1u && useVulkan &&
+-                    libretrodroid::VulkanBackend::getInstance().isAvailable();
++                const bool accepted = canNegotiateHdr10();
+                 // A refused request leaves the previously accepted pixel format
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -570,4 +570,3 @@
+-            if (configuredHdrOutput == 1u && useVulkan &&
+-                libretrodroid::VulkanBackend::getInstance().isAvailable())
++            if (canNegotiateHdr10())
+                 state.source_formats = RETRO_HDR_SOURCE_FORMAT_HDR10_2101010;
+             if (canNegotiateScRgb())
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -700,4 +700,5 @@
+         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
+             if (useHWAcceleration || useVulkan) return false;
++            if (pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 && !canNegotiateHdr10()) return false;
+             if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && !canNegotiateScRgb()) return false;
+             return libretrodroid::SoftwareFramebufferScope::provide(data);
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -180,3 +180,4 @@
+-    if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F &&
++    if ((pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ||
++         pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010) &&
+             hw_render_callback->context_type != RETRO_HW_CONTEXT_VULKAN) return false;
+     switch (hw_render_callback->context_type) {
+diff --git a/src/main/cpp/vulkan/softwarevulkancanonicalimage.h b/src/main/cpp/vulkan/softwarevulkancanonicalimage.h
+--- a/src/main/cpp/vulkan/softwarevulkancanonicalimage.h
++++ b/src/main/cpp/vulkan/softwarevulkancanonicalimage.h
+@@ -40,2 +40,3 @@
+-            (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R16G16B16A16_SFLOAT))
++            (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R16G16B16A16_SFLOAT &&
++             format != VK_FORMAT_A2B10G10R10_UNORM_PACK32))
+             return false;
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1980,3 +1980,4 @@
+     if (!path.empty() && !suffix("/software-pixel.slangp") &&
++            !suffix("/sharp-bilinear-pq.slangp") &&
+             !suffix("/sharp-bilinear-scrgb.slangp")) return false;
+     softwareNormalizer.releaseGpu();
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2000,7 +2000,10 @@
+-    const bool linear = transfer == 3u && pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F &&
+-        (Environment::getInstance().getHdrSourceStatus() & 12u) == 12u;
+-    const bool sdr = transfer == 0u && (pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
+-        pixelFormat == RETRO_PIXEL_FORMAT_RGB565);
+-    setFrameTransferEvidence(linear ? 3u : 0u);
+-    if (hasFatalError() || shutdownReady) return false;
+-    if (!pictureCompatible || (!linear && !sdr) || nativeOutputTransfer != transfer ||
++    const auto handshake = Environment::getInstance().getHdrSourceStatus();
++    const bool linear = transfer == 3u && pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F &&
++        (handshake & 12u) == 12u;
++    const bool pq = transfer == 1u && pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 &&
++        (handshake & 3u) == 3u;
++    const bool sdr = transfer == 0u && (pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
++        pixelFormat == RETRO_PIXEL_FORMAT_RGB565);
++    setFrameTransferEvidence(linear ? 3u : pq ? 1u : 0u);
++    if (hasFatalError() || shutdownReady) return false;
++    if (!pictureCompatible || (!linear && !pq && !sdr) || nativeOutputTransfer != transfer ||
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2030,2 +2030,3 @@
+-    const VkFormat canonicalFormat = linear ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
++    const VkFormat canonicalFormat = linear ? VK_FORMAT_R16G16B16A16_SFLOAT :
++        pq ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
+     if (softwareCanonical.image() && (softwareCanonicalWidth != width ||
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2220,3 +2220,3 @@
+     nativePresentation.didPresentFrame();
+-    nativeSdrStatus.store(7u | 64u | (linear ? 128u : 0u), std::memory_order_release);
++    nativeSdrStatus.store(7u | 64u | (linear ? 128u : pq ? 16u : 0u), std::memory_order_release);
+     return true;
