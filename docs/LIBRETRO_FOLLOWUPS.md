@@ -9,7 +9,7 @@ This section supersedes earlier catalog counts and renderer bring-up statements 
 where the stacked #583/#594 development branches implement newer behavior. The older
 sections describe historical stages, not the current release status. The authoritative
 build inventory and ABI restrictions are in [cores.json](../cores/cores.json).
-At reviewed snapshot `bdc71d97`, 57 core IDs are pinned and all 57 have a compiler
+At reviewed snapshot `a87c703e`, 60 core IDs are pinned and all 60 have a compiler
 evidence rule. This is a static inventory comparison, not a passed build matrix.
 Subsequent catalog additions must carry equivalent evidence.
 
@@ -58,6 +58,14 @@ The release workflow, signed channel/index/manifest, updater, resolver, UI,
 backup/sync, Full/Modular packaging and rollback paths must all agree. Build only
 changed core/ABI/profile combinations after the initial complete release.
 
+The three-profile publication allowlist, app source migration and automatic
+resolver are implemented in the stacked branch. All nine retired preference
+keys map to Optimized (or A57 for tune-a57); legacy installed binaries keep
+separate, unchanged origin/rollback slots. AUTO and Buildbot are policy/origin,
+not extra Ambient TV types. Global and game-specific selectors use the same
+public list, and storage accounting includes independently installed Buildbot
+files. Final Android UI/backup/restore/CI and device qualification are still required.
+
 ### Whole-catalog performance audit
 
 Do not limit optimization to the new systems. The following inventory covers the
@@ -89,6 +97,26 @@ correctness for speed, and Cortex-A57 tuning must be evaluated on A57 hardware.
 Use the same content and settings for paired measurements. A faster native
 Vulkan renderer is not automatically preferable to direct software presentation
 on a lightweight 8-/16-bit core. No aggregate speedup is claimed without evidence.
+
+### Existing-core follow-up: mGBA
+
+- Optimized/A57: RGB565 simple and smart temporal mixing use ARM NEON where
+  available, with exact packed-colour rounding, history and scalar/LUT fallback.
+- All three profiles: the five completed RGB565 postprocessing modes can write
+  into a validated frame-local frontend buffer using its actual stride. Emulator
+  render storage and history remain core-owned; the non-postprocessed and skipped
+  frame paths are unchanged. This is not a native Vulkan emulator renderer.
+- Local x86_64 host evidence: the exact committed differential test passed
+  scalar and portable vector-model runs (24,672 comparisons including padding
+  and history). Clang AArch64 generation of NEON mixing/comparison instructions
+  passed. The separate software-target test passed 200 presentations over both
+  baseline and optimized source recipes; actual Mix/SmartMix functions and
+  stride fixtures for the other three modes. No physical ARM/AHB or Android
+  gameplay performance is asserted.
+- The full pinned source was statically checked before and after the hotpath
+  patch: all five output signatures and their five/six destination increments
+  transformed, without changing input/history strides. CI and device tests
+  remain necessary.
 
 ### Distinct rendering guarantees
 
