@@ -160,7 +160,7 @@ class ViceCropTest(unittest.TestCase):
             path.write_text(PREAMBLE+helper()+r"""
 unsigned crop(const uint16_t *p,unsigned n,unsigned stride,uint16_t l,uint16_t r,unsigned diff,int top){return ambient_vice_crop_row(p,n,stride,l,r,diff,top);}
 """)
-            for target,flags,expected in (("aarch64-none-elf",[],("uabd","ld2")),("armv7a-none-eabi",["-mfpu=neon"],("vabd.u16","vld2.16"))):
+            for target,flags,expected in (("aarch64-none-elf",[],("uabd","ld2")),("armv7a-none-eabi",["-mfpu=neon", "-mfloat-abi=softfp"],("vabd.u16","vld2.16"))):
                 asm=path.with_suffix(".s")
                 subprocess.run([clang,"--target="+target,*flags,"-ffreestanding","-std=c99","-O2","-S",str(path),"-o",str(asm)],check=True)
                 for token in expected:
