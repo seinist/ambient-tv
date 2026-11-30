@@ -184,8 +184,8 @@ def hotpath_fingerprint(core, root, compatibility_only=False):
                 "sameboy": ("SAMEBOY_",), "mednafen_pce_fast": ("PCE_",),
                 "mednafen_supergrafx": ("SGX_",),
                 "mednafen_ngp": ("FIXED_", "NGP_", "prepare_fixed_states"),
-                "mednafen_wswan": ("FIXED_", "prepare_fixed_states"),
-                "mednafen_vb": ("FIXED_", "prepare_fixed_states"),
+                "mednafen_wswan": ("FIXED_", "WSWAN_", "prepare_fixed_states"),
+                "mednafen_vb": ("FIXED_", "VB_", "prepare_fixed_states"),
                 "mednafen_lynx": ("FIXED_", "prepare_fixed_states")}
     if core in prefixes:
         return semantic(common + [n for n in primary if named(n) and named(n).startswith(prefixes[core])])
