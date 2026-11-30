@@ -40,6 +40,7 @@ LAYERS = HEADER.with_name("ambient_ds_layers.h")
 CAPTURE = HEADER.with_name("ambient_ds_capture.h")
 SPRITES = HEADER.with_name("ambient_ds_sprites.h")
 VRAM = HEADER.with_name("ambient_ds_vram.h")
+DISPLAY = HEADER.with_name("ambient_ds_display.h")
 
 
 def replace(source, old, new, label):
@@ -642,8 +643,28 @@ def correct_sprite_capture(source):
 
 def prepare_capture(source):
     source = replace(source, '#include "GPU_OpenGL.h"\n',
-        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_capture.h"\n#include "ambient_ds_vram.h"\n#endif\n',
+        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_capture.h"\n#include "ambient_ds_vram.h"\n#include "ambient_ds_display.h"\n#endif\n',
         "shared capture include")
+    start = source.index("void GLRenderer::DrawScanline(u32 line)")
+    begin = source.index("    u32 dispcnt_a_diff", start)
+    end = source.index("    NeedPartialRender = need_render;", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    if (line >= 192) return;
+    const ambient::melonds::DisplayRegisters previous{DispCntA, DispCntB, CaptureCnt, MasterBrightnessA, MasterBrightnessB};
+    const ambient::melonds::DisplayRegisters next{GPU.GPU2D_A.DispCnt, GPU.GPU2D_B.DispCnt,
+        GPU.CaptureCnt, GPU.MasterBrightnessA, GPU.MasterBrightnessB};
+    const auto boundary = ambient::melonds::displayBoundary(previous, next, GPU.CaptureEnable);
+    const bool need_render = boundary.render, need_capture = boundary.capture;
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    start = source.index("void GLRenderer::RenderScreen(int ystart, int yend)")
+    begin = source.index("        FinalPassConfig.uScaleFactor =", start)
+    end = source.index("        if (AuxUsageMask)", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+        ambient::melonds::configureDisplay(FinalPassConfig,
+            {DispCntA, DispCntB, CaptureCnt, MasterBrightnessA, MasterBrightnessB}, ScaleFactor, vramcap);
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
     start = source.index("void GLRenderer::DoCapture(int ystart, int yend)")
     begin = source.index("    u32 dispcnt = DispCntA;", start)
     end = source.index("    glUseProgram(CaptureShader);", begin)
@@ -758,9 +779,10 @@ def prepare_engine_sources(root):
     capture_destination = root / "src/ambient_ds_capture.h"
     sprites_destination = root / "src/ambient_ds_sprites.h"
     vram_destination = root / "src/ambient_ds_vram.h"
+    display_destination = root / "src/ambient_ds_display.h"
     sprite_shader = root / "src/OpenGL_shaders/2DSpriteFS.glsl"
     texcache = root / "src/GPU3D_Texcache.h"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination,vram_destination)):
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination,vram_destination,display_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -773,7 +795,7 @@ def prepare_engine_sources(root):
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
     sprite_text = correct_sprite_capture(sprite_shader.read_text())
     texcache_text = prepare_texcache(texcache.read_text())
-    header, pixels, geometry, scene, frame, scanline, layers, capture, sprites, vram = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES,VRAM))
+    header, pixels, geometry, scene, frame, scanline, layers, capture, sprites, vram, display = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES,VRAM,DISPLAY))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
@@ -784,6 +806,7 @@ def prepare_engine_sources(root):
     capture_destination.write_text(capture)
     sprites_destination.write_text(sprites)
     vram_destination.write_text(vram)
+    display_destination.write_text(display)
     sprite_shader.write_text(sprite_text)
     texcache.write_text(texcache_text)
     shader.write_text(compiler_text)
