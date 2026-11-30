@@ -177,6 +177,32 @@ def repair_filtered_hardlink(info, root, members):
     info.size = source_stat.st_size
 
 
+def safe_archive_symlink(info, root):
+    """Keep only relative links whose resolved checkout target shares their archive namespace."""
+    name = PurePosixPath(info.name)
+    link = info.linkname
+    if not link or link.startswith("/") or "\\" in link:
+        return False
+    lexical = posixpath.normpath(posixpath.join(posixpath.dirname(info.name), link))
+    if lexical == ".." or lexical.startswith("../"):
+        return False
+    recipe = name.parts[0] == "recipe"
+    relative = name.relative_to("recipe") if recipe else name
+    try:
+        # Resolve the original, unnormalized path: an intermediate symlink
+        # followed by '..' can escape even when normpath() looks harmless.
+        target = ((root / relative).parent / link).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    if recipe:
+        return target.is_relative_to(root / "scripts/native_core_candidates") and \
+            (lexical == "recipe/scripts/native_core_candidates" or
+             lexical.startswith("recipe/scripts/native_core_candidates/"))
+    return any(target.is_relative_to(root / prefix) and
+               (lexical == prefix or lexical.startswith(prefix + "/"))
+               for prefix in ("src", "build"))
+
+
 def publish_report(report, data):
     """Replace provenance only after a complete report has been written."""
     temporary = None
@@ -240,11 +266,10 @@ def package(root, destination, report):
         if not (info.isfile() or info.isdir() or info.issym() or info.islnk()):
             raise ValueError("Unexpected source archive member: " + info.name)
         repair_filtered_hardlink(info, root, regular_members)
-        if info.issym() or info.islnk():
-            link = info.linkname
-            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(info.name), link)) if info.issym() else posixpath.normpath(link)
-            if link.startswith("/") or resolved == ".." or resolved.startswith("../"):
-                return None
+        if info.issym() and not safe_archive_symlink(info, root):
+            return None
+        if info.islnk() and info.linkname not in regular_members:
+            raise ValueError("Source hardlink target absent from archive: " + info.name)
         if info.isfile() and LICENSE.match(name.name):
             licenses.append(info.name)
         if info.isfile() or info.islnk():
@@ -253,8 +278,13 @@ def package(root, destination, report):
         info.uname = info.gname = ""
         info.mtime = 0
         return info
+    staged_archive = None
     try:
-        with destination.open("wb") as stream:
+        # Keep partially compressed archives private until all package
+        # completeness checks succeed. Use the same filesystem for rename.
+        with tempfile.NamedTemporaryFile(mode="wb", dir=destination.parent,
+                                         prefix=".core-source-", delete=False) as stream:
+            staged_archive = Path(stream.name)
             writer = BoundedAssetWriter(stream, SOURCE_ASSET_LIMIT)
             with gzip.GzipFile(filename="", mode="wb", fileobj=writer, compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w|", dereference=False) as archive:
                 archive.add(source, arcname="src", filter=include)
@@ -279,16 +309,23 @@ def package(root, destination, report):
                 raise ValueError("Incomplete external dependency package: "+archive)
         if not any(path.startswith("src/") for path in licenses):
             raise ValueError("No license/notice file found in core sources; review required")
-        size = destination.stat().st_size
+        size = staged_archive.stat().st_size
         if not 0 < size < SOURCE_ASSET_LIMIT or size != writer.size:
             raise ValueError("Invalid core source package size")
         data.update(source_sha256=writer.sha256.hexdigest(), source_size=size,
                     source_license_files=sorted(set(licenses)), source_inventory=inventory,
                     source_checkouts=checkouts, linked_source_count=len(data.get("linked_source_files",[])))
+        os.replace(staged_archive, destination)
+        staged_archive = None
         publish_report(report, data)
     except BaseException:
+        # Keep the existing fail-closed contract: no archive with stale or
+        # missing provenance survives an unsuccessful packaging attempt.
         destination.unlink(missing_ok=True)
         raise
+    finally:
+        if staged_archive is not None:
+            staged_archive.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
