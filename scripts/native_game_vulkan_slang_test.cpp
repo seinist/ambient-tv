@@ -29,6 +29,7 @@ static void check(VkResult result, const char* operation) {
 enum class Fault { None, DescriptorSets, GraphicsPipeline, Framebuffer };
 static std::atomic<Fault> armedFault { Fault::None };
 static std::atomic<unsigned> injectedFaults { 0 };
+static std::atomic<unsigned> descriptorSetCalls { 0 };
 static bool inject(Fault site) {
     if (!armedFault.compare_exchange_strong(site, Fault::None)) return false;
     ++injectedFaults;
@@ -37,6 +38,7 @@ static bool inject(Fault site) {
 static void arm(Fault site) { injectedFaults = 0; armedFault = site; }
 static VKAPI_ATTR VkResult VKAPI_CALL faultDescriptorSets(VkDevice device,
     const VkDescriptorSetAllocateInfo* info, VkDescriptorSet* sets) {
+    ++descriptorSetCalls;
     if (inject(Fault::DescriptorSets)) {
         std::fill_n(sets, info->descriptorSetCount, VK_NULL_HANDLE);
         return VK_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -484,16 +486,20 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
         : feedback
         ? libretrodroid::SlangFrameGeometry{3072,2048,2560,1440,0,0,2560,1440}
         : libretrodroid::SlangFrameGeometry{2048,2048,outputWidth,height,float(left),0,width,height};
+    const unsigned beforeRejection = descriptorSetCalls.load();
     require(!history.ensure(d.instance,d.physical,d.device,d.queue,faultInstanceProc,&overBudget,0) &&
             !history.ready() && !history.failed() && history.originalHistoryCount() == 0 &&
             history.passFeedbackMask() == 0, "reflected budget rejection must release the chain without poisoning it");
+    const unsigned afterRejection = descriptorSetCalls.load();
+    require(afterRejection > beforeRejection, "test geometry was rejected before real chain construction");
     arm(Fault::DescriptorSets);
     for (unsigned frame=0; frame<120; ++frame) {
         require(!history.ensure(d.instance,d.physical,d.device,d.queue,faultInstanceProc,&overBudget,0) &&
                 !history.ready() && !history.failed() && injectedFaults == 0,
                 "reflected budget rejection recompiled or poisoned the chain");
     }
-    require(armedFault == Fault::DescriptorSets, "rejected frame reached constructor allocation");
+    require(armedFault == Fault::DescriptorSets && descriptorSetCalls == afterRejection,
+            "rejected frame reached constructor allocation");
     armedFault = Fault::None;
     // The actual small-image render below proves that recovery recompiles
     // successfully and that old reflected state does not pollute the new chain.
