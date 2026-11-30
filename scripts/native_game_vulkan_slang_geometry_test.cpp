@@ -549,6 +549,17 @@ int main() {
             graph.parse(file.string());
             assert(!graph.validForAdmission());
         }
+        // Generated reflection and LUT option names must not shadow a
+        // pass alias, parameter or texture name (including case variants).
+        for (const std::string name : {"LUTSize","lut_LINEAR","lut_wrap_mode","lut_mipmap",
+                "PassSize","passFeedback","PASSFeedbackSize","Pass_custom","LUT_custom","Strength"}) {
+            const std::string descriptor = canonical + "alias0 = Pass\ntextures = LUT\n"
+                "LUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = false\n"
+                "parameters = " + name + "\n" + name + " = 1.0\n";
+            { std::ofstream out(file); out << descriptor; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission() == (name=="Strength"));
+        }
         // Real source format reads and relative extent admission at a
         // device-limit boundary (the old repeated ceiling rejected this).
         {
