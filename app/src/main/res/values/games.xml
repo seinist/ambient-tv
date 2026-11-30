@@ -236,6 +236,7 @@
     <string name="games_core_external_source">External source</string>
     <string name="games_core_profile_fallback">Fallback: %1$s</string>
     <string name="games_core_archived_variant">Archived: %1$s</string>
+    <string name="games_core_local_import_slot">Locally imported core</string>
     <string name="games_core_public_profiles_hint">Three Ambient TV core types: Default, Optimized and A57. Automatic is a selection policy; Libretro Original is an external source.</string>
     <string name="games_core_source_unavailable">Signed Ambient TV cores are unavailable in this app version.</string>
     <string name="games_core_source_optimized_hint">Prefers optimized cores, then signed standard cores. The libretro build server requires confirmation.</string>

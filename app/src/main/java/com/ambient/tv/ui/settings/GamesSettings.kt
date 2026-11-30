@@ -534,7 +534,12 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     else managementSource
                 }
                 val otherInstalled = remember(version, actualSource) {
-                    GameCoreSource.storageSources
+                    // Resolve real signed/external origins before AUTO's shared
+                    // local slot, so a baseline or legacy Buildbot binary is
+                    // never presented as a fourth "Automatic" binary type.
+                    (GameCoreSource.publicVariants + GameCoreSource.BUILDBOT +
+                        GameCoreSource.storageSources.filter { it !in GameCoreSource.regular } +
+                        GameCoreSource.AUTO)
                         .filter { cores.file(core, it).path != cores.file(core, actualSource).path && cores.info(core, it) != null }
                         .distinctBy { cores.file(core, it).path }
                 }
@@ -610,8 +615,11 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                         )
                     }
                     otherInstalled.forEach { variant ->
-                        val label = if (variant in GameCoreSource.regular) stringResource(variant.titleRes())
-                            else stringResource(R.string.games_core_archived_variant, variant.experimentalProfile.orEmpty())
+                        val label = when {
+                            variant == GameCoreSource.AUTO -> stringResource(R.string.games_core_local_import_slot)
+                            variant in GameCoreSource.regular -> stringResource(variant.titleRes())
+                            else -> stringResource(R.string.games_core_archived_variant, variant.experimentalProfile.orEmpty())
+                        }
                         val size = android.text.format.Formatter.formatShortFileSize(context, cores.file(core, variant).length())
                         SettingsNavigationRow(
                             title = label,
