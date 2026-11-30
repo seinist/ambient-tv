@@ -10,23 +10,22 @@ internal object RommFirmwareOwnership {
     /** Reject ambiguous claims before any download. When the server omits the checksum,
      * an existing owner's checksum must still constrain publication of the new bytes. */
     fun constraints(planned: Collection<Pair<String, String?>>, others: Collection<Map<String, String>>): Map<String, String> {
-        val owners = HashMap<String, MutableList<Pair<String, String>>>()
-        for (platform in others) for ((name, record) in platform) {
-            owners.getOrPut(name.lowercase(Locale.ROOT)) { mutableListOf() }.add(name to record.substringAfterLast(':', ""))
-        }
+        // Only index names that this request could touch, then validate each
+        // ownership claim once. Shared firmware across many platforms must
+        // not create a retained list of all claims or repeat the same checks.
+        val requested = planned.associateBy { it.first.lowercase(Locale.ROOT) }
         val result = HashMap<String, String>()
-        for ((name, expected) in planned) {
-            val claims = owners[name.lowercase(Locale.ROOT)] ?: continue
-            val hashes = claims.map { (otherName, digest) ->
-                if (otherName != name || !digest.matches(MD5))
-                    throw IOException("Ambiguous shared firmware ownership: $name")
-                digest.lowercase(Locale.ROOT)
-            }.distinct()
-            val required = hashes.singleOrNull()
-                ?: throw IOException("Conflicting shared firmware ownership: $name")
+        for (platform in others) for ((otherName, record) in platform) {
+            val (name, expected) = requested[otherName.lowercase(Locale.ROOT)] ?: continue
+            val digest = record.substringAfterLast(':', "")
+            if (otherName != name || !digest.matches(MD5))
+                throw IOException("Ambiguous shared firmware ownership: $name")
+            val required = digest.lowercase(Locale.ROOT)
+            val previous = result.putIfAbsent(name, required)
+            if (previous != null && previous != required)
+                throw IOException("Conflicting shared firmware ownership: $name")
             if (expected != null && !expected.equals(required, ignoreCase = true))
                 throw IOException("Different firmware versions require the shared filename: $name")
-            result[name] = required
         }
         return result
     }
