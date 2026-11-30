@@ -45,8 +45,14 @@ object GameCoverFormats {
         platform: String? = null,
     ): Float {
         if (GameArtworkFiles.validDimensions(width, height)) return width!!.toFloat() / height!!
-        val location = filenameRegion(filename) ?: metadataRegion(region)
-        return when (platformId(systemId, filename, platform)) {
+        val resolved = platformId(systemId, filename, platform)
+        // Fixed-shape platforms never consult region tags.
+        val location = when (resolved) {
+            "snes", "n64", "nes", "gb", "gbc", "gba", "gamegear", "pce", "ngp", "ngpc", "vb", "saturn", "gamecube" ->
+                filenameRegion(filename) ?: metadataRegion(region)
+            else -> null
+        }
+        return when (resolved) {
             "snes", "n64" -> if (location == Region.JAPAN) JAPANESE_CARTRIDGE else CARTRIDGE_LANDSCAPE
             "nes" -> when {
                 // Famicom packages vary substantially; do not invent one Japanese shape.
@@ -79,7 +85,11 @@ object GameCoverFormats {
 
     /** Known ROM suffixes win over metadata; namespaces resolve otherwise opaque archives. */
     fun platformId(systemId: String, filename: String, platform: String? = null): String {
-        val extension = romExtension(filename)
+        // Only combined systems need to inspect suffixes or provider namespaces.
+        val extension = when (systemId) {
+            "nes", "gb", "megadrive", "pce", "ngp", "wswan", "jaguar", "nds" -> romExtension(filename)
+            else -> return systemId
+        }
         return when (systemId) {
             "nes" -> when (extension) {
                 "fds" -> "fds"
@@ -146,14 +156,17 @@ object GameCoverFormats {
 
     /** Only explicit region tags, never title substrings such as "Japan Pro Golf". */
     private fun filenameRegion(filename: String): Region? {
-        val regions = regionTags.findAll(filename.substringAfterLast('/').substringAfterLast('\\'))
-            .flatMap { it.groupValues[1].ifEmpty { it.groupValues[2] }.split(',', '/', '+').asSequence() }
-            .mapNotNull(::metadataRegion).toSet()
-        return when {
-            regions.size == 1 -> regions.first()
-            regions.isNotEmpty() -> Region.OTHER // A multi-region filename is not a Japanese edition.
-            else -> null
+        val name = filename.substringAfterLast('/').substringAfterLast('\\')
+        if ('(' !in name && '[' !in name) return null
+        var region: Region? = null
+        for (tag in regionTags.findAll(name)) {
+            for (part in tag.groupValues[1].ifEmpty { tag.groupValues[2] }.split(',', '/', '+')) {
+                val candidate = metadataRegion(part) ?: continue
+                if (candidate == Region.OTHER || (region != null && region != candidate)) return Region.OTHER
+                region = candidate
+            }
         }
+        return region
     }
 
     private fun metadataRegion(value: String?): Region? = when (value?.trim()?.lowercase(Locale.ROOT)) {

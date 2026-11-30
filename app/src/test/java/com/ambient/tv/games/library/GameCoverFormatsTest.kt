@@ -94,4 +94,19 @@ class GameCoverFormatsTest {
             assertEquals(0.5f, GameCoverFormats.aspectRatio(system, "Game.prg", width = 100, height = 200), 0f)
         }
     }
+
+    @Test fun regionIndependentShapesAndMixedTagsStayStable() {
+        for (system in listOf("psx", "dreamcast", "3do", "psp", "wii", "wswan", "jaguar", "colecovision")) {
+            val plain = GameCoverFormats.aspectRatio(system, "Game.zip")
+            for (tag in listOf("(Japan)", "[USA]", "(Japan/World)", "(Japan) [USA]", "(Unknown)")) {
+                assertEquals(system, plain, GameCoverFormats.aspectRatio(system, "Game $tag.zip", "jp"), 0f)
+            }
+        }
+        assertEquals(0.55f, GameCoverFormats.aspectRatio("snes", "Game (Japan) [JPN].sfc"), 0f)
+        assertEquals(1.4f, GameCoverFormats.aspectRatio("snes", "Game (Japan) [World].sfc", "jp"), 0f)
+        assertEquals(1.4f, GameCoverFormats.aspectRatio("snes", "Game [USA+Japan] (JPN).sfc"), 0f)
+        assertEquals(0.55f, GameCoverFormats.aspectRatio("snes", "Game (Unknown).sfc", "jp"), 0f)
+        assertEquals(1.4f, GameCoverFormats.aspectRatio("snes", "/Japan (Japan)/Game.sfc"), 0f)
+        assertEquals("gamegear", GameCoverFormats.platformId("megadrive", "Game.GG.GZ.ZIP"))
+    }
 }
