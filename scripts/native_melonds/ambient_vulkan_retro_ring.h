@@ -271,7 +271,14 @@ public:
                 for(const auto& slot:slots_){
                     if(!slot||slot->frame.retirementKnown())continue;
                     const uint64_t timeout=unresolved==VK_SUCCESS?UINT64_MAX:0;
-                    const auto proof=noteResult(health_->run([&]{return slot->frame.wait(timeout,health_.get());}));
+                    auto proof=noteResult(health_->run([&]{return slot->frame.wait(timeout,health_.get());}));
+                    // Match the standalone frame teardown's bounded OOM
+                    // recovery, but only for a lease-free blocking wait.
+                    // After an unresolved error, other fences are probes
+                    // for terminal loss, never additional blocking waits.
+                    for(unsigned attempt=0;timeout==UINT64_MAX&&attempt<2&&
+                        (proof==VK_ERROR_OUT_OF_HOST_MEMORY||proof==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
+                        proof=noteResult(health_->run([&]{return slot->frame.wait(timeout,health_.get());}));
                     if(proof==VK_ERROR_DEVICE_LOST){retirement=proof;break;}
                     if(proof!=VK_SUCCESS&&unresolved==VK_SUCCESS)unresolved=proof;
                 }

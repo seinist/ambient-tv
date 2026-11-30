@@ -17,15 +17,18 @@ VkResult vkQueueWaitIdle(unsigned queue){
 }
 struct Frame {
     bool submitted=false,retired=false;
-    VkResult result=VK_SUCCESS;
+    VkResult result=VK_SUCCESS,recovered=VK_SUCCESS;
+    unsigned transientFailures=0;
     bool submissionAccepted() const{return submitted;}
     bool retirementKnown() const{return !submitted||retired;}
     VkResult wait(uint64_t timeout,Health* =nullptr){
         assert(submitted&&!retired&&!driver.locked);++driver.waits;
         assert(timeout==0||timeout==UINT64_MAX);
         driver.blocking+=timeout==UINT64_MAX;driver.polls+=timeout==0;
-        if(result==VK_SUCCESS)retired=true;
-        return result;
+        auto r=result;
+        if(transientFailures&&!--transientFailures)result=recovered;
+        if(r==VK_SUCCESS)retired=true;
+        return r;
     }
     void reset(VkResult proof){
         assert(proof==VK_SUCCESS||proof==VK_ERROR_DEVICE_LOST||!submitted);
@@ -89,7 +92,8 @@ int main(){
             if(leased)expected=idle;
             for(unsigned n=0;n<3;++n){
                 if(states[n]!=2&&states[n]!=4)continue;
-                ++waits;blocking+=expected==VK_SUCCESS;
+                const unsigned attempts=expected==VK_SUCCESS&&fences[n]==VK_ERROR_OUT_OF_DEVICE_MEMORY?3:1;
+                waits+=attempts;blocking+=expected==VK_SUCCESS?attempts:0;
                 if(fences[n]==VK_ERROR_DEVICE_LOST){expected=VK_SUCCESS;break;}
                 if(expected==VK_SUCCESS&&fences[n]!=VK_SUCCESS)expected=fences[n];
             }
@@ -113,6 +117,31 @@ int main(){
         for(auto& slot:ring.slots_)assert(!slot);
         ++cases;
       }
+    // Retry transient fence OOM only before the first unresolved error
+    // and only if no frontend lease is outstanding. Later successful
+    // fence proof is retained, but cannot retire a frontend reader.
+    unsigned transientCases=0;
+    for(auto oom:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY})
+      for(unsigned failures=1;failures<=4;++failures)
+      for(auto recovered:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_TIMEOUT})
+      for(bool leased:{false,true}){
+        driver={};driver.idle=VK_TIMEOUT;Interface interface;Ring ring;ring.interface_=&interface;
+        auto slot=std::make_unique<Slot>();slot->frame.submitted=true;slot->frontendLease=leased;
+        slot->frame.result=oom;slot->frame.recovered=recovered;slot->frame.transientFailures=failures;
+        ring.slots_[31]=std::move(slot);
+        const bool reached=!leased&&failures<3;
+        const auto expected=leased?VK_TIMEOUT:reached?(recovered==VK_ERROR_DEVICE_LOST?VK_SUCCESS:recovered):oom;
+        assert(ring.tryReset()==expected);
+        const unsigned attempts=leased?1:reached?failures+1:3;
+        assert(driver.waits==attempts&&driver.blocking==(leased?0:attempts));
+        if(expected!=VK_SUCCESS){
+            assert(ring.slots_[31]&&ring.poisoned_&&!driver.resets);
+            driver.idle=VK_SUCCESS;assert(ring.tryReset()==VK_SUCCESS);
+        }
+        assert(driver.resets==1&&!ring.interface_&&!ring.slots_[31]);
+        ++transientCases;
+      }
+    std::printf("PASS %u transient ring fence OOM recovery cases\n",transientCases);
     // Abandoned recording has no accepted GPU work, and an initialized
     // empty ring never needs a queue wait (including during device loss).
     for(bool active:{false,true})for(bool lost:{false,true}){
