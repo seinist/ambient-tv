@@ -59,7 +59,9 @@ main branch, exact source SHA and artifact name/run identity before accepting
 the summary. The consolidator also checks pinned upstream core commits, complete
 public profile sets, at least three paired rounds, output hashes, performance
 acceptance, timing structure and consistent binary/build-report/runner digests
-across runs. It also downloads the trusted `catalog-build-evidence` artifact,
+across runs. Median and per-round regression limits, relative spread, and
+frame-budget overruns are recomputed from paired timing summaries, including
+any selected internal JIT candidates. It also downloads the trusted `catalog-build-evidence` artifact,
 checks its exact run attempt and catalog byte digest, requires all 510 (current
 catalog) public build proofs and matches every observed device binary and
 build-report digest to that independent build evidence, including upstream pins,
