@@ -5,8 +5,10 @@ Each run supplies its own build report and thermal CSV. Incomparable or incomple
 runs fail rather than being silently averaged together.
 """
 import argparse
+import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import statistics
 from analyze_libretro_trace import percentile
@@ -14,25 +16,84 @@ from core_benchmark_capture import MAX_FRAMES, MAX_REPORT_BYTES, snapshot, frame
 
 PUBLIC = ("baseline", "optimized", "optimized-a57")
 
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def valid_digest(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def valid_fps(value):
+    return type(value) in (int, float) and 1 <= value <= 240 and math.isfinite(value)
+
+
+def measured_identity(rows):
+    # Bind parsed frame values, not CSV formatting or unrelated trace rows.
+    # A copied capture with a different filename or encoding of the same rows
+    # must not contribute another independent paired measurement.
+    digest = hashlib.sha256()
+    for row in rows:
+        digest.update((repr(row) + "\n").encode("ascii"))
+    return digest.digest()
+
 def compare(manifest, directory):
     required = ("core", "abi", "commit", "ndk", "device_fingerprint", "app_commit",
                 "content_sha256", "input_sha256", "settings_sha256", "renderer", "fps")
-    if any(not manifest.get(key) for key in required):
+    if not isinstance(manifest, dict) or any(
+            not isinstance(manifest.get(key), str) or not manifest[key].strip()
+            for key in required if key != "fps"):
         raise ValueError("Missing workload/build/device identity")
     for key in ("content_sha256", "input_sha256", "settings_sha256"):
-        if len(manifest[key]) != 64 or any(c not in "0123456789abcdef" for c in manifest[key]):
+        if not valid_digest(manifest[key]):
             raise ValueError(f"Invalid digest: {key}")
-    fps = float(manifest["fps"])
-    if not math.isfinite(fps) or not 1 <= fps <= 240:
+    if not valid_fps(manifest.get("fps")):
         raise ValueError("Invalid FPS")
+    fps = float(manifest["fps"])
     warmup = manifest.get("warmup_frames", 300)
     count = manifest.get("frames", 1800)
     if type(warmup) is not int or type(count) is not int or warmup < 0 or count < 60 or warmup + count > MAX_FRAMES:
         raise ValueError("Invalid measurement window")
-    profiles = tuple(manifest.get("profiles", PUBLIC))
-    if len(set(profiles)) != len(profiles) or not profiles or "baseline" not in profiles:
+    profiles = manifest.get("profiles", PUBLIC)
+    if (not isinstance(profiles, (list, tuple)) or not profiles
+            or any(not isinstance(p, str) or not re.fullmatch(r"[a-z0-9-]+", p) for p in profiles)
+            or len(set(profiles)) != len(profiles) or "baseline" not in profiles):
         raise ValueError("Unique profiles including baseline are required")
+    runs = manifest.get("runs")
+    if not isinstance(runs, list):
+        raise ValueError("Invalid capture run list")
+    pairs = set()
+    for run in runs:
+        if not isinstance(run, dict):
+            raise ValueError("Invalid capture run")
+        profile = run.get("profile")
+        round_id = run.get("round")
+        if not isinstance(profile, str) or profile not in profiles:
+            raise ValueError("Unexpected profile")
+        if type(round_id) is not int or round_id < 0:
+            raise ValueError("Invalid paired round identity")
+        if (round_id, profile) in pairs:
+            raise ValueError("Duplicate profile/round")
+        pairs.add((round_id, profile))
+        for key in required:
+            if run.get(key) != manifest[key] or (key == "fps" and not valid_fps(run.get(key))):
+                raise ValueError(f"Incomparable run: {key}")
+        if not valid_digest(run.get("binary_sha256")):
+            raise ValueError("Missing or invalid binary digest")
+        for key in ("build_report", "slices", "thermal"):
+            if not isinstance(run.get(key), str) or not run[key]:
+                raise ValueError(f"Invalid capture path: {key}")
+    rounds = sorted({n for n, _ in pairs})
+    if len(rounds) < 3 or len(pairs) != len(rounds) * len(profiles):
+        raise ValueError("Need at least three complete, comparable paired rounds")
     repetitions = {}
+    seen_measurements = set()
     kinds = set()
     binaries = {}
     schedule = None
@@ -41,16 +102,12 @@ def compare(manifest, directory):
     if type(diagnostic_required) is not bool:
         raise ValueError('Invalid diagnostic runner mode')
     runner_timing = set()
-    for run in manifest["runs"]:
+    for run in runs:
         profile = run["profile"]
-        if profile not in profiles:
-            raise ValueError("Unexpected profile")
-        # Every capture attests its identity, not merely a global label.
-        for key in required:
-            if run.get(key) != manifest[key]:
-                raise ValueError(f"Incomparable run: {key}")
         report_bytes, report_sha = snapshot(directory, run["build_report"], MAX_REPORT_BYTES)
-        build = json.loads(report_bytes.decode("utf-8"))
+        build = json.loads(report_bytes.decode("utf-8"), object_pairs_hook=unique_object)
+        if not isinstance(build, dict):
+            raise ValueError("Invalid build report")
         if reports.setdefault(profile, report_sha) != report_sha:
             raise ValueError("Different build reports within a profile")
         for key in ("core", "abi", "commit", "ndk"):
@@ -58,14 +115,18 @@ def compare(manifest, directory):
                 raise ValueError(f"Build identity mismatch: {key}")
         if build.get("profile") != profile or build.get("binary_sha256") != run.get("binary_sha256"):
             raise ValueError("Build profile or binary digest mismatch")
-        if not run.get("binary_sha256") or len(run["binary_sha256"]) != 64 or any(c not in "0123456789abcdef" for c in run["binary_sha256"]):
-            raise ValueError("Missing binary digest")
         previous = binaries.setdefault(profile, run["binary_sha256"])
         if previous != run["binary_sha256"]:
             raise ValueError("Different binaries within a profile")
         trace_bytes, trace_sha = snapshot(directory, run["slices"])
         measured, kind, diagnostic = frame_window(trace_bytes, fps, warmup, count, diagnostic_required)
         del trace_bytes
+        if any(duration <= 0 for _, duration, _, _ in measured):
+            raise ValueError("Nonpositive measured frame duration")
+        measurement = measured_identity(measured)
+        if measurement in seen_measurements:
+            raise ValueError("Repeated measured capture is not an independent run")
+        seen_measurements.add(measurement)
         kinds.add(kind)
         timing = tuple((rate, samples) for _, _, rate, samples in measured)
         if schedule is None:
@@ -77,11 +138,7 @@ def compare(manifest, directory):
         validate_thermal(thermal_bytes, measured[0][0], measured[-1][0]+measured[-1][1], diagnostic)
         del thermal_bytes
         durations = sorted(d for _, d, _, _ in measured)
-        if type(run["round"]) is not int or run["round"] < 0:
-            raise ValueError("Invalid paired round identity")
         key = (run["round"], profile)
-        if key in repetitions:
-            raise ValueError("Duplicate profile/round")
         repetitions[key] = {"p50_ms": percentile(durations, 50)/1e6,
                             "p95_ms": percentile(durations, 95)/1e6,
                             "p99_ms": percentile(durations, 99)/1e6,
@@ -91,8 +148,7 @@ def compare(manifest, directory):
                             "build_report_sha256": report_sha}
     if schedule is None or len(runner_timing)!=1:
         raise ValueError("Incomparable dynamic A/V timing schedule")
-    rounds = sorted({round_id for round_id, _ in repetitions})
-    if len(kinds) != 1 or len(rounds) < 3 or set(repetitions) != {(n,p) for n in rounds for p in profiles}:
+    if len(kinds) != 1 or set(repetitions) != pairs:
         raise ValueError("Need at least three complete, comparable paired rounds")
     result = {}
     for profile in profiles:
@@ -116,7 +172,7 @@ if __name__ == "__main__":
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = json.dumps(compare(json.loads(args.manifest.read_text()), args.manifest.parent), indent=2)
+    report = json.dumps(compare(json.loads(args.manifest.read_text(encoding="utf-8"), object_pairs_hook=unique_object), args.manifest.parent), indent=2)
     if args.output:
         args.output.write_text(report+"\n")
     else:
