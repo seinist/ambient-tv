@@ -111,6 +111,8 @@ def validate(args):
                 raise ValueError("Measured Android page size differs from requested target")
             if report.get("correctness_verified") is not True:
                 raise ValueError("No functional output proof")
+            from core_device_qualification import validate_capture_receipts
+            validate_capture_receipts(report, profiles)
             if config["verify_states"] and ("state_interchange" not in report or "reverse_state_interchange" not in report):
                 raise ValueError("Missing bidirectional state proof")
             if config["verify_rewind"] and any(p.get("rewind_checked",0)<4
@@ -275,7 +277,7 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
     # Recompute the same catalog, paired timing, output, rewind and state
     # gates as public qualification; a boolean in a summary is not evidence.
     qualify(read_json(ROOT / "cores/cores.json"), [summary], source_sha,
-            summary.get("catalog_run_id"), summary.get("runner_run_id"))
+            summary.get("catalog_run_id"), summary.get("runner_run_id"), require_receipts=True)
     record = summary["results"][core]
     comparison = record["comparison"]
     identity = comparison["identity"]
