@@ -31,7 +31,7 @@ PROFILES = {
 }
 PUBLIC_EXPERIMENTS = {"optimized", "optimized-a57"}
 # These source corrections run even without an optimization profile.
-COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "pokemini", "sameboy", "pcsx_rearmed", "prosystem", "swanstation", "mednafen_psx_hw", "nestopia", "freeintv"}
+COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "pokemini", "sameboy", "pcsx_rearmed", "prosystem", "swanstation", "mednafen_psx_hw", "nestopia", "freeintv", "handy"}
 PGO_PROFILES = {"pgo-generate", "pgo-use"}
 ABIS = {"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}
 REQUIRED_EXPORTS = {
