@@ -15,7 +15,7 @@ import tempfile
 from update_external_libraries import github_repo
 from core_update_download import fetch_core_source as get_bytes, SourceDownloadBudget
 from svp_dependency import apply_files
-from core_build_policy import validate_catalog, validate_update_ref
+from core_build_policy import unique_catalog_object, validate_catalog, validate_update_ref
 from core_update_preflight import (required_entrypoints, preflight_public_profiles,
                                    public_profiles, prepare_public_source, validate_checkout_links)
 
@@ -327,7 +327,7 @@ def main() -> int:
     args = parser.parse_args()
     path = cores_path()
     original = path.read_bytes()
-    catalog = json.loads(original)
+    catalog = json.loads(original.decode("utf-8"), object_pairs_hook=unique_catalog_object)
     _, entries, all_ids = validate_catalog(catalog)
     ids = set(all_ids)
     requested = args.cores.split(",") if args.cores else list(ids)
