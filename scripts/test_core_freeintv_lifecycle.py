@@ -63,7 +63,7 @@ int main(void) {
 class FreeIntvLifecycleTest(unittest.TestCase):
     def test_native(self):
         patches = [(old,new) for path,old,new in PATCHES["freeintv"]
-                   if remaining_compatibility_patch("freeintv",path,old)]
+                   if path == "src/libretro.c" and remaining_compatibility_patch("freeintv",path,old)]
         self.assertEqual(len(patches), 8)
         helper = next(new for old,new in patches
                       if old.startswith("static void load_controller_base")).split("static void load_controller_base")[0]
@@ -97,10 +97,10 @@ class FreeIntvLifecycleTest(unittest.TestCase):
 #include <stdbool.h>
 #include <string.h>
 struct retro_game_info { const char *path; };
-static int multi_screen_enabled, configured, loads, base, banner, overlay, hotspots;
+static int multi_screen_enabled, configured, loads, base, banner, overlay, hotspots, reject;
 static const char *SystemPath="system";
 static void check_variables(bool first){assert(first);multi_screen_enabled=configured;}
-static void LoadGame(const char *path){assert(!strcmp(path,"rom"));++loads;}
+static int LoadGame(const char *path){assert(!strcmp(path,"rom"));++loads;return !reject;}
 static void load_controller_base(void){++base;}
 static void load_banner(void){++banner;}
 static void load_overlay_for_rom(const char *path,const char *system){
@@ -117,6 +117,13 @@ int main(void){
         assert(loads==i+1);
         assert(base==(i+1)/2 && banner==base && overlay==base && hotspots==base);
     }
+    configured=1; reject=1;
+    assert(!retro_load_game(&game));
+    assert(loads==1025 && base==512 && banner==base && overlay==base && hotspots==base);
+    assert(!retro_load_game(NULL));
+    game.path=NULL;
+    assert(!retro_load_game(&game));
+    assert(loads==1025);
 }
 """
         compiler=shutil.which("cc")
