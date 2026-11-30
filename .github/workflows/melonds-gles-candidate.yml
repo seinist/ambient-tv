@@ -1,9 +1,10 @@
-name: melonDS GLES candidate
+name: melonDS GPU candidates
 on:
   pull_request:
     paths:
       - cores/cores.json
       - scripts/core_melonds_gles.py
+      - scripts/core_melonds_vulkan.py
       - scripts/native_melonds/**
       - scripts/build_melonds_gles_candidate.py
       - scripts/core_build_policy.py
@@ -15,6 +16,21 @@ concurrency:
   group: melonds-gles-candidate-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  vulkan-raster-shaders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install SPIR-V compiler and validator
+        run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools
+      - name: Port and validate current catalog engine raster shaders
+        run: python3 scripts/core_melonds_vulkan.py --output candidate/vulkan-shaders
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melonds-vulkan-raster-shaders
+          path: candidate/vulkan-shaders
+          if-no-files-found: error
+          retention-days: 7
   driver:
     runs-on: ubuntu-latest
     timeout-minutes: 10
