@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW,
-                                  BSNES_ARM_INIT_OLD, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, MESEN_OLD, MESEN_NEW, SAMEBOY_OLD, SAMEBOY_NEW,
+                                  BSNES_ARM_INIT_OLD, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, MESEN_OLD, MESEN_NEW, SAMEBOY_OLD, SAMEBOY_NEW, SAMEBOY_AUDIO_OLD, SAMEBOY_AUDIO_NEW,
                                   PCE_OLD, PCE_NEW, SGX_OLD, SGX_NEW, SGX_VDC_OLD, SGX_VDC_NEW, NGP_OLD, NGP_NEW,
                                   WSWAN_ROTATE_OLD, WSWAN_ROTATE_NEW,
                                   NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
@@ -94,7 +94,8 @@ void co_switch(cothread_t handle) {
     def test_other_pinned_anchors(self):
         for core, relative, old, new in (
                 ("mesen", "Libretro/libretro.cpp", MESEN_OLD, MESEN_NEW),
-                ("sameboy", "libretro/libretro.c", SAMEBOY_OLD, SAMEBOY_NEW),
+                ("sameboy", "libretro/libretro.c", SAMEBOY_OLD + "\n" + SAMEBOY_AUDIO_OLD,
+                 SAMEBOY_NEW + "\n" + SAMEBOY_AUDIO_NEW),
                 ("mednafen_pce_fast", "libretro.c", PCE_OLD, PCE_NEW),
                 ("mednafen_supergrafx", "libretro.cpp", SGX_OLD, SGX_NEW)):
             with self.subTest(core=core), tempfile.TemporaryDirectory() as directory:
