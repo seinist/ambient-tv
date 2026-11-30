@@ -78,6 +78,16 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             self.assertEqual({core for core, job in jobs.items() if fingerprint(job, self.ndk, root) != before[core]},
                              {"o2em"})
             patches.write_text(original)
+            # Changing an opt-in O2EM audio hotpath must not rebuild Default.
+            optimized = next(j for j in plan(self.catalog, "workflow_dispatch", "refs/heads/main", False,
+                             cores="o2em", abis="arm64-v8a", profile="optimized")["include"])
+            optimized_before = fingerprint(optimized, self.ndk, root)
+            audio = "static void upate_audio(void)"
+            self.assertIn(audio, original)
+            patches.write_text(original.replace(audio, audio + "/*changed*/", 1))
+            self.assertEqual(before, {core: fingerprint(job, self.ndk, root) for core, job in jobs.items()})
+            self.assertNotEqual(optimized_before, fingerprint(optimized, self.ndk, root))
+            patches.write_text(original)
             policy = root / "scripts/core_build_policy.py"
             policy.write_text(policy.read_text().replace('COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em"}',
                                                          'COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "mgba"}'))

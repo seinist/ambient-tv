@@ -10,6 +10,7 @@ import unittest
 from core_hotpath_remaining import PATCHES
 from test_core_opera_scanline import source as opera_source
 import test_core_second_cohort_evidence as second_cohort
+import test_core_o2em_audio as o2em_audio
 
 
 class NativeArm64Hotpaths(unittest.TestCase):
@@ -62,6 +63,16 @@ int main(void) {
             with self.subTest(format=define or "RGB565"):
                 self.execute(define + "#include <stdint.h>\n#include <stddef.h>\n#include <assert.h>\n" +
                              include + guard + second_cohort.SecondCohortEvidence.blend_source() + cases)
+
+    def test_o2em_real_neon_audio(self):
+        guard = r"""
+#include <arm_neon.h>
+#if !defined(__aarch64__)
+#error Production NEON path requires AArch64
+#endif
+#define AMBIENT_O2EM_NEON 1
+"""
+        self.execute(o2em_audio.HEADERS + guard + o2em_audio.production_helper() + o2em_audio.HARNESS)
 
     def test_opera_real_neon_scanline(self):
         code = opera_source() + r"""

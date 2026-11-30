@@ -73,7 +73,72 @@ def policy_fingerprint(job, root, legacy=False):
     return semantic(common + helpers)
 
 
-def hotpath_fingerprint(core, root):
+def compatibility_patch_nodes(core, entry, executor):
+    """Filter literal compatibility patches without executing recipe code.
+
+    Only the existing small predicate expression language is supported.
+    Unknown syntax keeps the full per-core patch list in the fingerprint.
+    """
+    definitions = {named(node): node for node in executor}
+    def predicate(name, parameters):
+        node = definitions.get(name)
+        expected = ast.parse("def f(" + ", ".join(parameters) + "): pass").body[0].args
+        if (not isinstance(node, ast.FunctionDef) or node.decorator_list
+                or ast.dump(node.args) != ast.dump(expected)
+                or len(node.body) != 1 or not isinstance(node.body[0], ast.Return)):
+            raise ValueError("Unknown compatibility predicate")
+        return node.body[0].value
+
+    try:
+        noods = predicate("noods_compatibility_patch", ("relative", "old"))
+        remaining = predicate("remaining_compatibility_patch", ("core", "relative", "old"))
+        def evaluate(node, values, allow_helper):
+            if isinstance(node, ast.Name):
+                if node.id not in values:
+                    raise ValueError("Unknown compatibility variable")
+                return values[node.id]
+            if isinstance(node, ast.Constant):
+                return node.value
+            if isinstance(node, (ast.Set, ast.Tuple)):
+                return ast.literal_eval(node)
+            if isinstance(node, ast.BoolOp) and isinstance(node.op, (ast.And, ast.Or)):
+                # Evaluate all branches to detect unknown syntax even when
+                # one of the conditions would short-circuit in production.
+                items = [evaluate(item, values, allow_helper) for item in node.values]
+                return all(items) if isinstance(node.op, ast.And) else any(items)
+            if isinstance(node, ast.Compare) and len(node.ops) == len(node.comparators) == 1:
+                left = evaluate(node.left, values, allow_helper)
+                right = evaluate(node.comparators[0], values, allow_helper)
+                if isinstance(node.ops[0], ast.Eq):
+                    return left == right
+                if isinstance(node.ops[0], ast.In):
+                    return left in right
+            if isinstance(node, ast.Call) and not node.keywords:
+                args = [evaluate(arg, values, allow_helper) for arg in node.args]
+                if (allow_helper and isinstance(node.func, ast.Name)
+                        and node.func.id == "noods_compatibility_patch" and len(args) == 2):
+                    return evaluate(noods, dict(zip(("relative", "old"), args)), False)
+                if (isinstance(node.func, ast.Attribute) and node.func.attr == "startswith"
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "old" and len(args) == 1):
+                    return values["old"].startswith(args[0])
+            raise ValueError("Unknown compatibility expression")
+
+        if not isinstance(entry, ast.List):
+            return entry
+        selected = []
+        for element in entry.elts:
+            path, old, new = ast.literal_eval(element)
+            if not all(isinstance(value, str) for value in (path, old, new)):
+                return entry
+            if evaluate(remaining, {"core": core, "relative": path, "old": old}, True):
+                selected.append(element)
+        return ast.List(elts=selected, ctx=ast.Load())
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return entry
+
+
+def hotpath_fingerprint(core, root, compatibility_only=False):
     primary = syntax(root / "scripts/core_hotpath_patches.py")
     remaining = syntax(root / "scripts/core_hotpath_remaining.py")
     tables = [n for n in remaining if named(n) == "PATCHES"]
@@ -109,9 +174,12 @@ def hotpath_fingerprint(core, root):
     # replacement data is hashed, never the entire unrelated PATCHES table.
     common = [n for n in primary if named(n) in {"replace_once", "prepare_hotpaths", "patched_sources"} or isinstance(n, (ast.Import, ast.ImportFrom))]
     if core in entries:
+        entry = entries[core]
+        if compatibility_only:
+            entry = compatibility_patch_nodes(core, entry, executor)
         return digest(json.dumps({"dispatch": semantic(common),
                                   "executor": semantic(executor),
-                                  "patch": ast.dump(entries[core], include_attributes=False)}, sort_keys=True).encode())
+                                  "patch": ast.dump(entry, include_attributes=False)}, sort_keys=True).encode())
     prefixes = {"bsnes": ("BSNES_", "prepare_bsnes"), "mesen": ("MESEN_",),
                 "sameboy": ("SAMEBOY_",), "mednafen_pce_fast": ("PCE_",),
                 "mednafen_supergrafx": ("SGX_",),
@@ -311,10 +379,13 @@ def fingerprint(job, ndk, root=ROOT, legacy=False):
     if compatibility is None:
         files["hotpath"] = digest(b"".join((root / "scripts" / name).read_bytes() for name in
                                          ("core_hotpath_patches.py", "core_hotpath_remaining.py")))
-    elif job["core"] in compatibility or job["profile"] in {"core-hotpaths", "optimized", "optimized-a57", "citra-arm64-jit",
-                          "yabause-arm64-jit", "picodrive-sh2", "snes9x2010-threaded",
-                          "pgo-generate", "pgo-use"}:
-        files["hotpath"] = hotpath_fingerprint(job["core"], root)
+    else:
+        full_hotpaths = job["profile"] in {"core-hotpaths", "optimized", "optimized-a57", "citra-arm64-jit",
+                                           "yabause-arm64-jit", "picodrive-sh2", "snes9x2010-threaded",
+                                           "pgo-generate", "pgo-use"}
+        if full_hotpaths or job["core"] in compatibility:
+            files["hotpath"] = hotpath_fingerprint(job["core"], root,
+                                                    compatibility_only=not full_hotpaths and not legacy)
     if job["profile"] in {"citra-arm64-jit", "yabause-arm64-jit"}:
         kind = "citra" if job["profile"].startswith("citra") else "yabause"
         files["jit_recipe"] = digest((root/"scripts"/f"core_{kind}_arm64.py").read_bytes())
