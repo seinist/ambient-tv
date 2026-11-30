@@ -107,6 +107,8 @@ int main(void) {
             "test_core_sameboy_audio.SameBoyAudioTest.test_default_and_optimized_source_contract",
             "test_core_sameboy_audio.SameBoyAudioTest.test_native_audio_buffer",
             "test_core_prosystem_frame.ProsystemFrameTest.test_presentation",
+            "test_core_fceumm_frame.FceummFrameTest.test_loans_and_ntsc_routing",
+            "test_core_beetle_psx_vram_copy.BeetlePsxVramCopyTest.test_native",
             "test_core_swanstation_rgb24.SwanStationRgb24Test.test_profiles",
             "test_core_swanstation_rgb24.SwanStationRgb24Test.test_frame_integration",
             "test_core_swanstation_rgb24.SwanStationRgb24Test.test_native",
