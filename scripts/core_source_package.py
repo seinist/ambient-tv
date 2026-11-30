@@ -8,6 +8,7 @@ import hashlib
 import gzip
 import subprocess
 import json
+import os
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
@@ -24,6 +25,7 @@ CEMU_DEPS = {"boost_container":"boost-container","boost_context":"boost-context"
              "crypto":"openssl","ssl":"openssl","curl":"curl","fmt":"fmt","glm":"glm",
              "glslang":"glslang","pugixml":"pugixml","usb-1.0":"libusb","z":"zlib",
              "zip":"libzip","zstd":"zstd"}
+SOURCE_ASSET_LIMIT = 2 * 1024**3
 SOURCE_SUFFIX = {".c",".cc",".cpp",".cxx",".h",".hh",".hpp",".s",".asm",".inl",".inc"}
 
 def dependency_sources(root, data):
@@ -61,8 +63,14 @@ def checkout_inventory(root):
     for base in (root/"src",root/"build"):
         if not base.is_dir():
             continue
-        for marker in sorted(base.rglob(".git")):
-            directory = marker.parent
+        for current, dirs, files in os.walk(base, followlinks=False):
+            # Record both ordinary checkouts and worktree/submodule gitfiles,
+            # but never descend into Git's object store or excluded caches.
+            has_git = ".git" in dirs or ".git" in files
+            dirs[:] = sorted(d for d in dirs if d not in EXCLUDED)
+            if not has_git:
+                continue
+            directory = Path(current)
             sha = subprocess.check_output(["git","-C",str(directory),"rev-parse","HEAD"],text=True).strip()
             if not re.fullmatch(r"[0-9a-f]{40,64}",sha):
                 raise ValueError("Invalid nested source checkout")
@@ -76,8 +84,34 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+class BoundedAssetWriter:
+    """Stop compression before the release asset size limit is reached."""
+    def __init__(self, stream, limit):
+        self.stream = stream
+        self.limit = limit
+
+    def write(self, data):
+        if self.stream.tell() + len(data) >= self.limit:
+            raise ValueError("Core source package exceeds GitHub release asset limit")
+        return self.stream.write(data)
+
+    def flush(self):
+        return self.stream.flush()
+
+    def tell(self):
+        return self.stream.tell()
+
+
 def package(root, destination, report):
-    root, destination = root.resolve(), destination.resolve()
+    root, destination, report = root.resolve(), destination.resolve(), report.resolve()
+    # Do not archive an output that is growing during traversal, or overwrite
+    # a source/recipe/report file through an accidentally selected output path.
+    archived_roots = (root/"src", root/"build", root/"scripts", root/"cores", root/".github")
+    if (destination == report or
+            any(destination.is_relative_to(p) or report.is_relative_to(p) for p in archived_roots)):
+        raise ValueError("Source archive and report must be distinct and outside packaged trees")
+    if destination.exists() and report.exists() and destination.samefile(report):
+        raise ValueError("Source archive and report must be distinct files")
     data = json.loads(report.read_text())
     source = root / "src"
     if not source.is_dir():
@@ -105,7 +139,7 @@ def package(root, destination, report):
         info.mtime = 0
         return info
     try:
-        with destination.open("wb") as stream, gzip.GzipFile(filename="", mode="wb", fileobj=stream, compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w|", dereference=False) as archive:
+        with destination.open("wb") as stream, gzip.GzipFile(filename="", mode="wb", fileobj=BoundedAssetWriter(stream, SOURCE_ASSET_LIMIT), compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w|", dereference=False) as archive:
             archive.add(source, arcname="src", filter=include)
             if (root/"build").is_dir():
                 archive.add(root/"build", arcname="build", filter=include)
@@ -130,7 +164,7 @@ def package(root, destination, report):
         if not any(path.startswith("src/") for path in licenses):
             raise ValueError("No license/notice file found in core sources; review required")
         size = destination.stat().st_size
-        if not 0 < size < 2 * 1024**3:
+        if not 0 < size < SOURCE_ASSET_LIMIT:
             raise ValueError("Core source package exceeds GitHub release asset limit")
         data.update(source_sha256=digest(destination), source_size=size,
                     source_license_files=sorted(set(licenses)), source_inventory=inventory,
