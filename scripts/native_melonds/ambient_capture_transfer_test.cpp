@@ -56,11 +56,20 @@ struct NDS {Renderer renderer;Other other;bool native=true;Base& GetRenderer(){r
 struct Frame {bool accepted=false;bool submissionAccepted() const{return accepted;}};
 struct Ring {
     Renderer* renderer=nullptr;Frame slot;bool active=true;
+    bool loseAfterPublish=false,loseBeforeRefresh=false,published=false;
+    VkResult publishResult=VK_SUCCESS;
     VkResult discardResult=VK_SUCCESS;
     unsigned discards=0,observations=0;
     Frame* frame(){return active?&slot:nullptr;}
+    VkResult publish(){
+        published=true;
+        if(loseAfterPublish)renderer->sharedLost=true;
+        if(publishResult==VK_SUCCESS&&!loseAfterPublish)active=false;
+        return loseAfterPublish?VK_ERROR_DEVICE_LOST:publishResult;
+    }
     VkResult noteResult(VkResult result){
         ++observations;
+        if(published&&!active&&loseBeforeRefresh)renderer->sharedLost=true;
         if(result==VK_ERROR_DEVICE_LOST)renderer->sharedLost=true;
         return renderer->sharedLost?VK_ERROR_DEVICE_LOST:result;
     }
@@ -70,8 +79,19 @@ struct Ring {
         return discardResult;
     }
 };
+constexpr unsigned RETRO_HW_FRAME_BUFFER_VALID=1;
+namespace retro {
+unsigned refreshes=0;
+void video_refresh(unsigned token,unsigned width,unsigned height,unsigned pitch){
+    assert(token==RETRO_HW_FRAME_BUFFER_VALID&&width==256&&height==384&&!pitch);
+    ++refreshes;
+}
+}
 struct Wrapper {
     Ring ring_;
+    bool failed=false;
+    bool fail(){failed=true;return false;}
+#include "ambient_wrapper_publish_hook.inc"
 #include "ambient_wrapper_abort_hook.inc"
 };
 int main(){
@@ -158,5 +178,29 @@ int main(){
         }
         ++abortCases;
       }
-    std::printf("PASS %u capture transfer and accepted-write cases; %u wrapper abort cases\n",count,abortCases);
+    unsigned publishCases=0;
+    for(bool accepted:{false,true})for(bool lostAtImage:{false,true})for(bool lostBeforeRefresh:{false,true})
+      for(auto result:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST})
+      for(unsigned previous=0;previous<16;++previous)for(unsigned current=0;current<16;++current){
+        // Successful publication always follows a raw accepted submission.
+        if(result==VK_SUCCESS&&!accepted)continue;
+        if(lostAtImage&&(result!=VK_SUCCESS||!accepted))continue;
+        melonDS::NDS nds;auto& r=nds.renderer;
+        r.coverage_.mask=current;r.submittedCoverage_.mask=previous;
+        Wrapper w;w.ring_.renderer=&r;w.ring_.slot.accepted=accepted;
+        w.ring_.publishResult=result;w.ring_.loseAfterPublish=lostAtImage;w.ring_.loseBeforeRefresh=lostBeforeRefresh;
+        retro::refreshes=0;
+        w.PublishFrame(nds,r,256,384);
+        const bool refresh=result==VK_SUCCESS&&!lostAtImage&&!lostBeforeRefresh;
+        const bool terminal=result==VK_ERROR_DEVICE_LOST||lostAtImage||(result==VK_SUCCESS&&lostBeforeRefresh);
+        assert(retro::refreshes==unsigned(refresh)&&w.failed==!refresh);
+        assert(r.submittedCoverage_.mask==(accepted?current:previous));
+        assert(r.aborts==unsigned(!refresh)&&!w.ring_.active);
+        if(terminal){
+            bool discarded=false;assert(r.PrepareCaptureTransfer(true,false,discarded));
+            assert(discarded==(r.submittedCoverage_.mask!=0));
+        }
+        ++publishCases;
+      }
+    std::printf("PASS %u capture transfer and accepted-write cases; %u wrapper abort cases; %u publication cases\n",count,abortCases,publishCases);
 }

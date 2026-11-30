@@ -56,12 +56,15 @@ struct Slot {
 };
 struct Frontend {
     unsigned images=0;
+    std::shared_ptr<Health> health;
+    bool loseOnImage=false;
     void* handle=this;
     void (*set_image)(void*,const unsigned*,unsigned,const void*,unsigned)=
         [](void* handle,const unsigned* metadata,unsigned count,const void* semaphores,unsigned family){
             auto& self=*static_cast<Frontend*>(handle);
             assert(metadata&&*metadata==1&&!count&&!semaphores&&family==VK_QUEUE_FAMILY_IGNORED);
             ++self.images;
+            if(self.loseOnImage)self.health->observe(VK_ERROR_DEVICE_LOST);
         };
 };
 struct Ring {
@@ -80,7 +83,7 @@ struct Ring {
 int main(){
     unsigned count=0;
     for(unsigned mode=0;mode<4;++mode)
-      for(unsigned loss=0;loss<4;++loss)
+      for(unsigned loss=0;loss<5;++loss)
       for(bool initialLoss:{false,true})
       for(auto submission:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST})
       for(auto waiting:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_ERROR_DEVICE_LOST})
@@ -89,7 +92,8 @@ int main(){
         if(initialLoss)health->observe(VK_ERROR_DEVICE_LOST);
         Slot slot{};auto& frame=slot.frame;
         frame.health=health;frame.loseAt=loss;frame.submission=submission;frame.waiting=waiting;frame.beginning=beginning;
-        Engine engine{{health},&frame};Frontend frontend;Ring ring{health,&slot,&frontend};
+        Engine engine{{health},&frame};Frontend frontend;frontend.health=health;frontend.loseOnImage=loss==4;
+        Ring ring{health,&slot,&frontend};
         ring.finished_=mode==2;
         const auto result=mode==0?engine.retireRecording():mode==1?ring.submitPartial():
             mode==2?ring.publish():ring.submitWithoutPresentation();
@@ -100,11 +104,13 @@ int main(){
         VkResult expected=initialLoss?VK_ERROR_DEVICE_LOST:loss==1?VK_ERROR_DEVICE_LOST:submission;
         if(wait)expected=loss==2?VK_ERROR_DEVICE_LOST:waiting;
         if(begin)expected=loss==3?VK_ERROR_DEVICE_LOST:beginning;
+        const bool image=mode==2&&expected==VK_SUCCESS;
+        if(image&&loss==4)expected=VK_ERROR_DEVICE_LOST;
         assert(result==expected);
         assert(frame.submits==unsigned(submitted)&&frame.waits==unsigned(wait)&&frame.begins==unsigned(begin));
         assert(frame.accepted==accepted);
         assert(engine.checkpoints==unsigned(mode==0&&accepted));
-        assert(frontend.images==unsigned(mode==2&&expected==VK_SUCCESS));
+        assert(frontend.images==unsigned(image));
         assert(slot.defined==(frontend.images!=0)&&slot.frontendLease==slot.defined);
         if(mode==0&&submitted&&expected!=VK_SUCCESS)assert(engine.error==expected);
         if(mode!=0){

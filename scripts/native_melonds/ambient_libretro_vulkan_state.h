@@ -97,13 +97,20 @@ public:
             Abort(nds,begin);return fail();
         }
         if(!presentationReady_){
-            const auto result=presentation_.initialize(interface_->gpu,interface_->device,ring_.outputPass());
+            const auto result=health_->run([&]{
+                return presentation_.initialize(interface_->gpu,interface_->device,ring_.outputPass());
+            });
             if(result!=VK_SUCCESS){
                 Abort(nds,result);return fail();
             }
             presentationReady_=true;
         }
-        if(!renderer->beginFrame(*ring_.frame())){Abort(nds,renderer->status());return fail();}
+        const auto admitted=health_->run([&]{
+            if(renderer->beginFrame(*ring_.frame()))return VK_SUCCESS;
+            const auto status=renderer->status();
+            return status==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:status;
+        });
+        if(admitted!=VK_SUCCESS){Abort(nds,admitted);return fail();}
         return true;
     }
     void Render(melonDS::NDS& nds,const InputState& input,const CoreConfig& config,
@@ -149,10 +156,17 @@ public:
             else renderer->captureSubmissionAccepted();
             fail();return;
         }
+        PublishFrame(nds,*renderer,layout.BufferWidth(),layout.BufferHeight());
+    }
+    void PublishFrame(melonDS::NDS& nds,avk::EmulatorRenderer& renderer,unsigned width,unsigned height) noexcept {
         const auto submitted=ring_.publish();
         if(submitted!=VK_SUCCESS){Abort(nds,submitted);fail();return;}
-        renderer->captureSubmissionAccepted();
-        retro::video_refresh(RETRO_HW_FRAME_BUFFER_VALID,layout.BufferWidth(),layout.BufferHeight(),0);
+        renderer.captureSubmissionAccepted();
+        // set_image success and raw submission acceptance are separate
+        // from the last admission check before the frontend video call.
+        const auto admission=ring_.noteResult(VK_SUCCESS);
+        if(admission!=VK_SUCCESS){Abort(nds,admission);fail();return;}
+        retro::video_refresh(RETRO_HW_FRAME_BUFFER_VALID,width,height,0);
     }
     void Abort(melonDS::NDS& nds,VkResult cause=VK_ERROR_INITIALIZATION_FAILED) noexcept {
         auto* frame=ring_.frame();

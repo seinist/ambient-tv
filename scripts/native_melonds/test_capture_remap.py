@@ -189,7 +189,10 @@ def main():
             start = engine.index(prefix)
             end = engine.index(suffix, start)
             (work / name).write_text(engine[start:end])
-        start = wrapper.index("    void Abort(melonDS::NDS&")
+        start = wrapper.index("    void PublishFrame(melonDS::NDS&")
+        end = wrapper.index("    void Abort(melonDS::NDS&", start)
+        (work / "ambient_wrapper_publish_hook.inc").write_text(wrapper[start:end])
+        start = end
         end = wrapper.index("    // Ordinary settings changes", start)
         (work / "ambient_wrapper_abort_hook.inc").write_text(wrapper[start:end])
         executable = work / "capture-transfer-test"

@@ -180,6 +180,11 @@ public:
         active_->defined=true;
         active_->frontendLease=true;
         interface_->set_image(interface_->handle,&active_->metadata,0,nullptr,VK_QUEUE_FAMILY_IGNORED);
+        // The frontend callback can observe loss after accepting the
+        // image metadata. Keep its lease and the accepted submission
+        // visible to Abort; do not signal a valid video frame.
+        r=noteResult(VK_SUCCESS);
+        if(r!=VK_SUCCESS)return r;
         active_=nullptr;inside_=finished_=false;
         return VK_SUCCESS;
     }
