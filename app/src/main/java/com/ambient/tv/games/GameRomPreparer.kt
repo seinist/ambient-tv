@@ -269,56 +269,12 @@ class GameRomPreparer @Inject constructor(
         source: FileSource, entry: FileEntry, system: GameSystem, key: String,
         onProgress: (Float?) -> Unit,
     ): File {
-        val parent = entry.path.substringBeforeLast('/', "")
-        val parentName = parent.substringAfterLast('/').substringAfterLast(':')
-            .lowercase(java.util.Locale.ROOT)
-        val base = engineContentRoot(system.id, parentName)
-            ?: throw IOException("Place Quake PAKs in an id1, baseq2 or dedicated game directory; mixed ROM folders are not supported")
-        val assets = linkedMapOf<String, FileEntry>()
-        val folded = hashSetOf<String>()
-        var visited = 0
-        suspend fun collect(remote: String, relative: String, depth: Int) {
-            currentCoroutineContext().ensureActive()
-            if (depth > 8) throw IOException("Engine content directory is too deeply nested")
-            val listing = access.list(source, remote, 4096) { true }
-            if (listing.more) throw IOException("Engine content directory has too many entries")
-            for (child in listing.entries) {
-                currentCoroutineContext().ensureActive()
-                if (++visited > 4096) throw IOException("Engine content has too many entries")
-                val name = safeRelativePath(child.name)
-                    ?.takeIf { it == child.name && '/' !in it }
-                    ?: throw IOException("Unsafe engine content path")
-                val dest = if (relative.isEmpty()) name else "$relative/$name"
-                val extension = GameSystems.extension(name)
-                if (child.directory) {
-                    if (engineContentDirectoryAllowed(system.id, name, depth))
-                        collect(child.path, dest, depth + 1)
-                } else {
-                    if (!engineContentFileAllowed(system.id, name) && child.path != entry.path) continue
-                    if (!folded.add(dest.lowercase(java.util.Locale.ROOT)))
-                        throw IOException("Colliding engine content path: $dest")
-                    assets[dest] = child
-                }
-            }
+        val plan = collectEngineContent(entry, system.id, CACHE_LIMIT_BYTES) { remote, limit ->
+            access.list(source, remote, limit) { true }
         }
-        collect(parent, base, 0)
-        // Quake mission packs require the original id1 directory alongside the expansion.
-        if (system.id == "quake" && base != "id1") {
-            val root = parent.substringBeforeLast('/', "")
-            val siblings = access.list(source, root, 4096) { true }
-            if (siblings.more) throw IOException("Quake data root has too many entries")
-            val original = siblings.entries.singleOrNull { it.directory && it.name.equals("id1", true) }
-                ?: throw IOException("Quake expansion requires a sibling id1 directory")
-            collect(original.path, "id1", 0)
-        }
-        val selected = assets.entries.singleOrNull { it.value.path == entry.path }?.key
-            ?: throw IOException("Selected engine content is missing")
-        var total = 0L
-        for (asset in assets.values) {
-            if (asset.size < 0 || asset.size > CACHE_LIMIT_BYTES - total)
-                throw IOException("Engine content exceeds the 4 GiB cache limit")
-            total += asset.size
-        }
+        val assets = plan.assets
+        val selected = plan.selected
+        val total = plan.totalBytes
         val folder = gameFolder(key)
         val marker = File(folder, ".engine.complete")
         val snapshot = EngineCacheSnapshot(assets.map { (name, asset) ->
