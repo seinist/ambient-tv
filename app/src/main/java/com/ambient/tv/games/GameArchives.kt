@@ -66,7 +66,7 @@ object GameArchives {
 
     private fun prefixLength(system: GameSystem?, name: String): Int = when {
         // Disc signatures must also constrain explicit assignments of packed ISO files.
-        GameSystems.extension(name) == "iso" -> 512
+        GameSystems.extension(name) in setOf("iso", "wad") -> 512
         system == null -> 0
         system.id == "snes" -> MAX_PROBE_HEADER
         system.id == "psp" && GameSystems.extension(name) == "pbp" -> MAX_PROBE_HEADER
@@ -414,7 +414,7 @@ object GameArchives {
             }
         }
         fun eligible(name: String): Boolean = GameSystems.forAssignedFile(name, systemId) != null &&
-            GameSystems.extension(name) !in setOf("cue", "gdi", "m3u", "iso")
+            GameSystems.extension(name) !in setOf("cue", "gdi", "m3u", "iso", "wad", "iwad", "pwad", "pk3", "ipk3", "pak")
         return when (GameSystems.extension(archiveName)) {
             "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
                 val files = zip.entries.asSequence().filterNot { it.isDirectory }
@@ -486,12 +486,13 @@ object GameArchives {
             if (systemId != null && systemId != "auto") GameSystems.forAssignedFile(filename, systemId) != null
             else GameSystems.isGame(filename) && GameSystems.extension(filename) !in extensions
         }
-        .minWithOrNull(compareBy({ rank(name(it)) }, { name(it).count { c -> c == '/' } }, { name(it).lowercase() }))
+        .minWithOrNull(compareBy({ rank(name(it)) }, { name(it).count { c -> c == '/' } }, { name(it).lowercase(Locale.ROOT) }))
 
     private fun rank(name: String): Int = when (GameSystems.extension(name)) {
         "m3u" -> 0
         "cue" -> 1
         "chd", "pbp" -> 2
+        "pak" -> if (name.substringAfterLast('/').equals("pak0.pak", true)) 3 else 4
         else -> 3
     }
 
