@@ -1,0 +1,203 @@
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+--- a/src/main/cpp/vulkan/softwarevulkanimport.h
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -103,82 +103,95 @@
+     VkResult open(VkPhysicalDevice physical, VkDevice device,
+                   const SoftwareVulkanImportDispatch& dispatch, AHardwareBuffer* buffer,
+                   int pixelFormat, unsigned width, unsigned height, size_t pitch,
+-                  VkDeviceSize maxBytes) noexcept {
+-        if (buffer_ || !physical || !device || !buffer || !dispatch.valid())
+-            return VK_ERROR_INITIALIZATION_FAILED;
+-        const auto format = SoftwareVulkanSourceFormat::forPixelFormat(pixelFormat);
+-        AHardwareBuffer_Desc desc{};
+-        AHardwareBuffer_describe(buffer, &desc);
+-        const bool gpuSource = pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8;
+-        if (!format.bytes || !width || !height || !maxBytes ||
+-            width != desc.width || height != desc.height || desc.layers != 1 ||
+-            desc.format != format.ahb ||
+-            !(desc.usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) ||
+-            (desc.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT))
+-            return VK_ERROR_FORMAT_NOT_SUPPORTED;
+-        if (gpuSource) {
+-            // GPU-only AHBs do not promise a meaningful linear CPU stride.
+-            // Admit only the exact color-output producer and zero CPU pitch.
+-            if (pitch || !(desc.usage & AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT) ||
+-                uint64_t(width)*height > maxBytes/4u)
+-                return VK_ERROR_FORMAT_NOT_SUPPORTED;
+-        } else if (desc.stride < width ||
+-            desc.stride > std::numeric_limits<size_t>::max() / format.bytes ||
+-            pitch != size_t(desc.stride) * format.bytes ||
+-            pitch > std::numeric_limits<size_t>::max() / height ||
+-            VkDeviceSize(pitch) > maxBytes / height)
+-            return VK_ERROR_FORMAT_NOT_SUPPORTED;
+-
+-        VkAndroidHardwareBufferFormatPropertiesANDROID ahbFormat{
+-            VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID};
+-        VkAndroidHardwareBufferPropertiesANDROID props{
+-            VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID};
+-        props.pNext = &ahbFormat;
+-        auto result = dispatch.properties(device, buffer, &props);
+-        if (result != VK_SUCCESS) return result;
+-        if (ahbFormat.format != format.vk || !props.memoryTypeBits ||
+-            !props.allocationSize || props.allocationSize > maxBytes)
+-            return VK_ERROR_FORMAT_NOT_SUPPORTED;
+-
+-        VkFormatProperties formatProps{};
+-        dispatch.formatProperties(physical, format.vk, &formatProps);
+-        // The compiled Slang chain may select linear sampling, including
+-        // between two passes. Require both the concrete imported buffer and
+-        // its Vulkan format to support the requested sampled-image operations.
+-        // Conservatively reject nearest-only formats for this shared path.
+-        constexpr VkFormatFeatureFlags requiredFeatures =
+-            VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+-        if ((formatProps.optimalTilingFeatures & requiredFeatures) != requiredFeatures ||
+-            (ahbFormat.formatFeatures & requiredFeatures) != requiredFeatures)
+-            return VK_ERROR_FORMAT_NOT_SUPPORTED;
+-
+-        VkPhysicalDeviceExternalImageFormatInfo externalQuery{
+-            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+-        externalQuery.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
+-        VkPhysicalDeviceImageFormatInfo2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+-        query.pNext = &externalQuery;
+-        query.format = format.vk;
+-        query.type = VK_IMAGE_TYPE_2D;
+-        query.tiling = VK_IMAGE_TILING_OPTIMAL;
+-        query.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+-        VkExternalImageFormatProperties externalProps{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
+-        VkImageFormatProperties2 imageProps{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+-        imageProps.pNext = &externalProps;
+-        result = dispatch.imageProperties(physical, &query, &imageProps);
+-        if (result != VK_SUCCESS) return result;
+-        const auto& external = externalProps.externalMemoryProperties;
+-        const auto& limits = imageProps.imageFormatProperties;
+-        if (!(external.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ||
+-            !(external.compatibleHandleTypes & externalQuery.handleType) ||
+-            limits.maxExtent.width < width || limits.maxExtent.height < height ||
+-            limits.maxExtent.depth < 1 || limits.maxMipLevels < 1 || limits.maxArrayLayers < 1 ||
+-            !(limits.sampleCounts & VK_SAMPLE_COUNT_1_BIT))
+-            return VK_ERROR_FORMAT_NOT_SUPPORTED;
+-        VkPhysicalDeviceMemoryProperties memoryProps{};
+-        dispatch.memoryProperties(physical, &memoryProps);
+-        const uint32_t memoryType = selectMemoryType(memoryProps, props.memoryTypeBits);
+-        if (memoryType == VK_MAX_MEMORY_TYPES) return VK_ERROR_FORMAT_NOT_SUPPORTED;
+-
++                  VkDeviceSize maxBytes, VkDeviceSize* requiredBytes = nullptr) noexcept {
++        if (requiredBytes) *requiredBytes = 0;
++        if (buffer_ || !physical || !device || !buffer || !dispatch.valid())
++            return VK_ERROR_INITIALIZATION_FAILED;
++        const auto format = SoftwareVulkanSourceFormat::forPixelFormat(pixelFormat);
++        AHardwareBuffer_Desc desc{};
++        AHardwareBuffer_describe(buffer, &desc);
++        const bool gpuSource = pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8;
++        if (!format.bytes || !width || !height ||
++            width != desc.width || height != desc.height || desc.layers != 1 ||
++            desc.format != format.ahb ||
++            !(desc.usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) ||
++            (desc.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT))
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++        VkDeviceSize minimumBytes = 0;
++        if (gpuSource) {
++            // GPU-only AHBs do not promise a meaningful linear CPU stride.
++            // Admit only the exact color-output producer and zero CPU pitch.
++            if (pitch || !(desc.usage & AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT) ||
++                uint64_t(width)*height > std::numeric_limits<VkDeviceSize>::max()/4u)
++                return VK_ERROR_FORMAT_NOT_SUPPORTED;
++            minimumBytes = uint64_t(width)*height*4u;
++        } else {
++            if (desc.stride < width ||
++                desc.stride > std::numeric_limits<size_t>::max() / format.bytes ||
++                pitch != size_t(desc.stride) * format.bytes ||
++                pitch > std::numeric_limits<size_t>::max() / height)
++                return VK_ERROR_FORMAT_NOT_SUPPORTED;
++            minimumBytes = VkDeviceSize(pitch)*height;
++        }
++
++        VkAndroidHardwareBufferFormatPropertiesANDROID ahbFormat{
++            VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID};
++        VkAndroidHardwareBufferPropertiesANDROID props{
++            VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID};
++        props.pNext = &ahbFormat;
++        auto result = dispatch.properties(device, buffer, &props);
++        if (result != VK_SUCCESS) return result;
++        if (ahbFormat.format != format.vk || !props.memoryTypeBits ||
++            !props.allocationSize)
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++
++        VkFormatProperties formatProps{};
++        dispatch.formatProperties(physical, format.vk, &formatProps);
++        // The compiled Slang chain may select linear sampling, including
++        // between two passes. Require both the concrete imported buffer and
++        // its Vulkan format to support the requested sampled-image operations.
++        // Conservatively reject nearest-only formats for this shared path.
++        constexpr VkFormatFeatureFlags requiredFeatures =
++            VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
++        if ((formatProps.optimalTilingFeatures & requiredFeatures) != requiredFeatures ||
++            (ahbFormat.formatFeatures & requiredFeatures) != requiredFeatures)
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++
++        VkPhysicalDeviceExternalImageFormatInfo externalQuery{
++            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
++        externalQuery.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
++        VkPhysicalDeviceImageFormatInfo2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
++        query.pNext = &externalQuery;
++        query.format = format.vk;
++        query.type = VK_IMAGE_TYPE_2D;
++        query.tiling = VK_IMAGE_TILING_OPTIMAL;
++        query.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
++        VkExternalImageFormatProperties externalProps{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
++        VkImageFormatProperties2 imageProps{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
++        imageProps.pNext = &externalProps;
++        result = dispatch.imageProperties(physical, &query, &imageProps);
++        if (result != VK_SUCCESS) return result;
++        const auto& external = externalProps.externalMemoryProperties;
++        const auto& limits = imageProps.imageFormatProperties;
++        if (!(external.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ||
++            !(external.compatibleHandleTypes & externalQuery.handleType) ||
++            limits.maxExtent.width < width || limits.maxExtent.height < height ||
++            limits.maxExtent.depth < 1 || limits.maxMipLevels < 1 || limits.maxArrayLayers < 1 ||
++            !(limits.sampleCounts & VK_SAMPLE_COUNT_1_BIT))
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++        VkPhysicalDeviceMemoryProperties memoryProps{};
++        dispatch.memoryProperties(physical, &memoryProps);
++        const uint32_t memoryType = selectMemoryType(memoryProps, props.memoryTypeBits);
++        if (memoryType == VK_MAX_MEMORY_TYPES) return VK_ERROR_FORMAT_NOT_SUPPORTED;
++
++        // Only a valid import that exceeds the remaining budget requests
++        // eviction. Unsupported formats and driver failures do not.
++        const VkDeviceSize required = props.allocationSize > minimumBytes ?
++            props.allocationSize : minimumBytes;
++        if (required > maxBytes) {
++            if (requiredBytes) *requiredBytes = required;
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++        }
+         device_ = device;
+         d_ = dispatch;
+         AHardwareBuffer_acquire(buffer);
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2180,6 +2180,1 @@
+-        if (used >= budget / 2) {
+-            for (auto& entry : softwareSources)
+-                if (&entry != source && !entry.close()) return false;
+-            used = 0;
+-        }
+         const auto instanceFn = [&](const char* name) { return vk.getInstanceProcAddr(instance, name); };
+@@ -2200,2 +2195,16 @@
+-        const auto imported = source->open(gpu, device, d, buffer, pixelFormat, width, height, pitch, budget-used);
++        VkDeviceSize required = 0;
++        auto imported = source->open(gpu, device, d, buffer, pixelFormat, width, height, pitch,
++            budget-used, &required);
++        if (required && required <= budget) {
++            // Reclaim only as many retired imports as the actual AHB needs.
++            // A valid small frame no longer flushes a half-full cache.
++            for (auto& entry : softwareSources) {
++                if (required <= budget-used) break;
++                if (&entry == source || !entry.buffer()) continue;
++                const auto bytes = entry.allocationBytes();
++                if (!entry.close()) return false;
++                used -= bytes;
++            }
++            imported = source->open(gpu, device, d, buffer, pixelFormat, width, height, pitch, budget-used);
++        }
+         if (imported != VK_SUCCESS) {

@@ -428,10 +428,10 @@ bool extractOam(Config& cfg,Gpu2D& gpu,const uint16_t* oam,int ystart,int yend,
                     tilestride = 128 * 2;
                 }
 
-                // A sprite may start mid-row; only row-aligned layouts
-                // can be represented by the capture shader without aliasing.
-                capblock=selectCaptureRange(captureinfo,capturemask,14,tileoffset,
-                    (height-1)*tilestride+width*2,is256?256u:128u);
+                // The shader can sample a horizontal subrectangle directly,
+                // but cannot carry a wrapped X coordinate into the next row.
+                capblock=selectCaptureSprite(captureinfo,capturemask,tileoffset,
+                    is256?256u:128u,unsigned(width),unsigned(height));
 
                 if (capblock != -1)
                 {

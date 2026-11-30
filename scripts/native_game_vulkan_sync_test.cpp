@@ -3150,6 +3150,25 @@ void softwareVulkanImportContracts() {
         assert(image.close() && sourceAcquires == driver.bufferFrees &&
                destroyedImages == creates && freedMemory == allocs && destroyedViews == views);
     }
+    // Budget-only rejection is distinguishable from unsupported import
+    // formats and does not acquire an AHB or create a Vulkan handle.
+    for (unsigned mode=0;mode<4;++mode) {
+        reset(xrgb);
+        if (mode==1) importable=false;
+        if (mode==2) failure=1;
+        if (mode==3) allocationSize=0;
+        SoftwareVulkanImportedImage image;
+        VkDeviceSize required=999;
+        const auto result=image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,
+            256,384,1088,1,&required);
+        assert(result!=VK_SUCCESS && !sourceAcquires && !creates);
+        assert(required==(mode==0 ? allocationSize : 0));
+        if (mode==0) {
+            assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,
+                256,384,1088,required)==VK_SUCCESS);
+            assert(image.close() && sourceAcquires==driver.bufferFrees);
+        }
+    }
     for (unsigned bad=0;bad<9;++bad) {
         reset(xrgb);
         if (bad==0) sourceDesc.stride=255;

@@ -6,9 +6,9 @@ namespace ambient::melonds {
 // A direct GPU sample is legal only for one contiguous, width-compatible
 // owner. Otherwise consumers use the already synchronized native VRAM.
 inline int selectCaptureRange(const int* info,unsigned mask,unsigned blockShift,
-                              uint32_t address,uint32_t bytes,unsigned width) noexcept {
+                              uint32_t address,uint32_t bytes,unsigned width,bool rowAligned=true) noexcept {
     if(!info||!bytes||(width!=128&&width!=256)||(blockShift!=14&&blockShift!=15)||
-       mask>31||(mask&(mask+1))||address%(width*2))return -1;
+       mask>31||(mask&(mask+1))||address%2||(rowAligned&&address%(width*2)))return -1;
     const uint64_t end=uint64_t(address)+bytes;
     const uint64_t first=address>>blockShift,last=(end-1)>>blockShift;
     if(last-first>mask)return -1;
@@ -28,5 +28,15 @@ inline int selectCaptureRange(const int* info,unsigned mask,unsigned blockShift,
         if(other<0||!(other&0x8000)||(unsigned(other)&0xffu)!=(unsigned(flags)&0xffu))return -1;
     }
     return int(owner);
+}
+// The sprite shader derives X and Y from the byte address separately.
+// Horizontal wrap has no carry into the next row in that shader, so
+// crossing a row edge must use ordinary VRAM address arithmetic instead.
+inline int selectCaptureSprite(const int* info,unsigned mask,uint32_t address,
+                               unsigned stridePixels,unsigned width,unsigned height) noexcept {
+    if((stridePixels!=128&&stridePixels!=256)||!width||!height||height>192||
+       address%2||width>stridePixels||address/2%stridePixels>stridePixels-width)return -1;
+    return selectCaptureRange(info,mask,14,address,
+        (height-1)*stridePixels*2+width*2,stridePixels,false);
 }
 } // namespace ambient::melonds
