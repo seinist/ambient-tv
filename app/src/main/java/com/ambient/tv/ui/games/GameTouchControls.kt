@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -159,7 +160,7 @@ internal fun GameTouchControls(
                 .gameTouchInput(input, topLeft, density, { acceptingInput }) { currentPublish() }
 
             layout.dpad?.let { bounds ->
-                GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"), presentation.digitalJoystick)
+                GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"), presentation.digitalJoystick, presentation.dpadActions)
             }
             layout.leftStick?.let { bounds ->
                 GameTouchStick(bounds.width.dp, state.leftStick, state.leftStickHeld,
@@ -249,10 +250,13 @@ private fun Modifier.gameTouchInput(
 }
 
 @Composable
-private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier, digitalJoystick: Boolean = false) {
+private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier,
+    digitalJoystick: Boolean = false, actions: Map<RetroPadButton, String> = emptyMap()) {
     val accent = MaterialTheme.colorScheme.primary
     val label = stringResource(GameTouchMode.DPAD.titleRes)
-    Canvas(modifier.semantics { contentDescription = label }) {
+    val textMeasurer = rememberTextMeasurer()
+    val accessible = if (actions.isEmpty()) label else "$label: ${actions.values.joinToString(", ")}"
+    Canvas(modifier.semantics { contentDescription = accessible }) {
         val side = size.minDimension
         if (digitalJoystick) {
             val x = (if (RetroPadButton.RIGHT in selected) 1f else 0f) - (if (RetroPadButton.LEFT in selected) 1f else 0f)
@@ -285,7 +289,20 @@ private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Mo
                     drawPath(segment, if (held) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
                     drawPath(segment, Color.Black.copy(alpha = .45f), style = Stroke(3.dp.toPx()))
                     drawPath(segment, if (held) accent else Color.White.copy(alpha = .74f), style = Stroke(2.dp.toPx()))
-                    drawPath(arrow, Color.White.copy(alpha = if (held) 1f else .70f), style = Stroke(1.5.dp.toPx()))
+                    if (button !in actions)
+                        drawPath(arrow, Color.White.copy(alpha = if (held) 1f else .70f), style = Stroke(1.5.dp.toPx()))
+                }
+                actions[button]?.let { action ->
+                    val location = when (button) {
+                        RetroPadButton.UP -> Offset(side * .5f, side * .20f)
+                        RetroPadButton.RIGHT -> Offset(side * .80f, side * .5f)
+                        RetroPadButton.DOWN -> Offset(side * .5f, side * .80f)
+                        else -> Offset(side * .20f, side * .5f)
+                    }
+                    val measured = textMeasurer.measure(action, TextStyle(
+                        color = Color.White, fontSize = (side.toSp().value * .068f).coerceIn(7f, 13f).sp,
+                        fontWeight = FontWeight.Medium), maxLines = 1, softWrap = false)
+                    drawText(measured, topLeft = location - Offset(measured.size.width / 2f, measured.size.height / 2f))
                 }
             }
         drawCircle(Color.White.copy(alpha = .24f), radius = 2.dp.toPx())

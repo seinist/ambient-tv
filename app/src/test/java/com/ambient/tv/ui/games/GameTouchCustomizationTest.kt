@@ -254,6 +254,50 @@ class GameTouchCustomizationTest {
         assertFalse(gameTouchPresentation("gamecube", "retropad").dualDpad)
     }
 
+    @Test fun newCoreProfilesExposeTheirActualInputsAndAutomaticVariants() {
+        val doom = gameTouchPresentation("doom")
+        assertEquals(GameTouchMode.DUAL, doom.preferredMode)
+        assertEquals("Fire", doom.labels[RetroPadButton.R2])
+        assertEquals("Use", doom.labels[RetroPadButton.Y])
+        assertEquals("classic", gameTouchVariant("doom", "auto", actions = mapOf(RetroPadButton.X to "Fire")))
+        assertEquals(GameTouchMode.DPAD, gameTouchPresentation("doom", "classic").preferredMode)
+        assertEquals("heretic-modern", gameTouchVariant("doom", "auto",
+            actions = mapOf(RetroPadButton.L2 to "Use Inventory Item")))
+        assertEquals("hexen-modern", gameTouchVariant("doom", "auto",
+            actions = mapOf(RetroPadButton.UP to "Fly Up")))
+        assertEquals("Fly ↑", gameTouchPresentation("doom", "hexen-modern").dpadActions[RetroPadButton.UP])
+        val quake = gameTouchPresentation("quake")
+        assertEquals("Swim ↑", quake.labels[RetroPadButton.Y])
+        assertEquals("classic-alt", gameTouchVariant("quake", "auto",
+            actions = mapOf(RetroPadButton.B to "Look Down")))
+        assertEquals("Jump", gameTouchPresentation("quake", "classic").labels[RetroPadButton.B])
+        val quake2 = gameTouchPresentation("quake2")
+        assertEquals("Inv", quake2.dpadActions[RetroPadButton.LEFT])
+        assertEquals("Use", quake2.dpadActions[RetroPadButton.RIGHT])
+        assertFalse(RetroPadButton.X in quake2.labels)
+        val mini = gameTouchPresentation("pokemini")
+        assertEquals(GameTouchMode.DPAD, mini.preferredMode)
+        assertEquals("Shake", mini.labels[RetroPadButton.L])
+        assertEquals("Power", mini.labels[RetroPadButton.SELECT])
+        assertEquals(setOf(RetroPadButton.A, RetroPadButton.B), mini.faces.toSet())
+        val intv = gameTouchPresentation("intellivision")
+        assertEquals(listOf("Disc", "1–9"), intv.stickLabels)
+        assertEquals("Left", intv.labels[RetroPadButton.A])
+        assertEquals("Right", intv.labels[RetroPadButton.B])
+        assertEquals("Keypad", intv.labels[RetroPadButton.L])
+        assertEquals("Enter", intv.labels[RetroPadButton.R2])
+        for (system in listOf("doom", "quake", "quake2", "pokemini", "intellivision")) {
+            for (variant in listOf("") + gameTouchVariants(system).map { it.first }) {
+                val p = gameTouchPresentation(system, variant)
+                assertNotEquals(GameTouchPresentation.Generic, p)
+                val mode = p.preferredMode ?: GameTouchMode.DPAD
+                val layout = gameTouchLayout(mode, 393f, 520f, true, presentation = p)
+                assertEquals(p.labels.keys - setOf(RetroPadButton.UP, RetroPadButton.DOWN,
+                    RetroPadButton.LEFT, RetroPadButton.RIGHT), layout.buttons.keys)
+            }
+        }
+    }
+
     @Test fun wiiExtensionsUseTheActualDolphinButtonSlotsOnBothTouchSurfaces() {
         assertEquals("classic", gameTouchVariant("wii", "auto", actions = mapOf(
             RetroPadButton.L to "ZL", RetroPadButton.R to "ZR")))

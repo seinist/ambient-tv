@@ -44,6 +44,19 @@ private fun direction() = listOf(
     key("right", "▶", .325f, .525f, RetroPadButton.RIGHT),
 )
 
+/** PC-engine controls are actual RetroPad actions, not a fictional console pad. */
+private fun enginePad(title: String, faces: List<InputArtworkKey>, l: String, r: String,
+    l2: String, r2: String, start: String, select: String, l3: String? = null,
+    r3: String? = null, directions: List<InputArtworkKey> = direction()): InputArtwork =
+    InputArtwork(title, InputArtworkShape.PAD,
+        directions + faces + shoulderPair(l, r) + listOf(
+            key("l2", l2, .21f, .12f, RetroPadButton.L2),
+            key("r2", r2, .79f, .12f, RetroPadButton.R2),
+        ) + listOfNotNull(
+            l3?.let { key("l3", it, .34f, .76f, RetroPadButton.L3).copy(auxiliary = true) },
+            r3?.let { key("r3", it, .66f, .76f, RetroPadButton.R3).copy(auxiliary = true) },
+        ) + startSelect(start, select))
+
 private fun snesKeys() = direction() + listOf(
     key("y", "Y", .672f, .535f, RetroPadButton.Y),
     key("x", "X", .755f, .395f, RetroPadButton.X),
@@ -79,6 +92,10 @@ internal fun consoleArtworkVariants(systemId: String): List<Pair<String, String>
         "md3" to "Mega Drive · 3 Tasten",
     )
     "pce" -> listOf("pce2" to "PC Engine · 2 Tasten", "pce6" to "PC Engine · 6 Tasten")
+    "doom" -> listOf("modern" to "Doom · Modern", "classic" to "Doom · Classic",
+        "heretic-modern" to "Heretic · Modern", "heretic-classic" to "Heretic · Classic",
+        "hexen-modern" to "Hexen · Modern", "hexen-classic" to "Hexen · Classic")
+    "quake" -> listOf("modern" to "Quake · Modern", "classic" to "Quake · Classic", "classic-alt" to "Quake · Classic Alt")
     "wii" -> listOf("remote" to "Wii Remote", "nunchuk" to "Wii Remote + Nunchuk",
         "sideways" to "Wii Remote (sideways)", "classic" to "Classic Controller",
         "classicpro" to "Classic Controller Pro", "gamecube" to "GameCube Controller")
@@ -320,30 +337,47 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
                 key("l2", "L", .24f, .22f, RetroPadButton.L2),
                 key("r2", "R", .76f, .22f, RetroPadButton.R2),
             ) + startSelect("Start", ""))
-        "doom" -> InputArtwork(title, InputArtworkShape.PAD,
-            direction() + fourFace("Next", "Msg", "Prev", "Use") + shoulderPair("Load", "Save")
-                + listOf(key("l2", "Run", .21f, .12f, RetroPadButton.L2),
-                    key("r2", "Fire", .79f, .12f, RetroPadButton.R2),
-                    key("l3", "Run", .34f, .76f, RetroPadButton.L3),
-                    key("r3", "180°", .66f, .76f, RetroPadButton.R3))
-                + startSelect("Menu", "Map"))
-        "quake" -> InputArtwork(title, InputArtworkShape.PAD,
-            direction() + fourFace("Right", "Down", "Left", "Up") + shoulderPair("Prev", "Next")
-                + listOf(key("l2", "Jump", .21f, .12f, RetroPadButton.L2),
-                    key("r2", "Fire", .79f, .12f, RetroPadButton.R2))
-                + startSelect("Menu", "Score"))
-        "quake2" -> InputArtwork(title, InputArtworkShape.PAD,
-            direction() + fourFace("OK", "Back", "", "Next").filter { it.label.isNotEmpty() }
-                + shoulderPair("Run", "Crouch")
-                + listOf(key("l2", "Jump", .21f, .12f, RetroPadButton.L2),
-                    key("r2", "Fire", .79f, .12f, RetroPadButton.R2),
-                    key("r3", "Drop", .66f, .76f, RetroPadButton.R3))
-                + startSelect("Menu", "Help"))
+        "doom" -> when (variant) {
+            "classic" -> enginePad(title, fourFace("Use", "Strafe", "Fire", "Run"),
+                "Strafe L", "Strafe R", "Prev", "Next", "Menu", "Map", "Run", "180°")
+            "heretic-modern" -> enginePad("Heretic", fourFace("Jump", "Run", "Use", "Center"),
+                "Inv −", "Inv +", "Item", "Fire", "Menu", "Map", "Run", "180°")
+            "heretic-classic" -> enginePad("Heretic", fourFace("Use", "Strafe", "Fire", "Run"),
+                "Strafe L", "Strafe R", "Inv −", "Inv +", "Menu", "Map", "Run", "180°")
+            "hexen-modern" -> enginePad("Hexen", fourFace("Jump", "Msg", "Item", "Use"),
+                "Inv −", "Inv +", "Run", "Fire", "Menu", "Map", "Run", "180°",
+                directions = direction().map { it.copy(label = when (it.target) {
+                    RetroPadButton.UP -> "Fly ↑"
+                    RetroPadButton.DOWN -> "Fly ↓"
+                    RetroPadButton.LEFT -> "Prev"
+                    else -> "Next"
+                }) })
+            "hexen-classic" -> enginePad("Hexen", fourFace("Use", "Strafe", "Fire", "Jump"),
+                "Inv −", "Inv +", "Prev", "Next", "Menu", "Map", "Run", "Item")
+            else -> enginePad(title, fourFace("Next", "Msg", "Prev", "Use"),
+                "Load", "Save", "Run", "Fire", "Menu", "Map", "Run", "180°")
+        }
+        "quake" -> when (variant) {
+            "classic" -> enginePad(title, fourFace("Weapon", "Jump", "Look", "Fire"),
+                "Strafe L", "Strafe R", "Look ↑", "Look ↓", "Menu", "Run", "Down", "Swim ↑")
+            "classic-alt" -> enginePad(title, fourFace("Look →", "Look ↓", "Look ↑", "Look ←"),
+                "Jump", "Fire", "Run", "Next", "Menu", "Run", "Down", "Prev")
+            else -> enginePad(title, fourFace("Strafe R", "Swim ↓", "Strafe L", "Swim ↑"),
+                "Prev", "Next", "Jump", "Fire", "Menu", "Score")
+        }
+        "quake2" -> enginePad(title, fourFace("OK", "Back", "", "Next").filter { it.label.isNotEmpty() },
+            "Run", "Crouch", "Jump", "Fire", "Menu", "Help", r3 = "Drop",
+            directions = direction().map { it.copy(label = when (it.target) {
+                RetroPadButton.LEFT -> "Inv"
+                RetroPadButton.RIGHT -> "Use"
+                RetroPadButton.UP -> "Prev"
+                else -> "Next"
+            }) })
         "pokemini" -> InputArtwork(title, InputArtworkShape.HANDHELD,
             direction() + retroPair() + shoulderPair("Shake", "C") +
                 listOf(key("select", "Power", .5f, .78f, RetroPadButton.SELECT, true)))
         "intellivision" -> InputArtwork(title, InputArtworkShape.PAD,
-            direction() + fourFace("Right", "Left", "Key", "Top") + shoulderPair("Keypad", "Keypad")
+            direction() + fourFace("Left", "Right", "Key", "Top") + shoulderPair("Keypad", "Keypad")
                 + listOf(key("l2", "Clear", .21f, .12f, RetroPadButton.L2),
                     key("r2", "Enter", .79f, .12f, RetroPadButton.R2),
                     key("l3", "0", .34f, .76f, RetroPadButton.L3),
