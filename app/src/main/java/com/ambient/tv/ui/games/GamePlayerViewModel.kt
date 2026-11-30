@@ -30,8 +30,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -111,8 +109,7 @@ class GamePlayerViewModel @Inject constructor(
     /** Save states of the running game: automatic, undo, then the user's newest first. */
     val saveStates: StateFlow<List<GameStateEntry>> = stateList.asStateFlow()
     private var job: Job? = null
-    private val launchMutex = Mutex()
-    private var activeOperation: Job? = null
+    private val launchSerial = GameLaunchSerial()
     private val launchProgress = GameLaunchProgress<GameUiState> { mutable.value = it }
     private var prepared: PreparedGame? = null
     private var forceCache = false
@@ -129,7 +126,7 @@ class GamePlayerViewModel @Inject constructor(
     override fun onCleared() {
         launchProgress.invalidate()
         job?.cancel()
-        val active = activeOperation
+        val active = launchSerial.active
         active?.cancel()
         // An older operation can still be unwinding while its replacement waits for the mutex.
         // Do not close the prepared mount under a running IO operation.
@@ -150,9 +147,8 @@ class GamePlayerViewModel @Inject constructor(
     private fun launchOperation(block: suspend () -> Unit) {
         job?.cancel()
         val next = viewModelScope.launch(start = CoroutineStart.LAZY) {
-            launchMutex.withLock {
+            launchSerial.run {
                 val operation = currentCoroutineContext()[Job]
-                activeOperation = operation
                 try {
                     currentCoroutineContext().ensureActive()
                     block()
@@ -162,7 +158,6 @@ class GamePlayerViewModel @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     if (job === operation) mutable.value = GameUiState.Failed(GameFailure.START, error.message)
                 } finally {
-                    activeOperation = null
                     // A terminal failure needs no mounted source; retry will prepare it anew.
                     if (job === operation && mutable.value is GameUiState.Failed) {
                         val owned = prepared
