@@ -38,4 +38,56 @@ class GameCoreVerifiedDownloadTest {
         }.exceptionOrNull() is CancellationException)
         assertEquals(256 * 1024, out.size())
     }
+    @Test fun invalidReadsFailWithoutWritingOrSpinning() {
+        for (invalid in listOf(0, -2, Int.MAX_VALUE)) {
+            var reads = 0
+            val input = object : java.io.InputStream() {
+                override fun read(): Int = error("Expected bounded bulk read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    check(++reads == 1) { "Invalid read was retried" }
+                    return invalid
+                }
+            }
+            val out = ByteArrayOutputStream()
+            assertThrows(GameCoreSignatureException::class.java) {
+                copyVerifiedCoreArchive(input, out, hash, data.size.toLong(), {})
+            }
+            assertEquals(1, reads)
+            assertEquals(0, out.size())
+        }
+    }
+
+    @Test fun tinyAndShortReadsRespectSignedBoundary() {
+        for (size in listOf(1, 7, 255, 262143, 262144, 262145)) {
+            val bytes = data.copyOf(size)
+            val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            for (extra in listOf(false, true)) {
+                val source = if (extra) bytes + byteArrayOf(1) else bytes
+                var offset = 0
+                val input = object : java.io.InputStream() {
+                    override fun read(): Int = error("Expected bounded bulk read")
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        assertTrue(len in 1..minOf(size, 256 * 1024))
+                        assertTrue(len <= size - offset + 1)
+                        if (offset >= source.size) return -1
+                        val n = minOf(len, 257, source.size - offset)
+                        source.copyInto(b, off, offset, offset + n)
+                        offset += n
+                        return n
+                    }
+                }
+                val out = ByteArrayOutputStream()
+                if (extra) {
+                    assertThrows(GameCoreSignatureException::class.java) {
+                        copyVerifiedCoreArchive(input, out, sha, size.toLong(), {})
+                    }
+                    assertTrue(out.size() <= size)
+                } else {
+                    copyVerifiedCoreArchive(input, out, sha.uppercase(), size.toLong(), {})
+                    assertArrayEquals(bytes, out.toByteArray())
+                }
+            }
+        }
+    }
+
 }
