@@ -54,8 +54,9 @@ internal fun sameRommCacheSnapshot(before: BasicFileAttributes, after: BasicFile
         before.lastModifiedTime() == after.lastModifiedTime() && before.size() == after.size()
 
 private fun sameRommDirectoryIdentity(before: BasicFileAttributes, after: BasicFileAttributes): Boolean =
-    before.isDirectory && after.isDirectory && before.fileKey() == after.fileKey() &&
-        before.creationTime() == after.creationTime()
+    // Creating the stage changes directory mtime; providers without birth time may
+    // report that mtime as creationTime(). Only compare the observed directory key.
+    before.isDirectory && after.isDirectory && before.fileKey() == after.fileKey()
 
 private fun rommPayloadAttributes(main: File): BasicFileAttributes {
     if (!safeRommCacheName(main.name)) throw IOException("Invalid RomM cache name")
@@ -130,6 +131,8 @@ internal fun publishRommGameCacheRecord(folder: File, stamp: String, main: File)
     if (markerBefore != null && !markerBefore.isRegularFile) throw IOException("Unsafe RomM cache marker")
     val temporary = Files.createTempFile(root.toPath(), ".romm-record-", ".partial")
     try {
+        val stageBefore = rommAttributes(temporary.toFile())
+        if (!stageBefore.isRegularFile || stageBefore.size() != 0L) throw IOException("Unsafe RomM marker stage")
         FileChannel.open(temporary, WRITE, NOFOLLOW_LINKS).use { channel ->
             val buffer = ByteBuffer.wrap(bytes)
             while (buffer.hasRemaining()) {
@@ -138,6 +141,9 @@ internal fun publishRommGameCacheRecord(folder: File, stamp: String, main: File)
             }
             channel.force(true)
         }
+        val stageAfter = rommAttributes(temporary.toFile())
+        if (!stageAfter.isRegularFile || stageBefore.fileKey() != stageAfter.fileKey() ||
+            stageAfter.size() != bytes.size.toLong()) throw IOException("RomM marker stage changed")
         if (!sameRommDirectoryIdentity(rootBefore, rommAttributes(root)) ||
             !sameRommCacheSnapshot(mainBefore, rommAttributes(main)))
             throw IOException("RomM cache changed before publication")
@@ -145,6 +151,8 @@ internal fun publishRommGameCacheRecord(folder: File, stamp: String, main: File)
         if (markerBefore == null && markerAfter != null ||
             markerBefore != null && (markerAfter == null || !sameRommCacheSnapshot(markerBefore, markerAfter)))
             throw IOException("RomM cache marker changed before publication")
+        if (!sameRommCacheSnapshot(stageAfter, rommAttributes(temporary.toFile())))
+            throw IOException("RomM marker stage changed before publication")
         checkRommInterrupted()
         Files.move(temporary, marker.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     } catch (error: ClosedByInterruptException) {
