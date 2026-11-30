@@ -62,7 +62,9 @@ private fun statisticsCardStatus(prefs: AppPreferences, session: AudioSession?, 
         StatisticsCardKind.NERDS -> session?.let { if (it.performanceHint) R.string.player_on else R.string.player_off }
         StatisticsCardKind.DROPS -> session?.let { if (it.showFrameDropOverlay) R.string.player_frame_drop_overlay_always else R.string.player_frame_drop_overlay_auto }
         StatisticsCardKind.HARDWARE -> hardwareActivation[prefs.performanceOsdMode]
-        StatisticsCardKind.GAME -> gameActivation[prefs.gameFrameDiagnosticsMode]
+        StatisticsCardKind.GAME -> if (prefs.gameFrameDiagnosticsMode == 0 &&
+            prefs.statisticsCardEnabled(kind.key, prefs.performanceOsdMode != 0)) R.string.statistics_inherited_hardware
+            else gameActivation[prefs.gameFrameDiagnosticsMode]
         else -> if (statisticsAuxiliaryEnabled(prefs, kind)) R.string.player_on else R.string.player_off
     }
     return label?.let { stringResource(it) }.orEmpty()
@@ -76,7 +78,17 @@ internal fun StatisticsPanelEntry(
     val kinds = statisticsPanelCards(hasVideo && session?.audioOnly == false, game)
     StatisticsNavigationEntry(
         stringResource(R.string.statistics_overlays_title),
-        kinds.map { stringResource(it.title) }.joinToString(" · "),
+        stringResource(R.string.statistics_configured_count, kinds.count { kind ->
+            when (kind) {
+                StatisticsCardKind.FPS -> session?.showFpsOverlay == true
+                StatisticsCardKind.NERDS -> session?.performanceHint == true
+                StatisticsCardKind.DROPS -> true // Automatic is configured even when no loss is present.
+                StatisticsCardKind.HARDWARE -> prefs.performanceOsdMode != 0
+                StatisticsCardKind.GAME -> prefs.statisticsCardEnabled(kind.key,
+                    prefs.gameFrameDiagnosticsMode != 0 || prefs.performanceOsdMode != 0)
+                else -> statisticsAuxiliaryEnabled(prefs, kind)
+            }
+        }, kinds.size),
         false, onOpen,
     )
 }
@@ -108,7 +120,10 @@ internal fun StatisticsPanelControls(
             }
         }
         StatisticsPanelSection.PROFILE -> StatisticsProfileControls(prefs, inSettings)
-        StatisticsPanelSection.LAYOUT -> StatisticsCombinedControl(prefs, inSettings)
+        StatisticsPanelSection.LAYOUT -> {
+            StatisticsCombinedControl(prefs, inSettings)
+            com.ambient.tv.ui.performance.StatisticsOpacityControl(prefs, inSettings)
+        }
         StatisticsPanelSection.CARD, StatisticsPanelSection.GRAPHS, StatisticsPanelSection.METRICS -> {
             val kind = page.kind ?: return
             if (kind !in kinds) return
@@ -142,21 +157,13 @@ internal fun StatisticsPanelControls(
                     session?.let {
                         PlayerPanelEntry(Icons.AutoMirrored.Filled.ShowChart, stringResource(R.string.statistics_activation_title),
                             statisticsCardStatus(prefs, it, kind), { it.showFrameDropOverlay = !it.showFrameDropOverlay })
-                        PlayerDropUpSelector(
-                            icon = Icons.AutoMirrored.Filled.ShowChart,
-                            label = stringResource(R.string.player_frame_drop_presentation),
-                            value = stringResource(if (it.showFrameDropHistory) R.string.player_frame_drop_with_history else R.string.player_frame_drop_compact),
-                            options = listOf("compact" to stringResource(R.string.player_frame_drop_compact),
-                                "history" to stringResource(R.string.player_frame_drop_with_history)),
-                            selectedKey = if (it.showFrameDropHistory) "history" else "compact",
-                            onSelected = { key -> it.showFrameDropHistory = key == "history" },
-                        )
+
                     }
                     true // Automatic is an active, independently configurable mode.
                 }
                 StatisticsCardKind.GAME -> {
-                    if (!inSettings) GameCorePerformanceControls(activationOnly = true)
-                    inSettings || prefs.gameFrameDiagnosticsMode != 0 || prefs.performanceOsdMode != 0
+                    GameCorePerformanceControls(activationOnly = true, inSettings = inSettings)
+                    prefs.statisticsCardEnabled(kind.key, prefs.gameFrameDiagnosticsMode != 0 || prefs.performanceOsdMode != 0)
                 }
                 else -> {
                     StatisticsAuxiliaryCardControls(prefs, kind, inSettings, activationOnly = true)
@@ -179,6 +186,24 @@ private fun StatisticsCardGraphs(prefs: AppPreferences, session: AudioSession?, 
     when (kind) {
         StatisticsCardKind.HARDWARE -> HardwareStatisticsGraphControls(prefs, inSettings)
         StatisticsCardKind.DROPS -> {
+            if (session != null) {
+                PlayerDropUpSelector(
+                    icon = Icons.AutoMirrored.Filled.ShowChart,
+                    label = stringResource(R.string.player_frame_drop_presentation),
+                    value = stringResource(if (session.showFrameDropHistory) R.string.player_frame_drop_with_history else R.string.player_frame_drop_compact),
+                    options = listOf("compact" to stringResource(R.string.player_frame_drop_compact),
+                        "history" to stringResource(R.string.player_frame_drop_with_history)),
+                    selectedKey = if (session.showFrameDropHistory) "history" else "compact",
+                    onSelected = { key -> session.showFrameDropHistory = key == "history" },
+                )
+            } else {
+                StatisticsOptionSelect(inSettings, stringResource(R.string.player_frame_drop_presentation),
+                    if (prefs.frameDropOverlayHistory) "history" else "compact",
+                    listOf("compact" to stringResource(R.string.player_frame_drop_compact),
+                        "history" to stringResource(R.string.player_frame_drop_with_history))) {
+                    prefs.frameDropOverlayHistory = it == "history"
+                }
+            }
             StatisticsIntervalControl(prefs, kind, inSettings, fallback = 1000L)
             StatisticsGraphControls(prefs, kind, statisticsDropGraphOptions(), setOf("drops"), inSettings,
                 fallback = if (session?.showFrameDropHistory ?: prefs.frameDropOverlayHistory) 1 else 0)

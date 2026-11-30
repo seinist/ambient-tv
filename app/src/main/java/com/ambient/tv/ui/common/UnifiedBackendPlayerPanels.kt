@@ -340,6 +340,17 @@ fun UnifiedBackendPlayerPanel(
                 }
             } else androidx.compose.runtime.key(page) {
                 val statsNavigation = requireNotNull(navigation)
+                val available = com.ambient.tv.ui.player.statisticsPanelCards(hasVideo && audioSession?.audioOnly == false, game = false)
+                androidx.compose.runtime.LaunchedEffect(page, available) {
+                    if (page.kind != null && page.kind !in available) {
+                        // A track/renderer handoff can remove video while a video-card child is open.
+                        while (statsNavigation.panel == UnifiedPlayerPanel.PERFORMANCE) {
+                            val current = statsNavigation.externalPage as? StatisticsPanelDestination ?: break
+                            if (current.kind == null || current.kind in available) break
+                            statsNavigation.backStatistics(current)
+                        }
+                    }
+                }
                 UnifiedPlayerSidePanel(
                     title = statisticsPanelTitle(page), modifier = modifier,
                     onBack = { statsNavigation.backStatistics(page) },

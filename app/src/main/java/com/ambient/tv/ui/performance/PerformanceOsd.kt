@@ -179,7 +179,8 @@ internal fun PerformanceOsdControls(
     }
     if (mode == 0) return
 
-    val player = com.ambient.tv.ui.player.OsdPlayer.MEDIA
+    val player = if (inSettings) com.ambient.tv.ui.player.OsdPlayer.MEDIA
+        else com.ambient.tv.ui.player.activeOsdPlayer ?: com.ambient.tv.ui.player.OsdPlayer.MEDIA
     val button = com.ambient.tv.ui.player.OsdButton.PERFORMANCE
     val hidden = com.ambient.tv.ui.player.osdHiddenButtons()
     val buttonVisible = com.ambient.tv.ui.player.osdButtonVisible(button, player, hidden)
@@ -198,12 +199,8 @@ internal fun PerformanceOsdControls(
     }
     StatisticsCardDetailControl(prefs, StatisticsCardKind.HARDWARE, inSettings, onOpenMetrics = onOpenMetrics)
     com.ambient.tv.ui.player.StatisticsCardPositionControl(prefs, StatisticsCardKind.HARDWARE, inSettings)
-    val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
-    PerformanceSelect(inSettings, stringResource(R.string.performance_osd_opacity), prefs.performanceOsdOpacity.toString(),
-        opacities.map { it.toString() to "$it %" }) {
-        it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value }
-    }
     if (onOpenGraphs == null) {
+        StatisticsOpacityControl(prefs, inSettings)
         StatisticsCombinedControl(prefs, inSettings)
         if (!inSettings) com.ambient.tv.ui.player.StatisticsProfileControls(prefs)
     }
@@ -217,6 +214,15 @@ internal fun PerformanceOsdControls(
             stringResource(R.string.statistics_graphs_title), "", inSettings, onOpenGraphs,
         )
     } else HardwareStatisticsGraphControls(prefs, inSettings)
+}
+
+@Composable
+internal fun StatisticsOpacityControl(prefs: com.ambient.tv.data.local.AppPreferences, inSettings: Boolean = false) {
+    val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
+    PerformanceSelect(inSettings, stringResource(R.string.performance_osd_opacity), prefs.performanceOsdOpacity.toString(),
+        opacities.map { it.toString() to "$it %" }) {
+        it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value }
+    }
 }
 
 @Composable

@@ -91,4 +91,6 @@
     <string name="statistics_metrics_for">%1$s · Metrics</string>
     <string name="statistics_graphs_title">Graphs</string>
     <string name="statistics_activation_title">Activation</string>
+    <string name="statistics_configured_count">%1$d of %2$d configured</string>
+    <string name="statistics_inherited_hardware">Follow hardware overlay</string>
 </resources>
