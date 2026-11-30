@@ -7,6 +7,36 @@ import java.io.IOException
 import java.nio.file.Files
 
 class GameCacheManifestTest {
+    @Test fun singleStageReadsLegacyAndNewRecordsOnlyInsideContent() {
+        val root = Files.createTempDirectory("single-stage-manifest").toFile()
+        try {
+            val content = File(root, "content").apply { mkdir() }
+            val marker = File(root, ".single.complete")
+            val file = File(content, "inner/game.gba").apply { parentFile.mkdirs(); writeBytes(ByteArray(16)) }
+            val stamp = "single-v2:16:9:auto"
+            marker.writeText("$stamp\ncontent/inner/game.gba\n16")
+            assertEquals(file, readSingleStageCacheRecord(marker, content, stamp))
+            assertNull(readSingleStageCacheRecord(marker, content, "other"))
+            writeGameCacheManifest(marker, content, stamp, listOf(file), 1)
+            assertEquals(file, readSingleStageCacheRecord(marker, content, stamp))
+            file.appendBytes(byteArrayOf(1))
+            assertNull(readSingleStageCacheRecord(marker, content, stamp))
+            val outer = File(root, "outside.gba").apply { writeBytes(ByteArray(17)) }
+            for (record in listOf("$stamp\noutside.gba\n17", "$stamp\ncontent/../outside.gba\n17",
+                "$stamp\n../outside.gba\t17", "$stamp\ncontent/inner/game.gba\n17\nextra",
+                "$stamp\n" + "x".repeat(16 * 1024))) {
+                marker.writeText(record)
+                assertNull(readSingleStageCacheRecord(marker, content, stamp))
+            }
+            Files.createSymbolicLink(File(content, "link.gba").toPath(), outer.toPath())
+            marker.writeText("$stamp\ncontent/link.gba\n17")
+            assertNull(readSingleStageCacheRecord(marker, content, stamp))
+            val empty = File(content, "empty.gba").apply { createNewFile() }
+            writeGameCacheManifest(marker, content, stamp, listOf(empty), 1)
+            assertNull(readSingleStageCacheRecord(marker, content, stamp))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun recordsRejectTruncationDuplicatesTraversalAndOversizedMetadata() {
         val base = Files.createTempDirectory("game-cache-manifest").toFile()
         try {

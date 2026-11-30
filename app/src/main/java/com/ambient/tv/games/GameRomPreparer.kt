@@ -161,14 +161,9 @@ class GameRomPreparer @Inject constructor(
         if (ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
             val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId)
-            val saved = runCatching {
-                singleMarker.readLines().takeIf { it.size == 3 && it[0] == singleStamp }
-                    ?.let { lines ->
-                        val relative = safeRelativePath(lines[1]) ?: return@let null
-                        File(folder, relative).takeIf { it.isFile && it.length().toString() == lines[2] &&
-                            GameSystems.forPreparedFile(it, preparedPath(it), assignedId) != null }
-                    }
-            }.getOrNull()
+            val singleContent = File(folder, "content")
+            val saved = readSingleStageCacheRecord(singleMarker, singleContent, singleStamp)
+                ?.takeIf { GameSystems.forPreparedFile(it, preparedPath(it), assignedId) != null }
             // Do not re-copy already cached compressed archives or materialized single ROMs.
             val single = if (saved != null) saved else if (archiveCached) null else {
                 folder.deleteRecursively()
@@ -181,9 +176,7 @@ class GameRomPreparer @Inject constructor(
                         budget, systemId = assignedId, originalPath = entry.path, onProgress = onProgress)
                 }
                 if (staged != null) {
-                    singleMarker.writeText(
-                        "$singleStamp\n${staged.relativeTo(folder).invariantSeparatorsPath}\n${staged.length()}"
-                    )
+                    writeGameCacheManifest(singleMarker, singleContent, singleStamp, listOf(staged), 1)
                 }
                 staged
             }

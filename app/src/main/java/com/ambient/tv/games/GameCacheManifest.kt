@@ -25,19 +25,24 @@ private fun manifestFile(root: File, path: String): File {
     return file
 }
 
-/** A completion record is trusted only if every recorded file still has its exact byte count. */
-internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxEntries: Int): List<File>? = try {
-    val canonical = cacheManifestRoot(root)
+private fun readCacheMarker(marker: File, maxBytes: Int): String {
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
     val markerPath = File(marker.absoluteFile.parentFile!!.canonicalFile, marker.name)
     val length = marker.length()
-    if (!marker.isFile || marker.canonicalFile != markerPath || length !in 1L..MAX_CACHE_MANIFEST_BYTES.toLong())
+    if (!marker.isFile || marker.canonicalFile != markerPath || length !in 1L..maxBytes.toLong())
         throw IOException("Invalid game cache marker")
     val bytes = ByteArray(length.toInt())
     DataInputStream(marker.inputStream().buffered()).use { input ->
         input.readFully(bytes)
         if (input.read() != -1) throw IOException("Game cache marker changed")
     }
-    val lines = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().lineSequence().iterator()
+    return Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+}
+
+/** A completion record is trusted only if every recorded file still has its exact byte count. */
+internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxEntries: Int): List<File>? = try {
+    val canonical = cacheManifestRoot(root)
+    val lines = readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES).lineSequence().iterator()
     if (!lines.hasNext() || lines.next() != stamp) throw IOException("Stale game cache marker")
     val paths = HashSet<String>()
     val files = ArrayList<File>()
@@ -82,4 +87,33 @@ internal fun writeGameCacheManifest(marker: File, root: File, stamp: String, fil
         partial.writeText(text.toString())
         if (!partial.renameTo(marker)) throw IOException("Cannot publish game cache manifest")
     } finally { partial.delete() }
+}
+
+/** Both the old three-line marker and the new manifest must point inside content/. */
+internal fun readSingleStageCacheRecord(marker: File, content: File, stamp: String): File? = try {
+    val canonical = cacheManifestRoot(content)
+    val lines = readCacheMarker(marker, 16 * 1024).lines()
+    if (lines.firstOrNull() != stamp) throw IOException("Stale single game cache")
+    val (relative, sizeText) = when (lines.size) {
+        2 -> {
+            val fields = lines[1].split('\t', limit = 2)
+            if (fields.size != 2) throw IOException("Invalid single game cache")
+            fields[0] to fields[1]
+        }
+        3 -> {
+            if (!lines[1].startsWith("content/")) throw IOException("Invalid legacy single game cache path")
+            lines[1].removePrefix("content/") to lines[2]
+        }
+        else -> throw IOException("Invalid single game cache")
+    }
+    val file = manifestFile(canonical, relative)
+    val length = file.length()
+    if (length <= 0L || sizeText.toLongOrNull() != length) throw IOException("Invalid single game cache length")
+    File(content, relative)
+} catch (error: InterruptedIOException) {
+    throw error
+} catch (_: IOException) {
+    null
+} catch (_: SecurityException) {
+    null
 }
