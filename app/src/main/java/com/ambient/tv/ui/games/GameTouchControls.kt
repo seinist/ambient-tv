@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
+import com.ambient.tv.ui.gamepad.retro.RetroTouchFrame
 import kotlin.math.roundToInt
 
 private val DPAD_BUTTONS = setOf(
@@ -83,6 +84,7 @@ internal fun GameTouchControls(
     presentation: GameTouchPresentation = GameTouchPresentation.Generic,
     coreActions: Map<RetroPadButton, String> = emptyMap(),
     layoutOverride: GameTouchLayout? = null,
+    onFrame: ((RetroTouchFrame) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.then(if (applySafeInsets) Modifier.safeDrawingPadding() else Modifier)) {
         val tall = portrait ?: (maxWidth < maxHeight)
@@ -107,6 +109,7 @@ internal fun GameTouchControls(
             val currentOnStick by rememberUpdatedState(onStick)
             val currentOnDpad by rememberUpdatedState(onDpadDirections)
             val currentOnButtons by rememberUpdatedState(onButtonsChanged)
+            val currentOnFrame by rememberUpdatedState(onFrame)
             val publish: () -> Unit = publish@{
                 val previousRaw = state
                 val nextRaw = input.state
@@ -114,24 +117,31 @@ internal fun GameTouchControls(
                 state = nextRaw
                 val previous = gameTouchOutputState(previousRaw, presentation, independentN64)
                 val next = gameTouchOutputState(nextRaw, presentation, independentN64)
-                if (previous.buttons != next.buttons) {
-                    val wholePad = currentOnButtons
-                    if (wholePad != null) wholePad(next.buttons)
-                    else {
-                        val dpad = currentOnDpad
-                        if (dpad != null && previous.buttons.intersect(DPAD_BUTTONS) != next.buttons.intersect(DPAD_BUTTONS)) {
-                            dpad(next.buttons.intersect(DPAD_BUTTONS))
-                        }
-                        (previous.buttons + next.buttons).forEach { button ->
-                            if ((dpad == null || button !in DPAD_BUTTONS) &&
-                                (button in previous.buttons) != (button in next.buttons)) {
-                                currentOnButton(button, button in next.buttons)
+                val wholeFrame = currentOnFrame
+                if (wholeFrame != null) {
+                    val previousFrame = gameTouchFrame(previousRaw, previous, presentation)
+                    val nextFrame = gameTouchFrame(nextRaw, next, presentation)
+                    if (previousFrame != nextFrame) wholeFrame(nextFrame)
+                } else {
+                    if (previous.buttons != next.buttons) {
+                        val wholePad = currentOnButtons
+                        if (wholePad != null) wholePad(next.buttons)
+                        else {
+                            val dpad = currentOnDpad
+                            if (dpad != null && previous.buttons.intersect(DPAD_BUTTONS) != next.buttons.intersect(DPAD_BUTTONS)) {
+                                dpad(next.buttons.intersect(DPAD_BUTTONS))
+                            }
+                            (previous.buttons + next.buttons).forEach { button ->
+                                if ((dpad == null || button !in DPAD_BUTTONS) &&
+                                    (button in previous.buttons) != (button in next.buttons)) {
+                                    currentOnButton(button, button in next.buttons)
+                                }
                             }
                         }
                     }
+                    if (previous.leftStick != next.leftStick) currentOnStick(0, next.leftStick.x, next.leftStick.y)
+                    if (previous.rightStick != next.rightStick) currentOnStick(1, next.rightStick.x, next.rightStick.y)
                 }
-                if (previous.leftStick != next.leftStick) currentOnStick(0, next.leftStick.x, next.leftStick.y)
-                if (previous.rightStick != next.rightStick) currentOnStick(1, next.rightStick.x, next.rightStick.y)
                 if (gameTouchButtonFeedback(buttonHaptics, previousRaw.buttons, nextRaw.buttons)) {
                     pulse()
                 }
