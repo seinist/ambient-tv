@@ -262,9 +262,7 @@ exit 17
             PROFILE=baseline
             EXPERIMENT=false
             GITHUB_REPOSITORY=fixture/repo
-            gh() { return "$VISIBLE"; }
-            jq() { return 0; }
-            cmp() { return "$ASSETS"; }
+            verify_uploaded_snapshot() { [[ "$1" == false ]] && [[ "$VISIBLE" == 0 ]] && [[ "$ASSETS" == 0 ]]; }
             sleep() { :; }
             assert_current_recipe() { echo checked; return "$CURRENT"; }
             python3() { echo promoted; }
