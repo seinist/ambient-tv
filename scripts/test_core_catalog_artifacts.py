@@ -125,6 +125,92 @@ class CoreCatalogArtifactsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing uploaded binary"):
             bind_inventory(evidence, pages(items))
 
+    def test_worker_and_aggregate_cli_with_real_zip_and_elf_fixtures(self):
+        import io
+        import json
+        from pathlib import Path
+        import sys
+        import tempfile
+        from unittest.mock import patch
+        import zipfile
+
+        from core_catalog_build_evidence import digest, main
+        from test_core_catalog_build_evidence import CoreCatalogBuildEvidenceTest, elf_binary
+
+        fixtures = CoreCatalogBuildEvidenceTest()
+        fixtures.setUp()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            catalog = root / "cores.json"
+            catalog.write_bytes(fixtures.raw)
+            proofs = root / "proofs"
+            proofs.mkdir()
+            inventory = root / "inventory.json"
+            output = root / "result.json"
+            items = []
+
+            def run(action, *args, attempt=2):
+                argv = ["evidence", action, "--catalog", str(catalog), "--head", "a" * 40,
+                        "--run-id", "1234", "--attempt", str(attempt), "--ndk", fixtures.identity["ndk"], *map(str, args)]
+                with patch.object(sys, "argv", argv):
+                    main()
+
+            def upload(name, files):
+                buffer = io.BytesIO()
+                with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                    for path in files:
+                        archive.write(path, path.name)
+                data = buffer.getvalue()
+                item = dict(server_item(name, len(items) + 1), digest="sha256:" + digest(data),
+                            size_in_bytes=len(data))
+                items.append(item)
+                return item
+
+            for i, (name, job) in enumerate(fixtures.jobs.items()):
+                binary = root / "core.so"
+                payload = elf_binary(job["abi"])
+                binary.write_bytes(payload)
+                report = root / "build.json"
+                report.write_text(json.dumps(dict(fixtures.report(job), binary_sha256=digest(payload),
+                                                  binary_bytes=len(payload))))
+                uploaded = upload(name, [binary, report])
+                directory = proofs / ("catalog-proof-" + name)
+                directory.mkdir()
+                proof = directory / "proof.json"
+                run("proof", "--artifact", name, "--report", report, "--binary", binary,
+                    "--artifact-id", uploaded["id"], "--artifact-digest", uploaded["digest"],
+                    "--output", proof, attempt=1 if i % 2 else 2)
+                upload(directory.name, [proof])
+            inventory.write_text(json.dumps(pages(items)))
+            run("proof-ids", "--inventory", inventory, "--output", output)
+            ids = [int(value) for value in output.read_text().strip().split(",")]
+            self.assertEqual(len(ids), 510)
+            self.assertEqual(set(ids), {item["id"] for item in items if item["name"].startswith("catalog-proof-")})
+            run("reconcile", "--inventory", inventory, "--directory", proofs, "--output", output)
+            result = json.loads(output.read_text())
+            self.assertTrue(result["artifact_inventory_bound"])
+            self.assertEqual(result["artifact_inventory_sha256"], digest(inventory.read_bytes()))
+            self.assertEqual(result["build_count"], 510)
+            self.assertEqual(result["artifact_inventory_count"], 1020)
+            self.assertEqual({row["run_attempt"] for row in result["builds"].values()}, {1, 2})
+            for item in items:
+                proof = item["name"].startswith("catalog-proof-")
+                name = item["name"].removeprefix("catalog-proof-")
+                reference = result["builds"][name]["proof_artifact_ref" if proof else "artifact_ref"]
+                self.assertEqual(reference, {"id": item["id"], "sha256": item["digest"].removeprefix("sha256:"),
+                                             "size_in_bytes": item["size_in_bytes"]})
+            # Simulate a replaced upload and ensure no new aggregate is published.
+            output.unlink()
+            items[0] = dict(items[0], id=99999)
+            inventory.write_text(json.dumps(pages(items)))
+            with self.assertRaisesRegex(ValueError, "differs from worker proof"):
+                run("reconcile", "--inventory", inventory, "--directory", proofs, "--output", output)
+            self.assertFalse(output.exists())
+            inventory.write_text('[{"total_count": 0, "total_count": 1, "artifacts": []}]')
+            with self.assertRaisesRegex(ValueError, "Duplicate JSON key"):
+                run("proof-ids", "--inventory", inventory, "--output", output)
+            self.assertFalse(output.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
