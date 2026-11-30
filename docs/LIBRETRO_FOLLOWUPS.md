@@ -82,9 +82,16 @@ remote index guard.
 
 The local ledger has a bounded binary format and an accidental-corruption
 checksum, not a second signature or a hardware-protected monotonic counter.
-This protects ordinary process restarts in the app's single-process channel
-contract, not deletion/restoration of app data, deliberate local tampering,
-trust-key/repository changes, or unqualified concurrent multi-process writers.
+A stable per-profile file lock now serializes the complete load/compare/save
+transaction across cooperating processes. Cached positive and missing-index
+results are rechecked against the current ledger; the legacy-history return
+path also rechecks absence. A live guard rejects a deleted or regressed ledger
+rather than replacing it with a new checkpoint. The cross-process protocol was
+exercised with real concurrent JVM processes and file locks; Android process
+and filesystem qualification remains pending. It does not protect against
+deletion/restoration of all app data, deliberate local tampering,
+trust-key/repository changes, or guarantee power-loss durability of directory
+metadata. A later update can still race with a lookup after its final check.
 The first lookup on a device with no ledger still uses the existing signed
 history fallback if the channel has no index. Atomic file replacement and
 file force are implemented; power-loss durability of directory metadata and
