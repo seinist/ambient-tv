@@ -19,8 +19,8 @@ inline bool identifier(char c) {
 }
 
 // Translate the pinned desktop shaders at the compilation boundary, including
-// the WBuffer define inserted dynamically after the version line. Do not
-// substitute shader expressions or change the DS integer arithmetic.
+// the WBuffer define inserted dynamically after the version line. Make only
+// reviewed implicit desktop numeric conversions explicit; retain DS integer arithmetic.
 inline bool glesShader(std::string_view input, bool fragment,
                        std::initializer_list<OutputLocation> outputs,
                        std::string& result) {
@@ -39,6 +39,69 @@ inline bool glesShader(std::string_view input, bool fragment,
               "precision highp usampler2D;\nprecision highp usampler2DArray;\n"
               "precision highp isampler2D;\nprecision highp isampler2DArray;\n";
     result.append(input.substr(end+1));
+    // ESSL does not implement desktop GLSL implicit int-to-float promotions.
+    // These are exact expressions from the current engine and wrapper, not
+    // a generic numeric rewrite (which could alter bitfields or blend math).
+    constexpr std::string_view conversions[][2] = {
+        {"(vPosition * 2) - 1", "(vPosition * 2.0) - 1.0"},
+        {"(vtxpos * 2) / fbsize) - 1", "(vtxpos * 2.0) / fbsize) - 1.0"},
+        {"(vec2(vPosition) * 2) / fbsize) - 1", "(vec2(vPosition) * 2.0) / fbsize) - 1.0"},
+        {"(pos * 2) - 1", "(pos * 2.0) - 1.0"},
+        {"(vPosition.xyy + 1)", "(vPosition.xyy + 1.0)"},
+        {"vPosition * vec2(sprsize)", "vec2(vPosition) * vec2(sprsize)"},
+        {"fPosition = vPosition;", "fPosition = vec2(vPosition);"},
+        {"sprsize / 2)", "sprsize / 2.0)"},
+        {"ret.a = ((col & 0xF) == 0) ? 0 : 1;", "ret.a = ((col & 0xF) == 0) ? 0.0 : 1.0;"},
+        {"ret.a = (col == 0) ? 0 : 1;", "ret.a = (col == 0) ? 0.0 : 1.0;"},
+        {"float((col << 1) & 0x3E) / 63;", "float((col << 1) & 0x3E) / 63.0;"},
+        {"float((col >> 4) & 0x3E) / 63;", "float((col >> 4) & 0x3E) / 63.0;"},
+        {"float((col >> 9) & 0x3E) / 63;", "float((col >> 9) & 0x3E) / 63.0;"},
+        {"float ymin = 0;", "float ymin = 0.0;"},
+        {"coord.y - (line - mosline)", "coord.y - float(line - mosline)"},
+        {"vec4(uRotscale[uOAM[fSpriteIndex].Rotscale]) / 256;", "vec4(uRotscale[uOAM[fSpriteIndex].Rotscale]) / 256.0;"},
+        {"flags.g = 1;", "flags.g = 1.0;"},
+        {"flags.b = 1;", "flags.b = 1.0;"},
+        {"float(uOAM[fSpriteIndex].BGPrio) / 255;", "float(uOAM[fSpriteIndex].BGPrio) / 255.0;"},
+        {"coord += (ivec2(uOAM[fSpriteIndex].TileOffset) >> ivec2(1, 8));", "coord += vec2(ivec2(uOAM[fSpriteIndex].TileOffset) >> ivec2(1, 8));"},
+        {"coord += (ivec2(uOAM[fSpriteIndex].TileOffset) >> ivec2(1, 9));", "coord += vec2(ivec2(uOAM[fSpriteIndex].TileOffset) >> ivec2(1, 9));"},
+        {"if (col.a == 0)", "if (col.a == 0.0)"},
+        {"flags.r = 1.0 / 255;", "flags.r = 1.0 / 255.0;"},
+        {"flags.r = 2.0 / 255;", "flags.r = 2.0 / 255.0;"},
+        {"float(uOAM[fSpriteIndex].PalOffset) / 31;", "float(uOAM[fSpriteIndex].PalOffset) / 31.0;"},
+        {"fTexcoord.xy * uScaleFactor;", "fTexcoord.xy * float(uScaleFactor);"},
+        {"vec2(bgoffset.xy) / 256;", "vec2(bgoffset.xy) / 256.0;"},
+        {"vec4(uScanline[line].BGRotscale[0]) / 256;", "vec4(uScanline[line].BGRotscale[0]) / 256.0;"},
+        {"vec4(uScanline[line].BGRotscale[1]) / 256;", "vec4(uScanline[line].BGRotscale[1]) / 256.0;"},
+        {"bgpos.y += uBGConfig[2].MapOffset;", "bgpos.y += float(uBGConfig[2].MapOffset);"},
+        {"bgpos.y += uBGConfig[3].MapOffset;", "bgpos.y += float(uBGConfig[3].MapOffset);"},
+        {"layercol[bg].a > 0)", "layercol[bg].a > 0.0)"},
+        {"layercol[4].a > 0)", "layercol[4].a > 0.0)"},
+        {"fTexcoord.z = vTexcoord.y;", "fTexcoord.z = float(vTexcoord.y);"},
+        {"oColor.a = (col.a>0) ? 1 : 0;", "oColor.a = (col.a>0) ? 1.0 : 0.0;"},
+        {"texture(MainInputTexA, fTexcoord.xy, 0)", "texture(MainInputTexA, fTexcoord.xy, 0.0)"},
+        {"texture(MainInputTexB, fTexcoord.xy, 0)", "texture(MainInputTexB, fTexcoord.xy, 0.0)"},
+        {"int(fTexcoord.y * 192)", "int(fTexcoord.y * 192.0)"},
+        {"oAttr.g = 0;", "oAttr.g = 0.0;"},
+        {"oAttr.a = 1;", "oAttr.a = 1.0;"},
+        {"oAttr.b = 0;", "oAttr.b = 0.0;"},
+        {"fpos.z = 0;", "fpos.z = 0.0;"},
+        {"16 * vec2(texwidth, texheight)", "16.0 * vec2(texwidth, texheight)"},
+        {"texcoord.y += capyoffset;", "texcoord.y += float(capyoffset);"},
+        {"vcol.r * 31)", "vcol.r * 31.0)"},
+        {"30.5/31)", "30.5/31.0)"},
+        {"0.5/31)", "0.5/31.0)"},
+        {"if (attr.g != 0)", "if (attr.g != 0.0)"},
+        {"if (attr.b != 0)", "if (attr.b != 0.0)"},
+        {"ret.a = 1;", "ret.a = 1.0;"},
+        {"fpos.y *= -1;", "fpos.y *= -1.0;"},
+    };
+    for (const auto& pair : conversions) {
+        size_t pos = 0;
+        while ((pos = result.find(pair[0], pos)) != std::string::npos) {
+            result.replace(pos, pair[0].size(), pair[1]);
+            pos += pair[1].size();
+        }
+    }
     if (!fragment) return outputs.size()==0;
     unsigned used = 0;
     for (const auto& target : outputs) {

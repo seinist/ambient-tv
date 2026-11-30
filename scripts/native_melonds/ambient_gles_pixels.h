@@ -13,10 +13,10 @@ class PixelStoreGuard {
 public:
     explicit PixelStoreGuard(bool upload) : upload_(upload) {
         const GLenum parameters[] = {
-            upload ? GL_UNPACK_ALIGNMENT : GL_PACK_ALIGNMENT,
-            upload ? GL_UNPACK_ROW_LENGTH : GL_PACK_ROW_LENGTH,
-            upload ? GL_UNPACK_SKIP_ROWS : GL_PACK_SKIP_ROWS,
-            upload ? GL_UNPACK_SKIP_PIXELS : GL_PACK_SKIP_PIXELS,
+            static_cast<GLenum>(upload ? GL_UNPACK_ALIGNMENT : GL_PACK_ALIGNMENT),
+            static_cast<GLenum>(upload ? GL_UNPACK_ROW_LENGTH : GL_PACK_ROW_LENGTH),
+            static_cast<GLenum>(upload ? GL_UNPACK_SKIP_ROWS : GL_PACK_SKIP_ROWS),
+            static_cast<GLenum>(upload ? GL_UNPACK_SKIP_PIXELS : GL_PACK_SKIP_PIXELS),
         };
         for (unsigned i=0;i<4;++i) {
             keys_[i]=parameters[i]; glGetIntegerv(keys_[i], &values_[i]);

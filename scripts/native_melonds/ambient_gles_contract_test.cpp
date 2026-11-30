@@ -31,6 +31,10 @@ int main() {
     assert(result.find("layout(location = 0) out vec4 oColor;")!=std::string::npos);
     assert(result.find("layout(location = 1) out vec4 oAttr;")!=std::string::npos);
     assert(result.find("void main() { oColor=vec4(0); oAttr=vec4(1); }")!=std::string::npos);
+    const auto promotions = "#version 140\nin vec2 vPosition;\nvoid main() { gl_Position = vec4((vPosition * 2) - 1, 0, 1); int mask = (31 << 2) - 1; }\n";
+    assert(glesShader(promotions,false,{},result));
+    assert(result.find("(vPosition * 2.0) - 1.0")!=std::string::npos);
+    assert(result.find("int mask = (31 << 2) - 1;")!=std::string::npos);
     assert(!glesShader(fs,true,{{"oColor",0},{"oAttr",0}},result));
     assert(!glesShader(fs,true,{{"oColor",0},{"missing",1}},result));
     assert(!glesShader("#version 430 core\n",false,{},result));

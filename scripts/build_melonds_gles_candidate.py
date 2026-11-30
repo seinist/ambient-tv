@@ -53,6 +53,7 @@ def validate_shaders(work, source, wrapper):
     if {p.name for p in shader_dir.glob("*.glsl")} != reviewed:
         raise ValueError("Upstream raster shader catalog changed; update program bindings")
     count = 0
+    failures = []
     for v, f, outputs in programs:
         for mode in ("normal", "wbuffer") if v == "3DRender" else ("normal",):
             vertex = work / f"{f}-{mode}.vert"
@@ -60,15 +61,21 @@ def validate_shaders(work, source, wrapper):
             for target, name, bindings in ((vertex, v+"VS.glsl", ()), (fragment, f+"FS.glsl", outputs)):
                 target.write_bytes(subprocess.check_output([str(translator),
                     str(shader_dir / name), mode, *bindings]))
-            run("glslangValidator", "-l", vertex, fragment)
-            count += 1
+            result = subprocess.run(["glslangValidator", "-l", str(vertex), str(fragment)])
+            if result.returncode:
+                failures.append(f"{f}-{mode}")
+            else:
+                count += 1
     # The libretro compositor has its own embedded shader pair. Exercise
     # the exact fragment binding used in the patched wrapper too.
     vertex, fragment = work / "wrapper-screen.vert", work / "wrapper-screen.frag"
     for target, name, bindings in ((vertex, "melondsds.vert", ()), (fragment, "melondsds.frag", ("oColor",))):
         target.write_bytes(subprocess.check_output([str(translator),
             str(wrapper / "src/libretro/glsl" / name), "normal", *bindings]))
-    run("glslangValidator", "-l", vertex, fragment)
+    if subprocess.run(["glslangValidator", "-l", str(vertex), str(fragment)]).returncode:
+        failures.append("wrapper-screen")
+    if failures:
+        raise RuntimeError("GLES shader compilation failed: " + ", ".join(failures))
     print(f"PASS {count} engine GLSL ES program pairs plus the libretro compositor")
 
 
