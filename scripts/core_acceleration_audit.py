@@ -139,8 +139,6 @@ def compiler_commands(log, cwd=None, root=None, strict=False):
 
 
 def compile_source(args):
-    if "-c" not in args:
-        return None
     # Clang accepts -c before or after the input. Skip operands of options
     # that can themselves name C/C++/assembly files (forced includes,
     # dependency targets, output names, include paths, and driver forwarding).
@@ -148,7 +146,13 @@ def compile_source(args):
                      "-include", "-imacros", "-include-pch", "-isysroot",
                      "--sysroot", "-resource-dir", "-MF", "-MT", "-MQ", "-MJ",
                      "-D", "-U", "-Xclang", "-Xassembler", "-Xlinker",
+                     "-Xpreprocessor", "-Xanalyzer", "-mllvm", "-arch",
                      "-target", "--target", "-B", "-L", "-l", "-f"}
+    # These actions do not emit a compiled object, even alongside -c.
+    non_object_actions = {"-E", "-S", "-M", "-MM", "-fsyntax-only", "-###",
+                          "--analyze", "-analyze", "-emit-ast", "-rewrite-objc",
+                          "-extract-api", "--help", "--version"}
+    compile_only = False
     sources = set()
     operands_only = False
     tokens = iter(args)
@@ -161,13 +165,17 @@ def compile_source(args):
                 if next(tokens, None) is None:
                     return None
                 continue
+            if token in non_object_actions:
+                return None
+            if token == "-c":
+                compile_only = True
             if token.startswith("-"):
                 continue
         if SOURCE.search(token):
             sources.add(token.replace("\\", "/"))
     # The assembler adapter prepends -c and the already present source.
     # Deduplicate that identical operand, but never credit two distinct inputs.
-    return next(iter(sources)) if len(sources) == 1 else None
+    return next(iter(sources)) if compile_only and len(sources) == 1 else None
 
 
 def defines(args):
