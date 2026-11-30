@@ -24,5 +24,26 @@ int main(){
     assert(mappedPrefixSize(UINT64_MAX-8,UINT64_MAX,256)==UINT64_MAX);
     assert(mappedPrefixSize(1,32*1024*1024,256)==256);
     assert(mappedPrefixSize(1025,32*1024*1024,256)==1280);
+    // Exercise every possible power-of-two atom, including the upper
+    // half of VkDeviceSize. The quotient oracle avoids addition overflow
+    // without sharing the implementation's bit-mask rounding.
+    unsigned extremeCount=0;
+    for(unsigned bit=0;bit<64;++bit){
+        const uint64_t atom=uint64_t{1}<<bit;
+        const uint64_t values[]={0,1,atom-1,atom,atom+1,
+            UINT64_MAX-atom,UINT64_MAX-atom+1,UINT64_MAX-1,UINT64_MAX};
+        for(const auto allocation:values)
+          for(const auto used:values){
+            uint64_t expected=0;
+            if(used&&used<=allocation){
+                const uint64_t blocks=used/atom+(used%atom!=0);
+                expected=blocks>allocation/atom?allocation:blocks*atom;
+            }
+            assert(mappedPrefixSize(used,allocation,atom)==expected);
+            if(atom>1)assert(mappedPrefixSize(used,allocation,atom+1)==0);
+            ++extremeCount;
+          }
+    }
+    std::printf("PASS %u extreme mapped prefix cases\n",extremeCount);
     std::printf("PASS %u mapped prefix bounds/alignment cases plus overflow controls\n",count);
 }
