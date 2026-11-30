@@ -8,7 +8,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 import java.io.File
 import java.io.FileNotFoundException
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -105,17 +104,6 @@ class GameBiosManager @Inject constructor(
     }
 
     companion object {
-        fun md5(file: File): String {
-            val digest = MessageDigest.getInstance("MD5")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-            }
-            return digest.digest().joinToString("") { "%02x".format(it) }
-        }
+        fun md5(file: File): String = GameFirmwareDigest.md5(file)
     }
 }

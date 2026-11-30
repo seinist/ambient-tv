@@ -71,4 +71,24 @@ class GameBiosDigestCacheTest {
         assertEquals("", churning.lookup(file))
         assertEquals(2, changes)
     }
+    @Test fun oversizedFilesAndSymbolicLinksNeverReachDigestReader() = withFile { file ->
+        replace(file, "old!")
+        var calls = 0
+        val cache = GameBiosDigestCache { calls++; GameFirmwareDigest.md5(it) }
+        val original = GameFirmwareDigest.md5(file)
+        assertEquals(original, cache.lookup(file))
+        assertEquals(original, cache.lookup(file))
+        assertEquals(1, calls)
+        val link = File(file.parentFile, "link")
+        Files.createSymbolicLink(link.toPath(), file.toPath())
+        assertNull(cache.lookup(link))
+        assertEquals(1, calls)
+        java.io.RandomAccessFile(file, "rw").use { it.setLength(GameFirmwareDigest.MAX_BYTES + 1) }
+        assertEquals("", cache.lookup(file))
+        assertEquals(1, calls)
+        assertTrue(file.delete())
+        assertNull(cache.lookup(file))
+        assertNull(cache.lookup(link))
+    }
+
 }
