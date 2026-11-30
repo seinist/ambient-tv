@@ -218,7 +218,7 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, assignedId) else main
+        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, assignedId, entry.path) else main
         trim(keep = folder)
         val system = GameSystems.forPreparedFile(playable, entry.path, assignedId)
             ?: throw UnknownGameException(entry.name)
@@ -394,7 +394,7 @@ class GameRomPreparer @Inject constructor(
      * Unpacks [archive] completely into "content" next to it (once per archive version; a disc needs
      * its tracks too) and returns the file to start: playlist, cue sheet, disc image or cartridge.
      */
-    private fun unpack(archive: File, folder: File, systemId: String?): File {
+    private fun unpack(archive: File, folder: File, systemId: String?, originalPath: String): File {
         val content = File(folder, "content")
         val done = File(folder, ".unpacked")
         val recorded = runCatching { done.readLines() }.getOrNull()
@@ -421,7 +421,7 @@ class GameRomPreparer @Inject constructor(
                 )
             }
         }
-        return GameArchives.choose(files, systemId) { it.relativeTo(content).invariantSeparatorsPath }
+        return GameArchives.choose(files, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }
             ?: throw UnknownGameException(archive.name)
     }
 
@@ -465,7 +465,7 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, systemId) else main
+        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, systemId, name) else main
         trim(keep = folder)
         playable
     }
