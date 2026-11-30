@@ -30,12 +30,14 @@ internal class GameSaveFileIO(root: File) {
 
     private fun ownedPath(file: File): Path {
         val path = file.absoluteFile.toPath()
+        // Path.relativize may normalize dot segments; reject them before deriving the relative path.
+        if (path.any { it.toString() == "." || it.toString() == ".." }) throw IOException("Unsafe save path")
         val relative = when {
             path.startsWith(alias) -> alias.relativize(path)
             path.startsWith(base) -> base.relativize(path)
             else -> throw IOException("Save file is outside the app directory")
         }
-        if (relative.any { it.toString() in setOf(".", "..") }) throw IOException("Unsafe save path")
+        if (relative.any { it.toString() == "." || it.toString() == ".." }) throw IOException("Unsafe save path")
         return base.resolve(relative)
     }
 
