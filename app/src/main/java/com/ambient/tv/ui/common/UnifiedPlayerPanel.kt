@@ -165,6 +165,13 @@ class PlayerPanelNavigation {
 
     internal fun openExternal(page: Any) = openLevel(UnifiedPlayerPanel.GAME, page)
 
+    internal fun openStatistics(page: com.ambient.tv.ui.player.StatisticsPanelDestination) =
+        openLevel(UnifiedPlayerPanel.PERFORMANCE, page)
+
+    internal fun backStatistics(expected: com.ambient.tv.ui.player.StatisticsPanelDestination) {
+        if (panel == UnifiedPlayerPanel.PERFORMANCE && externalPage == expected) back(UnifiedPlayerPanel.PERFORMANCE)
+    }
+
     private fun openLevel(target: UnifiedPlayerPanel, externalPage: Any?) {
         activity.interact()
         when {

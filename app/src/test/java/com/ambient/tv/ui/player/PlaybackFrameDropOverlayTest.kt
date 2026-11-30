@@ -5,7 +5,6 @@ package com.ambient.tv.ui.player
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertCountEquals
@@ -22,6 +21,8 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import com.ambient.tv.R
+import com.ambient.tv.ui.common.LocalPlayerPanelNavigation
+import com.ambient.tv.ui.common.PlayerPanelNavigation
 import com.ambient.tv.ui.common.UnifiedPlayerPanel
 import com.ambient.tv.ui.common.UnifiedPlayerSidePanel
 import com.ambient.tv.ui.mobile.LocalHandheldUi
@@ -42,12 +43,14 @@ import org.robolectric.annotation.Config
 class PlaybackFrameDropOverlayTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private var panel by mutableStateOf(UnifiedPlayerPanel.OSD_INFO)
+    private val navigation = PlayerPanelNavigation()
+    private var panel by navigation
     private lateinit var session: AudioSession
     private var counterReads = 0
     private val metadata = PlaybackMetadata("frame-drops", "Frame-drop test", source = "audit", mediaId = "frame-drops")
     private val overlayText get() = rule.activity.getString(R.string.player_frame_drop_measured_fps, "—", "—")
-    private val toggleTitle get() = rule.activity.getString(R.string.player_frame_drop_overlay)
+    private val toggleTitle get() = rule.activity.getString(R.string.statistics_activation_title)
+    private val dropTitle get() = rule.activity.getString(R.string.player_frame_drop_overlay)
 
     /** No decoder samples: a visible overlay must say unavailable instead of displaying zero. */
     private fun playerFixture(): ExoPlayer = Proxy.newProxyInstance(
@@ -80,6 +83,7 @@ class PlaybackFrameDropOverlayTest {
     private fun mount() {
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread {
+            navigation.open(UnifiedPlayerPanel.OSD_INFO)
             session = AudioSession(videoImagePreferences(rule.activity), "media3", false)
             val player = playerFixture()
             Media3AudioProcessing.attach(player, session, rule.activity)
@@ -88,14 +92,24 @@ class PlaybackFrameDropOverlayTest {
             }
         }
         rule.setContent {
-            CompositionLocalProvider(LocalHandheldUi provides true) {
-                // The real host stays composed with NONE and owns exactly one popup.
+            CompositionLocalProvider(LocalHandheldUi provides true, LocalPlayerPanelNavigation provides navigation) {
+                // Keep one real panel host; the nested destination uses the production navigation stack.
                 PlayerPanelVisibility(panel) { displayed ->
-                    if (displayed == UnifiedPlayerPanel.OSD_INFO) UnifiedPlayerSidePanel(
+                    val level = if (panel != UnifiedPlayerPanel.NONE) panel else displayed
+                    if (level == UnifiedPlayerPanel.OSD_INFO) UnifiedPlayerSidePanel(
                         title = stringResource(R.string.player_osd_info),
                         onBack = { panel = UnifiedPlayerPanel.NONE },
                     ) {
-                        PlayerOsdInfoPanelControls(session, hasVideo = true, onOpenButtons = {})
+                        PlayerOsdInfoPanelControls(session, hasVideo = true, onOpenButtons = {},
+                            onOpenStatistics = { navigation.openStatistics(StatisticsPanelDestination()) })
+                    } else if (level == UnifiedPlayerPanel.PERFORMANCE) {
+                        val page = navigation.externalPage as? StatisticsPanelDestination
+                        if (page != null) androidx.compose.runtime.key(page) {
+                            UnifiedPlayerSidePanel(title = statisticsPanelTitle(page), onBack = { navigation.backStatistics(page) }) {
+                                StatisticsPanelControls(videoImagePreferences(rule.activity), page, session, hasVideo = true,
+                                    onOpen = navigation::openStatistics)
+                            }
+                        }
                     }
                 }
             }
@@ -124,6 +138,23 @@ class PlaybackFrameDropOverlayTest {
         rule.onNodeWithText(title).assertIsDisplayed().performClick()
     }
 
+    private fun openDropCard() {
+        clickPanelRow(rule.activity.getString(R.string.statistics_overlays_title))
+        settle()
+        clickPanelRow(dropTitle)
+        settle()
+    }
+
+    private fun openDropGraphs() {
+        clickPanelRow(rule.activity.getString(R.string.statistics_graphs_title))
+        settle()
+    }
+
+    private fun backFromGraphs() {
+        rule.runOnIdle { navigation.back(UnifiedPlayerPanel.PERFORMANCE) }
+        settle()
+    }
+
     @After fun cleanup() {
         rule.runOnUiThread {
             BackgroundPlaybackSession.stop()
@@ -133,6 +164,7 @@ class PlaybackFrameDropOverlayTest {
 
     @Test fun informationToggleKeepsOneOverlayAfterClosingPanelsAndRetainsAutomaticMode() {
         mount()
+        openDropCard()
         rule.onNode(hasText(toggleTitle) and hasText(rule.activity.getString(R.string.player_frame_drop_overlay_auto))).assertExists()
         rule.onNodeWithText(overlayText).assertDoesNotExist()
         clickPanelRow(toggleTitle)
@@ -162,6 +194,7 @@ class PlaybackFrameDropOverlayTest {
 
     @Test fun audioOnlyAndStopHideTheOverlayEvenWhenAlwaysShowIsSelected() {
         mount()
+        openDropCard()
         clickPanelRow(toggleTitle)
         settle()
         rule.onNodeWithText(overlayText).assertExists()
@@ -197,6 +230,7 @@ class PlaybackFrameDropOverlayTest {
 
     @Test fun unsupportedPlaybackCannotReuseThePreviousVideosOverlay() {
         mount()
+        openDropCard()
         clickPanelRow(toggleTitle)
         settle()
         rule.onNodeWithText(overlayText).assertExists()
@@ -220,6 +254,7 @@ class PlaybackFrameDropOverlayTest {
 
     @Test fun displayChoiceIsIndependentOfVisibilityAndUsesNoReaderAfterTheOverlayCloses() {
         mount()
+        openDropCard()
         val presentationTitle = rule.activity.getString(R.string.player_frame_drop_presentation)
         val compact = rule.activity.getString(R.string.player_frame_drop_compact)
         val withHistory = rule.activity.getString(R.string.player_frame_drop_with_history)
@@ -229,6 +264,7 @@ class PlaybackFrameDropOverlayTest {
             assertFalse(session.showFrameDropOverlay)
         }
         val hiddenReads = counterReads
+        openDropGraphs()
         clickPanelRow(presentationTitle)
         settle()
         rule.onNodeWithText(withHistory).assertIsDisplayed().performClick()
@@ -240,6 +276,7 @@ class PlaybackFrameDropOverlayTest {
         }
         rule.onNodeWithText(graphTitle).assertDoesNotExist()
 
+        backFromGraphs()
         clickPanelRow(toggleTitle)
         settle()
         rule.onNodeWithText(graphTitle).assertExists()
@@ -253,6 +290,8 @@ class PlaybackFrameDropOverlayTest {
 
         rule.runOnIdle { panel = UnifiedPlayerPanel.OSD_INFO }
         settle()
+        openDropCard()
+        openDropGraphs()
         clickPanelRow(presentationTitle)
         settle()
         rule.onNodeWithText(compact).assertIsDisplayed().performClick()
@@ -264,6 +303,7 @@ class PlaybackFrameDropOverlayTest {
             assertFalse(session.showFrameDropHistory)
         }
 
+        backFromGraphs()
         clickPanelRow(toggleTitle)
         rule.runOnIdle { panel = UnifiedPlayerPanel.NONE }
         settle()
