@@ -27,6 +27,8 @@ jobs:
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_geometry_test.cpp -o /tmp/melonds-geometry
           /tmp/melonds-geometry
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_scene_test.cpp -o /tmp/melonds-scene
+          /tmp/melonds-scene
       - name: Port and validate current catalog engine raster shaders
         run: python3 scripts/core_melonds_vulkan.py --output candidate/vulkan-shaders
       - name: Create all native DS graphics pipelines on Vulkan
