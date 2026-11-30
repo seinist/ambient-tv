@@ -821,24 +821,47 @@ def reuse_batches(groups, retain_binaries):
 
 
 def stage_reuse(repo, reuse, destination, retain_binaries=True):
-    destination.mkdir(parents=True, exist_ok=True)
     entries = []
     groups = {}
     seen = set()
     source_releases = {}
     checked_sources = set()
+
+    def valid_size_hash(entry, size_key, hash_key):
+        size, digest = entry.get(size_key), entry.get(hash_key)
+        return (type(size) is int and size > 0 and isinstance(digest, str)
+                and HEX.fullmatch(digest) is not None)
+
+    # Validate the entire plan before touching the destination or downloading
+    # anything. A bad later record must not leave a partial staged release.
     for record in reuse:
         entry = record["entry"]
-        name = entry["asset"]
-        tag = record["tag"]
-        if (not re.fullmatch(r"[a-z0-9_]+", entry["core"])
+        name = entry.get("asset")
+        tag = record.get("tag")
+        if (not isinstance(entry.get("core"), str)
+                or not re.fullmatch(r"[a-z0-9_]+", entry["core"])
+                or not isinstance(entry.get("abi"), str)
                 or entry["abi"] not in {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
+                or not isinstance(tag, str)
                 or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,159}", tag)
                 or name != f"{entry['abi']}--{entry['core']}_libretro_android.so.zip"
-                or Path(name).name != name or name in seen):
+                or Path(name).name != name or name in seen
+                or not valid_size_hash(entry, "size", "sha256")):
             raise ValueError("Invalid or duplicate reuse asset")
+        if any(field in entry for field in ("source_asset", "source_tag", "source_sha256", "source_size")):
+            source_name = entry.get("source_asset")
+            source_tag = entry.get("source_tag", tag)
+            if (not isinstance(source_tag, str)
+                    or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,159}", source_tag)
+                    or not valid_size_hash(entry, "source_size", "source_sha256")
+                    or not isinstance(source_name, str)
+                    or source_name not in {
+                        f"{entry['abi']}--{entry['core']}-source.tar.gz",
+                        f"source-{entry['source_sha256']}.tar.gz"}):
+                raise ValueError("Invalid source reuse asset")
         seen.add(name)
         groups.setdefault(tag, []).append(entry)
+    destination.mkdir(parents=True, exist_ok=True)
     for tag, group in reuse_batches(groups, retain_binaries):
         patterns = [arg for entry in group for arg in ("--pattern", entry["asset"])]
         gh("release", "download", tag, "--repo", repo, "--dir", str(destination), *patterns)
@@ -854,11 +877,6 @@ def stage_reuse(repo, reuse, destination, retain_binaries=True):
             if "source_asset" in entry:
                 source_name = entry["source_asset"]
                 source_tag = entry.get("source_tag",tag)
-                if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,159}", source_tag)
-                        or not HEX.fullmatch(entry.get("source_sha256",""))
-                        or source_name not in {
-                        f"{entry['abi']}--{entry['core']}-source.tar.gz",f"source-{entry['source_sha256']}.tar.gz"}):
-                    raise ValueError("Invalid source reuse asset")
                 identity = (source_tag,source_name,entry["source_sha256"],entry["source_size"])
                 if identity not in checked_sources:
                     if source_tag not in source_releases:
