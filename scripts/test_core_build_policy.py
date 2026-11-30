@@ -212,6 +212,47 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(all(item["profile"] == "baseline" for item in matrix))
         self.assertEqual(len({item["artifact"] for item in matrix}), len(matrix))
 
+    def test_catalog_rejects_malformed_field_types(self):
+        from copy import deepcopy
+        from core_build_policy import validate_catalog
+        validate_catalog(self.catalog)
+        fixture = {"abis": ["arm64-v8a"], "cores": [
+            {"core": "fixture", "repo": "https://github.com/example/core",
+             "commit": "a" * 40, "build": "ndk", "jni": "."}]}
+        validate_catalog(fixture)
+        malformed = (None, True, 17, [], {}, ["arm64-v8a"], {"arm64-v8a": True})
+        for field in ("core", "repo", "commit", "build", "jni", "extended"):
+            for value in malformed:
+                if field == "extended" and isinstance(value, bool):
+                    continue
+                broken = deepcopy(fixture)
+                broken["cores"][0][field] = value
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    validate_catalog(broken)
+        for value in (None, True, 17, "arm64-v8a", [], {}, {"arm64-v8a": True},
+                      [None], [[]], [{}], ["arm64-v8a", "arm64-v8a"]):
+            broken = deepcopy(fixture)
+            broken["cores"][0]["abis"] = value
+            with self.subTest(core_abis=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+            broken = deepcopy(fixture)
+            broken["abis"] = value
+            with self.subTest(catalog_abis=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+        for value in ("", " ", "../outside", "/absolute", "foo/../bar"):
+            broken = deepcopy(fixture)
+            broken["cores"][0]["jni"] = value
+            with self.subTest(jni=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+        broken = deepcopy(fixture)
+        del broken["cores"][0]["jni"]
+        with self.assertRaises(ValueError):
+            validate_catalog(broken)
+        for flag in (True, False):
+            valid = deepcopy(fixture)
+            valid["cores"][0].update(extended=flag, abis=["arm64-v8a"])
+            self.assertEqual(validate_catalog(valid)[2], ["fixture"])
+
     def test_catalog_matches_app_and_abi_restrictions(self):
         import re
         app = (Path(__file__).resolve().parents[1] / "app/src/main/java/com/ambient/tv/games/GameSystems.kt").read_text()
