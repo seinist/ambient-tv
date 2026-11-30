@@ -517,7 +517,8 @@ def assert_current_recipe(root, current, profile, ndk):
     """Permit scheduling-only changes, never stale binaries or changed trust rules."""
     for path in ("cores/signing-public.pem", "scripts/core_release_incremental.py",
                  "scripts/core_channel_index.py", "scripts/core_verified_candidates.py",
-                 "scripts/core_matrix_shards.py", ".github/workflows/cores-build-shard.yml"):
+                 "scripts/core_matrix_shards.py", "scripts/core_release_snapshot.py",
+                 ".github/workflows/cores-build-shard.yml"):
         if (root / path).read_bytes() != (current / path).read_bytes():
             raise ValueError(f"Core release trust/planning rules changed on main: {path}")
     before = (root / ".github/workflows/cores.yml").read_text()
