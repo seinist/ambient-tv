@@ -328,6 +328,7 @@ object GameArchives {
     /** Unpacks [archive] into [folder] (safe relative paths) and returns the unpacked files. */
     fun extract(archive: File, folder: File, maxOutputBytes: Long = MAX_BYTES): List<File> {
         require(maxOutputBytes in 1..MAX_BYTES)
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
         folder.mkdirs()
         val budget = GameArchiveExtractionBudget(maxOutputBytes)
         val buffer by lazy { ByteArray(minOf(256L * 1024, maxOutputBytes).toInt()) }
@@ -344,13 +345,8 @@ object GameArchives {
         }
         fun target(name: String): File = outputPaths.file(name).also(files::add)
         fun copyChecked(out: OutputStream, read: (ByteArray) -> Int) {
-            while (true) {
-                checkInterrupted()
-                val count = read(buffer)
-                if (count == -1) break
-                if (count !in 1..buffer.size)
-                    throw GameArchiveException("${archive.name}: invalid or stalled archive read")
-                budget.write(out, buffer, 0, count)
+            copyGameArchiveDecodedEntry(archive.name, buffer, read) { bytes, count ->
+                budget.write(out, bytes, 0, count)
             }
         }
         when (GameSystems.extension(archive.name)) {
@@ -453,6 +449,7 @@ object GameArchives {
             }
             else -> throw GameArchiveException(archive.name)
         }
+        checkInterrupted()
         return files
     }
 
