@@ -162,6 +162,15 @@ class YouTubeContentCache() {
         val ordered = if (preferIncomingOrder) sourceOrderedYouTubeRows(previous, incoming, complete = true)
             else stableYouTubeRows(previous, incoming, complete = true)
         val rows = storeRows(key, reconcileComplete(previous, ordered) { it.id })
+        if (key == "feed:home" && preferIncomingOrder) {
+            val before = previous.flatMap { it.items }.mapTo(HashSet()) { it.videoId }
+            val after = rows.flatMap { it.items }.mapTo(HashSet()) { it.videoId }
+            timber.log.Timber.tag("youtube-rows").d(
+                "Home refetch: %d rows, %d new, %d removed, %d unchanged videos",
+                rows.size, after.count { it !in before }, before.count { it !in after },
+                after.count { it in before },
+            )
+        }
         // Persist the server's current ordering for the next cold start; the active view
         // keeps stable ordering unless its caller explicitly applies the new source order.
         persist(key, incoming, expected)

@@ -2521,4 +2521,14 @@
     <string name="games_core_source_citra_jit">Citra ARM64 JIT</string>
     <string name="games_core_source_yabause_jit">Yabause ARM64 JIT</string>
     <string name="games_core_source_jit_hint">Experimental ARM64 version with dynamic recompilation. If no signed version is available, the optimized core is used.</string>
+    <string name="handheld_video_zoom_title">Video zoom</string>
+    <string name="handheld_video_zoom_gestures">Zoom and pan gestures</string>
+    <string name="handheld_video_zoom_gestures_hint">Use two fingers to zoom and drag an enlarged picture.</string>
+    <string name="handheld_video_zoom_snap">Snap to picture edges</string>
+    <string name="handheld_video_zoom_snap_hint">Snap at original and screen-filling sizes.</string>
+    <string name="handheld_video_auto_fill">Fill screen on start</string>
+    <string name="handheld_video_auto_fill_hint">Start new videos with a proportional crop.</string>
+    <string name="handheld_video_keep_zoom">Keep zoom between videos</string>
+    <string name="handheld_video_keep_zoom_hint">Retain the crop while switching videos in the same playback session.</string>
+    <string name="handheld_video_reset_crop">Reset picture crop</string>
 </resources>

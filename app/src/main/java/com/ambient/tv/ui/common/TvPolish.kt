@@ -587,7 +587,9 @@ fun ArtworkImage(
         val key = cachedKey ?: return@remember false
         imageLoader.memoryCache?.get(key) != null
     }
-    val staggerThisLoad = staggerUncached && candidateIndex == 0 &&
+    // Cache-only requests cannot incur a socket wait. Let the bounded decoder pool serve
+    // visible disk hits immediately while a server is checking/waking.
+    val staggerThisLoad = staggerUncached && candidateIndex == 0 && !network.blocked && !cacheOnly &&
         !com.ambient.tv.ui.mobile.LocalHandheldUi.current && hasModel && !shownFromMemory
     // Keep admission once granted. A focus change restarts only a request still waiting in the
     // gate, which lets the newly focused card jump ahead without restarting an active load.
