@@ -104,7 +104,10 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         return false;
     }
     if (chain != nullptr) {
-        if (activeTransfer != transfer) return false;
+        // A live filter chain owns device/queue resources. Never authorize
+        // recording through another dispatch or queue without explicit retirement.
+        if (activeTransfer != transfer || activeQueue != graphicsQueue ||
+                !deviceLimits.matches({instance, physicalDevice, device, getInstanceProcAddr})) return false;
         geometryRejected = geometry && !allowsGeometry(*geometry);
         return !geometryRejected;
     }
@@ -113,7 +116,10 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         errorForThisPreset = true;
         return false;
     }
-    maxImageDimension = deviceLimits.get({instance, physicalDevice, device, getInstanceProcAddr}, [&]() -> uint32_t {
+    const DeviceLimitKey deviceKey {instance, physicalDevice, device, getInstanceProcAddr};
+    // Reflected allocation metadata was measured for the previous device.
+    if (!deviceLimits.matches(deviceKey)) rejectedReflection.reset();
+    maxImageDimension = deviceLimits.get(deviceKey, [&]() -> uint32_t {
         const auto getProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
             getInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties"));
         if (!getProperties) return 0;
@@ -228,6 +234,7 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         return false;
     }
     rejectedReflection.reset();
+    activeQueue = graphicsQueue;
     activeTransfer = transfer;
     return true;
 }
@@ -310,6 +317,7 @@ void VulkanSlangPipeline::releaseGpu() {
         logError("Vulkan filter-chain cleanup", freeChain(&chain));
     }
     chain = nullptr;
+    activeQueue = VK_NULL_HANDLE;
     activeTransfer = 0;
     historyCount = 0;
     feedbackMask = 0;

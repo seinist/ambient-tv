@@ -95,6 +95,7 @@ private:
     using DeviceLimitKey = std::tuple<VkInstance, VkPhysicalDevice, VkDevice, PFN_vkGetInstanceProcAddr>;
     SlangDeviceLimitCache<DeviceLimitKey> deviceLimits;
     uint32_t maxImageDimension = 0;
+    VkQueue activeQueue = VK_NULL_HANDLE;
     uint32_t activeTransfer = 0;
     uint32_t historyCount = 0;
     uint32_t feedbackMask = 0;

@@ -110,9 +110,10 @@ class SlangDeviceLimitCache {
     uint32_t limit = 0;
 public:
     void reset() noexcept { limit = 0; previous = {}; }
+    bool matches(const Key& key) const noexcept { return limit && previous == key; }
     template<typename Query>
     uint32_t get(const Key& key, Query query) {
-        if (limit && previous == key) return limit;
+        if (matches(key)) return limit;
         reset();
         const uint32_t value = query();
         if (value) {

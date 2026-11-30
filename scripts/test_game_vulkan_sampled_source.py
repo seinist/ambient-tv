@@ -33,7 +33,7 @@ def main():
         (work / "slang_probe_rejection_under_test.h").write_text(probe[probe.index("{")+1:probe.rindex("}")])
         ensure = cpp_function(pipeline, "bool VulkanSlangPipeline::ensure(")
         prefix_end = ensure.index("    if (instance == VK_NULL_HANDLE")
-        limit_start = ensure.index("    maxImageDimension = deviceLimits.get(")
+        limit_start = ensure.index("    const DeviceLimitKey deviceKey")
         limit_end = ensure.index("    // Reject a known oversized", limit_start)
         preflight_start = ensure.index("    if (!rejectedReflection.allows(")
         preflight_end = ensure.index("    if (!isRegular(presetPath)", preflight_start)

@@ -31,7 +31,9 @@ PFN_vkGetPhysicalDeviceProperties otherDispatch(int instance,const char* name) {
     return dispatch(instance,name);
 }
 struct DeviceLimitFixture {
-    libretrodroid::SlangDeviceLimitCache<std::tuple<int,int,int,Proc>> deviceLimits;
+    using DeviceLimitKey = std::tuple<int,int,int,Proc>;
+    libretrodroid::SlangDeviceLimitCache<DeviceLimitKey> deviceLimits;
+    SlangRejectedReflection rejectedReflection;
     unsigned maxImageDimension = 0;
     bool errorForThisPreset = false;
     bool limit(int instance, int physicalDevice, int device, Proc getInstanceProcAddr) {
@@ -52,6 +54,7 @@ void deviceLimitContracts() {
         missing = bits&16;
         driverLimit = bits&32 ? 0u : 4096u;
         const bool changed = bits&15;
+        f.rejectedReflection = {1,1};
         const bool success = !changed || (!missing && driverLimit);
         for (unsigned n = 0; n < 120; ++n) assert(f.limit(i,p,d,get) == success);
         const unsigned expected = 1+(changed ? (success ? 1 : 120) : 0);
@@ -59,6 +62,8 @@ void deviceLimitContracts() {
         assert(queries == 1+(missing ? 0 : expected-1));
         assert(f.maxImageDimension == (changed ? (success ? 4096u : 0u) : 8192u));
         assert(f.errorForThisPreset == !success);
+        assert(f.rejectedReflection.history == (changed ? 0u : 1u));
+        assert(f.rejectedReflection.feedback == (changed ? 0u : 1u));
         f.deviceLimits.reset();
         missing = false;
         driverLimit = 2048;
@@ -75,6 +80,8 @@ struct Fixture {
     int* chain = nullptr;
     bool renderBorrowed = true;
     unsigned activeTransfer = 0, historyCount = 0, feedbackMask = 0;
+    unsigned activeQueue = 0;
+    static constexpr unsigned VK_NULL_HANDLE = 0;
     bool hasPreviousFrameTime = false;
     libretrodroid::SlangRejectedReflection rejectedReflection {2, 1};
     bool presetRequested = true, geometryAllowed = true, reflectionAllowed = true;
@@ -106,7 +113,10 @@ struct Fixture {
         });
     }
     // -1 denotes continuation to the real Vulkan device/chain construction.
-    int admissionPrefix(const libretrodroid::SlangFrameGeometry* geometry, unsigned transfer) {
+    int admissionPrefix(const libretrodroid::SlangFrameGeometry* geometry, unsigned transfer,
+                        unsigned instance = 1, unsigned physicalDevice = 2,
+                        unsigned device = 3, unsigned getInstanceProcAddr = 4,
+                        unsigned graphicsQueue = 5) {
 #include "slang_admission_prefix_under_test.h"
         return -1;
     }
@@ -114,7 +124,8 @@ struct Fixture {
 #include "slang_admission_preflight_under_test.h"
         return -1;
     }
-    bool admissionReflection(const libretrodroid::SlangFrameGeometry* geometry, unsigned transfer) {
+    bool admissionReflection(const libretrodroid::SlangFrameGeometry* geometry, unsigned transfer,
+                             unsigned graphicsQueue = 5) {
 #include "slang_admission_reflection_under_test.h"
     }
     void releaseGpu() { release(); }
@@ -188,6 +199,8 @@ int main() {
         f.graphBudget.valid = bits & 32u;
         f.chain = bits & 64u ? &handle : nullptr;
         f.activeTransfer = bits & 128u ? 1u : 0u;
+        f.activeQueue = 5;
+        assert(f.deviceLimits.get({1,2,3,4}, [] { return 8192u; }) == 8192);
         f.geometryAllowed = bits & 256u;
         f.geometryRejected = true; // stale rejection must never leak to a new ensure.
         const bool eligible = (bits & 7u) == 5u && (!(bits & 8u) || g);
@@ -227,8 +240,25 @@ int main() {
         assert(f.rejectedReflection.history == (rejected ? history : 0u));
         assert(f.rejectedReflection.feedback == (rejected ? feedback : 0u));
         assert(f.activeTransfer == (rejected ? 0u : 1u));
+        assert(f.activeQueue == (rejected ? 0u : 5u));
         assert(f.maxImageDimension == 8192);
         assert(f.deviceLimits.get(deviceKey, [] { return 0u; }) == 8192);
+    }
+    for (unsigned bits = 0; bits < 32; ++bits) {
+        Fixture f;
+        f.chain = &handle;
+        f.activeQueue = 5;
+        f.activeTransfer = 1;
+        assert(f.deviceLimits.get({1,2,3,4}, [] { return 8192u; }) == 8192);
+        for (unsigned frame = 0; frame < 120; ++frame) {
+            assert(f.admissionPrefix(&geometry,1,1+bool(bits&1),2+bool(bits&2),
+                3+bool(bits&4),4+bool(bits&8),5+bool(bits&16)) == (bits == 0));
+            assert(!f.geometryRejected && !f.errorForThisPreset && f.chain == &handle && !f.frees);
+        }
+        // Incorrect identity cannot retire or poison the correct live chain.
+        assert(f.admissionPrefix(&geometry,1) == 1);
+        f.release();
+        assert(f.activeQueue == 0 && !f.deviceLimits.matches({1,2,3,4}));
     }
     for (unsigned bits = 0; bits < 1024; ++bits) {
         Fixture f;
