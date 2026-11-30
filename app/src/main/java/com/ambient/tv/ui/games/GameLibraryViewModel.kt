@@ -685,7 +685,7 @@ class GameLibraryViewModel @Inject constructor(
             scanProcessed = 0, scanDiscovered = 0) }
         if (scanFiles) metadata.importLocalFolder(folder.id, systemId = systemId)
         try {
-            metadata.enrichFolder(folder.id, automatic = scanFiles, systemId = systemId, maxParallelism = 2) { processed, known ->
+            metadata.enrichFolder(folder.id, automatic = scanFiles, systemId = systemId, maxParallelism = 6) { processed, known ->
                 updateScan { it.copy(scanProcessed = processed, scanDiscovered = known) }
             }
         } catch (error: GameMetadataBatchException) {

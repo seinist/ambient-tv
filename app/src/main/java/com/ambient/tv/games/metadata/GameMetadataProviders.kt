@@ -62,6 +62,7 @@ class GameMetadataProviders @Inject constructor(
     // ScreenScraper guests may have only one worker. A conservative shared API lane respects it.
     private val apiSlots = Semaphore(1)
     private val artworkSlots = Semaphore(2)
+    private val libretroArtworkSlots = Semaphore(6)
     private val screenScraperSlots = Semaphore(1)
     private val cooldowns = ConcurrentHashMap<String, Long>()
     private val minimumIntervals = ConcurrentHashMap<String, Long>()
@@ -101,7 +102,7 @@ class GameMetadataProviders @Inject constructor(
     suspend fun downloadArtwork(provider: String, reference: String, destination: File): Boolean {
         val url = sanitizedGameArtworkUrl(provider, reference)?.toHttpUrlOrNull()
             ?: throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-        return artworkSlots.withPermit {
+        return (if (provider == GameMetadataProviderIds.LIBRETRO) libretroArtworkSlots else artworkSlots).withPermit {
             withProviderSlot(provider) {
                 try {
                     val alternatives = listOfNotNull(url,

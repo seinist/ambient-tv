@@ -515,6 +515,24 @@ class GameLibraryRepositoryQueryTest {
         } finally { metadata.closeForTests() }
     }
 
+    @Test fun entireFolderGetsLocalCatalogNamesWithoutArtworkOrRomReads() = runBlocking {
+        seed("a", filename = "[Release] First Game (Europe).sfc", title = "INTERNAL FIRST")
+        seed("z", filename = "[Release] Last Game (Europe).sfc", title = "INTERNAL LAST")
+        val library = repository()
+        library.importDat("snes", """<datafile>
+            <game name="First Game (Europe)"><rom crc="AABBCCDD"/></game>
+            <game name="Last Game (Europe)"><rom crc="AABBCCEE"/></game>
+            </datafile>""".byteInputStream())
+        val metadata = metadataRepository(library, okhttp3.Interceptor {
+            throw AssertionError("Local catalog resolution must not request artwork")
+        })
+        try {
+            metadata.resolveFolderCatalogNames("snes")
+            assertEquals("First Game (Europe)", library.metadata("a")?.title)
+            assertEquals("Last Game (Europe)", library.metadata("z")?.title)
+        } finally { metadata.closeForTests() }
+    }
+
     @Test fun automaticCatalogNameUpdatesBrowseAndSurvivesMissingArtworkAndReopen() = runBlocking {
         seed("one", filename = "[Release] Super Mario World (Europe) [!].sfc", title = "INTERNAL NAME")
         val library = repository()

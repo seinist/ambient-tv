@@ -49,7 +49,7 @@ class GameMetadataRepository @Inject constructor(
 ) {
     private val gameLocks = Array(32) { Mutex() }
     private val previewLocks = Array(16) { Mutex() }
-    private val downloadSlots = Semaphore(2)
+    private val downloadSlots = Semaphore(6)
     private val nameDatabaseLock = Mutex()
     private val jobsLock = Any()
     private val folderJobs = mutableMapOf<String, MutableMap<Job, Int>>()
@@ -557,6 +557,42 @@ class GameMetadataRepository @Inject constructor(
             loaded
         }
 
+    /**
+     * Resolve the entire indexed folder from the local DAT before any artwork request.
+     * This is independent of provider availability, never opens a ROM, and preserves
+     * user/provider/sidecar locks via the same policy as individual refresh.
+     */
+    internal suspend fun resolveFolderCatalogNames(folderId: String, systemId: String? = null,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }): Unit = withContext(Dispatchers.IO) {
+        library.beginMetadataBatch()
+        try {
+            val total = library.folderGameCount(folderId, systemId)
+            var after: String? = null
+            var done = 0
+            onProgress(0, total)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val page = library.folderGames(folderId, after, 128, systemId)
+                if (page.isEmpty()) break
+                for (game in page) {
+                    currentCoroutineContext().ensureActive()
+                    withGame(game) { current ->
+                        val ticket = library.metadataTicket(current.fileId) ?: return@withGame
+                        val previous = library.metadata(current.fileId)
+                        catalogDisplayMetadata(current, previous, localCatalogMatches(current, previous))?.let {
+                            currentCoroutineContext().ensureActive()
+                            library.saveMetadata(ticket, it)
+                        }
+                    }
+                    done++
+                }
+                after = page.last().fileId
+                library.flushMetadataBatch()
+                onProgress(done, total)
+            }
+        } finally { library.endMetadataBatch() }
+    }
+
     /** Explicit folder work feeds this bounded queue; visible cards only reorder an active batch. */
     suspend fun enrichFolder(folderId: String, automatic: Boolean = false,
                              prioritizedFileIds: () -> List<String> = SharedGameArtworkPriority::prioritizedFileIds,
@@ -571,15 +607,16 @@ class GameMetadataRepository @Inject constructor(
                 try {
                     if (library.folders().none { it.id == folderId }) return@coroutineScope
                     val options = settings.options()
+                    val systems = (systemId?.let(::listOf) ?: library.indexedSystems())
+                        .filter { folderId in library.foldersWithSystem(it) }
+                    prepareNameCatalogs(systems, automatic)
+                    resolveFolderCatalogNames(folderId, systemId)
                     if (!options.enabled) {
                         if (!automatic) throw IOException(context.getString(
                             com.ambient.tv.R.string.game_metadata_settings_off_hint))
                         return@coroutineScope
                     }
                     if (automatic && !options.automatic) return@coroutineScope
-                    val systems = (systemId?.let(::listOf) ?: library.indexedSystems())
-                        .filter { folderId in library.foldersWithSystem(it) }
-                    prepareNameCatalogs(systems, automatic)
                     val total = library.folderGameCount(folderId, systemId)
                     var completed = 0
                     var failed = 0
@@ -600,12 +637,11 @@ class GameMetadataRepository @Inject constructor(
                     }
                     try {
                         onProgress(0, total)
-                        // The queue is single-owner under this mutex. Only the public
-                        // Libretro image endpoint gets a second worker; authenticated
-                        // providers retain serial requests and their quota behavior.
+                        // Only the public Libretro image endpoint gets additional workers.
+                        // Authenticated API requests retain their separate serial limits.
                         val batchLock = Mutex()
                         val parallelism = if (options.provider == GameMetadataProviderIds.LIBRETRO)
-                            maxParallelism.coerceIn(1, 2) else 1
+                            maxParallelism.coerceIn(1, 6) else 1
                         suspend fun worker() {
                             while (true) {
                                 currentCoroutineContext().ensureActive()
