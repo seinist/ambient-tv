@@ -8,7 +8,7 @@ import re
 import time
 from types import SimpleNamespace
 from run_core_benchmark import run, sha
-from core_benchmark_capture import (MAX_FRAMES, MAX_REPORT_BYTES, snapshot,
+from core_benchmark_capture import (MAX_FRAMES, MAX_REPORT_BYTES, snapshot, snapshot_digest,
                                     frame_window, parse_jit_counters, validate_thermal)
 from core_benchmark_fixture import validate_output_location
 from compare_core_profiles import compare, PUBLIC, unique_object, valid_digest
@@ -33,7 +33,7 @@ def read_matrix_capture(target, warmup, measured):
             raise ValueError(f"Invalid capture JSON object: {name}")
         return obj, digest
 
-    meta, _ = object_snapshot("metadata.json")
+    meta, metadata_sha = object_snapshot("metadata.json")
     summary, summary_digest = object_snapshot("capture-summary.json")
     build, report_sha = object_snapshot("build.json")
     if meta.get("build_report_sha256") != report_sha:
@@ -57,23 +57,38 @@ def read_matrix_capture(target, warmup, measured):
                 raise ValueError(f"Incorrect capture window: {key}")
     if type(summary.get("page_size")) is not int or summary["page_size"] not in (4096, 16384, 65536):
         raise ValueError("Invalid runtime page size")
-    return meta, summary, report_sha
+    evidence = {**receipt, "metadata.json": metadata_sha, "build.json": report_sha}
+    return meta, summary, report_sha, evidence
 
 
 def read_verified_window(target, meta, summary, warmup, measured):
     """Validate transferred trace and thermal evidence and bind per-frame A/V timing."""
     trace, trace_hash = snapshot(target, "capture.csv")
     require_capture_digest(meta, "capture.csv", trace_hash)
-    thermal, thermal_hash = snapshot(target, "capture-thermal.csv")
-    require_capture_digest(meta, "capture-thermal.csv", thermal_hash)
     frames, _, _ = frame_window(trace, summary["fps"], warmup, measured, diagnostic=True)
+    del trace
     first, last = frames[0][0], frames[-1][0] + frames[-1][1]
-    validate_thermal(thermal, first, last, True)
     schedule = hashlib.sha256()
     for _, _, rate, samples in frames:
         schedule.update((repr((rate, samples)) + "\n").encode("ascii"))
+    del frames
+    thermal, thermal_hash = snapshot(target, "capture-thermal.csv")
+    require_capture_digest(meta, "capture-thermal.csv", thermal_hash)
+    validate_thermal(thermal, first, last, True)
     return {"trace_sha256": trace_hash, "thermal_sha256": thermal_hash,
             "timing_sha256": schedule.hexdigest(), "first_ns": first, "last_ns": last}
+
+
+def verify_capture_evidence(output, captures):
+    """Recheck every observed receipt, including earlier replays, before acceptance."""
+    for directory, receipt in captures.items():
+        for name, expected in receipt.items():
+            limit = MAX_REPORT_BYTES if name.endswith((".json", ".txt")) else None
+            relative = directory + "/" + name
+            actual = (snapshot_digest(output, relative, limit) if limit is not None
+                      else snapshot_digest(output, relative))
+            if actual != expected:
+                raise ValueError("Benchmark evidence changed before acceptance: " + relative)
 
 
 def require_sequential_window(previous_end, window):
@@ -270,6 +285,7 @@ def matrix_once(args):
     initial_fixture=None
     previous_end=None
     measured_schedule=None
+    captures={}
     runs=[]
     results=[]
     ordered=list(expected)
@@ -290,7 +306,7 @@ def matrix_once(args):
                 options=resolve(config["options"]),output=target,
                 runtime=resolve(config["runtime"]) if config.get("runtime") else None,
                 rom=config["rom"],serial=initial_fixture["device_serial"] if initial_fixture is not None else args.serial,frames=warmup+measured,warmup_frames=warmup,training=False,renderer=config.get("renderer","auto")))
-            meta, summary, report_hash = read_matrix_capture(target, warmup, measured)
+            meta, summary, report_hash, evidence = read_matrix_capture(target, warmup, measured)
             build=meta["build"]
             if (build["profile"]!=profile or not summary["video_frames"]
                     or meta.get("verify_output") is not False or meta.get("verify_rewind") is not False
@@ -321,6 +337,7 @@ def matrix_once(args):
                          "thermal_sha256":window["thermal_sha256"],
                          "build_report":name+"/build.json","slices":name+"/capture.csv",
                          "thermal":name+"/capture-thermal.csv"})
+            captures[target.name] = evidence
             results.append({**summary,"round":i+1,"profile":profile})
             manifest={**identity,"profiles":ordered,"warmup_frames":warmup,"frames":measured,"runs":runs,"diagnostic_runner":True}
             (out/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
@@ -357,7 +374,7 @@ def matrix_once(args):
                 renderer=config.get("renderer","auto"),verify_output=True,
                 export_state=export_state,state_input=state_input,
                 verify_rewind=verify_rewind,rewind_budget_mib=config.get("rewind_budget_mib",256)))
-            meta, summary, report_hash = read_matrix_capture(target, warmup, measured)
+            meta, summary, report_hash, evidence = read_matrix_capture(target, warmup, measured)
             if (meta["build"]["binary_sha256"]!=result["profiles"][profile]["binary_sha256"] or
                 any(meta["build"].get(k)!=identity[k] for k in ("core","abi","commit","ndk")) or
                 meta["build"].get("profile")!=profile or
@@ -411,6 +428,7 @@ def matrix_once(args):
                                   type(proof.get("rewind_checked")) is not int or proof["rewind_checked"]<4 or
                                   type(proof.get("rewind_history_frames")) is not int or proof["rewind_history_frames"]<4):
                 raise ValueError("Missing complete rewind proof")
+            captures[target.name] = evidence
             return proof,summary
         def compare_replay(records, state_loaded=False):
             proofs={p:record[0] for p,record in records.items()}
@@ -443,7 +461,10 @@ def matrix_once(args):
                 reverse[p]=compare_replay({"baseline":base,p:own},state_loaded=True)
             result["reverse_state_interchange"]=reverse
         result["correctness_verified"]=True
-    (out/"comparison.json").write_text(json.dumps(result,indent=2)+"\n")
+    verify_capture_evidence(out, captures)
+    result["measured_timing_sha256"] = measured_schedule
+    result["capture_evidence_sha256"] = captures
+    (out/"comparison.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
