@@ -179,6 +179,10 @@ requested subset. A valid new ECDSA signature over the exact same manifest does
 not cause repeated index repair; a distinct signature is authenticated with the
 pinned key before it is treated as equivalent. Repair of an absent index still
 requires a complete unchanged signed snapshot and revalidates referenced assets.
+Index-only repair now also validates the actual installable ZIP layout and
+binary size before restoring the channel ref. Historical assets whose signed
+compressed size is already over the installer limit become individual rebuild
+requirements during planning; other unchanged core/ABI entries remain reusable.
 
 The local roundtrip exercised all three public profiles with 260 synthetic
 core/ABI jobs each, null/delta/full selection, historical source reuse and actual
