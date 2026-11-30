@@ -95,9 +95,6 @@ def validate_catalog(catalog):
                     or not re.fullmatch(r"[0-9a-f]{40}", engine["commit"])):
                 raise ValueError("Invalid melonDS engine dependency")
             validate_update_ref(engine["update_ref"])
-            if "MELONDS_REPOSITORY_" in entry.get("args", "") or any(
-                    "MELONDS_REPOSITORY_" in value for value in entry.get("abi_args", {}).values()):
-                raise ValueError("melonDS engine override must come from the catalog dependency")
         for field in ("args", "cppflags", "env", "jni"):
             if field in entry and (not isinstance(entry[field], str) or any(c in entry[field] for c in "\r\n\x00")):
                 raise ValueError(f"Invalid core build field: {field}")
@@ -107,6 +104,9 @@ def validate_catalog(catalog):
         overrides = entry.get("abi_args", {})
         if not isinstance(overrides, dict) or any(not isinstance(x, str) or any(c in x for c in "\r\n\x00") for x in overrides.values()) or not set(overrides) <= set(supported):
             raise ValueError("Invalid ABI-specific build arguments")
+        if engine is not None and ("MELONDS_REPOSITORY_" in entry.get("args", "") or any(
+                "MELONDS_REPOSITORY_" in value for value in overrides.values())):
+            raise ValueError("melonDS engine override must come from the catalog dependency")
         if entry["build"] not in {"ndk", "cmake"}:
             raise ValueError("Unknown build system")
         if entry["build"] == "ndk":
