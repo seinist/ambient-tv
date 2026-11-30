@@ -57,4 +57,29 @@ class GameProviderLabelCacheTest {
             check(outsideDir.listFiles()!!.isEmpty())
         } finally { top.deleteRecursively() }
     }
+    @Test fun interruptedIoIsNotAReferenceCacheMiss() {
+        val top = Files.createTempDirectory("labels-interrupt").toFile()
+        try {
+            val cache = GameProviderLabelCache(top, 65536, 1000)
+            val bytes = ByteArray(65536) { 7 }
+            check(cache.write("platforms", bytes) {})
+            val target = File(top, "tgdb_platforms.json")
+            Files.setLastModifiedTime(target.toPath(), FileTime.fromMillis(100))
+            for (error in listOf(java.io.InterruptedIOException("stop"),
+                java.nio.channels.ClosedByInterruptException())) {
+                for (failAt in 1..5) {
+                    var calls = 0
+                    check(runCatching {
+                        cache.read("platforms", 101) { if (++calls == failAt) throw error }
+                    }.exceptionOrNull() === error)
+                    calls = 0
+                    check(runCatching {
+                        cache.write("platforms", ByteArray(65536)) { if (++calls == failAt) throw error }
+                    }.exceptionOrNull() === error)
+                    check(target.readBytes().contentEquals(bytes))
+                    check(top.listFiles()!!.size == 1)
+                }
+            }
+        } finally { top.deleteRecursively() }
+    }
 }
