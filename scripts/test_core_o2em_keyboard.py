@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from core_hotpath_remaining import PATCHES, prepare_remaining
+from core_hotpath_remaining import PATCHES, prepare_remaining, remaining_compatibility_patch
 from core_hotpath_patches import patched_sources, replace_once
 
 
@@ -16,9 +16,11 @@ class O2emKeyboardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / relative
-            source.write_text(old)
+            compatibility = [p for p in PATCHES["o2em"]
+                             if remaining_compatibility_patch("o2em", p[0], p[1])]
+            source.write_text("\n\n".join(p[1] for p in compatibility))
             prepare_remaining(root, "o2em", replace_once, compatibility_only=True)
-            self.assertEqual(source.read_text(), new)
+            self.assertEqual(source.read_text(), "\n\n".join(p[2] for p in compatibility))
             for profile in ("baseline", "optimized", "optimized-a57"):
                 self.assertIn(relative, patched_sources("o2em", "arm64-v8a", profile))
             cc = shutil.which("cc")
