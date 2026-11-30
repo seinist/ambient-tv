@@ -13,6 +13,34 @@ struct Fixture {
     unsigned activeTransfer = 0, historyCount = 0, feedbackMask = 0;
     bool hasPreviousFrameTime = false;
     libretrodroid::SlangRejectedReflection rejectedReflection {2, 1};
+    bool presetRequested = true, geometryAllowed = true, reflectionAllowed = true;
+    unsigned selectedTransfer = 1;
+    struct Graph {
+        bool external = false, valid = true;
+        bool requested() const { return external; }
+        bool validForAdmission() const { return !external || valid; }
+    } graphBudget;
+    bool requested() const { return presetRequested; }
+    bool supportsTransfer(unsigned transfer) const { return transfer == selectedTransfer; }
+    bool allowsGeometry(const libretrodroid::SlangFrameGeometry&, unsigned history, unsigned feedback) const {
+        return geometryAllowed && (!(history || feedback) || reflectionAllowed);
+    }
+    bool allowsGeometry(const libretrodroid::SlangFrameGeometry& geometry) const {
+        return allowsGeometry(geometry, historyCount, feedbackMask);
+    }
+    // -1 denotes continuation to the real Vulkan device/chain construction.
+    int admissionPrefix(const libretrodroid::SlangFrameGeometry* geometry, unsigned transfer) {
+#include "slang_admission_prefix_under_test.h"
+        return -1;
+    }
+    int admissionPreflight(const libretrodroid::SlangFrameGeometry* geometry) {
+#include "slang_admission_preflight_under_test.h"
+        return -1;
+    }
+    bool admissionReflection(const libretrodroid::SlangFrameGeometry* geometry, unsigned transfer) {
+#include "slang_admission_reflection_under_test.h"
+    }
+    void releaseGpu() { release(); }
     unsigned errors = 0, calls = 0, frees = 0;
     bool supported = false, fail = false;
     struct Query {
@@ -71,5 +99,54 @@ int main() {
         assert(f.supports() == !expected);
         assert(f.calls == unsigned(admitted)+1);
     }
-    std::puts("PASS 64 sampled-source chain/cache states (120 repeated frame queries each)");
+    const libretrodroid::SlangFrameGeometry geometry {320,240,1920,1080,240,0,1440,1080};
+    for (unsigned bits = 0; bits < 512; ++bits) {
+        Fixture f;
+        f.presetRequested = bits & 1u;
+        f.errorForThisPreset = bits & 2u;
+        f.selectedTransfer = bits & 4u ? 1u : 0u;
+        f.graphBudget.external = bits & 8u;
+        const auto* g = bits & 16u ? &geometry : nullptr;
+        f.graphBudget.valid = bits & 32u;
+        f.chain = bits & 64u ? &handle : nullptr;
+        f.activeTransfer = bits & 128u ? 1u : 0u;
+        f.geometryAllowed = bits & 256u;
+        f.geometryRejected = true; // stale rejection must never leak to a new ensure.
+        const bool eligible = (bits & 7u) == 5u && (!(bits & 8u) || g);
+        const bool invalidGraph = eligible && (bits & 8u) && !(bits & 32u);
+        const bool ready = eligible && !invalidGraph && f.chain;
+        const bool retry = ready && f.activeTransfer == 1 && g && !f.geometryAllowed;
+        const int expected = !eligible || invalidGraph ? 0 : !f.chain ? -1 :
+            (f.activeTransfer == 1 && !retry);
+        assert(f.admissionPrefix(g,1) == expected);
+        assert(f.geometryRejected == retry);
+        assert(f.errorForThisPreset == (bool(bits & 2u) || invalidGraph));
+    }
+    for (unsigned bits = 0; bits < 32; ++bits) {
+        Fixture f;
+        const unsigned history = bits & 1u ? 2u : 0u, feedback = bits & 2u ? 1u : 0u;
+        const auto* g = bits & 4u ? &geometry : nullptr;
+        f.geometryAllowed = bits & 8u;
+        f.reflectionAllowed = bits & 16u;
+        f.rejectedReflection = {history,feedback};
+        f.geometryRejected = false;
+        const bool fits = g ? f.geometryAllowed && (!(history || feedback) || f.reflectionAllowed) :
+            !(history || feedback);
+        assert(f.admissionPreflight(g) == (fits ? -1 : 0));
+        assert(f.geometryRejected == (!fits && g));
+        f.geometryRejected = false;
+        f.chain = &handle;
+        f.historyCount = history;
+        f.feedbackMask = feedback;
+        const bool rejected = (history || feedback) && !fits;
+        assert(f.admissionReflection(g,1) == !rejected);
+        assert(f.geometryRejected == (rejected && g));
+        assert(f.frees == unsigned(rejected));
+        assert(bool(f.chain) == !rejected);
+        assert(!f.errorForThisPreset);
+        assert(f.rejectedReflection.history == (rejected ? history : 0u));
+        assert(f.rejectedReflection.feedback == (rejected ? feedback : 0u));
+        assert(f.activeTransfer == (rejected ? 0u : 1u));
+    }
+    std::puts("PASS 64 sampled-source states (120 repeated frame queries each), 512 admission gates and 32 reflected rejection/recovery states");
 }
