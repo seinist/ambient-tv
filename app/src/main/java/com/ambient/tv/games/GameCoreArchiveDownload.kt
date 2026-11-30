@@ -17,7 +17,8 @@ internal suspend fun awaitCoreArchiveDownload(
     if (integrity != null && integrity.size !in 1..maxBytes)
         throw GameCoreSignatureException("Invalid signed core size")
     awaitCoreHttpResponse(call) { response, checkActive ->
-        if (response.code != 200) throw IOException("HTTP ${response.code}")
+        if (response.code != 200 || response.headers.values("Content-Range").isNotEmpty())
+            throw IOException("Incomplete core archive HTTP response: ${response.code}")
         val body = response.body
         val length = body.contentLength().takeIf { it >= 0 }
         if (integrity != null && length != null && length != integrity.size)
