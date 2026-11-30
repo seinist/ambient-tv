@@ -180,7 +180,7 @@ class GameCoreChannel @Inject constructor() {
                 // from an arbitrary page or a failed request.
                 cachedReleases = try {
                     fetchReleaseHistory(30)
-                } catch (_: MetadataLimitException) {
+                } catch (_: CoreMetadataLimitException) {
                     fetchReleaseHistory(10)
                 }
                 cachedAt = System.currentTimeMillis()
@@ -228,11 +228,11 @@ class GameCoreChannel @Inject constructor() {
 
     @Serializable private data class IndexEnvelope(val manifest: String, val signature: String)
 
-    private fun fetchSignedIndex(profile: String): GameCoreManifest? {
+    private suspend fun fetchSignedIndex(profile: String): GameCoreManifest? {
         require(profile in indexedProfiles)
         val raw = try {
             get("https://raw.githubusercontent.com/${BuildConfig.CORES_REPO}/refs/heads/core-index-$profile/index.json", optional = true)
-        } catch (_: IndexNotFoundException) {
+        } catch (_: CoreIndexNotFoundException) {
             return null
         }
         try {
@@ -252,7 +252,7 @@ class GameCoreChannel @Inject constructor() {
         }
     }
 
-    private fun fetchReleaseHistory(pageSize: Int): List<Release> {
+    private suspend fun fetchReleaseHistory(pageSize: Int): List<Release> {
         val releases = mutableListOf<Release>()
         for (page in 1..100) {
             val batch = json.decodeFromString(ListSerializer(Release.serializer()),
@@ -263,34 +263,10 @@ class GameCoreChannel @Inject constructor() {
         throw IOException("Core release history exceeds supported search limit")
     }
 
-    private class MetadataLimitException : IOException("Core channel metadata exceeds limit")
-
-    /** Release-list and signature files are untrusted until the manifest signature is verified. */
-    private class IndexNotFoundException : IOException("Core channel index not found")
-
-    private fun get(url: String, optional: Boolean = false): ByteArray {
+    private suspend fun get(url: String, optional: Boolean = false): ByteArray {
         val builder = Request.Builder().url(url).header("Accept", "application/octet-stream, application/json")
         if (optional) builder.header("Cache-Control", "no-cache")
-        val request = builder.build()
-        http.newCall(request).execute().use { response ->
-            if (optional && response.code == 404) throw IndexNotFoundException()
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body
-            if (body.contentLength() > MAX_METADATA_BYTES)
-                throw MetadataLimitException()
-            val result = java.io.ByteArrayOutputStream()
-            body.byteStream().use { input ->
-                val buffer = ByteArray(16 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    if (result.size().toLong() + n > MAX_METADATA_BYTES)
-                        throw MetadataLimitException()
-                    result.write(buffer, 0, n)
-                }
-            }
-            return result.toByteArray()
-        }
+        return awaitCoreMetadata(http.newCall(builder.build()), MAX_METADATA_BYTES, optional)
     }
 
     @Serializable private data class Asset(
