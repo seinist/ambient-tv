@@ -7,6 +7,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameVulkanHdrSourceContractTest {
+    @Test fun softwareHlgRequiresExclusiveAcceptedSourceContract() {
+        val accepted = GameVulkanHdrSourceEvidence.observeSoftwareNegotiation(GameCoreHdrPixelHandshake(48))
+        assertEquals(GameVulkanTransferMode.HLG_BT2020, accepted.transfer)
+        assertEquals(9, accepted.primariesH273)
+        assertEquals(18, accepted.transferH273)
+        assertFalse(accepted.supports(GameVulkanTransferMode.PQ_BT2020))
+        for (bits in listOf(0, 16, 51, 60)) {
+            assertNull(GameVulkanHdrSourceEvidence.observeSoftwareNegotiation(GameCoreHdrPixelHandshake(bits)).transfer)
+        }
+    }
+
     private val beetleHdr = mapOf(
         "beetle_psx_hw_renderer" to "hardware_vk",
         "beetle_psx_hw_color_format" to "30bit_hdr",
