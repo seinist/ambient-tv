@@ -12,7 +12,8 @@ import subprocess
 
 CATALOG = Path(__file__).resolve().parents[1] / "cores/cores.json"
 ENGINE_SOURCES = ("src/OpenGLSupport.cpp", "src/GPU3D_OpenGL.cpp", "src/GPU2D_OpenGL.cpp",
-                  "src/GPU_OpenGL.cpp", "src/CMakeLists.txt")
+                  "src/GPU_OpenGL.cpp", "src/CMakeLists.txt", "src/GPU3D_Texcache.h",
+                  "src/OpenGL_shaders/2DSpriteFS.glsl")
 WRAPPER_SOURCES = ("CMakeLists.txt", "cmake/ConfigureFeatures.cmake",
                    "src/libretro/CMakeLists.txt", "src/libretro/PlatformOGLPrivate.h",
                    "src/libretro/render/opengl.cpp", "src/libretro/format.cpp", "cmake/FetchDependencies.cmake")
@@ -718,6 +719,29 @@ def prepare_engine(root, revision=None):
     prepare_engine_sources(root)
 
 
+def prepare_texcache(source):
+    source = replace(source, '#include "GPU.h"\n',
+        '#include "GPU.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_vram.h"\n#endif\n',
+        "texture cache dirty range header")
+    start = source.index("    bool CheckInvalid(")
+    begin = source.index("        u32 startBit =", start)
+    end = source.index("\n    }\n", begin)
+    original = source[begin:end]
+    if "dirty[j & ((vramSize / VRAMDirtyGranularity)-1)]" not in original:
+        raise ValueError("texture cache dirty range anchor changed")
+    return source[:begin] + """#ifdef HAVE_OPENGLES
+        if (!size || !vramSize || !dirty || !vram || vramSize % VRAMDirtyGranularity)
+            return false;
+        start %= vramSize;
+        const u32 startBit = start / VRAMDirtyGranularity;
+        const u32 bitsCount = u32((uint64_t(start % VRAMDirtyGranularity) +
+            size + VRAMDirtyGranularity - 1) / VRAMDirtyGranularity);
+        return ambient::melonds::dirtyCircular(dirty, vramSize / VRAMDirtyGranularity,
+            startBit, bitsCount) && MaskedHash(vram, vramSize, start, size) != oldHash;
+#else
+""" + original + "\n#endif" + source[end:]
+
+
 def prepare_engine_sources(root):
     shader = root / "src/OpenGLSupport.cpp"
     renderer = root / "src/GPU3D_OpenGL.cpp"
@@ -735,6 +759,7 @@ def prepare_engine_sources(root):
     sprites_destination = root / "src/ambient_ds_sprites.h"
     vram_destination = root / "src/ambient_ds_vram.h"
     sprite_shader = root / "src/OpenGL_shaders/2DSpriteFS.glsl"
+    texcache = root / "src/GPU3D_Texcache.h"
     if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination,vram_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
@@ -747,6 +772,7 @@ def prepare_engine_sources(root):
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 3})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
     sprite_text = correct_sprite_capture(sprite_shader.read_text())
+    texcache_text = prepare_texcache(texcache.read_text())
     header, pixels, geometry, scene, frame, scanline, layers, capture, sprites, vram = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES,VRAM))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
@@ -759,6 +785,7 @@ def prepare_engine_sources(root):
     sprites_destination.write_text(sprites)
     vram_destination.write_text(vram)
     sprite_shader.write_text(sprite_text)
+    texcache.write_text(texcache_text)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)
