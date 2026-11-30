@@ -9,14 +9,20 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
-import java.util.concurrent.ConcurrentHashMap
 
 /** A digest is reusable only for the same stable file, not just an equal size/date XOR. */
 internal class GameBiosDigestCache(private val digest: (File) -> String) {
     private data class Stamp(val size: Long, val modified: FileTime, val created: FileTime, val key: Any?)
-    private val checked = ConcurrentHashMap<String, Pair<Stamp, String>>()
+    private val lock = Any()
+    private val checked = HashMap<String, Pair<Stamp, String>>()
+    // Invalidation must not be undone by an in-flight digest, even for an unchanged stamp.
+    // One generation avoids retaining a separate tombstone for every invalidated path.
+    private var generation = Any()
 
-    fun invalidate(file: File) { checked.remove(file.absolutePath) }
+    fun invalidate(file: File) = synchronized(lock) {
+        checked.remove(file.absolutePath)
+        generation = Any()
+    }
 
     private fun stamp(file: File): Stamp? = try {
         val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
@@ -43,23 +49,30 @@ internal class GameBiosDigestCache(private val digest: (File) -> String) {
     fun lookup(file: File): String? {
         val path = file.absolutePath
         repeat(2) {
+            val observed = synchronized(lock) { generation }
             val identity = readOr({ return "" }) { stamp(file) }
-            if (identity == null) { checked.remove(path); return null }
-            if (identity.size > GameFirmwareDigest.MAX_BYTES) { checked.remove(path); return "" }
-            if (identity.key != null)
-                checked[path]?.takeIf { it.first == identity }?.let { checkInterrupted(); return it.second }
+            synchronized(lock) {
+                checkInterrupted()
+                if (observed !== generation) return@repeat
+                if (identity == null) { checked.remove(path); return null }
+                if (identity.size > GameFirmwareDigest.MAX_BYTES) { checked.remove(path); return "" }
+                if (identity.key != null)
+                    checked[path]?.takeIf { it.first == identity }?.let { return it.second }
+            }
             val value = readOr<String?>({ null }) { digest(file) }
             val after = readOr({ return "" }) { stamp(file) }
-            if (after == null) { checked.remove(path); return null }
-            if (identity == after) {
+            synchronized(lock) {
                 checkInterrupted()
-                if (value != null && identity.key != null) checked[path] = identity to value
-                return value.orEmpty()
+                if (observed !== generation) return@repeat
+                if (after == null) { checked.remove(path); return null }
+                if (identity == after) {
+                    if (value != null && identity.key != null) checked[path] = identity to value
+                    return value.orEmpty()
+                }
             }
         }
-        // Continuous replacement is not evidence that the current BIOS is valid.
+        // Continuous replacement/invalidation is not evidence that the current BIOS is valid.
         checkInterrupted()
-        checked.remove(path)
         return ""
     }
 }
