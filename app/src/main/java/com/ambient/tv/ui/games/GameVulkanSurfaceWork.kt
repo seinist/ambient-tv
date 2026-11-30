@@ -19,9 +19,15 @@ internal class GameVulkanSurfaceWork<C> {
      * window while native ownership may still belong to an obsolete one. */
     fun retireForSourceRevision(revision: Long, nativeAttached: Boolean, retire: () -> Boolean): Boolean {
         if (retiredSourceRevision == revision && !retirementPending) return true
-        if ((nativeAttached || retirementPending) && !retire()) {
+        if (nativeAttached || retirementPending) {
+            // The retirement callback may fail before clearing its own
+            // bookkeeping. Do not retain format or attachment proof in
+            // that case, and retry even if the native flag subsequently
+            // becomes false or the source revision remains unchanged.
             retirementPending = true
-            return false
+            val retired = runCatching(retire).getOrDefault(false)
+            detached()
+            if (!retired) return false
         }
         retirementPending = false
         retiredSourceRevision = revision
