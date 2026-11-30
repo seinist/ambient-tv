@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from core_hotpath_remaining import PATCHES, prepare_remaining
+from core_hotpath_remaining import PATCHES, prepare_remaining, remaining_compatibility_patch
 from core_hotpath_patches import replace_once
 from core_build_policy import COMPATIBILITY_HOTPATH_CORES
 
@@ -78,7 +78,10 @@ class NestopiaCrosshairTest(unittest.TestCase):
 
     def test_default_profile_patch(self):
         self.assertIn("nestopia",COMPATIBILITY_HOTPATH_CORES)
-        old,new=self.patch()
+        selected=[(old,new) for relative,old,new in PATCHES["nestopia"]
+                  if remaining_compatibility_patch("nestopia",relative,old)]
+        old="\n/* fixture */\n".join(old for old,_ in selected)
+        new="\n/* fixture */\n".join(new for _,new in selected)
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
             source=root/"libretro/libretro.cpp"
