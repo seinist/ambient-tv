@@ -32,12 +32,17 @@ PATCHES = {
     [
       "libretro/libretro.cpp",
       "                uint16 l, r;\n\n                for (int x = 0; x < (width >> 1); x++)\n                {\n                    l = *input++;\n                    r = *input++;\n                    *output++ = AVERAGE_565 (l, r);\n                }",
-      "                int x = 0;\n#if defined(__aarch64__)\n                const uint16x8_t mask = vdupq_n_u16(0xF7DE);\n                for (; x + 8 <= (width >> 1); x += 8)\n                {\n                    const uint16x8x2_t pairs = vld2q_u16(input);\n                    const uint16x8_t common = vandq_u16(pairs.val[0], pairs.val[1]);\n                    const uint16x8_t diff = vandq_u16(veorq_u16(pairs.val[0], pairs.val[1]), mask);\n                    vst1q_u16(output, vaddq_u16(common, vshrq_n_u16(diff, 1)));\n                    input += 16;\n                    output += 8;\n                }\n#endif\n                for (; x < (width >> 1); x++)\n                {\n                    uint16 l = *input++, r = *input++;\n                    *output++ = AVERAGE_565 (l, r);\n                }"
+      "                int x = 0;\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n                const uint16x8_t mask = vdupq_n_u16(0xF7DE);\n                for (; x + 8 <= (width >> 1); x += 8)\n                {\n                    const uint16x8x2_t pairs = vld2q_u16(input);\n                    const uint16x8_t common = vandq_u16(pairs.val[0], pairs.val[1]);\n                    const uint16x8_t diff = vandq_u16(veorq_u16(pairs.val[0], pairs.val[1]), mask);\n                    vst1q_u16(output, vaddq_u16(common, vshrq_n_u16(diff, 1)));\n                    input += 16;\n                    output += 8;\n                }\n#endif\n                for (; x < (width >> 1); x++)\n                {\n                    uint16 l = *input++, r = *input++;\n                    *output++ = AVERAGE_565 (l, r);\n                }"
     ],
     [
       "libretro/libretro.cpp",
       "#include \"libretro.h\"",
-      "#include \"libretro.h\"\n#if defined(__aarch64__)\n#include <arm_neon.h>\n#endif"
+      "#include \"libretro.h\"\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#endif"
+    ],
+    [
+      "libretro/libretro.cpp",
+      "                uint16 l, r;\n\n                l = 0;\n                for (int x = 0; x < (width >> 1); x++)\n                {\n                    r = *input++;\n                    *output++ = AVERAGE_565 (l, r);\n                    l = r;\n\n                    r = *input++;\n                    *output++ = AVERAGE_565 (l, r);\n                    l = r;\n                }",
+      "                uint16 l = 0;\n                int x = 0;\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n                const uint16x8_t mask = vdupq_n_u16(0xF7DE);\n                uint16x8_t previous = vdupq_n_u16(0);\n                for (; x + 8 <= width; x += 8)\n                {\n                    const uint16x8_t current = vld1q_u16(input);\n                    const uint16x8_t left = vextq_u16(previous, current, 7);\n                    const uint16x8_t common = vandq_u16(left, current);\n                    const uint16x8_t diff = vandq_u16(veorq_u16(left, current), mask);\n                    vst1q_u16(output, vaddq_u16(common, vshrq_n_u16(diff, 1)));\n                    previous = current;\n                    input += 8;\n                    output += 8;\n                }\n                l = vgetq_lane_u16(previous, 7);\n#endif\n                for (; x < width; ++x)\n                {\n                    const uint16 r = *input++;\n                    *output++ = AVERAGE_565(l, r);\n                    l = r;\n                }"
     ]
   ],
   "mgba": [
