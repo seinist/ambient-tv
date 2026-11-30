@@ -1,0 +1,18 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -617,6 +617,15 @@
+     }
+ #endif
++    // An empty detach before the optional software device starts is already
++    // retired. Do not trap a subsequent attach behind a failed no-op detach.
++    // Never infer retirement when any actual WSI ownership remains.
++    if (!ownedWindow && !isStarted() && !nativeSdrWindow &&
++            nativeSdrSurface == VK_NULL_HANDLE && nativeSdrSwapchain == VK_NULL_HANDLE) {
++        nativePresentation.invalidateFrame();
++        nativeSdrStatus.store(0u, std::memory_order_release);
++        return true;
++    }
+     // A surface callback queued after Vulkan shutdown must release its JNI-owned
+     // reference, not leave a dangling window in the singleton.
+     if (!isStarted() || hasFatalError() || shutdownReady) {
