@@ -121,13 +121,11 @@ diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk
 diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
 --- a/librashader-runtime-vk/src/filter_chain.rs
 +++ b/librashader-runtime-vk/src/filter_chain.rs
-@@ -838,9 +838,15 @@
-                 // or they won't render correctly for feedback.
-                 let output_size_override = if self.draw_last_pass_feedback {
-                     let output_image = OutputImage::new(&self.vulkan.device, target.image.clone())?;
+@@ -838,7 +838,13 @@
+                         intermediates.dispose_outputs(&image);
+                         image
+                     };
 -                    let out = RenderTarget::viewport_with_output(&output_image, viewport);
--
--                    let residual_fb = pass.draw(
 +                    // Feedback is a content texture, not the Android window.
 +                    // Never propagate letterbox offsets to the offscreen target.
 +                    // Both draws retain the same MVP and OutputSize semantics.
@@ -135,11 +133,9 @@ diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk
 +                        &output_image,
 +                        viewport.mvp.unwrap_or(librashader_runtime::quad::DEFAULT_MVP),
 +                    )?;
-+
-+                    let residual_fb = pass.draw(
+ 
+                     let residual_fb = pass.draw(
                          cmd,
-                         target.image.format,
-                         index,
 diff --git a/librashader-runtime-vk/src/texture.rs b/librashader-runtime-vk/src/texture.rs
 --- a/librashader-runtime-vk/src/texture.rs
 +++ b/librashader-runtime-vk/src/texture.rs
