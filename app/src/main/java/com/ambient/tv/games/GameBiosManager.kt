@@ -5,10 +5,13 @@ import com.ambient.tv.data.files.FileKeys
 import com.ambient.tv.data.files.FileStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.IOException
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,7 +55,8 @@ class GameBiosManager @Inject constructor(
     private val store: FileStore,
     private val access: FileAccess,
 ) {
-    private val checked = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+    private data class FirmwareStamp(val size: Long, val modified: FileTime, val key: Any?)
+    private val checked = java.util.concurrent.ConcurrentHashMap<String, Pair<FirmwareStamp, String>>()
 
     fun file(bios: GameBios, directory: File = storage.systemDirectory): File = File(directory, bios.file)
 
@@ -84,42 +88,16 @@ class GameBiosManager @Inject constructor(
         if (matches.isEmpty()) throw FileNotFoundException(name)
         access.prepare(source)
         val target = File(storage.systemDirectory, matches.first().second.file)
-        val partial = File(target.parentFile, target.name + ".partial")
-        try {
+        runInterruptible {
             access.open(source, path).use { media ->
-                if (media.size > MAX_BIOS_BYTES) throw IOException("BIOS file exceeds limit")
-                partial.outputStream().use { out ->
-                    val buffer = ByteArray(256 * 1024)
-                    var position = 0L
-                    while (true) {
-                        val count = media.read(position, buffer, buffer.size)
-                        if (count <= 0) break
-                        if (count.toLong() > MAX_BIOS_BYTES - position)
-                            throw IOException("BIOS file exceeds limit")
-                        out.write(buffer, 0, count)
-                        position += count
-                    }
-                    if (media.size > 0 && media.size != position) throw IOException("Incomplete BIOS file")
-                }
+                GameBiosInstall.install(target, media.size, matches.map { it.second.md5 }, media::read)
             }
-            val digest = md5(partial)
-            if (matches.none { it.second.md5.equals(digest, ignoreCase = true) })
-                throw IOException("BIOS checksum does not match any known firmware version")
-            val old = File(target.parentFile, target.name + ".previous")
-            old.delete()
-            if (target.isFile && !target.renameTo(old)) throw IOException("Cannot back up old BIOS")
-            if (!partial.renameTo(target)) {
-                if (old.isFile) old.renameTo(target)
-                throw IOException("Cannot store ${target.name}")
-            }
-            old.delete()
-            checked.remove(target.path)
-        } finally { partial.delete() }
-        val digest = md5(target)
+        }
+        checked.remove(target.path)
         GameBiosImport(
             file = target.name,
             systems = matches.map { it.first.name }.distinct(),
-            verified = matches.any { it.second.md5.equals(digest, ignoreCase = true) },
+            verified = true,
         )
     }
 
@@ -130,13 +108,20 @@ class GameBiosManager @Inject constructor(
     }
 
     private fun md5Cached(file: File): String {
-        val stamp = file.length() xor file.lastModified()
-        checked[file.path]?.takeIf { it.first == stamp }?.let { return it.second }
-        return md5(file).also { checked[file.path] = stamp to it }
+        fun stamp(): FirmwareStamp {
+            val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+            return FirmwareStamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey())
+        }
+        val before = stamp()
+        // A provider without a file key cannot reliably identify atomic same-size replacements.
+        if (before.key != null)
+            checked[file.path]?.takeIf { it.first == before }?.let { return it.second }
+        return md5(file).also {
+            if (before.key != null && stamp() == before) checked[file.path] = before to it
+        }
     }
 
     companion object {
-        private const val MAX_BIOS_BYTES = 32L * 1024 * 1024
         fun md5(file: File): String {
             val digest = MessageDigest.getInstance("MD5")
             file.inputStream().use { input ->

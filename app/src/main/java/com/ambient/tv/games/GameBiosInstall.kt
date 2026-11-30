@@ -1,0 +1,50 @@
+package com.ambient.tv.games
+
+import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
+/** Stage a verified firmware beside its destination; concurrent imports never share a stage. */
+internal object GameBiosInstall {
+    private const val MAX_BYTES = 32L * 1024 * 1024
+
+    fun install(target: File, size: Long, expectedMd5: Collection<String>,
+                readAt: (Long, ByteArray, Int) -> Int) {
+        if (size > MAX_BYTES) throw IOException("BIOS file exceeds limit")
+        val parent = target.absoluteFile.parentFile ?: throw IOException("Missing BIOS directory")
+        val stage = Files.createTempFile(parent.toPath(), ".bios-", ".partial").toFile()
+        try {
+            val digest = MessageDigest.getInstance("MD5")
+            val buffer = ByteArray(64 * 1024)
+            var position = 0L
+            stage.outputStream().use { out ->
+                while (true) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+                    val request = minOf(buffer.size.toLong(), MAX_BYTES - position + 1).toInt()
+                    val count = readAt(position, buffer, request)
+                    if (count < -1 || count > request) throw IOException("Invalid BIOS read")
+                    if (count <= 0) break
+                    if (count.toLong() > MAX_BYTES - position) throw IOException("BIOS file exceeds limit")
+                    if (size > 0 && count.toLong() > size - position) throw IOException("BIOS size changed")
+                    out.write(buffer, 0, count)
+                    digest.update(buffer, 0, count)
+                    position += count
+                }
+                if (position == 0L || size > 0 && position != size) throw IOException("Incomplete BIOS file")
+                out.fd.sync()
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (expectedMd5.none { it.equals(actual, ignoreCase = true) })
+                throw IOException("BIOS checksum does not match any known firmware version")
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+            // Same-directory atomic rename leaves the previous verified file visible until commit.
+            // If atomic replacement is unsupported, fail without deleting the old firmware.
+            Files.move(stage.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(stage.toPath())
+        }
+    }
+}

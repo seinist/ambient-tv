@@ -1,0 +1,109 @@
+package com.ambient.tv.games
+
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.Random
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.*
+import org.junit.Test
+
+class GameBiosInstallTest {
+    private fun md5(bytes: ByteArray) = MessageDigest.getInstance("MD5")
+        .digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun inDirectory(block: (File, File) -> Unit) {
+        val root = Files.createTempDirectory("bios-install").toFile()
+        try { block(root, File(root, "firmware.bin")) } finally { root.deleteRecursively() }
+    }
+
+    private fun reader(bytes: ByteArray, chunk: Int): (Long, ByteArray, Int) -> Int = { pos, buffer, count ->
+        if (pos == bytes.size.toLong()) -1 else minOf(chunk, count, bytes.size - pos.toInt()).also {
+            bytes.copyInto(buffer, 0, pos.toInt(), pos.toInt() + it)
+        }
+    }
+
+    @Test fun shortReadsAndUnknownSizesPublishOnlyTheCompleteVerifiedFile() = inDirectory { root, target ->
+        val old = byteArrayOf(1, 2, 3)
+        for (size in listOf(1, 7, 65535, 65536, 65537, 130001)) {
+            val data = ByteArray(size).also(Random(size.toLong())::nextBytes)
+            for (chunk in listOf(1, 17, 4096, 65536)) for (declared in listOf(size.toLong(), 0L, -1L)) {
+                target.writeBytes(old)
+                val read = reader(data, chunk)
+                GameBiosInstall.install(target, declared, listOf(md5(data).uppercase())) { pos, buffer, count ->
+                    if (pos % 4096L == 0L) assertArrayEquals(old, target.readBytes())
+                    read(pos, buffer, count)
+                }
+                assertArrayEquals(data, target.readBytes())
+                assertEquals(1, root.listFiles()!!.size)
+            }
+        }
+    }
+
+    @Test fun invalidReadsSizesChecksumsAndCancellationPreservePreviousFirmware() = inDirectory { root, target ->
+        val old = byteArrayOf(1, 2, 3)
+        target.writeBytes(old)
+        val digest = md5(old)
+        for (read in listOf<(Long, ByteArray, Int) -> Int>(
+            { _, _, _ -> -2 }, { _, _, count -> count + 1 }, { _, _, _ -> 0 },
+            { _, _, _ -> -1 }, reader(byteArrayOf(1), 1), reader(byteArrayOf(9, 8, 7), 3),
+            reader(byteArrayOf(1, 2, 3, 4), 4),
+        )) {
+            assertThrows(IOException::class.java) { GameBiosInstall.install(target, 3, listOf(digest), read) }
+            assertArrayEquals(old, target.readBytes())
+            assertEquals(1, root.listFiles()!!.size)
+        }
+        assertThrows(IOException::class.java) {
+            GameBiosInstall.install(target, 32L * 1024 * 1024 + 1, listOf(digest)) { _, _, _ ->
+                throw AssertionError("Oversized input must not be read")
+            }
+        }
+        assertThrows(IOException::class.java) {
+            GameBiosInstall.install(target, 0, listOf(digest)) { _, buffer, count -> buffer.fill(0, 0, count); count }
+        }
+        Thread.currentThread().interrupt()
+        try {
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                GameBiosInstall.install(target, 3, listOf(digest), reader(old, 3))
+            }
+        } finally { Thread.interrupted() }
+        assertArrayEquals(old, target.readBytes())
+        assertEquals(1, root.listFiles()!!.size)
+    }
+
+    @Test fun simultaneousImportsHaveIndependentStagesAndNeverPublishMixedFirmware() = inDirectory { root, target ->
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            repeat(10) {
+                val ready = CountDownLatch(2)
+                val go = CountDownLatch(1)
+                val inputs = listOf(ByteArray(8192) { 11 }, ByteArray(8192) { 22 })
+                val old = byteArrayOf(1, 2, 3)
+                target.writeBytes(old)
+                val futures = inputs.map { data ->
+                    pool.submit {
+                        val read = reader(data, 1000)
+                        GameBiosInstall.install(target, data.size.toLong(), listOf(md5(data))) { pos, buffer, count ->
+                            if (pos == 0L) {
+                                ready.countDown()
+                                check(go.await(10, TimeUnit.SECONDS))
+                            }
+                            read(pos, buffer, count)
+                        }
+                    }
+                }
+                try {
+                    assertTrue(ready.await(10, TimeUnit.SECONDS))
+                    assertEquals(2, root.listFiles()!!.count { it.name.endsWith(".partial") })
+                    assertArrayEquals(old, target.readBytes())
+                } finally { go.countDown() }
+                futures.forEach { it.get(10, TimeUnit.SECONDS) }
+                assertTrue(inputs.any { it.contentEquals(target.readBytes()) })
+                assertEquals(1, root.listFiles()!!.size)
+            }
+        } finally { pool.shutdownNow() }
+    }
+}
