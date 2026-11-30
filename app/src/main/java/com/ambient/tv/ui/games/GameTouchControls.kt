@@ -97,7 +97,8 @@ internal fun GameTouchControls(
         // A new layout cancels every old contact before its new targets become interactive.
         val independentN64 = presentation.n64 && n64IndependentTouchMapping(coreActions)
         key(layout, presentation, independentN64, style.stickDeadzonePercent, style.diagonalSensitivity, density, lifecycleOwner) {
-            val input = remember { GameTouchInput(layout, style) }
+            val input = remember { GameTouchInput(layout, style,
+                singleDirectionDpad = presentation.dpadActions.isNotEmpty()) }
             var state by remember { mutableStateOf(input.state) }
             val currentOnButton by rememberUpdatedState(onButton)
             val currentOnStick by rememberUpdatedState(onStick)

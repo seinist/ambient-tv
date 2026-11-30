@@ -92,6 +92,36 @@ class GameTouchContactTest {
         assertEquals(GameTouchInputState(), input.state)
     }
 
+    @Test fun actionPadSelectsOneCommandPerContactWithoutChangingMovementDiagonals() {
+        val action = GameTouchInput(layout, singleDirectionDpad = true)
+        val movement = GameTouchInput(layout)
+        val diagonal = Offset(90f, 90f)
+        assertTrue(action.press(1, diagonal))
+        assertTrue(movement.press(1, diagonal))
+        assertEquals(setOf(RetroPadButton.RIGHT), action.state.buttons)
+        assertEquals(setOf(RetroPadButton.RIGHT, RetroPadButton.DOWN), movement.state.buttons)
+        assertTrue(action.move(1, Offset(80f, 95f)))
+        assertEquals(setOf(RetroPadButton.DOWN), action.state.buttons)
+        assertTrue(action.press(2, Offset(10f, 50f)))
+        assertEquals(setOf(RetroPadButton.DOWN, RetroPadButton.LEFT), action.state.buttons)
+        assertTrue(action.move(1, Offset(50f, 50f)))
+        assertEquals(setOf(RetroPadButton.LEFT), action.state.buttons)
+        assertTrue(action.release(2))
+        assertEquals(GameTouchInputState(), action.state)
+    }
+
+    @Test fun aSingleKeypadAxisDoesNotSuppressAnOrdinaryAnalogStick() {
+        val presentation = GameTouchPresentation.Generic.copy(
+            stickActions = listOf(mapOf(RetroPadButton.RIGHT to "9")))
+        val state = GameTouchInputState(leftStick = Offset(.8f, .1f), rightStick = Offset(.3f, -.6f))
+        val projected = gameTouchOutputState(state, presentation, false)
+        assertEquals(Offset(1f, 0f), projected.leftStick)
+        assertEquals(state.rightStick, projected.rightStick)
+        assertEquals(Offset.Zero, gameTouchOutputState(state.copy(leftStick = Offset(-.8f, 0f)),
+            presentation, false).leftStick)
+        assertEquals(state, gameTouchOutputState(state, GameTouchPresentation.Generic, false))
+    }
+
     @Test fun invalidPositionsReleaseContributionWithoutLosingPointerOwnership() {
         val input = GameTouchInput(layout)
         val invalid = listOf(Offset.Unspecified, Offset(Float.NaN, 0f), Offset(0f, Float.NaN),

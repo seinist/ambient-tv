@@ -50,6 +50,7 @@ internal fun gameTouchButtonFeedback(
  */
 internal class GameTouchInput(private val layout: GameTouchLayout,
     style: TouchControlStyle = TouchControlStyle(),
+    private val singleDirectionDpad: Boolean = false,
 ) {
     private val deadzone = style.normalized().stickDeadzonePercent / 100f
     private val diagonalBoundary = when (style.diagonalSensitivity) {
@@ -122,7 +123,7 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
     private fun refresh(contact: Contact): Boolean {
         val position = contact.position
         val buttons = when (contact.target) {
-            Target.DPAD -> layout.dpad?.let { dpadMask(position, it, diagonalBoundary) } ?: 0
+            Target.DPAD -> layout.dpad?.let { dpadMask(position, it, diagonalBoundary, singleDirectionDpad) } ?: 0
             Target.FACES -> faceMaskAt(position)
             Target.BUTTONS -> utilityMaskAt(position)
             else -> 0
@@ -214,8 +215,9 @@ private fun buttonsFromMask(mask: Int): Set<RetroPadButton> = if (mask == 0) emp
     for (button in RetroPadButton.entries) if (mask and button.mask != 0) add(button)
 }
 
-private fun dpadMask(position: Offset, bounds: Rect, diagonalBoundary: Float = .41421356f): Int = eightWayMask(
-    position, bounds, deadzone = .22f, diagonalBoundary = diagonalBoundary,
+private fun dpadMask(position: Offset, bounds: Rect, diagonalBoundary: Float = .41421356f,
+    singleDirection: Boolean = false): Int = eightWayMask(
+    position, bounds, deadzone = .22f, diagonalBoundary = diagonalBoundary, singleDirection = singleDirection,
     up = RetroPadButton.UP, down = RetroPadButton.DOWN,
     left = RetroPadButton.LEFT, right = RetroPadButton.RIGHT,
 )
@@ -229,11 +231,15 @@ private fun eightWayMask(
     left: RetroPadButton,
     right: RetroPadButton,
     diagonalBoundary: Float = .41421356f,
+    singleDirection: Boolean = false,
 ): Int {
     if (!finiteTouchPosition(position) || bounds.width <= 0f || bounds.height <= 0f) return 0
     val x = (position.x - bounds.center.x) / (bounds.width / 2f)
     val y = (position.y - bounds.center.y) / (bounds.height / 2f)
     if (!x.isFinite() || !y.isFinite() || hypot(x, y) <= deadzone) return 0
+    // Action pads select one command per contact rather than a movement diagonal.
+    if (singleDirection) return if (abs(x) >= abs(y)) (if (x < 0f) left else right).mask
+        else (if (y < 0f) up else down).mask
     // tan(22.5 degrees): four cardinal and four diagonal sectors, each 45 degrees wide.
     var mask = 0
     if (abs(x) >= abs(y) * diagonalBoundary) mask = mask or (if (x < 0f) left else right).mask
@@ -270,14 +276,17 @@ internal fun gameTouchOutputState(
     independentN64: Boolean,
 ): GameTouchInputState {
     if (presentation.stickActions.isNotEmpty()) {
-        fun keypad(axis: Offset, index: Int): Offset =
-            when (gameTouchKeypadDirection(axis, presentation.stickActions.getOrElse(index) { emptyMap() })) {
+        fun keypad(axis: Offset, index: Int): Offset {
+            val actions = presentation.stickActions.getOrNull(index).orEmpty()
+            if (actions.isEmpty()) return axis
+            return when (gameTouchKeypadDirection(axis, actions)) {
                 RetroPadButton.LEFT -> Offset(-1f, 0f)
                 RetroPadButton.RIGHT -> Offset(1f, 0f)
                 RetroPadButton.UP -> Offset(0f, -1f)
                 RetroPadButton.DOWN -> Offset(0f, 1f)
                 else -> Offset.Zero
             }
+        }
         return state.copy(leftStick = keypad(state.leftStick, 0), rightStick = keypad(state.rightStick, 1))
     }
     if (!presentation.n64) return state
