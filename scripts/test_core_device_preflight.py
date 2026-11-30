@@ -4,6 +4,9 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import core_device_preflight as preflight
 
 from core_device_preflight import MACHINES, elf, runner_receipt, verify_downloads, verify_runner_receipt
 from core_device_qualification import ABIS, profiles_for
@@ -175,6 +178,80 @@ class PreflightTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify_downloads(cat_bytes, proof_bytes, source, run, 2, NDK,
                                      "arm64-v8a", "", False, directory, runner)
+
+    def test_snapshot_rejects_replaced_or_mutated_binary(self):
+        for abi in ABIS:
+            for case in ("replace", "mutate", "symlink", "fifo"):
+                with self.subTest(abi=abi, case=case), tempfile.TemporaryDirectory() as folder:
+                    path = Path(folder)/"runner"
+                    data = elf_bytes(abi, kind=2)
+                    path.write_bytes(data)
+                    original = preflight.elf_stream
+
+                    def change(stream, observed, target, executable):
+                        result = original(stream, observed, target, executable)
+                        if case == "mutate":
+                            with path.open("ab") as output:
+                                output.write(b"x")
+                        else:
+                            old = path.with_name("old")
+                            path.rename(old)
+                            if case == "replace":
+                                path.write_bytes(data)
+                            elif case == "symlink":
+                                path.symlink_to(old)
+                            else:
+                                import os
+                                os.mkfifo(path)
+                        return result
+
+                    with patch.object(preflight, "elf_stream", side_effect=change):
+                        with self.assertRaises((ValueError, OSError)):
+                            runner_receipt(path, abi, SHA, "20", 1)
+
+    def test_download_directory_replacement_and_symlink(self):
+        for case in ("root", "folder", "folder_change", "root_symlink"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                fixture = self.fixture(Path(folder), "arm64-v8a")
+                _, _, directory, _ = fixture
+                if case == "root_symlink":
+                    old = directory.with_name("old")
+                    directory.rename(old)
+                    directory.symlink_to(old, target_is_directory=True)
+                    with self.assertRaises(ValueError):
+                        self.check(fixture, "arm64-v8a")
+                    continue
+                original = preflight.binary_snapshot
+
+                def change(path, abi):
+                    result = original(path, abi)
+                    if case == "folder_change":
+                        (path.parent/"extra").touch()
+                    else:
+                        target = directory if case == "root" else path.parent
+                        old = target.with_name(target.name + "-old")
+                        target.rename(old)
+                        target.mkdir()
+                    return result
+
+                with patch.object(preflight, "binary_snapshot", side_effect=change):
+                    with self.assertRaises((ValueError, OSError)):
+                        self.check(fixture, "arm64-v8a")
+
+    def test_snapshot_rejects_nonregular_metadata(self):
+        import os
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            real = root/"real"
+            real.write_bytes(b"{}")
+            self.assertEqual(preflight.read_snapshot(real), b"{}")
+            link = root/"link"
+            link.symlink_to(real)
+            fifo = root/"fifo"
+            os.mkfifo(fifo)
+            for path in (root, link, fifo):
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    preflight.read_snapshot(path)
 
     def test_elf_contract(self):
         with tempfile.TemporaryDirectory() as folder:

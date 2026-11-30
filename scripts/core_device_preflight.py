@@ -2,42 +2,92 @@
 import argparse
 import hashlib
 import json
+import os
 import re
+import stat
+from contextlib import contextmanager
 from pathlib import Path
 import struct
 
-from check_elf_pages import MIN_ALIGN, load_alignments
+from check_elf_pages import MIN_ALIGN, stream_load_alignments
 from core_device_qualification import JITS, PUBLIC, bind_catalog_builds, decode_json, expected_matrix, profiles_for
 
 MACHINES = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40),
             "x86_64": (2, 62), "x86": (1, 3)}
 
 
-def regular(path):
-    if path.is_symlink() or not path.is_file() or path.stat().st_size <= 0:
+def identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+def directory_identity(path):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError(f"Invalid artifact directory: {path.name}")
+    return identity(info)
+
+
+def unchanged_directory(path, expected):
+    if directory_identity(path) != expected:
+        raise ValueError(f"Artifact directory changed during preflight: {path.name}")
+
+
+@contextmanager
+def snapshot(path):
+    """Bind all checks to one regular file and reject observable replacement/mutation."""
+    before = path.lstat()
+    if not stat.S_ISREG(before.st_mode) or before.st_size <= 0:
         raise ValueError(f"Missing regular nonempty artifact: {path.name}")
-    return path
+    # O_NONBLOCK also avoids hanging on a FIFO swapped in between lstat and open.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            expected = identity(before)
+            if identity(os.fstat(fd)) != expected:
+                raise ValueError(f"Artifact changed before preflight: {path.name}")
+            yield stream, before.st_size
+            if identity(os.fstat(fd)) != expected or identity(path.lstat()) != expected:
+                raise ValueError(f"Artifact changed during preflight: {path.name}")
+    finally:
+        os.close(fd)
 
 
-def sha(path):
-    with regular(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+def read_snapshot(path):
+    with snapshot(path) as (stream, size):
+        data = stream.read()
+        if len(data) != size:
+            raise ValueError(f"Artifact size changed during preflight: {path.name}")
+        return data
 
 
-def elf(path, abi, executable=False):
+def elf_stream(stream, path, abi, executable=False):
     elf_class, machine = MACHINES[abi]
-    with regular(path).open("rb") as stream:
-        header = stream.read(64)
+    stream.seek(0)
+    header = stream.read(64)
     if (len(header) < (64 if elf_class == 2 else 52)
             or header[:7] != b"\x7fELF" + bytes((elf_class, 1, 1))):
         raise ValueError("Wrong ELF class or encoding")
     kind, actual_machine, version = struct.unpack_from("<HHI", header, 16)
     if actual_machine != machine or version != 1 or kind not in ((2, 3) if executable else (3,)):
         raise ValueError("Wrong ELF machine, version or type")
-    alignments = load_alignments(path)
+    alignments = stream_load_alignments(stream, path)
     if not alignments or any(n < MIN_ALIGN or n & (n-1) for n in alignments):
         raise ValueError("Missing 16 KiB ELF load alignment")
     return alignments
+
+
+def elf(path, abi, executable=False):
+    with snapshot(path) as (stream, _):
+        return elf_stream(stream, path, abi, executable)
+
+
+def binary_snapshot(path, abi, executable=False):
+    with snapshot(path) as (stream, size):
+        alignments = elf_stream(stream, path, abi, executable)
+        stream.seek(0)
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        return digest, size, alignments
 
 
 def runner_receipt(runner, abi, source, run, attempt):
@@ -45,14 +95,14 @@ def runner_receipt(runner, abi, source, run, attempt):
             or not isinstance(run, str) or not re.fullmatch(r"[1-9][0-9]*", run)
             or type(attempt) is not int or attempt < 1):
         raise ValueError("Invalid benchmark runner build identity")
-    alignments = elf(runner, abi, executable=True)
+    digest, size, alignments = binary_snapshot(runner, abi, executable=True)
     return dict(schema=1, source_sha=source, run_id=run, run_attempt=attempt,
-                abi=abi, sha256=sha(runner), bytes=runner.stat().st_size,
+                abi=abi, sha256=digest, bytes=size,
                 pt_load_alignments=alignments)
 
 
 def verify_runner_receipt(runner, receipt, abi, source, run, current_attempt):
-    actual = decode_json(regular(receipt).read_bytes())
+    actual = decode_json(read_snapshot(receipt))
     if not isinstance(actual, dict):
         raise ValueError("Invalid benchmark runner receipt object")
     built_attempt = actual.get("run_attempt")
@@ -97,31 +147,34 @@ def verify_downloads(catalog_bytes, evidence_bytes, source, run, attempt, ndk, a
         for profile in profiles:
             name = ("core" if profile == "baseline" else "candidate-" + profile) + f"-{core}-{abi}"
             expected[name] = (core, profile)
+    root_identity = directory_identity(directory)
     if {p.name for p in directory.iterdir()} != expected.keys():
         raise ValueError("Downloaded artifact set differs from requested profiles")
     for name, (core, profile) in expected.items():
         folder = directory / name
-        if folder.is_symlink() or not folder.is_dir():
-            raise ValueError("Invalid artifact directory")
+        unchanged_directory(directory, root_identity)
+        folder_identity = directory_identity(folder)
         binary, build = folder / (core + "_libretro_android.so"), folder / "build.json"
-        raw = regular(build).read_bytes()
+        raw = read_snapshot(build)
         info = decode_json(raw)
         if not isinstance(info, dict):
             raise ValueError("Invalid downloaded build report object")
         identity = dict(core=core, abi=abi, commit=pins[core], profile=profile, ndk=ndk)
         if any(info.get(k) != v for k, v in identity.items()):
             raise ValueError("Downloaded build identity mismatch")
-        actual, size = sha(binary), binary.stat().st_size
+        actual, size, alignments = binary_snapshot(binary, abi)
         if info.get("binary_sha256") != actual or type(info.get("binary_bytes")) is not int or info["binary_bytes"] != size:
             raise ValueError("Downloaded core differs from its build report")
-        alignments = elf(binary, abi)
         if profile in PUBLIC:
             proof = evidence["builds"][name]
             if (proof["binary_sha256"] != actual or proof["binary_bytes"] != size
                     or proof["report_sha256"] != hashlib.sha256(raw).hexdigest()
                     or proof["pt_load_alignments"] != alignments):
                 raise ValueError("Downloaded core differs from independently reconciled catalog evidence")
+        unchanged_directory(folder, folder_identity)
+    unchanged_directory(directory, root_identity)
     elf(runner, abi, executable=True)
+    unchanged_directory(directory, root_identity)
     return len(expected)
 
 
@@ -159,7 +212,7 @@ def main():
                 args.directory, args.runner, args.runner_receipt, args.runner_run_id,
                 args.runner_run_attempt)):
         parser.error("Catalog evidence, run identity, downloads and runner required")
-    count = verify_downloads(args.catalog.read_bytes(), args.evidence.read_bytes(),
+    count = verify_downloads(read_snapshot(args.catalog), read_snapshot(args.evidence),
                              args.source, args.run_id, args.attempt, args.ndk, args.abi,
                              args.cores, args.include_jit, args.directory, args.runner)
     verify_runner_receipt(args.runner, args.runner_receipt, args.abi, args.source,
