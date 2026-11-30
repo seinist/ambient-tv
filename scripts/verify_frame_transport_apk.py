@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the actual packaged native libraries, including stripped ELF build IDs."""
 import argparse
+import hashlib
 import pathlib
 import struct
 import subprocess
@@ -89,7 +90,11 @@ def verify(apk, source, expected_abis=None, strip_tool=None):
                     if actual[2] != expected[2]:
                         raise ValueError(f"stale build ID: {name}")
                 elif packaged != original and not matches_stripped_library(packaged, original_path, strip_tool):
-                    raise ValueError(f"cannot prove build identity (missing build ID): {name}")
+                    raise ValueError(
+                        f"cannot prove build identity (missing build ID): {name} "
+                        f"(packaged {len(packaged)} B sha256 {hashlib.sha256(packaged).hexdigest()[:16]}, "
+                        f"source {original_path} {len(original)} B sha256 {hashlib.sha256(original).hexdigest()[:16]}, "
+                        f"strip tool {strip_tool or 'none'})")
             print(f"Verified APK native MPV/SVP build identities: {abi}")
 
 if __name__ == "__main__":
