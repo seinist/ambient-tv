@@ -963,6 +963,9 @@ class HomeViewModel @Inject constructor(
                 add("dlna")
             }
             if (appPreferences.trailersEnabled && trailerRepository.configured) add("trailers")
+            if (appPreferences.radioEnabled) add("radio")
+            if (appPreferences.telegramEnabled) add("telegram")
+            if (appPreferences.isRommConfigured) add("romm")
         }
     }
 
@@ -2523,7 +2526,10 @@ class HomeViewModel @Inject constructor(
         val gate = unreachableServers.current()
         val internet = onlineServices.state.value.unavailableServices(com.ambient.tv.data.browse.ONLINE_SERVICE_KEYS)
         val managed = gate.unreachable + (if (availability.serverOffline("romm")) setOf("romm") else emptySet())
-        return managed + internet
+        // A missing LAN is definitive for sources not already in a wake/check handoff.
+        val disconnected = if (!availability.hasNetwork())
+            (browseProviders.toSet() + setOf("tvheadend", "romm")) - gate.pendingSystems else emptySet()
+        return managed + internet + disconnected
     }
 
     private fun republishHomeVisibility() {
@@ -2537,8 +2543,8 @@ class HomeViewModel @Inject constructor(
         val system = sourceId.substringBefore(':')
         return system in unavailable || sourceId in unavailable ||
             (system == "tvheadend" && !appPreferences.isTvheadendConfigured) ||
-            (system != "tvheadend" && availability.serverOffline(
-                com.ambient.tv.livetv.liveTvHostSource(sourceId, system)))
+            (system != "tvheadend" && (!availability.hasNetwork() || availability.serverOffline(
+                com.ambient.tv.livetv.liveTvHostSource(sourceId, system))))
     }
 
     private fun homeTvReadUnconfirmed(sourceId: String): Boolean =
@@ -2616,8 +2622,9 @@ class HomeViewModel @Inject constructor(
         val retainedRows = if (playedRow == null) combinedRows else combinedRows
             .filterNot { it.id == playedRow.id } + playedRow
         // Keep the backing rows for partial refresh and recovery; only expose eligible shelves.
+        val activeSystems = retainedRows.map { it.id.substringBefore('.') }.distinct().filter(::homeSystemActive).toSet()
         val rows = retainedRows.filter { row ->
-            row.items.isNotEmpty() && homeRowVisible(row.id, offlineSystems, ::homeSystemActive)
+            row.items.isNotEmpty() && homeRowVisible(row.id, offlineSystems) { it in activeSystems }
         }
         // Re-evaluate on every publish, not just when the preview was fetched: the server
         // can go offline while Home is still open and its cached preview is still in memory.
@@ -2695,7 +2702,8 @@ class HomeViewModel @Inject constructor(
         val savedContentFocusExists = homeFocusRowId(rows, tvRows, savedFocus) != null
         // A view with no snapshot starts at the top-left item. Once that concrete view has its
         // own snapshot, recreating its destination restores it instead of sharing Home's focus.
-        val needsInitialTopLeft = (previous == null || previous.rowKeys.isEmpty()) && !savedContentFocusExists
+        val needsInitialTopLeft = ((previous == null || previous.rowKeys.isEmpty()) && !savedContentFocusExists) ||
+            (focusRecovery != null && focusRecovery.ratingKey == null && rowKeys.isNotEmpty())
         // Resolve the initial target while loading; the first actual focus event consumes it.
         val initialFocusTarget = if (trailerPlaybackReturn.target != null) {
             HomeInitialFocusTarget.NONE
