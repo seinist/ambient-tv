@@ -30,18 +30,34 @@ def verify_checkout(root, revision):
         ["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if actual != revision:
         raise ValueError(f"melonDS checkout mismatch: expected {revision}, got {actual}")
-HEADER = Path(__file__).resolve().parent / "native_melonds/ambient_gles_contract.h"
-PIXELS = HEADER.with_name("ambient_gles_pixels.h")
-GEOMETRY = HEADER.with_name("ambient_ds_geometry.h")
-SCENE = HEADER.with_name("ambient_ds_scene.h")
-FRAME = HEADER.with_name("ambient_ds_frame.h")
-SCANLINE = HEADER.with_name("ambient_ds_scanline.h")
-LAYERS = HEADER.with_name("ambient_ds_layers.h")
-CAPTURE = HEADER.with_name("ambient_ds_capture.h")
-SPRITES = HEADER.with_name("ambient_ds_sprites.h")
-VRAM = HEADER.with_name("ambient_ds_vram.h")
-DISPLAY = HEADER.with_name("ambient_ds_display.h")
-CAPTURE_RANGE = HEADER.with_name("ambient_ds_capture_range.h")
+SHARED_HEADER_DIR = Path(__file__).resolve().parent / "native_melonds"
+_SHARED_INCLUDE = re.compile(r'^\s*#\s*include\s*"(?P<name>ambient_[A-Za-z0-9_]+\.h)"', re.MULTILINE)
+
+
+def collect_shared_headers(sources, header_dir=SHARED_HEADER_DIR):
+    """Resolve all Ambient headers referenced by transformed GLES sources.
+
+    Resolve the transitive closure before modifying the engine checkout.
+    A newly included shared helper must not require another hand-maintained
+    copy list, and a missing helper must fail before any partial staging.
+    """
+    header_dir = Path(header_dir)
+    pending = {match.group("name") for source in sources
+               for match in _SHARED_INCLUDE.finditer(source)}
+    headers = {}
+    while pending:
+        name = min(pending)
+        pending.remove(name)
+        if name in headers:
+            continue
+        path = header_dir / name
+        if not path.is_file():
+            raise ValueError(f"Missing shared GLES header: {name}")
+        content = path.read_text()
+        headers[name] = content
+        pending.update(match.group("name") for match in _SHARED_INCLUDE.finditer(content)
+                       if match.group("name") not in headers)
+    return dict(sorted(headers.items()))
 
 
 def replace(source, old, new, label):
@@ -797,21 +813,9 @@ def prepare_engine_sources(root):
     two_d = root / "src/GPU2D_OpenGL.cpp"
     composition = root / "src/GPU_OpenGL.cpp"
     cmake = root / "src/CMakeLists.txt"
-    destination = root / "src/ambient_gles_contract.h"
-    pixel_destination = root / "src/ambient_gles_pixels.h"
-    geometry_destination = root / "src/ambient_ds_geometry.h"
-    scene_destination = root / "src/ambient_ds_scene.h"
-    frame_destination = root / "src/ambient_ds_frame.h"
-    scanline_destination = root / "src/ambient_ds_scanline.h"
-    layers_destination = root / "src/ambient_ds_layers.h"
-    capture_destination = root / "src/ambient_ds_capture.h"
-    sprites_destination = root / "src/ambient_ds_sprites.h"
-    vram_destination = root / "src/ambient_ds_vram.h"
-    display_destination = root / "src/ambient_ds_display.h"
-    capture_range_destination = root / "src/ambient_ds_capture_range.h"
     sprite_shader = root / "src/OpenGL_shaders/2DSpriteFS.glsl"
     texcache = root / "src/GPU3D_Texcache.h"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination,vram_destination,display_destination,capture_range_destination)):
+    if (root / "src/ambient_gles_contract.h").exists():
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -824,19 +828,15 @@ def prepare_engine_sources(root):
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
     sprite_text = correct_sprite_capture(sprite_shader.read_text())
     texcache_text = prepare_texcache(texcache.read_text())
-    header, pixels, geometry, scene, frame, scanline, layers, capture, sprites, vram, display, capture_range = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES,VRAM,DISPLAY,CAPTURE_RANGE))
-    destination.write_text(header)
-    pixel_destination.write_text(pixels)
-    geometry_destination.write_text(geometry)
-    scene_destination.write_text(scene)
-    frame_destination.write_text(frame)
-    scanline_destination.write_text(scanline)
-    layers_destination.write_text(layers)
-    capture_destination.write_text(capture)
-    sprites_destination.write_text(sprites)
-    vram_destination.write_text(vram)
-    display_destination.write_text(display)
-    capture_range_destination.write_text(capture_range)
+    headers = collect_shared_headers((compiler_text, renderer_text, two_d_text,
+                                      composition_text, texcache_text))
+    if not headers or "ambient_gles_contract.h" not in headers:
+        raise ValueError("GLES shared headers missing from transformed sources")
+    destinations = {root / "src" / name: content for name, content in headers.items()}
+    if any(path.exists() for path in destinations):
+        raise ValueError("GLES candidate has already been prepared or contains a conflicting header")
+    for path, content in destinations.items():
+        path.write_text(content)
     sprite_shader.write_text(sprite_text)
     texcache.write_text(texcache_text)
     shader.write_text(compiler_text)
