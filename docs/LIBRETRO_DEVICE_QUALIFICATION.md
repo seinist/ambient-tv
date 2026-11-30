@@ -170,6 +170,17 @@ automatic production-release or JIT-promotion decision.
 - `binaries`: each unique public core/ABI/profile's binary SHA-256 and
   build-report SHA-256. Different hashes for the same combination cannot be
   silently combined.
+- `coverage[].run_evidence`: every accepted run for the cell, sorted by run ID,
+  retaining the run attempt, device fingerprint, renderer, core pin, runner/NDK,
+  input/content/settings and fixture digests, measured window and paired rounds.
+  Each selected profile retains its binary digest, round timing/overrun metrics,
+  trace/thermal/build-report digests and output hashes. Verified state runs also
+  retain rewind and forward/reverse state-interchange evidence; limited runs retain
+  the explicit reason, never an unverified state proof. Different devices or
+  legal fixtures remain individually identifiable. FPS is retained when present;
+  its absence is not filled with a guessed value. The fingerprints are reported
+  by the trusted runner, not an independent hardware-model attestation. The
+  aggregate still does not replay the traces or demonstrate app/GPU performance.
 
 The workflow's exit status tests shell matrix completeness; inspect
 `full_state_coverage` and review any state limitations separately. A green
