@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 import re
 import stat
-from core_acceleration_audit import DRIVER, ASSEMBLER, assembler_source, build_commands, compile_source, DRIVER_VALUE_OPTIONS
+from core_acceleration_audit import DRIVER, ASSEMBLER, SOURCE, assembler_source, build_commands, compile_source, DRIVER_VALUE_OPTIONS
 
 
 def driver_options(args):
@@ -21,7 +21,28 @@ def driver_options(args):
             yield token, None
 
 
-def output_file(args, cwd):
+def single_driver_source(args):
+    """Recognize one source operand even for a non-object compiler action."""
+    sources = set()
+    tokens = iter(args)
+    literal = False
+    for token in tokens:
+        if not literal:
+            if token == "--":
+                literal = True
+                continue
+            if token in DRIVER_VALUE_OPTIONS:
+                if next(tokens, None) is None:
+                    return None
+                continue
+            if token.startswith("-"):
+                continue
+        if SOURCE.search(token):
+            sources.add(token.replace("\\", "/"))
+    return next(iter(sources)) if len(sources) == 1 else None
+
+
+def declared_output(args):
     output = None
     flags = set()
     for token, operand in driver_options(args):
@@ -41,7 +62,38 @@ def output_file(args, cwd):
             # basename in the current directory, not beside the source.
             suffix = ".bc" if "-emit-llvm" in flags else ".o"
             output = Path(source).with_suffix(suffix).name
-    return (cwd / output).resolve() if output else None
+        elif "-S" in flags and not flags & {"-E", "-M", "-MM", "-fsyntax-only"}:
+            source = single_driver_source(args)
+            if source is not None:
+                suffix = ".ll" if "-emit-llvm" in flags else ".s"
+                output = Path(source).with_suffix(suffix).name
+    return output
+
+
+def dependency_output_option(args):
+    """Explicit depfile destination, including stdout ('-')."""
+    dep = None
+    for token, operand in driver_options(args):
+        if token == "-MF":
+            dep = operand
+        elif token.startswith("-MF") and len(token) > 3:
+            dep = token[3:]
+        elif token.startswith(("-Wp,-MD,", "-Wp,-MMD,")):
+            parts = token.split(",")
+            if len(parts) == 3 and parts[2]:
+                dep = parts[2]
+    return dep
+
+
+def output_file(args, cwd):
+    flags = {token for token, _ in driver_options(args)}
+    if flags & {"-###", "--help", "--version", "-fsyntax-only"}:
+        return None
+    if flags & {"-M", "-MM"} and dependency_output_option(args) is not None:
+        # In dependency-only mode -MF takes precedence over -o.
+        return None
+    output = declared_output(args)
+    return (cwd / output).resolve() if output and output != "-" else None
 
 
 # Linker options whose next token is metadata, not an input object.
@@ -229,80 +281,29 @@ def dependency_file(args, cwd):
     """Return the depfile written by this invocation, if known."""
     # -MF alone does not generate a depfile. Never credit an old .d from
     # a previous compilation that used different includes or flags.
-    generates_depfile = False
-    dependency_only = False
-    dep = None
-    for token, operand in driver_options(args):
-        if token in {"-M", "-MM"}:
-            dependency_only = True
-        elif token in {"-MD", "-MMD"}:
-            generates_depfile = True
-        elif token == "-MF":
-            dep = operand
-        elif token.startswith("-MF") and len(token) > 3:
-            dep = token[3:]
-        elif token.startswith(("-Wp,-MD,", "-Wp,-MMD,")):
-            # GCC-compatible preprocessor forwarding used by some Makefiles.
-            parts = token.split(",")
-            if len(parts) == 3 and parts[2]:
-                generates_depfile = True
-                dep = parts[2]
-    if dependency_only:
-        # -M/-MM with -MF can overwrite an earlier compile's dependency
-        # file without producing an object. Without -MF the output is
-        # stdout or the explicit -o, which is tracked separately.
-        return (cwd / dep).resolve() if dep is not None else None
+    flags = {token for token, _ in driver_options(args)}
+    if flags & {"-###", "--help", "--version"}:
+        return None
+    dep = dependency_output_option(args)
+    if flags & {"-M", "-MM"}:
+        # Dependency-only mode with -MF may overwrite a compile's depfile
+        # without producing an object. Without -MF the output is stdout
+        # or the explicit -o, which is tracked separately.
+        return (cwd / dep).resolve() if dep is not None and dep != "-" else None
+    generates_depfile = bool(flags & {"-MD", "-MMD"}) or any(
+        token.startswith(("-Wp,-MD,", "-Wp,-MMD,")) and
+        len(token.split(",")) == 3 and token.split(",")[2] for token in flags)
     if not generates_depfile:
         return None
     if dep is None:
-        output = output_file(args, cwd)
+        output = declared_output(args)
         if output is not None:
-            # Clang's implicit depfile is output.replace_suffix(".d").
-            # Do not prefer an unrelated output.o.d left in the directory.
-            dep = str(output.with_suffix(".d"))
-    return (cwd / dep).resolve() if dep is not None else None
-
-
-DEPFILE_BYTE_LIMIT = 16 * 1024 * 1024
-DEPFILE_WORD_LIMIT = 250_000
-DEPFILE_PATH_LIMIT = 4096
-
-
-def read_depfile(file):
-    # A generated Make rule can be large, but it is never an unbounded
-    # input. Open nonblocking so an unexpected FIFO cannot hang the audit.
-    fd = os.open(file, os.O_RDONLY | os.O_NONBLOCK)
-    try:
-        before = os.fstat(fd)
-        if not stat.S_ISREG(before.st_mode) or before.st_size > DEPFILE_BYTE_LIMIT:
-            raise ValueError(f"Invalid compiler dependency file size/type: {file}")
-        chunks = bytearray()
-        while len(chunks) <= before.st_size:
-            chunk = os.read(fd, min(65536, before.st_size + 1 - len(chunks)))
-            if not chunk:
-                break
-            chunks.extend(chunk)
-        after = os.fstat(fd)
-        if (len(chunks) != before.st_size
-                or before.st_size != after.st_size
-                or before.st_mtime_ns != after.st_mtime_ns
-                or before.st_ctime_ns != after.st_ctime_ns):
-            raise ValueError(f"Compiler dependency file changed during read: {file}")
-    finally:
-        os.close(fd)
-    return chunks.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
-
-
-def custom_dependency_target(args):
-    # -MT/-MQ may deliberately name a target other than the object.
-    # Preserve that compiler feature; still require the primary source.
-    for token, _ in driver_options(args):
-        if token.startswith(("-MT", "-MQ")):
-            return True
-        if token.startswith("-Wp,") and any(
-                part.startswith(("-MT", "-MQ")) for part in token[4:].split(",")):
-            return True
-    return False
+            # Even -o - writes the default depfile '-.d' (not stdout).
+            dep = str(Path(output).with_suffix(".d"))
+        elif (source := single_driver_source(args)) is not None:
+            # Preprocessor/syntax actions may still write a default .d.
+            dep = Path(source).with_suffix(".d").name
+    return (cwd / dep).resolve() if dep is not None and dep != "-" else None
 
 
 def source_dependencies(args, cwd):
