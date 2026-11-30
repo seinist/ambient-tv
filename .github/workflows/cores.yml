@@ -204,6 +204,7 @@ jobs:
         with:
           name: release-plan-${{ inputs.profile || 'baseline' }}
           path: release-plan/
+          overwrite: true
           if-no-files-found: error
           retention-days: 14
       # Check the secret BEFORE spending 104 core-build jobs on a release that cannot

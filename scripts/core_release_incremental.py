@@ -45,13 +45,16 @@ def policy_fingerprint(job, root):
     # Planner output is already included as the complete selected job.
     # Shared verification and dispatch code remains a conservative dependency.
     isolated = {"prepare_mupen_offsets", "prepare_snes_threading",
-                "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake"}
+                "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake",
+                "prepare_ppsspp_direct_vulkan_source"}
     omitted = isolated | {"plan", "selection", "PROFILES"}
     common = [n for n in nodes if named(n) not in omitted]
     selected = set()
     profile, core = job["profile"], job["core"]
     if core == "citra2018":
         selected.add("prepare_citra_cmake")
+    if core == "ppsspp":
+        selected.add("prepare_ppsspp_direct_vulkan_source")
     if profile in {"o3", "thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
         if core == "panda3ds":
             selected.add("prepare_panda_cmake")
@@ -113,6 +116,72 @@ def acceleration_fingerprint(job, root):
                               "rules": rules}, sort_keys=True).encode())
 
 
+def vulkan_fingerprint(core, root):
+    """Hash the chosen source patch and its actual global dependencies.
+
+    Unknown dispatch shapes fall back to the full recipe, never to an
+    incomplete key. Adding a simple branch for another core does not change
+    the selected recipe or require rebuilding unrelated cores.
+    """
+    nodes = syntax(root / "scripts/core_vulkan_frame_contract.py")
+    definitions = {named(n): n for n in nodes if named(n)}
+    dispatch = definitions.get("prepare_vulkan_frame_contract")
+    table = definitions.get("CORE_SOURCES")
+    if not isinstance(dispatch, ast.FunctionDef) or len(dispatch.body) != 1 or not isinstance(table, ast.Assign) or not isinstance(table.value, ast.Dict):
+        return semantic(nodes)
+    branches = {}
+    branch = dispatch.body[0]
+    while isinstance(branch, ast.If):
+        test = branch.test
+        if not (isinstance(test, ast.Compare) and isinstance(test.left, ast.Name)
+                and test.left.id == "core" and len(test.ops) == 1
+                and isinstance(test.ops[0], ast.Eq) and len(test.comparators) == 1
+                and isinstance(test.comparators[0], ast.Constant)
+                and isinstance(test.comparators[0].value, str)
+                and len(branch.body) == 1):
+            return semantic(nodes)
+        name = test.comparators[0].value
+        if name in branches:
+            return semantic(nodes)
+        branches[name] = branch.body[0]
+        if not branch.orelse:
+            break
+        if len(branch.orelse) != 1 or not isinstance(branch.orelse[0], ast.If):
+            return semantic(nodes)
+        branch = branch.orelse[0]
+    else:
+        return semantic(nodes)
+    try:
+        sources = {ast.literal_eval(k): v for k, v in zip(table.value.keys, table.value.values)}
+    except (ValueError, TypeError):
+        return semantic(nodes)
+    if set(sources) != set(branches):
+        return semantic(nodes)
+    selected = branches.get(core)
+    # Include imports and any unnamed top-level statements conservatively.
+    common = [n for n in nodes if named(n) is None]
+    pending = [selected] if selected is not None else []
+    if core in sources:
+        pending.append(sources[core])
+    # Include the dispatch signature even though unrelated branches are excluded.
+    common.append(dispatch.args)
+    used = set()
+    while pending:
+        node = pending.pop()
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
+                name = child.id
+                if name in {"CORE_SOURCES", "prepare_vulkan_frame_contract"}:
+                    return semantic(nodes)
+                if name in definitions and name not in used:
+                    used.add(name)
+                    pending.append(definitions[name])
+    relevant = common + [n for n in nodes if named(n) in used]
+    if selected is not None:
+        relevant += [selected, sources[core]]
+    return semantic(relevant)
+
+
 def fingerprint(job, ndk, root=ROOT):
     # Shared toolchain/build/audit changes invalidate affected signed builds.
     # Core-specific source patches and NDK helpers are scoped to their core.
@@ -120,7 +189,8 @@ def fingerprint(job, ndk, root=ROOT):
     start = workflow.index("      - name: Install NDK")
     end = workflow.index("      - uses: actions/upload-artifact", start)
     files = {p: digest((root / "scripts" / p).read_bytes()) for p in SHARED
-             if p not in {"core_build_policy.py", "core_acceleration_audit.py"}}
+             if p not in {"core_build_policy.py", "core_acceleration_audit.py", "core_vulkan_frame_contract.py"}}
+    files["core_vulkan_frame_contract.py"] = vulkan_fingerprint(job["core"], root)
     files["core_build_policy.py"] = policy_fingerprint(job, root)
     files["core_acceleration_audit.py"] = acceleration_fingerprint(job, root)
     if job["core"] == "noods" or job["profile"] in {"core-hotpaths", "optimized", "optimized-a57", "citra-arm64-jit",
@@ -260,7 +330,7 @@ def signed_history(repo, profile, desired, root=ROOT):
                          source["size"] == e["source_size"])
             if source_ok:
                 e = dict(e, source_tag=source_tag)
-            device_ok = profile not in {"citra-arm64-jit", "yabause-arm64-jit"} or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
+            device_ok = profile in {"baseline", "optimized", "optimized-a57"} or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
             records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
             break

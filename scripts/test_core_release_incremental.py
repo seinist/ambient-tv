@@ -217,6 +217,14 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             self.assertEqual({core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]},
                              {"panda3ds"})
             policy.write_text(original)
+            policy.write_text(original.replace("PPSSPP per-frame lifetime proof", "PPSSPP revised lifetime proof"))
+            self.assertEqual({core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]}, {"ppsspp"})
+            policy.write_text(original)
+            vulkan = root / "scripts/core_vulkan_frame_contract.py"
+            original_vulkan = vulkan.read_text()
+            vulkan.write_text(original_vulkan.replace("ParaLLEl VI image ownership", "ParaLLEl revised ownership"))
+            self.assertEqual({core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]}, {"parallel_n64"})
+            vulkan.write_text(original_vulkan)
             patches = root / "scripts/core_hotpath_remaining.py"
             patches.write_text(patches.read_text().replace("idle stick needs neither sqrt nor atan2", "idle stick skips sqrt and atan2"))
             changed = {core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]}
