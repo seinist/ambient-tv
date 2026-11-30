@@ -63,6 +63,17 @@ internal class GameVulkanPresentationEvidence {
 
     fun record(key: Key, accepted: Boolean) { decision = Decision(key, accepted) }
 
+    /** GL thread: a superseded JNI operation can still have changed native WSI.
+     * Retire a failed attempt even if another probe is queued, and retire a
+     * successful attempt for a no-longer-current window/generation. The queued
+     * successor has not run yet. Same-key successful metadata probes can keep
+     * the attachment, but only the latest may publish a positive decision.
+     */
+    fun finishAttempt(key: Key, activeKey: Key?, latest: Boolean, accepted: Boolean): Boolean {
+        if (activeKey == key && (latest || !accepted)) record(key, accepted)
+        return !accepted || activeKey != key
+    }
+
     fun isAccepted(key: Key?): Boolean = key != null &&
         decision?.let { it.key == key && it.accepted } == true
 
