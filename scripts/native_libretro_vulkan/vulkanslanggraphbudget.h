@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "vulkanslanggeometry.h"
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <string>
@@ -52,13 +53,14 @@ class SlangGraphBudget {
             format == "R32G32_SFLOAT" || format == "R32G32_UINT") return 8;
         return 16;
     }
+    // Zero denotes an unavailable or oversized source, not a format estimate.
     static unsigned shaderBytes(const std::string& path) {
         std::ifstream in(path, std::ios::binary | std::ios::ate);
-        if (!in || in.tellg() <= 0 || in.tellg() > 512 * 1024) return 16;
+        if (!in || in.tellg() <= 0 || in.tellg() > 512 * 1024) return 0;
         const auto size = static_cast<size_t>(in.tellg());
         std::string source(size, '\0');
         in.seekg(0);
-        if (!in.read(source.data(), static_cast<std::streamsize>(size))) return 16;
+        if (!in.read(source.data(), static_cast<std::streamsize>(size))) return 0;
         // librashader uses RGBA8 when no format pragma is present.
         // Match whitespace variants accepted by the signed-source policy,
         // including "# pragma" and tabs. A second directive is ambiguous
@@ -386,8 +388,9 @@ public:
                 auto& pass = passes[index];
                 const auto expected = "pass" + std::to_string(index) + ".slang";
                 if (pass.sourceSeen || value != expected) return;
-                pass.sourceSeen = true;
                 pass.texelBytes = shaderBytes(directory + expected);
+                if (!pass.texelBytes) return;
+                pass.sourceSeen = true;
                 continue;
             }
             const auto floating = passIndex("float_framebuffer", index);
