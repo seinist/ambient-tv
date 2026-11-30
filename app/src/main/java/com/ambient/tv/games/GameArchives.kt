@@ -107,7 +107,7 @@ object GameArchives {
         method == ZipMethod.ZSTD.code || method == ZipMethod.ZSTD_DEPRECATED.code
 
     private fun ZipFile.canReadGameEntry(entry: ZipArchiveEntry): Boolean =
-        !entry.usesZstandard() && canReadEntryData(entry)
+        !entry.isUnixSymlink && !entry.usesZstandard() && canReadEntryData(entry)
 
     private fun prefixLength(system: GameSystem?, name: String): Int = when {
         // Disc signatures must also constrain explicit assignments of packed ISO files.
@@ -177,7 +177,7 @@ object GameArchives {
         "7z" -> SevenZFile.builder().setSeekableByteChannel(MediaChannel(media))
             .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
             val candidates = boundedProbeEntries(seven.entries.asSequence()) ?: return@use null
-            val entry = choose(candidates.filterNot { it.isDirectory }, systemId, originalPath) { it.name } ?: return@use null
+            val entry = choose(candidates.filterNot { it.isDirectory || it.isAntiItem }, systemId, originalPath) { it.name } ?: return@use null
             val byName = GameSystems.forAssignedFile(entry.name, systemId,
                 GameSystems.forSourceFile(entry.name, archiveEntryPath(originalPath, entry.name)))
             // Advancing to later entries of a solid 7z could decompress gigabytes.
@@ -328,7 +328,7 @@ object GameArchives {
         val budget = GameArchiveExtractionBudget(maxOutputBytes)
         val buffer by lazy { ByteArray(minOf(256L * 1024, maxOutputBytes).toInt()) }
         var entries = 0
-        val names = mutableSetOf<String>()
+        val outputPaths = GameArchivePaths(folder)
         val files = mutableListOf<File>()
         fun checkInterrupted() {
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
@@ -338,20 +338,7 @@ object GameArchives {
             if (++entries > MAX_EXTRACT_ENTRIES)
                 throw GameArchiveException("${archive.name}: too many archive entries")
         }
-        fun target(name: String): File {
-            // Keep safe relative paths: a CUE in Game/disc.cue must find its tracks
-            // in Game/tracks/, without flattening unrelated names onto each other.
-            val relative = GameRomPreparer.safeRelativePath(name)
-                ?: throw GameArchiveException("${archive.name}: unsafe extracted path $name")
-            if (!names.add(relative.lowercase(java.util.Locale.ROOT))) {
-                throw GameArchiveException("${archive.name}: duplicate extracted file $relative")
-            }
-            val out = File(folder, relative)
-            if (out.parentFile?.mkdirs() == false && out.parentFile?.isDirectory != true) {
-                throw GameArchiveException("${archive.name}: cannot prepare extracted folder")
-            }
-            return out.also(files::add)
-        }
+        fun target(name: String): File = outputPaths.file(name).also(files::add)
         fun copyChecked(out: OutputStream, read: (ByteArray) -> Int) {
             while (true) {
                 checkInterrupted()
@@ -371,6 +358,8 @@ object GameArchives {
                 directory.forEach { entry ->
                     visitEntry()
                     if (entry.isDirectory) return@forEach
+                    if (entry.isUnixSymlink)
+                        throw GameArchiveException("Symbolic link in game archive: ${entry.name}")
                     if (entry.usesZstandard()) {
                         throw GameArchiveException("${archive.name}: Zstandard ZIP entry is not supported: ${entry.name}")
                     }
@@ -474,24 +463,19 @@ object GameArchives {
     ): File? {
         require(maxOutputBytes in 1..MAX_BYTES)
         fun write(name: String, expectedSize: Long, input: InputStream, expectedCrc: Long? = null): File {
-            val relative = GameRomPreparer.safeRelativePath(name)
-                ?: throw GameArchiveException("Unsafe ROM filename in compressed archive")
-            if (expectedSize > maxOutputBytes) throw GameArchiveException("Unpacked ROM exceeds cache budget")
-            val target = File(content, relative)
-            if (target.parentFile?.mkdirs() == false && target.parentFile?.isDirectory != true)
-                throw GameArchiveException("Cannot prepare ROM cache directory")
-            val partial = File(target.parentFile, target.name + ".partial")
-            partial.delete()
-            try {
-                input.use { source ->
+            return input.use { source ->
+                if (expectedSize > maxOutputBytes) throw GameArchiveException("Unpacked ROM exceeds cache budget")
+                val target = GameArchivePaths(content).file(name)
+                val partial = File.createTempFile(".rom-stage-", ".partial", target.parentFile)
+                try {
                     partial.outputStream().buffered(256 * 1024).use { output ->
                         copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
                     }
+                    if (!partial.renameTo(target)) throw GameArchiveException("Cannot complete extracted ROM")
+                    target
+                } finally {
+                    partial.delete()
                 }
-                if (!partial.renameTo(target)) throw GameArchiveException("Cannot complete extracted ROM")
-                return target
-            } finally {
-                partial.delete()
             }
         }
         val fullExtractionFormats = setOf("cue", "gdi", "m3u", "iso", "wad", "iwad", "pwad", "pk3", "ipk3", "pak")
@@ -519,8 +503,9 @@ object GameArchives {
             "7z" -> SevenZFile.builder().setSeekableByteChannel(MediaChannel(media))
                 .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
                 val files = boundedProbeEntries(seven.entries.asSequence()) ?: return@use null
-                if (files.any { !it.isDirectory && requiresFullExtraction(it.name) }) return@use null
-                val rom = singleLaunchCandidate(files.filterNot { it.isDirectory }, systemId, originalPath) { it.name }
+                val regular = files.filterNot { it.isDirectory || it.isAntiItem }
+                if (regular.any { requiresFullExtraction(it.name) }) return@use null
+                val rom = singleLaunchCandidate(regular, systemId, originalPath) { it.name }
                     ?.takeIf { eligible(it.name) } ?: return@use null
                 var first = seven.nextEntry
                 // Empty directory/file records have no compressed stream. Never
@@ -606,7 +591,7 @@ object GameArchives {
         }
         "7z" -> SevenZFile.builder().setSeekableByteChannel(MediaChannel(media))
             .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
-            boundedProbeEntries(seven.entries.asSequence())?.filterNot { it.isDirectory }?.map { it.name }
+            boundedProbeEntries(seven.entries.asSequence())?.filterNot { it.isDirectory || it.isAntiItem }?.map { it.name }
         }
         "gz", "rar" -> listOf(fileName.substringBeforeLast('.'))
         else -> null

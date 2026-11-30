@@ -396,6 +396,30 @@ class GameArchiveOptimizationsTest {
         assertEquals("A/game.gba", GameArchives.choose(listOf("Z\\game.gba", "A/game.gba")) { it })
     }
 
+    @Test fun archiveOutputRejectsImplicitDirectoryCaseCollisionsAndExistingLinks() {
+        val root = Files.createTempDirectory("ambient-archive-output").toFile()
+        try {
+            val archive = File(root, "mixed.zip").apply {
+                writeBytes(zip("Game/track.bin" to byteArrayOf(1), "game/game.gba" to gba("TEST ROM")))
+            }
+            assertThrows(GameArchiveException::class.java) {
+                GameArchives.extract(archive, File(root, "mixed"), 8192)
+            }
+            val outside = File(root, "outside").apply { mkdir() }
+            val sentinel = File(outside, "game.gba").apply { writeText("keep") }
+            val content = File(root, "content").apply { mkdir() }
+            Files.createSymbolicLink(File(content, "dir").toPath(), outside.toPath())
+            val bytes = zip("dir/game.gba" to gba("TEST ROM"))
+            archive.writeBytes(bytes)
+            assertThrows(GameArchiveException::class.java) { GameArchives.extract(archive, content, 8192) }
+            assertThrows(GameArchiveException::class.java) {
+                GameArchives.stageSingle("game.zip", Bytes(bytes), content, 8192) { }
+            }
+            assertEquals("keep", sentinel.readText())
+            File(content, "dir").delete()
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun fullSevenZipExtractionRetainsEmptyRegularFiles() {
         val root = Files.createTempDirectory("ambient-seven-empty").toFile()
         try {
