@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,7 +49,8 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     """
     from core_hotpath_patches import prepare_hotpaths, patched_sources, SUPPORTED
     from core_hotpath_remaining import PATCHES
-    from core_build_policy import prepare_cmake, prepare_ndk
+    from core_build_policy import (COMPATIBILITY_HOTPATH_CORES, prepare_cmake, prepare_ndk,
+                                   prepare_remaining, replace_once)
     from core_vulkan_frame_contract import CORE_SOURCES
 
     name = core["core"]
@@ -118,7 +120,8 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     upstream = github_repo(core["repo"])
     try:
         with tempfile.TemporaryDirectory(prefix="ambient-core-update-") as directory:
-            root = Path(directory)
+            root = Path(directory) / "optimized"
+            root.mkdir()
             for relative in sorted(files):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -127,12 +130,29 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
                 if not contents.strip():
                     raise ValueError(f"Empty required upstream file: {relative}")
                 path.write_bytes(contents)
+            # The public Default profile omits optional hotpaths, but still
+            # applies compatibility and frame-contract patches. A full optimized
+            # recipe can change an anchor before the common patcher sees it.
+            # Reuse the downloaded bytes, never the already patched checkout.
+            # A57 uses the same source recipes as Optimized (different flags).
+            baseline = None
+            if core.get("build") and name in SUPPORTED and (
+                    name in CORE_SOURCES or name == "ppsspp"):
+                baseline = Path(directory) / "baseline"
+                shutil.copytree(root, baseline)
             if name in SUPPORTED:
                 prepare_hotpaths(root, name)
             if build_kind == "ndk":
                 prepare_ndk(root / core.get("jni", "."), name, "optimized")
             elif build_kind == "cmake":
                 prepare_cmake(root, name, "optimized")
+            if baseline is not None:
+                if name in COMPATIBILITY_HOTPATH_CORES:
+                    prepare_remaining(baseline, name, replace_once, compatibility_only=True)
+                if build_kind == "ndk":
+                    prepare_ndk(baseline / core.get("jni", "."), name, "baseline")
+                elif build_kind == "cmake":
+                    prepare_cmake(baseline, name, "baseline")
     except (OSError, ValueError) as error:
         print(f"  MANUAL: {name} remains at {core['commit']}: candidate {revision} source preflight failed ({error}).")
         return False
