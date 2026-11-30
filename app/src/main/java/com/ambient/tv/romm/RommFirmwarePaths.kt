@@ -42,17 +42,25 @@ internal object RommFirmwarePaths {
                     usedElsewhere: Collection<String>, readDigest: (File) -> String?,
                     checkActive: () -> Unit = {}) {
         checkActive()
-        requireDirectory(directory)
+        val transaction = RommFirmwareDirectory(directory)
         val protected = (kept + usedElsewhere).filter(::plainName).mapTo(HashSet(), ::key)
         for ((name, record) in previous) {
             checkActive()
             if (!plainName(name) || key(name) in protected) continue
             val target = File(directory, name)
             // A core or another process may have replaced a previously downloaded file.
-            val matching = RommFirmwareRecord.matchingDigest(target, record, 0, null, readDigest)
+            // Non-regular paths are intentionally not ours to remove.
+            val original = if (isRegular(target)) transaction.snapshot(target) else null
+            val matching = if (original != null)
+                RommFirmwareRecord.matchingDigest(target, record, 0, null, readDigest) else null
             checkActive()
-            if (matching != null) Files.deleteIfExists(target.toPath())
+            transaction.check()
+            if (matching != null) {
+                transaction.checkFile(target, original)
+                Files.deleteIfExists(target.toPath())
+            }
         }
         checkActive()
+        transaction.check()
     }
 }
