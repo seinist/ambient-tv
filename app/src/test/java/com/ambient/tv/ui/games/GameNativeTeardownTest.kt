@@ -96,4 +96,67 @@ class GameNativeTeardownTest {
             assertTrue(received.get() === expected)
         }
     }
+    @Test fun delayedNativeFailureRetainsCacheAndCannotBeReversed() {
+        val registry = GameCacheReservations()
+        val lease = registry.reserve("active")
+        val gate = GameNativeSessionGate(timeoutMs = 20)
+        val owner = GameNativeSessionOwner(gate, lease)
+        var callback: ((Throwable?) -> Unit)? = null
+        owner.cleanup = {
+            gameNativeTeardown(
+                beforeDestroy = emptyList(),
+                requestDestroy = { done -> callback = done },
+                closeContent = { lease.close() },
+                complete = owner::complete,
+                reportFailure = {},
+            )
+        }
+        owner.releaseForExit()
+        assertFalse(owner.closed!!.isDone)
+        assertEquals(setOf("active"), registry.protectedKeys())
+        val failure = IllegalStateException("native failure")
+        callback!!(failure)
+        callback!!(null)
+        assertTrue(runCatching { gate.awaitClosed() }.exceptionOrNull()?.cause === failure)
+        assertEquals(setOf("active"), registry.protectedKeys())
+        assertEquals(null, gate.tryOpen())
+    }
+
+    @Test fun requestThrowAfterSynchronousSuccessRemainsTerminal() {
+        val failure = IllegalStateException("request failed after callback")
+        val errors = mutableListOf<Throwable>()
+        val completions = mutableListOf<Throwable?>()
+        var contentClosed = false
+        gameNativeTeardown(
+            beforeDestroy = emptyList(),
+            requestDestroy = { done -> done(null); throw failure },
+            closeContent = { contentClosed = true },
+            complete = { completions.add(it) },
+            reportFailure = { errors.add(it) },
+        )
+        assertTrue(contentClosed)
+        assertEquals(listOf(failure), errors)
+        assertEquals(listOf(failure), completions)
+    }
+
+    @Test fun failedContentCloseRemainsTerminalEvenAfterNativeSuccess() {
+        val registry = GameCacheReservations()
+        val lease = registry.reserve("active")
+        val gate = GameNativeSessionGate(timeoutMs = 20)
+        val owner = GameNativeSessionOwner(gate, lease)
+        val failure = IllegalStateException("content close failed")
+        owner.cleanup = {
+            gameNativeTeardown(
+                beforeDestroy = emptyList(),
+                requestDestroy = { done -> done(null) },
+                closeContent = { lease.close(); throw failure },
+                complete = owner::complete,
+                reportFailure = {},
+            )
+        }
+        owner.release()
+        assertTrue(runCatching { gate.awaitClosed() }.exceptionOrNull()?.cause === failure)
+        assertEquals(setOf("active"), registry.protectedKeys())
+        assertEquals(null, gate.tryOpen())
+    }
 }
