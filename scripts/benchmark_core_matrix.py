@@ -225,9 +225,10 @@ def matrix_once(args):
     # Optional strict deterministic correctness replay, outside the timed rounds.
     result["correctness_verified"]=False
     if correctness_requested(config):
-        def correctness(profile, target, state_input=None, export_state=False, verify_rewind=False):
+        def correctness(profile, target, state_input=None, export_state=False, verify_rewind=False, expected_state=None):
             record=profiles[profile]
-            expected_state = sha(state_input) if state_input else None
+            if state_input is not None and (expected_state is None or sha(state_input) != expected_state):
+                raise ValueError("Exported interchange state changed before replay")
             run(SimpleNamespace(
                 runner=resolve(config["runner"]),binary=resolve(record["binary"]),
                 report=resolve(record["report"]),content=resolve(config["content"]),
@@ -260,10 +261,19 @@ def matrix_once(args):
             _, report_hash = snapshot(target, "build.json", MAX_REPORT_BYTES)
             if any(row["build_report_sha256"] != report_hash for row in result["profiles"][profile]["runs"]):
                 raise ValueError("Correctness build report differs from measured report")
-            trace, _ = snapshot(target, "capture.csv")
+            trace, trace_hash = snapshot(target, "capture.csv")
             frame_window(trace, summary["fps"], warmup, measured, diagnostic=True)
             validate_workload([{**summary,"round":0,"profile":"baseline"}],warmup,measured,diagnostic=True)
-            proof=json.loads((target/"capture-output.json").read_text())
+            proof_bytes, proof_hash = snapshot(target, "capture-output.json", MAX_REPORT_BYTES)
+            proof=json.loads(proof_bytes.decode("utf-8"))
+            proof.update(trace_sha256=trace_hash, build_report_sha256=report_hash,
+                         output_proof_sha256=proof_hash, state_input_sha256=expected_state)
+            if export_state:
+                state_bytes, state_hash = snapshot(target, "capture-state.bin")
+                if not state_bytes:
+                    raise ValueError("Empty exported interchange state")
+                proof["state_output_sha256"] = state_hash
+                del state_bytes
             counters=target/"jit-counters.json"
             if counters.is_file():
                 proof["jit_counters"]=json.loads(counters.read_text())
@@ -284,7 +294,9 @@ def matrix_once(args):
         result["output_correctness"]=compare_replay(records)
         if interchange:
             baseline_state=out/"verify-baseline"/"capture-state.bin"
-            restored={p:correctness(p,out/("restore-"+p),state_input=baseline_state) for p in ordered}
+            baseline_digest=records["baseline"][0]["state_output_sha256"]
+            restored={p:correctness(p,out/("restore-"+p),state_input=baseline_state,
+                                    expected_state=baseline_digest) for p in ordered}
             result["state_interchange"]=compare_replay(restored,state_loaded=True)
             # Reverse direction: compare the candidate's own restored output
             # with baseline loading the identical candidate-generated state.
@@ -293,8 +305,9 @@ def matrix_once(args):
                 if p=="baseline":
                     continue
                 candidate_state=out/("verify-"+p)/"capture-state.bin"
-                own=correctness(p,out/("restore-own-"+p),state_input=candidate_state)
-                base=correctness("baseline",out/("restore-base-from-"+p),state_input=candidate_state)
+                candidate_digest=records[p][0]["state_output_sha256"]
+                own=correctness(p,out/("restore-own-"+p),state_input=candidate_state,expected_state=candidate_digest)
+                base=correctness("baseline",out/("restore-base-from-"+p),state_input=candidate_state,expected_state=candidate_digest)
                 reverse[p]=compare_replay({"baseline":base,p:own},state_loaded=True)
             result["reverse_state_interchange"]=reverse
         result["correctness_verified"]=True
