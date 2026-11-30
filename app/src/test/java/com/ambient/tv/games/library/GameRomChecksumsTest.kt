@@ -111,4 +111,36 @@ class GameRomChecksumsTest {
         for (extension in listOf("zip", "7z", "rar", "gz", "iso", "cue", "chd", "m3u", "pbp", "cdi"))
             assertFalse(GameRomChecksums.canHash("game.$extension", 1024))
     }
+
+    @Test fun erasedPaddingPowersMatchStreamingCrcAcrossDsCapacities() {
+        val random = Random(594)
+        val erased = ByteArray(64 * 1024) { 0xff.toByte() }
+        for (capacity in 0..12) {
+            val nominal = 128L * 1024 shl capacity
+            val sizes = if (capacity <= 3) listOf(512, 513, 8191, 8192, 8193) else listOf(8193)
+            for (size in sizes) {
+                val rom = ByteArray(size).also(random::nextBytes)
+                "ABCD".toByteArray().copyInto(rom, 0x0c)
+                rom[0x12] = 0
+                rom[0x14] = capacity.toByte()
+                java.nio.ByteBuffer.wrap(rom).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(0x80, size)
+                val raw = crc(rom)
+                val expected = CRC32().apply {
+                    update(rom)
+                    var remaining = nominal - size
+                    while (remaining > 0) {
+                        val count = minOf(remaining, erased.size.toLong()).toInt()
+                        update(erased, 0, count)
+                        remaining -= count
+                    }
+                }
+                val result = GameRomChecksums.forRom("nds", size.toLong(), rom.copyOf(512), raw)
+                assertEquals(raw, result.crc32)
+                assertEquals(GameRomChecksums.hex(expected.value), result.datCrc32)
+                assertNull(GameRomChecksums.forRom("nds", nominal, rom.copyOf(512), raw).datCrc32)
+                assertNull(GameRomChecksums.forRom("nds", size.toLong(),
+                    rom.copyOf(512).apply { this[0x12] = 2 }, raw).datCrc32)
+            }
+        }
+    }
 }

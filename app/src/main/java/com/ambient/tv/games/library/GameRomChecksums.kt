@@ -81,17 +81,13 @@ internal object GameRomChecksums {
         val used = (0..3).fold(0L) { acc, i -> acc or ((prefix[0x80 + i].toLong() and 255) shl (8 * i)) }
         if (used < 0x200 || used > size || size >= nominal) return null
         var remaining = nominal - size
-        var blockLength = 1L
-        var blockCrc = CRC32().apply { update(255) }.value
+        var power = 0
         var result = raw.toLong(16)
-        // CRC concatenation by powers of two: bounded memory and no padding-sized IO.
+        // Reuse immutable byte-shift and erased-block powers across the entire scan.
         while (remaining > 0) {
-            if (remaining and 1L != 0L) result = shift(result, blockLength) xor blockCrc
+            if (remaining and 1L != 0L) result = CrcPowers.appendErased(result, power)
             remaining = remaining ushr 1
-            if (remaining > 0) {
-                blockCrc = shift(blockCrc, blockLength) xor blockCrc
-                blockLength *= 2
-            }
+            power += 1
         }
         return hex(result)
     }
@@ -100,28 +96,47 @@ internal object GameRomChecksums {
 
     /** Apply the reflected CRC-32 polynomial for [bytes] zero bytes in O(log(bytes)). */
     private fun shift(crc: Long, bytes: Long): Long {
-        fun apply(matrix: LongArray, value: Long): Long {
+        var remaining = bytes
+        var result = crc
+        var power = 0
+        while (remaining > 0) {
+            if (remaining and 1L != 0L) result = CrcPowers.shift(result, power)
+            remaining = remaining ushr 1
+            power += 1
+        }
+        return result
+    }
+
+    /** Lazy JVM object initialization safely publishes read-only tables to concurrent scans.
+     * Each index represents 2^index bytes; 63 entries cover every positive Long length.
+     * The tables cost about 17 KiB and no matrices are allocated per ROM or padding block.
+     */
+    private object CrcPowers {
+        private fun apply(matrix: LongArray, value: Long): Long {
             var bits = value
             var result = 0L
-            var index = 0
             while (bits != 0L) {
-                if (bits and 1L != 0L) result = result xor matrix[index]
-                bits = bits ushr 1
-                index += 1
+                result = result xor matrix[java.lang.Long.numberOfTrailingZeros(bits)]
+                bits = bits and (bits - 1)
             }
             return result
         }
-        fun square(matrix: LongArray) = LongArray(32) { apply(matrix, matrix[it]) }
-        var matrix = LongArray(32) { if (it == 0) 0xEDB88320L else 1L shl (it - 1) }
-        repeat(3) { matrix = square(matrix) } // one bit -> one byte
-        var remaining = bytes
-        var result = crc
-        while (remaining > 0) {
-            if (remaining and 1L != 0L) result = apply(matrix, result)
-            remaining = remaining ushr 1
-            if (remaining > 0) matrix = square(matrix)
+
+        private fun square(matrix: LongArray) = LongArray(32) { apply(matrix, matrix[it]) }
+
+        private val shifts = Array(63) { LongArray(32) }.apply {
+            var matrix = LongArray(32) { if (it == 0) 0xEDB88320L else 1L shl (it - 1) }
+            repeat(3) { matrix = square(matrix) } // one bit -> one byte
+            this[0] = matrix
+            for (i in 1 until size) this[i] = square(this[i - 1])
         }
-        return result
+        private val erased = LongArray(shifts.size).apply {
+            this[0] = CRC32().apply { update(255) }.value
+            for (i in 1 until size) this[i] = shift(this[i - 1], i - 1) xor this[i - 1]
+        }
+
+        fun shift(crc: Long, power: Int): Long = apply(shifts[power], crc)
+        fun appendErased(crc: Long, power: Int): Long = shift(crc, power) xor erased[power]
     }
 }
 
