@@ -93,6 +93,37 @@ class GameDoomPlaylistTest {
         }
     }
 
+    @Test fun localAndRawValidationRejectPreexistingInterruptEvenForTinyOrInvalidInput() {
+        val root = Files.createTempDirectory("ambient-doom-interrupt").toFile()
+        try {
+            val wad = File(root, "base.wad")
+            wad.writeBytes(ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN)
+                .put("IWAD".toByteArray()).putInt(1).putInt(12).putInt(0).putInt(0)
+                .put("MAP01".toByteArray().copyOf(8)).array())
+            File(root, "patch.deh").writeText("patch")
+            val playlist = File(root, "game.m3u")
+            for (text in listOf("base.wad", "base.wad\npatch.deh", "", "missing.wad")) {
+                playlist.writeText(text)
+                val operations: List<() -> Unit> = listOf(
+                    { doomPlaylistReferences(text.toByteArray()); Unit },
+                    { doomPlaylistReferences(playlist); Unit },
+                    { requireDoomPlaylist(playlist) },
+                )
+                for (operation in operations) {
+                    Thread.currentThread().interrupt()
+                    assertThrows(java.io.InterruptedIOException::class.java) { operation() }
+                    assertTrue(Thread.interrupted())
+                }
+            }
+            playlist.writeText("base.wad\npatch.deh")
+            requireDoomPlaylist(playlist)
+            assertEquals(listOf("base.wad", "patch.deh"), doomPlaylistReferences(playlist))
+        } finally {
+            Thread.interrupted()
+            root.deleteRecursively()
+        }
+    }
+
     @Test fun rejectsLinesThatNativeParserWouldInterpretDifferently() {
         val root = Files.createTempDirectory("ambient-doom-lines").toFile()
         try {
