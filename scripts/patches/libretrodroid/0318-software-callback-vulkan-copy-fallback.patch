@@ -180,7 +180,7 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 +    SoftwareFramebufferScope::status.store(copied ? 3u : 1u, std::memory_order_release);
  }
  
- void Video::onNewFrame
+ void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
