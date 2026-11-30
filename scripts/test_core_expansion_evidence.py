@@ -146,6 +146,44 @@ int main(void) {
 }
 """)
 
+    def test_virtualjaguar_mapped_axis_callbacks(self):
+        new = snippet("virtualjaguar", "// for buttons remapped to analogs")
+        self.run_c(r"""
+enum { BUTTON_NONE=0, RETRO_DEVICE_ANALOG=5, RETRO_DEVICE_INDEX_ANALOG_LEFT=0,
+       RETRO_DEVICE_INDEX_ANALOG_RIGHT=1, RETRO_DEVICE_ID_ANALOG_X=0,
+       RETRO_DEVICE_ID_ANALOG_Y=1, RETRO_DEVICE_ID_JOYPAD_LU=0,
+       RETRO_DEVICE_ID_JOYPAD_LD, RETRO_DEVICE_ID_JOYPAD_LL,
+       RETRO_DEVICE_ID_JOYPAD_LR, RETRO_DEVICE_ID_JOYPAD_RU,
+       RETRO_DEVICE_ID_JOYPAD_RD, RETRO_DEVICE_ID_JOYPAD_RL,
+       RETRO_DEVICE_ID_JOYPAD_RR };
+static int jag_retropad[2][8], analog_val[2][4], axis_calls[2][4];
+static int input_state_cb(int player,int device,int index,int id) {
+    assert(player>=0 && player<2 && device==RETRO_DEVICE_ANALOG);
+    assert(index>=0 && index<2 && id>=0 && id<2);
+    int axis=2*index+(id==RETRO_DEVICE_ID_ANALOG_Y?0:1);
+    ++axis_calls[player][axis];
+    return 1000*(player+1)+axis;
+}
+static void optimized(int player) {
+""" + new + r"""
+}
+int main(void) {
+    for(unsigned mapping=0;mapping<256;++mapping) {
+        memset(axis_calls,0,sizeof(axis_calls));
+        for(int p=0;p<2;++p) {
+            unsigned bits=p?mapping^255u:mapping;
+            for(int i=0;i<8;++i) jag_retropad[p][i]=(bits>>i)&1u;
+            optimized(p);
+            for(int axis=0;axis<4;++axis) {
+                int mapped=(bits>>(2*axis)&3u)!=0;
+                assert(axis_calls[p][axis]==mapped);
+                assert(analog_val[p][axis]==(mapped?1000*(p+1)+axis:0));
+            }
+        }
+    }
+}
+""")
+
     def test_opera_digital_snapshot_and_fallback(self):
         new = snippet("opera", "poll_joypad(const int port_")
         self.run_c(r"""

@@ -17,7 +17,7 @@ Subsequent catalog additions must carry equivalent evidence.
 |---|---|---|---|
 | PrBoom (Doom) | Mouse button callback snapshot | Generic software upload / frontend Vulkan candidate | Not established |
 | TyrQuake (Quake) | Unrolled palette conversion | Existing direct RGB565 framebuffer path hardened with write-access, alignment, stride and size checks; fallback retained | Not established |
-| vitaQuake II | Contiguous audio ring-buffer copies | Android recipe selects Software, including when frontend Vulkan is selected | Not established |
+| vitaQuake II | Contiguous audio ring-buffer copies | Android software renderer; direct RGB565 path hardened for pitch, geometry and frame-local ownership in subsequent changes; transient acquisition / skipped-frame behavior requires validation | Not established |
 | PokeMini (Pokémon Mini) | Counted mono-to-stereo upmix | Frame-local shared framebuffer for normal LCD output; legacy buffer for screen rumble or failed negotiation | Not established |
 | FreeIntv (Intellivision) | Unrolled audio accumulation | Generic software upload / frontend Vulkan candidate | Not established |
 | Virtual Jaguar | Reduced analog input callbacks | Generic software upload / frontend Vulkan candidate | Not established |
@@ -45,6 +45,11 @@ are separate source/build contracts.
 - **HDR:** actual source format/transfer, intermediate precision and display
   presentation must be verified separately. HDR display support or Vulkan alone
   does not establish HDR source provenance.
+
+The host-side differential tests in `scripts/test_core_expansion_evidence.py` compile
+actual hotpath replacement snippets with UBSan and compare their output or callback
+semantics against reference expectations. They do not execute an Android core or
+establish frame-time improvements. See the latest CI result for execution status.
 
 ### Acceptance for each new core and supported ABI
 
