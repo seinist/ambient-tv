@@ -75,7 +75,7 @@ class FlycastPlanarTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, pattern in [
             (["--target=aarch64-none-elf"],"st4"),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],"vst4.8")]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],"vst4.8")]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path = Path(temp) / "planar.cpp"
                 path.write_text(HEADER + kernel() + WRAPPERS)
