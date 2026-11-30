@@ -9,7 +9,36 @@ from types import SimpleNamespace
 from run_core_benchmark import run, sha
 from core_benchmark_capture import MAX_REPORT_BYTES, snapshot, frame_window
 from core_benchmark_fixture import validate_output_location
-from compare_core_profiles import compare, PUBLIC
+from compare_core_profiles import compare, PUBLIC, unique_object
+
+
+def read_matrix_capture(target, warmup, measured):
+    """Bind the runner's metadata, exact build report and workload window."""
+    def object_snapshot(name):
+        data, digest = snapshot(target, name, MAX_REPORT_BYTES)
+        obj = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
+        if not isinstance(obj, dict):
+            raise ValueError(f"Invalid capture JSON object: {name}")
+        return obj, digest
+
+    meta, _ = object_snapshot("metadata.json")
+    summary, _ = object_snapshot("capture-summary.json")
+    build, report_sha = object_snapshot("build.json")
+    # JSON serialization preserves type distinctions (e.g. true vs 1)
+    # that ordinary Python dict equality would otherwise erase.
+    def canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    if not isinstance(meta.get("build"), dict) or canonical(meta["build"]) != canonical(build):
+        raise ValueError("Capture metadata does not match the observed build report")
+    for obj in (meta, summary):
+        for key, expected in (("warmup_frames", warmup), ("measured_frames", measured),
+                              ("frames", warmup + measured)):
+            if type(obj.get(key)) is not int or obj[key] != expected:
+                raise ValueError(f"Incorrect capture window: {key}")
+    if type(summary.get("page_size")) is not int or summary["page_size"] not in (4096, 16384, 65536):
+        raise ValueError("Invalid runtime page size")
+    return meta, summary, report_sha
+
 
 def validate_workload(results, warmup=None, measured=None, diagnostic=False):
     """Reject apparent speedups caused by less rendering or missing audio."""
@@ -178,20 +207,14 @@ def matrix_once(args):
                 options=resolve(config["options"]),output=target,
                 runtime=resolve(config["runtime"]) if config.get("runtime") else None,
                 rom=config["rom"],serial=args.serial,frames=warmup+measured,warmup_frames=warmup,training=False,renderer=config.get("renderer","auto")))
-            meta=json.loads((target/"metadata.json").read_text())
-            summary=json.loads((target/"capture-summary.json").read_text())
+            meta, summary, report_hash = read_matrix_capture(target, warmup, measured)
             build=meta["build"]
-            if (build["profile"]!=profile or summary["frames"]!=warmup+measured
-                    or summary.get("warmup_frames")!=warmup or summary.get("measured_frames")!=measured
-                    or meta.get("warmup_frames")!=warmup or meta.get("measured_frames")!=measured
-                    or not summary["video_frames"]):
+            if build["profile"]!=profile or not summary["video_frames"]:
                 raise ValueError("Incorrect profile or incomplete rendered workload")
             common={key:build[key] for key in ("core","abi","commit","ndk")}
             common.update({key:meta[key] for key in ("device_fingerprint","content_sha256","input_sha256","settings_sha256")})
             common.update({"app_commit":meta["runner_sha256"],"renderer":summary["renderer"],
                            "fps":summary["fps"],"page_size":summary["page_size"]})
-            if common["page_size"] not in (4096, 16384, 65536):
-                raise ValueError("Invalid runtime page size")
             fixture={"files":meta["fixture_files"],"bios":meta["bios_files"],
                      "directories":meta["fixture_directories"],"bios_directories":meta["bios_directories"],
                      "runner":meta["runner_sha256"],"runtime":meta["runtime_sha256"],
@@ -202,7 +225,7 @@ def matrix_once(args):
             if common!=identity or fixture!=initial_fixture:
                 raise ValueError("Fixture, device, renderer or build changed between measurements")
             runs.append({**common,"round":i+1,"profile":profile,
-                         "binary_sha256":build["binary_sha256"],
+                         "binary_sha256":build["binary_sha256"],"build_report_sha256":report_hash,
                          "build_report":name+"/build.json","slices":name+"/capture.csv",
                          "thermal":name+"/capture-thermal.csv"})
             results.append({**summary,"round":i+1,"profile":profile})
@@ -240,8 +263,7 @@ def matrix_once(args):
                 renderer=config.get("renderer","auto"),verify_output=True,
                 export_state=export_state,state_input=state_input,
                 verify_rewind=verify_rewind,rewind_budget_mib=config.get("rewind_budget_mib",256)))
-            meta=json.loads((target/"metadata.json").read_text())
-            summary=json.loads((target/"capture-summary.json").read_text())
+            meta, summary, report_hash = read_matrix_capture(target, warmup, measured)
             if (meta["build"]["binary_sha256"]!=result["profiles"][profile]["binary_sha256"] or
                 any(meta["build"].get(k)!=identity[k] for k in ("core","abi","commit","ndk")) or
                 meta["build"].get("profile")!=profile or
@@ -258,7 +280,6 @@ def matrix_once(args):
                 meta.get("state_input_sha256") != expected_state or
                 (state_input is not None and sha(state_input) != expected_state)):
                 raise ValueError("Correctness replay identity mismatch")
-            _, report_hash = snapshot(target, "build.json", MAX_REPORT_BYTES)
             if any(row["build_report_sha256"] != report_hash for row in result["profiles"][profile]["runs"]):
                 raise ValueError("Correctness build report differs from measured report")
             trace, trace_hash = snapshot(target, "capture.csv")

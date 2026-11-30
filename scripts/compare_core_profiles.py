@@ -56,6 +56,10 @@ def compare(manifest, directory):
     if not valid_fps(manifest.get("fps")):
         raise ValueError("Invalid FPS")
     fps = float(manifest["fps"])
+    if "page_size" in manifest:
+        if type(manifest["page_size"]) is not int or manifest["page_size"] not in (4096, 16384, 65536):
+            raise ValueError("Invalid runtime page size")
+        required += ("page_size",)
     warmup = manifest.get("warmup_frames", 300)
     count = manifest.get("frames", 1800)
     if type(warmup) is not int or type(count) is not int or warmup < 0 or count < 60 or warmup + count > MAX_FRAMES:
@@ -69,6 +73,7 @@ def compare(manifest, directory):
     if not isinstance(runs, list):
         raise ValueError("Invalid capture run list")
     pairs = set()
+    require_report_digest = any(isinstance(run, dict) and "build_report_sha256" in run for run in runs)
     for run in runs:
         if not isinstance(run, dict):
             raise ValueError("Invalid capture run")
@@ -84,6 +89,11 @@ def compare(manifest, directory):
         for key in required:
             if run.get(key) != manifest[key] or (key == "fps" and not valid_fps(run.get(key))):
                 raise ValueError(f"Incomparable run: {key}")
+        if ("page_size" in run) != ("page_size" in manifest) or (
+                "page_size" in run and type(run["page_size"]) is not int):
+            raise ValueError("Incomparable run: page_size")
+        if require_report_digest and not valid_digest(run.get("build_report_sha256")):
+            raise ValueError("Missing or invalid captured build report digest")
         if not valid_digest(run.get("binary_sha256")):
             raise ValueError("Missing or invalid binary digest")
         for key in ("build_report", "slices", "thermal"):
@@ -105,6 +115,8 @@ def compare(manifest, directory):
     for run in runs:
         profile = run["profile"]
         report_bytes, report_sha = snapshot(directory, run["build_report"], MAX_REPORT_BYTES)
+        if require_report_digest and report_sha != run["build_report_sha256"]:
+            raise ValueError("Build report changed after capture")
         build = json.loads(report_bytes.decode("utf-8"), object_pairs_hook=unique_object)
         if not isinstance(build, dict):
             raise ValueError("Invalid build report")

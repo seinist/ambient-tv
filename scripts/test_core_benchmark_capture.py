@@ -88,7 +88,7 @@ class CaptureTests(unittest.TestCase):
             root = Path(folder)
             identity = dict(core='mgba', abi='arm64-v8a', commit='a'*40, ndk='30', device_fingerprint='test',
                             app_commit='b'*64, content_sha256='1'*64, input_sha256='2'*64,
-                            settings_sha256='3'*64, renderer='software', fps=60)
+                            settings_sha256='3'*64, renderer='software', fps=60, page_size=4096)
             profiles = ['baseline', 'optimized', 'optimized-a57']
             runs = []
             for n in range(1,4):
@@ -103,6 +103,7 @@ class CaptureTests(unittest.TestCase):
                                      build_report=name+'.json', slices=name+'.csv', thermal=name+'-thermal.csv'))
             manifest = dict(identity, profiles=profiles, runs=runs, warmup_frames=5, frames=60, diagnostic_runner=True)
             report = compare(manifest, root)
+            self.assertEqual(report['identity']['page_size'], 4096)
             self.assertAlmostEqual(report['profiles']['optimized-a57']['median']['p95_ms_delta_pct'], -20)
             for run in runs:
                 row = report['profiles'][run['profile']]['runs'][run['round']-1]
@@ -133,12 +134,14 @@ class CaptureTests(unittest.TestCase):
             last.write_bytes(original)
             for updates in (dict(fps=True), dict(fps='60'), dict(profiles='baseline'),
                             dict(profiles=['baseline', {}]), dict(runs=runs[:-1]),
-                            dict(runs=runs+[runs[0]]), dict(runs=[None]), dict(content_sha256=7)):
+                            dict(runs=runs+[runs[0]]), dict(runs=[None]), dict(content_sha256=7),
+                            dict(page_size=4096.0), dict(page_size=8192)):
                 with self.subTest(updates=updates), patch('compare_core_profiles.snapshot') as read:
                     with self.assertRaises(ValueError):
                         compare(dict(manifest, **updates), root)
                     read.assert_not_called()
-            for updates in (dict(binary_sha256=123), dict(slices=[]), dict(fps=True)):
+            for updates in (dict(binary_sha256=123), dict(slices=[]), dict(fps=True),
+                            dict(page_size=16384), dict(page_size=4096.0)):
                 invalid = copy.deepcopy(manifest)
                 invalid['runs'][-1].update(updates)
                 with patch('compare_core_profiles.snapshot') as read:
@@ -151,6 +154,31 @@ class CaptureTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Duplicate JSON key'):
                 compare(manifest, root)
             build_path.write_bytes(original_build)
+            bound = copy.deepcopy(manifest)
+            for run in bound['runs']:
+                run['build_report_sha256'] = hashlib.sha256((root/run['build_report']).read_bytes()).hexdigest()
+            self.assertEqual(compare(bound, root), report)
+            build_path.write_bytes(original_build+b' ')
+            with self.assertRaisesRegex(ValueError, 'Build report changed after capture'):
+                compare(bound, root)
+            build_path.write_bytes(original_build)
+            del bound['runs'][-1]['build_report_sha256']
+            with patch('compare_core_profiles.snapshot') as read, self.assertRaises(ValueError):
+                compare(bound, root)
+            read.assert_not_called()
+            # Legacy traces may contain zero-duration slices, but those are
+            # never admissible as measured performance samples.
+            legacy = copy.deepcopy(manifest)
+            legacy['diagnostic_runner'] = False
+            for index, run in enumerate(runs):
+                rows = trace(native=False, start=(index+1)*2_000_000_000)
+                if index == len(runs)-1:
+                    rows[5] = rows[5].rsplit(',', 1)[0]+',0'
+                (root/run['slices']).write_bytes(csv_bytes(rows, False))
+                start = (index+1)*2_000_000_000
+                (root/run['thermal']).write_text(f'ts,status\n{start},0\n')
+            with self.assertRaisesRegex(ValueError, 'Nonpositive measured frame duration'):
+                compare(legacy, root)
 
     def test_workload_pair_identity(self):
         base = dict(round=1, profile='baseline', frames=65, warmup_frames=5, measured_frames=60,
@@ -171,7 +199,8 @@ class CaptureTests(unittest.TestCase):
     def test_matrix_replay_provenance(self):
         profiles = ['baseline', 'optimized', 'optimized-a57']
         for fault in (None, 'baseline-replaced', 'candidate-replaced', 'during-replay',
-                      'wrong-state-metadata', 'changed-report', 'short-trace', 'empty-state', 'wrong-window'):
+                      'wrong-state-metadata', 'changed-report', 'short-trace', 'empty-state', 'wrong-window',
+                      'wrong-build-object', 'wrong-page-type', 'wrong-meta-window', 'late-report-change'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 config = dict(profiles={p: dict(binary=p+'.so', report=p+'.json') for p in profiles},
@@ -214,6 +243,16 @@ class CaptureTests(unittest.TestCase):
                         (target/'capture-output.json').write_text(json.dumps(proof))
                     if getattr(args,'export_state',False):
                         (target/'capture-state.bin').write_bytes(profile.encode())
+                    if target.name == 'round-01-baseline':
+                        if fault == 'wrong-build-object':
+                            meta['build'] = dict(build, binary_sha256='0'*64)
+                        elif fault == 'wrong-page-type':
+                            summary['page_size'] = 4096.0
+                        elif fault == 'wrong-meta-window':
+                            meta['measured_frames'] = 60.0
+                    if target.name == 'round-03-optimized-a57' and fault == 'late-report-change':
+                        report_path = output/'round-01-baseline/build.json'
+                        report_path.write_bytes(report_path.read_bytes()+b' ')
                     if target.name == 'verify-optimized':
                         if fault == 'baseline-replaced':
                             (output/'verify-baseline/capture-state.bin').write_bytes(b'changed')
