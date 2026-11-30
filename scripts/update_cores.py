@@ -94,6 +94,13 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     if core.get("build") == "ndk":
         prefix = Path(core["jni"]) / "jni"
         files.add((prefix / "Android.mk").as_posix())
+        # These reviewed Android recipes ship an Application.mk. Use the
+        # actual catalog build root, including Gearcoleco's nested port.
+        if name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv",
+                    "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco"}:
+            files.add((prefix / "Application.mk").as_posix())
+        if name in {"vecx", "o2em", "gearcoleco"}:
+            files.add((prefix.parent / "Makefile.common").as_posix())
     elif core.get("build") == "cmake":
         files.add("CMakeLists.txt")
     # Match the actual optimized profile's additional build-system recipes.
@@ -113,8 +120,6 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files.add("Externals/mbedtls/CMakeLists.txt")
     elif name == "panda3ds":
         files.add("CMakeLists.txt")
-    elif name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera"}:
-        files.add("jni/Application.mk")
     upstream = github_repo(core["repo"])
     try:
         with tempfile.TemporaryDirectory(prefix="ambient-core-update-") as directory:

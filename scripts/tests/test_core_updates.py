@@ -371,6 +371,39 @@ class CoreUpdateTest(unittest.TestCase):
                 self.assertTrue(paths <= {call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list})
                 prepare.assert_called_once()
 
+    def test_second_cohort_requires_complete_android_recipe_at_catalog_root(self):
+        from core_hotpath_remaining import PATCHES
+        from core_vulkan_frame_contract import CORE_SOURCES
+        catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
+        for name, jni, repo in (("vecx", ".", "libretro/libretro-vecx"),
+                                ("o2em", ".", "libretro/libretro-o2em"),
+                                ("gearcoleco", "platforms/libretro", "drhelius/Gearcoleco")):
+            core = catalog[name]
+            self.assertEqual(core["jni"], jni)
+            self.assertEqual(core["repo"], "https://github.com/" + repo)
+            root = Path(jni)
+            build_paths = {(root / "jni/Android.mk").as_posix(),
+                           (root / "jni/Application.mk").as_posix(),
+                           (root / "Makefile.common").as_posix()}
+            source_paths = {path for path, _, _ in PATCHES.get(name, ())} | CORE_SOURCES.get(name, set())
+            sources = dict.fromkeys(build_paths | source_paths, b"source")
+            def fetch(url):
+                path = url.split(NEW + "/", 1)[1]
+                if path not in sources:
+                    raise OSError("missing " + path)
+                return sources[path]
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get, \
+                    mock.patch("core_hotpath_patches.prepare_hotpaths"), \
+                    mock.patch("core_build_policy.prepare_ndk") as prepare:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
+                                 set(sources))
+                self.assertEqual(prepare.call_args.args[1:], (name, "optimized"))
+                for missing in build_paths:
+                    old = sources.pop(missing)
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                    sources[missing] = old
+
     def test_future_catalog_core_runs_production_build_preflight(self):
         from core_vulkan_frame_contract import CORE_SOURCES
         for kind, jni, entrypoint, helper in (
@@ -413,6 +446,37 @@ class CoreUpdateTest(unittest.TestCase):
         after = json.loads(self.cores.read_text())
         for old, new in zip(before["cores"], after["cores"]):
             self.assertEqual(new["commit"], old["commit"] if old["repo"].endswith("/snes9x") else NEW)
+
+    def test_paired_preflight_executes_both_native_and_gles_recipes(self):
+        from core_melonds_gles import ENGINE_SOURCES, WRAPPER_SOURCES
+        from core_melonds_vulkan_wrapper import NATIVE_ENGINE_SOURCES, NATIVE_WRAPPER_SOURCES
+        core = next(c for c in json.loads(self.cores.read_text())["cores"] if c["core"] == "melondsds")
+        wrapper = "c"*40
+        engine = "d"*40
+        seen = []
+        def check(label, sources):
+            def validate(root):
+                self.assertTrue(all((root / path).read_bytes() == b"source" for path in sources))
+                seen.append(label)
+            return validate
+        with mock.patch.object(updater, "get_bytes", return_value=b"source") as get, \
+                mock.patch("core_melonds_gles.prepare_core_wrapper_sources",
+                           side_effect=check("gles-wrapper", WRAPPER_SOURCES)), \
+                mock.patch("core_melonds_vulkan_wrapper.prepare_native_wrapper",
+                           side_effect=check("native-wrapper", NATIVE_WRAPPER_SOURCES)), \
+                mock.patch("core_melonds_gles.prepare_engine_sources",
+                           side_effect=check("gles-engine", ENGINE_SOURCES)), \
+                mock.patch("core_melonds_vulkan_wrapper.prepare_native_engine",
+                           side_effect=check("native-engine", NATIVE_ENGINE_SOURCES)) as native:
+            updater.preflight_melonds_pair(core, wrapper, engine)
+            self.assertEqual(seen, ["gles-wrapper", "native-wrapper", "gles-engine", "native-engine"])
+            for rev, paths in ((wrapper, set(WRAPPER_SOURCES) | set(NATIVE_WRAPPER_SOURCES)),
+                               (engine, set(ENGINE_SOURCES) | set(NATIVE_ENGINE_SOURCES))):
+                self.assertEqual({call.args[0].split(rev + "/", 1)[1] for call in get.call_args_list
+                                  if rev + "/" in call.args[0]}, paths)
+            native.side_effect = ValueError("native engine anchor drift")
+            with self.assertRaisesRegex(ValueError, "native engine anchor drift"):
+                updater.preflight_melonds_pair(core, wrapper, engine)
 
     def test_melonds_preflight_covers_engine_source_reads(self):
         import ast
