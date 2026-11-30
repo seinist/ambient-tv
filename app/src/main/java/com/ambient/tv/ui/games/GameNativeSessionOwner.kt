@@ -23,14 +23,19 @@ internal class GameNativeSessionOwner(
         val completion = closed ?: return
         if (completion.isDone) return
         if (error == null) {
-            nativeCacheLease?.close()
-            completion.complete(Unit)
+            runCatching { nativeCacheLease?.close() }
+                .onSuccess { completion.complete(Unit) }
+                .onFailure { completion.completeExceptionally(it) }
         } else {
             // The core may still access its files. Keep them protected until process exit.
             completion.completeExceptionally(error)
         }
     }
     var cleanup: (() -> Unit)? = null
+        set(value) {
+            // A recomposition after detach cannot install a second native destroy action.
+            if (!released || value == null) field = value
+        }
     var onRetainedAttach: (() -> Unit)? = null
     private var released = false
     private var remembered = false
@@ -41,7 +46,20 @@ internal class GameNativeSessionOwner(
         released = true
         val action = cleanup
         cleanup = null
-        if (action == null) complete() else action()
+        if (action == null) complete() else {
+            try {
+                action()
+            } catch (error: Throwable) {
+                complete(error)
+                throw error
+            }
+        }
+    }
+
+    /** Explicit exits/restarts must not be mistaken for a temporary resolution-host detach. */
+    fun releaseForExit() {
+        recoveryRequested = true
+        release()
     }
 
     /** Posted after View attach, so any disposal in the same Compose apply pass has finished. */
