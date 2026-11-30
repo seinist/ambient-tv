@@ -8,10 +8,12 @@ private val coreAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
 internal fun validCoreReleaseTag(tag: String): Boolean = coreTagPattern.matches(tag)
 
-internal fun validCoreManifestEntries(entries: List<GameCoreBuild>): Boolean {
+internal fun validCoreManifestEntries(entries: List<GameCoreBuild>, profile: String = "baseline"): Boolean {
+    if (profile !in setOf("baseline", "optimized", "optimized-a57")) return false
+    val allowedAbis = if (profile == "optimized-a57") setOf("arm64-v8a") else coreAbis
     val identities = HashSet<Pair<String, String>>()
     return entries.all { entry ->
-        coreIdPattern.matches(entry.core) && entry.abi in coreAbis &&
+        coreIdPattern.matches(entry.core) && entry.abi in allowedAbis &&
             entry.asset == "${entry.abi}--${entry.core}_libretro_android.so.zip" &&
             coreDigestPattern.matches(entry.sha256) && entry.size > 0 &&
             identities.add(entry.core to entry.abi)
