@@ -214,6 +214,18 @@ class GameMetadataProvidersTest {
         assertEquals(1989, metadata.year)
     }
 
+    @Test fun providerObjectTextSkipsBlankAliasesButPreservesNonblankValues() {
+        for (raw in listOf(
+            """{"text":"","name":"Title"}""",
+            """{"text":"  ","name":null,"nom":"Title"}""",
+            """{"text":[],"name":{},"nom":" ","value":"Title"}""",
+        )) assertEquals("Title", payload(raw).scalarText())
+        assertEquals(" First ", payload("""{"text":" First ","name":"Second"}""").scalarText())
+        assertEquals("0", payload("""{"text":0,"name":"Second"}""").scalarText())
+        assertEquals("", payload("""{"text":" ","name":null,"nom":{},"value":""}""").scalarText())
+        assertEquals(" ", Json.parseToJsonElement("\" \"").scalarText())
+    }
+
     @Test fun screenScraperArtworkChoicesRetainAllRegionsWithinTheMatchedGame() {
         val choices = parseScreenScraper(screenScraperFixture, query(), setOf(9), true, GameArtworkKind.COVER)
         assertEquals(2, choices.size)
