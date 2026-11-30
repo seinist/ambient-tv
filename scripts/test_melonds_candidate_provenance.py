@@ -8,7 +8,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from build_melonds_gles_candidate import candidate_recipe, checkout, digest, require_empty_output, verify_candidate
+from build_melonds_gles_candidate import candidate_recipe, checkout, digest, read_candidate_manifest, require_empty_output, verify_candidate
 
 
 class CandidateTests(unittest.TestCase):
@@ -153,6 +153,24 @@ class CheckoutTests(unittest.TestCase):
                     checkout(root / "mismatch", str(upstream), pin)
             self.assertNotEqual(subprocess.run(["git", "-C", str(root / "mismatch"),
                                 "rev-parse", "--verify", "HEAD"], capture_output=True).returncode, 0)
+
+
+class ManifestSyntaxTests(unittest.TestCase):
+    def test_strict_manifest_syntax(self):
+        with tempfile.TemporaryDirectory() as work:
+            descriptor = Path(work) / "candidate.json"
+            for valid in ({}, {"publishable": False, "wrapper": {"repo": "upstream"}},
+                          {"args": ["-DTEST=1"], "elf": {"load_alignments": [16384]}}):
+                descriptor.write_text(json.dumps(valid), encoding="utf-8")
+                self.assertEqual(read_candidate_manifest(descriptor), valid)
+            for invalid in ('[]', 'null', 'true', '1', '"manifest"', '{',
+                            '{"publishable":true,"publishable":false}',
+                            '{"wrapper":{"commit":"wrong","commit":"right"}}',
+                            r'{"abi":"wrong","\u0061bi":"right"}',
+                            '{"x":NaN}', '{"x":Infinity}', '{"x":-Infinity}'):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    descriptor.write_text(invalid, encoding="utf-8")
+                    read_candidate_manifest(descriptor)
 
 
 if __name__ == "__main__":
