@@ -81,6 +81,7 @@ internal class GameCheckpointQueue(
     fun <T> reserve(
         targets: Set<GameCheckpointTarget>,
         select: ((T) -> Set<GameCheckpointTarget>)? = null,
+        captureFailure: ((T) -> Throwable?)? = null,
         write: (T, Set<GameCheckpointTarget>) -> Unit,
     ): GameCheckpointTicket<T> {
         val owned = targets.toSet()
@@ -95,6 +96,7 @@ internal class GameCheckpointQueue(
                     else {
                         @Suppress("UNCHECKED_CAST")
                         val captured = value as T
+                        captureFailure?.invoke(captured)?.let(::report)
                         val selected = select?.invoke(captured) ?: owned
                         require(owned.containsAll(selected)) { "Unreserved checkpoint target" }
                         val active = eligible(number, selected)
