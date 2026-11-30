@@ -32,7 +32,8 @@ internal class GameCheckpointQueue(
     private val lock = Any()
     private var sequence = 0L
     private val states = HashMap<GameCheckpointTarget, TargetState>()
-    private val pendingCaptures = HashMap<Long, CompletableFuture<*>>()
+    private class Pending(val capture: CompletableFuture<*>?, val persisted: CompletableFuture<Unit> = CompletableFuture())
+    private val pending = HashMap<Long, Pending>()
     private var failure: Throwable? = null
 
     init {
@@ -53,12 +54,16 @@ internal class GameCheckpointQueue(
         return number
     }
 
-    private fun release(number: Long, targets: Set<GameCheckpointTarget>) = synchronized(lock) {
-        pendingCaptures.remove(number)
-        targets.forEach { target ->
-            val state = checkNotNull(states[target])
-            if (--state.references == 0) states.remove(target)
+    private fun release(number: Long, targets: Set<GameCheckpointTarget>) {
+        val completed = synchronized(lock) {
+            val operation = checkNotNull(pending.remove(number))
+            targets.forEach { target ->
+                val state = checkNotNull(states[target])
+                if (--state.references == 0) states.remove(target)
+            }
+            operation.persisted
         }
+        completed.complete(Unit)
     }
 
     private fun eligible(number: Long, targets: Set<GameCheckpointTarget>) = synchronized(lock) {
@@ -75,14 +80,14 @@ internal class GameCheckpointQueue(
     /** [select] omits files not present in the capture; omitted files do not fence older saves. */
     fun <T> reserve(
         targets: Set<GameCheckpointTarget>,
-        select: (T) -> Set<GameCheckpointTarget> = { targets },
+        select: ((T) -> Set<GameCheckpointTarget>)? = null,
         write: (T, Set<GameCheckpointTarget>) -> Unit,
     ): GameCheckpointTicket<T> {
         val owned = targets.toSet()
         val result = CompletableFuture<T>()
         synchronized(lock) {
             val number = retain(owned)
-            pendingCaptures[number] = result
+            pending[number] = Pending(result)
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(captureTimeoutMs)
             fun finish(value: T?, error: Throwable?) {
                 try {
@@ -90,7 +95,7 @@ internal class GameCheckpointQueue(
                     else {
                         @Suppress("UNCHECKED_CAST")
                         val captured = value as T
-                        val selected = select(captured)
+                        val selected = select?.invoke(captured) ?: owned
                         require(owned.containsAll(selected)) { "Unreserved checkpoint target" }
                         val active = eligible(number, selected)
                         if (active.isNotEmpty()) {
@@ -140,6 +145,7 @@ internal class GameCheckpointQueue(
         val owned = setOf(target)
         synchronized(lock) {
             val number = retain(owned)
+            pending[number] = Pending(null)
             try {
                 writer.execute {
                     try {
@@ -163,20 +169,25 @@ internal class GameCheckpointQueue(
      */
     fun awaitPendingWrites() {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(barrierTimeoutMs)
-        while (true) {
-            val barrier = synchronized(lock) { writer.submit {} }
+        fun waitFor(future: java.util.concurrent.Future<*>) {
             val remaining = deadline - System.nanoTime()
             if (remaining <= 0) throw TimeoutException("Previous game checkpoint IO timed out")
-            barrier.get(remaining, TimeUnit.NANOSECONDS)
-            synchronized(lock) {
-                check(pendingCaptures.values.none { !it.isDone }) { "Previous game capture has not finished" }
-                if (pendingCaptures.isEmpty()) {
+            future.get(remaining, TimeUnit.NANOSECONDS)
+        }
+        waitFor(synchronized(lock) { writer.submit {} })
+        while (true) {
+            val outstanding = synchronized(lock) {
+                check(pending.values.none { it.capture?.isDone == false }) { "Previous game capture has not finished" }
+                if (pending.isEmpty()) {
                     val error = failure
                     failure = null
                     if (error != null) throw IllegalStateException("Previous game checkpoint failed", error)
                     return
                 }
+                pending.values.map { it.persisted }.toTypedArray()
             }
+            // Do not spin or park the writer while the late-completion callback is being queued.
+            waitFor(CompletableFuture.allOf(*outstanding))
         }
     }
 }
