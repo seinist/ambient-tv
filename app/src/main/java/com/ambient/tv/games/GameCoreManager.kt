@@ -208,9 +208,8 @@ class GameCoreManager @Inject constructor(
         val previous = rollbackFile(core, source)
         val previousMetadata = rollbackInfoFile(core, source)
         if (sourceMatches(source, metadata)) {
-            active.setWritable(true)
-            active.delete()
-            metadata.delete()
+            // Unlinking only needs directory permissions; never make executable code writable.
+            if (active.delete() || !active.exists()) metadata.delete()
         }
         if (!keepPrevious && sourceMatches(source, previousMetadata)) {
             previous.delete()
@@ -403,9 +402,10 @@ class GameCoreManager @Inject constructor(
         val previous = File(target.parentFile, "${core.id}_libretro_android.previous.so")
         val oldInfo = File(target.parentFile, "${core.id}.previous.json")
         val info = File(target.parentFile, "${core.id}.json")
-        val installed = target.isFile
-        // Save one known previous version for rollback before replacing the core.
-        if (installed) {
+        // A corrupt/wrong-ABI active slot must not displace a usable rollback
+        // when a replacement is downloaded after compatibility validation fails.
+        val backupActive = compatibleBinary(target)
+        if (backupActive) {
             previous.delete()
             oldInfo.delete()
             if (!target.renameTo(previous)) throw IOException("Cannot back up previous ${core.id}")
@@ -424,7 +424,7 @@ class GameCoreManager @Inject constructor(
         } catch (error: Exception) {
             target.delete()
             info.delete()
-            if (installed) {
+            if (backupActive) {
                 previous.renameTo(target)
                 if (oldInfo.isFile) oldInfo.copyTo(info, overwrite = true)
             }

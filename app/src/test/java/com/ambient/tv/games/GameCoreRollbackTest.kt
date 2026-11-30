@@ -336,4 +336,49 @@ class GameCoreRollbackTest {
         }
     }
 
+    @Test fun replacingCorruptActiveCorePreservesLastCompatibleRollback() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("recover_previous_fixture", "Recover previous fixture", "MIT")
+        val source = GameCoreSource.OPTIMIZED
+        val origin = GameCoreManager.SOURCE_EXPERIMENT_PREFIX + "core-experiments-optimized--"
+        val good = elf(7, manager.abi)
+        val new = elf(9, manager.abi)
+        try {
+            manager.install(core, good.inputStream(), false, origin + "1", source)
+            manager.install(core, elf(8, manager.abi).inputStream(), false, origin + "2", source)
+            val active = manager.file(core, source)
+            assertTrue(active.setWritable(true))
+            active.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(manager.installed(core, source) == null)
+            assertTrue(manager.canRollback(core, source))
+
+            manager.install(core, new.inputStream(), false, origin + "3", source)
+            assertArrayEquals(new, manager.installed(core, source)!!.readBytes())
+            assertTrue(manager.rollback(core, source))
+            assertArrayEquals(good, manager.installed(core, source)!!.readBytes())
+            assertTrue(manager.info(core, source)!!.origin == origin + "1")
+        } finally {
+            manager.remove(core, source)
+        }
+    }
+
+    @Test fun invalidReplacementLeavesCompatibleRollbackIntact() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("invalid_replacement_fixture", "Invalid replacement fixture", "MIT")
+        val good = elf(4, manager.abi)
+        try {
+            manager.install(core, good.inputStream(), false, "good")
+            manager.install(core, elf(5, manager.abi).inputStream(), false, "active")
+            assertTrue(manager.file(core).setWritable(true))
+            manager.file(core).writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(runCatching {
+                manager.install(core, byteArrayOf(1, 2, 3).inputStream(), false, "bad")
+            }.isFailure)
+            assertTrue(manager.rollback(core))
+            assertArrayEquals(good, manager.installed(core)!!.readBytes())
+        } finally {
+            manager.remove(core)
+        }
+    }
+
 }
