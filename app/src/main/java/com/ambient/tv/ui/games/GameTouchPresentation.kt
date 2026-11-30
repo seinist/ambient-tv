@@ -222,6 +222,14 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         labels[RetroPadButton.L3] = if (systemId == "wiiu") "Home" else "L3"
         labels[RetroPadButton.R3] = "R3"
     }
+    if (systemId == "vectrex") return GameTouchPresentation(labels,
+        listOf(RetroPadButton.A, RetroPadButton.B, RetroPadButton.X, RetroPadButton.Y),
+        GameTouchFaceShape.ROW, preferredMode = GameTouchMode.ANALOG, stickLabels = listOf("Stick", ""))
+    if (systemId == "colecovision") return GameTouchPresentation(labels,
+        listOf(RetroPadButton.Y, RetroPadButton.X, RetroPadButton.B, RetroPadButton.A), GameTouchFaceShape.DIAMOND,
+        dualDpad = true, preferredMode = GameTouchMode.DUAL,
+        stickActions = listOf(mapOf(RetroPadButton.UP to "9", RetroPadButton.RIGHT to "0"),
+            mapOf(RetroPadButton.UP to "Purple", RetroPadButton.RIGHT to "Blue")))
     if (systemId == "jaguar") return GameTouchPresentation(labels,
         listOf(RetroPadButton.Y, RetroPadButton.X, RetroPadButton.B, RetroPadButton.A), GameTouchFaceShape.DIAMOND,
         dualDpad = true, preferredMode = GameTouchMode.DUAL,
@@ -247,7 +255,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
             engineDual || systemId == "intellivision" || systemId == "3do" && selected == "flightstick",
         preferredMode = when {
             systemId == "3do" -> if (selected == "flightstick") GameTouchMode.DUAL else GameTouchMode.DPAD
-            engineClassic || systemId == "pokemini" -> GameTouchMode.DPAD
+            engineClassic || systemId in setOf("pokemini", "odyssey2") -> GameTouchMode.DPAD
             engineDual || systemId == "intellivision" -> GameTouchMode.DUAL
             systemId == "a5200" -> GameTouchMode.HYBRID
             systemId == "psx" && selected == "digital" -> GameTouchMode.DPAD
@@ -258,7 +266,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
             systemId == "wii" -> GameTouchMode.DPAD
             else -> null
         },
-        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800"),
+        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800", "odyssey2"),
         stickLabels = when (systemId) {
             "n3ds" -> listOf("○", "C")
             "intellivision" -> listOf("Disc", "1–9")

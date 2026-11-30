@@ -491,6 +491,30 @@
       "build": "ndk",
       "jni": ".",
       "extended": true
+    },
+    {
+      "core": "vecx",
+      "repo": "https://github.com/libretro/libretro-vecx",
+      "commit": "dccff5402a16d1ea7c112095a8e42632bf149506",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "o2em",
+      "repo": "https://github.com/libretro/libretro-o2em",
+      "commit": "679d6fec04963f6e70a7ec217e3d0ebb1fe472fc",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "gearcoleco",
+      "repo": "https://github.com/drhelius/Gearcoleco",
+      "commit": "cc4bea36410d185f97a706f78caf0a96b2d59095",
+      "build": "ndk",
+      "jni": "platforms/libretro",
+      "extended": true
     }
   ]
 }

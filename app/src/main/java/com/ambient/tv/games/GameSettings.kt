@@ -126,8 +126,8 @@ enum class GameTouchMode(val key: String, @StringRes val titleRes: Int) {
         /** Native console defaults shared by local play and the companion handset. */
         fun defaultForSystem(systemId: String?): GameTouchMode = when (systemId) {
             "n64", "psp", "dreamcast", "n3ds" -> HYBRID
-            "a5200" -> ANALOG
-            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "intellivision", "jaguar" -> DUAL
+            "a5200", "vectrex" -> ANALOG
+            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "intellivision", "jaguar", "colecovision" -> DUAL
             else -> DPAD
         }
     }

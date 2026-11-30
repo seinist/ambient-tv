@@ -254,6 +254,28 @@ class GameTouchCustomizationTest {
         assertFalse(gameTouchPresentation("gamecube", "retropad").dualDpad)
     }
 
+    @Test fun vectrexOdysseyAndColecoProfilesUseNativeInputSlots() {
+        val vecx = gameTouchPresentation("vectrex")
+        assertEquals(GameTouchMode.ANALOG, vecx.preferredMode)
+        assertEquals("1", vecx.labels[RetroPadButton.A])
+        assertEquals("4", vecx.labels[RetroPadButton.Y])
+        val o2 = gameTouchPresentation("odyssey2")
+        assertEquals(GameTouchMode.DPAD, o2.preferredMode)
+        assertEquals("Action", o2.labels[RetroPadButton.B])
+        assertEquals("Keyboard", o2.labels[RetroPadButton.SELECT])
+        assertEquals("6", o2.labels[RetroPadButton.R3])
+        val coleco = gameTouchPresentation("colecovision")
+        assertEquals(GameTouchMode.DUAL, coleco.preferredMode)
+        assertTrue(coleco.dualDpad)
+        assertEquals("Red", coleco.labels[RetroPadButton.A])
+        assertEquals("Yellow", coleco.labels[RetroPadButton.B])
+        assertEquals("*", coleco.labels[RetroPadButton.START])
+        assertEquals("#", coleco.labels[RetroPadButton.SELECT])
+        assertEquals("9", coleco.stickActions[0][RetroPadButton.UP])
+        assertEquals("0", coleco.stickActions[0][RetroPadButton.RIGHT])
+        assertEquals("Blue", coleco.stickActions[1][RetroPadButton.RIGHT])
+    }
+
     @Test fun newCoreProfilesExposeTheirActualInputsAndAutomaticVariants() {
         val doom = gameTouchPresentation("doom")
         assertEquals(GameTouchMode.DUAL, doom.preferredMode)

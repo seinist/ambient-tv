@@ -73,7 +73,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx",
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
-    "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do",
+    "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
 )
 
 /**
@@ -186,6 +186,9 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "quake2" -> "Quake II"
         "pokemini" -> "Pokémon Mini"
         "intellivision" -> "Intellivision"
+        "vectrex" -> "Vectrex"
+        "odyssey2" -> "Odyssey² / Videopac"
+        "colecovision" -> "ColecoVision"
         "jaguar" -> "Atari Jaguar"
         "3do" -> "3DO"
         "sega32x" -> "Sega 32X"
@@ -379,6 +382,22 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "pokemini" -> InputArtwork(title, InputArtworkShape.HANDHELD,
             direction() + retroPair() + shoulderPair("Shake", "C") +
                 listOf(key("select", "Power", .5f, .78f, RetroPadButton.SELECT, true)))
+        "vectrex" -> InputArtwork(title, InputArtworkShape.PAD,
+            direction() + fourFace("1", "2", "3", "4"))
+        "odyssey2" -> InputArtwork(title, InputArtworkShape.JOYSTICK,
+            direction() + listOf(
+                key("b", "Action", .73f, .52f, RetroPadButton.B, true),
+                key("x", "0", .70f, .31f, RetroPadButton.X),
+                key("y", "Move KB", .57f, .30f, RetroPadButton.Y),
+                key("select", "Keyboard", .48f, .79f, RetroPadButton.SELECT),
+                key("l", "1", .22f, .18f, RetroPadButton.L),
+                key("r", "2", .78f, .18f, RetroPadButton.R),
+                key("l2", "3", .16f, .10f, RetroPadButton.L2),
+                key("r2", "4", .84f, .10f, RetroPadButton.R2),
+                key("l3", "5", .34f, .76f, RetroPadButton.L3),
+                key("r3", "6", .66f, .76f, RetroPadButton.R3)))
+        "colecovision" -> enginePad(title, fourFace("Red", "Yellow", "2", "1"),
+            "3", "4", "5", "6", "*", "#", "7", "8")
         "jaguar" -> enginePad(title, fourFace("A", "B", "0", "C"),
             "1", "2", "3", "4", "Option", "Pause", "5", "6")
         "3do" -> InputArtwork(title, InputArtworkShape.OVAL,
