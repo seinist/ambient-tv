@@ -1,5 +1,9 @@
 package com.ambient.tv.games.library
 
+import com.ambient.tv.data.files.SeekableMedia
+import com.ambient.tv.games.gameMediaIo
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.text.Normalizer
 import java.io.IOException
 import java.util.Locale
@@ -30,6 +34,24 @@ internal object GameRomChecksums {
     fun canHashDuringScan(filename: String, size: Long, remote: Boolean): Boolean =
         canHash(filename, size) && (!remote || size <= 16L * 1024 * 1024)
 
+    /** Preserve the scan's InterruptedException contract even for wrapped transport cancellation. */
+    private inline fun <T> checksumIo(block: () -> T): T = try {
+        gameMediaIo(block = block)
+    } catch (failure: InterruptedIOException) {
+        if (failure is SocketTimeoutException && !Thread.currentThread().isInterrupted) throw failure
+        Thread.currentThread().interrupt()
+        throw InterruptedException("ROM checksum interrupted").apply { initCause(failure) }
+    }
+
+    /** Bind a catalog CRC to the size reported by the actual open source, not a stale listing. */
+    fun read(systemId: String, size: Long, media: SeekableMedia): Result {
+        require(size > 0)
+        if (checksumIo { media.size } != size) throw IOException("ROM size changed before checksum")
+        val result = read(systemId, size, media::read)
+        if (checksumIo { media.size } != size) throw IOException("ROM size changed during checksum")
+        return result
+    }
+
     /** One bounded streaming pass over a raw ROM, never an in-memory ROM or cache copy. */
     fun read(systemId: String, size: Long, readAt: (Long, ByteArray, Int) -> Int): Result {
         require(size > 0)
@@ -46,8 +68,7 @@ internal object GameRomChecksums {
         while (offset < size) {
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
             val length = minOf(chunk.size.toLong(), size - offset).toInt()
-            val read = readAt(offset, chunk, length)
-            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            val read = checksumIo { readAt(offset, chunk, length) }
             if (read <= 0 || read > length) throw IOException("ROM read truncated")
             if (prefix != null && offset < prefix.size) chunk.copyInto(prefix, offset.toInt(), 0,
                 minOf(read, prefix.size - offset.toInt()))
