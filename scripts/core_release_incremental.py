@@ -163,6 +163,21 @@ def vulkan_fingerprint(core, root):
                     or ast.dump(call, include_attributes=False) !=
                     ast.dump(ast.parse("prepare_direct_software_core(root, core)").body[0], include_attributes=False)):
                 return semantic(nodes)
+            # Narrowing the table is only safe if the dispatcher and helper
+            # index the selected entry, rather than inspect the whole mapping.
+            allowed = {id(comparator)}
+            for subscript in ast.walk(helper):
+                if (isinstance(subscript, ast.Subscript)
+                        and isinstance(subscript.value, ast.Name)
+                        and subscript.value.id == "SOFTWARE_CORE_PATCHES"
+                        and isinstance(subscript.slice, ast.Name)
+                        and subscript.slice.id == "core"):
+                    allowed.add(id(subscript.value))
+            for node in nodes:
+                if any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+                       and n.id == "SOFTWARE_CORE_PATCHES" and id(n) not in allowed
+                       for n in ast.walk(node)):
+                    return semantic(nodes)
             try:
                 software_entries = literal_entries(software_table.value)
             except (ValueError, TypeError):

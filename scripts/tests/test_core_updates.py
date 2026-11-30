@@ -313,10 +313,19 @@ class CoreUpdateTest(unittest.TestCase):
                 path, = CORE_SOURCES[name]
                 for old, _ in SOFTWARE_CORE_PATCHES[name]:
                     sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+            # Standalone renderers have their own production patch fixtures.
+            # Here verify the updater fetches every contract source and invokes
+            # the real build recipe; generic single-file patches run unmocked.
+            for path in CORE_SOURCES.get(name, ()):
+                sources.setdefault(path, b"renderer source")
+            framebuffer = (contextlib.nullcontext() if name in SOFTWARE_CORE_PATCHES or name not in CORE_SOURCES
+                           else mock.patch("core_build_policy.prepare_vulkan_frame_contract"))
             def fetch(url):
                 return sources[url.split(NEW + "/", 1)[1]]
-            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get:
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get, framebuffer as prepare:
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                if prepare is not None:
+                    self.assertEqual(prepare.call_args.args[-1], name)
                 self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
                                  set(sources))
                 if name in SOFTWARE_CORE_PATCHES:
