@@ -18,30 +18,44 @@ object GameRomTitles {
 
     fun extract(systemId: String, fileName: String, read: (Long, Int) -> ByteArray?): String? {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        return runCatching {
+        val checkedRead: (Long, Int) -> ByteArray? = { offset, count ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            val bytes = read(offset, count)
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            bytes
+        }
+        return try {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
             when (systemId) {
-                "gb" -> text(read(0x134, 16), StandardCharsets.US_ASCII)
-                "gba" -> text(read(0xa0, 12), StandardCharsets.US_ASCII)
-                "nds" -> nds(read)
-                "snes" -> snes(read)
+                "gb" -> text(checkedRead(0x134, 16), StandardCharsets.US_ASCII)
+                "gba" -> text(checkedRead(0xa0, 12), StandardCharsets.US_ASCII)
+                "nds" -> nds(checkedRead)
+                "snes" -> snes(checkedRead)
                 "megadrive" -> if (ext in setOf("md", "gen", "68k")) {
-                    text(read(0x150, 48), StandardCharsets.US_ASCII)
-                        ?: text(read(0x120, 48), StandardCharsets.US_ASCII)
+                    text(checkedRead(0x150, 48), StandardCharsets.US_ASCII)
+                        ?: text(checkedRead(0x120, 48), StandardCharsets.US_ASCII)
                 } else null
-                "n64" -> n64(read(0, 0x40))
+                "n64" -> n64(checkedRead(0, 0x40))
                 "gamecube", "wii" -> if (ext in setOf("iso", "gcm", "tgc", "wbfs")) {
                     // Disc title from the plain disc header, when exposed at offset 0x20.
-                    if (ext == "wbfs") null else text(read(0x20, 0x60), sjis)
+                    if (ext == "wbfs") null else text(checkedRead(0x20, 0x60), sjis)
                 } else null
                 "psp" -> when (ext) {
-                    "pbp" -> pbpTitle(read)
-                    "iso" -> pspIsoTitle(read)
-                    "cso", "zso" -> compressedIsoReader(read)?.let(::pspIsoTitle)
+                    "pbp" -> pbpTitle(checkedRead)
+                    "iso" -> pspIsoTitle(checkedRead)
+                    "cso", "zso" -> compressedIsoReader(checkedRead)?.let(::pspIsoTitle)
                     else -> null
                 }
                 else -> null
             }
-        }.getOrNull()
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
+        } catch (interrupted: InterruptedException) {
+            throw interrupted
+        } catch (failure: Exception) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException().apply { initCause(failure) }
+            null
+        }
     }
 
     /** The cartridge's twelve-byte internal ID is not a display title. Read its UTF-16 banner
