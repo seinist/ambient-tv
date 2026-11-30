@@ -2,9 +2,20 @@ diff --git a/src/main/cpp/glesvulkansource.h b/src/main/cpp/glesvulkansource.h
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/glesvulkansource.h
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,222 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
++namespace libretrodroid {
++// Match VideoLayout: when the core has a bottom-left origin, v=0
++// is the visual bottom. The sampled Vulkan image uses row zero as top.
++struct GlesVulkanBlitRect {
++    int y0, y1;
++    static constexpr GlesVulkanBlitRect source(unsigned height, bool bottomLeft) noexcept {
++        return bottomLeft ? GlesVulkanBlitRect{int(height),0} :
++                            GlesVulkanBlitRect{0,int(height)};
++    }
++};
++}
 +#if defined(__ANDROID__)
 +#include <android/hardware_buffer.h>
 +#include <EGL/egl.h>
@@ -28,7 +39,7 @@ new file mode 100644
 +    GlesVulkanSource& operator=(const GlesVulkanSource&) = delete;
 +    ~GlesVulkanSource() { release(false); }
 +
-+    bool copy(GLuint coreFbo, GLuint coreTexture, unsigned width, unsigned height) noexcept {
++    bool copy(GLuint coreFbo, GLuint coreTexture, unsigned width, unsigned height, bool bottomLeft) noexcept {
 +        if (failed_ || !coreFbo || !coreTexture || !width || !height ||
 +            width > 4096 || height > 4096 ||
 +            uint64_t(width)*height*4 > 32ull*1024*1024) return false;
@@ -87,10 +98,10 @@ new file mode 100644
 +            return false;
 +        }
 +        if (scissor) glDisable(GL_SCISSOR_TEST);
-+        // Existing frontend samples the lower-left used rectangle of the
-+        // maximum-sized core target with v=0 at the visual top. Preserve
-+        // that exact row order; no scaling or CPU readback is performed.
-+        glBlitFramebuffer(0,0,GLint(width),GLint(height),0,0,GLint(width),GLint(height),
++        // Crop to the used rectangle, normalizing the core's declared
++        // origin to top-first rows. No scaling or CPU readback is performed.
++        const auto rect=GlesVulkanBlitRect::source(height,bottomLeft);
++        glBlitFramebuffer(0,rect.y0,GLint(width),rect.y1,0,0,GLint(width),GLint(height),
 +            GL_COLOR_BUFFER_BIT,GL_NEAREST);
 +        fence_=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
 +        const bool ok=glGetError()==GL_NO_ERROR && fence_;
@@ -320,7 +331,7 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 +    if (!backend.softwareCopyOutputActive() || !compatible || !hwAccelerated || externalFrames ||
 +        openGLESVersion < 3 || eglGetCurrentContext()!=hwCtx || eglGetCurrentDisplay()!=eglDisplay ||
 +        width>hwFBOWidth || height>hwFBOHeight ||
-+        !glesVulkanSource.copy(hwRenderFBO,hwRenderTexture,width,height)) {
++        !glesVulkanSource.copy(hwRenderFBO,hwRenderTexture,width,height,videoLayout.isBottomLeftOrigin())) {
 +        backend.invalidateNativeFrame();
 +        SoftwareFramebufferScope::status.store(0,std::memory_order_release);
 +        return;
