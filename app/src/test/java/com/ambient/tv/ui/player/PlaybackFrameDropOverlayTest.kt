@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
@@ -117,12 +118,12 @@ class PlaybackFrameDropOverlayTest {
         try {
             // performScrollTo repeats until layout acknowledges each ScrollBy action.
             rule.mainClock.autoAdvance = true
-            rule.onNodeWithText(title).performScrollTo()
+            rule.onNode(hasText(title) and hasClickAction()).performScrollTo()
         } finally {
             rule.mainClock.autoAdvance = autoAdvance
         }
         settle()
-        rule.onNodeWithText(title).assertIsDisplayed().performClick()
+        rule.onNode(hasText(title) and hasClickAction()).assertIsDisplayed().performClick()
     }
 
     @After fun cleanup() {
