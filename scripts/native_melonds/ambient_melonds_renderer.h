@@ -698,11 +698,13 @@ private:
     VkResult recordCapture(int first,int last) {
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         if(!captureMapped_)return VK_SUCCESS;
+        // A 64/128-line capture can finish before the display frame does.
+        // Validate its actual interval before staging any auxiliary input.
+        DsCapturePlan plan;
+        if(!planCapture(registers_.a,registers_.capture,first,last,auxCapture_!=-1,plan))return VK_SUCCESS;
         auto r=updateAux();
         if(r!=VK_SUCCESS)return r;
         const auto a=(registers_.capture&(1u<<24))?scene().view():main().sampledOutput().imageView;
-        DsCapturePlan plan;
-        if(!planCapture(registers_.a,registers_.capture,first,last,auxCapture_!=-1,plan))return VK_SUCCESS;
         const bool cpuBacked=cpuBackedCaptures_.contains(registers_.capture);
         if(cpuBacked&&!coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
             if(!coverage_.allocate(plan.dstBank,plan.dstOffset,plan.size,false))return VK_ERROR_INITIALIZATION_FAILED;
