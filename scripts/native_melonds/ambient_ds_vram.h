@@ -81,4 +81,36 @@ inline bool planVramSync(unsigned bank,unsigned start,unsigned len,VramSyncPlan&
     }
     return true;
 }
+inline size_t vramSyncBytes(const VramSyncPlan& plan) noexcept {
+    if((plan.width!=128&&plan.width!=256)||!plan.count||plan.count>2)return 0;
+    size_t bytes=0;
+    for(unsigned i=0;i<plan.count;++i){
+        const auto s=plan.spans[i];
+        if(s.first>=s.last||s.last>plan.width)return 0;
+        bytes+=size_t(s.last-s.first)*plan.width*4;
+    }
+    return bytes;
+}
+// Apply only after the GPU fence and noncoherent memory invalidation.
+// All bounds are checked before modifying VRAM or its dirty bits.
+template<class Dirty>
+bool applyVramSync(unsigned bank,unsigned start,unsigned len,const uint8_t* rgba,
+                   size_t rgbaBytes,uint8_t* vram,size_t vramBytes,Dirty&& markDirty) {
+    VramSyncPlan plan;
+    if(!planVramSync(bank,start,len,plan)||!rgba||!vram||rgbaBytes<vramSyncBytes(plan)||
+       vramBytes<128*1024)return false;
+    size_t cursor=0;
+    for(unsigned i=0;i<plan.count;++i){
+        const auto span=plan.spans[i];
+        const size_t count=size_t(span.last-span.first)*plan.width;
+        for(size_t p=0;p<count;++p){
+            const auto word=dsRgba8To5551(rgba[cursor],rgba[cursor+1],rgba[cursor+2],rgba[cursor+3]);
+            cursor+=4;
+            const size_t offset=(span.wordOffset+p)*2;
+            vram[offset]=uint8_t(word);vram[offset+1]=uint8_t(word>>8);
+        }
+        markDirty(span.dirtyFirst,span.dirtyCount);
+    }
+    return true;
+}
 } // namespace ambient::melonds

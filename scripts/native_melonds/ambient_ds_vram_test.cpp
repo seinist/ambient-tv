@@ -2,6 +2,7 @@
 #include "ambient_ds_vram.h"
 #include <cassert>
 #include <cstdio>
+#include <vector>
 using namespace ambient::melonds;
 int main(){
     uint64_t words[16]{};
@@ -52,5 +53,17 @@ int main(){
             for(unsigned j=0;j<(len?len:1);++j)assert(seen[(start+j)%4]);
         }
     VramSyncPlan p;assert(!planVramSync(4,0,1,p)&&!planVramSync(0,4,0,p)&&!planVramSync(0,0,5,p));
+    std::vector<uint8_t> vram(128*1024,0x55),rgba(2*64*256*4,0);
+    for(size_t i=0;i<rgba.size();i+=4){rgba[i]=255;rgba[i+3]=255;}
+    unsigned dirtyCount=0;
+    auto mark=[&](unsigned first,unsigned n){assert(first==0||first==192);dirtyCount+=n;};
+    assert(!applyVramSync(0,3,2,rgba.data(),rgba.size()-1,vram.data(),vram.size(),mark));
+    assert(dirtyCount==0&&vram[0]==0x55);
+    assert(applyVramSync(0,3,2,rgba.data(),rgba.size(),vram.data(),vram.size(),mark));
+    assert(dirtyCount==128);
+    for(size_t i=0;i<vram.size();i+=2){
+        bool active=i<32768||i>=98304;
+        assert(vram[i]==(active?0x1f:0x55)&&vram[i+1]==(active?0x80:0x55));
+    }
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }
