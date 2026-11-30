@@ -81,6 +81,22 @@ def validate_shaders(work, source, wrapper):
     print(f"PASS {count} engine GLSL ES program pairs plus the libretro compositor")
 
 
+def install_native_headers(source, native, headers):
+    """Keep a single physical file for shared GLES/Vulkan declarations.
+
+    A second copy bypasses #pragma once, notably when the upstream
+    Texcache includes the engine-root VRAM header before the Vulkan port.
+    Check identical contents rather than silently accepting a stale copy.
+    """
+    for header in sorted(headers.glob("ambient_*.h")):
+        shared = source / "src" / header.name
+        if shared.exists():
+            if shared.read_bytes() != header.read_bytes():
+                raise ValueError(f"Shared renderer header differs: {header.name}")
+            continue
+        shutil.copy2(header, native / header.name)
+
+
 def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False):
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
     _, entries, _ = validate_catalog(catalog)
@@ -107,8 +123,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     if validate_vulkan:
         native = source / "src/ambient_vulkan_candidate"
         native.mkdir()
-        for header in sorted((ROOT / "scripts/native_melonds").glob("ambient_*.h")):
-            shutil.copy2(header, native / header.name)
+        install_native_headers(source, native, ROOT / "scripts/native_melonds")
         shutil.copy2(vulkan / "raster_abi.h", native / "raster_abi.h")
         shutil.copy2(vulkan / "wrapper_abi.h", native / "wrapper_abi.h")
         (native / "renderer.cpp").write_text(
