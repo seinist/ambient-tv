@@ -46,7 +46,7 @@ class GameMetadataLocalImporter @Inject constructor(
             if (xml != null) {
                 session.open(xml.path).use { media ->
                     if (media.size > GameGamelistReader.MAX_BYTES) throw IOException("Game metadata XML exceeds 8 MiB")
-                    GameGamelistReader.parse(SeekableInput(media)) { entry ->
+                    GameGamelistReader.parse(sidecarInput(media)) { entry ->
                         currentCoroutineContext().ensureActive()
                         val relative = gameSidecarRelativePath(entry.path) ?: return@parse
                         val path = if (folder.path.isEmpty()) relative else folder.path.trimEnd('/') + "/" + relative
@@ -122,7 +122,7 @@ class GameMetadataLocalImporter @Inject constructor(
         return try {
             resolver.session.open(image.path).use { media ->
                 if (media.size > GameArtworkFiles.MAX_IMAGE_BYTES) return@use false
-                val staged = library.artworkFiles.stage(SeekableInput(media))
+                val staged = library.artworkFiles.stage(sidecarInput(media))
                 try {
                     currentCoroutineContext().ensureActive()
                     if (!library.setArtwork(ticket, kind, staged, pinned = true)) return@use false
@@ -133,7 +133,11 @@ class GameMetadataLocalImporter @Inject constructor(
                 } finally { library.artworkFiles.discard(staged) }
             }
         } catch (error: CancellationException) { throw error }
-        catch (error: IOException) { false } // One invalid picture does not discard the imported games.
+        catch (error: IOException) {
+            currentCoroutineContext().ensureActive()
+            if (Thread.currentThread().isInterrupted) throw error
+            false // One invalid picture does not discard the imported games.
+        }
     }
 
     private class MediaResolver(val session: GameScanFileSession, private val root: String,
@@ -195,20 +199,9 @@ internal fun mergeLocalFields(previous: GameMetadata?, imported: GameMetadata): 
     return merged.bounded()
 }
 
-private class SeekableInput(private val media: SeekableMedia) : InputStream() {
-    private var position = 0L
-    private val one = ByteArray(1)
-    override fun read(): Int = if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (length == 0) return 0
-        if (position >= media.size) return -1
-        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-        val count = minOf(length.toLong(), media.size - position).toInt()
-        val target = if (offset == 0) buffer else ByteArray(count)
-        val read = media.read(position, target, count)
-        if (read <= 0) throw IOException("Incomplete metadata file")
-        if (offset != 0) target.copyInto(buffer, offset, 0, read)
-        position += read
-        return read
+private suspend fun sidecarInput(media: SeekableMedia): InputStream {
+    val context = currentCoroutineContext()
+    return GameSidecarInput(media.size, { context.ensureActive() }) { position, buffer, count ->
+        media.read(position, buffer, count)
     }
 }
