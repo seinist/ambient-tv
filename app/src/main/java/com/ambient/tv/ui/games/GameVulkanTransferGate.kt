@@ -25,6 +25,22 @@ internal enum class GameVulkanTransferMode(val nativeCode: Int) {
 
 /** Prerequisites for even showing the experimental native output diagnostic. */
 internal object GameVulkanTransferGate {
+    /** Resolve at core initialization and keep this mode for its lifetime.
+     * A live transport toggle cannot revoke a previously negotiated pixel ABI.
+     * Software PQ/HLG need the native shader build and session output path;
+     * software scRGB can also be converted by GLES without native output.
+     */
+    fun sessionInputMode(
+        input: GameHdrToneMap,
+        vulkanCore: Boolean,
+        softwareCore: Boolean,
+        softwareNativeOutput: Boolean,
+    ): GameHdrToneMap = when {
+        vulkanCore -> input
+        softwareCore && (softwareNativeOutput || input == GameHdrToneMap.SCRGB) -> input
+        else -> GameHdrToneMap.OFF
+    }
+
     /**
      * Libretro cores can query a configured HDR presenter during retro_init, before
      * the Vulkan device/surface can be probed. This is NOT an active HDR signal

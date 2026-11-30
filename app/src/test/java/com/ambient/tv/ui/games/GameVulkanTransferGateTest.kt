@@ -23,6 +23,16 @@ class GameVulkanTransferGateTest {
         assertFalse(GameVulkanTransferGate.supported(GameVulkanTransferMode.SCRGB_LINEAR, allDisplay.copy(hdr10 = false, hlg = false), allSurface))
     }
 
+    @Test fun sessionInputModeMatchesAvailableCoreAndFrontendPaths() {
+        for (input in GameHdrToneMap.entries) {
+            assertEquals(input, GameVulkanTransferGate.sessionInputMode(input, true, false, false))
+            assertEquals(input, GameVulkanTransferGate.sessionInputMode(input, false, true, true))
+            assertEquals(GameHdrToneMap.OFF, GameVulkanTransferGate.sessionInputMode(input, false, false, false))
+            assertEquals(if (input == GameHdrToneMap.SCRGB) input else GameHdrToneMap.OFF,
+                GameVulkanTransferGate.sessionInputMode(input, false, true, false))
+        }
+    }
+
     @Test fun earlyLibretroHdr10CapabilityIsNeverConfusedWithHdrActiveOutput() {
         assertEquals(1, GameVulkanTransferGate.configuredCoreOutputMode(
             GameHdrToneMap.PQ, allDisplay, vulkanCore = true))
