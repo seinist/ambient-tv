@@ -11,9 +11,21 @@ import tempfile
 from core_artifact_snapshot import snapshot
 from core_pgo_training import MAX_PROFILES, MAX_TOTAL_BYTES, SHA, read_json, receipt_inventory, stage_profiles
 
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+def digest(path, *, allow_empty=True):
+    with snapshot(path, allow_empty=allow_empty) as (stream, size):
+        if size > MAX_TOTAL_BYTES:
+            raise ValueError("Merged profile exceeds byte budget")
+        hasher = hashlib.sha256()
+        remaining = size
+        while remaining:
+            chunk = stream.read(min(remaining, 1024 * 1024))
+            if not chunk:
+                raise ValueError("Merged profile shrank during hashing")
+            hasher.update(chunk)
+            remaining -= len(chunk)
+        if stream.read(1):
+            raise ValueError("Merged profile grew during hashing")
+        return hasher.hexdigest()
 
 def recipe_digest(root, core, abi, ndk):
     """Use the per-core release recipe, normalized to the training profile."""
@@ -104,10 +116,13 @@ def merge(llvm_profdata, directory, report, inputs, training_receipt=None):
         data = output / "ambient.profdata"
         subprocess.run([llvm_profdata, "merge", "-failure-mode=any", "-o", str(data),
                         *map(str, staged)], check=True)
-        subprocess.run([llvm_profdata, "show", str(data)], check=True)
-        if not data.is_file() or not data.stat().st_size:
-            raise ValueError("Missing merged profile data")
-        result["sha256"] = digest(data)
+        # Reject unusable output before invoking LLVM's reader and bind its
+        # subsequent digest to the same observed regular file.
+        with snapshot(data) as (_, size):
+            if size > MAX_TOTAL_BYTES:
+                raise ValueError("Merged profile exceeds byte budget")
+            subprocess.run([llvm_profdata, "show", str(data)], check=True)
+            result["sha256"] = digest(data, allow_empty=False)
         result["training_inputs"] = hashes
         (output / "metadata.json").write_text(json.dumps(result, indent=2) + "\n")
         # Publish only a complete pair. On POSIX rename refuses a nonempty target.
