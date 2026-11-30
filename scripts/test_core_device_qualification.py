@@ -1,9 +1,10 @@
 import copy
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from core_device_qualification import ABIS, expected_matrix, profiles_for, qualify, read_json
+from core_device_qualification import ABIS, bind_catalog_builds, expected_matrix, profiles_for, qualify, read_json
 
 SHA = "a" * 40
 HASH = "b" * 64
@@ -29,6 +30,16 @@ def record(core, abi, page):
 
 def summary(run, abi, page, cores):
     return {"device_run_id": str(run), "source_sha": SHA, "catalog_run_id": "10", "runner_run_id": "20", "complete": True, "abi": abi, "requested_cores": cores, "results": {c: record(c, abi, page) for c in cores}}
+
+
+def catalog_evidence(catalog, catalog_bytes, sha=SHA, attempt=2):
+    pins, cells = expected_matrix(catalog)
+    builds = {}
+    for core, abi, _ in cells:
+        for profile in profiles_for(abi):
+            name = ("core" if profile == "baseline" else "candidate-" + profile) + f"-{core}-{abi}"
+            builds[name] = {"core": core, "abi": abi, "profile": profile, "commit": pins[core], "binary_sha256": HASH, "report_sha256": HASH, "binary_bytes": 1024, "pt_load_alignments": [16384], "run_attempt": 1}
+    return {"schema": 1, "head_sha": sha, "run_id": "10", "run_attempt": attempt, "catalog_sha256": hashlib.sha256(catalog_bytes).hexdigest(), "ndk": "30", "core_count": len(pins), "build_count": len(builds), "builds": builds}
 
 
 class QualificationTest(unittest.TestCase):
@@ -125,6 +136,30 @@ class QualificationTest(unittest.TestCase):
             path.write_text(json.dumps({"a":1}))
             self.assertEqual(read_json(path), {"a":1})
 
+    def test_catalog_build_binding(self):
+        data = json.dumps(CATALOG).encode()
+        sha = hashlib.sha256(data).hexdigest()
+        evidence = catalog_evidence(CATALOG, data)
+        report = self.qualify(self.complete())
+        bound = bind_catalog_builds(copy.deepcopy(report), CATALOG, evidence, sha, HASH, 2)
+        self.assertTrue(bound["catalog_builds_bound"])
+        self.assertEqual(bound["catalog_run_attempt"], 2)
+        for field, value in (("head_sha", "d"*40), ("run_attempt", 1), ("catalog_sha256", HASH), ("build_count", 1), ("ndk", "29")):
+            with self.subTest(field=field):
+                invalid = dict(evidence, **{field: value})
+                with self.assertRaises(ValueError):
+                    bind_catalog_builds(copy.deepcopy(report), CATALOG, invalid, sha, HASH, 2)
+        for field, value in (("binary_sha256", "d"*64), ("report_sha256", "d"*64), ("commit", "d"*40), ("pt_load_alignments", [4096]), ("run_attempt", 3)):
+            with self.subTest(field=field):
+                invalid = copy.deepcopy(evidence)
+                invalid["builds"]["core-all-arm64-v8a"][field] = value
+                with self.assertRaises(ValueError):
+                    bind_catalog_builds(copy.deepcopy(report), CATALOG, invalid, sha, HASH, 2)
+        invalid = copy.deepcopy(evidence)
+        invalid["builds"].pop("core-all-arm64-v8a")
+        with self.assertRaises(ValueError):
+            bind_catalog_builds(copy.deepcopy(report), CATALOG, invalid, sha, HASH, 2)
+
     def test_repository_catalog_all_profiles_and_page_sizes(self):
         import hashlib
         catalog = read_json(Path(__file__).resolve().parents[1] / "cores/cores.json")
@@ -191,7 +226,11 @@ class WorkflowTest(unittest.TestCase):
                     cat "$FIXTURES/${2##*/}.meta"
                 elif [[ "$1" == run && "$2" == download ]]; then
                     mkdir "$7"
-                    cp "$FIXTURES/$3.json" "$7/summary.json"
+                    if [[ "$5" == catalog-build-evidence ]]; then
+                        cp "$FIXTURES/$3.evidence" "$7/catalog-build-evidence.json"
+                    else
+                        cp "$FIXTURES/$3.json" "$7/summary.json"
+                    fi
                 else
                     exit 2
                 fi
@@ -199,9 +238,10 @@ class WorkflowTest(unittest.TestCase):
             gh.chmod(0o755)
             summaries = QualificationTest().complete()
             def metadata(workflow_name):
-                return {"head_branch": "main", "status": "completed", "conclusion": "success", "event": "workflow_dispatch", "head_sha": sha, "head_repository": {"full_name": "owner/repo"}, "repository": {"full_name": "owner/repo"}, "path": ".github/workflows/" + workflow_name}
+                return {"head_branch": "main", "run_attempt": 2, "status": "completed", "conclusion": "success", "event": "workflow_dispatch", "head_sha": sha, "head_repository": {"full_name": "owner/repo"}, "repository": {"full_name": "owner/repo"}, "path": ".github/workflows/" + workflow_name}
             for run, workflow_name in (("10", "core-catalog-validation.yml"), ("20", "core-benchmark-runner.yml")):
                 (fixtures / (run + ".meta")).write_text(json.dumps(metadata(workflow_name)))
+            (fixtures / "10.evidence").write_text(json.dumps(catalog_evidence(CATALOG, (repo / "cores/cores.json").read_bytes(), sha)))
             for item in summaries:
                 run = item["device_run_id"]
                 item["source_sha"] = sha
@@ -217,6 +257,7 @@ class WorkflowTest(unittest.TestCase):
             result, report = execute(1)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(report["full_state_coverage"])
+            self.assertTrue(report["catalog_builds_bound"])
             result, report = execute(2, DEVICE_RUNS="1,2,3,4,5")
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(report["shell_matrix_complete"])
@@ -246,6 +287,15 @@ class WorkflowTest(unittest.TestCase):
             invalid["device_run_id"] = "99"
             path.write_text(json.dumps(invalid))
             result, report = execute(11)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(report)
+            invalid["device_run_id"] = "1"
+            path.write_text(json.dumps(invalid))
+            proof = fixtures / "10.evidence"
+            bad = json.loads(proof.read_text())
+            bad["builds"]["core-all-arm64-v8a"]["binary_sha256"] = "d"*64
+            proof.write_text(json.dumps(bad))
+            result, report = execute(12)
             self.assertNotEqual(result.returncode, 0)
             self.assertIsNone(report)
 
