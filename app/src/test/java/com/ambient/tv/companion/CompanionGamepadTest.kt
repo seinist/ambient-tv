@@ -351,6 +351,8 @@ class CompanionGamepadTest {
             CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
                 touchGameKey = key, touchGameVariant = "hexen-classic") {}
             CompanionGamepadSession.setReady(input, true)
+            assertNull(CompanionGamepadSession.info()?.touchGameKey)
+            assertNull(CompanionGamepadSession.info("unclaimed")?.touchGameVariant)
             assertEquals(0, CompanionGamepadSession.claim("phone", "paired-phone"))
             val original = requireNotNull(CompanionGamepadSession.info("phone"))
             assertEquals(key, original.touchGameKey)
@@ -375,15 +377,18 @@ class CompanionGamepadTest {
             assertNull(CompanionGamepadSession.info("phone")?.touchGameVariant)
             CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
                 touchGameKey = nextKey, touchGameVariant = "auto") {}
-            val next = requireNotNull(CompanionGamepadSession.info())
+            assertNull(CompanionGamepadSession.info("phone")?.touchGameKey)
+            assertEquals(0, CompanionGamepadSession.claim("phone", "paired-phone"))
+            val next = requireNotNull(CompanionGamepadSession.info("phone"))
             assertNotEquals(original.sessionId, next.sessionId)
             assertEquals(nextKey, next.touchGameKey)
             assertEquals("auto", next.touchGameVariant)
             assertFalse(next.ready)
             CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
                 touchGameKey = "/private/path", touchGameVariant = "classic") {}
-            assertNull(CompanionGamepadSession.info()?.touchGameKey)
-            assertNull(CompanionGamepadSession.info()?.touchGameVariant)
+            assertEquals(0, CompanionGamepadSession.claim("phone", "paired-phone"))
+            assertNull(CompanionGamepadSession.info("phone")?.touchGameKey)
+            assertNull(CompanionGamepadSession.info("phone")?.touchGameVariant)
         } finally {
             CompanionGamepadSession.detach(input)
             settings.attach(emptyMap()) {}
