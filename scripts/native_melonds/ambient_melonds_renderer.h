@@ -416,12 +416,13 @@ private:
         auto r=standalone?slot->begin():VK_SUCCESS;
         constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
         VkDeviceSize offset{};
-        if(r==VK_SUCCESS)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
+        const bool rawNative=scale_==1;
+        if(r==VK_SUCCESS&&!rawNative)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
         for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
             const auto& q=batch.requests[i];
             r=captures_.recordVramSync(slot->command(),q.bank,q.start,q.size,
                 slot->uploads().buffer(),offset,slot->descriptors(),readback_,
-                q.offset,readbackBytes_,&q.rows);
+                q.offset,readbackBytes_,&q.rows,rawNative);
         }
         if(r==VK_SUCCESS){
             r=queue_.submit(*slot);
@@ -439,7 +440,7 @@ private:
                 static_cast<const uint8_t*>(readbackMap_)+q.offset,q.bytes,
                 GPU.VRAM[q.bank],128*1024,[&](unsigned first,unsigned n){
                     for(unsigned j=first;j<first+n;++j)GPU.VRAMDirty[q.bank][j]=true;
-                }))r=VK_ERROR_INITIALIZATION_FAILED;
+                },rawNative))r=VK_ERROR_INITIALIZATION_FAILED;
             if(r==VK_SUCCESS){
                 coverage_.synchronized(q.bank,q.start,q.size);
                 submittedCoverage_.synchronized(q.bank,q.start,q.size);

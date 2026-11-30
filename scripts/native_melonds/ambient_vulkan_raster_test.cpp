@@ -859,6 +859,38 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
                               "mixed bank transfer overwrote unrelated rows");
             }
     }
+    // At 1x resolution the same sparse batch can copy the original
+    // capture layers directly. CPU VRAM quantization must be identical.
+    check(recovery.begin(),"begin native-size direct readback");
+    std::memset(bytes,0x55,size_t(pixels));
+    for(unsigned i=0;i<batch.count;++i){
+        const auto& q=batch.requests[i];
+        check(targets.recordVramSync(recovery.command(),q.bank,q.start,q.size,
+              VK_NULL_HANDLE,0,recovery.descriptors(),buffer,q.offset,bc.size,&q.rows,true),
+              "direct native capture readback without downscale inputs");
+    }
+    require(!targets.copySync(recovery.command(),buffer,0,0,1),
+        "direct readback exposed an old downscale result");
+    check(recovery.submit(queue),"submit direct native capture batch");
+    check(recovery.wait(),"retire direct native capture batch");
+    std::vector<uint8_t> vram(128*1024,0x55);
+    for(unsigned i=0;i<batch.count;++i){
+        const auto& q=batch.requests[i];
+        const unsigned width=q.size?256:128;
+        for(unsigned y=0;y<ambient::melonds::CaptureCoverage::height(q.size);++y)
+            for(unsigned x=0;x<width;++x){
+                const auto* pixel=bytes+q.offset+(y*width+x)*4;
+                if(q.rows.test(y)){
+                    const auto expected=q.size?uint16_t(0xc010):uint16_t(0x801f);
+                    require(ambient::melonds::dsRawCaptureTo5551(pixel[0],pixel[1],pixel[2],pixel[3])==expected,
+                        "native direct readback quantization");
+                }else require(pixel[0]==0x55&&pixel[1]==0x55&&pixel[2]==0x55&&pixel[3]==0x55,
+                              "native direct readback overwrote a gap");
+            }
+        require(ambient::melonds::applyVramSyncSelected(q.bank,q.start,q.size,q.rows,
+            bytes+q.offset,q.bytes,vram.data(),vram.size(),[](unsigned,unsigned){},true),
+            "apply native direct readback");
+    }
     recovery.reset();
     check(uploads.begin(),"retire capture uploads");require(uploads.discard(),"discard retired arena");
     arena.reset();vkDestroyFence(device,fence,nullptr);vkDestroyCommandPool(device,pool,nullptr);

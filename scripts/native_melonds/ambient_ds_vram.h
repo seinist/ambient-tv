@@ -49,6 +49,12 @@ constexpr uint16_t dsRgba8To5551(uint8_t r,uint8_t g,uint8_t b,uint8_t a) noexce
     return uint16_t((unsigned(r)*31+127)/255|(((unsigned(g)*31+127)/255)<<5)|
         (((unsigned(b)*31+127)/255)<<10)|(a>=128?0x8000:0));
 }
+// CaptureDownscaleFS truncates RGB to five bits and treats any
+// nonzero alpha as opaque. A native-size raw transfer can do exactly
+// that on the CPU, avoiding the separate GPU downscale render pass.
+constexpr uint16_t dsRawCaptureTo5551(uint8_t r,uint8_t g,uint8_t b,uint8_t a) noexcept {
+    return uint16_t((r>>3)|((g>>3)<<5)|((b>>3)<<10)|(a?0x8000:0));
+}
 inline std::array<int8_t,256*16> dsMosaicTable() noexcept {
     std::array<int8_t,256*16> out{};
     for(unsigned m=0;m<16;++m)for(unsigned x=0;x<256;++x)
@@ -276,7 +282,7 @@ bool visitVramSyncRuns(unsigned bank,unsigned start,unsigned size,const CaptureC
 template<class Dirty>
 bool applyVramSyncSelected(unsigned bank,unsigned start,unsigned size,const CaptureCoverage::Rows& rows,
                            const uint8_t* rgba,size_t rgbaBytes,uint8_t* vram,size_t vramBytes,
-                           Dirty&& markDirty) {
+                           Dirty&& markDirty,bool rawNative=false) {
     VramSyncPlan plan;
     if(!CaptureCoverage::height(size)||!planVramSync(bank,start,size,plan)||!rgba||!vram||
        rgbaBytes<vramSyncBytes(plan)||vramBytes<128*1024)return false;
@@ -290,7 +296,9 @@ bool applyVramSyncSelected(unsigned bank,unsigned start,unsigned size,const Capt
             if(logical<CaptureCoverage::height(size)&&rows.test(logical)){
                 for(unsigned x=0;x<plan.width;++x){
                     const size_t pos=cursor+x*4;
-                    const auto word=dsRgba8To5551(rgba[pos],rgba[pos+1],rgba[pos+2],rgba[pos+3]);
+                    const auto word=rawNative?
+                        dsRawCaptureTo5551(rgba[pos],rgba[pos+1],rgba[pos+2],rgba[pos+3]):
+                        dsRgba8To5551(rgba[pos],rgba[pos+1],rgba[pos+2],rgba[pos+3]);
                     const size_t offset=(wordOffset+x)*2;
                     vram[offset]=uint8_t(word);vram[offset+1]=uint8_t(word>>8);
                 }

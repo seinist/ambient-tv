@@ -152,9 +152,9 @@ public:
     VkResult recordVramSync(VkCommandBuffer cmd,unsigned bank,unsigned start,unsigned len,
                            VkBuffer rectangle,VkDeviceSize rectOffset,DescriptorArena& descriptors,
                            VkBuffer readback,VkDeviceSize offset,VkDeviceSize capacity,
-                           const CaptureCoverage::Rows* selected=nullptr) noexcept {
+                           const CaptureCoverage::Rows* selected=nullptr,bool rawNative=false) noexcept {
         VramSyncPlan plan;
-        if(!planVramSync(bank,start,len,plan)||!readback||offset%4||
+        if((rawNative&&scale_!=1)||!planVramSync(bank,start,len,plan)||!readback||offset%4||
            offset>capacity||vramSyncBytes(plan)>capacity-offset)
             return VK_ERROR_INITIALIZATION_FAILED;
         std::bitset<256> physicalRows;
@@ -166,7 +166,7 @@ public:
             for(unsigned row=a;row<b;++row)physicalRows.set(row);
             auto& copy=copies[count++];
             copy.bufferOffset=offset+bytes;
-            copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+            copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,rawNative?plan.layer:0u,1};
             copy.imageOffset={0,int32_t(a),0};
             copy.imageExtent={plan.width,b-a,1};
             firstByte=std::min(firstByte,bytes);
@@ -176,10 +176,21 @@ public:
         if(physicalRows.none()){
             syncWidth_=0;syncRows_.reset();return VK_SUCCESS;
         }
-        auto r=downscaleRows(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors,physicalRows);
-        if(r!=VK_SUCCESS)return r;
-        if(!sync_.copyRegionsToBuffer(cmd,0,readback,copies.data(),count))
-            return fail(VK_ERROR_INITIALIZATION_FAILED);
+        if(rawNative){
+            // Native resolution already has the desired pixel grid. Keep
+            // the raw RGBA8 bytes and quantize while applying CPU VRAM.
+            // There is no downscale descriptor, draw or intermediate image.
+            syncWidth_=0;syncRows_.reset();
+            if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
+            auto& src=plan.width==128?small_:large_;
+            if(!src.copyRegionsToBuffer(cmd,plan.layer,readback,copies.data(),count))
+                return fail(VK_ERROR_INITIALIZATION_FAILED);
+        }else{
+            auto r=downscaleRows(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors,physicalRows);
+            if(r!=VK_SUCCESS)return r;
+            if(!sync_.copyRegionsToBuffer(cmd,0,readback,copies.data(),count))
+                return fail(VK_ERROR_INITIALIZATION_FAILED);
+        }
         VkBufferMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
         barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;

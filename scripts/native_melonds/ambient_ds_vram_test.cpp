@@ -36,6 +36,16 @@ int main(){
         auto rgba=[](unsigned x){return uint8_t((x*255+15)/31);};
         assert(dsRgba8To5551(rgba(w&31),rgba((w>>5)&31),rgba((w>>10)&31),(w>>15)?255:0)==w);
     }
+    // Raw native transfer matches the downscale shader's truncation,
+    // including the nonzero-alpha rule and all 8-bit channel values.
+    for(unsigned channel=0;channel<256;++channel)for(unsigned alpha=0;alpha<256;++alpha){
+        const auto q=uint8_t(((channel>>3)*255+15)/31);
+        const auto a=uint8_t(alpha?255:0);
+        const auto raw=uint8_t(channel);
+        assert(dsRawCaptureTo5551(raw,0,0,uint8_t(alpha))==dsRgba8To5551(q,0,0,a));
+        assert(dsRawCaptureTo5551(0,raw,0,uint8_t(alpha))==dsRgba8To5551(0,q,0,a));
+        assert(dsRawCaptureTo5551(0,0,raw,uint8_t(alpha))==dsRgba8To5551(0,0,q,a));
+    }
     const auto mosaic=dsMosaicTable();
     for(unsigned m=0;m<16;++m)for(unsigned x=0;x<256;++x)assert(mosaic[m*256+x]==int(x%(m+1)));
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
@@ -168,6 +178,16 @@ int main(){
             if(written)expectedDirty.set(word/256);
         }
         assert(marked==expectedDirty);
+        // Native RGBA bytes must be quantized while preserving sparse holes.
+        std::fill(source.begin(),source.end(),uint8_t(7));
+        std::fill(vram.begin(),vram.end(),0x55);
+        assert(applyVramSyncSelected(bank,start,size,*coverage.rows(bank,start,size),
+            source.data(),source.size(),vram.data(),vram.size(),[](unsigned,unsigned){},true));
+        for(unsigned word=0;word<65536;++word){
+            const unsigned row=((word+65536-start*16384)%65536)/plan.width;
+            const bool written=row<height&&(row==1||row==2||row==height-2);
+            assert(vram[word*2]==(written?0:0x55)&&vram[word*2+1]==(written?0x80:0x55));
+        }
         assert(coverage.allocate(bank,start,size,false));
         assert(coverage.rows(bank,start,size)->none()&&!coverage.pending(bank,start,size));
         assert(coverage.allocate(bank,start,(size+1)%4,true));
