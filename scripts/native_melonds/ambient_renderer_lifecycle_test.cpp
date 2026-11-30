@@ -21,9 +21,10 @@ struct Evidence {
     VkResult proof=VK_NOT_READY,idleResult=VK_SUCCESS;
 } evidence;
 struct Queue {
-    bool available=true;
+    bool available=true,sharedLost=false;
     bool valid() const{return available;}
-    VkResult idle() const{if(!valid())return VK_ERROR_INITIALIZATION_FAILED;++evidence.waits;return evidence.idleResult;}
+    bool lost() const{return sharedLost;}
+    VkResult idle() const{if(!valid())return VK_ERROR_INITIALIZATION_FAILED;if(lost())return VK_ERROR_DEVICE_LOST;++evidence.waits;return evidence.idleResult;}
 };
 struct EmulatorRenderer final : melonDS::Renderer {
     Queue queue_;
@@ -37,6 +38,7 @@ struct EmulatorRenderer final : melonDS::Renderer {
     }
     bool Init(){++evidence.inits;initialized_=true;return true;}
     void clearRegisters(){++evidence.clears;}
+    VkResult status() const noexcept{return queue_.lost()?VK_ERROR_DEVICE_LOST:status_;}
     void fail(VkResult r){++evidence.failures;if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)status_=r;}
 #include "ambient_renderer_destructor_hook.inc"
 #include "ambient_renderer_reset_hook.inc"
@@ -145,6 +147,23 @@ int main(){
             assert(evidence.waits==preparedWaits&&!evidence.releases);
         }
         assert(evidence.releases==1);
+        ++count;
+      }
+    // Loss reported by the frontend is terminal for the engine even if
+    // this particular renderer has never directly observed a driver error.
+    for(bool used:{false,true})for(bool initialized:{false,true})
+      for(auto status:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST}){
+        evidence={};
+        {
+            EmulatorRenderer r;r.used_=used;r.initialized_=initialized;
+            r.status_=status;r.queue_.sharedLost=true;
+            melonDS::RendererSettings settings{2,true};
+            r.Reset();r.SetRenderSettings(settings);
+            assert(r.scale_==1&&!r.better_&&r.initialized_==initialized&&r.used_==used);
+            assert(!r.PrepareRendererRelease(false)&&r.PrepareRendererRelease(true));
+            assert(!evidence.waits&&!evidence.releases&&!evidence.inits&&!evidence.clears);
+        }
+        assert(evidence.releases==1&&evidence.proof==VK_ERROR_DEVICE_LOST&&!evidence.waits);
         ++count;
       }
     std::printf("PASS %u renderer lifecycle cases\n",count);
