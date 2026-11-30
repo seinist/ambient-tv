@@ -180,6 +180,8 @@ sealed interface HomeUiState {
         val playbackReturnRevision: Int = 0,
         /** Namespaces context revisions from SmartTube, TMDB and Monogram. */
         val playbackReturnToken: String? = null,
+        /** Unfiltered provider snapshots used by partial refresh/recovery; never rendered directly. */
+        val retainedRows: List<ContentRowData> = rows,
     ) : HomeUiState
     data class Offline(val serverName: String) : HomeUiState
     data class Error(val message: String) : HomeUiState
@@ -476,9 +478,11 @@ class HomeViewModel @Inject constructor(
                 if (!livePlaybackReturnVisible(expected)) return null
                 return prepareHomePlaybackReturn(current, expected)?.withCurrentLiveHeroArt()
             }
-            val source = expected.source
-                ?: return null
-            return prepareHomePlaybackReturn(current, expected.copy(source = source))?.withCurrentLiveHeroArt()
+            val source = expected.source ?: return null
+            // Use the current combined row so a returned player cannot reinsert offline cards.
+            val visibleSource = if (source.id == ALL_CONTINUE_ROW_ID)
+                current.rows.firstOrNull { it.id == source.id } ?: return null else source
+            return prepareHomePlaybackReturn(current, expected.copy(source = visibleSource))?.withCurrentLiveHeroArt()
         }
         val pending = pendingPlaybackReturn(focusStateKey, pendingYouTubePlaybackReturn.value,
             pendingTelegramPlaybackReturn.value)?.takeIf { it.key == expected.key } ?: return null
@@ -530,7 +534,7 @@ class HomeViewModel @Inject constructor(
             combine(programmeReminderStore.reminders, programmeReminderStore.homeVisible) { entries, visible ->
                 entries to visible
             }.distinctUntilChanged().collect {
-                if (hasEntered) publishRows(lastPublication?.first ?: (_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                if (hasEntered) publishRows(lastPublication?.first ?: (_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
             }
         }
     }
@@ -586,7 +590,7 @@ class HomeViewModel @Inject constructor(
                     telegramRowsPending = false
                     telegramRows = emptyList()
                     if (hasEntered && _uiState.value is HomeUiState.Loaded)
-                        publishRows((_uiState.value as HomeUiState.Loaded).rows)
+                        publishRows((_uiState.value as HomeUiState.Loaded).retainedRows)
                 } else if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) {
                     loadTelegramRows()
                 }
@@ -685,7 +689,7 @@ class HomeViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .collect { online ->
                     if (hasEntered) {
-                        (_uiState.value as? HomeUiState.Loaded)?.let { publishRows(it.rows) }
+                        (_uiState.value as? HomeUiState.Loaded)?.let { publishRows(it.retainedRows) }
                         if (online && !wasOnline && tvPreviewJob?.isActive != true &&
                             !plexOnly && !jellyfinOnly && !embyOnly &&
                             appPreferences.isTvheadendConfigured
@@ -763,6 +767,10 @@ class HomeViewModel @Inject constructor(
         if (!keepSnapshot) {
             continueBySystem.clear()
             lastPublication = null
+            if (_uiState.value is HomeUiState.Loaded) {
+                _uiState.value = HomeUiState.LoadingLibrary
+                _heroContent.value = null
+            }
         }
         tvPreviewScope = nextTvScope
         loadPhotoRow()
@@ -902,7 +910,7 @@ class HomeViewModel @Inject constructor(
             // Always merge restored media rows; never make hydration depend on who won first.
             val restored = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { cachedRows() }.orEmpty()
             if (restored.isNotEmpty() && generation == loadGeneration) {
-                val visible = (_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty()
+                val visible = (_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty()
                 publishRows(sortCombinedRows(mergeColdStartHomeRows(visible, restored)))
             }
 
@@ -1048,7 +1056,7 @@ class HomeViewModel @Inject constructor(
     private fun keepPendingCollectionRows(system: String, rows: List<ContentRowData>, enrichment: Job?): List<ContentRowData> {
         val prefix = "$system.collection."
         if (enrichment?.isActive != true || rows.any { it.id.startsWith(prefix) }) return rows
-        val shown = (_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty().filter { it.id.startsWith(prefix) }
+        val shown = (_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty().filter { it.id.startsWith(prefix) }
         if (shown.isEmpty()) return rows
         val at = rows.indexOfFirst { it.id.startsWith("$system.library.") }.takeIf { it >= 0 } ?: rows.size
         return rows.subList(0, at) + shown + rows.subList(at, rows.size)
@@ -1059,7 +1067,10 @@ class HomeViewModel @Inject constructor(
         val loaded = _uiState.value as? HomeUiState.Loaded
         // An offline media server must not replace already visible cached Home feeds.
         // Recovery remains in the compact status above the unchanged shelves.
-        if (loaded != null && loaded.rowKeys.isNotEmpty()) return
+        if (loaded != null) {
+            republishHomeVisibility()
+            return
+        }
         unreachableServers.refresh()
         val now = unreachableServers.current()
         if (now.canDismiss || now.offline.isNotEmpty()) publishRows(emptyList())
@@ -1190,7 +1201,7 @@ class HomeViewModel @Inject constructor(
             val incoming = rows()
             if (incoming.isEmpty()) return
             // Keep cached/visible rows whose requests are still pending during a refresh.
-            val current = (_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty()
+            val current = (_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty()
             publishRows(sortCombinedRows(mergePartialHomeRows(
                 current = current,
                 incoming = incoming,
@@ -1272,14 +1283,14 @@ class HomeViewModel @Inject constructor(
         sections.take(2).forEach { metadataPrefetcher.section(it.key) }
         val fetchedRows = keepPendingCollectionRows(system, rows(), enrichment)
         val completed = if (failed.get() == 0) fetchedRows else {
-            val oldRows = (_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty().filter { it.id.startsWith("$system.") }
+            val oldRows = (_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty().filter { it.id.startsWith("$system.") }
             val ids = fetchedRows.mapTo(hashSetOf()) { it.id }
             fetchedRows + oldRows.filterNot { it.id in ids }
         }
         // The last authoritative response must not bypass the same navigation budget as
         // partial responses; otherwise its full snapshot causes exactly one late hitch.
         awaitBackgroundHomePublishWindow()
-        val retained = (_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty().filterNot { it.id.startsWith("$system.") }
+        val retained = (_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty().filterNot { it.id.startsWith("$system.") }
         publishRows(sortCombinedRows(completed + retained))
         completed
     }
@@ -1317,7 +1328,7 @@ class HomeViewModel @Inject constructor(
                 }
                 val updated = buildLocalRows(onDeck, enrichedSections, released, HomeRowDefinition.SYSTEM_EMBY, recentEpisodes, ranked)
                 val current = _uiState.value as? HomeUiState.Loaded ?: return@onSuccess
-                val retained = current.rows.filterNot { it.id.startsWith("${HomeRowDefinition.SYSTEM_EMBY}.") }
+                val retained = current.retainedRows.filterNot { it.id.startsWith("${HomeRowDefinition.SYSTEM_EMBY}.") }
                 publishRows(sortCombinedRows(retained + updated))
             }
         }
@@ -1356,7 +1367,7 @@ class HomeViewModel @Inject constructor(
                 }
                 val updated = buildLocalRows(onDeck, enrichedSections, released, HomeRowDefinition.SYSTEM_JELLYFIN, recentEpisodes, ranked)
                 val current = _uiState.value as? HomeUiState.Loaded ?: return@onSuccess
-                val retained = current.rows.filterNot { it.id.startsWith("${HomeRowDefinition.SYSTEM_JELLYFIN}.") }
+                val retained = current.retainedRows.filterNot { it.id.startsWith("${HomeRowDefinition.SYSTEM_JELLYFIN}.") }
                 publishRows(sortCombinedRows(retained + updated))
             }
         }
@@ -1619,7 +1630,7 @@ class HomeViewModel @Inject constructor(
                 if (generation == tvPreviewGeneration) {
                     tvPreviewComplete = true
                     val current = _uiState.value as? HomeUiState.Loaded
-                    if (current != null) publishRows(current.rows)
+                    if (current != null) publishRows(current.retainedRows)
                     else if (tvPreview.live.isNotEmpty() || tvPreview.recent.isNotEmpty() ||
                         (!appPreferences.isConfigured && !appPreferences.isJellyfinConfigured && !appPreferences.isEmbyConfigured))
                         publishRows(emptyList())
@@ -1664,7 +1675,7 @@ class HomeViewModel @Inject constructor(
                         tvPreview.live.filterNot { it.channel.sourceId == repo.source.id } + preview.live,
                         tvPreview.recent.filterNot { it.channel.sourceId == repo.source.id } + preview.recent,
                     )
-                    publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                    publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                 }
                 val namespace = com.ambient.tv.livetv.liveTvDisplayNamespace(displaySnapshots, repo, liveTvRegistry)
                     ?: return@suspendResult HomeTvPreview()
@@ -1747,7 +1758,7 @@ class HomeViewModel @Inject constructor(
                 if (generation == photoRowGeneration) {
                     photoRowPending = false
                     val current = _uiState.value as? HomeUiState.Loaded
-                    if (current != null && !_uiState.value.isFailurePage()) publishRows(current.rows)
+                    if (current != null && !_uiState.value.isFailurePage()) publishRows(current.retainedRows)
                 }
             }
         }
@@ -1795,7 +1806,7 @@ class HomeViewModel @Inject constructor(
                 showDescription = false,
             )
         }
-        if (!_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+        if (!_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
     }
 
     /**
@@ -1835,7 +1846,7 @@ class HomeViewModel @Inject constructor(
                     youtubeRows = emptyList()
                     youtubeSourceRows.clear()
                     if (!_uiState.value.isFailurePage()) {
-                        publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                        publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                     }
                 }
                 // A new account or language takes its fresh rows immediately.
@@ -1959,7 +1970,7 @@ class HomeViewModel @Inject constructor(
                 if (generation == youtubeRowsGeneration) {
                     youtubeRowsPending = false
                     if (!_uiState.value.isFailurePage()) {
-                        publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                        publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                     }
                 }
             }
@@ -2046,7 +2057,7 @@ class HomeViewModel @Inject constructor(
                 if (cached.isNotEmpty() && telegramRepository.available) {
                     telegramRows = cached
                     if (!_uiState.value.isFailurePage())
-                        publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                        publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                 }
                 // Each live row replaces its cached one as soon as it arrives: a slow
                 // category no longer holds back the others.
@@ -2060,7 +2071,7 @@ class HomeViewModel @Inject constructor(
                         if (id in live) live[id] else previous[id]
                     }
                     if (!_uiState.value.isFailurePage())
-                        publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                        publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                 }
                 coroutineScope {
                     definitions.map { definition ->
@@ -2100,7 +2111,7 @@ class HomeViewModel @Inject constructor(
                 if (generation == telegramRowsGeneration) {
                     telegramRowsPending = false
                     if (!_uiState.value.isFailurePage())
-                        publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                        publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                 }
             }
         }
@@ -2114,7 +2125,7 @@ class HomeViewModel @Inject constructor(
             val changed = gameRows.isNotEmpty()
             gameRows = emptyList()
             if (changed && !_uiState.value.isFailurePage()) {
-                publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
             }
         }
         if (plexOnly || jellyfinOnly || embyOnly) {
@@ -2155,7 +2166,7 @@ class HomeViewModel @Inject constructor(
             gameRows = rows
             if (rows.isNotEmpty()) gameMetadata.get().startCoverRecovery()
             if (!_uiState.value.isFailurePage())
-                publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
         }
     }
 
@@ -2168,7 +2179,7 @@ class HomeViewModel @Inject constructor(
         if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() || !appPreferences.isRommConfigured) {
             val changed = rommRows.isNotEmpty()
             rommRows = emptyList()
-            if (changed && !_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+            if (changed && !_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
             return
         }
         rommRowsJob = viewModelScope.launch {
@@ -2186,7 +2197,7 @@ class HomeViewModel @Inject constructor(
                 return@launch
             }
             rommRows = rows
-            if (!_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+            if (!_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
         }
     }
 
@@ -2241,7 +2252,7 @@ class HomeViewModel @Inject constructor(
                         radioRows = radioRows.filterNot { it.id == id } + listOfNotNull(row)
                         homeRowSnapshots.save("radio", id, row)
                     }
-                if (!_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                if (!_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
 
                 // Coalesce the independent API replies into one Home publish. A dozen
                 // filter rows must not repeatedly rebuild the Home focus/layout tree.
@@ -2283,14 +2294,14 @@ class HomeViewModel @Inject constructor(
                         radioRows = radioRows.filterNot { it.id == id } + listOfNotNull(row)
                     }
                     if (!_uiState.value.isFailurePage()) {
-                        publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                        publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                     }
                 }
             } finally {
                 if (generation == radioRowsGeneration) {
                     radioRowsPending = false
                     if (!_uiState.value.isFailurePage()) {
-                        publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                        publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                     }
                 }
             }
@@ -2363,7 +2374,7 @@ class HomeViewModel @Inject constructor(
                     )
                 }
                 if (!_uiState.value.isFailurePage()) {
-                    publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                    publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                 }
                 val locale = context.resources.configuration.locales[0]
                 for (definition in definitions) {
@@ -2393,13 +2404,13 @@ class HomeViewModel @Inject constructor(
                     }
                     homeRowSnapshots.save("trailers", id, row)
                     trailerRows = trailerRows.filterNot { it.id == id } + listOfNotNull(trailerPlaybackReturn.row(id, row))
-                    if (!_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                    if (!_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                 }
             } finally {
                 if (generation == trailerRowsGeneration) {
                     trailerRowsPending = false
                     if (!_uiState.value.isFailurePage()) {
-                        publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
+                        publishRows((_uiState.value as? HomeUiState.Loaded)?.retainedRows.orEmpty())
                     }
                 }
             }
@@ -2458,7 +2469,7 @@ class HomeViewModel @Inject constructor(
         if (mode == appPreferences.overviewViewMode(system)) return
         appPreferences.setOverviewViewMode(system, mode)
         _overviewViewMode.value = mode
-        (_uiState.value as? HomeUiState.Loaded)?.let { publishRows(it.rows) }
+        (_uiState.value as? HomeUiState.Loaded)?.let { publishRows(it.retainedRows) }
     }
 
     /** Null away from a system overview, so the app home keeps each row's own display mode. */
@@ -2511,12 +2522,13 @@ class HomeViewModel @Inject constructor(
         if (plexOnly || jellyfinOnly || embyOnly) return emptySet()
         val gate = unreachableServers.current()
         val internet = onlineServices.state.value.unavailableServices(com.ambient.tv.data.browse.ONLINE_SERVICE_KEYS)
-        val managed = gate.unreachable + if (availability.serverOffline("romm")) setOf("romm") else emptySet()
+        val managed = gate.unreachable + (if (availability.serverOffline("romm")) setOf("romm") else emptySet())
         return managed + internet
     }
 
     private fun republishHomeVisibility() {
-        val retained = heldPublication?.first ?: lastPublication?.first ?: (_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty()
+        val retained = heldPublication?.first ?: (_uiState.value as? HomeUiState.Loaded)?.retainedRows
+            ?: lastPublication?.first.orEmpty()
         publishRows(retained, immediate = true)
     }
 
@@ -2605,9 +2617,7 @@ class HomeViewModel @Inject constructor(
             .filterNot { it.id == playedRow.id } + playedRow
         // Keep the backing rows for partial refresh and recovery; only expose eligible shelves.
         val rows = retainedRows.filter { row ->
-            val system = row.id.substringBefore('.')
-            row.items.isNotEmpty() && (row.id == HOME_PROGRAMME_REMINDER_ROW ||
-                (system !in offlineSystems && homeSystemActive(system)))
+            row.items.isNotEmpty() && homeRowVisible(row.id, offlineSystems, ::homeSystemActive)
         }
         // Re-evaluate on every publish, not just when the preview was fetched: the server
         // can go offline while Home is still open and its cached preview is still in memory.
@@ -2738,7 +2748,8 @@ class HomeViewModel @Inject constructor(
         activeFocusedRowId = focusedRowId
         _heroContent.value = hero
         _uiState.value = HomeUiState.Loaded(
-            rows = retainedRows,
+            rows = rows,
+            retainedRows = retainedRows,
             playbackReturnRevision = trailerPlaybackReturn.revision,
             playbackReturnToken = previous?.playbackReturnToken,
             focusRecovery = focusRecovery, focusedRatingKey = focusedKey, focusedRowId = focusedRowId, hero = hero,
