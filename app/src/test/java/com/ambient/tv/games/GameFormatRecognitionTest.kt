@@ -6,6 +6,17 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class GameFormatRecognitionTest {
+    @Test fun jaguarPrgDoesNotStealTheExistingCommodoreDefault() {
+        val extensions = GameSystems.all.flatMap { it.extensions }
+        assertEquals(extensions.size, extensions.toSet().size)
+        assertEquals("c64", GameSystems.forFile("Game.prg")?.id)
+        assertEquals("c64", GameSystems.forSourceFile("Game.prg", "/mixed/Game.prg")?.id)
+        assertEquals("c128", GameSystems.forSourceFile("Game.prg", "/c128/Game.prg")?.id)
+        assertEquals("jaguar", GameSystems.forSourceFile("Game.prg", "/Atari Jaguar/Game.prg")?.id)
+        assertEquals("jaguar", GameSystems.forAssignedFile("Game.prg", "jaguar")?.id)
+        assertNull(GameSystems.forAssignedFile("Game.prg", "3do"))
+    }
+
     @Test fun signatureRequiredFormatsNeverUseSpeculativeListingIdentity() {
         assertTrue(GameSystems.requiresHeaderProbe("Game.WAD"))
         assertTrue(GameSystems.requiresHeaderProbe("Game.iso"))

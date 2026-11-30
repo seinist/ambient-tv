@@ -6,8 +6,32 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import com.ambient.tv.games.GameSystems
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class RommPlatformsTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test fun preparedContentMustAgreeWithServerPlatformAndAuthoritativeSignature() {
+        val doom = GameSystems.byId("doom")!!
+        val wii = GameSystems.byId("wii")!!
+        val wad = folder.newFile("content.wad")
+        wad.writeBytes("IWAD".toByteArray())
+        assertEquals(doom, RommPlatforms.preparedSystem(wad, "Game.wad", doom))
+        assertNull(RommPlatforms.preparedSystem(wad, "Game.wad", wii))
+        wad.writeBytes(ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN)
+            .putInt(32).putShort(0x4973.toShort()).array())
+        assertEquals(wii, RommPlatforms.preparedSystem(wad, "Game.wad", wii))
+        assertNull(RommPlatforms.preparedSystem(wad, "Game.wad", doom))
+        val cart = folder.newFile("cart.prg")
+        assertEquals("jaguar", RommPlatforms.preparedSystem(cart, "cart.prg", GameSystems.byId("jaguar")!!)?.id)
+        assertEquals("c64", RommPlatforms.preparedSystem(cart, "cart.prg", GameSystems.byId("c64")!!)?.id)
+        assertNull(RommPlatforms.preparedSystem(cart, "cart.prg", doom))
+    }
+
     @Test fun currentAndOlderSlugsMapToThePlayingConsole() {
         assertEquals("snes", RommPlatforms.systemId("snes"))
         assertEquals("snes", RommPlatforms.systemId("sfam"))

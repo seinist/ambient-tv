@@ -3,6 +3,7 @@ package com.ambient.tv.romm
 import com.ambient.tv.games.GameSystem
 import com.ambient.tv.games.GameSystems
 import java.util.Locale
+import java.io.File
 
 /**
  * RomM platform slugs (its own universal slugs since 4.x, IGDB slugs before) to the consoles
@@ -56,6 +57,10 @@ object RommPlatforms {
         listOfNotNull(slug, fsSlug).map { it.trim().lowercase(Locale.ROOT) }
             .firstNotNullOfOrNull { bySlug[it] }
             ?.takeIf { GameSystems.byId(it) != null }
+
+    /** A server platform label is an assignment, not permission to override file signatures. */
+    internal fun preparedSystem(file: File, originalName: String, assigned: GameSystem): GameSystem? =
+        GameSystems.forPreparedFile(file, originalName, assigned.id)
 
     fun system(platform: RommPlatform): GameSystem? = systemId(platform.slug, platform.fsSlug)?.let(GameSystems::byId)
 

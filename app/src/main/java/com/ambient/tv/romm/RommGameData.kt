@@ -168,7 +168,8 @@ class RommGameData @Inject constructor(
             acceptCached = !answered) { target, maxBytes, progress ->
             client.downloadRom(account, rom, target, maxBytes, progress)
         }
-        val chosen = GameSystems.forPreparedFile(file, rom.fsName, system.id) ?: system
+        val chosen = RommPlatforms.preparedSystem(file, rom.fsName, system)
+            ?: throw UnknownGameException(file.name)
         return PreparedGame(
             fileId = fileId,
             title = rom.displayTitle,

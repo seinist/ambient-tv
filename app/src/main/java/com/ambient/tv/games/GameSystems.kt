@@ -289,7 +289,7 @@ object GameSystems {
                 GameBios("grom.bin", "0cd5946c6473e42e8e4c2137785e427f", "Intellivision GROM", emptySet()),
             ),
             shortName = "Intellivision"),
-        GameSystem("jaguar", "Atari Jaguar / Jaguar CD", setOf("j64", "jag", "abs", "cof", "prg"),
+        GameSystem("jaguar", "Atari Jaguar / Jaguar CD", setOf("j64", "jag", "abs", "cof"),
             GameCore("virtualjaguar", "Virtual Jaguar", "GPL-3.0", netplay = false,
                 defaultOptions = buildMap {
                     put("virtualjaguar_alt_inputs", "enabled")
@@ -355,7 +355,9 @@ object GameSystems {
         "ciso" to setOf("gamecube", "wii", "ps2"),
         "cso" to setOf("psp", "ps2"),
         "zso" to setOf("psp", "ps2"),
-    ) + all.first { it.id == "c64" }.extensions.associateWith { commodoreIds }
+    ) + all.first { it.id == "c64" }.extensions.associateWith { ext ->
+        if (ext == "prg") commodoreIds + "jaguar" else commodoreIds
+    }
 
     // Raw dumps have no universal console identity. Offer them only under an explicit
     // compatible folder assignment; generic Files/auto-detection must not guess from .bin.
