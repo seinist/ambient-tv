@@ -28,8 +28,8 @@ object GameCoreResolver {
         // Only the three signed Ambient TV performance profiles are automatic
         // candidates. Buildbot is an origin, retained as an explicit/installed
         // fallback; archived diagnostic profiles are never selected automatically.
-        val standard = listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED, GameCoreSource.OPTIMIZED_A57)
-        val performance = listOf(GameCoreSource.OPTIMIZED_A57, GameCoreSource.OPTIMIZED, GameCoreSource.AMBIENT)
+        val standard = GameCoreSource.publicVariants
+        val performance = standard.asReversed()
         return (if (strategy == GameCoreStrategy.PERFORMANCE) performance else standard)
             .filter { it.supportsCore(core, abi) && (it != GameCoreSource.OPTIMIZED_A57 || cortexA57) } +
             listOf(GameCoreSource.BUILDBOT).filter { it.supportsCore(core, abi) }

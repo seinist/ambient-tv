@@ -503,12 +503,13 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             // Global source restriction remains separate from the automatic policy.
             SettingsSelect(
                 label = stringResource(R.string.games_core_source),
-                options = (listOf(GameCoreSource.AUTO, GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT) +
-                    listOf(source).filter { it !in listOf(GameCoreSource.AUTO, GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT) }).map { option ->
+                description = stringResource(R.string.games_core_public_profiles_hint),
+                options = GameCoreSource.regular.map { option ->
                     SettingsSelectOption(
                         text = stringResource(option.titleRes()),
                         selected = option == source,
-                        enabled = option == GameCoreSource.AUTO || option == GameCoreSource.BUILDBOT || entry.channel().available,
+                        enabled = option.supportsSelectionAbi(cores.abi) &&
+                            (option == GameCoreSource.AUTO || option == GameCoreSource.BUILDBOT || entry.channel().available),
                         onClick = { GameSettings.update { it.withCoreSource(option) } },
                     )
                 },
@@ -533,8 +534,9 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     else managementSource
                 }
                 val otherInstalled = remember(version, actualSource) {
-                    GameCoreSource.entries.filter { it == GameCoreSource.AUTO || it.experimentalProfile != null }
+                    GameCoreSource.storageSources
                         .filter { cores.file(core, it).path != cores.file(core, actualSource).path && cores.info(core, it) != null }
+                        .distinctBy { cores.file(core, it).path }
                 }
                 val info = remember(version, actualSource) { cores.info(core, actualSource) }
                 val matchesSource = remember(version, actualSource) { cores.installed(core, actualSource) != null }
@@ -566,6 +568,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     SettingsHint(stringResource(R.string.games_core_summary, systems, core.license))
                     SettingsSelect(
                         label = stringResource(R.string.games_core_variant),
+                        description = stringResource(R.string.games_core_public_profiles_hint),
                         options = variants.map { variant ->
                             SettingsSelectOption(
                                 text = stringResource(variant.titleRes()),
@@ -608,7 +611,7 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     }
                     otherInstalled.forEach { variant ->
                         val label = if (variant in GameCoreSource.regular) stringResource(variant.titleRes())
-                            else variant.experimentalProfile.orEmpty()
+                            else stringResource(R.string.games_core_archived_variant, variant.experimentalProfile.orEmpty())
                         val size = android.text.format.Formatter.formatShortFileSize(context, cores.file(core, variant).length())
                         SettingsNavigationRow(
                             title = label,

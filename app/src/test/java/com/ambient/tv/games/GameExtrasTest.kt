@@ -286,10 +286,13 @@ class GameCoreChannelTest {
         val picoDrive = GameSystems.byId("sega32x")!!.core
         val snes = GameSystems.byId("snes")!!
         val threaded = snes.core("snes9x2010")!!
-        assertEquals(listOf(GameCoreSource.AUTO, GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT, GameCoreSource.OPTIMIZED, GameCoreSource.OPTIMIZED_A57), GameCoreSource.regular)
+        assertEquals(listOf(GameCoreSource.AUTO, GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED, GameCoreSource.OPTIMIZED_A57, GameCoreSource.BUILDBOT), GameCoreSource.regular)
         assertEquals(listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED, GameCoreSource.OPTIMIZED_A57),
             GameCoreSource.publicVariants)
         assertEquals(setOf("baseline", "optimized", "optimized-a57"), GameCoreChannel.indexedProfiles)
+        assertEquals(GameCoreSource.entries.toSet() - GameCoreSource.AMBIENT,
+            GameCoreSource.storageSources.toSet())
+        assertEquals(GameCoreSource.storageSources.size, GameCoreSource.storageSources.distinct().size)
         for (source in GameCoreSource.publicExperiments) {
             val settings = GameSettingsState().withCoreSource(source)
             assertEquals(source, settings.coreSource)

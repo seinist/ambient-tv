@@ -45,8 +45,10 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
     companion object {
         /** Three performance types; AUTO is policy and BUILDBOT is a separate origin. */
         val publicVariants = listOf(AMBIENT, OPTIMIZED, OPTIMIZED_A57)
-        val regular = listOf(AUTO, AMBIENT, BUILDBOT, OPTIMIZED, OPTIMIZED_A57)
-        val publicExperiments = listOf(OPTIMIZED, OPTIMIZED_A57)
+        val regular = listOf(AUTO) + publicVariants + BUILDBOT
+        val publicExperiments = publicVariants.drop(1)
+        /** Includes archived slots for accounting/removal, never for public selection. */
+        val storageSources = listOf(AUTO, BUILDBOT) + entries.filter { it.experimentalProfile != null }
 
         fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: AUTO
 
