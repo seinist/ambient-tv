@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include <vector>
+#include <new>
 using namespace ambient::melonds;
 struct Slot {unsigned handle,layer;};
 struct Native {
@@ -75,7 +76,56 @@ static void testGrowth(){
     for(unsigned i=0;i<slots.size();++i)assert(slots[i].handle==9&&slots[i].layer==i%64);
     std::printf("PASS %u reserve boundary cases; %u/%u growth operations for 4096 slabs\n",count,arrayGrowth,slotGrowth);
 }
+// Exercise both preallocation failure points with already published entries.
+// A failed host reservation must never acquire or retire a GPU texture.
+template<class T>
+struct FailingEntries : std::vector<T> {
+    size_t limit=1024;
+    bool fail=false;
+    size_t max_size() const noexcept{return limit;}
+    void reserve(size_t value){
+        assert(value<=limit);
+        if(fail)throw std::bad_alloc();
+        std::vector<T>::reserve(value);
+    }
+};
+struct AllocationObserver {
+    unsigned acquired=0,deleted=0;
+    bool TryAllocateTexture(unsigned,unsigned,unsigned&,unsigned& handle){
+        handle=7;++acquired;return true;
+    }
+    void DeleteTexture(unsigned){++deleted;}
+};
+static void testReservationFailure(){
+    unsigned cases=0;
+    for(unsigned layers=1;layers<=64;++layers)
+      for(unsigned target=0;target<2;++target)
+      for(unsigned mode=0;mode<2;++mode){
+        AllocationObserver loader;
+        FailingEntries<unsigned> arrays;
+        FailingEntries<Slot> slots;
+        arrays.reserve(1);arrays.push_back(4);
+        slots.reserve(1);slots.push_back({4,3});
+        if(target==0){if(mode==0)arrays.limit=1;else arrays.fail=true;}
+        else{if(mode==0)slots.limit=1;else slots.fail=true;}
+        bool threw=false,ok=false;
+        try{ok=allocateTextureArray(loader,8,8,layers,arrays,slots);}
+        catch(const std::bad_alloc&){threw=true;}
+        assert(!ok&&threw==bool(mode));
+        assert(loader.acquired==0&&loader.deleted==0);
+        assert(arrays.size()==1&&arrays[0]==4);
+        assert(slots.size()==1&&slots[0].handle==4&&slots[0].layer==3);
+        arrays.limit=slots.limit=1024;arrays.fail=slots.fail=false;
+        assert(allocateTextureArray(loader,8,8,layers,arrays,slots));
+        assert(loader.acquired==1&&loader.deleted==0&&arrays.size()==2&&arrays[1]==7);
+        assert(slots.size()==1+layers&&slots[0].handle==4&&slots[0].layer==3);
+        for(unsigned i=0;i<layers;++i)assert(slots[i+1].handle==7&&slots[i+1].layer==i);
+        ++cases;
+      }
+    std::printf("PASS %u host reservation failure and retry cases\n",cases);
+}
 int main(){
+    testReservationFailure();
     testGrowth();
     unsigned count=0;
     for(unsigned requested=1;requested<=64;++requested)for(unsigned limit=0;limit<=64;++limit){
