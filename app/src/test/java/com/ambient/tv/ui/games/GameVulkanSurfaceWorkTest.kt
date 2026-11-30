@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameVulkanSurfaceWorkTest {
+    @Test fun supersededNativeProbeRetiresObsoleteOwnershipAndRevokesFailedEvidence() {
+        val key = GameVulkanPresentationEvidence.Key(1, 2, 3)
+        val next = GameVulkanPresentationEvidence.Key(2, 3, 4)
+        for (prior in listOf(false, true)) for (active in listOf(null, key, next))
+            for (latest in listOf(false, true)) for (accepted in listOf(false, true)) {
+                val evidence = GameVulkanPresentationEvidence()
+                evidence.record(key, prior)
+                assertEquals(!accepted || active != key,
+                    evidence.finishAttempt(key, active, latest, accepted))
+                val expected = if (active == key && (latest || !accepted)) accepted else prior
+                assertEquals(expected, evidence.isAccepted(key))
+                assertFalse(evidence.isAccepted(next))
+                // The next actual GL operation may authorize its own generation.
+                assertFalse(evidence.finishAttempt(next, next, true, true))
+                assertTrue(evidence.isAccepted(next))
+                assertFalse(evidence.isAccepted(key))
+            }
+    }
+
     @Test fun gateQueueInterleavingsKeepExplicitBarriersAndLatestIntent() {
         for (bits in 0 until 4096) {
             val requests = GameVulkanFullscreenRequests()
