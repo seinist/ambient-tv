@@ -172,4 +172,28 @@ class GameMetadataArtworkDownloadTest {
             assertFalse(target.exists())
         }
     }
+
+    @Test fun partialOrLengthMismatchedPrimaryCannotPublishAndUsesMirror() = runBlocking {
+        for (invalid in listOf("partial", "content-range", "created", "short", "long")) {
+            fixture { request ->
+                if (request.url.host != "thumbnails.libretro.com") response(request)
+                else when (invalid) {
+                    "partial" -> response(request, 206)
+                    "created" -> response(request, 201)
+                    "content-range" -> response(request).newBuilder().header("Content-Range", "bytes 0-1/2").build()
+                    else -> response(request, body = object : ResponseBody() {
+                        private val bytes = Buffer().write(png)
+                        override fun contentType(): MediaType = "image/png".toMediaType()
+                        override fun contentLength(): Long = png.size.toLong() + if (invalid == "short") 1 else -1
+                        override fun source(): BufferedSource = bytes
+                    })
+                }
+            }.use { fixture ->
+                val target = destination()
+                assertTrue(invalid, fixture.providers.downloadArtwork(provider, canonical, target))
+                assertArrayEquals(invalid, png, target.readBytes())
+                assertEquals(invalid, 2, fixture.requests.size)
+            }
+        }
+    }
 }
