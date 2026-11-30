@@ -40,6 +40,23 @@ struct EmulatorRenderer final : melonDS::Renderer {
 #include "ambient_renderer_reset_hook.inc"
 #include "ambient_renderer_settings_hook.inc"
 };
+struct Child {
+    bool success=true;
+    VkResult result=VK_SUCCESS;
+    unsigned calls=0;
+    bool Init(){++calls;return success;}
+    VkResult status() const{return result;}
+};
+struct ChildGroup {
+    VkResult status_=VK_SUCCESS;
+    Child children[3];
+    Child& scene(){return children[0];}
+    Child& main(){return children[1];}
+    Child& sub(){return children[2];}
+    void initialize(){
+#include "ambient_renderer_child_init_hook.inc"
+    }
+};
 int main(){
     unsigned count=0;
     for(bool initialized:{false,true})for(bool used:{false,true})
@@ -85,5 +102,18 @@ int main(){
     }
     assert(evidence.waits==2&&evidence.releases==3&&evidence.proof==VK_ERROR_DEVICE_LOST);
     ++count;
+    for(auto initial:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY})
+      for(unsigned failed=0;failed<4;++failed)
+      for(auto result:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_INITIALIZATION_FAILED}){
+        ChildGroup group;group.status_=initial;
+        if(failed<3)group.children[failed]={false,result,0};
+        group.initialize();
+        const auto expected=initial!=VK_SUCCESS?initial:
+            failed==3?VK_SUCCESS:result==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:result;
+        assert(group.status_==expected);
+        for(unsigned i=0;i<3;++i)
+            assert(group.children[i].calls==unsigned(initial==VK_SUCCESS&&i<=failed));
+        ++count;
+      }
     std::printf("PASS %u renderer lifecycle cases\n",count);
 }
