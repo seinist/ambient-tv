@@ -11,22 +11,27 @@ import re
 import shlex
 import subprocess
 import uuid
+from core_benchmark_fixture import snapshot_tree, validate_output_location, verify_remote_tree
 
 def sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 def fixture_identity(args, content, system, rom):
-    def tree(folder):
-        return {str(p.relative_to(folder)):sha(p) for p in sorted(folder.rglob("*")) if p.is_file()}
-    return {"content_sha256":sha(rom), "input_sha256":sha(args.input),
+    files, directories = snapshot_tree(content)
+    bios, bios_directories = snapshot_tree(system)
+    name = rom.relative_to(content).as_posix()
+    if name not in files:
+        raise ValueError("ROM missing from fixture inventory")
+    return {"content_sha256":files[name], "input_sha256":sha(args.input),
             "settings_sha256":sha(args.options), "runner_sha256":sha(args.runner),
             "runtime_sha256":sha(args.runtime) if args.runtime else None,
-            "fixture_files":tree(content), "bios_files":tree(system)}
+            "fixture_files":files, "fixture_directories":directories,
+            "bios_files":bios, "bios_directories":bios_directories}
 
 def run(args):
-    report_text = args.report.read_text()
-    build = json.loads(report_text)
+    report_bytes = args.report.read_bytes()
+    build = json.loads(report_bytes.decode('utf-8'))
     if sha(args.binary) != build["binary_sha256"]:
         raise ValueError("Core binary does not match verified build report")
     if args.training and build["profile"] != "pgo-generate":
@@ -51,9 +56,7 @@ def run(args):
     if not rom.is_relative_to(content) or not rom.is_file():
         raise ValueError("ROM must be inside fixture content directory")
     system = args.system.resolve()
-    for folder in (content, system):
-        if not folder.is_dir() or any(p.is_symlink() for p in folder.rglob("*")):
-            raise ValueError("Fixture directory must exist and contain no symlinks")
+    out = validate_output_location(args.output, content, system)
     if len(args.input.read_text().splitlines()) != args.frames:
         raise ValueError("Input must contain exactly one mask per frame")
     identity = fixture_identity(args, content, system, rom)
@@ -72,9 +75,8 @@ def run(args):
     remote = "/data/local/tmp/ambient-core-"+uuid.uuid4().hex
     fingerprint = shell("getprop","ro.build.fingerprint",capture=True)
     actual_abi = shell("getprop","ro.product.cpu.abilist",capture=True).split(",")
-    if build["abi"] not in actual_abi:
+    if not fingerprint or build["abi"] not in actual_abi:
         raise ValueError("Device cannot run selected ABI")
-    out = args.output.resolve()
     out.mkdir(parents=True,exist_ok=False)
     try:
         shell("mkdir","-p",remote+"/save",remote+"/content",remote+"/system")
@@ -97,10 +99,10 @@ def run(args):
                 raise ValueError("Transferred fixture digest mismatch: "+name)
         # Verify the actual transferred ROM, all sidecar tracks and BIOS files,
         # not just the host snapshot. Each argument is individually quoted.
-        for folder, files in (("content", identity["fixture_files"]), ("system", identity["bios_files"])):
-            for name, digest in files.items():
-                if shell("sha256sum", remote+"/"+folder+"/"+name, capture=True).split()[0] != digest:
-                    raise ValueError("Transferred content/BIOS digest mismatch: "+name)
+        for folder, files, directories in (
+                ("content", identity["fixture_files"], identity["fixture_directories"]),
+                ("system", identity["bios_files"], identity["bios_directories"])):
+            verify_remote_tree(shell, remote+"/"+folder, files, directories)
         prefix=remote+"/capture"
         extra=[]
         jit_diagnostics = verify_output and build["profile"] in {"citra-arm64-jit", "yabause-arm64-jit"}
@@ -151,15 +153,19 @@ def run(args):
                 cmd("pull",name,local)
                 if not local.stat().st_size:
                     raise ValueError("Empty profile data")
+        if (cmd("get-serialno", capture=True) != serial or
+                shell("getprop","ro.build.fingerprint",capture=True) != fingerprint or
+                shell("getprop","ro.product.cpu.abilist",capture=True).split(",") != actual_abi):
+            raise ValueError("Android device identity changed during capture")
         if (fixture_identity(args, content, system, rom) != identity or
-                sha(args.binary) != build["binary_sha256"] or args.report.read_text() != report_text):
+                sha(args.binary) != build["binary_sha256"] or args.report.read_bytes() != report_bytes):
             raise ValueError("Local fixture or build changed during capture")
         metadata={"build":build,"device_fingerprint":fingerprint,"device_serial":serial,
                   "frames":args.frames,"warmup_frames":warmup,"measured_frames":args.frames-warmup,
                   "verify_output":verify_output,"verify_rewind":verify_rewind,
                   "state_input_sha256":state_digest,**identity}
         (out/"metadata.json").write_text(json.dumps(metadata,indent=2)+"\n")
-        (out/"build.json").write_text(report_text)
+        (out/"build.json").write_bytes(report_bytes)
     finally:
         shell("rm","-rf",remote)
 
