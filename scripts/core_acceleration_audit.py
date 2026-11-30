@@ -35,7 +35,7 @@ def expand_response(tokens, cwd, root, depth=0):
     return result
 
 
-def build_commands(log, cwd=None, root=None, strict=False):
+def build_commands(log, cwd=None, root=None, strict=False, archive_events=False):
     cwd = Path(cwd or Path.cwd()).resolve()
     root = Path(root or Path.cwd()).resolve()
     link_cwd = None
@@ -65,7 +65,8 @@ def build_commands(log, cwd=None, root=None, strict=False):
         archive_start = re.match(r"^(?:\S*/)?(?:[\w.-]+-)?llvm-ar(?:-\d+)?(?:\s|$)", line)
         quoted_driver = re.match(r'^"[^"]*/(?:[\w.-]+-)?(?:clang(?:\+\+)?|llvm-ar)(?:-\d+)?"(?:\s|$)', line)
         assembler_start = re.match(r'^(?:"[^"]*/|(?:\S*/)?)' + ASSEMBLER.pattern + r'"?(?:\s|$)', line)
-        if not COMPILER_COMMAND.match(line) and not wrapped and not archive_start and not quoted_driver and not assembler_start:
+        reset_start = re.match(r"^(?:\S*/)?(?:cmake\s+-E\s+rm|rm)\s+-f\s+", line)
+        if not COMPILER_COMMAND.match(line) and not wrapped and not archive_start and not quoted_driver and not assembler_start and not reset_start:
             continue
         try:
             tokens = shlex.split(line)
@@ -82,12 +83,17 @@ def build_commands(log, cwd=None, root=None, strict=False):
         while tokens[:2] == [":", "&&"]:
             tokens = tokens[2:]
         # Ninja's CMake archive rule removes the old archive before llvm-ar.
-        # Only skip this known prefix, never search arbitrary diagnostics.
+        # Only recognize this known prefix, never search arbitrary diagnostics.
+        reset = []
         if tokens and ((Path(tokens[0]).name == "cmake" and tokens[1:4] == ["-E", "rm", "-f"])
                        or (Path(tokens[0]).name == "rm" and tokens[1:2] == ["-f"])):
             if "&&" not in tokens:
                 continue
-            tokens = tokens[tokens.index("&&") + 1:]
+            boundary = tokens.index("&&")
+            first = 4 if Path(tokens[0]).name == "cmake" else 2
+            reset = [part for part in tokens[first:boundary]
+                     if not part.startswith("-") and Path(part).suffix == ".a"]
+            tokens = tokens[boundary + 1:]
         # Upstream and CMake may both install the same launcher.
         while tokens and Path(tokens[0]).name == "ccache":
             tokens = tokens[1:]
@@ -103,6 +109,8 @@ def build_commands(log, cwd=None, root=None, strict=False):
             if strict:
                 raise
             continue
+        if archive_events and reset and re.fullmatch(r"(?:[\w.-]+-)?llvm-ar(?:-\d+)?", driver):
+            yield "archive-reset", reset, command_cwd
         yield driver, args, command_cwd
 
 

@@ -1,5 +1,6 @@
 """Trace the selected ELF back to the compiler invocations that contributed to it."""
 from pathlib import Path
+import re
 from core_acceleration_audit import DRIVER, ASSEMBLER, assembler_source, build_commands, compile_source
 
 
@@ -185,14 +186,49 @@ def source_dependencies(args, cwd):
     return found
 
 
+def update_archive(archives, args, directory):
+    """Record archive mutations, not read-only ar commands."""
+    archive = next((i for i, part in enumerate(args)
+                    if not part.startswith("-") and Path(part).suffix == ".a"), None)
+    if archive is None:
+        return
+    output = (directory / args[archive]).resolve()
+    flags = next((part.lstrip("-") for part in args[:archive]
+                  if re.fullmatch(r"-?[a-zA-Z]+", part)), "")
+    operations = [flag for flag in flags if flag in "dmpqrtx"]
+    if not operations and "s" in flags:
+        return  # Updating the symbol index does not establish membership.
+    if len(operations) != 1:
+        archives.pop(output, None)  # Unknown mutation: no stale evidence.
+        return
+    operation = operations[0]
+    if operation in "mptx":
+        return
+    members = archives.get(output, frozenset())
+    additions = inputs(args[archive + 1:], directory)
+    if operation in "rd":
+        # Regular ar replaces/deletes by member name. For ambiguous duplicate
+        # names (including thin archives), omit all prior matching paths rather
+        # than claim evidence from a member that may have been removed.
+        names = {path.name for path in additions}
+        members = frozenset(path for path in members if path.name not in names)
+    if operation in "qr":
+        archives[output] = members | additions
+    elif operation == "d" and output in archives:
+        archives[output] = members
+
+
 def target_commands(log, cwd, root, library, required_sources=()):
     root = Path(root).resolve()
     library = Path(library).resolve()
     objects, archives, links = {}, {}, {}
     object_dirs = {}
-    archive_records = {}
-    for driver, args, directory in build_commands(log, cwd, root, strict=True):
-        if DRIVER.fullmatch(driver):
+    snapshots = {}
+    for driver, args, directory in build_commands(log, cwd, root, strict=True, archive_events=True):
+        if driver == "archive-reset":
+            for path in args:
+                archives.pop((directory / path).resolve(), None)
+        elif DRIVER.fullmatch(driver):
             output = output_file(args, directory)
             if output is None:
                 continue
@@ -201,6 +237,11 @@ def target_commands(log, cwd, root, library, required_sources=()):
                 object_dirs[output] = directory
             elif "-shared" in args:
                 links[output] = (args, directory)
+                if output.name == library.name:
+                    # Only snapshot candidate links. Archive member sets are
+                    # immutable, so later rebuilds cannot change this graph.
+                    snapshots[output] = (objects.copy(), object_dirs.copy(),
+                                         archives.copy(), links.copy())
         elif ASSEMBLER.fullmatch(driver):
             output = output_file(args, directory)
             source = assembler_source(args)
@@ -208,14 +249,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
                 objects[output] = ["-c", source, *args]
                 object_dirs[output] = directory
         else:
-            # GNU/LLVM ar accepts flags as the first argument, followed by the
-            # output archive and objects. Include multiple incremental adds.
-            archive = next((i for i, part in enumerate(args)
-                            if not part.startswith("-") and Path(part).suffix == ".a"), None)
-            if archive is not None:
-                output = (directory / args[archive]).resolve()
-                archives.setdefault(output, set()).update(inputs(args[archive + 1:], directory))
-                archive_records[output] = True
+            update_archive(archives, args, directory)
     candidates = [path for path in links if path == library]
     if not candidates:
         # ndk-build links in obj/local and copies the result to libs/<abi>.
@@ -224,6 +258,8 @@ def target_commands(log, cwd, root, library, required_sources=()):
         raise ValueError(f"Expected one link invocation for {library.name}; got {candidates}")
     target = candidates[0]
     link, directory = links[target]
+    final_objects = objects
+    objects, object_dirs, archives, links = snapshots[target]
     pending = list(inputs(link, directory))
     pending.extend(library_inputs(link, directory, archives, links))
     visited = set()
@@ -246,6 +282,8 @@ def target_commands(log, cwd, root, library, required_sources=()):
     # supplies both the source inventory and required patched-source evidence.
     dependencies = set()
     for obj in visited & objects.keys():
+        if final_objects.get(obj) is not objects[obj]:
+            raise ValueError(f"Linked object was recompiled after selected link: {obj}")
         dependencies.update(source_dependencies(objects[obj], object_dirs[obj]))
     linked_sources = {str(dep.relative_to(root)) for dep in dependencies
                       if dep.is_relative_to(root)}

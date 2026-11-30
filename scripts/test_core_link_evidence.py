@@ -134,20 +134,86 @@ class CoreLinkEvidenceTests(unittest.TestCase):
                 (["-Llib", "-Lsecond", "-lchoice"], False),
                 (["-Llib", "-lchoice", "-Wl,--exclude-libs,lib/libother.a"], False),
             ]
-            for flags, selected in cases:
-                with self.subTest(flags=flags):
-                    run(compiler, "-shared", "main.o", *flags, "-o", "core.so")
-                    dynamic = subprocess.check_output([readelf, "-d", str(root / "core.so")], text=True)
-                    self.assertEqual("[libchoice.so]" not in dynamic, selected)
-                    _, graph = target_commands("\n".join(log), root, root, root / "core.so")
-                    self.assertEqual("src/archive.cpp" in graph["linked_source_files"], selected)
-                    self.assertNotIn("src/other.cpp", graph["linked_source_files"])
-                    self.assertNotIn("src/shared.cpp", graph["linked_source_files"])
-                    self.assertEqual(graph["unresolved_local_inputs"], [])
-                    if not selected:
-                        with self.assertRaisesRegex(ValueError, "archive.cpp"):
-                            target_commands("\n".join(log), root, root, root / "core.so", ("archive.cpp",))
-                    log.pop()
+            linkers = [[]]
+            if shutil.which("ld.lld"):
+                linkers.append(["-fuse-ld=lld"])
+            for linker in linkers:
+                for flags, selected in cases:
+                    with self.subTest(linker=linker, flags=flags):
+                        run(compiler, *linker, "-shared", "main.o", *flags, "-o", "core.so")
+                        dynamic = subprocess.check_output([readelf, "-d", str(root / "core.so")], text=True)
+                        self.assertEqual("[libchoice.so]" not in dynamic, selected)
+                        _, graph = target_commands("\n".join(log), root, root, root / "core.so")
+                        self.assertEqual("src/archive.cpp" in graph["linked_source_files"], selected)
+                        self.assertNotIn("src/other.cpp", graph["linked_source_files"])
+                        self.assertNotIn("src/shared.cpp", graph["linked_source_files"])
+                        self.assertEqual(graph["unresolved_local_inputs"], [])
+                        if not selected:
+                            with self.assertRaisesRegex(ValueError, "archive.cpp"):
+                                target_commands("\n".join(log), root, root, root / "core.so", ("archive.cpp",))
+                        log.pop()
+
+
+    def test_real_archive_replacement_reset_and_link_snapshot(self):
+        compiler, ar, nm = (shutil.which(tool) for tool in ("clang++", "llvm-ar", "nm"))
+        if not compiler or not ar or not nm:
+            self.skipTest("clang++, llvm-ar or nm unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ("src", "old", "new"):
+                (root / name).mkdir()
+            log = []
+            def run(tool, *args):
+                command = [tool, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+            for name, output in (("obsolete", "old/member.o"), ("live", "new/member.o"),
+                                 ("extra", "extra.o"), ("main_pixel", "main.o")):
+                (root / "src" / (name + ".cpp")).write_text(
+                    'extern "C" int ' + name + '() { return 1; }')
+                run(compiler, "-fPIC", "-c", "src/" + name + ".cpp", "-o", output)
+            compiled = log[:]
+            for mode in ("reset", "replace", "delete"):
+                with self.subTest(mode=mode):
+                    archive = root / "libcore.a"
+                    archive.unlink(missing_ok=True)
+                    log[:] = compiled
+                    run(ar, "qc", "libcore.a", "old/member.o", "extra.o")
+                    if mode == "reset":
+                        archive.unlink()
+                        run(ar, "qc", "libcore.a", "new/member.o")
+                        log[-1] = ": && rm -f libcore.a && " + log[-1] + " && :"
+                    elif mode == "replace":
+                        run(ar, "r", "libcore.a", "new/member.o")
+                        run(ar, "d", "libcore.a", "extra.o")
+                    else:
+                        run(ar, "d", "libcore.a", "member.o", "extra.o")
+                        run(ar, "q", "libcore.a", "new/member.o")
+                    run(compiler, "-shared", "main.o", "-Wl,--whole-archive,libcore.a,--no-whole-archive",
+                        "-o", "core.so")
+                    symbols = subprocess.check_output([nm, "-D", str(root / "core.so")], text=True)
+                    self.assertIn(" T live", symbols)
+                    self.assertNotIn(" T obsolete", symbols)
+                    self.assertNotIn(" T extra", symbols)
+                    # Later archive changes must not rewrite the prior link's graph.
+                    run(ar, "q", "libcore.a", "extra.o")
+                    run(ar, "t", "libcore.a")
+                    _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("live.cpp",))
+                    self.assertEqual(graph["linked_source_files"], ["src/live.cpp", "src/main_pixel.cpp"])
+                    for missing in ("obsolete.cpp", "extra.cpp"):
+                        with self.assertRaisesRegex(ValueError, "Missing linked patched-source"):
+                            target_commands("\n".join(log), root, root, root / "core.so", (missing,))
+            # An ar listing alone is not proof of compiled archive members.
+            (root / "libcore.a").unlink()
+            subprocess.run([ar, "qc", "libcore.a", "new/member.o"], cwd=root, check=True)
+            log[:] = compiled
+            run(ar, "t", "libcore.a")
+            run(compiler, "-shared", "main.o", "libcore.a", "-o", "core.so")
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so")
+            self.assertEqual(graph["unresolved_local_inputs"], ["libcore.a"])
+            run(compiler, "-fPIC", "-c", "src/main_pixel.cpp", "-o", "main.o")
+            with self.assertRaisesRegex(ValueError, "recompiled after selected link"):
+                target_commands("\n".join(log), root, root, root / "core.so")
 
 
 if __name__ == "__main__":
