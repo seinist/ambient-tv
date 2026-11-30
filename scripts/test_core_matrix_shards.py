@@ -189,3 +189,31 @@ class CoreMatrixOutputTest(unittest.TestCase):
                 self.assertEqual([j for i in range(3) for j in json.loads(
                     (output/f"shard-{i}.json").read_text())["include"]], jobs)
                 self.assertEqual(list(output.glob(".core-shards-*")), [])
+
+    def test_invalid_json_plan_preserves_previous_output(self):
+        invalid = [
+            None, [], {}, {"include": None}, {"include": {}}, {"include": "job"},
+            {"include": [None]}, {"include": ["job"]}, {"include": [{}]},
+            *({"include": [{"artifact": value}]} for value in (None, 42, False, [], {}, "", "  ")),
+            *({"include": [{"artifact": "bad", "nested": [0, {"value": value}]}]}
+              for value in (float("nan"), float("inf"), -float("inf"))),
+        ]
+        jobs = [{"artifact": f"core-{i}", "args": {"value": 1.25, "enabled": True}}
+                for i in range(MAX_JOBS + 1)]
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "plan"
+            for matrix in invalid:
+                with self.subTest(matrix=matrix), self.assertRaises(ValueError):
+                    write_shards(matrix, output)
+                self.assertFalse(output.exists())
+            descriptor = write_shards({"include": jobs}, output)
+            before = {p.name: p.read_bytes() for p in output.iterdir()}
+            for matrix in invalid:
+                with self.subTest(matrix=matrix), self.assertRaises(ValueError):
+                    write_shards(matrix, output)
+                self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, before)
+            self.assertEqual([j for item in descriptor["include"] for j in json.loads(
+                (output / f"shard-{item['shard']}.json").read_text())["include"]], jobs)
+        for value in (float("nan"), float("inf"), -float("inf")):
+            with self.assertRaises(ValueError):
+                encode([{"artifact": "bad", "value": value}])
