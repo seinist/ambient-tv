@@ -30,13 +30,13 @@ static GLuint vbo, positionAttribLocation=0, offsetAttribLocation=1, colourAttri
 """
 MOCK = r"""static GLuint bound, attr_buffer[4], created;
 static uintptr_t attr_pointer[4];
-static unsigned enabled, uploads, binds, queries, error, gen_fail;
+static unsigned enabled, uploads, binds, queries, error, gen_fail, bind_fail, upload_fail;
 static GLsizeiptr uploaded_size;
 static GLVERTEX uploaded_data[18*8];
 static void glGetIntegerv(GLenum name, GLint *p){assert(name==GL_ARRAY_BUFFER_BINDING);++queries;*p=(GLint)bound;}
 static void glGenBuffers(GLsizei n,GLuint *id){assert(n==1);*id=gen_fail?0:++created+100;}
-static void glBindBuffer(GLenum target,GLuint id){assert(target==GL_ARRAY_BUFFER);bound=id;++binds;}
-static void glBufferData(GLenum target,GLsizeiptr size,const void *p,GLenum mode){assert(target==GL_ARRAY_BUFFER&&bound==vbo&&mode==GL_STREAM_DRAW&&size>=0&&(size_t)size<=sizeof(uploaded_data));uploaded_size=size;memcpy(uploaded_data,p,(size_t)size);++uploads;}
+static void glBindBuffer(GLenum target,GLuint id){assert(target==GL_ARRAY_BUFFER);++binds;if(bind_fail&&id==vbo&&id){error=0x502;return;}bound=id;}
+static void glBufferData(GLenum target,GLsizeiptr size,const void *p,GLenum mode){assert(target==GL_ARRAY_BUFFER&&bound==vbo&&mode==GL_STREAM_DRAW&&size>=0&&(size_t)size<=sizeof(uploaded_data));uploaded_size=size;memcpy(uploaded_data,p,(size_t)size);++uploads;if(upload_fail)error=0x505;}
 static GLenum glGetError(void){unsigned e=error;error=0;return e;}
 static void glVertexAttribPointer(GLuint i,GLint size,GLenum type,GLboolean normal,GLsizei stride,const void *p){
  assert(i<4 && stride==sizeof(GLVERTEX)&&!normal);assert(size==(i<2?2:1));assert(type==(i==0?GL_UNSIGNED_SHORT:i==3?GL_UNSIGNED_BYTE:GL_BYTE));attr_buffer[i]=bound;attr_pointer[i]=(uintptr_t)p;
@@ -49,7 +49,7 @@ CASES = r"""int main(void){
  unsigned checks=0;
  for(unsigned round=0;round<1024;++round){
    GLint previous=-1;unsigned old=round+2000;bound=old;enabled=0;uploads=binds=queries=0;
-   vbo=round&1?77:0;gen_fail=0;error=0;
+   vbo=round&1?77:0;gen_fail=bind_fail=upload_fail=0;error=0;
    for(size_t i=0;i<sizeof(vertices)/sizeof(vertices[0]);i++){vertices[i].pos=(uint32_t)i*round;vertices[i].rest=~vertices[i].pos;}
    assert(!ambient_vecx_begin_vertices(0,&previous)&&!ambient_vecx_begin_vertices(-1,&previous)&&!ambient_vecx_begin_vertices(145,&previous));
    assert(bound==old&&previous==-1&&!enabled&&!queries&&!binds&&!uploads);
@@ -60,8 +60,8 @@ CASES = r"""int main(void){
    for(unsigned i=0;i<4;i++){assert(attr_buffer[i]==vbo&&attr_pointer[i]==offsets[i]);++checks;}
    ambient_vecx_end_vertices(previous);assert(bound==old&&!enabled);
    /* Allocation and upload failures must not use a stale VBO's data. */
-   for(unsigned failure=0;failure<2;++failure){
-      vbo=failure?77:0;gen_fail=!failure;error=failure?0x505:0;bound=old;previous=-1;uploads=0;
+   for(unsigned failure=0;failure<3;++failure){
+      vbo=failure?77:0;gen_fail=!failure;upload_fail=failure==1;bind_fail=failure==2;error=0;bound=old;previous=-1;uploads=0;
 #ifdef CORE
       assert(!ambient_vecx_begin_vertices(count,&previous));assert(bound==old&&!enabled);
 #else
@@ -69,10 +69,10 @@ CASES = r"""int main(void){
       for(unsigned i=0;i<4;i++){assert(attr_buffer[i]==0&&attr_pointer[i]==(uintptr_t)vertices+offsets[i]);++checks;}
       ambient_vecx_end_vertices(previous);assert(bound==old&&!enabled);
 #endif
-      assert(uploads==failure);
+      assert(uploads==(failure==1));
    }
  }
- printf("1024 success cases, 2048 failure cases, %u attribute checks\n",checks);return 0;
+ printf("1024 success cases, 3072 failure cases, %u attribute checks\n",checks);return 0;
 }
 """
 
