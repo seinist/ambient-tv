@@ -1647,10 +1647,25 @@ class GameLibraryRepository @Inject constructor(
             val folderRevision = synchronized(queryLock) { folderFingerprint(folder) }
             val assigned = GameSystems.byId(folder.systemId)
             val previous = existing(folder.id)
-            val manualSystems = if (assigned == null) preferences.gameLibraryOverrides
-                .filter { it.sourceId == folder.sourceId && it.systemId != null }
-                .mapNotNull { state -> state.systemId?.let(GameSystems::byId)?.let { state.path to it.id } }
-                .toMap() else emptyMap()
+            fun scanManualSystems(configuration: QueryConfiguration): Map<String, String> =
+                if (assigned != null) emptyMap() else buildMap {
+                    for ((key, state) in configuration.overrides) {
+                        if (key.first != folder.sourceId) continue
+                        state.systemId?.let(GameSystems::byId)?.let { put(key.second, it.id) }
+                    }
+                }
+            val initialConfiguration = synchronized(queryLock) { currentQueryConfiguration() }
+            val manualSystems = scanManualSystems(initialConfiguration)
+            var validatedOverrideJson = initialConfiguration.overrideJson
+            // Only system assignments affect the classification/grouping snapshot. Changes
+            // to titles, favourites or artwork must not cancel an otherwise valid scan.
+            // Called under queryLock; compare mappings again only on a changed config.
+            fun sameManualSystems(configuration: QueryConfiguration): Boolean {
+                if (assigned != null || configuration.overrideJson == validatedOverrideJson) return true
+                if (scanManualSystems(configuration) != manualSystems) return false
+                validatedOverrideJson = configuration.overrideJson
+                return true
+            }
             fun candidate(entry: FileEntry): Boolean {
                 if (entry.directory) return false
                 if (systemId != null && previous[entry.id]?.systemId?.let { it != systemId } == true) return false
@@ -1690,7 +1705,7 @@ class GameLibraryRepository @Inject constructor(
                 scanContext.ensureActive()
                 val configuration = ensureQueryIndex()
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    files.sources().none { it.sameLocation(source) && it.id == source.id })
+                    !sameManualSystems(configuration) || files.sources().none { it.sameLocation(source) && it.id == source.id })
                     throw kotlinx.coroutines.CancellationException("Game folder changed")
                 val writable = db.writableDatabase
                 val ids = ArrayList<String>(batch.size)
@@ -1750,6 +1765,7 @@ class GameLibraryRepository @Inject constructor(
                         access.gameScanSession(source).use { session ->
                             val pending = ArrayDeque<Pair<String, Int>>()
                             val visited = hashSetOf<String>()
+                            val listingIdentities = GameScanIdentity<FileEntry>({ it.id }, { it.path })
                             pending.add(folder.path to 0)
                             val previews = ArrayList<IndexedGame>(128)
                             while (pending.isNotEmpty()) {
@@ -1775,6 +1791,9 @@ class GameLibraryRepository @Inject constructor(
                                         continue
                                     }
                                     if (!candidate(entry)) continue
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                    if (entry.sourceId != source.id) throw IOException("Game listing returned a different source")
+                                    if (!listingIdentities.add(entry)) continue
                                     val known = discovered.incrementAndGet()
                                     require(known <= 200000) { "Game library item limit reached" }
                                     queue.trySend(entry).getOrThrow()
@@ -1991,7 +2010,7 @@ class GameLibraryRepository @Inject constructor(
                 // Scanning can outlive removal, source edits or a backup restore. Its old
                 // snapshot must never recreate the removed folder's rows or metadata.
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    files.sources().none { it.sameLocation(source) && it.id == source.id }) return@synchronized false
+                    !sameManualSystems(configuration) || files.sources().none { it.sameLocation(source) && it.id == source.id }) return@synchronized false
                 val writable = db.writableDatabase
                 writable.beginTransaction()
                 try {
@@ -2038,6 +2057,9 @@ class GameLibraryRepository @Inject constructor(
                         folderArgs + generation.toString())
                     refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true)
                     abandoned = pruneOrphanedMetadata(writable)
+                    scanContext.ensureActive()
+                    if (!sameManualSystems(currentQueryConfiguration()))
+                        throw kotlinx.coroutines.CancellationException("Game system assignments changed")
                     writable.setTransactionSuccessful()
                 } finally {
                     writable.endTransaction()
