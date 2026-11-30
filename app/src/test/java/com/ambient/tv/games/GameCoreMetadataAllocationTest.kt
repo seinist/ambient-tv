@@ -75,4 +75,49 @@ class GameCoreMetadataAllocationTest {
             } finally { Thread.interrupted() }
         }
     }
+
+    @Test fun exactUtf8EncodingMatchesJdkAcrossWindowBoundariesAndBudgets() {
+        val random = kotlin.random.Random(594)
+        val cases = mutableListOf("", "a", "é", "☃", "😀",
+            "x".repeat(4095) + "😀" + "é".repeat(4096),
+            "😀".repeat(8193), "☃".repeat(8193))
+        repeat(500) {
+            cases += buildString {
+                repeat(random.nextInt(0, 1000)) {
+                    var cp = random.nextInt(0x110000)
+                    if (cp in 0xD800..0xDFFF) cp = 0xfffd
+                    appendCodePoint(cp)
+                }
+            }
+        }
+        for (text in cases) {
+            val expected = text.toByteArray(Charsets.UTF_8)
+            assertArrayEquals(expected, encodeCoreLocalMetadata(text, maxOf(1, expected.size)))
+            assertArrayEquals(expected, encodeCoreLocalMetadata(text, Int.MAX_VALUE))
+            if (expected.size > 1) assertThrows(IOException::class.java) {
+                encodeCoreLocalMetadata(text, expected.size - 1)
+            }
+        }
+        for (bad in listOf("\uD800", "\uDC00", "x".repeat(4095) + "\uD800x",
+            "😀".repeat(4096) + "\uDC00")) {
+            assertThrows(IOException::class.java) { encodeCoreLocalMetadata(bad, Int.MAX_VALUE) }
+        }
+    }
+
+    @Test fun encodingChecksCancellationDuringBothPasses() {
+        val text = "a".repeat(4095) + "😀é☃".repeat(8193)
+        var checkpoints = 0
+        encodeCoreLocalMetadata(text, 128 * 1024) { checkpoints++ }
+        assertTrue(checkpoints > 10)
+        for (point in 1..checkpoints) {
+            var calls = 0
+            val cancelled = java.util.concurrent.CancellationException()
+            assertSame(cancelled, runCatching {
+                encodeCoreLocalMetadata(text, 128 * 1024) {
+                    if (++calls == point) throw cancelled
+                }
+            }.exceptionOrNull())
+            assertEquals(point, calls)
+        }
+    }
 }
