@@ -203,6 +203,17 @@ class GameMetadataProvidersTest {
         assertFalse(result.metadata.toString().contains("secret"))
     }
 
+    @Test fun screenScraperSkipsBlankPreferredRecordsBeforeRegionalFallback() {
+        val raw = payload("""{"response":{"jeu":{"id":"123","systeme":{"id":"9"},
+            "noms":[{"region":"eu","text":" "},{"region":"wor","text":"World"},{"region":"eu","text":"Europe"}],
+            "synopsis":{"de":" ","en":"English","synopsis_de":"Deutsch"},
+            "dates":[{"region":"eu","text":""},{"region":"us","text":"1990"},{"region":"eu","text":"1989"}]}}}""")
+        val metadata = parseScreenScraper(raw, query(), setOf(9), true).single().metadata
+        assertEquals("Europe", metadata.title)
+        assertEquals("Deutsch", metadata.summary)
+        assertEquals(1989, metadata.year)
+    }
+
     @Test fun screenScraperArtworkChoicesRetainAllRegionsWithinTheMatchedGame() {
         val choices = parseScreenScraper(screenScraperFixture, query(), setOf(9), true, GameArtworkKind.COVER)
         assertEquals(2, choices.size)
