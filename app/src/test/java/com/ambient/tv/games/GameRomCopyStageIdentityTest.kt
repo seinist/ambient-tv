@@ -54,4 +54,33 @@ class GameRomCopyStageIdentityTest {
             }
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun stageChangedByFinalCallbackIsNotPublished() = runBlocking {
+        val root = Files.createTempDirectory("game-copy-final-check").toFile()
+        try {
+            val target = File(root, "game.bin")
+            val outside = File(root, "outside.bin")
+            val old = byteArrayOf(9, 8, 7)
+            for (size in listOf(0, 1, 128, 262144, 262145)) {
+                val bytes = ByteArray(size) { it.toByte() }
+                outside.writeBytes(bytes)
+                target.writeBytes(old)
+                var checks = 0
+                val result = runCatching {
+                    publishGameCopy(target, {
+                        if (++checks == 2) {
+                            val stage = root.listFiles()!!.single { it.name.endsWith(".partial") }.toPath()
+                            Files.delete(stage)
+                            Files.createSymbolicLink(stage, outside.toPath())
+                        }
+                    }) { out -> out.write(bytes); size.toLong() }
+                }
+                assertEquals(2, checks)
+                assertTrue(result.exceptionOrNull() is IOException)
+                assertArrayEquals(old, target.readBytes())
+                assertArrayEquals(bytes, outside.readBytes())
+                assertTrue(root.listFiles()!!.none { it.name.endsWith(".partial") })
+            }
+        } finally { root.deleteRecursively() }
+    }
 }
