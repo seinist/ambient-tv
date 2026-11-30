@@ -45,7 +45,9 @@ int main(){
             if(severe||(mask&(1u<<i)))cache.emplace(i,Entry{{handles[i],0}});
         }
         auto retire=[&](uint32_t h){retired.push_back(h);};
-        auto n=severe?pruneUnneededTextureArrays(cache,arrays,free,[&](uint64_t k){return bool(mask&(1u<<k));},retire):pruneUnusedTextureArrays(cache,arrays,free,retire);
+        std::vector<uint64_t> required;
+        for(unsigned i=0;i<8;++i)if(mask&(1u<<i))required.push_back(i);
+        auto n=severe?pruneUnneededTextureArrays(cache,arrays,free,required.data(),required.size(),retire):pruneUnusedTextureArrays(cache,arrays,free,retire);
         unsigned expected=0;
         for(unsigned i=0;i<8;++i){
             bool live=bool(mask&(1u<<i));const auto h=handles[i];
@@ -56,6 +58,32 @@ int main(){
         }
         assert(n==expected);++reclaimCases;
     }
+    unsigned lookupCases=0;
+    for(unsigned resident=0;resident<=16;++resident)
+    for(unsigned count=0;count<=32;++count)
+    for(unsigned offset=0;offset<=16;++offset){
+        std::unordered_map<uint64_t,Entry> cache;
+        std::vector<uint32_t> arrays[8][8];std::vector<Slot> free[8][8];
+        std::vector<uint64_t> keys;
+        for(unsigned i=0;i<count;++i)keys.push_back(offset+i);
+        for(unsigned i=0;i<resident;++i){
+            cache.emplace(i,Entry{{i+1,0}});
+            arrays[0][0].push_back(i+1);free[0][0].push_back({i+1,1});
+        }
+        unsigned retired=0;
+        const auto n=pruneUnneededTextureArrays(cache,arrays,free,keys.data(),keys.size(),[&](uint32_t h){
+            assert(h&&h<=resident);assert(!(retired&(1u<<(h-1))));retired|=1u<<(h-1);
+        });
+        unsigned expected=0;
+        for(unsigned i=0;i<resident;++i){
+            const bool live=i>=offset&&i-offset<count;
+            assert(cache.count(i)==unsigned(live));
+            assert(bool(retired&(1u<<i))==!live);expected+=!live;
+        }
+        assert(n==expected&&arrays[0][0].size()==resident-expected&&free[0][0].size()==resident-expected);
+        ++lookupCases;
+    }
+    std::printf("PASS %u sparse/dense key lookup cases\n",lookupCases);
     std::printf("PASS %u membership checks, %u reclamation cases, signed/pointer controls\n",membershipCases,reclaimCases);
     }
     unsigned count=0;
@@ -118,7 +146,9 @@ int main(){
             }
             f[x][y].push_back({handle,4});
         }
-        const auto n=pruneUnneededTextureArrays(c,a,f,[&](uint64_t key){return (pattern&(1u<<key))!=0;},[&](uint32_t h){assert(!(retired&(1u<<h)));retired|=1u<<h;});
+        std::vector<uint64_t> required;
+        for(unsigned key=0;key<16;++key)if(pattern&(1u<<key))required.push_back(key);
+        const auto n=pruneUnneededTextureArrays(c,a,f,required.data(),required.size(),[&](uint32_t h){assert(!(retired&(1u<<h)));retired|=1u<<h;});
         unsigned expected=0;
         for(unsigned h=1;h<=4;++h){
             const bool live=(pattern&(15u<<((h-1)*4)))!=0;
@@ -128,7 +158,7 @@ int main(){
             assert(std::count_if(f[x][y].begin(),f[x][y].end(),[&](auto s){return s.TextureID==h;})==unsigned(live));
             assert(bool(retired&(1u<<h))==!live);expected+=!live;
         }
-        assert(n==expected&&c.begins==2&&c.constBegins==0);
+        assert(n==expected&&c.begins==1&&c.constBegins==0);
         assert(pruneUnusedTextureArrays(c,a,f,[](uint32_t){assert(false);})==0);
         assert(c.constBegins==1);
         ++pressureCases;

@@ -84,13 +84,24 @@ constexpr uint64_t textureCacheKey(uint32_t param,uint32_t palette) noexcept {
 // scene. Other arrays can be regenerated from emulated VRAM on demand.
 // Do not erase individual layers of a protected array: that would add
 // churn without reclaiming its device allocation.
-template<class Cache,class Arrays,class Free,class Required,class Retire>
+template<class Cache,class Arrays,class Free,class Retire>
 size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
-                                 Required&& required,Retire&& retire) {
+                                 const uint64_t* keys,size_t count,Retire&& retire) {
     using Handle=std::decay_t<decltype(arrays[0][0][0])>;
     TextureArrayMembership<Handle> protectedArrays;
-    for(const auto& item:cache)
-        if(required(item.first))protectedArrays.insert(item.second.Texture.TextureID);
+    // Scene keys are sorted and unique. Probe only the smaller set:
+    // sparse scenes avoid searching every cached key; dense scenes avoid
+    // looking up all the missing keys. No key access for an empty scene.
+    if(count<=cache.size()){
+        for(size_t i=0;i<count;++i){
+            const auto it=cache.find(keys[i]);
+            if(it!=cache.end())protectedArrays.insert(it->second.Texture.TextureID);
+        }
+    }else{
+        for(const auto& item:cache)
+            if(std::binary_search(keys,keys+count,item.first))
+                protectedArrays.insert(item.second.Texture.TextureID);
+    }
     for(auto it=cache.begin();it!=cache.end();){
         if(!protectedArrays.count(it->second.Texture.TextureID))it=cache.erase(it);
         else ++it;

@@ -118,9 +118,7 @@ private:
             // for array growth and driver allocation alignment as well.
             const auto demand=texcache_.RequiredTextureBytes(required.data(),count);
             if(critical||demand>textures_.remainingBytes()/2){
-                retired=texcache_.PruneUnneededArrays([&](uint64_t key){
-                    return std::binary_search(required.begin(),required.begin()+count,key);
-                });
+                retired=texcache_.PruneUnneededArrays(required.data(),count);
                 texcache_.RecycleColdLayers(required.data(),count);
             }else retired=texcache_.PruneUnusedArrays();
             if(retired){
