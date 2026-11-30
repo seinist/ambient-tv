@@ -85,6 +85,19 @@ def validate_catalog(catalog):
             raise ValueError("Expected a full pinned commit")
         update_ref = entry.get("update_ref", "HEAD")
         validate_update_ref(update_ref)
+        engine = entry.get("melonds_engine")
+        if engine is not None or entry["core"] == "melondsds":
+            if (entry["core"] != "melondsds" or not isinstance(engine, dict)
+                    or set(engine) != {"repo", "update_ref", "commit"}
+                    or not isinstance(engine["repo"], str)
+                    or not re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", engine["repo"], re.ASCII)
+                    or not isinstance(engine["commit"], str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", engine["commit"])):
+                raise ValueError("Invalid melonDS engine dependency")
+            validate_update_ref(engine["update_ref"])
+            if "MELONDS_REPOSITORY_" in entry.get("args", "") or any(
+                    "MELONDS_REPOSITORY_" in value for value in entry.get("abi_args", {}).values()):
+                raise ValueError("melonDS engine override must come from the catalog dependency")
         for field in ("args", "cppflags", "env", "jni"):
             if field in entry and (not isinstance(entry[field], str) or any(c in entry[field] for c in "\r\n\x00")):
                 raise ValueError(f"Invalid core build field: {field}")
@@ -216,7 +229,12 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
         if abi not in entry.get("abis", declared_abis):
             continue
         cflags, ldflags = PROFILES[variant]
-        recipe = {k: v for k, v in entry.items() if k not in {"abis", "abi_args", "extended", "update_ref"}}
+        recipe = {k: v for k, v in entry.items() if k not in {"abis", "abi_args", "extended", "update_ref", "melonds_engine"}}
+        if entry.get("melonds_engine"):
+            engine = entry["melonds_engine"]
+            recipe["args"] = " ".join(filter(None, (recipe.get("args", ""),
+                "-DMELONDS_REPOSITORY_URL=" + engine["repo"],
+                "-DMELONDS_REPOSITORY_TAG=" + engine["commit"])))
         if entry.get("abi_args", {}).get(abi):
             recipe["args"] = " ".join(filter(None, (recipe.get("args", ""), entry["abi_args"][abi])))
         matrix.append({**recipe, "abi": abi, "profile": variant,
