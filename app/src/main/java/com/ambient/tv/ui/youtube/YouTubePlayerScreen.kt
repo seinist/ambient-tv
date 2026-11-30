@@ -1745,6 +1745,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                 onGoLive = ::jumpToLive,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
                 canSeek = controller.canSeekNow(),
+                svp = snapshot.svpState,
             )
         }
     }
@@ -2093,6 +2094,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                 onGoLive = ::jumpToLive,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
                 canSeek = controller.canSeekNow(),
+                svp = snapshot.svpState,
             )
         }
     }
@@ -2112,6 +2114,8 @@ internal data class YouTubeOsdModel(
     val onSeek: (Long) -> Unit,
     val onBack: () -> Unit,
     val info: List<String>,
+    /** Active SVP interpolation (MPV/VLC); Media3 has none. */
+    val svp: com.ambient.tv.ui.player.backend.SvpState? = null,
     /** "Passthrough", "→ PCM", "E-AC3 5.1 → PCM 5.1"; null for plain AAC/Opus decode. */
     val audioBadge: String? = null,
     val channel: YouTubeChannelOsd? = null,
@@ -2190,7 +2194,7 @@ internal data class YouTubeOsdModel(
                 PlayerTechBadgeRow {
                     MetaBadge(com.ambient.tv.ui.common.systemName(com.ambient.tv.ui.common.MediaSystem.YOUTUBE), emphasized = true)
                     MetaBadge(backend)
-                    com.ambient.tv.ui.player.PlayerStreamBadges(info)
+                    com.ambient.tv.ui.player.PlayerStreamBadges(info, svp)
                     audioBadge?.let { MetaBadge(it) }
                 }
                 PlayerControlBar(
@@ -2283,6 +2287,7 @@ private fun YouTubeControls(
     onGoLive: (() -> Unit)? = null,
     pendingSeek: () -> Boolean = { false },
     canSeek: Boolean = true,
+    svp: com.ambient.tv.ui.player.backend.SvpState? = null,
 ) {
     val primaryFocusRequester = com.ambient.tv.ui.player.rememberPlayerPlayFocus()
     val panel by panelNavigation
@@ -2307,6 +2312,7 @@ private fun YouTubeControls(
         onSeek = onSeek,
         onBack = onBack,
         info = info,
+        svp = svp,
         audioBadge = com.ambient.tv.ui.player.audioOutputBadge(panelConfig.audioSession),
         channel = LocalYouTubeChannelOsd.current,
         itemControls = LocalPlaybackItemControls.current,
