@@ -90,10 +90,9 @@ private:
         const uint16_t brightness=GPU2D.Num?GPU.MasterBrightnessB:GPU.MasterBrightnessA;
         const unsigned mode=brightness>>14;
         if((mode==1||mode==2)&&(brightness&31u)>=16&&!GPU.CaptureEnable)return false;
-        const auto layers=GPU2D.LayerEnable|0x20;
-        const auto effect=(GPU2D.BlendCnt>>6)&3;
-        if((effect==2||effect==3)&&(GPU2D.BlendCnt&layers&0x3f)==layers&&
-           GPU2D.EVY>=16&&!(GPU2D.DispCnt&0xe000)&&!GPU.CaptureEnable)return false;
+        // Full BLDCNT brightness alone is not sufficient to skip the
+        // compositor: translucent OBJ and 3D blending can take priority.
+        // Only final master brightness guarantees a constant visible result.
         const auto display=(GPU2D.DispCnt>>16)&3u;
         return display==1||(!GPU2D.Num&&GPU.CaptureEnable);
     }

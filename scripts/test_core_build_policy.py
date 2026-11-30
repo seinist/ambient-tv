@@ -38,6 +38,33 @@ class CoreBuildPolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             translate("3DClearFS", fs.replace("out vec4 oAttr;", "out vec4 unknown;"))
 
+    def test_melonds_candidate_uses_single_shared_header(self):
+        import subprocess
+        from build_melonds_gles_candidate import install_native_headers
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "engine"
+            shared = source / "src"
+            native = shared / "ambient_vulkan_candidate"
+            headers = Path(directory) / "headers"
+            native.mkdir(parents=True)
+            headers.mkdir()
+            content = "#pragma once\nstruct DsSharedHeader {};\n"
+            (headers / "ambient_ds_shared.h").write_text(content)
+            (shared / "ambient_ds_shared.h").write_text(content)
+            (headers / "ambient_vulkan_fixture.h").write_text(
+                '#pragma once\n#include "ambient_ds_shared.h"\n')
+            install_native_headers(source, native, headers)
+            self.assertFalse((native / "ambient_ds_shared.h").exists())
+            self.assertTrue((native / "ambient_vulkan_fixture.h").is_file())
+            fixture = shared / "fixture.cpp"
+            fixture.write_text('#include "ambient_ds_shared.h"\n'
+                               '#include "ambient_vulkan_candidate/ambient_vulkan_fixture.h"\n')
+            subprocess.run(["c++", "-std=c++17", "-Werror", "-fsyntax-only",
+                            "-I", str(shared), str(fixture)], check=True)
+            (shared / "ambient_ds_shared.h").write_text("stale")
+            with self.assertRaisesRegex(ValueError, "Shared renderer header differs"):
+                install_native_headers(source, native, headers)
+
     def test_melonds_gles_candidate_contracts(self):
         import shutil
         import subprocess

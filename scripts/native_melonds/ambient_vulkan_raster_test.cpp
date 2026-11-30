@@ -12,6 +12,7 @@
 #include "ambient_vulkan_2d_inputs.h"
 #include "ambient_vulkan_display_target.h"
 #include "ambient_vulkan_retro_ring.h"
+#include "ambient_vulkan_retro_negotiation.h"
 #include "ambient_vulkan_presentation.h"
 #include <libretro_vulkan.h>
 #include "ambient_vulkan_texture_cache.h"
@@ -1084,6 +1085,27 @@ int main() {
     dc.pEnabledFeatures = &features;
     VkDevice device{};
     check(vkCreateDevice(physical, &dc, nullptr, &device), "create device");
+    // Run the real core negotiation callback, not just a mock interface.
+    retro_vulkan_context negotiated{};
+    bool requestedIndependentBlend=false;
+    const auto& negotiation=RetroDeviceNegotiation::interface();
+    const auto createDevice=[](VkPhysicalDevice gpu,void* opaque,const VkDeviceCreateInfo* info)->VkDevice {
+        *static_cast<bool*>(opaque)=info&&info->pEnabledFeatures&&info->pEnabledFeatures->independentBlend;
+        VkDevice result{};
+        if(vkCreateDevice(gpu,info,nullptr,&result)!=VK_SUCCESS)return VK_NULL_HANDLE;
+        return result;
+    };
+    require(!negotiation.create_device2(&negotiated,instance,physical,VK_NULL_HANDLE,nullptr,
+        createDevice,&requestedIndependentBlend),"missing loader accepted");
+    require(negotiation.create_device2(&negotiated,instance,physical,VK_NULL_HANDLE,vkGetInstanceProcAddr,
+        createDevice,&requestedIndependentBlend),"native Libretro v2 negotiation");
+    require(requestedIndependentBlend&&negotiated.queue&&negotiated.device&&
+        negotiated.gpu==physical&&RetroDeviceNegotiation::accepts(negotiated.device)&&
+        !RetroDeviceNegotiation::accepts(device),"negotiated device identity/feature contract");
+    negotiation.destroy_device();
+    require(!RetroDeviceNegotiation::accepts(negotiated.device),"destroyed negotiation still accepted");
+    vkDestroyDevice(negotiated.device,nullptr);
+    std::puts("PASS real Libretro v2 device negotiation and independentBlend feature");
     VkPipelineCacheCreateInfo cc{};
     cc.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
     VkPipelineCache cache{};
