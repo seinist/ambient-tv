@@ -171,17 +171,18 @@ internal class GameScanIdentity<T : Any>(
     private val byId = LinkedHashMap<String, T>()
     private val byPath = HashMap<String, String>()
 
-    fun add(value: T) {
+    /** True only for a newly discovered observation. */
+    fun add(value: T): Boolean {
         val key = id(value)
         val location = path(value)
         val previous = byId[key]
         val previousId = byPath[location]
         if ((previous != null && previous != value) || (previousId != null && previousId != key))
             throw IOException("Conflicting game scan identity: $location")
-        if (previous == null) {
-            byId[key] = value
-            byPath[location] = key
-        }
+        if (previous != null) return false
+        byId[key] = value
+        byPath[location] = key
+        return true
     }
 
     fun values(): ArrayList<T> = ArrayList(byId.values)
