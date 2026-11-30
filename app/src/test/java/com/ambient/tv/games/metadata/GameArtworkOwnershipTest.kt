@@ -69,4 +69,30 @@ class GameArtworkOwnershipTest {
             assertThrows(IOException::class.java) { artworkStageStamp(staging, link) }
         } finally { Files.deleteIfExists(link.toPath()) }
     }
+
+    @Test fun stageDigestDetectsSameSizeMutationWithRestoredTimestamp() {
+        val staging = temporary.newFolder("digest")
+        val bytes = ByteArray(65537) { (it * 31).toByte() }
+        val file = File(staging, "cover.part").apply { writeBytes(bytes) }
+        val stamp = artworkStageStamp(staging, file)
+        val expected = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        assertArrayEquals(expected, artworkStageDigest(staging, file, stamp, bytes.size.toLong()))
+        assertThrows(IOException::class.java) {
+            artworkStageDigest(staging, file, stamp, bytes.size.toLong() - 1)
+        }
+        java.io.RandomAccessFile(file, "rw").use { it.seek(32768); it.write(77) }
+        Files.setLastModifiedTime(file.toPath(), stamp.modified)
+        assertEquals(stamp, artworkStageStamp(staging, file))
+        assertFalse(expected.contentEquals(artworkStageDigest(staging, file, stamp, bytes.size.toLong())))
+        file.appendBytes(byteArrayOf(1))
+        assertThrows(IOException::class.java) {
+            artworkStageDigest(staging, file, stamp, bytes.size.toLong() + 1)
+        }
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows(InterruptedException::class.java) {
+                artworkStageDigest(staging, file, stamp, bytes.size.toLong() + 1)
+            }
+        } finally { Thread.interrupted() }
+    }
 }
