@@ -97,6 +97,30 @@ history fallback if the channel has no index. Atomic file replacement and
 file force are implemented; power-loss durability of directory metadata and
 Android filesystem/DI integration remain device/Gradle qualification gates.
 
+### Recoverable local core installation
+
+The active binary, previous binary and their two origin metadata files now
+share a recoverable per-core, per-origin slot transaction. Installation,
+rollback and legacy Buildbot destination migration prepare snapshots before
+touching live paths. A single directory rename publishes the pending journal;
+another rename commits it. An interrupted pending transaction restores all
+four original paths before the manager returns installed binaries, metadata,
+rollback availability or performs another mutation. A committed journal is
+only cleaned, never rolled back. Hard links normally retain immutable binaries
+without another full copy; filesystems without link support use file copies.
+Existing profile directories and save namespaces remain unchanged.
+
+Host regression tests cover every initial slot-presence combination, failures
+at each cooperative checkpoint, interrupted migration, hardlink aliases,
+obstructed metadata and incomplete journals. Separate JVMs were actually
+halted during the operations and reopened for recovery. The manager-level
+Robolectric regression is present but still requires the Gradle integration
+run. The journal assumes the app's single serialized core manager and private
+filesystem. It is not a cross-process locking protocol or a power-loss
+durability guarantee; recovery can remain blocked by storage errors until the
+filesystem permits restoring the original slots. The existing remote index
+rollback protection is independent.
+
 ### App-side signed metadata validation
 
 The Android channel now shares one exact-byte ECDSA verification and strict
@@ -440,7 +464,7 @@ of NEON on an ARM device. Device performance and pixel parity remain release gat
 | Save states | Runtime serialize-size check, 64 MiB cap, SRAM/state on exit, screenshots, manual and auto states | Some cores cannot serialize, or produce states bigger than the limit |
 | Rewind and speed | 20-second / 64 MiB rewind, 2× fast-forward and configurable hotkeys | ROM/core/CPU performance and audio |
 | Cores | 50 registered core IDs at this historical stage, 26 originally pinned; external buildbot fallback, page checks | Pin reproducible new cores only after ABI/license checks |
-| Core updates | One preceding binary/metadata version kept; user rollback and failed-load recovery | Confirm updating/recovery on Android 14+, active-core reload edge cases |
+| Core updates | Four-slot recoverable journal for install, user rollback and legacy migration; one prior compatible version retained | Confirm Android filesystem/Gradle integration, active-core reload, storage failure and power-loss behavior |
 | Achievements | Extended console ID lookup for DS, PSP, GC/Wii, Saturn, Dreamcast, Commodore, etc. | Hashing, per-core achievement capability and server verification; direct-ROM achievements need incremental reader |
 | Cheat database | Extended known system-folder name candidates | Catalog and core cheat format differences |
 | Picture / OSD | Per-system aspect presets (core, 1:1, 8:7, 4:3, 3:2, 16:10, 16:9), integer scaling, existing GLES shaders plus CUT2, 16-tap bicubic and 5-tap adaptive sharpening; accurate paused/running indicator tied to the actual emulation state | Measure shader cost and GLES fallback on Shield/Philips/phone, test real SNES aspect/pause rendering and TV focus for the picture/controls panels |
