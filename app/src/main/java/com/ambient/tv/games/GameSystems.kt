@@ -338,7 +338,7 @@ object GameSystems {
 
     /** A concrete ROM/descriptor, never an uninspected archive or a firmware/core file. */
     fun acceptsFile(system: GameSystem, name: String): Boolean =
-        !isBios(name.substringAfterLast('/').substringAfterLast('\\')) && !isCore(name) &&
+        !isBios(name.substringAfterLast('/').substringAfterLast('\\')) && !isEngineData(name) && !isCore(name) &&
             extension(name).let { it in system.extensions || system.id in sharedFormats[it].orEmpty() ||
                 system.id in assignedOnlyFormats[it].orEmpty() }
 
@@ -437,7 +437,11 @@ object GameSystems {
     fun forFile(name: String): GameSystem? = byExtension[extension(name)]
 
     /** Files the browser offers as games (archives included). */
-    fun isGame(name: String): Boolean = !isBios(name) && !isCore(name) && extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions }
+    fun isGame(name: String): Boolean = !isBios(name) && !isEngineData(name) && !isCore(name) && extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions }
+
+    // PrBoom's pinned engine embeds this asset; it is not user-playable content.
+    private fun isEngineData(name: String): Boolean =
+        name.substringAfterLast('/').substringAfterLast('\\').equals("prboom.wad", true)
 
     fun byId(id: String): GameSystem? = all.firstOrNull { it.id == id }
 
@@ -446,7 +450,7 @@ object GameSystems {
         system.bios.filter { it.file.equals(name, ignoreCase = true) }.map { system to it }
     }
 
-    fun isBios(name: String): Boolean = name.equals("prboom.wad", ignoreCase = true) || bios(name).isNotEmpty()
+    fun isBios(name: String): Boolean = bios(name).isNotEmpty()
 
     /** Every core, once. */
     val cores: List<GameCore> get() = all.flatMap { it.cores }.distinctBy { it.id }

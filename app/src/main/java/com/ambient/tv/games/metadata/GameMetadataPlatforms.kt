@@ -51,6 +51,11 @@ internal object GameMetadataPlatforms {
         "plus4" to platform("Commodore - Plus-4", 99, "Commodore Plus/4", "Commodore Plus 4"),
         "pet" to platform("Commodore - PET", 240, "Commodore PET"),
         "cbm2" to platform(null, null, "Commodore CBM-II"),
+        "doom" to platform("DOOM", null, "PC", "PC (Microsoft Windows)"),
+        "quake" to platform("Quake1", null, "PC", "PC (Microsoft Windows)"),
+        "quake2" to platform(null, null, "PC", "PC (Microsoft Windows)"),
+        "pokemini" to platform("Nintendo - Pokemon Mini", null, "Pokemon Mini", "Nintendo Pokemon Mini"),
+        "intellivision" to platform("Mattel - Intellivision", null, "Intellivision", "Mattel Intellivision"),
         "sega32x" to platform("Sega - 32X", 19, "Sega 32X"),
     )
 

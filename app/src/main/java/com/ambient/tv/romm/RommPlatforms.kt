@@ -42,6 +42,11 @@ object RommPlatforms {
         map("vic20", "vic-20", "vic20")
         map("plus4", "c-plus-4", "plus4", "commodore-plus-slash-4")
         map("pet", "cpet", "pet", "commodore-pet")
+        map("doom", "doom")
+        map("quake", "quake", "quake1", "quake-1")
+        map("quake2", "quake2", "quake-2")
+        map("pokemini", "pokemon-mini", "pokemini")
+        map("intellivision", "intellivision")
     }
 
     /** The Ambient TV system id for a RomM platform, or null when no core plays it. */
