@@ -93,6 +93,29 @@ class GameDoomPlaylistTest {
         }
     }
 
+    @Test fun scannerPrioritizesInterruptFromInitialSizeEvenIfSizeIsInvalid() {
+        try {
+            for (reported in listOf(-1L, 0L, 1L, 256L * 1024 + 1, Long.MAX_VALUE)) {
+                val media = object : SeekableMedia {
+                    override val size: Long
+                        get() {
+                            Thread.currentThread().interrupt()
+                            return reported
+                        }
+                    override fun read(position: Long, buffer: ByteArray, count: Int): Int =
+                        error("Read must not start after interrupted size query")
+                    override fun close() = Unit
+                }
+                assertThrows(java.io.InterruptedIOException::class.java) {
+                    readDoomPlaylistReferences(media)
+                }
+                assertTrue(Thread.interrupted())
+            }
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
     @Test fun localAndRawValidationRejectPreexistingInterruptEvenForTinyOrInvalidInput() {
         val root = Files.createTempDirectory("ambient-doom-interrupt").toFile()
         try {
