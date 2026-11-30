@@ -86,7 +86,7 @@ class A5200GhostTest(unittest.TestCase):
             path.write_text(PREAMBLE+"#include <arm_neon.h>\n"+helper()+r"""
 size_t ghost(uint16_t *a,uint16_t *b,size_t n){return ambient_a5200_ghost(a,b,n,109);}
 """)
-            for target,flags,expected in (("aarch64-none-elf",[],"umax"),("armv7a-none-eabi",["-mfpu=neon"],"vmax.u16")):
+            for target,flags,expected in (("aarch64-none-elf",[],"umax"),("armv7a-none-eabi",["-mfpu=neon", "-mfloat-abi=softfp"],"vmax.u16")):
                 asm=path.with_suffix(".s")
                 subprocess.run([clang,"--target="+target,*flags,"-ffreestanding","-std=c99","-O2","-S",str(path),"-o",str(asm)],check=True)
                 self.assertIn(expected,asm.read_text())
