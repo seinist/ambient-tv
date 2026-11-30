@@ -2,8 +2,11 @@
 """Build a non-published melonDS GLES candidate from the current core catalog."""
 from pathlib import Path
 import argparse
+import hashlib
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import tempfile
 
@@ -69,7 +72,7 @@ def validate_shaders(work, source, wrapper):
     print(f"PASS {count} engine GLSL ES program pairs plus the libretro compositor")
 
 
-def build(work, abi, ndk, prepare_only=False):
+def build(work, abi, ndk, prepare_only=False, output=None):
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
     _, entries, _ = validate_catalog(catalog)
     core = next(c for c in entries if c["core"] == "melondsds")
@@ -77,7 +80,11 @@ def build(work, abi, ndk, prepare_only=False):
     if abi not in core["abis"]:
         raise ValueError(f"Unsupported melonDS ABI: {abi}")
     wrapper = work / "wrapper"
-    source = work / "engine"
+    # Upstream adds FETCHCONTENT_BASE_DIR/melonds-src/cmake to its module
+    # search path. Keep the locally patched checkout at that exact location.
+    dependencies = work / "deps"
+    dependencies.mkdir()
+    source = dependencies / "melonds-src"
     checkout(wrapper, core["repo"], core["commit"])
     checkout(source, engine["repo"], engine["commit"])
     prepare_engine(source, engine["commit"])
@@ -95,12 +102,14 @@ def build(work, abi, ndk, prepare_only=False):
         "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
         "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON", "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        "-DFETCHCONTENT_BASE_DIR=" + str(dependencies),
         "-DFETCHCONTENT_SOURCE_DIR_MELONDS=" + str(source),
         "-DMELONDS_REPOSITORY_URL=" + engine["repo"],
         "-DMELONDS_REPOSITORY_TAG=" + engine["commit"],
         "-DAMBIENT_GLES_RASTER_ONLY=ON", "-DENABLE_OPENGL=ON",
         "-DOPENGL_PROFILE=OpenGLES32", "-DENABLE_COMPUTE_RENDERER=OFF",
-        *core.get("abi_args", {}).get(abi, "").split())
+        *shlex.split(core.get("args", "")),
+        *shlex.split(core.get("abi_args", {}).get(abi, "")))
     commands = json.loads((build_dir / "compile_commands.json").read_text())
     expected_sources = [source / "src" / name for name in
         ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp", "OpenGLSupport.cpp")]
@@ -126,6 +135,20 @@ def build(work, abi, ndk, prepare_only=False):
             raise RuntimeError(f"Missing libretro ABI export: {symbol}")
     print("PASS experimental GLES candidate compiled and linked:", outputs[0])
     # Never publish this candidate as a regular core; device validation is separate.
+    if output is not None:
+        output.mkdir(parents=True, exist_ok=True)
+        library = output / outputs[0].name
+        shutil.copy2(outputs[0], library)
+        def digest(path):
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+        recipe_files = [ROOT / "scripts/core_melonds_gles.py", Path(__file__).resolve(),
+                        ROOT / "scripts/native_melonds/ambient_gles_contract.h",
+                        ROOT / "scripts/native_melonds/ambient_gles_pixels.h"]
+        manifest = {"candidate": "melonds-gles32-raster", "publishable": False,
+                    "abi": abi, "wrapper": {"repo": core["repo"], "commit": core["commit"]},
+                    "engine": engine, "library": library.name, "sha256": digest(library),
+                    "recipe_sha256": {str(p.relative_to(ROOT)): digest(p) for p in recipe_files}}
+        (output / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
 def main():
@@ -133,9 +156,11 @@ def main():
     parser.add_argument("--abi", default="arm64-v8a")
     parser.add_argument("--ndk", type=Path, default=Path(os.environ.get("ANDROID_NDK_HOME", "")))
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--output", type=Path, help="Retain unpublished candidate and provenance for device testing")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-gles-") as directory:
-        build(Path(directory), args.abi, args.ndk.resolve(), args.prepare_only)
+        build(Path(directory), args.abi, args.ndk.resolve(), args.prepare_only,
+              args.output.resolve() if args.output else None)
 
 
 if __name__ == "__main__":
