@@ -78,13 +78,20 @@ class PlaybackItemControlsTest {
         nextUpConfig = NextUpConfig(enabled = false, autoplay = false),
     )
 
+    private fun setSmartTubeMinimal(enabled: Boolean) {
+        val prefs = videoImagePreferences(rule.activity)
+        prefs.smartTubeNextUp = prefs.smartTubeNextUp.copy(minimalEnabled = enabled)
+        // Set the library to the opposite value to catch cross-source regressions.
+        prefs.nextUpMinimalEnabled = !enabled
+    }
+
     @Before fun setUp() {
         rule.runOnUiThread {
             BackgroundPlaybackSession.stop()
             BackgroundPlaybackSession.takeCompleted()
             CompanionQueuePlayback.pending = false
             videoImagePreferences(rule.activity).pauseRewindSeconds = 0
-            videoImagePreferences(rule.activity).nextUpMinimalEnabled = false
+            setSmartTubeMinimal(false)
         }
     }
 
@@ -92,7 +99,7 @@ class PlaybackItemControlsTest {
         rule.runOnUiThread {
             CompanionQueuePlayback.pending = false
             videoImagePreferences(rule.activity).pauseRewindSeconds = 0
-            videoImagePreferences(rule.activity).nextUpMinimalEnabled = false
+            setSmartTubeMinimal(false)
             BackgroundPlaybackSession.stop()
             BackgroundPlaybackSession.takeCompleted()
         }
@@ -504,7 +511,7 @@ class PlaybackItemControlsTest {
     }
 
     @Test fun minimalCloseHidesTheCardButAutoplayStillAdvancesOnlyOnceAtTheEnd() {
-        rule.runOnUiThread { videoImagePreferences(rule.activity).nextUpMinimalEnabled = true }
+        rule.runOnUiThread { setSmartTubeMinimal(true) }
         val fixture = mount(metadata().copy(nextUpConfig = NextUpConfig(
             enabled = true, autoplay = true, stillWatchingEvery = 0, minimal = true,
         )), clock = Clock().apply { position = 100_000L })
@@ -524,7 +531,7 @@ class PlaybackItemControlsTest {
     }
 
     @Test fun minimalPlayAndAnAlreadyPublishedNextActionCannotStartTheSuccessorTwice() {
-        rule.runOnUiThread { videoImagePreferences(rule.activity).nextUpMinimalEnabled = true }
+        rule.runOnUiThread { setSmartTubeMinimal(true) }
         val fixture = mount(metadata().copy(nextUpConfig = NextUpConfig(
             enabled = true, autoplay = false, minimal = true,
         )), clock = Clock().apply { position = 100_000L })
@@ -539,7 +546,7 @@ class PlaybackItemControlsTest {
     }
 
     @Test fun minimalStillWatchingRemainsABoundedManualChoiceEvenWithTheOverlayDisabled() {
-        rule.runOnUiThread { videoImagePreferences(rule.activity).nextUpMinimalEnabled = true }
+        rule.runOnUiThread { setSmartTubeMinimal(true) }
         val fixture = mount(metadata().copy(nextUpConfig = NextUpConfig(
             enabled = true, autoplay = true, stillWatchingEvery = 1, showOverlay = false, minimal = true,
         )))
@@ -565,7 +572,7 @@ class PlaybackItemControlsTest {
     }
 
     @Test fun minimalCardYieldsToTheOsdWithoutCancellingTheAutoplayTransition() {
-        rule.runOnUiThread { videoImagePreferences(rule.activity).nextUpMinimalEnabled = true }
+        rule.runOnUiThread { setSmartTubeMinimal(true) }
         val chrome = PlayerChromeState().apply { osd.hideImmediately() }
         val fixture = mount(metadata().copy(nextUpConfig = NextUpConfig(
             enabled = true, autoplay = true, stillWatchingEvery = 0, minimal = true,
@@ -584,7 +591,7 @@ class PlaybackItemControlsTest {
     }
 
     @Test fun minimalTerminalConfirmationHidesThePassiveOsdBeforeItsBoundedDeadline() {
-        rule.runOnUiThread { videoImagePreferences(rule.activity).nextUpMinimalEnabled = true }
+        rule.runOnUiThread { setSmartTubeMinimal(true) }
         val chrome = PlayerChromeState().apply { osd.expand() }
         val fixture = mount(metadata().copy(nextUpConfig = NextUpConfig(
             enabled = true, autoplay = true, stillWatchingEvery = 1, minimal = true,
@@ -615,7 +622,7 @@ class PlaybackItemControlsTest {
     }
 
     @Test fun minimalTerminalConfirmationWaitsForAnActiveScrubBeforeTakingTheOsd() {
-        rule.runOnUiThread { videoImagePreferences(rule.activity).nextUpMinimalEnabled = true }
+        rule.runOnUiThread { setSmartTubeMinimal(true) }
         val chrome = PlayerChromeState().apply { osd.expand() }
         val fixture = mount(metadata().copy(nextUpConfig = NextUpConfig(
             enabled = true, autoplay = true, stillWatchingEvery = 1, minimal = true,
@@ -646,7 +653,7 @@ class PlaybackItemControlsTest {
     }
 
     @Test fun pendingDecoderAckReleasesTerminalConfirmationWithoutAnotherSnapshotOrANewDeadline() {
-        rule.runOnUiThread { videoImagePreferences(rule.activity).nextUpMinimalEnabled = true }
+        rule.runOnUiThread { setSmartTubeMinimal(true) }
         var awaitingDecoderAck = true // Deliberately not Compose state: only the poll can observe completion.
         val chrome = PlayerChromeState().apply {
             osd.expand()
