@@ -15,6 +15,29 @@ class CoreBuildPolicyTest(unittest.TestCase):
     def setUp(self):
         self.catalog = json.loads((Path(__file__).resolve().parents[1] / "cores/cores.json").read_text())
 
+    def test_melonds_vulkan_shader_contract(self):
+        from core_melonds_vulkan import translate
+        vs = ("#version 140\nin vec2 vPosition;\nuniform uint uDepth;\n"
+              "void main() { gl_Position = vec4(vPosition, "
+              "(float(uDepth) / 8388608.0) - 1.0, 1.0); }\n")
+        fs = ("#version 140\nuniform uvec4 uColor;\nuniform uint uOpaquePolyID;\n"
+              "uniform uint uFogFlag;\nout vec4 oColor;\nout vec4 oAttr;\n")
+        vertex, va = translate("3DClearVS", vs)
+        fragment, fa = translate("3DClearFS", fs)
+        self.assertEqual(va["push_layout"], fa["push_layout"])
+        for shader in (vertex, fragment):
+            self.assertIn("layout(offset=0) uint uDepth;", shader)
+            self.assertIn("layout(offset=16) uvec4 uColor;", shader)
+            self.assertIn("layout(offset=32) uint uOpaquePolyID;", shader)
+            self.assertIn("layout(offset=36) uint uFogFlag;", shader)
+        self.assertIn("float(uDepth) / 16777216.0", vertex)
+        self.assertIn("layout(location=0) in vec2 vPosition;", vertex)
+        self.assertIn("layout(location=1) out vec4 oAttr;", fragment)
+        with self.assertRaises(ValueError):
+            translate("3DClearVS", vs.replace("uniform uint uDepth;", "uniform float uDepth;"))
+        with self.assertRaises(ValueError):
+            translate("3DClearFS", fs.replace("out vec4 oAttr;", "out vec4 unknown;"))
+
     def test_melonds_gles_candidate_contracts(self):
         import shutil
         import subprocess
