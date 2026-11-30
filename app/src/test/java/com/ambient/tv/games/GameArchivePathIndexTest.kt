@@ -20,6 +20,21 @@ class GameArchivePathIndexTest {
         }
     }
 
+    @Test fun strictUtf8PathBudgetRejectsMalformedSurrogatesBeforeGraphMutation() {
+        val index = GameArchivePathIndex()
+        for (c in 0xd800..0xdfff) {
+            assertThrows(GameArchiveException::class.java) { index.add("dir/" + c.toChar() + ".bin") }
+        }
+        assertEquals("dir/🎮.bin", index.add("dir/🎮.bin"))
+        for ((unit, width) in listOf("a" to 1, "é" to 2, "界" to 3, "🎮" to 4)) {
+            val exact = unit.repeat(4096 / width) + "a".repeat(4096 % width)
+            assertEquals(4096, exact.toByteArray(Charsets.UTF_8).size)
+            assertEquals(exact, GameArchivePathIndex().add(exact))
+            assertThrows(GameArchiveException::class.java) { GameArchivePathIndex().add(exact + "a") }
+        }
+        assertThrows(GameArchiveException::class.java) { GameArchivePathIndex().add("a".repeat(1_000_000)) }
+    }
+
     @Test fun limitsPathGraphAndHonorsCancellation() {
         for (path in listOf("../a", "/a", "C:/a", "a//b", "a/./b", ".a", "a\u0000b",
             "a".repeat(4097), List(65) { "x" }.joinToString("/"))) {
