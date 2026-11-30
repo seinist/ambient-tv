@@ -189,5 +189,56 @@ class CoreUpdatePreflightTest(unittest.TestCase):
                         self.assertEqual(git("status", "--porcelain"), "")
 
 
+    def test_pinned_catalog_audit_checks_all_and_never_mutates_pins(self):
+        import contextlib
+        import io
+        import json
+        import sys
+        entries = [dict(self.core(f"core_{i}"), repo=f"https://github.com/example/core_{i}")
+                   for i in range(59)]
+        entries[1]["repo"] = entries[0]["repo"]
+        ds = dict(self.core("melondsds"), build="cmake", repo="https://github.com/example/ds",
+                  melonds_engine={"repo": "https://github.com/example/engine",
+                                  "update_ref": "refs/heads/main", "commit": "c"*40})
+        entries.append(ds)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cores.json"
+            original = json.dumps({"abis": list(preflight.DEFAULT_ABIS), "cores": entries}).encode()
+            path.write_bytes(original)
+            for fail in (None, "source", "network", "engine"):
+                seen = []
+                def source(core, revision):
+                    self.assertEqual(revision, core["commit"])
+                    seen.append(core["core"])
+                    if core["core"] == "core_4" and fail == "network":
+                        raise OSError("network")
+                    return not (core["core"] == "core_3" and fail == "source")
+                pair_error = ValueError("engine drift") if fail == "engine" else None
+                with self.subTest(fail=fail), mock.patch.object(updater, "cores_path", return_value=path), \
+                        mock.patch.object(updater, "remote_head") as remote, \
+                        mock.patch.object(updater, "apply_files") as apply, \
+                        mock.patch.object(updater, "core_candidate_compatible", side_effect=source), \
+                        mock.patch.object(updater, "preflight_melonds_pair", side_effect=pair_error) as pair, \
+                        mock.patch.object(sys, "argv", ["update_cores.py", "--audit-pins"]), \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(updater.main(), int(fail is not None))
+                    remote.assert_not_called()
+                    apply.assert_not_called()
+                    pair.assert_called_once_with(ds, ds["commit"], ds["melonds_engine"]["commit"])
+                    self.assertCountEqual(seen, [core["core"] for core in entries])
+                    self.assertIn("59/60" if fail else "60/60", output.getvalue())
+                    self.assertEqual(path.read_bytes(), original)
+            with mock.patch.object(updater, "cores_path", return_value=path), \
+                    mock.patch.object(updater, "core_candidate_compatible", return_value=True) as source, \
+                    mock.patch.object(updater, "remote_head") as remote, \
+                    mock.patch.object(updater, "apply_files") as apply, \
+                    mock.patch.object(sys, "argv", ["update_cores.py", "--audit-pins", "core_0"]):
+                self.assertEqual(updater.main(), 0)
+                self.assertCountEqual([call.args[0]["core"] for call in source.call_args_list], ["core_0", "core_1"])
+                remote.assert_not_called()
+                apply.assert_not_called()
+                self.assertEqual(path.read_bytes(), original)
+
+
 if __name__ == "__main__":
     unittest.main()
