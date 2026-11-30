@@ -238,6 +238,8 @@ def verify_compile_evidence(commands, source, wrapper, validate_vulkan):
     native = source / "src/ambient_vulkan_candidate/renderer.cpp"
     if validate_vulkan and native.resolve() not in by_source:
         raise RuntimeError("Native Vulkan callback compilation missing")
+    if not validate_vulkan and native.resolve() in by_source:
+        raise RuntimeError("Unexpected native Vulkan callback compilation in GLES-only candidate")
     if any(path.name == "GPU3D_Compute.cpp" for path in by_source):
         raise RuntimeError("Unexpected desktop compute renderer in GLES candidate")
 
