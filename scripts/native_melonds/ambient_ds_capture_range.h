@@ -2,6 +2,20 @@
 #pragma once
 #include <cstdint>
 namespace ambient::melonds {
+// The GLES candidate uses the upstream owner-only ABI and has no native
+// capture coverage ledger. Keep its established selection semantics
+// separate from native Vulkan's strict full-metadata contract.
+inline int selectLegacyCaptureRange(const int* info,unsigned mask,unsigned blockShift,
+                                    uint32_t address,uint32_t bytes) noexcept {
+    if(!info||!bytes||mask>31||(mask&(mask+1))||(blockShift!=14&&blockShift!=15))return -1;
+    const uint64_t first=address>>blockShift,last=(uint64_t(address)+bytes-1)>>blockShift;
+    int owner=-1;
+    for(uint64_t b=first;b<=last;++b){
+        const int block=info[b&mask];
+        if(block>=0&&block<16)owner=block;
+    }
+    return owner;
+}
 // The native engine exposes the original capture flags, not only the owner.
 // A direct GPU sample is legal only for one contiguous, width-compatible
 // owner. Otherwise consumers use the already synchronized native VRAM.

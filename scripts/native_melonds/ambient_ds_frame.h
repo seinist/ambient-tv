@@ -20,10 +20,10 @@ class DsTextureResolver {
 public:
     template<class Cache>
     bool resolve(uint32_t param,uint32_t palette,bool enabled,const int* capture,
-                 Cache& cache,DsTextureSelection& result) {
+                 Cache& cache,DsTextureSelection& result,bool nativeMetadata=true) {
         if(!capture)return false;
         const auto key=param&~0xc00f0000u;
-        if(valid_&&key==param_&&palette==palette_&&enabled==enabled_){
+        if(valid_&&key==param_&&palette==palette_&&enabled==enabled_&&nativeMetadata==nativeMetadata_){
             result=previous_;return true;
         }
         DsTextureSelection next{};
@@ -32,7 +32,8 @@ public:
             const auto width=textureWidth(key),height=textureHeight(key),address=key&0xffffu;
             int captured=-1;
             if(format==7&&(width==128||width==256)){
-                captured=selectCaptureRange(capture,15,15,address<<3,width*height*2,width);
+                captured=nativeMetadata?selectCaptureRange(capture,15,15,address<<3,width*height*2,width):
+                    selectLegacyCaptureRange(capture,15,15,address<<3,width*height*2);
             }
             if(captured>=0){
                 if(width==128){
@@ -49,12 +50,12 @@ public:
                 next.layer|=0xffff0000u;
             }
         }
-        param_=key;palette_=palette;enabled_=enabled;valid_=true;
+        param_=key;palette_=palette;enabled_=enabled;nativeMetadata_=nativeMetadata;valid_=true;
         previous_=next;result=next;return true;
     }
 private:
     uint32_t param_=0,palette_=0;
-    bool enabled_=false,valid_=false;
+    bool enabled_=false,valid_=false,nativeMetadata_=true;
     DsTextureSelection previous_{};
 };
 

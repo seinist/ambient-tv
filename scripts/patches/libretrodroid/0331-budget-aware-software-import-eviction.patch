@@ -176,14 +176,20 @@ diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/so
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -2180,6 +2180,1 @@
+@@ -2177,9 +2177,4 @@
+             used -= source->allocationBytes();
+             if (!source->close()) return false;
+         }
 -        if (used >= budget / 2) {
 -            for (auto& entry : softwareSources)
 -                if (&entry != source && !entry.close()) return false;
 -            used = 0;
 -        }
          const auto instanceFn = [&](const char* name) { return vk.getInstanceProcAddr(instance, name); };
-@@ -2200,2 +2195,16 @@
+@@ -2197,5 +2192,19 @@
+         d.bindMemory = vk.bindImageMemory;
+         d.createView = reinterpret_cast<PFN_vkCreateImageView>(deviceFn("vkCreateImageView"));
+         d.destroyView = reinterpret_cast<PFN_vkDestroyImageView>(deviceFn("vkDestroyImageView"));
 -        const auto imported = source->open(gpu, device, d, buffer, pixelFormat, width, height, pitch, budget-used);
 +        VkDeviceSize required = 0;
 +        auto imported = source->open(gpu, device, d, buffer, pixelFormat, width, height, pitch,
