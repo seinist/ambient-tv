@@ -143,6 +143,7 @@ NATIVE_ARM64_CASES = (
     "test_core_frame_transition_evidence.CoreFrameTransitionEvidence.test_vitaquake2_present_and_fallback",
     "test_core_second_cohort_evidence.SecondCohortEvidence.test_vecx_mask_and_scalar_paths",
     "test_core_second_cohort_evidence.SecondCohortEvidence.test_gearcoleco_palette_and_overscan",
+    "test_core_vitaquake2_resolution.Vitaquake2ResolutionTest.test_native",
 )
 
 
