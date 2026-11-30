@@ -357,6 +357,26 @@ class CoreUpdateTest(unittest.TestCase):
         for old, new in zip(before["cores"], after["cores"]):
             self.assertEqual(new["commit"], old["commit"] if old["repo"].endswith("/snes9x") else NEW)
 
+    def test_melonds_preflight_covers_engine_source_reads(self):
+        import ast
+        import inspect
+        from core_melonds_gles import ENGINE_SOURCES, prepare_engine_sources
+        tree = ast.parse(inspect.getsource(prepare_engine_sources))
+        paths = {}
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Assign) and isinstance(node.value, ast.BinOp)
+                    and isinstance(node.value.left, ast.Name) and node.value.left.id == "root"
+                    and isinstance(node.value.op, ast.Div) and isinstance(node.value.right, ast.Constant)):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        paths[target.id] = node.value.right.value
+        reads = {paths[node.func.value.id] for node in ast.walk(tree)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                 and node.func.attr == "read_text" and isinstance(node.func.value, ast.Name)
+                 and node.func.value.id in paths}
+        self.assertTrue(reads)
+        self.assertEqual(reads, set(ENGINE_SOURCES))
+
     def test_github_repo_parsing(self):
         self.assertEqual(updater.github_repo("https://github.com/rommapp/argosy-launcher"), "rommapp/argosy-launcher")
         self.assertEqual(updater.github_repo("https://github.com/a/b.git"), "a/b")
