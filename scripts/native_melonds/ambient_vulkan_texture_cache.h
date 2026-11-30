@@ -127,6 +127,13 @@ public:
         recording_=coherent_=false;fence_=VK_NULL_HANDLE;
     }
 private:
+    friend class NativeFrameSlot;
+    // Only NativeFrameSlot may bypass the driver status query, after
+    // its own wait succeeded for this exact submission fence.
+    VkResult beginAfterRetirement(VkFence fence) noexcept {
+        if(!buffer_||recording_||!fence||fence_!=fence)return VK_ERROR_INITIALIZATION_FAILED;
+        fence_=VK_NULL_HANDLE;used_=0;recording_=true;return VK_SUCCESS;
+    }
     VkResult fail(VkResult r) noexcept{reset();return r;}
     VkDevice device_=VK_NULL_HANDLE;
     VkBuffer buffer_=VK_NULL_HANDLE;
