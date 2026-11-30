@@ -8,7 +8,7 @@ import com.ambient.tv.R
 
 /**
  * Native Android vectors from RetroArch's XMB Monochrome theme (CC BY 4.0), with the original
- * Ambient TV C128 artwork retained because upstream provides no corresponding SVG source.
+ * Ambient TV C128 and original expanded-system icons retained alongside those assets.
  * Controller, handheld and computer silhouettes keep the source geometry and use the current
  * Ambient TV theme's tint. Provenance and reproduction instructions are recorded in
  * third_party_assets/game_system_icons; attribution is also available in the About settings.

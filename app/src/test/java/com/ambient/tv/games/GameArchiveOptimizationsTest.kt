@@ -58,6 +58,23 @@ class GameArchiveOptimizationsTest {
             }
         }.toByteArray()
 
+    @Test fun rawConsoleArchiveProbeUsesSourceDirectoryAndExcludesFirmware() {
+        val rom = ByteArray(4096).also(Random(37)::nextBytes)
+        val pack = zip("colecovision.rom" to byteArrayOf(1), "eos.rom" to byteArrayOf(2),
+            "writer.rom" to byteArrayOf(3), "game.bin" to rom)
+        assertNull(GameArchives.probe("game.zip", Bytes(pack), originalPath = "/nas/unknown/game.zip"))
+        val metadata = GameArchives.probe("game.zip", Bytes(pack), originalPath = "/nas/ColecoVision/game.zip")!!
+        assertEquals("colecovision", metadata.system?.id)
+        assertEquals("game.bin", metadata.innerName)
+        assertEquals(CRC32().apply { update(rom) }.value.toString(16).uppercase().padStart(8, '0'), metadata.crc32)
+        assertEquals("vectrex", GameArchives.probe("game.zip", Bytes(zip("Vectrex/game.bin" to rom)))?.system?.id)
+        val compressed = ByteArrayOutputStream().also { out ->
+            GZIPOutputStream(out).use { it.write(rom) }
+        }.toByteArray()
+        assertEquals("odyssey2", GameArchives.probe("game.bin.gz", Bytes(compressed),
+            originalPath = "/nas/Videopac+/game.bin.gz")?.system?.id)
+    }
+
     @Test fun renamedShaderZipIsDetectedWithoutClassifyingOrdinaryRomsAsPacks() {
         val pack = zip("manifest.json" to "{}".toByteArray(),
             "manifest.sig" to byteArrayOf(1), "shaders/example.frag" to byteArrayOf(2))
