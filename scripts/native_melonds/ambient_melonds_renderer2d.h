@@ -295,13 +295,13 @@ private:
                 for(unsigned row=first;row<last;++row){
                     const void* src=row?static_cast<const void*>(GPU2D.GetBGExtPal((row-1)/16,(row-1)%16)):
                                         static_cast<const void*>(palette);
-                    std::memcpy(palette_.data()+(row-first)*256,src,512);
+                    std::memcpy(palette_.data()+row*256,src,512);
                 }
-                r=inputs_.updatePaletteRows(frame_->command(),frame_->uploads(),false,
-                    palette_.data(),size_t(last-first)*256,first,last);
-                return r==VK_SUCCESS;
+                return true;
             });
-            if(!ok)return r;
+            if(!ok)return VK_ERROR_INITIALIZATION_FAILED;
+            r=inputs_.updatePalettePlan(frame_->command(),frame_->uploads(),bgPaletteRows,palette_.data());
+            if(r!=VK_SUCCESS)return r;
             bgPaletteUploaded_=true;
         }
         GPU.PaletteDirty&=~paletteMask;
@@ -339,13 +339,13 @@ private:
                         std::memcpy(palette_.data(),&GPU.Palette[GPU2D.Num?0x600:0x200],512);
                         ++row;
                     }
-                    if(row<last)std::memcpy(palette_.data()+(row-first)*256,
+                    if(row<last)std::memcpy(palette_.data()+row*256,
                         GPU2D.GetOBJExtPal()+(row-1)*256,size_t(last-row)*512);
-                    r=inputs_.updatePaletteRows(frame_->command(),frame_->uploads(),true,
-                        palette_.data(),size_t(last-first)*256,first,last);
-                    return r==VK_SUCCESS;
+                    return true;
                 });
-                if(!ok)return r;
+                if(!ok)return VK_ERROR_INITIALIZATION_FAILED;
+                r=inputs_.updatePalettePlan(frame_->command(),frame_->uploads(),objPaletteRows,palette_.data());
+                if(r!=VK_SUCCESS)return r;
                 objPaletteUploaded_=true;GPU.PaletteDirty&=~objPaletteMask;
             }
             r=targets_.recordSpritePre(frame_->command(),sprites_,count_,
