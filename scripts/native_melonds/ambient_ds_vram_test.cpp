@@ -104,6 +104,11 @@ int main(){
         assert(coverage.allocate(bank,start,(size+1)%4,true));
         assert(!coverage.rows(bank,start,size));
         assert(coverage.rows(bank,start,(size+1)%4)->none());
+        assert(coverage.record(bank,start,(size+1)%4,0,1));
+        coverage.invalidate(bank,start,size); // stale size must not invalidate a different capture
+        assert(coverage.pending(bank,start,(size+1)%4));
+        coverage.invalidate(bank,start,(size+1)%4);
+        assert(!coverage.rows(bank,start,(size+1)%4));
         coverage.reset();
         assert(!coverage.rows(bank,start,(size+1)%4));
       }

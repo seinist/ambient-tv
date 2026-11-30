@@ -144,6 +144,9 @@ public:
     void synchronized(unsigned bank,unsigned start,unsigned size) noexcept {
         if(rows(bank,start,size))entries_[bank][start].dirty=false;
     }
+    void invalidate(unsigned bank,unsigned start,unsigned size) noexcept {
+        if(rows(bank,start,size))entries_[bank][start]={};
+    }
     void reset() noexcept{entries_={};}
 private:
     struct Entry { unsigned size=4; Rows rows{}; bool dirty=false; };

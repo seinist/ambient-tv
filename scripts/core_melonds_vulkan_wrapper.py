@@ -174,7 +174,7 @@ NATIVE_ENGINE_PATCHES = [
     [
         "src/GPU.h",
         "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;",
-        "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;\n    virtual bool CaptureSyncPending(u32 bank, u32 start, u32 len) const noexcept {\n        (void)bank; (void)start; (void)len; return false;\n    }"
+        "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;\n    virtual bool CaptureSyncPending(u32 bank, u32 start, u32 len) const noexcept {\n        (void)bank; (void)start; (void)len; return false;\n    }\n    virtual void InvalidateCapture(u32 bank, u32 start, u32 len) noexcept {\n        (void)bank; (void)start; (void)len;\n    }"
     ],
     [
         "src/GPU.cpp",
@@ -185,6 +185,16 @@ NATIVE_ENGINE_PATCHES = [
         "src/GPU.cpp",
         "        if (flags & CBFlag_Synced)\n            continue;\n\n        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n\n        Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n        VRAMCBFlagsClear(bank, start);",
         "        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n        if (!(flags & CBFlag_Synced) || Rend->CaptureSyncPending(bank, start, len))\n            Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n\n        // SyncAll is used before replacing the renderer and saving state.\n        // Even a previously synced capture must lose its GPU mapping.\n        VRAMCBFlagsClear(bank, start);"
+    ],
+    [
+        "src/GPU.cpp",
+        "        if (write)\n            VRAMCBFlagsClear(bank, start);\n        return;",
+        "        if (write)\n        {\n            Rend->InvalidateCapture(bank, start, len);\n            VRAMCBFlagsClear(bank, start);\n        }\n        return;"
+    ],
+    [
+        "src/GPU.cpp",
+        "        // the renderer will need to use the emulated VRAM contents\n        VRAMCBFlagsClear(bank, start);",
+        "        // the renderer will need to use the emulated VRAM contents\n        Rend->InvalidateCapture(bank, start, len);\n        VRAMCBFlagsClear(bank, start);"
     ]
 ]
 NATIVE_ENGINE_SOURCES = tuple(p[0] for p in NATIVE_ENGINE_PATCHES)
