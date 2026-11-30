@@ -195,6 +195,7 @@ class HomeViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     val metadataPrefetcher: com.ambient.tv.data.browse.MetadataPrefetcher,
     val availability: com.ambient.tv.data.browse.SourceAvailability,
+    private val onlineServices: com.ambient.tv.data.browse.OnlineServiceAvailability,
     private val jellyfinRepository: JellyfinRepository,
     private val embyRepository: EmbyRepository,
     private val connectionManager: ServerConnectionManager,
@@ -464,7 +465,11 @@ class HomeViewModel @Inject constructor(
         val current = state as? HomeUiState.Loaded ?: return null
         val expected = request ?: return null
         val unavailable = homeUnavailableSystems()
-        if (expected.source?.id?.substringBefore('.') in unavailable) return null
+        if (expected.source?.id?.substringBefore('.')?.let { it in unavailable } == true) return null
+        if (expected.source?.id == ALL_CONTINUE_ROW_ID &&
+            expected.source.items.firstOrNull { expected.target.ratingKey in it.allRatingKeys }?.let {
+                com.ambient.tv.data.browse.mediaProvider(it.ratingKey) in unavailable
+            } == true) return null
         if (expected.provider == HomePlaybackProvider.MEDIA) {
             if (current.playbackReturnToken == expected.key) return null
             if (expected.liveTvSource != null) {
@@ -649,8 +654,9 @@ class HomeViewModel @Inject constructor(
                 val hidden = homeUnavailableSystems()
                 if (hidden == previousHidden) return@collect
                 previousHidden = hidden
-                when (val current = _uiState.value) {
-                    // Update saved-state status and programme claims without removing shelves.
+                if (!hasEntered) return@collect
+                when (_uiState.value) {
+                    // Reconcile visible shelves without dropping the backing snapshots.
                     is HomeUiState.Loaded -> republishHomeVisibility()
                     is HomeUiState.Offline, is HomeUiState.Error, is HomeUiState.WakeTimedOut ->
                         republishHomeVisibility()
@@ -662,7 +668,16 @@ class HomeViewModel @Inject constructor(
 
 
     init {
-        // Keep channels visible and update current-programme claims when the service changes.
+        viewModelScope.launch {
+            onlineServices.state.map { it.unavailableServices(com.ambient.tv.data.browse.ONLINE_SERVICE_KEYS) }
+                .distinctUntilChanged().collect {
+                    if (hasEntered && _uiState.value is HomeUiState.Loaded) republishHomeVisibility()
+                }
+        }
+    }
+
+    init {
+        // Update programme claims when the service changes.
         viewModelScope.launch {
             var wasOnline = false
             tvheadendConnectionManager.state
@@ -732,8 +747,7 @@ class HomeViewModel @Inject constructor(
             activeFocusedRowId = null
         }
         _refreshing.value = false
-        // Set before independent TV/radio jobs can publish: those responses must not bypass
-        // earlier Plex/Jellyfin/Emby rows while their own initial load has not finished.
+        // Empty Home remains loading while independent providers may still produce rows.
         libraryLoading = appPreferences.isConfigured || appPreferences.isJellyfinConfigured || appPreferences.isEmbyConfigured
         ++tvPreviewGeneration
         tvPreviewJob?.cancel()
@@ -746,7 +760,10 @@ class HomeViewModel @Inject constructor(
         }
         tvPreviewComplete = false
         // Retain each provider's last answer until its asynchronous replacement arrives.
-        if (!keepSnapshot) continueBySystem.clear()
+        if (!keepSnapshot) {
+            continueBySystem.clear()
+            lastPublication = null
+        }
         tvPreviewScope = nextTvScope
         loadPhotoRow()
         loadTrailerRows()
@@ -902,11 +919,12 @@ class HomeViewModel @Inject constructor(
             // Include all structured child requests, including cache hydration. A cancelled
             // predecessor cannot make a replacement reload appear complete.
             job.invokeOnCompletion {
-                if (generation == loadGeneration) {
-                    viewModelScope.launch { flushRefreshHold(); republishHomeVisibility() }
+                viewModelScope.launch {
+                    if (generation != loadGeneration) return@launch
                     _refreshing.value = false
                     libraryLoading = false
-                    (_uiState.value as? HomeUiState.Loaded)?.takeIf { it.loading }?.let { _uiState.value = it.copy(loading = false) }
+                    flushRefreshHold()
+                    if (_uiState.value is HomeUiState.Loaded) republishHomeVisibility()
                 }
             }
         }
@@ -2492,10 +2510,9 @@ class HomeViewModel @Inject constructor(
     private fun homeUnavailableSystems(): Set<String> {
         if (plexOnly || jellyfinOnly || embyOnly) return emptySet()
         val gate = unreachableServers.current()
-        return gate.unreachable + setOf("youtube", "spotify", "romm", "radio", "telegram", "trailers").filter {
-            availability.reportedState(it) == com.ambient.tv.data.browse.SourceHealth.AUTH_REQUIRED ||
-                availability.reportedState(it) == com.ambient.tv.data.browse.SourceHealth.OFFLINE
-        }
+        val internet = onlineServices.state.value.unavailableServices(com.ambient.tv.data.browse.ONLINE_SERVICE_KEYS)
+        val managed = gate.unreachable + if (availability.serverOffline("romm")) setOf("romm") else emptySet()
+        return managed + internet
     }
 
     private fun republishHomeVisibility() {
@@ -2507,6 +2524,7 @@ class HomeViewModel @Inject constructor(
         if (plexOnly || jellyfinOnly || embyOnly) return false
         val system = sourceId.substringBefore(':')
         return system in unavailable || sourceId in unavailable ||
+            (system == "tvheadend" && !appPreferences.isTvheadendConfigured) ||
             (system != "tvheadend" && availability.serverOffline(
                 com.ambient.tv.livetv.liveTvHostSource(sourceId, system)))
     }
@@ -2588,7 +2606,8 @@ class HomeViewModel @Inject constructor(
         // Keep the backing rows for partial refresh and recovery; only expose eligible shelves.
         val rows = retainedRows.filter { row ->
             val system = row.id.substringBefore('.')
-            row.id == HOME_PROGRAMME_REMINDER_ROW || (system !in offlineSystems && homeSystemActive(system))
+            row.items.isNotEmpty() && (row.id == HOME_PROGRAMME_REMINDER_ROW ||
+                (system !in offlineSystems && homeSystemActive(system)))
         }
         // Re-evaluate on every publish, not just when the preview was fetched: the server
         // can go offline while Home is still open and its cached preview is still in memory.
@@ -2633,7 +2652,7 @@ class HomeViewModel @Inject constructor(
         }
         val tvRows = if (returnedTvRow == null) refreshedTvRows else refreshedTvRows +
             (checkNotNull(returnedTvRow.target.rowId) to checkNotNull(returnedTvRow.liveTvSource).let { row ->
-                row.copy(items = row.items.map(::savedChannel))
+                row.copy(items = row.items.filterNot { homeTvHidden(it.channel.sourceId, offlineSystems) }.map(::savedChannel))
             })
         val homeDefinitions = if (plexOnly || jellyfinOnly || embyOnly) emptyList() else appPreferences.homeRows
         val tvRowSources = tvRows.keys.filter { ':' in it }.associateWith { key -> "${key.substringAfter(':')}.${if (key.startsWith("recent")) "recent_channels" else "live"}" }
@@ -2656,7 +2675,7 @@ class HomeViewModel @Inject constructor(
         var focusRecovery = previous?.focusRecovery
         if (previous != null && savedFocus.ratingKey != null && homeFocusRowId(rows, tvRows, savedFocus) == null) {
             val newRow = rows.firstOrNull { it.id == savedFocus.rowId && it.items.isNotEmpty() }
-                ?: rows.firstOrNull { it.items.isNotEmpty() }
+                ?: rowKeys.firstNotNullOfOrNull { key -> rows.firstOrNull { it.id == key && it.items.isNotEmpty() } }
             val firstRemaining = newRow?.items?.firstOrNull()?.ratingKey
             savedFocus = HomeFocusSnapshot(firstRemaining, newRow?.id)
             focusRecovery = savedFocus
