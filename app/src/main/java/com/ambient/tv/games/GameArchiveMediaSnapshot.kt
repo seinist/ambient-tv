@@ -26,7 +26,7 @@ internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
         if (it < 0L) throw GameArchiveException("Invalid archive source length")
     }
 
-    private fun checkActive() {
+    fun checkActive() {
         if (Thread.currentThread().isInterrupted) interrupted = true
         if (interrupted) throw InterruptedIOException("Archive read interrupted")
         if (cancelled) throw CancellationException("Archive read cancelled")
@@ -104,7 +104,25 @@ internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
  * source after closing the container before accepting its probe result. */
 internal fun <T> withArchiveMediaSnapshot(media: SeekableMedia, block: (GameArchiveMediaSnapshot) -> T): T {
     val source = GameArchiveMediaSnapshot(media)
-    val result = block(source)
+    val result = try {
+        block(source)
+    } catch (failure: Exception) {
+        rethrowDirectGameCancellation(failure)
+        // The decoder may replace a previously observed cancellation with a generic error.
+        source.checkActive()
+        throw failure
+    }
     source.checkedSize()
     return result
+}
+
+/** Optional metadata may fail, but never convert cancellation into an absent result. */
+internal inline fun <T> gameArchiveProbeOrNull(block: () -> T): T? {
+    checkArchiveReadInterrupted()
+    return try {
+        block().also { checkArchiveReadInterrupted() }
+    } catch (failure: Exception) {
+        rethrowDirectGameCancellation(failure)
+        null
+    }
 }
