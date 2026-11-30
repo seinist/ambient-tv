@@ -1,11 +1,12 @@
 import json
 import random
+import os
 from pathlib import Path
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
-from core_source_package import package, digest, checkout_inventory
+from core_source_package import package, digest, checkout_inventory, dependency_sources, scan_dependency_tree
 
 class SourcePackageTests(unittest.TestCase):
     def test_patched_source_recipe_and_license_are_bound(self):
@@ -74,6 +75,11 @@ class SourcePackageTests(unittest.TestCase):
                     package(root, bad, report)
             self.assertEqual(source.read_bytes(), random.Random(27).randbytes(8192))
             self.assertEqual(report.read_text(), "{}")
+            os.link(source, output)
+            with self.assertRaisesRegex(ValueError, "unshared files"):
+                package(root, output, report)
+            output.unlink()
+            self.assertEqual(source.read_bytes(), random.Random(27).randbytes(8192))
             with patch("core_source_package.SOURCE_ASSET_LIMIT", 1024):
                 with self.assertRaisesRegex(ValueError, "asset limit"):
                     package(root, output, report)
@@ -81,3 +87,31 @@ class SourcePackageTests(unittest.TestCase):
             self.assertEqual(report.read_text(), "{}")
             package(root, output, report)
             self.assertGreater(output.stat().st_size, 1024)
+
+    def test_dependency_inventory_reuses_port_scan_and_ignores_excluded_licenses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root/"build/vcpkg_buildtrees/openssl/src"
+            source.mkdir(parents=True)
+            (source/"crypto.c").write_text("source")
+            (source/".ccache").mkdir()
+            (source/".ccache/LICENSE").write_text("excluded")
+            library = root/"build/installed/lib"
+            library.mkdir(parents=True)
+            data = {"core": "cemu", "external_archive_evidence": {}}
+            for name in ("libcrypto.a", "libssl.a"):
+                path = library/name
+                path.write_bytes(name.encode())
+                data["external_archive_evidence"][str(path.relative_to(root))] = {"sha256": digest(path)}
+            with self.assertRaisesRegex(ValueError, "Missing linked dependency licenses"):
+                dependency_sources(root, data)
+            (source/"LICENSE").write_text("included")
+            with patch("core_source_package.scan_dependency_tree", wraps=scan_dependency_tree) as scan:
+                inventory = dependency_sources(root, data)
+                self.assertEqual(len(inventory), 2)
+                self.assertEqual(sum(call.args[0] == source for call in scan.call_args_list), 1)
+                for item in inventory.values():
+                    self.assertEqual(item["licenses"], [str((source/"LICENSE").relative_to(root))])
+            for bad in ("../libcrypto.a", str(library/"libcrypto.a")):
+                with self.subTest(path=bad), self.assertRaisesRegex(ValueError, "outside build tree"):
+                    dependency_sources(root, {"core": "cemu", "external_archive_evidence": {bad: {}}})

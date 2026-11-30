@@ -6,6 +6,7 @@ or determine license obligations. Retain a per-core review.
 import argparse
 import hashlib
 import gzip
+from functools import lru_cache
 import subprocess
 import json
 import os
@@ -28,10 +29,33 @@ CEMU_DEPS = {"boost_container":"boost-container","boost_context":"boost-context"
 SOURCE_ASSET_LIMIT = 2 * 1024**3
 SOURCE_SUFFIX = {".c",".cc",".cpp",".cxx",".h",".hh",".hpp",".s",".asm",".inl",".inc"}
 
+def scan_dependency_tree(base):
+    """Inventory only files eligible for the source archive, once per tree."""
+    has_source = False
+    licenses = []
+    for current, dirs, files in os.walk(base, followlinks=False):
+        dirs[:] = [d for d in dirs if d not in EXCLUDED]
+        for name in files:
+            path = Path(current) / name
+            if name in EXCLUDED or path.suffix.lower() in BINARY_SUFFIX:
+                continue
+            is_source = path.suffix.lower() in SOURCE_SUFFIX
+            is_license = LICENSE.match(name)
+            if (is_source or is_license) and path.is_file():
+                has_source |= is_source
+                if is_license:
+                    licenses.append(path)
+    return has_source, licenses
+
+
 def dependency_sources(root, data):
     inventory = {}
+    scan = lru_cache(maxsize=None)(scan_dependency_tree)
     for archive, evidence in sorted(data.get("external_archive_evidence", {}).items()):
         path = root/archive
+        relative = PurePosixPath(archive)
+        if relative.is_absolute() or ".." in relative.parts or not path.resolve().is_relative_to(root):
+            raise ValueError("External linked archive outside build tree: "+archive)
         name = path.name.removeprefix("lib").removesuffix(".a")
         if not path.is_file() or digest(path) != evidence["sha256"]:
             raise ValueError("External linked archive changed: "+archive)
@@ -46,12 +70,10 @@ def dependency_sources(root, data):
             license_roots = [path.parent.parent/"share"/port, *candidates]
         else:
             raise ValueError("Unmapped external archive: "+archive)
-        source = next((p for p in candidates if p.is_dir() and any(
-            x.is_file() and x.suffix.lower() in SOURCE_SUFFIX for x in p.rglob("*"))),None)
+        source = next((p for p in candidates if scan(p)[0]), None)
         if source is None:
             raise ValueError("Missing linked dependency source: "+archive)
-        licenses = sorted({str(x.relative_to(root)) for base in license_roots if base.is_dir()
-                           for x in base.rglob("*") if x.is_file() and LICENSE.match(x.name)})
+        licenses = sorted({str(x.relative_to(root)) for base in license_roots for x in scan(base)[1]})
         if not licenses:
             raise ValueError("Missing linked dependency licenses: "+archive)
         inventory[archive] = {"sha256":evidence["sha256"],"source_root":str(source.relative_to(root)),
@@ -110,8 +132,9 @@ def package(root, destination, report):
     if (destination == report or
             any(destination.is_relative_to(p) or report.is_relative_to(p) for p in archived_roots)):
         raise ValueError("Source archive and report must be distinct and outside packaged trees")
-    if destination.exists() and report.exists() and destination.samefile(report):
-        raise ValueError("Source archive and report must be distinct files")
+    for path in (destination, report):
+        if path.exists() and (not path.is_file() or path.stat().st_nlink != 1):
+            raise ValueError("Source archive and report must be regular, unshared files")
     data = json.loads(report.read_text())
     source = root / "src"
     if not source.is_dir():
