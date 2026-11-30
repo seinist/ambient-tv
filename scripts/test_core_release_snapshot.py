@@ -243,5 +243,39 @@ class ReleaseSnapshotTest(unittest.TestCase):
                 self.assertEqual((run.returncode, run.stdout), (code, output), run.stderr)
 
 
+    def test_android_installation_budgets_for_new_and_reused_cores(self):
+        from unittest.mock import patch
+        import core_release_snapshot as snapshot
+
+        for built_count in (0, 1):
+            for profile in PROFILES:
+                args = self.fixture(profile, built_count, total=1)
+                folder = args[0]
+                manifest = json.loads((folder / "manifest.json").read_bytes())
+                entry = manifest["cores"][0]
+                binary_size = len(b"core_0")
+                with patch.object(snapshot, "MAX_CORE_ZIP_BYTES", entry["size"]), \
+                     patch.object(snapshot, "MAX_CORE_BINARY_BYTES", binary_size):
+                    validate_snapshot(*args)
+                with patch.object(snapshot, "MAX_CORE_ZIP_BYTES", entry["size"] - 1):
+                    with self.assertRaisesRegex(ValueError, "ZIP exceeds Android"):
+                        validate_snapshot(*args)
+                with patch.object(snapshot, "MAX_CORE_BINARY_BYTES", binary_size - 1):
+                    with self.assertRaisesRegex(ValueError, "binary exceeds Android"):
+                        validate_snapshot(*args)
+
+        args = self.fixture("baseline", 0, total=1)
+        path = args[0] / "arm64-v8a--core_0_libretro_android.so.zip"
+        for members in ({"core_0_libretro_android.so": b""}, {"unexpected.so": b"data"},
+                        {"core_0_libretro_android.so": b"data", "extra": b"x"}):
+            with zipfile.ZipFile(path, "w") as archive:
+                for name, binary in members.items():
+                    archive.writestr(name, binary)
+            raw = path.read_bytes()
+            self.modify_manifest(args[0], lambda m: m["cores"][0].update(sha256=digest(raw), size=len(raw)))
+            with self.assertRaisesRegex(ValueError, "Android installation limit|Invalid release ZIP contents"):
+                validate_snapshot(*args)
+
+
 if __name__ == "__main__":
     unittest.main()
