@@ -504,15 +504,10 @@ class GameRomPreparer @Inject constructor(
 
     /** Called under cacheMutex, including the blocking archive extraction worker. */
     private fun cacheWriteBudget(keep: File, maximum: Long, required: Long, checkActive: () -> Unit): Long {
-        checkActive()
-        if (maximum < 0L || required < 0L || required > maximum)
-            throw IOException("Game exceeds cache write budget")
-        val available = reclaimGameCacheSpace(cache, keep, required, cacheReservations.protectedKeys(),
-            freeBytes = { StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES },
+        return gameCacheWriteBudget(cache, keep, maximum, required, cacheReservations.protectedKeys(),
+            reserveBytes = CACHE_RESERVE_BYTES,
+            availableBytes = { StatFs(context.cacheDir.absolutePath).availableBytes },
             checkActive = checkActive)
-        val budget = minOf(maximum, available)
-        if (budget < required) throw IOException("Insufficient free space for the game")
-        return budget
     }
 
     companion object {
