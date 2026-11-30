@@ -1473,6 +1473,11 @@ PATCHES = {
       "core/libretro.c",
       "      for(i = 0; i < tia_size; i++)\n      {\n         int16_t sample_16 = (int16_t)(*(tia_samples_buf++) << 8);\n\n         *(audio_out_buf++) = sample_16;\n         *(audio_out_buf++) = sample_16;\n      }",
       "      i = 0;\n#if defined(__ARM_NEON) || defined(__aarch64__)\n      for (; i + 8 <= tia_size; i += 8) {\n         const int16x8_t samples = vreinterpretq_s16_u16(vshll_n_u8(vld1_u8(tia_samples_buf), 8));\n         int16x8x2_t stereo; stereo.val[0] = samples; stereo.val[1] = samples;\n         vst2q_s16(audio_out_buf, stereo);\n         tia_samples_buf += 8; audio_out_buf += 16;\n      }\n#endif\n      for(; i < tia_size; i++)\n      {\n         int16_t sample_16 = (int16_t)(*(tia_samples_buf++) << 8);\n         *(audio_out_buf++) = sample_16;\n         *(audio_out_buf++) = sample_16;\n      }"
+    ],
+    [
+      "core/libretro.c",
+      "      uint32_t sourceLo = (uint32_t)floorf(sourceIndex), sourceHi = (uint32_t)ceilf(sourceIndex);\n      if(sourceHi >= bupchipBufferSize)\n         sourceHi = bupchipBufferSize;\n      t = sourceIndex - (float)sourceLo;",
+      "      /* The index is nonnegative, so truncation gives the original floor.\n       * Never interpolate against a sample beyond the final stereo frame. */\n      uint32_t sourceLo = (uint32_t)sourceIndex;\n      if(sourceLo >= bupchipBufferSize)\n         sourceLo = bupchipBufferSize - 1;\n      t = sourceIndex - (float)sourceLo;\n      uint32_t sourceHi = sourceLo + (t > 0.0f && sourceLo < bupchipBufferSize - 1);\n      if(sourceHi == sourceLo)\n         t = 0.0f;"
     ]
   ],
   "picodrive": [
