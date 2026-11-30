@@ -93,6 +93,8 @@ internal fun encodeGameStatePreview(maxBytes: Int, encode: (OutputStream) -> Boo
         encode(output)
     } catch (error: InterruptedIOException) {
         throw error
+    } catch (error: java.util.concurrent.CancellationException) {
+        throw error
     } catch (_: Exception) {
         false
     }
