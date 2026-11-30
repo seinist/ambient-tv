@@ -206,10 +206,11 @@ internal class GameCheckpointQueue(
                     if (error != null) throw IllegalStateException("Previous game checkpoint failed", error)
                     return
                 }
-                relevant.map { it.persisted }.toTypedArray()
+                relevant.map { it.persisted }
             }
-            // Do not spin or park the writer while the late-completion callback is being queued.
-            waitFor(CompletableFuture.allOf(*outstanding))
+            // One shared deadline, no dependent allOf graph retained by an unfinished capture
+            // after an interrupted or timed-out start. The next iteration observes new work.
+            outstanding.forEach { waitFor(it) }
         }
     }
 }
