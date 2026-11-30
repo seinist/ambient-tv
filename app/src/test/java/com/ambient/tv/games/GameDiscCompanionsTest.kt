@@ -39,6 +39,24 @@ class GameDiscCompanionsTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun malformedCueReferencesCannotPublishAnIncompleteDiscGraph() {
+        val root = Files.createTempDirectory("ambient-cue-graph").toFile()
+        try {
+            val cue = File(root, "game.cue")
+            File(root, "track.bin").writeText("data")
+            val valid = "FILE \"track.bin\" BINARY"
+            cue.writeText(valid)
+            assertTrue(validateDiscCompanions(cue))
+            for (bad in listOf("FILE", "FILE \"missing.bin", "FILE \"missing.bin\"", "FILE missing.bin",
+                "FILE \"\" BINARY", "FILE \"missing.bin\"BINARY", "FILE \"missing.bin\" BINARY extra")) {
+                cue.writeText("$valid\n$bad")
+                assertFalse(validateDiscCompanions(cue))
+            }
+            cue.writeBytes(valid.toByteArray() + byteArrayOf(0xc3.toByte(), 0x28))
+            assertFalse(validateDiscCompanions(cue))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun traversalRejectsCyclesCollisionsAndExcessiveFileCount() {
         val traversal = GameDiscCompanionTraversal()
         assertTrue(traversal.begin("game.m3u", 0))

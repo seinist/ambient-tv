@@ -54,11 +54,9 @@ internal fun discCompanionPath(descriptor: String, reference: String): String {
 internal fun discCompanionNames(file: File): List<String> {
     val extension = file.extension.lowercase(Locale.ROOT)
     if (extension !in setOf("cue", "gdi", "m3u")) return emptyList()
-    if (file.length() !in 1L..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong())
-        throw IOException("Invalid disc descriptor size: ${file.name}")
-    val text = file.readText()
+    val text = readDiscDescriptorText(file)
     val names = when (extension) {
-        "cue" -> GameRomPreparer.cueFiles(text)
+        "cue" -> parseCueTrackNames(text)
         "gdi" -> parseGdiTrackNames(text)
         else -> GameRomPreparer.m3uFiles(text)
     }
