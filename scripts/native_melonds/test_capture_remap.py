@@ -113,6 +113,27 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Compile the actual engine ownership transfer and wrapper release
+        # together so failed retirement cannot silently drop either owner.
+        replace_hooks = [new for path, _, new in assignments[0]
+                         if path == "src/GPU.cpp" and "bool GPU::TrySetRenderer(" in new]
+        if len(replace_hooks) != 1:
+            raise RuntimeError("Missing or ambiguous checked renderer replacement")
+        replace_source = replace_hooks[0]
+        start = replace_source.index("bool GPU::TrySetRenderer(")
+        end = replace_source.index("void GPU::InstallAmbientRenderer(", start)
+        (work / "ambient_engine_try_replace_hook.inc").write_text(replace_source[start:end])
+        wrapper = (HERE / "ambient_libretro_vulkan_state.h").read_text()
+        start = wrapper.index("    bool TryRelease(")
+        end = wrapper.index("    // Called after the engine renderer has been replaced", start)
+        (work / "ambient_wrapper_try_release_hook.inc").write_text(wrapper[start:end])
+        executable = work / "renderer-replacement-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_renderer_replacement_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Verify the exact frame-retirement and upload-fence admission
         # methods with deterministic driver outcomes, including timeouts.
         slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
