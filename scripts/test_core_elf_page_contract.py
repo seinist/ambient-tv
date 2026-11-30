@@ -61,6 +61,9 @@ class CoreElfPageContractTest(unittest.TestCase):
                         with self.subTest(bits=bits, endian=endian, kwargs=kwargs):
                             with self.assertRaises(ValueError):
                                 parse(**kwargs)
+                    if bits == 64:
+                        with self.assertRaisesRegex(ValueError, "alignment/congruence"):
+                            parse(align=1 << 63)
 
     def test_cli_fails_closed(self):
         with tempfile.TemporaryDirectory() as temp:
