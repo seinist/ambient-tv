@@ -37,13 +37,21 @@ internal object GameVulkanHdrSourceEvidence {
      * This permits trying scRGB output, not hiding GLES: each mapped AHB and
      * successful native WSI frame are separately checked before promotion.
      */
-    fun observeSoftwareNegotiation(handshake: GameCoreHdrPixelHandshake): GameVulkanHdrSourceContract =
-        if (handshake.scrgbAccepted) GameVulkanHdrSourceContract(
+    fun observeSoftwareNegotiation(handshake: GameCoreHdrPixelHandshake): GameVulkanHdrSourceContract = when {
+        handshake.scrgbAccepted && !handshake.hdr10Accepted -> GameVulkanHdrSourceContract(
             transfer = GameVulkanTransferMode.SCRGB_LINEAR,
             origin = "Negotiated software RGBA16F framebuffer",
             primariesH273 = 1,
             transferH273 = 8,
-        ) else GameVulkanHdrSourceContract()
+        )
+        handshake.hdr10Accepted && !handshake.scrgbAccepted -> GameVulkanHdrSourceContract(
+            transfer = GameVulkanTransferMode.PQ_BT2020,
+            origin = "Negotiated software packed XRGB2101010 PQ framebuffer",
+            primariesH273 = 9,
+            transferH273 = 16,
+        )
+        else -> GameVulkanHdrSourceContract()
+    }
 
     /** Only pinned *known* core option semantics; not a guess from bit depth. */
     fun observe(
