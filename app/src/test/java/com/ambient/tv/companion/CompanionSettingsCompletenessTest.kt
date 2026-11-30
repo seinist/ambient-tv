@@ -105,6 +105,16 @@ class CompanionSettingsCompletenessTest {
         assertEquals(60, accounts.performanceGraphWindowSeconds)
     }
 
+    @Test fun combinedStatisticsCardsTravelThroughPortableOptions() {
+        val sender = preferences().apply { statisticsCardsCombined = true }
+        val receiver = preferences()
+        send(snapshot(sender), receiver, "preferences")
+        assertTrue(receiver.statisticsCardsCombined)
+        sender.statisticsCardsCombined = false
+        send(snapshot(sender), receiver, "preferences")
+        assertFalse(receiver.statisticsCardsCombined)
+    }
+
     @Test fun handheldZoomPreferencesTravelWithPortableSettings() {
         val target = preferences()
         val incoming = source().copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras(
@@ -253,13 +263,17 @@ class CompanionSettingsCompletenessTest {
 
         for (device in listOf(false, true)) {
             val target = preferences().apply { imageCacheMb = 256; tvheadendHtspPort = 10002 }
+            val before = requireNotNull(snapshot(target).extras?.portable)
             val restored = send(incoming, target, device = device)
             assertEquals(portable.copy(
-                handheldVideoZoomGestures = true, handheldVideoZoomSnap = true,
-                handheldVideoAutoFill = false, handheldVideoKeepZoom = false,
-                statisticsCardPositions = emptySet(), statisticsCardLevels = emptySet(),
-                statisticsCardMetrics = emptySet(), statisticsCardActivation = emptySet(),
-                statisticsCardOptions = emptySet(), statisticsProfiles = emptySet(),
+                handheldVideoZoomGestures = before.handheldVideoZoomGestures, handheldVideoZoomSnap = before.handheldVideoZoomSnap,
+                handheldVideoAutoFill = before.handheldVideoAutoFill, handheldVideoKeepZoom = before.handheldVideoKeepZoom,
+                statisticsCardPositions = before.statisticsCardPositions, statisticsCardLevels = before.statisticsCardLevels,
+                statisticsCardMetrics = before.statisticsCardMetrics, statisticsCardActivation = before.statisticsCardActivation,
+                statisticsCardOptions = before.statisticsCardOptions, statisticsProfiles = before.statisticsProfiles,
+                youtubeNextUpStillWatching = before.youtubeNextUpStillWatching,
+                nextUpConfirmationTimeoutSeconds = before.nextUpConfirmationTimeoutSeconds,
+                smartTubeNextUp = before.smartTubeNextUp, monogramNextUp = before.monogramNextUp,
                 gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList()), restored.extras?.portable)
             assertEquals(setOf("jellyfin"), target.allContinueSystems)
             assertFalse(target.filterBarShown)
