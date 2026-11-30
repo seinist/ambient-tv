@@ -3,7 +3,68 @@
 RomM is its own system (DOCUMENTATION 4.12). This document tracks **implemented code**, **real-device acceptance still needed**
 and **unimplemented features**. A core appearing in the catalog does **not** establish that it runs.
 
-## Implemented in the existing game player and follow-up branches
+## Core expansion and rendering evidence (#594)
+
+This section supersedes earlier catalog counts and renderer bring-up statements below
+where the stacked #583/#594 development branches implement newer behavior. The older
+sections describe historical stages, not the current release status. The authoritative
+build inventory and ABI restrictions are in [cores.json](../cores/cores.json).
+At reviewed snapshot `bdc71d97`, 57 core IDs are pinned and all 57 have a compiler
+evidence rule. This is a static inventory comparison, not a passed build matrix.
+Subsequent catalog additions must carry equivalent evidence.
+
+| Core | Source-level optimization at reviewed snapshot | Software-frame path | Native core Vulkan image / lease |
+|---|---|---|---|
+| PrBoom (Doom) | Mouse button callback snapshot | Generic software upload / frontend Vulkan candidate | Not established |
+| TyrQuake (Quake) | Unrolled palette conversion | Existing direct RGB565 framebuffer path hardened with write-access, alignment, stride and size checks; fallback retained | Not established |
+| vitaQuake II | Contiguous audio ring-buffer copies | Android recipe selects Software, including when frontend Vulkan is selected | Not established |
+| PokeMini (Pokémon Mini) | Counted mono-to-stereo upmix | Frame-local shared framebuffer for normal LCD output; legacy buffer for screen rumble or failed negotiation | Not established |
+| FreeIntv (Intellivision) | Unrolled audio accumulation | Generic software upload / frontend Vulkan candidate | Not established |
+| Virtual Jaguar | Reduced analog input callbacks | Generic software upload / frontend Vulkan candidate | Not established |
+| Opera (3DO) | Digital input snapshot | Generic software upload / frontend Vulkan candidate | Not established |
+
+These are source findings only; **no Android gameplay, measured speedup, physical HDR
+signal or full zero-copy qualification is asserted**. The first five compiler checks
+identify frontend translation units, and Jaguar/Opera their input translation units.
+Compiling a translation unit is not proof of SIMD codegen, correct pixels, performance
+or use of a direct path at runtime. Patch anchors and optimized-profile selection
+are separate source/build contracts.
+
+### Distinct rendering guarantees
+
+- **Frontend Vulkan:** the independent #583 presenter can process software/GLES
+  sources through Vulkan filters and the display pipeline where supported. Ordinary
+  CPU uploads or GLES bridges may require copies.
+- **Direct software frame:** the core writes into a frontend-provided writable buffer
+  only when its format, dimensions, stride, access and frame lifetime are compatible.
+  This can avoid an intermediate CPU copy, not necessarily every GPU transfer.
+- **Native Vulkan core source:** the emulator itself must produce a Vulkan image.
+  Direct presentation requires compatible image/view metadata, synchronization and
+  retained image ownership until the frontend releases its lease; without that
+  contract a safe copy or fallback is necessary.
+- **HDR:** actual source format/transfer, intermediate precision and display
+  presentation must be verified separately. HDR display support or Vulkan alone
+  does not establish HDR source provenance.
+
+### Acceptance for each new core and supported ABI
+
+1. Confirm upstream pin, reviewed patch anchors, compiler-evidence rules and a
+   successful release-profile Android build; validate signed artifact installation,
+   license/BIOS requirements and rollback.
+2. Run representative legal/homebrew content, compare frame/audio correctness
+   against baseline and measure sustained FPS, frame-time percentiles, CPU/GPU
+   load, memory and input latency (especially Shield/Cortex-A57 and low-end TVs).
+   Record device, ABI, renderer, profile, settings and commit.
+3. Exercise real negotiated buffer/image paths, fallback, stride/format changes,
+   context loss, pause, screenshot, save/load when supported, and filter/OSD parity.
+   Record actual copies and lease lifetime; do not infer them from renderer labels.
+4. Verify local and remote ROM/engine content, metadata, touch/companion controller
+   mapping, firmware prompts and lifecycle. Test unsupported capabilities are not
+   advertised as available.
+5. Revalidate the combined final #583/#594 head. Candidate GPU builds are not
+   equivalent to published release cores; do not publish or merge on source checks alone.
+
+## Implemented in the existing game player and follow-up branches (historical stages)
 
 | Area | Implemented | What still needs validation |
 |---|---|---|
@@ -12,7 +73,7 @@ and **unimplemented features**. A core appearing in the catalog does **not** est
 | Files | Direct seekable single-file disc access and Dreamcast GDI via SAF/USB/SMB/NFS/WebDAV/SFTP; explicit local-copy fallback | Cores that bypass libretro VFS, network reconnection and latency |
 | Save states | Runtime serialize-size check, 64 MiB cap, SRAM/state on exit, screenshots, manual and auto states | Some cores cannot serialize, or produce states bigger than the limit |
 | Rewind and speed | 20-second / 64 MiB rewind, 2× fast-forward and configurable hotkeys | ROM/core/CPU performance and audio |
-| Cores | 50 registered core IDs, 26 originally pinned; external buildbot fallback, page checks | Pin reproducible new cores only after ABI/license checks |
+| Cores | 50 registered core IDs at this historical stage, 26 originally pinned; external buildbot fallback, page checks | Pin reproducible new cores only after ABI/license checks |
 | Core updates | One preceding binary/metadata version kept; user rollback and failed-load recovery | Confirm updating/recovery on Android 14+, active-core reload edge cases |
 | Achievements | Extended console ID lookup for DS, PSP, GC/Wii, Saturn, Dreamcast, Commodore, etc. | Hashing, per-core achievement capability and server verification; direct-ROM achievements need incremental reader |
 | Cheat database | Extended known system-folder name candidates | Catalog and core cheat format differences |
