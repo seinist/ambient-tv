@@ -62,4 +62,33 @@ class GameArchivePathIndexTest {
         assertThrows(GameArchiveException::class.java) { index.add("extra") }
     }
 
+    @Test fun retainedNameBudgetCountsSharedPrefixesOnlyOnceAndRejectsAtomically() {
+        val index = GameArchivePathIndex(maxRetainedChars = 10)
+        assertEquals("Dir/a", index.add("Dir/a"))
+        repeat(3) {
+            assertThrows(GameArchiveException::class.java) { index.add("Dir/xx") }
+            assertThrows(GameArchiveException::class.java) { index.add("x/y") }
+        }
+        assertEquals("Dir/b", index.add("Dir/b"))
+        assertThrows(GameArchiveException::class.java) { index.add("Dir/c") }
+        assertThrows(GameArchiveException::class.java) { index.add("dir/a") }
+    }
+
+    @Test fun retainedNameBudgetIncludesLowercaseUnicodeExpansion() {
+        assertThrows(GameArchiveException::class.java) { GameArchivePathIndex(2).add("İ") }
+        val index = GameArchivePathIndex(3)
+        assertEquals("İ", index.add("İ"))
+        assertThrows(GameArchiveException::class.java) { index.add("a") }
+        assertThrows(IllegalArgumentException::class.java) { GameArchivePathIndex(0) }
+    }
+
+    @Test fun defaultRetainedNameBudgetRejectsManyIndividuallyValidLongNames() {
+        val index = GameArchivePathIndex()
+        for (i in 0 until 1024) {
+            val name = i.toString().padStart(4, '0') + "a".repeat(4092)
+            assertEquals(name, index.add(name))
+        }
+        assertThrows(GameArchiveException::class.java) { index.add("another") }
+    }
+
 }
