@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 from core_build_policy import validate_catalog, verify_elf_abi, REQUIRED_EXPORTS, exports, dynamic_dependencies
+from core_build_policy import file_digest as digest
 from check_elf_pages import load_alignments, MIN_ALIGN
 from core_melonds_gles import prepare_engine, prepare_core_wrapper
 from core_melonds_vulkan import compile_raster, compile_wrapper_screen
@@ -103,10 +104,6 @@ def install_native_headers(source, native, headers):
                 raise ValueError(f"Shared renderer header differs: {header.name}")
             continue
         shutil.copy2(header, native / header.name)
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def candidate_recipe(root, core, abi):
