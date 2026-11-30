@@ -84,6 +84,27 @@ int main(){
         assert(ring.poisoned_==(poisoned||(active&&(accepted||status!=VK_SUCCESS))));
         ++count;
       }
+    // Engine and ring share one context health object. Preexisting loss
+    // must not touch the frame fence, command pool or frontend queue.
+    unsigned sharedLoss=0;
+    for(bool active:{false,true})for(bool submitted:{false,true})for(bool discardFirst:{false,true}){
+        driver={};Interface interface;
+        Ring ring{nullptr,false,false,false};
+        ring.interface_=&interface;ring.mask_=1;
+        ring.slots_[0]=std::make_unique<Slot>(Slot{{submitted,VK_SUCCESS}});
+        if(active)ring.active_=ring.slots_[0].get();
+        auto shared=ring.health_;
+        EmulatorQueue queue;queue.health=shared;
+        shared->observe(VK_ERROR_DEVICE_LOST);
+        assert(queue.idle()==VK_ERROR_DEVICE_LOST);
+        if(discardFirst&&active)assert(ring.discard()==VK_ERROR_DEVICE_LOST&&!ring.active_);
+        assert(ring.tryReset()==VK_SUCCESS&&shared->lost());
+        assert(driver.resets==1&&driver.proof==VK_ERROR_DEVICE_LOST);
+        assert(!driver.waits&&!driver.locks&&!driver.unlocks&&!driver.frameWaits);
+        assert(!ring.active_&&!ring.interface_&&!ring.health_);
+        ++sharedLoss;
+    }
+    std::printf("PASS %u shared-loss teardown states\n",sharedLoss);
     unsigned teardown=0;
     for(bool connected:{false,true})for(bool active:{false,true})for(bool submitted:{false,true})
       for(auto failure:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_ERROR_DEVICE_LOST,VK_TIMEOUT})
