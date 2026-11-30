@@ -229,6 +229,8 @@ PRIVATE_KEYS=1 ./build.sh release
 
 Alle registrierten Cores werden über `cores/cores.json` verwaltet. `cores-update` löst die konfigurierten Upstream-Refs auf, prüft Hotpath-, Vulkan- und Build-Anker und behält inkompatible Pins bei. Signierte Core-Releases werden erst durch die CI-Builds erzeugt. Wii nutzt Dolphin mit getrennten Wii-/GameCube-Controller-Einstellungen und systembezogenen Handy-/Companion-Layouts für Wiimote, Querformat, Nunchuk, Classic, Classic Pro und GameCube. MotionPlus nutzt das entsprechende Layout; die Sensor- und Gerätevalidierung bleibt erforderlich.
 
+**Core-Erweiterung:** Doom (PrBoom), Quake (TyrQuake), Quake II (vitaQuake II), Pokémon Mini, Intellivision, Atari Jaguar und 3DO sind mit Build-Rezepten und Systemintegration im Katalog erfasst. Ein Vulkan-Frontend kann Software-Frames ausgeben; das bedeutet weder einen nativen Vulkan-Renderer im Emulator noch durchgängiges Zero-Copy. Direkter Bildspeicher wird zur Laufzeit ausgehandelt, bei Bedarf greift ein Kopierpfad. Siehe [Core-spezifische Nachweise und Freigabekriterien](docs/LIBRETRO_FOLLOWUPS.md#core-expansion-and-rendering-evidence-594) zum Umfang des Entwicklungsbranches.
+
 Lokale APK-Builds mit `build.sh` reservieren eine Build-Nummer pro Aufruf und aktualisieren `version.properties` sowie beide README-Versionsanzeigen erst nach erfolgreicher Fertigstellung aller angeforderten APKs und des Release-Packagings. Fehlgeschlagene Builds erhöhen den Zähler nicht.
 
 Artefakte landen unter `dist/` (z. B. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-arm64-1.0.270-beta.apk`).
