@@ -260,6 +260,84 @@ class RetroPadInputTest {
         assertFalse(press(3, KeyEvent.KEYCODE_F12))
     }
 
+    @Test fun overlappingPhysicalTapsRetainTheLatestPulseDespiteStaleCallbacks() {
+        val back = KeyEvent.KEYCODE_BACK
+        press(4, back)
+        release(4, back)
+        val oldPulse = tasks.last().second
+        advance(40)
+        press(4, back)
+        release(4, back)
+        oldPulse()
+        assertEquals(RetroPadButton.B.mask, input.buttons(0))
+        advance(39)
+        assertEquals(RetroPadButton.B.mask, input.buttons(0))
+        advance(41)
+        assertEquals(0, input.buttons(0))
+        assertEquals(0, menus)
+    }
+
+    @Test fun openingOsdCancelsOtherDevicesPendingHoldsAndSwallowsTheirRelease() {
+        press(4, KeyEvent.KEYCODE_BACK)
+        val oldHold = tasks.last().second
+        press(3, KeyEvent.KEYCODE_ESCAPE)
+        assertEquals(1, menus)
+        oldHold()
+        advance(2000)
+        release(4, KeyEvent.KEYCODE_BACK)
+        assertEquals(1, menus)
+        assertEquals(0, input.buttons(0))
+    }
+
+    @Test fun companionPortReassignmentCannotReuseOldHoldOrPulse() {
+        val profile = defaultRetroProfile(RetroInputKind.COMPANION)
+        config = config.withProfile(RetroInputKind.COMPANION,
+            profile.copy(menu = profile.menu + (RetroMenuTrigger.HOLD to
+                listOf(companionControllerKey(RetroPadButton.B)))))
+        val first = companionControllerDescriptor("first-phone")
+        val second = companionControllerDescriptor("second-phone")
+        fun send(buttons: Int) = input.remoteState(1, buttons, 0f, 0f, 0f, 0f)
+        input.reserveRemotePort(1, true, first)
+        send(RetroPadButton.B.mask)
+        val oldHold = tasks.last().second
+        send(0)
+        val oldPulse = tasks.last().second
+        assertEquals(RetroPadButton.B.mask, input.buttons(1))
+        input.reserveRemotePort(1, true, second)
+        assertEquals(0, input.buttons(1))
+        advance(40)
+        send(RetroPadButton.B.mask)
+        send(0)
+        oldHold()
+        oldPulse()
+        assertEquals(RetroPadButton.B.mask, input.buttons(1))
+        advance(40)
+        assertEquals(RetroPadButton.B.mask, input.buttons(1))
+        advance(40)
+        assertEquals(0, input.buttons(1))
+        assertEquals(0, menus)
+    }
+
+    @Test fun rewindRemainsHeldUntilEveryPhysicalAndCompanionSourceReleases() {
+        val descriptor = companionControllerDescriptor("rewind-phone")
+        config = config.assignDevice(RetroInputKind.COMPANION, descriptor,
+            RetroInputTarget.Menu(RetroMenuTrigger.REWIND), companionControllerKey(RetroPadButton.B))
+        input.reserveRemotePort(1, true, descriptor)
+        fun send(mask: Int) = input.remoteState(1, mask, 0f, 0f, 0f, 0f)
+        press(3, KeyEvent.KEYCODE_DEL)
+        send(RetroPadButton.B.mask)
+        release(3, KeyEvent.KEYCODE_DEL)
+        assertEquals(listOf(true), rewinds)
+        send(0)
+        assertEquals(listOf(true, false), rewinds)
+        send(RetroPadButton.B.mask)
+        press(3, KeyEvent.KEYCODE_DEL)
+        input.deviceRemoved(3)
+        assertEquals(listOf(true, false, true), rewinds)
+        input.releaseAll()
+        assertEquals(listOf(true, false, true, false), rewinds)
+    }
+
     @Test fun remoteBackIsBWhenTappedAndTheMenuWhenHeld() {
         press(4, KeyEvent.KEYCODE_BACK)
         assertEquals(0, input.buttons(0))
