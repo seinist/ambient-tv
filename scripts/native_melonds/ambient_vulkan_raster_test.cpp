@@ -1694,7 +1694,6 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(lossProgram.initialize(device,generated::bg_layer,sharedHealth.get()),"shared health raster program");
     RasterTarget lossTarget;
     TargetAttachment lossAttachment{};
-    lossAttachment.view=lossLayers.image().view();
     // A one-layer view is required for the direct framebuffer.
     VkImageView lossLayerView{};
     check(lossLayers.image().layerView(0,VK_IMAGE_ASPECT_COLOR_BIT,lossLayerView),"shared health layer view");
@@ -1703,6 +1702,9 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     VkPipeline lossPipeline{};
     check(lossProgram.createPipeline(lossTarget.pass(),0,RasterState{},VK_NULL_HANDLE,lossPipeline),
         "implicit shared health pipeline");
+    VkDescriptorSet lossSet{};
+    check(lossFrame->descriptors().allocate(lossProgram,lossSet),"shared health raster descriptor");
+    const uint32_t lossBg=0;
     const auto lossUploadBytes=lossFrame->uploads().used();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
     lossQuad=UINT64_MAX;
@@ -1714,8 +1716,8 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     const VkClearValue lossClear{};
     require(lossProgram.createPipeline(lossTarget.pass(),0,RasterState{},VK_NULL_HANDLE,rejectedPipeline)==VK_ERROR_DEVICE_LOST&&
         !rejectedPipeline&&!lossTarget.begin(lossFrame->command(),&lossClear,1)&&
-        !lossProgram.record(lossFrame->command(),lossPipeline,VK_NULL_HANDLE,lossFrame->uploads().buffer(),0,
-            VK_NULL_HANDLE,0,6,lossViewport,lossRect,nullptr,0),
+        !lossProgram.record(lossFrame->command(),lossPipeline,lossSet,lossFrame->uploads().buffer(),0,
+            VK_NULL_HANDLE,0,6,lossViewport,lossRect,&lossBg,sizeof(lossBg)),
         "direct render target or program admitted work after shared loss");
     bool lostCheckpoint=false;
     require(!lossLayers.ready()&&!lossLayers.prepare(lossFrame->command())&&

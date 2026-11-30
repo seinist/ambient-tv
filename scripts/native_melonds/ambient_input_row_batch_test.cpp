@@ -2,6 +2,7 @@
 // Exercise the exact image upload and auxiliary conversion methods with
 // a deterministic Vulkan command sink and staging arena; actual palette packing.
 #include "ambient_ds_upload_budget.h"
+#include "ambient_ds_vram.h"
 #include "ambient_queue_retirement.h"
 #include <array>
 #include <bitset>
@@ -16,6 +17,11 @@
 #include <arm_neon.h>
 #endif
 using namespace ambient::melonds::vk;
+using ambient::melonds::DsPalettePacking;
+using ambient::melonds::packDsPalette;
+using ambient::melonds::PaletteUploadPlan;
+using ambient::melonds::dirtyVramRows;
+using ambient::melonds::visitDirtyRows;
 using VkResult=int;
 using VkDeviceSize=uint64_t;
 using VkCommandBuffer=unsigned;
@@ -93,7 +99,6 @@ public:
 };
 enum {VK_FORMAT_UNDEFINED=0,VK_FORMAT_R5G5B5A1_UNORM_PACK16=1,VK_FORMAT_A1R5G5B5_UNORM_PACK16=2,
       VK_FORMAT_R16G16B16A16_UNORM=3};
-#include "ambient_palette_pack_hook.inc"
 // Independent reference in channel space, rather than the production
 // masks/shifts. Verify all real packed and expanded formats.
 static uint16_t referenceColor(uint16_t word,unsigned format,unsigned component){
@@ -103,23 +108,12 @@ static uint16_t referenceColor(uint16_t word,unsigned format,unsigned component)
     const unsigned channels[]{r,g,b,a*31};
     return uint16_t((channels[component]*65535u+15)/31);
 }
-template<size_t N,class Emit>
-bool visitDirtyRows(const std::bitset<N>& rows,Emit&& emit){
-    for(unsigned row=0;row<N;){
-        if(!rows.test(row)){++row;continue;}
-        const unsigned first=row++;
-        while(row<N&&rows.test(row))++row;
-        if(!emit(first,row))return false;
-    }
-    return true;
-}
 struct Aux {
     unsigned format_=1,bytes_=2,prepared_=3;
     std::unique_ptr<uint16_t[]> scratch_;
     DsInputTexture image_;
 #include "ambient_aux_dirty_batch_hook.inc"
 };
-#include "ambient_palette_plan_hook.inc"
 struct PaletteOwner {
     unsigned device_=1,paletteFormat_=1,paletteBytes_=2;
     bool failed_=false;
@@ -177,7 +171,6 @@ unsigned testPalette(){
     assert(owner.updatePalettePlan(1,staged,empty,words.data())==VK_SUCCESS&&!sink.copies&&!staged.calls);
     return cases;
 }
-#include "ambient_dirty_vram_rows_hook.inc"
 struct VramOwner {
     unsigned device_=1,bgHeight_=512,objHeight_=256;
     bool failed_=false;
