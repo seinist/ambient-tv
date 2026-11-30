@@ -296,7 +296,15 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
             val attrs = storage.stat(File(directory, "${entry.id}.$extension"))
             if (attrs == null) "0:0" else "${attrs.size()}:${attrs.lastModifiedTime().toMillis()}"
         }
-        return entry.localRevision?.let { "$fileStamp|$it" } ?: fileStamp
+        return entry.localRevision?.let { revision ->
+            // Renames do not change slot generation, and equal-size labels can share an mtime.
+            // Include the label's actual bytes in the sync identity without changing legacy stamps.
+            val metadata = (entry.number.toString() + ":" + (entry.label?.let { "1:$it" } ?: "0"))
+                .toByteArray(Charsets.UTF_8)
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(metadata)
+                .joinToString("") { "%02x".format(it) }
+            "$fileStamp|$revision|$digest"
+        } ?: fileStamp
     }
 
     /** Renaming changes metadata only; binary state, preview, timestamp and compatibility stay intact. */
