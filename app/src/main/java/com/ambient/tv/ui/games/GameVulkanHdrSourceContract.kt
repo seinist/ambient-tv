@@ -37,20 +37,20 @@ internal object GameVulkanHdrSourceEvidence {
      * This permits trying scRGB output, not hiding GLES: each mapped AHB and
      * successful native WSI frame are separately checked before promotion.
      */
-    fun observeSoftwareNegotiation(handshake: GameCoreHdrPixelHandshake): GameVulkanHdrSourceContract = when {
-        handshake.scrgbAccepted && !handshake.hdr10Accepted && !handshake.hlgAccepted -> GameVulkanHdrSourceContract(
+    fun observeSoftwareNegotiation(handshake: GameCoreHdrPixelHandshake): GameVulkanHdrSourceContract = when (handshake.acceptedTransfer) {
+        GameVulkanTransferMode.SCRGB_LINEAR -> GameVulkanHdrSourceContract(
             transfer = GameVulkanTransferMode.SCRGB_LINEAR,
             origin = "Negotiated software RGBA16F framebuffer",
             primariesH273 = 1,
             transferH273 = 8,
         )
-        handshake.hdr10Accepted && !handshake.scrgbAccepted && !handshake.hlgAccepted -> GameVulkanHdrSourceContract(
+        GameVulkanTransferMode.PQ_BT2020 -> GameVulkanHdrSourceContract(
             transfer = GameVulkanTransferMode.PQ_BT2020,
             origin = "Negotiated software packed XRGB2101010 PQ framebuffer",
             primariesH273 = 9,
             transferH273 = 16,
         )
-        handshake.hlgAccepted && !handshake.hdr10Accepted && !handshake.scrgbAccepted -> GameVulkanHdrSourceContract(
+        GameVulkanTransferMode.HLG_BT2020 -> GameVulkanHdrSourceContract(
             transfer = GameVulkanTransferMode.HLG_BT2020,
             origin = "Negotiated software packed XRGB2101010 HLG framebuffer",
             primariesH273 = 9,
@@ -67,11 +67,10 @@ internal object GameVulkanHdrSourceEvidence {
         observedFormat: GameVulkanCoreSourceFormat,
         handshake: GameCoreHdrPixelHandshake = GameCoreHdrPixelHandshake(),
     ): GameVulkanHdrSourceContract {
-        // Reject inconsistent acceptance bits before interpreting any image format.
-        // Rejected requests may coexist with the one accepted format.
-        if (listOf(handshake.hdr10Accepted, handshake.scrgbAccepted, handshake.hlgAccepted).count { it } > 1)
-            return GameVulkanHdrSourceContract()
-        if (vulkan && observedFormat.code == 97 && handshake.scrgbAccepted)
+        // One exclusive, fully acknowledged transfer is required even if
+        // another format has only an orphan acceptance bit.
+        val acceptedTransfer = handshake.acceptedTransfer
+        if (vulkan && observedFormat.code == 97 && acceptedTransfer == GameVulkanTransferMode.SCRGB_LINEAR)
             return GameVulkanHdrSourceContract(
                 transfer = GameVulkanTransferMode.SCRGB_LINEAR,
                 origin = "Negotiated linear scRGB Vulkan FP16 source",
@@ -81,7 +80,8 @@ internal object GameVulkanHdrSourceEvidence {
         // The core must explicitly request HDR10 via libretro and receive an
         // affirmative reply from the frontend. Format packing and a menu
         // option are only corroborating evidence, never the whole contract.
-        if (!vulkan || !(observedFormat.tenBitPacked || observedFormat.code == 97) || !handshake.hdr10Accepted)
+        if (!vulkan || !(observedFormat.tenBitPacked || observedFormat.code == 97) ||
+            acceptedTransfer != GameVulkanTransferMode.PQ_BT2020)
             return GameVulkanHdrSourceContract()
         if (coreId == "mednafen_psx_hw" &&
             effectiveOptions["beetle_psx_hw_renderer"] == "hardware_vk" &&
