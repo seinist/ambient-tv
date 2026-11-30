@@ -204,26 +204,10 @@ class GameRomPreparer @Inject constructor(
             if (copyBudget <= 0 || entry.size > copyBudget) {
                 throw IOException("Insufficient free space for a local game copy")
             }
-            copy(source, path, entry.size, main, onProgress, copyBudget)
-            when (GameSystems.extension(entry.name)) {
-                "cue" -> copyReferenced(source, path, cueFiles(main.readText()), folder)
-                "gdi" -> copyReferenced(source, path, gdiFiles(main.readText()), folder)
-                "m3u" -> {
-                    val discs = m3uFiles(main.readText())
-                    copyReferenced(source, path, discs, folder)
-                    discs.filter { GameSystems.extension(it) == "cue" }.forEach { disc ->
-                        val relative = safeRelativePath(disc)
-                            ?: throw IOException("Unsafe disc playlist entry: $disc")
-                        val localCue = File(folder, relative)
-                        if (!localCue.isFile) throw IOException("Missing playlist entry: $disc")
-                        val descriptorPath = FilePaths.relative(listOf(path.substringBeforeLast('/', ""), relative).filter(String::isNotEmpty).joinToString("/"))
-                        copyReferenced(
-                            source, descriptorPath, cueFiles(localCue.readText()), folder,
-                            relative.substringBeforeLast('/', ""),
-                        )
-                    }
-                }
-            }
+            val mainBudget = if (ext in setOf("cue", "gdi", "m3u"))
+                minOf(copyBudget, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else copyBudget
+            copy(source, path, entry.size, main, onProgress, mainBudget)
+            copyDiscCompanions(source, path, main, folder)
             marker.writeText(stamp)
         }
         folder.setLastModified(System.currentTimeMillis())
@@ -353,37 +337,38 @@ class GameRomPreparer @Inject constructor(
         }
     }
 
-    /**
-     * Copy every named disc sidecar and keep relative subdirectories. Missing, unsafe or
-     * colliding files are errors, not silent partially playable CUE/GDI/M3U games.
-     */
-    private suspend fun copyReferenced(
-        source: FileSource, path: String, names: List<String>, folder: File,
-        relativeBase: String = "",
-    ) {
+    /** Stage the complete bounded descriptor graph, including nested M3U, CUE and GDI. */
+    private suspend fun copyDiscCompanions(source: FileSource, path: String, main: File, folder: File) {
+        if (GameSystems.extension(main.name) !in setOf("cue", "gdi", "m3u")) return
         val parent = path.substringBeforeLast('/', "")
-        val seen = HashMap<String, String>()
-        names.forEach { name ->
-            val relative = safeRelativePath(name)
-                ?: throw IOException("Unsafe disc companion path: $name")
-            val targetRelative = if (relativeBase.isEmpty()) relative else "$relativeBase/$relative"
-            val key = targetRelative.lowercase(java.util.Locale.ROOT)
-            val previous = seen.putIfAbsent(key, targetRelative)
-            if (previous != null) {
-                if (previous != targetRelative) throw IOException("Colliding disc companion: $name")
-                return@forEach // CUE files may repeat the same FILE for several tracks.
+        val traversal = GameDiscCompanionTraversal()
+        var used = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        suspend fun walk(relative: String, depth: Int) {
+            currentCoroutineContext().ensureActive()
+            if (!traversal.begin(relative, depth)) return
+            val target = File(folder, relative)
+            if (depth > 0) {
+                val childPath = FilePaths.relative(listOf(parent, relative).filter(String::isNotEmpty).joinToString("/"))
+                val child = access.stat(source, childPath)
+                if (child.directory || target.exists()) throw IOException("Invalid disc companion: $relative")
+                if (GameSystems.extension(relative) in setOf("cue", "gdi", "m3u") &&
+                    child.size > GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES)
+                    throw IOException("Disc descriptor is too large: $relative")
+                target.parentFile?.mkdirs()
+                val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
+                val budget = minOf(CACHE_LIMIT_BYTES - used, free).let {
+                    if (GameSystems.extension(relative) in setOf("cue", "gdi", "m3u"))
+                        minOf(it, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else it
+                }
+                if (budget <= 0 || child.size > budget) throw IOException("Insufficient cache for disc companion $relative")
+                copy(source, childPath, child.size, target, {}, budget)
+                used += target.length()
             }
-            val target = File(folder, targetRelative)
-            val childPath = FilePaths.relative(listOf(parent, relative).filter(String::isNotEmpty).joinToString("/"))
-            val child: FileEntry = access.stat(source, childPath)
-            if (target.isFile && target.length() == child.size && child.size > 0) return@forEach
-            target.parentFile?.mkdirs()
-            val used = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-            val budget = minOf(CACHE_LIMIT_BYTES - used, free)
-            if (budget <= 0 || child.size > budget) throw IOException("Insufficient cache for disc track $name")
-            copy(source, childPath, child.size, target, {}, budget)
+            for (reference in discCompanionNames(target))
+                walk(discCompanionPath(relative, reference), depth + 1)
+            traversal.finish(relative)
         }
+        walk(main.name, 0)
     }
 
     /**
@@ -425,8 +410,10 @@ class GameRomPreparer @Inject constructor(
                 throw failure
             }
         }
-        return GameArchives.choose(files, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }
+        val playable = GameArchives.choose(files, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }
             ?: throw UnknownGameException(archive.name)
+        if (!cachedCompanionsComplete(playable)) throw IOException("Incomplete or unsafe archived game")
+        return playable
     }
 
     /**
@@ -505,37 +492,7 @@ class GameRomPreparer @Inject constructor(
             MessageDigest.getInstance("SHA-1").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
         /** Verify all referenced local files before trusting the completed cache marker. */
-        internal fun cachedCompanionsComplete(main: File): Boolean {
-            val visited = HashSet<String>()
-            val active = HashSet<String>()
-            fun check(descriptor: File): Boolean {
-                if (!descriptor.isFile) return false
-                val path = descriptor.canonicalPath
-                if (path in active || visited.size > 128) return false
-                if (path in visited) return true
-                active.add(path)
-                val names = when (GameSystems.extension(descriptor.name)) {
-                    "cue" -> cueFiles(descriptor.readText())
-                    "gdi" -> gdiFiles(descriptor.readText())
-                    "m3u" -> m3uFiles(descriptor.readText())
-                    else -> return descriptor.length() > 0
-                }
-                if (names.isEmpty()) return false
-                val complete = names.all { name ->
-                    val relative = safeRelativePath(name) ?: return@all false
-                    val child = File(descriptor.parentFile, relative)
-                    if (!child.isFile || child.length() <= 0) return@all false
-                    when (GameSystems.extension(child.name)) {
-                        "cue", "gdi", "m3u" -> check(child)
-                        else -> true
-                    }
-                }
-                active.remove(path)
-                if (complete) visited.add(path)
-                return complete
-            }
-            return runCatching { check(main) }.getOrDefault(false)
-        }
+        internal fun cachedCompanionsComplete(main: File): Boolean = validateDiscCompanions(main)
 
         /** Reject traversal and absolute paths, but preserve safe nested disc tracks. */
         internal fun safeRelativePath(name: String): String? {
