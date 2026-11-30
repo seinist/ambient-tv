@@ -381,4 +381,35 @@ class GameCoreRollbackTest {
         }
     }
 
+    @Test fun obstructedPreviousMetadataDoesNotConsumeActiveOrRollbackBinary() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("metadata_obstruction_fixture", "Metadata obstruction", "MIT")
+        val old = elf(1, manager.abi)
+        val current = elf(2, manager.abi)
+        val active = manager.file(core)
+        val previous = java.io.File(active.parentFile, "${core.id}_libretro_android.previous.so")
+        val oldInfo = java.io.File(active.parentFile, "${core.id}.previous.json")
+        try {
+            manager.install(core, old.inputStream(), false, "old")
+            manager.install(core, current.inputStream(), false, "current")
+            val metadata = oldInfo.readText()
+            assertTrue(oldInfo.delete())
+            assertTrue(oldInfo.mkdir())
+            java.io.File(oldInfo, "obstruction").writeText("keep")
+            assertTrue(runCatching {
+                manager.install(core, elf(3, manager.abi).inputStream(), false, "replacement")
+            }.isFailure)
+            assertArrayEquals(current, manager.installed(core)!!.readBytes())
+            assertArrayEquals(old, previous.readBytes())
+            assertTrue(java.io.File(oldInfo, "obstruction").isFile)
+            oldInfo.deleteRecursively()
+            oldInfo.writeText(metadata)
+            assertTrue(manager.rollback(core))
+            assertArrayEquals(old, manager.installed(core)!!.readBytes())
+        } finally {
+            if (oldInfo.isDirectory) oldInfo.deleteRecursively()
+            manager.remove(core)
+        }
+    }
+
 }

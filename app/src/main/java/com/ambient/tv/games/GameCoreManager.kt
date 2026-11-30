@@ -402,33 +402,62 @@ class GameCoreManager @Inject constructor(
         val previous = File(target.parentFile, "${core.id}_libretro_android.previous.so")
         val oldInfo = File(target.parentFile, "${core.id}.previous.json")
         val info = File(target.parentFile, "${core.id}.json")
-        // A corrupt/wrong-ABI active slot must not displace a usable rollback
-        // when a replacement is downloaded after compatibility validation fails.
+        // Fail before rotating a compatible binary if an obstructed metadata or
+        // executable path cannot be replaced with a regular file.
         val backupActive = compatibleBinary(target)
-        if (backupActive) {
-            previous.delete()
-            oldInfo.delete()
-            if (!target.renameTo(previous)) throw IOException("Cannot back up previous ${core.id}")
+        val requiredSlots = listOf(target, info) + if (backupActive) listOf(previous, oldInfo) else emptyList()
+        if (requiredSlots.any { it.exists() && !it.isFile })
+            throw IOException("Core installation path is not a regular file")
+
+        // Stage the new origin before touching installed binaries. A full disk
+        // or failed metadata write must not consume the last rollback version.
+        val stagedInfo = File.createTempFile("core-origin-", ".tmp", target.parentFile)
+        try {
+            stagedInfo.writeText(json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())))
+            if (backupActive) {
+                val stagedPreviousInfo = if (info.isFile) File.createTempFile("core-previous-origin-", ".tmp", target.parentFile) else null
+                var savedPreviousInfo: File? = null
+                var movedPrevious = false
+                var clearedPreviousInfo = false
+                try {
+                    // Prepare metadata and save its predecessor before moving either binary.
+                    if (stagedPreviousInfo != null) info.copyTo(stagedPreviousInfo, overwrite = true)
+                    if (oldInfo.isFile) {
+                        savedPreviousInfo = File.createTempFile("core-saved-origin-", ".tmp", target.parentFile)
+                        Files.move(oldInfo.toPath(), savedPreviousInfo.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                        clearedPreviousInfo = true
+                    }
+                    Files.move(target.toPath(), previous.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    movedPrevious = true
+                    if (stagedPreviousInfo != null)
+                        Files.move(stagedPreviousInfo.toPath(), oldInfo.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (error: Exception) {
+                    if (movedPrevious) {
+                        // Origin is still at the original path; restore the corresponding binary.
+                        if (previous.renameTo(target)) oldInfo.delete()
+                    } else if (clearedPreviousInfo && savedPreviousInfo != null) {
+                        savedPreviousInfo.renameTo(oldInfo)
+                    }
+                    throw error
+                } finally {
+                    stagedPreviousInfo?.delete()
+                    savedPreviousInfo?.delete()
+                }
+            }
             try {
-                if (info.isFile) info.copyTo(oldInfo, overwrite = true)
+                if (info.exists() && !info.delete()) throw IOException("Cannot clear the previous core origin")
+                Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                // Publish origin only after the protected executable is in place.
+                Files.move(stagedInfo.toPath(), info.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             } catch (error: Exception) {
-                previous.renameTo(target)
+                target.delete()
+                info.delete()
+                if (backupActive && previous.renameTo(target) && oldInfo.isFile)
+                    Files.move(oldInfo.toPath(), info.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 throw error
             }
-        }
-        try {
-            if (info.exists() && !info.delete()) throw IOException("Cannot clear the previous source of ${core.id}")
-            if (!partial.renameTo(target)) throw IOException("Cannot install ${core.id}")
-            // The staged executable was made read-only before its rename.
-            info.writeText(json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())))
-        } catch (error: Exception) {
-            target.delete()
-            info.delete()
-            if (backupActive) {
-                previous.renameTo(target)
-                if (oldInfo.isFile) oldInfo.copyTo(info, overwrite = true)
-            }
-            throw error
+        } finally {
+            stagedInfo.delete()
         }
         return target
     }
