@@ -16,6 +16,7 @@ internal object RommSaveAssetListing {
         val ids = HashSet<Long>()
         var received = 0
         var expected: Long? = null
+        var retainedChars = 0L
         while (true) {
             context.ensureActive()
             val page = load(received)
@@ -30,7 +31,13 @@ internal object RommSaveAssetListing {
                 if (asset.id <= 0 || !ids.add(asset.id) || asset.romId < 0 ||
                     asset.fileName.isBlank() || asset.fileName.length > 4096 || asset.sizeBytes < 0)
                     throw IOException("Invalid or repeated save asset")
-                if (asset.romId == 0L || asset.romId == romId) assets.add(asset)
+                val fields = listOf(asset.fileName, asset.downloadPath, asset.emulator, asset.updatedAt, asset.screenshot?.downloadPath)
+                if (fields.any { it != null && it.length > 4096 }) throw IOException("Oversized save asset field")
+                if (asset.romId == 0L || asset.romId == romId) {
+                    retainedChars += fields.sumOf { it?.length?.toLong() ?: 0L }
+                    if (retainedChars > 8L * 1024 * 1024) throw IOException("Save asset inventory exceeds retained budget")
+                    assets.add(asset)
+                }
             }
             received += page.assets.size
             context.ensureActive()
