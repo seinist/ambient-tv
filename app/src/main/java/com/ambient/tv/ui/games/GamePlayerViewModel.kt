@@ -14,6 +14,8 @@ import com.ambient.tv.games.GameCoreBuildbotConsentRequired
 import com.ambient.tv.games.GameCoreSource
 import com.ambient.tv.games.GameSettings
 import com.ambient.tv.games.GameCoreManager
+import com.ambient.tv.games.GameCoreLaunchResolution
+import com.ambient.tv.games.resolveGameCoreLaunch
 import com.ambient.tv.games.GameDirectUnavailableException
 import com.ambient.tv.games.GameRomPreparer
 import com.ambient.tv.games.GameStateEntry
@@ -214,45 +216,42 @@ class GamePlayerViewModel @Inject constructor(
                 game.system, game.saveKey, GameSystems.extension(game.file.name),
             )
             val compatible = candidates.filter { GameCoreSource.AUTO.supportsCore(it, abi) }
-            val chosen = withContext(Dispatchers.IO) {
-                compatible.firstOrNull { candidate ->
-                    bios.missingRequired(game.system, GameSystems.extension(game.file.name), candidate,
-                        storage.systemDirectory(game), settings.effectiveCoreOptions(candidate, game.saveKey)) == null
-                } ?: compatible.firstOrNull() ?: candidates.first()
-            }
-            if (game.direct && !chosen.directFile) {
-                forceCache = true
-                load()
-                return@launch
-            }
-            if (chosen.supportedAbis.isNotEmpty() && abi !in chosen.supportedAbis) {
-                mutable.value = GameUiState.Failed(GameFailure.NO_ABI, chosen.name)
+            if (compatible.isEmpty()) {
+                mutable.value = GameUiState.Failed(GameFailure.NO_ABI, candidates.first().name)
                 return@launch
             }
             val source = selection?.source ?: settings.gameCoreSource(game.system, game.saveKey)
-            // A public performance type is a preference even when the emulator
-            // itself is pinned. Keep exact Default/external-origin selections.
+            // Exact origins remain pinned; optimized profiles are preferences within an emulator.
             val exactSource = source != GameCoreSource.AUTO && source !in GameCoreSource.publicExperiments &&
                 (selection != null || settings.exactGameCoreSource(game.system, game.saveKey))
-            if (exactSource && !source.supportsCore(chosen, abi)) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name)
+            val sourceCompatible = if (exactSource) compatible.filter { source.supportsCore(it, abi) } else compatible
+            if (sourceCompatible.isEmpty()) {
+                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, compatible.first().name)
                 return@launch
             }
-            bios.missingRequired(game.system, GameSystems.extension(game.file.name), chosen,
-                storage.systemDirectory(game), settings.effectiveCoreOptions(chosen, game.saveKey))?.let { missing ->
-                mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, missing.file); return@launch
-            }
-            // Performance preferences fall back only on absence. Other exact
-            // origin selections never silently switch to another binary.
-            val resolvedSource = try {
-                when {
-                    exactSource -> source
-                    source == GameCoreSource.AUTO -> cores.resolveAutomaticSource(chosen, settings.coreStrategy)
-                    else -> cores.resolvePreferredSource(chosen, source)
+            val extension = GameSystems.extension(game.file.name)
+            val firmware = withContext(Dispatchers.IO) {
+                val directory = storage.systemDirectory(game)
+                sourceCompatible.map { candidate ->
+                    candidate to bios.missingRequired(game.system, extension, candidate,
+                        directory, settings.effectiveCoreOptions(candidate, game.saveKey))
                 }
-            } catch (error: GameCoreBuildbotConsentRequired) {
-                mutable.value = GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty())
+            }
+            val eligible = firmware.filter { it.second == null }.map { it.first }
+            if (eligible.isEmpty()) {
+                mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, checkNotNull(firmware.first().second).file)
                 return@launch
+            }
+            // Only confirmed absence permits another automatic emulator candidate.
+            // Signature, transport and cancellation errors must stop resolution.
+            val resolution = try {
+                resolveGameCoreLaunch(eligible) { candidate ->
+                    when {
+                        exactSource -> source
+                        source == GameCoreSource.AUTO -> cores.resolveAutomaticSource(candidate, settings.coreStrategy)
+                        else -> cores.resolvePreferredSource(candidate, source)
+                    }
+                }
             } catch (error: GameCoreIncompatibleException) {
                 mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)
                 return@launch
@@ -262,9 +261,22 @@ class GamePlayerViewModel @Inject constructor(
                 mutable.value = GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message)
                 return@launch
             }
-            val core = cores.installed(chosen, resolvedSource)
-            if (core == null) mutable.value = GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolvedSource)
-            else start(game, chosen, core, resolvedSource)
+            val chosen = resolution.core
+            // Check the actual selected emulator, not the initial strategy preference.
+            if (game.direct && !chosen.directFile) {
+                forceCache = true
+                load()
+                return@launch
+            }
+            when (resolution) {
+                is GameCoreLaunchResolution.Consent ->
+                    mutable.value = GameUiState.ConfirmBuildbot(game, chosen, resolution.reason)
+                is GameCoreLaunchResolution.Ready -> {
+                    val core = cores.installed(chosen, resolution.source)
+                    if (core == null) mutable.value = GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolution.source)
+                    else start(game, chosen, core, resolution.source)
+                }
+            }
         }
     }
 
