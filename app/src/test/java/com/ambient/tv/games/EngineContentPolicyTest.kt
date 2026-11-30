@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import com.ambient.tv.data.files.FileEntry
 import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Test
@@ -48,5 +49,21 @@ class EngineContentPolicyTest {
                 fail("accepted inconsistent size: $size")
             } catch (_: IOException) { }
         }
+    }
+
+    @Test fun stagedAssetsMustStillMatchTheListing() {
+        val listed = FileEntry("nas", "id1/pak0.pak", "pak0.pak", false, 100, 1234)
+        requireEngineAssetUnchanged(listed, listed.copy(mime = "application/octet-stream"))
+        for (changed in listOf(
+            listed.copy(size = 99), listed.copy(size = 101), listed.copy(modified = 1235),
+            listed.copy(directory = true), listed.copy(path = "id1/pak1.pak"),
+            listed.copy(sourceId = "other"),
+        )) {
+            assertThrows(IOException::class.java) { requireEngineAssetUnchanged(listed, changed) }
+        }
+        val empty = listed.copy(size = 0)
+        requireEngineAssetUnchanged(empty, empty)
+        val invalid = listed.copy(size = -1)
+        assertThrows(IOException::class.java) { requireEngineAssetUnchanged(invalid, invalid) }
     }
 }
