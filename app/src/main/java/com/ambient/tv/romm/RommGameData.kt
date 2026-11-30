@@ -232,10 +232,10 @@ class RommGameData @Inject constructor(
             try {
                 val saves = client.saves(account, ref.romId)
                 pullSram(account, game, coreId, saves)
-                pullStates(account, game, coreStamp)
+                val statesComplete = pullStates(account, game, coreStamp)
                 pullCoreData(account, game, coreId, saves)
-                setState(game, RommSyncState.SYNCED)
-                true
+                setState(game, if (statesComplete) RommSyncState.SYNCED else RommSyncState.PENDING)
+                statesComplete
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: RommAuthException) {
@@ -458,55 +458,77 @@ class RommGameData @Inject constructor(
 
     // Save states -----------------------------------------------------------------------------
 
-    private suspend fun pullStates(account: RommAccount, game: PreparedGame, coreStamp: String) {
-        val ref = game.remote ?: return
-        val snapshot = client.stateSnapshot(account, ref.romId)
+    private suspend fun pullStates(account: RommAccount, game: PreparedGame, coreStamp: String): Boolean {
+        val ref = game.remote ?: return true
+        val context = currentCoroutineContext()
+        val snapshot = client.stateAssets(account, ref.romId)
         val copies = snapshot.assets
             .mapNotNull { asset -> RommStateNames.parse(asset.fileName, coreStamp)?.let { it to asset } }
             .groupBy { it.first.id }
             .mapValues { (_, list) -> list.sortedByDescending { RommLibrary.parseInstant(it.second.updatedAt) ?: 0L } }
         val remote = copies.mapValues { (_, list) -> list.first() }
-        // Older copies of the same state (left when a device replaced it while another kept the old one).
-        val superseded = copies.values.flatMap { list -> list.drop(1).map { it.second.id } }
-        val mirror = readMirror(game)
-        val local = states.list(game).associateBy { it.id }
-        val next = mirror.states.toMutableMap()
-        remote.forEach { (id, pair) ->
+        val observedIds = snapshot.assets.mapTo(hashSetOf()) { it.id }
+        var mirror = readMirror(game)
+        var complete = snapshot.complete
+        val superseded = mutableListOf<Long>()
+        for ((id, pair) in remote) {
+            context.ensureActive()
             val (entry, asset) = pair
-            val localEntry = local[id]
-            val action = RommStateSync.action(mirror.states[id], localEntry?.let { states.stamp(game, it) },
-                localEntry?.createdAt, asset)
+            val local = states.syncVersion(game, id)
+            val known = mirror.states[id]
+            val action = RommStateSync.action(known, local?.stamp, local?.entry?.createdAt, asset)
+            var matched = false
             when (action) {
-                RommStateSync.Action.KEEP -> Unit
+                RommStateSync.Action.KEEP ->
+                    matched = known != null && known.serverId == asset.id &&
+                        known.fileName == asset.fileName && known.updatedAt == asset.updatedAt
                 RommStateSync.Action.DOWNLOAD -> {
                     val bytes = client.assetBytes(account, asset.downloadPath ?: "/api/states/${asset.id}/content",
-                        GameStateStore.MAX_STATE_BYTES, asset.sizeBytes.takeIf { it > 0 })
+                        GameStateStore.MAX_STATE_BYTES)
                     val screenshot = asset.screenshot?.downloadPath?.let { path ->
                         try {
                             client.assetBytes(account, path, MAX_SCREENSHOT_BYTES)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: IOException) {
-                            null
+                            null // Optional image is not the state itself.
                         }
                     }
-                    currentCoroutineContext().ensureActive()
-                    val imported = states.putImported(game, entry, bytes, screenshot)
-                    next[id] = RommMirrorEntry(asset.id, asset.fileName, asset.updatedAt, states.stamp(game, imported))
+                    context.ensureActive()
+                    val imported = states.importIfUnchanged(game, local, entry, bytes, screenshot)
+                    if (imported == null) {
+                        // A save, rename or delete while the network was suspended wins locally.
+                        complete = false
+                        continue
+                    }
+                    mirror = mirror.copy(states = mirror.states + (id to
+                        RommMirrorEntry(asset.id, asset.fileName, asset.updatedAt, imported.stamp)))
+                    writeMirror(game, mirror)
+                    matched = true
                 }
             }
+            // Only a positively matched newest copy in a complete listing can retire old copies.
+            if (snapshot.complete && matched)
+                copies.getValue(id).drop(1).forEach { superseded.add(it.second.id) }
         }
-        // States that were matched before and are gone on the server were deleted elsewhere.
-        if (snapshot.complete) mirror.states.forEach { (id, known) ->
-            if (id in remote) return@forEach
-            val localEntry = local[id]
-            if (localEntry != null && known.local == states.stamp(game, localEntry)) states.delete(game, localEntry)
-            next.remove(id)
+        if (snapshot.complete) {
+            // Absence is authoritative only for a complete inventory. A known ID whose name
+            // cannot be parsed is still present, not proof of a server deletion.
+            for ((id, known) in mirror.states.toList()) {
+                context.ensureActive()
+                if (id in remote || known.serverId in observedIds) continue
+                val local = states.syncVersion(game, id)
+                if (local != null && known.local == local.stamp &&
+                    !states.deleteIfUnchanged(game, local)) {
+                    complete = false
+                    continue
+                }
+                mirror = mirror.copy(states = mirror.states - id)
+                writeMirror(game, mirror)
+            }
         }
-        currentCoroutineContext().ensureActive()
-        writeMirror(game, readMirror(game).copy(states = next))
-        if (!snapshot.complete) throw IOException("Incomplete state listing; deletions were not reconciled")
-        superseded.forEach { id ->
+        for (id in superseded) {
+            context.ensureActive()
             try {
                 client.deleteStates(account, listOf(id))
             } catch (cancelled: CancellationException) {
@@ -515,31 +537,58 @@ class RommGameData @Inject constructor(
                 com.ambient.tv.diagnostics.DiagnosticLog.warn("romm", "old state copy not removed: ${error.message}")
             }
         }
+        return complete
     }
 
     private suspend fun pushStates(account: RommAccount, game: PreparedGame) {
         val ref = game.remote ?: return
+        val context = currentCoroutineContext()
         val local = states.list(game)
         var mirror = readMirror(game)
-        for (entry in local) {
-            val current = states.stamp(game, entry)
+        var changed = false
+        for (listed in local) {
+            context.ensureActive()
+            val current = states.syncVersion(game, listed.id)
+            if (current == null) {
+                changed = true
+                continue
+            }
+            val entry = current.entry
             val known = mirror.states[entry.id]
-            if (known != null && known.local == current) continue
-            val bytes = states.read(game, entry) ?: continue
-            val screenshot = states.screenshot(game, entry)?.let(storage::read)
-            val uploaded = client.uploadState(account, ref.romId, entry.coreId, RommStateNames.fileName(entry), bytes, screenshot)
-            // An automatic state or a renamed one gets a new file; the old one goes.
-            if (known != null && known.serverId != uploaded.id) client.deleteStates(account, listOf(known.serverId))
+            if (known != null && known.local == current.stamp) continue
+            val payload = states.syncPayload(game, current)
+            if (payload == null) {
+                changed = true
+                continue
+            }
+            val name = RommStateNames.fileName(payload.version.entry)
+            val uploaded = client.uploadState(account, ref.romId, entry.coreId, name, payload.bytes, payload.preview)
+            context.ensureActive()
+            if (uploaded.id <= 0 || uploaded.romId !in setOf(0L, ref.romId) || uploaded.fileName != name)
+                throw IOException("Invalid state upload receipt")
+            // Persist the successful receipt before attempting optional old-copy cleanup.
+            // A retry must not lose the identity of the state that was already uploaded.
             mirror = mirror.copy(states = mirror.states + (entry.id to
-                RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, current)))
+                RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, payload.version.stamp)))
             writeMirror(game, mirror)
+            if (known != null && known.serverId != uploaded.id) client.deleteStates(account, listOf(known.serverId))
+            if (states.syncVersion(game, entry.id) != payload.version) changed = true
         }
         val present = local.mapTo(hashSetOf()) { it.id }
-        mirror.states.filterKeys { it !in present }.forEach { (id, known) ->
+        for ((id, known) in mirror.states.toList()) {
+            context.ensureActive()
+            if (id in present) continue
+            // A stale local enumeration must not authorize deletion of a newly created slot.
+            if (states.syncVersion(game, id) != null) {
+                changed = true
+                continue
+            }
             client.deleteStates(account, listOf(known.serverId))
             mirror = mirror.copy(states = mirror.states - id)
             writeMirror(game, mirror)
+            if (states.syncVersion(game, id) != null) changed = true
         }
+        if (changed) throw IOException("Local save states changed during synchronization")
     }
 
     // Core data (memory cards, NAND, PSP SAVEDATA) --------------------------------------------
