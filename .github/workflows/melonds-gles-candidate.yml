@@ -108,6 +108,11 @@ jobs:
           arm-linux-gnueabihf-g++ -std=c++17 -Wall -Wextra -Werror -O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -static "$source" -o /tmp/bitmap-armv7
           qemu-aarch64 -cpu cortex-a57 /tmp/bitmap-a57
           qemu-arm -cpu cortex-a15 /tmp/bitmap-armv7
+          source=scripts/native_melonds/ambient_ds_vram_test.cpp
+          aarch64-linux-gnu-g++ -std=c++17 -Wall -Wextra -Werror -O2 -mcpu=cortex-a57 -static "$source" -o /tmp/vram-a57
+          arm-linux-gnueabihf-g++ -std=c++17 -Wall -Wextra -Werror -O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -static "$source" -o /tmp/vram-armv7
+          qemu-aarch64 -cpu cortex-a57 /tmp/vram-a57
+          qemu-arm -cpu cortex-a15 /tmp/vram-armv7
   driver:
     runs-on: ubuntu-latest
     timeout-minutes: 10
