@@ -41,7 +41,7 @@ def scan_dependency_tree(base):
     if base.is_symlink():
         return has_source, licenses
     for current, dirs, files in os.walk(base, followlinks=False):
-        dirs[:] = [d for d in dirs if d not in EXCLUDED]
+        dirs[:] = [d for d in dirs if d not in EXCLUDED and Path(d).suffix.lower() not in BINARY_SUFFIX]
         for name in files:
             path = Path(current) / name
             if name in EXCLUDED or path.suffix.lower() in BINARY_SUFFIX:
@@ -117,7 +117,7 @@ def checkout_inventory(root):
             # Record both ordinary checkouts and worktree/submodule gitfiles,
             # but never descend into Git's object store or excluded caches.
             has_git = ".git" in dirs or ".git" in files
-            dirs[:] = sorted(d for d in dirs if d not in EXCLUDED)
+            dirs[:] = sorted(d for d in dirs if d not in EXCLUDED and Path(d).suffix.lower() not in BINARY_SUFFIX)
             if not has_git:
                 continue
             directory = Path(current)
@@ -263,18 +263,21 @@ class SourceSnapshotTar(tarfile.TarFile):
                 raise ValueError("Source archive member changed: " + arcname)
 
         require_same(os.lstat(name))
+        if info.isreg() or info.islnk():
+            if not hasattr(self, "source_identities"):
+                self.source_identities = {}
+            inode = observed[:2]
+            previous = self.source_identities.get(inode)
+            if (previous is not None and previous != observed) or (info.islnk() and previous is None):
+                raise ValueError("Source hardlink changed: " + arcname)
         if info.isreg():
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as stream:
                 require_same(os.fstat(stream.fileno()))
                 self.addfile(info, stream)
                 require_same(os.fstat(stream.fileno()))
-            if not hasattr(self, "source_identities"):
-                self.source_identities = {}
-            self.source_identities[info.name] = observed
+            self.source_identities[inode] = observed
         elif info.islnk():
-            if getattr(self, "source_identities", {}).get(info.linkname) != observed:
-                raise ValueError("Source hardlink changed: " + arcname)
             self.addfile(info)
         elif info.isdir():
             self.addfile(info)
