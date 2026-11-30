@@ -62,7 +62,8 @@ class GameMetadataLocalImporter @Inject constructor(
         val sourceCurrent = { files.sources().any { it.id == source.id && it.sameLocation(source) } }
         if (!sourceCurrent()) return
         access.gameScanSession(source).use { session ->
-            val resolver = MediaResolver(session, folder.path, folderId, originToken, sourceCurrent)
+            val resolver = MediaResolver(session, folder.path, folderId, originToken, source.id,
+                source.kind == "local") { sourceCurrent() && library.folderToken(folderId) == originToken }
             val roots = resolver.directory(folder.path)
             val xml = roots.values.singleOrNull { !it.directory && it.name.equals("gamelist.xml", true) }
             val mediaDirectories = roots.values.filter { it.directory && it.name.lowercase(Locale.ROOT) in
@@ -70,7 +71,8 @@ class GameMetadataLocalImporter @Inject constructor(
             if (xml == null && mediaDirectories.isEmpty()) return
             if (xml != null) {
                 session.open(xml.path).use { media ->
-                    if (media.size > GameGamelistReader.MAX_BYTES) throw IOException("Game metadata XML exceeds 8 MiB")
+                    if (media.size > GameGamelistReader.MAX_BYTES || (xml.size > 0 && media.size != xml.size))
+                        throw IOException("Game metadata XML exceeds budget or changed size")
                     GameGamelistReader.parse(sidecarInput(media)) { entry ->
                         currentCoroutineContext().ensureActive()
                         val relative = gameSidecarRelativePath(entry.path) ?: return@parse
@@ -82,10 +84,8 @@ class GameMetadataLocalImporter @Inject constructor(
                         if (systemId != null && game.systemId != systemId) return@parse
                         if (!resolver.sourceCurrent()) return@parse
                         val ticket = library.metadataTicket(game.fileId, folderId, originToken) ?: return@parse
-                        val previous = library.metadata(game.fileId)
-                        val imported = mergeLocalFields(previous, entry.metadata)
                         if (!resolver.sourceCurrent()) return@parse
-                        if (!library.saveMetadata(ticket, imported, imported.lockedFields)) return@parse
+                        if (!library.saveLocalMetadata(ticket, entry.metadata)) return@parse
                         importImage(game, GameArtworkKind.COVER, entry.cover, resolver)
                         importImage(game, GameArtworkKind.BACKDROP, entry.backdrop, resolver)
                         onProgress()
@@ -143,41 +143,51 @@ class GameMetadataLocalImporter @Inject constructor(
         if (image.directory || image.size > GameArtworkFiles.MAX_IMAGE_BYTES) return false
         if (!resolver.sourceCurrent()) return false
         val ticket = library.metadataTicket(game.fileId, resolver.folderId, resolver.originToken) ?: return false
+        var staged: GameArtworkFile? = null
         return try {
             resolver.session.open(image.path).use { media ->
-                if (media.size > GameArtworkFiles.MAX_IMAGE_BYTES) return@use false
-                val staged = library.artworkFiles.stage(sidecarInput(media))
-                try {
-                    currentCoroutineContext().ensureActive()
-                    if (!resolver.sourceCurrent()) return@use false
-                    library.setLocalArtwork(ticket, kind, staged, game.title)
-                } finally { library.artworkFiles.discard(staged) }
+                if (media.size > GameArtworkFiles.MAX_IMAGE_BYTES || (image.size > 0 && media.size != image.size))
+                    return false
+                staged = library.artworkFiles.stage(sidecarInput(media))
             }
+            // The source must close successfully before validated bytes become a visible image.
+            currentCoroutineContext().ensureActive()
+            if (!resolver.sourceCurrent()) return false
+            library.setLocalArtwork(ticket, kind, requireNotNull(staged), game.title)
         } catch (error: CancellationException) { throw error }
         catch (error: IOException) {
             currentCoroutineContext().ensureActive()
             if (Thread.currentThread().isInterrupted) throw error
             false // One invalid picture does not discard the imported games.
-        }
+        } finally { staged?.let(library.artworkFiles::discard) }
     }
 
     private class MediaResolver(val session: GameScanFileSession, private val root: String,
                                 val folderId: String, val originToken: String,
+                                private val sourceId: String, private val localSaf: Boolean,
                                 val sourceCurrent: () -> Boolean) {
-        private val directories = object : LinkedHashMap<String, Map<String, FileEntry>>(16, .75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, FileEntry>>?): Boolean = size > 24
-        }
+        private val directories = GameSidecarListingCache<FileEntry>()
         suspend fun directory(path: String): Map<String, FileEntry> {
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            if (!sourceCurrent()) throw IOException("Metadata source or folder changed")
             directories[path]?.let { return it }
             val listing = session.list(path, 20_000) { entry ->
                 entry.directory || entry.name.equals("gamelist.xml", true) ||
                     entry.name.substringAfterLast('.').lowercase(Locale.ROOT) in setOf("png", "jpg", "jpeg", "webp")
             }
-            if (listing.more) throw IOException("The metadata media directory contains too many entries")
-            return uniqueGameSidecarEntries(listing.entries) {
-                // Gamelist discovery is case-insensitive; reject collisions under that same rule.
-                if (!it.directory && it.name.equals("gamelist.xml", true)) "gamelist.xml" else it.name
-            }.also { directories[path] = it }
+            context.ensureActive()
+            if (!sourceCurrent()) throw IOException("Metadata source or folder changed")
+            if (listing.more || listing.entries.size > 20_000)
+                throw IOException("The metadata media directory contains too many entries")
+            return validatedGameSidecarEntries(listing.entries, sourceId, path, localSaf) {
+                context.ensureActive()
+                if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+            }.also {
+                context.ensureActive()
+                if (!sourceCurrent()) throw IOException("Metadata source or folder changed")
+                directories.put(path, it)
+            }
         }
         suspend fun resolve(relative: String): FileEntry? {
             val parts = gameSidecarRelativePath(relative)?.split('/') ?: return null
@@ -195,7 +205,7 @@ class GameMetadataLocalImporter @Inject constructor(
 
 /** Curated local values replace automatic fields while preserving explicit user locks. */
 internal fun mergeLocalFields(previous: GameMetadata?, imported: GameMetadata): GameMetadata {
-    val current = previous ?: imported
+    val current = previous ?: GameMetadata(provider = "local")
     val fields = buildSet {
         if (imported.title.isNotBlank()) add("title")
         if (imported.summary.isNotBlank()) add("summary")
@@ -216,6 +226,7 @@ internal fun mergeLocalFields(previous: GameMetadata?, imported: GameMetadata): 
         publisher = if (takes("publisher")) imported.publisher else current.publisher,
         players = if (takes("players")) imported.players else current.players,
         region = if (takes("region")) imported.region else current.region,
+        language = current.language,
         provider = current.provider.ifBlank { "local" }, providerGameId = current.providerGameId,
         canonicalTitle = current.canonicalTitle.ifBlank { imported.canonicalTitle }, matchLocked = current.matchLocked,
         coverUrl = current.coverUrl, backdropUrl = current.backdropUrl, titleScreenUrl = current.titleScreenUrl,
