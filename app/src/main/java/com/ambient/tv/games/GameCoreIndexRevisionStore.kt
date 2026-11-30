@@ -28,18 +28,32 @@ internal data class CoreIndexRevisionSnapshot(
 internal interface CoreIndexRevisionStore {
     fun load(profile: String): CoreIndexRevisionSnapshot?
     fun save(profile: String, snapshot: CoreIndexRevisionSnapshot)
+    fun <T> withLock(profile: String, action: () -> T): T = action()
 }
 
 /**
  * App-private, non-backed-up high-water marks. One bounded ledger per channel and trust identity.
- * The channel serializes reads and writes in its process; this is not a cross-process file lock.
+ * The guard performs load/compare/save under one file lock, including across app processes.
  */
 internal class FileCoreIndexRevisionStore(private val directory: File) : CoreIndexRevisionStore {
-    private val root = directory.toPath()
+    private val root = directory.toPath().toAbsolutePath().normalize()
 
     private fun path(profile: String): Path {
         require(profile in setOf("baseline", "optimized", "optimized-a57"))
         return root.resolve("$profile.bin")
+    }
+
+    override fun <T> withLock(profile: String, action: () -> T): T = synchronized(processLock) {
+        path(profile) // Validate before constructing the lock path.
+        // Keep the lock inode stable across atomic ledger replacement and absent-index checks.
+        val lockPath = root.resolveSibling("${root.fileName}.$profile.lock")
+        val existing = try {
+            Files.readAttributes(lockPath, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) { null }
+        if (existing != null && !existing.isRegularFile) throw IOException("Invalid core index ledger lock")
+        FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
+            channel.lock().use { action() }
+        }
     }
 
     private fun rootExists(): Boolean {
@@ -145,6 +159,7 @@ internal class FileCoreIndexRevisionStore(private val directory: File) : CoreInd
         else tag.startsWith("core-experiments-$profile--")
 
     private companion object {
+        val processLock = Any()
         const val MAGIC = 0x41434931 // ACI1
         const val DIGEST_BYTES = 32
         const val MAX_TAGS = 4096
