@@ -45,4 +45,36 @@ class CompanionPadInputsTest {
         assertEquals(0f, input.axis(0), 0f)
         assertEquals(0f, input.axis(1), 0f)
     }
+
+    @Test fun completeTouchFramesRetainHardwareAndDistinguishEdgesFromMotion() {
+        val input = CompanionPadInputs()
+        val frame = com.ambient.tv.ui.gamepad.retro.RetroTouchFrame(
+            buttons = 1, leftX = .4f, rightY = -1f, digitalDirections = 0x40)
+        input.hardwareButtons = 2
+        input.hardwareAxis(0, -.8f)
+        input.hardwareTrigger(0, .35f)
+        assertTrue(input.touchFrame(frame))
+        assertEquals(3, input.buttons)
+        assertEquals(0x40, input.touchDirections)
+        assertEquals(-.8f, input.axis(0), 0f)
+        assertEquals(-1f, input.axis(3), 0f)
+        assertFalse(input.touchFrame(frame.copy(leftX = .5f)))
+        assertTrue(input.touchFrame(frame.copy(rightX = 1f, rightY = 0f, digitalDirections = 0x20)))
+        assertEquals(1f, input.axis(2), 0f)
+        assertEquals(0f, input.axis(3), 0f)
+        assertTrue(input.touchFrame(com.ambient.tv.ui.gamepad.retro.RetroTouchFrame()))
+        assertEquals(2, input.buttons)
+        assertEquals(-.8f, input.axis(0), 0f)
+        assertEquals(.35f, input.trigger(0), 0f)
+        assertEquals(0, input.touchDirections)
+        assertFalse(input.touchFrame(com.ambient.tv.ui.gamepad.retro.RetroTouchFrame()))
+        input.touchFrame(frame)
+        input.clearTouch()
+        assertEquals(0, input.touchDirections)
+        assertEquals(2, input.buttons)
+        input.hardwareAxis(0, Float.NaN)
+        input.touchStick(0, Float.POSITIVE_INFINITY, Float.NaN)
+        assertEquals(0f, input.axis(0), 0f)
+        assertEquals(0f, input.axis(1), 0f)
+    }
 }
