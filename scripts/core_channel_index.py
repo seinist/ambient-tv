@@ -43,13 +43,17 @@ def verified_payload(payload, profile):
     parsed = json.loads(manifest)
     tag = parsed["tag"]
     prefix = "cores-" if profile == "baseline" else "core-experiments-" + profile + "--"
-    if (parsed.get("version") != 1 or parsed.get("profile") != profile
+    if (type(parsed.get("version")) is not int or parsed["version"] != 1
+            or parsed.get("profile") != profile
             or not isinstance(tag, str) or not tag.startswith(prefix)
             or not re.fullmatch(r"[a-z0-9-]{1,160}", tag)):
         raise ValueError("Invalid signed channel index identity")
     # The publisher emits UTC second-resolution timestamps. Parse instead
     # of comparing untrusted strings lexicographically.
-    created = datetime.strptime(parsed["created"], "%Y-%m-%dT%H:%M:%SZ")
+    stamp = parsed.get("created")
+    if not isinstance(stamp, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", stamp):
+        raise ValueError("Invalid signed channel index timestamp")
+    created = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
     return parsed, created, manifest
 
 
