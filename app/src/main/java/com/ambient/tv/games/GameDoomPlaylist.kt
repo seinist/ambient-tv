@@ -24,19 +24,30 @@ private fun doomPlaylistSize(size: Long): Int {
 
 /** Scan the same raw UTF-8 bytes that the native core will receive, not decoded config text. */
 internal fun readDoomPlaylistReferences(media: SeekableMedia): List<String> {
+    fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+    }
+    checkInterrupted()
     val size = doomPlaylistSize(media.size)
+    checkInterrupted()
     val bytes = ByteArray(size)
     val scratch = ByteArray(minOf(size, 8192))
     var position = 0
     while (position < size) {
-        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+        checkInterrupted()
         val wanted = minOf(scratch.size, size - position)
         val count = media.read(position.toLong(), scratch, wanted)
+        checkInterrupted()
         if (count !in 1..wanted) throw IOException("Incomplete Doom playlist read")
         scratch.copyInto(bytes, position, 0, count)
         position += count
     }
-    return doomPlaylistReferences(bytes)
+    val observedSize = media.size
+    checkInterrupted()
+    if (observedSize != size.toLong()) throw IOException("Doom playlist changed while reading")
+    val names = doomPlaylistReferences(bytes)
+    checkInterrupted()
+    return names
 }
 
 /** The pinned PrBoom parser consumes a flat list of at most 32 entries. */
