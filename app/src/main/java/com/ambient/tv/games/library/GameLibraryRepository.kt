@@ -240,6 +240,7 @@ class GameLibraryRepository @Inject constructor(
     private val folderEpochs = mutableMapOf<String, Long>()
     private var metadataBatchDepth = 0
     private var metadataChangePending = false
+    private var artworkTrimPending = false
     /** Diagnostic counter for invalidation audits; counting does not perform database writes. */
     internal val readQueryCount: Long get() = queryExecutions.get()
     private fun changed(catalog: Boolean = true) {
@@ -251,9 +252,12 @@ class GameLibraryRepository @Inject constructor(
     fun beginMetadataBatch() = synchronized(queryLock) { metadataBatchDepth += 1 }
 
     fun flushMetadataBatch() = synchronized(queryLock) {
-        if (metadataChangePending) {
+        if (metadataChangePending || artworkTrimPending) {
+            if (artworkTrimPending) {
+                trimArtwork()
+                artworkTrimPending = false
+            }
             metadataChangePending = false
-            trimArtwork()
             changed()
         }
     }
@@ -913,6 +917,16 @@ class GameLibraryRepository @Inject constructor(
         ensureQueryIndex().folders[folderId]?.let(::folderFingerprint)
     }
 
+    /** Durable scan checkpoints also depend on the physical source root and scope.
+     * Store only the digest, not paths or connection details, in the work queue. */
+    internal fun scanCheckpoint(folderId: String): String? = synchronized(queryLock) {
+        val folder = folders().firstOrNull { it.id == folderId } ?: return@synchronized null
+        val source = files.sources().firstOrNull { it.id == folder.sourceId } ?: return@synchronized null
+        gameQueryDigest(listOf(folderFingerprint(folder), source.kind, source.treeUri,
+            source.host.lowercase(java.util.Locale.ROOT), source.port.toString(), source.share,
+            source.rootPath, source.secure.toString(), source.serverKey))
+    }
+
     private fun metadataFileFingerprint(game: LibraryGame): String = gameQueryDigest(listOf(
         game.sourceId, game.path, game.systemId, game.size.toString(), game.modified.toString(),
         preferences.filePlaybackScopes[game.sourceId].orEmpty(),
@@ -1044,6 +1058,7 @@ class GameLibraryRepository @Inject constructor(
         }
         previous?.takeIf { it != nextPath }?.let(artworkFiles::removePath)
         if (metadataBatchDepth == 0) trimArtwork()
+        else if (!pinned && staged != null) artworkTrimPending = true
         metadataChanged()
         true
     }
@@ -1156,14 +1171,20 @@ class GameLibraryRepository @Inject constructor(
         }
     }
 
-    private fun trimArtwork() {
+    /** Applies a changed disk budget on IO even if the library is not currently scraping. */
+    internal fun applyArtworkBudget() = synchronized(queryLock) {
+        ensureQueryIndex()
+        if (trimArtwork()) metadataChanged()
+    }
+
+    private fun trimArtwork(): Boolean {
         val writable = db.writableDatabase
         var bytes = writable.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM game_artwork WHERE pinned=0", null)
             .use { it.moveToFirst(); it.getLong(0) }
         val budget = artworkFiles.budgetBytes(preferences.gameMetadataOptions.artworkCacheMb, bytes)
-        if (bytes <= budget) return
+        if (bytes <= budget) return false
         val evicted = mutableListOf<Triple<String, String, String>>()
-        writable.rawQuery("SELECT file_id,kind,path,bytes FROM game_artwork WHERE pinned=0 ORDER BY updated_at", null).use { rows ->
+        writable.rawQuery("SELECT file_id,kind,path,bytes FROM game_artwork WHERE pinned=0 ORDER BY CASE WHEN kind='cover' THEN 1 ELSE 0 END,updated_at", null).use { rows ->
             while (bytes > budget && rows.moveToNext()) {
                 evicted += Triple(rows.getString(0), rows.getString(1), rows.getString(2))
                 bytes -= rows.getLong(3)
@@ -1176,6 +1197,7 @@ class GameLibraryRepository @Inject constructor(
             writable.setTransactionSuccessful()
         } finally { writable.endTransaction() }
         evicted.forEach { artworkFiles.removePath(it.third) }
+        return evicted.isNotEmpty()
     }
 
     /** Read configuration only once per actual preference change, not per search keystroke. */
@@ -1683,7 +1705,8 @@ class GameLibraryRepository @Inject constructor(
                                     arrayOf(folder.id, e.id, previewGeneration.toString())) > 0) ids += e.id
                         }
                     }
-                    if (ids.isNotEmpty()) refreshQueryFiles(ids, configuration, resolveCatalogNames = true)
+                    if (ids.isNotEmpty()) refreshQueryFiles(ids, configuration, updateVerifiedMetadata = true,
+                        resolveCatalogNames = true)
                     writable.setTransactionSuccessful()
                 } finally { writable.endTransaction() }
                 if (ids.isNotEmpty()) {

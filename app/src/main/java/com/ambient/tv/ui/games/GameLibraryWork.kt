@@ -25,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -47,7 +48,8 @@ class GameLibraryWork @Inject constructor(
         }
 
     internal data class Request(val folderId: String, val scanFiles: Boolean, val systemId: String? = null,
-                                val indexed: Boolean = false, val requestId: String = java.util.UUID.randomUUID().toString())
+                                val indexed: Boolean = false, val requestId: String = java.util.UUID.randomUUID().toString(),
+                                val indexedToken: String? = null)
     private val storage = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val requests = decode(storage.getString(KEY, null)).toMutableList()
     private var active: Request? = null
@@ -121,13 +123,19 @@ class GameLibraryWork @Inject constructor(
                     var attempt = 0
                     while (true) {
                         try {
-                            scanAndEnrich(folder, request.scanFiles, systemId = request.systemId,
-                                skipIndexed = active?.indexed == true, onIndexed = {
+                            val currentFolder = library.folders().firstOrNull { it.id == request.folderId } ?: break
+                            val token = withContext(Dispatchers.IO) { library.scanCheckpoint(currentFolder.id) }
+                                ?: throw IOException("ROM folder source was removed")
+                            val skipIndexed = active?.indexed == true && active?.indexedToken == token
+                            scanAndEnrich(currentFolder, request.scanFiles, systemId = request.systemId,
+                                skipIndexed = skipIndexed, onIndexed = {
+                                    val latest = withContext(Dispatchers.IO) { library.scanCheckpoint(currentFolder.id) }
+                                    if (latest != token) throw IOException("ROM folder changed during scan")
                                     val previous = active
-                                    if (previous != null && !previous.indexed) {
+                                    if (previous != null && (!previous.indexed || previous.indexedToken != token)) {
                                         val index = requests.indexOf(previous)
                                         if (index >= 0) {
-                                            val checkpoint = previous.copy(indexed = true)
+                                            val checkpoint = previous.copy(indexed = true, indexedToken = token)
                                             requests[index] = checkpoint
                                             active = checkpoint
                                             persist()
@@ -167,7 +175,7 @@ class GameLibraryWork @Inject constructor(
 
     internal suspend fun scanAndEnrich(folder: GameLibraryFolder, scanFiles: Boolean,
                                       matchingNames: Boolean = false, systemId: String? = null,
-                                      skipIndexed: Boolean = false, onIndexed: () -> Unit = {}) {
+                                      skipIndexed: Boolean = false, onIndexed: suspend () -> Unit = {}) {
         progress.update { it.copy(activeScanFolderId = folder.id,
             scanPhase = when {
                 !scanFiles || skipIndexed -> GameLibraryScanPhase.METADATA
@@ -262,7 +270,7 @@ class GameLibraryWork @Inject constructor(
             requests.forEach { request ->
                 put(JSONObject().put("folder", request.folderId).put("scan", request.scanFiles)
                     .put("system", request.systemId ?: "").put("indexed", request.indexed)
-                    .put("id", request.requestId))
+                    .put("id", request.requestId).put("indexedToken", request.indexedToken ?: ""))
             }
         }.toString()
 
@@ -274,7 +282,8 @@ class GameLibraryWork @Inject constructor(
                     val folder = item.getString("folder")
                     if (folder.isNotBlank()) add(Request(folder, item.getBoolean("scan"),
                         item.optString("system").takeIf(String::isNotBlank), item.optBoolean("indexed"),
-                        item.optString("id").takeIf(String::isNotBlank) ?: java.util.UUID.randomUUID().toString()))
+                        item.optString("id").takeIf(String::isNotBlank) ?: java.util.UUID.randomUUID().toString(),
+                        item.optString("indexedToken").takeIf(String::isNotBlank)))
                 }
             }.distinct()
         }.getOrDefault(emptyList())

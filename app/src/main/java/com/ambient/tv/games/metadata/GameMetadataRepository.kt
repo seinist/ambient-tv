@@ -28,6 +28,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -80,6 +81,13 @@ class GameMetadataRepository @Inject constructor(
             }
         }
         reconcileRequests.trySend(Unit)
+        maintenanceScope.launch {
+            settings.changes.map { it.artworkCacheMb }.distinctUntilChanged().collect {
+                try { library.applyArtworkBudget() }
+                catch (error: java.util.concurrent.CancellationException) { throw error }
+                catch (error: Exception) { timber.log.Timber.w(error, "Game artwork budget update deferred") }
+            }
+        }
     }
 
     fun availableProviders(): List<String> = providers.availableProviders()
@@ -333,7 +341,8 @@ class GameMetadataRepository @Inject constructor(
         refreshOnce(resolved, force, preferInternal = true)
     }
 
-    private suspend fun refreshOnce(game: LibraryGame, force: Boolean, preferInternal: Boolean = false): Boolean = withGame(game) { current ->
+    private suspend fun refreshOnce(game: LibraryGame, force: Boolean, preferInternal: Boolean = false,
+        libretroOnly: Boolean = false): Boolean = withGame(game) { current ->
         val options = settings.options()
         if (!options.enabled) return@withGame false
         val ticket = library.metadataTicket(current.fileId) ?: return@withGame false
@@ -341,13 +350,15 @@ class GameMetadataRepository @Inject constructor(
         var old = library.metadata(current.fileId)
         var lookupGame = current
         val language = settings.language()
-        val available = providers.availableProviders()
+        val available = providers.availableProviders().filter { !libretroOnly || it == GameMetadataProviderIds.LIBRETRO }
         val platformQuery = GameMetadataQuery(current.systemId, current.title, current.filename)
         val lockedProvider = old?.takeIf { it.matchLocked }?.provider
         // Explicit matches never silently change provider. The automatic path tries the
         // preferred compatible service, then only other configured compatible services.
-        if (lockedProvider != null && lockedProvider !in available)
+        if (lockedProvider != null && lockedProvider !in available) {
+            if (libretroOnly) return@withGame false
             throw GameMetadataProviderException(GameMetadataFailure.CREDENTIALS)
+        }
         val order = lockedProvider?.let(::listOf)
             ?: GameMetadataPlatforms.automaticProviders(platformQuery, options.provider, available)
         var catalog: List<String>? = null
@@ -596,8 +607,7 @@ class GameMetadataRepository @Inject constructor(
     internal suspend fun scanWithEarlyArtwork(folderId: String, systemId: String?,
         onProgress: (Int, Int) -> Unit): Int = coroutineScope {
         val options = settings.options()
-        if (!options.enabled || !options.automatic || options.provider != GameMetadataProviderIds.LIBRETRO ||
-            providers.availableProviders().any { it != GameMetadataProviderIds.LIBRETRO })
+        if (!options.enabled || !options.automatic || options.provider != GameMetadataProviderIds.LIBRETRO)
             return@coroutineScope library.scan(folderId, systemId, onProgress)
         val pending = Channel<String>(256)
         val worker = launch(Dispatchers.IO) {
@@ -612,7 +622,7 @@ class GameMetadataRepository @Inject constructor(
                     if (game.verifiedTitle.isNullOrBlank() &&
                         (stored == null || stored.provider != GameMetadataProviderIds.LIBRETRO || stored.canonicalTitle.isBlank())) continue
                     if (game.coverPath?.let { File(it).isFile } == true) continue
-                    try { refresh(game, allowRomFallback = false) }
+                    try { refreshOnce(game, force = false, libretroOnly = true) }
                     catch (error: IOException) {
                         // Do not repeatedly hit a failing service. The final pass owns
                         // retries, visible error reporting and durable checkpoints.

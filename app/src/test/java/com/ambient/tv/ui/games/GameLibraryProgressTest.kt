@@ -26,7 +26,7 @@ class GameLibraryProgressTest {
     @Test fun durableQueueRetainsRequestIdentityAndCheckpoint() {
         val first = GameLibraryWork.Request("folder", true, "nds")
         val restarted = GameLibraryWork.Request("folder", true, "nds")
-        val checkpoint = first.copy(indexed = true)
+        val checkpoint = first.copy(indexed = true, indexedToken = "source-fingerprint")
         val pending = mutableListOf(checkpoint, restarted)
         val restored = GameLibraryWork.decode(GameLibraryWork.encode(pending))
         assertEquals(pending, restored)

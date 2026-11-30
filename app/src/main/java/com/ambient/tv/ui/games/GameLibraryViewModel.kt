@@ -345,7 +345,7 @@ class GameLibraryViewModel @Inject constructor(
             try {
                 metadata.cancelFolder(folder.id)
                 val updated = withContext(Dispatchers.IO) { library.changeFolderSystem(folder.id, systemId) }
-                scanAndEnrich(updated, scanFiles = true)
+                work.enqueue(listOf(GameLibraryWork.Request(updated.id, true)))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { showScanError(error, R.string.game_error_update) }
             finally { updateScan { it.copy(busy = false, scanning = false,
