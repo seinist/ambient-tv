@@ -739,14 +739,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             // Install before native creation, so even an abandoned first composition has
             // a cleanup path. The complete player cleanup replaces this once constructed.
             nativeOwner.cleanup = {
-                view.pauseEmulation()
-                runCatching {
-                    view.destroyNative { error ->
-                        nativeOwner.complete(error)
-                    }
-                }.onFailure { nativeOwner.complete(it) }
-                owner.move(Lifecycle.State.DESTROYED)
-                game.close()
+                gameNativeTeardown(
+                    beforeDestroy = listOf({ view.pauseEmulation() }),
+                    requestDestroy = { done -> view.destroyNative { error -> done(error) } },
+                    afterDestroy = listOf({ owner.move(Lifecycle.State.DESTROYED) }),
+                    closeContent = { game.close() },
+                    complete = nativeOwner::complete,
+                    reportFailure = { error -> android.util.Log.e("GamePlayer", "Game teardown step failed", error) },
+                )
             }
             view.beforeDetach = nativeOwner::release
             view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -913,23 +913,24 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }.onFailure(ticket::fail)
     }
 
-    /** Ends the core while its thread still runs; nothing reaches it afterwards. */
-    fun destroy() {
-        if (destroyed) return
-        cheatUpdates.close()
-        netplay.release()
-        achievements.stop(retroView)
-        retroView.pauseEmulation()
-        persist()
-        destroyed = true
-        runCatching {
-            retroView.destroyNative { error ->
-                nativeOwner.complete(error)
-            }
-        }.onFailure { nativeOwner.complete(it) }
-        game.close()
+    /** Explicit stops and view detach share one native teardown, even if an ancillary step fails. */
+    fun destroy() = nativeOwner.releaseForExit()
+    nativeOwner.cleanup = {
+        gameNativeTeardown(
+            beforeDestroy = listOf(
+                { cheatUpdates.close() },
+                { netplay.release() },
+                { achievements.stop(retroView) },
+                { retroView.pauseEmulation() },
+                { persist() },
+                { destroyed = true },
+            ),
+            requestDestroy = { done -> retroView.destroyNative { error -> done(error) } },
+            closeContent = { game.close() },
+            complete = nativeOwner::complete,
+            reportFailure = { error -> android.util.Log.e("GamePlayer", "Game teardown step failed", error) },
+        )
     }
-    nativeOwner.cleanup = { destroy() }
 
     fun stateTitle(entry: GameStateEntry): String = entry.label?.takeIf { it.isNotBlank() } ?: when (entry.kind) {
         GameStateKind.AUTO -> context.getString(R.string.game_state_auto)
