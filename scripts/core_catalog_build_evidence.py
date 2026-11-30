@@ -13,7 +13,7 @@ import struct
 import sys
 
 from check_elf_pages import MIN_ALIGN, load_alignments
-from core_catalog_artifacts import artifact_reference, bind_inventory
+from core_catalog_artifacts import artifact_reference, bind_inventory, proof_ids
 
 ABIS = {"arm64-v8a": (64, 183), "armeabi-v7a": (32, 40),
         "x86_64": (64, 62), "x86": (32, 3)}
@@ -30,7 +30,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def strict_json(data):
+def strict_json(data, *, object_only=True):
     def pairs(items):
         result = {}
         for key, value in items:
@@ -43,7 +43,7 @@ def strict_json(data):
         raise ValueError(f"Invalid JSON constant: {value}")
 
     result = json.loads(data, object_pairs_hook=pairs, parse_constant=invalid)
-    if not isinstance(result, dict):
+    if object_only and not isinstance(result, dict):
         raise ValueError("Expected JSON object")
     return result
 
@@ -222,7 +222,7 @@ def reconcile(catalog_bytes, identity, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("proof", "reconcile"))
+    parser.add_argument("action", choices=("proof", "proof-ids", "reconcile"))
     parser.add_argument("--catalog", type=Path, default=Path("cores/cores.json"))
     parser.add_argument("--head", required=True)
     parser.add_argument("--run-id", required=True)
@@ -239,6 +239,13 @@ def main():
     args = parser.parse_args()
     catalog = args.catalog.read_bytes()
     identity = context(catalog, args.head, args.run_id, args.attempt, args.ndk)
+    if args.action == "proof-ids":
+        if args.inventory is None:
+            parser.error("proof-ids requires --inventory")
+        jobs = expected_jobs(strict_json(catalog.decode("utf-8")))
+        ids = proof_ids(jobs, identity["run_id"], strict_json(args.inventory.read_bytes().decode("utf-8"), object_only=False))
+        args.output.write_text(",".join(map(str, ids)) + "\n", encoding="ascii")
+        return
     if args.action == "proof":
         if (not args.artifact or args.report is None or args.binary is None
                 or not args.artifact_id or not args.artifact_digest):
@@ -250,9 +257,9 @@ def main():
             parser.error("reconcile requires --directory and --inventory")
         result = reconcile(catalog, identity, args.directory)
         inventory = args.inventory.read_bytes()
-        # REST pagination returns an array of pages; reuse the strict decoder
-        # for duplicate keys and nonfinite numbers within the entire listing.
-        pages = strict_json('{"pages":' + inventory.decode("utf-8") + '}')["pages"]
+        # REST pagination returns an array of pages; reject duplicate keys and
+        # nonfinite numbers within the entire listing.
+        pages = strict_json(inventory.decode("utf-8"), object_only=False)
         result = bind_inventory(result, pages)
         result["artifact_inventory_sha256"] = digest(inventory)
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
