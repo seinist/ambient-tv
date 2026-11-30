@@ -293,7 +293,12 @@ jobs:
       - name: Verify complete release plan
         env:
           PLAN_ARTIFACT: ${{ needs.plan.outputs.plan_artifact }}
-        run: python3 scripts/core_matrix_shards.py --output release-plan --verify-plan "$PLAN_ARTIFACT"
+          PROFILE: ${{ inputs.profile || 'baseline' }}
+          COUNT: ${{ needs.plan.outputs.count }}
+          TOTAL: ${{ needs.plan.outputs.total }}
+        run: |
+          python3 scripts/core_matrix_shards.py --output release-plan --verify-plan "$PLAN_ARTIFACT" \
+            --publication "$PROFILE" "$COUNT" "$TOTAL"
       - name: Download exact planned core artifacts
         if: needs.plan.outputs.count != '0'
         env:
