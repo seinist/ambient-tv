@@ -253,6 +253,7 @@ class GameLibraryRepository @Inject constructor(
     fun flushMetadataBatch() = synchronized(queryLock) {
         if (metadataChangePending) {
             metadataChangePending = false
+            trimArtwork()
             changed()
         }
     }
@@ -1024,7 +1025,7 @@ class GameLibraryRepository @Inject constructor(
             if (!committed) nextPath?.let(artworkFiles::removePath)
         }
         previous?.takeIf { it != nextPath }?.let(artworkFiles::removePath)
-        trimArtwork()
+        if (metadataBatchDepth == 0) trimArtwork()
         metadataChanged()
         true
     }
@@ -1141,10 +1142,11 @@ class GameLibraryRepository @Inject constructor(
         val writable = db.writableDatabase
         var bytes = writable.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM game_artwork WHERE pinned=0", null)
             .use { it.moveToFirst(); it.getLong(0) }
-        if (bytes <= GameArtworkFiles.CACHE_BYTES) return
+        val budget = artworkFiles.budgetBytes(preferences.gameMetadataOptions.artworkCacheMb, bytes)
+        if (bytes <= budget) return
         val evicted = mutableListOf<Triple<String, String, String>>()
         writable.rawQuery("SELECT file_id,kind,path,bytes FROM game_artwork WHERE pinned=0 ORDER BY updated_at", null).use { rows ->
-            while (bytes > GameArtworkFiles.CACHE_BYTES && rows.moveToNext()) {
+            while (bytes > budget && rows.moveToNext()) {
                 evicted += Triple(rows.getString(0), rows.getString(1), rows.getString(2))
                 bytes -= rows.getLong(3)
             }

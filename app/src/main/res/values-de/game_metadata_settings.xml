@@ -44,4 +44,6 @@
     <string name="game_library_global_progress_hint">Fortschritt laufender ROM-Scans auch in anderen Bibliotheken anzeigen.</string>
     <string name="game_metadata_download_backdrops">Screenshots und Hintergründe herunterladen</string>
     <string name="game_metadata_download_title_screens">Titelbilder herunterladen</string>
+    <string name="game_metadata_artwork_cache">Speicher für heruntergeladene Spielbilder</string>
+    <string name="game_metadata_artwork_cache_auto">Automatisch (bis 2 GiB)</string>
 </resources>

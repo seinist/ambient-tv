@@ -515,6 +515,13 @@ class GameLibraryRepositoryQueryTest {
         } finally { metadata.closeForTests() }
     }
 
+    @Test fun automaticArtworkBudgetAdaptsToDiskSpaceAndExplicitLimits() {
+        val mib = 1024L * 1024L
+        assertEquals(2048 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(0, 8192 * mib, 0))
+        assertEquals(256 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(256, 8192 * mib, 0))
+        assertEquals(64 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(2048, 192 * mib, 0))
+    }
+
     @Test fun importingDatPublishesFilenameMatchesBeforeAnyEnrichment() = runBlocking {
         seed("a", filename = "[Release] First Game (Europe).sfc", title = "INTERNAL FIRST")
         seed("z", filename = "[Release] Last Game (Europe).sfc", title = "INTERNAL LAST")

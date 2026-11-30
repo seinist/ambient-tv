@@ -385,6 +385,7 @@ class GameMetadataRepository @Inject constructor(
                     "found" -> if (initialKnown != null &&
                         gameMetadataMatchesQueryIdentity(initialKnown, initialQuery)) {
                         ensureStoredArtwork(current, initialKnown, GameArtworkKind.COVER, force = false)
+                        ensureConfiguredExtras(current, initialKnown, force = false)
                         return@withGame true
                     }
                 }
@@ -405,6 +406,7 @@ class GameMetadataRepository @Inject constructor(
                 when (library.lookupStatus(current.fileId, provider, fingerprint)) {
                     "found" -> if (known != null && gameMetadataMatchesQueryIdentity(known, query)) {
                         ensureStoredArtwork(current, known, GameArtworkKind.COVER, force = false)
+                        ensureConfiguredExtras(current, known, force = false)
                         return@withGame true
                     }
                     "not_found", "ambiguous" -> continue
@@ -412,6 +414,7 @@ class GameMetadataRepository @Inject constructor(
                 if (known != null && known.updatedAt > System.currentTimeMillis() - FOUND_TTL &&
                     gameMetadataMatchesQueryIdentity(known, query)) {
                     ensureStoredArtwork(current, known, GameArtworkKind.COVER, force = false)
+                    ensureConfiguredExtras(current, known, force = false)
                     return@withGame true
                 }
             }
@@ -633,13 +636,22 @@ class GameMetadataRepository @Inject constructor(
                         // Only the public Libretro image endpoint gets additional workers.
                         // Authenticated API requests retain their separate serial limits.
                         val batchLock = Mutex()
+                        val exhausted = java.util.concurrent.atomic.AtomicBoolean()
                         val parallelism = if (options.provider == GameMetadataProviderIds.LIBRETRO)
                             maxParallelism.coerceIn(1, 6) else 1
-                        suspend fun worker() {
+                        suspend fun worker(lane: Int) {
                             while (true) {
+                                // Keep one guaranteed-progress lane during active playback;
+                                // additional public download workers pause between requests.
+                                while (lane > 0 && !exhausted.get() && (com.ambient.tv.ui.gamepad.GameInputRouting.active ||
+                                    com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active)) {
+                                    kotlinx.coroutines.delay(750)
+                                }
                                 currentCoroutineContext().ensureActive()
                                 val game = batchLock.withLock {
-                                    if (library.folders().none { it.id == folderId }) null else queue.next()
+                                    if (exhausted.get()) null
+                                    else (if (library.folders().none { it.id == folderId }) null else queue.next())
+                                        .also { if (it == null) exhausted.set(true) }
                                 } ?: break
                                 currentCoroutineContext().ensureActive()
                                 val failure = try {
@@ -667,8 +679,8 @@ class GameMetadataRepository @Inject constructor(
                                 }
                             }
                         }
-                        if (parallelism == 1) worker()
-                        else (0 until parallelism).map { async { worker() } }.awaitAll()
+                        if (parallelism == 1) worker(0)
+                        else (0 until parallelism).map { lane -> async { worker(lane) } }.awaitAll()
                         onProgress(completed, total)
                         firstFailure?.let { throw GameMetadataBatchException(failed, completed, it) }
                     } finally { publisher.cancel() }
@@ -774,6 +786,7 @@ class GameMetadataRepository @Inject constructor(
                 ensureOptionalArtwork(game, metadata, GameArtworkKind.COVER, force)
             if (manual && (!catalogName || confirmedImage != null) && confirmedKind != GameArtworkKind.BACKDROP)
                 ensureOptionalArtwork(game, metadata, GameArtworkKind.BACKDROP, force)
+            if (!manual) ensureConfiguredExtras(game, metadata, force, confirmedKind.takeIf { confirmedImage != null })
             return true
         } finally { confirmedImage?.let(library.artworkFiles::discard) }
     }
@@ -781,6 +794,15 @@ class GameMetadataRepository @Inject constructor(
     private fun isRejectedArtworkResponse(error: IOException): Boolean =
         error is GameArtworkValidationException ||
             error is GameMetadataProviderException && error.kind == GameMetadataFailure.INVALID_RESPONSE
+
+    private suspend fun ensureConfiguredExtras(game: LibraryGame, metadata: GameMetadata, force: Boolean,
+        alreadyStored: GameArtworkKind? = null) {
+        val options = settings.options()
+        if (options.downloadBackdrops && alreadyStored != GameArtworkKind.BACKDROP)
+            ensureOptionalArtwork(game, metadata, GameArtworkKind.BACKDROP, force)
+        if (options.downloadTitleScreens && alreadyStored != GameArtworkKind.TITLE)
+            ensureOptionalArtwork(game, metadata, GameArtworkKind.TITLE, force)
+    }
 
     /** Applying a text match has succeeded even if an optional image cannot be fetched. */
     private suspend fun ensureOptionalArtwork(

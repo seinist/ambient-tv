@@ -121,6 +121,14 @@ internal fun GameMetadataSettingsDialog(
                 checked = options.showScanProgress,
                 onCheckedChange = { options = options.copy(showScanProgress = it) },
             )
+            SettingsSelect(
+                label = stringResource(R.string.game_metadata_artwork_cache),
+                options = GameMetadataOptions.ARTWORK_CACHE_OPTIONS.map { mb ->
+                    SettingsSelectOption(if (mb == 0) stringResource(R.string.game_metadata_artwork_cache_auto)
+                        else if (mb >= 1024) "${mb / 1024} GiB" else "$mb MiB",
+                        options.artworkCacheMb == mb, onClick = { options = options.copy(artworkCacheMb = mb) })
+                },
+            )
             if (options.enabled) {
                 TvSettingRow(
                     title = stringResource(R.string.game_metadata_download_backdrops),
