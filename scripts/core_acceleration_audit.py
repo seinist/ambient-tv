@@ -305,6 +305,7 @@ def requirements(core, abi, profile):
         return {"arm_cpu": ("src/arm/arm.c", (("__LIBRETRO__", "1"),)),
                 "gba_software_renderer": ("src/gba/renderers/video-software.c", ()),
                 "gb_software_renderer": ("src/gb/renderers/software.c", ()),
+                "libretro_audio_converter": ("src/platform/libretro/libretro-audio.c", ()),
                 "libretro_vfs": ("src/platform/libretro/libretro.c", (("ENABLE_VFS", "1"),))}
     if core == "handy":
         return {"blip_audio": ("blip/Blip_Buffer.cpp", ()),
