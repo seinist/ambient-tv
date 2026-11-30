@@ -303,6 +303,54 @@ class GameArchiveOptimizationsTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun archiveMediaReadersReuseBuffersAndHonorShortReadAndEofContracts() {
+        class PartialMedia : SeekableMedia {
+            override val size = 10L
+            val buffers = mutableListOf<ByteArray>()
+            var broken = false
+            var closed = false
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                buffers += buffer
+                if (broken) return 0
+                val n = minOf(3, count, (size - position).toInt())
+                repeat(n) { buffer[it] = (position + it).toByte() }
+                return n
+            }
+            override fun close() { closed = true }
+        }
+        val media = PartialMedia()
+        val channel = GameArchives.MediaChannel(media)
+        val output = ByteBuffer.allocateDirect(10)
+        assertEquals(3, channel.read(output))
+        assertEquals(3, channel.read(output))
+        assertEquals(3, channel.read(output))
+        assertEquals(1, channel.read(output))
+        assertEquals(0, channel.read(output))
+        assertEquals(-1, channel.read(ByteBuffer.allocate(1)))
+        assertTrue(media.buffers.all { it === media.buffers.first() })
+        output.flip()
+        assertArrayEquals(ByteArray(10) { it.toByte() }, ByteArray(10).also { output.get(it) })
+        assertThrows(IllegalArgumentException::class.java) { channel.position(-1) }
+        channel.position(2)
+        media.broken = true
+        assertThrows(GameArchiveException::class.java) { channel.read(ByteBuffer.allocate(3)) }
+        assertEquals(2L, channel.position())
+        channel.close()
+        assertThrows(java.nio.channels.ClosedChannelException::class.java) { channel.read(output) }
+        assertTrue(!media.closed)
+
+        val source = PartialMedia()
+        GameArchives.BoundedMediaInput(source, 5).use { input ->
+            val bytes = ByteArray(8) { 99 }
+            assertEquals(3, input.read(bytes, 2, 6))
+            assertEquals(2, input.read(bytes, 5, 3))
+            assertArrayEquals(byteArrayOf(99, 99, 0, 1, 2, 3, 4, 99), bytes)
+            assertThrows(GameArchiveException::class.java) { input.read() }
+            assertTrue(source.buffers.all { it === source.buffers.first() })
+        }
+        assertTrue(!source.closed)
+    }
+
     @Test fun archiveSelectionCountsBothPathSeparators() {
         assertEquals("z.gba", GameArchives.choose(listOf("A\\nested\\game.gba", "z.gba")) { it })
         assertEquals("A/game.gba", GameArchives.choose(listOf("Z\\game.gba", "A/game.gba")) { it })

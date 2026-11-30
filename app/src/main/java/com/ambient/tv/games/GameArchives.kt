@@ -194,7 +194,7 @@ object GameArchives {
             val byName = GameSystems.forAssignedFile(name, systemId, GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name)))
             val length = prefixLength(byName, name)
             val prefix = if (length > 0) runCatching {
-                GZIPInputStream(BoundedMediaInput(media, 2 * 1024 * 1024)).use {
+                GZIPInputStream(BoundedMediaInput(media, 2L * 1024 * 1024)).use {
                     readPrefix(it, length)
                 }
             }.getOrNull() else null
@@ -226,27 +226,45 @@ object GameArchives {
         else -> null
     }
 
-    /** Sequential GZIP input, with a strict cap on compressed bytes read over the network. */
-    private class BoundedMediaInput(private val media: SeekableMedia, private val cap: Int) : InputStream() {
-        private var position = 0L
-        override fun read(): Int {
-            val one = ByteArray(1)
-            return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
+    private const val MEDIA_CHUNK = 1 shl 20
+
+    // The SeekableMedia interface writes at array index zero. Reuse a bounded buffer
+    // per reader; never expose stale bytes after a short read or an early EOF.
+    private class MediaScratch(private val media: SeekableMedia) {
+        private var buffer = ByteArray(0)
+        fun read(position: Long, count: Int, consume: (ByteArray, Int) -> Unit): Int {
+            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+            require(position >= 0L && count in 1..MEDIA_CHUNK)
+            if (buffer.size < count) buffer = ByteArray(maxOf(8192, count))
+            val read = media.read(position, buffer, count)
+            if (read <= 0 || read > count)
+                throw GameArchiveException("Archive source ended early or returned an invalid read length")
+            consume(buffer, read)
+            return read
         }
+        fun clear() { buffer = ByteArray(0) }
+    }
+
+    /** Sequential GZIP input, with a strict cap on compressed bytes read over the network. */
+    internal class BoundedMediaInput(private val media: SeekableMedia, private val cap: Long) : InputStream() {
+        private var position = 0L
+        private val scratch = MediaScratch(media)
+        private val one = ByteArray(1)
+        init { require(cap >= 0L) }
+        override fun read(): Int =
+            if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
         override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
             if (offset < 0 || length < 0 || offset > bytes.size - length) throw IndexOutOfBoundsException()
             if (length == 0) return 0
             if (position >= media.size) return -1
             if (position >= cap) throw GameArchiveException("GZIP metadata probe exceeded compressed limit")
-            val allowed = minOf(length.toLong(), cap - position, media.size - position).toInt()
-            val scratch = ByteArray(allowed)
-            val got = media.read(position, scratch, allowed)
-            if (got > 0) {
-                scratch.copyInto(bytes, offset, 0, got)
-                position += got
-            }
+            val allowed = minOf(length.toLong(), cap - position, media.size - position, MEDIA_CHUNK.toLong()).toInt()
+            val got = scratch.read(position, allowed) { buffer, count -> buffer.copyInto(bytes, offset, 0, count) }
+            position += got
             return got
         }
+        // The caller owns the source handle.
+        override fun close() { scratch.clear() }
     }
 
     /** Unpacked size a game archive may have. */
@@ -514,26 +532,8 @@ object GameArchives {
             "gz" -> {
                 val name = archiveName.substringBeforeLast('.')
                 if (!eligible(name)) null
-                else write(name, -1L, GZIPInputStream(object : InputStream() {
-                    private var offset = 0L
-                    override fun read(): Int {
-                        val byte = ByteArray(1)
-                        return if (read(byte, 0, 1) < 0) -1 else byte[0].toInt() and 255
-                    }
-                    override fun read(bytes: ByteArray, off: Int, len: Int): Int {
-                        if (off < 0 || len < 0 || off > bytes.size - len) throw IndexOutOfBoundsException()
-                        if (len == 0) return 0
-                        val n = minOf(len.toLong(), media.size - offset).toInt()
-                        if (n <= 0) return -1
-                        val tmp = ByteArray(n)
-                        val read = media.read(offset, tmp, n)
-                        if (read > 0) {
-                            tmp.copyInto(bytes, off, 0, read)
-                            offset += read
-                        }
-                        return read
-                    }
-                }.buffered(128 * 1024)), null)
+                else write(name, -1L, GZIPInputStream(BoundedMediaInput(media, media.size)
+                    .buffered(128 * 1024)), null)
             }
             else -> null
         }
@@ -603,29 +603,38 @@ object GameArchives {
         runCatching { probe(fileName, media)?.system }.getOrNull()
 
     /** A read-only channel over any source's file (device, USB, NAS). */
-    private class MediaChannel(private val media: SeekableMedia) : SeekableByteChannel {
+    internal class MediaChannel(private val media: SeekableMedia) : SeekableByteChannel {
         private var position = 0L
         private var open = true
+        private val scratch = MediaScratch(media)
 
+        private fun checkOpen() {
+            if (!open) throw java.nio.channels.ClosedChannelException()
+        }
         override fun read(dst: ByteBuffer): Int {
+            checkOpen()
+            if (!dst.hasRemaining()) return 0
+            if (dst.isReadOnly) throw java.nio.ReadOnlyBufferException()
             if (position >= media.size) return -1
-            val count = dst.remaining().coerceAtMost(1 shl 20)
-            val buffer = ByteArray(count)
-            val read = media.read(position, buffer, count)
-            if (read <= 0) return -1
-            dst.put(buffer, 0, read)
+            val count = minOf(dst.remaining().toLong(), media.size - position, MEDIA_CHUNK.toLong()).toInt()
+            val read = scratch.read(position, count) { buffer, length -> dst.put(buffer, 0, length) }
             position += read
             return read
         }
 
-        override fun write(src: ByteBuffer): Int = throw NonWritableChannelException()
-        override fun position(): Long = position
-        override fun position(newPosition: Long): SeekableByteChannel = apply { position = newPosition }
-        override fun size(): Long = media.size
-        override fun truncate(size: Long): SeekableByteChannel = throw NonWritableChannelException()
+        override fun write(src: ByteBuffer): Int { checkOpen(); throw NonWritableChannelException() }
+        override fun position(): Long { checkOpen(); return position }
+        override fun position(newPosition: Long): SeekableByteChannel = apply {
+            checkOpen()
+            require(newPosition >= 0L)
+            position = newPosition
+        }
+        override fun size(): Long { checkOpen(); return media.size }
+        override fun truncate(size: Long): SeekableByteChannel { checkOpen(); throw NonWritableChannelException() }
         override fun isOpen(): Boolean = open
         override fun close() {
             open = false
+            scratch.clear()
         }
     }
 }
