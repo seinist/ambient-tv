@@ -3,7 +3,13 @@ package com.ambient.tv.games
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.nio.channels.Channels
+import java.nio.channels.ClosedByInterruptException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardOpenOption.WRITE
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
@@ -18,12 +24,15 @@ internal object GameBiosInstall {
         val limit = if (size > 0) size else MAX_BYTES
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
         val parent = target.absoluteFile.parentFile ?: throw IOException("Missing BIOS directory")
-        val stage = Files.createTempFile(parent.toPath(), ".bios-", ".partial").toFile()
+        val stage = Files.createTempFile(parent.toPath(), ".bios-", ".partial")
         try {
+            val original = Files.readAttributes(stage, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            if (!original.isRegularFile) throw IOException("Unsafe BIOS stage")
             val digest = MessageDigest.getInstance("MD5")
             val buffer = ByteArray(minOf(64L * 1024, limit).toInt())
             var position = 0L
-            stage.outputStream().use { out ->
+            FileChannel.open(stage, WRITE, NOFOLLOW_LINKS).use { channel ->
+                val out = Channels.newOutputStream(channel)
                 while (true) {
                     if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
                     val request = minOf(buffer.size.toLong(), limit - position + 1).toInt()
@@ -40,7 +49,7 @@ internal object GameBiosInstall {
                 }
                 if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
                 if (position == 0L || size > 0 && position != size) throw IOException("Incomplete BIOS file")
-                out.fd.sync()
+                channel.force(true)
             }
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
@@ -51,11 +60,19 @@ internal object GameBiosInstall {
             }
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
             if (!matches) throw IOException("BIOS checksum does not match any known firmware version")
+            val staged = Files.readAttributes(stage, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+            if (!staged.isRegularFile || staged.size() != position ||
+                (original.fileKey() != null && original.fileKey() != staged.fileKey()))
+                throw IOException("BIOS stage changed before publication")
             // Same-directory atomic rename leaves the previous verified file visible until commit.
             // If atomic replacement is unsupported, fail without deleting the old firmware.
-            Files.move(stage.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            Files.move(stage, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (error: ClosedByInterruptException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("BIOS import interrupted").apply { initCause(error) }
         } finally {
-            Files.deleteIfExists(stage.toPath())
+            Files.deleteIfExists(stage)
         }
     }
 }
