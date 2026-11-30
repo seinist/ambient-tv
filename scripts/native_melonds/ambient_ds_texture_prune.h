@@ -59,12 +59,40 @@ size_t pruneTextureArrays(Arrays& arrays,Free& free,const Live& live,Retire&& re
     return count;
 }
 
+// Preserve free layers that the upcoming scene will consume. Without
+// this, pruning a fully free array can discard the very capacity used
+// by the demand estimate. Protect existing live arrays first, then
+// choose additional free arrays in the decoder's LIFO allocation order.
+template<class Cache,class Free,class Membership>
+void protectSceneFreeLayers(const Cache& cache,const Free& free,const uint64_t* keys,
+                            size_t count,Membership& live) {
+    if(!count)return;
+    size_t missing[8][8]{};
+    for(size_t i=0;i<count;++i)
+        if(cache.find(keys[i])==cache.end())++missing[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
+    const auto initiallyProtected=live;
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
+        auto remaining=missing[x][y];
+        if(!remaining)continue;
+        const auto& slots=free[x][y];
+        for(const auto& slot:slots){
+            if(initiallyProtected.count(slot.TextureID)&&!--remaining)break;
+        }
+        for(auto it=slots.rbegin();remaining&&it!=slots.rend();++it){
+            if(initiallyProtected.count(it->TextureID))continue;
+            live.insert(it->TextureID);--remaining;
+        }
+    }
+}
+
 // Build the live set before changing any cache or free-list state.
 template<class Cache,class Arrays,class Free,class Retire>
-size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Retire&& retire) {
+size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Retire&& retire,
+                                const uint64_t* keys=nullptr,size_t count=0) {
     using Handle=std::decay_t<decltype(arrays[0][0][0])>;
     TextureArrayMembership<Handle> live;
     for(const auto& item:cache)live.insert(item.second.Texture.TextureID);
+    protectSceneFreeLayers(cache,free,keys,count,live);
     return pruneTextureArrays(arrays,free,live,retire);
 }
 
@@ -86,7 +114,8 @@ constexpr uint64_t textureCacheKey(uint32_t param,uint32_t palette) noexcept {
 // churn without reclaiming its device allocation.
 template<class Cache,class Arrays,class Free,class Retire>
 size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
-                                 const uint64_t* keys,size_t count,Retire&& retire) {
+                                 const uint64_t* keys,size_t count,Retire&& retire,
+                                 bool preserveFree=false) {
     using Handle=std::decay_t<decltype(arrays[0][0][0])>;
     TextureArrayMembership<Handle> protectedArrays;
     // Scene keys are sorted and unique. Probe only the smaller set:
@@ -102,6 +131,7 @@ size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
             if(std::binary_search(keys,keys+count,item.first))
                 protectedArrays.insert(item.second.Texture.TextureID);
     }
+    if(preserveFree)protectSceneFreeLayers(cache,free,keys,count,protectedArrays);
     for(auto it=cache.begin();it!=cache.end();){
         if(!protectedArrays.count(it->second.Texture.TextureID))it=cache.erase(it);
         else ++it;
@@ -162,7 +192,7 @@ size_t relieveTexturePressure(Cache& cache,const uint64_t* keys,size_t count,
     auto demand=cache.RequiredTextureDemand(keys,count);
     auto action=texturePressureAction(demand,remainingBytes,remainingArrays,pressured,critical);
     if(action==TexturePressureAction::None)return 0;
-    if(action==TexturePressureAction::Unused)return cache.PruneUnusedArrays();
+    if(action==TexturePressureAction::Unused)return cache.PruneUnusedArrays(keys,count);
     if(cache.RecycleColdLayers(keys,count)){
         demand=cache.RequiredTextureDemand(keys,count);
         action=texturePressureAction(demand,remainingBytes,remainingArrays,pressured,critical);
