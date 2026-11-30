@@ -13,6 +13,9 @@ on:
       ndk_version:
         type: string
         required: true
+      catalog_validation:
+        type: boolean
+        default: false
       pgo_run_id:
         type: string
         default: ""
@@ -322,6 +325,28 @@ jobs:
             out/*.so
             out/build.json
             out/source.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Bind catalog proof to the actual verified binary
+        if: inputs.catalog_validation
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+          CORE: ${{ matrix.core }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p catalog-proof
+          python3 scripts/core_catalog_build_evidence.py proof \
+            --head "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --ndk "$NDK_VERSION" --artifact "$ARTIFACT" --report out/build.json \
+            --binary "out/${CORE}_libretro_android.so" --output catalog-proof/proof.json
+      - uses: actions/upload-artifact@v7
+        if: inputs.catalog_validation
+        with:
+          name: catalog-proof-${{ matrix.artifact }}
+          path: catalog-proof/proof.json
+          overwrite: true
           if-no-files-found: error
           retention-days: 14
 
