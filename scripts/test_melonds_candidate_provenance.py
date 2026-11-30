@@ -355,6 +355,42 @@ class RetainCandidateTests(unittest.TestCase):
                 self.assertEqual((output / "other").read_text(), "preserve")
                 self.assertEqual(list(output.parent.iterdir()), [output])
 
+    def test_partial_copy_and_rename_race(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            library = root / "built.so"
+            library.write_bytes(b"candidate")
+            output = root / "output"
+            core = {"repo": "wrapper", "commit": "a" * 40,
+                    "melonds_engine": {"repo": "engine", "commit": "b" * 40}}
+            module = "build_melonds_gles_candidate."
+
+            def partial_copy(source, destination):
+                destination.write_bytes(b"partial")
+                raise OSError("copy interrupted")
+
+            with patch(module + "shutil.copy2", side_effect=partial_copy):
+                with self.assertRaisesRegex(OSError, "copy interrupted"):
+                    retain_candidate(output, library, "arm64-v8a", False, core, root)
+            self.assertEqual(list(root.iterdir()), [library])
+
+            import os
+            real_replace = os.replace
+
+            def concurrent_replace(source, destination):
+                destination.mkdir()
+                (destination / "other").write_text("preserve")
+                real_replace(source, destination)
+
+            with patch(module + "candidate_recipe", return_value={}), \
+                 patch(module + "candidate_elf_evidence", return_value={}), \
+                 patch(module + "os.replace", side_effect=concurrent_replace):
+                with self.assertRaises(OSError):
+                    retain_candidate(output, library, "arm64-v8a", True, core, root)
+            self.assertEqual((output / "other").read_text(), "preserve")
+            self.assertEqual(set(root.iterdir()), {library, output})
+
+
     def test_symlink_output_rejected(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
