@@ -14,6 +14,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -37,9 +40,10 @@ data class PreparedGame(
     val remote: com.ambient.tv.romm.RommGameRef? = null,
     /** The selected experimental build profile; game data is shared across profiles. */
     val experimentalProfile: String? = null,
+    val cacheLease: GameCacheLease? = null,
 ) {
     val direct: Boolean get() = directContent != null
-    fun close() { directContent?.close() }
+    fun close() { try { directContent?.close() } finally { cacheLease?.close() } }
 }
 
 class UnknownGameException(val name: String) : IOException("No system for $name")
@@ -58,13 +62,34 @@ class GameRomPreparer @Inject constructor(
     private val directAccess: GameDirectAccess,
     private val remoteGames: javax.inject.Provider<com.ambient.tv.romm.RommGameData>,
 ) {
+    private val cacheMutex = Mutex()
+    private val cacheReservations = GameCacheReservations()
     private val cache: File get() = checkedGameCacheDirectory(
         checkedGameCacheDirectory(context.cacheDir.canonicalFile, "games"), "roms")
     private fun gameFolder(key: String): File = checkedGameCacheDirectory(cache, key)
 
-    suspend fun prepare(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean = false, systemOverride: String? = null, coreOverride: String? = null): PreparedGame = withContext(Dispatchers.IO) {
+    suspend fun prepare(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean = false, systemOverride: String? = null, coreOverride: String? = null): PreparedGame {
+        var acquired: GameCacheLease? = null
+        var ready: PreparedGame? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                cacheMutex.withLock {
+                    val lease = cacheReservations.reserve(sha1(fileId))
+                    acquired = lease
+                    prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
+                        .copy(cacheLease = lease).also { ready = it }
+                }
+            }
+        } catch (failure: Throwable) {
+            // withContext may discard a completed result during dispatch back to a cancelled caller.
+            try { ready?.close() } finally { acquired?.close() }
+            throw failure
+        }
+    }
+
+    private suspend fun prepareInternal(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean, systemOverride: String?, coreOverride: String?): PreparedGame = coroutineScope {
         // A RomM game is downloaded from its server into the same cache (see materialize).
-        if (com.ambient.tv.romm.RommKeys.owns(fileId)) return@withContext remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
+        if (com.ambient.tv.romm.RommKeys.owns(fileId)) return@coroutineScope remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
         val (sourceId, path) = FileKeys.parse(fileId)
         val source = store.sources().firstOrNull { it.id == sourceId } ?: throw FileNotFoundException(path)
         access.prepare(source)
@@ -91,7 +116,7 @@ class GameRomPreparer @Inject constructor(
         val doomPlaylist = sourceSystem?.id == "doom" && ext == "m3u"
         if (sourceSystem?.directoryContent == true && ext !in GameSystems.archiveExtensions && !doomPlaylist) {
             val playable = prepareEngineDirectory(source, entry, sourceSystem, key, onProgress)
-            return@withContext PreparedGame(
+            return@coroutineScope PreparedGame(
                 fileId = fileId, title = entry.name.substringBeforeLast('.'),
                 file = playable, system = sourceSystem, saveKey = key,
                 sourceName = source.name, entry = entry,
@@ -142,7 +167,7 @@ class GameRomPreparer @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 throw GameDirectUnavailableException("Direct ROM access unavailable; choose a local cache fallback", error)
             }
-            return@withContext PreparedGame(
+            return@coroutineScope PreparedGame(
                 fileId = fileId,
                 title = entry.name.substringBeforeLast('.'),
                 file = File(virtualPath), system = sourceSystem, saveKey = key,
@@ -193,7 +218,7 @@ class GameRomPreparer @Inject constructor(
                 trim(keep = folder)
                 val chosen = GameSystems.forPreparedFile(single, preparedPath(single), assignedId)
                     ?: throw UnknownGameException(entry.name)
-                return@withContext PreparedGame(fileId = fileId,
+                return@coroutineScope PreparedGame(fileId = fileId,
                     title = entry.name.substringBeforeLast('.'), file = single, system = chosen,
                     saveKey = key, sourceName = source.name, entry = entry)
             }
@@ -477,13 +502,13 @@ class GameRomPreparer @Inject constructor(
     }
 
     /** Bytes the copied games take up. */
-    fun cacheBytes(): Long = gameCacheTreeBytes(cache)
+    suspend fun cacheBytes(): Long = cacheMutex.withLock { gameCacheTreeBytes(cache) }
 
     /** Removes all copied games; saves and states stay. */
-    fun clearCache() { deleteGameCacheTree(cache) }
+    suspend fun clearCache() = cacheMutex.withLock { clearGameCacheTree(cache, cacheReservations.protectedKeys()) }
 
     /** Keeps the cache below [CACHE_LIMIT_BYTES], oldest games first. */
-    private fun trim(keep: File) = trimGameCacheTree(cache, keep, CACHE_LIMIT_BYTES)
+    private fun trim(keep: File) = trimGameCacheTree(cache, keep, CACHE_LIMIT_BYTES, cacheReservations.protectedKeys())
 
     companion object {
         const val CACHE_LIMIT_BYTES = 4L * 1024 * 1024 * 1024
