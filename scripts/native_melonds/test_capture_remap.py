@@ -342,6 +342,20 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Execute the actual negotiation method with deterministic Vulkan ABI stubs.
+        negotiation = (HERE / "ambient_vulkan_retro_negotiation.h").read_text()
+        start = negotiation.index("    static bool create(")
+        end = negotiation.index("    static retro_hw_render_context_negotiation_interface_vulkan& interface()", start)
+        (work / "ambient_negotiation_hook.inc").write_text(negotiation[start:end])
+        start = negotiation.index("    struct Identity {")
+        end = negotiation.index("\n};", start)
+        (work / "ambient_negotiation_identity.inc").write_text(negotiation[start:end] + "\n")
+        executable = work / "negotiation-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_negotiation_test.cpp"), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+
 
 if __name__ == "__main__":
     main()
