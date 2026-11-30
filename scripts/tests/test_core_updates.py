@@ -440,11 +440,13 @@ class CoreUpdateTest(unittest.TestCase):
         catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
         for name, graphics in (("mednafen_ngp", "mednafen/ngp/gfx.c"),
                                ("mednafen_vb", "mednafen/vb/vip.c"),
-                               ("mednafen_supergrafx", "mednafen/pce_fast/vdc.cpp")):
+                               ("mednafen_supergrafx", "mednafen/pce_fast/vdc.cpp"),
+                               ("mesen", "Core/DefaultVideoFilter.cpp")):
             core = catalog[name]
             required = patched_sources(name, "arm64-v8a", "optimized")
             self.assertIn(graphics, required)
-            sources = dict.fromkeys(required | {"jni/Android.mk"}, b"fixture")
+            entrypoint = (Path(core["jni"]) / "jni/Android.mk").as_posix()
+            sources = dict.fromkeys(required | {entrypoint}, b"fixture")
             def fetch(url):
                 path = url.split(NEW + "/", 1)[1]
                 if path not in sources:

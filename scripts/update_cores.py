@@ -81,12 +81,8 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files = {path for path, _, _ in PATCHES[name]}
     elif name == "bsnes":
         files = {"bsnes/target-libretro/libretro.cpp", "bsnes/target-libretro/program.cpp", "libco/arm.c"}
-    elif name == "mesen":
-        files = {"Libretro/libretro.cpp"}
-    elif name == "sameboy":
-        files = {"libretro/libretro.c"}
     else:
-        # Non-table PCE, fixed-state and graphics recipes share the production
+        # Non-table graphics and fixed-state recipes share the production
         # linked-source inventory. Fetch new translation units before patching.
         files = set(patched_sources(name, "arm64-v8a", "optimized"))
     files.update(CORE_SOURCES.get(name, ()))
