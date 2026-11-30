@@ -70,5 +70,49 @@ extern "C" void stereo(const int16_t *a,int16_t *b,unsigned n){ambient_nestopia_
                 self.assertIn(expected,asm.read_text())
 
 
+    def test_audio_length_contract(self):
+        statement = next(new for path, old, new in PATCHES["nestopia"]
+                         if old == "   unsigned frames = audio->length[0];")
+        cxx=shutil.which("c++")
+        self.assertIsNotNone(cxx)
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"length.cpp"
+            path.write_text(r"""#include <stddef.h>
+#include <limits.h>
+#include <assert.h>
+#include <stdio.h>
+#define SAMPLERATE 48000
+struct Output { unsigned length[2]; };
+static unsigned checked(bool executed, Output *audio, int audio_spf)
+{
+"""+statement+r"""
+   return frames;
+}
+int main()
+{
+   unsigned cases=0;
+   Output audio={{0,0}};
+   for(int capacity=-2;capacity<=962;++capacity)
+      for(unsigned length=0;length<=962;++length)
+      {
+         audio.length[0]=length;
+         assert(checked(true,&audio,capacity)==
+                (capacity>=0 && capacity<=960 && length<=static_cast<unsigned>(capacity)?length:0));
+         assert(checked(false,NULL,capacity)==0);
+         ++cases;
+      }
+   audio.length[0]=UINT_MAX;
+   assert(checked(true,&audio,960)==0);
+   assert(checked(true,&audio,-1)==0);
+   printf("%u audio output length checks passed\n",cases+2);
+}
+""")
+            binary=path.with_suffix("")
+            subprocess.run([cxx,"-std=c++98","-O1","-Wall","-Wextra","-Werror",
+                            "-fsanitize=address,undefined","-fno-sanitize-recover=all",
+                            "-no-pie",str(path),"-o",str(binary)],check=True)
+            subprocess.run([str(binary)],check=True)
+
+
 if __name__ == "__main__":
     unittest.main()
