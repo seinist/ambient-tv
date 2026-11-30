@@ -74,3 +74,28 @@ class CoreMatrixShardsTest(unittest.TestCase):
                 partition({"include": [matrix["include"][0]] * 2})
             with self.assertRaisesRegex(ValueError, "Single core"):
                 partition({"include": [{"artifact": "large", "args": "x"*MAX_OUTPUT_BYTES}]})
+
+
+class CoreMatrixSizeAccountingTest(unittest.TestCase):
+    def test_exact_unicode_and_separator_boundaries(self):
+        jobs = [{"artifact": str(i), "args": "é😀\\\n\"", "nested": [None, True, 42]}
+                for i in range(3)]
+        exact = len(encode(jobs[:2]).encode("utf-16-le"))
+        for delta, first_count in ((-1, 1), (0, 2), (1, 2)):
+            with self.subTest(delta=delta), patch("core_matrix_shards.MAX_OUTPUT_BYTES", exact + delta):
+                shards = partition({"include": jobs})
+                self.assertEqual(len(shards[0]), first_count)
+                self.assertEqual([j for shard in shards for j in shard], jobs)
+                self.assertTrue(all(len(encode(s).encode("utf-16-le")) <= exact + delta for s in shards))
+        single = len(encode(jobs[:1]).encode("utf-16-le"))
+        with patch("core_matrix_shards.MAX_OUTPUT_BYTES", single - 1):
+            with self.assertRaisesRegex(ValueError, "Single core"):
+                partition({"include": jobs[:1]})
+
+    def test_each_recipe_serialized_once_during_partition(self):
+        jobs = [{"artifact": str(i), "args": "x"} for i in range(MAX_JOBS * 2 + 1)]
+        with patch("core_matrix_shards.json.dumps", wraps=json.dumps) as dumps:
+            shards = partition({"include": jobs})
+        self.assertEqual(dumps.call_count, len(jobs) + 1)
+        self.assertEqual([len(s) for s in shards], [MAX_JOBS, MAX_JOBS, 1])
+        self.assertEqual([j for shard in shards for j in shard], jobs)
