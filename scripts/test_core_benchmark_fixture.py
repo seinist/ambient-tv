@@ -63,12 +63,94 @@ class FixtureTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fixture.regular_digest(path, before)
             original = fixture.regular_digest
-            def change_directory(p, st):
-                result = original(p, st)
+            def change_directory(p, st, dir_fd=None):
+                result = original(p, st, dir_fd)
                 (root/'unexpected').touch()
                 return result
             with patch.object(fixture, 'regular_digest', side_effect=change_directory), self.assertRaises(ValueError):
                 fixture.snapshot_tree(root)
+
+    def test_cumulative_utf8_path_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'ü').mkdir()
+            (root/'ü'/'a').touch()
+            (root/'ü'/'b').touch()
+            # 2 bytes for the directory, 4 bytes for each full file path.
+            files, dirs = fixture.snapshot_tree(root, max_path_bytes=10)
+            self.assertEqual(list(files), ['ü/a', 'ü/b'])
+            self.assertEqual(dirs, ['ü'])
+            with self.assertRaisesRegex(ValueError, 'path budget'):
+                fixture.snapshot_tree(root, max_path_bytes=9)
+
+    def test_root_swap_between_stat_and_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            root = parent/'root'
+            root.mkdir()
+            (root/'rom').write_bytes(b'original')
+            original_open = os.open
+
+            def swap(path, flags, *args, **kwargs):
+                if path == root:
+                    root.rename(parent/'old')
+                    root.mkdir()
+                    (root/'rom').write_bytes(b'foreign')
+                return original_open(path, flags, *args, **kwargs)
+
+            with patch.object(fixture.os, 'open', side_effect=swap), \
+                    patch.object(fixture, 'regular_digest') as digest, \
+                    self.assertRaisesRegex(ValueError, 'changed before scan'):
+                fixture.snapshot_tree(root)
+            digest.assert_not_called()
+
+    def test_directory_swap_before_child_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            root = parent/'root'
+            nested = root/'nested'
+            nested.mkdir(parents=True)
+            external = parent/'external'
+            external.mkdir()
+            (external/'rom').write_bytes(b'foreign')
+            original_open = os.open
+
+            def swap(path, flags, *args, **kwargs):
+                if path == 'nested':
+                    nested.rename(parent/'old')
+                    nested.symlink_to(external, target_is_directory=True)
+                return original_open(path, flags, *args, **kwargs)
+
+            with patch.object(fixture.os, 'open', side_effect=swap), \
+                    patch.object(fixture, 'regular_digest') as digest, \
+                    self.assertRaises(OSError):
+                fixture.snapshot_tree(root)
+            digest.assert_not_called()
+
+    def test_directory_swap_during_hash_does_not_redirect_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            root = parent/'root'
+            nested = root/'nested'
+            nested.mkdir(parents=True)
+            (nested/'rom').write_bytes(b'original')
+            external = parent/'external'
+            external.mkdir()
+            (external/'rom').write_bytes(b'foreign')
+            original_digest = fixture.regular_digest
+            observed = []
+
+            def swap(path, st, dir_fd=None):
+                nested.rename(parent/'old')
+                nested.symlink_to(external, target_is_directory=True)
+                observed.append(original_digest(path, st, dir_fd))
+                return observed[-1]
+
+            with patch.object(fixture, 'regular_digest', side_effect=swap), \
+                    self.assertRaisesRegex(ValueError, 'changed during scan'):
+                fixture.snapshot_tree(root)
+            self.assertEqual(observed, [hashlib.sha256(b'original').hexdigest()])
+            self.assertEqual((external/'rom').read_bytes(), b'foreign')
 
     def test_output_must_be_outside_both_trees(self):
         with tempfile.TemporaryDirectory() as tmp:
