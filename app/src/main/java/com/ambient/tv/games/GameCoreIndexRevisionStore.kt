@@ -40,7 +40,6 @@ internal interface CoreIndexRevisionStore {
  */
 internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionStore {
     private val root = directory.toPath().toAbsolutePath().normalize()
-    private val heldLocks = ThreadLocal<MutableSet<Path>>()
 
     private fun path(profile: String): Path {
         require(profile in setOf("baseline", "optimized", "optimized-a57"))
@@ -66,12 +65,29 @@ internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionSt
         else sameIdentity(before, after) && before.size() == after.size() &&
             before.lastModifiedTime() == after.lastModifiedTime()
 
-    override fun <T> withLock(profile: String, action: () -> T): T = synchronized(processLock) {
+    private fun lockPath(profile: String): Path {
         path(profile)
-        val lockPath = root.resolveSibling("${root.fileName}.$profile.lock")
-        val held = heldLocks.get() ?: HashSet<Path>().also { heldLocks.set(it) }
-        // Public load/save also lock when called directly; the guard already holds this lock.
-        if (lockPath in held) return@synchronized action()
+        return root.resolveSibling("${root.fileName}.$profile.lock")
+    }
+
+    private fun checkLock(profile: String) {
+        val path = lockPath(profile)
+        val locked = heldLocks.get()?.get(path) ?: throw IOException("Core index ledger lock is not held")
+        val current = regular(path) ?: throw IOException("Missing core index ledger lock")
+        if (!sameIdentity(locked, current)) throw IOException("Core index ledger lock was replaced")
+    }
+
+    override fun <T> withLock(profile: String, action: () -> T): T = synchronized(processLock) {
+        val lockPath = lockPath(profile)
+        val held = heldLocks.get() ?: HashMap<Path, BasicFileAttributes>().also { heldLocks.set(it) }
+        // Direct load/save and independently constructed stores can share a held lock on this
+        // thread. Never reacquire an overlapping OS lock or trust a replaced lock pathname.
+        if (lockPath in held) {
+            checkLock(profile)
+            val result = action()
+            checkLock(profile)
+            return@synchronized result
+        }
         try {
             val existing = regular(lockPath)
             FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
@@ -79,11 +95,10 @@ internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionSt
                     val locked = regular(lockPath) ?: throw IOException("Missing core index ledger lock")
                     if (existing != null && !sameIdentity(existing, locked))
                         throw IOException("Core index ledger lock was replaced")
-                    held.add(lockPath)
+                    held[lockPath] = locked
                     try {
                         val result = action()
-                        val after = regular(lockPath) ?: throw IOException("Missing core index ledger lock")
-                        if (!sameIdentity(locked, after)) throw IOException("Core index ledger lock was replaced")
+                        checkLock(profile)
                         result
                     } finally { held.remove(lockPath) }
                 }
@@ -121,6 +136,7 @@ internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionSt
             // Legacy single-copy migration or recovery after the primary rename.
             writeSnapshot(profile, anchor, current)
         }
+        requireSameDirectory(root, checkNotNull(parent))
         return current
     }
 
@@ -214,7 +230,12 @@ internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionSt
             requireSameDirectory(parent, directory)
             if (!sameFile(existing, regular(file))) throw IOException("Core index ledger target changed during write")
             val written = regular(stage) ?: throw IOException("Missing staged core index ledger")
-            if (!sameIdentity(stageIdentity, written)) throw IOException("Core index ledger stage was replaced")
+            if (!sameIdentity(stageIdentity, written) || readSnapshot(profile, stage) != snapshot ||
+                !sameFile(written, regular(stage)))
+                throw IOException("Core index ledger stage changed before publication")
+            requireSameDirectory(parent, directory)
+            if (!sameFile(existing, regular(file))) throw IOException("Core index ledger target changed during verification")
+            checkLock(profile)
             Files.move(stage, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
             // Do not unlink a replacement stage in an observably replaced directory.
@@ -239,6 +260,7 @@ internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionSt
 
     private companion object {
         val processLock = Any()
+        val heldLocks = ThreadLocal<MutableMap<Path, BasicFileAttributes>>()
         const val MAGIC = 0x41434931 // ACI1
         const val DIGEST_BYTES = 32
         const val MAX_TAGS = 4096
