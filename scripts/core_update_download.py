@@ -58,6 +58,11 @@ def directory_identity(fd):
     return attrs.st_dev, attrs.st_ino
 
 
+def staged_identity(attrs):
+    return (attrs.st_dev, attrs.st_ino, attrs.st_mode, attrs.st_size,
+            attrs.st_mtime_ns, attrs.st_ctime_ns)
+
+
 def open_source_parent(root_fd, parts, *, create=False):
     """Traverse only actual directories relative to the owned staging root."""
     fd = os.dup(root_fd)
@@ -93,12 +98,18 @@ def require_absent(parent, name):
 
 def write_source(parent, name, data):
     fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                 0o600, dir_fd=parent)
+                 0o666, dir_fd=parent)
     identity = directory_identity(fd)
     try:
         with os.fdopen(fd, "wb") as stream:
             if stream.write(data) != len(data):
                 raise OSError("Short core source staging write")
+            stream.flush()
+            observed = staged_identity(os.fstat(stream.fileno()))
+        if (observed[3] != len(data)
+                or staged_identity(os.stat(name, dir_fd=parent, follow_symlinks=False)) != observed):
+            raise ValueError("Core source staging file changed")
+        return observed
     except BaseException:
         # Never unlink a path that has been replaced by another inode.
         try:
@@ -117,9 +128,14 @@ class NoSourceRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError("Pinned core source redirect refused")
 
 
-def fetch_core_source(url, *, opener=None):
+def fetch_core_source(url, *, opener=None, max_bytes=None):
     """Fetch one complete identity-encoded response, never an unbounded body."""
     validate_source_url(url)
+    if max_bytes is None:
+        max_bytes = MAX_SOURCE_FILE_BYTES
+    if type(max_bytes) is not int or max_bytes < 0:
+        raise ValueError("Invalid core source byte limit")
+    max_bytes = min(max_bytes, MAX_SOURCE_FILE_BYTES)
     request = urllib.request.Request(url, headers={
         "User-Agent": "ambient-tv-core-updater/1.0", "Accept-Encoding": "identity",
     })
@@ -143,9 +159,9 @@ def fetch_core_source(url, *, opener=None):
                 if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,10}", lengths[0]):
                     raise ValueError("Invalid core source Content-Length")
                 expected = int(lengths[0])
-                if expected > MAX_SOURCE_FILE_BYTES:
+                if expected > max_bytes:
                     raise ValueError("Core source exceeds download byte limit")
-            limit = MAX_SOURCE_FILE_BYTES if expected is None else expected
+            limit = max_bytes if expected is None else expected
             data = bytearray()
             while True:
                 if time.monotonic() - started > DOWNLOAD_DEADLINE:
@@ -213,6 +229,7 @@ class SourceDownloadBudget:
                     os.close(parent)
             # Count planned directory entries conservatively across stages.
             self.directories += len(directories)
+            observed_files = {}
             for parts, url in files.items():
                 if self.bytes >= MAX_SOURCE_TREE_BYTES:
                     raise ValueError("Core source total byte budget exceeded")
@@ -220,7 +237,11 @@ class SourceDownloadBudget:
                 parent = open_source_parent(root_fd, parts[:-1], create=True)
                 try:
                     require_absent(parent, parts[-1])
-                    data = fetch(url)
+                    remaining = min(MAX_SOURCE_FILE_BYTES, MAX_SOURCE_TREE_BYTES - self.bytes)
+                    # The production transport stops at the remaining shared
+                    # budget; injected fetch callbacks retain their one-arg API.
+                    data = (fetch(url, max_bytes=remaining) if fetch is fetch_core_source
+                            else fetch(url))
                     if (not isinstance(data, bytes)
                             or len(data) > min(MAX_SOURCE_FILE_BYTES, MAX_SOURCE_TREE_BYTES - self.bytes)):
                         raise ValueError("Core source byte budget exceeded")
@@ -232,11 +253,24 @@ class SourceDownloadBudget:
                     try:
                         if directory_identity(current) != directory_identity(parent):
                             raise ValueError("Core source staging directory changed")
-                        write_source(current, parts[-1], data)
+                        observed_files[parts] = (directory_identity(current),
+                                                 write_source(current, parts[-1], data))
                     finally:
                         os.close(current)
                     self.entries += 1
                     self.bytes += len(data)
+                finally:
+                    os.close(parent)
+            # A later network operation must not invalidate an earlier
+            # staged source unnoticed. Check the observed graph without a
+            # second payload read.
+            for parts, (directory, observed) in observed_files.items():
+                parent = open_source_parent(root_fd, parts[:-1])
+                try:
+                    if (directory_identity(parent) != directory
+                            or staged_identity(os.stat(parts[-1], dir_fd=parent,
+                                                       follow_symlinks=False)) != observed):
+                        raise ValueError("Core source staging file changed")
                 finally:
                     os.close(parent)
             require_root(root, root_fd)
