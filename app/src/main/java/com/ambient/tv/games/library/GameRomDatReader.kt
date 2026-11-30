@@ -32,8 +32,8 @@ object GameRomDatReader {
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
         val reader = PushbackReader(BufferedReader(InputStreamReader(limited, decoder)), 1)
-        // Inspect decoded characters, not arbitrary EF/BB/BF bytes. A UTF-8 BOM is
-        // permitted only at the beginning; the same strict decoder feeds both parsers.
+        // Inspect decoded characters, not arbitrary EF/BB/BF bytes. Strip the leading
+        // UTF-8 BOM; the same strict decoder feeds both parsers.
         var first = reader.read()
         if (first == 0xFEFF) first = reader.read()
         while (first >= 0 && first.toChar().isWhitespace()) {
@@ -125,7 +125,7 @@ object GameRomDatReader {
                 ClrMameProTokens.CLOSE -> {
                     val closed = blocks.removeLastOrNull() ?: throw IOException("Unexpected closing parenthesis in DAT")
                     if (closed == "rom" && blocks.lastOrNull() in GAME_BLOCKS) {
-                        val crc = romCrc?.trim()?.uppercase(Locale.ROOT)
+                        val crc = romCrc
                         if (crc != null && crc.matches(CRC)) {
                             if (pendingRoms.size >= MAX_ENTRIES) throw IOException("DAT record contains too many ROMs")
                             val fallback = romName?.substringBeforeLast('.')?.trim()?.takeIf(::validTitle)
@@ -136,14 +136,15 @@ object GameRomDatReader {
                     } else if (closed in GAME_BLOCKS) {
                         // CMP fields can appear in any order. Resolve every ROM against the
                         // final game name, and never publish an incomplete game record.
-                        val name = gameName?.trim()?.takeIf(String::isNotBlank)
-                        for (rom in pendingRoms) {
-                            checkDatInterrupted()
-                            val title = name ?: rom.fallbackTitle ?: continue
-                            if (!validTitle(title)) continue
-                            if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
-                            receive(Entry(rom.crc, title))
-                            checkDatInterrupted()
+                        val name = gameName?.takeIf(String::isNotBlank)
+                        if (name == null || validTitle(name)) {
+                            for (rom in pendingRoms) {
+                                checkDatInterrupted()
+                                val title = name ?: rom.fallbackTitle ?: continue
+                                if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
+                                receive(Entry(rom.crc, title))
+                                checkDatInterrupted()
+                            }
                         }
                         pendingRoms.clear()
                         gameName = null
@@ -153,6 +154,14 @@ object GameRomDatReader {
                 else -> {
                     val key = token.text.lowercase(Locale.ROOT)
                     val next = tokens.next()
+                    val scope = blocks.lastOrNull()
+                    val identityField = !token.quoted && when (scope) {
+                        in GAME_BLOCKS -> key == "name"
+                        "rom" -> key == "name" || key == "crc"
+                        else -> false
+                    }
+                    if (identityField && (next == null || next == ClrMameProTokens.OPEN || next == ClrMameProTokens.CLOSE))
+                        throw IOException("Missing DAT identity field value")
                     // EOF immediately after a new record keyword is also truncation,
                     // even though the opening parenthesis was never received.
                     if (blocks.isEmpty() && !token.quoted && key in TOP_LEVEL_BLOCKS &&
