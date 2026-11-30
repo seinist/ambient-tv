@@ -175,7 +175,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root/"a.d").write_text("a.o: src/a.cpp \\\n src/b.h\nsrc/b.h:\n")
-            self.assertEqual(source_dependencies(["-c", "src/a.cpp", "-MF", "a.d"], root),
+            self.assertEqual(source_dependencies(["-MMD", "-c", "src/a.cpp", "-MF", "a.d"], root),
                              {root/"src/a.cpp", root/"src/b.h"})
 
     def test_pgo_acceleration_matches_optimized(self):
