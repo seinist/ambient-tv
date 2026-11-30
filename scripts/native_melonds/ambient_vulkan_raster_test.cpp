@@ -1056,6 +1056,112 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     std::puts("PASS real DS 2D background, sprite, compositor and partial forced blank output");
 }
 
+// Force texture staging rollover with a small arena. Both previously
+// submitted and newly recorded image layers must remain available.
+static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint32_t family) {
+    VkQueue queue{};vkGetDeviceQueue(device,family,0,&queue);
+    NativeFrameSlot frame;
+    check(frame.initialize(physical,device,family,{1024,8,8,16}),"rollover slot");
+    check(frame.begin(),"begin rollover frame");
+    TextureArrayPool pool;
+    require(pool.initialize(physical,device),"rollover pool");
+    struct Context {NativeFrameSlot* frame;VkQueue queue;unsigned count;VkCommandBuffer command;};
+    Context context{&frame,queue,0,frame.command()};
+    auto rollover=[](void* opaque) noexcept ->VkResult {
+        auto& c=*static_cast<Context*>(opaque);
+        ++c.count;
+        auto r=c.frame->submit(c.queue);
+        if(r==VK_SUCCESS)r=c.frame->wait();
+        if(r==VK_SUCCESS)r=c.frame->begin();
+        if(r==VK_SUCCESS&&c.frame->command()!=c.command)r=VK_ERROR_INITIALIZATION_FAILED;
+        return r;
+    };
+    require(pool.beginFrame(frame.command(),frame.uploads(),rollover,&context,256),"bind rollover pool");
+    const auto handle=pool.generate(8,8,4);
+    require(handle!=0,"rollover texture array");
+    std::array<uint32_t,64> pixels{};
+    for(unsigned layer=0;layer<4;++layer){
+        pixels.fill(0x1f000000u|(layer+1u));
+        pool.upload(handle,8,8,layer,pixels.data());
+        check(pool.status(),"rollover upload");
+    }
+    require(context.count==1&&frame.uploads().used()==256&&
+            frame.uploads().canAppend(256),"rollover did not preserve final reserve");
+    pool.endFrame();
+    // Read every layer after the partial submission, including the first
+    // three which were uploaded before the command pool was recycled.
+    VkBufferCreateInfo bi{};bi.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bi.size=1024;bi.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer buffer{};check(vkCreateBuffer(device,&bi,nullptr,&buffer),"rollover readback buffer");
+    VkMemoryRequirements req{};vkGetBufferMemoryRequirements(device,buffer,&req);
+    VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
+    require(memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex),"rollover host memory");
+    VkDeviceMemory memory{};check(vkAllocateMemory(device,&ai,nullptr,&memory),"rollover readback memory");
+    check(vkBindBufferMemory(device,buffer,memory,0),"bind rollover readback");
+    VkImageMemoryBarrier barrier{};barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    barrier.srcAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
+    barrier.oldLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    barrier.image=pool.image(handle);barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,4};
+    vkCmdPipelineBarrier(frame.command(),VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+    VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,4};copy.imageExtent={8,8,1};
+    vkCmdCopyImageToBuffer(frame.command(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
+    VkBufferMemoryBarrier host{};host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+    host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
+    host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;host.buffer=buffer;host.size=1024;
+    vkCmdPipelineBarrier(frame.command(),VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+        0,0,nullptr,1,&host,0,nullptr);
+    check(frame.submit(queue),"submit rollover remainder");check(frame.wait(),"retire rollover remainder");
+    void* mapped=nullptr;check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"map rollover readback");
+    const auto* words=static_cast<const uint32_t*>(mapped);
+    for(unsigned i=0;i<256;++i)require(words[i]==(0x1f000000u|(i/64+1u)),"rollover texture pixel");
+    vkUnmapMemory(device,memory);vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
+    frame.reset();pool.reset();
+
+    // Reset must permit reinitializing the same pool. An upload which
+    // cannot fit even an empty slot must not call the rollover callback.
+    check(frame.initialize(physical,device,family,{1024,8,8,16}),"reinitialize rollover slot");
+    check(frame.begin(),"begin impossible rollover request");
+    require(pool.initialize(physical,device),"reinitialize rollover texture pool");
+    context.count=0;context.command=frame.command();
+    require(!pool.beginFrame(frame.command(),frame.uploads(),rollover,nullptr,900),
+            "rollover accepted missing callback context");
+    require(pool.beginFrame(frame.command(),frame.uploads(),rollover,&context,900),
+            "bind impossible rollover fixture");
+    const auto impossible=pool.generate(8,8,1);
+    require(impossible!=0,"impossible rollover texture");
+    pool.upload(impossible,8,8,0,pixels.data());
+    require(pool.status()==VK_ERROR_OUT_OF_HOST_MEMORY&&context.count==0&&
+            frame.uploads().used()==0&&!frame.submissionAccepted(),
+            "impossible upload submitted speculative work");
+    pool.endFrame();check(frame.discard(),"discard impossible upload");
+    pool.reset();
+
+    // A failed retirement is propagated without recording more uploads.
+    check(frame.begin(),"begin failed rollover fixture");
+    require(pool.initialize(physical,device),"reinitialize failed rollover pool");
+    auto reject=[](void* opaque) noexcept ->VkResult {
+        ++static_cast<Context*>(opaque)->count;
+        return VK_ERROR_OUT_OF_HOST_MEMORY;
+    };
+    require(pool.beginFrame(frame.command(),frame.uploads(),reject,&context,256),
+            "bind failed rollover fixture");
+    const auto failure=pool.generate(8,8,4);
+    require(failure!=0,"failed rollover texture");
+    for(unsigned layer=0;layer<3;++layer)pool.upload(failure,8,8,layer,pixels.data());
+    check(pool.status(),"pre-failure uploads");
+    pool.upload(failure,8,8,3,pixels.data());
+    require(pool.status()==VK_ERROR_OUT_OF_HOST_MEMORY&&context.count==1&&
+            frame.uploads().used()==768&&!frame.submissionAccepted(),
+            "failed rollover wrote or submitted an extra upload");
+    pool.endFrame();check(frame.discard(),"discard failed rollover");
+    frame.reset();pool.reset();
+    std::puts("PASS texture upload rollover, four persistent array layers and failure controls");
+}
+
 // Instantiate the ring against the exact upstream libretro v5 types.
 // The simulated frontend waits for the real Vulkan queue and records
 // the borrowed metadata pointer, just as a hardware frontend would.
@@ -1382,6 +1488,7 @@ int main() {
     executeCapture(physical,device,family);
     execute2D(physical,device,family);
     executeRetroRing(physical,device,family);
+    executeUploadRollover(physical,device,family);
     executeScene(physical,device,family,false);
     executeScene(physical,device,family,true);
     vkDestroyPipelineCache(device, cache, nullptr);

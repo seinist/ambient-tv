@@ -123,7 +123,10 @@ public:
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         cpuBackedCaptures_.reset();captureMapped_=false;allocatedCaptureKey_=64;
         if(!display_.beginFrame()||!captures_.prepare(frame.command())||
-           !scene().bindFrame(frame,captures_.sampled128(),captures_.sampled256())||
+           !scene().bindFrame(frame,captures_.sampled128(),captures_.sampled256(),
+                [](void* context) noexcept {
+                    return static_cast<EmulatorRenderer*>(context)->retireRecording();
+                },this)||
            !main().bindFrame(frame,captures_,scene())||!sub().bindFrame(frame,captures_,scene())){
             fail(VK_ERROR_INITIALIZATION_FAILED);return false;
         }
@@ -569,13 +572,24 @@ private:
         const bool descriptorPressure=frame_->descriptors().pressured()||
             (before3D&&!frame_->descriptors().hasCapacity(sceneReserve));
         if(frame_->uploads().used()<16ull*1024*1024&&!descriptorPressure)return;
+        auto r=retireRecording();
+        if(r==VK_SUCCESS&&before3D&&!frame_->descriptors().hasCapacity(sceneReserve))
+            fail(VK_ERROR_OUT_OF_POOL_MEMORY);
+    }
+    // Safe at callback boundaries and during the 3D texture-decode phase:
+    // persistent images retain their layout, and no render pass is open.
+    // The slot and its command-buffer handle remain the same.
+    VkResult retireRecording() noexcept {
+        if(status_!=VK_SUCCESS)return status_;
+        if(!frame_||!frame_->command())return VK_ERROR_INITIALIZATION_FAILED;
+        const auto command=frame_->command();
         auto r=queue_.submit(*frame_);
         if(frame_->submissionAccepted())captureSubmissionAccepted();
         if(r==VK_SUCCESS)r=frame_->wait();
         if(r==VK_SUCCESS)r=frame_->begin();
-        if(r==VK_SUCCESS&&before3D&&!frame_->descriptors().hasCapacity(sceneReserve))
-            r=VK_ERROR_OUT_OF_POOL_MEMORY;
+        if(r==VK_SUCCESS&&frame_->command()!=command)r=VK_ERROR_INITIALIZATION_FAILED;
         if(r!=VK_SUCCESS)fail(r);
+        return r;
     }
     int resolveAuxCapture(const DisplayLineInputs& inputs) noexcept {
         if(!inputs.vram||!(GPU.VRAMMap_LCDC&(1u<<inputs.bank)))return -1;

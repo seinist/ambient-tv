@@ -53,12 +53,16 @@ public:
         else {bitmapDirty_=3;force_=true;status_=VK_SUCCESS;}
     }
     bool bindFrame(NativeFrameSlot& frame,const VkDescriptorImageInfo& capture128,
-                   const VkDescriptorImageInfo& capture256) noexcept {
+                   const VkDescriptorImageInfo& capture256,TextureArrayPool::Rollover rollover,
+                   void* context) noexcept {
         if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command()||
-           !capture128.imageView||!capture256.imageView)return false;
-        frame_=&frame;capture128_=capture128;capture256_=capture256;return true;
+           !capture128.imageView||!capture256.imageView||!rollover||!context)return false;
+        frame_=&frame;capture128_=capture128;capture256_=capture256;
+        rollover_=rollover;rolloverContext_=context;return true;
     }
-    void unbindFrame() noexcept {frame_=nullptr;capture128_={};capture256_={};}
+    void unbindFrame() noexcept {
+        frame_=nullptr;capture128_={};capture256_={};rollover_=nullptr;rolloverContext_=nullptr;
+    }
     VkResult status() const noexcept{return status_;}
     void captureChanged() noexcept{force_=true;}
     VkImageView view() const noexcept {
@@ -99,7 +103,21 @@ private:
         if(!force_&&!changed&&GPU3D.RenderFrameIdentical)return VK_SUCCESS;
         int capture[16]{};
         GPU.GetCaptureInfo_Texture(capture);
-        if(!textures_.beginFrame(cmd,upload))return VK_ERROR_INITIALIZATION_FAILED;
+        // All final geometry and clear-bitmap uploads must fit after the
+        // decoder finishes. No scene descriptors or render pass exist yet.
+        constexpr VkDeviceSize geometryBytes=VkDeviceSize(DsFrameGeometry::maxVertices)*dsVertexWords*4+
+            VkDeviceSize(DsFrameGeometry::maxIndices)*2+2ull*256*256*4+sizeof(DsShaderConfig)+48;
+        // Final-pass uniforms share the geometry uniform. Allow alignment
+        // padding for each of the remaining staging allocations.
+        const VkDeviceSize reserve=geometryBytes+8*uniformAlignment_+256;
+        if(!upload.canAppend(1,4,reserve)){
+            if(!upload.canFitFresh(1,4,reserve))return VK_ERROR_OUT_OF_HOST_MEMORY;
+            const auto retired=rollover_(rolloverContext_);
+            if(retired!=VK_SUCCESS)return retired;
+            if(!upload.canAppend(1,4,reserve))return VK_ERROR_OUT_OF_HOST_MEMORY;
+        }
+        if(!textures_.beginFrame(cmd,upload,rollover_,rolloverContext_,reserve))
+            return VK_ERROR_INITIALIZATION_FAILED;
         if(!dummy_)dummy_=textures_.generate(8,8,1);
         if(!dummy_)return textures_.status();
         if(!geometry_.prepare(GPU3D,texcache_,capture,scale_,better_))
@@ -183,6 +201,8 @@ private:
     uint8_t bitmapDirty_=3;
     uint32_t dummy_=0;
     NativeFrameSlot* frame_=nullptr;
+    TextureArrayPool::Rollover rollover_=nullptr;
+    void* rolloverContext_=nullptr;
     VkDescriptorImageInfo capture128_{},capture256_{};
     TextureArrayPool textures_;
     ::melonDS::Texcache<VulkanTexcacheLoader,uint32_t> texcache_;

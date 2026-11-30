@@ -53,7 +53,7 @@ jobs:
           fi
           native=false
           slang=false
-          if grep -Eq '^(app/src/(main|test)/java/com/ambient/tv/(games|ui/games|ui/gamepad)/|app/src/main/assets/games/|third_party_assets/game_shaders/|libretrodroid_wrapper/|scripts/(patches/(libretrodroid|librashader)/|native_libretro_vulkan/|host_vulkan_stubs/|native_rewind/|native_game_.*_test\.cpp|test_game_(audio|frame_pacing|filter_renderer|content|rewind|vulkan_presentation|vulkan_color|vulkan_sync|vulkan_slang)\.py|game_(filter_audit_sources|shader_output_wrapper)\.py|import_game_upscalers\.py|fetch_libretrodroid\.sh|instrument_libretro_trace\.py|verify_libretro_native_profile\.py|build_librashader_android\.sh|apply_librashader_patches\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
+          if grep -Eq '^(app/src/(main|test)/java/com/ambient/tv/(games|ui/games|ui/gamepad)/|app/src/main/assets/games/|third_party_assets/game_shaders/|libretrodroid_wrapper/|scripts/(patches/(libretrodroid|librashader)/|native_libretro_vulkan/|host_vulkan_stubs/|native_rewind/|native_game_.*_test\.cpp|test_game_(audio|frame_pacing|filter_renderer|content|rewind|vulkan_presentation|vulkan_color|vulkan_sync|vulkan_slang|vulkan_sampled_source)\.py|game_(filter_audit_sources|shader_output_wrapper)\.py|import_game_upscalers\.py|fetch_libretrodroid\.sh|instrument_libretro_trace\.py|verify_libretro_native_profile\.py|build_librashader_android\.sh|apply_librashader_patches\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
             native=true
           fi
           if grep -Eq '^(shader_packs/|app/src/main/assets/games/slang/|app/src/main/java/com/ambient/tv/games/GameShaderPack|app/src/main/java/com/ambient/tv/games/GameShaderNativeGraph|app/src/main/java/com/ambient/tv/ui/games/|scripts/(build_advanced_game_shader_pack\.py|game_shader_hdr_graphs\.py|shader_pack_jvm_check/|native_libretro_vulkan/|host_vulkan_stubs/|native_game_vulkan_slang_test\.cpp|test_game_vulkan_slang\.py|patches/(libretrodroid|librashader)/|build_librashader_android\.sh|apply_librashader_patches\.py|check_game_slang\.py|tests/test_check_game_slang\.py|test_librashader_preset_api\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
@@ -179,6 +179,9 @@ jobs:
       - name: Native Vulkan presentation contracts
         # Shared DAR/layout and frame-local native/GLES fallback, including resize and capture.
         run: python3 scripts/test_game_vulkan_presentation.py --sanitize
+
+      - name: Native Slang sampled-source capability cache
+        run: python3 scripts/test_game_vulkan_sampled_source.py --sanitize
 
       - name: Native Vulkan synchronization contracts
         # Inject real wait/submit/retirement failures without a physical GPU or C-boundary throws.

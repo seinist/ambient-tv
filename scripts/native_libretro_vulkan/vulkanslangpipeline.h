@@ -108,6 +108,9 @@ private:
     uint32_t activeTransfer = 0;
     uint32_t historyCount = 0;
     uint32_t feedbackMask = 0;
+    // The compiled chain and its enabled passes are immutable until releaseGpu.
+    bool sampledOnlyQueried = false;
+    bool sampledOnlySupported = false;
     std::chrono::steady_clock::time_point previousFrameTime {};
     bool hasPreviousFrameTime = false;
 

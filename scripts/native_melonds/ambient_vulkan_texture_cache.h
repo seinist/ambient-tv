@@ -2,6 +2,7 @@
 #pragma once
 #include "ambient_vulkan_target.h"
 #include "ambient_ds_mapped_range.h"
+#include "ambient_ds_upload_budget.h"
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -73,11 +74,9 @@ public:
                            VkDeviceSize& offset) noexcept {
         if(!recording_||!data||!bytes||!alignment||(alignment&(alignment-1)))
             return VK_ERROR_INITIALIZATION_FAILED;
-        if(used_>capacity_)return VK_ERROR_OUT_OF_HOST_MEMORY;
-        const auto padding=(alignment-(used_&(alignment-1)))&(alignment-1);
-        if(padding>capacity_-used_||bytes>capacity_-used_-padding)
+        uint64_t next=0;
+        if(!uploadPlacement(used_,capacity_,bytes,alignment,0,next))
             return VK_ERROR_OUT_OF_HOST_MEMORY;
-        const auto next=used_+padding;
         std::memcpy(static_cast<uint8_t*>(mapped_)+next,data,size_t(bytes));
         used_=next+bytes;offset=next;
         return VK_SUCCESS;
@@ -106,6 +105,14 @@ public:
     bool recording() const noexcept{return recording_;}
     VkBuffer buffer() const noexcept{return buffer_;}
     VkDeviceSize used() const noexcept{return used_;}
+    bool canAppend(VkDeviceSize bytes,VkDeviceSize alignment=4,VkDeviceSize reserve=0) const noexcept {
+        uint64_t offset=0;
+        return recording_&&uploadPlacement(used_,capacity_,bytes,alignment,reserve,offset);
+    }
+    bool canFitFresh(VkDeviceSize bytes,VkDeviceSize alignment=4,VkDeviceSize reserve=0) const noexcept {
+        uint64_t offset=0;
+        return buffer_&&uploadPlacement(0,capacity_,bytes,alignment,reserve,offset);
+    }
     // Owner must retire submitted work before destroying this object.
     void reset() noexcept {
         if(device_) {
@@ -141,11 +148,19 @@ public:
         if(device_||!physical||!device||!budget||budget>512ull*1024*1024)return false;
         physical_=physical;device_=device;budget_=budget;return true;
     }
-    bool beginFrame(VkCommandBuffer cmd,TextureUploadArena& arena) noexcept {
-        if(!device_||cmd_||!cmd||!arena.recording()||failure_!=VK_SUCCESS)return false;
-        cmd_=cmd;arena_=&arena;return true;
+    // Rollover is permitted only while decoding textures, before any
+    // scene render pass or scene descriptor/uniform allocation. The
+    // callback retires and begins the same slot and command-buffer handle.
+    using Rollover=VkResult(*)(void*) noexcept;
+    bool beginFrame(VkCommandBuffer cmd,TextureUploadArena& arena,
+                    Rollover rollover=nullptr,void* context=nullptr,VkDeviceSize reserve=0) noexcept {
+        if(!device_||cmd_||!cmd||!arena.recording()||failure_!=VK_SUCCESS||
+           (rollover&&!context)||(!rollover&&(context||reserve)))return false;
+        cmd_=cmd;arena_=&arena;rollover_=rollover;context_=context;reserve_=reserve;return true;
     }
-    void endFrame() noexcept{cmd_=VK_NULL_HANDLE;arena_=nullptr;}
+    void endFrame() noexcept{
+        cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
+    }
     VkResult status() const noexcept{return failure_;}
     VkDeviceSize allocatedBytes() const noexcept{return allocated_;}
     uint32_t generate(uint32_t width,uint32_t height,uint32_t layers) noexcept {
@@ -189,8 +204,18 @@ public:
         if(!cmd_||!arena_||!entry||width!=entry->width||height!=entry->height||layer>=entry->layers||!data){
             failed(VK_ERROR_INITIALIZATION_FAILED);return;
         }
+        const auto bytes=VkDeviceSize(width)*height*4;
+        if(!arena_->canAppend(bytes,4,reserve_)){
+            // An impossible request must not submit any speculative work.
+            if(!rollover_||!arena_->canFitFresh(bytes,4,reserve_)){
+                failed(VK_ERROR_OUT_OF_HOST_MEMORY);return;
+            }
+            const auto retired=rollover_(context_);
+            if(retired!=VK_SUCCESS){failed(retired);return;}
+            if(!arena_->canAppend(bytes,4,reserve_)){failed(VK_ERROR_OUT_OF_HOST_MEMORY);return;}
+        }
         VkDeviceSize offset=0;
-        const auto r=arena_->append(data,VkDeviceSize(width)*height*4,offset);
+        const auto r=arena_->append(data,bytes,offset);
         if(r!=VK_SUCCESS){failed(r);return;}
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -225,7 +250,8 @@ public:
     void reset() noexcept {
         endFrame();
         for(size_t i=0;i<used_;++i)arrays_[i].reset();
-        used_=0;allocated_=0;failure_=VK_SUCCESS;
+        used_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
+        physical_=VK_NULL_HANDLE;device_=VK_NULL_HANDLE;
     }
 private:
     struct Entry {
@@ -252,6 +278,9 @@ private:
     VkDevice device_=VK_NULL_HANDLE;
     VkCommandBuffer cmd_=VK_NULL_HANDLE;
     TextureUploadArena* arena_=nullptr;
+    Rollover rollover_=nullptr;
+    void* context_=nullptr;
+    VkDeviceSize reserve_=0;
     std::array<std::unique_ptr<Entry>,256> arrays_{};
     size_t used_=0;
     VkDeviceSize allocated_=0,budget_=0;
