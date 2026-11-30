@@ -143,4 +143,46 @@ class GameRomChecksumsTest {
             }
         }
     }
+
+    @Test fun trimmedDsSharedPowersMatchStreamingReferenceAcrossCapacitiesAndThreads() {
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val tasks = (0..12).flatMap { capacity ->
+                val nominal = 128L * 1024 shl capacity
+                // Cover single-bit and dense padding lengths, including the highest DS bit.
+                listOf(1L, minOf(nominal - 512, 0x55555L), nominal - 512).distinct().map { padding ->
+                    java.util.concurrent.Callable {
+                        val size = nominal - padding
+                        val header = ByteArray(512).also(Random(size)::nextBytes)
+                        "ABCD".toByteArray().copyInto(header, 0x0c)
+                        header[0x12] = 0
+                        header[0x14] = capacity.toByte()
+                        java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(0x80, size.toInt())
+                        val crc = CRC32().apply { update(header) }
+                        val zeros = ByteArray(128 * 1024)
+                        var left = size - header.size
+                        while (left > 0) {
+                            val length = minOf(left, zeros.size.toLong()).toInt()
+                            crc.update(zeros, 0, length)
+                            left -= length
+                        }
+                        val raw = GameRomChecksums.hex(crc.value)
+                        val erased = ByteArray(128 * 1024) { 0xff.toByte() }
+                        left = padding
+                        while (left > 0) {
+                            val length = minOf(left, erased.size.toLong()).toInt()
+                            crc.update(erased, 0, length)
+                            left -= length
+                        }
+                        val result = GameRomChecksums.forRom("nds", size, header, raw)
+                        assertEquals(raw, result.crc32)
+                        assertEquals("capacity=$capacity padding=$padding", GameRomChecksums.hex(crc.value), result.datCrc32)
+                    }
+                }
+            }
+            executor.invokeAll(tasks).forEach { it.get() }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
 }
