@@ -132,4 +132,92 @@ class GameCoreLocalMetadataTest {
         Files.createSymbolicLink(link.toPath(), target.toPath())
         assertTrue(runCatching { readCoreLocalMetadata(link, 64) }.exceptionOrNull() is IOException)
     }
+
+    @Test fun stageVerificationHandlesShortReadsAndRejectsChangedBytesOrLength() {
+        for (size in listOf(0, 1, 7, 8191, 8192, 8193, 65536)) {
+            val expected = ByteArray(size) { (it * 31).toByte() }
+            for (chunk in listOf(1, 3, 8192)) {
+                fun stream(bytes: ByteArray) = object : java.io.ByteArrayInputStream(bytes) {
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        check(len in 1..8192)
+                        return super.read(b, off, minOf(chunk, len))
+                    }
+                }
+                verifyCoreLocalMetadataBytes(stream(expected), expected)
+                assertThrows(IOException::class.java) {
+                    verifyCoreLocalMetadataBytes(stream(expected + byteArrayOf(0)), expected)
+                }
+                if (size > 0) {
+                    assertThrows(IOException::class.java) {
+                        verifyCoreLocalMetadataBytes(stream(expected.copyOf(size - 1)), expected)
+                    }
+                    for (index in setOf(0, size / 2, size - 1)) {
+                        val changed = expected.copyOf().also { it[index] = (it[index].toInt() xor 1).toByte() }
+                        assertThrows(IOException::class.java) {
+                            verifyCoreLocalMetadataBytes(stream(changed), expected)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun stageVerificationRejectsInvalidCountsAndPropagatesInterruptAfterRead() {
+        for (count in listOf(-2, 0, 2)) {
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("unexpected")
+                override fun read(b: ByteArray, off: Int, len: Int) = count
+            }
+            assertThrows(IOException::class.java) { verifyCoreLocalMetadataBytes(stream, byteArrayOf(1)) }
+        }
+        for (expected in listOf(byteArrayOf(), byteArrayOf(1))) {
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("unexpected")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    Thread.currentThread().interrupt()
+                    return -1
+                }
+            }
+            try {
+                assertThrows(java.io.InterruptedIOException::class.java) {
+                    verifyCoreLocalMetadataBytes(stream, expected)
+                }
+                assertTrue(Thread.currentThread().isInterrupted)
+            } finally { Thread.interrupted() }
+        }
+    }
+
+    @Test fun metadataWriterRejectsNonregularTargetAndDirectParentAlias() = withDirectory { root ->
+        val real = File(root, "real").apply { mkdir() }
+        val external = File(real, "external.json").apply { writeText("original") }
+        val link = File(real, "link.json")
+        Files.createSymbolicLink(link.toPath(), external.toPath())
+        assertThrows(IOException::class.java) { writeCoreLocalMetadata(link, "changed", 64) }
+        assertTrue(Files.isSymbolicLink(link.toPath()))
+        val parentAlias = File(root, "alias")
+        Files.createSymbolicLink(parentAlias.toPath(), real.toPath())
+        assertThrows(IOException::class.java) { writeCoreLocalMetadata(File(parentAlias, external.name), "changed", 64) }
+        assertThrows(IOException::class.java) { readCoreLocalMetadata(File(parentAlias, external.name), 64) }
+        assertEquals("original", external.readText())
+        assertFalse(real.listFiles()!!.any { it.name.startsWith("core-metadata-") })
+    }
+
+    @Test fun concurrentWritersKeepCompleteSnapshotsAndDoNotLeakStages() = withDirectory { root ->
+        val target = File(root, "options.json")
+        val values = (0..5).map { n -> "$n:" + "é☃😀".repeat(8193) }
+        writeCoreLocalMetadata(target, values[0], 128 * 1024)
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val writers = values.drop(1).map { value ->
+            thread {
+                try { repeat(16) { writeCoreLocalMetadata(target, value, 128 * 1024) } }
+                catch (error: Throwable) { failures.add(error) }
+            }
+        }
+        try {
+            repeat(200) { assertTrue(readCoreLocalMetadata(target, 128 * 1024) in values) }
+        } finally { writers.forEach { it.join() } }
+        assertTrue(failures.isEmpty())
+        assertTrue(readCoreLocalMetadata(target, 128 * 1024) in values)
+        assertEquals(listOf(target), root.listFiles()!!.toList())
+    }
 }
