@@ -159,27 +159,16 @@ class GameMetadataProviders @Inject constructor(
             .addPathSegments(LIBRETRO_DATABASE_ROOT)
             .apply { path.split('/').forEach(::addPathSegment) }.build()
         val provider = GameMetadataProviderIds.LIBRETRO_DATABASE
-        return try {
+        return stageNameDatabase(destination) { output ->
             request(provider, url, databaseClient) { response ->
                 if (response.code == 404) return@request false
                 checkStatus(provider, response)
-                response.body.byteStream().use { input -> destination.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        if (total > MAX_DATABASE_BYTES) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-                        output.write(buffer, 0, count)
-                    }
-                    if (total == 0L) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-                } }
+                validateNameDatabaseResponse(response.code, response.header("Content-Range") != null)
+                response.body.byteStream().use { input ->
+                    copyCompleteNameDatabase(input, output, response.body.contentLength(), MAX_DATABASE_BYTES)
+                }
                 true
-            }.also { if (!it) destination.delete() }
-        } catch (failure: Throwable) {
-            destination.delete()
-            throw failure
+            }
         }
     }
 
