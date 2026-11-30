@@ -55,12 +55,14 @@ def named(node):
 
 
 def policy_fingerprint(job, root, legacy=False):
-    return cached_policy_fingerprint(job["core"], job["profile"], job["cflags"],
+    core = job["core"]
+    thinlto = core == "mupen64plus_next_gles3" and "-flto=thin" in job["cflags"].split()
+    return cached_policy_fingerprint(core, job["profile"], thinlto,
                                      recipe_tree(root / "scripts/core_build_policy.py"), legacy)
 
 
 @lru_cache(maxsize=256)
-def cached_policy_fingerprint(core, profile, cflags, tree, legacy):
+def cached_policy_fingerprint(core, profile, thinlto, tree, legacy):
     nodes = tree.body
     # Planner output is already included as the complete selected job.
     # Shared verification and dispatch code remains a conservative dependency.
@@ -80,7 +82,7 @@ def cached_policy_fingerprint(core, profile, cflags, tree, legacy):
             selected.add("prepare_panda_cmake")
         elif core == "swanstation":
             selected.add("prepare_swan_cmake")
-    if core == "mupen64plus_next_gles3" and "-flto=thin" in cflags.split():
+    if core == "mupen64plus_next_gles3" and thinlto:
         selected.add("prepare_mupen_offsets")
     if core == "snes9x2010" and profile in {"snes9x2010-threaded", "optimized", "optimized-a57", "pgo-generate", "pgo-use"}:
         selected.add("prepare_snes_threading")

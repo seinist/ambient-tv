@@ -98,7 +98,8 @@ class FingerprintCacheTest(unittest.TestCase):
         self.assertNotEqual(a, b)
         self.assertEqual(a, release.policy_fingerprint(dict(job, abi="arm64-v8a"), self.root))
         self.assertEqual(a, release.policy_fingerprint(dict(job, abi="armeabi-v7a"), self.root))
-        self.assertEqual(release.cached_policy_fingerprint.cache_info().hits, 2)
+        self.assertEqual(a, release.policy_fingerprint(dict(job, cflags="-O2 -flto=thin"), self.root))
+        self.assertEqual(release.cached_policy_fingerprint.cache_info().hits, 3)
         ppsspp = dict(job, core="ppsspp")
         self.assertNotEqual(release.policy_fingerprint(ppsspp, self.root),
                             release.policy_fingerprint(ppsspp, self.root, legacy=True))
@@ -110,8 +111,9 @@ class FingerprintCacheTest(unittest.TestCase):
         path = self.scripts / "core_acceleration_audit.py"
         path.write_text('AUDITED = {"core"}\n'
                         'def requirements(core, abi, profile):\n'
+                        '    first = "core" in AUDITED\n'
                         '    AUDITED.discard("core")\n'
-                        '    return {"rule": (abi + profile, ())}\n'
+                        '    return {"rule": (abi + profile, (first,))}\n'
                         'def parser(): return "old"\n')
         job = {"core": "core", "abi": "arm64-v8a", "profile": "optimized"}
         a = release.acceleration_fingerprint(job, self.root)
