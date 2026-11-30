@@ -408,9 +408,11 @@ class GameCoreManager @Inject constructor(
         val backupActive = compatibleBinary(target)
         val stagedInfo = File.createTempFile("core-origin-", ".tmp", slot)
         try {
-            stagedInfo.writeBytes(encodeCoreLocalMetadata(
+            checkActive()
+            writeCoreLocalMetadata(stagedInfo,
                 json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())),
-                MAX_CORE_INFO_BYTES))
+                MAX_CORE_INFO_BYTES)
+            checkActive()
             GameCoreSlotTransaction(slot, core.id, checkActive).install(partial, stagedInfo, backupActive)
         } finally {
             stagedInfo.delete()
