@@ -247,16 +247,25 @@ public:
         VkResult retirement=VK_NOT_READY;
         if(interface_){
             if(active_&&!active_->frame.submissionAccepted())(void)discard();
-            // Unacquired transplants have independent device-idle proof
-            // from the mask change. Do not query their old fences again
-            // if current queue retirement is temporarily unavailable.
-            releaseProvisionalSyncSlots(slots_,32,[](Slot& old){old.frame.reset(VK_SUCCESS);});
-            // Empty/unsubmitted slots, or slots already retired by a
-            // proven mask change or fence, need no additional queue wait.
+            // Retire independent arenas before a potentially fallible
+            // queue wait. Releasing proven-safe storage reduces memory
+            // pressure without invalidating any frontend lease or pending
+            // core submission. A mask-change transplant already has proof.
+            auto releaseRetired=[&]{
+                for(auto& slot:slots_){
+                    if(!slot||slot->frontendLease||!slot->frame.retirementKnown())continue;
+                    if(active_==slot.get()){
+                        active_=nullptr;inside_=finished_=false;
+                    }
+                    slot->frame.reset(VK_SUCCESS);
+                    slot.reset();
+                }
+            };
+            releaseRetired();
+            // The remaining slots have at least one unresolved owner.
             // Never infer frontend reader retirement from a core fence.
             bool known=true;
-            for(const auto& slot:slots_)
-                if(slot&&(slot->frontendLease||!slot->frame.retirementKnown())){known=false;break;}
+            for(const auto& slot:slots_)if(slot){known=false;break;}
             retirement=deviceLost()?VK_ERROR_DEVICE_LOST:known?VK_SUCCESS:
                 health_->idle([&]{interface_->lock_queue(interface_->handle);},
                     [&]{interface_->unlock_queue(interface_->handle);},
@@ -290,6 +299,11 @@ public:
                 if(retirement!=VK_ERROR_DEVICE_LOST){
                     retirement=noteResult(unresolved);
                     if(retirement!=VK_SUCCESS&&retirement!=VK_ERROR_DEVICE_LOST){
+                        // A successful independent fence probe may have
+                        // retired another slot even when the overall queue
+                        // remains unresolved. Preserve only actual owners
+                        // across retry, not already safe upload/image memory.
+                        releaseRetired();
                         poisoned_=true;return retirement;
                     }
                 }

@@ -32,6 +32,7 @@ struct Frame {
     }
     void reset(VkResult proof){
         assert(proof==VK_SUCCESS||proof==VK_ERROR_DEVICE_LOST||!submitted);
+        assert(!driver.locked);
         ++driver.resets;
     }
 };
@@ -68,7 +69,7 @@ int main(){
         const VkResult fences[]{fa,fb,fc};
         Interface interface;Ring ring;ring.interface_=&interface;
         if(lost)ring.health_->observe(VK_ERROR_DEVICE_LOST);
-        unsigned present=0,provisional=0,pending=0;bool leased=false;
+        unsigned present=0,pending=0;bool leased=false;
         const unsigned states[]{a,b,c},indices[]{0,3,31};
         for(unsigned n=0;n<3;++n){
             const auto s=states[n];if(!s)continue;
@@ -77,7 +78,7 @@ int main(){
             slot->frame.result=fences[n];
             slot->frame.retired=s==3||s==5||s==6;
             slot->frontendLease=s==4||s==5;slot->provisional=s==6;
-            present++;provisional+=s==6;pending+=s==2||s==4;leased|=slot->frontendLease;
+            present++;pending+=s==2||s==4;leased|=slot->frontendLease;
             ring.slots_[indices[n]]=std::move(slot);
         }
         const bool needQueue=!lost&&(leased||pending);
@@ -104,10 +105,15 @@ int main(){
         assert(driver.waits==waits&&driver.blocking==blocking&&driver.polls==waits-blocking);
         if(expected!=VK_SUCCESS){
             assert(ring.interface_==&interface&&ring.health_&&ring.poisoned_);
-            assert(driver.resets==provisional);
-            unsigned retained=0;for(auto& slot:ring.slots_)retained+=bool(slot);
-            assert(retained==present-provisional);
-            // The complete remaining owner set is available for a later retry.
+            unsigned retained=0;
+            for(unsigned n=0;n<3;++n){
+                const bool unresolved=states[n]==4||states[n]==5||
+                    (states[n]==2&&fences[n]!=VK_SUCCESS);
+                assert(bool(ring.slots_[indices[n]])==unresolved);
+                retained+=unresolved;
+            }
+            assert(driver.resets==present-retained);
+            // Only unresolved owners remain available for a later retry.
             driver.idle=VK_SUCCESS;
             for(auto& slot:ring.slots_)if(slot)slot->frame.result=VK_SUCCESS;
             assert(ring.tryReset()==VK_SUCCESS);
@@ -142,6 +148,25 @@ int main(){
         ++transientCases;
       }
     std::printf("PASS %u transient ring fence OOM recovery cases\n",transientCases);
+    // Even an active accepted slot can be reclaimed when its own fence
+    // retires, but a pending or frontend-leased active slot remains owned.
+    for(bool leased:{false,true})for(bool retired:{false,true})
+      for(auto fence:{VK_SUCCESS,VK_TIMEOUT}){
+        driver={};driver.idle=VK_TIMEOUT;
+        Interface interface;Ring ring;ring.interface_=&interface;
+        auto slot=std::make_unique<Slot>();slot->frame.submitted=true;
+        slot->frame.retired=retired;slot->frame.result=fence;slot->frontendLease=leased;
+        ring.active_=slot.get();ring.slots_[3]=std::move(slot);ring.finished_=true;
+        auto blocker=std::make_unique<Slot>();blocker->frontendLease=true;
+        ring.slots_[31]=std::move(blocker);
+        assert(ring.tryReset()==VK_TIMEOUT);
+        const bool keep=leased||(!retired&&fence!=VK_SUCCESS);
+        assert(bool(ring.slots_[3])==keep&&bool(ring.active_)==keep&&ring.finished_==keep);
+        assert(ring.slots_[31]&&driver.resets==unsigned(!keep));
+        driver.idle=VK_SUCCESS;assert(ring.tryReset()==VK_SUCCESS);
+        assert(!ring.active_&&!ring.finished_&&driver.resets==2);
+        ++cases;
+      }
     // Abandoned recording has no accepted GPU work, and an initialized
     // empty ring never needs a queue wait (including during device loss).
     for(bool active:{false,true})for(bool lost:{false,true}){
