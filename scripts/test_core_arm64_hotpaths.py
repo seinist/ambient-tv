@@ -202,6 +202,7 @@ HOST_ONLY_CASES = (
     "test_core_snes2010_blur.Snes2010BlurTest.test_arm_codegen",
     "test_core_second_cohort_evidence.SecondCohortEvidence.test_o2em_aarch64_neon_codegen",
     # Static patch, registry and profile evidence:
+    "test_core_freeintv_scale.FreeIntvScaleTest.test_scale_and_frame_contract_compose_for_all_public_profiles",
     "test_core_handy_suzy.HandySuzyTest.test_default_safety_patches",
     "test_core_sgx_vdc.SuperGrafxVdcTest.test_source_evidence",
     "test_core_sgx_vpc.SuperGrafxVpcTest.test_source_evidence_and_inner_drift",
