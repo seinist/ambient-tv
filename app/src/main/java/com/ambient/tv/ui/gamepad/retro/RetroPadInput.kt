@@ -197,6 +197,7 @@ class RetroPadInput(
     fun clearRemotePort(port: Int, suppressHeld: Boolean = false) {
         if (port !in 0 until RetroPorts.COUNT || !remoteReserved[port]) return
         resetRemotePortState(port, suppressHeld)
+        reconcileInputSettings()
         publishRewind()
         recompute(port)
     }
@@ -595,17 +596,18 @@ class RetroPadInput(
         invalidatePorts()
         state?.holds?.clear()
         state?.pulses?.clear()
-        publishRewind()
-        recomputeAll()
+        reconcileInputSettings(forceRouting = true)
     }
 
     private fun openMenu() {
         // The game must not keep running with buttons held while its menu is open.
         devices.values.forEach { state ->
-            state.rewindKeys.clear()
-            // Swallow releases of pending menu-hold keys: another
-            // device may already have opened the OSD.
+            // All held physical actions, including another device's
+            // pending menu hold, must receive UP before a fresh press.
+            state.menuKeys += state.keys.keys
+            state.menuKeys += state.rewindKeys
             state.menuKeys += state.holds.keys()
+            state.rewindKeys.clear()
             state.holds.clear()
             state.pulses.clear()
             state.keys.clear()
