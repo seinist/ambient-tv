@@ -227,13 +227,36 @@ def source_dependencies(args, cwd):
 
 def update_archive(archives, objects, args, directory):
     """Record archive mutations, not read-only ar commands."""
-    archive = next((i for i, part in enumerate(args)
-                    if not part.startswith("-") and Path(part).suffix == ".a"), None)
-    if archive is None:
+    # MRI scripts can mutate archives without naming the output in argv.
+    # No previously recorded membership can safely survive such a command.
+    if "-M" in args:
+        archives.clear()
+        return
+    # llvm-ar syntax: operation[modifiers] [relpos] [count] archive [files].
+    # A relative member name can itself end in .a; it is not the archive.
+    index = 0
+    while index < len(args) and args[index].startswith("--"):
+        option = args[index]
+        index += 1
+        if option in {"--help", "--version"}:
+            return
+        if option in {"--thin"} or option.startswith(
+                ("--format=", "--plugin=", "--rsp-quoting=", "--output=")):
+            continue
+        if option in {"--format", "--plugin", "--rsp-quoting", "--output"} and index < len(args):
+            index += 1
+            continue
+        archives.clear()  # Unknown option layout: do not guess the destination.
+        return
+    if index == len(args) or not re.fullmatch(r"-?[a-zA-Z]+", args[index]):
+        archives.clear()
+        return
+    flags = args[index].lstrip("-")
+    archive = index + 1 + bool(set(flags) & {"a", "b", "i"}) + ("N" in flags)
+    if archive >= len(args) or args[archive].startswith("-"):
+        archives.clear()
         return
     output = (directory / args[archive]).resolve()
-    flags = next((part.lstrip("-") for part in args[:archive]
-                  if re.fullmatch(r"-?[a-zA-Z]+", part)), "")
     operations = [flag for flag in flags if flag in "dmpqrtx"]
     if not operations and "s" in flags:
         return  # Updating the symbol index does not establish membership.
@@ -242,6 +265,12 @@ def update_archive(archives, objects, args, directory):
         return
     operation = operations[0]
     if operation in "mptx":
+        return
+    if "u" in flags or "L" in flags:
+        # Timestamp-conditional replacement can retain the old object;
+        # archive flattening does not preserve the nested archive identity.
+        # Neither operation proves the new member set from argv alone.
+        archives.pop(output, None)
         return
     members = archives.get(output, {})
     additions = inputs(args[archive + 1:], directory)
