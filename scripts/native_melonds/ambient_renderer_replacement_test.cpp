@@ -15,6 +15,8 @@ struct Evidence {
     bool queueRetired=false,allowLost=false;
 } evidence;
 namespace melonDS {
+using u16=unsigned short;
+using u32=unsigned;
 struct NDS;
 struct Renderer {
     virtual ~Renderer()=default;
@@ -26,7 +28,11 @@ struct SoftRenderer final:Renderer {
 };
 struct GPU {
     std::unique_ptr<Renderer> Rend;
-    void SyncAllVRAMCaptures(){++evidence.syncs;evidence.queueRetired=false;}
+    u16 VRAMCaptureBlockFlags[16]{};
+    void SyncAllVRAMCaptures(){
+        ++evidence.syncs;evidence.queueRetired=false;
+        for(auto& flags:VRAMCaptureBlockFlags)flags=0;
+    }
     void InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer){
         ++evidence.installs;Rend=std::move(renderer);
     }
@@ -112,13 +118,16 @@ int main(){
         evidence={};melonDS::NDS nds;
         auto native=std::make_unique<avk::EmulatorRenderer>();
         native->admitAfterSync=false;auto* old=native.get();
+        for(unsigned b=0;b<16;++b)nds.GPU.VRAMCaptureBlockFlags[b]=static_cast<melonDS::u16>(0x8000u+b);
         nds.GPU.Rend=std::move(native);
         assert(!nds.GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(nds),true));
         assert(nds.GPU.Rend.get()==old&&evidence.prepares==2&&evidence.syncs==1);
         assert(!evidence.queueRetired&&!evidence.nativeDestroyed&&!evidence.installs);
+        for(unsigned b=0;b<16;++b)assert(nds.GPU.VRAMCaptureBlockFlags[b]==0x8000u+b);
         old->admitAfterSync=true;
         assert(nds.GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(nds),true));
         assert(evidence.queueRetired&&evidence.nativeDestroyed==1&&evidence.installs==1);
+        for(auto flags:nds.GPU.VRAMCaptureBlockFlags)assert(!flags);
         ++count;
     }
     for(bool ndsPresent:{false,true})for(bool native:{false,true})
