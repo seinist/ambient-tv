@@ -387,3 +387,15 @@ class CorePlanBundleTest(unittest.TestCase):
                 with self.subTest(repair=repair), self.assertRaises(ValueError):
                     validate_publication_plan({"include": []}, reuse, repair, profile, 0, 1)
             validate_publication_plan({"include": []}, reuse, {"tag": "old-release"}, profile, 0, 1)
+
+
+    def test_reuse_inventory_not_limited_by_worker_shard_capacity(self):
+        from unittest.mock import patch
+        from core_matrix_shards import validate_publication_plan
+        import core_matrix_shards as shards
+
+        reuse = [{"tag": "old-release", "entry": {"core": f"core_{i}",
+                                                    "abi": "arm64-v8a"}}
+                 for i in range(5)]
+        with patch.object(shards, "MAX_JOBS", 2), patch.object(shards, "MAX_SHARDS", 2):
+            validate_publication_plan({"include": []}, reuse, None, "baseline", 0, 5)

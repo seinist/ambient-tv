@@ -267,7 +267,7 @@ def validate_publication_plan(matrix, reuse, repair, profile, count, total):
     jobs = matrix_jobs(matrix)
     if (not isinstance(reuse, list) or type(count) is not int or type(total) is not int
             or count < 0 or count != len(jobs) or total != count + len(reuse)
-            or total <= 0 or total > MAX_JOBS * MAX_SHARDS):
+            or total <= 0):
         raise ValueError("Core publication plan count mismatch")
     identities = set()
 
