@@ -837,7 +837,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         vulkanSurfaceHost?.updateSourceContract(nativeSourceContract.transfer)
     }
     LaunchedEffect(coreReady, nativeOutputEligible, nativePictureSupported, nativeSlangPending,
-        nativeSourceContract, vulkanSurfaceFormats, displayHdr, netplay.busy, vulkanSurfaceHost) {
+        nativeTransfer, nativeSourceContract, vulkanSurfaceFormats, displayHdr, netplay.busy, vulkanSurfaceHost) {
         if (nativeOutputAttemptPending && coreReady && nativeOutputEligible && nativePictureSupported &&
             !nativeSlangPending && !netplay.busy && nativeSourceContract.supports(nativeTransfer) &&
             GameVulkanTransferGate.supported(nativeTransfer, displayHdr, vulkanSurfaceFormats)) {
@@ -1272,7 +1272,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
     LaunchedEffect(nativeSdrDiagnostic, nativeSdrStatus, running, nativePictureSupported,
-        nativeSlangPending, netplay.busy, vulkanSurfaceHost) {
+        nativeSlangPending, nativeSlangPath, nativeOutputEligible, toneMap, displayHdr,
+        vulkanSurfaceFormats, netplay.busy, vulkanSurfaceHost) {
         if (nativeOutputPromotionPending && running && nativePictureSupported && !nativeSlangPending &&
             (nativeSlangPath == null || nativeSdrStatus.shaderPresenting) &&
             GameVulkanFullscreenPolicy.canEnable(nativeOutputEligible, toneMap, nativeSdrDiagnostic,
@@ -2237,7 +2238,25 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             offered = availability.buttons(),
                         )
                         open == GamePanel.DISPLAY -> {
-
+                            if (core.hardware && core.supportsVulkan && !core.requiresVulkan && !netplay.busy && !exiting) {
+                                GamePanelHeading(stringResource(R.string.game_picture_graphics))
+                                listOf(false, true).forEach { vulkan ->
+                                    GamePanelChoice(
+                                        text = stringResource(if (vulkan) R.string.game_picture_graphics_vulkan else R.string.game_picture_graphics_gles),
+                                        subtitle = stringResource(R.string.game_picture_graphics_hint, core.name),
+                                        selected = settings.vulkan(core) == vulkan,
+                                        onClick = {
+                                            GameSettings.update { it.withVulkan(core, vulkan) }
+                                            // The renderer is chosen when the core starts: start again with it.
+                                            if (vulkan != session.vulkan && !exiting && !netplay.busy) {
+                                                exiting = true
+                                                destroy()
+                                                model.restart(retryVulkan = vulkan)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                             GamePanelHeading(stringResource(R.string.game_picture_output))
                             GamePresentationRenderer.entries.forEach { choice ->
                                 val available = choice != GamePresentationRenderer.VULKAN ||
@@ -2557,25 +2576,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     if (sdrToHdrSession && !retroView.sdrToHdrActive) {
                                         GamePanelText(stringResource(R.string.game_picture_sdr_to_hdr_unavailable))
                                     }
-                                }
-                            }
-                            if (core.hardware && core.supportsVulkan && !core.requiresVulkan && !netplay.busy && !exiting) {
-                                GamePanelHeading(stringResource(R.string.game_picture_graphics))
-                                listOf(false, true).forEach { vulkan ->
-                                    GamePanelChoice(
-                                        text = stringResource(if (vulkan) R.string.game_picture_graphics_vulkan else R.string.game_picture_graphics_gles),
-                                        subtitle = stringResource(R.string.game_picture_graphics_hint, core.name),
-                                        selected = settings.vulkan(core) == vulkan,
-                                        onClick = {
-                                            GameSettings.update { it.withVulkan(core, vulkan) }
-                                            // The renderer is chosen when the core starts: start again with it.
-                                            if (vulkan != session.vulkan && !exiting && !netplay.busy) {
-                                                exiting = true
-                                                destroy()
-                                                model.restart(retryVulkan = vulkan)
-                                            }
-                                        },
-                                    )
                                 }
                             }
                         }
