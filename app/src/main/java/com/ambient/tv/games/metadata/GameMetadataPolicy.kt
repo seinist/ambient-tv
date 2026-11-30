@@ -9,8 +9,6 @@ import java.util.Locale
 
 // Immutable compiled patterns shared across all library scan and metadata workers.
 private val OPAQUE_GAME_NAME = Regex("""(?i)(?:[A-Z]{2,6}[-_ ]?\d{3,}(?:[. _-]\d+)?|[0-9a-f]{8,}|(?:rom|game|dump|unknown|untitled|disc|disk|track|opaque|file)(?:[ _-]*\d*)?)""")
-private val TECHNICAL_RELEASE_TAG = Regex("""(?i)^(?:rev(?:ision)?[ ._-]*[\w.-]+|v(?:er(?:sion)?)?[ ._-]*\d[\w.-]*|(?:disc|disk|side|tape|part)[ ._-]*[0-9]+(?:\s+of\s+\d+)?|beta(?:\s+\d+)?|proto(?:type)?(?:\s+\d+)?|demo|sample|unl|pirate|hack|[!]|[abhot]\d+)$""")
-private val CATALOG_SUFFIX = Regex("""\s*(?:\(([^()\[\]]*)\)|\[([^()\[\]]*)\])$""")
 private val LOCALE_TAGS = Regex("""\([^()\[\]]*\)|\[[^()\[\]]*\]""")
 private const val DIGEST_HEX = "0123456789abcdef"
 
@@ -166,20 +164,6 @@ internal fun uniqueGameNameCandidate(query: GameMetadataQuery, candidates: List<
 /** Search-only fallback: strip edge release annotations without altering the ROM, DAT name
  * or pinned provider identity. Preserve parentheses inside the actual title. */
 internal fun gameMetadataSearchName(value: String): String = GameMetadataTitleEdges.searchName(value)
-
-/** Strip recognized technical annotations while retaining genuine parenthetical subtitles. */
-internal fun gameMetadataCatalogBase(value: String): String {
-    var name = gameDisplayTitle(value).trim()
-    while (true) {
-        val match = CATALOG_SUFFIX.find(name) ?: break
-        val tag = match.groupValues[1].ifBlank { match.groupValues[2] }.trim()
-        if (!TECHNICAL_RELEASE_TAG.matches(tag)) break
-        val next = gameDisplayTitle(name.substring(0, match.range.first).trim())
-        if (next.isBlank()) break
-        name = next
-    }
-    return name.ifBlank { value.trim() }
-}
 
 /** Retain locale information even for tags before the name. */
 private fun gameSearchLocaleTags(value: String): String {
