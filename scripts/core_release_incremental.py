@@ -717,8 +717,10 @@ def prepare_index_repair(repo, profile, identity, reuse, destination, root=ROOT)
     destination.mkdir(parents=True, exist_ok=True)
     gh("release", "download", identity["tag"], "--repo", repo, "--dir", str(destination),
        "--pattern", "manifest.json", "--pattern", "manifest.json.sig")
-    if (digest((destination / "manifest.json").read_bytes()) != identity["manifest_sha256"] or
-            digest((destination / "manifest.json.sig").read_bytes()) != identity["signature_sha256"]):
+    from core_channel_index import MAX_INDEX_BYTES
+    from core_release_snapshot import read_release_file
+    if (digest(read_release_file(destination / "manifest.json", MAX_INDEX_BYTES)) != identity["manifest_sha256"] or
+            digest(read_release_file(destination / "manifest.json.sig", MAX_INDEX_BYTES)) != identity["signature_sha256"]):
         raise ValueError("Signed index payload changed since planning")
     # The publisher independently verifies the signature again and enforces
     # the monotonic Git ref update. No asset or release is created here.
@@ -851,7 +853,7 @@ def reuse_batches(groups, retain_binaries):
 
 
 def stage_reuse(repo, reuse, destination, retain_binaries=True, verify_installable=False):
-    from core_release_snapshot import MAX_CORE_ZIP_BYTES, installable_binary_digest
+    from core_release_snapshot import MAX_CORE_ZIP_BYTES, installable_binary_digest, file_record
     entries = []
     groups = {}
     seen = set()
@@ -900,14 +902,12 @@ def stage_reuse(repo, reuse, destination, retain_binaries=True, verify_installab
         for entry in group:
             name = entry["asset"]
             target = destination / name
-            with target.open("rb") as stream:
-                actual = hashlib.file_digest(stream, "sha256").hexdigest()
-            if actual != entry["sha256"] or target.stat().st_size != entry["size"]:
-                raise ValueError(f"Reused asset failed signature-bound hash/size: {name}")
             if verify_installable:
-                binary_digest = installable_binary_digest(target, entry["core"], entry["size"])
+                binary_digest = installable_binary_digest(target, entry["core"], entry["size"], entry["sha256"])
                 if entry.get("binary_sha256") is not None and binary_digest != entry["binary_sha256"]:
                     raise ValueError(f"Reused ZIP does not contain the verified binary: {name}")
+            elif file_record(target, entry["size"])["sha256"] != entry["sha256"]:
+                raise ValueError(f"Reused asset failed signature-bound hash/size: {name}")
             if not retain_binaries:
                 target.unlink()
             if "source_asset" in entry:
@@ -931,9 +931,7 @@ def stage_reuse(repo, reuse, destination, retain_binaries=True, verify_installab
                         with tempfile.TemporaryDirectory() as temp:
                             gh("release","download",source_tag,"--repo",repo,"--dir",temp,"--pattern",source_name)
                             source = Path(temp)/source_name
-                            with source.open("rb") as stream:
-                                actual = hashlib.file_digest(stream,"sha256").hexdigest()
-                            if actual != entry["source_sha256"] or source.stat().st_size!=entry["source_size"]:
+                            if file_record(source, entry["source_size"])["sha256"] != entry["source_sha256"]:
                                 raise ValueError("Reused source package hash mismatch")
                     checked_sources.add(identity)
                 entry = dict(entry,source_tag=source_tag)
