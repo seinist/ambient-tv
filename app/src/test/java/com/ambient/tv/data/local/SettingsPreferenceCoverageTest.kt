@@ -38,7 +38,6 @@ class SettingsPreferenceCoverageTest {
     )
 
     private val localOnly = mapOf(
-        "statisticsCardsCombined" to "View of statisticsCardOptions (hardware:joined), backed up with the portable extras",
         "youtubeTvLinkEnabled" to "This device's receiver permission and paired phones",
         "dlnaRendererEnabled" to "This device's receiver permission",
         "dlnaRendererAsk" to "This device's permission prompt policy",
