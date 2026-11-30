@@ -20,6 +20,7 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     pipeline = (root / "scripts/native_libretro_vulkan/vulkanslangpipeline.cpp").read_text()
+    header = (root / "scripts/native_libretro_vulkan/vulkanslangpipeline.h").read_text()
     with tempfile.TemporaryDirectory(prefix="ambient-sampled-source-") as directory:
         work = Path(directory)
         for signature, name in (
@@ -28,6 +29,8 @@ def main():
         ):
             method = cpp_function(pipeline, signature)
             (work / name).write_text(method[method.index("{")+1:method.rindex("}")])
+        probe = cpp_function(header, "bool rejectsProbeSource(")
+        (work / "slang_probe_rejection_under_test.h").write_text(probe[probe.index("{")+1:probe.rindex("}")])
         ensure = cpp_function(pipeline, "bool VulkanSlangPipeline::ensure(")
         prefix_end = ensure.index("    if (instance == VK_NULL_HANDLE")
         preflight_start = ensure.index("    if (!rejectedReflection.allows(")
