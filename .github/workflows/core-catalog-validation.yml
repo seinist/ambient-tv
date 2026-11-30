@@ -82,7 +82,7 @@ jobs:
           python3 scripts/core_catalog_build_evidence.py reconcile \
             --head "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
             --ndk "$ndk" --directory catalog-evidence --output catalog-build-evidence.json
-          jq '{core_count, build_count, profiles, scope}' catalog-build-evidence.json
+          jq '{core_count, build_count, profiles, abi_profiles, scope}' catalog-build-evidence.json
       - uses: actions/upload-artifact@v7
         with:
           name: catalog-build-evidence
