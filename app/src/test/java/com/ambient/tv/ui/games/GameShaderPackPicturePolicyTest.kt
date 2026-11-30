@@ -29,6 +29,13 @@ class GameShaderPackPicturePolicyTest {
         assertFalse(GameShaderPackPicturePolicy.pending(false, false, false))
     }
 
+    @Test fun manualDiagnosticCanStopWhilePreparationIsPendingButCannotStart() {
+        assertTrue(GameShaderPackPicturePolicy.diagnosticChangeReady(false, false))
+        assertTrue(GameShaderPackPicturePolicy.diagnosticChangeReady(false, true))
+        assertTrue(GameShaderPackPicturePolicy.diagnosticChangeReady(true, false))
+        assertFalse(GameShaderPackPicturePolicy.diagnosticChangeReady(true, true))
+    }
+
     @Test fun softwareNativePreparationWaitsForNormalizerAndPresetInEitherOrder() {
         for (selectionPending in listOf(false, true))
             for (nativeRequested in listOf(false, true))

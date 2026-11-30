@@ -61,4 +61,10 @@ internal object GameShaderPackPicturePolicy {
         normalizerPreparationDone: Boolean = false,
     ): Boolean = selectionPending || (nativeRequested &&
         (!preparationDone || (normalizerRequested && !normalizerPreparationDone)))
+
+    /** Always allow stopping a diagnostic, including while its replacement
+     * shader is being loaded. Starting must wait for complete preparation.
+     */
+    fun diagnosticChangeReady(requested: Boolean, pending: Boolean): Boolean =
+        !requested || !pending
 }

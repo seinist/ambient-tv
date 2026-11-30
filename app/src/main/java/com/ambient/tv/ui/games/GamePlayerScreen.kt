@@ -857,8 +857,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             nativeSdrDiagnostic = true
         }
     }
-    LaunchedEffect(nativeSdrDiagnostic, coreReady, vulkanSurfaceHost) {
-        if (coreReady) vulkanSurfaceHost?.setNativeSdrDiagnostic(nativeSdrDiagnostic)
+    LaunchedEffect(nativeSdrDiagnostic, nativeSlangPending, coreReady, vulkanSurfaceHost) {
+        if (coreReady && GameShaderPackPicturePolicy.diagnosticChangeReady(nativeSdrDiagnostic, nativeSlangPending))
+            vulkanSurfaceHost?.setNativeSdrDiagnostic(nativeSdrDiagnostic)
     }
     LaunchedEffect(nativeSdrStatus, vulkanSurfaceHost) {
         vulkanSurfaceHost?.observeNativeStatus(nativeSdrStatus)
@@ -2416,7 +2417,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         text = stringResource(R.string.game_shader_pack_test_output),
                                         subtitle = stringResource(R.string.game_shader_pack_test_output_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting && nativeOutputEligible,
+                                        enabled = !netplay.busy && !exiting && nativeOutputEligible &&
+                                            GameShaderPackPicturePolicy.diagnosticChangeReady(!nativeSdrDiagnostic, nativeSlangPending),
                                         onClick = {
                                             nativeOutputAttemptPending = false
                                             nativeOutputPromotionPending = false
@@ -2424,7 +2426,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
                                         },
                                     )
-                                    val available = nativeSdrStatus.shaderPresenting &&
+                                    val available = !nativeSlangPending && nativeSdrStatus.shaderPresenting &&
                                         GameVulkanFullscreenPolicy.canEnable(
                                             nativeOutputEligible, toneMap, nativeSdrDiagnostic,
                                             nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats,
@@ -2843,7 +2845,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         subtitle = stringResource(if (nativeTransfer == GameVulkanTransferMode.SDR)
                                             R.string.game_info_native_sdr_test_hint else R.string.game_info_native_hdr_test_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting && nativeOutputEligible,
+                                        enabled = !netplay.busy && !exiting && nativeOutputEligible &&
+                                            GameShaderPackPicturePolicy.diagnosticChangeReady(!nativeSdrDiagnostic, nativeSlangPending),
                                         onClick = {
                                             nativeOutputAttemptPending = false
                                             nativeOutputPromotionPending = false
@@ -2851,7 +2854,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
                                         },
                                     )
-                                    val fullscreenAvailable = nativePictureSupported &&
+                                    val fullscreenAvailable = !nativeSlangPending && nativePictureSupported &&
                                         (nativeSlangPath == null || nativeSdrStatus.shaderPresenting) &&
                                         GameVulkanFullscreenPolicy.canEnable(
                                             nativeOutputEligible, toneMap, nativeSdrDiagnostic,
