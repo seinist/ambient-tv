@@ -188,7 +188,8 @@ public:
             return r==VK_SUCCESS?bytes:VkDeviceSize(0);
         });
     }
-    uint32_t generate(uint32_t width,uint32_t height,uint32_t layers) noexcept {
+    uint32_t generate(uint32_t width,uint32_t height,uint32_t layers,uint32_t* actualLayers=nullptr) noexcept {
+        if(actualLayers)*actualLayers=0;
         if(failure_!=VK_SUCCESS)return 0;
         if(!cmd_||!width||!height||width>1024||height>1024||!layers||layers>64||
            (width&(width-1))||(height&(height-1))||width<8||height<8||
@@ -196,13 +197,19 @@ public:
         size_t slot=0;
         while(slot<used_&&arrays_[slot])++slot;
         if(slot>=arrays_.size())return failed(VK_ERROR_INITIALIZATION_FAILED);
-        const VkDeviceSize nominal=VkDeviceSize(width)*height*layers*4;
-        if(allocated_>budget_||nominal>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         auto entry=std::unique_ptr<Entry>(new(std::nothrow) Entry);
         if(!entry)return failed(VK_ERROR_OUT_OF_HOST_MEMORY);
-        auto r=entry->image.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{width,height},
-            layers,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes());
-        if(r!=VK_SUCCESS)return failed(r);
+        // Retry smaller arrays only before recording anything, and only
+        // for device-memory exhaustion. Never retry a lost device.
+        for(;;){
+            const VkDeviceSize nominal=VkDeviceSize(width)*height*layers*4;
+            const auto r=nominal>remainingBytes()?VK_ERROR_OUT_OF_DEVICE_MEMORY:
+                entry->image.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{width,height},
+                    layers,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes());
+            if(r==VK_SUCCESS)break;
+            if(!actualLayers||layers==1||r!=VK_ERROR_OUT_OF_DEVICE_MEMORY)return failed(r);
+            layers=(layers+1)/2;
+        }
         const auto bytes=entry->image.allocationBytes();
         if(allocated_>budget_||bytes>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         entry->width=width;entry->height=height;entry->layers=layers;
@@ -227,6 +234,7 @@ public:
         arrays_[slot]=std::move(entry);
         if(slot==used_)++used_;
         ++activeCount_;
+        if(actualLayers)*actualLayers=layers;
         return uint32_t(slot+1);
     }
     void upload(uint32_t handle,uint32_t width,uint32_t height,uint32_t layer,const void* data) noexcept {
@@ -374,6 +382,15 @@ struct VulkanTexcacheLoader {
     }
     void UploadTexture(uint32_t handle,uint32_t w,uint32_t h,uint32_t layer,void* data) const noexcept {
         if(pool)pool->upload(handle,w,h,layer,data);
+    }
+    bool TryAllocateTexture(uint32_t w,uint32_t h,uint32_t& layers,uint32_t& handle) const noexcept {
+        handle=pool?pool->generate(w,h,layers,&layers):0;
+        return handle!=0;
+    }
+    bool TryUploadTexture(uint32_t handle,uint32_t w,uint32_t h,uint32_t layer,void* data) const noexcept {
+        if(!pool)return false;
+        pool->upload(handle,w,h,layer,data);
+        return pool->status()==VK_SUCCESS;
     }
     void DeleteTexture(uint32_t handle) const noexcept{if(pool)pool->retire(handle);}
 };

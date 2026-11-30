@@ -802,14 +802,20 @@ def prepare_texcache(source):
         "        return ambient::melonds::recycleColdTextureLayers(Cache, FreeTextures, keys, count);\n"
         "    }\n\n    void Reset()\n    {",
         "texture cache unused array retirement")
-    source = replace(source, "            u32 layers = std::min<u32>((8*1024*1024) / (width*height*4), 64);",
-        "            u32 layers = std::min<u32>((8*1024*1024) / (width*height*4), 64);\n            layers = PreferredArrayLayers(TexLoader, width, height,\n                u32(texArrays.size()-1), layers, 0);",
+    source = replace(source, "            texArrays.resize(texArrays.size()+1);\n            TexHandleT& array = texArrays[texArrays.size()-1];\n\n            u32 layers = std::min<u32>((8*1024*1024) / (width*height*4), 64);",
+        "            u32 layers = std::min<u32>((8*1024*1024) / (width*height*4), 64);\n            layers = PreferredArrayLayers(TexLoader, width, height,\n                u32(texArrays.size()), layers, 0);",
         "texture array layer budget")
+    source = replace(source, "            // allocate new array texture\n            //printf(\"allocating new layer set for %d %d %d %d\\n\", width, height, texArrays.size()-1, array.ImageDescriptor);\n            array = TexLoader.GenerateTexture(width, height, layers);\n\n            for (u32 i = 0; i < layers; i++)\n            {\n                freeTextures.push_back(TexArrayEntry{array, i});\n            }",
+        "            if (!ambient::melonds::allocateTextureArray(TexLoader, width, height, layers, texArrays, freeTextures))\n            {\n                textureHandle = TexHandleT{};\n                layer = 0;\n                helper = nullptr;\n                return;\n            }",
+        "checked texture array allocation")
+    source = replace(source, "        freeTextures.pop_back();\n\n        entry.Texture = storagePlace;\n\n        TexLoader.UploadTexture(storagePlace.TextureID, width, height, storagePlace.Layer, DecodingBuffer);",
+        "        entry.Texture = storagePlace;\n\n        if (!ambient::melonds::uploadTextureChecked(TexLoader, storagePlace.TextureID, width, height,\n                                                     storagePlace.Layer, DecodingBuffer, 0))\n        {\n            textureHandle = TexHandleT{};\n            layer = 0;\n            helper = nullptr;\n            return;\n        }\n        freeTextures.pop_back();",
+        "checked texture layer upload")
     source = replace(source, "private:\n    melonDS::GPU& GPU;",
         "private:\n    // The native Vulkan loader can request smaller initial slabs.\n    // Other loaders (GLES, desktop GL) keep the pinned upstream policy.\n    template<class Loader>\n    static auto PreferredArrayLayers(const Loader& loader, u32 width, u32 height,\n                                    u32 ordinal, u32 upstream, int)\n        -> decltype(loader.PreferredArrayLayers(width, height, ordinal, upstream))\n    {\n        const u32 chosen = loader.PreferredArrayLayers(width, height, ordinal, upstream);\n        return chosen && chosen <= upstream ? chosen : upstream;\n    }\n    template<class Loader>\n    static u32 PreferredArrayLayers(const Loader&, u32, u32, u32, u32 upstream, long)\n    {\n        return upstream;\n    }\n\n    melonDS::GPU& GPU;",
         "optional texture loader layer policy")
     source = replace(source, '#include "GPU.h"\n',
-        '#include "GPU.h"\n#include "ambient_ds_texture_prune.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_vram.h"\n#endif\n',
+        '#include "GPU.h"\n#include "ambient_ds_texture_prune.h"\n#include "ambient_ds_texture_loader.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_vram.h"\n#endif\n',
         "texture cache dirty range header")
     start = source.index("    bool CheckInvalid(")
     begin = source.index("        u32 startBit =", start)
