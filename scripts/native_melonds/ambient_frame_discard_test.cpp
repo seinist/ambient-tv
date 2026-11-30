@@ -229,7 +229,8 @@ int main(){
         const bool terminal=submitted&&result==VK_ERROR_DEVICE_LOST;
         const auto expected=terminal?VK_SUCCESS:leased?idle:submitted?result:VK_SUCCESS;
         assert(ring.tryReset()==expected);
-        assert(driver.frameWaits==unsigned(submitted)&&driver.probes==unsigned(leased&&submitted));
+        const unsigned expectedWaits=submitted?(!leased&&result==VK_ERROR_OUT_OF_HOST_MEMORY?3u:1u):0u;
+        assert(driver.frameWaits==expectedWaits&&driver.probes==unsigned(leased&&submitted));
         assert(driver.locks==unsigned(leased||submitted));
         if(expected==VK_SUCCESS){
             assert(!ring.slots_[0]&&!ring.interface_&&!ring.health_&&driver.resets==1);
@@ -242,8 +243,8 @@ int main(){
         ++independent;
       }
     std::printf("PASS %u independent unleased-slot retirement cases\n",independent);
-    // Mixed slot rings: all leases must be absent before consulting any
-    // individual fence. No owner may be released until every proof holds.
+    // Mixed slot rings: a lease prevents blocking waits but not independent
+    // fence probes. Release only individually proven unleased slots.
     unsigned mixed=0;
     for(unsigned present=0;present<8;++present)
       for(unsigned leased=0;leased<8;++leased)
@@ -267,7 +268,8 @@ int main(){
             expected=(present&leased)?idle:VK_SUCCESS;
             proof=VK_SUCCESS;
             for(unsigned i=0;i<3;++i)if(present&submitted&(1u<<i)){
-                ++waits;probes+=expected!=VK_SUCCESS;
+                const unsigned attempts=expected==VK_SUCCESS&&fences[i]==VK_ERROR_OUT_OF_HOST_MEMORY?3u:1u;
+                waits+=attempts;probes+=expected!=VK_SUCCESS;
                 if(fences[i]==VK_ERROR_DEVICE_LOST){proof=fences[i];expected=VK_SUCCESS;break;}
                 if(expected==VK_SUCCESS&&fences[i]!=VK_SUCCESS)expected=fences[i];
             }
@@ -278,8 +280,14 @@ int main(){
             assert(!ring.interface_&&!ring.health_&&driver.resets==occupied);
             if(occupied)assert(driver.proof==proof);
         }else{
-            assert(ring.interface_==&interface&&ring.health_&&ring.poisoned_&&!driver.resets);
-            for(unsigned i=0;i<3;++i)assert(bool(ring.slots_[i])==bool(present&(1u<<i)));
+            assert(ring.interface_==&interface&&ring.health_&&ring.poisoned_);
+            unsigned retained=0;
+            for(unsigned i=0;i<3;++i){
+                const bool unresolved=(present&(1u<<i))&&
+                    ((leased&(1u<<i))||((submitted&(1u<<i))&&fences[i]!=VK_SUCCESS));
+                assert(bool(ring.slots_[i])==unresolved);retained+=unresolved;
+            }
+            assert(driver.resets==occupied-retained);
             driver.final=VK_SUCCESS;
             assert(ring.tryReset()==VK_SUCCESS&&driver.resets==occupied);
         }
@@ -357,8 +365,8 @@ int main(){
     }
     std::printf("PASS %u sparse sync-mask resource reuse cases\n",masks);
     // Exercise actual reset/resize call sites, not just the helper.
-    // Provisional reservations are safe to drop even when queue idle
-    // fails; acquired or leased slots still require independent proof.
+    // Provisional reservations have mask-change idle proof; acquired
+    // slots require fence proof and leased slots require frontend proof.
     unsigned provisionalCases=0;
     for(unsigned acquired=0;acquired<3;++acquired)
       for(unsigned provisional=0;provisional<8;++provisional)
@@ -370,7 +378,11 @@ int main(){
         for(unsigned n=0;n<3;++n){
             auto slot=std::make_unique<Slot>(Slot{{true,VK_SUCCESS},{},bool(leased&(1u<<n))});
             slot->provisional=bool(provisional&(1u<<n));
-            if(n!=acquired&&slot->provisional&&!slot->frontendLease)++removable;
+            // A real provisional reservation has already been retired by
+            // the mask-change device-idle guarantee. Other unleased slots
+            // can be retired by successful independent fence probes.
+            if(slot->provisional&&!slot->frontendLease)slot->frame.idleProof=true;
+            if(n==acquired||!slot->frontendLease)++removable;
             ring.slots_[n]=std::move(slot);
         }
         auto& current=ring.slots_[acquired];current->frontendLease=false;current->provisional=false;
@@ -384,6 +396,8 @@ int main(){
         assert(ring.tryReset()==expected);
         if(expected!=VK_SUCCESS){
             assert(driver.resets==removable);
+            for(unsigned n=0;n<3;++n)
+                assert(bool(ring.slots_[n])==(n!=acquired&&bool(leased&(1u<<n))));
             assert(ring.interface_==&interface&&ring.poisoned_);
             driver.final=VK_SUCCESS;assert(ring.tryReset()==VK_SUCCESS);
         }
