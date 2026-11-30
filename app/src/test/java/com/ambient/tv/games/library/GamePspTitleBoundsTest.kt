@@ -84,4 +84,21 @@ class GamePspTitleBoundsTest {
             assertNull(title(data))
         }
     }
+    @Test fun validMultiEntryAndLargeSectionsKeepTheBoundedReadContract() {
+        for (count in 1..64) {
+            val data = ByteArray(65536)
+            val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+            "PSF".toByteArray().copyInto(data, 1)
+            val keys = 20 + count * 16
+            val values = keys + 16
+            b.putInt(8, keys); b.putInt(12, values); b.putInt(16, count)
+            val row = 20 + (count - 1) * 16
+            b.putShort(row, 0); b.putShort(row + 2, 0x0204.toShort())
+            b.putInt(row + 4, 16); b.putInt(row + 8, 32); b.putInt(row + 12, 0)
+            "TITLE".toByteArray().copyInto(data, keys)
+            "Portable Game".toByteArray().copyInto(data, values)
+            assertEquals("Portable Game", title(data, end = 40 + 1024 * 1024))
+            assertNull(title(data, end = 40 + 1024 * 1024, returnedBytes = 65535))
+        }
+    }
 }
