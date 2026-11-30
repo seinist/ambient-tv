@@ -487,6 +487,11 @@ WSWAN_COLOR_FG_OLD = "         if(wsVMode)\n         {\n            if(wsVMode &
 WSWAN_COLOR_FG_NEW = "         if(wsVMode)\n         {\n            ambient_ws_color_tile(b_bg + adrbuf, b_bg_pal + adrbuf, wsTileRow,\n                  in_window + adrbuf, (uint8)palette,\n                  (wsVMode & 2) || (palette & 4), 0x10);\n         }\n"
 
 
+# WonderSwan: fill the visible outside-window spans without per-pixel comparisons.
+WSWAN_WINDOW_OLD = "      if(windowtype)\n      {\n         memset(in_window, 0, sizeof(in_window));\n\n         if(windowtype == 0x20) /* Display FG only inside window */\n         {\n            if((wsLine >= FGy0) && (wsLine <= FGy1))\n               for(j = FGx0; j <= FGx1 && j < 224; j++)\n                  in_window[7 + j] = 1;\n         }\n         else if(windowtype == 0x30) /* Display FG only outside window */\n         {\n            for(j = 0; j < 224; j++)\n            {\n               if(!(j >= FGx0 && j <= FGx1) || !((wsLine >= FGy0) && (wsLine <= FGy1)))\n                  in_window[7 + j] = 1;\n            }\n         }\n      }\n      else\n         memset(in_window, 1, sizeof(in_window));\n"
+WSWAN_WINDOW_NEW = "      if(windowtype)\n      {\n         memset(in_window, 0, sizeof(in_window));\n\n         if(windowtype == 0x20) /* Display FG only inside window */\n         {\n            if((wsLine >= FGy0) && (wsLine <= FGy1))\n               for(j = FGx0; j <= FGx1 && j < 224; j++)\n                  in_window[7 + j] = 1;\n         }\n         else if(windowtype == 0x30) /* Display FG only outside window */\n         {\n            const unsigned left = FGx0;\n            const unsigned right = FGx1 < 224 ? (unsigned)FGx1 + 1 : 224;\n            if(wsLine >= FGy0 && wsLine <= FGy1 && left < right)\n            {\n               memset(in_window + 7, 1, left * sizeof(*in_window));\n               memset(in_window + 7 + right, 1, (224 - right) * sizeof(*in_window));\n            }\n            else\n               memset(in_window + 7, 1, 224 * sizeof(*in_window));\n         }\n      }\n      else\n         memset(in_window, 1, sizeof(in_window));\n"
+
+
 # The ordinary StateMem layout is deliberately unchanged. Existing dynamically
 # allocated state writers continue to use their existing ownership contract.
 # The fixed-buffer operation marks only its own StateMem on this API thread.
@@ -664,7 +669,8 @@ def prepare_fixed_states(root, core):
         pixels = graphics.read_bytes().decode("utf-8")
         for old, new in ((WSWAN_COLOR_HEAD_OLD, WSWAN_COLOR_HEAD_NEW),
                          (WSWAN_COLOR_BG_OLD, WSWAN_COLOR_BG_NEW),
-                         (WSWAN_COLOR_FG_OLD, WSWAN_COLOR_FG_NEW)):
+                         (WSWAN_COLOR_FG_OLD, WSWAN_COLOR_FG_NEW),
+                         (WSWAN_WINDOW_OLD, WSWAN_WINDOW_NEW)):
             pixels = replace_once(pixels, old, new, core + " color tile composition")
         pending[graphics] = pixels
     if core == "mednafen_ngp":
