@@ -193,4 +193,83 @@ class GameLocalDataTest {
         } finally { file.delete() }
     }
 
+
+    @Test fun stateListingRejectsMalformedMetadataAndMismatchedSlotKinds() {
+        val valid = states.save(game, GameStateKind.MANUAL, byteArrayOf(1), null, "build", now = 1)
+        val directory = storage.statesDirectory(game)
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        fun candidate(id: String, metadata: ByteArray) {
+            File(directory, "$id.state").writeBytes(byteArrayOf(2))
+            File(directory, "$id.json").writeBytes(metadata)
+        }
+        candidate("m2", json.encodeToString(GameStateEntry.serializer(),
+            valid.copy(id = "m2", kind = GameStateKind.AUTO)).toByteArray())
+        candidate("m3", ByteArray(64 * 1024 + 1) { 32 })
+        candidate("m4", byteArrayOf(0xFF.toByte()))
+        candidate("m9999999999999999999", json.encodeToString(GameStateEntry.serializer(),
+            valid.copy(id = "m9999999999999999999")).toByteArray())
+        assertEquals(listOf(valid), states.list(game))
+        val foreign = File(directory.parentFile, "foreign-" + System.nanoTime() + ".jpg").apply { writeText("keep") }
+        val link = File(directory, valid.id + ".jpg")
+        try {
+            java.nio.file.Files.createSymbolicLink(link.toPath(), foreign.toPath())
+            assertNull(states.screenshot(game, valid))
+            assertNull(states.screenshot(game, valid.copy(id = "../" + foreign.nameWithoutExtension)))
+            assertEquals("keep", foreign.readText())
+        } finally {
+            link.delete()
+            foreign.delete()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun invalidSlotTargetsAndOversizedMetadataDoNotReplaceAnExistingStateBinary() {
+        val original = states.save(game, GameStateKind.AUTO, byteArrayOf(1), null, "build", now = 1)
+        val directory = storage.statesDirectory(game)
+        val binary = File(directory, "auto.state")
+        val metadata = File(directory, "auto.json")
+        val foreign = File(directory.parentFile, "foreign-" + System.nanoTime() + ".json").apply { writeText("keep") }
+        try {
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                states.put(game, original.copy(coreStamp = "x".repeat(64 * 1024 + 1)), byteArrayOf(2), null)
+            }
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                states.put(game, original.copy(kind = GameStateKind.MANUAL), byteArrayOf(2), null)
+            }
+            assertTrue(binary.readBytes().contentEquals(byteArrayOf(1)))
+            assertTrue(metadata.delete())
+            java.nio.file.Files.createSymbolicLink(metadata.toPath(), foreign.toPath())
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                states.put(game, original, byteArrayOf(2), null)
+            }
+            assertTrue(binary.readBytes().contentEquals(byteArrayOf(1)))
+            assertEquals("keep", foreign.readText())
+        } finally {
+            metadata.delete()
+            foreign.delete()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test fun manualIdsNeverOverwriteOrphanedSlotsAndSaveKeysCannotEscapeOwnedDirectories() {
+        val directory = storage.statesDirectory(game)
+        try {
+            File(directory, "m100.json").writeText("orphaned metadata")
+            File(directory, "m101.jpg").writeText("orphaned preview")
+            val entry = states.save(game, GameStateKind.MANUAL, byteArrayOf(3), null, "build", now = 100)
+            assertEquals("m102", entry.id)
+            assertEquals("orphaned metadata", File(directory, "m100.json").readText())
+            assertEquals("orphaned preview", File(directory, "m101.jpg").readText())
+            val last = File(directory, "m" + Long.MAX_VALUE + ".state").apply { writeText("existing") }
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                states.save(game, GameStateKind.MANUAL, byteArrayOf(4), null, "build", now = Long.MAX_VALUE)
+            }
+            assertEquals("existing", last.readText())
+            for (key in listOf("", "..", "../foreign", "sub/file", "sub\\file")) {
+                org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { storage.statesDirectory(game.copy(saveKey = key)) }
+                org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { storage.sramFile(game.copy(saveKey = key)) }
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
 }
