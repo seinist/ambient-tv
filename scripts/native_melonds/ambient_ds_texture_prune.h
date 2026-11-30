@@ -60,6 +60,43 @@ size_t pruneTextureArrays(Arrays& arrays,Free& free,const Live& live,Retire&& re
     return count;
 }
 
+// Shared census for the three texture-pressure consumers. Most frames
+// probe only requested keys. When a large scene has very few resident
+// keys, count dimensions in a linear pass and subtract the resident
+// matches instead of performing a hash lookup for every missing texture.
+// Scene keys are normally sorted and unique; fall back to the original
+// lookup path for arbitrary caller ordering or duplicate keys.
+using TextureLayerCensus=std::array<std::array<size_t,8>,8>;
+template<class Cache>
+TextureLayerCensus missingTextureLayers(const Cache& cache,const uint64_t* keys,size_t count) {
+    TextureLayerCensus missing{};
+    if(!count)return missing;
+    const auto residents=cache.size();
+    if(residents<=count/16){
+        bool ordered=true;
+        for(size_t i=0;i<count;++i){
+            const auto key=keys[i];
+            ++missing[(key>>20)&7u][(key>>23)&7u];
+            if(i&&keys[i-1]>=key)ordered=false;
+        }
+        if(!residents)return missing;
+        if(ordered){
+            for(const auto& item:cache){
+                const auto key=item.first;
+                if(std::binary_search(keys,keys+count,key))
+                    --missing[(key>>20)&7u][(key>>23)&7u];
+            }
+            return missing;
+        }
+        missing={};
+    }
+    for(size_t i=0;i<count;++i){
+        const auto key=keys[i];
+        if(cache.find(key)==cache.end())++missing[(key>>20)&7u][(key>>23)&7u];
+    }
+    return missing;
+}
+
 // Preserve free layers that the upcoming scene will consume. Without
 // this, pruning a fully free array can discard the very capacity used
 // by the demand estimate. Protect existing live arrays first, then
@@ -68,9 +105,7 @@ template<class Cache,class Free,class Membership>
 void protectSceneFreeLayers(const Cache& cache,const Free& free,const uint64_t* keys,
                             size_t count,Membership& live) {
     if(!count)return;
-    size_t missing[8][8]{};
-    for(size_t i=0;i<count;++i)
-        if(cache.find(keys[i])==cache.end())++missing[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
+    const auto missing=missingTextureLayers(cache,keys,count);
     const auto initiallyProtected=live;
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         auto remaining=missing[x][y];
@@ -193,9 +228,7 @@ struct TextureDemand {uint64_t bytes=0,arrays=0;};
 template<class Cache,class Free>
 TextureDemand requiredTextureDemand(const Cache& cache,const Free& free,const uint64_t* keys,size_t count) {
     if(!count)return {};
-    size_t missing[8][8]{};
-    for(size_t i=0;i<count;++i)
-        if(cache.find(keys[i])==cache.end())++missing[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
+    const auto missing=missingTextureLayers(cache,keys,count);
     TextureDemand demand{};
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         const auto available=free[x][y].size();
@@ -268,11 +301,7 @@ size_t relieveTexturePressure(Cache& cache,const uint64_t* keys,size_t count,
 template<class Cache,class Free>
 size_t recycleColdTextureLayers(Cache& cache,Free& free,const uint64_t* keys,size_t count) {
     if(!count)return 0;
-    size_t needed[8][8]{};
-    for(size_t i=0;i<count;++i){
-        if(cache.find(keys[i])!=cache.end())continue;
-        ++needed[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
-    }
+    auto needed=missingTextureLayers(cache,keys,count);
     size_t remaining=0;
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         const auto available=free[x][y].size();
