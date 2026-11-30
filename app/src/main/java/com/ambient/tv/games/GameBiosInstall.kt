@@ -7,6 +7,8 @@ import java.nio.channels.Channels
 import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.NoSuchFileException
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
@@ -18,13 +20,84 @@ internal object GameBiosInstall {
     private const val MAX_BYTES = 32L * 1024 * 1024
 
     fun install(target: File, size: Long, expectedMd5: Collection<String>,
-                readAt: (Long, ByteArray, Int) -> Int) {
+                readAt: (Long, ByteArray, Int) -> Int): String =
+        stage(target, size, expectedMd5, readAt).use { it.publish() }
+
+    /** Source close is part of the transfer: never publish on a failed or cancelled close. */
+    fun <S : AutoCloseable> installFromSource(
+        target: File, expectedMd5: Collection<String>, open: () -> S,
+        size: (S) -> Long, readAt: (S, Long, ByteArray, Int) -> Int,
+    ): String {
+        var pending: Pending? = null
+        try {
+            checkInterrupted()
+            open().use { source ->
+                pending = stage(target, size(source), expectedMd5) { offset, buffer, count ->
+                    readAt(source, offset, buffer, count)
+                }
+            }
+            checkInterrupted()
+            return checkNotNull(pending).publish()
+        } finally {
+            pending?.close()
+        }
+    }
+
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+    }
+
+    private fun checkedParent(target: File): Path {
+        val parent = target.absoluteFile.parentFile?.toPath() ?: throw IOException("Missing BIOS directory")
+        if (!Files.isDirectory(parent, NOFOLLOW_LINKS)) throw IOException("Unsafe BIOS directory")
+        val attrs = try {
+            Files.readAttributes(target.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) { null }
+        if (attrs != null && !attrs.isRegularFile) throw IOException("Unsafe BIOS destination")
+        return parent
+    }
+
+    private class Pending(
+        private val stage: Path, private val target: File,
+        private val original: BasicFileAttributes, private val parentIdentity: BasicFileAttributes,
+        private val bytes: Long, private val digest: String,
+    ) : AutoCloseable {
+        fun publish(): String {
+            checkInterrupted()
+            val parent = checkedParent(target)
+            val actualParent = Files.readAttributes(parent, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            if (!actualParent.isDirectory || parentIdentity.fileKey() != actualParent.fileKey() ||
+                parentIdentity.creationTime() != actualParent.creationTime())
+                throw IOException("BIOS directory changed before publication")
+            val before = Files.readAttributes(stage, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            if (!before.isRegularFile || before.size() != bytes ||
+                (original.fileKey() != null && original.fileKey() != before.fileKey()))
+                throw IOException("BIOS stage changed before publication")
+            // Re-read after all external callbacks (including source close). A same-inode,
+            // same-length write would otherwise pass the identity/size check.
+            if (GameFirmwareDigest.md5(stage.toFile()) != digest)
+                throw IOException("BIOS stage checksum changed before publication")
+            val after = Files.readAttributes(stage, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            if (!sameFirmwareFileSnapshot(before, after)) throw IOException("BIOS stage changed during verification")
+            checkedParent(target)
+            checkInterrupted()
+            Files.move(stage, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            return digest
+        }
+
+        override fun close() { Files.deleteIfExists(stage) }
+    }
+
+    private fun stage(target: File, size: Long, expectedMd5: Collection<String>,
+                      readAt: (Long, ByteArray, Int) -> Int): Pending {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
         if (size > MAX_BYTES) throw IOException("BIOS file exceeds limit")
         val limit = if (size > 0) size else MAX_BYTES
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
-        val parent = target.absoluteFile.parentFile ?: throw IOException("Missing BIOS directory")
-        val stage = Files.createTempFile(parent.toPath(), ".bios-", ".partial")
+        val parent = checkedParent(target)
+        val parentIdentity = Files.readAttributes(parent, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        val stage = Files.createTempFile(parent, ".bios-", ".partial")
+        var ready = false
         try {
             val original = Files.readAttributes(stage, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
             if (!original.isRegularFile) throw IOException("Unsafe BIOS stage")
@@ -60,19 +133,12 @@ internal object GameBiosInstall {
             }
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
             if (!matches) throw IOException("BIOS checksum does not match any known firmware version")
-            val staged = Files.readAttributes(stage, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
-            if (!staged.isRegularFile || staged.size() != position ||
-                (original.fileKey() != null && original.fileKey() != staged.fileKey()))
-                throw IOException("BIOS stage changed before publication")
-            // Same-directory atomic rename leaves the previous verified file visible until commit.
-            // If atomic replacement is unsupported, fail without deleting the old firmware.
-            Files.move(stage, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            return Pending(stage, target, original, parentIdentity, position, actual).also { ready = true }
         } catch (error: ClosedByInterruptException) {
             Thread.currentThread().interrupt()
             throw InterruptedIOException("BIOS import interrupted").apply { initCause(error) }
         } finally {
-            Files.deleteIfExists(stage)
+            if (!ready) Files.deleteIfExists(stage)
         }
     }
 }
