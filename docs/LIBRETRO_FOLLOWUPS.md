@@ -197,14 +197,23 @@ The output object is restored before presentation and a failed execution
 does not publish its partly written frame. Default keeps its ordinary
 heap rendering route and receives the geometry and crosshair fixes.
 
-An isolated C++11 ASan/UBSan routing harness passed 60 compatibility
-and 64 optimized frame cases, plus consecutive NSF persistence checks.
-The emulation/render and environment callbacks are stubs; these tests
+All profiles now retain the last valid overscan value for malformed or
+out-of-range input (0..24 vertical, 0..16 horizontal). They check active
+render state before and after emulation, avoid submission of incomplete
+frames and suppress invalid audio after a failed execution. The renderer
+also checks whether its filter survived deferred regeneration. NSF
+bypasses the gameplay filter requirement and retains its persistent screen.
+
+The current isolated C++11 Clang ASan/UBSan routing harness passed
+68 default and 68 optimized frame cases, plus consecutive NSF persistence
+checks (generated test translation units FNV-1a 18c2da73 and bba42bdb).
+Separate locally executed sanitizer harnesses passed 420,504 overscan
+parser assertions, 78 render-state/execute cases and 16 filter
+regeneration cases, with production snippet hashes verified. The
+emulator, renderer and environment callbacks are stubs; these results
 prove routing, padding, option ordering and rejection behavior rather
-than full upstream NES/NTSC rendering. All 3 default and 13 full-profile
-patch anchors were checked against the pinned source and synthetic
-atomic-replacement fixtures. Full Android, GPU import and physical
-device validation remain required for both cores.
+than full upstream NES/NTSC rendering. Full Android, GPU import and
+physical device validation remain required for both cores.
 
 ### Distinct rendering guarantees
 
