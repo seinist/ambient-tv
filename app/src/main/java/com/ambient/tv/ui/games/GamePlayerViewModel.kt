@@ -399,28 +399,25 @@ class GamePlayerViewModel @Inject constructor(
         val session = withContext(Dispatchers.IO) {
             // A RomM game continues from the server's saves and states (the last copy when offline).
             if (game.remote != null) remoteData.beforeStart(game, chosen.id, stamp)
-            val existing = states.entry(game, GameStateKind.AUTO)
-            if (fresh && existing != null && GameStateStore.compatible(existing, chosen.id)) {
-                // Never delete a checkpoint unless its undo copy was written successfully.
-                currentCoroutineContext().ensureActive()
-                val bytes = states.read(game, existing) ?: throw java.io.IOException("Cannot preserve automatic checkpoint")
-                states.save(game, GameStateKind.UNDO, bytes, null, existing.coreStamp, coreId = existing.coreId)
-                currentCoroutineContext().ensureActive()
-                states.delete(game, existing)
-            }
-            val auto = existing?.takeIf {
-                !fresh && chosen.saveStates && GameStateStore.compatible(it, chosen.id)
-            }
             val initialPack = shaderPacks.resolve(initialPackSelection)
+            val systemDirectory = storage.systemDirectory(game)
+            val savesDirectory = storage.savesDirectory(game)
+            val sram = storage.read(storage.sramFile(game))
+            // Do the other fallible preparation first. Preserve and retire AUTO atomically
+            // against all app-side writers of this store, with cancellation before deletion.
+            val context = currentCoroutineContext()
+            if (fresh) states.prepareFreshStart(game, chosen.id) { context.ensureActive() }
+            val auto = if (fresh || !chosen.saveStates) null else
+                states.entry(game, GameStateKind.AUTO)?.takeIf { GameStateStore.compatible(it, chosen.id) }
             GameSession(
                 game = game,
                 core = chosen,
                 vulkan = com.ambient.tv.games.GameSettings.state.vulkan(chosen) && (chosen.requiresVulkan || !vulkanFailed),
                 coreFile = core,
                 coreStamp = stamp,
-                systemDirectory = storage.systemDirectory(game),
-                savesDirectory = storage.savesDirectory(game),
-                sram = storage.read(storage.sramFile(game)),
+                systemDirectory = systemDirectory,
+                savesDirectory = savesDirectory,
+                sram = sram,
                 autoState = auto?.let { states.read(game, it) },
                 initialPackSelection = initialPackSelection,
                 initialPackConfig = initialPack?.first,
