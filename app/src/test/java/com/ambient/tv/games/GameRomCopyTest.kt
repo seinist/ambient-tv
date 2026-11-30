@@ -59,6 +59,32 @@ class GameRomCopyTest {
         assertEquals(0L, copyGameMedia(Source(ByteArray(0), 1), 0, 0, true, ByteArrayOutputStream(), {}, {}))
     }
 
+    @Test fun unknownSourceLengthVerifiesListingAtEof() {
+        val bytes = ByteArray(257) { it.toByte() }
+        for (size in listOf(0L, -1L)) {
+            val source = Source(bytes, 7, size)
+            val output = ByteArrayOutputStream()
+            assertEquals(257L, copyGameMedia(source, 257, 257, false, output, {}, {}))
+            assertArrayEquals(bytes, output.toByteArray())
+            assertEquals(38, source.calls)
+            assertThrows(IOException::class.java) {
+                copyGameMedia(Source(bytes, 7, size), 256, 256, false, ByteArrayOutputStream(), {}, {})
+            }
+            assertThrows(IOException::class.java) {
+                copyGameMedia(Source(bytes, 7, size), 258, 258, false, ByteArrayOutputStream(), {}, {})
+            }
+        }
+        // Engine assets can legitimately be empty, but an unknown-size source must prove it.
+        assertEquals(0L, copyGameMedia(Source(ByteArray(0), 1, -1), 0, 0, true,
+            ByteArrayOutputStream(), {}, {}))
+        assertThrows(IOException::class.java) {
+            copyGameMedia(Source(bytes, 1, -1), 0, 0, true, ByteArrayOutputStream(), {}, {})
+        }
+        assertThrows(IOException::class.java) {
+            copyGameMedia(Source(bytes, 7, -1), 256, 256, true, ByteArrayOutputStream(), {}, {})
+        }
+    }
+
     @Test fun unknownSizeCannotExceedBudgetAndCancellationPropagates() {
         val bytes = ByteArray(257)
         for (size in listOf(0L, -1L)) {
