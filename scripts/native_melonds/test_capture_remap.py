@@ -58,6 +58,10 @@ def main():
         start = ring.index("    void reset() noexcept {", end)
         end = ring.index("private:", start)
         (work / "ambient_ring_reset_hook.inc").write_text(ring[start:end])
+        engine = (HERE / "ambient_melonds_renderer.h").read_text()
+        start = engine.index("    VkResult idle() const noexcept {")
+        end = engine.index("    VkResult submit(NativeFrameSlot", start)
+        (work / "ambient_emulator_queue_idle_hook.inc").write_text(engine[start:end])
         executable = work / "frame-discard-test"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
