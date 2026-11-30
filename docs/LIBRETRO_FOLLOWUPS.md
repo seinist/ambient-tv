@@ -97,6 +97,29 @@ history fallback if the channel has no index. Atomic file replacement and
 file force are implemented; power-loss durability of directory metadata and
 Android filesystem/DI integration remain device/Gradle qualification gates.
 
+### App-side signed metadata validation
+
+The Android channel now shares one exact-byte ECDSA verification and strict
+UTF-8/JSON boundary for indexed and historical manifests. The index envelope
+and release-discovery responses use the same grammar validator. Duplicate keys
+are rejected at every object depth after decoding JSON escapes; malformed
+strings, nonstandard constants, ambiguous field types and missing required
+trust fields fail closed before deserialization. Index manifests require
+explicit version 1, tag, creation timestamp, profile and core array; historical
+manifests retain the old optional version/profile/created defaults but must
+explicitly contain a tag and core array. Every core record requires a typed
+identity, archive digest and integer size. Existing signature, manifest
+identity, ABI and revision checks still apply before release selection.
+
+Validation is bounded to 8 MiB, 64 levels of nesting, 16384 keys per object and
+1024 UTF-16 code units per key. Unknown fields remain forward-compatible within
+those grammar and resource limits. The validator avoids building a second full
+JSON tree and checks cancellation during scanning. Host tests exercised real
+JCA ECDSA P-256 signatures and Python-generated JSON, including OpenSSL-signed
+synthetic manifests with 225/225/60 entries and escaped duplicate keys. Android
+serialization, HTTP, Gradle and final combined-head device qualification remain
+separate acceptance gates.
+
 ### Signed release snapshot and recovery
 
 All public profile releases now independently reconcile the final signed snapshot
