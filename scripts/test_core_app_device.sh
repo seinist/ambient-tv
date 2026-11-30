@@ -46,7 +46,7 @@ for (source, target), expected in zip(files, digests):
         raise ValueError("App fixture file changed during staging")
 # Python ZIP emits the UTF-8 filename flag for non-ASCII names. Use the
 # already checked inventory, including empty directories, not a second walk.
-with zipfile.ZipFile(work/"fixture.zip", "x", compression=zipfile.ZIP_STORED) as archive:
+with zipfile.ZipFile(work/"fixture.zip", "x", compression=zipfile.ZIP_STORED, strict_timestamps=False) as archive:
     for (_, target), (entries, directories) in zip(trees, before):
         archive.write(target, target.name)
         for name in directories:
