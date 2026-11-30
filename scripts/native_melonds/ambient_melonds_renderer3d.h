@@ -89,6 +89,8 @@ public:
         catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
         catch(...){status_=VK_ERROR_INITIALIZATION_FAILED;}
         textures_.endFrame(status_==VK_SUCCESS);
+        if(status_==VK_SUCCESS||textures_.status()==VK_ERROR_DEVICE_LOST)
+            status_=textures_.status();
     }
 
     // Owner must wait for the queue and discard any unsubmitted command
@@ -154,7 +156,10 @@ private:
             if(retired!=VK_SUCCESS)return retired;
             if(!upload.canAppend(1,4,reserve))return VK_ERROR_OUT_OF_HOST_MEMORY;
         }
-        if(!textures_.beginFrame(cmd,upload,rollover_,rolloverContext_,reserve))
+        if(!textures_.beginFrame(cmd,upload,rollover_,rolloverContext_,reserve,
+            [](void* context) noexcept {
+                return static_cast<NativeFrameSlot*>(context)->recordingStatus();
+            },frame_))
             return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
         if(!dummy_)dummy_=textures_.generate(8,8,1);
         if(!dummy_)return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
@@ -163,6 +168,7 @@ private:
         if(textures_.status()!=VK_SUCCESS)return textures_.status();
         if(const auto admission=frame_->recordingStatus();admission!=VK_SUCCESS)return admission;
         textures_.endFrame();
+        if(textures_.status()!=VK_SUCCESS)return textures_.status();
         VkDeviceSize uniformOffset{},vertexOffset{},indexOffset{},rectOffset{};
         auto r=upload.appendAligned(&geometry_.config,sizeof(geometry_.config),uniformAlignment_,uniformOffset);
         if(r==VK_SUCCESS&&geometry_.vertexCount)
