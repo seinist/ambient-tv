@@ -166,6 +166,12 @@ def main():
         resize_end = software_present.index("    if (!nativeSlang.ensure(", resize_start)
         (work / "software_canonical_resize_under_test.h").write_text(
             software_present[resize_start:resize_end])
+        shader_end = software_present.index("    const bool normalize =", resize_end)
+        if not (software_present.index("invalidateNativeFrame();") < resize_end <
+                shader_end < software_present.index("nativeAcquireState.markAcquired(0)")):
+            raise RuntimeError("Software shader admission must revoke old proof before acquiring WSI")
+        (work / "software_shader_admission_under_test.h").write_text(
+            software_present[resize_end:shader_end])
         # Preserve the actual C++ include scope. Including the exception header
         # inside namespace libretrodroid creates a different nested type even
         # when changing the catch spelling would make that JNI unit compile.
