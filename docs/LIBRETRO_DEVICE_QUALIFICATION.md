@@ -1,0 +1,105 @@
+# Consolidated Libretro device qualification
+
+The manual **Core device qualification (aggregate trusted runs)** workflow
+collects the results of successful trusted Android device-validation runs into
+one catalog-wide, exact-source coverage report. It does not execute emulators
+on the hosted aggregation runner, publish cores, or grant release approval.
+
+## Required coverage
+
+The matrix is derived from the selected source commit's `cores/cores.json`,
+including every core's ABI restrictions. For each eligible core:
+
+| ABI | Required runtime page sizes | Required public profiles |
+| --- | --- | --- |
+| arm64-v8a | 4096, 16384 | baseline, optimized, optimized-a57 |
+| armeabi-v7a | 4096 | baseline, optimized |
+| x86_64 | 4096 | baseline, optimized |
+| x86 | 4096 | baseline, optimized |
+
+The current catalog has 60 core IDs and 225 core/ABI pairs, giving 285
+core/ABI/page-size cells, 510 distinct binary profile combinations and 690
+profile/page-size checks. The numbers are computed, not fixed limits. ARM64's
+A57 binary is tested on both page sizes; this is not proof of speedup on a
+Cortex-A57. Additional device models, 16 KiB on other ABIs where available,
+GPU/renderer modes and app-process integration remain separate gates. The two
+internal JIT candidate profiles do not count as extra public profiles.
+
+## Operator procedure
+
+1. Build the full catalog and the benchmark runner at the exact same trusted
+   main commit using their manual artifact workflows. Retain the successful
+   catalog and runner run IDs.
+2. On trusted Android runners, dispatch **Core device validation (trusted Android
+   runner)** with those same run IDs and the appropriate ABI and local legal
+   fixtures. Run ARM64 on both 4 KiB and 16 KiB devices; cover the remaining
+   ABIs on 4 KiB devices. A run may cover all cores for an ABI or a subset.
+   Use multiple subset runs if fixture provisioning or runtime requires it.
+3. Before the device-summary artifacts expire, dispatch **Core device
+   qualification (aggregate trusted runs)** on main with the exact source SHA,
+   catalog run ID, runner run ID, and comma-separated device run IDs. The source
+   may be an ancestor of current main: the workflow reads that source's catalog
+   as data and checks all run metadata against the selected commit. It never
+   executes code from an arbitrary input commit.
+4. Download the `core-device-qualification` artifact. The report lists each
+   required missing cell, covered cells with their device run IDs, binary/build
+   report SHA-256 identities, and state validation limitations. A missing cell
+   makes the workflow fail, but its partial report remains available for planning
+   the next subset run. Invalid provenance or contradictory evidence fails
+   before a coverage report is accepted.
+
+Device summaries must include `runner_run_id` in addition to
+`source_sha`, `catalog_run_id`, and `device_run_id`. Earlier artifacts
+without this binding cannot be combined. Generate new device summaries with the
+updated trusted workflow rather than retroactively relabeling old evidence.
+
+The workflow uses only read permissions and a GitHub-hosted runner. It checks
+repository, workflow path, manual dispatch event, successful completion,
+main branch, exact source SHA and artifact name/run identity before accepting
+the summary. The consolidator also checks pinned upstream core commits, complete
+public profile sets, at least three paired rounds, output hashes, performance
+acceptance, timing structure and consistent binary/build-report/runner digests
+across runs. It relies on the trusted device workflow for the actual measurements
+and does not independently replay the underlying trace files.
+
+For a local, offline inspection of already downloaded summaries:
+
+```bash
+python3 scripts/core_device_qualification.py \
+  --catalog cores/cores.json \
+  --source-sha "$SOURCE_SHA" \
+  --catalog-run-id "$CATALOG_RUN" \
+  --runner-run-id "$RUNNER_RUN" \
+  --output qualification.json \
+  downloaded/*/summary.json
+```
+
+Use the catalog from the selected source. This local command does not query
+GitHub and therefore does not independently establish run authenticity.
+
+## Meaning of the report
+
+- `shell_matrix_complete`: each required cell has a trusted passing
+  paired shell-runner report for every public profile. It does not establish
+  real app performance, renderer or gameplay parity.
+- `full_state_coverage`: every required cell additionally has a passing
+  bidirectional state-interchange and rewind proof. An explicit state limitation
+  remains visible and does not count as full state coverage. A later successful
+  verified run for the same cell may satisfy that missing evidence.
+- `binaries`: each unique public core/ABI/profile's binary SHA-256 and
+  build-report SHA-256. Different hashes for the same combination cannot be
+  silently combined.
+
+The workflow's exit status tests shell matrix completeness; inspect
+`full_state_coverage` and review any state limitations separately. A green
+aggregation is not the final release decision. Real Android app-process validation,
+Vulkan/HDR/zero-copy/lease and fallback behavior, controller and UI integration,
+NAS/SAF I/O, firmware, install/rollback, Shield/A57 and other device-model
+qualification, and the final full CI/deep audit remain required.
+
+The existing trusted device runner is deliberately restricted to main. This
+workflow does not bypass that restriction or authorize executing a PR branch
+on a self-hosted Android runner. A draft PR cannot acquire main-only device
+evidence for its unmerged head through this workflow. Coordinate a reviewed
+trusted validation strategy before any release or merge gate requiring such
+evidence; do not treat results from an older head as current qualification.
