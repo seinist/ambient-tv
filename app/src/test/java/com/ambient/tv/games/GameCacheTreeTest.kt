@@ -105,4 +105,43 @@ class GameCacheTreeTest {
         } finally { deleteGameCacheTree(base) }
     }
 
+
+    @Test fun evictionAndSelectiveClearNeverTraverseSymlinkRoot() {
+        val base = Files.createTempDirectory("game-cache-root-link").toFile()
+        try {
+            val outside = File(base, "outside").apply { mkdir() }
+            val old = File(outside, "old").apply { mkdir() }
+            val data = File(old, "save.state").apply { writeText("keep") }
+            val link = File(base, "cache")
+            Files.createSymbolicLink(link.toPath(), outside.toPath())
+            trimGameCacheTree(link, File(link, "active"), 0L)
+            assertEquals("keep", data.readText())
+            clearGameCacheTree(link, setOf("active"))
+            assertEquals("keep", data.readText())
+            assertTrue(Files.isSymbolicLink(link.toPath()))
+            clearGameCacheTree(link, emptySet())
+            assertFalse(Files.exists(link.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            assertEquals("keep", data.readText())
+        } finally { deleteGameCacheTree(base) }
+    }
+
+    @Test fun trimKeepsLexicalAliasAndReservedGames() {
+        val base = Files.createTempDirectory("game-cache-keep-alias").toFile()
+        try {
+            val cache = File(base, "cache").apply { mkdir() }
+            val active = File(cache, "active").apply { mkdir() }
+            val reserved = File(cache, "reserved").apply { mkdir() }
+            val other = File(cache, "other").apply { mkdir() }
+            for (folder in listOf(active, reserved, other)) File(folder, "rom").writeBytes(ByteArray(7))
+            trimGameCacheTree(cache, File(cache, "./active"), 0L, setOf("reserved"))
+            assertTrue(active.isDirectory)
+            assertTrue(reserved.isDirectory)
+            assertFalse(other.exists())
+            assertEquals(14L, gameCacheTreeBytes(cache))
+            clearGameCacheTree(cache, setOf("reserved"))
+            assertFalse(active.exists())
+            assertTrue(reserved.isDirectory)
+        } finally { deleteGameCacheTree(base) }
+    }
+
 }
