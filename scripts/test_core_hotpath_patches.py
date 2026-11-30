@@ -13,6 +13,7 @@ from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWA
                                   SGX_SAT_DMA_OLD, SGX_SAT_DMA_NEW,
                                   NGP_OLD, NGP_NEW,
                                   WSWAN_ROTATE_OLD, WSWAN_ROTATE_NEW,
+                                  WSWAN_TCACHE_TABLE_OLD, WSWAN_TCACHE_TABLE_NEW, WSWAN_TCACHE_OLD, WSWAN_TCACHE_NEW,
                                   NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
                                   VB_BRIGHT_OLD, VB_BRIGHT_NEW, VB_LUT_OLD, VB_LUT_NEW,
                                   VB_SELECT_OLD, VB_SELECT_NEW, VB_CALL_OLD, VB_CALL_NEW,
@@ -155,6 +156,10 @@ void co_switch(cothread_t handle) {
                     graphics = root / "mednafen/ngp/gfx.c"
                     graphics.parent.mkdir()
                     graphics.write_text(NGP_SCANLINE_OLD + "\n" + NGP_DRAW_OLD)
+                elif core == "mednafen_wswan":
+                    graphics = root / "mednafen/wswan/tcache.c"
+                    graphics.parent.mkdir()
+                    graphics.write_text(WSWAN_TCACHE_TABLE_OLD + WSWAN_TCACHE_OLD)
                 elif core == "mednafen_vb":
                     graphics = root / "mednafen/vb/vip.c"
                     graphics.parent.mkdir()
@@ -179,6 +184,7 @@ void co_switch(cothread_t handle) {
                 if graphics is not None:
                     original_graphics = graphics.read_text()
                     late_anchor = {"mednafen_ngp": NGP_DRAW_OLD, "mednafen_vb": VB_CALL_OLD,
+                                   "mednafen_wswan": WSWAN_TCACHE_OLD,
                                    "mednafen_lynx": LYNX_LINE_OLD}[core]
                     graphics.write_text(original_graphics.replace(late_anchor, "/* graphics drift */"))
                     changed_graphics = graphics.read_text()
@@ -201,6 +207,7 @@ void co_switch(cothread_t handle) {
                     self.assertIn(NGP_DRAW_NEW, graphics.read_text())
                 elif core == "mednafen_wswan":
                     self.assertIn(WSWAN_ROTATE_NEW, entry.read_text())
+                    self.assertEqual(graphics.read_text(), WSWAN_TCACHE_TABLE_NEW + WSWAN_TCACHE_NEW)
                 elif core == "mednafen_vb":
                     for new in (VB_BRIGHT_NEW, VB_LUT_NEW, VB_SELECT_NEW, VB_CALL_NEW, VB_PRESCALE_NEW):
                         self.assertIn(new, graphics.read_text())

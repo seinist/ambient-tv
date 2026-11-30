@@ -440,6 +440,7 @@ class CoreUpdateTest(unittest.TestCase):
         catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
         for name, graphics in (("mednafen_ngp", "mednafen/ngp/gfx.c"),
                                ("mednafen_vb", "mednafen/vb/vip.c"),
+                               ("mednafen_wswan", "mednafen/wswan/tcache.c"),
                                ("mednafen_supergrafx", "mednafen/pce_fast/vdc.cpp"),
                                ("mednafen_supergrafx", "mednafen/pce_fast/vpc_mix_inner.inc"),
                                ("mednafen_pce_fast", "mednafen/pce_fast/vdc.c"),
