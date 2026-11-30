@@ -513,10 +513,15 @@ object GameSystems {
 
     /**
      * The core a libretro core file belongs to: "<core>_libretro_android.so" as the buildbot names
-     * it, "<core>_libretro.so" as RetroArch keeps it, each also zipped.
+     * it, "<core>_libretro.so" as RetroArch keeps it, each also zipped. Ambient release assets
+     * use "<abi>--<core>_libretro_android.so.zip". Recognition does not authenticate a local file.
      */
     fun coreForFile(name: String): GameCore? {
-        val lower = name.lowercase(Locale.ROOT).removeSuffix(".zip")
+        val base = name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+        val qualified = "--" in base
+        if (qualified && (!base.endsWith("_libretro_android.so.zip") ||
+            base.substringBefore("--") !in setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))) return null
+        val lower = (if (qualified) base.substringAfter("--") else base).removeSuffix(".zip")
         if (!lower.endsWith(".so")) return null
         val stem = lower.removeSuffix(".so").removeSuffix("_android")
         if (!stem.endsWith("_libretro")) return null

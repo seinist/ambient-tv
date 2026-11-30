@@ -6,6 +6,23 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class GameFormatRecognitionTest {
+    @Test fun signedReleaseAssetNamesAreRecognizedAsLocalCoreFilesNotRoms() {
+        for (id in listOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera")) {
+            for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
+                val name = "$abi--${id}_libretro_android.so.zip"
+                assertEquals(id, GameSystems.coreForFile("downloads/$name")?.id)
+                assertFalse(name, GameSystems.isGame(name))
+            }
+            assertEquals(id, GameSystems.coreForFile("${id}_libretro.so")?.id)
+            assertEquals(id, GameSystems.coreForFile("${id}_libretro_android.so.zip")?.id)
+        }
+        assertNull(GameSystems.coreForFile("unknown--prboom_libretro_android.so.zip"))
+        assertNull(GameSystems.coreForFile("arm64-v8a--unknown_libretro_android.so.zip"))
+        assertNull(GameSystems.coreForFile("arm64-v8a--prboom_libretro.so.zip"))
+        assertNull(GameSystems.coreForFile("arm64-v8a--prboom_libretro_android.so"))
+        assertNull(GameSystems.coreForFile("arm64-v8a--arm64-v8a--prboom_libretro_android.so.zip"))
+    }
+
     @Test fun jaguarPrgDoesNotStealTheExistingCommodoreDefault() {
         val extensions = GameSystems.all.flatMap { it.extensions }
         assertEquals(extensions.size, extensions.toSet().size)
