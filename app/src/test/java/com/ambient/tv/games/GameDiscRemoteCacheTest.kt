@@ -108,6 +108,33 @@ class GameDiscRemoteCacheTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun gdiTrackTableAndAllTrackMetadataParticipateInReuse() = runBlocking {
+        val root = Files.createTempDirectory("disc-source-gdi").toFile()
+        try {
+            val main = File(root, "game.gdi").apply {
+                writeText("2\n1 0 4 2352 track01.bin 0\n2 45000 4 2352 track02.bin 0\n")
+            }
+            val first = File(root, "track01.bin").apply { writeBytes(ByteArray(16)) }
+            val second = File(root, "track02.bin").apply { writeBytes(ByteArray(32)) }
+            val marker = File(root, ".complete")
+            val rootStamp = discCacheStamp("${main.length()}:1", false)
+            val entries = listOf(main, first, second).associate {
+                it.name to FileEntry("nas", "share/${it.name}", it.name, false, it.length(), 1)
+            }.toMutableMap()
+            writeRemoteDiscCacheManifest(marker, main, rootStamp, entries.toList())
+            assertTrue(remoteDiscCacheMatches(marker, main, rootStamp) { entries.getValue(it) })
+            entries[second.name] = entries.getValue(second.name).copy(modified = 2)
+            assertFalse(remoteDiscCacheMatches(marker, main, rootStamp) { entries.getValue(it) })
+            val oldMarker = marker.readBytes()
+            main.writeText("3\n1 0 4 2352 track01.bin 0\n2 45000 4 2352 track02.bin 0\n")
+            assertFalse(remoteDiscCacheMatches(marker, main, rootStamp) { error("Malformed GDI must not stat") })
+            assertThrows(IOException::class.java) {
+                writeRemoteDiscCacheManifest(marker, main, rootStamp, entries.toList())
+            }
+            assertArrayEquals(oldMarker, marker.readBytes())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun customRootReferencesAndSharedTracksAreCheckedExactlyOnce() = runBlocking {
         val root = Files.createTempDirectory("disc-source-custom").toFile()
         try {
