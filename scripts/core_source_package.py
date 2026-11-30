@@ -35,6 +35,10 @@ def scan_dependency_tree(base):
     """Inventory only files eligible for the source archive, once per tree."""
     has_source = False
     licenses = []
+    # The archive does not traverse symlink directories or treat symlink
+    # entries as regular source/license members. Match that inventory contract.
+    if base.is_symlink():
+        return has_source, licenses
     for current, dirs, files in os.walk(base, followlinks=False):
         dirs[:] = [d for d in dirs if d not in EXCLUDED]
         for name in files:
@@ -43,7 +47,7 @@ def scan_dependency_tree(base):
                 continue
             is_source = path.suffix.lower() in SOURCE_SUFFIX
             is_license = LICENSE.match(name)
-            if (is_source or is_license) and path.is_file():
+            if (is_source or is_license) and not path.is_symlink() and path.is_file():
                 has_source |= is_source
                 if is_license:
                     licenses.append(path)
