@@ -1,5 +1,7 @@
 package com.ambient.tv.games.metadata
 
+import java.io.IOException
+
 /**
  * Keyset paging remains the guaranteed-progress lane. Visible cards can jump ahead through an
  * indexed lookup, with a focused card first in [prioritizedFileIds]. Only the next request is
@@ -47,6 +49,7 @@ internal class GameMetadataBatchQueue<T>(
                     unavailable += id
                     continue
                 }
+                if (fileId(game) != id) throw IOException("Metadata priority lookup returned a different file ID")
                 attemptedAhead += id
                 promotedInRow++
                 return game
@@ -55,7 +58,17 @@ internal class GameMetadataBatchQueue<T>(
         promotedInRow = 0
         while (true) {
             if (pending.isEmpty()) {
-                pending.addAll(page(after, pageSize))
+                val rows = page(after, pageSize)
+                if (rows.size > pageSize) throw IOException("Metadata page exceeds requested size")
+                // Validate the entire page before advancing the cursor or consuming any row.
+                var previous = after
+                for (row in rows) {
+                    val id = fileId(row)
+                    if (id.isBlank() || previous?.let { id <= it } == true)
+                        throw IOException("Metadata page does not advance in file ID order")
+                    previous = id
+                }
+                pending.addAll(rows)
                 if (pending.isEmpty()) return null
             }
             val game = pending.removeFirst()
