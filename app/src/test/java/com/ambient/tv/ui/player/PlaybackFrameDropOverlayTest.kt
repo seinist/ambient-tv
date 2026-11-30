@@ -242,14 +242,14 @@ class PlaybackFrameDropOverlayTest {
 
         clickPanelRow(toggleTitle)
         settle()
-        rule.onNodeWithText(graphTitle, substring = true).assertExists()
+        // The graph itself appears once the sampler has history points; the card and sampler start now.
         rule.onNodeWithText(overlayText).assertExists()
         rule.runOnIdle {
             assertTrue(counterReads > hiddenReads)
             panel = UnifiedPlayerPanel.NONE
         }
         settle()
-        rule.onNodeWithText(graphTitle, substring = true).assertExists()
+        rule.onNodeWithText(overlayText).assertExists()
 
         rule.runOnIdle { panel = UnifiedPlayerPanel.OSD_INFO }
         settle()
