@@ -108,6 +108,25 @@ class ReactiveContentTest {
         assertEquals(listOf("updated subscription row"), received)
     }
 
+    @Test fun finiteHomeFeedCanDeliverMoreThanSixteenBatches() = runBlocking {
+        val received = mutableListOf<Int>()
+        val completed = flow { repeat(40) { emit(it) } }
+            .collectBoundedSnapshot(timeoutMs = 1_000L, maxEmissions = 128) { received += it }
+        assertTrue(completed)
+        assertEquals((0 until 40).toList(), received)
+    }
+
+    @Test fun exactEmissionLimitIsCompleteOnlyWithUpstreamCompletion() = runBlocking {
+        val received = mutableListOf<Int>()
+        assertTrue(flow { repeat(16) { emit(it) } }
+            .collectBoundedSnapshot(1_000L, 16) { received += it })
+        assertEquals((0 until 16).toList(), received)
+        received.clear()
+        assertFalse(flow { repeat(17) { emit(it) } }
+            .collectBoundedSnapshot(1_000L, 16) { received += it })
+        assertEquals((0 until 16).toList(), received)
+    }
+
     @Test fun completedSubscriptionDoesNotWaitForTimeout() = runBlocking {
         val received = mutableListOf<String>()
         val completed = flow {

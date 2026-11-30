@@ -947,6 +947,7 @@ class YouTubeViewModel @Inject constructor(
                 val firstSinceStart = YouTubeFreshThisRun.first(cacheKey)
                 visitPin.begin(cacheKey, cacheRevision, refreshRows, explicit || firstSinceStart)
                 val preferIncomingOrder = !pinned(cacheKey)
+                val fullHomeRefresh = manual && selectedFeed == YouTubeFeed.HOME
                 var partialRows = emptyList<YouTubeRow>()
                 suspendResult {
                     val signed = engine.isSignedIn()
@@ -988,7 +989,11 @@ class YouTubeViewModel @Inject constructor(
                             if (rows.isNotEmpty()) break
                         }
                     }
-                    signed to refreshYouTubeRowExtents(rows, refreshRows) { rowId -> engine.continueRow(cacheKey, rowId) }
+                    // An explicit Home reload starts from fresh first pages. Do not fetch
+                    // old extents before publishing the recommendation snapshot; viewport
+                    // paging will expand the new rows using their new continuation handles.
+                    signed to if (fullHomeRefresh) rows else
+                        refreshYouTubeRowExtents(rows, refreshRows) { rowId -> engine.continueRow(cacheKey, rowId) }
                 }.onSuccess { (signed, rows) ->
                     if (generation != contentGeneration || contentCache.revision() != cacheRevision) return@onSuccess
                     YouTubeFreshThisRun.loaded(cacheKey)
@@ -1013,7 +1018,16 @@ class YouTubeViewModel @Inject constructor(
                         contentCache.merge(cacheKey, coldStale, cacheRevision)
                         showCachedContent(cacheKey)
                     }
-                    if (!keepPartialFeed(e, cacheKey, partialRows, cacheRevision, generation)) contentLoadFailed(e, manual, generation)
+                    // For a populated Home, a failed/incomplete refresh is a fallback,
+                    // not a new authoritative snapshot containing a mixture of generations.
+                    val keepOldHome = selectedFeed == YouTubeFeed.HOME && refreshRows.isNotEmpty()
+                    if (keepOldHome || !keepPartialFeed(e, cacheKey, partialRows, cacheRevision, generation)) {
+                        contentLoadFailed(e, manual, generation)
+                        if (keepOldHome && generation == contentGeneration &&
+                            contentCache.revision() == cacheRevision && !smartTubeAuthRejected(e)) {
+                            armPaging(cacheKey, cacheRevision)
+                        }
+                    }
                 }
             } finally {
                 if (generation == contentGeneration) _uiState.value = _uiState.value.copy(refreshing = false)

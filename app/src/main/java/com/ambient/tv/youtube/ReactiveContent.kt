@@ -53,13 +53,19 @@ internal fun reactiveContent(value: Any): Flow<Any>? {
  * A hot SmartTube observable may not call onComplete after delivering its rows.
  * Bound how long a refresh observes it, but keep every emission collected so far.
  *
- * Returns false when the observation window expires, not when the caller is cancelled.
+ * Returns false on timeout or if more than the permitted number of emissions arrive.
+ * Reaching the limit exactly is not truncation if the upstream then completes normally.
+ * Caller cancellation still propagates.
  */
 internal suspend fun <T> Flow<T>.collectBoundedSnapshot(
     timeoutMs: Long,
     maxEmissions: Int,
     onEmission: suspend (T) -> Unit,
 ): Boolean = withTimeoutOrNull(timeoutMs) {
-    take(maxEmissions).collect { onEmission(it) }
-    true
+    require(maxEmissions in 1 until Int.MAX_VALUE)
+    var count = 0
+    take(maxEmissions + 1).collect { emission ->
+        if (++count <= maxEmissions) onEmission(emission)
+    }
+    count <= maxEmissions
 } ?: false

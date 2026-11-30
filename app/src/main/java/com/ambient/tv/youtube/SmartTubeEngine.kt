@@ -1100,9 +1100,13 @@ class SmartTubeEngine @Inject constructor(
                     continue
                 }
                 val accumulated = linkedMapOf<String, YouTubeRow>()
-                // Continuation handles of this load replace those of the previous load of the scope.
+                val homeFeed = rowScope == "feed:home"
+                // A failed Home refresh must not replace the handles of the last usable feed.
+                // Other progressive feeds keep their existing incremental paging behaviour.
                 val continuations = rowScope?.let { scope ->
-                    java.util.concurrent.ConcurrentHashMap<String, Any>().also { rowContinuations[scope] = it }
+                    java.util.concurrent.ConcurrentHashMap<String, Any>().also {
+                        if (!homeFeed) rowContinuations[scope] = it
+                    }
                 }
                 suspend fun publish(raw: Any?) {
                     // A provider emission proves reachability even when filtering leaves no tiles.
@@ -1124,18 +1128,19 @@ class SmartTubeEngine @Inject constructor(
                             method.contains("SubscribedChannels") ||
                             method.contains("PlaylistRows") ||
                             method.contains("PlaylistsRow")
-                        val emissionLimit = if (progressiveRowsFeed) 128 else 16
-                        var emissions = 0
+                        // Home is a finite section-list observable, unlike hot subscriptions.
+                        // Allow the complete section traversal within a larger safety budget.
+                        val emissionLimit = if (homeFeed || progressiveRowsFeed) 128 else 16
                         val finished = stream.collectBoundedSnapshot(
-                            timeoutMs = 30_000L,
+                            timeoutMs = if (homeFeed) 60_000L else 30_000L,
                             maxEmissions = emissionLimit,
-                        ) { emissions++; publish(it) }
+                        ) { publish(it) }
                         if (progressiveRowsFeed) {
                             // Subscription and playlist-row observables can emit one row at a time
                             // and may stay open after useful content. Keep a populated snapshot if
                             // the observation window ends instead of discarding already loaded rows.
                             if (!finished && accumulated.isEmpty()) throw IncompleteYouTubeFeedException()
-                        } else if (!finished || emissions >= emissionLimit) {
+                        } else if (!finished) {
                             throw IncompleteYouTubeFeedException()
                         }
                     } else {
@@ -1155,7 +1160,13 @@ class SmartTubeEngine @Inject constructor(
                     continue
                 }
                 completedEmpty = true
-                if (accumulated.isNotEmpty()) return@request accumulated.values.toList()
+                if (accumulated.isNotEmpty()) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (homeFeed && continuations != null && rowScope != null) {
+                        rowContinuations[rowScope] = continuations
+                    }
+                    return@request accumulated.values.toList()
+                }
                 Timber.d("SmartTube content method %s returned no mappable rows", method)
             }
             if (!attempted) {
