@@ -644,8 +644,10 @@ def prepare_2d(source):
     end = source.index("    if (vtxnum == 0) return;", begin)
     source = source[:begin] + """#ifdef HAVE_OPENGLES
     unsigned vtxnum = 0;
+    // Render pending rows with the same latched DISPCNT as the old
+    // compositor, not the live register observed for the next chunk.
     if (!ambient::melonds::packSprites(SpriteConfig, NumSprites, window,
-            (GPU2D.DispCnt & (1u<<15)) != 0, ystart, yend, SpriteVtxData,
+            (DispCnt & (1u<<15)) != 0, ystart, yend, SpriteVtxData,
             ambient::melonds::maxSpriteVertices * 5, vtxnum))
         return;
 #else
