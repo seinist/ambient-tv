@@ -250,14 +250,17 @@ def verify_candidate(output, abi, validate_vulkan, core, root=ROOT):
         raise ValueError("Invalid candidate manifest")
     manifest = read_candidate_manifest(descriptor)
     mode = "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster"
-    if (manifest.get("candidate") != mode or manifest.get("publishable") is not False
-            or manifest.get("abi") != abi
-            or manifest.get("native_vulkan_candidate") is not validate_vulkan
-            or manifest.get("wrapper") != {"repo": core["repo"], "commit": core["commit"]}
-            or manifest.get("engine") != core["melonds_engine"]
-            or manifest.get("library") != "melondsds_libretro_android.so"
-            or any(manifest.get(key) != value
-                   for key, value in candidate_recipe(root, core, abi).items())):
+    expected = {"candidate": mode, "publishable": False, "abi": abi,
+                "native_vulkan_candidate": validate_vulkan,
+                "wrapper": {"repo": core["repo"], "commit": core["commit"]},
+                "engine": core["melonds_engine"], "library": "melondsds_libretro_android.so",
+                **candidate_recipe(root, core, abi)}
+    # Accept only the manifest schema produced by retain_candidate. Unknown
+    # claims must not survive verification, and JSON booleans must not
+    # compare equal to integer provenance values.
+    if (manifest.keys() != expected.keys() | {"sha256", "elf"}
+            or any(json.dumps(manifest[key], sort_keys=True) != json.dumps(value, sort_keys=True)
+                   for key, value in expected.items())):
         raise ValueError("Candidate provenance or non-publication contract mismatch")
     library = output / manifest["library"]
     if not library.is_file() or library.is_symlink() or digest(library) != manifest.get("sha256"):
