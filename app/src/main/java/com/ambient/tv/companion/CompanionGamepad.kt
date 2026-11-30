@@ -162,9 +162,11 @@ data class CompanionGamepadState(
     /** Optional context ticket. Legacy senders are still limited by the current ready gate. */
     val sessionId: String = "",
     val contextRevision: Long? = null,
+    /** Optional transport ordering hint, not an additional core input or capability. */
+    val touchDirections: Int = 0,
 ) {
     fun validate() {
-        require(buttons in 0..0xffff)
+        require(buttons in 0..0xffff && touchDirections in 0..0xff)
         require(validAxis(leftX, 1f) && validAxis(leftY, 1f) &&
             validAxis(rightX, 1f) && validAxis(rightY, 1f))
         require(leftTrigger == null || leftTrigger.isFinite() && leftTrigger in 0f..1f)
@@ -200,13 +202,13 @@ private fun samePressedContacts(a: List<CompanionPointerContact>?, b: List<Compa
 internal fun companionGamepadCriticalEdge(
     previous: CompanionGamepadState?, next: CompanionGamepadState,
 ): Boolean {
-    if (previous == null) return next.buttons != 0 || (next.leftTrigger ?: 0f) > 0f ||
+    if (previous == null) return next.buttons != 0 || next.touchDirections != 0 || (next.leftTrigger ?: 0f) > 0f ||
         (next.rightTrigger ?: 0f) > 0f || next.pointer?.contacts?.any { it.pressed } == true ||
         (next.pointer?.buttons ?: 0) != 0 || (next.motion?.mask ?: 0) != 0
     val a = previous.pointer
     val b = next.pointer
     return previous.sessionId != next.sessionId || previous.contextRevision != next.contextRevision ||
-        previous.buttons != next.buttons ||
+        previous.buttons != next.buttons || previous.touchDirections != next.touchDirections ||
         ((previous.leftTrigger ?: 0f) > 0f) != ((next.leftTrigger ?: 0f) > 0f) ||
         ((previous.rightTrigger ?: 0f) > 0f) != ((next.rightTrigger ?: 0f) > 0f) || a?.kind != b?.kind ||
         a?.buttons != b?.buttons || a?.offscreen != b?.offscreen ||
