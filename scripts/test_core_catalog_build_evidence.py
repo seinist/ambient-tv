@@ -3,11 +3,32 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 
 from core_catalog_build_evidence import (ABIS, PROFILES, context, digest,
                                         expected_jobs, make_proof, reconcile)
+
+
+def elf_binary(abi, alignment=16384):
+    elf_class, machine = ABIS[abi]
+    is64 = elf_class == 64
+    header_size, entry_size = (64, 56) if is64 else (52, 32)
+    blob = bytearray(header_size + entry_size)
+    blob[:7] = b"\x7fELF" + bytes((elf_class // 32, 1, 1))
+    struct.pack_into("<HHI", blob, 16, 3, machine, 1)
+    if is64:
+        struct.pack_into("<Q", blob, 0x20, header_size)
+        struct.pack_into("<HH", blob, 0x36, entry_size, 1)
+        struct.pack_into("<IIQQQQQQ", blob, header_size, 1, 5, 0, 0, 0,
+                         len(blob), len(blob), alignment)
+    else:
+        struct.pack_into("<I", blob, 0x1C, header_size)
+        struct.pack_into("<HH", blob, 0x2A, entry_size, 1)
+        struct.pack_into("<IIIIIIII", blob, header_size, 1, 0, 0, 0,
+                         len(blob), len(blob), 5, alignment)
+    return bytes(blob)
 
 
 class CoreCatalogBuildEvidenceTest(unittest.TestCase):
@@ -41,7 +62,7 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
             directory = root / ("catalog-proof-" + artifact)
             directory.mkdir()
             report = json.dumps(self.report(job))
-            proof = dict(schema=1, **self.identity, artifact=artifact,
+            proof = dict(schema=1, **self.identity, artifact=artifact, pt_load_alignments=[16384],
                          report_sha256=digest(report.encode()), report_json=report)
             proof["run_attempt"] = 1 if i % 2 else 2
             (directory / "proof.json").write_text(json.dumps(proof))
@@ -92,7 +113,9 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
             original = json.loads(path.read_text())
             for key, value in (("head_sha", "b"*40), ("run_id", "5678"), ("run_attempt", 3),
                                ("run_attempt", True), ("catalog_sha256", "0"*64),
-                               ("artifact", "other"), ("report_sha256", "0"*64)):
+                               ("artifact", "other"), ("report_sha256", "0"*64),
+                               ("pt_load_alignments", []), ("pt_load_alignments", [4096]),
+                               ("pt_load_alignments", [16385]), ("pt_load_alignments", [True])):
                 with self.subTest(key=key, value=value):
                     path.write_text(json.dumps(dict(original, **{key: value})))
                     with self.assertRaises(ValueError):
@@ -116,17 +139,31 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
     def test_worker_checks_actual_binary_bytes_and_report(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            artifact, job = next(iter(self.jobs.items()))
             report = root / "build.json"
             binary = root / "core.so"
-            report.write_text(json.dumps(self.report(job)))
-            binary.write_bytes(b"binary")
-            proof = make_proof(self.raw, self.identity, artifact, report, binary)
-            self.assertEqual(proof["report_sha256"], hashlib.sha256(report.read_bytes()).hexdigest())
-            for payload in (b"tamper", b"binary!", b""):
-                binary.write_bytes(payload)
-                with self.assertRaisesRegex(ValueError, "Actual build binary"):
-                    make_proof(self.raw, self.identity, artifact, report, binary)
+            for abi in ABIS:
+                artifact, job = next((name, row) for name, row in self.jobs.items()
+                                     if row["abi"] == abi)
+                with self.subTest(abi=abi):
+                    payload = elf_binary(abi)
+                    report.write_text(json.dumps(dict(self.report(job), binary_sha256=digest(payload),
+                                                      binary_bytes=len(payload))))
+                    binary.write_bytes(payload)
+                    proof = make_proof(self.raw, self.identity, artifact, report, binary)
+                    self.assertEqual(proof["report_sha256"], hashlib.sha256(report.read_bytes()).hexdigest())
+                    self.assertEqual(proof["pt_load_alignments"], [16384])
+                    for corrupted in (b"tamper", payload + b"x", b""):
+                        binary.write_bytes(corrupted)
+                        with self.assertRaisesRegex(ValueError, "Actual build binary"):
+                            make_proof(self.raw, self.identity, artifact, report, binary)
+                    other = next(value for value in ABIS if value != abi)
+                    for invalid, message in ((elf_binary(other), "ELF identity"),
+                                             (elf_binary(abi, 4096), "16 KiB")):
+                        binary.write_bytes(invalid)
+                        report.write_text(json.dumps(dict(self.report(job), binary_sha256=digest(invalid),
+                                                          binary_bytes=len(invalid))))
+                        with self.assertRaisesRegex(ValueError, message):
+                            make_proof(self.raw, self.identity, artifact, report, binary)
 
     def test_catalog_duplicates_and_abi_restrictions(self):
         for invalid in (["arm64-v8a", "arm64-v8a"], ["other"], []):
