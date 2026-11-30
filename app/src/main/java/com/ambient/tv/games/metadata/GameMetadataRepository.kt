@@ -608,9 +608,11 @@ class GameMetadataRepository @Inject constructor(
                             maxParallelism.coerceIn(1, 2) else 1
                         suspend fun worker() {
                             while (true) {
-                                currentCoroutineContext().ensureActive()
+                                val workerContext = currentCoroutineContext()
+                                workerContext.ensureActive()
                                 val game = batchLock.withLock {
-                                    if (library.folders().none { it.id == folderId }) null else queue.next()
+                                    if (library.folders().none { it.id == folderId }) null
+                                    else queue.next { workerContext.ensureActive() }
                                 } ?: break
                                 currentCoroutineContext().ensureActive()
                                 val failure = try {
