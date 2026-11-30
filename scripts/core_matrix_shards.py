@@ -107,24 +107,65 @@ def validate_plan_bundle(output):
             raise ValueError(f"Core matrix shard {index} differs from logical plan")
     # Fixed order, fixed-size component digests; no delimiter ambiguity.
     digest = hashlib.sha256(b"".join(hashlib.sha256(value).digest() for value in raw)).hexdigest()
-    return digest, shards
+    return digest, shards, matrix, reuse, repair
 
 
 def plan_artifact_name(output, profile, attempt):
     prefix = f"release-plan-{profile}-{attempt}-"
     if not PLAN_NAME.fullmatch(prefix + "0" * 64):
         raise ValueError("Invalid core plan artifact identity")
-    digest, _ = validate_plan_bundle(output)
+    digest, *_ = validate_plan_bundle(output)
     return prefix + digest
 
 
-def verify_plan_bundle(output, artifact, shard=None):
+def validate_publication_plan(matrix, reuse, repair, profile, count, total):
+    """Fail before artifact downloads if the public snapshot is inconsistent."""
+    if profile not in {"baseline", "optimized", "optimized-a57"}:
+        raise ValueError("Invalid public core plan profile")
+    jobs = matrix["include"]
+    if count != len(jobs) or total != count + len(reuse) or total <= 0:
+        raise ValueError("Core publication plan count mismatch")
+    identities = set()
+
+    def add_identity(entry):
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid core publication entry")
+        core, abi = entry.get("core"), entry.get("abi")
+        if (not isinstance(core, str) or not re.fullmatch(r"[a-z0-9_]+", core)
+                or abi not in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+                or (profile == "optimized-a57" and abi != "arm64-v8a")):
+            raise ValueError("Invalid public core/ABI identity")
+        identity = core, abi
+        if identity in identities:
+            raise ValueError("Duplicate core/ABI in publication plan")
+        identities.add(identity)
+
+    for job in jobs:
+        if job.get("profile") != profile:
+            raise ValueError("Core build belongs to another profile")
+        add_identity(job)
+    for record in reuse:
+        if not isinstance(record, dict):
+            raise ValueError("Invalid core reuse record")
+        add_identity(record.get("entry"))
+    if repair is not None:
+        tag = repair.get("tag")
+        if jobs or not isinstance(tag, str) or not tag or any(record.get("tag") != tag for record in reuse):
+            raise ValueError("Invalid core index repair plan")
+
+
+def verify_plan_bundle(output, artifact, shard=None, publication=None):
     match = PLAN_NAME.fullmatch(artifact)
     if not match:
         raise ValueError("Invalid core plan artifact identity")
-    digest, shards = validate_plan_bundle(output)
+    digest, shards, matrix, reuse, repair = validate_plan_bundle(output)
     if digest != match.group(3):
         raise ValueError("Core plan artifact digest mismatch")
+    if publication is not None:
+        profile, count, total = publication
+        if profile != match.group(1) or shard is not None:
+            raise ValueError("Invalid core publication plan identity")
+        validate_publication_plan(matrix, reuse, repair, profile, count, total)
     if shard is not None:
         if not 0 <= shard < len(shards):
             raise ValueError("Unknown core matrix shard")
@@ -141,16 +182,21 @@ def main():
     modes.add_argument("--verify-plan", metavar="ARTIFACT")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--shard", type=int)
+    parser.add_argument("--publication", nargs=3, metavar=("PROFILE", "COUNT", "TOTAL"))
     args = parser.parse_args()
     if args.shard is not None and args.verify_plan is None:
         parser.error("--shard requires --verify-plan")
+    if args.publication is not None and (args.verify_plan is None or args.shard is not None):
+        parser.error("--publication requires --verify-plan without --shard")
     if args.matrix_file:
         print(json.dumps(write_shards(json.loads(args.matrix_file.read_text()), args.output),
                          separators=(",", ":")))
     elif args.name_plan:
         print(plan_artifact_name(args.output, *args.name_plan))
     else:
-        verified = verify_plan_bundle(args.output, args.verify_plan, args.shard)
+        publication = None if args.publication is None else (
+            args.publication[0], int(args.publication[1]), int(args.publication[2]))
+        verified = verify_plan_bundle(args.output, args.verify_plan, args.shard, publication)
         if verified is not None:
             print(verified)
 
