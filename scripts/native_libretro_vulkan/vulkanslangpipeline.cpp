@@ -33,6 +33,7 @@ void VulkanSlangPipeline::setPresetPath(const std::string& path) {
     if (presetPath == path) return;
     releaseGpu();
     presetPath = path;
+    selectedTransfer = SlangGeometryPolicy::presetTransfer(presetPath);
     geometryBudget = SlangGeometryPolicy::classify(presetPath);
     graphBudget.parse(presetPath);
     errorForThisPreset = false;

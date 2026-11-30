@@ -12,6 +12,23 @@ using Policy = libretrodroid::SlangGeometryPolicy;
 using Budget = Policy::Budget;
 
 int main() {
+    for (const std::string stem : {"external-graph", "sharp-bilinear", "color-boost", "crt-light", "crt-geometry", "crt-aperture", "crt-glow", "ntsc", "sabr", "xbr-lv2", "xbrz-freescale", "super-eagle", "xsal-2x", "super-2xsai", "scalehq-2x", "scalefx", "gb-dmg", "gbc-grid"}) {
+        const char* suffixes[] = {".slangp", "-pq.slangp", "-hlg.slangp", "-scrgb.slangp"};
+        for (uint32_t t = 0; t < 4; ++t) {
+            const auto file = stem + suffixes[t];
+            for (const std::string prefix : {"/", "/nested/", "relative/"}) {
+                assert(Policy::presetTransfer(prefix + file) == t);
+                assert(Policy::presetTransfer(prefix + "unknown-" + file) == 0);
+                assert(Policy::presetTransfer(prefix + file + ".backup") == 0);
+                assert(Policy::presetTransfer(prefix + file + "/child") == 0);
+            }
+            assert(Policy::presetTransfer(file) == 0);
+        }
+    }
+    for (const std::string path : {"", "/", "/unknown-pq.slangp", "/sabr-PQ.slangp",
+            "/sabr-pq.slangp/", "/sabr-pq.slangp\n"}) {
+        assert(Policy::presetTransfer(path) == 0);
+    }
     assert(Policy::classify("/packs/scalefx/scalefx.slangp") == Budget::Scale3);
     assert(Policy::classify("/packs/xsal/2xsal.slangp") == Budget::Scale2);
     assert(Policy::classify("/packs/eagle/super-2xsai.slangp") == Budget::Scale2);

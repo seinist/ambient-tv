@@ -23,6 +23,28 @@ public:
     static constexpr uint64_t maxRenderPixels = 4096ull * 2160ull;
     static constexpr uint64_t maxIntermediateBytes = 128ull * 1024ull * 1024ull;
 
+    // Classify the exact allowlisted HDR variant only when the preset changes.
+    // Unknown names retain the SDR contract; the runtime still checks color space.
+    static uint32_t presetTransfer(std::string_view path) noexcept {
+        const auto slash = path.find_last_of('/');
+        if (slash == std::string_view::npos) return 0;
+        auto name = path.substr(slash + 1);
+        const auto strip = [&](std::string_view suffix) {
+            if (name.size() < suffix.size() || name.substr(name.size() - suffix.size()) != suffix) return false;
+            name.remove_suffix(suffix.size());
+            return true;
+        };
+        const uint32_t transfer = strip("-pq.slangp") ? 1 : strip("-hlg.slangp") ? 2 :
+            strip("-scrgb.slangp") ? 3 : 0;
+        if (!transfer) return 0;
+        for (const std::string_view stem : {"external-graph", "sharp-bilinear", "color-boost", "crt-light",
+                "crt-geometry", "crt-aperture", "crt-glow", "ntsc", "sabr", "xbr-lv2", "xbrz-freescale",
+                "super-eagle", "xsal-2x", "super-2xsai", "scalehq-2x", "scalefx", "gb-dmg", "gbc-grid"}) {
+            if (name == stem) return transfer;
+        }
+        return 0;
+    }
+
     static Budget classify(std::string_view path) noexcept {
         const auto endsWith = [path](std::string_view suffix) {
             return path.size() >= suffix.size() &&
