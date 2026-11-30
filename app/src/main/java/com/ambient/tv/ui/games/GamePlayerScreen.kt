@@ -740,7 +740,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             // a cleanup path. The complete player cleanup replaces this once constructed.
             nativeOwner.cleanup = {
                 gameNativeTeardown(
-                    beforeDestroy = listOf({ view.pauseEmulation() }),
+                    beforeDestroy = listOf({ view.pauseEmulation() }, { destroyed = true }),
                     requestDestroy = { done -> view.destroyNative { error -> done(error) } },
                     afterDestroy = listOf({ owner.move(Lifecycle.State.DESTROYED) }),
                     closeContent = { game.close() },
