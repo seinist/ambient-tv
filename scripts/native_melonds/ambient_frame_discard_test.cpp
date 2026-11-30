@@ -22,6 +22,12 @@ VkResult vkQueueWaitIdle(unsigned queue){
     return driver.final;
 }
 struct Interface {void* handle=nullptr;unsigned queue=1;void(*lock_queue)(void*)=lock;void(*unlock_queue)(void*)=unlock;};
+struct EmulatorQueue {
+    unsigned queue=1;void* handle=nullptr;
+    bool available=true;
+    bool valid() const noexcept{return available;}
+#include "ambient_emulator_queue_idle_hook.inc"
+};
 struct Frame {
     bool accepted;
     VkResult result;
@@ -83,5 +89,19 @@ int main(){
         for(const auto& slot:ring.slots_)assert(!slot);
         ++teardown;
       }
-    std::printf("PASS %u injected ring discard states and %u teardown states\n",count,teardown);
+    unsigned engine=0;
+    for(bool valid:{false,true})
+      for(auto failure:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_ERROR_DEVICE_LOST,VK_TIMEOUT})
+      for(auto final:{VK_SUCCESS,VK_ERROR_DEVICE_LOST})
+      for(unsigned failures=0;failures<4;++failures){
+        driver={};driver.failure=failure;driver.final=final;driver.failures=failures;
+        EmulatorQueue queue;queue.available=valid;
+        const bool retry=failure==VK_ERROR_OUT_OF_HOST_MEMORY||failure==VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        const unsigned calls=valid?(retry?(failures<2?failures+1:3):1):0;
+        const auto expected=!valid?VK_ERROR_INITIALIZATION_FAILED:failures>=calls?failure:final;
+        assert(queue.idle()==expected);
+        assert(driver.waits==calls&&driver.locks==unsigned(valid)&&driver.unlocks==unsigned(valid)&&!driver.locked);
+        ++engine;
+      }
+    std::printf("PASS %u injected ring discard states, %u teardown states and %u engine queue states\n",count,teardown,engine);
 }
