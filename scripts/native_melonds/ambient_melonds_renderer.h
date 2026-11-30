@@ -57,7 +57,11 @@ public:
         const auto device=queue_.device;
         const auto physical=queue_.physical;
         VkPhysicalDeviceProperties properties{};
-        vkGetPhysicalDeviceProperties(physical,&properties);
+        status_=queue_.run([&]{
+            vkGetPhysicalDeviceProperties(physical,&properties);
+            return VK_SUCCESS;
+        });
+        if(status_!=VK_SUCCESS)return false;
         if(properties.limits.maxUniformBufferRange<sizeof(DsScanlineConfig)||
            properties.limits.maxColorAttachments<2||properties.limits.maxImageDimension2D<256u*scale_){
             status_=VK_ERROR_FEATURE_NOT_PRESENT;return false;
@@ -844,16 +848,27 @@ private:
         ci.size=readbackBytes_;ci.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         auto r=queue_.run([&]{return acquireHandle(readback_,[&](auto* out){return vkCreateBuffer(queue_.device,&ci,nullptr,out);});});
         if(r!=VK_SUCCESS)return r;
-        VkMemoryRequirements req{};vkGetBufferMemoryRequirements(queue_.device,readback_,&req);
+        VkMemoryRequirements req{};
+        r=queue_.run([&]{vkGetBufferMemoryRequirements(queue_.device,readback_,&req);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS)return r;
+        if(req.size<readbackBytes_||!req.memoryTypeBits)return VK_ERROR_INITIALIZATION_FAILED;
         VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
         readbackAllocationBytes_=req.size;
-        readbackCoherent_=memoryType(queue_.physical,req.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex);
-        if(!readbackCoherent_&&!memoryType(queue_.physical,req.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,ai.memoryTypeIndex))return VK_ERROR_FEATURE_NOT_PRESENT;
+        r=queue_.run([&]{
+            readbackCoherent_=memoryType(queue_.physical,req.memoryTypeBits,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex);
+            return VK_SUCCESS;
+        });
+        if(r!=VK_SUCCESS)return r;
         if(!readbackCoherent_){
+            r=queue_.run([&]{
+                return memoryType(queue_.physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+                    ai.memoryTypeIndex)?VK_SUCCESS:VK_ERROR_FEATURE_NOT_PRESENT;
+            });
+            if(r!=VK_SUCCESS)return r;
             VkPhysicalDeviceProperties props{};
-            vkGetPhysicalDeviceProperties(queue_.physical,&props);
+            r=queue_.run([&]{vkGetPhysicalDeviceProperties(queue_.physical,&props);return VK_SUCCESS;});
+            if(r!=VK_SUCCESS)return r;
             readbackAtom_=props.limits.nonCoherentAtomSize;
             if(!mappedPrefixSize(readbackBytes_,readbackAllocationBytes_,readbackAtom_))
                 return VK_ERROR_INITIALIZATION_FAILED;
