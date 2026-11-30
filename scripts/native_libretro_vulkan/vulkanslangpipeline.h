@@ -48,6 +48,12 @@ public:
     void releaseGpu();   // Must be called after the queue/device is idle (also on resize/shutdown).
 
 private:
+    bool allowsGeometry(const SlangFrameGeometry& geometry) {
+        return admissionCache.allows(geometry, maxImageDimension, historyCount, feedbackMask, [&] {
+            return SlangGeometryPolicy::allows(geometryBudget, geometry, maxImageDimension) &&
+                graphBudget.allows(geometry, maxImageDimension, historyCount, feedbackMask);
+        });
+    }
     bool loadLibrary();
     void logError(const char* label, libra_error_t error);
     void releaseLibrary();
@@ -56,6 +62,7 @@ private:
     uint32_t selectedTransfer = 0;
     SlangGeometryPolicy::Budget geometryBudget = SlangGeometryPolicy::Budget::Ordinary;
     SlangGraphBudget graphBudget;
+    SlangFrameAdmissionCache admissionCache;
     void* dynamicLibrary = nullptr;
     libra_vk_filter_chain_t chain = nullptr;
     bool errorForThisPreset = false;

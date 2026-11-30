@@ -183,6 +183,11 @@ jobs:
       - name: Native Slang sampled-source capability cache
         run: python3 scripts/test_game_vulkan_sampled_source.py --sanitize
 
+      - name: Native Slang geometry and allocation contracts
+        run: |
+          c++ -std=c++17 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I scripts/native_libretro_vulkan scripts/native_game_vulkan_slang_geometry_test.cpp -o "$RUNNER_TEMP/slang-geometry"
+          "$RUNNER_TEMP/slang-geometry"
+
       - name: Native Vulkan synchronization contracts
         # Inject real wait/submit/retirement failures without a physical GPU or C-boundary throws.
         run: python3 scripts/test_game_vulkan_sync.py --sanitize

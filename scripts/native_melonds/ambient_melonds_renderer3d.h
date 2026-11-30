@@ -140,10 +140,7 @@ private:
                 auto& input=i?bitmapDepth_:bitmapColor_;
                 if(!(bitmapDirty_&(1u<<i))&&input.ready())continue;
                 const auto* src=GPU.VRAMFlat_Texture+(i?0x60000:0x40000);
-                for(unsigned j=0;j<bitmap_.size();++j){
-                    const uint16_t word=uint16_t(src[j*2])|(uint16_t(src[j*2+1])<<8);
-                    bitmap_[j]=i?clearBitmapDepth(word):clearBitmapColor(word);
-                }
+                convertClearBitmap(src,bitmap_.data(),bitmap_.size(),i!=0);
                 r=input.uploadRows(cmd,upload,0,256,bitmap_.data());
                 if(r!=VK_SUCCESS)return r;
             }

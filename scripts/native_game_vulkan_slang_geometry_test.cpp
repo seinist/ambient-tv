@@ -12,6 +12,39 @@ using Policy = libretrodroid::SlangGeometryPolicy;
 using Budget = Policy::Budget;
 
 int main() {
+    {
+        libretrodroid::SlangFrameAdmissionCache cache;
+        const SlangFrameGeometry base {320,240,1920,1080,240,0,1440,1080};
+        unsigned evaluations = 0;
+        auto verify = [&](const SlangFrameGeometry& g, uint32_t limit, uint32_t history,
+                          uint32_t feedback, bool accept, unsigned expectedEvaluations) {
+            for (unsigned frame = 0; frame < 120; ++frame) {
+                assert(cache.allows(g, limit, history, feedback, [&] {
+                    ++evaluations;
+                    return accept;
+                }) == accept);
+            }
+            assert(evaluations == expectedEvaluations);
+        };
+        verify(base,8192,0,0,true,1);
+        verify(base,8192,0,0,true,1);
+        auto g = base;
+        ++g.sourceWidth; verify(g,8192,0,0,false,2);
+        ++g.sourceHeight; verify(g,8192,0,0,true,3);
+        ++g.targetWidth; verify(g,8192,0,0,false,4);
+        ++g.targetHeight; verify(g,8192,0,0,true,5);
+        ++g.viewportX; verify(g,8192,0,0,false,6);
+        ++g.viewportY; verify(g,8192,0,0,true,7);
+        ++g.viewportWidth; verify(g,8192,0,0,false,8);
+        ++g.viewportHeight; verify(g,8192,0,0,true,9);
+        verify(g,4096,0,0,false,10);
+        verify(g,4096,1,0,true,11);
+        verify(g,4096,1,1,false,12);
+        cache.reset(); verify(g,4096,1,1,true,13);
+        g.viewportX = std::numeric_limits<float>::quiet_NaN();
+        verify(g,4096,1,1,false,133);
+        g = base; verify(g,8192,0,0,true,134);
+    }
     for (const std::string stem : {"external-graph", "sharp-bilinear", "color-boost", "crt-light", "crt-geometry", "crt-aperture", "crt-glow", "ntsc", "sabr", "xbr-lv2", "xbrz-freescale", "super-eagle", "xsal-2x", "super-2xsai", "scalehq-2x", "scalefx", "gb-dmg", "gbc-grid"}) {
         const char* suffixes[] = {".slangp", "-pq.slangp", "-hlg.slangp", "-scrgb.slangp"};
         for (uint32_t t = 0; t < 4; ++t) {
