@@ -6,6 +6,7 @@
 #include "ambient_ds_scene.h"
 #include "ambient_ds_capture_range.h"
 #include "ambient_ds_clear_bitmap.h"
+#include "ambient_ds_texture_prune.h"
 #include <cstddef>
 
 namespace ambient::melonds {
@@ -141,6 +142,26 @@ public:
     DsShaderConfig config{};
     uint32_t vertexCount=0,indexCount=0,drawCount=0,display=0,clearAttr1=0,clearAttr2=0;
     bool valid=false,wbuffer=false;
+
+    // Collect keys before decoding and before evicting any cached layer.
+    // Include potential capture textures conservatively: retaining a
+    // redundant cached texture is safe; evicting a needed one is not.
+    template<class Gpu3D>
+    static bool requiredTextures(const Gpu3D& gpu,std::array<uint64_t,maxPolygons>& keys,
+                                 size_t& count) noexcept {
+        count=0;
+        if(gpu.RenderNumPolygons>maxPolygons)return false;
+        if(!(gpu.RenderDispCnt&1u))return true;
+        for(unsigned i=0;i<gpu.RenderNumPolygons;++i){
+            const auto* p=gpu.RenderPolygonRAM[i];
+            if(!p)return false;
+            if(p->Degenerate||!((p->TexParam>>26)&7u))continue;
+            keys[count++]=textureCacheKey(p->TexParam,p->TexPalette);
+        }
+        std::sort(keys.begin(),keys.begin()+count);
+        count=size_t(std::unique(keys.begin(),keys.begin()+count)-keys.begin());
+        return true;
+    }
 
     // Gpu3D is the actual melonDS GPU3D (public RenderPolygonRAM and
     // emulated registers); Cache is its existing Texcache template.

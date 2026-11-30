@@ -104,8 +104,19 @@ private:
         // Invalidated arrays can otherwise occupy the bounded Vulkan
         // budget for an entire session. Prune at a scene boundary only,
         // after Texcache.Update has removed its stale layer entries.
-        if(textures_.pressured()&&(changed||textures_.allocatedBytes()!=lastPruneBytes_)){
-            const auto retired=texcache_.PruneUnusedArrays();
+        const bool critical=textures_.criticallyPressured();
+        if(textures_.pressured()&&(changed||textures_.allocatedBytes()!=lastPruneBytes_||
+                                  (critical&&!GPU3D.RenderFrameIdentical))){
+            size_t retired=0;
+            if(critical){
+                std::array<uint64_t,DsFrameGeometry::maxPolygons> required{};
+                size_t count=0;
+                if(!DsFrameGeometry::requiredTextures(GPU3D,required,count))
+                    return VK_ERROR_INITIALIZATION_FAILED;
+                retired=texcache_.PruneUnneededArrays([&](uint64_t key){
+                    return std::binary_search(required.begin(),required.begin()+count,key);
+                });
+            }else retired=texcache_.PruneUnusedArrays();
             if(retired){
                 const auto result=rollover_(rolloverContext_);
                 if(result!=VK_SUCCESS)return result;
