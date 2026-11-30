@@ -209,6 +209,21 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         self.assertEqual(result["rebuilt"], 0)
         self.assertEqual(len(result["reuse"]), len(self.keys))
 
+    def test_duplicate_release_identity_rejected_before_fingerprint_or_reuse(self):
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            jobs = plan(self.catalog, "push", "refs/heads/main", False, profile=profile)["include"]
+            records = {key(j): {"tag": "old", "entry": {"fingerprint": j["commit"]}}
+                       for j in jobs}
+            for duplicate in (jobs[0], dict(jobs[0], artifact="different-artifact")):
+                matrix = {"include": jobs + [duplicate]}
+                for force in (False, True):
+                    for history in ({}, records):
+                        with self.subTest(profile=profile, force=force, history=bool(history)), \
+                                patch("core_release_incremental.fingerprint") as compute:
+                            with self.assertRaisesRegex(ValueError, "Duplicate planned core/ABI identity"):
+                                select(matrix, history, set(history), profile, self.ndk, force=force)
+                            compute.assert_not_called()
+
     def test_single_pin_change_builds_only_affected_core(self):
         changed = {"include": [dict(j, commit="0" * 40) if j["core"] == "mgba" else j
                                for j in self.matrix["include"]]}
