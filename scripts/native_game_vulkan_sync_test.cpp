@@ -25,6 +25,7 @@
 #include "utils/libretrodroidexception.h"
 #include "ambientgametrace.h"
 #include "vulkan/softwarevulkanimport.h"
+#include "vulkan/softwarevulkancanonicalimage.h"
 
 using libretrodroid::VulkanBackend;
 template<class T> T object(uintptr_t value) { return reinterpret_cast<T>(value); }
@@ -2727,6 +2728,90 @@ struct FakeGameTraceBackend {
     static void end() noexcept { assert(depth > 0); ++ends; --depth; }
 };
 
+void softwareCanonicalHistoryContracts() {
+    using Canonical = libretrodroid::SoftwareVulkanCanonicalImage;
+    static_assert(!std::is_copy_constructible_v<Canonical>);
+    static unsigned creates, destroys, allocates, frees, failure;
+    static VkDeviceSize allocationSize;
+    static VkFormat expected;
+    static VkFormatFeatureFlags features;
+    static uint32_t memoryBits;
+    Canonical::Dispatch d{};
+    d.create = [](VkDevice, const VkImageCreateInfo* info, const VkAllocationCallbacks*, VkImage* image) {
+        assert(info->format == expected && info->extent.depth == 1 && info->mipLevels == 1);
+        assert(info->usage == (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT));
+        if (failure == 1) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        *image = object<VkImage>(701); ++creates; return VK_SUCCESS;
+    };
+    d.destroy = [](VkDevice, VkImage image, const VkAllocationCallbacks*) {
+        assert(image == object<VkImage>(701)); ++destroys;
+    };
+    d.requirements = [](VkDevice, VkImage, VkMemoryRequirements* req) {
+        req->size = allocationSize; req->memoryTypeBits = memoryBits; req->alignment = 256;
+    };
+    d.memoryProperties = [](VkPhysicalDevice, VkPhysicalDeviceMemoryProperties* props) {
+        props->memoryTypeCount = 3;
+        props->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+        props->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        props->memoryTypes[2].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    };
+    d.formatProperties = [](VkPhysicalDevice, VkFormat f, VkFormatProperties* p) {
+        assert(f == expected); p->optimalTilingFeatures = features;
+    };
+    d.allocate = [](VkDevice, const VkMemoryAllocateInfo* alloc, const VkAllocationCallbacks*, VkDeviceMemory* memory) {
+        assert(alloc->allocationSize == allocationSize && alloc->memoryTypeIndex == 1);
+        if (failure == 2) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        *memory = object<VkDeviceMemory>(702); ++allocates; return VK_SUCCESS;
+    };
+    d.free = [](VkDevice, VkDeviceMemory memory, const VkAllocationCallbacks*) {
+        assert(memory == object<VkDeviceMemory>(702) && destroys == creates); ++frees;
+    };
+    d.bind = [](VkDevice, VkImage image, VkDeviceMemory memory, VkDeviceSize offset) {
+        assert(image == object<VkImage>(701) && memory == object<VkDeviceMemory>(702) && !offset);
+        return failure == 3 ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+    };
+    auto reset = [&](VkFormat format) {
+        creates = destroys = allocates = frees = failure = 0;
+        allocationSize = 1024*1024; expected = format; memoryBits = 7;
+        features = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+            VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+    };
+    auto physical = object<VkPhysicalDevice>(703);
+    auto device = object<VkDevice>(704);
+    for (const auto format : {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT}) {
+        reset(format);
+        Canonical image;
+        assert(!image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,false));
+        assert(image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,true));
+        assert(image.image() && image.bytes()==allocationSize && image.format()==format);
+        assert(image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,true) && creates==1);
+        assert(!image.ensure(physical,device,d,128,192,format,Canonical::maxBytes,false));
+        assert(!image.close(false) && destroys==0 && frees==0);
+        assert(image.ensure(physical,device,d,128,192,format,Canonical::maxBytes,true));
+        assert(creates==2 && destroys==1 && allocates==2 && frees==1);
+        assert(image.close(true) && image.close(true));
+        assert(creates==destroys && allocates==frees && !image.image());
+    }
+    for (unsigned fail=1;fail<=3;++fail) {
+        reset(VK_FORMAT_R8G8B8A8_UNORM); failure=fail;
+        Canonical image;
+        assert(!image.ensure(physical,device,d,256,384,expected,Canonical::maxBytes,true));
+        assert(!image.image() && creates==destroys && allocates==frees);
+    }
+    for (unsigned reject=0;reject<4;++reject) {
+        reset(VK_FORMAT_R8G8B8A8_UNORM);
+        if (reject==0) features &= ~VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
+        if (reject==1) memoryBits=1;
+        if (reject==2) allocationSize=Canonical::maxBytes+1;
+        Canonical image;
+        assert(!image.ensure(physical,device,d,256,384,expected,
+            reject==3 ? 100u : Canonical::maxBytes,true));
+        assert(!image.image() && creates==destroys && allocates==frees);
+    }
+    std::puts("PASS canonical history image usage, format, actual allocation budget and retired resizing");
+}
+
 void softwareVulkanImportContracts() {
     using namespace libretrodroid;
     static_assert(!std::is_copy_constructible_v<SoftwareVulkanImportedImage>);
@@ -2898,6 +2983,7 @@ void traceScopeContracts() {
 int main() {
     traceScopeContracts();
     softwareVulkanImportContracts();
+    softwareCanonicalHistoryContracts();
     frameSlotAllocationContracts();
     bridgeBudgetAdmissionContracts();
     slotFenceAndClearContracts();
