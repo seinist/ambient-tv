@@ -85,11 +85,9 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files = {"Libretro/libretro.cpp"}
     elif name == "sameboy":
         files = {"libretro/libretro.c"}
-    elif name in {"mednafen_pce_fast", "mednafen_supergrafx"}:
-        files = {"libretro.c" if name == "mednafen_pce_fast" else "libretro.cpp"}
     else:
-        # Fixed-state and graphics recipes share the production linked-source
-        # inventory. New translation units must be fetched before patching.
+        # Non-table PCE, fixed-state and graphics recipes share the production
+        # linked-source inventory. Fetch new translation units before patching.
         files = set(patched_sources(name, "arm64-v8a", "optimized"))
     files.update(CORE_SOURCES.get(name, ()))
     if core.get("build") == "ndk":
