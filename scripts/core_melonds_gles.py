@@ -14,7 +14,8 @@ CATALOG = Path(__file__).resolve().parents[1] / "cores/cores.json"
 ENGINE_SOURCES = ("src/OpenGLSupport.cpp", "src/GPU3D_OpenGL.cpp", "src/GPU2D_OpenGL.cpp",
                   "src/GPU_OpenGL.cpp", "src/CMakeLists.txt")
 WRAPPER_SOURCES = ("CMakeLists.txt", "cmake/ConfigureFeatures.cmake",
-                   "src/libretro/PlatformOGLPrivate.h", "src/libretro/render/opengl.cpp")
+                   "src/libretro/CMakeLists.txt", "src/libretro/PlatformOGLPrivate.h",
+                   "src/libretro/render/opengl.cpp", "cmake/FetchDependencies.cmake")
 
 
 def catalog_entry():
@@ -223,7 +224,11 @@ def prepare_core_wrapper_sources(root):
     features = root / "cmake/ConfigureFeatures.cmake"
     header = root / "src/libretro/PlatformOGLPrivate.h"
     renderer = root / "src/libretro/render/opengl.cpp"
-    b, f, h, r = (p.read_text() for p in (build,features,header,renderer))
+    libretro_build = root / "src/libretro/CMakeLists.txt"
+    b, f, h, r, link = (p.read_text() for p in (build,features,header,renderer,libretro_build))
+    dependencies = (root / "cmake/FetchDependencies.cmake").read_text()
+    if not all(token in dependencies for token in ("string(TOUPPER", "GIT_REPOSITORY", "GIT_TAG", "fetch_dependency(melonDS", "FetchContent_MakeAvailable(melonDS")):
+        raise ValueError("melonDS dependency override contract changed")
     b = replace(b, """if (ENABLE_OPENGL AND (NOT OPENGL_PROFILE STREQUAL "OpenGL"))
     message(FATAL_ERROR "melonDS does not support OpenGL ES yet")
 endif()""", """option(AMBIENT_GLES_RASTER_ONLY "Unpublished GLES 3.2 raster candidate" OFF)
@@ -245,6 +250,18 @@ endif()""", "GLES candidate opt-in")
             target_compile_definitions(${TARGET} PUBLIC HAVE_OPENGLES3 HAVE_OPENGLES_3 AMBIENT_GLES_RASTER_ONLY=1)
         endif()
     endif ()""", "GLES3 symbol profile")
+    # GLES32 must not silently configure a software-only binary if its
+    # headers/library are absent. The loader uses the GLES3 symbol profile.
+    f = replace(f, "    if (HAVE_OPENGL OR HAVE_OPENGLES)\n        set(ENABLE_OGLRENDERER ON)",
+        "    if (AMBIENT_GLES_RASTER_ONLY AND NOT HAVE_OPENGLES32)\n"
+        "        message(FATAL_ERROR \"GLES 3.2 candidate requires GLES32 headers and library\")\n"
+        "    endif()\n    if (HAVE_OPENGL OR HAVE_OPENGLES)\n        set(ENABLE_OGLRENDERER ON)",
+        "GLES dependency admission")
+    link = replace(link, "if (HAVE_OPENGL)\n    # OpenGL is deliberately not linked;",
+        "if (AMBIENT_GLES_RASTER_ONLY)\n"
+        "    target_link_libraries(melondsds_libretro PUBLIC OpenGLES::OpenGLESv32)\n"
+        "elseif (HAVE_OPENGL)\n    # OpenGL is deliberately not linked;",
+        "GLES32 linkage")
     h = replace(h, "#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)\n#include <glsym/glsym.h>",
         "#if defined(AMBIENT_GLES_RASTER_ONLY)\n#include <GLES3/gl32.h>\n#endif\n"
         "#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)\n#include <glsym/glsym.h>", "GLES 3.2 declarations")
@@ -284,7 +301,7 @@ endif()""", "GLES candidate opt-in")
 #endif
 
     // Only the compute renderer needs checking:""", "GLES capability admission")
-    for p,s in ((build,b),(features,f),(header,h),(renderer,r)):
+    for p,s in ((build,b),(features,f),(header,h),(renderer,r),(libretro_build,link)):
         p.write_text(s)
 
 
