@@ -2065,7 +2065,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     panels = gamePanels,
                     title = when {
                         open == GamePanel.SETTINGS -> stringResource(R.string.player_playback_settings)
-                        open == GamePanel.PERFORMANCE -> stringResource(R.string.performance_osd_title)
+                        open == GamePanel.PERFORMANCE -> gamePanels.page?.statistics?.let {
+                            com.ambient.tv.ui.player.statisticsPanelTitle(it)
+                        } ?: stringResource(R.string.performance_osd_title)
                         open == GamePanel.OSD_INFO -> stringResource(R.string.player_osd_info)
                         open == GamePanel.OSD_BUTTONS -> stringResource(R.string.osd_buttons)
                         open == GamePanel.CORE && category != null -> categoryTitle.orEmpty()
@@ -2146,19 +2148,22 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 icon = Icons.Filled.ViewWeek, selected = false,
                                 onClick = { gamePanels.open(GamePanel.OSD_BUTTONS) },
                             )
-                            com.ambient.tv.ui.performance.GameCorePerformanceControls()
-                            if (performancePrefs.gameFrameDiagnosticsMode != 0 || performancePrefs.performanceOsdMode != 0) {
-                                com.ambient.tv.ui.player.StatisticsCardPositionControl(performancePrefs, com.ambient.tv.ui.player.StatisticsCardKind.GAME)
-                                com.ambient.tv.ui.player.StatisticsCardDetailControl(performancePrefs, com.ambient.tv.ui.player.StatisticsCardKind.GAME)
-                            }
-                            com.ambient.tv.ui.performance.PerformanceOsdPanelEntry { gamePanels.open(GamePanel.PERFORMANCE) }
-                            for (kind in listOf(com.ambient.tv.ui.player.StatisticsCardKind.PACING, com.ambient.tv.ui.player.StatisticsCardKind.TRANSPORT,
-                                com.ambient.tv.ui.player.StatisticsCardKind.CORES, com.ambient.tv.ui.player.StatisticsCardKind.THREADS)) {
-                                com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(performancePrefs, kind)
-                            }
+                            com.ambient.tv.ui.player.StatisticsPanelEntry(
+                                performancePrefs, null, hasVideo = true, game = true,
+                                onOpen = { gamePanels.openStatistics(com.ambient.tv.ui.player.StatisticsPanelDestination()) },
+                            )
                         }
                         open == GamePanel.PERFORMANCE -> {
-                            com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = resume)
+                            val statistics = gamePanels.page?.statistics
+                            if (statistics == null) {
+                                com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = resume)
+                            } else androidx.compose.runtime.key(statistics) {
+                                com.ambient.tv.ui.player.StatisticsPanelControls(
+                                    com.ambient.tv.ui.player.videoImagePreferences(context),
+                                    statistics, null, hasVideo = true, game = true,
+                                    onOpen = gamePanels::openStatistics, onShowNow = resume,
+                                )
+                            }
                         }
                         open == GamePanel.OSD_BUTTONS -> PlayerOsdButtonPanelControls(
                             hasVideo = true,

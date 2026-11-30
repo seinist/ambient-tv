@@ -2,9 +2,7 @@ package com.ambient.tv.ui.player
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
@@ -26,24 +24,16 @@ private enum class OsdInfoEntry(@StringRes val summary: Int, @StringRes val sect
     DURATION(R.string.player_osd_info_duration, R.string.player_osd_info_controls),
     NAVIGATION_MODE(R.string.player_osd_navigation_indicator, R.string.player_osd_info_controls),
     CODECS(R.string.player_osd_info_codecs_summary, R.string.player_osd_info_information),
-    FPS(R.string.player_osd_info_fps_summary, R.string.player_osd_info_information),
-    FRAME_DROPS(R.string.player_osd_info_frame_drops_summary, R.string.player_osd_info_information),
-    STATS(R.string.player_osd_info_stats_summary, R.string.player_osd_info_information),
-    PERFORMANCE(R.string.performance_osd_title, R.string.player_osd_info_information),
+    STATISTICS(R.string.statistics_overlays_title, R.string.player_osd_info_information),
 }
 
 /** The description and the submenu use the same entries for the current player. */
-private fun osdInfoEntries(audioSession: AudioSession?, hasVideo: Boolean, tvRemote: Boolean): List<OsdInfoEntry> = buildList {
+private fun osdInfoEntries(hasVideo: Boolean, tvRemote: Boolean): List<OsdInfoEntry> = buildList {
     if (activeOsdPlayer?.offeredButtons()?.let { filterVideoOnlyOsdButtons(it, hasVideo).isNotEmpty() } == true) add(OsdInfoEntry.BUTTONS)
     add(OsdInfoEntry.DURATION)
     if (tvRemote) add(OsdInfoEntry.NAVIGATION_MODE)
     add(OsdInfoEntry.CODECS)
-    if (hasVideo && audioSession?.audioOnly == false) {
-        add(OsdInfoEntry.FPS)
-        add(OsdInfoEntry.FRAME_DROPS)
-        add(OsdInfoEntry.STATS)
-    }
-    add(OsdInfoEntry.PERFORMANCE)
+    add(OsdInfoEntry.STATISTICS)
 }
 
 @Composable
@@ -51,16 +41,16 @@ internal fun PlayerOsdInfoPanelEntry(audioSession: AudioSession?, hasVideo: Bool
     PlayerPanelEntry(
         icon = Icons.Filled.Tune,
         title = stringResource(R.string.player_osd_info),
-        value = osdInfoEntries(audioSession, hasVideo, tvRemote = !LocalHandheldUi.current).map { stringResource(it.summary) }.joinToString(" · "),
+        value = osdInfoEntries(hasVideo, tvRemote = !LocalHandheldUi.current).map { stringResource(it.summary) }.joinToString(" · "),
         onClick = onOpen,
     )
 }
 
 @Composable
-internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: Boolean, onOpenButtons: () -> Unit, onOpenPerformance: () -> Unit = {}) {
+internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: Boolean, onOpenButtons: () -> Unit, onOpenStatistics: () -> Unit) {
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
-    val entries = osdInfoEntries(audioSession, hasVideo, tvRemote = !LocalHandheldUi.current)
+    val entries = osdInfoEntries(hasVideo, tvRemote = !LocalHandheldUi.current)
     entries.forEachIndexed { index, entry ->
         if (index == 0 || entries[index - 1].section != entry.section) {
             RightPanelSectionTitle(stringResource(entry.section))
@@ -113,64 +103,9 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     onClick = { setPlayerTechBadgesVisible(preferences, !visible) },
                 )
             }
-            OsdInfoEntry.FPS -> audioSession?.let { session ->
-                PlayerPanelEntry(
-                    icon = Icons.Filled.Speed,
-                    title = stringResource(R.string.player_fps_overlay),
-                    value = stringResource(if (session.showFpsOverlay) R.string.player_on else R.string.player_off),
-                    onClick = { session.showFpsOverlay = !session.showFpsOverlay },
-                )
-                if (session.showFpsOverlay) {
-                    StatisticsCardPositionControl(preferences, StatisticsCardKind.FPS)
-                    StatisticsCardDetailControl(preferences, StatisticsCardKind.FPS)
-                    StatisticsAdditionalGraphControls(preferences, StatisticsCardKind.FPS)
-                }
-            }
-            OsdInfoEntry.FRAME_DROPS -> audioSession?.let { session ->
-                PlayerPanelEntry(
-                    icon = Icons.AutoMirrored.Filled.ShowChart,
-                    title = stringResource(R.string.player_frame_drop_overlay),
-                    value = stringResource(if (session.showFrameDropOverlay)
-                        R.string.player_frame_drop_overlay_always else R.string.player_frame_drop_overlay_auto),
-                    onClick = { session.showFrameDropOverlay = !session.showFrameDropOverlay },
-                )
-                PlayerDropUpSelector(
-                    icon = Icons.AutoMirrored.Filled.ShowChart,
-                    label = stringResource(R.string.player_frame_drop_presentation),
-                    value = stringResource(if (session.showFrameDropHistory)
-                        R.string.player_frame_drop_with_history else R.string.player_frame_drop_compact),
-                    options = listOf(
-                        "compact" to stringResource(R.string.player_frame_drop_compact),
-                        "history" to stringResource(R.string.player_frame_drop_with_history),
-                    ),
-                    selectedKey = if (session.showFrameDropHistory) "history" else "compact",
-                    onSelected = { session.showFrameDropHistory = it == "history" },
-                )
-                StatisticsCardPositionControl(preferences, StatisticsCardKind.DROPS)
-                StatisticsCardDetailControl(preferences, StatisticsCardKind.DROPS)
-                StatisticsIntervalControl(preferences, StatisticsCardKind.DROPS, fallback = 1000L)
-                StatisticsGraphControls(preferences, StatisticsCardKind.DROPS,
-                    statisticsDropGraphOptions(), setOf("drops"),
-                    fallback = if (session.showFrameDropHistory) 1 else 0)
-            }
-            OsdInfoEntry.PERFORMANCE -> {
-                com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)
-                StatisticsAuxiliaryCardControls(preferences, StatisticsCardKind.CORES)
-                StatisticsAuxiliaryCardControls(preferences, StatisticsCardKind.THREADS)
-            }
-            OsdInfoEntry.STATS -> audioSession?.let { session ->
-                PlayerPanelEntry(
-                    icon = Icons.Filled.Info,
-                    title = stringResource(R.string.player_stats_for_nerds),
-                    value = stringResource(if (session.performanceHint) R.string.player_on else R.string.player_off),
-                    onClick = { session.performanceHint = !session.performanceHint },
-                )
-                if (session.performanceHint) {
-                    StatisticsCardPositionControl(preferences, StatisticsCardKind.NERDS)
-                    StatisticsCardDetailControl(preferences, StatisticsCardKind.NERDS)
-                    StatisticsAdditionalGraphControls(preferences, StatisticsCardKind.NERDS)
-                }
-            }
+            OsdInfoEntry.STATISTICS -> StatisticsPanelEntry(
+                preferences, audioSession, hasVideo, game = false, onOpen = onOpenStatistics,
+            )
         }
     }
 }

@@ -85,4 +85,10 @@
     <string name="statistics_graph_bridge_frame">Bridge-Kopien je Frame</string>
     <string name="statistics_graph_thread_usage">Einzelthread-Auslastung</string>
     <string name="statistics_graph_thread_count">Erfasste Threads</string>
+    <string name="statistics_overlays_title">Statistik-Overlays</string>
+    <string name="statistics_layout_title">Darstellung &amp; Layout</string>
+    <string name="statistics_metrics_title">Messwerte</string>
+    <string name="statistics_metrics_for">%1$s · Messwerte</string>
+    <string name="statistics_graphs_title">Diagramme</string>
+    <string name="statistics_activation_title">Aktivierung</string>
 </resources>

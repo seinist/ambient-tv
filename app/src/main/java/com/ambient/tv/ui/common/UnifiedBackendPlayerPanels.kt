@@ -58,6 +58,9 @@ import com.ambient.tv.ui.player.LiveTvPlayerPanelEntry
 import com.ambient.tv.ui.player.PlayerOsdButtonPanelControls
 import com.ambient.tv.ui.player.PlayerOsdInfoPanelControls
 import com.ambient.tv.ui.player.PlayerOsdInfoPanelEntry
+import com.ambient.tv.ui.player.StatisticsPanelDestination
+import com.ambient.tv.ui.player.StatisticsPanelControls
+import com.ambient.tv.ui.player.statisticsPanelTitle
 import com.ambient.tv.ui.player.PlayerTool
 import com.ambient.tv.ui.player.availablePlayerTools
 import com.ambient.tv.ui.player.playerZoomChoices
@@ -327,10 +330,26 @@ fun UnifiedBackendPlayerPanel(
             }
             // The scope selector lives in the fixed footer, not at the end of the list.
         }
-        UnifiedPlayerPanel.PERFORMANCE -> UnifiedPlayerSidePanel(
-            title = stringResource(R.string.performance_osd_title), modifier = modifier, onBack = back,
-        ) {
-            com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = { navigation?.close() ?: onPanelChange(UnifiedPlayerPanel.NONE) })
+        UnifiedPlayerPanel.PERFORMANCE -> {
+            val page = navigation?.externalPage as? StatisticsPanelDestination
+            if (page == null) {
+                UnifiedPlayerSidePanel(
+                    title = stringResource(R.string.performance_osd_title), modifier = modifier, onBack = back,
+                ) {
+                    com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = { navigation?.close() ?: onPanelChange(UnifiedPlayerPanel.NONE) })
+                }
+            } else androidx.compose.runtime.key(page) {
+                val statsNavigation = requireNotNull(navigation)
+                UnifiedPlayerSidePanel(
+                    title = statisticsPanelTitle(page), modifier = modifier,
+                    onBack = { statsNavigation.backStatistics(page) },
+                ) {
+                    StatisticsPanelControls(
+                        preferences, page, audioSession, hasVideo,
+                        onOpen = statsNavigation::openStatistics, onShowNow = statsNavigation::close,
+                    )
+                }
+            }
         }
         UnifiedPlayerPanel.SEEK -> UnifiedPlayerSidePanel(
             title = stringResource(R.string.settings_seek_page_title),
@@ -359,7 +378,10 @@ fun UnifiedBackendPlayerPanel(
                 audioSession = audioSession,
                 hasVideo = hasVideo && audioSession?.audioOnly != true,
                 onOpenButtons = { onPanelChange(UnifiedPlayerPanel.OSD_BUTTONS) },
-                onOpenPerformance = { onPanelChange(UnifiedPlayerPanel.PERFORMANCE) },
+                onOpenStatistics = {
+                    if (navigation != null) navigation.openStatistics(StatisticsPanelDestination())
+                    else onPanelChange(UnifiedPlayerPanel.PERFORMANCE)
+                },
             )
         }
         UnifiedPlayerPanel.LIVE_TV -> UnifiedPlayerSidePanel(

@@ -94,7 +94,7 @@ internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter
 }
 
 @Composable
-internal fun GameCorePerformanceControls() {
+internal fun GameCorePerformanceControls(activationOnly: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val labels = listOf(R.string.player_off, R.string.game_frame_auto, R.string.game_frame_always, R.string.game_frame_counter)
@@ -103,9 +103,9 @@ internal fun GameCorePerformanceControls() {
         options = labels.mapIndexed { i, label -> i.toString() to stringResource(label) },
         selectedKey = prefs.gameFrameDiagnosticsMode.toString(),
         onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value; prefs.setStatisticsCardEnabled("game", value != 0) } })
-    if (prefs.gameFrameDiagnosticsMode != 0) StatisticsGraphControls(prefs, StatisticsCardKind.GAME,
+    if (!activationOnly && prefs.gameFrameDiagnosticsMode != 0) StatisticsGraphControls(prefs, StatisticsCardKind.GAME,
         statisticsGameGraphOptions(StatisticsCardKind.GAME), setOf("deficit"), fallback = when(prefs.gameFrameDiagnosticsMode) { 1 -> 4; 2 -> 3; else -> 0 })
-    if (prefs.gameFrameDiagnosticsMode != 0) com.ambient.tv.ui.player.StatisticsIntervalControl(prefs, StatisticsCardKind.GAME)
+    if (!activationOnly && prefs.gameFrameDiagnosticsMode != 0) com.ambient.tv.ui.player.StatisticsIntervalControl(prefs, StatisticsCardKind.GAME)
 }
 
 /** Counts completed core runs, not EGL swaps or display presents. Pause/seek/FF invalidate the window. */

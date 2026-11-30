@@ -151,6 +151,8 @@ internal fun PerformanceOsdControls(
     extraGraphMetrics: List<Pair<String, String>> = emptyList(),
     inSettings: Boolean = false,
     onShowNow: (() -> Unit)? = null,
+    onOpenMetrics: (() -> Unit)? = null,
+    onOpenGraphs: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
@@ -194,20 +196,31 @@ internal fun PerformanceOsdControls(
                 if (!visible) onShowNow()
             })
     }
-    StatisticsCardDetailControl(prefs, StatisticsCardKind.HARDWARE, inSettings)
+    StatisticsCardDetailControl(prefs, StatisticsCardKind.HARDWARE, inSettings, onOpenMetrics = onOpenMetrics)
     com.ambient.tv.ui.player.StatisticsCardPositionControl(prefs, StatisticsCardKind.HARDWARE, inSettings)
     val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
     PerformanceSelect(inSettings, stringResource(R.string.performance_osd_opacity), prefs.performanceOsdOpacity.toString(),
         opacities.map { it.toString() to "$it %" }) {
         it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value }
     }
-    StatisticsCombinedControl(prefs, inSettings)
-    if (!inSettings) com.ambient.tv.ui.player.StatisticsProfileControls(prefs)
+    if (onOpenGraphs == null) {
+        StatisticsCombinedControl(prefs, inSettings)
+        if (!inSettings) com.ambient.tv.ui.player.StatisticsProfileControls(prefs)
+    }
     val intervals = listOf(500L, 1000L, 2000L, 5000L)
     PerformanceSelect(inSettings, stringResource(R.string.performance_osd_interval), prefs.performanceOsdInterval.toString(),
         intervals.map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) }) {
         it.toLongOrNull()?.let { interval -> prefs.performanceOsdInterval = interval }
     }
+    if (onOpenGraphs != null) {
+        com.ambient.tv.ui.player.StatisticsNavigationEntry(
+            stringResource(R.string.statistics_graphs_title), "", inSettings, onOpenGraphs,
+        )
+    } else HardwareStatisticsGraphControls(prefs, inSettings)
+}
+
+@Composable
+internal fun HardwareStatisticsGraphControls(prefs: com.ambient.tv.data.local.AppPreferences, inSettings: Boolean = false) {
     val capabilities by produceState<List<String>?>(initialValue = null) {
         value = withContext(Dispatchers.IO) { performanceGraphCapabilities() }
     }
