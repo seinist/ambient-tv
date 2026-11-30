@@ -218,11 +218,10 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
                 f"Release ZIP does not contain the verified binary: {name}")
     expected["build-evidence.json"] = {"sha256": hashlib.sha256(evidence_raw).hexdigest(), "size": len(evidence_raw)}
     expected["manifest.json"] = {"sha256": hashlib.sha256(manifest_raw).hexdigest(), "size": len(manifest_raw)}
-    expected["manifest.json.sig"] = file_record(directory / "manifest.json.sig")
+    expected["manifest.json.sig"] = {"sha256": hashlib.sha256(signature_raw).hexdigest(), "size": len(signature_raw)}
     require({path.name for path in directory.iterdir()} == expected.keys(), "Unexpected or missing staged release assets")
     for name, record in expected.items():
-        if name != "manifest.json.sig":
-            require(file_record(directory / name) == record, f"Staged release asset hash/size mismatch: {name}")
+        require(file_record(directory / name) == record, f"Staged release asset hash/size mismatch: {name}")
     return expected
 
 
