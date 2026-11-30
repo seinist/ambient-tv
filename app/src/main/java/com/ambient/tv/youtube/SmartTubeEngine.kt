@@ -1129,6 +1129,16 @@ class SmartTubeEngine @Inject constructor(
                     }
                     onRows(accumulated.values.toList())
                 }
+                // Rows of an interrupted Home load are still this load's fresh first pages. Their
+                // handles join the existing ones, so paging a fresh row never uses an old handle.
+                fun adoptPartialHomeHandles() {
+                    if (!homeFeed || continuations.isNullOrEmpty() || rowScope == null || accumulated.isEmpty()) return
+                    synchronized(continuationScopeLock) {
+                        if (scopeEpoch != continuationScopeEpoch) return
+                        rowContinuations.getOrPut(rowScope) { java.util.concurrent.ConcurrentHashMap() }
+                            .putAll(continuations)
+                    }
+                }
                 try {
                     val stream = invocation.value?.let(::reactiveContent)
                     if (stream != null) {
@@ -1142,6 +1152,9 @@ class SmartTubeEngine @Inject constructor(
                         val finished = stream.collectBoundedSnapshot(
                             timeoutMs = if (homeFeed) 60_000L else 30_000L,
                             maxEmissions = emissionLimit,
+                            // The cache keeps MAX_ROWS rows. Once Home has that many, the rest of the
+                            // section traversal cannot change what is shown: it is a full snapshot.
+                            sufficient = { homeFeed && accumulated.size >= YouTubeContentCache.MAX_ROWS },
                         ) { publish(it) }
                         if (progressiveRowsFeed) {
                             // Subscription and playlist-row observables can emit one row at a time
@@ -1158,11 +1171,15 @@ class SmartTubeEngine @Inject constructor(
                     // A never-ending upstream feed must not hold the loading job open forever.
                     // Preserve partial content and still honour cancellation of the caller.
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    adoptPartialHomeHandles()
                     throw IncompleteYouTubeFeedException(error)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    if (accumulated.isNotEmpty()) throw IncompleteYouTubeFeedException(error)
+                    if (accumulated.isNotEmpty()) {
+                        adoptPartialHomeHandles()
+                        throw IncompleteYouTubeFeedException(error)
+                    }
                     lastFailure = error
                     if (smartTubeAuthRejected(error)) authFailure = error
                     continue

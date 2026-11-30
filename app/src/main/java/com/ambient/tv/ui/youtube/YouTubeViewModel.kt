@@ -835,7 +835,8 @@ class YouTubeViewModel @Inject constructor(
         if (generation != contentGeneration || contentCache.revision() != revision) return true
         Timber.tag("youtube-rows").i(error, "%s stopped early; keeping %d partial rows as display state", cacheKey, partial.size)
         val keep = pinned(cacheKey)
-        contentCache.persistPartial(cacheKey, partial, revision, preferIncomingOrder = !keep)
+        contentCache.persistPartial(cacheKey, partial, revision, preferIncomingOrder = !keep,
+            deferSourceOrder = cacheKey == "feed:home")
         val visible = youtubeRowsAfterPartialRefresh(_uiState.value.rows, partial, pinned = keep)
         applyRefreshed(cacheKey, visible, revision)
         return true
@@ -1030,10 +1031,13 @@ class YouTubeViewModel @Inject constructor(
                         contentCache.merge(cacheKey, coldStale, cacheRevision)
                         showCachedContent(cacheKey)
                     }
-                    // For a populated Home, a failed/incomplete refresh is a fallback,
-                    // not a new authoritative snapshot containing a mixture of generations.
+                    // An interrupted Home load (an upstream section failing or the observation
+                    // window ending) still delivered fresh first rows: they lead, in YouTube's
+                    // order, and only rows that did not arrive stay behind them. Without fresh
+                    // rows, a populated Home keeps its previous snapshot unchanged.
                     val keepOldHome = selectedFeed == YouTubeFeed.HOME &&
-                        (refreshRows.isNotEmpty() || coldStale != null)
+                        (refreshRows.isNotEmpty() || coldStale != null) &&
+                        (e !is IncompleteYouTubeFeedException || partialRows.isEmpty())
                     if (keepOldHome || !keepPartialFeed(e, cacheKey, partialRows, cacheRevision, generation)) {
                         contentLoadFailed(e, manual, generation)
                         if (keepOldHome && fullHomeRefresh && refreshRows.isNotEmpty() &&
