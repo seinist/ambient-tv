@@ -11,6 +11,8 @@ import com.ambient.tv.games.UnknownGameException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -300,8 +302,15 @@ class RommGameData @Inject constructor(
 
     // Firmware ---------------------------------------------------------------------------------
 
-    private suspend fun syncFirmware(account: RommAccount, game: PreparedGame) {
-        val ref = game.remote ?: return
+    private suspend fun syncFirmware(account: RommAccount, game: PreparedGame) = withContext(Dispatchers.IO) {
+        val ref = game.remote ?: return@withContext
+        val context = currentCoroutineContext()
+        fun readDigest(file: File): String? {
+            context.ensureActive()
+            val digest = try { GameBiosManager.md5(file) } catch (_: IOException) { null }
+            context.ensureActive()
+            return digest
+        }
         val directory = storage.systemDirectory(game)
         val manifestFile = File(directory, FIRMWARE_MANIFEST)
         val manifest = read(manifestFile, RommFirmwareManifest.serializer()) ?: RommFirmwareManifest()
@@ -322,15 +331,10 @@ class RommGameData @Inject constructor(
         RommFirmwarePaths.validateTargets(directory, planned.map { it.first })
         planned.forEach { (name, firmware) ->
             val target = File(directory, name)
-            val recorded = previous[name]
-            val regular = RommFirmwarePaths.isRegular(target)
-            val current = if (regular) "${target.length()}:${target.lastModified()}" else null
-            val sizeMatches = firmware.sizeBytes <= 0L || target.length() == firmware.sizeBytes
-            val upToDate = regular && sizeMatches && recorded != null &&
-                recorded.substringBeforeLast(':') == current &&
-                (firmware.md5 == null || recorded.substringAfterLast(':').equals(firmware.md5, ignoreCase = true))
-            val digest = if (upToDate) firmware.md5 ?: GameBiosManager.md5(target)
-            else RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5) { partial ->
+            context.ensureActive()
+            val digest = RommFirmwareRecord.matchingDigest(
+                target, previous[name], firmware.sizeBytes, firmware.md5, ::readDigest,
+            ) ?: RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5) { partial ->
                 client.downloadFirmware(account, firmware, partial)
             }
             kept[name] = "${target.length()}:${target.lastModified()}:$digest"
@@ -340,7 +344,7 @@ class RommGameData @Inject constructor(
         val others = manifest.platforms - platformKey
         val usedElsewhere = others.values.flatMapTo(hashSetOf()) { it.keys }
         val currentPlatform = if (snapshot.complete) {
-            RommFirmwarePaths.removeStale(directory, previous.keys, kept.keys, usedElsewhere)
+            RommFirmwarePaths.removeStale(directory, previous, kept.keys, usedElsewhere, ::readDigest)
             kept
         } else {
             // A wrapper without a total can contain valid new files, but cannot prove removals.

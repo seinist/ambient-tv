@@ -8,6 +8,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RommFirmwarePathsTest {
+    private fun digest(file: File): String = java.security.MessageDigest.getInstance("MD5")
+        .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+
+    private fun record(file: File) = "${file.length()}:${file.lastModified()}:${digest(file)}"
+
     @Test fun ambiguousTargetsAndUnsafeManifestEntriesCannotAffectOtherFiles() {
         val root = Files.createTempDirectory("firmware-paths").toFile()
         try {
@@ -39,14 +44,14 @@ class RommFirmwarePathsTest {
                 }
                 RommFirmwarePaths.validateTargets(directory, listOf(name, "other$it.bin"))
                 val stale = File(directory, name).apply { writeText("stale") }
-                RommFirmwarePaths.removeStale(directory, listOf(name), emptyList(), listOf(upper))
+                RommFirmwarePaths.removeStale(directory, mapOf(name to record(stale)), emptyList(), listOf(upper), ::digest)
                 assertTrue(stale.isFile)
-                RommFirmwarePaths.removeStale(directory, listOf(name), listOf(upper), emptyList())
+                RommFirmwarePaths.removeStale(directory, mapOf(name to record(stale)), listOf(upper), emptyList(), ::digest)
                 assertTrue(stale.isFile)
-                RommFirmwarePaths.removeStale(directory, listOf(name), emptyList(), emptyList())
+                RommFirmwarePaths.removeStale(directory, mapOf(name to record(stale)), emptyList(), emptyList(), ::digest)
                 assertFalse(stale.exists())
             }
-            RommFirmwarePaths.removeStale(directory, invalid, emptyList(), emptyList())
+            RommFirmwarePaths.removeStale(directory, invalid.associateWith { "invalid" }, emptyList(), emptyList(), ::digest)
             assertEquals("keep", outside.readText())
             assertEquals("keep", child.readText())
             for (name in listOf("linked.bin", "dangling.bin", "dirlink"))
@@ -57,9 +62,48 @@ class RommFirmwarePathsTest {
                 RommFirmwarePaths.validateTargets(File(directory, "dirlink"), listOf("data"))
             }
             assertThrows(IOException::class.java) {
-                RommFirmwarePaths.removeStale(File(directory, "dirlink"), listOf("data"), emptyList(), emptyList())
+                RommFirmwarePaths.removeStale(File(directory, "dirlink"), mapOf("data" to record(child)), emptyList(), emptyList(), ::digest)
             }
             assertEquals("keep", child.readText())
         } finally { root.deleteRecursively() }
     }
+    @Test fun sameSizeAndTimestampDoesNotAuthorizeReuseOrDeletion() {
+        val directory = Files.createTempDirectory("firmware-record").toFile()
+        val file = File(directory, "shared.bin")
+        try {
+            repeat(100) {
+                file.writeText("old%04d".format(it))
+                val oldHash = digest(file)
+                val oldRecord = record(file)
+                val oldTime = file.lastModified()
+                assertEquals(oldHash, RommFirmwareRecord.matchingDigest(file, oldRecord, file.length(), null, ::digest))
+                assertEquals(oldHash, RommFirmwareRecord.matchingDigest(file, null, file.length(), oldHash.uppercase(), ::digest))
+                assertNull(RommFirmwareRecord.matchingDigest(file, oldRecord, file.length() + 1, oldHash, ::digest))
+                assertNull(RommFirmwareRecord.matchingDigest(file, "invalid", 0, null) { error("Invalid record read") })
+                file.writeText("new%04d".format(it))
+                assertTrue(file.setLastModified(oldTime))
+                val newHash = digest(file)
+                assertEquals(7L, file.length())
+                assertEquals(oldTime, file.lastModified())
+                assertNull(RommFirmwareRecord.matchingDigest(file, oldRecord, 0, null, ::digest))
+                assertNull(RommFirmwareRecord.matchingDigest(file, oldRecord, 0, oldHash, ::digest))
+                assertEquals(newHash, RommFirmwareRecord.matchingDigest(file, oldRecord, 0, newHash, ::digest))
+                RommFirmwarePaths.removeStale(directory, mapOf(file.name to oldRecord), emptyList(), emptyList(), ::digest)
+                assertEquals("new%04d".format(it), file.readText())
+                RommFirmwarePaths.removeStale(directory, mapOf(file.name to record(file)), emptyList(), emptyList(), ::digest)
+                assertFalse(file.exists())
+            }
+            java.io.RandomAccessFile(file, "rw").use { it.setLength(64L * 1024 * 1024 + 1) }
+            assertNull(RommFirmwareRecord.matchingDigest(file, null, 0, "a".repeat(32)) { error("Oversized read") })
+            file.delete()
+            assertNull(RommFirmwareRecord.matchingDigest(file, null, 0, "a".repeat(32)) { error("Missing read") })
+            file.writeText("old")
+            val initial = digest(file)
+            assertNull(RommFirmwareRecord.matchingDigest(file, null, 0, initial) {
+                it.writeText("changed size")
+                initial
+            })
+        } finally { directory.deleteRecursively() }
+    }
+
 }

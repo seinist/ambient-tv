@@ -38,14 +38,16 @@ internal object RommFirmwarePaths {
 
     /** Manifest names must already be plain names: do not normalize an invalid path into a
      * different file. Never remove core-data directories, symlinks or another platform's file. */
-    fun removeStale(directory: File, previous: Collection<String>, kept: Collection<String>,
-                    usedElsewhere: Collection<String>) {
+    fun removeStale(directory: File, previous: Map<String, String>, kept: Collection<String>,
+                    usedElsewhere: Collection<String>, readDigest: (File) -> String?) {
         requireDirectory(directory)
         val protected = (kept + usedElsewhere).filter(::plainName).mapTo(HashSet(), ::key)
-        for (name in previous) {
+        for ((name, record) in previous) {
             if (!plainName(name) || key(name) in protected) continue
             val target = File(directory, name)
-            if (isRegular(target)) Files.deleteIfExists(target.toPath())
+            // A core or another process may have replaced a previously downloaded file.
+            if (RommFirmwareRecord.matchingDigest(target, record, 0, null, readDigest) != null)
+                Files.deleteIfExists(target.toPath())
         }
     }
 }
