@@ -42,8 +42,20 @@ internal class GameCoreSlotTransaction(
     private fun move(from: Path, to: Path) { Files.move(from, to, ATOMIC_MOVE, REPLACE_EXISTING) }
     private fun backup(dir: Path, index: Int) = dir.resolve("slot-$index")
 
+    /** Reject obstructed/unknown journal entries before changing slots or discarding evidence. */
+    private fun validateJournalContents(dir: Path) {
+        val allowed = slots.indices.map { "slot-$it" }.toSet() + setOf("mask", "transfer")
+        Files.newDirectoryStream(dir).use { entries ->
+            for (entry in entries) {
+                if (entry.fileName.toString() !in allowed || !regularExists(entry))
+                    throw IOException("Invalid core transaction journal entry: $entry")
+            }
+        }
+    }
+
     private fun clean(dir: Path) {
         if (!directoryExists(dir)) return
+        validateJournalContents(dir)
         for (index in slots.indices) unlink(backup(dir, index))
         unlink(dir.resolve("mask"))
         unlink(dir.resolve("transfer"))
@@ -90,6 +102,7 @@ internal class GameCoreSlotTransaction(
         clean(committed)
         clean(preparing)
         if (!directoryExists(pending)) return
+        validateJournalContents(pending)
         val maskFile = pending.resolve("mask")
         if (!regularExists(maskFile)) throw IOException("Missing core transaction mask")
         val mask = Files.newInputStream(maskFile, NOFOLLOW_LINKS).use { input ->
