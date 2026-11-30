@@ -1,0 +1,52 @@
+package com.ambient.tv.games
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class GameFormatRecognitionTest {
+    @Test fun signatureRequiredFormatsNeverUseSpeculativeListingIdentity() {
+        assertTrue(GameSystems.requiresHeaderProbe("Game.WAD"))
+        assertTrue(GameSystems.requiresHeaderProbe("Game.iso"))
+        assertFalse(GameSystems.requiresHeaderProbe("Game.pak"))
+        assertFalse(GameSystems.requiresHeaderProbe("Game.min"))
+    }
+
+    @Test fun shortRemoteReadsPreserveAuthoritativeWadSignatures() {
+        fun read(data: ByteArray): ByteArray? = GameSystems.readClassificationHeader { offset, buffer, length ->
+            val start = offset.toInt()
+            val n = minOf(length, 3, data.size - start)
+            if (n <= 0) -1 else {
+                data.copyInto(buffer, 0, start, start + n)
+                n
+            }
+        }
+        val doom = read("IWAD".toByteArray())
+        val wii = read(ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN)
+            .putInt(32).putShort(0x4973.toShort()).array())
+        assertEquals("doom", GameSystems.forDiscHeader("content.wad", doom)?.id)
+        assertEquals("wii", GameSystems.forDiscHeader("content.wad", wii)?.id)
+        assertNull(GameSystems.forAssignedFile("content.wad", "wii",
+            GameSystems.forDiscHeader("content.wad", doom), systemFromHeader = true))
+        assertNull(GameSystems.forDiscHeader("content.iso", doom))
+        assertNull(read(byteArrayOf()))
+    }
+
+    @Test fun nestedFirmwareAndEngineResourcesAreNotPlayableEntries() {
+        for (name in listOf("extras/bios.min", "extras\\bios.min", "data/prboom.wad",
+            "data/gzdoom.pk3", "data/zdoom.pk3")) assertFalse(name, GameSystems.isGame(name))
+        assertFalse(GameSystems.acceptsFile(GameSystems.byId("doom")!!, "gzdoom.pk3"))
+        assertTrue(GameSystems.acceptsFile(GameSystems.byId("doom")!!, "custom.pk3"))
+    }
+
+    @Test fun engineAndDiscFolderAliasesMatchTheActualContentRoots() {
+        assertEquals("quake", GameSystems.forSourceFile("pak0.pak", "/nas/Quake 1/pak0.pak")?.id)
+        assertEquals("quake", GameSystems.forSourceFile("pak0.pak", "/nas/quoth/pak0.pak")?.id)
+        assertEquals("jaguar", GameSystems.forSourceFile("Game.cdi", "/nas/Atari Jaguar CD/Game.cdi")?.id)
+        assertEquals("3do", GameSystems.forSourceFile("Game.iso", "/nas/The 3DO Company - 3DO/Game.iso")?.id)
+        assertNull(GameSystems.forSourceFile("Game.cdi", "/nas/unknown/Game.cdi"))
+        assertEquals("baseq2\\pak0.pak", GameArchives.choose(
+            listOf("baseq2\\pak1.pak", "baseq2\\pak0.pak"), "quake2") { it })
+    }
+}

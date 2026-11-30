@@ -66,7 +66,7 @@ object GameArchives {
 
     private fun prefixLength(system: GameSystem?, name: String): Int = when {
         // Disc signatures must also constrain explicit assignments of packed ISO files.
-        GameSystems.extension(name) in setOf("iso", "wad") -> 512
+        GameSystems.requiresHeaderProbe(name) -> 512
         system == null -> 0
         system.id == "snes" -> MAX_PROBE_HEADER
         system.id == "psp" && GameSystems.extension(name) == "pbp" -> MAX_PROBE_HEADER
@@ -492,7 +492,7 @@ object GameArchives {
         "m3u" -> 0
         "cue" -> 1
         "chd", "pbp" -> 2
-        "pak" -> if (name.substringAfterLast('/').equals("pak0.pak", true)) 3 else 4
+        "pak" -> if (name.substringAfterLast('/').substringAfterLast('\\').equals("pak0.pak", true)) 3 else 4
         else -> 3
     }
 

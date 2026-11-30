@@ -397,7 +397,7 @@ object GameSystems {
      * extensions when no signature is available. No guessing from "game.iso".
      */
     fun forPreparedFile(file: File, originalPath: String = file.name, systemId: String? = null): GameSystem? {
-        val header = if (extension(file.name) in setOf("iso", "wad")) runCatching {
+        val header = if (requiresHeaderProbe(file.name)) runCatching {
             RandomAccessFile(file, "r").use { disk ->
                 ByteArray(minOf(disk.length(), 0x20L).toInt()).also(disk::readFully)
             }
@@ -407,7 +407,25 @@ object GameSystems {
             systemFromHeader = forDiscHeader(file.name, header) != null)
     }
 
-    /** A verified disc signature, kept separate from a folder-name hint. */
+    /** These ambiguous formats have authoritative signatures: no speculative scan preview. */
+    fun requiresHeaderProbe(name: String): Boolean = extension(name) in setOf("iso", "wad")
+
+    /** Read at most 32 bytes even when a remote seekable source returns short chunks. */
+    internal fun readClassificationHeader(readAt: (Long, ByteArray, Int) -> Int): ByteArray? {
+        val header = ByteArray(32)
+        val scratch = ByteArray(32)
+        var offset = 0
+        while (offset < header.size) {
+            val count = readAt(offset.toLong(), scratch, header.size - offset)
+            if (count <= 0) break
+            require(count <= header.size - offset) { "Invalid classification header read" }
+            scratch.copyInto(header, offset, 0, count)
+            offset += count
+        }
+        return header.copyOf(offset).takeIf { it.isNotEmpty() }
+    }
+
+    /** A verified disc or WAD signature, kept separate from a folder-name hint. */
     fun forDiscHeader(name: String, header: ByteArray?): GameSystem? {
         if (extension(name) == "wad" && header != null && header.size >= 4) {
             val magic = String(header, 0, 4, Charsets.US_ASCII)
@@ -437,9 +455,11 @@ object GameSystems {
                 .substringBeforeLast('/', "").split('/').filter(String::isNotBlank)
             val folderIds = mapOf(
                 "jaguar" to "jaguar", "atari jaguar" to "jaguar", "jaguar cd" to "jaguar",
-                "3do" to "3do", "3do interactive multiplayer" to "3do",
+                "atari jaguar cd" to "jaguar", "atari - jaguar" to "jaguar", "atari - jaguar cd" to "jaguar",
+                "3do" to "3do", "3do interactive multiplayer" to "3do", "the 3do company - 3do" to "3do",
                 "doom" to "doom", "doom2" to "doom", "quake" to "quake", "id1" to "quake",
-                "hipnotic" to "quake", "rogue" to "quake", "dopa" to "quake",
+                "hipnotic" to "quake", "rogue" to "quake", "dopa" to "quake", "quoth" to "quake",
+                "quake1" to "quake", "quake 1" to "quake",
                 "quake2" to "quake2", "quake ii" to "quake2", "quake 2" to "quake2", "baseq2" to "quake2",
                 "c64" to "c64", "commodore 64" to "c64",
                 "c128" to "c128", "commodore 128" to "c128",
@@ -472,9 +492,10 @@ object GameSystems {
     /** Files the browser offers as games (archives included). */
     fun isGame(name: String): Boolean = !isBios(name) && !isEngineData(name) && !isCore(name) && extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions }
 
-    // PrBoom's pinned engine embeds this asset; it is not user-playable content.
+    // Engine resources can be staged alongside content, but are never standalone games.
     private fun isEngineData(name: String): Boolean =
-        name.substringAfterLast('/').substringAfterLast('\\').equals("prboom.wad", true)
+        name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT) in
+            setOf("prboom.wad", "gzdoom.pk3", "zdoom.pk3")
 
     fun byId(id: String): GameSystem? = all.firstOrNull { it.id == id }
 
@@ -483,7 +504,7 @@ object GameSystems {
         system.bios.filter { it.file.equals(name, ignoreCase = true) }.map { system to it }
     }
 
-    fun isBios(name: String): Boolean = bios(name).isNotEmpty()
+    fun isBios(name: String): Boolean = bios(name.substringAfterLast('/').substringAfterLast('\\')).isNotEmpty()
 
     /** Every core, once. */
     val cores: List<GameCore> get() = all.flatMap { it.cores }.distinctBy { it.id }

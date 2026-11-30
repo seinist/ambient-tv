@@ -325,7 +325,7 @@ class GameLibraryRepository @Inject constructor(
         val configuration = ensureQueryIndex()
         val game = game(fileId) ?: return@synchronized emptyList()
         if (GameSystems.extension(game.filename) in GameSystems.archiveExtensions ||
-            GameSystems.extension(game.filename) == "iso") return@synchronized emptyList()
+            GameSystems.requiresHeaderProbe(game.filename)) return@synchronized emptyList()
         val onlyAuto = db.readableDatabase.rawQuery("SELECT folder_id FROM game_entries WHERE file_id=?",
             arrayOf(fileId)).use { rows ->
             var allowed = true
@@ -1635,9 +1635,10 @@ class GameLibraryRepository @Inject constructor(
             fun earlySystem(entry: FileEntry): com.ambient.tv.games.GameSystem? {
                 val ext = GameSystems.extension(entry.name)
                 val target = assigned ?: manualSystems[entry.path]?.let(GameSystems::byId)
-                if (ext == "iso") return null
+                if (GameSystems.requiresHeaderProbe(entry.name)) return null
                 if (ext in GameSystems.archiveExtensions) {
                     val inner = entry.name.substringBeforeLast('.')
+                    if (GameSystems.requiresHeaderProbe(inner)) return null
                     return target?.takeIf { !GameSystems.acceptsFile(it, "playlist.m3u") &&
                         GameSystems.acceptsFile(it, inner) }
                 }
@@ -1972,9 +1973,9 @@ class GameLibraryRepository @Inject constructor(
     }
 
     private fun classify(entry: FileEntry, session: () -> GameScanFileSession, systemId: String): com.ambient.tv.games.GameSystem? {
-        val head = if (GameSystems.extension(entry.name) in setOf("iso", "wad")) {
+        val head = if (GameSystems.requiresHeaderProbe(entry.name)) {
             runCatching { session().open(entry.path).use { media ->
-                ByteArray(0x20).also { if (media.read(0, it, it.size) != it.size) return@use null }
+                GameSystems.readClassificationHeader(media::read)
             } }.getOrElse { error ->
                 if (error is InterruptedException || error is kotlinx.coroutines.CancellationException) throw error
                 null
@@ -1989,8 +1990,11 @@ class GameLibraryRepository @Inject constructor(
         const val PROBE_VERSION = 3
     }
 
-    // Invalidate only DS, 3DS and PSP probes so existing libraries recover new titles and alternate CRCs.
-    private fun probeVersion(systemId: String): Int = if (systemId in setOf("nds", "n3ds", "psp")) PROBE_VERSION + 1 else PROBE_VERSION
+    // Refresh earlier Wii/Dreamcast assignments after WAD/CDI became shared formats.
+    // Other existing systems retain their cache; no global library reprobe.
+    private fun probeVersion(systemId: String): Int =
+        if (systemId in setOf("nds", "n3ds", "psp", "wii", "dreamcast", "doom", "quake", "quake2", "jaguar", "3do"))
+            PROBE_VERSION + 1 else PROBE_VERSION
 
     private fun deferredProbeVersion(systemId: String): Int = 100 + probeVersion(systemId)
 
