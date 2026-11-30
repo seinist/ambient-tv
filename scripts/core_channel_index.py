@@ -11,12 +11,30 @@ import tempfile
 # Public release channels only. JIT/PGO/renderer candidates remain artifacts.
 PROFILES = {"baseline", "optimized", "optimized-a57"}
 
+def strict_json(raw):
+    """Use one unambiguous UTF-8 JSON representation for channel metadata."""
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate channel JSON key: {key}")
+            result[key] = value
+        return result
+
+    def reject_constant(value):
+        raise ValueError(f"Invalid channel JSON constant: {value}")
+
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="strict")
+    return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+
+
 def encode(release, profile):
     if profile not in PROFILES:
         raise ValueError("Internal core profile is not publishable")
     manifest = (release/"manifest.json").read_bytes()
     signature = (release/"manifest.json.sig").read_bytes()
-    data = json.loads(manifest)
+    data = strict_json(manifest)
     tag = data["tag"]
     prefix = "cores-" if profile=="baseline" else "core-experiments-"+profile+"--"
     if (data.get("profile")!=profile or not tag.startswith(prefix)
@@ -30,7 +48,7 @@ def git(*args, input=None):
 
 def verified_payload(payload, profile):
     """Authenticate exact index bytes before trusting their tag or timestamp."""
-    data = json.loads(payload)
+    data = strict_json(payload)
     manifest = base64.b64decode(data["manifest"], validate=True)
     signature = base64.b64decode(data["signature"], validate=True)
     with tempfile.TemporaryDirectory(prefix="core-index-verify-") as directory:
@@ -40,7 +58,7 @@ def verified_payload(payload, profile):
         subprocess.run(["openssl", "dgst", "-sha256", "-verify", "cores/signing-public.pem",
                         "-signature", str(root / "manifest.json.sig"), str(root / "manifest.json")],
                        check=True, stdout=subprocess.DEVNULL)
-    parsed = json.loads(manifest)
+    parsed = strict_json(manifest)
     tag = parsed["tag"]
     prefix = "cores-" if profile == "baseline" else "core-experiments-" + profile + "--"
     if (type(parsed.get("version")) is not int or parsed["version"] != 1
