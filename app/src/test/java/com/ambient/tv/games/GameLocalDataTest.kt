@@ -272,4 +272,35 @@ class GameLocalDataTest {
         } finally { directory.deleteRecursively() }
     }
 
+
+    @Test fun stateStoreReadsRecoverTheOldCompleteSlotAfterAnAbortedReplacement() {
+        val original = states.save(game, GameStateKind.AUTO, byteArrayOf(1), null, "build", now = 1)
+        val directory = storage.statesDirectory(game)
+        val binary = File(directory, "auto.state")
+        val metadata = File(directory, "auto.json")
+        val pending = File(directory, ".state-txn-auto.pending")
+        val oldMetadata = metadata.readBytes()
+        try {
+            for (reader in listOf("list", "screenshot", "stamp")) {
+                val transaction = GameStateSlotTransaction(directory, "auto") {
+                    if (pending.isDirectory && binary.isFile && binary.readBytes().contentEquals(byteArrayOf(2)))
+                        throw AssertionError("simulated process abort after state replacement")
+                }
+                org.junit.Assert.assertThrows(AssertionError::class.java) {
+                    transaction.replace(byteArrayOf(2), byteArrayOf(3), "uncommitted metadata".toByteArray())
+                }
+                assertTrue(pending.isDirectory)
+                val reopened = GameStateStore(storage)
+                when (reader) {
+                    "list" -> assertEquals(listOf(original), reopened.list(game))
+                    "screenshot" -> assertNull(reopened.screenshot(game, original))
+                    else -> assertTrue(reopened.stamp(game, original).startsWith("1:"))
+                }
+                assertFalse(pending.exists())
+                assertTrue(oldMetadata.contentEquals(metadata.readBytes()))
+                assertTrue(reopened.read(game, original)!!.contentEquals(byteArrayOf(1)))
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
 }
