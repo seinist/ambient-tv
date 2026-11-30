@@ -152,4 +152,46 @@ class GameArchiveStageCopyTest {
         }
     }
 
+
+    @Test fun invalidCrcNeverReadsOrCreatesStage() {
+        for (crc in listOf(Long.MIN_VALUE, -1L, 0x100000000L, Long.MAX_VALUE)) {
+            var closed = false
+            val input = object : InputStream() {
+                override fun read(): Int = error("Invalid CRC must not read")
+                override fun close() { closed = true }
+            }
+            val output = ByteArrayOutputStream()
+            assertThrows(GameArchiveException::class.java) {
+                copyStagedGameRom(input, output, 3, 3, crc) { error("Unexpected progress") }
+            }
+            assertEquals(0, output.size())
+            assertThrows(GameArchiveException::class.java) {
+                publishStagedGameRom(input, { error("Invalid CRC must not create target") }, 3, 3, crc) {}
+            }
+            assertTrue(closed)
+        }
+    }
+
+    @Test fun decoderCloseCannotPublishChangedStageLength() {
+        val root = java.nio.file.Files.createTempDirectory("stage-length").toFile()
+        val target = java.io.File(root, "rom.bin")
+        val previous = byteArrayOf(9, 8)
+        val bytes = byteArrayOf(1, 2, 3)
+        try {
+            for (length in listOf(0L, 2L, 4L)) {
+                target.writeBytes(previous)
+                val input = object : ByteArrayInputStream(bytes) {
+                    override fun close() {
+                        val stage = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                        java.io.RandomAccessFile(stage, "rw").use { it.setLength(length) }
+                    }
+                }
+                assertThrows(GameArchiveException::class.java) {
+                    publishStagedGameRom(input, { target }, 3, 3, null) {}
+                }
+                assertArrayEquals(previous, target.readBytes())
+                assertEquals(listOf(target), root.listFiles()!!.toList())
+            }
+        } finally { root.deleteRecursively() }
+    }
 }
