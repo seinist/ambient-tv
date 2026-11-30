@@ -10,12 +10,17 @@ internal suspend fun publishGameCopy(
 ): Long {
     checkActive()
     checkArchiveReadInterrupted()
-    return GameRomStageDestination(target, ".rom-copy-").use { stage ->
-        val copied = stage.openOutput().use { write(it) }
-        stage.seal(copied)
-        checkActive()
-        checkArchiveReadInterrupted()
-        stage.publish()
-        copied
+    return try {
+        GameRomStageDestination(target, ".rom-copy-").use { stage ->
+            val copied = stage.openOutput().use { write(it) }
+            stage.seal(copied)
+            checkActive()
+            checkArchiveReadInterrupted()
+            stage.publish()
+            copied
+        }
+    } catch (failure: Exception) {
+        rethrowDirectGameCancellation(failure)
+        throw failure
     }
 }
