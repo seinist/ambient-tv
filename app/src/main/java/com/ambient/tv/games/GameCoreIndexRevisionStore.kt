@@ -1,10 +1,12 @@
 package com.ambient.tv.games
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
-import java.nio.channels.Channels
+import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -14,6 +16,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
 
 internal data class CoreIndexRevisionSnapshot(
     val tag: String,
@@ -60,8 +63,20 @@ internal class FileCoreIndexRevisionStore(private val directory: File) : CoreInd
         if (!attributes.isRegularFile) throw IOException("Invalid core index ledger file")
         return FileChannel.open(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
             val length = channel.size()
-            if (length !in 1..MAX_BYTES) throw IOException("Invalid core index ledger size")
-            val input = DataInputStream(Channels.newInputStream(channel))
+            if (length !in (DIGEST_BYTES + 1L)..MAX_BYTES) throw IOException("Invalid core index ledger size")
+            val bytes = ByteArray(length.toInt())
+            val buffer = ByteBuffer.wrap(bytes)
+            while (buffer.hasRemaining()) {
+                if (channel.read(buffer) <= 0) throw IOException("Incomplete core index ledger")
+            }
+            if (channel.read(ByteBuffer.allocate(1)) != -1 || channel.size() != length)
+                throw IOException("Invalid core index ledger trailing bytes")
+            val payloadSize = bytes.size - DIGEST_BYTES
+            val digestEngine = MessageDigest.getInstance("SHA-256")
+            digestEngine.update(bytes, 0, payloadSize)
+            if (!MessageDigest.isEqual(digestEngine.digest(), bytes.copyOfRange(payloadSize, bytes.size)))
+                throw IOException("Invalid core index ledger checksum")
+            val input = DataInputStream(ByteArrayInputStream(bytes, 0, payloadSize))
             if (input.readInt() != MAGIC) throw IOException("Invalid core index ledger version")
             val tag = input.readUTF()
             val created = input.readUTF()
@@ -73,8 +88,7 @@ internal class FileCoreIndexRevisionStore(private val directory: File) : CoreInd
                 val value = input.readUTF()
                 if (!validTag(profile, value) || !tags.add(value)) throw IOException("Invalid core index ledger tag history")
             }
-            if (input.read() != -1 || channel.size() != length)
-                throw IOException("Invalid core index ledger trailing bytes")
+            if (input.read() != -1) throw IOException("Invalid core index ledger payload")
             CoreIndexRevisionSnapshot(tag, created, digest, tags).also { validate(profile, it) }
         }
     }
@@ -93,15 +107,23 @@ internal class FileCoreIndexRevisionStore(private val directory: File) : CoreInd
         val stage = Files.createTempFile(root, "revision-", ".tmp")
         try {
             FileChannel.open(stage, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
-                val output = DataOutputStream(Channels.newOutputStream(channel))
-                output.writeInt(MAGIC)
-                output.writeUTF(snapshot.tag)
-                output.writeUTF(snapshot.created)
-                output.writeUTF(snapshot.digest)
-                output.writeInt(snapshot.tags.size)
-                for (tag in snapshot.tags) output.writeUTF(tag)
-                output.flush()
-                if (channel.size() !in 1..MAX_BYTES) throw IOException("Invalid core index ledger size")
+                val payload = ByteArrayOutputStream()
+                DataOutputStream(payload).use { output ->
+                    output.writeInt(MAGIC)
+                    output.writeUTF(snapshot.tag)
+                    output.writeUTF(snapshot.created)
+                    output.writeUTF(snapshot.digest)
+                    output.writeInt(snapshot.tags.size)
+                    for (tag in snapshot.tags) output.writeUTF(tag)
+                }
+                val bytes = payload.toByteArray()
+                if (bytes.size.toLong() + DIGEST_BYTES > MAX_BYTES) throw IOException("Invalid core index ledger size")
+                for (data in listOf(bytes, MessageDigest.getInstance("SHA-256").digest(bytes))) {
+                    val buffer = ByteBuffer.wrap(data)
+                    while (buffer.hasRemaining()) {
+                        if (channel.write(buffer) <= 0) throw IOException("Incomplete core index ledger write")
+                    }
+                }
                 channel.force(true)
             }
             Files.move(stage, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -124,6 +146,7 @@ internal class FileCoreIndexRevisionStore(private val directory: File) : CoreInd
 
     private companion object {
         const val MAGIC = 0x41434931 // ACI1
+        const val DIGEST_BYTES = 32
         const val MAX_TAGS = 4096
         const val MAX_BYTES = 1024L * 1024
     }
