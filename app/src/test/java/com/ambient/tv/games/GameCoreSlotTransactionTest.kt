@@ -202,4 +202,27 @@ class GameCoreSlotTransactionTest {
         check(state(root) == listOf("old-0", null, "old-2", null))
         assertClean(root)
     }
+
+    @Test fun invalidJournalContentsAreRejectedBeforeAnySlotOrEvidenceIsRemoved() {
+        for (phase in listOf("preparing", "pending", "committed")) for (badEntry in listOf("unexpected", "transfer", "slot-3")) fixture(15) { root ->
+            val before = state(root)
+            val journal = File(root, ".core-$id.$phase").apply { mkdir() }
+            File(journal, "mask").writeBytes(byteArrayOf(15))
+            for (index in names.indices) File(journal, "slot-$index").writeText("snapshot-$index")
+            val obstruction = File(journal, badEntry)
+            if (obstruction.exists()) check(obstruction.delete())
+            if (badEntry == "unexpected") check(obstruction.mkdir())
+            else Files.createSymbolicLink(obstruction.toPath(), File(root, names[0]).toPath())
+            val evidence = journal.list()!!.toSet()
+            check(runCatching { GameCoreSlotTransaction(root, id).recover() }.exceptionOrNull() is IOException)
+            check(state(root) == before)
+            check(journal.list()!!.toSet() == evidence)
+            check(File(journal, "slot-0").readText() == "snapshot-0")
+            check(obstruction.delete())
+            if (badEntry == "slot-3") File(journal, badEntry).writeText("snapshot-3")
+            GameCoreSlotTransaction(root, id).recover()
+            check(state(root) == if (phase == "pending") names.indices.map { "snapshot-$it" } else before)
+            assertClean(root)
+        }
+    }
 }
