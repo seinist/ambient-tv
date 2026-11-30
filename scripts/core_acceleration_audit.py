@@ -140,12 +140,33 @@ def compiler_commands(log, cwd=None, root=None, strict=False):
 def compile_source(args):
     if "-c" not in args:
         return None
-    # Do not accidentally treat a dependency path or include directory as a source.
-    index = args.index("-c")
-    if index + 1 < len(args) and SOURCE.search(args[index + 1]):
-        return args[index + 1].replace("\\", "/")
-    sources = [token for token in args if SOURCE.search(token) and not token.startswith("-")]
-    return sources[0].replace("\\", "/") if len(sources) == 1 else None
+    # Clang accepts -c before or after the input. Skip operands of options
+    # that can themselves name C/C++/assembly files (forced includes,
+    # dependency targets, output names, include paths, and driver forwarding).
+    value_options = {"-o", "-x", "-I", "-isystem", "-iquote", "-idirafter",
+                     "-include", "-imacros", "-include-pch", "-isysroot",
+                     "--sysroot", "-resource-dir", "-MF", "-MT", "-MQ", "-MJ",
+                     "-D", "-U", "-Xclang", "-Xassembler", "-Xlinker",
+                     "-target", "--target", "-B", "-L", "-l", "-f"}
+    sources = set()
+    operands_only = False
+    tokens = iter(args)
+    for token in tokens:
+        if not operands_only:
+            if token == "--":
+                operands_only = True
+                continue
+            if token in value_options:
+                if next(tokens, None) is None:
+                    return None
+                continue
+            if token.startswith("-"):
+                continue
+        if SOURCE.search(token):
+            sources.add(token.replace("\\", "/"))
+    # The assembler adapter prepends -c and the already present source.
+    # Deduplicate that identical operand, but never credit two distinct inputs.
+    return next(iter(sources)) if len(sources) == 1 else None
 
 
 def defines(args):
