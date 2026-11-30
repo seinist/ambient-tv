@@ -79,7 +79,7 @@ class FlycastYuvTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, patterns in [
             (["--target=aarch64-none-elf"],("ld4","st4")),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],("vld4.8","vst4.8"))]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],("vld4.8","vst4.8"))]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path = Path(temp) / "yuv.cpp"
                 path.write_text(HEADER + kernel() + WRAPPERS)
