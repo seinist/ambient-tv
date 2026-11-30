@@ -1656,16 +1656,15 @@ class GameLibraryRepository @Inject constructor(
                 }
             val initialConfiguration = synchronized(queryLock) { currentQueryConfiguration() }
             val manualSystems = scanManualSystems(initialConfiguration)
-            var validatedOverrideJson = initialConfiguration.overrideJson
-            // Only system assignments affect the classification/grouping snapshot. Changes
-            // to titles, favourites or artwork must not cancel an otherwise valid scan.
-            // Called under queryLock; compare mappings again only on a changed config.
-            fun sameManualSystems(configuration: QueryConfiguration): Boolean {
-                if (assigned != null || configuration.overrideJson == validatedOverrideJson) return true
-                if (scanManualSystems(configuration) != manualSystems) return false
-                validatedOverrideJson = configuration.overrideJson
-                return true
-            }
+            val systemSnapshot = GameScanSystemSnapshot(initialConfiguration.overrideJson, manualSystems)
+            // Only system assignments affect classification/grouping. Metadata-only edits
+            // remain allowed. All revalidation is serialized by queryLock.
+            fun sameManualSystems(configuration: QueryConfiguration): Boolean =
+                assigned != null || systemSnapshot.matches(configuration.overrideJson) {
+                    scanManualSystems(configuration)
+                }
+            fun sameCurrentManualSystems(): Boolean =
+                assigned != null || sameManualSystems(currentQueryConfiguration())
             fun candidate(entry: FileEntry): Boolean {
                 if (entry.directory) return false
                 if (systemId != null && previous[entry.id]?.systemId?.let { it != systemId } == true) return false
@@ -1729,6 +1728,9 @@ class GameLibraryRepository @Inject constructor(
                         }
                     }
                     if (ids.isNotEmpty()) refreshQueryFiles(ids, configuration)
+                    scanContext.ensureActive()
+                    if (!sameCurrentManualSystems())
+                        throw kotlinx.coroutines.CancellationException("Game system assignments changed")
                     writable.setTransactionSuccessful()
                 } finally { writable.endTransaction() }
                 if (ids.isNotEmpty()) {
@@ -2058,7 +2060,7 @@ class GameLibraryRepository @Inject constructor(
                     refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true)
                     abandoned = pruneOrphanedMetadata(writable)
                     scanContext.ensureActive()
-                    if (!sameManualSystems(currentQueryConfiguration()))
+                    if (!sameCurrentManualSystems())
                         throw kotlinx.coroutines.CancellationException("Game system assignments changed")
                     writable.setTransactionSuccessful()
                 } finally {
