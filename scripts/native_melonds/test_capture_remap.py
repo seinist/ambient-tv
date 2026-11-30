@@ -365,6 +365,21 @@ def main():
                         str(HERE / "ambient_negotiation_test.cpp"), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Execute full renderer initialization and readback admission with
+        # deterministic driver failures before any live emulator is required.
+        for prefix, suffix, name in (
+            ("    bool Init() override", "    void Reset() override", "ambient_renderer_init_hook.inc"),
+            ("    VkResult initializeReadback()", "    void release(", "ambient_renderer_readback_init_hook.inc"),
+        ):
+            start = engine.index(prefix)
+            end = engine.index(suffix, start)
+            (work / name).write_text(engine[start:end])
+        executable = work / "renderer-initialization-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_renderer_initialization_test.cpp"), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+
 
 if __name__ == "__main__":
     main()
