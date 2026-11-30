@@ -391,7 +391,7 @@ object BackgroundPlaybackSession {
     ): T {
         checkThread()
         val current = snapshot.value
-        if (current.metadata?.route != metadata.route || current.metadata?.mediaId != metadata.mediaId) {
+        if (current.metadata?.route != metadata.route || current.metadata.mediaId != metadata.mediaId) {
             mutableVideoPresentation.value = nextVideoPresentation(context, current.metadata, metadata)
         }
         if (handle != null && current.metadata?.route == metadata.route &&
@@ -621,7 +621,7 @@ object BackgroundPlaybackSession {
         identity = null
         videoSettingsOverride = null
         // A renderer change or stream refresh keeps the same picture. A new item follows the handheld preference.
-        if (replacementMetadata != null && (replacementMetadata.route != current.metadata?.route || replacementMetadata.mediaId != current.metadata?.mediaId)) {
+        if (replacementMetadata != null && (replacementMetadata.route != current.metadata?.route || replacementMetadata.mediaId != current.metadata.mediaId)) {
             mutableVideoPresentation.value = nextVideoPresentation(appContext, current.metadata, replacementMetadata)
         } else if (appContext?.let { com.ambient.tv.ui.mobile.isTelevision(it) } != false) {
             // Preserve the established TV replacement behaviour.

@@ -1170,7 +1170,7 @@ class SmartTubeEngine @Inject constructor(
                 completedEmpty = true
                 if (accumulated.isNotEmpty()) {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    if (homeFeed && continuations != null && rowScope != null) {
+                    if (homeFeed && continuations != null) {
                         synchronized(continuationScopeLock) {
                             if (scopeEpoch != continuationScopeEpoch) throw CancellationException("SmartTube account or language changed")
                             rowContinuations[rowScope] = continuations
