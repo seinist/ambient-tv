@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ambient_ds_texture_loader.h"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -31,7 +32,51 @@ struct InvalidLayerCount {
     }
     void DeleteTexture(unsigned handle){assert(handle==7);++deleted;}
 };
+// Model capacity limits without attempting enormous allocations.
+struct LimitedEntries {
+    using size_type=uint64_t;
+    uint64_t sizeValue,capacityValue,limit;
+    unsigned reservations=0;
+    uint64_t size() const{return sizeValue;}
+    uint64_t capacity() const{return capacityValue;}
+    uint64_t max_size() const{return limit;}
+    void reserve(uint64_t value){assert(value<=limit&&value>capacityValue);capacityValue=value;++reservations;}
+};
+static void testGrowth(){
+    unsigned count=0;
+    for(uint64_t limit=0;limit<=32;++limit)
+      for(uint64_t capacity=0;capacity<=limit;++capacity)
+      for(uint64_t size=0;size<=capacity;++size)
+      for(uint64_t added=0;added<=33;++added){
+        LimitedEntries entries{size,capacity,limit};
+        const bool ok=added<=limit-size;
+        assert(reserveTextureEntries(entries,added)==ok);
+        const bool grows=ok&&size+added>capacity;
+        assert(entries.reservations==unsigned(grows));
+        assert(entries.capacityValue==(grows?std::max(size+added,std::min(limit,capacity*2)):capacity));
+        ++count;
+      }
+    LimitedEntries huge{UINT64_MAX-2,UINT64_MAX-1,UINT64_MAX};
+    assert(!reserveTextureEntries(huge,3)&&huge.reservations==0);
+    assert(reserveTextureEntries(huge,2)&&huge.capacityValue==UINT64_MAX&&huge.reservations==1);
+    Legacy loader;
+    std::vector<unsigned> arrays;
+    std::vector<Slot> slots;
+    unsigned arrayGrowth=0,slotGrowth=0;
+    for(unsigned i=0;i<4096;++i){
+        auto a=arrays.capacity(),s=slots.capacity();
+        assert(allocateTextureArray(loader,8,8,64,arrays,slots));
+        arrayGrowth+=arrays.capacity()!=a;
+        slotGrowth+=slots.capacity()!=s;
+        assert(arrays.back()==9&&slots.back().handle==9&&slots.back().layer==63);
+    }
+    assert(arrays.size()==4096&&slots.size()==4096*64);
+    assert(arrayGrowth<=13&&slotGrowth<=13);
+    for(unsigned i=0;i<slots.size();++i)assert(slots[i].handle==9&&slots[i].layer==i%64);
+    std::printf("PASS %u reserve boundary cases; %u/%u growth operations for 4096 slabs\n",count,arrayGrowth,slotGrowth);
+}
 int main(){
+    testGrowth();
     unsigned count=0;
     for(unsigned requested=1;requested<=64;++requested)for(unsigned limit=0;limit<=64;++limit){
         Native loader{limit};
