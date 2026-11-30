@@ -297,8 +297,9 @@ object GameRomTitles {
         val buf = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
         val begin = buf.getInt(8).toLong() and 0xffffffffL
         val end = buf.getInt(12).toLong() and 0xffffffffL
-        if (end <= begin || end - begin > 1024 * 1024) return null
-        val sfo = read(begin, minOf((end - begin).toInt(), 64 * 1024)) ?: return null
+        if (begin < 40L || end <= begin || end - begin > 1024 * 1024) return null
+        val count = minOf((end - begin).toInt(), 64 * 1024)
+        val sfo = read(begin, count)?.takeIf { it.size == count } ?: return null
         return sfoTitle(sfo)
     }
 
@@ -307,16 +308,19 @@ object GameRomTitles {
             sfo[2] != 'S'.code.toByte() || sfo[3] != 'F'.code.toByte()) return null
         val psf = ByteBuffer.wrap(sfo).order(ByteOrder.LITTLE_ENDIAN)
         val keyOffset = psf.getInt(8); val dataOffset = psf.getInt(12); val count = psf.getInt(16)
-        if (keyOffset !in 20 until sfo.size || dataOffset !in 20 until sfo.size || count !in 1..512 ||
-            20L + count.toLong() * 16 > sfo.size) return null
+        if (count !in 1..512) return null
+        val tableEnd = 20 + count * 16
+        if (keyOffset < tableEnd || keyOffset >= dataOffset || dataOffset >= sfo.size) return null
         for (i in 0 until count) {
             val row = 20 + i * 16
             val keyIndex = keyOffset + (psf.getShort(row).toInt() and 0xffff)
+            val format = psf.getShort(row + 2).toInt() and 0xffff
             val len = psf.getInt(row + 4)
+            val maxLen = psf.getInt(row + 8)
             val valueIndex = dataOffset.toLong() + (psf.getInt(row + 12).toLong() and 0xffffffffL)
-            if (keyIndex !in 20 until sfo.size || len !in 1..128 ||
-                valueIndex < 0 || valueIndex + len > sfo.size) continue
-            val nul = (keyIndex until minOf(dataOffset, sfo.size))
+            if (keyIndex !in keyOffset until dataOffset || format != 0x0204 ||
+                len !in 1..128 || maxLen < len || valueIndex + len > sfo.size) continue
+            val nul = (keyIndex until minOf(dataOffset, keyIndex + 81))
                 .firstOrNull { sfo[it] == 0.toByte() } ?: continue
             if (nul < 0 || nul >= dataOffset || nul - keyIndex > 80) continue
             val key = String(sfo, keyIndex, nul - keyIndex, StandardCharsets.US_ASCII)
