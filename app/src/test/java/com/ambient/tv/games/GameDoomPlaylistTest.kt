@@ -43,6 +43,56 @@ class GameDoomPlaylistTest {
         assertFalse(stall is DoomPlaylistFormatException)
     }
 
+    @Test fun scannerRejectsInterruptedLastReadAndObservedSizeChanges() {
+        val raw = "base.wad\nmod.pk3".toByteArray()
+        class Source(val chunk: Int, val interruptAt: Int = -1, val resize: Long = 0,
+                     val interruptOnSize: Boolean = false) : SeekableMedia {
+            var reads = 0
+            override val size: Long
+                get() {
+                    if (reads > 0 && interruptOnSize) Thread.currentThread().interrupt()
+                    return raw.size.toLong() + if (reads > 0) resize else 0L
+                }
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                reads++
+                val n = minOf(chunk, count, raw.size - position.toInt())
+                raw.copyInto(buffer, 0, position.toInt(), position.toInt() + n)
+                if (reads == interruptAt) Thread.currentThread().interrupt()
+                return n
+            }
+            override fun close() = Unit
+        }
+        try {
+            for (chunk in 1..raw.size) {
+                val lastRead = (raw.size + chunk - 1) / chunk
+                assertEquals(listOf("base.wad", "mod.pk3"), readDoomPlaylistReferences(Source(chunk)))
+                for (at in 1..lastRead) {
+                    assertThrows(java.io.InterruptedIOException::class.java) {
+                        readDoomPlaylistReferences(Source(chunk, interruptAt = at))
+                    }
+                    assertTrue(Thread.interrupted())
+                }
+                for (resize in listOf(-1L, 1L)) {
+                    val error = assertThrows(IOException::class.java) {
+                        readDoomPlaylistReferences(Source(chunk, resize = resize))
+                    }
+                    assertFalse(error is DoomPlaylistFormatException)
+                }
+                assertThrows(java.io.InterruptedIOException::class.java) {
+                    readDoomPlaylistReferences(Source(chunk, interruptOnSize = true))
+                }
+                assertTrue(Thread.interrupted())
+            }
+            val source = Source(raw.size)
+            Thread.currentThread().interrupt()
+            assertThrows(java.io.InterruptedIOException::class.java) { readDoomPlaylistReferences(source) }
+            assertTrue(Thread.interrupted())
+            assertEquals(0, source.reads)
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
     @Test fun rejectsLinesThatNativeParserWouldInterpretDifferently() {
         val root = Files.createTempDirectory("ambient-doom-lines").toFile()
         try {
