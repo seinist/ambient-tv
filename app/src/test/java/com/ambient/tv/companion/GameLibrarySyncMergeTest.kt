@@ -46,4 +46,32 @@ class GameLibrarySyncMergeTest {
         assertEquals(setOf("c"), GameLibrarySyncMerge.uniqueIds(
             listOf("a", "b", "a", "c", "", "b", "a")) { it })
     }
+
+    @Test fun identityReconciliationMatchesIndependentReference() {
+        data class Account(val id: String, val endpoint: String)
+        val random = kotlin.random.Random(594)
+        val ids = listOf("", " ", "a", "b", "c", "d", "e", "x".repeat(256), "x".repeat(257))
+        val endpoints = listOf("", "a", "b", "c", "d", "e")
+        repeat(20000) {
+            val rows = List(random.nextInt(0, 60)) { Account(ids.random(random), endpoints.random(random)) }
+            val expected = rows.filter { row ->
+                row.id.isNotBlank() && row.id.length <= 256 && row.endpoint.isNotEmpty() &&
+                    rows.count { it.id == row.id } == 1 && rows.count { it.endpoint == row.endpoint } == 1
+            }
+            assertEquals(expected, GameLibrarySyncMerge.unambiguousRows(rows, Account::id, Account::endpoint))
+            for (endpoint in endpoints + "absent") {
+                val matches = rows.withIndex().filter { it.value.endpoint == endpoint }
+                val index = when {
+                    matches.isEmpty() -> -1
+                    matches.size > 1 -> null
+                    else -> matches.single().let { (i, row) ->
+                        if (row.id.isNotBlank() && row.id.length <= 256 &&
+                            rows.count { it.id == row.id } == 1) i else null
+                    }
+                }
+                assertEquals(index, GameLibrarySyncMerge.uniqueTargetIndex(rows, endpoint,
+                    Account::id, Account::endpoint))
+            }
+        }
+    }
 }
