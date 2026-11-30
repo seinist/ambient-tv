@@ -812,6 +812,10 @@ private:
                 // Failed readback may leave accepted GPU writes pending.
                 // Keep both ledgers for recovery until synchronization succeeds.
                 if(status()!=VK_SUCCESS)return status();
+                // The callback is void; a successful status is not proof
+                // that both ledgers were actually synchronized.
+                if(coverage_.pending(bank,start,size)||submittedCoverage_.pending(bank,start,size))
+                    return VK_ERROR_INITIALIZATION_FAILED;
                 // Only newly captured rows may be copied on the next
                 // scanline; previous rows can contain intervening CPU writes.
                 coverage_.invalidate(bank,start,size);submittedCoverage_.invalidate(bank,start,size);

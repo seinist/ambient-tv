@@ -103,7 +103,7 @@ struct FlushFixture {
     VkResult local=VK_SUCCESS,recordResult=VK_SUCCESS,syncResult=VK_SUCCESS;
     VkResult childResult=VK_SUCCESS;
     bool lost=false;
-    unsigned loseAt=0,records=0,syncs=0,children=0;
+    unsigned loseAt=0,records=0,syncs=0,children=0,clearMask=3;
     struct {uint32_t capture=(2u<<16)|(3u<<18)|(1u<<20);bool screensEnabled=true;} registers_;
     struct Cpu {bool enabled=true;bool contains(uint32_t) const{return enabled;}} cpuBackedCaptures_;
     FlushCoverage coverage_,submittedCoverage_;
@@ -117,6 +117,10 @@ struct FlushFixture {
         assert(bank==2&&start==3&&size==1&&!complete);++syncs;
         assert(flushCaptureThrough(9)==VK_SUCCESS);
         local=syncResult;if(loseAt==2)lost=true;
+        if(local==VK_SUCCESS&&!lost){
+            if(clearMask&1)coverage_.pending_=false;
+            if(clearMask&2)submittedCoverage_.pending_=false;
+        }
     }
     struct Child {FlushFixture& owner;VkResult flushThrough(int end){
         assert(end==9);++owner.children;
@@ -138,14 +142,16 @@ int main(){
       for(bool initial:{false,true})for(bool empty:{false,true})
       for(unsigned loss=0;loss<=2;++loss)
       for(auto record:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY})
-      for(auto sync:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY}){
+      for(auto sync:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY})
+      for(unsigned clear=0;clear<4;++clear){
         FlushFixture f;f.cpuBackedCaptures_.enabled=cpu;f.coverage_.pending_=pending;
-        f.lost=initial;f.loseAt=loss;f.recordResult=record;f.syncResult=sync;
+        f.lost=initial;f.loseAt=loss;f.recordResult=record;f.syncResult=sync;f.clearMask=clear;
         const bool recorded=!initial&&!empty;
         const bool synced=recorded&&loss!=1&&record==VK_SUCCESS&&cpu&&pending;
         const bool lost=initial||(recorded&&loss==1)||(synced&&loss==2);
         const auto expected=lost?VK_ERROR_DEVICE_LOST:!recorded?VK_SUCCESS:
-            record!=VK_SUCCESS?record:synced?sync:VK_SUCCESS;
+            record!=VK_SUCCESS?record:synced?(sync!=VK_SUCCESS?sync:
+                clear==3?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED):VK_SUCCESS;
         assert(f.flushCaptureThrough(empty?5:9)==expected);
         assert(f.records==unsigned(recorded)&&f.syncs==unsigned(synced));
         assert(f.lastCapture_==(recorded?9:5));
