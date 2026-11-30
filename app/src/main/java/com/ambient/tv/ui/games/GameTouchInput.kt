@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
+import com.ambient.tv.ui.gamepad.retro.RetroTouchFrame
+import com.ambient.tv.ui.gamepad.retro.retroTouchDirectionBits
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -317,4 +319,21 @@ internal fun gameTouchKeypadDirection(axis: Offset, actions: Map<RetroPadButton,
         (if (axis.x < 0f) RetroPadButton.LEFT else RetroPadButton.RIGHT)
     else (if (axis.y < 0f) RetroPadButton.UP else RetroPadButton.DOWN)
     return direction.takeIf { it in actions }
+}
+
+/** Convert one projected touch update into the same local/remote pad frame. */
+internal fun gameTouchFrame(raw: GameTouchInputState, projected: GameTouchInputState,
+                            presentation: GameTouchPresentation): RetroTouchFrame {
+    val left = if (presentation.stickActions.getOrNull(0).orEmpty().isNotEmpty())
+        retroTouchDirectionBits(projected.leftStick.x, projected.leftStick.y) else 0
+    val right = if (presentation.n64) {
+        (if (RetroPadButton.L3 in raw.buttons) 1 else 0) or
+            (if (RetroPadButton.R3 in raw.buttons) 2 else 0) or
+            (if (RetroPadButton.X in raw.buttons) 4 else 0) or
+            (if (RetroPadButton.A in raw.buttons) 8 else 0)
+    } else if (presentation.stickActions.getOrNull(1).orEmpty().isNotEmpty())
+        retroTouchDirectionBits(projected.rightStick.x, projected.rightStick.y) else 0
+    return RetroTouchFrame(projected.buttons.fold(0) { mask, button -> mask or button.mask },
+        projected.leftStick.x, projected.leftStick.y, projected.rightStick.x, projected.rightStick.y,
+        left or (right shl 4))
 }
