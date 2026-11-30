@@ -56,6 +56,7 @@ struct Uploads {
     unsigned buffer_=1,fence_=7,used_=32,initialBegins=0;
     bool recording_=false;
     unsigned destroyed=0;
+    VulkanQueueHealth* health_=nullptr;
     void reset(){++destroyed;buffer_=fence_=used_=0;recording_=false;}
     VkResult begin(){++initialBegins;assert(!fence_);recording_=true;used_=0;driver.stage(5);return VK_SUCCESS;}
     bool discard(){driver.stage(7);recording_=false;return true;}
@@ -276,6 +277,9 @@ int main(){
         assert(upload.fence_==(ok?0:fence)&&upload.used_==(ok?0u:32u)&&upload.recording_==(ok||recording));
         ++count;
     }
+    {driver={};VulkanQueueHealth owner;owner.observe(VK_ERROR_DEVICE_LOST);
+     Uploads upload;upload.health_=&owner;
+     assert(upload.beginAfterRetirement(7)==VK_ERROR_DEVICE_LOST&&upload.fence_==7&&!upload.recording_&&upload.used_==32);++count;}
     // A real v5 idle event retires the current accepted submission,
     // not the next one. Never turn a lost device into readable proof.
     for(auto state:{Slot::State::Idle,Slot::State::Recording,Slot::State::Submitted,Slot::State::Failed})

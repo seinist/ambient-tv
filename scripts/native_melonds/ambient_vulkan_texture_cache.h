@@ -51,7 +51,7 @@ public:
         if(device_||!physical||!device||!bytes||bytes>64ull*1024*1024)
             return VK_ERROR_INITIALIZATION_FAILED;
         auto run=[&](auto&& operation){return health?health->run(operation):operation();};
-        device_=device;capacity_=bytes;
+        device_=device;capacity_=bytes;health_=health;
         const auto ci=bufferInfo(bytes,extraUsage);
         auto r=run([&]{return acquireHandle(buffer_,[&](auto* out){return vkCreateBuffer(device_,&ci,nullptr,out);});});
         if(r!=VK_SUCCESS)return fail(r);
@@ -94,15 +94,18 @@ public:
         return VK_SUCCESS;
     }
     VkResult begin() noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!buffer_||recording_)return VK_ERROR_INITIALIZATION_FAILED;
         if(fence_) {
-            const auto r=vkGetFenceStatus(device_,fence_);
+            const auto r=health_?health_->run([&]{return vkGetFenceStatus(device_,fence_);}):
+                vkGetFenceStatus(device_,fence_);
             if(r!=VK_SUCCESS)return r;
             fence_=VK_NULL_HANDLE;
         }
         used_=0;recording_=true;return VK_SUCCESS;
     }
     VkResult append(const void* data,VkDeviceSize bytes,VkDeviceSize& offset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(bytes%4)return VK_ERROR_INITIALIZATION_FAILED;
         return appendAligned(data,bytes,4,offset);
     }
@@ -111,6 +114,7 @@ public:
     // Failed allocations leave the cursor and output offset unchanged.
     VkResult appendAligned(const void* data,VkDeviceSize bytes,VkDeviceSize alignment,
                            VkDeviceSize& offset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!recording_||!data||!bytes||!alignment||(alignment&(alignment-1)))
             return VK_ERROR_INITIALIZATION_FAILED;
         uint64_t next=0;
@@ -121,6 +125,7 @@ public:
         return VK_SUCCESS;
     }
     VkResult flush() const noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!recording_)return VK_ERROR_INITIALIZATION_FAILED;
         if(coherent_||!used_)return VK_SUCCESS;
         // Flush only the occupied prefix, including its final atom.
@@ -130,7 +135,8 @@ public:
         VkMappedMemoryRange r{};
         r.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
         r.memory=memory_;r.offset=0;r.size=size;
-        return vkFlushMappedMemoryRanges(device_,1,&r);
+        return health_?health_->run([&]{return vkFlushMappedMemoryRanges(device_,1,&r);}):
+            vkFlushMappedMemoryRanges(device_,1,&r);
     }
     bool submitted(VkFence fence) noexcept {
         if(!recording_||!fence)return false;
@@ -147,11 +153,11 @@ public:
     VkDeviceSize allocationBytes() const noexcept{return allocationBytes_;}
     bool canAppend(VkDeviceSize bytes,VkDeviceSize alignment=4,VkDeviceSize reserve=0) const noexcept {
         uint64_t offset=0;
-        return recording_&&uploadPlacement(used_,capacity_,bytes,alignment,reserve,offset);
+        return (!health_||!health_->lost())&&recording_&&uploadPlacement(used_,capacity_,bytes,alignment,reserve,offset);
     }
     bool canFitFresh(VkDeviceSize bytes,VkDeviceSize alignment=4,VkDeviceSize reserve=0) const noexcept {
         uint64_t offset=0;
-        return buffer_&&uploadPlacement(0,capacity_,bytes,alignment,reserve,offset);
+        return (!health_||!health_->lost())&&buffer_&&uploadPlacement(0,capacity_,bytes,alignment,reserve,offset);
     }
     // Owner must retire submitted work before destroying this object.
     void reset() noexcept {
@@ -162,7 +168,7 @@ public:
         }
         device_=VK_NULL_HANDLE;buffer_=VK_NULL_HANDLE;memory_=VK_NULL_HANDLE;
         mapped_=nullptr;capacity_=used_=allocationBytes_=0;atom_=1;
-        recording_=coherent_=false;fence_=VK_NULL_HANDLE;
+        recording_=coherent_=false;fence_=VK_NULL_HANDLE;health_=nullptr;
     }
 private:
     static VkBufferCreateInfo bufferInfo(VkDeviceSize bytes,VkBufferUsageFlags extraUsage) noexcept {
@@ -174,6 +180,7 @@ private:
     // Only NativeFrameSlot may bypass the driver status query, after
     // its own wait succeeded for this exact submission fence.
     VkResult beginAfterRetirement(VkFence fence) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!buffer_||recording_||!fence||fence_!=fence)return VK_ERROR_INITIALIZATION_FAILED;
         fence_=VK_NULL_HANDLE;used_=0;recording_=true;return VK_SUCCESS;
     }
@@ -185,6 +192,8 @@ private:
     VkDeviceSize capacity_=0,used_=0,allocationBytes_=0,atom_=1;
     bool recording_=false,coherent_=false;
     VkFence fence_=VK_NULL_HANDLE;
+    // Borrowed from the owning frame/context, which outlives this arena.
+    VulkanQueueHealth* health_=nullptr;
 };
 
 // Direct adapter for melonDS's existing generic Texcache decoder. Each

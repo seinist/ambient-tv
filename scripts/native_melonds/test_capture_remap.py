@@ -125,6 +125,16 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Exercise the actual mapped upload methods on a mock driver.
+        start = uploads.index("class TextureUploadArena {")
+        end = uploads.index("// Direct adapter", start)
+        (work / "render_upload_arena.inc").write_text(uploads[start:end])
+        executable = work / "upload-health-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_upload_health_test.cpp"), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Compile the complete production descriptor and texture pools
         # against a deterministic driver with asynchronous loss injection.
         descriptors = (HERE / "ambient_vulkan_descriptors.h").read_text()

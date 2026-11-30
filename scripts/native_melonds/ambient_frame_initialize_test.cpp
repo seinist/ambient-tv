@@ -54,10 +54,11 @@ uint64_t mappedPrefixSize(uint64_t size,uint64_t allocation,uint64_t atom){retur
 struct TextureUploadArena {
     VkDevice device_=0;VkDeviceSize capacity_=0,allocationBytes_=0,atom_=1;
     unsigned buffer_=0,memory_=0;void* mapped_=nullptr;bool coherent_=false;
+    VulkanQueueHealth* health_=nullptr;
 #include "frame_requirement_buffer_info.inc"
 #include "frame_upload_initialize_hook.inc"
     void reset(){d.destroy(mapped_?32:0);d.destroy(buffer_);d.destroy(memory_);
-        device_=buffer_=memory_=0;mapped_=nullptr;capacity_=allocationBytes_=0;atom_=1;coherent_=false;}
+        device_=buffer_=memory_=0;mapped_=nullptr;capacity_=allocationBytes_=0;atom_=1;coherent_=false;health_=nullptr;}
     VkResult fail(VkResult r){reset();return r;}
 };
 struct FrameBudget{VkDeviceSize uploadBytes=64;unsigned descriptorSets=4,uniforms=8,images=16;};
