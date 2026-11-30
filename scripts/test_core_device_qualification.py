@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from core_device_qualification import ABIS, bind_catalog_builds, expected_matrix, profiles_for, qualify, read_json
+from core_device_qualification import ABIS, bind_catalog_builds, bind_runner_artifacts, expected_matrix, profiles_for, qualify, read_json
 
 SHA = "a" * 40
 HASH = "b" * 64
@@ -48,6 +48,37 @@ class QualificationTest(unittest.TestCase):
 
     def qualify(self, summaries):
         return qualify(CATALOG, summaries, SHA, "10", "20")
+
+    def test_runner_artifact_binding(self):
+        full = self.complete()
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for abi in ABIS:
+                data = ("runner-" + abi).encode()
+                (root / abi).mkdir()
+                (root / abi / "core-benchmark-runner").write_bytes(data)
+                for item in full:
+                    if item["abi"] == abi:
+                        for entry in item["results"].values():
+                            entry["comparison"]["identity"]["app_commit"] = hashlib.sha256(data).hexdigest()
+            report = self.qualify(full)
+            bound = bind_runner_artifacts(report, root, 2)
+            self.assertTrue(bound["runner_artifacts_bound"])
+            self.assertEqual(bound["runner_run_attempt"], 2)
+            self.assertEqual(set(bound["runner_sha256_by_abi"]), set(ABIS))
+            for abi in ABIS:
+                binary = root / abi / "core-benchmark-runner"
+                data = binary.read_bytes()
+                binary.write_bytes(data + b"x")
+                with self.assertRaises(ValueError):
+                    bind_runner_artifacts(self.qualify(full), root, 2)
+                binary.unlink()
+                with self.assertRaises(ValueError):
+                    bind_runner_artifacts(self.qualify(full), root, 2)
+                binary.write_bytes(data)
+            with self.assertRaises(ValueError):
+                bind_runner_artifacts(self.qualify(full), root, 0)
+            self.assertTrue(bind_runner_artifacts(self.qualify(full[:1]), root, 2)["runner_artifacts_bound"])
 
     def test_partial_and_full_catalog(self):
         full = self.complete()
@@ -290,6 +321,8 @@ class WorkflowTest(unittest.TestCase):
                     mkdir "$7"
                     if [[ "$5" == catalog-build-evidence ]]; then
                         cp "$FIXTURES/$3.evidence" "$7/catalog-build-evidence.json"
+                    elif [[ "$5" == core-benchmark-runner-* ]]; then
+                        cp "$FIXTURES/$5" "$7/core-benchmark-runner"
                     else
                         cp "$FIXTURES/$3.json" "$7/summary.json"
                     fi
@@ -304,7 +337,12 @@ class WorkflowTest(unittest.TestCase):
             for run, workflow_name in (("10", "core-catalog-validation.yml"), ("20", "core-benchmark-runner.yml")):
                 (fixtures / (run + ".meta")).write_text(json.dumps(metadata(workflow_name)))
             (fixtures / "10.evidence").write_text(json.dumps(catalog_evidence(CATALOG, (repo / "cores/cores.json").read_bytes(), sha)))
+            for abi in ABIS:
+                (fixtures / ("core-benchmark-runner-" + abi)).write_bytes(("runner-" + abi).encode())
             for item in summaries:
+                runner = fixtures / ("core-benchmark-runner-" + item["abi"])
+                for entry in item["results"].values():
+                    entry["comparison"]["identity"]["app_commit"] = hashlib.sha256(runner.read_bytes()).hexdigest()
                 run = item["device_run_id"]
                 item["source_sha"] = sha
                 (fixtures / (run + ".meta")).write_text(json.dumps(metadata("core-device-validation.yml")))
@@ -320,6 +358,8 @@ class WorkflowTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(report["full_state_coverage"])
             self.assertTrue(report["catalog_builds_bound"])
+            self.assertTrue(report["runner_artifacts_bound"])
+            self.assertEqual(report["runner_run_attempt"], 2)
             result, report = execute(2, DEVICE_RUNS="1,2,3,4,5")
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(report["shell_matrix_complete"])
@@ -353,6 +393,13 @@ class WorkflowTest(unittest.TestCase):
             self.assertIsNone(report)
             invalid["device_run_id"] = "1"
             path.write_text(json.dumps(invalid))
+            runner = fixtures / "core-benchmark-runner-arm64-v8a"
+            valid_runner = runner.read_bytes()
+            runner.write_bytes(valid_runner + b"tampered")
+            result, report = execute(13)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(report)
+            runner.write_bytes(valid_runner)
             proof = fixtures / "10.evidence"
             bad = json.loads(proof.read_text())
             bad["builds"]["core-all-arm64-v8a"]["binary_sha256"] = "d"*64
