@@ -196,6 +196,61 @@ class FixtureTest(unittest.TestCase):
                     fixture.remote_paths(output)
 
 
+    def test_batched_hashes_real_files_and_exact_response_binding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i in range(150):
+                (root/f'{i:03}.rom').write_bytes(str(i).encode())
+            for name in ("quote's.rom", 'unicode\u2028separator.rom', 'z trailing '):
+                (root/name).write_bytes(name.encode())
+            files, dirs = fixture.snapshot_tree(root)
+            calls = []
+
+            def shell(*args, capture):
+                if args[0] == 'sha256sum':
+                    calls.append(args)
+                return subprocess.check_output(args, text=True).strip()
+
+            fixture.verify_remote_tree(shell, str(root), files, dirs)
+            self.assertEqual([len(args)-1 for args in calls], [64, 64, 25])
+            for args in calls:
+                self.assertLessEqual(len(shlex.join(args).encode()), fixture.MAX_HASH_BATCH_BYTES)
+
+            def corrupt(mode):
+                def query(*args, capture):
+                    lines = subprocess.check_output(args, text=True).strip().split('\n')
+                    if mode == 'missing':
+                        lines.pop()
+                    elif mode == 'extra':
+                        lines.append(lines[-1])
+                    elif mode == 'reordered':
+                        lines[0], lines[1] = lines[1], lines[0]
+                    elif mode == 'wrong-path':
+                        lines[0] = lines[0].split(maxsplit=1)[0] + '  /foreign'
+                    return '\n'.join(lines)
+                return query
+
+            for mode in ('missing', 'extra', 'reordered', 'wrong-path'):
+                with self.subTest(mode=mode), self.assertRaises(ValueError):
+                    fixture.verify_remote_hashes(corrupt(mode), str(root), files)
+
+    def test_hash_batches_count_and_quoted_byte_limits(self):
+        root = '/root'
+        files = {"'"*200+str(i): '0'*64 for i in range(100)}
+        batches = list(fixture.hash_batches(root, files))
+        self.assertEqual([path for batch in batches for path, _ in batch],
+                         [root+'/'+name for name in files])
+        for batch in batches:
+            args = ['sha256sum', *(path for path, _ in batch)]
+            self.assertLessEqual(len(shlex.join(args).encode()), fixture.MAX_HASH_BATCH_BYTES)
+            self.assertLessEqual(len(batch), fixture.MAX_HASH_BATCH_FILES)
+        self.assertGreater(len(batches), 2)
+        with self.assertRaisesRegex(ValueError, 'byte budget'):
+            list(fixture.hash_batches(root, {"'"*fixture.MAX_HASH_BATCH_BYTES: '0'*64}))
+        with self.assertRaisesRegex(ValueError, 'count differs'):
+            fixture.remote_paths('one\0two\0', 1)
+
+
 class RunnerIntegrationTest(unittest.TestCase):
     def test_runner_full_preflight_capture_and_revalidation(self):
         # Only ADB and the emulator process are simulated. File transfer, find,
