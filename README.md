@@ -151,12 +151,12 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 <td valign="top">
 
 ### 🎮 Games
-- **libretro game player** for 38 systems — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable
+- **libretro game player** with 41 registered systems and 60 catalog cores — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable; availability depends on validated builds and supported ABIs
 - **Game library** from local, USB and NAS folders: own Games menu, consoles, favorites, recently played, A–Z and Home rows; metadata and artwork (Libretro, optional ScreenScraper/TheGamesDB)
 - **RomM** as its own system — library, firmware, saves, states, memory cards and favorites managed by the server, sign-in by code, playable offline from the last copy
 - **Save states like chapters**, rewind, fast forward, cheats, RetroAchievements, LAN play with a second Ambient TV
-- **Picture** — filters (scaling, CRT, handheld, analog signal), optional signed shader packs, whole-number scaling, Vulkan for GPU cores, SDR games as HDR10
-- Large disc images are read **directly from the NAS**, without a copy
+- **Picture** — filters (scaling, CRT, handheld, analog signal), optional signed shader packs, whole-number scaling, Vulkan presentation where supported, SDR games as HDR10 on compatible devices; native Vulkan rendering and zero-copy are core- and device-dependent
+- Supported large disc images can be read **directly from the NAS** via seekable VFS; cores or sources requiring local content use a local-copy fallback
 
 </td>
 <td valign="top">
@@ -227,7 +227,7 @@ PRIVATE_KEYS=1 ./build.sh release
 ./build.sh cores-update ppsspp
 ```
 
-All registered cores are managed by `cores/cores.json`. `cores-update` resolves their configured upstream refs, validates reviewed hotpath/Vulkan/build anchors and retains incompatible pins. It does not publish binaries; signed core release builds are handled by CI. Wii uses Dolphin with independent Wii/GameCube controller settings and system-specific phone/companion layouts for Wiimote, sideways, Nunchuk, Classic, Classic Pro and GameCube-compatible games. MotionPlus uses the corresponding layout and requires actual sensor/device validation.
+All registered cores are managed by `cores/cores.json`. `cores-update` resolves their configured upstream refs, validates reviewed hotpath/Vulkan/build anchors and retains incompatible pins. It does not publish binaries; signed core release builds are handled by CI. The three public Ambient TV profiles are Ambient TV Default (`baseline`), Optimized (`optimized`) and A57 (`optimized-a57`, ARM64 only). A57 can fall back to Optimized and then Default. Buildbot is a separate origin, not a fourth performance profile. Catalog registration is not evidence that every binary has passed build or device qualification; see [the capability audit](docs/LIBRETRO_FOLLOWUPS.md). Wii uses Dolphin with independent Wii/GameCube controller settings and system-specific phone/companion layouts for Wiimote, sideways, Nunchuk, Classic, Classic Pro and GameCube-compatible games. MotionPlus uses the corresponding layout and requires actual sensor/device validation.
 
 **Core expansion:** Doom (PrBoom), Quake (TyrQuake), Quake II (vitaQuake II), Pokémon Mini, Intellivision, Atari Jaguar and 3DO have catalog recipes and system integration. A Vulkan frontend can present software frames; this does not imply a native Vulkan emulator renderer or end-to-end zero-copy. Direct frame access is negotiated at runtime and may fall back to a copy. See the [per-core evidence and release gates](docs/LIBRETRO_FOLLOWUPS.md#core-expansion-and-rendering-evidence-594) for the development branch's scope.
 
