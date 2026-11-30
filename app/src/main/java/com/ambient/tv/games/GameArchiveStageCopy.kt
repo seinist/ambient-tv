@@ -66,7 +66,7 @@ internal class GameRomStageTransaction : java.io.Closeable {
     private var closed = false
 
     private class Pending(val target: File, val staged: File, val copied: Long,
-                          val original: BasicFileAttributes)
+                          val original: BasicFileAttributes, val sealed: BasicFileAttributes)
 
     fun prepare(
         input: InputStream,
@@ -91,7 +91,12 @@ internal class GameRomStageTransaction : java.io.Closeable {
                     StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS).buffered(256 * 1024).use { output ->
                     copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
                 }
-                Pending(target, staged, copied, original)
+                val sealed = Files.readAttributes(staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                if (!sealed.isRegularFile || (original.fileKey() != null && original.fileKey() != sealed.fileKey()) ||
+                    sealed.size() != copied)
+                    throw GameArchiveException("Staged ROM changed during decoding")
+                checkArchiveReadInterrupted()
+                Pending(target, staged, copied, original, sealed)
             }
             checkArchiveReadInterrupted()
             pending = prepared
@@ -111,7 +116,8 @@ internal class GameRomStageTransaction : java.io.Closeable {
         checkArchiveReadInterrupted()
         if (!attributes.isRegularFile ||
             (stage.original.fileKey() != null && stage.original.fileKey() != attributes.fileKey()) ||
-            attributes.size() != stage.copied)
+            (stage.sealed.fileKey() != null && stage.sealed.fileKey() != attributes.fileKey()) ||
+            attributes.size() != stage.copied || attributes.lastModifiedTime() != stage.sealed.lastModifiedTime())
             throw GameArchiveException("Staged ROM changed before publication")
         if (!stage.staged.renameTo(stage.target))
             throw GameArchiveException("Cannot complete extracted ROM")

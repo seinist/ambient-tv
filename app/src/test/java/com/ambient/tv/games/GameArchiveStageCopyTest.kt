@@ -235,7 +235,7 @@ class GameArchiveStageCopyTest {
         val previous = byteArrayOf(9, 8)
         val bytes = byteArrayOf(1, 2, 3)
         try {
-            for (mode in 0..4) {
+            for (mode in 0..5) {
                 target.writeBytes(previous)
                 var ownerClosed = false
                 var sourceVerified = false
@@ -248,6 +248,13 @@ class GameArchiveStageCopyTest {
                     if (mode == 4) {
                         val partial = root.listFiles()!!.single { it.name.endsWith(".partial") }
                         java.io.RandomAccessFile(partial, "rw").use { it.setLength(1) }
+                    }
+                    if (mode == 5) {
+                        val partial = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                        val old = java.nio.file.Files.getLastModifiedTime(partial.toPath())
+                        partial.writeBytes(byteArrayOf(4, 5, 6))
+                        java.nio.file.Files.setLastModifiedTime(partial.toPath(),
+                            java.nio.file.attribute.FileTime.fromMillis(old.toMillis() + 10_000))
                     }
                 }
                 val run = {

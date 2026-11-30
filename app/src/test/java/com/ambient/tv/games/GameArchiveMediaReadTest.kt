@@ -92,4 +92,26 @@ class GameArchiveMediaReadTest {
         assertThrows(GameArchiveException::class.java) { bounded.read() }
         assertThrows(GameArchiveException::class.java) { GameArchiveMediaSnapshot(Source(-1)) }
     }
+
+    @Test fun oneSnapshotSurvivesAllReadersAndRejectsRecoveredLength() {
+        val media = Source()
+        assertThrows(GameArchiveException::class.java) {
+            withArchiveMediaSnapshot(media) { source ->
+                val channel = GameArchives.MediaChannel(source)
+                media.onRead = { media.length = 9 }
+                assertThrows(GameArchiveException::class.java) { channel.read(ByteBuffer.allocate(4)) }
+                media.length = 8
+                assertThrows(GameArchiveException::class.java) { GameArchives.BoundedMediaInput(source, 8).available() }
+                channel.close()
+                "cached metadata must not escape"
+            }
+        }
+        assertThrows(GameArchiveException::class.java) {
+            withArchiveMediaSnapshot(media) {
+                media.length = 9
+                "buffered result"
+            }
+        }
+    }
+
 }
