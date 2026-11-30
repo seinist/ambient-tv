@@ -1,5 +1,6 @@
 """Differential mGBA 2:1/4:1 audio conversion with arbitrary chunk boundaries."""
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -138,6 +139,60 @@ int main(void) {
 '''
 
 
+MODEL = r'''
+#include <stdint.h>
+#include <string.h>
+#define AMBIENT_MGBA_AUDIO_NEON 1
+typedef int16_t int16x8_t __attribute__((vector_size(16)));
+typedef uint16_t uint16x8_t __attribute__((vector_size(16)));
+typedef int16_t int16x4_t __attribute__((vector_size(8)));
+typedef int32_t int32x4_t __attribute__((vector_size(16)));
+typedef int32_t int32x2_t __attribute__((vector_size(8)));
+typedef struct { int16x8_t val[2]; } int16x8x2_t;
+typedef struct { int16x4_t val[2]; } int16x4x2_t;
+typedef struct { int32x4_t val[2]; } int32x4x2_t;
+static int16x8x2_t vld2q_s16(const int16_t* p) {
+    int16x8x2_t r; for(int i=0;i<8;i++){r.val[0][i]=p[2*i];r.val[1][i]=p[2*i+1];}return r;
+}
+static int32x4_t vpaddlq_s16(int16x8_t a) {
+    int32x4_t r; for(int i=0;i<4;i++)r[i]=(int32_t)a[2*i]+a[2*i+1];return r;
+}
+static int32x2_t vpadd_s32(int32x2_t a,int32x2_t b) { return (int32x2_t){a[0]+a[1],b[0]+b[1]}; }
+static int32x2_t vget_low_s32(int32x4_t a) { return (int32x2_t){a[0],a[1]}; }
+static int32x2_t vget_high_s32(int32x4_t a) { return (int32x2_t){a[2],a[3]}; }
+static int32x4_t vcombine_s32(int32x2_t a,int32x2_t b) { return (int32x4_t){a[0],a[1],b[0],b[1]}; }
+static int16x4_t vmovn_s32(int32x4_t a) { return (int16x4_t){a[0],a[1],a[2],a[3]}; }
+static void vst2_s16(int16_t* p,int16x4x2_t a) { for(int i=0;i<4;i++){p[2*i]=a.val[0][i];p[2*i+1]=a.val[1][i];} }
+static int32x4_t vshrq_n_s32(int32x4_t a,int n) { return a>>n; }
+static int32x4_t vaddq_s32(int32x4_t a,int32x4_t b) { return a+b; }
+static int32x4_t vandq_s32(int32x4_t a,int32x4_t b) { return a&b; }
+static int32x4_t vdupq_n_s32(int32_t x) { return (int32x4_t){x,x,x,x}; }
+static int16x8_t vdupq_n_s16(int16_t x) { return (int16x8_t){x,x,x,x,x,x,x,x}; }
+static uint16x8_t vdupq_n_u16(uint16_t x) { return (uint16x8_t){x,x,x,x,x,x,x,x}; }
+static int16x8_t vsetq_lane_s16(int16_t x,int16x8_t a,int lane) { a[lane]=x;return a; }
+static int16_t vgetq_lane_s16(int16x8_t a,int lane) { return a[lane]; }
+static int16x8_t vld1q_s16(const int16_t* p) { int16x8_t r;memcpy(&r,p,sizeof r);return r; }
+static void vst1q_s16(int16_t* p,int16x8_t a) { memcpy(p,&a,sizeof a); }
+static int16x8_t vextq_s16(int16x8_t a,int16x8_t b,int offset) {
+    int16x8_t r;for(int i=0;i<8;i++)r[i]=i+offset<8?a[i+offset]:b[i+offset-8];return r;
+}
+static int16x8_t vhaddq_s16(int16x8_t a,int16x8_t b) {
+    int16x8_t r;for(int i=0;i<8;i++)r[i]=(int16_t)(((int32_t)a[i]+b[i])>>1);return r;
+}
+static int16x8_t veorq_s16(int16x8_t a,int16x8_t b) { return a^b; }
+static uint16x8_t vandq_u16(uint16x8_t a,uint16x8_t b) { return a&b; }
+static uint16x8_t vcltq_s16(int16x8_t a,int16x8_t b) { return (uint16x8_t)(a<b); }
+static int16x8_t vaddq_s16(int16x8_t a,int16x8_t b) { return a+b; }
+static uint16x8_t vreinterpretq_u16_s16(int16x8_t a) { return (uint16x8_t)a; }
+static int16x8_t vreinterpretq_s16_u16(uint16x8_t a) { return (int16x8_t)a; }
+static int32x4_t vreinterpretq_s32_s16(int16x8_t a) { return (int32x4_t)a; }
+static int16x8_t vreinterpretq_s16_s32(int32x4_t a) { return (int16x8_t)a; }
+static int32x4x2_t vzipq_s32(int32x4_t a,int32x4_t b) {
+    int32x4x2_t r;for(int i=0;i<2;i++)for(int j=0;j<2;j++){r.val[i][2*j]=a[2*i+j];r.val[i][2*j+1]=b[2*i+j];}return r;
+}
+'''
+
+
 def candidate_source():
     # The source patch is applied verbatim, not a second implementation.
     source=FIXTURE
@@ -157,14 +212,21 @@ class MgbaAudioTest(unittest.TestCase):
         baseline=FIXTURE.replace("audioConverterProcess", "baselineProcess")
         # Avoid duplicate declaration when joining baseline and candidate.
         baseline=baseline[baseline.index("size_t baselineProcess"):]
-        with tempfile.TemporaryDirectory() as temp:
-            path=Path(temp)/"audio.c"
-            path.write_text(candidate_source()+baseline+harness)
-            binary=path.with_suffix("")
-            subprocess.run([cc,"-std=c99","-O2","-Wall","-Wextra","-Werror",
-                            "-fsanitize=undefined","-fno-sanitize-recover=all",
-                            str(path),"-o",str(binary)],check=True)
-            subprocess.run([str(binary)],check=True)
+        real_arm=platform.machine().lower() in {"aarch64", "arm64"}
+        for vector in (False,True):
+            with self.subTest(vector=vector, real_arm=real_arm), tempfile.TemporaryDirectory() as temp:
+                path=Path(temp)/"audio.c"
+                candidate=candidate_source()
+                if not vector:
+                    candidate=candidate.replace(
+                        "#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)", "#if 0")
+                model=MODEL if vector and not real_arm else ""
+                path.write_text(model+candidate+baseline+harness)
+                binary=path.with_suffix("")
+                subprocess.run([cc,"-std=c99","-O2","-Wall","-Wextra","-Werror",
+                                "-fsanitize=undefined","-fno-sanitize-recover=all",
+                                str(path),"-o",str(binary)],check=True)
+                subprocess.run([str(binary)],check=True)
 
     def test_downsample_chunk_boundaries(self):
         self.run_differential(HARNESS)

@@ -118,6 +118,24 @@ on a lightweight 8-/16-bit core. No aggregate speedup is claimed without evidenc
   transformed, without changing input/history strides. CI and device tests
   remain necessary.
 
+### Existing-core follow-up: mGBA audio
+
+Optimized/A57 use grouped 2:1/4:1 signed stereo downsampling with constant
+divisors on all ABIs and NEON on supported ARM builds. The 2x interpolation
+also has a NEON path, preserving first/last samples and signed division toward
+zero. Partial groups and unsupported vector targets retain scalar processing.
+No changes to emulation clocks, configured rates, audio quality or save format.
+
+The exact committed source replacements were exercised by
+`scripts/test_core_mgba_audio.py`: scalar and portable lane-model comparisons
+on x86_64, native NEON selected on an ARM64 runner, and real AArch64/ARMv7
+cross-codegen checks. On the local x86_64 host (GCC 14.2, AMD EPYC 9V74),
+five paired microbenchmark runs of the extracted downsample converter,
+100,000 calls of 1,024 stereo frames per run, yielded median ratios of
+5.53x (2:1) and 1.48x (4:1). These are isolated scalar-host measurements,
+not Android core, ARM-device or FPS benchmarks. Native ARM execution and
+actual game performance remain release gates.
+
 ### Distinct rendering guarantees
 
 - **Frontend Vulkan:** the independent #583 presenter can process software/GLES
