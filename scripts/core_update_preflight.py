@@ -33,7 +33,9 @@ def required_entrypoints(core):
 def require_sources(root, paths):
     for relative in sorted(paths):
         path = root / relative
-        if not path.is_file() or path.is_symlink() or not path.read_bytes().strip():
+        if (not path.is_file() or path.is_symlink()
+                or not path.resolve().is_relative_to(root.resolve())
+                or not path.read_bytes().strip()):
             raise ValueError(f"Missing or empty required upstream file: {relative}")
 
 
@@ -56,14 +58,16 @@ def prepare_public_source(root, core, profile):
         if name == "sameboy":
             # The worker preserves generated boot ROM sources for the source archive.
             makefile = jni_root / "jni/Android.mk"
-            lines = makefile.read_text().splitlines(keepends=True)
-            if sum(line.rstrip("\r\n") == SAMEBOY_OLD for line in lines) != 1:
+            # Match grep -Fx/sed in the worker byte-for-byte, including CRLF
+            # rejection and preserving unrelated source bytes.
+            lines = makefile.read_bytes().split(b"\n")
+            old, new = SAMEBOY_OLD.encode("ascii"), SAMEBOY_NEW.encode("ascii")
+            if lines.count(old) != 1:
                 raise ValueError("SameBoy generated-source anchor changed")
-            lines = [line.replace(SAMEBOY_OLD, SAMEBOY_NEW)
-                     if line.rstrip("\r\n") == SAMEBOY_OLD else line for line in lines]
-            if sum(line.rstrip("\r\n") == SAMEBOY_NEW for line in lines) != 1:
+            lines = [new if line == old else line for line in lines]
+            if lines.count(new) != 1:
                 raise ValueError("SameBoy generated-source retention is ambiguous")
-            makefile.write_text("".join(lines))
+            makefile.write_bytes(b"\n".join(lines))
         prepare_ndk(jni_root, name, profile)
         ndk_flags(jni_root / "jni/Application.mk", profile, core.get("cppflags", ""))
     else:
