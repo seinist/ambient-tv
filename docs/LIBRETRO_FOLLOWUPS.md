@@ -15,13 +15,13 @@ Subsequent catalog additions must carry equivalent evidence.
 
 | Core | Source-level optimization at reviewed snapshot | Software-frame path | Native core Vulkan image / lease |
 |---|---|---|---|
-| PrBoom (Doom) | Mouse button callback snapshot | Generic software upload / frontend Vulkan candidate | Not established |
+| PrBoom (Doom) | Mouse button callback snapshot | Existing direct framebuffer hardened for exact dimensions, read/write access, pixel alignment, pitch and bounds | Not established |
 | TyrQuake (Quake) | Unrolled palette conversion | Existing direct RGB565 framebuffer path hardened with write-access, alignment, stride and size checks; fallback retained | Not established |
-| vitaQuake II | Contiguous audio ring-buffer copies | Android software renderer; direct RGB565 path hardened for pitch, geometry and frame-local ownership in subsequent changes; transient acquisition / skipped-frame behavior requires validation | Not established |
+| vitaQuake II | Contiguous audio ring-buffer copies | Direct RGB565 path with transient loan recovery, same-geometry frame duplication, padded-row fallback and invalidated heap guard; host presentation regression passed | Not established |
 | PokeMini (Pokémon Mini) | Counted mono-to-stereo upmix | Frame-local shared framebuffer for normal LCD output; legacy buffer for screen rumble or failed negotiation | Not established |
-| FreeIntv (Intellivision) | Unrolled audio accumulation | Generic software upload / frontend Vulkan candidate | Not established |
-| Virtual Jaguar | Reduced analog input callbacks | Generic software upload / frontend Vulkan candidate | Not established |
-| Opera (3DO) | Digital input snapshot | Generic software upload / frontend Vulkan candidate | Not established |
+| FreeIntv (Intellivision) | Unrolled audio accumulation | Frame-local XRGB8888 multi-screen compositor with padded stride and heap fallback; persistent STIC/OSD frame retained | Not established |
+| Virtual Jaguar | Reduced analog input callbacks | Persistent software output preserves pixels in partially updated modes; no temporary direct lease claimed | Not established |
+| Opera (3DO) | Digital input snapshot; ARM NEON fixed-CLUT scanlines for 0RGB1555/RGB565/XRGB8888 with scalar fallback | Persistent software output; dynamic scanline width and VRAM layout preclude a simple temporary direct lease | Not established |
 
 These are source findings only; **no Android gameplay, measured speedup, physical HDR
 signal or full zero-copy qualification is asserted**. The first five compiler checks
@@ -50,6 +50,15 @@ The host-side differential tests in `scripts/test_core_expansion_evidence.py` co
 actual hotpath replacement snippets with UBSan and compare their output or callback
 semantics against reference expectations. They do not execute an Android core or
 establish frame-time improvements. See the latest CI result for execution status.
+
+The vitaQuake II presentation harness in `scripts/test_core_frame_transition_evidence.py`
+executes the real patched validation and presentation functions. On host x86_64,
+its scenarios passed with GCC warnings-as-errors and UBSan: first skipped frame,
+direct frame, same-size duplication, resize, heap recovery, padded row copies,
+malformed loans and invalidated heap. This does not execute the entire core or
+verify Android AHB ownership. The separate Opera scanline regression checks
+scalar equivalence and AArch64 code generation; cross-compilation is not execution
+of NEON on an ARM device. Device performance and pixel parity remain release gates.
 
 ### Acceptance for each new core and supported ABI
 
