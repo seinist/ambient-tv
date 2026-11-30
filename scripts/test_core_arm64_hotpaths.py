@@ -13,6 +13,35 @@ import test_core_second_cohort_evidence as second_cohort
 import test_core_o2em_audio as o2em_audio
 
 
+def native_test_shard(cases, index, count):
+    """Select a disjoint, deterministic subset without dropping test methods."""
+    if len(set(cases)) != len(cases):
+        raise ValueError("Duplicate native ARM64 test selector")
+    if not 1 <= count <= len(cases) or not 0 <= index < count:
+        raise ValueError("Invalid native ARM64 shard index/count")
+    return cases[index::count]
+
+
+class NativeArm64ShardTest(unittest.TestCase):
+    def test_partition_covers_every_selector_exactly_once(self):
+        for size in (1, 4, 17, 73):
+            cases = tuple(f"test_module.Test.test_case_{i}" for i in range(size))
+            for count in range(1, size + 1):
+                shards = [native_test_shard(cases, index, count) for index in range(count)]
+                self.assertEqual(set().union(*map(set, shards)), set(cases))
+                self.assertEqual(sum(map(len, shards)), size)
+                self.assertLessEqual(max(map(len, shards)) - min(map(len, shards)), 1)
+                self.assertTrue(all(shards))
+            self.assertEqual(native_test_shard(cases, 0, 1), cases)
+
+    def test_invalid_or_duplicate_shard_configuration_fails(self):
+        for index, count in ((-1, 1), (1, 1), (0, 0), (0, 3)):
+            with self.subTest(index=index, count=count), self.assertRaises(ValueError):
+                native_test_shard(("a", "b"), index, count)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            native_test_shard(("a", "a"), 0, 1)
+
+
 class NativeArm64Hotpaths(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -150,7 +179,9 @@ int main(void) {
             "test_core_pcsx_rgb565.PcsxRgb565Test.test_native_vector",
             "test_core_pcsx_cspace.PcsxCspaceTest.test_native",
         )
-        for name in cases:
+        index = int(os.environ.get("AMBIENT_ARM64_SHARD_INDEX", "0"))
+        count = int(os.environ.get("AMBIENT_ARM64_SHARD_COUNT", "1"))
+        for name in native_test_shard(cases, index, count):
             with self.subTest(case=name):
                 suite = unittest.defaultTestLoader.loadTestsFromName(name)
                 result = unittest.TestResult()

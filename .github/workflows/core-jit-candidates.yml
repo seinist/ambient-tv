@@ -24,18 +24,39 @@ permissions:
 jobs:
   core-policy:
     uses: ./.github/workflows/core-policy-validation.yml
-  differential-arm64:
+  differential-arm64-shards:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - name: Execute production NEON hotpaths on AArch64
         env:
           AMBIENT_REQUIRE_NATIVE_NEON: "1"
+          AMBIENT_ARM64_SHARD_INDEX: ${{ matrix.shard }}
+          AMBIENT_ARM64_SHARD_COUNT: "4"
         run: |
           set -euo pipefail
           test "$(uname -m)" = aarch64
-          python3 scripts/test_core_arm64_hotpaths.py
+          python3 scripts/test_core_arm64_hotpaths.py NativeArm64Hotpaths.test_existing_core_arm64_differentials
+  differential-arm64-aux:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Execute dedicated native O2EM and Opera NEON regressions
+        env:
+          AMBIENT_REQUIRE_NATIVE_NEON: "1"
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          python3 scripts/test_core_arm64_hotpaths.py \
+            NativeArm64Hotpaths.test_o2em_real_neon_blend \
+            NativeArm64Hotpaths.test_o2em_real_neon_audio \
+            NativeArm64Hotpaths.test_opera_real_neon_scanline
       - name: Execute emitted SH2 instructions and shared-memory tests on AArch64
         run: |
           cc -std=c99 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE scripts/native_core_candidates/sh2_arm64_test.c -o /tmp/sh2-arm64-test
@@ -62,6 +83,21 @@ jobs:
           grep -F 'ambient_sh2_try_in_scope(context, cycles, &ambient_scope)' "$tmp/yabause/src/sh2int.c"
           grep -F 'ambient_sh2_note_bulk_write();' "$tmp/yabause/src/sh2core.c"
           grep -F 'ambient_sh2_t2_written(mem,addr,4);' "$tmp/yabause/src/memory.h"
+  # Preserve the existing check name while requiring every independent job.
+  differential-arm64:
+    if: ${{ always() }}
+    needs: [differential-arm64-shards, differential-arm64-aux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all native ARM64 jobs to succeed
+        env:
+          SHARDS: ${{ needs.differential-arm64-shards.result }}
+          AUX: ${{ needs.differential-arm64-aux.result }}
+        run: |
+          set -euo pipefail
+          test "$SHARDS" = success
+          test "$AUX" = success
   candidates:
     needs: core-policy
     strategy:
