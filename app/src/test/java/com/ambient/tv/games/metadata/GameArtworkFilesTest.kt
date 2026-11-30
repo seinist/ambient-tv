@@ -277,6 +277,24 @@ class GameArtworkFilesTest {
         files.discard(changed)
         assertFalse(changed.file.exists())
 
+        val modified = files.stage(png.inputStream())
+        Files.setLastModifiedTime(modified.file.toPath(),
+            java.nio.file.attribute.FileTime.fromMillis(modified.stamp.modified.toMillis() - 10_000))
+        assertThrows(java.io.IOException::class.java) {
+            files.commit("game", GameArtworkKind.COVER, modified)
+        }
+        files.discard(modified)
+
+        val interrupted = files.stage(png.inputStream())
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows(InterruptedException::class.java) {
+                files.commit("game", GameArtworkKind.COVER, interrupted)
+            }
+        } finally { Thread.interrupted() }
+        assertTrue(interrupted.file.isFile)
+        files.discard(interrupted)
+
         val linked = files.stage(png.inputStream())
         val original = temporary.newFile("outside.png").apply { writeBytes(png) }
         assertTrue(linked.file.delete())
