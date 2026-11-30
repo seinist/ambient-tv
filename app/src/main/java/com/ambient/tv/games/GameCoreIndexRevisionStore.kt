@@ -33,58 +33,116 @@ internal interface CoreIndexRevisionStore {
 
 /**
  * App-private, non-backed-up high-water marks. One bounded ledger per channel and trust identity.
- * The guard performs load/compare/save under one file lock, including across app processes.
+ * The sibling anchor is independent of the ledger directory. A missing or older primary must
+ * never be treated as an unused channel while the anchor survives. Write primary first, then
+ * anchor; a strictly forward primary is recoverable after interruption between the two renames.
+ * Both copies use the existing ACI1 encoding. An intact old single-copy ledger is migrated on read.
  */
-internal class FileCoreIndexRevisionStore(private val directory: File) : CoreIndexRevisionStore {
+internal class FileCoreIndexRevisionStore(directory: File) : CoreIndexRevisionStore {
     private val root = directory.toPath().toAbsolutePath().normalize()
+    private val heldLocks = ThreadLocal<MutableSet<Path>>()
 
     private fun path(profile: String): Path {
         require(profile in setOf("baseline", "optimized", "optimized-a57"))
         return root.resolve("$profile.bin")
     }
 
+    private fun anchorPath(profile: String): Path =
+        root.resolveSibling("${root.fileName}.$profile.anchor")
+
+    private fun attributes(path: Path): BasicFileAttributes? = try {
+        Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    } catch (_: NoSuchFileException) { null }
+
+    private fun regular(path: Path): BasicFileAttributes? = attributes(path)?.also {
+        if (!it.isRegularFile) throw IOException("Invalid core index ledger file: $path")
+    }
+
+    private fun sameIdentity(before: BasicFileAttributes, after: BasicFileAttributes): Boolean =
+        before.fileKey() == null || before.fileKey() == after.fileKey()
+
+    private fun sameFile(before: BasicFileAttributes?, after: BasicFileAttributes?): Boolean =
+        if (before == null || after == null) before == null && after == null
+        else sameIdentity(before, after) && before.size() == after.size() &&
+            before.lastModifiedTime() == after.lastModifiedTime()
+
     override fun <T> withLock(profile: String, action: () -> T): T = synchronized(processLock) {
-        path(profile) // Validate before constructing the lock path.
-        // Keep the lock inode stable across atomic ledger replacement and absent-index checks.
+        path(profile)
         val lockPath = root.resolveSibling("${root.fileName}.$profile.lock")
-        val existing = try {
-            Files.readAttributes(lockPath, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-        } catch (_: NoSuchFileException) { null }
-        if (existing != null && !existing.isRegularFile) throw IOException("Invalid core index ledger lock")
-        FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
-            channel.lock().use { action() }
+        val held = heldLocks.get() ?: HashSet<Path>().also { heldLocks.set(it) }
+        // Public load/save also lock when called directly; the guard already holds this lock.
+        if (lockPath in held) return@synchronized action()
+        try {
+            val existing = regular(lockPath)
+            FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
+                channel.lock().use {
+                    val locked = regular(lockPath) ?: throw IOException("Missing core index ledger lock")
+                    if (existing != null && !sameIdentity(existing, locked))
+                        throw IOException("Core index ledger lock was replaced")
+                    held.add(lockPath)
+                    try {
+                        val result = action()
+                        val after = regular(lockPath) ?: throw IOException("Missing core index ledger lock")
+                        if (!sameIdentity(locked, after)) throw IOException("Core index ledger lock was replaced")
+                        result
+                    } finally { held.remove(lockPath) }
+                }
+            }
+        } finally {
+            if (held.isEmpty()) heldLocks.remove()
         }
     }
 
-    private fun rootExists(): Boolean {
-        val attributes = try {
-            Files.readAttributes(root, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-        } catch (_: NoSuchFileException) {
-            return false
-        }
-        if (!attributes.isDirectory) throw IOException("Invalid core index ledger directory")
-        return true
+    private fun directoryAttributes(path: Path): BasicFileAttributes? = attributes(path)?.also {
+        if (!it.isDirectory) throw IOException("Invalid core index ledger directory: $path")
     }
 
-    override fun load(profile: String): CoreIndexRevisionSnapshot? {
+    private fun requireSameDirectory(path: Path, before: BasicFileAttributes) {
+        val after = directoryAttributes(path) ?: throw IOException("Missing core index ledger directory")
+        if (!sameIdentity(before, after)) throw IOException("Core index ledger directory was replaced")
+    }
+
+    override fun load(profile: String): CoreIndexRevisionSnapshot? = withLock(profile) { loadLocked(profile) }
+
+    private fun loadLocked(profile: String): CoreIndexRevisionSnapshot? {
         val file = path(profile)
-        if (!rootExists()) return null
-        val attributes = try {
-            Files.readAttributes(file, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-        } catch (_: NoSuchFileException) {
+        val anchor = anchorPath(profile)
+        val anchored = readSnapshot(profile, anchor)
+        val parent = directoryAttributes(root)
+        val current = if (parent == null) null else readSnapshot(profile, file).also {
+            requireSameDirectory(root, parent)
+        }
+        if (current == null) {
+            if (anchored != null) throw IOException("Previously verified core index ledger is missing")
             return null
         }
-        if (!attributes.isRegularFile) throw IOException("Invalid core index ledger file")
+        if (anchored != current) {
+            if (anchored != null) requireAdvance(anchored, current)
+            // Legacy single-copy migration or recovery after the primary rename.
+            writeSnapshot(profile, anchor, current)
+        }
+        return current
+    }
+
+    private fun requireAdvance(previous: CoreIndexRevisionSnapshot, next: CoreIndexRevisionSnapshot) {
+        if (checkNotNull(parseCoreIndexCreated(next.created)) <= checkNotNull(parseCoreIndexCreated(previous.created)) ||
+            next.tag in previous.tags || next.tags.size <= previous.tags.size || !next.tags.containsAll(previous.tags))
+            throw IOException("Core index ledger regressed or diverged from its anchor")
+    }
+
+    private fun readSnapshot(profile: String, file: Path): CoreIndexRevisionSnapshot? {
+        val before = regular(file) ?: return null
         return FileChannel.open(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
             val length = channel.size()
-            if (length !in (DIGEST_BYTES + 1L)..MAX_BYTES) throw IOException("Invalid core index ledger size")
+            if (length != before.size() || length !in (DIGEST_BYTES + 1L)..MAX_BYTES)
+                throw IOException("Invalid core index ledger size")
             val bytes = ByteArray(length.toInt())
             val buffer = ByteBuffer.wrap(bytes)
             while (buffer.hasRemaining()) {
                 if (channel.read(buffer) <= 0) throw IOException("Incomplete core index ledger")
             }
-            if (channel.read(ByteBuffer.allocate(1)) != -1 || channel.size() != length)
-                throw IOException("Invalid core index ledger trailing bytes")
+            if (channel.read(ByteBuffer.allocate(1)) != -1 || channel.size() != length || !sameFile(before, regular(file)))
+                throw IOException("Core index ledger changed during read")
             val payloadSize = bytes.size - DIGEST_BYTES
             val digestEngine = MessageDigest.getInstance("SHA-256")
             digestEngine.update(bytes, 0, payloadSize)
@@ -107,18 +165,27 @@ internal class FileCoreIndexRevisionStore(private val directory: File) : CoreInd
         }
     }
 
-    override fun save(profile: String, snapshot: CoreIndexRevisionSnapshot) {
+    override fun save(profile: String, snapshot: CoreIndexRevisionSnapshot) = withLock(profile) {
         val file = path(profile)
         validate(profile, snapshot)
-        if (!rootExists()) {
+        val previous = loadLocked(profile)
+        if (previous == snapshot) return@withLock
+        if (previous != null) requireAdvance(previous, snapshot)
+        if (directoryAttributes(root) == null) {
             try { Files.createDirectory(root) } catch (_: FileAlreadyExistsException) { }
-            if (!rootExists()) throw IOException("Cannot create core index ledger directory")
+            if (directoryAttributes(root) == null) throw IOException("Cannot create core index ledger directory")
         }
-        val existing = try {
-            Files.readAttributes(file, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-        } catch (_: NoSuchFileException) { null }
-        if (existing != null && !existing.isRegularFile) throw IOException("Invalid core index ledger file")
-        val stage = Files.createTempFile(root, "revision-", ".tmp")
+        writeSnapshot(profile, file, snapshot)
+        writeSnapshot(profile, anchorPath(profile), snapshot)
+    }
+
+    private fun writeSnapshot(profile: String, file: Path, snapshot: CoreIndexRevisionSnapshot) {
+        validate(profile, snapshot)
+        val parent = file.parent
+        val directory = directoryAttributes(parent) ?: throw IOException("Missing core index ledger parent")
+        val existing = regular(file)
+        val stage = Files.createTempFile(parent, "revision-", ".tmp")
+        val stageIdentity = regular(stage) ?: throw IOException("Missing staged core index ledger")
         try {
             FileChannel.open(stage, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
                 val payload = ByteArrayOutputStream()
@@ -139,10 +206,22 @@ internal class FileCoreIndexRevisionStore(private val directory: File) : CoreInd
                     }
                 }
                 channel.force(true)
+                val written = regular(stage) ?: throw IOException("Missing staged core index ledger")
+                if (!sameIdentity(stageIdentity, written) || channel.size() != written.size() ||
+                    written.size() != bytes.size.toLong() + DIGEST_BYTES)
+                    throw IOException("Core index ledger stage changed during write")
             }
+            requireSameDirectory(parent, directory)
+            if (!sameFile(existing, regular(file))) throw IOException("Core index ledger target changed during write")
+            val written = regular(stage) ?: throw IOException("Missing staged core index ledger")
+            if (!sameIdentity(stageIdentity, written)) throw IOException("Core index ledger stage was replaced")
             Files.move(stage, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
-            Files.deleteIfExists(stage)
+            // Do not unlink a replacement stage in an observably replaced directory.
+            val remaining = attributes(stage)
+            if (remaining != null && remaining.isRegularFile && sameIdentity(stageIdentity, remaining) &&
+                directoryAttributes(parent)?.let { sameIdentity(directory, it) } == true)
+                Files.deleteIfExists(stage)
         }
     }
 
