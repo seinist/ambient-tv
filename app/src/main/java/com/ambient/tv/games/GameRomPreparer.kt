@@ -130,9 +130,9 @@ class GameRomPreparer @Inject constructor(
         // descriptors (including each track through named VFS descriptors) need no cached copy.
         if (!forceCache && sourceSystem != null && directCompatible &&
             (ext in DIRECT_EXTENSIONS || ext == "gdi") && entry.size > 0L) {
-            val virtualPath = "/ambient-games/$key/${safeName(entry.name)}"
             val parts = mutableListOf<GameDirectContent>()
             val mounted = try {
+                requireDirectGameFilename(entry.name)
                 val names = if (ext == "gdi") {
                     val launchContext = currentCoroutineContext()
                     access.open(source, path).use { media ->
@@ -146,10 +146,7 @@ class GameRomPreparer @Inject constructor(
                     currentCoroutineContext().ensureActive()
                     // Preserve exactly the names the core will request; no path traversal or
                     // silent filename rewrites inside a game's descriptor.
-                    if (name != safeName(name) || name == "." || name == ".." ||
-                        '/' in name || '\\' in name) {
-                        throw IOException("GDI track path is not a simple filename: $name")
-                    }
+                    requireDirectGameFilename(name)
                     val child = if (name == entry.name) path else FilePaths.child(parent, name)
                     val part = directAccess.open(source, child, "/ambient-games/$key/$name")
                     parts += part
@@ -169,7 +166,7 @@ class GameRomPreparer @Inject constructor(
             return PreparedGame(
                 fileId = fileId,
                 title = entry.name.substringBeforeLast('.'),
-                file = File(virtualPath), system = sourceSystem, saveKey = key,
+                file = File("/ambient-games/$key/${entry.name}"), system = sourceSystem, saveKey = key,
                 sourceName = source.name, entry = entry, directContent = mounted,
             )
         }
