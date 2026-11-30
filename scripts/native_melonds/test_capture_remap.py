@@ -72,6 +72,22 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Extract actual emulator lifecycle methods for terminal-device tests.
+        for prefix, suffix, name in (
+            ("    ~EmulatorRenderer() override", "    bool Init() override", "ambient_renderer_destructor_hook.inc"),
+            ("    void Reset() override", "    void PreSavestate()", "ambient_renderer_reset_hook.inc"),
+            ("    void SetRenderSettings(", "    bool beginFrame(", "ambient_renderer_settings_hook.inc"),
+        ):
+            start = engine.index(prefix)
+            end = engine.index(suffix, start)
+            (work / name).write_text(engine[start:end])
+        executable = work / "renderer-lifecycle-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_renderer_lifecycle_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Verify the exact frame-retirement and upload-fence admission
         # methods with deterministic driver outcomes, including timeouts.
         slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
