@@ -7,6 +7,7 @@
 #include <string_view>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace libretrodroid {
 
@@ -146,12 +147,21 @@ class SlangGraphBudget {
         return a.type != Axis::Type::Missing && a.scale >= 0.125 && a.scale <= 4;
     }
     static uint64_t extent(const Axis& a, uint64_t previous, uint64_t viewport) {
-        const double base = a.type == Axis::Type::Source ? previous :
-            a.type == Axis::Type::Viewport ? viewport : 1;
-        // Conservative ceiling, including floating point rounding.
-        return uint64_t(std::ceil(base * a.scale));
+        if (a.type == Axis::Type::Absolute) return static_cast<uint64_t>(a.scale);
+        const uint64_t base = a.type == Axis::Type::Source ? previous : viewport;
+        return relativeExtentUpper(base,a.scale);
     }
 public:
+    // The pinned runtime multiplies in f32, rounds to the nearest pixel,
+    // then clamps to at least one pixel. Use a one-ULP upper bound on the
+    // parsed float factor to cover decimal conversion differences. Inputs
+    // are already bounded positive sizes (<=8192) and scales (0.125..4).
+    // Monotonicity preserves the upper bound through successive passes.
+    static uint64_t relativeExtentUpper(uint64_t base, double factor) noexcept {
+        const float upper = std::nextafter(static_cast<float>(factor), std::numeric_limits<float>::infinity());
+        const float pixels = static_cast<float>(base) * upper;
+        return std::max<uint64_t>(1, static_cast<uint64_t>(std::round(pixels)));
+    }
     bool requested() const { return external; }
     bool validForAdmission() const noexcept { return !external || valid; }
     void parse(const std::string& path) {

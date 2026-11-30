@@ -13,6 +13,55 @@ using Policy = libretrodroid::SlangGeometryPolicy;
 using Budget = Policy::Budget;
 
 int main() {
+    // Mirror the pinned runtime's positive f32 multiply/round/minimum-one
+    // contract independently. Verify both safety and reduced overestimation.
+    {
+        const auto runtimeExtent = [](uint64_t base, double factor) {
+            return std::max<uint64_t>(1, static_cast<uint64_t>(
+                std::round(static_cast<float>(base) * static_cast<float>(factor))));
+        };
+        const auto upperExtent = libretrodroid::SlangGraphBudget::relativeExtentUpper;
+        uint64_t checks = 0, reductions = 0;
+        for (uint64_t base=1;base<=8192;++base) {
+            for (double factor : {0.125,0.2,0.25,0.3,0.3333333333333333,0.49,0.5,0.51,
+                    0.6,0.6666666666666666,0.75,0.9,1.,1.1,1.25,1.3333333333333333,
+                    1.5,1.75,2.,2.5,3.,4.}) {
+                for (double scale : {factor,std::nextafter(factor,0.),std::nextafter(factor,5.)}) {
+                    const auto actual = runtimeExtent(base,scale);
+                    const auto upper = upperExtent(base,scale);
+                    const auto old = static_cast<uint64_t>(std::ceil(base*scale));
+                    assert(actual <= upper && upper <= old);
+                    reductions += upper < old;
+                    ++checks;
+                }
+            }
+            for (uint64_t n : {base/2,base,base*2,base*3}) {
+                const double factor = (n+0.5)/base;
+                if (factor > 4 || factor < 0.125) continue;
+                for (double scale : {factor,std::nextafter(factor,0.),std::nextafter(factor,5.)}) {
+                    assert(runtimeExtent(base,scale) <= upperExtent(base,scale));
+                    assert(upperExtent(base,scale) <= static_cast<uint64_t>(std::ceil(base*scale)));
+                    ++checks;
+                }
+            }
+        }
+        for (uint64_t start=1;start<=8192;++start) {
+            for (double factor : {0.125,0.3333333333333333,0.6,0.9,1.,1.1,1.5,2.,4.}) {
+                uint64_t actual=start,upper=start,old=start;
+                for (unsigned pass=0;pass<16;++pass) {
+                    if (old>8192) break;
+                    actual=runtimeExtent(actual,factor);
+                    upper=upperExtent(upper,factor);
+                    old=static_cast<uint64_t>(std::ceil(old*factor));
+                    assert(actual<=upper && upper<=old);
+                    ++checks;
+                }
+            }
+        }
+        assert(reductions > 0);
+        std::printf("PASS %llu extent comparisons, %llu single-pass reductions\n",
+            static_cast<unsigned long long>(checks),static_cast<unsigned long long>(reductions));
+    }
     {
         libretrodroid::SlangFrameAdmissionCache actual, probe;
         const SlangFrameGeometry full {320,240,16,16,0,2,16,12};
