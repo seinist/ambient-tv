@@ -13,6 +13,7 @@ import tempfile
 from core_build_policy import validate_catalog
 from core_melonds_gles import prepare_engine, prepare_core_wrapper
 from core_melonds_vulkan import compile_raster, compile_wrapper_screen
+from core_melonds_vulkan_wrapper import prepare_native_wrapper
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -125,6 +126,8 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
             "target_include_directories(core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})\n"
             "target_link_libraries(core PRIVATE vulkan)\n")
     prepare_core_wrapper(wrapper, core["commit"])
+    if validate_vulkan:
+        prepare_native_wrapper(wrapper)
     validate_shaders(work, source, wrapper)
     if prepare_only:
         print("PASS both catalog source revisions accepted the complete GLES candidate patcher")
@@ -182,9 +185,10 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
             return hashlib.sha256(path.read_bytes()).hexdigest()
         recipe_files = [ROOT / "scripts/core_melonds_gles.py", Path(__file__).resolve(),
                         ROOT / "scripts/core_melonds_vulkan.py",
+                        ROOT / "scripts/core_melonds_vulkan_wrapper.py",
                         *sorted((ROOT / "scripts/native_melonds").glob("ambient_*.h"))]
-        manifest = {"candidate": "melonds-gles32-raster", "publishable": False,
-                    "abi": abi, "native_vulkan_callback_compiled": validate_vulkan, "wrapper": {"repo": core["repo"], "commit": core["commit"]},
+        manifest = {"candidate": "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster", "publishable": False,
+                    "abi": abi, "native_vulkan_candidate": validate_vulkan, "wrapper": {"repo": core["repo"], "commit": core["commit"]},
                     "engine": engine, "library": library.name, "sha256": digest(library),
                     "recipe_sha256": {str(p.relative_to(ROOT)): digest(p) for p in recipe_files}}
         (output / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -195,7 +199,7 @@ def main():
     parser.add_argument("--abi", default="arm64-v8a")
     parser.add_argument("--ndk", type=Path, default=Path(os.environ.get("ANDROID_NDK_HOME", "")))
     parser.add_argument("--prepare-only", action="store_true")
-    parser.add_argument("--validate-vulkan", action="store_true", help="Compile native callbacks without advertising Vulkan")
+    parser.add_argument("--validate-vulkan", action="store_true", help="Build the unpublished native Vulkan candidate and its experimental core option")
     parser.add_argument("--output", type=Path, help="Retain unpublished candidate and provenance for device testing")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-gles-") as directory:
