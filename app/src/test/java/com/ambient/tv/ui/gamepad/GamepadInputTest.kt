@@ -305,6 +305,32 @@ class GamepadInputTest {
         assertEquals(1, rawMoves)
     }
 
+    @Test fun subNavigationAxisTravelMustReturnToGameplayNeutralAcrossContexts() {
+        for (axis in listOf(MotionEvent.AXIS_X, MotionEvent.AXIS_RZ,
+            MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER)) {
+            for ((before, after) in listOf(GameInputMode.MENU to GameInputMode.RUNNING,
+                GameInputMode.RUNNING to GameInputMode.MENU, GameInputMode.BLOCKED to GameInputMode.RUNNING)) {
+                controller.deviceRemoved(7)
+                host.gameInputMode = before
+                host.gameInputGeneration++
+                val raw = mutableListOf<Float>()
+                sink = { if (it is MotionEvent) raw += it.getAxisValue(axis); true }
+                val held = mapOf(axis to 0.15f)
+                controller.handleMotion(stick(values = held))
+                raw.clear()
+                host.gameInputMode = after
+                host.gameInputGeneration++
+                controller.handleMotion(stick(values = held))
+                controller.handleMotion(stick(values = emptyMap()))
+                assertTrue(raw.isEmpty())
+                if (after == GameInputMode.RUNNING) {
+                    controller.handleMotion(stick(values = held))
+                    assertEquals(listOf(0.15f), raw)
+                }
+            }
+        }
+    }
+
     @Test fun scheduledMenuRepeatsCheckTheirContextEvenWithoutANewHardwareEvent() {
         host.gameInputMode = GameInputMode.MENU
         host.gameInputGeneration++

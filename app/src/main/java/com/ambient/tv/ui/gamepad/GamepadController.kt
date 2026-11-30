@@ -3,6 +3,8 @@ package com.ambient.tv.ui.gamepad
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.ambient.tv.ui.gamepad.retro.RetroPadInput
+import kotlin.math.abs
 
 /**
  * Entry point for controller input, called by the activity before anything else sees a key or
@@ -111,7 +113,12 @@ class GamepadController(
             kotlin.math.abs(rightX) > cfg.deadzone.release || kotlin.math.abs(rightY) > cfg.deadzone.release ||
             leftTrigger >= TRIGGER_RELEASE || rightTrigger >= TRIGGER_RELEASE
         if (moving) com.ambient.tv.ui.input.PointerVisibility.onNonPointerInput()
-        if (transitions.motion(deviceId, moving)) return true
+        // A menu's configurable deadzone is not the core's deadzone. Track even
+        // sub-navigation travel so a held trigger/stick cannot enter gameplay.
+        val gameplayMoving = coreStickActive(leftX) || coreStickActive(leftY) ||
+            coreStickActive(rightX) || coreStickActive(rightY) ||
+            coreTriggerActive(leftTrigger) || coreTriggerActive(rightTrigger)
+        if (transitions.motion(deviceId, moving || gameplayMoving)) return true
         if (gameMode == null) {
             rawSink()?.let { sink -> if (sink(event)) return true }
         }
@@ -129,16 +136,23 @@ class GamepadController(
     }
 
     private fun gameplayMotionActive(event: MotionEvent, release: Float): Boolean {
-        if (kotlin.math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_X)) >= 0.5f ||
-            kotlin.math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y)) >= 0.5f ||
-            kotlin.math.abs(event.getAxisValue(MotionEvent.AXIS_X)) > release ||
-            kotlin.math.abs(event.getAxisValue(MotionEvent.AXIS_Y)) > release) return true
+        fun movingStick(value: Float) = abs(value) > release || coreStickActive(value)
+        if (abs(event.getAxisValue(MotionEvent.AXIS_HAT_X)) >= 0.5f ||
+            abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y)) >= 0.5f ||
+            movingStick(event.getAxisValue(MotionEvent.AXIS_X)) ||
+            movingStick(event.getAxisValue(MotionEvent.AXIS_Y))) return true
         val layout = layouts.getOrPut(event.deviceId) { axisLayout(event.deviceId) }
-        return kotlin.math.abs(layout.rightStickX(event)) > release ||
-            kotlin.math.abs(layout.rightStickY(event)) > release ||
-            layout.leftTriggerValue(event) >= TRIGGER_RELEASE ||
-            layout.rightTriggerValue(event) >= TRIGGER_RELEASE
+        return movingStick(layout.rightStickX(event)) || movingStick(layout.rightStickY(event)) ||
+            coreTriggerActive(layout.leftTriggerValue(event)) || coreTriggerActive(layout.rightTriggerValue(event))
     }
+
+    private fun coreStickActive(value: Float): Boolean =
+        value.isFinite() && abs(value) >= RetroPadInput.STICK_DEADZONE
+
+    // Match the native gameplay pressure quantization (roundToInt), not the
+    // digital menu trigger threshold. Ignore negative and non-finite samples.
+    private fun coreTriggerActive(value: Float): Boolean =
+        value.isFinite() && value >= 0.5f / RetroPadInput.ANALOG_MAX
 
     internal fun trigger(deviceId: Int, button: GamepadButton, value: Float, time: Long) {
         val identity = deviceId to button
