@@ -41,7 +41,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
  #include "softwarevulkanimport.h"
 +#include "softwaretransfercontract.h"
  #endif
-@@ -2040,19 +2041,15 @@
+@@ -2040,22 +2041,18 @@
      if (hasFatalError() || shutdownReady) return false;
 -    // Software transfer evidence comes from the current callback's accepted
 -    // pixel-format ABI, not from the UI or from an old imported image.
@@ -73,3 +73,6 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
              Environment::getInstance().getScreenRotation() != 0.0F)
          return true;
 +    const bool linear = verified == 3u, pq = verified == 1u, hlg = verified == 2u;
+     if (!waitForSlotFrame(frameSlot) || !waitForNativeSlangFrame()) return false;
+     if (!ensureNativeSdrSwapchain()) return !hasFatalError();
+     const float coreAspect = aspectRatioForGeometry(aspect, width, height);
