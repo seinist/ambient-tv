@@ -1,0 +1,57 @@
+package com.ambient.tv.games
+
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class GameRomCopyStageIdentityTest {
+    @Test fun replacedStageNeverPublishesOverExistingGame() = runBlocking {
+        val root = Files.createTempDirectory("game-copy-stage-identity").toFile()
+        try {
+            val target = File(root, "game.bin")
+            val outside = File(root, "outside.bin")
+            val old = byteArrayOf(9, 8, 7)
+            for (size in listOf(0, 1, 128, 262143, 262144, 262145)) {
+                val bytes = ByteArray(size) { it.toByte() }
+                outside.writeBytes(bytes)
+                for (fault in 0..3) {
+                    target.writeBytes(old)
+                    var identityAvailable = false
+                    val moved = File(root, "detached.bin")
+                    val result = runCatching {
+                        publishGameCopy(target, {}) { out ->
+                            out.write(bytes)
+                            val stage = root.listFiles()!!.single { it.name.endsWith(".partial") }.toPath()
+                            identityAvailable = Files.readAttributes(stage, BasicFileAttributes::class.java,
+                                LinkOption.NOFOLLOW_LINKS).fileKey() != null
+                            if (fault != 0 && (fault != 2 || identityAvailable)) {
+                                Files.move(stage, moved.toPath())
+                                when (fault) {
+                                    1 -> Files.createSymbolicLink(stage, outside.toPath())
+                                    2 -> Files.write(stage, bytes)
+                                    3 -> Files.createDirectory(stage)
+                                }
+                            }
+                            size.toLong()
+                        }
+                    }
+                    if (fault == 0 || (fault == 2 && !identityAvailable)) {
+                        assertEquals(size.toLong(), result.getOrThrow())
+                        assertArrayEquals(bytes, target.readBytes())
+                    } else {
+                        assertTrue(result.exceptionOrNull() is IOException)
+                        assertArrayEquals(old, target.readBytes())
+                    }
+                    assertArrayEquals(bytes, outside.readBytes())
+                    assertTrue(root.listFiles()!!.none { it.name.endsWith(".partial") })
+                    if (moved.exists()) assertTrue(moved.delete())
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+}
