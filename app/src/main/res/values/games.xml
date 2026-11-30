@@ -228,9 +228,9 @@
     <string name="games_ra_hardcore_hint">Double points; the game starts fresh instead of continuing, and loading states, rewind and cheats are off.</string>
     <string name="games_core_source">Core source</string>
     <string name="games_core_source_auto">Automatic</string>
-    <string name="games_core_source_ambient">Ambient TV – Standard</string>
+    <string name="games_core_source_ambient">Ambient TV Default</string>
     <string name="games_core_source_optimized">Optimized</string>
-    <string name="games_core_source_optimized_a57">Cortex-A57</string>
+    <string name="games_core_source_optimized_a57">A57 (Cortex-A57)</string>
     <string name="games_core_source_buildbot">Libretro Original</string>
     <string name="games_core_source_unavailable">Signed Ambient TV cores are unavailable in this app version.</string>
     <string name="games_core_source_optimized_hint">Prefers optimized cores, then signed standard cores. The libretro build server requires confirmation.</string>

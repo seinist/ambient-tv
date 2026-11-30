@@ -448,10 +448,11 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     fun withSystemCoreSelection(system: GameSystem, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
-        if (source != null && source !in GameCoreSource.regular) return this
+        val publicSource = source?.publicReplacement()
+        if (source != null && publicSource == null) return this
         return set("syscore.${system.id}", core?.id)
-            .withSystemCoreSource(system, source)
-            .set("syscoreexact.${system.id}", "1".takeIf { core != null && source != null && source != GameCoreSource.AUTO })
+            .withSystemCoreSource(system, publicSource)
+            .set("syscoreexact.${system.id}", "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO })
     }
 
     fun exactSystemCoreSource(system: GameSystem): Boolean = values["syscoreexact.${system.id}"] == "1"
@@ -472,10 +473,11 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     /** Store emulator and build atomically; null/null restores full inheritance. */
     fun withGameCoreSelection(system: GameSystem, gameKey: String, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
-        if (source != null && source !in GameCoreSource.regular) return this
-        return withGameCore(system, gameKey, core).withGameCoreSource(gameKey, source)
-            .set("gamecoreexact.$gameKey", "1".takeIf { core != null && source != null && source != GameCoreSource.AUTO })
-            .set("gamecoreauto.$gameKey", "1".takeIf { core == null && source == GameCoreSource.AUTO })
+        val publicSource = source?.publicReplacement()
+        if (source != null && publicSource == null) return this
+        return withGameCore(system, gameKey, core).withGameCoreSource(gameKey, publicSource)
+            .set("gamecoreexact.$gameKey", "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO })
+            .set("gamecoreauto.$gameKey", "1".takeIf { core == null && publicSource == GameCoreSource.AUTO })
     }
 
     fun exactGameCoreSource(system: GameSystem, gameKey: String): Boolean =
@@ -498,32 +500,50 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     }
 
     /** Where cores are loaded from (the app's signed build, the libretro buildbot, or the first that has it). */
-    val coreSource: GameCoreSource get() = GameCoreSource.fromKey(values["core_source"])
-        .takeIf { it in GameCoreSource.regular } ?: GameCoreSource.AUTO
+    val coreSource: GameCoreSource get() = GameCoreSource.storedSelection(values["core_source"]) ?: GameCoreSource.AUTO
 
     fun withCoreSource(source: GameCoreSource): GameSettingsState =
-        set("core_source", source.key.takeIf { source != GameCoreSource.AUTO && source in GameCoreSource.regular })
+        set("core_source", source.publicReplacement()?.takeUnless { it == GameCoreSource.AUTO }?.key)
 
     private fun ownCoreSource(key: String): GameCoreSource? =
-        GameCoreSource.regular.firstOrNull { it.key == values[key] }
+        GameCoreSource.storedSelection(values[key])
 
     fun ownSystemCoreSource(system: GameSystem): GameCoreSource? = ownCoreSource("syscoresource.${system.id}")
     fun systemCoreSource(system: GameSystem): GameCoreSource = ownSystemCoreSource(system) ?: coreSource
     fun withSystemCoreSource(system: GameSystem, source: GameCoreSource?): GameSettingsState =
-        set("syscoresource.${system.id}", source?.takeIf { it in GameCoreSource.regular }?.key)
+        set("syscoresource.${system.id}", source?.publicReplacement()?.key)
             .set("syscoreexact.${system.id}", null)
 
     fun ownGameCoreSource(gameKey: String): GameCoreSource? = ownCoreSource("gamecoresource.$gameKey")
     fun gameCoreSource(system: GameSystem, gameKey: String): GameCoreSource =
         ownGameCoreSource(gameKey) ?: systemCoreSource(system)
     fun withGameCoreSource(gameKey: String, source: GameCoreSource?): GameSettingsState =
-        set("gamecoresource.$gameKey", source?.takeIf { it in GameCoreSource.regular }?.key)
+        set("gamecoresource.$gameKey", source?.publicReplacement()?.key)
             .set("gamecoreexact.$gameKey", null)
 
-    internal fun migrateCoreSource(): GameSettingsState =
-        if (GameCoreSource.fromKey(values["core_source"]) !in GameCoreSource.regular) {
-            withCoreSource(GameCoreSource.AUTO).withCoreExperimentsEnabled(true)
-        } else this
+    internal fun migrateCoreSource(): GameSettingsState {
+        // Keep emulator IDs, saves, unrelated settings and inheritance intact.
+        // Old public JIT selections become Optimized at every scope; old binaries
+        // stay in their own origin slots and are not relabeled or deleted.
+        var migrated = this
+        for ((key, value) in values) {
+            if (key != "core_source" && !key.startsWith("syscoresource.") &&
+                !key.startsWith("gamecoresource.")) continue
+            val previous = GameCoreSource.entries.firstOrNull { it.key == value } ?: continue
+            val replacement = previous.publicReplacement()
+            if (replacement != null && previous != replacement) {
+                migrated = migrated.set(key, replacement.key)
+                if (key.startsWith("syscoresource."))
+                    migrated = migrated.set("syscoreexact." + key.removePrefix("syscoresource."), null)
+                if (key.startsWith("gamecoresource."))
+                    migrated = migrated.set("gamecoreexact." + key.removePrefix("gamecoresource."), null)
+            } else if (key == "core_source" && replacement == null) {
+                // Older diagnostic settings historically migrated to AUTO.
+                migrated = migrated.withCoreSource(GameCoreSource.AUTO).withCoreExperimentsEnabled(true)
+            }
+        }
+        return migrated
+    }
 
     val coreExperimentsEnabled: Boolean get() = values["core_experiments"] == "1"
 

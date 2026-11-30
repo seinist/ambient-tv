@@ -43,10 +43,22 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
     ;
 
     companion object {
-        val regular = listOf(AUTO, AMBIENT, BUILDBOT, OPTIMIZED, OPTIMIZED_A57, CITRA_ARM64_JIT, YABAUSE_ARM64_JIT)
-        val publicExperiments = listOf(OPTIMIZED, OPTIMIZED_A57, CITRA_ARM64_JIT, YABAUSE_ARM64_JIT)
+        /** Three performance types; AUTO is policy and BUILDBOT is a separate origin. */
+        val publicVariants = listOf(AMBIENT, OPTIMIZED, OPTIMIZED_A57)
+        val regular = listOf(AUTO, AMBIENT, BUILDBOT, OPTIMIZED, OPTIMIZED_A57)
+        val publicExperiments = listOf(OPTIMIZED, OPTIMIZED_A57)
 
         fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: AUTO
+
+        /** Read old persisted public selections without conflating unknown keys with AUTO. */
+        fun storedSelection(key: String?): GameCoreSource? =
+            entries.firstOrNull { it.key == key }?.publicReplacement()
+    }
+
+    /** Retain legacy enum keys for binary origins/rollback, not public selection. */
+    fun publicReplacement(): GameCoreSource? = when (this) {
+        CITRA_ARM64_JIT, YABAUSE_ARM64_JIT -> OPTIMIZED
+        else -> takeIf { it in regular }
     }
 
     /** Selectable concrete variants share one capability check regardless of release channel. */
@@ -59,7 +71,7 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
         val candidates = when (this) {
             OPTIMIZED_A57 -> listOf(OPTIMIZED_A57, OPTIMIZED, AMBIENT)
             OPTIMIZED -> listOf(OPTIMIZED, AMBIENT)
-            CITRA_ARM64_JIT, YABAUSE_ARM64_JIT -> listOf(this, OPTIMIZED, AMBIENT)
+            CITRA_ARM64_JIT, YABAUSE_ARM64_JIT -> listOf(OPTIMIZED, AMBIENT)
             else -> listOf(this)
         }
         val signed = candidates.filter { it.experimentalProfile == null || it.supportsExperiment(core, abi) }
@@ -105,7 +117,7 @@ data class GameCoreExperiment(val coreId: String, val source: GameCoreSource) {
         fun fromSelectionKey(key: String): GameCoreExperiment? {
             val coreId = key.substringBefore(':', "").takeIf(String::isNotEmpty) ?: return null
             val source = GameCoreSource.entries.firstOrNull { it.key == key.substringAfter(':', "") } ?: return null
-            return GameCoreExperiment(coreId, source)
+            return GameCoreExperiment(coreId, source.publicReplacement() ?: source)
         }
 
         fun fromKey(key: String): GameCoreExperiment? {
@@ -161,6 +173,8 @@ class GameCoreChannel @Inject constructor() {
         if (!available) return@withLock null
         withContext(Dispatchers.IO) {
             val profile = source.experimentalProfile ?: "baseline"
+            // Historical slots remain manageable, but retired channels are never downloaded.
+            if (profile !in indexedProfiles) return@withContext null
             if (profile in indexedProfiles) {
                 val now = System.currentTimeMillis()
                 val cached = channelIndices[profile]?.takeIf { now - it.checkedAt in 0L until CACHE_MS }
@@ -281,7 +295,7 @@ class GameCoreChannel @Inject constructor() {
     )
 
     companion object {
-        internal val indexedProfiles = setOf("baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit")
+        internal val indexedProfiles = setOf("baseline", "optimized", "optimized-a57")
         internal fun validIndexedTag(tag: String, profile: String): Boolean =
             profile in indexedProfiles && validCoreReleaseTag(tag) &&
                 matchesChannel(tag, profile != "baseline", profile)
