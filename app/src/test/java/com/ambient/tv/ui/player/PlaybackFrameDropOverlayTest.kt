@@ -13,7 +13,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -126,16 +130,27 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        val autoAdvance = rule.mainClock.autoAdvance
-        try {
-            // performScrollTo repeats until layout acknowledges each ScrollBy action.
-            rule.mainClock.autoAdvance = true
-            rule.onNodeWithText(title).performScrollTo()
-        } finally {
-            rule.mainClock.autoAdvance = autoAdvance
+        // Never auto-advance until global Compose idleness: the visible statistics
+        // overlay has a live sampler and can keep scheduling work during a scroll.
+        // Scroll the actual drawer in bounded steps, allowing its finite animation
+        // to finish on the same manually controlled clock as the rest of the test.
+        val row = rule.onNodeWithText(title)
+        repeat(8) {
+            if (row.isDisplayed()) {
+                row.assertIsDisplayed().performClick()
+                return
+            }
+            val scroll = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText(title)))
+            val viewport = scroll.fetchSemanticsNode().boundsInRoot
+            val target = row.fetchSemanticsNode()
+            val delta = target.positionInRoot.y + target.size.height / 2f - viewport.center.y
+            check(delta.isFinite() && delta != 0f) { "Cannot scroll to panel row: $title" }
+            scroll.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+                assertTrue("Drawer rejected scroll to $title", action(0f, delta))
+            }
+            settle()
         }
-        settle()
-        rule.onNodeWithText(title).assertIsDisplayed().performClick()
+        row.assertIsDisplayed().performClick()
     }
 
     private fun openDropCard() {
@@ -252,11 +267,10 @@ class PlaybackFrameDropOverlayTest {
         rule.runOnIdle { assertTrue(session.showFrameDropOverlay) }
     }
 
-    @Test fun displayChoiceIsIndependentOfVisibilityAndUsesNoReaderAfterTheOverlayCloses() {
+    @Test fun choosingHistoryWhileHiddenDoesNotPollAndShowingTheOverlayKeepsTheGraph() {
         mount()
         openDropCard()
         val presentationTitle = rule.activity.getString(R.string.player_frame_drop_presentation)
-        val compact = rule.activity.getString(R.string.player_frame_drop_compact)
         val withHistory = rule.activity.getString(R.string.player_frame_drop_with_history)
         val graphTitle = rule.activity.getString(R.string.player_frame_drop_history_title, 60)
         rule.runOnIdle {
@@ -287,9 +301,20 @@ class PlaybackFrameDropOverlayTest {
         }
         settle()
         rule.onNodeWithText(graphTitle).assertExists()
+    }
 
-        rule.runOnIdle { panel = UnifiedPlayerPanel.OSD_INFO }
+    @Test fun changingVisibleHistoryToCompactAndClosingTheOverlayStopsPolling() {
+        mount()
+        val presentationTitle = rule.activity.getString(R.string.player_frame_drop_presentation)
+        val compact = rule.activity.getString(R.string.player_frame_drop_compact)
+        val graphTitle = rule.activity.getString(R.string.player_frame_drop_history_title, 60)
+        rule.runOnIdle {
+            session.showFrameDropHistory = true
+            session.showFrameDropOverlay = true
+        }
         settle()
+        rule.onNodeWithText(graphTitle).assertExists()
+        rule.onNodeWithText(overlayText).assertExists()
         openDropCard()
         openDropGraphs()
         clickPanelRow(presentationTitle)
