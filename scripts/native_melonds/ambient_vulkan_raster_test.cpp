@@ -1516,6 +1516,8 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(vkQueueWaitIdle(frontend.queue),"frontend idle for second mask change");
     frontend.mask=2;frontend.index=1;
     check(ring.begin({8,8}),"reconfigure sync mask");
+    require(ring.frame()==firstSlot&&ring.frame()->uploads().buffer()==firstUpload&&ring.outputExtent().width==8,
+        "new sync index did not reuse retired obsolete frame arena");
     publish();
     check(ring.begin({8,8}),"begin terminal unpublished engine frame");
     require(ring.beginOutput(clear),"record terminal output");
