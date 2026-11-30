@@ -6,11 +6,28 @@ must succeed before a distributed core can select this path.
 """
 from pathlib import Path
 import argparse
+import json
 import re
 import subprocess
 
-ENGINE_REVISION = "16f127dbb587a73371827ce79689c5d237c4b59b"
-CORE_REVISION = "f394adbacb5722ee97c1b37c8064da9a25818310"
+CATALOG = Path(__file__).resolve().parents[1] / "cores/cores.json"
+ENGINE_SOURCES = ("src/OpenGLSupport.cpp", "src/GPU3D_OpenGL.cpp", "src/GPU2D_OpenGL.cpp",
+                  "src/GPU_OpenGL.cpp", "src/CMakeLists.txt")
+WRAPPER_SOURCES = ("CMakeLists.txt", "cmake/ConfigureFeatures.cmake",
+                   "src/libretro/PlatformOGLPrivate.h", "src/libretro/render/opengl.cpp")
+
+
+def catalog_entry():
+    return next(c for c in json.loads(CATALOG.read_text())["cores"] if c["core"] == "melondsds")
+
+
+def verify_checkout(root, revision):
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Expected a complete catalog revision")
+    actual = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    if actual != revision:
+        raise ValueError(f"melonDS checkout mismatch: expected {revision}, got {actual}")
 HEADER = Path(__file__).resolve().parent / "native_melonds/ambient_gles_contract.h"
 PIXELS = HEADER.with_name("ambient_gles_pixels.h")
 
@@ -193,12 +210,15 @@ def prepare_raster_only(composition, cmake):
     return composition, cmake
 
 
-def prepare_core_wrapper(root):
+def prepare_core_wrapper(root, revision=None):
     root = Path(root).resolve()
-    revision = subprocess.check_output(
-        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-    if revision != CORE_REVISION:
-        raise ValueError(f"Unreviewed melonDS DS revision: {revision}")
+    verify_checkout(root, revision or catalog_entry()["commit"])
+    prepare_core_wrapper_sources(root)
+
+
+def prepare_core_wrapper_sources(root):
+    # Source-only compatibility checks can run on a disposable directory
+    # without fetching/executing a complete upstream checkout.
     build = root / "CMakeLists.txt"
     features = root / "cmake/ConfigureFeatures.cmake"
     header = root / "src/libretro/PlatformOGLPrivate.h"
@@ -268,12 +288,13 @@ endif()""", "GLES candidate opt-in")
         p.write_text(s)
 
 
-def prepare_engine(root):
+def prepare_engine(root, revision=None):
     root = Path(root).resolve()
-    revision = subprocess.check_output(
-        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-    if revision != ENGINE_REVISION:
-        raise ValueError(f"Unreviewed melonDS engine revision: {revision}")
+    verify_checkout(root, revision or catalog_entry()["melonds_engine"]["commit"])
+    prepare_engine_sources(root)
+
+
+def prepare_engine_sources(root):
     shader = root / "src/OpenGLSupport.cpp"
     renderer = root / "src/GPU3D_OpenGL.cpp"
     two_d = root / "src/GPU2D_OpenGL.cpp"
