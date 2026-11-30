@@ -33,6 +33,10 @@ def load_alignments(path):
             raise ValueError(f"{path}: invalid ELF program header table")
         f.seek(phoff)
         result = []
+        found_nonempty_load = False
+        # The Android loader rounds the end up to a page. Use the same
+        # representable address ceiling as the app's signed Long parser.
+        max_page_end = ((1 << (63 if is64 else 32)) - 1) & -MIN_ALIGN
         for _ in range(phnum):
             entry = f.read(phentsize)
             if len(entry) != phentsize:
@@ -43,15 +47,19 @@ def load_alignments(path):
                 p_type, offset, vaddr, _, filesz, memsz, _, align = struct.unpack(endian + "IIIIIIII", entry)
             if p_type != 1:
                 continue
-            if (filesz > memsz or (filesz and (offset > file_size or filesz > file_size - offset)) or
-                    vaddr + memsz > (1 << (64 if is64 else 32))):
+            if (offset > file_size or filesz > file_size - offset or filesz > memsz or
+                    vaddr > max_page_end or memsz > max_page_end - vaddr):
                 raise ValueError(f"{path}: invalid PT_LOAD file/memory bounds")
             if align > 1 and (align & (align - 1) or (offset - vaddr) % align):
                 raise ValueError(f"{path}: invalid PT_LOAD alignment/congruence")
+            found_nonempty_load |= memsz > 0
             result.append(align)
-        return result
+        return result if found_nonempty_load else []
 
 def main(paths):
+    if not paths:
+        print("No ELF libraries supplied", file=sys.stderr)
+        return 1
     bad = False
     for path in paths:
         try:
