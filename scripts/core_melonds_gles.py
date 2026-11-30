@@ -1,0 +1,120 @@
+"""Apply the first GLES engine port to a pinned, separately checked-out melonDS.
+
+This is a candidate preparation step, not a production renderer capability.
+The desktop build stays unchanged; GLES context admission and driver tests
+must succeed before a distributed core can select this path.
+"""
+from pathlib import Path
+import argparse
+import re
+import subprocess
+
+ENGINE_REVISION = "16f127dbb587a73371827ce79689c5d237c4b59b"
+HEADER = Path(__file__).resolve().parent / "native_melonds/ambient_gles_contract.h"
+
+
+def replace(source, old, new, label):
+    if source.count(old) != 1:
+        raise ValueError(f"{label}: pinned melonDS anchor changed")
+    return source.replace(old, new)
+
+
+def prepare_shader_compiler(source):
+    source = replace(source, '#include "OpenGLSupport.h"\n',
+        '#include "OpenGLSupport.h"\n#ifdef HAVE_OPENGLES\n'
+        '#include "ambient_gles_contract.h"\n#endif\n', "GLES shader contract header")
+    # Build the translated shaders before creating GL objects; reject unknown
+    # layouts before allocation. Shader compile failure stays on the normal
+    # melonDS failure path. Keep desktop binding calls untouched.
+    anchor = "    GLuint shaders[2] =\n"
+    source = replace(source, anchor, """#ifdef HAVE_OPENGLES
+    std::string glesVs, glesFs;
+    // The pinned shader compiler currently has at most two outputs.
+    // Preserve the locations that desktop GL assigned at link time.
+    using ambient::melonds::OutputLocation;
+    bool translated = ambient::melonds::glesShader(vs, false, {}, glesVs);
+    if (fragmentOutAttrs.size() == 1)
+    {
+        const auto& a = *fragmentOutAttrs.begin();
+        translated = translated && ambient::melonds::glesShader(
+            fs, true, {{a.Name, a.Location}}, glesFs);
+    }
+    else if (fragmentOutAttrs.size() == 2)
+    {
+        const auto* a = fragmentOutAttrs.begin();
+        translated = translated && ambient::melonds::glesShader(
+            fs, true, {{a[0].Name, a[0].Location}, {a[1].Name, a[1].Location}}, glesFs);
+    }
+    else
+        translated = false;
+    if (!translated)
+    {
+        Log(LogLevel::Error, "GLES: unsupported pinned shader layout: %s\\n", name.c_str());
+        result = 0;
+        return false;
+    }
+    const auto& vertexSource = glesVs;
+    const auto& fragmentSource = glesFs;
+#else
+    const auto& vertexSource = vs;
+    const auto& fragmentSource = fs;
+#endif
+""" + anchor, "GLES shader translation")
+    source = replace(source, 'CompilerShader(shaders[0], vs, name, "vertex")',
+        'CompilerShader(shaders[0], vertexSource, name, "vertex")', "GLES vertex compile")
+    source = replace(source, 'CompilerShader(shaders[1], fs, name, "fragment")',
+        'CompilerShader(shaders[1], fragmentSource, name, "fragment")', "GLES fragment compile")
+    old = """    for (const AttributeTarget& target : fragmentOutAttrs)
+    {
+        glBindFragDataLocation(result, target.Location, target.Name);
+    }"""
+    source = replace(source, old, "#ifndef HAVE_OPENGLES\n" + old + "\n#endif",
+        "GLES explicit fragment locations")
+    # CompilerShader already deletes on failure; prevent double-delete and
+    # avoid continuing after failed shader/program allocation.
+    source = replace(source, "        glDeleteShader(id);\n\n        return false;",
+        "        glDeleteShader(id);\n        id = 0;\n\n        return false;", "shader failure retirement")
+    return source
+
+
+def prepare_3d(source):
+    source = replace(source, """    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
+    if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));
+    glUnmapBuffer(GL_UNIFORM_BUFFER);""", """#ifdef HAVE_OPENGLES
+    // Do not require OES_mapbuffer, or unmap an unsuccessful mapping.
+    glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(ShaderConfig), &ShaderConfig);
+#else
+    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
+    if (unibuf)
+    {
+        memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));
+        glUnmapBuffer(GL_UNIFORM_BUFFER);
+    }
+#endif""", "3D UBO update")
+    return source
+
+
+def prepare_engine(root):
+    root = Path(root).resolve()
+    revision = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    if revision != ENGINE_REVISION:
+        raise ValueError(f"Unreviewed melonDS engine revision: {revision}")
+    shader = root / "src/OpenGLSupport.cpp"
+    renderer = root / "src/GPU3D_OpenGL.cpp"
+    destination = root / "src/ambient_gles_contract.h"
+    if destination.exists():
+        raise ValueError("GLES candidate has already been prepared")
+    # Validate both source transformations before writing either.
+    compiler_text = prepare_shader_compiler(shader.read_text())
+    renderer_text = prepare_3d(renderer.read_text())
+    header = HEADER.read_text()
+    destination.write_text(header)
+    shader.write_text(compiler_text)
+    renderer.write_text(renderer_text)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("engine", type=Path)
+    prepare_engine(parser.parse_args().engine)
