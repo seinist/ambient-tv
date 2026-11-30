@@ -409,6 +409,23 @@ class RetainCandidateTests(unittest.TestCase):
 
 
 class BuildModeTests(unittest.TestCase):
+    def test_valid_build_modes_dispatch(self):
+        import build_melonds_gles_candidate as candidate
+
+        for flags, prepare, output, vulkan, smoke in (
+                ([], False, None, False, False),
+                (["--prepare-only"], True, None, False, False),
+                (["--prepare-only", "--validate-vulkan"], True, None, True, False),
+                (["--host-smoke"], False, None, True, True),
+                (["--output", "unused"], False, Path("unused").absolute(), False, False),
+                (["--validate-vulkan", "--output", "unused"], False, Path("unused").absolute(), True, False)):
+            with self.subTest(flags=flags), patch("sys.argv", ["candidate", *flags]), \
+                    patch.object(candidate, "build") as build:
+                candidate.main()
+                build.assert_called_once()
+                self.assertEqual(build.call_args.args[3:], (prepare, output, vulkan, smoke))
+                self.assertFalse(build.call_args.kwargs)
+
     def test_conflicting_modes_fail_before_build_or_checkout(self):
         import contextlib
         import io
