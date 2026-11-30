@@ -156,8 +156,8 @@ public:
     // A discarded command buffer may contain transitions which never
     // executed. Recover only previously submitted rows while the device
     // is still usable. Never claim that unsubmitted writes survived.
-    void abortFrame() noexcept {
-        fail(VK_ERROR_INITIALIZATION_FAILED);
+    void abortFrame(VkResult cause=VK_ERROR_INITIALIZATION_FAILED) noexcept {
+        fail(cause);
         unbindFrame();
         recoverSubmittedCaptures();
         captures_.invalidateRecording();
@@ -454,7 +454,12 @@ private:
             if(status!=VK_SUCCESS){fail(status);return false;}
         return true;
     }
-    void fail(VkResult r) noexcept{if(status_==VK_SUCCESS)status_=r;outputView_=VK_NULL_HANDLE;}
+    void fail(VkResult r) noexcept{
+        // Device loss is terminal even if an earlier validation error was
+        // recorded. Do not attempt a new recovery submission on that device.
+        if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)status_=r;
+        outputView_=VK_NULL_HANDLE;
+    }
     void clearRegisters() noexcept {
         registers_={};displayConfig_={};captureConfig_={};coverage_.reset();submittedCoverage_.reset();cpuBackedCaptures_.reset();
         captureMapped_=false;allocatedCaptureKey_=64;recoveryAttempted_=false;

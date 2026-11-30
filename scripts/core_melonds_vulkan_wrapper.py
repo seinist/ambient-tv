@@ -82,7 +82,7 @@ PATCHES = [
     [
         "render/render.cpp",
         "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {",
-        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        ReleaseOpenGlRenderer(&nds);\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
+        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        vk->Abort(nds);\n        ReleaseOpenGlRenderer(&nds);\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
     ],
     [
         "render/render.cpp",

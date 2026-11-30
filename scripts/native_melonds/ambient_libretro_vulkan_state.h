@@ -86,20 +86,27 @@ public:
     bool BeginFrame(melonDS::NDS& nds,const ScreenLayoutData& layout) noexcept {
         if(!Ready())return false;
         auto* renderer=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
-        if(!renderer||ring_.begin({layout.BufferWidth(),layout.BufferHeight()})!=VK_SUCCESS)return fail();
+        if(!renderer)return fail();
+        const auto begin=ring_.begin({layout.BufferWidth(),layout.BufferHeight()});
+        if(begin!=VK_SUCCESS){
+            Abort(nds,begin);return fail();
+        }
         if(!presentationReady_){
-            if(presentation_.initialize(interface_->gpu,interface_->device,ring_.outputPass())!=VK_SUCCESS){
-                Abort(nds);return fail();
+            const auto result=presentation_.initialize(interface_->gpu,interface_->device,ring_.outputPass());
+            if(result!=VK_SUCCESS){
+                Abort(nds,result);return fail();
             }
             presentationReady_=true;
         }
-        if(!renderer->beginFrame(*ring_.frame())){Abort(nds);return fail();}
+        if(!renderer->beginFrame(*ring_.frame())){Abort(nds,renderer->status());return fail();}
         return true;
     }
     void Render(melonDS::NDS& nds,const InputState& input,const CoreConfig& config,
                 const ScreenLayoutData& layout) noexcept override {
         auto* renderer=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
-        if(!renderer||!ring_.frame()||!renderer->finishFrame()){Abort(nds);fail();return;}
+        if(!renderer||!ring_.frame()||!renderer->finishFrame()){
+            Abort(nds,renderer?renderer->status():VK_ERROR_INITIALIZATION_FAILED);fail();return;
+        }
         VkResult result=VK_SUCCESS;
         if(nds.IsLidClosed()){
             VkClearColorValue clear{};clear.float32[3]=1;
@@ -131,24 +138,29 @@ public:
             // The engine's command buffer has completed recording. Even
             // if presentation failed, retire its valid capture writes
             // before software fallback synchronizes the VRAM mappings.
-            if(ring_.submitWithoutPresentation()!=VK_SUCCESS)Abort(nds);
+            if(result==VK_ERROR_DEVICE_LOST){Abort(nds,result);fail();return;}
+            const auto submitted=ring_.submitWithoutPresentation();
+            if(submitted!=VK_SUCCESS)Abort(nds,submitted);
             else renderer->captureSubmissionAccepted();
             fail();return;
         }
-        if(ring_.publish()!=VK_SUCCESS){Abort(nds);fail();return;}
+        const auto submitted=ring_.publish();
+        if(submitted!=VK_SUCCESS){Abort(nds,submitted);fail();return;}
         renderer->captureSubmissionAccepted();
         retro::video_refresh(RETRO_HW_FRAME_BUFFER_VALID,layout.BufferWidth(),layout.BufferHeight(),0);
     }
-    void Abort(melonDS::NDS& nds) noexcept {
+    void Abort(melonDS::NDS& nds,VkResult cause=VK_ERROR_INITIALIZATION_FAILED) noexcept {
         auto* frame=ring_.frame();
         auto* r=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
         const bool discarded=frame!=nullptr;
         // A queue submission may have succeeded before bookkeeping or
         // the subsequent wait reported an error. Preserve that distinction.
-        if(r&&frame&&frame->submissionAccepted())r->captureSubmissionAccepted();
+        if(r&&frame&&frame->submissionAccepted()&&cause!=VK_ERROR_DEVICE_LOST)
+            r->captureSubmissionAccepted();
         if(discarded)(void)ring_.discard();
         if(r){
-            if(discarded)r->abortFrame();
+            if(discarded||cause==VK_ERROR_DEVICE_LOST)
+                r->abortFrame(cause==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:cause);
             else r->unbindFrame();
         }
     }
