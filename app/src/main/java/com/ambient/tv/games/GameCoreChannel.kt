@@ -168,11 +168,10 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
         .followSslRedirects(false).build()
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
-    private data class VerifiedRelease(val manifest: GameCoreManifest, val assets: Set<String>)
     private data class CachedRelease(val tag: String, val prerelease: Boolean, val published: java.time.Instant, val assets: Set<String>)
     private var cachedReleases = emptyList<CachedRelease>()
     private var cachedAt = 0L
-    private val verified = CoreVerifiedManifestCache<VerifiedRelease>()
+    private val verified = CoreVerifiedManifestCache<Map<String, GameCoreBuild>>()
     private data class VerifiedIndex(val manifest: GameCoreManifest, val digest: String)
     private data class CachedIndex(val checkedAt: Long, val index: VerifiedIndex?)
     private val channelIndices = mutableMapOf<String, CachedIndex>()
@@ -247,13 +246,12 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                         throw GameCoreSignatureException("invalid signed manifest")
                     }
                     if (!matchesManifest(manifest, release.tag, profile)) throw GameCoreSignatureException("manifest channel mismatch")
-                    VerifiedRelease(manifest, assets).also {
-                        verified.put(release.tag, it, bytes.size)
-                    }
+                    indexCoreReleaseAssets(manifest.cores, assets, GameCoreBuild::asset) {
+                        decodeContext.ensureActive()
+                    }.also { verified.put(release.tag, it, bytes.size) }
                 }
-                val build = entry.manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
+                val build = entry[expectedAsset]
                 if (build == null) {
-                    if (expectedAsset in entry.assets) throw GameCoreSignatureException("core missing from signed manifest")
                     if (profile == "baseline") {
                         currentCoroutineContext().ensureActive()
                         indexRevisions.checkMissing(profile)
@@ -261,7 +259,6 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                     }
                     continue
                 }
-                if (build.asset !in entry.assets) throw GameCoreSignatureException("signed asset missing")
                 currentCoroutineContext().ensureActive()
                 indexRevisions.checkMissing(profile)
                 return@withContext Download(build, releaseUrl(release.tag, build.asset), release.tag)
