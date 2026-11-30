@@ -418,44 +418,37 @@ class GameCoreManager @Inject constructor(
      * Streams signed core assets to a temporary file while hashing. Never allocates the
      * entire ZIP on a TV with limited Java heap; a failed signature leaves no install.
      */
-    private fun fetchVerifiedZip(url: String, expectedSha: String, expectedSize: Long, onProgress: (Float?) -> Unit): File {
+    private suspend fun fetchVerifiedZip(url: String, expectedSha: String, expectedSize: Long, onProgress: (Float?) -> Unit): File {
         if (expectedSize !in 1..MAX_CORE_ZIP) throw GameCoreSignatureException("Invalid signed core size")
+        val coroutine = currentCoroutineContext()
+        coroutine.ensureActive()
         val temporary = File.createTempFile("libretro-signed-", ".zip", context.cacheDir)
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            instanceFollowRedirects = true
-        }
         try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
-            val total = connection.contentLengthLong.takeIf { it > 0 }
-            if (total != null && total != expectedSize) throw GameCoreSignatureException("Core ZIP size does not match signed manifest")
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            var count = 0L
-            connection.inputStream.use { input ->
-                temporary.outputStream().buffered(256 * 1024).use { out ->
-                    val buffer = ByteArray(256 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        if (read.toLong() > expectedSize - count) throw GameCoreSignatureException("Core ZIP exceeds signed size")
-                        out.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        count += read
-                        onProgress(total?.let { (count.toFloat() / it).coerceIn(0f, 1f) })
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                instanceFollowRedirects = true
+            }
+            try {
+                coroutine.ensureActive()
+                if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
+                val total = connection.contentLengthLong.takeIf { it > 0 }
+                if (total != null && total != expectedSize) throw GameCoreSignatureException("Core ZIP size does not match signed manifest")
+                connection.inputStream.use { input ->
+                    temporary.outputStream().buffered(256 * 1024).use { out ->
+                        copyVerifiedCoreArchive(input, out, expectedSha, expectedSize, { onProgress(it) }) {
+                            coroutine.ensureActive()
+                        }
                     }
                 }
+                coroutine.ensureActive()
+                return temporary
+            } finally {
+                connection.disconnect()
             }
-            if (count != expectedSize) throw GameCoreSignatureException("Core ZIP size does not match signed manifest")
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!actual.equals(expectedSha, ignoreCase = true))
-                throw GameCoreSignatureException("Core ZIP checksum does not match signed manifest")
-            return temporary
         } catch (error: Exception) {
             temporary.delete()
             throw error
-        } finally {
-            connection.disconnect()
         }
     }
 
