@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <cassert>
+#include <array>
 #include <cstdio>
 #include <limits>
 
@@ -12,6 +13,38 @@ using Policy = libretrodroid::SlangGeometryPolicy;
 using Budget = Policy::Budget;
 
 int main() {
+    {
+        using Key = std::array<unsigned,4>;
+        for (unsigned field = 0; field < 4; ++field) {
+            libretrodroid::SlangDeviceLimitCache<Key> cache;
+            const Key first {1,2,3,4};
+            auto second = first;
+            ++second[field];
+            unsigned calls = 0;
+            auto query = [&](uint32_t value) { ++calls; return value; };
+            for (unsigned i = 0; i < 120; ++i)
+                assert(cache.get(first,[&] { return query(8192); }) == 8192);
+            assert(calls == 1);
+            assert(cache.get(second,[&] { return query(0); }) == 0);
+            assert(calls == 2);
+            assert(cache.get(second,[&] { return query(4096); }) == 4096);
+            for (unsigned i = 0; i < 120; ++i)
+                assert(cache.get(second,[&] { return query(8192); }) == 4096);
+            assert(calls == 3);
+            // Preserve a live device during a chain-only budget rejection.
+            auto saved = cache;
+            cache.reset();
+            cache = saved;
+            assert(cache.get(second,[&] { return query(0); }) == 4096);
+            assert(calls == 3);
+            // Explicit retirement invalidates even recycled numeric handles.
+            cache.reset();
+            assert(cache.get(second,[&] { return query(2048); }) == 2048);
+            assert(calls == 4);
+            assert(cache.get(first,[&] { return query(8192); }) == 8192);
+            assert(calls == 5);
+        }
+    }
     // A lower-bound viewport may reject only if every valid tiny-probe
     // viewport rejects. Cover scale-dependent and ordinary geometry policies.
     for (auto budget : {Policy::Budget::Ordinary, Policy::Budget::Scale2, Policy::Budget::Scale3,

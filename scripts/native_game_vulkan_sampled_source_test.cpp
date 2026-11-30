@@ -2,6 +2,7 @@
 #include "vulkanslanggeometry.h"
 #include <cassert>
 #include <cstdio>
+#include <array>
 
 namespace {
 using libretrodroid::SlangFrameGeometry;
@@ -18,6 +19,7 @@ struct Fixture {
     bool presetRequested = true, geometryAllowed = true, reflectionAllowed = true;
     unsigned selectedTransfer = 1;
     unsigned maxImageDimension = 8192;
+    libretrodroid::SlangDeviceLimitCache<std::array<unsigned,4>> deviceLimits;
     bool rejectsProbeSource(unsigned width, unsigned height, unsigned transfer) {
 #include "slang_probe_rejection_under_test.h"
     }
@@ -94,7 +96,7 @@ int main() {
         f.release();
         assert(!f.chain && !f.sampledOnlyQueried && !f.sampledOnlySupported);
         assert(f.rejectedReflection.history == 0 && f.rejectedReflection.feedback == 0);
-        assert(!f.geometryRejected);
+        assert(!f.geometryRejected && f.maxImageDimension == 0);
         assert(f.frees == unsigned(bool(bits & 1u)));
         assert(!f.supports());
         f.chain = &handle;
@@ -142,6 +144,8 @@ int main() {
         assert(f.geometryRejected == (!fits && g));
         f.geometryRejected = false;
         f.chain = &handle;
+        const std::array<unsigned,4> deviceKey {1,2,3,4};
+        assert(f.deviceLimits.get(deviceKey, [] { return 8192u; }) == 8192);
         f.historyCount = history;
         f.feedbackMask = feedback;
         const bool rejected = (history || feedback) && !fits;
@@ -153,6 +157,8 @@ int main() {
         assert(f.rejectedReflection.history == (rejected ? history : 0u));
         assert(f.rejectedReflection.feedback == (rejected ? feedback : 0u));
         assert(f.activeTransfer == (rejected ? 0u : 1u));
+        assert(f.maxImageDimension == 8192);
+        assert(f.deviceLimits.get(deviceKey, [] { return 0u; }) == 8192);
     }
     for (unsigned bits = 0; bits < 1024; ++bits) {
         Fixture f;

@@ -10,6 +10,7 @@
 #include <chrono>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 namespace libretrodroid {
 
@@ -86,6 +87,8 @@ private:
     libra_vk_filter_chain_t chain = nullptr;
     bool errorForThisPreset = false;
     bool geometryRejected = false;
+    using DeviceLimitKey = std::tuple<VkInstance, VkPhysicalDevice, VkDevice, PFN_vkGetInstanceProcAddr>;
+    SlangDeviceLimitCache<DeviceLimitKey> deviceLimits;
     uint32_t maxImageDimension = 0;
     uint32_t activeTransfer = 0;
     uint32_t historyCount = 0;

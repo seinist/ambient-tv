@@ -102,6 +102,27 @@ public:
     }
 };
 
+// Immutable physical-device limits, scoped to the current native device and
+// dispatch identity. A failed query never becomes cached evidence.
+template<typename Key>
+class SlangDeviceLimitCache {
+    Key previous {};
+    uint32_t limit = 0;
+public:
+    void reset() noexcept { limit = 0; previous = {}; }
+    template<typename Query>
+    uint32_t get(const Key& key, Query query) {
+        if (limit && previous == key) return limit;
+        reset();
+        const uint32_t value = query();
+        if (value) {
+            previous = key;
+            limit = value;
+        }
+        return value;
+    }
+};
+
 // One-entry memoization of pure geometry/graph admission. All reflected
 // allocation limits are part of the key; preset changes explicitly reset it.
 class SlangFrameAdmissionCache {
