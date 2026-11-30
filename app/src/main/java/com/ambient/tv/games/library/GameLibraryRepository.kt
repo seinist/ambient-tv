@@ -1784,7 +1784,7 @@ class GameLibraryRepository @Inject constructor(
                                         val deferred = if (cachedProbe)
                                             last.probeVersion == deferredProbeVersion(system.id)
                                         else preferFilename && ext !in GameSystems.archiveExtensions &&
-                                            !(unchanged && last != null && last.systemId == system.id &&
+                                            !(unchanged && last.systemId == system.id &&
                                                 (last.internalTitle != null || last.archiveCrc != null)) &&
                                             hasDescriptiveGameFilename(system.id, entry.name)
                                         val internal = if (cachedProbe) last.internalTitle

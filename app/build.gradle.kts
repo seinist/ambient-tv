@@ -287,6 +287,11 @@ val verifyOptionalShaderAssets = tasks.register<Exec>("verifyOptionalShaderAsset
 }
 tasks.configureEach {
     if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(verifyOptionalShaderAssets)
+    // Lint reads the asset directory registered in the main source set.
+    val writesLintModel = name.startsWith("generate") && "Lint" in name && name.endsWith("Model")
+    if (writesLintModel || name.startsWith("lintAnalyze") || name.startsWith("lintVitalAnalyze")) {
+        dependsOn(prepareFilteredMainAssets)
+    }
 }
 
 android {
@@ -449,7 +454,8 @@ android {
 
     sourceSets {
         named("main") {
-            assets.setSrcDirs(listOf(optionalShaderAssetRoot.get().asFile))
+            assets.directories.clear()
+            assets.directories.add(optionalShaderAssetRoot.get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/localAudio/jniLibs").get().asFile.path)
         }
