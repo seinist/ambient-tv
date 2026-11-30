@@ -435,6 +435,46 @@
       "build": "ndk",
       "jni": ".",
       "extended": true
+    },
+    {
+      "core": "prboom",
+      "repo": "https://github.com/libretro/libretro-prboom",
+      "commit": "ab781e69a8bdb1e8b086df960b09a786f69850f1",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "tyrquake",
+      "repo": "https://github.com/libretro/tyrquake",
+      "commit": "67db338ff4d27fdbcead61d4e54938d758ae62cb",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "vitaquake2",
+      "repo": "https://github.com/libretro/vitaquake2",
+      "commit": "4b333fe18e8816974f04432af01f87654ae16e21",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "pokemini",
+      "repo": "https://github.com/libretro/pokemini",
+      "commit": "132111b76343559860532a1ccc094f93f1ed5650",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "freeintv",
+      "repo": "https://github.com/libretro/FreeIntv",
+      "commit": "23fdc03330c31dc7c866ef216a74baf25e4095e5",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
     }
   ]
 }
