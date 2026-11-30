@@ -72,12 +72,19 @@ private fun regionalText(raw: JsonElement?, preferred: String, fallback: List<St
     val order = (listOf(preferred) + fallback).distinct()
     if (raw is JsonArray) {
         val records = raw.mapNotNull { it as? JsonObject }
-        for (region in order) records.firstOrNull { it.text(key) == region }?.scalarText()?.takeIf(String::isNotBlank)?.let { return it }
+        for (region in order) {
+            records.firstNotNullOfOrNull { record ->
+                if (record.text(key) == region) record.scalarText().takeIf(String::isNotBlank) else null
+            }?.let { return it }
+        }
         return records.firstNotNullOfOrNull { it.scalarText().takeIf(String::isNotBlank) }.orEmpty()
     }
     if (raw is JsonObject) {
-        for (region in order) raw.entries.firstOrNull { it.key == region || it.key.endsWith("_" + region) }
-            ?.value?.scalarText()?.takeIf(String::isNotBlank)?.let { return it }
+        for (region in order) {
+            raw.entries.firstNotNullOfOrNull { (name, value) ->
+                if (name == region || name.endsWith("_" + region)) value.scalarText().takeIf(String::isNotBlank) else null
+            }?.let { return it }
+        }
         return raw.values.firstNotNullOfOrNull { it.scalarText().takeIf(String::isNotBlank) }.orEmpty()
     }
     return raw.scalarText()
