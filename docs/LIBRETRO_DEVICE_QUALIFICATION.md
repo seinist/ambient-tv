@@ -120,6 +120,14 @@ These checks are for controlled local test fixtures on trusted runners. They
 are not an atomic filesystem snapshot against arbitrary concurrent writers,
 and the actual Android ADB/Toybox and app ZIP reader still need device tests.
 
+The optimized-candidate collection helper (`scripts/core_verified_candidates.py`)
+reuses the same strict summary, catalog and runner validators. Before it imports
+an ARM64 candidate, both 4096- and 16384-byte runtime proofs must come from the
+same catalog and runner runs and match the exact binary and build-report hashes.
+Other catalog ABIs require 4096-byte coverage. Its proof records each selected
+device attempt and page size. This is a candidate-collection guard, not an
+automatic production-release or JIT-promotion decision.
+
 ## Meaning of the report
 
 - `shell_matrix_complete`: each required cell has a trusted passing
