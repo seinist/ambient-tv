@@ -11,19 +11,31 @@ import java.io.IOException
 internal object RommFirmwareManifestReader {
     private const val MAX_RECORDS = 131_072
     private const val MAX_PLATFORMS = 16_384
+    private const val MAX_STRING = 4096
 
     fun decode(text: String, checkActive: () -> Unit = {}): RommFirmwareManifest =
         Reader(text, checkActive).manifest()
 
     /** Apply the same structural limits to newly constructed inventories. */
-    fun validate(value: RommFirmwareManifest) {
+    fun validate(value: RommFirmwareManifest, checkActive: () -> Unit = {}) {
+        checkActive()
         if (value.platforms.size > MAX_PLATFORMS) invalid()
         var records = value.files.size
         if (records > MAX_RECORDS) invalid()
-        for (files in value.platforms.values) {
-            if (files.size > MAX_RECORDS - records) invalid()
-            records += files.size
+        fun checkRecords(files: Map<String, String>) {
+            for ((name, record) in files) {
+                checkActive()
+                if (name.length > MAX_STRING || record.length > MAX_STRING) invalid()
+            }
         }
+        checkRecords(value.files)
+        for ((key, files) in value.platforms) {
+            checkActive()
+            if (key.length > MAX_STRING || files.size > MAX_RECORDS - records) invalid()
+            records += files.size
+            checkRecords(files)
+        }
+        checkActive()
     }
 
     private fun invalid(): Nothing = throw IOException("Invalid or oversized firmware ownership manifest")
@@ -104,6 +116,7 @@ internal object RommFirmwareManifestReader {
             expect('"')
             val value = StringBuilder()
             while (position < text.length) {
+                if (value.length > MAX_STRING) invalid()
                 if (position and 8191 == 0) checkActive()
                 val c = text[position++]
                 when {
