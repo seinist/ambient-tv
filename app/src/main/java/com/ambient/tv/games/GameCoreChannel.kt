@@ -226,7 +226,7 @@ class GameCoreChannel @Inject constructor() {
                     val signature = get(releaseUrl(release.tag, "manifest.json.sig"))
                     if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY)) throw GameCoreSignatureException("manifest signature invalid")
                     val manifest = try {
-                        json.decodeFromString(GameCoreManifest.serializer(), bytes.decodeToString())
+                        json.decodeFromString(GameCoreManifest.serializer(), decodeCoreChannelUtf8(bytes))
                     } catch (_: kotlinx.serialization.SerializationException) {
                         throw GameCoreSignatureException("invalid signed manifest")
                     }
@@ -265,12 +265,12 @@ class GameCoreChannel @Inject constructor() {
             return null
         }
         try {
-            val envelope = json.decodeFromString(IndexEnvelope.serializer(), raw.decodeToString())
+            val envelope = json.decodeFromString(IndexEnvelope.serializer(), decodeCoreChannelUtf8(raw))
             val bytes = java.util.Base64.getDecoder().decode(envelope.manifest)
             val signature = java.util.Base64.getDecoder().decode(envelope.signature)
             if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY))
                 throw GameCoreSignatureException("channel index signature invalid")
-            val manifest = json.decodeFromString(GameCoreManifest.serializer(), bytes.decodeToString())
+            val manifest = json.decodeFromString(GameCoreManifest.serializer(), decodeCoreChannelUtf8(bytes))
             if (!validIndexedTag(manifest.tag, profile) || !matchesManifest(manifest, manifest.tag, profile))
                 throw GameCoreSignatureException("channel index identity mismatch")
             indexRevisions.accept(profile, manifest.tag, manifest.created, sha256(bytes))
@@ -287,7 +287,7 @@ class GameCoreChannel @Inject constructor() {
         val budget = CoreReleaseHistoryBudget()
         for (page in 1..100) {
             val batch = json.decodeFromString(ListSerializer(Release.serializer()),
-                get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page").decodeToString())
+                decodeCoreChannelUtf8(get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page")))
             for (release in batch) {
                 if (release.draft || indexedProfiles.none { matchesChannel(release.tag, release.prerelease, it) }) continue
                 val assets = budget.compactAssets(release.tag, release.assets.asSequence().map { it.name }, release.published)
