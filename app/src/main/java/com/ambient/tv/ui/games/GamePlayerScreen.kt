@@ -137,6 +137,7 @@ import com.ambient.tv.ui.player.sdrReferenceWhiteChoices
 import com.ambient.tv.ui.player.sdrReferenceWhiteForChoice
 import com.ambient.tv.games.GameShader
 import com.ambient.tv.games.GameHdrToneMap
+import com.ambient.tv.games.GamePresentationRenderer
 import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.common.MetaBadge
 import com.ambient.tv.ui.common.PlayerControlBar
@@ -396,13 +397,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // after switching the same core back to OpenGL ES.
     val toneMap = if (session.vulkan || !core.hardware) settings.hdrToneMap(core) else GameHdrToneMap.OFF
     val nativeTransfer = GameVulkanTransferMode.forInput(toneMap)
-    // Start the optional software WSI device only on a fresh direct-transport session.
+    // Presentation preference is fixed for this session, independently
+    // of the core's graphics API and any live direct-transport changes.
+    val sessionOutputRenderer = remember(session) { settings.presentationRenderer(core) }
     val softwareNativeOutput = remember(session) {
-        !core.hardware && !session.vulkan && BuildConfig.LIBRASHADER_NATIVE && settings.softwareFramebufferEnabled
+        !session.vulkan && settings.softwareNativePresentation(core, BuildConfig.LIBRASHADER_NATIVE)
     }
-    val nativeOutputEligible = session.vulkan || (softwareNativeOutput &&
-        (nativeTransfer == GameVulkanTransferMode.SDR || nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR ||
-            nativeTransfer == GameVulkanTransferMode.PQ_BT2020))
+    val nativeOutputEligible = sessionOutputRenderer != GamePresentationRenderer.GLES &&
+        (session.vulkan || (softwareNativeOutput &&
+            (nativeTransfer == GameVulkanTransferMode.SDR || nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR ||
+                nativeTransfer == GameVulkanTransferMode.PQ_BT2020)))
     val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, storedEffect, toneMap != GameHdrToneMap.OFF)
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
@@ -465,7 +469,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         settings.sdrToHdr && toneMap == GameHdrToneMap.OFF && GameHdrDisplayProbe.capture(physicalContext).hdr10
     }
     val nativePictureSupported = effect == null && !sdrToHdrSession &&
-        (session.vulkan || (softwareNativeOutput && settings.softwareFramebufferEnabled)) &&
+        nativeOutputEligible &&
         (nativeSlangPath != null || (session.vulkan && selectedPack == null && GameVulkanPictureCompatibility.rawFullscreenEligible(shader)))
     val saveStates by model.saveStates.collectAsState()
     val coverUrl by produceState<String?>(null, game.fileId) { value = model.coverUrl() }
@@ -572,6 +576,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var vulkanSurfaceFormats by remember { mutableStateOf(GameVulkanSurfaceFormats()) }
     var nativeSdrDiagnostic by remember { mutableStateOf(false) }
     var nativeSdrStatus by remember { mutableStateOf(GameVulkanSdrStatus()) }
+    // A saved renderer choice is a preference, never a saved proof of
+    // presentation. Try once per fresh session, then require real WSI proof.
+    var nativeOutputAttemptPending by remember(session) {
+        mutableStateOf(sessionOutputRenderer == GamePresentationRenderer.VULKAN)
+    }
+    var nativeOutputPromotionPending by remember(session) {
+        mutableStateOf(sessionOutputRenderer == GamePresentationRenderer.VULKAN)
+    }
     /** Explicitly armed per session; never restored from settings or a backup. */
     var nativeSdrFullscreenRequested by remember { mutableStateOf(false) }
     /** Core-reported serialized size must be nonzero and safe for this device's heap. */
@@ -788,7 +800,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             onFormats = { vulkanSurfaceFormats = it },
             onNativeStatus = { nativeSdrStatus = it },
             onFullscreenLost = { nativeSdrFullscreenRequested = false },
-            onDiagnosticLost = { nativeSdrDiagnostic = false },
+            onDiagnosticLost = {
+                nativeSdrDiagnostic = false
+                nativeOutputPromotionPending = false
+            },
         ) else null
     }
     val latestVulkanSurfaceHost by rememberUpdatedState(vulkanSurfaceHost)
@@ -816,6 +831,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     LaunchedEffect(nativeSourceContract, vulkanSurfaceHost) {
         vulkanSurfaceHost?.updateSourceContract(nativeSourceContract.transfer)
+    }
+    LaunchedEffect(coreReady, nativeOutputEligible, nativePictureSupported, nativeSlangPending,
+        nativeSourceContract, vulkanSurfaceFormats, displayHdr, netplay.busy, vulkanSurfaceHost) {
+        if (nativeOutputAttemptPending && coreReady && nativeOutputEligible && nativePictureSupported &&
+            !nativeSlangPending && !netplay.busy && nativeSourceContract.supports(nativeTransfer) &&
+            GameVulkanTransferGate.supported(nativeTransfer, displayHdr, vulkanSurfaceFormats)) {
+            nativeOutputAttemptPending = false
+            nativeSdrDiagnostic = true
+        }
     }
     LaunchedEffect(nativeSdrDiagnostic, coreReady, vulkanSurfaceHost) {
         if (coreReady) vulkanSurfaceHost?.setNativeSdrDiagnostic(nativeSdrDiagnostic)
@@ -1241,6 +1265,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             rewindSeekPending = false
             rewindSeekTargetMs = 0L
             rewindSeekShownFrames = 0L
+        }
+    }
+    LaunchedEffect(nativeSdrDiagnostic, nativeSdrStatus, running, nativePictureSupported,
+        nativeSlangPending, netplay.busy, vulkanSurfaceHost) {
+        if (nativeOutputPromotionPending && running && nativePictureSupported && !nativeSlangPending &&
+            (nativeSlangPath == null || nativeSdrStatus.shaderPresenting) &&
+            GameVulkanFullscreenPolicy.canEnable(nativeOutputEligible, toneMap, nativeSdrDiagnostic,
+                nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats)) {
+            nativeOutputPromotionPending = false
+            nativeSdrFullscreenRequested = true
         }
     }
     LaunchedEffect(nativePictureSupported, nativeSlangPending, nativeSdrFullscreenRequested, vulkanSurfaceHost) {
@@ -2200,6 +2234,26 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         )
                         open == GamePanel.DISPLAY -> {
 
+                            GamePanelHeading(stringResource(R.string.game_picture_output))
+                            GamePresentationRenderer.entries.forEach { choice ->
+                                val available = choice != GamePresentationRenderer.VULKAN ||
+                                    session.vulkan || (!core.hardware && BuildConfig.LIBRASHADER_NATIVE)
+                                GamePanelChoice(
+                                    text = stringResource(choice.titleRes),
+                                    subtitle = stringResource(if (available) R.string.game_picture_output_hint
+                                        else R.string.game_picture_output_unavailable),
+                                    selected = sessionOutputRenderer == choice,
+                                    enabled = available && !netplay.busy && !exiting && !destroyed,
+                                    onClick = {
+                                        if (choice != sessionOutputRenderer && !netplay.busy && !exiting && !destroyed) {
+                                            GameSettings.update { it.withPresentationRenderer(core, choice) }
+                                            exiting = true
+                                            destroy()
+                                            model.restart(retryVulkan = session.vulkan)
+                                        }
+                                    },
+                                )
+                            }
                             GamePanelHeading(stringResource(R.string.game_transport_title))
                             listOf("auto", "1", "0").forEach { mode ->
                                 val label = when (mode) {
@@ -2221,10 +2275,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         GameSettings.update { it.withFrameTransportMode(mode) }
                                         LibretroDroid.setPreferDirectBridge(mode != "0")
                                         LibretroDroid.setSoftwareFramebufferEnabled(mode == "1")
-                                        if (softwareNativeOutput && mode != "1") {
-                                            nativeSdrDiagnostic = false
-                                            nativeSdrFullscreenRequested = false
-                                        }
+                                        // Direct transport is optional. Native output may
+                                        // continue through a copied software source.
                                     },
                                 )
                             }
@@ -2237,6 +2289,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelInfo(stringResource(when (softwareFramebufferStatus) {
                                     1 -> R.string.game_transport_software_shared
                                     2 -> R.string.game_transport_software_upload
+                                    3 -> R.string.game_transport_software_copy
                                     else -> R.string.game_transport_pending
                                 }))
                             }
@@ -2327,9 +2380,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         text = stringResource(R.string.game_shader_pack_test_output),
                                         subtitle = stringResource(R.string.game_shader_pack_test_output_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting &&
-                                            (session.vulkan || settings.softwareFramebufferEnabled),
+                                        enabled = !netplay.busy && !exiting && nativeOutputEligible,
                                         onClick = {
+                                            nativeOutputAttemptPending = false
+                                            nativeOutputPromotionPending = false
                                             nativeSdrDiagnostic = !nativeSdrDiagnostic
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
                                         },
@@ -2436,7 +2490,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelHeading(stringResource(R.string.game_picture_hdr))
                                 if (hdrOption != null) GamePanelText(stringResource(R.string.game_picture_hdr_steps))
                                 GameHdrToneMap.entries.filter {
-                                    if (!core.hardware) it == GameHdrToneMap.OFF || it == GameHdrToneMap.SCRGB
+                                    if (!core.hardware) it == GameHdrToneMap.OFF || it == GameHdrToneMap.SCRGB ||
+                                        (softwareNativeOutput && displayHdr.hdr10 && it == GameHdrToneMap.PQ)
                                     else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
                                 }.forEach { choice ->
                                     GamePanelChoice(
@@ -2721,6 +2776,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelInfo(stringResource(when (softwareFramebufferStatus) {
                                     1 -> R.string.game_transport_software_shared
                                     2 -> R.string.game_transport_software_upload
+                                    3 -> R.string.game_transport_software_copy
                                     else -> R.string.game_transport_pending
                                 }))
                             }
@@ -2767,9 +2823,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         subtitle = stringResource(if (nativeTransfer == GameVulkanTransferMode.SDR)
                                             R.string.game_info_native_sdr_test_hint else R.string.game_info_native_hdr_test_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting &&
-                                            (session.vulkan || settings.softwareFramebufferEnabled),
+                                        enabled = !netplay.busy && !exiting && nativeOutputEligible,
                                         onClick = {
+                                            nativeOutputAttemptPending = false
+                                            nativeOutputPromotionPending = false
                                             nativeSdrDiagnostic = !nativeSdrDiagnostic
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
                                         },

@@ -72,6 +72,17 @@ enum class GameHdrToneMap(val key: String, @StringRes val titleRes: Int) {
     }
 }
 
+/** Presentation API preference, independent of the emulation API and transport. */
+enum class GamePresentationRenderer(val key: String, @StringRes val titleRes: Int) {
+    AUTO("auto", R.string.game_picture_output_auto),
+    GLES("gles", R.string.game_picture_output_gles),
+    VULKAN("vulkan", R.string.game_picture_output_vulkan);
+
+    companion object {
+        fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: AUTO
+    }
+}
+
 /** Picture shape. [ratio] null keeps the shape the core reports. */
 /** Whole-number scaling: off, always, or only where it leaves a small border (large screens). */
 enum class GameIntegerScaling(val key: String, @StringRes val titleRes: Int) {
@@ -326,6 +337,21 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         if (!core.supportsVulkan || core.requiresVulkan) this
         else set("vulkan.${core.id}", "1".takeIf { on })
 
+    fun presentationRenderer(core: GameCore): GamePresentationRenderer =
+        GamePresentationRenderer.fromKey(values["presentation.${core.id}"])
+
+    fun withPresentationRenderer(core: GameCore, renderer: GamePresentationRenderer): GameSettingsState =
+        set("presentation.${core.id}", renderer.key.takeIf { renderer != GamePresentationRenderer.AUTO })
+
+    /** AUTO retains the existing opt-in behavior; explicit Vulkan also
+     * admits copied frames when direct transport was disabled. */
+    fun softwareNativePresentation(core: GameCore, nativeShaders: Boolean): Boolean =
+        !core.hardware && nativeShaders && when (presentationRenderer(core)) {
+            GamePresentationRenderer.AUTO -> softwareFramebufferEnabled
+            GamePresentationRenderer.GLES -> false
+            GamePresentationRenderer.VULKAN -> true
+        }
+
     /** Prefer the direct bridge copy when the native format and extent allow it. */
     val frameTransportMode: String get() = values["transport.direct"].takeIf { it == "0" || it == "1" } ?: "auto"
     val directBridge: Boolean get() = frameTransportMode != "0"
@@ -334,19 +360,21 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withFrameTransportMode(mode: String): GameSettingsState =
         set("transport.direct", mode.takeIf { it == "0" || it == "1" })
 
-    /** Software cores can explicitly negotiate linear FP16; PQ/HLG remain Vulkan-only. */
+    /** Software PQ requires the independent native output preference. */
     fun hdrToneMap(core: GameCore): GameHdrToneMap {
         val mode = GameHdrToneMap.fromKey(values["hdr.${core.id}"]) ?: GameHdrToneMap.OFF
         return when {
             core.hardware && core.supportsVulkan -> mode
-            !core.hardware && mode == GameHdrToneMap.SCRGB -> mode
+            !core.hardware && (mode == GameHdrToneMap.SCRGB ||
+                (mode == GameHdrToneMap.PQ && softwareNativePresentation(core, true))) -> mode
             else -> GameHdrToneMap.OFF
         }
     }
 
     fun withHdrToneMap(core: GameCore, mode: GameHdrToneMap): GameSettingsState =
         if ((core.hardware && core.supportsVulkan) ||
-            (!core.hardware && (mode == GameHdrToneMap.OFF || mode == GameHdrToneMap.SCRGB)))
+            (!core.hardware && (mode == GameHdrToneMap.OFF || mode == GameHdrToneMap.SCRGB ||
+                (mode == GameHdrToneMap.PQ && softwareNativePresentation(core, true)))))
             set("hdr.${core.id}", mode.key.takeIf { mode != GameHdrToneMap.OFF })
         else this
 

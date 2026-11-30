@@ -442,6 +442,13 @@
     <string name="game_transport_copies">Bridge copies per submitted frame: %1$d</string>
     <string name="game_transport_prefer">Prefer direct</string>
     <string name="game_transport_prefer_hint">Also try experimental shared buffers for compatible software cores.</string>
+    <string name="game_picture_output">Presentation renderer</string>
+    <string name="game_picture_output_auto">Automatic</string>
+    <string name="game_picture_output_gles">OpenGL ES</string>
+    <string name="game_picture_output_vulkan">Vulkan (experimental)</string>
+    <string name="game_picture_output_hint">Independent of the emulation renderer; restarts the game. Vulkan requires a successfully presented test frame.</string>
+    <string name="game_picture_output_unavailable">Not yet available for the active emulation renderer.</string>
+    <string name="game_transport_software_copy">Software frame: one copy into shared GPU memory</string>
     <string name="game_transport_software_shared">Software frame: shared GPU buffer (no upload)</string>
     <string name="game_transport_software_upload">Software frame: texture upload</string>
     <string name="game_transport_native_source">Native output: direct core image</string>
