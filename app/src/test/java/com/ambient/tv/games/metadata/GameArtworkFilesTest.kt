@@ -206,4 +206,89 @@ class GameArtworkFilesTest {
         }
         assertTrue(stage.listFiles().orEmpty().isEmpty())
     }
+
+    @Test fun internalRomDirectoryAliasCannotDeleteOrReceiveAnotherRomArtwork() {
+        val context = storageContext(temporary.newFolder("rom-alias"))
+        val files = GameArtworkFiles(context)
+        val actual = image(files, "actual")
+        val root = actual.parentFile!!.parentFile!!
+        val alias = File(root, GameArtworkFiles.directoryKey("alias"))
+        Files.createSymbolicLink(alias.toPath(), actual.parentFile!!.toPath())
+        try {
+            val aliasedCover = File(alias, actual.name)
+            assertNull(files.dimensions(aliasedCover.absolutePath))
+            files.removePath(aliasedCover.absolutePath)
+            files.remove("alias")
+            files.reconcile(setOf(actual.absolutePath))
+            assertTrue(actual.isFile)
+            val staged = files.stage(actual.inputStream().use { it.readBytes() }.inputStream())
+            try {
+                assertThrows(java.io.IOException::class.java) {
+                    files.commit("alias", GameArtworkKind.COVER, staged)
+                }
+                assertTrue(staged.file.isFile)
+                assertEquals(1, actual.parentFile!!.listFiles()!!.size)
+            } finally { files.discard(staged) }
+        } finally { Files.deleteIfExists(alias.toPath()) }
+    }
+
+    @Test fun artworkRootAndStagingRootLinksAreRejected() {
+        val context = storageContext(temporary.newFolder("root-alias"))
+        val outside = temporary.newFolder("outside")
+        val marker = File(outside, "marker").apply { writeText("keep") }
+        val root = File(context.filesDir, "game_artwork")
+        val staging = File(context.cacheDir, "game_artwork_staging")
+        Files.createSymbolicLink(staging.toPath(), outside.toPath())
+        try {
+            assertThrows(java.io.IOException::class.java) {
+                GameArtworkFiles(context).stage(byteArrayOf(1).inputStream())
+            }
+            GameArtworkFiles(context).reconcile(emptySet())
+            assertEquals(listOf("marker"), outside.list()!!.toList())
+        } finally { Files.deleteIfExists(staging.toPath()) }
+        val files = GameArtworkFiles(context)
+        val png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAFElEQVR4nGPUSljAAANMDEgAhQMAKzgBMKX6+B0AAAAASUVORK5CYII=")
+        val staged = files.stage(png.inputStream())
+        Files.createSymbolicLink(root.toPath(), outside.toPath())
+        try {
+            assertThrows(java.io.IOException::class.java) {
+                files.commit("game", GameArtworkKind.COVER, staged)
+            }
+            files.reconcile(emptySet())
+            assertEquals("keep", marker.readText())
+            assertEquals(listOf("marker"), outside.list()!!.toList())
+        } finally {
+            files.discard(staged)
+            Files.deleteIfExists(root.toPath())
+        }
+    }
+
+    @Test fun changedOrLinkedStageCannotBePublished() {
+        val context = storageContext(temporary.newFolder("stage-identity"))
+        val files = GameArtworkFiles(context)
+        val png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAFElEQVR4nGPUSljAAANMDEgAhQMAKzgBMKX6+B0AAAAASUVORK5CYII=")
+        val changed = files.stage(png.inputStream())
+        changed.file.appendBytes(byteArrayOf(1))
+        assertThrows(java.io.IOException::class.java) {
+            files.commit("game", GameArtworkKind.COVER, changed)
+        }
+        files.discard(changed)
+        assertFalse(changed.file.exists())
+
+        val linked = files.stage(png.inputStream())
+        val original = temporary.newFile("outside.png").apply { writeBytes(png) }
+        assertTrue(linked.file.delete())
+        Files.createSymbolicLink(linked.file.toPath(), original.toPath())
+        try {
+            assertThrows(java.io.IOException::class.java) {
+                files.commit("game", GameArtworkKind.COVER, linked)
+            }
+            files.discard(linked)
+            assertArrayEquals(png, original.readBytes())
+            assertTrue(Files.isSymbolicLink(linked.file.toPath()))
+        } finally { Files.deleteIfExists(linked.file.toPath()) }
+    }
+
 }
