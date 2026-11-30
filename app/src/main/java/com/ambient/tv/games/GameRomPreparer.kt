@@ -572,7 +572,7 @@ internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth
         "doom" -> lower == "music"
         // collect() reaches deeper levels only through an approved root directory.
         // Names are path-validated before this check; file types and global limits still apply.
-        "quake", "quake2" -> depth in 1..7 || (depth == 0 && lower in quakeAssetDirectories)
+        "quake", "quake2" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
         else -> false
     }
 }
