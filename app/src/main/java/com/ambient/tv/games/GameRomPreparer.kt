@@ -130,7 +130,6 @@ class GameRomPreparer @Inject constructor(
         // descriptors (including each track through named VFS descriptors) need no cached copy.
         if (!forceCache && sourceSystem != null && directCompatible &&
             (ext in DIRECT_EXTENSIONS || ext == "gdi") && entry.size > 0L) {
-            val parts = mutableListOf<GameDirectContent>()
             val mounted = try {
                 requireDirectGameFilename(entry.name)
                 val names = if (ext == "gdi") {
@@ -141,24 +140,18 @@ class GameRomPreparer @Inject constructor(
                         }
                     }
                 } else listOf(entry.name)
+                val launchContext = currentCoroutineContext()
                 val parent = path.substringBeforeLast('/', "")
-                names.forEach { name ->
-                    currentCoroutineContext().ensureActive()
+                val requests = names.map { name ->
+                    launchContext.ensureActive()
                     // Preserve exactly the names the core will request; no path traversal or
                     // silent filename rewrites inside a game's descriptor.
                     requireDirectGameFilename(name)
                     val child = if (name == entry.name) path else FilePaths.child(parent, name)
-                    val part = directAccess.open(source, child, "/ambient-games/$key/$name")
-                    parts += part
-                    if (name == entry.name && part.bytes != entry.size)
-                        throw IOException("Game source size changed during direct launch")
+                    GameDirectRequest(child, "/ambient-games/$key/$name", entry.size.takeIf { name == entry.name })
                 }
-                currentCoroutineContext().ensureActive()
-                if (parts.size == 1) parts.single() else GameDirectContent(
-                    parts.flatMap { it.virtualFiles }, parts.sumOf { it.bytes },
-                )
+                directAccess.openAll(source, requests) { launchContext.ensureActive() }
             } catch (error: Exception) {
-                parts.forEach { part -> runCatching { part.close() } }
                 rethrowDirectGameCancellation(error)
                 currentCoroutineContext().ensureActive()
                 throw GameDirectUnavailableException("Direct ROM access unavailable; choose a local cache fallback", error)
