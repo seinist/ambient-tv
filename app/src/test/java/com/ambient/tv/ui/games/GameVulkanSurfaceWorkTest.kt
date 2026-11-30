@@ -149,6 +149,21 @@ class GameVulkanSurfaceWorkTest {
         assertTrue(watchdog.shouldDemote(next, true, false))
     }
 
+    @Test fun timeoutConfirmationRearmsRecoveryEvenWithoutAnInterveningStatusPoll() {
+        for (prior in listOf(false, true)) for (stale in listOf(false, true))
+            for (fullscreen in listOf(false, true)) for (confirmed in listOf(false, true)) {
+                val watchdog = GameVulkanSurfaceWatchdog()
+                val old = watchdog.advance()
+                val current = watchdog.advance()
+                watchdog.observeConfirmation(prior)
+                assertEquals(!stale && fullscreen && !confirmed,
+                    watchdog.timeoutExpired(if (stale) old else current, fullscreen, confirmed))
+                assertEquals(prior || (!stale && fullscreen && confirmed),
+                    watchdog.observeConfirmation(false))
+                assertFalse(watchdog.observeConfirmation(false))
+            }
+    }
+
     @Test fun reenabledDiagnosticRequiresNewAttachmentEvenWhenDetachWasNotExecuted() {
         val work = GameVulkanSurfaceWork<String>()
         work.attached(10, 1)
