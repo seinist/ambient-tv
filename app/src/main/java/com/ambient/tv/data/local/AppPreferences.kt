@@ -112,11 +112,6 @@ class AppPreferences @Inject constructor(
         }
 
     init {
-        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
-        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
-        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
-            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
-        )
         if (!prefs.getBoolean(KEY_SYSTEM_NAMES_LABEL_CLEANUP, false)) {
             val stored = systemNames
             val cleaned = SystemNameOverrides.withoutLegacyLabelCopies(stored)
@@ -1912,6 +1907,14 @@ class AppPreferences @Inject constructor(
         get() = runCatching { json.decodeFromString<MonogramNextUpSettings>(prefs.getString("monogram_next_up", "{}") ?: "{}") }
             .getOrDefault(MonogramNextUpSettings()).normalized()
         set(value) = prefs.edit { putString("monogram_next_up", json.encodeToString(value.normalized())) }
+
+    init {
+        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
+        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
+        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
+            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
+        )
+    }
 
     fun nextUpMinimalForSource(source: String): Boolean = when (source) {
         "youtube" -> smartTubeNextUp.minimalEnabled
