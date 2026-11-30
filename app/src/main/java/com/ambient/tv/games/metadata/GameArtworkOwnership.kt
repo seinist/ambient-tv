@@ -63,7 +63,10 @@ internal fun artworkStageDigest(staging: File, file: File, expected: ArtworkStag
             digest.update(buffer, 0, count)
             remaining -= count
         }
-        if (input.read() != -1) throw IOException("Artwork stage grew")
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        val extra = input.read()
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        if (extra != -1) throw IOException("Artwork stage grew")
     }
     if (Thread.currentThread().isInterrupted) throw InterruptedException()
     if (artworkStageStamp(staging, file) != expected) throw IOException("Artwork stage changed during verification")
