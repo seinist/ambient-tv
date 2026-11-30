@@ -155,5 +155,33 @@ int main(){
         assert(evidence.presentationResets==1);
         ++count;
       }
+    // Console reset retires the engine, but preserves a live Vulkan
+    // context and output ring for the new console's renderer.
+    for(bool active:{false,true})for(bool admit:{false,true})
+      for(bool allowLost:{false,true})for(bool native:{false,true}){
+        evidence={};melonDS::NDS nds;
+        if(native){
+            auto old=std::make_unique<avk::EmulatorRenderer>();
+            old->admit=admit;nds.GPU.Rend=std::move(old);
+        }else nds.GPU.Rend=std::make_unique<melonDS::SoftRenderer>(nds);
+        VulkanRenderState wrapper;wrapper.ring_.active=active;
+        auto* before=nds.GPU.Rend.get();
+        const bool ok=!active&&(!native||admit);
+        assert(wrapper.TryReleaseEngine(&nds,allowLost)==ok);
+        if(!ok||!native)assert(nds.GPU.Rend.get()==before);
+        else assert(dynamic_cast<melonDS::SoftRenderer*>(nds.GPU.Rend.get()));
+        assert(evidence.nativeDestroyed==unsigned(ok&&native));
+        if(!active&&native)assert(evidence.allowLost==allowLost);
+        assert(!evidence.ringResets&&!evidence.presentationResets);
+        assert(wrapper.interface_&&wrapper.presentationReady_&&wrapper.health_&&!wrapper.failed_);
+        if(!ok){
+            wrapper.ring_.active=false;
+            if(auto* old=dynamic_cast<avk::EmulatorRenderer*>(nds.GPU.Rend.get()))old->admit=true;
+            assert(wrapper.TryReleaseEngine(&nds,allowLost));
+        }
+        assert(evidence.nativeDestroyed==unsigned(native));
+        assert(!evidence.ringResets&&!evidence.presentationResets&&wrapper.health_);
+        ++count;
+      }
     std::printf("PASS %u renderer ownership and wrapper retry cases\n",count);
 }
