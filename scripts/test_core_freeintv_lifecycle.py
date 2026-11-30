@@ -1,0 +1,92 @@
+"""FreeIntv decoded-pixel ownership and teardown regression."""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from core_hotpath_remaining import PATCHES, remaining_compatibility_patch
+
+PREAMBLE = r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static unsigned decode_count, decode_freed, alloc_count, free_count, reset_count;
+static int fail_alloc;
+static void *tracked_malloc(size_t n) {if(fail_alloc)return NULL;void *p=malloc(n);if(p)++alloc_count;return p;}
+static void tracked_free(void *p){if(p)++free_count;free(p);}
+static void stbi_image_free(void *p){assert(p);++decode_freed;free(p);}
+static unsigned char *decoded(void){unsigned char *p=malloc(8);assert(p);++decode_count;for(unsigned i=0;i<8;++i)p[i]=(unsigned char)(i*17);return p;}
+static unsigned int *overlay_buffer,*controller_base,*banner_buffer;
+static void *multi_screen_buffer;
+static int overlay_loaded,controller_base_loaded,banner_loaded;
+static char current_rom_path[512];
+static int hotspot_pressed[12],toggle_button_pressed,last_toggle_button_state;
+static void Reset(void){++reset_count;}
+static void MemoryInit(void){++reset_count;}
+#define malloc tracked_malloc
+#define free tracked_free
+"""
+HARNESS = r"""
+int main(void) {
+    assert(!ambient_freeintv_take_rgba(NULL,2,1));
+    for (unsigned trial=0;trial<1024;++trial) {
+        assert(!ambient_freeintv_take_rgba(decoded(),0,1));
+        assert(!ambient_freeintv_take_rgba(decoded(),2,-1));
+        fail_alloc=1;assert(!ambient_freeintv_take_rgba(decoded(),2,1));fail_alloc=0;
+        overlay_buffer=ambient_freeintv_take_rgba(decoded(),2,1);
+        controller_base=ambient_freeintv_take_rgba(decoded(),2,1);
+        banner_buffer=ambient_freeintv_take_rgba(decoded(),2,1);
+        assert(overlay_buffer&&controller_base&&banner_buffer);
+        assert(overlay_buffer[0]==0x33001122u&&overlay_buffer[1]==0x77445566u);
+        assert(!memcmp(overlay_buffer,controller_base,8)&&!memcmp(overlay_buffer,banner_buffer,8));
+        multi_screen_buffer=malloc(32);assert(multi_screen_buffer);
+        overlay_loaded=controller_base_loaded=banner_loaded=1;
+        strcpy(current_rom_path,"game.rom");memset(hotspot_pressed,1,sizeof hotspot_pressed);
+        toggle_button_pressed=last_toggle_button_state=1;
+        quit(0);quit(0);
+        assert(!overlay_buffer&&!controller_base&&!banner_buffer&&!multi_screen_buffer);
+        assert(!overlay_loaded&&!controller_base_loaded&&!banner_loaded&&!current_rom_path[0]);
+        assert(!toggle_button_pressed&&!last_toggle_button_state);
+        for(unsigned j=0;j<12;++j)assert(!hotspot_pressed[j]);
+        assert(decode_count==decode_freed&&alloc_count==free_count);
+    }
+    assert(reset_count==4096);
+    puts("1024 ownership/failure/unload cycles; 6144 decode allocations released");
+}
+"""
+
+
+class FreeIntvLifecycleTest(unittest.TestCase):
+    def test_native(self):
+        patches = [(old,new) for path,old,new in PATCHES["freeintv"]
+                   if remaining_compatibility_patch("freeintv",path,old)]
+        self.assertEqual(len(patches), 7)
+        helper = next(new for old,new in patches
+                      if old.startswith("static void load_controller_base")).split("static void load_controller_base")[0]
+        cleanup = next(new for old,new in patches if old.startswith("void quit(int state)"))
+        for prefix in ("bool retro_serialize", "bool retro_unserialize"):
+            serializer = next(new for old,new in patches if old.startswith(prefix))
+            self.assertLess(serializer.index("if (!data || size < sizeof(struct serialized))"),
+                            serializer.index("all = "))
+        for prefix in ("static void load_controller_base", "static void load_banner",
+                       "static void load_overlay_for_rom"):
+            loader = next(new for old,new in patches if old.startswith(prefix))
+            self.assertIn("ambient_freeintv_take_rgba(", loader)
+        compiler = shutil.which("cc")
+        self.assertIsNotNone(compiler)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "lifecycle.c"
+            path.write_text(PREAMBLE + helper + cleanup + "\n" + HARNESS)
+            exe = path.with_suffix("")
+            subprocess.run([compiler,"-std=c99","-O2","-Wall","-Wextra","-Werror",
+                            "-fsanitize=undefined","-fno-sanitize-recover=all",
+                            str(path),"-o",str(exe)],check=True)
+            subprocess.run([str(exe)],check=True,timeout=90)
+
+
+if __name__ == "__main__":
+    unittest.main()
