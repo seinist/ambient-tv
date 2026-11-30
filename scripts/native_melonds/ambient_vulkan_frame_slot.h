@@ -46,6 +46,7 @@ public:
         return r;
     }
     VkResult begin(uint64_t timeout=UINT64_MAX) noexcept {
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(!device_||state_==State::Recording||state_==State::Failed)
             return VK_ERROR_INITIALIZATION_FAILED;
         const bool submitted=state_==State::Submitted;
@@ -55,6 +56,8 @@ public:
             // wait() established full retirement. Do not query the same
             // signaled fence again in both resource arenas.
             r=descriptors_.discardUnsubmitted();
+            // A retired fence does not make a subsequently lost device usable.
+            if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
             if(r!=VK_SUCCESS)return r;
         }
         auto r=vkResetCommandPool(device_,pool_,0);
@@ -65,7 +68,10 @@ public:
             begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             r=vkBeginCommandBuffer(cmd_,&begin);
         }
-        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        if(r!=VK_SUCCESS){
+            if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
+            state_=State::Failed;return r;
+        }
         retired_=false;abandoned_=false;state_=State::Recording;return VK_SUCCESS;
     }
     VkCommandBuffer command() const noexcept{return state_==State::Recording?cmd_:VK_NULL_HANDLE;}
