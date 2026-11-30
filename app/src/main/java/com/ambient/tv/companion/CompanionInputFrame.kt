@@ -50,3 +50,19 @@ internal fun companionPointerEdge(old: CompanionPointerState?, next: CompanionPo
         old?.offscreen != next?.offscreen ||
         old?.contacts?.filter { it.pressed }?.map { it.index } !=
         next?.contacts?.filter { it.pressed }?.map { it.index }
+
+/** Bind UI callbacks to the game, interaction revision and port that actually produced them. */
+internal data class CompanionGamepadTicket(
+    val sessionId: String,
+    val revision: Long,
+    val interaction: String?,
+    val ready: Boolean,
+    val port: Int,
+) {
+    constructor(info: CompanionGamepadInfo, port: Int) :
+        this(info.sessionId, info.contextRevision, info.interaction, info.ready, port)
+
+    fun matches(info: CompanionGamepadInfo, currentPort: Int): Boolean =
+        port == currentPort && sessionId == info.sessionId && revision == info.contextRevision &&
+            interaction == info.interaction && ready == info.ready
+}
