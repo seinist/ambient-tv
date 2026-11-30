@@ -48,3 +48,9 @@ internal class CoreReleaseHistoryBudget(
         return kept
     }
 }
+
+/** A server must not return more releases than requested by the offset-based page contract. */
+internal fun requireCoreHistoryPageSize(requested: Int, received: Int) {
+    require(requested > 0)
+    if (received !in 0..requested) throw IOException("Invalid core release history page size")
+}
