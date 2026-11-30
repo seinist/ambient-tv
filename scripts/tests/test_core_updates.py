@@ -441,6 +441,7 @@ class CoreUpdateTest(unittest.TestCase):
         for name, graphics in (("mednafen_ngp", "mednafen/ngp/gfx.c"),
                                ("mednafen_vb", "mednafen/vb/vip.c"),
                                ("mednafen_supergrafx", "mednafen/pce_fast/vdc.cpp"),
+                               ("mednafen_pce_fast", "mednafen/pce_fast/vdc.c"),
                                ("mesen", "Core/DefaultVideoFilter.cpp")):
             core = catalog[name]
             required = patched_sources(name, "arm64-v8a", "optimized")

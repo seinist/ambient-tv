@@ -122,6 +122,13 @@ PCE_NEW = """if (libretro_supports_bitmasks ?
                    (joy_bits[j] & (1u << map[i])) != 0 :
                    input_state_cb(j, RETRO_DEVICE_JOYPAD, 0, map[i]) != 0)"""
 
+# PCE Fast: vectorize only initialized, fully visible non-collision sprites.
+PCE_SPRITE_HEADER_OLD = "#define SPR_HPMASK  0x8000\t// High priority bit mask\n"
+PCE_SPRITE_HEADER_NEW = "#define SPR_HPMASK  0x8000\t// High priority bit mask\n\n#if defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#define AMBIENT_PCE_NEON 1\n#endif\n\n#ifdef AMBIENT_PCE_NEON\n/* Only fully visible spans have initialized destination pixels. Keep the\n * clipped/guard and sprite-zero collision paths in their original loops. */\nstatic INLINE bool ambient_pce_visible_sprite(int32 pos, int32 end)\n{\n   return pos >= 0 && end >= 16 && pos <= end - 16;\n}\n\nstatic INLINE void ambient_pce_blend_sprite(uint16 *dst, const uint8 *src,\n                                          uint32 prio, bool forward)\n{\n   uint8x16_t pixels = vld1q_u8(src);\n   if (!forward)\n   {\n      pixels = vrev64q_u8(pixels);\n      pixels = vextq_u8(pixels, pixels, 8);\n   }\n   const uint16x8_t lo = vmovl_u8(vget_low_u8(pixels));\n   const uint16x8_t hi = vmovl_u8(vget_high_u8(pixels));\n   const uint16x8_t mask = vdupq_n_u16((uint16)prio);\n   const uint16x8_t zero = vdupq_n_u16(0);\n   vst1q_u16(dst, vbslq_u16(vceqq_u16(lo, zero), vld1q_u16(dst), vorrq_u16(lo, mask)));\n   vst1q_u16(dst + 8, vbslq_u16(vceqq_u16(hi, zero), vld1q_u16(dst + 8), vorrq_u16(hi, mask)));\n}\n#endif\n"
+PCE_SPRITE_LOOP_OLD = "         int32 x;\n         // x must be signed, for \"pos + x\" to not be promoted to unsigned, which will cause a stack overflow.\n         //\n\n         for(x = 0; x < 16; x++, x_second += increment)\n"
+PCE_SPRITE_LOOP_NEW = "         int32 x;\n#ifdef AMBIENT_PCE_NEON\n         if(ambient_pce_visible_sprite(pos, end))\n         {\n            ambient_pce_blend_sprite(dest_pix, pix_source, prio_or, increment == 1);\n            continue;\n         }\n#endif\n         // x must be signed, for \"pos + x\" to not be promoted to unsigned, which will cause a stack overflow.\n         //\n\n         for(x = 0; x < 16; x++, x_second += increment)\n"
+
+
 NGP_OLD = """      if (update_video)
       {
          memset(&system_av_info, 0, sizeof(system_av_info));
@@ -666,7 +673,7 @@ def patched_sources(core, abi, profile):
     if core == "mesen":
         return {"Libretro/libretro.cpp", "Core/DefaultVideoFilter.cpp"}
     if core == "mednafen_pce_fast":
-        return {"libretro.c"}
+        return {"libretro.c", "mednafen/pce_fast/vdc.c"}
     if core == "mednafen_supergrafx":
         return {"libretro.cpp", "mednafen/pce_fast/vdc.cpp"}
     if core in {"mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"}:
@@ -705,6 +712,13 @@ def prepare_hotpaths(root, core):
         }[core]
         path = root / relative
         source = replace_once(path.read_bytes().decode("utf-8"), old, new, core)
+        if core == "mednafen_pce_fast":
+            vdc = root / "mednafen/pce_fast/vdc.c"
+            vdc_source = vdc.read_bytes().decode("utf-8")
+            for before, after in ((PCE_SPRITE_HEADER_OLD, PCE_SPRITE_HEADER_NEW),
+                                  (PCE_SPRITE_LOOP_OLD, PCE_SPRITE_LOOP_NEW)):
+                vdc_source = replace_once(vdc_source, before, after, "PCE Fast sprite blend")
+            vdc.write_bytes(vdc_source.encode("utf-8"))
         if core == "mednafen_supergrafx":
             vdc = root / "mednafen/pce_fast/vdc.cpp"
             vdc_source = replace_once(vdc.read_bytes().decode("utf-8"),
