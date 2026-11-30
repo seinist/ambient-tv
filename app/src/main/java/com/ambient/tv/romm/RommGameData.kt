@@ -521,7 +521,12 @@ class RommGameData @Inject constructor(
         val ref = game.remote ?: return
         val remote = saves.filter { RommCoreData.isBundle(it.fileName) }
             .maxByOrNull { RommLibrary.parseInstant(it.updatedAt) ?: 0L } ?: return
-        val known = coreLock.withLock { withContext(Dispatchers.IO) { readCore(ref.serverKey, game.saveKey) } }?.entry
+        val known = coreLock.withLock {
+            withContext(Dispatchers.IO) {
+                val context = currentCoroutineContext()
+                readCore(ref.serverKey, game.saveKey) { context.ensureActive(); checkRommDataInterrupted() }
+            }
+        }?.entry
         if (known != null && known.serverId == remote.id && known.updatedAt == remote.updatedAt) return
         val bytes = client.assetBytes(account, remote.downloadPath ?: "/api/saves/${remote.id}/content",
             RommCoreData.MAX_BUNDLE_BYTES)
@@ -532,7 +537,7 @@ class RommGameData @Inject constructor(
                 check()
                 val root = storage.remoteSavesDirectory(ref.serverKey)
                 val mirror = readCore(ref.serverKey, game.saveKey, check) ?: RommCoreMirror(ref.romId, coreId)
-                val unpacked = RommCoreData.unpack(bytes, root, client.json, check)
+                val unpacked = RommCoreData.unpack(bytes, root, client.json, mirror.files, check)
                 val files = mirror.files + unpacked.paths
                 // Files only this device has, or has newer, still have to go up.
                 val localOnly = RommCoreData.present(root, files - unpacked.paths, check).isNotEmpty()
@@ -597,7 +602,7 @@ class RommGameData @Inject constructor(
     private fun coreSessionFile(serverKey: String) = coreRecordFile(serverKey, "session.json")
 
     private fun validateCorePaths(paths: Collection<String>) {
-        if (paths.size > 20_000 || paths.any { !RommCoreData.tracked(it) })
+        if (paths.size > RommCoreData.MAX_FILES || paths.any { !RommCoreData.tracked(it) })
             throw IOException("Invalid core data ownership paths")
     }
 
