@@ -228,12 +228,14 @@ class RommGameData @Inject constructor(
             return false
         }
         setState(game, RommSyncState.CHECKING)
+        var coreDataReached = false
         val reached = lock(game).withLock {
             try {
                 val saves = client.saves(account, ref.romId)
                 pullSram(account, game, coreId, saves)
                 val statesComplete = pullStates(account, game, coreStamp)
                 pullCoreData(account, game, coreId, saves)
+                coreDataReached = true
                 setState(game, if (statesComplete) RommSyncState.SYNCED else RommSyncState.PENDING)
                 statesComplete
             } catch (cancelled: CancellationException) {
@@ -248,7 +250,8 @@ class RommGameData @Inject constructor(
             }
         }
         coreLock.withLock { beginCoreSession(game, coreId) }
-        if (reached && earlier != null && earlier != game.saveKey) scope.launch {
+        // An incomplete state inventory must not suppress a successful independent core-data transfer.
+        if (coreDataReached && earlier != null && earlier != game.saveKey) scope.launch {
             try {
                 pushCoreData(account, ref.serverKey, earlier)
             } catch (cancelled: CancellationException) {
@@ -509,10 +512,9 @@ class RommGameData @Inject constructor(
             val local = states.syncVersion(game, id)
             val known = mirror.states[id]
             val action = RommStateSync.action(known, local?.stamp, local?.entry?.createdAt, asset)
-            var matched = false
-            when (action) {
+            val matched = when (action) {
                 RommStateSync.Action.KEEP ->
-                    matched = known != null && known.serverId == asset.id &&
+                    known != null && known.serverId == asset.id &&
                         known.fileName == asset.fileName && known.updatedAt == asset.updatedAt
                 RommStateSync.Action.DOWNLOAD -> {
                     val bytes = client.assetBytes(account, asset.downloadPath ?: "/api/states/${asset.id}/content",
@@ -536,7 +538,7 @@ class RommGameData @Inject constructor(
                     mirror = mirror.copy(states = mirror.states + (id to
                         RommMirrorEntry(asset.id, asset.fileName, asset.updatedAt, imported.stamp)))
                     writeMirror(game, mirror)
-                    matched = true
+                    true
                 }
             }
             // Only a positively matched newest copy in a complete listing can retire old copies.
