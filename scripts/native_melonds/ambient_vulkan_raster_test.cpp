@@ -601,9 +601,17 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     require(upload.used()-usedBefore<=3*256*8+32,"partial rows staged a whole layer");
     require(target.record(cmd,config,true,1,96,main,sub,auxiliary,upload,arena,vertexOffset)==
         VK_ERROR_INITIALIZATION_FAILED,"display accepted noncontiguous chunk");
-    check(target.record(cmd,config,true,0,96,main,sub,auxiliary,upload,arena,vertexOffset),"first display chunk");
+    check(target.record(cmd,config,true,0,80,main,sub,auxiliary,upload,arena,vertexOffset),"first display chunk");
     require(!target.view(),"partial display exposed");
-    check(target.record(cmd,config,true,96,128,main,sub,auxiliary,upload,arena,vertexOffset),"second display chunk");
+    // A power-off interval in the middle of an otherwise active frame
+    // must not overwrite previously rendered rows or prevent later draws.
+    const auto midBlankUpload=upload.used();
+    const auto midBlankDescriptors=arena.used();
+    check(target.record(cmd,{},false,80,96,{},{},{},upload,arena,VK_WHOLE_SIZE),"mid-frame disabled display");
+    require(!target.view()&&upload.used()==midBlankUpload&&arena.used().sets==midBlankDescriptors.sets&&
+        arena.used().uniforms==midBlankDescriptors.uniforms&&arena.used().images==midBlankDescriptors.images,
+        "mid-frame power-off used descriptors or exposed incomplete output");
+    check(target.record(cmd,config,true,96,128,main,sub,auxiliary,upload,arena,vertexOffset),"display reenabled");
     ambient::melonds::configureDisplay(config,{2u<<16,1u<<16,0,0,0},1,-1);
     check(target.record(cmd,config,true,128,144,main,sub,auxiliary,upload,arena,vertexOffset),"VRAM display chunk");
     ambient::melonds::configureDisplay(config,{3u<<16,1u<<16,0,0,0},1,-1);
@@ -648,7 +656,7 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     for (unsigned layer=0;layer<2;++layer) for (unsigned y=0;y<extent.height;++y)
         for (unsigned x=0;x<extent.width;++x) {
             const bool red = (layer==0) == (y>=extent.height/2);
-            const bool blank=y>=160;
+            const bool blank=(y>=80&&y<96)||y>=160;
             const auto* pixel=bytes+layer*pixels+4*(y*extent.width+x);
             int rr=!blank&&red?124:0,gg=0,bb=!blank&&!red?252:0;
             if(layer==0&&y>=128&&y<160){
@@ -658,7 +666,7 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
             }
             require(std::abs(int(pixel[0])-rr)<=1&&std::abs(int(pixel[1])-gg)<=1&&
                     std::abs(int(pixel[2])-bb)<=1&&pixel[3]==255,
-                    "DS display brightness / screen swap / partial VRAM or FIFO mismatch");
+                    "DS display brightness / screen swap / power transition / partial VRAM or FIFO mismatch");
         }
     check(upload.begin(),"retired display upload");require(upload.discard(),"discard display upload");
     check(arena.recycle(fence),"retired descriptor arena recycle");
