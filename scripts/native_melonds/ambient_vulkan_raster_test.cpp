@@ -30,6 +30,27 @@ static void check(VkResult r, const char* label) {
 static void require(bool b, const char* label) {
     if (!b) { std::fprintf(stderr, "%s\n", label); std::exit(1); }
 }
+// Fault injection: a failed Vulkan operation can leave its output undefined.
+static void testAcquireHandle() {
+    const VkResult failures[]{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,
+        VK_ERROR_DEVICE_LOST,VK_ERROR_MEMORY_MAP_FAILED,VK_ERROR_INITIALIZATION_FAILED,
+        VK_ERROR_OUT_OF_POOL_MEMORY};
+    int oldObject=1,newObject=2;
+    for(const auto error:failures)for(unsigned i=0;i<256;++i){
+        uint64_t owned=i,created=0x10000u+i;
+        require(acquireHandle(owned,[&](auto* out){*out=created;return error;})==error&&owned==i,
+                "failed integer handle acquisition changed ownership");
+        require(acquireHandle(owned,[&](auto* out){*out=created;return VK_SUCCESS;})==VK_SUCCESS&&owned==created,
+                "successful integer handle acquisition did not commit");
+        void* mapped=(i&1)?static_cast<void*>(&oldObject):nullptr;
+        const auto before=mapped;
+        require(acquireHandle(mapped,[&](auto* out){*out=&newObject;return error;})==error&&mapped==before,
+                "failed pointer acquisition changed ownership");
+        require(acquireHandle(mapped,[&](auto* out){*out=&newObject;return VK_SUCCESS;})==VK_SUCCESS&&mapped==&newObject,
+                "successful pointer acquisition did not commit");
+    }
+    std::puts("PASS 6144 Vulkan handle acquisition fault-injection assertions");
+}
 // Execute the actual translated clear shader, not a stand-in. Verify both
 // DS color and attribute attachments by transfer readback after the fence.
 static void executeClear(VkPhysicalDevice physical, VkDevice device, uint32_t family, unsigned effect=0) {
@@ -1415,6 +1436,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
 }
 
 int main() {
+    testAcquireHandle();
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.apiVersion = VK_API_VERSION_1_1;
