@@ -1,5 +1,6 @@
 """Candidate artifact verification tests without an Android toolchain."""
 import copy
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -17,6 +18,17 @@ from core_build_policy import REQUIRED_EXPORTS
 
 
 class CandidateTests(unittest.TestCase):
+    def test_digest_streams_candidate_and_recipe_files(self):
+        with tempfile.TemporaryDirectory() as work:
+            artifact = Path(work) / "artifact"
+            for size in (0, 1, 63, 64, 65, 262143, 262144, 262145, 4194305):
+                with self.subTest(size=size):
+                    payload = (bytes(range(256)) * ((size + 255) // 256))[:size]
+                    artifact.write_bytes(payload)
+                    expected = hashlib.sha256(payload).hexdigest()
+                    with patch.object(Path, "read_bytes", side_effect=AssertionError("whole-file read")):
+                        self.assertEqual(digest(artifact), expected)
+
     def test_linkage_rechecked_with_real_elf(self):
         cc, nm, readelf = (shutil.which(tool) for tool in ("cc", "nm", "readelf"))
         self.assertTrue(cc and nm and readelf, "Host ELF tools are required")
