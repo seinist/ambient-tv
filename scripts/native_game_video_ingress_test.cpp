@@ -210,7 +210,9 @@ struct Video {
     int mappedClassification = 0;
     int stagedFormat = -1;
     unsigned stagedTransfer = 0;
-    bool queueSoftwareSourceFrame(const void*, unsigned, unsigned, size_t, int format, unsigned transfer) {
+    bool nativeCopyAllowed = false;
+    bool queueSoftwareSourceFrame(const void*, unsigned, unsigned, size_t, int format, unsigned transfer, bool allowNativeCopy) {
+        nativeCopyAllowed = allowNativeCopy;
         stagedFormat = mappedClassification == 1 ? format : -1;
         stagedTransfer = mappedClassification == 1 ? transfer : 0;
         return mappedClassification != 0;
@@ -331,7 +333,8 @@ struct LibretroDroid {
     } secondaryOutput {};
     std::atomic<bool> rewinding {false};
     float getAspectRatio() const { return 4.0F / 3.0F; }
-    bool nativePictureCompatible() const { return true; }
+    bool pictureCompatible = true;
+    bool nativePictureCompatible() const { return pictureCompatible; }
     void attachVulkanFrame(unsigned width, unsigned height);
     bool prepareSpareVulkanFrame();
     bool ensurePublishedVulkanBridge();
@@ -816,6 +819,26 @@ int main() {
         assert(video.frameCalls == 0 && video.transferUpdates == 0 && video.transfer == 2u);
         assert(video.stagedFormat == (classification == 1 ? RETRO_PIXEL_FORMAT_SCRGB_RGBA16F : -1));
         assert(video.stagedTransfer == (classification == 1 ? 3u : 0u));
+    }
+    // Ordinary software frames bypass native staging when the picture or
+    // output is incompatible, but an existing core-owned lease is still valid.
+    for (unsigned bits = 0; bits < 8; ++bits) {
+        for (int classification : {0, 1}) {
+            VulkanBackend::getInstance() = {};
+            Environment::getInstance() = {0, RETRO_PIXEL_FORMAT_XRGB8888};
+            Video video;
+            video.hardware = video.external = false;
+            video.mappedClassification = classification;
+            LibretroDroid host {&video};
+            host.pictureCompatible = (bits & 1u) != 0;
+            host.secondaryOutput.enabled = (bits & 2u) != 0;
+            host.rewinding.store((bits & 4u) != 0);
+            const uint32_t pixel = 0;
+            host.handleVideoRefresh(&pixel, 1, 1, 4);
+            assert(video.nativeCopyAllowed == (bits == 1u));
+            assert(video.frameCalls == unsigned(classification == 0));
+            assert(video.stagedFormat == (classification == 1 ? RETRO_PIXEL_FORMAT_XRGB8888 : -1));
+        }
     }
     // HLG and PQ have the same packed storage but distinct source ABI.
     for (unsigned handshake : {0u, 3u, 16u, 48u}) {
