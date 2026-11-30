@@ -34,6 +34,7 @@ PIXELS = HEADER.with_name("ambient_gles_pixels.h")
 GEOMETRY = HEADER.with_name("ambient_ds_geometry.h")
 SCENE = HEADER.with_name("ambient_ds_scene.h")
 FRAME = HEADER.with_name("ambient_ds_frame.h")
+SCANLINE = HEADER.with_name("ambient_ds_scanline.h")
 
 
 def replace(source, old, new, label):
@@ -553,6 +554,28 @@ endif()""", "GLES candidate opt-in")
         p.write_text(s)
 
 
+def prepare_2d(source):
+    source = replace(source, '#include "GPU2D_OpenGL.h"\n',
+        '#include "GPU2D_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_scanline.h"\n#endif\n',
+        "2D shared register include")
+    start = source.index("void GLRenderer2D::UpdateScanlineConfig(int line)")
+    begin = source.index("    // update BG layer coordinates", start)
+    end = source.index("\n};", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    const u16* pal = (const u16*)&GPU.Palette[GPU2D.Num ? 0x400 : 0];
+    ambient::melonds::extractScanline(cfg, GPU2D, DispCnt, line, GPU.GPU3D.GetRenderXPos(), pal[0]);
+#else
+""" + source[begin:end] + "\n#endif" + source[end:]
+    start = source.index("void GLRenderer2D::UpdateCompositorConfig()")
+    begin = source.index("    // compositor info buffer", start)
+    end = source.index("    glBindBuffer(GL_UNIFORM_BUFFER, CompositorConfigUBO);", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    ambient::melonds::extractCompositor(CompositorConfig, DispCnt, LayerEnable, BGCnt, BlendCnt, EVA, EVB, EVY);
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    return source
+
+
 def prepare_engine(root, revision=None):
     root = Path(root).resolve()
     verify_checkout(root, revision or catalog_entry()["melonds_engine"]["commit"])
@@ -570,23 +593,25 @@ def prepare_engine_sources(root):
     geometry_destination = root / "src/ambient_ds_geometry.h"
     scene_destination = root / "src/ambient_ds_scene.h"
     frame_destination = root / "src/ambient_ds_frame.h"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination)):
+    scanline_destination = root / "src/ambient_ds_scanline.h"
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
     renderer_text = prepare_pixel_calls(prepare_3d(renderer.read_text()), "3D raster",
         {"attachments": 3})
-    two_d_text = prepare_pixel_calls(two_d.read_text(), "2D raster",
+    two_d_text = prepare_pixel_calls(prepare_2d(two_d.read_text()), "2D raster",
         {"attachments": 4, "alloc2d": 2, "upload2d": 2})
     composition_text = prepare_pixel_calls(composition.read_text(), "display capture",
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
-    header, pixels, geometry, scene, frame = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME))
+    header, pixels, geometry, scene, frame, scanline = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
     scene_destination.write_text(scene)
     frame_destination.write_text(frame)
+    scanline_destination.write_text(scanline)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)
