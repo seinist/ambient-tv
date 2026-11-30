@@ -10,8 +10,11 @@ struct Slot {uint32_t TextureID,Layer;};
 struct Entry {Slot Texture;};
 struct CountingCache : std::unordered_map<uint64_t,Entry> {
     unsigned begins=0,ends=0;
+    mutable unsigned constBegins=0;
     auto begin(){++begins;return std::unordered_map<uint64_t,Entry>::begin();}
     auto end(){++ends;return std::unordered_map<uint64_t,Entry>::end();}
+    auto begin() const {++constBegins;return std::unordered_map<uint64_t,Entry>::begin();}
+    auto end() const {return std::unordered_map<uint64_t,Entry>::end();}
 };
 int main(){
     unsigned count=0;
@@ -62,7 +65,7 @@ int main(){
     unsigned pressureCases=0;
     for(unsigned placement=0;placement<4;++placement)
     for(unsigned pattern=0;pattern<65536;++pattern){
-        std::unordered_map<uint64_t,Entry> c;
+        CountingCache c;
         std::vector<uint32_t> a[8][8];
         std::vector<Slot> f[8][8];
         unsigned retired=0;
@@ -84,8 +87,9 @@ int main(){
             assert(std::count_if(f[x][y].begin(),f[x][y].end(),[&](auto s){return s.TextureID==h;})==unsigned(live));
             assert(bool(retired&(1u<<h))==!live);expected+=!live;
         }
-        assert(n==expected);
+        assert(n==expected&&c.begins==2&&c.constBegins==0);
         assert(pruneUnusedTextureArrays(c,a,f,[](uint32_t){assert(false);})==0);
+        assert(c.constBegins==1);
         ++pressureCases;
     }
     unsigned keyCases=0;
