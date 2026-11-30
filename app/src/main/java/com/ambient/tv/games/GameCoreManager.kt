@@ -372,18 +372,7 @@ class GameCoreManager @Inject constructor(
                             }
                         } else {
                             partial.outputStream().use { out ->
-                                val buffer = ByteArray(64 * 1024)
-                                var written = 0L
-                                while (true) {
-                                    job?.ensureActive()
-                                    val count = owned.read(buffer)
-                                    job?.ensureActive()
-                                    if (count < 0) break
-                                    if (count.toLong() > MAX_CORE_BINARY - written)
-                                        throw GameCoreIncompatibleException("Core binary exceeds 128 MiB limit")
-                                    out.write(buffer, 0, count)
-                                    written += count
-                                }
+                                copyRawCoreBinary(owned, out, MAX_CORE_BINARY) { job?.ensureActive() }
                             }
                         }
                         // Close the source before committing the replacement, including close failures.
