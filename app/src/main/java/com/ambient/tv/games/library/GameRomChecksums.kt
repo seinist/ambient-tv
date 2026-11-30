@@ -33,6 +33,7 @@ internal object GameRomChecksums {
     /** One bounded streaming pass over a raw ROM, never an in-memory ROM or cache copy. */
     fun read(systemId: String, size: Long, readAt: (Long, ByteArray, Int) -> Int): Result {
         require(size > 0)
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
         val crc = CRC32()
         val chunk = ByteArray(minOf(128L * 1024, size).toInt())
         // Only these two formats use an alternate header-derived DAT checksum.
@@ -46,13 +47,16 @@ internal object GameRomChecksums {
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
             val length = minOf(chunk.size.toLong(), size - offset).toInt()
             val read = readAt(offset, chunk, length)
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
             if (read <= 0 || read > length) throw IOException("ROM read truncated")
             if (prefix != null && offset < prefix.size) chunk.copyInto(prefix, offset.toInt(), 0,
                 minOf(read, prefix.size - offset.toInt()))
             crc.update(chunk, 0, read)
             offset += read
         }
-        return forRom(systemId, size, prefix, hex(crc.value))
+        val result = forRom(systemId, size, prefix, hex(crc.value))
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        return result
     }
 
     /**
