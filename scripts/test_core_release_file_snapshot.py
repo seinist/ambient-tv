@@ -215,5 +215,65 @@ class ReleaseFileSnapshotTest(unittest.TestCase):
                 stage_reuse("owner/repo", records, dest)
 
 
+    def test_zip_directory_budget_is_checked_before_zip_parser(self):
+        import struct
+        path = self.root / "core.zip"
+        payload = b"binary"
+        raw = core_zip("fixture", payload)
+        end = raw.rindex(b"PK\x05\x06")
+        for field, offset, value in (("disk", 4, 1), ("count", 10, 2), ("length", 12, 0x7fffffff),
+                                     ("offset", 16, 0x7fffffff), ("comment", 20, 1)):
+            corrupt = bytearray(raw)
+            struct.pack_into("<I" if field in ("length", "offset") else "<H", corrupt, end + offset, value)
+            path.write_bytes(corrupt)
+            with self.subTest(field=field), patch.object(snapshot.zipfile, "ZipFile") as parse:
+                with self.assertRaisesRegex(ValueError, "Invalid release ZIP contents"):
+                    snapshot.installable_binary_digest(path, "fixture", len(corrupt), digest(corrupt))
+                parse.assert_not_called()
+        for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            with zipfile.ZipFile(path, "w", compression=method) as archive:
+                archive.writestr("fixture_libretro_android.so", payload)
+                archive.comment = b"c" * 65535
+            valid = path.read_bytes()
+            self.assertEqual(snapshot.installable_binary_digest(path, "fixture", len(valid), digest(valid)), digest(payload))
+
+    def test_index_repair_rejects_replaced_manifest_or_staging_directory(self):
+        from core_release_incremental import prepare_index_repair
+        records, _ = self.reuse_fixture()
+        records = records[:1]
+        tag = records[0]["tag"]
+        manifest, signature = b"manifest", b"signature"
+        identity = {"tag": tag, "manifest_sha256": digest(manifest), "signature_sha256": digest(signature)}
+        external = self.root / "external-manifest"
+        external.write_bytes(manifest)
+
+        def history(repo, profile, desired, root, latest_identity):
+            latest_identity.update(identity)
+            return {next(iter(desired)): records[0]}, desired
+
+        for mode in ("valid", "alias", "root"):
+            dest = self.root / mode
+
+            def download(*args):
+                if mode == "root":
+                    dest.rename(self.root / "old-root")
+                    dest.mkdir()
+                if mode == "alias":
+                    (dest / "manifest.json").symlink_to(external)
+                else:
+                    (dest / "manifest.json").write_bytes(manifest)
+                (dest / "manifest.json.sig").write_bytes(signature)
+
+            with patch("core_release_incremental.signed_history", side_effect=history), \
+                 patch("core_release_incremental.stage_reuse"), \
+                 patch("core_release_incremental.gh", side_effect=download):
+                if mode == "valid":
+                    prepare_index_repair("owner/repo", "baseline", identity, records, dest)
+                else:
+                    with self.assertRaises(ValueError):
+                        prepare_index_repair("owner/repo", "baseline", identity, records, dest)
+        self.assertEqual(external.read_bytes(), manifest)
+
+
 if __name__ == "__main__":
     unittest.main()
