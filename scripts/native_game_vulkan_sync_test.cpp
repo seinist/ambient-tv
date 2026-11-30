@@ -2779,7 +2779,8 @@ void softwareCanonicalHistoryContracts() {
     };
     auto physical = object<VkPhysicalDevice>(703);
     auto device = object<VkDevice>(704);
-    for (const auto format : {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT}) {
+    for (const auto format : {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+            VK_FORMAT_R16G16B16A16_SFLOAT}) {
         reset(format);
         Canonical image;
         assert(!image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,false));
@@ -2823,7 +2824,12 @@ void softwareVulkanImportContracts() {
     assert(xrgb.components.r == VK_COMPONENT_SWIZZLE_B && xrgb.components.g == VK_COMPONENT_SWIZZLE_G &&
            xrgb.components.b == VK_COMPONENT_SWIZZLE_R && xrgb.components.a == VK_COMPONENT_SWIZZLE_ONE);
     assert(fp16.vk == VK_FORMAT_R16G16B16A16_SFLOAT && fp16.bytes == 8);
-    assert(!SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_HDR10_2101010).bytes);
+    const auto pq = SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_HDR10_2101010);
+    assert(pq.ahb == AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM &&
+           pq.vk == VK_FORMAT_A2B10G10R10_UNORM_PACK32 && pq.bytes == 4);
+    assert(pq.components.r == VK_COMPONENT_SWIZZLE_B && pq.components.g == VK_COMPONENT_SWIZZLE_G &&
+           pq.components.b == VK_COMPONENT_SWIZZLE_R && pq.components.a == VK_COMPONENT_SWIZZLE_ONE);
+    assert(!SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_XRGB2101010).bytes);
 
     static unsigned failure, creates, allocs, binds, views, destroyedImages, freedMemory, destroyedViews;
     static VkFormat expectedFormat;
@@ -2909,7 +2915,8 @@ void softwareVulkanImportContracts() {
         allocationSize = VkDeviceSize(272) * 384 * f.bytes + 4096;
         memoryBits = 3; importable = sampled = linear = importedSampled = importedLinear = true;
     };
-    for (const int pixel : {RETRO_PIXEL_FORMAT_RGB565, RETRO_PIXEL_FORMAT_XRGB8888, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F}) {
+    for (const int pixel : {RETRO_PIXEL_FORMAT_RGB565, RETRO_PIXEL_FORMAT_XRGB8888,
+            RETRO_PIXEL_FORMAT_HDR10_2101010, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F}) {
         const auto format = SoftwareVulkanSourceFormat::forPixelFormat(pixel);
         reset(format);
         SoftwareVulkanImportedImage image;
