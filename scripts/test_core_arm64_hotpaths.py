@@ -74,6 +74,31 @@ int main(void) {
 """
         self.execute(o2em_audio.HEADERS + guard + o2em_audio.production_helper() + o2em_audio.HARNESS)
 
+    def test_existing_core_neon_differentials(self):
+        # Reuse the production-extracting differential harnesses on this
+        # required AArch64 runner. Never count a skip, x86 lane model or
+        # assembly-only check as native execution.
+        cases = (
+            "test_core_handy_blend.HandyBlendTest.test_differential",
+            "test_core_gambatte_blend.GambatteBlendTest.test_differential",
+            "test_core_race_plot.RacePlotTest.test_all_patterns",
+            "test_core_mgba_blend.MgbaBlendTest.test_scalar_and_vector_differential",
+            "test_core_gpsp_mix.GpspMixTest.test_native_differential",
+            "test_core_snes9x_hires.Snes9xHiresTest.test_native_inplace",
+            "test_core_wswan_rotation.WonderSwanRotationTest.test_pinned_scalar_and_optimized_pixels",
+            "test_core_ngp_scanline.NgpScanlineTest.test_exact_packed_values_and_tails",
+        )
+        for name in cases:
+            with self.subTest(case=name):
+                suite = unittest.defaultTestLoader.loadTestsFromName(name)
+                result = unittest.TestResult()
+                suite.run(result)
+                self.assertEqual(result.testsRun, 1, name)
+                self.assertFalse(result.skipped, f"Native NEON test skipped: {result.skipped}")
+                self.assertTrue(result.wasSuccessful(), "\n".join(
+                    failure for _, failure in result.errors + result.failures))
+
+
     def test_opera_real_neon_scanline(self):
         code = opera_source() + r"""
 #if !defined(__aarch64__) || !defined(AMBIENT_VDLP_NEON)
