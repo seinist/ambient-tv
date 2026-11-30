@@ -149,6 +149,81 @@ NATIVE_ARM64_CASES = (
 )
 
 
+# The shared core-policy job runs every test_core_*.py module. Keep exceptions
+# explicit so an added runtime regression in an existing native module cannot
+# silently run only on the host. Codegen tests may need cross-target tools;
+# static policy tests do not require a physical ARM processor.
+HOST_ONLY_CASES = (
+    # Cross-codegen / link evidence:
+    "test_core_handy_blend.HandyBlendTest.test_arm_codegen",
+    "test_core_gambatte_blend.GambatteBlendTest.test_arm_codegen",
+    "test_core_race_plot.RacePlotTest.test_arm_codegen",
+    "test_core_mgba_blend.MgbaBlendTest.test_aarch64_codegen",
+    "test_core_gpsp_mix.GpspMixTest.test_neon_codegen",
+    "test_core_fceumm_delay.FceummDelayTest.test_arm_codegen",
+    "test_core_snes9x_hires.Snes9xHiresTest.test_arm_codegen",
+    "test_core_wswan_rotation.WonderSwanRotationTest.test_arm64_codegen",
+    "test_core_ngp_scanline.NgpScanlineTest.test_link_evidence_and_arm64_codegen",
+    "test_core_stella_blend.StellaBlendTest.test_arm_codegen",
+    "test_core_a5200_ghost.A5200GhostTest.test_arm_codegen",
+    "test_core_nestopia_stereo.NestopiaStereoTest.test_arm_codegen",
+    "test_core_picodrive_cdda.PicoDriveCddaTest.test_arm_codegen",
+    "test_core_mgba_audio.MgbaAudioTest.test_arm_codegen",
+    "test_core_beetle_psx_scanout.BeetlePsxScanoutTest.test_codegen",
+    "test_core_flycast_yuv.FlycastYuvTest.test_codegen",
+    "test_core_flycast_planar.FlycastPlanarTest.test_codegen",
+    "test_core_beetle_psx_vram_copy.BeetlePsxVramCopyTest.test_arm_codegen",
+    "test_core_swanstation_rgb24.SwanStationRgb24Test.test_arm_codegen",
+    "test_core_genesis_pattern.GenesisPatternTest.test_arm_codegen",
+    "test_core_vice_crop.ViceCropTest.test_arm_codegen",
+    "test_core_pcsx_rgb888.PcsxRgb888Test.test_codegen",
+    "test_core_pcsx_cspace.PcsxCspaceTest.test_arm_codegen",
+    "test_core_snes2010_blur.Snes2010BlurTest.test_arm_codegen",
+    "test_core_second_cohort_evidence.SecondCohortEvidence.test_o2em_aarch64_neon_codegen",
+    # Static patch, registry and profile evidence:
+    "test_core_handy_suzy.HandySuzyTest.test_default_safety_patches",
+    "test_core_sgx_vdc.SuperGrafxVdcTest.test_source_evidence",
+    "test_core_sgx_vpc.SuperGrafxVpcTest.test_source_evidence_and_inner_drift",
+    "test_core_lynx_mikie.LynxMikieTest.test_link_evidence",
+    "test_core_lynx_collision.LynxCollisionTest.test_source_evidence",
+    "test_core_prosystem_resample.ProsystemResampleTest.test_default_profile_only_applies_safe_resampler",
+    "test_core_mesen_scanline.MesenScanlineTest.test_source_evidence",
+    "test_core_pce_sprite.PceSpriteTest.test_source_evidence_and_guard",
+    "test_core_wswan_tile.WonderSwanTileTest.test_source_evidence",
+    "test_core_wswan_color_tile.WonderSwanColorTileTest.test_source_evidence",
+    "test_core_beetle_psx_scanout.BeetlePsxScanoutTest.test_profiles",
+    "test_core_flycast_planar.FlycastPlanarTest.test_source_evidence",
+    "test_core_beetle_psx_vram_copy.BeetlePsxVramCopyTest.test_source_evidence",
+    "test_core_vice_crop.ViceCropTest.test_registry_and_incremental_scope",
+    "test_core_pcsx_rgb565.PcsxRgb565Test.test_default_evidence",
+    "test_core_pcsx_cspace.PcsxCspaceTest.test_compatibility_and_source_evidence",
+    "test_core_vecx_cart.VecxCartTest.test_compatibility_routing",
+    # Lane model; real NEON is separately required by test_o2em_real_neon_blend.
+    "test_core_second_cohort_evidence.SecondCohortEvidence.test_o2em_vector_arithmetic_stride_and_history",
+)
+
+
+def suite_test_ids(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from suite_test_ids(test)
+        else:
+            yield test.id()
+
+
+def native_registry_coverage(native, host_only, discovered):
+    """Report unclassified, stale or overlapping selectors without running them."""
+    native_set, host_set, discovered_set = map(set, (native, host_only, discovered))
+    return {
+        "duplicate_native": len(native) - len(native_set),
+        "duplicate_host_only": len(host_only) - len(host_set),
+        "duplicate_discovered": len(discovered) - len(discovered_set),
+        "overlap": sorted(native_set & host_set),
+        "unclassified": sorted(discovered_set - native_set - host_set),
+        "stale": sorted((native_set | host_set) - discovered_set),
+    }
+
+
 def native_test_shard(cases, index, count):
     """Select a disjoint, deterministic subset without dropping test methods."""
     if len(set(cases)) != len(cases):
@@ -171,6 +246,30 @@ class NativeArm64ShardTest(unittest.TestCase):
                 self.assertFalse(loader.errors, "\n".join(loader.errors))
                 self.assertEqual(suite.countTestCases(), 1)
                 self.assertEqual(next(iter(suite)).id(), name)
+
+
+    def test_registered_modules_classify_every_method(self):
+        modules = sorted({case.split(".", 1)[0] for case in NATIVE_ARM64_CASES + HOST_ONLY_CASES})
+        discovered = []
+        for module in modules:
+            loader = unittest.TestLoader()
+            suite = loader.loadTestsFromName(module)
+            self.assertFalse(loader.errors, "\n".join(loader.errors))
+            discovered.extend(suite_test_ids(suite))
+        coverage = native_registry_coverage(NATIVE_ARM64_CASES, HOST_ONLY_CASES, discovered)
+        self.assertFalse(any(coverage.values()), coverage)
+        # A module may not lose all of its native test coverage merely by
+        # moving its final selector to the host-only list.
+        self.assertEqual(set(modules), {case.split(".", 1)[0] for case in NATIVE_ARM64_CASES})
+
+    def test_registry_coverage_rejects_omissions_and_stale_exceptions(self):
+        self.assertFalse(any(native_registry_coverage(("a",), ("b",), ("a", "b")).values()))
+        self.assertEqual(native_registry_coverage(("a",), (), ("a", "b"))["unclassified"], ["b"])
+        self.assertEqual(native_registry_coverage(("a",), ("b",), ("a",))["stale"], ["b"])
+        self.assertEqual(native_registry_coverage(("a",), ("a",), ("a",))["overlap"], ["a"])
+        self.assertEqual(native_registry_coverage(("a", "a"), (), ("a",))["duplicate_native"], 1)
+        self.assertEqual(native_registry_coverage(("a",), ("b", "b"), ("a", "b"))["duplicate_host_only"], 1)
+        self.assertEqual(native_registry_coverage(("a",), (), ("a", "a"))["duplicate_discovered"], 1)
 
     def test_partition_covers_every_selector_exactly_once(self):
         for size in (1, 4, 17, 73):
