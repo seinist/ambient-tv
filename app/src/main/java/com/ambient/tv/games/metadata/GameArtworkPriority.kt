@@ -52,11 +52,23 @@ internal class GameArtworkPriority(internal val maxOwners: Int = 128) {
     fun prioritizedFileIds(): List<String> = demands.value.map { it.fileId }
 
     private fun publish() {
-        val demands = owners.values.toList()
-        val ids = (demands.asReversed().filter { it.focused } + demands.filterNot { it.focused })
-            .map { it.fileId }.distinct()
-        generations.keys.retainAll(ids.toSet())
-        mutable.value = ids.map { GameArtworkDemand(it, generations.getValue(it)) }
+        val ordered = owners.values.toList()
+        val seen = HashSet<String>(ordered.size * 2)
+        val snapshot = ArrayList<GameArtworkDemand>(ordered.size)
+        // Latest focused owner first, then unfocused owners in insertion order.
+        // Deduplicate while building the final snapshot instead of materializing
+        // separate filtered lists, an ID list and a second set.
+        for (index in ordered.indices.reversed()) {
+            val demand = ordered[index]
+            if (demand.focused && seen.add(demand.fileId))
+                snapshot.add(GameArtworkDemand(demand.fileId, generations.getValue(demand.fileId)))
+        }
+        for (demand in ordered) {
+            if (!demand.focused && seen.add(demand.fileId))
+                snapshot.add(GameArtworkDemand(demand.fileId, generations.getValue(demand.fileId)))
+        }
+        generations.keys.retainAll(seen)
+        mutable.value = snapshot
     }
 }
 
