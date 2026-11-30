@@ -157,4 +157,60 @@ class RommGameCacheRecordTest {
         } finally { deleteGameCacheTree(root) }
     }
 
+    @Test fun observedSnapshotDetectsReplacementGrowthAndSameLengthMutation() {
+        val root = Files.createTempDirectory("ambient-romm-snapshot").toFile()
+        try {
+            val main = File(root, "game.iso").apply { writeBytes(ByteArray(32)) }
+            fun attrs(file: File) = Files.readAttributes(file.toPath(),
+                java.nio.file.attribute.BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            val before = attrs(main)
+            main.readBytes()
+            assertTrue(sameRommCacheSnapshot(before, attrs(main)))
+            main.appendBytes(byteArrayOf(1))
+            assertFalse(sameRommCacheSnapshot(before, attrs(main)))
+            main.writeBytes(ByteArray(32))
+            val current = attrs(main)
+            main.writeBytes(ByteArray(32) { 1 })
+            Files.setLastModifiedTime(main.toPath(),
+                java.nio.file.attribute.FileTime.fromMillis(current.lastModifiedTime().toMillis() + 2000))
+            assertFalse(sameRommCacheSnapshot(current, attrs(main)))
+            val replaced = attrs(main)
+            val old = File(root, "old.iso")
+            Files.move(main.toPath(), old.toPath())
+            main.writeBytes(ByteArray(32))
+            Files.setLastModifiedTime(main.toPath(), replaced.lastModifiedTime())
+            assertFalse(sameRommCacheSnapshot(replaced, attrs(main)))
+            main.delete()
+            Files.createSymbolicLink(main.toPath(), old.toPath())
+            assertFalse(sameRommCacheSnapshot(replaced, attrs(main)))
+        } finally { deleteGameCacheTree(root) }
+    }
+
+    @Test fun canonicalRecordSizeAndRegularMarkerAreRequired() {
+        val root = Files.createTempDirectory("ambient-romm-canonical").toFile()
+        try {
+            val main = File(root, "game.iso").apply { writeBytes(ByteArray(32)) }
+            val marker = File(root, ".complete")
+            val valid = encodeRommGameCacheRecord("stamp", main)
+            for (size in listOf("+32", "032", "32 ", " 32", "0", "33", "-32", "9223372036854775808")) {
+                marker.writeText(valid.substringBeforeLast('\n') + "\n" + size)
+                assertNull(readRommGameCacheRecord(root, "stamp", false))
+                assertNull(readRommGameCacheRecord(root, "stamp", true))
+            }
+            publishRommGameCacheRecord(root, "stamp", main)
+            assertEquals(valid, marker.readText())
+            assertEquals(main, readRommGameCacheRecord(root, "stamp", false))
+            assertEquals(setOf("game.iso", ".complete"), root.list()!!.toSet())
+            assertTrue(marker.delete())
+            assertTrue(marker.mkdir())
+            val child = File(marker, "keep").apply { writeText("unchanged") }
+            assertNull(readRommGameCacheRecord(root, "stamp", true))
+            assertThrows(java.io.IOException::class.java) {
+                publishRommGameCacheRecord(root, "stamp", main)
+            }
+            assertEquals("unchanged", child.readText())
+            assertEquals(setOf("game.iso", ".complete"), root.list()!!.toSet())
+        } finally { deleteGameCacheTree(root) }
+    }
+
 }
