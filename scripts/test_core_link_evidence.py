@@ -231,6 +231,63 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             _, graph = target_commands(log + assembler + link, root, root, root / "core.so")
             self.assertEqual(graph["unresolved_local_inputs"], ["old.o"])
 
+    def test_real_joined_implicit_and_dependency_only_outputs(self):
+        compiler = shutil.which("clang")
+        if compiler is None:
+            self.skipTest("clang unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "src/other").mkdir()
+            (root / "src/core.c").write_text("int original(void) { return 1; }\n")
+            (root / "src/other/core.c").write_text("int replacement(void) { return 2; }\n")
+            (root / "src/live.c").write_text("int live(void) { return 3; }\n")
+            (root / "src/header.h").write_text("#define VALUE 5\n")
+            (root / "src/probe.c").write_text('#include "header.h"\nint probe = VALUE;\n')
+            log = []
+            def run(*args):
+                command = [compiler, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+
+            for output in (("-o", "core.o"), ("-ocore.o",), ()):
+                with self.subTest(output=output):
+                    log.clear()
+                    run("-fPIC", "-c", "src/core.c", "-o", "core.o")
+                    run("-fPIC", "-c", "src/other/core.c", *output)
+                    run("-fPIC", "-c", "src/live.c")
+                    run("-shared", "core.o", "live.o", "-ocore.so")
+                    _, graph = target_commands("\n".join(log), root, root, root / "core.so",
+                                                ("other/core.c", "live.c"))
+                    self.assertEqual(graph["linked_source_files"], ["src/live.c", "src/other/core.c"])
+                    with self.assertRaisesRegex(ValueError, "core.c"):
+                        target_commands("\n".join(log), root, root, root / "core.so", ("core.c",))
+
+            for flags in (("-M", "-MF", "custom.dep"), ("-MM", "-MFcustom.dep")):
+                with self.subTest(flags=flags):
+                    log.clear()
+                    run("-fPIC", "-MMD", "-MF", "custom.dep", "-c", "src/live.c", "-o", "live.o")
+                    run("-shared", "live.o", "-o", "core.so")
+                    run(*flags, "src/probe.c")
+                    self.assertIn("header.h", (root / "custom.dep").read_text())
+                    with self.assertRaisesRegex(ValueError, "dependency file was overwritten"):
+                        target_commands("\n".join(log), root, root, root / "core.so", ("header.h",))
+
+            # The equals sign is part of the output name for Clang's
+            # joined short option, not a long-option separator.
+            log.clear()
+            run("-fPIC", "-MMD", "-c", "src/live.c", "-o=live.o")
+            run("-shared", "=live.o", "-o", "core.so")
+            self.assertTrue((root / "=live.d").is_file())
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("live.c",))
+            self.assertEqual(graph["linked_source_files"], ["src/live.c"])
+
+            # Driver options whose names begin with -o are not joined -o.
+            from core_link_evidence import output_file
+            self.assertEqual(output_file(["-c", "src/live.c", "-o", "live.o",
+                                         "-object-file-name=debug.o", "-objcmt-migrate-all"], root),
+                             root / "live.o")
+
     def test_symbol_only_linker_input_is_not_compiled_code(self):
         compiler, nm = shutil.which("clang"), shutil.which("nm")
         if compiler is None or nm is None:
