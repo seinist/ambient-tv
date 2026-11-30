@@ -1,7 +1,6 @@
 """Plan incremental signed core releases against verified publication history."""
 import argparse
 import ast
-import base64
 import copy
 import hashlib
 from functools import lru_cache
@@ -669,7 +668,10 @@ def index_matches_release(repo, profile, identity):
             return False
         # The history lookup authenticated these exact manifest bytes. Both
         # signature-equivalence paths must still satisfy current app admission.
-        validate_publishable_manifest(strict_json(manifest), profile)
+        parsed = strict_json(manifest)
+        validate_publishable_manifest(parsed, profile)
+        if parsed["tag"] != identity["tag"]:
+            return False
         if digest(signature) == identity["signature_sha256"]:
             return True
         # The publisher preserves an already-authenticated ref when ECDSA
