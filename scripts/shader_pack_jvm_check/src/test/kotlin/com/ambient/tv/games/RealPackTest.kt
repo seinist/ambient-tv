@@ -243,7 +243,13 @@ class RealPackTest {
         assertFalse(GameShaderGraphPolicy.valid(valid.copy(parameters = mapOf("CoeffSize" to 1.0), textures=listOf(lut))))
         val source = "#version 450\n#pragma stage vertex\nvoid main() {}\n#pragma stage fragment\nvoid main() {}\n"
         assertTrue(GameShaderGraphPolicy.validSource(source.toByteArray()))
-        for (name in listOf("PassFeedback0","PassFeedbackSize0","OriginalHistorySize3","FilterFeedback","FilterFeedbackSize")) {
+        for (name in listOf("OriginalHistory0", "OriginalHistory1", "OriginalHistory2",
+            "OriginalHistorySize1", "OriginalHistorySize2")) {
+            val temporal = (source + "uniform sampler2D $name;").toByteArray()
+            assertTrue(name, GameShaderGraphPolicy.validSource(temporal))
+            assertFalse(name, GameShaderPackArchive.validNativeSource(temporal))
+        }
+        for (name in listOf("PassFeedback0","PassFeedbackSize0","OriginalHistory3","OriginalHistorySize3","OriginalHistory9999","OriginalHistory2x","FilterFeedback","FilterFeedbackSize")) {
             assertFalse(name, GameShaderGraphPolicy.validSource((source + "uniform sampler2D $name;").toByteArray()))
             assertFalse(name, GameShaderPackArchive.validNativeSource((source + "uniform sampler2D $name;").toByteArray()))
         }
