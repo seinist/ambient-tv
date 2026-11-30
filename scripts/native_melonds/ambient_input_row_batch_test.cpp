@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Exercise the exact image upload and auxiliary conversion methods with
+// a deterministic Vulkan command sink, staging arena and packing mock.
+#include "ambient_ds_upload_budget.h"
+#include <array>
+#include <bitset>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <vector>
+#include <algorithm>
+using namespace ambient::melonds::vk;
+using VkResult=int;
+using VkDeviceSize=uint64_t;
+using VkCommandBuffer=unsigned;
+using VkPipelineStageFlags=unsigned;
+constexpr VkResult VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-1,VK_ERROR_OUT_OF_HOST_MEMORY=-2;
+enum {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER=1,VK_IMAGE_LAYOUT_UNDEFINED=0,
+      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL=2,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL=3,
+      VK_ACCESS_SHADER_READ_BIT=1,VK_ACCESS_TRANSFER_WRITE_BIT=2,VK_QUEUE_FAMILY_IGNORED=99,
+      VK_IMAGE_ASPECT_COLOR_BIT=1,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT=1,
+      VK_PIPELINE_STAGE_TRANSFER_BIT=2,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT=4};
+struct Extent {unsigned width,height;};
+struct Image {Extent size;unsigned image()const{return 1;}Extent extent()const{return size;}};
+struct VkBufferImageCopy {
+    uint64_t bufferOffset;
+    struct {unsigned aspect,mip,layer,count;} imageSubresource;
+    struct {int32_t x,y,z;} imageOffset;
+    struct {unsigned width,height,depth;} imageExtent;
+};
+struct VkImageMemoryBarrier {
+    unsigned sType,oldLayout,newLayout,srcAccessMask,dstAccessMask,srcQueueFamilyIndex,dstQueueFamilyIndex,image;
+    struct {unsigned aspect,mip,levels,layer,count;} subresourceRange;
+};
+struct Sink {
+    std::vector<VkImageMemoryBarrier> barriers;
+    std::vector<VkBufferImageCopy> regions;
+    unsigned copies=0;
+};
+static Sink sink;
+static void vkCmdPipelineBarrier(unsigned,unsigned,unsigned,unsigned,unsigned,const void*,unsigned,const void*,
+                                 unsigned count,const VkImageMemoryBarrier* barrier){
+    assert(count==1);sink.barriers.push_back(*barrier);
+}
+static void vkCmdCopyBufferToImage(unsigned,unsigned,unsigned,unsigned layout,unsigned count,const VkBufferImageCopy* regions){
+    assert(layout==VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    ++sink.copies;sink.regions.assign(regions,regions+count);
+}
+struct TextureUploadArena {
+    uint64_t cursor=3,capacity=1024*1024;
+    int failAt=-1;unsigned calls=0;
+    bool active=true;
+    std::vector<uint8_t> data=std::vector<uint8_t>(1024*1024,0x55);
+    bool recording()const{return active;}
+    unsigned buffer()const{return 1;}
+    bool canAppend(uint64_t bytes,uint64_t alignment)const{
+        uint64_t offset=0;return active&&uploadPlacement(cursor,capacity,bytes,alignment,0,offset);
+    }
+    VkResult appendAligned(const void* src,uint64_t bytes,uint64_t alignment,uint64_t& offset){
+        if(int(calls++)==failAt)return VK_ERROR_OUT_OF_HOST_MEMORY;
+        if(!uploadPlacement(cursor,capacity,bytes,alignment,0,offset))return VK_ERROR_OUT_OF_HOST_MEMORY;
+        std::memcpy(data.data()+offset,src,size_t(bytes));cursor=offset+bytes;return VK_SUCCESS;
+    }
+};
+class DsInputTexture {
+public:
+    Image image_{{7,16}};
+    unsigned bytes_=1,layers_=2,preparedMask_=3;
+    bool failed_=false;
+#include "ambient_input_row_batch_hook.inc"
+};
+enum {VK_FORMAT_UNDEFINED=0,VK_FORMAT_R5G5B5A1_UNORM_PACK16=1,VK_FORMAT_A1R5G5B5_UNORM_PACK16=2,
+      VK_FORMAT_R16G16B16A16_UNORM=3};
+enum class DsPalettePacking {R5G5B5A1,A1R5G5B5,RGBA16};
+static void packDsPalette(const uint16_t* src,uint16_t* dst,size_t count,DsPalettePacking packing){
+    unsigned components=packing==DsPalettePacking::RGBA16?4:1;
+    for(size_t i=0;i<count;++i)for(unsigned j=0;j<components;++j)
+        dst[i*components+j]=uint16_t(src[i]^(0x1234u*(j+1)+unsigned(packing)));
+}
+template<size_t N,class Emit>
+bool visitDirtyRows(const std::bitset<N>& rows,Emit&& emit){
+    for(unsigned row=0;row<N;){
+        if(!rows.test(row)){++row;continue;}
+        const unsigned first=row++;
+        while(row<N&&rows.test(row))++row;
+        if(!emit(first,row))return false;
+    }
+    return true;
+}
+struct Aux {
+    unsigned format_=1,bytes_=2,prepared_=3;
+    std::unique_ptr<uint16_t[]> scratch_;
+    DsInputTexture image_;
+#include "ambient_aux_dirty_batch_hook.inc"
+};
+int main(){
+    unsigned cases=0;
+    for(unsigned width:{1u,7u,16u})for(unsigned bytes:{1u,2u,4u,8u})
+    for(unsigned mask=0;mask<256;++mask){
+        DsInputTexture image;image.image_.size={width,8};image.bytes_=bytes;
+        std::array<uint8_t,16*8*8> source{};
+        for(unsigned i=0;i<source.size();++i)source[i]=uint8_t(i*13+mask);
+        std::array<DsInputTexture::RowUpload,4> rows;
+        unsigned count=0;
+        for(unsigned i=0;i<8;){
+            if(!(mask&(1u<<i))){++i;continue;}
+            unsigned first=i++;
+            while(i<8&&(mask&(1u<<i)))++i;
+            rows[count++]={first,i,source.data()+first*width*bytes};
+        }
+        TextureUploadArena upload;sink={};
+        const auto initial=upload.cursor;
+        assert(image.uploadRowBatch(1,upload,1,rows,count)==VK_SUCCESS);
+        assert(sink.copies==unsigned(count!=0)&&sink.barriers.size()==2u*unsigned(count!=0));
+        assert(sink.regions.size()==count&&image.preparedMask_==3);
+        uint64_t end=initial;
+        for(unsigned i=0;i<count;++i){
+            const auto& c=sink.regions[i];const auto& row=rows[i];
+            assert(c.imageOffset.y==int(row.first)&&c.imageExtent.height==row.last-row.first);
+            assert(c.imageSubresource.layer==1&&c.imageSubresource.count==1&&c.imageExtent.width==width);
+            const auto alignment=bytes>4?bytes:4u;
+            assert(c.bufferOffset==((end+alignment-1)&~uint64_t(alignment-1)));
+            const unsigned n=(row.last-row.first)*width*bytes;
+            assert(!std::memcmp(upload.data.data()+c.bufferOffset,row.data,n));
+            end=c.bufferOffset+n;
+        }
+        assert(upload.cursor==end);
+        if(count){
+            assert(sink.barriers[0].oldLayout==VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL&&
+                   sink.barriers[1].newLayout==VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            TextureUploadArena tight;tight.capacity=end-1;sink={};
+            assert(image.uploadRowBatch(1,tight,1,rows,count)==VK_ERROR_OUT_OF_HOST_MEMORY);
+            assert(!tight.calls&&tight.cursor==initial&&sink.barriers.empty()&&!sink.copies);
+            for(unsigned fail=0;fail<count;++fail){
+                TextureUploadArena rejected;rejected.failAt=int(fail);sink={};
+                assert(image.uploadRowBatch(1,rejected,1,rows,count)==VK_ERROR_OUT_OF_HOST_MEMORY);
+                assert(sink.barriers.empty()&&!sink.copies&&image.preparedMask_==3);
+            }
+        }
+        ++cases;
+    }
+    DsInputTexture fresh;fresh.preparedMask_=0;TextureUploadArena upload;
+    uint8_t full[7*16]{};
+    std::array<DsInputTexture::RowUpload,2> bad{{{0,8,full},{8,16,full+56}}};
+    sink={};assert(fresh.uploadRowBatch(1,upload,0,bad,2)==VK_ERROR_INITIALIZATION_FAILED);
+    assert(!upload.calls&&sink.barriers.empty());
+    assert(fresh.uploadLayerRows(1,upload,0,0,16,full)==VK_SUCCESS&&fresh.preparedMask_==1);
+    assert(sink.barriers[0].oldLayout==VK_IMAGE_LAYOUT_UNDEFINED);
+    bad[1].first=7;sink={};const auto before=upload.cursor;
+    assert(fresh.uploadRowBatch(1,upload,0,bad,2)==VK_ERROR_INITIALIZATION_FAILED);
+    assert(upload.cursor==before&&sink.barriers.empty());
+    unsigned auxCases=0;
+    std::vector<uint16_t> words(256*256);
+    for(unsigned i=0;i<words.size();++i)words[i]=uint16_t(i*31);
+    for(unsigned format=1;format<=3;++format)for(unsigned pattern=0;pattern<64;++pattern){
+        Aux aux;aux.format_=format;aux.bytes_=format==3?8:2;
+        aux.scratch_.reset(new uint16_t[256*256*aux.bytes_/2]);
+        aux.image_.image_.size={256,256};aux.image_.bytes_=aux.bytes_;
+        std::bitset<256> dirty;
+        for(unsigned i=0;i<256;++i)if((i+pattern)%((pattern%7)+2)==0)dirty.set(i);
+        TextureUploadArena staged;sink={};
+        assert(aux.updateDirtyRows(1,staged,1,dirty,words.data())==VK_SUCCESS);
+        assert(sink.copies==1&&sink.barriers.size()==2);
+        unsigned rows=0;
+        for(const auto& region:sink.regions){
+            const auto first=unsigned(region.imageOffset.y);
+            const auto count=region.imageExtent.height;rows+=count;
+            const auto components=aux.bytes_/2;
+            for(unsigned y=first;y<first+count;++y){
+                assert(dirty.test(y));
+                for(unsigned x=0;x<256;++x)for(unsigned j=0;j<components;++j){
+                    uint16_t actual;
+                    const size_t offset=region.bufferOffset+((y-first)*256+x)*aux.bytes_+j*2;
+                    std::memcpy(&actual,staged.data.data()+offset,2);
+                    assert(actual==uint16_t(words[y*256+x]^(0x1234u*(j+1)+format-1)));
+                }
+            }
+        }
+        assert(rows==dirty.count());++auxCases;
+    }
+    std::printf("PASS %u upload batch configurations and %u sparse auxiliary conversion configurations\n",cases,auxCases);
+}
