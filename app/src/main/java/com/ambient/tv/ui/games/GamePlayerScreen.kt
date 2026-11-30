@@ -400,7 +400,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val softwareNativeOutput = remember(session) {
         !core.hardware && !session.vulkan && BuildConfig.LIBRASHADER_NATIVE && settings.softwareFramebufferEnabled
     }
-    val nativeOutputEligible = session.vulkan || (softwareNativeOutput && nativeTransfer == GameVulkanTransferMode.SDR)
+    val nativeOutputEligible = session.vulkan || (softwareNativeOutput &&
+        (nativeTransfer == GameVulkanTransferMode.SDR || nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR))
     val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, storedEffect, toneMap != GameHdrToneMap.OFF)
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
@@ -541,7 +542,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var vulkanCoreSourceFormat by remember(session) { mutableStateOf(GameVulkanCoreSourceFormat()) }
     /** Actual libretro SET_PIXEL_FORMAT acceptance, independent of user settings. */
     var coreHdrHandshake by remember(session) { mutableStateOf(GameCoreHdrPixelHandshake()) }
-    val nativeSourceContract = GameVulkanHdrSourceEvidence.observe(
+    val nativeSourceContract = if (softwareNativeOutput) {
+        GameVulkanHdrSourceEvidence.observeSoftwareNegotiation(coreHdrHandshake)
+    } else GameVulkanHdrSourceEvidence.observe(
         core.id, session.vulkan,
         settings.effectiveCoreOptions(core, game.saveKey) + if (session.vulkan) core.vulkanOptions else core.glOptions,
         vulkanCoreSourceFormat,
