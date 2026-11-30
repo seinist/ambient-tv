@@ -1,11 +1,13 @@
 """Promote only exact optimized artifacts from successful trusted device runs."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 
+from core_device_qualification import bind_catalog_builds, bind_runner_artifacts, decode_json, qualify, read_json
 from run_core_benchmark import sha
 from validate_core_device_matrix import artifact_name
 
@@ -13,11 +15,12 @@ HEX = re.compile(r"[0-9a-f]{64}")
 PROFILES = {"optimized", "optimized-a57"}
 
 
-def optimized_proof(summary, source, run, job):
+def optimized_proof(summary, source, run, job, attempt):
     core, abi, profile = (job[k] for k in ("core", "abi", "profile"))
     if (profile not in PROFILES or summary.get("source_sha") != source or
             summary.get("device_run_id") != run or summary.get("abi") != abi or
-            summary.get("complete") is not True):
+            summary.get("complete") is not True or type(attempt) is not int or attempt < 1 or
+            type(summary.get("device_run_attempt")) is not int or summary["device_run_attempt"] != attempt):
         raise ValueError("Device run does not cover this release")
     catalog = summary.get("catalog_run_id", "")
     if not re.fullmatch(r"[0-9]+", catalog):
@@ -38,10 +41,11 @@ def optimized_proof(summary, source, run, job):
     binary = measured["binary_sha256"]
     if len(measured["runs"]) < 3 or len(hashes) != 1 or not HEX.fullmatch(next(iter(hashes))) or not HEX.fullmatch(binary):
         raise ValueError("Inconsistent measured artifact")
-    if comparison.get("page_size") not in (4096, 16384, 65536):
-        raise ValueError("Missing runtime page size")
+    page = comparison.get("page_size")
+    if type(page) is not int or page != summary.get("expected_page_size") or page not in ((4096, 16384) if abi == "arm64-v8a" else (4096,)):
+        raise ValueError("Missing or mismatching requested runtime page size")
     return dict(core=core, abi=abi, profile=profile, source_sha=source, device_run_id=run,
-                catalog_run_id=catalog, binary_sha256=binary, build_report_sha256=next(iter(hashes)),
+                device_run_attempt=attempt, catalog_run_id=catalog, binary_sha256=binary, build_report_sha256=next(iter(hashes)),
                 release_fingerprint=job["fingerprint"], page_size=comparison["page_size"],
                 state_validation=entry["state_validation"],
                 state_validation_limitation=entry.get("state_validation_limitation"),
@@ -55,37 +59,65 @@ def gh(*args):
 def trusted_runs(repo, source, workflow):
     path = f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={source}&status=success&per_page=100"
     pages = json.loads(gh("api", "--paginate", "--slurp", path))
-    return {str(r["id"]) for page in pages for r in page["workflow_runs"]
+    return {str(r["id"]): r["run_attempt"] for page in pages for r in page["workflow_runs"]
             if r.get("event") == "workflow_dispatch" and r.get("head_branch") == "main"
-            and r.get("head_sha") == source and r.get("conclusion") == "success"
+            and r.get("head_sha") == source and r.get("status") == "completed" and r.get("conclusion") == "success"
+            and type(r.get("run_attempt")) is int and r["run_attempt"] > 0
             and r.get("head_repository", {}).get("full_name") == repo
             and r.get("repository", {}).get("full_name") == repo
             and r.get("path") == ".github/workflows/" + workflow}
 
 
-def collect(repo, source, matrix, directory):
+def collect(repo, source, matrix, directory, catalog_path=None):
     jobs = matrix["include"]
     if not jobs:
         return {}
+    catalog_bytes = (catalog_path or Path(__file__).resolve().parents[1] / "cores/cores.json").read_bytes()
+    catalog = decode_json(catalog_bytes)
+    catalog_sha = hashlib.sha256(catalog_bytes).hexdigest()
     candidates = trusted_runs(repo, source, "core-catalog-validation.yml")
-    devices = sorted(trusted_runs(repo, source, "core-device-validation.yml"), key=int, reverse=True)
+    runners = trusted_runs(repo, source, "core-benchmark-runner.yml")
+    devices = trusted_runs(repo, source, "core-device-validation.yml")
     proofs = {}
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp)
+        catalog_proofs = {}
+        runner_paths = set()
         for abi in sorted({job["abi"] for job in jobs}):
             needed = {job["artifact"]: job for job in jobs if job["abi"] == abi}
-            for run in devices:
+            for run in sorted(devices, key=int, reverse=True):
                 folder = temp / (run+"-"+abi)
                 folder.mkdir()
                 try:
                     gh("run", "download", run, "--repo", repo, "-n", "core-device-validation-summary-"+abi, "-D", str(folder))
-                    summary = json.loads((folder/"summary.json").read_text())
-                except (OSError, ValueError, subprocess.CalledProcessError):
+                    summary = read_json(folder/"summary.json")
+                    catalog_run, runner_run = summary["catalog_run_id"], summary["runner_run_id"]
+                    if (summary.get("abi") != abi or type(summary.get("device_run_attempt")) is not int or
+                            summary["device_run_attempt"] != devices[run] or catalog_run not in candidates or runner_run not in runners):
+                        continue
+                    report = qualify(catalog, [summary], source, catalog_run, runner_run)
+                    if catalog_run not in catalog_proofs:
+                        proof_dir = temp / ("catalog-" + catalog_run)
+                        gh("run", "download", catalog_run, "--repo", repo, "-n", "catalog-build-evidence", "-D", str(proof_dir))
+                        evidence_bytes = (proof_dir / "catalog-build-evidence.json").read_bytes()
+                        catalog_proofs[catalog_run] = (decode_json(evidence_bytes), hashlib.sha256(evidence_bytes).hexdigest())
+                    evidence, evidence_sha = catalog_proofs[catalog_run]
+                    bind_catalog_builds(report, catalog, evidence, catalog_sha, evidence_sha, candidates[catalog_run])
+                    runner_root = temp / ("runner-" + runner_run)
+                    if (runner_run, abi) not in runner_paths:
+                        gh("run", "download", runner_run, "--repo", repo, "-n", "core-benchmark-runner-" + abi, "-D", str(runner_root / abi))
+                        runner_paths.add((runner_run, abi))
+                    bind_runner_artifacts(report, runner_root, runners[runner_run])
+                except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError):
                     continue
                 for name, job in list(needed.items()):
                     try:
-                        proof = optimized_proof(summary, source, run, job)
+                        proof = optimized_proof(summary, source, run, job, devices[run])
+                        proof.update(runner_run_id=runner_run, runner_run_attempt=runners[runner_run],
+                                     runner_sha256=report["runner_sha256_by_abi"][abi],
+                                     catalog_run_attempt=candidates[catalog_run],
+                                     catalog_build_evidence_sha256=evidence_sha)
                     except (KeyError, TypeError, ValueError):
                         continue
                     if proof["catalog_run_id"] not in candidates:
