@@ -473,6 +473,49 @@ class CoreUpdateTest(unittest.TestCase):
                 self.assertEqual(hotpaths.call_count, 1)
                 self.assertEqual(prepare.call_count, 1)
 
+    def test_public_default_frame_preflight_uses_pristine_sources(self):
+        catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
+        for name, helper, relative in (
+                ("mgba", "prepare_cmake", "src/platform/libretro/libretro.c"),
+                ("pokemini", "prepare_ndk", "libretro/libretro.c")):
+            core = catalog[name]
+            for baseline_drift in (False, True):
+                with self.subTest(core=name, baseline_drift=baseline_drift):
+                    profiles = []
+
+                    def optional_hotpaths(root, candidate):
+                        self.assertEqual(candidate, name)
+                        path = root / relative
+                        self.assertEqual(path.read_bytes(), b"original")
+                        path.write_bytes(b"optimized")
+
+                    def compatibility(root, candidate, replace, *, compatibility_only):
+                        self.assertEqual(candidate, name)
+                        self.assertTrue(compatibility_only)
+                        path = root / relative
+                        self.assertEqual(path.read_bytes(), b"original")
+                        path.write_bytes(b"compatible")
+
+                    def build(root, candidate, profile):
+                        self.assertEqual(candidate, name)
+                        profiles.append(profile)
+                        path = root / relative
+                        expected = (b"optimized" if profile == "optimized" else
+                                    b"compatible" if name == "pokemini" else b"original")
+                        self.assertEqual(path.read_bytes(), expected)
+                        if profile == "baseline" and baseline_drift:
+                            raise ValueError("Default-only frame contract drift")
+
+                    with mock.patch.object(updater, "get_bytes", return_value=b"original") as fetch, \
+                            mock.patch("core_hotpath_patches.prepare_hotpaths", side_effect=optional_hotpaths), \
+                            mock.patch("core_build_policy.prepare_remaining", side_effect=compatibility) as compat, \
+                            mock.patch("core_build_policy." + helper, side_effect=build):
+                        self.assertEqual(updater.core_candidate_compatible(core, NEW), not baseline_drift)
+                        self.assertEqual(profiles, ["optimized", "baseline"])
+                        self.assertEqual(compat.call_count, int(name == "pokemini"))
+                        urls = [call.args[0] for call in fetch.call_args_list]
+                        self.assertEqual(len(urls), len(set(urls)))
+
     def test_candidate_anchor_preflight(self):
         from core_hotpath_remaining import PATCHES
         # Use a currently shipped, single-anchor source recipe.
