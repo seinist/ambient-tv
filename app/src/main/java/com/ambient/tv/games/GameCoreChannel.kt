@@ -2,6 +2,8 @@ package com.ambient.tv.games
 
 import com.ambient.tv.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -285,15 +287,26 @@ class GameCoreChannel @Inject constructor() {
     private suspend fun fetchReleaseHistory(pageSize: Int): List<CachedRelease> {
         val releases = mutableListOf<CachedRelease>()
         val budget = CoreReleaseHistoryBudget()
+        val context = currentCoroutineContext()
         for (page in 1..100) {
+            context.ensureActive()
             val batch = json.decodeFromString(ListSerializer(Release.serializer()),
                 decodeCoreChannelUtf8(get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page")))
+            context.ensureActive()
             for (release in batch) {
+                context.ensureActive()
                 if (release.draft || indexedProfiles.none { matchesChannel(release.tag, release.prerelease, it) }) continue
-                val assets = budget.compactAssets(release.tag, release.assets.asSequence().map { it.name }, release.published)
+                val assets = budget.compactAssets(release.tag, release.assets.asSequence().map { it.name }, release.published) {
+                    context.ensureActive()
+                }
                 releases += CachedRelease(release.tag, release.prerelease, release.published, assets)
             }
-            if (batch.size < pageSize) return releases.sortedByDescending { it.published.orEmpty() }
+            context.ensureActive()
+            if (batch.size < pageSize) {
+                val sorted = releases.sortedByDescending { it.published.orEmpty() }
+                context.ensureActive()
+                return sorted
+            }
         }
         throw IOException("Core release history exceeds supported search limit")
     }
