@@ -118,4 +118,63 @@ class GameDiscDescriptorSnapshotTest {
             }
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun parserFailureIsAuthoritativeOnlyForUnchangedLocalSource() {
+        val file = Files.createTempFile("disc-parse-failure", ".m3u").toFile()
+        val invalid = DoomPlaylistFormatException("bad playlist")
+        try {
+            file.writeText("bad")
+            assertSame(invalid, assertThrows(DoomPlaylistFormatException::class.java) {
+                readLocalDiscSnapshot(file, { it.toInt() }) { throw invalid }
+            })
+            val error = assertThrows(IOException::class.java) {
+                readLocalDiscSnapshot(file, { it.toInt() }) {
+                    file.appendText("!")
+                    throw invalid
+                }
+            }
+            assertFalse(error is DoomPlaylistFormatException)
+            assertTrue(error.suppressed.contains(invalid))
+            file.delete()
+            assertFalse(assertThrows(IOException::class.java) {
+                doomPlaylistReferences(file)
+            } is DoomPlaylistFormatException)
+        } finally { file.delete() }
+    }
+
+    @Test fun wrappedBackendCancellationNeverRevalidatesOrPublishes() {
+        for (stage in listOf("size", "read", "parse")) {
+            var queries = 0
+            val wrapped = IOException("wrapped", java.nio.channels.ClosedByInterruptException())
+            val source = object : SeekableMedia {
+                override val size: Long
+                    get() {
+                        queries++
+                        if (stage == "size") throw wrapped
+                        return 1L
+                    }
+                override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                    if (stage == "read") throw wrapped
+                    return 1
+                }
+                override fun close() = Unit
+            }
+            try {
+                assertThrows(InterruptedIOException::class.java) {
+                    if (stage == "parse") {
+                        parseObservedDiscSnapshot({ queries++ }) { throw wrapped }
+                    } else {
+                        val size = observeDiscDescriptorSize(source)
+                        readSeekableDiscSnapshot(source, size.toInt())
+                    }
+                }
+                assertTrue(Thread.interrupted())
+                assertEquals(if (stage == "parse") 0 else 1, queries)
+            } finally { Thread.interrupted() }
+        }
+        val timeout = java.net.SocketTimeoutException("ordinary timeout")
+        assertSame(timeout, assertThrows(java.net.SocketTimeoutException::class.java) {
+            discDescriptorIo { throw timeout }
+        })
+    }
 }
