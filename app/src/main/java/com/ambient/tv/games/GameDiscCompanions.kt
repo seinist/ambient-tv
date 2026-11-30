@@ -71,21 +71,48 @@ internal fun discCompanionNames(file: File): List<String> {
     return names
 }
 
-internal fun validateDiscCompanions(main: File): Boolean = try {
-    val root = main.absoluteFile.parentFile?.canonicalFile ?: throw IOException("Missing disc directory")
+/** Return the actual reachable graph, retaining the caller's cache-directory spelling. */
+internal fun collectDiscCompanionFiles(main: File, rootReferences: ((File) -> List<String>)? = null): List<File>? = try {
+    val parent = main.absoluteFile.parentFile ?: throw IOException("Missing disc directory")
+    val root = parent.canonicalFile
     val traversal = GameDiscCompanionTraversal()
+    val files = ArrayList<File>()
     fun walk(relative: String, depth: Int) {
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
         if (!traversal.begin(relative, depth)) return
         val file = File(root, relative)
         if (file.canonicalFile != file || !file.isFile || file.length() <= 0L)
             throw IOException("Missing or unsafe disc companion: $relative")
-        for (reference in discCompanionNames(file)) walk(discCompanionPath(relative, reference), depth + 1)
+        files.add(File(parent, relative))
+        val references = if (depth == 0 && rootReferences != null) rootReferences(file) else discCompanionNames(file)
+        for (reference in references) walk(discCompanionPath(relative, reference), depth + 1)
         traversal.finish(relative)
     }
     walk(main.name, 0)
-    true
+    files
+} catch (error: java.io.InterruptedIOException) {
+    throw error
 } catch (_: IOException) {
-    false
+    null
 } catch (_: SecurityException) {
-    false
+    null
+}
+
+internal fun validateDiscCompanions(main: File): Boolean = collectDiscCompanionFiles(main) != null
+
+internal fun discCacheStamp(stamp: String, doom: Boolean): String = "disc-v1:$stamp:${if (doom) "doom" else "disc"}"
+
+internal fun discCacheManifestMatches(marker: File, main: File, stamp: String,
+                                     rootReferences: ((File) -> List<String>)? = null): Boolean {
+    val root = main.absoluteFile.parentFile ?: return false
+    val recorded = readGameCacheManifest(marker, root, stamp, GameDiscCompanionTraversal.MAX_FILES) ?: return false
+    val current = collectDiscCompanionFiles(main, rootReferences) ?: return false
+    return recorded.size == current.size && recorded.toSet() == current.toSet()
+}
+
+internal fun writeDiscCacheManifest(marker: File, main: File, stamp: String,
+                                    rootReferences: ((File) -> List<String>)? = null) {
+    val root = main.absoluteFile.parentFile ?: throw IOException("Missing disc directory")
+    val files = collectDiscCompanionFiles(main, rootReferences) ?: throw IOException("Incomplete or unsafe disc game")
+    writeGameCacheManifest(marker, root, stamp, files, GameDiscCompanionTraversal.MAX_FILES)
 }

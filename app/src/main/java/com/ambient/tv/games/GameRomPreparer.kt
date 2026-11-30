@@ -152,8 +152,12 @@ class GameRomPreparer @Inject constructor(
         val marker = File(folder, ".complete")
         val stamp = "${entry.size}:${entry.modified}"
         val main = File(folder, safeName(entry.name))
-        val archiveCached = marker.isFile && marker.readText() == stamp &&
-            main.isFile && (entry.size <= 0L || main.length() == entry.size) && cachedCompanionsComplete(main)
+        val descriptor = ext in setOf("cue", "gdi", "m3u")
+        val companionStamp = discCacheStamp(stamp, doomPlaylist)
+        val rootReferences: ((File) -> List<String>)? = if (doomPlaylist) ::doomPlaylistReferences else null
+        val archiveCached = main.isFile && (entry.size <= 0L || main.length() == entry.size) &&
+            if (descriptor) discCacheManifestMatches(marker, main, companionStamp, rootReferences)
+            else marker.isFile && marker.length() <= 256L && marker.readText() == stamp && cachedCompanionsComplete(main)
         if (ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
             val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId)
@@ -210,7 +214,8 @@ class GameRomPreparer @Inject constructor(
             copy(source, path, entry.size, main, onProgress, mainBudget)
             copyDiscCompanions(source, path, main, folder, doomPlaylist)
             if (doomPlaylist) requireDoomPlaylist(main)
-            marker.writeText(stamp)
+            if (descriptor) writeDiscCacheManifest(marker, main, companionStamp, rootReferences)
+            else marker.writeText(stamp)
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
