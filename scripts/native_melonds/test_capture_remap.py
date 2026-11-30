@@ -141,6 +141,37 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Exercise the production idle-loss predicate and recovery method.
+        wrapper_patches = [
+            ast.literal_eval(node.value)
+            for node in source.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "PATCHES"
+                    for target in node.targets)
+        ]
+        if len(wrapper_patches) != 1:
+            raise RuntimeError("Missing or ambiguous native wrapper patch list")
+        fallback_hooks = [new.split("void MelonDsDs::RenderStateWrapper::Apply", 1)[0]
+                          for path, _, new in wrapper_patches[0]
+                          if path == "render/render.cpp"
+                          and new.startswith("bool MelonDsDs::RenderStateWrapper::SoftwareFallbackRequested()")]
+        if len(fallback_hooks) != 1:
+            raise RuntimeError("Missing or ambiguous wrapper fallback predicate")
+        (work / "ambient_wrapper_fallback_requested_hook.inc").write_text(fallback_hooks[0])
+        for production, prefix, suffix, name in (
+            (wrapper, "    bool Failed() const noexcept", "    bool ContextReset(", "ambient_wrapper_failed_hook.inc"),
+            (engine, "    void recoverSubmittedCaptures()", "    bool pendingCaptureLines", "ambient_capture_recovery_hook.inc"),
+        ):
+            start = production.index(prefix)
+            end = production.index(suffix, start)
+            (work / name).write_text(production[start:end])
+        executable = work / "renderer-recovery-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_renderer_recovery_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Verify the exact frame-retirement and upload-fence admission
         # methods with deterministic driver outcomes, including timeouts.
         slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
