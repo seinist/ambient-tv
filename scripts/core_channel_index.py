@@ -1,10 +1,12 @@
 """Publish the already-signed complete release manifest as one atomic Git ref."""
 import argparse
 import base64
+from datetime import datetime
 import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 # Public release channels only. JIT/PGO/renderer candidates remain artifacts.
 PROFILES = {"baseline", "optimized", "optimized-a57"}
@@ -26,10 +28,34 @@ def encode(release, profile):
 def git(*args, input=None):
     return subprocess.check_output(["git",*args],input=input).decode().strip()
 
+def verified_payload(payload, profile):
+    """Authenticate exact index bytes before trusting their tag or timestamp."""
+    data = json.loads(payload)
+    manifest = base64.b64decode(data["manifest"], validate=True)
+    signature = base64.b64decode(data["signature"], validate=True)
+    with tempfile.TemporaryDirectory(prefix="core-index-verify-") as directory:
+        root = Path(directory)
+        (root / "manifest.json").write_bytes(manifest)
+        (root / "manifest.json.sig").write_bytes(signature)
+        subprocess.run(["openssl", "dgst", "-sha256", "-verify", "cores/signing-public.pem",
+                        "-signature", str(root / "manifest.json.sig"), str(root / "manifest.json")],
+                       check=True, stdout=subprocess.DEVNULL)
+    parsed = json.loads(manifest)
+    tag = parsed["tag"]
+    prefix = "cores-" if profile == "baseline" else "core-experiments-" + profile + "--"
+    if (parsed.get("version") != 1 or parsed.get("profile") != profile
+            or not isinstance(tag, str) or not tag.startswith(prefix)
+            or not re.fullmatch(r"[a-z0-9-]{1,160}", tag)):
+        raise ValueError("Invalid signed channel index identity")
+    # The publisher emits UTC second-resolution timestamps. Parse instead
+    # of comparing untrusted strings lexicographically.
+    created = datetime.strptime(parsed["created"], "%Y-%m-%dT%H:%M:%SZ")
+    return parsed, created, manifest
+
+
 def publish(release, profile):
     payload = encode(release, profile)
-    subprocess.run(["openssl","dgst","-sha256","-verify","cores/signing-public.pem",
-                    "-signature",str(release/"manifest.json.sig"),str(release/"manifest.json")],check=True)
+    incoming, incoming_created, incoming_manifest = verified_payload(payload, profile)
     ref = "refs/heads/core-index-"+profile
     rows = git("ls-remote","--heads","origin",ref).splitlines()
     if len(rows)>1:
@@ -39,10 +65,16 @@ def publish(release, profile):
         git("fetch","--no-tags","--depth=1","origin",ref)
         if git("rev-parse","FETCH_HEAD")!=old:
             raise ValueError("Channel index advanced concurrently")
-        previous=json.loads(git("show",old+":index.json"))
-        prior=json.loads(base64.b64decode(previous["manifest"]))
-        incoming=json.loads((release/"manifest.json").read_bytes())
-        if prior.get("profile")!=profile or (prior["tag"]!=incoming["tag"] and prior.get("created","")>=incoming.get("created","")):
+        previous = git("show", old + ":index.json")
+        # A corrupt or unauthenticated predecessor is a manual-repair case,
+        # not permission to discard rollback protection.
+        prior, prior_created, prior_manifest = verified_payload(previous, profile)
+        if prior["tag"] == incoming["tag"]:
+            if prior_manifest != incoming_manifest:
+                raise ValueError("Refusing to replace signed manifest under the same release tag")
+            if json.loads(previous) == json.loads(payload):
+                return  # Idempotent promotion, including retry after success.
+        elif prior_created >= incoming_created:
             raise ValueError("Refusing to roll the channel index backward")
     blob = git("hash-object","-w","--stdin",input=payload)
     tree = git("mktree",input=f"100644 blob {blob}\tindex.json\n".encode())
