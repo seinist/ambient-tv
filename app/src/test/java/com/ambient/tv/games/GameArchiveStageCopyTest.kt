@@ -228,4 +228,55 @@ class GameArchiveStageCopyTest {
             }
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun archiveOwnerMustCloseBeforeCommitAndSourceMustStillMatch() {
+        val root = java.nio.file.Files.createTempDirectory("stage-owner").toFile()
+        val target = java.io.File(root, "rom.bin")
+        val previous = byteArrayOf(9, 8)
+        val bytes = byteArrayOf(1, 2, 3)
+        try {
+            for (mode in 0..4) {
+                target.writeBytes(previous)
+                var ownerClosed = false
+                var sourceVerified = false
+                val owner = java.io.Closeable {
+                    assertArrayEquals(previous, target.readBytes())
+                    assertEquals(1, root.listFiles()!!.count { it.name.endsWith(".partial") })
+                    ownerClosed = true
+                    if (mode == 1) throw java.io.IOException("container close failure")
+                    if (mode == 2) Thread.currentThread().interrupt()
+                    if (mode == 4) {
+                        val partial = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                        java.io.RandomAccessFile(partial, "rw").use { it.setLength(1) }
+                    }
+                }
+                val run = {
+                    withGameRomStage(verifySource = {
+                        assertTrue(ownerClosed)
+                        sourceVerified = true
+                        if (mode == 3) throw GameArchiveException("source length changed")
+                    }) { transaction ->
+                        owner.use {
+                            transaction.prepare(ByteArrayInputStream(bytes), { target }, 3, 3, null) {}
+                            assertArrayEquals(previous, target.readBytes())
+                        }
+                    }
+                }
+                try {
+                    if (mode == 0) {
+                        assertEquals(target, run())
+                        assertArrayEquals(bytes, target.readBytes())
+                    } else {
+                        assertThrows(java.io.IOException::class.java) { run() }
+                        assertArrayEquals(previous, target.readBytes())
+                    }
+                } finally { Thread.interrupted() }
+                assertTrue(ownerClosed)
+                assertEquals(mode !in 1..2, sourceVerified)
+                assertEquals(listOf(target), root.listFiles()!!.toList())
+            }
+            assertNull(withGameRomStage(verifySource = { error("No candidate to publish") }) {})
+        } finally { root.deleteRecursively() }
+    }
+
 }
