@@ -487,6 +487,8 @@ object GameArchives {
         onProgress: (Float?) -> Unit,
     ): File? {
         require(maxOutputBytes in 1..MAX_BYTES)
+        val format = GameSystems.extension(archiveName)
+        if (format != "zip" && format != "7z" && format != "gz") return null
         val archiveSource = GameArchiveMediaSnapshot(media)
         return withGameRomStage(verifySource = { archiveSource.checkedSize() }) { transaction ->
             fun write(name: String, expectedSize: Long, input: InputStream, expectedCrc: Long? = null) {
@@ -504,7 +506,7 @@ object GameArchives {
                 return detected?.id in setOf("vectrex", "odyssey2", "colecovision") &&
                     GameSystems.forAssignedFile(name, systemId, detected) != null
             }
-            when (GameSystems.extension(archiveName)) {
+            when (format) {
                 "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(archiveSource)).get().use { zip ->
                     val files = boundedProbeEntries(zip.entries.asSequence())?.filterNot { it.isDirectory }
                         ?: return@use

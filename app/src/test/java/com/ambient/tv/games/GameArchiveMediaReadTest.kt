@@ -114,4 +114,60 @@ class GameArchiveMediaReadTest {
         }
     }
 
+
+    @Test fun realArchiveStagesDoNotPublishAfterSourceLengthChangesInProgressCallback() {
+        val root = java.nio.file.Files.createTempDirectory("stage-source-length").toFile()
+        val payload = ByteArray(4096) { it.toByte() }
+        val zipBytes = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("game.gba"))
+                zip.write(payload)
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        val gzipBytes = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.GZIPOutputStream(out).use { it.write(payload) }
+        }.toByteArray()
+        val sevenFile = java.io.File(root, "fixture.7z")
+        try {
+            org.apache.commons.compress.archivers.sevenz.SevenZOutputFile(sevenFile).use { seven ->
+                seven.putArchiveEntry(org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry().apply {
+                    name = "game.gba"
+                    size = payload.size.toLong()
+                })
+                seven.write(payload)
+                seven.closeArchiveEntry()
+            }
+            val archives = listOf("game.zip" to zipBytes, "game.gba.gz" to gzipBytes,
+                "game.7z" to sevenFile.readBytes())
+            for ((name, bytes) in archives) for (change in listOf(false, true)) {
+                val content = java.io.File(root, "$name-$change")
+                val media = object : SeekableMedia {
+                    var reported = bytes.size.toLong()
+                    override val size: Long get() = reported
+                    override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                        if (position >= bytes.size) return -1
+                        val n = minOf(count, bytes.size - position.toInt())
+                        bytes.copyInto(buffer, 0, position.toInt(), position.toInt() + n)
+                        return n
+                    }
+                    override fun close() = Unit
+                }
+                val run = {
+                    GameArchives.stageSingle(name, media, content, payload.size.toLong()) {
+                        if (change) media.reported = bytes.size + 1L
+                    }
+                }
+                if (change) {
+                    assertThrows(java.io.IOException::class.java) { run() }
+                    assertFalse(content.walkTopDown().any { it.isFile })
+                } else {
+                    val result = checkNotNull(run())
+                    assertArrayEquals(payload, result.readBytes())
+                    assertEquals(listOf(result), content.walkTopDown().filter { it.isFile }.toList())
+                }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
 }

@@ -54,7 +54,7 @@ internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
 
 /** A decoder may catch a read failure or buffer its final bytes. Check the same
  * source after closing the container before accepting its probe result. */
-internal inline fun <T> withArchiveMediaSnapshot(media: SeekableMedia, block: (GameArchiveMediaSnapshot) -> T): T {
+internal fun <T> withArchiveMediaSnapshot(media: SeekableMedia, block: (GameArchiveMediaSnapshot) -> T): T {
     val source = GameArchiveMediaSnapshot(media)
     val result = block(source)
     source.checkedSize()
