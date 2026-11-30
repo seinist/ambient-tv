@@ -39,9 +39,9 @@ internal fun copyGameMedia(
     }
     checkActive()
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-    // A listing may supply a stale length when the opened source cannot report its own.
-    // Verify EOF when the copy stopped at that unverified length, without writing excess bytes.
-    if (total != null && (sourceSize < 0L || (!exactSize && sourceSize == 0L))) {
+    // Exact engine copies also probe EOF when the opened handle reports a known size:
+    // the length may be a snapshot and the underlying file may have grown.
+    if (total != null && (exactSize || sourceSize <= 0L)) {
         if (media.read(position, buffer, 1) != -1)
             throw IOException("ROM size changed while copying; rescan the source")
         checkActive()
