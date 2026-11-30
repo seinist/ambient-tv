@@ -165,10 +165,12 @@ internal fun copyGameArtwork(input: InputStream, output: OutputStream): Long {
     var count = 0L
     while (true) {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
-        val read = input.read(buffer)
+        // Probe at most one byte beyond the limit; never fetch a full extra NAS/HTTP block.
+        val requested = minOf(buffer.size.toLong(), GameArtworkFiles.MAX_IMAGE_BYTES - count + 1).toInt()
+        val read = input.read(buffer, 0, requested)
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
         if (read == -1) return count
-        if (read !in 1..buffer.size) throw IOException("Artwork input returned an invalid read length")
+        if (read !in 1..requested) throw IOException("Artwork input returned an invalid read length")
         count += read
         if (count > GameArtworkFiles.MAX_IMAGE_BYTES)
             throw GameArtworkValidationException(GameArtworkFailure.BYTES)
