@@ -198,6 +198,11 @@ class GamePlayerViewModel @Inject constructor(
         return true
     }
 
+    private suspend fun publishLaunchState(value: GameUiState) {
+        currentCoroutineContext().ensureActive()
+        mutable.value = value
+    }
+
     private fun load() {
         val progress = launchProgress.begin(GameUiState.Preparing(null))
         launchOperation operation@{
@@ -211,7 +216,7 @@ class GamePlayerViewModel @Inject constructor(
                 throw cancelled
             } catch (_: Exception) {
                 progress.close()
-                mutable.value = GameUiState.Failed(GameFailure.PREVIOUS_SESSION)
+                publishLaunchState(GameUiState.Failed(GameFailure.PREVIOUS_SESSION))
                 return@operation
             }
             val loadedGame = try {
@@ -224,14 +229,14 @@ class GamePlayerViewModel @Inject constructor(
                 }
             } catch (error: GameDirectUnavailableException) {
                 directFailed = true
-                mutable.value = GameUiState.Failed(GameFailure.DIRECT_ACCESS, error.message)
+                publishLaunchState(GameUiState.Failed(GameFailure.DIRECT_ACCESS, error.message))
                 return@operation
             } catch (error: UnknownGameException) {
-                mutable.value = GameUiState.Failed(GameFailure.UNKNOWN_SYSTEM, error.name); return@operation
+                publishLaunchState(GameUiState.Failed(GameFailure.UNKNOWN_SYSTEM, error.name)); return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                mutable.value = GameUiState.Failed(GameFailure.NOT_FOUND, error.message); return@operation
+                publishLaunchState(GameUiState.Failed(GameFailure.NOT_FOUND, error.message)); return@operation
             }
             // Keep ownership of any mounted ROM while resolving the very same offline title
             // projection used by the game grid. Never reopen the source or scrape on launch.
@@ -250,14 +255,14 @@ class GamePlayerViewModel @Inject constructor(
             val game = loadedGame.copy(title = displayTitle?.takeIf(String::isNotBlank) ?: loadedGame.title)
             prepared = game
             directFailed = game.direct
-            val abi = cores.abi ?: run { mutable.value = GameUiState.Failed(GameFailure.NO_ABI); return@operation }
+            val abi = cores.abi ?: run { publishLaunchState(GameUiState.Failed(GameFailure.NO_ABI)); return@operation }
             val settings = GameSettings.state
             val selection = if (testingCore) GameCoreExperiment.fromSelectionKey(savedArguments.get<String>("experiment").orEmpty()) else null
             val selectedCore = selection?.let { game.system.core(it.coreId) }
             if (testingCore && (selection == null || selectedCore == null ||
                     (selection.source !in GameCoreSource.regular && !settings.coreExperimentsEnabled) ||
                     !selection.source.supportsPlaybackPreference(selectedCore, abi))) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE)
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE))
                 return@operation
             }
             // Remote firmware must be synchronized before selecting a compatible emulator.
@@ -283,42 +288,43 @@ class GamePlayerViewModel @Inject constructor(
                     else cores.resolvePreferredSource(candidate, source)
                 }
             } catch (error: GameCoreIncompatibleException) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message))
                 return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message)
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message))
                 return@operation
             }
             val chosen = resolution.core
             when (resolution) {
                 is GameCoreLaunchResolution.NoAbi -> {
-                    mutable.value = GameUiState.Failed(GameFailure.NO_ABI, chosen.name)
+                    publishLaunchState(GameUiState.Failed(GameFailure.NO_ABI, chosen.name))
                     return@operation
                 }
                 is GameCoreLaunchResolution.Incompatible -> {
-                    mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name)
+                    publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name))
                     return@operation
                 }
                 is GameCoreLaunchResolution.MissingFirmware -> {
-                    mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, resolution.file)
+                    publishLaunchState(GameUiState.Failed(GameFailure.BIOS_MISSING, resolution.file))
                     return@operation
                 }
                 else -> Unit
             }
             // Check the actual selected emulator, not the initial strategy preference.
             if (game.direct && !chosen.directFile) {
+                currentCoroutineContext().ensureActive()
                 forceCache = true
                 load()
                 return@operation
             }
             when (resolution) {
                 is GameCoreLaunchResolution.Consent ->
-                    mutable.value = GameUiState.ConfirmBuildbot(game, chosen, resolution.reason)
+                    publishLaunchState(GameUiState.ConfirmBuildbot(game, chosen, resolution.reason))
                 is GameCoreLaunchResolution.Ready -> {
                     val core = cores.installed(chosen, resolution.source)
-                    if (core == null) mutable.value = GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolution.source)
+                    if (core == null) publishLaunchState(GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolution.source))
                     else start(game, chosen, core, resolution.source)
                 }
                 else -> error("Unresolved game launch")
@@ -349,14 +355,14 @@ class GamePlayerViewModel @Inject constructor(
                     progress.close()
                 }
             } catch (error: GameCoreBuildbotConsentRequired) {
-                mutable.value = GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty())
+                publishLaunchState(GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty()))
                 return@operation
             } catch (error: GameCoreIncompatibleException) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message); return@operation
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)); return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message); return@operation
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message)); return@operation
             }
             start(game, chosen, file, source)
         }
@@ -377,7 +383,7 @@ class GamePlayerViewModel @Inject constructor(
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (_: Exception) {
-            mutable.value = GameUiState.Failed(GameFailure.PREVIOUS_SESSION)
+            publishLaunchState(GameUiState.Failed(GameFailure.PREVIOUS_SESSION))
             return
         }
         val initialPackSelection = GameSettings.state.packShader(game.system, game.saveKey)
@@ -386,7 +392,7 @@ class GamePlayerViewModel @Inject constructor(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)
+            publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message))
             return
         }
         val fresh = startFresh
@@ -430,7 +436,7 @@ class GamePlayerViewModel @Inject constructor(
             savedArguments["fresh"] = false
             startFresh = false
         }
-        mutable.value = GameUiState.Ready(session)
+        publishLaunchState(GameUiState.Ready(session))
     }
 
     private fun refreshStates(game: PreparedGame) {
