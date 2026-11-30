@@ -99,7 +99,9 @@ int main(void) {
 
 def candidate_source():
     source = GUARD + ORIGINAL
-    for _, old, new in PATCHES["mgba"]:
+    for path, old, new in PATCHES["mgba"]:
+        if path != "src/platform/libretro/libretro.c":
+            continue
         if source.count(old) != 1:
             raise AssertionError("mGBA fixture drift: " + old[:80])
         source = source.replace(old, new)
