@@ -6,13 +6,31 @@ import java.io.InterruptedIOException
 import java.nio.ByteBuffer
 import java.util.Locale
 
-/** Reject incomplete track tables consistently for direct and cached games. */
-internal fun parseGdiTrackNames(text: String): List<String> {
-    val tracks = GameRomPreparer.gdiFiles(text)
-    val count = text.lineSequence().firstOrNull()?.trim()?.toIntOrNull()
-    if (count != tracks.size || tracks.isEmpty() ||
-        text.lineSequence().count { it.isNotBlank() } != tracks.size + 1)
-        throw IOException("Malformed GDI track list")
+private val gdiTrackPattern = Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+("[^"]+"|\S+)\s+\d+\s*$""")
+
+private fun gdiTrackName(line: String): String? =
+    gdiTrackPattern.matchEntire(line.trim())?.groupValues?.get(1)?.trim('"')?.takeIf(String::isNotBlank)
+
+/** Retain the historical permissive helper for callers that only need names. */
+internal fun legacyGdiTrackNames(text: String): List<String> =
+    text.lineSequence().drop(1).mapNotNull(::gdiTrackName).toList()
+
+/** Reject incomplete track tables in one bounded pass, using one compiled pattern. */
+internal fun parseGdiTrackNames(text: String, maxTracks: Int = GameDiscCompanionTraversal.MAX_FILES): List<String> {
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    val lines = text.lineSequence().iterator()
+    val count = if (lines.hasNext()) lines.next().trim().toIntOrNull() else null
+    if (count == null || count !in 1..minOf(maxTracks, GameDiscCompanionTraversal.MAX_FILES))
+        throw IOException("Invalid GDI track count")
+    val tracks = ArrayList<String>(count)
+    while (lines.hasNext()) {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        val line = lines.next()
+        if (line.isBlank()) continue
+        if (tracks.size == count || '\u0000' in line) throw IOException("Malformed GDI track list")
+        tracks.add(gdiTrackName(line) ?: throw IOException("Malformed GDI track list"))
+    }
+    if (tracks.size != count) throw IOException("Incomplete GDI track list")
     return tracks
 }
 
@@ -38,8 +56,7 @@ internal fun readDirectGdiNames(
     checkActive()
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
     val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-    val tracks = parseGdiTrackNames(text)
-    if (tracks.size > maxTracks) throw IOException("Too many direct GDI tracks")
+    val tracks = parseGdiTrackNames(text, maxTracks)
     val names = listOf(descriptor) + tracks
     val seen = HashSet<String>()
     for (name in names) {

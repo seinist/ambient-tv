@@ -503,11 +503,7 @@ class GameRomPreparer @Inject constructor(
         }.filter { it.isNotBlank() }.toList()
 
         /** Dreamcast GDI: track number, LBA, type, sector size, filename, offset. */
-        internal fun gdiFiles(gdi: String): List<String> =
-            gdi.lineSequence().drop(1).mapNotNull { line ->
-                Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+("[^"]+"|\S+)\s+\d+\s*$""")
-                    .matchEntire(line.trim())?.groupValues?.get(1)?.trim('"')
-            }.filter(String::isNotBlank).toList()
+        internal fun gdiFiles(gdi: String): List<String> = legacyGdiTrackNames(gdi)
 
         /** Disc files an M3U playlist names (comments and blank lines skipped). */
         internal fun m3uFiles(m3u: String): List<String> =
