@@ -274,13 +274,15 @@ diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/so
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -35,3 +35,6 @@
- #include "backgroundframe.h"
+@@ -17,5 +17,8 @@
+ #ifndef LIBRETRODROID_VIDEO_H
+ #define LIBRETRODROID_VIDEO_H
+ 
 +#if defined(__ANDROID__)
 +#include "glesvulkansource.h"
 +#endif
- 
- namespace libretrodroid {
+ #include <GLES2/gl2.h>
+ #include <GLES2/gl2ext.h>
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h

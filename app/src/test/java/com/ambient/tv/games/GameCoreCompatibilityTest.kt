@@ -45,6 +45,8 @@ class GameCoreCompatibilityTest {
         }
         assertEquals(GameHdrToneMap.PQ, native.withHdrToneMap(ds, GameHdrToneMap.PQ).hdrToneMap(ds))
         assertEquals(GameHdrToneMap.OFF, gles.withHdrToneMap(ds, GameHdrToneMap.PQ).hdrToneMap(ds))
+        assertEquals(GameHdrToneMap.HLG, native.withHdrToneMap(ds, GameHdrToneMap.HLG).hdrToneMap(ds))
+        assertEquals(GameHdrToneMap.OFF, gles.withHdrToneMap(ds, GameHdrToneMap.HLG).hdrToneMap(ds))
         assertEquals(GamePresentationRenderer.AUTO,
             native.withPresentationRenderer(ds, GamePresentationRenderer.AUTO).presentationRenderer(ds))
     }

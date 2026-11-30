@@ -47,6 +47,18 @@ class GameHdrToneMapShaderTest {
             GameShader.LCD, GameHdrToneMap.PQ, true) as ShaderConfig.PrependPass).filter)
     }
 
+    @Test fun softwarePackedHdrUsesVerifiedDecodeAndKeepsFilter() {
+        for ((input, code) in listOf(GameHdrToneMap.PQ to 0, GameHdrToneMap.HLG to 1)) {
+            val result = GameHdrToneMapShader.forConfig(
+                ShaderConfig.Pixel, input, false, pixel = true, softwareHdr = true
+            ) as ShaderConfig.PrependPass
+            assertEquals(ShaderConfig.Pixel, result.filter)
+            assertFalse(result.pass.linear)
+            assertTrue(result.pass.fragment.contains("const int INPUT_HLG = $code"))
+            assertTrue(result.pass.fragment.contains("ambientCoreTransfer != INPUT_HLG + 1"))
+        }
+    }
+
     @Test fun softwareScRgbUsesTheSameVerifiedDecodeBeforeFilters() {
         val result = GameHdrToneMapShader.forGame(GameShader.PIXEL,
             GameHdrToneMap.SCRGB, false) as ShaderConfig.PrependPass
