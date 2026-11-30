@@ -1,0 +1,46 @@
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -700,6 +700,15 @@
+         unsafe { self.frame_with_input_view(input, None, viewport, cmd, frame_count, options) }
+     }
+ 
++    /// Sampled-only input may have nonidentity view components and no
++    /// TRANSFER_SRC usage. The original-history path copies raw image bits,
++    /// not the sampled view, so it must not be used for that input.
++    /// Feedback and intermediate mipmaps concern internally owned images.
++    pub fn accepts_sampled_only_input(&self) -> bool {
++        self.history_framebuffers.is_empty() &&
++            !self.passes.is_empty() && self.common.config.passes_enabled() != 0
++    }
++
+     /// The caller owns a supplied input view and guarantees its exact single-mip,
+     /// single-layer extent/format, identity components and SHADER_READ_ONLY layout.
+     /// It must remain valid until the submitted GPU work completes. History
+diff --git a/librashader-capi/src/runtime/vk/filter_chain.rs b/librashader-capi/src/runtime/vk/filter_chain.rs
+--- a/librashader-capi/src/runtime/vk/filter_chain.rs
++++ b/librashader-capi/src/runtime/vk/filter_chain.rs
+@@ -411,6 +411,23 @@
+     }
+ }
+ 
++extern_fn! {
++    /// Query the actual compiled chain, not preset text or a shader name.
++    /// A true result permits sampled-only borrowed input with component
++    /// mapping; false requires a canonical transfer-capable image.
++    nopanic fn libra_vk_filter_chain_accepts_sampled_only_input(
++        chain: *const libra_vk_filter_chain_t,
++        out: *mut MaybeUninit<bool>
++    ) |chain| {
++        assert_some_ptr!(chain);
++        assert_non_null!(out);
++        let accepted = chain.accepts_sampled_only_input();
++        unsafe {
++            out.write(MaybeUninit::new(accepted))
++        }
++    }
++}
++
+ extern_fn! {
+     /// Sets a parameter for the filter chain.
+     ///
