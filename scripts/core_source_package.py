@@ -167,6 +167,10 @@ def publish_report(report, data):
 
 
 def package(root, destination, report):
+    # Resolve only after checking the caller-selected leaf entries. Otherwise a
+    # dangling or existing symlink silently redirects writes and failure cleanup.
+    if destination.is_symlink() or report.is_symlink():
+        raise ValueError("Source archive and report must not be symlinks")
     root, destination, report = root.resolve(), destination.resolve(), report.resolve()
     # Do not archive an output that is growing during traversal, or overwrite
     # a source/recipe/report file through an accidentally selected output path.
