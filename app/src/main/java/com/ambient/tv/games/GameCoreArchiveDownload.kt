@@ -14,9 +14,7 @@ internal suspend fun awaitCoreArchiveDownload(
     integrity: CoreArchiveIntegrity?,
     onProgress: (Float?) -> Unit,
 ) {
-    if (integrity != null && integrity.size !in 1..maxBytes)
-        throw GameCoreSignatureException("Invalid signed core size")
-    if (maxBytes <= 0) throw IOException("Invalid core archive download limit")
+    validateCoreArchiveBudget(maxBytes, integrity)
     awaitCoreHttpResponse(call) { response, checkActive ->
         if (response.code != 200 || response.headers.values("Content-Range").isNotEmpty())
             throw IOException("Incomplete core archive HTTP response: ${response.code}")
@@ -41,11 +39,18 @@ internal fun validatedCoreArchiveLength(
     maxBytes: Long,
     integrity: CoreArchiveIntegrity?,
 ): Long? {
+    validateCoreArchiveBudget(maxBytes, integrity)
     if (reportedLength < -1) throw IOException("Invalid core archive content length")
     val length = reportedLength.takeIf { it >= 0 }
     if (integrity != null && length != null && length != integrity.size)
         throw GameCoreSignatureException("Core ZIP size does not match signed manifest")
-    if (maxBytes <= 0 || (length != null && length !in 1..maxBytes))
+    if (length != null && length !in 1..maxBytes)
         throw IOException("Core archive exceeds download limit or is empty")
     return length
+}
+
+private fun validateCoreArchiveBudget(maxBytes: Long, integrity: CoreArchiveIntegrity?) {
+    if (integrity != null && integrity.size !in 1..maxBytes)
+        throw GameCoreSignatureException("Invalid signed core size")
+    if (maxBytes <= 0) throw IOException("Invalid core archive download limit")
 }
