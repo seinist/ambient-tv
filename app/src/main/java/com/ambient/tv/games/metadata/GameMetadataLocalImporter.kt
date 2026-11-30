@@ -98,7 +98,7 @@ class GameMetadataLocalImporter @Inject constructor(
                 var after: String? = null
                 while (true) {
                     currentCoroutineContext().ensureActive()
-                    if (!resolver.sourceCurrent() || library.folderToken(folderId) != originToken) break
+                    if (!resolver.sourceCurrent()) break
                     val page = library.folderGames(folderId, after, 256, systemId)
                     if (page.isEmpty()) break
                     for (game in page) {
@@ -123,7 +123,7 @@ class GameMetadataLocalImporter @Inject constructor(
                                     if (kind == GameArtworkKind.COVER) add("images/$base-image.$ext")
                                 }
                             }
-                            for (reference in alternatives) if (importImage(game, kind, reference, resolver)) break
+                            importImages(game, kind, alternatives, resolver)
                         }
                         onProgress()
                     }
@@ -136,13 +136,31 @@ class GameMetadataLocalImporter @Inject constructor(
     private suspend fun importImage(
         game: LibraryGame, kind: GameArtworkKind, reference: String?, resolver: MediaResolver,
     ): Boolean {
-        if (reference.isNullOrBlank()) return false
+        return importImages(game, kind, listOfNotNull(reference), resolver)
+    }
+
+    private suspend fun importImages(
+        game: LibraryGame, kind: GameArtworkKind, references: List<String>, resolver: MediaResolver,
+    ): Boolean {
+        if (references.isEmpty()) return false
+        currentCoroutineContext().ensureActive()
         if (library.artworkPinned(game.fileId, kind)) return true
-        val relative = gameSidecarRelativePath(reference) ?: return false
-        val image = resolver.resolve(relative) ?: return false
-        if (image.directory || image.size > GameArtworkFiles.MAX_IMAGE_BYTES) return false
-        if (!resolver.sourceCurrent()) return false
-        val ticket = library.metadataTicket(game.fileId, resolver.folderId, resolver.originToken) ?: return false
+        for (reference in references) {
+            currentCoroutineContext().ensureActive()
+            val relative = gameSidecarRelativePath(reference) ?: continue
+            val image = resolver.resolve(relative) ?: continue
+            if (image.directory || image.size > GameArtworkFiles.MAX_IMAGE_BYTES) continue
+            if (!resolver.sourceCurrent()) return false
+            val ticket = library.metadataTicket(game.fileId, resolver.folderId, resolver.originToken) ?: return false
+            if (stageImage(game, kind, image, resolver, ticket)) return true
+        }
+        return false
+    }
+
+    private suspend fun stageImage(
+        game: LibraryGame, kind: GameArtworkKind, image: FileEntry, resolver: MediaResolver,
+        ticket: GameMetadataTicket,
+    ): Boolean {
         var staged: GameArtworkFile? = null
         return try {
             resolver.session.open(image.path).use { media ->
@@ -170,8 +188,9 @@ class GameMetadataLocalImporter @Inject constructor(
         suspend fun directory(path: String): Map<String, FileEntry> {
             val context = currentCoroutineContext()
             context.ensureActive()
-            if (!sourceCurrent()) throw IOException("Metadata source or folder changed")
+            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
             directories[path]?.let { return it }
+            if (!sourceCurrent()) throw IOException("Metadata source or folder changed")
             val listing = session.list(path, 20_000) { entry ->
                 entry.directory || entry.name.equals("gamelist.xml", true) ||
                     entry.name.substringAfterLast('.').lowercase(Locale.ROOT) in setOf("png", "jpg", "jpeg", "webp")
@@ -191,14 +210,7 @@ class GameMetadataLocalImporter @Inject constructor(
         }
         suspend fun resolve(relative: String): FileEntry? {
             val parts = gameSidecarRelativePath(relative)?.split('/') ?: return null
-            var parent = root
-            for ((index, name) in parts.withIndex()) {
-                val child = directory(parent)[name] ?: return null
-                if (index == parts.lastIndex) return child
-                if (!child.directory) return null
-                parent = child.path
-            }
-            return null
+            return resolveGameSidecarEntry(root, parts, ::directory)
         }
     }
 }
@@ -228,7 +240,8 @@ internal fun mergeLocalFields(previous: GameMetadata?, imported: GameMetadata): 
         region = if (takes("region")) imported.region else current.region,
         language = current.language,
         provider = current.provider.ifBlank { "local" }, providerGameId = current.providerGameId,
-        canonicalTitle = current.canonicalTitle.ifBlank { imported.canonicalTitle }, matchLocked = current.matchLocked,
+        canonicalTitle = if (current.matchLocked || current.providerGameId.isNotBlank()) current.canonicalTitle
+            else current.canonicalTitle.ifBlank { imported.canonicalTitle }, matchLocked = current.matchLocked,
         coverUrl = current.coverUrl, backdropUrl = current.backdropUrl, titleScreenUrl = current.titleScreenUrl,
         sourceUrl = current.sourceUrl, artworkProviders = current.artworkProviders, artworkSources = current.artworkSources,
         lockedFields = current.lockedFields + fields, updatedAt = System.currentTimeMillis())
