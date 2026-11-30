@@ -112,11 +112,7 @@ class AppPreferences @Inject constructor(
         }
 
     init {
-        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
-        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
-        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
-            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
-        )
+        snapshotLegacySourceNextUp()
         if (!prefs.getBoolean(KEY_SYSTEM_NAMES_LABEL_CLEANUP, false)) {
             val stored = systemNames
             val cleaned = SystemNameOverrides.withoutLegacyLabelCopies(stored)
@@ -1987,6 +1983,14 @@ class AppPreferences @Inject constructor(
         minimalEnabled = nextUpMinimalEnabled, leadSeconds = nextUpLeadSeconds,
         confirmationTimeoutSeconds = nextUpConfirmationTimeoutSeconds,
     )
+
+    /** Snapshot legacy shared values once. Subsequent library edits must never alter either source. */
+    private fun snapshotLegacySourceNextUp() {
+        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
+        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
+            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
+        )
+    }
 
     var smartTubeNextUp: SourceNextUpSettings
         get() = runCatching { json.decodeFromString<SourceNextUpSettings>(prefs.getString("smarttube_next_up", "{}") ?: "{}") }
