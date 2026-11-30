@@ -156,6 +156,14 @@ def main():
         start = descriptors.index("class DescriptorArena {")
         end = descriptors.index("} // namespace", start)
         (work / "render_descriptor_arena.inc").write_text(descriptors[start:end])
+        start = descriptors.index("    struct Binding {")
+        end = descriptors.index("    // Fence must identify", start)
+        (work / "ambient_descriptor_batch_hook.inc").write_text(descriptors[start:end])
+        executable = work / "descriptor-batch-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_descriptor_batch_test.cpp"), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
         start = uploads.index("class TextureArrayPool {")
         end = uploads.index("// Matches Texcache", start)
         (work / "render_texture_pool.inc").write_text(uploads[start:end])

@@ -89,13 +89,15 @@ public:
     bool writeBatch(const RasterProgram& program,VkDescriptorSet set,
                     std::initializer_list<Binding> bindings) const noexcept {
         if(deviceLost()||!pool_||!set||!bindings.size()||bindings.size()>16)return false;
-        VkWriteDescriptorSet writes[16]{};
+        VkWriteDescriptorSet writes[16];
         uint32_t n=0;
         for(const auto& binding:bindings){
             const auto* spec=find(program,binding.binding);
             if(!spec)return false;
             for(uint32_t i=0;i<n;++i)if(writes[i].dstBinding==binding.binding)return false;
             auto& write=writes[n++];
+            // Initialize only the active prefix, including all Vulkan pNext fields.
+            write={};
             write.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             write.dstSet=set;write.dstBinding=binding.binding;
             write.descriptorType=spec->descriptorType;
