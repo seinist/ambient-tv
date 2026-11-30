@@ -435,7 +435,11 @@ def matrix_once(args):
             validate_output_proofs(proofs,require_video,state_loaded)
             require_replay_schedule([proof["timing_sha256"] for proof in proofs.values()],
                                     None if state_loaded else measured_schedule)
-            validate_workload([{**record[1],"round":0,"profile":p} for p,record in records.items()],warmup,measured,diagnostic=True)
+            replay_rows = [{**record[1],"round":0,"profile":p} for p,record in records.items()]
+            # Cold replays use the same content and input as timed captures.
+            # A restored state may legitimately start with different A/V geometry.
+            validate_workload(replay_rows if state_loaded else results + replay_rows,
+                              warmup, measured, diagnostic=True)
             return proofs
         require_video=bool(config.get("require_video_hash",True))
         interchange=bool(config.get("verify_states"))
