@@ -44,15 +44,27 @@ internal class GameArchivePathIndex {
         for ((index, part) in parts.withIndex()) {
             val directory = index != parts.lastIndex
             val key = part.lowercase(Locale.ROOT)
-            val children = parent.children ?: HashMap<String, Node>().also { parent.children = it }
-            val previous = children[key]
+            val previous = parent.children?.get(key)
             if (previous != null) {
                 if (previous.spelling != part || previous.directory != directory || !directory)
                     throw GameArchiveException("Colliding archive output path: $relative")
                 parent = previous
             } else {
-                if (++nodes > 65_536) throw GameArchiveException("Archive path graph exceeds limit")
-                parent = Node(part, directory).also { children[key] = it }
+                // All remaining components are new. Check the entire suffix before
+                // mutating the graph so a rejected entry cannot consume node budget.
+                val missing = parts.size - index
+                if (missing > 65_536 - nodes) throw GameArchiveException("Archive path graph exceeds limit")
+                if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+                var target = parent
+                for (i in index..parts.lastIndex) {
+                    val component = parts[i]
+                    val child = Node(component, i != parts.lastIndex)
+                    val children = target.children ?: HashMap<String, Node>().also { target.children = it }
+                    children[component.lowercase(Locale.ROOT)] = child
+                    target = child
+                }
+                nodes += missing
+                return relative
             }
         }
         return relative
