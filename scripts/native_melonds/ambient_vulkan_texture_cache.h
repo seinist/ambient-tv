@@ -17,13 +17,14 @@ public:
     TextureUploadArena(const TextureUploadArena&)=delete;
     TextureUploadArena& operator=(const TextureUploadArena&)=delete;
     ~TextureUploadArena(){reset();}
-    VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes) noexcept {
+    VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,
+                        VkBufferUsageFlags extraUsage=0) noexcept {
         if(device_||!physical||!device||!bytes||bytes>64ull*1024*1024)
             return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;capacity_=bytes;
         VkBufferCreateInfo ci{};
         ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        ci.size=bytes;ci.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        ci.size=bytes;ci.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|extraUsage;
         ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
         auto r=vkCreateBuffer(device_,&ci,nullptr,&buffer_);
         if(r!=VK_SUCCESS)return fail(r);
@@ -54,11 +55,23 @@ public:
         used_=0;recording_=true;return VK_SUCCESS;
     }
     VkResult append(const void* data,VkDeviceSize bytes,VkDeviceSize& offset) noexcept {
-        if(!recording_||!data||!bytes||bytes%4||used_>capacity_||bytes>capacity_-used_)
+        if(bytes%4)return VK_ERROR_INITIALIZATION_FAILED;
+        return appendAligned(data,bytes,4,offset);
+    }
+    // Immutable slices for packed 16-bit indices/vertices and std140
+    // uniforms. Align offsets to the actual physical-device requirements.
+    // Failed allocations leave the cursor and output offset unchanged.
+    VkResult appendAligned(const void* data,VkDeviceSize bytes,VkDeviceSize alignment,
+                           VkDeviceSize& offset) noexcept {
+        if(!recording_||!data||!bytes||!alignment||(alignment&(alignment-1)))
+            return VK_ERROR_INITIALIZATION_FAILED;
+        if(used_>capacity_)return VK_ERROR_OUT_OF_HOST_MEMORY;
+        const auto padding=(alignment-(used_&(alignment-1)))&(alignment-1);
+        if(padding>capacity_-used_||bytes>capacity_-used_-padding)
             return VK_ERROR_OUT_OF_HOST_MEMORY;
-        offset=used_;
-        std::memcpy(static_cast<uint8_t*>(mapped_)+offset,data,size_t(bytes));
-        used_+=bytes;
+        const auto next=used_+padding;
+        std::memcpy(static_cast<uint8_t*>(mapped_)+next,data,size_t(bytes));
+        used_=next+bytes;offset=next;
         return VK_SUCCESS;
     }
     VkResult flush() const noexcept {
