@@ -118,7 +118,8 @@ class GearcolecoPaletteTest(unittest.TestCase):
         source = "#include <stdint.h>\n#include <assert.h>\n#include <string.h>\n#include <stdio.h>\ntypedef uint16_t u16;\ntypedef uint8_t u8;\n#include <vector>\n"
         source += "#if defined(AMBIENT_REQUIRE_NATIVE_NEON) && !defined(__ARM_NEON) && !defined(__ARM_NEON__)\n#error NEON required\n#endif\n"
         for path, name in (("src/TMS9918A.cpp", "tms"), ("src/F18A.cpp", "f18a")):
-            pairs = [(old, new) for file, old, new in PATCHES["gearcoleco"] if file == path]
+            pairs = [(old, new) for file, old, new in PATCHES["gearcoleco"]
+                     if file == path and "ambient_gearcoleco_sprite_mask" not in new]
             tile_pairs = [(old, new) for old, new in pairs if "ambient_gearcoleco_tile8" in new]
             pairs = [(old, new) for old, new in pairs if "ambient_gearcoleco_tile8" not in new]
             self.assertEqual(len(tile_pairs), 3)
