@@ -527,7 +527,7 @@ def prepare_index_repair(repo, profile, identity, reuse, destination, root=ROOT)
     # Verify exact binary bytes, including historical GitHub assets that do
     # not expose server digests, and validate referenced source packages.
     with tempfile.TemporaryDirectory(prefix="core-index-repair-") as temp:
-        stage_reuse(repo, reuse, Path(temp))
+        stage_reuse(repo, reuse, Path(temp), retain_binaries=False)
     destination.mkdir(parents=True, exist_ok=True)
     gh("release", "download", identity["tag"], "--repo", repo, "--dir", str(destination),
        "--pattern", "manifest.json", "--pattern", "manifest.json.sig")
@@ -644,19 +644,38 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
     return evidence
 
 
-def stage_reuse(repo, reuse, destination):
+REUSE_BATCH_SIZE = 16
+
+
+def reuse_batches(groups, retain_binaries):
+    # Index-only recovery needs no retained binary and must not require disk
+    # space for the entire channel. One asset at a time bounds peak storage.
+    limit = REUSE_BATCH_SIZE if retain_binaries else 1
+    for tag, group in groups.items():
+        for offset in range(0, len(group), limit):
+            yield tag, group[offset:offset+limit]
+
+
+def stage_reuse(repo, reuse, destination, retain_binaries=True):
     destination.mkdir(parents=True, exist_ok=True)
     entries = []
     groups = {}
+    seen = set()
     source_releases = {}
     checked_sources = set()
     for record in reuse:
         entry = record["entry"]
         name = entry["asset"]
-        if name != f"{entry['abi']}--{entry['core']}_libretro_android.so.zip" or Path(name).name != name:
-            raise ValueError("Invalid reuse asset")
-        groups.setdefault(record["tag"], []).append(entry)
-    for tag, group in groups.items():
+        tag = record["tag"]
+        if (not re.fullmatch(r"[a-z0-9_]+", entry["core"])
+                or entry["abi"] not in {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
+                or not re.fullmatch(r"[a-z0-9-]{1,160}", tag)
+                or name != f"{entry['abi']}--{entry['core']}_libretro_android.so.zip"
+                or Path(name).name != name or name in seen):
+            raise ValueError("Invalid or duplicate reuse asset")
+        seen.add(name)
+        groups.setdefault(tag, []).append(entry)
+    for tag, group in reuse_batches(groups, retain_binaries):
         patterns = [arg for entry in group for arg in ("--pattern", entry["asset"])]
         gh("release", "download", tag, "--repo", repo, "--dir", str(destination), *patterns)
         for entry in group:
@@ -666,11 +685,15 @@ def stage_reuse(repo, reuse, destination):
                 actual = hashlib.file_digest(stream, "sha256").hexdigest()
             if actual != entry["sha256"] or target.stat().st_size != entry["size"]:
                 raise ValueError(f"Reused asset failed signature-bound hash/size: {name}")
+            if not retain_binaries:
+                target.unlink()
             if "source_asset" in entry:
                 source_name = entry["source_asset"]
                 source_tag = entry.get("source_tag",tag)
-                if not HEX.fullmatch(entry.get("source_sha256","")) or source_name not in {
-                        f"{entry['abi']}--{entry['core']}-source.tar.gz",f"source-{entry['source_sha256']}.tar.gz"}:
+                if (not re.fullmatch(r"[a-z0-9-]{1,160}", source_tag)
+                        or not HEX.fullmatch(entry.get("source_sha256",""))
+                        or source_name not in {
+                        f"{entry['abi']}--{entry['core']}-source.tar.gz",f"source-{entry['source_sha256']}.tar.gz"}):
                     raise ValueError("Invalid source reuse asset")
                 identity = (source_tag,source_name,entry["source_sha256"],entry["source_size"])
                 if identity not in checked_sources:
