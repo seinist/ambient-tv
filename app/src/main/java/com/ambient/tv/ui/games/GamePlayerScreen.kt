@@ -902,13 +902,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 // This task precedes destroyNative() in the same FIFO. Call native capture here:
                 // the view's synchronous wrappers can reject work once destruction is requested.
                 if (!ticket.pending) return@queueEvent
-                val sram = runCatching { LibretroDroid.serializeSRAM() }
-                val state = if (captureState) runCatching { LibretroDroid.serializeState() } else null
-                if (sram.isFailure && (state == null || state.isFailure)) {
-                    ticket.fail(checkNotNull(sram.exceptionOrNull()))
-                } else {
-                    ticket.complete(sram.getOrNull() to state?.getOrNull())
-                }
+                ticket.complete(captureGameCheckpoint(
+                    maxSramBytes = com.ambient.tv.games.GameSaveFileIO.MAX_BYTES,
+                    maxStateBytes = GameStateStore.MAX_STATE_BYTES,
+                    captureSram = { LibretroDroid.serializeSRAM() },
+                    captureAuto = if (captureState) ({ LibretroDroid.serializeState() }) else null,
+                ))
             }
         }.onFailure(ticket::fail)
     }
