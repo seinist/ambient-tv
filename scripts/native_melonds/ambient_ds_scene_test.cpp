@@ -85,5 +85,48 @@ int main(){
     assert(handle==42&&cache.size()==1);
     cache.reset([](uint32_t h){assert(h==42);});
     std::printf("PASS %u static pipeline keys and %u dynamic-state cache lookups\n",creates,dynamicCases);
+    // Binding changes must be detected individually and all state
+    // must be restored on a pipeline switch (including clear/shadow).
+    using Bindings=DsDrawBindings<uint64_t,uint64_t,uint64_t>;
+    unsigned bindingCases=0;
+    for(unsigned mask=0;mask<512;++mask){
+        Bindings cache;
+        const Bindings::Request original{1,2,3,4,6,7,8,9,10};
+        auto next=original;
+        if(mask&1u)next.pipeline=11;
+        if(mask&2u)next.vertices=12;
+        if(mask&4u)next.indices=13;
+        if(mask&8u)next.vertexOffset=14;
+        if(mask&16u)next.indexOffset=16;
+        if(mask&32u)next.descriptor=17;
+        if(mask&64u)next.compare=18;
+        if(mask&128u)next.write=19;
+        if(mask&256u)next.reference=20;
+        auto initial=cache.admit(original);
+        assert(initial.pipeline&&initial.vertex&&initial.index&&initial.descriptor&&
+               initial.compare&&initial.write&&initial.reference);
+        auto changes=cache.admit(next);
+        assert(changes.pipeline==bool(mask&1u));
+        assert(changes.vertex==bool(mask&11u)&&changes.index==bool(mask&21u));
+        assert(changes.descriptor==bool(mask&33u)&&changes.compare==bool(mask&65u));
+        assert(changes.write==bool(mask&129u)&&changes.reference==bool(mask&257u));
+        auto repeat=cache.admit(next);
+        assert(!repeat.pipeline&&!repeat.vertex&&!repeat.index&&!repeat.descriptor&&
+               !repeat.compare&&!repeat.write&&!repeat.reference);
+        auto back=cache.admit(original);
+        assert(back.pipeline==changes.pipeline&&back.vertex==changes.vertex&&back.index==changes.index&&
+               back.descriptor==changes.descriptor&&back.compare==changes.compare&&
+               back.write==changes.write&&back.reference==changes.reference);
+        // Non-indexed clear changes pipeline and bindings; subsequent
+        // polygons must never inherit its absent index/descriptor binding.
+        auto clear=cache.admit({21,22,0,24,0,0,0xff,0x80,0});
+        assert(clear.pipeline&&clear.vertex&&clear.index&&clear.descriptor&&
+               clear.compare&&clear.write&&clear.reference);
+        auto resume=cache.admit(original);
+        assert(resume.pipeline&&resume.vertex&&resume.index&&resume.descriptor&&
+               resume.compare&&resume.write&&resume.reference);
+        ++bindingCases;
+    }
+    std::printf("PASS %u scene-local draw binding transition cases\n",bindingCases);
     std::puts("PASS DS pass ordering, shadow mask, polygon ID stencil, batching and invalid index rejection");
 }
