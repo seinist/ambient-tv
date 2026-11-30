@@ -494,6 +494,17 @@ artifacts use `melonds-gles-candidate-<abi>`. Both expire after seven days.
 The Linux host-smoke job separately exercises the pinned homebrew through the
 native Vulkan Libretro core.
 
+The experimental Vulkan frame ring limits the sum of retained upload-buffer
+and output-image VkDeviceMemory allocations to 256 MiB by default, using
+actual driver memory requirements (including alignment). This is a fixed
+candidate safety ceiling, not a measured device memory budget or a limit on
+all emulator allocations. Descriptor pools, engine targets and texture caches
+are accounted for separately. A sparse mask transition can reuse a retired
+arena; a resize excludes only the old retired image from the allocation
+calculation. Admission failure follows the existing software fallback contract.
+Qualify memory pressure, fallback and performance on real devices before
+changing the ceiling or making a production performance claim.
+
 To build and retain a candidate locally (use a new or empty output directory):
 
 ```sh
