@@ -160,7 +160,12 @@ void submitPixels(const retro_vulkan_image& image,unsigned width,unsigned height
     submit.commandBufferCount=1;submit.pCommandBuffers=&cmd;
     VkFenceCreateInfo fi{};fi.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
     VkFence fence{};check(vkCreateFence(device,&fi,nullptr,&fence),"readback fence");
-    check(vkQueueSubmit(f.context.queue,1,&submit,fence),"readback submit");
+    // Frontend and core share the same negotiated graphics queue. Exercise
+    // the same external synchronization contract as the production frontend.
+    f.iface.lock_queue(f.iface.handle);
+    const auto submitted=vkQueueSubmit(f.context.queue,1,&submit,fence);
+    f.iface.unlock_queue(f.iface.handle);
+    check(submitted,"readback submit");
     slot={buffer,memory,pool,fence,image.create_info.image,width,height,evidence};
     ++f.consumed;
     const unsigned outstanding=f.consumed-f.retired;
@@ -236,7 +241,16 @@ void createContext(){
     i.lock_queue=[](void*){require(!f.locked,"double lock");f.locked=true;};
     i.unlock_queue=[](void*){require(f.locked,"unbalanced unlock");f.locked=false;};
     i.set_image=[](void*,const retro_vulkan_image* image,uint32_t count,const VkSemaphore*,uint32_t family){
-        require(image&&!count&&family==VK_QUEUE_FAMILY_IGNORED,"image publication contract");
+        require(image&&!count&&family==VK_QUEUE_FAMILY_IGNORED&&!f.image&&!f.locked&&
+            !f.readbacks[f.index].fence,"image publication contract");
+        const auto& view=image->create_info;
+        require(image->image_view&&view.image&&image->image_layout==VK_IMAGE_LAYOUT_GENERAL&&
+            view.sType==VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO&&view.viewType==VK_IMAGE_VIEW_TYPE_2D&&
+            view.format==VK_FORMAT_R8G8B8A8_UNORM&&
+            view.subresourceRange.aspectMask==VK_IMAGE_ASPECT_COLOR_BIT&&
+            view.subresourceRange.baseMipLevel==0&&view.subresourceRange.levelCount==1&&
+            view.subresourceRange.baseArrayLayer==0&&view.subresourceRange.layerCount==1,
+            "v5 image view metadata");
         f.image=image;++f.images;};
     f.live=true;f.hw.context_reset();
 }
