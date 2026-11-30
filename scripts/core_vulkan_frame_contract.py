@@ -710,6 +710,16 @@ def prepare_freeintv_software_frame(root):
     body = replace(body, start, "static void render_multi_screen(unsigned int *multi_buffer, size_t stride)", "FreeIntv target")
     body = replace(body, "    unsigned int* multi_buffer;\r\n", "", "FreeIntv local")
     body = replace(body, FREEINTV_CLEAR_OLD, FREEINTV_CLEAR_NEW, "FreeIntv clear")
+    # Optimized/A57 install the row-doubling helper before the shared
+    # framebuffer contract. Its destination must use the current loan pitch,
+    # not the original tightly packed workspace width.
+    if "ambient_freeintv_scale2x" in source:
+        body = replace(body,
+            "ambient_freeintv_scale2x(frame, multi_buffer + game_x_offset,\r\n"
+            "                                GAME_WIDTH, GAME_HEIGHT, WORKSPACE_WIDTH);",
+            "ambient_freeintv_scale2x(frame, multi_buffer + game_x_offset,\r\n"
+            "                                GAME_WIDTH, GAME_HEIGHT, stride);",
+            "FreeIntv scaled target stride")
     body, count = re.subn(r"multi_buffer\[(y|workspace_y) \* WORKSPACE_WIDTH \+", r"multi_buffer[(size_t)\1 * stride +", body)
     if count != 19 or re.search(r"multi_buffer\[[^\]]*WORKSPACE_WIDTH", body):
         raise ValueError("FreeIntv workspace indexing changed")

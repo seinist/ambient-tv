@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 
 from core_hotpath_remaining import PATCHES
+from core_vulkan_frame_contract import (FREEINTV_CLEAR_OLD, FREEINTV_PRESENT_OLD,
+                                       prepare_vulkan_frame_contract)
 
 HARNESS = r"""
 static uint32_t seed=0x9e3779b9u;
@@ -48,6 +50,50 @@ class FreeIntvScaleTest(unittest.TestCase):
                             "-fsanitize=undefined","-fno-sanitize-recover=all",
                             str(path),"-o",str(exe)],check=True)
             subprocess.run([str(exe)],check=True,timeout=90)
+
+
+    def test_scale_and_frame_contract_compose_for_all_public_profiles(self):
+        patches = [(old, new) for path, old, new in PATCHES["freeintv"]
+                   if path == "src/libretro.c" and "ambient_freeintv_scale2x" in new]
+        self.assertEqual(len(patches), 2)
+        header, game_screen = [old for old, _ in patches]
+        # The scale anchor is the real function header and its original loop
+        # contributes two of the compositor's 19 indexed workspace accesses.
+        fixture = (header + "\r\n{\r\n    unsigned int* multi_buffer;\r\n" +
+                   FREEINTV_CLEAR_OLD + game_screen +
+                   "    multi_buffer[y * WORKSPACE_WIDTH + x] = 0;\r\n" * 17 +
+                   "if (y >= WORKSPACE_HEIGHT) continue;\r\n"
+                   "                for (x = h->x\r\n}\r\n" + FREEINTV_PRESENT_OLD)
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                path = root / "src/libretro.c"
+                path.parent.mkdir()
+                source = fixture
+                if profile != "baseline":
+                    for old, new in patches:
+                        self.assertEqual(source.count(old), 1)
+                        source = source.replace(old, new)
+                    # A missing optimized call is not a valid baseline fallback.
+                    invalid = source.replace("GAME_WIDTH, GAME_HEIGHT, WORKSPACE_WIDTH);",
+                                             "GAME_WIDTH, GAME_HEIGHT, 1);")
+                    self.assertNotEqual(invalid, source)
+                    path.write_bytes(invalid.encode())
+                    with self.assertRaisesRegex(ValueError, "scaled target stride"):
+                        prepare_vulkan_frame_contract(root, "freeintv")
+                    self.assertEqual(path.read_bytes().decode(), invalid)
+                path.write_bytes(source.encode())
+                prepare_vulkan_frame_contract(root, "freeintv")
+                actual = path.read_bytes().decode()
+                self.assertIn("render_multi_screen(unsigned int *multi_buffer, size_t stride)", actual)
+                self.assertNotIn("multi_buffer[y * WORKSPACE_WIDTH", actual)
+                self.assertIn("multi_buffer[(size_t)y * stride + workspace_x]", actual)
+                if profile == "baseline":
+                    self.assertNotIn("ambient_freeintv_scale2x", actual)
+                else:
+                    self.assertIn("unsigned int width, unsigned int height, size_t pitch)", actual)
+                    self.assertIn("GAME_WIDTH, GAME_HEIGHT, stride);", actual)
+                    self.assertNotIn("GAME_WIDTH, GAME_HEIGHT, WORKSPACE_WIDTH);", actual)
 
 
 if __name__ == "__main__":
