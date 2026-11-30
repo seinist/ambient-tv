@@ -139,4 +139,67 @@ class GameCoreSlotTransactionTest {
         assertClean(root)
     }
 
+
+    @Test fun removalRecoversAtEveryCheckpointAndPreservesUnselectedPairs() {
+        for (mask in 0..15) for (removeActive in listOf(false, true)) for (removePrevious in listOf(false, true)) {
+            var checks = 0
+            fixture(mask) { root ->
+                val before = state(root)
+                GameCoreSlotTransaction(root, id) { checks++ }.remove(removeActive, removePrevious)
+                check(state(root) == listOf(
+                    if (removeActive) null else before[0], if (removePrevious) null else before[1],
+                    if (removeActive) null else before[2], if (removePrevious) null else before[3],
+                ))
+                assertClean(root)
+            }
+            for (point in 1..checks) for (abrupt in listOf(false, true)) fixture(mask) { root ->
+                val before = state(root)
+                var visited = 0
+                val failure = if (abrupt) AbruptExit() else IOException("injected removal")
+                check(runCatching { GameCoreSlotTransaction(root, id) {
+                    if (++visited == point) throw failure
+                }.remove(removeActive, removePrevious) }.exceptionOrNull() === failure)
+                GameCoreSlotTransaction(root, id).recover()
+                check(state(root) == before)
+                GameCoreSlotTransaction(root, id).recover()
+                check(state(root) == before)
+                assertClean(root)
+            }
+        }
+    }
+
+    @Test fun removingMissingPairsDoesNotCreateJournalOrSlotDirectory() = fixture(10) { root ->
+        val missing = File(root, "absent")
+        GameCoreSlotTransaction(missing, id) { error("unexpected mutation") }.remove(true, true)
+        check(!missing.exists())
+        GameCoreSlotTransaction(root, id) { error("unexpected mutation") }.remove(true, false)
+        check(state(root) == listOf(null, "old-1", null, "old-3"))
+        GameCoreSlotTransaction(root, id) { error("unexpected mutation") }.remove(false, false)
+        assertClean(root)
+    }
+
+    @Test fun removalNeverFollowsSymlinksOrTouchesAnotherSlot() = fixture(15) { root ->
+        val other = File(root, "other-origin").apply { mkdir() }
+        val external = File(other, names[0]).apply { writeText("other binary") }
+        val origin = File(other, names[2]).apply { writeText("other origin") }
+        val binary = File(root, names[0])
+        check(binary.delete())
+        Files.createSymbolicLink(binary.toPath(), external.toPath())
+        val before = state(root)
+        check(runCatching { GameCoreSlotTransaction(root, id).remove(true, true) }.exceptionOrNull() is IOException)
+        check(Files.isSymbolicLink(binary.toPath()))
+        check(state(root) == before)
+        check(external.readText() == "other binary" && origin.readText() == "other origin")
+        assertClean(root)
+    }
+
+    @Test fun hardlinkedRemovalDoesNotChangeRetainedBinaryOrOrigin() = fixture(5) { root ->
+        Files.createLink(File(root, names[1]).toPath(), File(root, names[0]).toPath())
+        Files.createLink(File(root, names[3]).toPath(), File(root, names[2]).toPath())
+        GameCoreSlotTransaction(root, id).remove(true, false)
+        check(state(root) == listOf(null, "old-0", null, "old-2"))
+        GameCoreSlotTransaction(root, id).rollback()
+        check(state(root) == listOf("old-0", null, "old-2", null))
+        assertClean(root)
+    }
 }
