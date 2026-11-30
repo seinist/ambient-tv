@@ -215,6 +215,39 @@ exit 17
         self.assertNotIn("gh release create", repair)
         self.assertLess(publish.index("prepare-index-repair"), publish.index("gh release create"))
 
+    def test_visible_release_rechecks_recipe_before_index_promotion(self):
+        workflow = (WORKFLOWS / "cores.yml").read_text()
+        promotion = workflow.split("          # A successful CLI mutation alone", 1)[1]
+        loop = "for attempt in " + promotion.split("          for attempt in ", 1)[1].split("\n          done", 1)[0].strip() + "\ndone"
+        # Run the actual workflow fragment, substituting only external services.
+        stubs = """
+            set -euo pipefail
+            tag=fixture
+            PROFILE=baseline
+            EXPERIMENT=false
+            GITHUB_REPOSITORY=fixture/repo
+            gh() { return "$VISIBLE"; }
+            jq() { return 0; }
+            cmp() { return "$ASSETS"; }
+            sleep() { :; }
+            assert_current_recipe() { echo checked; return "$CURRENT"; }
+            python3() { echo promoted; }
+        """
+        for visible, assets, current, expected in (
+            (0, 0, 0, (0, "checked\npromoted\n")),
+            (0, 0, 7, (7, "checked\n")),
+            (1, 0, 0, (9, "")),
+            (0, 1, 0, (9, "")),
+        ):
+            with self.subTest(visible=visible, assets=assets, current=current), tempfile.TemporaryDirectory() as temp:
+                result = subprocess.run(
+                    ["bash", "-c", textwrap.dedent(stubs) + "\n" + loop + "\nexit 9"],
+                    env=dict(os.environ, RUNNER_TEMP=temp, VISIBLE=str(visible),
+                             ASSETS=str(assets), CURRENT=str(current)),
+                    capture_output=True, text=True,
+                )
+                self.assertEqual((result.returncode, result.stdout), expected, result.stderr)
+
     def test_release_device_and_pgo_isolation_contract(self):
         single = (WORKFLOWS / "cores.yml").read_text()
         device = (WORKFLOWS / "core-device-validation.yml").read_text()
