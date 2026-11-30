@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +16,8 @@ import urllib.parse
 from update_external_libraries import get_bytes, github_repo
 from svp_dependency import apply_files
 from core_build_policy import validate_catalog, validate_update_ref
+from core_update_preflight import (required_entrypoints, preflight_public_profiles,
+                                   public_profiles, prepare_public_source)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,8 +50,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     """
     from core_hotpath_patches import prepare_hotpaths, patched_sources, SUPPORTED
     from core_hotpath_remaining import PATCHES
-    from core_build_policy import (COMPATIBILITY_HOTPATH_CORES, prepare_cmake, prepare_ndk,
-                                   prepare_remaining, replace_once)
+    from core_build_policy import prepare_cmake, prepare_ndk
     from core_vulkan_frame_contract import CORE_SOURCES
 
     name = core["core"]
@@ -85,9 +85,12 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files = {"bsnes/target-libretro/libretro.cpp", "bsnes/target-libretro/program.cpp", "libco/arm.c"}
     else:
         # Non-table graphics and fixed-state recipes share the production
-        # linked-source inventory. Fetch new translation units before patching.
-        files = set(patched_sources(name, "arm64-v8a", "optimized"))
+        # linked-source inventory. Collect across every supported ABI.
+        files = set().union(*(patched_sources(name, abi, "optimized")
+                              for abi in core.get("abis", ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))))
     files.update(CORE_SOURCES.get(name, ()))
+    if core.get("build"):
+        files.update(required_entrypoints(core))
     if core.get("build") == "ndk":
         prefix = Path(core["jni"]) / "jni"
         files.add((prefix / "Android.mk").as_posix())
@@ -130,29 +133,16 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
                 if not contents.strip():
                     raise ValueError(f"Empty required upstream file: {relative}")
                 path.write_bytes(contents)
-            # The public Default profile omits optional hotpaths, but still
-            # applies compatibility and frame-contract patches. A full optimized
-            # recipe can change an anchor before the common patcher sees it.
-            # Reuse the downloaded bytes, never the already patched checkout.
-            # A57 uses the same source recipes as Optimized (different flags).
-            baseline = None
-            if core.get("build") and name in SUPPORTED and (
-                    name in CORE_SOURCES or name == "ppsspp"):
-                baseline = Path(directory) / "baseline"
-                shutil.copytree(root, baseline)
-            if name in SUPPORTED:
-                prepare_hotpaths(root, name)
-            if build_kind == "ndk":
-                prepare_ndk(root / core.get("jni", "."), name, "optimized")
-            elif build_kind == "cmake":
-                prepare_cmake(root, name, "optimized")
-            if baseline is not None:
-                if name in COMPATIBILITY_HOTPATH_CORES:
-                    prepare_remaining(baseline, name, replace_once, compatibility_only=True)
+            if core.get("build"):
+                preflight_public_profiles(root, Path(directory) / "public", core)
+            else:
+                # Legacy callers without a catalog build recipe.
+                if name in SUPPORTED:
+                    prepare_hotpaths(root, name)
                 if build_kind == "ndk":
-                    prepare_ndk(baseline / core.get("jni", "."), name, "baseline")
+                    prepare_ndk(root / core.get("jni", "."), name, "optimized")
                 elif build_kind == "cmake":
-                    prepare_cmake(baseline, name, "baseline")
+                    prepare_cmake(root, name, "optimized")
     except (OSError, ValueError) as error:
         print(f"  MANUAL: {name} remains at {core['commit']}: candidate {revision} source preflight failed ({error}).")
         return False
@@ -178,10 +168,22 @@ def preflight_jit_core(core: dict, revision: str) -> None:
         run("checkout", "--detach", "FETCH_HEAD")
         if run("rev-parse", "HEAD") != revision:
             raise ValueError("Candidate checkout pin mismatch")
+        # Check all public source recipes as well as the narrow JIT candidate.
+        # The disposable checkout is reset between profiles; never execute
+        # upstream build scripts or reuse the previously patched source tree.
+        for profile in public_profiles(core):
+            prepare_public_source(root, core, profile)
+            run("reset", "--hard", revision)
+            run("clean", "-fdx")
         prepare_hotpaths(root, core["core"])
         (prepare_citra if core["core"] == "citra2018" else prepare_yabause)(root)
         if core["core"] == "citra2018":
             prepare_cmake(root, "citra2018", "citra-arm64-jit")
+        else:
+            from core_build_policy import prepare_ndk, ndk_flags
+            jni = root / core["jni"]
+            prepare_ndk(jni, "yabause", "yabause-arm64-jit")
+            ndk_flags(jni / "jni/Application.mk", "yabause-arm64-jit", core.get("cppflags", ""))
 
 
 def cores_latest(cores: list[dict], withheld: dict[str, str] | None = None,
