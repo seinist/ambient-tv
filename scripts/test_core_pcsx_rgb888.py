@@ -77,7 +77,7 @@ class PcsxRgb888Test(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, patterns in [
             (["--target=aarch64-none-elf"],("ld3","ushll")),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],("vld3.8","vshll.u8","vst1.16"))]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],("vld3.8","vshll.u8","vst1.16"))]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path=Path(temp)/"rgb888.c"
                 path.write_text(kernel())
