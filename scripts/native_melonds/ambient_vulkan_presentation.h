@@ -44,7 +44,9 @@ public:
                     const ScreenUniform& config) noexcept {
         const auto extent=ring.outputExtent();
         auto* frame=ring.frame();
-        if(!device_||!frame||!frame->command()||!source||!vertices||!count||count>48||count%3||
+        const auto admission=ring.recordingStatus();
+        if(admission!=VK_SUCCESS)return admission;
+        if(!device_||!frame||!source||!vertices||!count||count>48||count%3||
            config.width!=float(extent.width)||config.height!=float(extent.height)||
            !extent.width||!extent.height||config.filter>1||!config.scale||config.scale>16)
             return VK_ERROR_INITIALIZATION_FAILED;
