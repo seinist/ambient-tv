@@ -55,9 +55,9 @@ public:
     PaletteUploadPlan(bool uploaded,bool previouslyVisible,bool standardDirty,uint64_t extendedDirty) noexcept {
         if(!uploaded||!previouslyVisible)rows_.set();
         else{
+            rows_=std::bitset<ExtendedRows+1>(extendedDirty);
+            rows_<<=1;
             rows_.set(0,standardDirty);
-            for(unsigned row=0;row<ExtendedRows;++row)
-                rows_.set(row+1,(extendedDirty>>row)&1u);
         }
     }
     bool any() const noexcept{return rows_.any();}
