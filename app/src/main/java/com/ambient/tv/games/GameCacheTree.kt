@@ -58,18 +58,29 @@ internal fun deleteGameCacheTree(root: File): Boolean = try {
 }
 
 /** Evict oldest copies, measuring each folder once and retaining the active game. */
-internal fun trimGameCacheTree(cache: File, keep: File, limit: Long) {
+internal fun trimGameCacheTree(cache: File, keep: File, limit: Long, protectedKeys: Set<String> = emptySet()) {
     require(limit >= 0L)
     val folders = cache.listFiles()?.filter { Files.isDirectory(it.toPath(), LinkOption.NOFOLLOW_LINKS) } ?: return
     val sizes = folders.map { it to gameCacheTreeBytes(it) }
     var total = sizes.fold(0L) { sum, entry -> Math.addExact(sum, entry.second) }
     if (total <= limit) return
     // Snapshot timestamps once; filesystem calls inside a comparator scale as O(n log n).
-    val candidates = sizes.asSequence().filter { it.first != keep }
+    val candidates = sizes.asSequence().filter { it.first != keep && it.first.name !in protectedKeys }
         .map { (folder, size) -> Triple(folder, size, folder.lastModified()) }
         .sortedBy { it.third }
     for ((folder, size) in candidates) {
         if (total <= limit) return
         if (deleteGameCacheTree(folder)) total -= size
+    }
+}
+
+/** Clear only unreserved cache entries; callers serialize this with all cache mutations. */
+internal fun clearGameCacheTree(cache: File, protectedKeys: Set<String>) {
+    if (protectedKeys.isEmpty()) {
+        deleteGameCacheTree(cache)
+        return
+    }
+    cache.listFiles()?.forEach { child ->
+        if (child.name !in protectedKeys) deleteGameCacheTree(child)
     }
 }
