@@ -110,7 +110,7 @@ class CaptureTests(unittest.TestCase):
                 for source, key in (('slices','trace_sha256'), ('thermal','thermal_sha256'), ('build_report','build_report_sha256')):
                     self.assertEqual(row[key], hashlib.sha256((root/run[source]).read_bytes()).hexdigest())
             for source, corrupt in (('slices', lambda data: data+b'unrelated,0,1,60,48000\n'),
-                                    ('slices', lambda data: data.replace(b',8000000,60,48000', b',8000000,50,48000',1)),
+                                    ('slices', lambda data: b',8000000,50,48000'.join(data.rsplit(b',8000000,60,48000',1))),
                                     ('thermal', lambda data: data+b'1100000000,3\n'),
                                     ('build_report', lambda data: data+b' ')):
                 path = root/runs[-1][source]
@@ -194,6 +194,54 @@ class CaptureTests(unittest.TestCase):
                 validate_workload([base,dict(candidate,**changes)],5,60,diagnostic=True)
         with self.assertRaises(ValueError):
             validate_workload([base,candidate,dict(base,round=2)],5,60,diagnostic=True)
+        paired = [base, candidate, dict(base,round=2), dict(candidate,round=2)]
+        validate_workload(paired,5,60,diagnostic=True)
+        for changes in (dict(width=640), dict(hardware=True), dict(av_hash='d'*16),
+                        dict(fps=50), dict(sample_rate=44100)):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, 'across workload rounds'):
+                validate_workload([base,candidate,dict(base,round=2,**changes),
+                                   dict(candidate,round=2,**changes)],5,60,diagnostic=True)
+        for changes in (dict(video_frames=30,fresh_frames=30), dict(audio_frames=24000)):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, 'output count differs'):
+                validate_workload([base,candidate,dict(base,round=2,**changes),
+                                   dict(candidate,round=2,**changes)],5,60,diagnostic=True)
+        for changes in (dict(round=True), dict(round=-1), dict(profile=[]), dict(profile=''),
+                        dict(frames=65.0), dict(fps=10**1000), dict(sample_rate=True)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate_workload([base,dict(candidate,**changes)],5,60,diagnostic=True)
+
+    def test_matrix_preflight_rejects_coerced_fixture_before_device_work(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fixture = root/'fixture.json'
+            output = root/'output'
+            profiles = ['baseline', 'optimized', 'optimized-a57']
+            valid = dict(profiles={p:dict(binary=p+'.so',report=p+'.json') for p in profiles},
+                         required_profiles=profiles, frames=60, warmup_frames=5)
+            args = SimpleNamespace(fixture=fixture,output=output,rounds=3,cooldown=0)
+            for updates in (dict(frames='60'), dict(frames=60.0), dict(frames=True),
+                            dict(warmup_frames=False), dict(warmup_frames=-1), dict(frames=1000001),
+                            dict(verify_output=0), dict(verify_states='false'), dict(verify_rewind=None),
+                            dict(require_video_hash=1), dict(required_profiles=['baseline', {}]),
+                            dict(profiles=[])):
+                with self.subTest(updates=updates), patch('benchmark_core_matrix.run') as run:
+                    fixture.write_text(json.dumps(dict(valid,**updates)))
+                    with self.assertRaises(ValueError):
+                        matrix_once(args)
+                    run.assert_not_called()
+                    self.assertFalse(output.exists())
+            fixture.write_text(json.dumps(valid))
+            for changes in (dict(rounds=True),dict(rounds=2),dict(cooldown=float('nan')),
+                            dict(cooldown=float('inf')),dict(cooldown=-1),dict(cooldown=10**1000)):
+                with self.subTest(changes=changes), patch('benchmark_core_matrix.run') as run:
+                    with self.assertRaises(ValueError):
+                        matrix_once(SimpleNamespace(**dict(vars(args),**changes)))
+                    run.assert_not_called()
+                    self.assertFalse(output.exists())
+            fixture.write_text('{"profiles":{},"profiles":{}}')
+            with self.assertRaisesRegex(ValueError, 'Duplicate JSON key'):
+                matrix_once(args)
+            self.assertFalse(output.exists())
 
 
     def test_matrix_replay_provenance(self):
