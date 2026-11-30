@@ -969,9 +969,26 @@ class GameLibraryRepository @Inject constructor(
         val previous = GameMetadataStorage.read(writable, ticket.fileId)
         val merged = GameMetadataStorage.merge(previous,
             metadata.copy(lockedFields = lockedFields, updatedAt = System.currentTimeMillis()), manual)
+        persistGameMetadata(writable, ticket, previous, merged, manual)
+    }
+
+    /** Merge curated local fields with the latest provider identity and locks under the catalog lock. */
+    internal fun saveLocalMetadata(ticket: GameMetadataTicket, imported: GameMetadata): Boolean = synchronized(queryLock) {
+        ensureQueryIndex()
+        if (!accepts(ticket)) return@synchronized false
+        val writable = db.writableDatabase
+        val previous = GameMetadataStorage.read(writable, ticket.fileId)
+        val merged = com.ambient.tv.games.metadata.mergeLocalFields(previous, imported)
+        persistGameMetadata(writable, ticket, previous, merged, manual = false)
+    }
+
+    private fun persistGameMetadata(
+        writable: SQLiteDatabase, ticket: GameMetadataTicket, previous: GameMetadata?,
+        merged: GameMetadata, manual: Boolean,
+    ): Boolean {
         // Sidecar rescans and a provider's unchanged response need neither a payload rewrite
         // nor a browse refresh. Explicit edits still synchronize portable choices and pins.
-        if (!manual && previous?.copy(updatedAt = merged.updatedAt) == merged) return@synchronized true
+        if (!manual && previous?.copy(updatedAt = merged.updatedAt) == merged) return true
         writable.beginTransaction()
         try {
             GameMetadataStorage.write(writable, ticket.fileId, merged)
@@ -987,7 +1004,7 @@ class GameLibraryRepository @Inject constructor(
             writable.setTransactionSuccessful()
         } finally { writable.endTransaction() }
         if (manual) changed() else metadataChanged()
-        true
+        return true
     }
 
     /**
