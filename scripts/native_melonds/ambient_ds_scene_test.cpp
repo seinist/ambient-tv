@@ -35,5 +35,55 @@ int main(){
     assert(!planDsScene(p,5,30,0,0,[&](auto){++calls;return true;}));assert(calls==0);
     p[4].indexCount=6;
     assert(!planDsScene(p,5,30,0,0,[&](auto){++calls;return false;}));assert(calls==1);
+    // Exercise every static key, all dynamic stencil values, failed
+    // creation and null-handle rejection, full saturation and reset.
+    DsPipelineCache<uint32_t> cache;
+    std::array<bool,dsPipelineVariants> dense{};
+    std::array<bool,2048> legacy{};
+    unsigned creates=0,dynamicCases=0;
+    for(unsigned pass=0;pass<9;++pass)
+    for(unsigned shader=0;shader<3;++shader)
+    for(unsigned flags=0;flags<32;++flags){
+        DsDrawPacket d{};
+        d.pass=DsPass(pass);d.line=flags&1u;d.depthEqual=flags&2u;
+        d.depthWrite=flags&4u;d.fog=flags&8u;d.alphaBlend=flags&16u;
+        const auto key=dsPipelineIndex(d,shader);
+        const unsigned old=pass|(shader<<4)|(flags<<6);
+        assert(key<dense.size()&&!dense[key]&&!legacy[old]);
+        dense[key]=legacy[old]=true;
+        uint32_t handle=UINT32_MAX;
+        const auto previous=cache.size();
+        assert(!cache.get(d,shader,handle,[](uint32_t& next){next=99;return false;}));
+        assert(handle==0&&cache.size()==previous);
+        assert(!cache.get(d,shader,handle,[](uint32_t&){return true;}));
+        assert(handle==0&&cache.size()==previous);
+        assert(cache.get(d,shader,handle,[&](uint32_t& next){++creates;next=old+1;return true;}));
+        assert(handle==old+1&&cache.size()==previous+1);
+        for(unsigned id=0;id<256;++id){
+            d.stencilReference=uint8_t(id);d.stencilCompare=uint8_t(255-id);
+            d.stencilWrite=uint8_t(id^0x55);d.firstIndex=id;d.indexCount=id*3;
+            d.texture=id+1;d.repeat=id&15u;
+            assert(dsPipelineIndex(d,shader)==key);
+            assert(cache.get(d,shader,handle,[](uint32_t&){assert(false);return false;}));
+            assert(handle==old+1);++dynamicCases;
+        }
+    }
+    assert(cache.size()==dsPipelineVariants&&creates==dsPipelineVariants);
+    for(bool seen:dense)assert(seen);
+    DsDrawPacket invalid{};uint32_t handle=123;
+    assert(!cache.get(invalid,3,handle,[](uint32_t&){assert(false);return false;}));
+    assert(!handle&&cache.size()==dsPipelineVariants);
+    invalid.pass=DsPass(255);handle=123;
+    assert(!cache.get(invalid,0,handle,[](uint32_t&){assert(false);return false;}));
+    assert(!handle&&cache.size()==dsPipelineVariants);
+    unsigned destroyed=0;
+    cache.reset([&](uint32_t h){assert(h&&h<=legacy.size()&&legacy[h-1]);legacy[h-1]=false;++destroyed;});
+    assert(destroyed==dsPipelineVariants&&!cache.size());
+    cache.reset([](uint32_t){assert(false);});
+    for(bool seen:legacy)assert(!seen);
+    assert(cache.get(DsDrawPacket{},0,handle,[](uint32_t& h){h=42;return true;}));
+    assert(handle==42&&cache.size()==1);
+    cache.reset([](uint32_t h){assert(h==42);});
+    std::printf("PASS %u static pipeline keys and %u dynamic-state cache lookups\n",creates,dynamicCases);
     std::puts("PASS DS pass ordering, shadow mask, polygon ID stencil, batching and invalid index rejection");
 }
