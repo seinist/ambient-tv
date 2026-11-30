@@ -24,6 +24,7 @@ PYTHONPATH="$PWD/scripts" python3 - "$content" "$bios" "$options" "$input" "$bin
 from pathlib import Path
 import shutil
 import sys
+import zipfile
 from core_benchmark_fixture import snapshot_tree, validate_output_location
 from run_core_benchmark import sha
 
@@ -43,6 +44,17 @@ for (source, target), expected in zip(trees, before):
 for (source, target), expected in zip(files, digests):
     if sha(source) != expected or sha(target) != expected:
         raise ValueError("App fixture file changed during staging")
+# Python ZIP emits the UTF-8 filename flag for non-ASCII names. Use the
+# already checked inventory, including empty directories, not a second walk.
+with zipfile.ZipFile(work/"fixture.zip", "x", compression=zipfile.ZIP_STORED) as archive:
+    for (_, target), (entries, directories) in zip(trees, before):
+        archive.write(target, target.name)
+        for name in directories:
+            archive.write(target/name, target.name+"/"+name)
+        for name in entries:
+            archive.write(target/name, target.name+"/"+name)
+    for _, target in files:
+        archive.write(target, target.name)
 PY
 rom64=$(printf '%s' "$rom" | base64 -w0)
 sha=$(sha256sum "$binary" | cut -d ' ' -f1)
@@ -53,7 +65,6 @@ adb -s "$serial" install -r "$test"
 # Instrumentation reads a shell-owned, digest-bound ZIP through UiAutomation.
 # Unlike run-as this works with a non-debuggable target.
 archive="$work/fixture.zip"
-(cd "$work" && zip -q -0 -r "$archive" core.so content bios options.txt input.txt)
 archive_sha=$(sha256sum "$archive" | cut -d ' ' -f1)
 adb -s "$serial" push "$archive" "$remote"
 adb -s "$serial" shell chmod 600 "$remote"
