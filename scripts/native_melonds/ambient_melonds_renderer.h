@@ -286,6 +286,11 @@ public:
     void VBlankEnd() override{}
     void Start3DRendering() override {
         if(!active())return;
+        // A 3D frame can require one immutable descriptor set per
+        // polygon plus clear/final-pass sets. Retire preceding 2D work
+        // at the callback boundary before reserving this worst case.
+        boundUploadPressure(true);
+        if(status_!=VK_SUCCESS)return;
         scene().RenderFrame();if(!checkChildren())return;
         boundUploadPressure();
     }
@@ -554,15 +559,21 @@ private:
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         outputView_=VK_NULL_HANDLE;restart3D_=true;
     }
-    void boundUploadPressure() noexcept {
+    void boundUploadPressure(bool before3D=false) noexcept {
         // Normal frames remain asynchronous; bound pathological scanline
-        // VRAM churn by retiring this slot before its staging budget ends.
-        if(status_!=VK_SUCCESS||!frame_||!frame_->command()||
-           frame_->uploads().used()<16ull*1024*1024)return;
+        // churn in staging bytes AND the independent descriptor limits.
+        if(status_!=VK_SUCCESS||!frame_||!frame_->command())return;
+        constexpr DescriptorCounts sceneReserve{DsFrameGeometry::maxPolygons+4,
+            DsFrameGeometry::maxPolygons+4,DsFrameGeometry::maxPolygons*3+12};
+        const bool descriptorPressure=frame_->descriptors().pressured()||
+            (before3D&&!frame_->descriptors().hasCapacity(sceneReserve));
+        if(frame_->uploads().used()<16ull*1024*1024&&!descriptorPressure)return;
         auto r=queue_.submit(*frame_);
         if(frame_->submissionAccepted())captureSubmissionAccepted();
         if(r==VK_SUCCESS)r=frame_->wait();
         if(r==VK_SUCCESS)r=frame_->begin();
+        if(r==VK_SUCCESS&&before3D&&!frame_->descriptors().hasCapacity(sceneReserve))
+            r=VK_ERROR_OUT_OF_POOL_MEMORY;
         if(r!=VK_SUCCESS)fail(r);
     }
     int resolveAuxCapture(const DisplayLineInputs& inputs) noexcept {

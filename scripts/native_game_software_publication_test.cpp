@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cassert>
 #include <cstdio>
+#include <string>
 #include <vulkan/vulkan.h>
 
 #define LOGW(...) ((void)0)
@@ -13,6 +14,28 @@ struct Source {
         assert(retired);
         ++retireCalls;
         return releasable;
+    }
+};
+struct NormalizerFixture {
+    struct Shader {
+        unsigned releases = 0, presets = 0;
+        std::string path;
+        void releaseGpu() { ++releases; }
+        void setPresetPath(const std::string& value) { path=value; ++presets; }
+    } softwareNormalizer, nativeSlang;
+    struct Canonical {
+        unsigned closes = 0;
+        bool close(bool retired) { assert(retired); ++closes; return true; }
+    } softwareCanonical;
+    std::string softwareNormalizerPath = "/assets/software-pixel.slangp";
+    unsigned softwareCanonicalWidth = 256, softwareCanonicalHeight = 384;
+    unsigned nativeSlangFrame = 77, waits = 0, invalidations = 0;
+    bool fatal = false, shutdownReady = false, idleSucceeds = true, fatalOnIdle = false;
+    bool hasFatalError() const { return fatal; }
+    bool waitForDeviceIdle() { ++waits; if (fatalOnIdle) fatal=true; return idleSucceeds; }
+    void invalidateNativeFrame() { ++invalidations; }
+    bool set(const std::string& path) {
+#include "software_normalizer_under_test.h"
     }
 };
 struct Fixture {
@@ -98,5 +121,32 @@ int main() {
     Fixture stale;
     assert(stale.recover() && stale.softwareWsiRecoveryAttempted && !stale.nativeSdrDisabled);
     assert(stale.recover() && stale.nativeSdrDisabled && stale.destructions == 2);
-    std::puts("PASS 105 production software publication and WSI recovery states");
+    for (unsigned bits = 0; bits < 16; ++bits) {
+        for (const std::string path : {"", "/assets/software-pixel.slangp",
+                "/assets/sharp-bilinear-pq.slangp", "/assets/sharp-bilinear-hlg.slangp",
+                "/assets/sharp-bilinear-scrgb.slangp", "/assets/invalid.slangp"}) {
+            NormalizerFixture f;
+            f.fatal = bits & 1u;
+            f.shutdownReady = bits & 2u;
+            f.idleSucceeds = bits & 4u;
+            f.fatalOnIdle = bits & 8u;
+            const bool valid = path != "/assets/invalid.slangp";
+            const bool same = path == f.softwareNormalizerPath;
+            const bool wait = !(bits & 3u) && valid && !same;
+            const bool changed = wait && (bits & 4u) && !(bits & 8u);
+            const bool expected = changed || (!(bits & 3u) && valid && same);
+            assert(f.set(path) == expected);
+            assert(f.waits == unsigned(wait));
+            assert(f.softwareNormalizer.releases == unsigned(changed));
+            assert(f.nativeSlang.releases == unsigned(changed));
+            assert(f.softwareCanonical.closes == unsigned(changed));
+            assert(f.softwareNormalizer.presets == unsigned(changed));
+            assert(f.invalidations == unsigned(changed));
+            assert(f.nativeSlangFrame == (changed ? 0u : 77u));
+            assert(f.softwareCanonicalWidth == (changed ? 0u : 256u));
+            assert(f.softwareCanonicalHeight == (changed ? 0u : 384u));
+            assert(f.softwareNormalizerPath == (changed ? path : "/assets/software-pixel.slangp"));
+        }
+    }
+    std::puts("PASS 201 production software publication, WSI recovery and normalizer states");
 }

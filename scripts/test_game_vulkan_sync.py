@@ -150,6 +150,9 @@ def main():
                 and software_present.index(present_recovery) > software_present.index("source->retireRead(true)")
                 and software_present.index("softwareWsiRecoveryAttempted = false;") > software_present.index(present_recovery)):
             raise RuntimeError("Unsafe software WSI recovery integration")
+        normalizer = cpp_function(source, "bool VulkanBackend::setSoftwareNormalizerPath(")
+        (work / "software_normalizer_under_test.h").write_text(
+            normalizer[normalizer.index("{")+1:normalizer.rindex("}")])
         # Preserve the actual C++ include scope. Including the exception header
         # inside namespace libretrodroid creates a different nested type even
         # when changing the catch spelling would make that JNI unit compile.
