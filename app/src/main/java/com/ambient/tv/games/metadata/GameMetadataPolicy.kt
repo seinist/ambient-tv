@@ -21,9 +21,7 @@ internal fun gameMetadataQuery(
 ): GameMetadataQuery {
     val explicit = searchText?.trim()?.takeIf(String::isNotEmpty)
     val filename = gameCatalogFilename(game.systemId, game.filename, game.path)
-    val rawFilename = gameCatalogFilename(game.systemId, game.filename)
-    fun oldEngineGuess(value: String): Boolean = filename != rawFilename &&
-        gameDatSearchKey(value) == gameDatSearchKey(rawFilename)
+    fun oldEngineGuess(value: String): Boolean = isObsoleteEngineTitle(game, value)
     val matched = existing?.takeIf { provider == null || it.provider == provider }
         ?.takeUnless { preferInternal && !it.matchLocked && game.verifiedTitle.isNullOrBlank() &&
             (it.provider == GameMetadataProviderIds.LIBRETRO || it.providerGameId.isBlank()) }
@@ -96,6 +94,23 @@ internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath:
     val stem = filename.substringAfterLast('/').substringBeforeLast('.')
     return stripGameReleaseNumber(systemId, stem).replace('_', ' ').trim()
 }
+
+/** Only a generic old filename guess is replaceable; never infer an edition from a PAK root. */
+internal fun isObsoleteEngineTitle(game: LibraryGame, value: String): Boolean {
+    val raw = gameCatalogFilename(game.systemId, game.filename)
+    val hinted = gameCatalogFilename(game.systemId, game.filename, game.path)
+    if (hinted == raw) return false
+    val normalized = gameDatSearchKey(value)
+    return normalized.isNotBlank() && normalized in setOf(gameDatSearchKey(raw), "pak0", "pak0pak")
+}
+
+/** Upgrade an unlocked automatic display title while keeping the old artwork identity
+ * for the next provider refresh. A user's manual choice remains authoritative. */
+internal fun correctedEngineMetadataTitle(game: LibraryGame, metadata: GameMetadata): String? =
+    if (game.customTitle == null && metadata.provider == GameMetadataProviderIds.LIBRETRO &&
+        !metadata.matchLocked && "title" !in metadata.lockedFields && isObsoleteEngineTitle(game, metadata.title))
+        game.verifiedTitle?.takeIf(String::isNotBlank) ?: gameCatalogFilename(game.systemId, game.filename, game.path)
+    else null
 
 /** The same provisional display title is available without opening any ROM. */
 internal fun gameFilenameLookupTitle(systemId: String, filename: String, sourcePath: String? = null): String {

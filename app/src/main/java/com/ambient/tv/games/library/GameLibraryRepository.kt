@@ -26,6 +26,7 @@ import com.ambient.tv.games.metadata.GameMetadataProviderIds
 import com.ambient.tv.games.metadata.GameMetadataStorage
 import com.ambient.tv.games.metadata.GameMetadataTicket
 import com.ambient.tv.games.metadata.gameFilenameLookupTitle
+import com.ambient.tv.games.metadata.correctedEngineMetadataTitle
 import com.ambient.tv.games.metadata.hasDescriptiveGameFilename
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -1355,8 +1356,9 @@ class GameLibraryRepository @Inject constructor(
             // before updating metadata, and leave the full projection rebuild to the caller.
             val ids = writable.rawQuery("""SELECT DISTINCT g.file_id
                 FROM game_entries g JOIN game_metadata m ON m.file_id=g.file_id
-                WHERE g.file_id>? AND g.verified_title IS NOT NULL AND g.verified_title!=''
-                    AND m.title IS NOT NULL AND m.title!=g.verified_title
+                WHERE g.file_id>? AND m.title IS NOT NULL AND (
+                    (g.verified_title IS NOT NULL AND g.verified_title!='' AND m.title!=g.verified_title)
+                    OR (g.system_id IN ('quake','quake2') AND LOWER(g.filename) LIKE 'pak0.pak%'))
                 ORDER BY g.file_id LIMIT 400""", arrayOf(afterFileId)).use { rows ->
                 buildList { while (rows.moveToNext()) add(rows.getString(0)) }
             }
@@ -1370,15 +1372,19 @@ class GameLibraryRepository @Inject constructor(
 
     /** A new catalog name is visible even with automatic online metadata disabled. */
     private fun refreshVerifiedMetadataTitle(writable: SQLiteDatabase, game: LibraryGame): LibraryGame {
-        val verified = game.verifiedTitle?.takeIf(String::isNotBlank) ?: return game
-        if (game.customTitle != null || game.metadataTitle.isNullOrBlank() || game.metadataTitle == verified) return game
+        if (game.customTitle != null || game.metadataTitle.isNullOrBlank()) return game
+        val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
+        if (verified == game.metadataTitle) return game
+        // Avoid another SQLite lookup for the ordinary, unverified ROM.
+        if (verified == null && game.systemId !in setOf("quake", "quake2")) return game
         val metadata = GameMetadataStorage.read(writable, game.fileId) ?: return game
         if (metadata.provider != GameMetadataProviderIds.LIBRETRO || metadata.matchLocked ||
             "title" in metadata.lockedFields) return game
+        val corrected = verified ?: correctedEngineMetadataTitle(game, metadata) ?: return game
         // Keep the old provider identity and freshness: the next online refresh sees that
-        // its canonical name differs and resolves artwork for the newly verified name.
-        GameMetadataStorage.write(writable, game.fileId, metadata.copy(title = verified))
-        return game.copy(title = verified, metadataTitle = verified)
+        // its canonical name differs and resolves artwork for the newly identified name.
+        GameMetadataStorage.write(writable, game.fileId, metadata.copy(title = corrected))
+        return game.copy(title = corrected, metadataTitle = corrected)
     }
 
     private fun putQueryGame(writable: SQLiteDatabase, game: LibraryGame, configuration: QueryConfiguration,

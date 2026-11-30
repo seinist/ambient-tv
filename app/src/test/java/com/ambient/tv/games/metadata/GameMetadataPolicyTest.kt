@@ -12,6 +12,25 @@ class GameMetadataPolicyTest {
         customTitle = "My nickname", verifiedTitle = "Original (Europe)",
     )
 
+    @Test fun obsoleteAutomaticPakTitlesCanBeRepairedOfflineWithoutOverwritingManualChoices() {
+        val rom = game().copy(systemId = "quake2", filename = "pak0.pak.zip", path = "Games/baseq2/pak0.pak.zip",
+            internalTitle = null, verifiedTitle = null, customTitle = null)
+        val old = GameMetadata(title = "pak0", provider = GameMetadataProviderIds.LIBRETRO,
+            canonicalTitle = "pak0", providerGameId = "Quake II|pak0")
+        assertEquals("Quake II", correctedEngineMetadataTitle(rom, old))
+        assertEquals("Quake II", correctedEngineMetadataTitle(rom, old.copy(title = "pak0.pak")))
+        assertNull(correctedEngineMetadataTitle(rom, old.copy(title = "Quake II (USA)")))
+        assertNull(correctedEngineMetadataTitle(rom, old.copy(matchLocked = true)))
+        assertNull(correctedEngineMetadataTitle(rom, old.copy(lockedFields = setOf("title"))))
+        assertNull(correctedEngineMetadataTitle(rom, old.copy(provider = GameMetadataProviderIds.SCREENSCRAPER)))
+        assertNull(correctedEngineMetadataTitle(rom.copy(customTitle = "Mine"), old))
+        assertNull(correctedEngineMetadataTitle(rom.copy(path = "Games/unknown/pak0.pak.zip"), old))
+        val query = gameMetadataQuery(rom.copy(metadataTitle = "pak0"), old, "en", "eu", null,
+            provider = GameMetadataProviderIds.LIBRETRO)
+        assertEquals("Quake II", query.title)
+        assertNull(query.providerGameId)
+    }
+
     @Test fun quakeContentRootsSupplyUsefulTitlesWithoutClaimingAnExactEdition() {
         val rom = game().copy(systemId = "quake", filename = "pak0.pak", path = "Games/quake/hipnotic/pak0.pak",
             internalTitle = null, verifiedTitle = null, customTitle = null, metadataTitle = "pak0")
