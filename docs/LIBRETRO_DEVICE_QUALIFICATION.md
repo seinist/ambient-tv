@@ -148,8 +148,15 @@ reuses the same strict summary, catalog and runner validators. Before it imports
 an ARM64 candidate, both 4096- and 16384-byte runtime proofs must come from the
 same catalog and runner runs and match the exact binary and build-report hashes.
 Other catalog ABIs require 4096-byte coverage. Its proof records each selected
-device attempt and page size. This is a candidate-collection guard, not an
-automatic production-release or JIT-promotion decision.
+device attempt and page size. `device_page_evidence` also retains the validated
+workload, paired baseline/candidate measurements and state evidence for that
+exact page. The aggregate `state_validation` is `verified` only when every
+required page has verified state coverage; otherwise it is `limited`, with
+page-specific reasons. Other legacy top-level run fields describe the newest
+selected run, not all devices. Selection still prefers the newest passing
+proof per page; it does not search older runs solely to improve state coverage.
+This is a candidate-collection guard, not an automatic production-release or
+JIT-promotion decision.
 
 ## Meaning of the report
 
