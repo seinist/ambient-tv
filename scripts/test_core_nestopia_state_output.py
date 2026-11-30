@@ -65,6 +65,82 @@ int main(){
     printf("%u checks passed\n",checks);
 }"""
 
+ORIGINAL_SERIALIZE = r"""bool retro_serialize(void *data, size_t size)
+{
+   std::stringstream ss;
+   if (machine->SaveState(ss, Api::Machine::NO_COMPRESSION))
+      return false;
+
+   std::string state = ss.str();
+   if (state.size() + tracked_input_state_size_bytes > size)
+      return false;
+
+   std::copy(state.begin(), state.end(), reinterpret_cast<char*>(data));
+
+   /* The footer follows the stream. Its last four bytes are reserved, and
+      the stream shrinks once the power-on window closes, so everything
+      after the tracked input is zeroed rather than left as it was.
+   */
+   unsigned char *footer = reinterpret_cast<unsigned char*>(data) + state.size();
+   memcpy(footer, tstate, 4);
+   footer[4] = (unsigned char)cur_x;
+   footer[5] = (unsigned char)cur_y;
+   footer[6] = prevL;
+   footer[7] = prevR;
+   memset(footer + 8, 0, size - state.size() - 8);
+
+   return true;
+}"""
+SERIALIZE_STUB = r"""
+#include <cstddef>
+static const size_t tracked_input_state_size_bytes=12;
+static unsigned char tstate[4]={3,4,5,6};
+static int cur_x=255,cur_y=12;
+static bool prevL=true,prevR=false;
+namespace Api { struct Machine { enum { NO_COMPRESSION }; }; }
+static unsigned count=0;
+static bool fail_save=false;
+struct Machine {
+    int SaveState(std::ostream& out,int){
+        const char head[8]={'N','S','T',26,0,0,0,0};out.write(head,8);
+        for(unsigned i=0;i<count;++i)out.put((char)(i*13));
+        out.seekp(4);char length[4];for(unsigned i=0;i<4;i++)length[i]=(char)(count>>(i*8));out.write(length,4);out.seekp(0,std::ios::end);
+        return fail_save?1:0;
+    }
+};
+static Machine m,*machine=&m;
+"""
+SERIALIZE_HARNESS = r"""
+int main(){
+    unsigned checks=0;
+    for(count=0;count<257;++count)for(int delta=-16;delta<=16;++delta){
+        const size_t size=20+count+delta;
+        std::vector<unsigned char> data(size+32,0x55);
+        for(unsigned fail=0;fail<2;++fail){
+            fail_save=fail;
+            std::fill(data.begin(),data.end(),0x55);
+            bool result=retro_serialize(&data[16],size);
+            assert(result==(!fail&&delta>=0));
+            for(unsigned i=0;i<16;++i)assert(data[i]==0x55&&data[size+16+i]==0x55);
+            if(result){
+                std::stringstream ref;m.SaveState(ref,0);std::string state=ref.str();
+                assert(state.size()==count+8&&!memcmp(&data[16],state.data(),state.size()));
+                const unsigned char expected[8]={3,4,5,6,255,12,1,0};
+                assert(!memcmp(&data[16+state.size()],expected,8));
+                for(size_t i=16+state.size()+8;i<16+size;++i)assert(data[i]==0);
+            }
+            ++checks;
+        }
+    }
+    fail_save=false;
+    unsigned char a[64];memset(a,0x55,sizeof(a));
+    assert(!retro_serialize(0,sizeof(a)));machine=0;assert(!retro_serialize(a,sizeof(a)));machine=&m;
+    assert(!retro_serialize(a,0));assert(!retro_serialize(a,(size_t)-1));
+    for(unsigned i=0;i<64;i++)assert(a[i]==0x55);
+    printf("%u serialization/footer cases passed\n",checks);
+}
+"""
+
 class NestopiaStateOutputTest(unittest.TestCase):
     def test_native(self):
         path, old, new = next(p for p in PATCHES["nestopia"]
@@ -78,6 +154,30 @@ class NestopiaStateOutputTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path=Path(temp)/"state_output.cpp"
             path.write_text(PREAMBLE+helper+"\n"+HARNESS)
+            subprocess.run([cxx,"-std=c++98","-O2","-Wall","-Wextra","-Werror",
+                            "-fsanitize=address,undefined","-fno-sanitize-recover=all",
+                            str(path),"-o",str(path.with_suffix(""))],check=True)
+            subprocess.run([str(path.with_suffix(""))],check=True)
+
+    def test_serialization_footer(self):
+        patches = PATCHES["nestopia"]
+        _, old, new = next(p for p in patches if "class AmbientNestopiaStateOutput" in p[2])
+        start = new.index("/* SaveState backpatches")
+        end = new.index("\n\n"+old, start)
+        helper = new[start:end]
+        source = ORIGINAL_SERIALIZE
+        applied = 0
+        for path, anchor, replacement in patches:
+            if path == "libretro/libretro.cpp" and anchor in source:
+                self.assertEqual(source.count(anchor), 1)
+                source = source.replace(anchor, replacement)
+                applied += 1
+        self.assertEqual(applied, 5)
+        cxx = shutil.which("c++")
+        self.assertIsNotNone(cxx)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/"state_footer.cpp"
+            path.write_text(PREAMBLE+helper+"\n"+SERIALIZE_STUB+source+SERIALIZE_HARNESS)
             subprocess.run([cxx,"-std=c++98","-O2","-Wall","-Wextra","-Werror",
                             "-fsanitize=address,undefined","-fno-sanitize-recover=all",
                             str(path),"-o",str(path.with_suffix(""))],check=True)
