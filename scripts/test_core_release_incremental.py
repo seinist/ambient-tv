@@ -399,6 +399,34 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
                 self.assertEqual(snapshot["rebuilt"], 0)
                 self.assertEqual(len(snapshot["reuse"]), len(records))
 
+    def test_fixed_state_graphics_constants_are_core_scoped(self):
+        import ast
+        from core_release_incremental import hotpath_fingerprint
+        source = Path(__file__).resolve().parent
+        names = ("mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            for filename in ("core_hotpath_patches.py", "core_hotpath_remaining.py"):
+                (root / "scripts" / filename).write_bytes((source / filename).read_bytes())
+            path = root / "scripts/core_hotpath_patches.py"
+            original = path.read_text()
+            before = {name: hotpath_fingerprint(name, root) for name in names}
+            for core, constant in (("mednafen_wswan", "WSWAN_ROTATE_NEW"),
+                                   ("mednafen_vb", "VB_BRIGHT_NEW"),
+                                   ("mednafen_vb", "VB_PRESCALE_NEW"),
+                                   ("mednafen_ngp", "NGP_DRAW_NEW")):
+                # Change the literal itself, not the shared patcher.
+                node = next(n for n in ast.parse(original).body
+                            if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                            and n.targets[0].id == constant)
+                self.assertIsInstance(node.value, ast.Constant)
+                lines = original.splitlines(keepends=True)
+                lines[node.lineno-1:node.end_lineno] = [constant + " = " + repr(node.value.value + "\n/* changed */") + "\n"]
+                path.write_text("".join(lines))
+                self.assertEqual({name for name in names if hotpath_fingerprint(name, root) != before[name]},
+                                 {core}, constant)
+
     def test_core_specific_recipe_and_patch_fingerprints(self):
         source = Path(__file__).resolve().parents[1]
         from core_release_incremental import SHARED
