@@ -73,4 +73,58 @@ class GameCoreMetadataRequestTest {
             }
         }
     }
+    @Test fun metadataStreamsFailClosedOnInvalidReads() {
+        for (invalid in listOf(0, -2, Int.MAX_VALUE)) {
+            var reads = 0
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Expected bounded bulk read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    check(++reads == 1) { "Invalid read was retried" }
+                    return invalid
+                }
+            }
+            val error = assertThrows(IOException::class.java) {
+                readBoundedCoreMetadata(stream, 16, {})
+            }
+            assertFalse(error is CoreMetadataLimitException)
+            assertEquals(1, reads)
+        }
+    }
+
+    @Test fun metadataStreamReadsAtMostOneByteBeyondBudget() {
+        for (limit in listOf(0, 1, 7, 16383, 16384, 16385)) {
+            for (size in listOf(0, limit, limit + 1, limit + 9).distinct()) {
+                val bytes = ByteArray(size) { it.toByte() }
+                var offset = 0
+                val stream = object : java.io.InputStream() {
+                    override fun read(): Int = error("Expected bounded bulk read")
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        assertTrue(len in 1..16384)
+                        assertTrue(len <= limit - offset + 1)
+                        if (offset >= size) return -1
+                        val n = minOf(len, 257, size - offset)
+                        bytes.copyInto(b, off, offset, offset + n)
+                        offset += n
+                        return n
+                    }
+                }
+                if (size > limit) {
+                    assertThrows(CoreMetadataLimitException::class.java) {
+                        readBoundedCoreMetadata(stream, limit.toLong(), {})
+                    }
+                    assertEquals(limit + 1, offset)
+                } else {
+                    assertArrayEquals(bytes, readBoundedCoreMetadata(stream, limit.toLong(), {}))
+                    assertEquals(size, offset)
+                }
+            }
+        }
+        var checks = 0
+        assertThrows(CancellationException::class.java) {
+            readBoundedCoreMetadata(byteArrayOf(1).inputStream(), 16) {
+                if (++checks == 2) throw CancellationException()
+            }
+        }
+    }
+
 }
