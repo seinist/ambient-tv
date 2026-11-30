@@ -440,15 +440,15 @@ class GameRomPreparer @Inject constructor(
     ): File = withContext(Dispatchers.IO) {
         val folder = File(cache, sha1(fileId))
         val marker = File(folder, ".complete")
-        // The marker records the file's name too: offline, the server's details may name it differently.
-        val recorded = runCatching { marker.readLines() }.getOrNull()
-            ?.takeIf { it.size == 2 && (it[0] == stamp || acceptCached) }
-            ?.let { lines -> safeRelativePath(lines[1])?.takeIf { '/' !in it }?.let { File(folder, it) } }
-            ?.takeIf { it.isFile && it.length() > 0 }
-        val main = recorded ?: File(folder, safeName(name))
+        // The actual transfer length differs from the server's aggregate size for ZIP bundles.
+        val recorded = readRommGameCacheRecord(folder, stamp, acceptCached)
+        val main = recorded ?: File(folder, safeName(name).also {
+            if (safeRelativePath(it) != it || '/' in it) throw IOException("Unsafe RomM game filename")
+        })
         if (recorded == null) {
-            folder.deleteRecursively()
-            folder.mkdirs()
+            if (acceptCached) throw IOException("No complete cached RomM game is available offline")
+            if (!folder.deleteRecursively() || !folder.mkdirs())
+                throw IOException("Cannot recreate RomM game cache")
             if (expectedBytes > CACHE_LIMIT_BYTES) throw IOException("Game exceeds the 4 GiB cache limit")
             val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
             val budget = minOf(CACHE_LIMIT_BYTES, free)
@@ -456,13 +456,18 @@ class GameRomPreparer @Inject constructor(
             val partial = File(folder, main.name + ".partial")
             try {
                 fetch(partial, budget, onProgress)
+                currentCoroutineContext().ensureActive()
+                if (!partial.isFile || partial.length() !in 1L..budget)
+                    throw IOException("Invalid RomM game download size")
                 if (!partial.renameTo(main)) throw IOException("Cannot store ${main.name}")
+                if (!cachedCompanionsComplete(main)) throw IOException("Incomplete or unsafe downloaded game")
+                marker.writeText(encodeRommGameCacheRecord(stamp, main))
             } finally { partial.delete() }
-            marker.writeText("$stamp\n${main.name}")
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
         val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, systemId, name) else main
+        if (!cachedCompanionsComplete(playable)) throw IOException("Incomplete or unsafe cached RomM game")
         if (GameSystems.extension(playable.name) == "m3u" &&
             GameSystems.forPreparedFile(playable, name, systemId)?.id == "doom") requireDoomPlaylist(playable)
         trim(keep = folder)
