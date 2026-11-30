@@ -136,6 +136,31 @@ five paired microbenchmark runs of the extracted downsample converter,
 not Android core, ARM-device or FPS benchmarks. Native ARM execution and
 actual game performance remain release gates.
 
+### Existing-core follow-up: ProSystem (Atari 7800)
+
+All three public profiles now present complete palette-converted RGB565 or
+XRGB8888 frames directly into a compatible frame-local software target.
+The indexed Maria surface remains core-owned; the original heap path remains
+available. Output uses the negotiated pitch, with dimension, format, alignment,
+write-access and overflow checks. This is not a native Vulkan emulator renderer.
+
+All three profiles also use the BupChip resampler's bounded final-frame index
+and exact positive-index conversion in place of separate floor/ceil calls.
+The existing NEON POKEY mixing and stereo conversion remain Optimized/A57
+hotpaths. The resampler retains the original interpolation and saturation
+semantics, except that an out-of-range final sample is now clamped.
+
+Local isolated x86_64 tests: 352 presentations across both output formats,
+four widths, four heights and eleven loan/fallback modes, plus resampler
+lengths 0 through 2048; ASan/UBSan passed. A reduced CLI harness with the
+actual compatibility dispatch also passed, verifying Default does not require
+the unrelated NEON anchors. The exact test blobs and production patch pairs
+were checked against the shared branch. In five paired local -O3 microbenchmark
+runs of 30,000 calls at each regular 524/624 stereo-frame length, the isolated
+resampler was 1.41x/1.43x faster in the median than the independently
+bounds-corrected floor/ceil reference. Not an Android/ARM/gameplay benchmark.
+Full core builds and physical frontend buffer/latency tests remain required.
+
 ### Distinct rendering guarantees
 
 - **Frontend Vulkan:** the independent #583 presenter can process software/GLES
