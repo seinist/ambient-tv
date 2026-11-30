@@ -3,6 +3,10 @@ package com.ambient.tv.games
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.channels.Channels
+import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
@@ -13,9 +17,13 @@ import java.nio.file.StandardOpenOption.READ
 internal fun readCoreLocalMetadata(file: File, maxBytes: Int): String {
     require(maxBytes > 0)
     val path = file.toPath()
-    if (!Files.isRegularFile(path, NOFOLLOW_LINKS) || Files.size(path) > maxBytes)
+    if (!Files.isRegularFile(path, NOFOLLOW_LINKS))
         throw IOException("Invalid core metadata file")
-    return Files.newInputStream(path, READ, NOFOLLOW_LINKS).use { input ->
+    return Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use { channel ->
+        // Size and bytes must refer to the same opened inode, not a concurrently replaced path.
+        val size = channel.size()
+        if (size > maxBytes) throw IOException("Invalid core metadata file")
+        val input = Channels.newInputStream(channel)
         val buffer = ByteArray(minOf(8192, maxBytes))
         val output = ByteArrayOutputStream(buffer.size)
         while (true) {
@@ -26,7 +34,12 @@ internal fun readCoreLocalMetadata(file: File, maxBytes: Int): String {
             if (n !in 1..requested || n > remaining) throw IOException("Invalid or oversized core metadata")
             output.write(buffer, 0, n)
         }
-        output.toString(Charsets.UTF_8.name())
+        if (output.size().toLong() != size || channel.size() != size)
+            throw IOException("Core metadata changed while reading")
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(output.toByteArray())).toString()
     }
 }
 
@@ -34,9 +47,12 @@ internal fun readCoreLocalMetadata(file: File, maxBytes: Int): String {
 internal fun encodeCoreLocalMetadata(text: String, maxBytes: Int): ByteArray {
     require(maxBytes > 0)
     if (text.length > maxBytes) throw IOException("Core metadata exceeds size limit")
-    val bytes = text.toByteArray(Charsets.UTF_8)
-    if (bytes.size > maxBytes) throw IOException("Core metadata exceeds size limit")
-    return bytes
+    val encoded = Charsets.UTF_8.newEncoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .encode(CharBuffer.wrap(text))
+    if (encoded.remaining() > maxBytes) throw IOException("Core metadata exceeds size limit")
+    return ByteArray(encoded.remaining()).also { encoded.get(it) }
 }
 
 /** A failed options-cache update must not truncate the last readable snapshot. */
