@@ -304,6 +304,48 @@ int main() {
             "scale_type_x0 = source\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n"; }
         graph.parse(file.string());
         assert(graph.requested() && !graph.validForAdmission() && !graph.acceptsReflection(0,0));
+        // Reject noncanonical numeric aliases and duplicate format overrides.
+        const std::string canonical = "shaders = 1\nshader0 = pass0.slang\n"
+            "scale_type_x0 = viewport\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n";
+        for (const std::string suffix : {"", "0", "00", "0.0", "0.", ".0", "+0", "-0", " 0", "0 ",
+                "1", "16", "4294967296", "9999999999999999999999"}) {
+            for (const std::string prefix : {"shader", "scale_type_x", "scale_type_y", "scale_x", "scale_y"}) {
+                std::string malformed = canonical;
+                const std::string key = prefix + "0 = ";
+                const auto pos = malformed.find(key);
+                assert(pos != std::string::npos);
+                malformed.replace(pos, key.size(), prefix + suffix + " = ");
+                { std::ofstream out(file); out << malformed; }
+                graph.parse(file.string());
+                assert(graph.validForAdmission() == (suffix == "0"));
+            }
+            for (const std::string prefix : {"float_framebuffer", "srgb_framebuffer"}) {
+                { std::ofstream out(file); out << canonical << prefix << suffix << " = false\n"; }
+                graph.parse(file.string());
+                assert(graph.validForAdmission() == (suffix == "0"));
+            }
+        }
+        for (const std::string key : {"float_framebuffer0", "srgb_framebuffer0"}) {
+            for (const std::string first : {"true", "false"}) {
+                for (const std::string second : {"true", "false"}) {
+                    { std::ofstream out(file); out << canonical << key << " = " << first << "\n"; }
+                    graph.parse(file.string());
+                    assert(graph.validForAdmission());
+                    { std::ofstream out(file); out << canonical << key << " = " << first << "\n"
+                        << key << " = " << second << "\n"; }
+                    graph.parse(file.string());
+                    assert(!graph.validForAdmission() && !graph.allows(g,8192));
+                }
+            }
+        }
+        for (const std::string value : {"0", "01", "1.0", "1.", "+1", "-1", " 1", "1 ",
+                "17", "4294967296", "9999999999999999999999"}) {
+            std::string malformed = canonical;
+            malformed.replace(10,1,value);
+            { std::ofstream out(file); out << malformed; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
         assert(!graph.allows(g, 8192));

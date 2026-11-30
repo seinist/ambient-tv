@@ -1452,6 +1452,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
           "accept engine commands without publication");
     require(accepted->submissionAccepted()&&!accepted->command(),"accepted frame still recording");
     check(ring.discard(),"retire accepted frame during abort");
+    check(accepted->wait(0),"already retired accepted frame");
     require(!ring.frame()&&accepted->submissionAccepted()&&frontend.images==5,
             "accepted abort reset commands or published output");
     require(ring.begin({8,8})==VK_ERROR_INITIALIZATION_FAILED,"accepted abort reused output layout");

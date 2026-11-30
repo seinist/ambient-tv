@@ -48,14 +48,17 @@ public:
     VkResult begin(uint64_t timeout=UINT64_MAX) noexcept {
         if(!device_||state_==State::Recording||state_==State::Failed)
             return VK_ERROR_INITIALIZATION_FAILED;
-        if(state_==State::Submitted){
+        const bool submitted=state_==State::Submitted;
+        if(submitted){
             auto r=wait(timeout);
             if(r!=VK_SUCCESS)return r;
-            r=descriptors_.recycle(fence_);
+            // wait() established full retirement. Do not query the same
+            // signaled fence again in both resource arenas.
+            r=descriptors_.discardUnsubmitted();
             if(r!=VK_SUCCESS)return r;
         }
         auto r=vkResetCommandPool(device_,pool_,0);
-        if(r==VK_SUCCESS)r=uploads_.begin();
+        if(r==VK_SUCCESS)r=submitted?uploads_.beginAfterRetirement(fence_):uploads_.begin();
         if(r==VK_SUCCESS){
             VkCommandBufferBeginInfo begin{};
             begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -63,7 +66,7 @@ public:
             r=vkBeginCommandBuffer(cmd_,&begin);
         }
         if(r!=VK_SUCCESS){state_=State::Failed;return r;}
-        abandoned_=false;state_=State::Recording;return VK_SUCCESS;
+        retired_=false;abandoned_=false;state_=State::Recording;return VK_SUCCESS;
     }
     VkCommandBuffer command() const noexcept{return state_==State::Recording?cmd_:VK_NULL_HANDLE;}
     bool submissionAccepted() const noexcept{return state_==State::Submitted;}
@@ -86,14 +89,17 @@ public:
         r=vkQueueSubmit(queue,1,&info,fence_);
         if(unlock)unlock(handle);
         if(r!=VK_SUCCESS){state_=State::Failed;return r;}
-        state_=State::Submitted;
+        retired_=false;state_=State::Submitted;
         return uploads_.submitted(fence_)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
     }
     VkResult wait(uint64_t timeout=UINT64_MAX) const noexcept {
         if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
         if(state_==State::Idle)return VK_SUCCESS;
         if(state_!=State::Submitted)return VK_ERROR_INITIALIZATION_FAILED;
-        return vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);
+        if(retired_)return VK_SUCCESS;
+        const auto result=vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);
+        if(result==VK_SUCCESS)retired_=true;
+        return result;
     }
     // Discarding must also invalidate the caller's image layout ledger.
     VkResult discard() noexcept {
@@ -112,7 +118,7 @@ public:
         descriptors_.reset();uploads_.reset();
         if(device_&&fence_)vkDestroyFence(device_,fence_,nullptr);
         device_=VK_NULL_HANDLE;pool_=VK_NULL_HANDLE;cmd_=VK_NULL_HANDLE;fence_=VK_NULL_HANDLE;
-        abandoned_=false;state_=State::Idle;
+        retired_=false;abandoned_=false;state_=State::Idle;
     }
 private:
     enum class State {Idle,Recording,Submitted,Failed};
@@ -124,5 +130,6 @@ private:
     DescriptorArena descriptors_;
     State state_=State::Idle;
     bool abandoned_=false;
+    mutable bool retired_=false;
 };
 } // namespace ambient::melonds::vk

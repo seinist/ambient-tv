@@ -48,6 +48,20 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Compile the actual ring abort method against deterministic
+        # wait/discard failures; a real GPU fixture cannot reliably
+        # inject driver device loss at these exact boundaries.
+        ring = (HERE / "ambient_vulkan_retro_ring.h").read_text()
+        start = ring.index("    VkResult discard() noexcept {")
+        end = ring.index("    // Call while the frontend Vulkan context", start)
+        (work / "ambient_frame_discard_hook.inc").write_text(ring[start:end])
+        executable = work / "frame-discard-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_frame_discard_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
 
 if __name__ == "__main__":
     main()
