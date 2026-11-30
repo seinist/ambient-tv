@@ -116,9 +116,14 @@ internal class GameRomStageTransaction : java.io.Closeable {
 internal fun withGameRomStage(
     verifySource: () -> Unit = {},
     block: (GameRomStageTransaction) -> Unit,
-): File? = GameRomStageTransaction().use { transaction ->
-    block(transaction)
-    transaction.publish(verifySource)
+): File? = try {
+    GameRomStageTransaction().use { transaction ->
+        block(transaction)
+        transaction.publish(verifySource)
+    }
+} catch (failure: Exception) {
+    rethrowDirectGameCancellation(failure)
+    throw failure
 }
 
 /** The standalone decoder path uses the same transaction and close-before-commit contract. */
