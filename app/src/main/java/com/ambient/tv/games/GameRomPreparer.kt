@@ -68,7 +68,7 @@ class GameRomPreparer @Inject constructor(
         val entry = access.stat(source, path)
         val key = sha1(fileId)
         // Find the system from the original source; even a multi-GB Wii ISO needs only its header.
-        val isoHeader = if (GameSystems.extension(entry.name) == "iso") runCatching {
+        val isoHeader = if (GameSystems.extension(entry.name) in setOf("iso", "wad")) runCatching {
             access.open(source, path).use { media ->
                 ByteArray(0x20).takeIf { media.read(0L, it, it.size) == it.size }
             }
@@ -83,6 +83,14 @@ class GameRomPreparer @Inject constructor(
             GameSystems.forAssignedFile(entry.name, assignedId, detectedSystem,
                 systemFromHeader = GameSystems.forDiscHeader(entry.name, isoHeader) != null)
                 ?: if (assigned != null) throw UnknownGameException(entry.name) else null
+        }
+        if (sourceSystem?.directoryContent == true && ext !in GameSystems.archiveExtensions) {
+            val playable = prepareEngineDirectory(source, entry, sourceSystem, key, onProgress)
+            return@withContext PreparedGame(
+                fileId = fileId, title = entry.name.substringBeforeLast('.'),
+                file = playable, system = sourceSystem, saveKey = key,
+                sourceName = source.name, entry = entry,
+            )
         }
         val candidateCores = sourceSystem?.let { system ->
             if (coreOverride != null) listOfNotNull(system.core(coreOverride))
@@ -223,6 +231,105 @@ class GameRomPreparer @Inject constructor(
             sourceName = source.name,
             entry = entry,
         )
+    }
+
+    /**
+     * Full-path engines resolve PAKs, WADs, music and other data using real sibling paths.
+     * Stage only the selected engine's data tree, with bounded entries/depth/bytes and a
+     * manifest that invalidates the cache when any companion changes.
+     */
+    private suspend fun prepareEngineDirectory(
+        source: FileSource, entry: FileEntry, system: GameSystem, key: String,
+        onProgress: (Float?) -> Unit,
+    ): File {
+        val parent = entry.path.substringBeforeLast('/', "")
+        val parentName = parent.substringAfterLast('/').substringAfterLast(':')
+            .lowercase(java.util.Locale.ROOT)
+        val base = when (system.id) {
+            "quake" -> if (parentName in setOf("id1", "hipnotic", "rogue", "quoth", "dopa")) parentName else "id1"
+            "quake2" -> "baseq2"
+            else -> ""
+        }
+        val assets = linkedMapOf<String, FileEntry>()
+        val folded = hashSetOf<String>()
+        var visited = 0
+        suspend fun collect(remote: String, relative: String, depth: Int) {
+            if (depth > 8) throw IOException("Engine content directory is too deeply nested")
+            val listing = access.list(source, remote, 4096) { true }
+            if (listing.more) throw IOException("Engine content directory has too many entries")
+            for (child in listing.entries) {
+                if (++visited > 4096) throw IOException("Engine content has too many entries")
+                val name = safeRelativePath(child.name)
+                    ?.takeIf { it == child.name && '/' !in it }
+                    ?: throw IOException("Unsafe engine content path")
+                val dest = if (relative.isEmpty()) name else "$relative/$name"
+                val extension = GameSystems.extension(name)
+                // Never stage executables or unrelated directories. Doom's music may
+                // live next to the WAD or in music/; Quake's data tree includes maps,
+                // textures, models, audio, configuration and game-specific assets.
+                if (child.directory) {
+                    if (system.id != "doom" || name.equals("music", true))
+                        collect(child.path, dest, depth + 1)
+                } else {
+                    val allowed = if (system.id == "doom")
+                        extension in setOf("wad", "iwad", "pwad", "pk3", "ipk3", "deh", "bex", "mp3", "ogg", "flac", "wav", "mid")
+                    else extension !in setOf("so", "dll", "exe", "apk", "bat", "sh", "com", "msi", "dex", "jar")
+                    if (!allowed && child.path != entry.path) continue
+                    if (!folded.add(dest.lowercase(java.util.Locale.ROOT)))
+                        throw IOException("Colliding engine content path: $dest")
+                    assets[dest] = child
+                }
+            }
+        }
+        collect(parent, base, 0)
+        // Quake mission packs require the original id1 directory alongside the expansion.
+        if (system.id == "quake" && base != "id1") {
+            val root = parent.substringBeforeLast('/', "")
+            val siblings = access.list(source, root, 4096) { true }
+            if (siblings.more) throw IOException("Quake data root has too many entries")
+            val original = siblings.entries.singleOrNull { it.directory && it.name.equals("id1", true) }
+                ?: throw IOException("Quake expansion requires a sibling id1 directory")
+            collect(original.path, "id1", 0)
+        }
+        val selected = assets.entries.singleOrNull { it.value.path == entry.path }?.key
+            ?: throw IOException("Selected engine content is missing")
+        var total = 0L
+        for (asset in assets.values) {
+            if (asset.size < 0 || asset.size > CACHE_LIMIT_BYTES - total)
+                throw IOException("Engine content exceeds the 4 GiB cache limit")
+            total += asset.size
+        }
+        val folder = File(cache, key)
+        val marker = File(folder, ".engine.complete")
+        val stamp = assets.toSortedMap().entries.joinToString("\n") { (name, asset) ->
+            "$name\t${asset.size}\t${asset.modified}"
+        }
+        val content = File(folder, "content")
+        val valid = marker.isFile && marker.readText() == stamp && assets.all { (name, asset) ->
+            File(content, name).let { it.isFile && it.length() == asset.size }
+        }
+        if (!valid) {
+            folder.deleteRecursively()
+            content.mkdirs()
+            val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
+            if (total <= 0 || total > free) throw IOException("Insufficient cache space for engine data")
+            var copied = 0L
+            for ((name, asset) in assets) {
+                val target = File(content, name)
+                target.parentFile?.mkdirs()
+                val budget = minOf(CACHE_LIMIT_BYTES - copied,
+                    StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES)
+                if (budget <= 0 || asset.size > budget) throw IOException("Engine content exceeds cache budget")
+                copy(source, asset.path, asset.size, target, { fraction ->
+                    onProgress(fraction?.let { ((copied + it * asset.size) / total).coerceIn(0f, 1f) })
+                }, budget)
+                copied += asset.size
+            }
+            marker.writeText(stamp)
+        }
+        folder.setLastModified(System.currentTimeMillis())
+        trim(keep = folder)
+        return File(content, selected)
     }
 
     private suspend fun copy(source: FileSource, path: String, size: Long, target: File,
