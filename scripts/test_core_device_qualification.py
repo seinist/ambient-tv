@@ -197,9 +197,20 @@ class QualificationTest(unittest.TestCase):
         entry["profiles"].append(jit)
         comparison["profiles"][jit] = copy.deepcopy(comparison["profiles"]["optimized"])
         comparison["output_correctness"][jit] = proof(False)
+        comparison["state_interchange"][jit] = proof(True)
+        comparison["reverse_state_interchange"][jit] = {"baseline": proof(True), jit: proof(True)}
         report = qualify(catalog, [item], SHA, "10", "20")
         self.assertEqual(report["covered_profile_cells"], 3)
         self.assertEqual(len(report["binaries"]), 3)
+        for field in ("state_interchange", "reverse_state_interchange"):
+            bad = copy.deepcopy(item)
+            bad["results"]["citra2018"]["comparison"][field].pop(jit)
+            with self.assertRaises((ValueError, KeyError)):
+                qualify(catalog, [bad], SHA, "10", "20")
+        bad = copy.deepcopy(item)
+        bad["results"]["citra2018"]["comparison"]["output_correctness"][jit]["rewind_checked"] = 3
+        with self.assertRaises(ValueError):
+            qualify(catalog, [bad], SHA, "10", "20")
         comparison["profiles"][jit]["runs"][0]["p50_ms"] = 1.9
         with self.assertRaises(ValueError):
             qualify(catalog, [item], SHA, "10", "20")
