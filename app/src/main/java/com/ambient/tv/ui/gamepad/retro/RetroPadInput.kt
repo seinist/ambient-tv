@@ -523,20 +523,20 @@ class RetroPadInput(
         val hat = buttons
         val left = pressure(state.layout.leftTriggerValue(event))
         val right = pressure(state.layout.rightTriggerValue(event))
-        var mappedLeft = 0
-        var mappedRight = 0
-        fun trigger(code: Int, value: Int) {
-            val target = profile.button(code) ?: return
-            if (profile.opensMenu(code) || profile.holdOpensMenu(code) || profile.rewinds(code) || profile.fastForwards(code)) return
-            if (value >= (ANALOG_MAX + 1) / 2) buttons = buttons or target.mask
-            when (target) {
-                RetroPadButton.L2 -> mappedLeft = maxOf(mappedLeft, value)
-                RetroPadButton.R2 -> mappedRight = maxOf(mappedRight, value)
-                else -> Unit
-            }
+        fun triggerTarget(code: Int): RetroPadButton? {
+            val target = profile.button(code) ?: return null
+            return if (profile.opensMenu(code) || profile.holdOpensMenu(code) ||
+                profile.rewinds(code) || profile.fastForwards(code)) null else target
         }
-        trigger(KeyEvent.KEYCODE_BUTTON_L2, left)
-        trigger(KeyEvent.KEYCODE_BUTTON_R2, right)
+        val leftTarget = triggerTarget(KeyEvent.KEYCODE_BUTTON_L2)
+        val rightTarget = triggerTarget(KeyEvent.KEYCODE_BUTTON_R2)
+        if (left >= (ANALOG_MAX + 1) / 2) buttons = buttons or (leftTarget?.mask ?: 0)
+        if (right >= (ANALOG_MAX + 1) / 2) buttons = buttons or (rightTarget?.mask ?: 0)
+        // Avoid captured mutable values (IntRef allocations) in this high-rate path.
+        val mappedLeft = maxOf(if (leftTarget == RetroPadButton.L2) left else 0,
+            if (rightTarget == RetroPadButton.L2) right else 0)
+        val mappedRight = maxOf(if (leftTarget == RetroPadButton.R2) left else 0,
+            if (rightTarget == RetroPadButton.R2) right else 0)
         if (state.motion.update(
                 buttons, hat, stick(event.getAxisValue(MotionEvent.AXIS_X)),
                 stick(event.getAxisValue(MotionEvent.AXIS_Y)),
