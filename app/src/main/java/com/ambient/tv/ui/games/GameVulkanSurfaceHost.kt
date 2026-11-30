@@ -232,13 +232,33 @@ internal class GameVulkanSurfaceHost(
 
     fun updateSourceContract(transfer: GameVulkanTransferMode?) {
         if (disposed || confirmedCoreTransfer == transfer) return
+        val transition = GameVulkanTransferGate.sourceTransition(
+            nativeSdrDiagnostic, outputTransfer, vulkanCore, confirmedCoreTransfer, transfer,
+        )
+        // Revoke the old generation before publishing the new source code.
+        // A queued GL event must not reuse the previous presentation proof.
+        if (transition == GameVulkanTransferGate.SourceTransition.RESET_PRESENTATION ||
+            transition == GameVulkanTransferGate.SourceTransition.DISABLE_DIAGNOSTIC) generation++
         confirmedCoreTransfer = transfer
-        if (nativeSdrDiagnostic && outputTransfer != GameVulkanTransferMode.SDR &&
-            confirmedCoreTransfer != outputTransfer) {
-            setNativeSdrDiagnostic(false)
-            onDiagnosticLost()
-        } else if (nativeSdrDiagnostic) {
-            tryProbe()
+        when (transition) {
+            GameVulkanTransferGate.SourceTransition.NONE -> Unit
+            GameVulkanTransferGate.SourceTransition.DISABLE_DIAGNOSTIC -> {
+                setNativeSdrDiagnostic(false)
+                onDiagnosticLost()
+            }
+            GameVulkanTransferGate.SourceTransition.REPROBE -> tryProbe()
+            GameVulkanTransferGate.SourceTransition.RESET_PRESENTATION -> {
+                val wasRequested = fullscreenRequested || fullscreenVisible
+                fullscreenRequested = false
+                demoteToProbe()
+                // Require a new native attachment and frame after changing
+                // the hardware-core color interpretation, even at 16x16.
+                detachNativeSdrSurface()
+                if (wasRequested) onFullscreenLost()
+                lastStatus = GameVulkanSdrStatus(1)
+                onNativeStatus(lastStatus)
+                tryProbe()
+            }
         }
     }
 
