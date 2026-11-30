@@ -204,12 +204,22 @@ def main():
             ("    melonDS::Savestate state;\n    Console->DoSavestate(&state);", "ambient_savestate_uncached_hook.inc"),
             ("        _savestateSize = SerializeSize();", "ambient_savestate_load_size_hook.inc"),
             ("    if (!(Console->DoSavestate(&savestate)", "ambient_savestate_load_hook.inc"),
+            ("        return Console->DoSavestate(&state) && !state.Error;", "ambient_savestate_cached_hook.inc"),
         ):
             hooks = [new for path, old, new in wrapper_patches[0]
                      if path == "core/core.cpp" and old.startswith(old_anchor)]
             if len(hooks) != 1:
                 raise RuntimeError(f"Missing or ambiguous save-state hook: {name}")
             (work / name).write_text(hooks[0] + "\n")
+        for prefix, name in (
+            ("bool MelonDsDs::CoreState::Serialize(", "ambient_savestate_save_entry.inc"),
+            ("bool MelonDsDs::CoreState::Unserialize(", "ambient_savestate_load_entry.inc"),
+        ):
+            hooks = [new for path, old, new in wrapper_patches[0]
+                     if path == "core/core.cpp" and old.startswith(prefix)]
+            if len(hooks) != 1:
+                raise RuntimeError(f"Missing or ambiguous save-state entry: {name}")
+            (work / name).write_text(hooks[0].split("ZoneScopedN(TracyFunction);\n", 1)[1] + "\n")
         executable = work / "savestate-preflight-test"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),

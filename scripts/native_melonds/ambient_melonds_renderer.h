@@ -180,7 +180,7 @@ public:
     // Legacy renderers use the default no-op hook.
     bool PrepareAmbientSavestate(bool saving) noexcept override {
         if(!initialized_||frame_||status()!=VK_SUCCESS)return false;
-        if(!saving)return PrepareRendererRelease(false);
+        if(!saving)return PrepareRendererRelease(false)&&status()==VK_SUCCESS;
         bool discarded=false;
         return PrepareCaptureTransfer(false,false,discarded)&&
             !discarded&&status()==VK_SUCCESS;
