@@ -67,7 +67,14 @@ public:
         auto& slot=slots_[index];
         // The v5 index wait retires this index's previous frontend reads.
         // Core submission retirement is still checked independently.
-        if(slot){slot->frontendLease=false;slot->provisional=false;}
+        if(slot){
+            slot->frontendLease=false;
+            exchangeProvisionalSyncSlot(slots_,index,[&](const Slot& candidate){
+                const auto previous=candidate.image.extent();
+                return previous.width==extent.width&&previous.height==extent.height;
+            },[](const Slot& candidate){return candidate.frame.retirementKnown();});
+            slot->provisional=false;
+        }
         if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height)){
             // Frontend index retirement protects its image reads. A core
             // submission may nevertheless not have been consumed by the

@@ -61,7 +61,10 @@ def main():
         start = ring.index("        if(mask_!=mask){")
         end = ring.index("        interface_->wait_sync_index", start)
         (work / "ambient_ring_mask_hook.inc").write_text(ring[start:end])
-        start = ring.index("        if(slot&&(slot->image.extent().width")
+        start = ring.index("        if(slot){\n            slot->frontendLease=false;")
+        end = ring.index("        if(slot&&(slot->image.extent().width", start)
+        (work / "ambient_ring_acquire_hook.inc").write_text(ring[start:end])
+        start = end
         end = ring.index("        if(!slot){", start)
         (work / "ambient_ring_resize_hook.inc").write_text(ring[start:end])
         start = end

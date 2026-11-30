@@ -84,6 +84,26 @@ void reassignIdleSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
         [](const Slot&){return false;});
 }
 
+// Layout can change again before migrated slots are first acquired.
+// Exchange only two unused, unleased, independently retired reservations.
+// A previously acquired slot keeps its identity; no allocations or copies.
+template<class Slot,class Matches,class Retired>
+bool exchangeProvisionalSyncSlot(std::array<std::unique_ptr<Slot>,32>& slots,
+    unsigned acquired,Matches&& matches,Retired&& retired) noexcept {
+    if(acquired>=32)return false;
+    auto& current=slots[acquired];
+    if(!current||!current->provisional||current->frontendLease||
+        matches(*current)||!retired(*current))return false;
+    for(unsigned n=0;n<32;++n){
+        auto& donor=slots[n];
+        if(n!=acquired&&donor&&donor->provisional&&!donor->frontendLease&&
+            matches(*donor)&&retired(*donor)){
+            current.swap(donor);return true;
+        }
+    }
+    return false;
+}
+
 template<class Slot>
 bool hasProvisionalSyncSlots(const std::array<std::unique_ptr<Slot>,32>& slots,unsigned acquired) noexcept {
     for(unsigned n=0;n<32;++n)

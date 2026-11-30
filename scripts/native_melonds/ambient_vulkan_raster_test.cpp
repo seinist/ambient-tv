@@ -1792,6 +1792,33 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     frontend.index=3;
     check(ring.begin({16,16}),"acquire remaining small donor");publish();
     ring.reset();
+    // The layout can change between mask migration and first acquisition
+    // of an unused donor. Both migrated images should survive the exchange.
+    tight.ringBytes=3*upload+2*small+large;
+    frontend.mask=21;frontend.index=0;
+    check(ring.initialize(interface,tight),"provisional extent exchange ring");
+    check(ring.begin({16,16}),"exchange surviving slot");publish();
+    frontend.index=2;
+    check(ring.begin({512,512}),"exchange large donor");
+    auto* const exchangeLarge=ring.frame();
+    publish();const auto exchangeLargeImage=frontend.image->create_info.image;
+    frontend.index=4;
+    check(ring.begin({16,16}),"exchange small donor");
+    auto* const exchangeSmall=ring.frame();
+    publish();const auto exchangeSmallImage=frontend.image->create_info.image;
+    check(vkQueueWaitIdle(frontend.queue),"idle for provisional extent exchange");
+    frontend.mask=11;frontend.index=0;
+    check(ring.begin({16,16}),"retained first acquisition");publish();
+    frontend.index=1;
+    check(ring.begin({512,512}),"exchange with matching unused donor");
+    require(ring.frame()==exchangeLarge,"matching provisional arena was not exchanged");
+    publish();require(frontend.image->create_info.image==exchangeLargeImage,"exchange recreated large output");
+    frontend.index=3;
+    check(ring.begin({16,16}),"acquire exchanged small donor");
+    require(ring.frame()==exchangeSmall,"exchange lost displaced arena");
+    publish();require(frontend.image->create_info.image==exchangeSmallImage,"exchange recreated small output");
+    ring.reset();
+
     // Three original slots: after the retained index resizes, only one
     // provisional arena is needed to satisfy its exact allocation deficit.
     require(large<=UINT64_MAX-3*(upload+small),"selective eviction budget overflow");

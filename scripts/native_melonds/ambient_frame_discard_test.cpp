@@ -18,6 +18,7 @@ using ambient::melonds::vk::reassignIdleSyncSlots;
 using ambient::melonds::vk::releaseProvisionalSyncSlots;
 using ambient::melonds::vk::reclaimProvisionalSyncSlots;
 using ambient::melonds::vk::hasProvisionalSyncSlots;
+using ambient::melonds::vk::exchangeProvisionalSyncSlot;
 using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
     VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 struct Driver {
@@ -125,6 +126,10 @@ struct Ring {
 #include "ambient_ring_reset_hook.inc"
     void reconfigure(uint32_t mask,unsigned index,VkExtent2D extent={256,384}){
 #include "ambient_ring_mask_hook.inc"
+    }
+    void acquire(unsigned index,VkExtent2D extent){
+        auto& slot=slots_[index];
+#include "ambient_ring_acquire_hook.inc"
     }
     VkResult resize(std::unique_ptr<Slot>& slot,VkExtent2D extent,unsigned index=0){
 #include "ambient_ring_resize_hook.inc"
@@ -553,6 +558,48 @@ int main(){
         assert(ring.deviceLost()==(expected==VK_ERROR_DEVICE_LOST));
         ++probeCases;
       }
+    // Model the completed frontend index wait and execute the real
+    // acquisition hook. Unused donors must have a retirement proof; a
+    // previously used index is never replaced by another arena.
+    unsigned exchanges=0;
+    for(unsigned present=0;present<8;++present)
+      for(unsigned provisional=0;provisional<8;++provisional)
+      for(unsigned leased=0;leased<8;++leased)
+      for(unsigned retired=0;retired<8;++retired)
+      for(unsigned matching=0;matching<8;++matching)
+      for(unsigned a=0;a<3;++a){
+        driver={};Ring ring{nullptr,false,false,false};
+        constexpr unsigned ids[]{0,3,31};
+        std::array<Slot*,3> original{};
+        for(unsigned n=0;n<3;++n)if(present&(1u<<n)){
+            auto donor=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+            donor->provisional=bool(provisional&(1u<<n));
+            donor->frontendLease=bool(leased&(1u<<n));
+            donor->frame.idleProof=bool(retired&(1u<<n));
+            donor->image.size=(matching&(1u<<n))?VkExtent2D{512,768}:VkExtent2D{256,384};
+            original[n]=donor.get();ring.slots_[ids[n]]=std::move(donor);
+        }
+        unsigned selected=a;
+        if(original[a]&&(provisional&retired&(1u<<a))&&!(matching&(1u<<a))){
+            for(unsigned n=0;n<3;++n)if(n!=a&&
+                (present&provisional&retired&matching&~leased&(1u<<n))){
+                selected=n;break;
+            }
+        }
+        ring.acquire(ids[a],{512,768});
+        for(unsigned n=0;n<3;++n){
+            auto* slot=ring.slots_[ids[n]].get();
+            const auto source=n==a?selected:n==selected?a:n;
+            assert(slot==original[source]);
+            if(!slot)continue;
+            assert(slot->provisional==(n!=a&&bool(provisional&(1u<<source))));
+            assert(slot->frontendLease==(n!=a&&source!=a&&bool(leased&(1u<<source))));
+            assert(slot->frame.idleProof==bool(retired&(1u<<source)));
+        }
+        assert(!driver.resets&&!driver.frameWaits&&!driver.allocationCalls&&!driver.requirementProbes);
+        ++exchanges;
+      }
+    std::printf("PASS %u integrated provisional extent exchange cases\n",exchanges);
     std::printf("PASS %u selective requirement probe fault cases\n",probeCases);
     std::printf("PASS %u integrated selective budget reclaim cases\n",selectivePressure);
     std::printf("PASS %u extracted allocation and resize pressure cases\n",pressure);
