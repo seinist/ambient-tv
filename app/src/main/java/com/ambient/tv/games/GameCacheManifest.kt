@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -87,13 +88,23 @@ internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxE
     null
 }
 
+private fun cacheStampBytes(stamp: String): Int {
+    if (stamp.length > MAX_CACHE_MANIFEST_BYTES || '\n' in stamp || '\r' in stamp)
+        throw IOException("Invalid game cache manifest stamp")
+    val bytes = Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(stamp)).remaining()
+    if (bytes > MAX_CACHE_MANIFEST_BYTES) throw IOException("Game cache manifest exceeds size limit")
+    return bytes
+}
+
 /** Publish the marker only after validating all output files; a failed write leaves no partial record. */
 internal fun writeGameCacheManifest(marker: File, root: File, stamp: String, files: List<File>, maxEntries: Int) {
-    if (files.size !in 1..maxEntries || stamp.contains('\n') || stamp.contains('\r')) throw IOException("Invalid game cache manifest")
+    checkCacheMarkerInterrupt()
+    if (files.size !in 1..maxEntries) throw IOException("Invalid game cache manifest")
+    var bytes = cacheStampBytes(stamp).toLong()
+    checkCacheMarkerInterrupt()
     val canonical = cacheManifestRoot(root)
     val paths = GameArchivePathIndex()
     val text = StringBuilder(stamp)
-    var bytes = stamp.toByteArray(Charsets.UTF_8).size.toLong()
     for (file in files) {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         val relative = file.absoluteFile.toRelativeString(root.absoluteFile).replace(File.separatorChar, '/')
