@@ -244,13 +244,29 @@ object GameArchives {
     /** Unpacked size a game archive may have. */
     const val MAX_BYTES = 8L * 1024 * 1024 * 1024
 
-    /** Unpacks [archive] into [folder] (names flattened) and returns the unpacked files. */
+    /** Limit directory-only and zero-byte entries independently from the decompression budget. */
+    internal const val MAX_EXTRACT_ENTRIES = 16_384
+
+    /** Unpacks [archive] into [folder] (safe relative paths) and returns the unpacked files. */
     fun extract(archive: File, folder: File, maxOutputBytes: Long = MAX_BYTES): List<File> {
         require(maxOutputBytes in 1..MAX_BYTES)
         folder.mkdirs()
         var total = 0L
+        var entries = 0
         val names = mutableSetOf<String>()
         val files = mutableListOf<File>()
+        fun checkInterrupted() {
+            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+        }
+        fun visitEntry() {
+            checkInterrupted()
+            if (++entries > MAX_EXTRACT_ENTRIES)
+                throw GameArchiveException("${archive.name}: too many archive entries")
+        }
+        fun verifySize(name: String, expected: Long, actual: Long) {
+            if (expected >= 0L && actual != expected)
+                throw GameArchiveException("${archive.name}: incorrect extracted size for $name")
+        }
         fun target(name: String, size: Long): File? {
             // Keep safe relative paths: a CUE in Game/disc.cue must find its tracks
             // in Game/tracks/, without flattening unrelated names onto each other.
@@ -269,44 +285,65 @@ object GameArchives {
             return out.also(files::add)
         }
         fun checkedWrite(out: OutputStream, bytes: ByteArray, off: Int, length: Int) {
+            checkInterrupted()
             if (length < 0 || length.toLong() > maxOutputBytes - total) {
                 throw GameArchiveException("${archive.name}: extracted data exceeds limit")
             }
             out.write(bytes, off, length)
             total += length
         }
-        fun copyChecked(input: InputStream, out: OutputStream) {
+        fun copyChecked(input: InputStream, out: OutputStream, crc: CRC32? = null) {
             val buffer = ByteArray(256 * 1024)
             while (true) {
+                checkInterrupted()
                 val count = input.read(buffer)
                 if (count < 0) break
+                if (count == 0) throw GameArchiveException("${archive.name}: archive read made no progress")
                 checkedWrite(out, buffer, 0, count)
+                crc?.update(buffer, 0, count)
             }
         }
         when (GameSystems.extension(archive.name)) {
             "zip" -> ZipFile.builder().setFile(archive).get().use { zip ->
-                zip.entries.asSequence().filter { !it.isDirectory }.forEach { entry ->
+                // Preflight the complete directory, including non-file entries, before creating files.
+                val directory = zip.entries.asSequence().take(MAX_EXTRACT_ENTRIES + 1).toList()
+                if (directory.size > MAX_EXTRACT_ENTRIES)
+                    throw GameArchiveException("${archive.name}: too many archive entries")
+                directory.forEach { entry ->
+                    visitEntry()
+                    if (entry.isDirectory) return@forEach
                     if (entry.usesZstandard()) {
                         throw GameArchiveException("${archive.name}: Zstandard ZIP entry is not supported: ${entry.name}")
                     }
                     val out = target(entry.name, entry.size) ?: return@forEach
-                    zip.getInputStream(entry).use { input -> out.outputStream().use { copyChecked(input, it) } }
+                    val start = total
+                    val crc = CRC32()
+                    zip.getInputStream(entry).use { input -> out.outputStream().use { copyChecked(input, it, crc) } }
+                    verifySize(entry.name, entry.size, total - start)
+                    if (entry.crc in 0..0xffffffffL && crc.value != entry.crc)
+                        throw GameArchiveException("${archive.name}: ZIP checksum mismatch for ${entry.name}")
                 }
             }
             "7z" -> SevenZFile.builder().setFile(archive)
                 .setMaxMemoryLimitKiB(128 * 1024).get().use { seven ->
                 while (true) {
+                    checkInterrupted()
                     val entry = seven.nextEntry ?: break
+                    visitEntry()
                     if (entry.isDirectory || !entry.hasStream()) continue
                     val out = target(entry.name, entry.size) ?: continue
+                    val start = total
                     out.outputStream().buffered(256 * 1024).use { stream ->
                         val buffer = ByteArray(256 * 1024)
                         while (true) {
+                            checkInterrupted()
                             val count = seven.read(buffer)
                             if (count < 0) break
+                            if (count == 0) throw GameArchiveException("${archive.name}: archive read made no progress")
                             checkedWrite(stream, buffer, 0, count)
                         }
                     }
+                    verifySize(entry.name, entry.size, total - start)
                 }
             }
             "rar" -> try {
@@ -328,8 +365,13 @@ object GameArchives {
                     if (rar.format == RarFormat.RAR50) {
                         throw GameArchiveException("${archive.name}: RAR5 is not supported")
                     }
-                    rar.fileHeaders.filter { !it.isDirectory }.forEach { header ->
+                    if (rar.fileHeaders.size > MAX_EXTRACT_ENTRIES)
+                        throw GameArchiveException("${archive.name}: too many archive entries")
+                    rar.fileHeaders.forEach { header ->
+                        visitEntry()
+                        if (header.isDirectory) return@forEach
                         val out = target(header.fileName.replace('\\', '/'), header.fullUnpackSize) ?: return@forEach
+                        val start = total
                         out.outputStream().buffered(256 * 1024).use { stream ->
                             val capped = object : FilterOutputStream(stream) {
                                 override fun write(value: Int) {
@@ -341,13 +383,15 @@ object GameArchives {
                             }
                             rar.extractFile(header, capped)
                         }
+                        verifySize(header.fileName, header.fullUnpackSize, total - start)
                     }
                 }
             } catch (error: UnsupportedRarVersionException) {
                 throw GameArchiveException("${archive.name}: unsupported RAR version")
             }
             "gz" -> {
-                val out = target(archive.name.removeSuffix(".gz").removeSuffix(".GZ"), 0) ?: throw GameArchiveException(archive.name)
+                visitEntry()
+                val out = target(archive.name.substringBeforeLast('.'), 0) ?: throw GameArchiveException(archive.name)
                 GZIPInputStream(archive.inputStream().buffered(256 * 1024)).use { input ->
                     out.outputStream().use { stream -> copyChecked(input, stream) }
                 }

@@ -280,6 +280,45 @@ class GameArchiveOptimizationsTest {
         assertTrue(automatic != GameArchives.singleStageCacheStamp("123:457", null))
     }
 
+    @Test fun fullExtractionRejectsCorruptZipChecksum() {
+        val root = Files.createTempDirectory("ambient-extract-crc").toFile()
+        try {
+            val archive = File(root, "bad.zip")
+            val payload = byteArrayOf(1, 2, 3, 4)
+            ZipArchiveOutputStream(archive).use { output ->
+                val entry = ZipArchiveEntry("game.gba").apply {
+                    method = ZipMethod.STORED.code
+                    size = payload.size.toLong()
+                    compressedSize = size
+                    crc = CRC32().apply { update(payload) }.value xor 1L
+                }
+                output.addRawArchiveEntry(entry, ByteArrayInputStream(payload))
+            }
+            assertThrows(GameArchiveException::class.java) {
+                GameArchives.extract(archive, File(root, "out"), 8192)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun fullExtractionBoundsDirectoryOnlyEntriesBeforeWriting() {
+        val root = Files.createTempDirectory("ambient-extract-entries").toFile()
+        try {
+            val archive = File(root, "many.zip")
+            ZipOutputStream(archive.outputStream()).use { output ->
+                output.putNextEntry(ZipEntry("game.gba"))
+                output.write(byteArrayOf(1))
+                output.closeEntry()
+                repeat(GameArchives.MAX_EXTRACT_ENTRIES) { i ->
+                    output.putNextEntry(ZipEntry("dir$i/"))
+                    output.closeEntry()
+                }
+            }
+            val out = File(root, "out")
+            assertThrows(GameArchiveException::class.java) { GameArchives.extract(archive, out, 8192) }
+            assertTrue(out.walkTopDown().none(File::isFile))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun zstandardZipEntriesCanBeListedButAreNotOpened() {
         val rom = "rom".toByteArray()
         // A Zstandard frame containing the three bytes above.
