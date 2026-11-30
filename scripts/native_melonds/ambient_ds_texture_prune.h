@@ -90,19 +90,24 @@ size_t recycleColdTextureLayers(Cache& cache,Free& free,const uint64_t* keys,siz
         if(cache.find(keys[i])!=cache.end())continue;
         ++needed[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
     }
+    size_t remaining=0;
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         const auto available=free[x][y].size();
         needed[x][y]=needed[x][y]>available?needed[x][y]-available:0;
+        remaining+=needed[x][y];
     }
+    // Total shortfall cannot exceed count. Avoid scanning the cache when
+    // free layers already cover demand, and stop once every deficit is met.
+    if(!remaining)return 0;
     size_t recycled=0;
-    for(auto it=cache.begin();it!=cache.end();){
+    for(auto it=cache.begin();remaining&&it!=cache.end();){
         const uint64_t key=it->first;
         const unsigned x=(key>>20)&7u,y=(key>>23)&7u;
         if(!needed[x][y]||std::binary_search(keys,keys+count,key)){++it;continue;}
         // Preserve the entry if vector growth fails.
         free[x][y].push_back(it->second.Texture);
         it=cache.erase(it);
-        --needed[x][y];++recycled;
+        --needed[x][y];--remaining;++recycled;
     }
     return recycled;
 }
