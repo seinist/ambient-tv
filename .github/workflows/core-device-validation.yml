@@ -70,7 +70,7 @@ jobs:
                 .run_attempt | select(type=="number" and .>0 and floor==.)'
           }
           catalog_attempt=$(check_run "$CATALOG_RUN" core-catalog-validation.yml)
-          check_run "$RUNNER_RUN" core-benchmark-runner.yml >/dev/null
+          runner_attempt=$(check_run "$RUNNER_RUN" core-benchmark-runner.yml)
           extra=()
           if [[ -n "$JIT_RUN" ]]; then
             check_run "$JIT_RUN" core-jit-candidates.yml >/dev/null
@@ -92,7 +92,9 @@ jobs:
           python3 scripts/core_device_preflight.py --abi "$ABI" --cores "$CORES" "${extra[@]}" \
             --catalog cores/cores.json --evidence "$work/catalog-proof/catalog-build-evidence.json" \
             --source "$GITHUB_SHA" --run-id "$CATALOG_RUN" --attempt "$catalog_attempt" \
-            --directory "$work/builds" --runner "$work/runner/core-benchmark-runner"
+            --directory "$work/builds" --runner "$work/runner/core-benchmark-runner" \
+            --runner-receipt "$work/runner/runner-receipt.json" \
+            --runner-run-id "$RUNNER_RUN" --runner-run-attempt "$runner_attempt"
       - name: Execute Citra native unit tests on trusted ARM64 Android
         if: inputs.jit_run_id != ''
         timeout-minutes: 15
