@@ -6,30 +6,36 @@ package com.ambient.tv.ui.games
  * Probe metadata and attachment ownership have independent lifetimes.
  */
 internal class GameVulkanSurfaceWork<C> {
-    private data class Formats<C>(val revision: Long, val capabilities: C, val bits: Int)
+    private data class Formats<C>(val revision: Long, val window: Long, val capabilities: C, val bits: Int)
     private var formats: Formats<C>? = null
     private var attachedFormats: Formats<C>? = null
-    private data class Attachment(val revision: Long, val diagnostic: Long)
+    private data class Attachment(val revision: Long, val diagnostic: Long, val window: Long)
     private var attachment: Attachment? = null
 
-    fun cachedFormats(revision: Long, capabilities: C): Int? =
-        formats?.takeIf { it.revision == revision && it.capabilities == capabilities }?.bits
+    fun cachedFormats(revision: Long, capabilities: C, window: Long = 0L): Int? =
+        formats?.takeIf { it.revision == revision && it.window == window && it.capabilities == capabilities }?.bits
 
-    fun rememberFormats(revision: Long, capabilities: C, bits: Int): Int {
-        // Never cache a failed probe as a measurement.
-        formats = if (bits != 0) Formats(revision, capabilities, bits) else null
+    fun rememberFormats(revision: Long, capabilities: C, bits: Int, window: Long = 0L): Int {
+        // Never cache a failed probe as a measurement. A resize of the
+        // connected window may reuse a measurement, a new window may not.
+        formats = if (bits != 0) Formats(revision, window, capabilities, bits) else null
         if (bits != 0) {
-            attachedFormats = formats
+            if (attachment?.window == window) attachedFormats = formats
             return bits
         }
-        // Android can reject a second surface for a still-connected window.
-        return attachedFormats?.takeIf { attachment != null && it.capabilities == capabilities }?.bits ?: 0
+        return attachedFormats?.takeIf {
+            attachment?.window == window && it.window == window && it.capabilities == capabilities
+        }?.bits ?: 0
     }
 
-    fun needsAttachment(revision: Long, diagnostic: Long = 0L): Boolean =
-        attachment != Attachment(revision, diagnostic)
-    fun attached(revision: Long, diagnostic: Long = 0L) {
-        attachment = Attachment(revision, diagnostic)
+    fun needsAttachment(revision: Long, diagnostic: Long = 0L, window: Long = 0L): Boolean =
+        attachment != Attachment(revision, diagnostic, window)
+    fun attached(revision: Long, diagnostic: Long = 0L, window: Long = 0L) {
+        attachment = Attachment(revision, diagnostic, window)
+        // Adopt only a measurement of this window. A failed detach from a
+        // destroyed Surface must not seed capabilities for its replacement.
+        attachedFormats = formats?.takeIf { it.window == window }
+            ?: attachedFormats?.takeIf { it.window == window }
     }
     fun detached() { attachment = null; formats = null; attachedFormats = null }
 }

@@ -124,6 +124,31 @@ class GameVulkanSurfaceWorkTest {
         assertEquals(0, work.rememberFormats(3, "sdr", 0))
     }
 
+    @Test fun replacementWindowNeverInheritsFormatsEvenWhenRetirementFailed() {
+        val work = GameVulkanSurfaceWork<String>()
+        assertEquals(7, work.rememberFormats(1, "hdr", 7, window = 100))
+        work.attached(1, 1, window = 100)
+        assertEquals(7, work.rememberFormats(2, "hdr", 0, window = 100))
+        assertEquals(0, work.rememberFormats(3, "hdr", 0, window = 101))
+        assertTrue(work.needsAttachment(3, 1, window = 101))
+        assertNull(work.cachedFormats(1, "hdr", window = 101))
+        // Even a successful new attachment without a measured format cannot
+        // adopt the old window's capability result.
+        work.attached(3, 1, window = 101)
+        assertEquals(0, work.rememberFormats(4, "hdr", 0, window = 101))
+        assertEquals(3, work.rememberFormats(4, "hdr", 3, window = 101))
+        assertEquals(3, work.rememberFormats(5, "hdr", 0, window = 101))
+    }
+
+    @Test fun measurementOfUnattachedWindowCannotReplaceAttachedMeasurement() {
+        val work = GameVulkanSurfaceWork<String>()
+        work.rememberFormats(1, "sdr", 3, window = 1)
+        work.attached(1, window = 1)
+        work.rememberFormats(2, "sdr", 7, window = 2)
+        assertEquals(3, work.rememberFormats(3, "sdr", 0, window = 1))
+        assertEquals(0, work.rememberFormats(4, "sdr", 0, window = 2))
+    }
+
     @Test fun failedProbeWithoutAttachmentReportsUnavailable() {
         val work = GameVulkanSurfaceWork<String>()
         assertEquals(3, work.rememberFormats(1, "sdr", 3))
