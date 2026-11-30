@@ -29,4 +29,19 @@ class MpvZeroCopyFailureCacheTest {
         cache.clear()
         assertFalse(cache.any())
     }
+
+    @Test fun youtubeFailureCoversFollowingVideosButLibraryStaysPerTitle() {
+        fun yt(id: String, hdr: com.ambient.tv.ui.player.HdrStandard? = null) = com.ambient.tv.ui.player.PlaybackMetadata(
+            "youtube/$id", id, source = "youtube", mediaId = id, handheldHdrStandard = hdr)
+        fun lib(id: String) = com.ambient.tv.ui.player.PlaybackMetadata("player/$id", id, source = "plex", mediaId = id)
+        val cache = MpvZeroCopyFailureCache(nowMs = { 0L })
+        cache.record(mpvZeroCopyScope(yt("a"), "1920x1080")!!)
+        // The next SmartTube video starts directly on copy-back instead of failing again.
+        assertTrue(cache.contains(mpvZeroCopyScope(yt("b"), "1280x720")))
+        assertFalse(cache.contains(mpvZeroCopyScope(yt("c", com.ambient.tv.ui.player.HdrStandard.HDR10), "3840x2160")))
+        cache.record(mpvZeroCopyScope(lib("1"), "1920x1080")!!)
+        assertTrue(cache.contains(mpvZeroCopyScope(lib("1"), "1920x1080")))
+        assertFalse(cache.contains(mpvZeroCopyScope(lib("2"), "1920x1080")))
+        assertNull(mpvZeroCopyScope(null, "1920x1080"))
+    }
 }
