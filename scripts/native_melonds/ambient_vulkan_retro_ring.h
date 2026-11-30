@@ -48,9 +48,13 @@ public:
         if(mask_!=mask){
             // Libretro v5 guarantees device idle when the sync-index mask
             // changes. Other extent changes retire only the acquired slot.
-            for(auto& slot:slots_){
-                if(slot)slot->frame.reset(VK_SUCCESS);
-                slot.reset();
+            // Retain resources for indices which survive the mask change.
+            // Device idle also retires their previous frontend image leases.
+            for(unsigned n=0;n<slots_.size();++n){
+                auto& slot=slots_[n];
+                if(!slot)continue;
+                if(mask&(uint32_t(1)<<n))slot->frontendLease=false;
+                else{slot->frame.reset(VK_SUCCESS);slot.reset();}
             }
             mask_=mask;
         }
@@ -67,8 +71,11 @@ public:
             // the wrapper will abort and perform terminal context cleanup.
             const auto retirement=noteResult(slot->frame.wait());
             if(retirement!=VK_SUCCESS){poisoned_=true;return retirement;}
-            slot->frame.reset(retirement);
-            slot.reset();
+            // The staging buffer, descriptor arena, fence and command pool
+            // do not depend on extent. Keep them instead of allocating a
+            // fresh (normally 32 MiB) upload arena for each layout change.
+            const auto resized=noteResult(slot->resizeOutput(*interface_,extent));
+            if(resized!=VK_SUCCESS){poisoned_=true;return resized;}
         }
         if(!slot){
             auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
@@ -227,8 +234,16 @@ private:
         bool defined=false,frontendLease=false;
         ~Slot(){frame.reset();target.reset();image.reset();}
         VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget) noexcept {
-            auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget);
-            if(r==VK_SUCCESS)r=image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
+            const auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget);
+            return r==VK_SUCCESS?resizeOutput(i,extent):r;
+        }
+        // Both frontend lease and core submission must be retired before
+        // replacing the output. Release old memory first to avoid a peak
+        // double allocation on low-memory devices. A failure poisons the ring.
+        VkResult resizeOutput(const Interface& i,VkExtent2D extent) noexcept {
+            if(frontendLease)return VK_ERROR_INITIALIZATION_FAILED;
+            target.reset();image.reset();metadata={};defined=false;
+            auto r=image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
                 VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT);
             if(r==VK_SUCCESS){
