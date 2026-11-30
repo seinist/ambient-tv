@@ -389,9 +389,10 @@ internal object CompanionBackupPolicy {
         }
         // Source-linked game state can only be moved through the reconciled network-source map.
         // An orphaned receiver row must not become valid simply because the sender adds that ID.
-        if (mode == "settings") {
+        if (mode == "settings" || mode == "accounts") {
             val currentPortable = (current["extras"] as? JsonObject)?.get("portable") as? JsonObject
-            val incomingPortable = (incoming["extras"] as? JsonObject)?.get("portable") as? JsonObject
+            val incomingPortable = if (mode == "settings")
+                (incoming["extras"] as? JsonObject)?.get("portable") as? JsonObject else null
             val receiverIds = GameLibrarySyncMerge.uniqueIds(current.list("fileSources")) { it.text("id") }
             val validSources = GameLibrarySyncMerge.uniqueIds(
                 (result["fileSources"] as? JsonArray).orEmpty().map { it.jsonObject }) { it.text("id") }
