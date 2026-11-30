@@ -97,6 +97,36 @@ history fallback if the channel has no index. Atomic file replacement and
 file force are implemented; power-loss durability of directory metadata and
 Android filesystem/DI integration remain device/Gradle qualification gates.
 
+### Signed release snapshot and recovery
+
+All public profile releases now independently reconcile the final signed snapshot
+against the full catalog planner, exact disjoint build/reuse identities and
+verified build evidence. New ZIPs are checked against the independently verified
+inner binary digest; the staged ZIPs, deduplicated source archives, evidence,
+manifest and signature have an exact SHA-256/size inventory. Historical source
+archives are referenced rather than uploaded again. A new draft is made visible
+only after its paginated REST asset inventory matches every expected uploaded
+asset, including server SHA-256, size and uploaded state. The same check and
+recipe freshness gate run again before the app channel ref advances. Missing
+server digests for newly uploaded assets fail closed after bounded retries.
+This is not an atomic transaction across GitHub release, asset and Git ref APIs.
+
+Signed history uses the same strict UTF-8/unique-key JSON decoding as the index
+publisher and validates all signed core identities, including entries outside the
+requested subset. A valid new ECDSA signature over the exact same manifest does
+not cause repeated index repair; a distinct signature is authenticated with the
+pinned key before it is treated as equivalent. Repair of an absent index still
+requires a complete unchanged signed snapshot and revalidates referenced assets.
+
+The local roundtrip exercised all three public profiles with 260 synthetic
+core/ABI jobs each, null/delta/full selection, historical source reuse and actual
+Git/OpenSSL promotion. The snapshot tests used real fixture ZIPs and files,
+including a 264-asset inventory and paginated REST responses; the workflow's
+draft/publication gate was executed in Bash with external GitHub calls modeled.
+These are host integration regressions, not actual GitHub release publication,
+Android binary/ELF builds, device execution or final combined-head CI. Those
+acceptance gates remain outstanding.
+
 ### Whole-catalog performance audit
 
 Do not limit optimization to the new systems. The following inventory covers the
