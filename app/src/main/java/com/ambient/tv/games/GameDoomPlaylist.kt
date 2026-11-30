@@ -33,7 +33,7 @@ internal fun readDoomPlaylistReferences(media: SeekableMedia): List<String> {
     val bytes = readSeekableDiscSnapshot(media, size)
     if (observeDiscDescriptorSize(media) != size.toLong()) throw IOException("Doom playlist changed while reading")
     val names = doomPlaylistReferences(bytes)
-    checkDoomPlaylistInterrupt()
+    if (observeDiscDescriptorSize(media) != size.toLong()) throw IOException("Doom playlist changed while parsing")
     return names
 }
 
