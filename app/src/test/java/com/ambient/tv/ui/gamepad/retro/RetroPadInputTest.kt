@@ -1048,4 +1048,31 @@ class RetroPadInputTest {
         check(samples.last().second === RetroPortSnapshot.NEUTRAL)
         check(first.buttons == RetroPadButton.A.mask && first.rightY == -32767)
     }
+
+    @Test fun normalizedMotionNoOpsStillReconcileTriggerDiscoveryAndPortChanges() {
+        var changed = 0
+        input.onChanged = { changed++ }
+        repeat(10) { motion(1, mapOf(MotionEvent.AXIS_X to (.001f * it))) }
+        check(changed == 0 && input.snapshot(0) === RetroPortSnapshot.NEUTRAL)
+        press(1, KeyEvent.KEYCODE_BUTTON_L2)
+        check(input.trigger(0, 0) == 32767)
+        val digital = input.snapshot(0)
+        motion(1, mapOf(MotionEvent.AXIS_LTRIGGER to .25f))
+        val analog = input.snapshot(0)
+        check(analog !== digital && analog.leftTrigger == 8192)
+        check(analog.buttons and RetroPadButton.L2.mask == 0)
+        val count = changed
+        repeat(20) { motion(1, mapOf(MotionEvent.AXIS_LTRIGGER to .25f, MotionEvent.AXIS_X to .01f)) }
+        check(changed == count && input.snapshot(0) === analog)
+        config = config.withPort("dev-1", 2)
+        motion(1, mapOf(MotionEvent.AXIS_LTRIGGER to .25f))
+        check(input.snapshot(0) === RetroPortSnapshot.NEUTRAL)
+        check(input.snapshot(2) == analog)
+        motion(1, emptyMap())
+        check(input.snapshot(2) === RetroPortSnapshot.NEUTRAL)
+        release(1, KeyEvent.KEYCODE_BUTTON_L2)
+        input.deviceRemoved(1)
+        press(1, KeyEvent.KEYCODE_BUTTON_L2)
+        check(input.trigger(2, 0) == 32767)
+    }
 }
