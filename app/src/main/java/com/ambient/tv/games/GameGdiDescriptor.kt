@@ -49,17 +49,20 @@ internal fun readDirectGdiNames(
     if (observed != expectedSize || expectedSize !in 1L..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong())
         throw IOException("Invalid or changed GDI descriptor size")
     val bytes = readSeekableDiscSnapshot(media, expectedSize.toInt(), checkActive)
-    val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-    val tracks = parseGdiTrackNames(text, maxTracks)
-    val names = listOf(descriptor) + tracks
-    // Validate every name before the caller opens any native VFS handles.
-    // The shared path graph also rejects malformed UTF-16 and overlong UTF-8 paths.
-    val paths = GameArchivePathIndex()
-    for (name in names) {
-        checkDiscDescriptorActive(checkActive)
-        if ('/' in name || '\\' in name || paths.add(name) != name)
-            throw IOException("Unsafe direct GDI filename: $name")
+    return parseObservedDiscSnapshot({
+        if (observeDiscDescriptorSize(media, checkActive) != expectedSize) throw IOException("Changed GDI descriptor size")
+    }) {
+        val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+        val tracks = parseGdiTrackNames(text, maxTracks)
+        val names = listOf(descriptor) + tracks
+        // Validate every name before the caller opens any native VFS handles.
+        // The shared path graph also rejects malformed UTF-16 and overlong UTF-8 paths.
+        val paths = GameArchivePathIndex()
+        for (name in names) {
+            checkDiscDescriptorActive(checkActive)
+            if ('/' in name || '\\' in name || paths.add(name) != name)
+                throw IOException("Unsafe direct GDI filename: $name")
+        }
+        names
     }
-    if (observeDiscDescriptorSize(media, checkActive) != expectedSize) throw IOException("Changed GDI descriptor size")
-    return names
 }
