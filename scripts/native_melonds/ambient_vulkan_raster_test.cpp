@@ -608,7 +608,16 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     check(target.record(cmd,config,true,128,144,main,sub,auxiliary,upload,arena,vertexOffset),"VRAM display chunk");
     ambient::melonds::configureDisplay(config,{3u<<16,1u<<16,0,0,0},1,-1);
     check(target.record(cmd,config,true,144,160,main,sub,auxiliary,upload,arena,vertexOffset),"FIFO display chunk");
-    check(target.record(cmd,config,false,160,192,{}, {}, {},upload,arena,vertexOffset),"disabled display chunk");
+    const auto blankUploadBytes=upload.used();
+    const auto blankDescriptors=arena.used();
+    require(!arena.hasCapacity({1,1,3}),"display descriptor arena unexpectedly has spare sets");
+    // All four descriptor sets are occupied. An attachment clear must
+    // work without a valid display uniform, texture or vertex offset.
+    check(target.record(cmd,{},false,160,192,{}, {}, {},upload,arena,VK_WHOLE_SIZE),"disabled display chunk");
+    const auto afterBlank=arena.used();
+    require(upload.used()==blankUploadBytes&&afterBlank.sets==blankDescriptors.sets&&
+        afterBlank.uniforms==blankDescriptors.uniforms&&afterBlank.images==blankDescriptors.images,
+        "disabled display consumed upload or descriptor capacity");
     require(target.view(),"complete display unavailable");
     require(target.copyScreen(cmd,0,buffer,readOffset)&&target.copyScreen(cmd,1,buffer,readOffset+pixels),
         "copy both display layers");
