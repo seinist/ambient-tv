@@ -83,9 +83,14 @@ public:
         return status_;
     }
 private:
+    VkResult recordingStatus() const noexcept {
+        return frame_?frame_->recordingStatus():VK_ERROR_INITIALIZATION_FAILED;
+    }
     bool admit(uint32_t line) noexcept {
         if(status_!=VK_SUCCESS)return false;
-        if(!frame_||!frame_->command()||!captures_||!scene_||line>=192){
+        status_=recordingStatus();
+        if(status_!=VK_SUCCESS)return false;
+        if(!captures_||!scene_||line>=192){
             status_=VK_ERROR_INITIALIZATION_FAILED;return false;
         }
         used_=true;return true;
@@ -156,9 +161,11 @@ private:
             if(!GPU2D.Num){
                 bits=GPU.VRAMDirty_AOBJ.DeriveState(GPU.VRAMMap_AOBJ,GPU);
                 GPU.MakeVRAMFlat_AOBJCoherent(bits);
+                if(const auto admission=recordingStatus();admission!=VK_SUCCESS)return admission;
             }else{
                 auto smaller=GPU.VRAMDirty_BOBJ.DeriveState(GPU.VRAMMap_BOBJ,GPU);
                 GPU.MakeVRAMFlat_BOBJCoherent(smaller);
+                if(const auto admission=recordingStatus();admission!=VK_SUCCESS)return admission;
                 std::memcpy(bits.Data,smaller.Data,256>>3);
             }
             uint8_t* vram=nullptr;uint32_t mask=0;
@@ -208,18 +215,24 @@ private:
             if(!GPU2D.Num){
                 bgBits=GPU.VRAMDirty_ABG.DeriveState(GPU.VRAMMap_ABG,GPU);
                 GPU.MakeVRAMFlat_ABGCoherent(bgBits);
+                if(const auto admission=recordingStatus();admission!=VK_SUCCESS)return admission;
                 bgPalBits=GPU.VRAMDirty_ABGExtPal.DeriveState(GPU.VRAMMap_ABGExtPal,GPU);
                 GPU.MakeVRAMFlat_ABGExtPalCoherent(bgPalBits);
+                if(const auto admission=recordingStatus();admission!=VK_SUCCESS)return admission;
                 objPalBits=GPU.VRAMDirty_AOBJExtPal.DeriveState(&GPU.VRAMMap_AOBJExtPal,GPU);
                 GPU.MakeVRAMFlat_AOBJExtPalCoherent(objPalBits);
+                if(const auto admission=recordingStatus();admission!=VK_SUCCESS)return admission;
             }else{
                 auto small=GPU.VRAMDirty_BBG.DeriveState(GPU.VRAMMap_BBG,GPU);
                 GPU.MakeVRAMFlat_BBGCoherent(small);
+                if(const auto admission=recordingStatus();admission!=VK_SUCCESS)return admission;
                 for(unsigned i=0;i<1024;i+=256)std::memcpy(&bgBits.Data[i>>6],small.Data,256>>3);
                 bgPalBits=GPU.VRAMDirty_BBGExtPal.DeriveState(GPU.VRAMMap_BBGExtPal,GPU);
                 GPU.MakeVRAMFlat_BBGExtPalCoherent(bgPalBits);
+                if(const auto admission=recordingStatus();admission!=VK_SUCCESS)return admission;
                 objPalBits=GPU.VRAMDirty_BOBJExtPal.DeriveState(&GPU.VRAMMap_BOBJExtPal,GPU);
                 GPU.MakeVRAMFlat_BOBJExtPalCoherent(objPalBits);
+                if(const auto admission=recordingStatus();admission!=VK_SUCCESS)return admission;
             }
             bgPaletteRows=PaletteUploadPlan<64>(bgPaletteUploaded_,screenNeeded_,
                 bool(GPU.PaletteDirty&paletteMask),uint64_t(bgPalBits.Data[0]));
