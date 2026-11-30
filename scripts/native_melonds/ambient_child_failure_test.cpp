@@ -7,7 +7,20 @@ enum VkResult {VK_SUCCESS=0,VK_ERROR_OUT_OF_HOST_MEMORY=-1,
                VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4};
 constexpr VkResult results[]{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,
                              VK_ERROR_INITIALIZATION_FAILED,VK_ERROR_DEVICE_LOST};
-struct Frame {bool valid=true;bool command() const{return valid;}};
+struct Frame {
+    enum class State {Idle,Recording,Submitted,Failed};
+    State state_=State::Recording;
+    unsigned cmd_=1;
+    bool deviceLost_=false,abandoned_=false;
+    explicit Frame(unsigned mode=2):state_(mode==1?State::Idle:mode==5?State::Submitted:
+        mode==6?State::Failed:State::Recording),cmd_(mode==7?0u:1u),
+        deviceLost_(mode==4),abandoned_(mode==3){}
+    unsigned command() const noexcept{return state_==State::Recording?cmd_:0;}
+#include "slot_recording_admission.inc"
+};
+VkResult expectedAdmission(unsigned mode){
+    return mode==2?VK_SUCCESS:mode==4?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
+}
 struct Resource {
     unsigned resets=0,invalidations=0;
     void reset(){++resets;}
@@ -29,10 +42,11 @@ struct Child2D : ChildBase {
     void unbindFrame(){frame_=nullptr;++unbinds;}
     void clearRegisters(){++clears;}
     bool Init(){++inits;initialized_=true;return true;}
-    VkResult flushSprites(int end){assert(frame_&&frame_->valid);++sprites;if(spriteResult==VK_SUCCESS)lastSpriteLine_=end;return spriteResult;}
-    VkResult flushScreen(int end){assert(frame_&&frame_->valid);++screens;if(screenResult==VK_SUCCESS)lastLine_=end;return screenResult;}
+    VkResult flushSprites(int end){assert(frame_&&frame_->recordingStatus()==VK_SUCCESS);++sprites;if(spriteResult==VK_SUCCESS)lastSpriteLine_=end;return spriteResult;}
+    VkResult flushScreen(int end){assert(frame_&&frame_->recordingStatus()==VK_SUCCESS);++screens;if(screenResult==VK_SUCCESS)lastLine_=end;return screenResult;}
 #include "child_2d_reset.inc"
 #include "child_2d_flush.inc"
+#include "child_2d_admission.inc"
 };
 struct Child3D : ChildBase {
     VkResult status_=VK_SUCCESS;
@@ -44,6 +58,7 @@ struct Child3D : ChildBase {
 struct Child {VkResult result=VK_SUCCESS;VkResult status() const{return result;}};
 struct Parent {
     VkResult status_=VK_SUCCESS,recoveryStatus=VK_SUCCESS;
+    Frame* frame_=nullptr;
     Child* Rend2D_A=nullptr;Child* Rend2D_B=nullptr;Child* Rend3D=nullptr;
     Resource captures_,display_;
     unsigned unbinds=0,recoveries=0;
@@ -53,6 +68,7 @@ struct Parent {
     void fail(VkResult r){if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)status_=r==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:r;}
     void unbindFrame(){++unbinds;}
     void recoverSubmittedCaptures(){assert(unbinds==1);++recoveries;recoveryStatus=status_;}
+#include "parent_recording_admission.inc"
 #include "child_check_children.inc"
 #include "child_abort.inc"
 };
@@ -77,12 +93,13 @@ int main(){
         ++count;
     }
     for(auto status:results)for(auto sprite:results)for(auto screen:results)
-      for(unsigned frameMode=0;frameMode<3;++frameMode)for(int end:{-1,0,8,9,192,193}){
-        Frame frame{frameMode==2};Child2D child;
+      for(unsigned frameMode=0;frameMode<8;++frameMode)for(int end:{-1,0,8,9,192,193}){
+        Frame frame{frameMode};Child2D child;
         child.status_=status;child.spriteResult=sprite;child.screenResult=screen;
         child.frame_=frameMode?&frame:nullptr;
         const auto expected=status!=VK_SUCCESS?status:
-            frameMode!=2||end<0||end>192?VK_ERROR_INITIALIZATION_FAILED:
+            expectedAdmission(frameMode)!=VK_SUCCESS?expectedAdmission(frameMode):
+            end<0||end>192?VK_ERROR_INITIALIZATION_FAILED:
             end<=8?VK_SUCCESS:sprite!=VK_SUCCESS?sprite:screen;
         assert(child.flushThrough(end)==expected&&child.status_==expected);
         assert(child.sprites==unsigned(status==VK_SUCCESS&&frameMode==2&&end>8&&end<=192));
@@ -91,15 +108,30 @@ int main(){
         if(expected!=VK_SUCCESS){child.VBlank();assert(child.flushThrough(192)==expected);assert(child.sprites==sprites&&child.screens==screens);}
         ++count;
       }
-    for(auto status:results)for(auto sprite:results)for(auto screen:results)for(unsigned mode=0;mode<3;++mode){
-        Frame frame{mode==2};Child2D child;child.status_=status;
+    for(auto status:results)for(auto sprite:results)for(auto screen:results)for(unsigned mode=0;mode<8;++mode){
+        Frame frame{mode};Child2D child;child.status_=status;
         child.spriteResult=sprite;child.screenResult=screen;child.frame_=mode?&frame:nullptr;
         child.VBlank();
-        const auto expected=status!=VK_SUCCESS?status:mode!=2?VK_ERROR_INITIALIZATION_FAILED:sprite!=VK_SUCCESS?sprite:screen;
+        const auto expected=status!=VK_SUCCESS?status:expectedAdmission(mode)!=VK_SUCCESS?expectedAdmission(mode):sprite!=VK_SUCCESS?sprite:screen;
         assert(child.status_==expected);
         assert(child.sprites==unsigned(status==VK_SUCCESS&&mode==2));
         assert(child.screens==unsigned(child.sprites&&sprite==VK_SUCCESS));
         if(expected==VK_SUCCESS)assert(child.lastLine_==0&&child.lastSpriteLine_==0);
+        ++count;
+    }
+    for(auto state:{Frame::State::Idle,Frame::State::Recording,Frame::State::Submitted,Frame::State::Failed})
+      for(bool lost:{false,true})for(bool abandoned:{false,true})for(unsigned command:{0u,1u}){
+        Frame frame;frame.state_=state;frame.cmd_=command;frame.deviceLost_=lost;frame.abandoned_=abandoned;
+        const auto expected=lost?VK_ERROR_DEVICE_LOST:
+            state==Frame::State::Recording&&!abandoned&&command?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        assert(frame.recordingStatus()==expected);
+        assert(frame.command()==(state==Frame::State::Recording?command:0u));
+        ++count;
+      }
+    for(auto status:results)for(unsigned mode=0;mode<8;++mode){
+        Frame frame{mode};Parent p;p.status_=status;p.frame_=mode?&frame:nullptr;
+        const auto expected=status!=VK_SUCCESS?status:expectedAdmission(mode);
+        assert(p.active()==(expected==VK_SUCCESS)&&p.status_==expected);
         ++count;
     }
     for(auto initial:results)for(auto cause:results)for(auto a:results)for(auto b:results)for(auto c:results)
