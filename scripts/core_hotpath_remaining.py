@@ -117,6 +117,56 @@ PATCHES = {
     "source/core/NstVideoRenderer.cpp",
     "\t\t\t\t\tif (state.update)\n\t\t\t\t\t\tUpdateFilter( input );\n\n\t\t\t\t\tif (Output::lockCallback( output ))",
     "\t\t\t\t\tif (state.update)\n\t\t\t\t\t\tUpdateFilter( input );\n\n\t\t\t\t\t// UpdateFilter may destroy the old filter and fail to allocate its replacement.\n\t\t\t\t\tif (!filter)\n\t\t\t\t\t\treturn;\n\n\t\t\t\t\tif (Output::lockCallback( output ))"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "bool retro_load_game(const struct retro_game_info *info)\n{",
+    "/* libretro does not require retro_unload_game after a rejected load.\n * Roll back only resources owned by this attempt. */\nstruct AmbientNestopiaLoadGuard\n{\n   bool committed;\n   AmbientNestopiaLoadGuard() : committed(false) {}\n   ~AmbientNestopiaLoadGuard() { if (!committed) retro_unload_game(); }\n};\n\nbool retro_load_game(const struct retro_game_info *info)\n{\n   if (!info || !info->data || !info->size || machine || video_buffer)\n      return false;\n   AmbientNestopiaLoadGuard load_guard;\n   g_basename[0] = g_rom_dir[0] = '\\0';\n   g_save_dir = NULL;"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "#endif\n\n   machine = new Api::Machine(emulator);",
+    "#endif\n   if (!video_buffer)\n      return false;\n\n   machine = new Api::Machine(emulator);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "            fds->SetBIOS(&fds_bios_stream);\n         }\n         free(bios_data);",
+    "            const Result bios_result = fds->SetBIOS(&fds_bios_stream);\n            free(bios_data);\n            if (NES_FAILED(bios_result))\n               return false;\n         }"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   Api::User::eventCallback.Set(nst_cb_event, 0);\n\n   machine->Power(true);",
+    "   Api::User::eventCallback.Set(nst_cb_event, 0);\n\n   if (NES_FAILED(machine->Power(true)))\n      return false;"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   if (fds_auto_insert && machine->Is(Nes::Api::Machine::DISK))",
+    "   if (fds && fds_auto_insert && machine->Is(Nes::Api::Machine::DISK))"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "      log_cb(RETRO_LOG_INFO, \"[Nestopia]: Machine is %s.\\n\", is_pal ? \"PAL\" : \"NTSC\");\n\n   return true;",
+    "      log_cb(RETRO_LOG_INFO, \"[Nestopia]: Machine is %s.\\n\", is_pal ? \"PAL\" : \"NTSC\");\n\n   load_guard.committed = true;\n   return true;"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   if (machine)\n   {\n      machine->Unload();\n\n      if (machine->Is(Nes::Api::Machine::DISK))\n      {\n         if (fds)\n            delete fds;\n         fds = 0;\n      }\n\n      delete machine;\n   }",
+    "   if (machine)\n      machine->Unload();\n\n   // Unload clears the machine type, not the owned API wrapper.\n   delete fds;\n   fds = 0;\n   delete machine;\n   Api::User::fileIoCallback.Unset();\n   Api::User::eventCallback.Unset();"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   is_nsf = false;\n   nsf_prev_buttons = 0;\n\n#ifdef _3DS",
+    "   is_nsf = false;\n   nsf_prev_buttons = 0;\n   g_save_dir = NULL;\n   g_basename[0] = g_rom_dir[0] = '\\0';\n\n#ifdef _3DS"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   linearFree(video_buffer);",
+    "   if (video_buffer)\n      linearFree(video_buffer);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   if (audio) delete audio;\n   audio_spf = is_pal ? (SAMPLERATE / 50) : (SAMPLERATE / 60);\n   audio = new Api::Sound::Output(audio_buffer, audio_spf);",
+    "   audio_spf = is_pal ? (SAMPLERATE / 50) : (SAMPLERATE / 60);\n   if (audio)\n      *audio = Api::Sound::Output(audio_buffer, audio_spf);\n   else\n      audio = new Api::Sound::Output(audio_buffer, audio_spf);"
   ]
 ],
   "snes9x": [
@@ -1699,7 +1749,17 @@ def remaining_compatibility_patch(core, relative, old):
                              "   if (show_crosshair == SHOW_CROSSHAIR_ON)\n",
                              "   video->pixels = video_buffer;\n\n   size_t vboffset",
                              "   unsigned frames = audio->length[0];",
-                             "   if (is_nsf)\n   {\n      /* Stopping a tune"))) or
+                             "   if (is_nsf)\n   {\n      /* Stopping a tune",
+                             "bool retro_load_game(const struct retro_game_info *info)\n{",
+                             "#endif\n\n   machine = new Api::Machine(emulator);",
+                             "            fds->SetBIOS(&fds_bios_stream);\n         }\n         free(bios_data);",
+                             "   Api::User::eventCallback.Set(nst_cb_event, 0);\n\n   machine->Power(true);",
+                             "   if (fds_auto_insert && machine->Is(Nes::Api::Machine::DISK))",
+                             "      log_cb(RETRO_LOG_INFO, \"[Nestopia]: Machine is %s.\\n\", is_pal ? \"PAL\" : \"NTSC\");\n\n   return true;",
+                             "   if (machine)\n   {\n      machine->Unload();\n\n      if (machine->Is(Nes::Api::Machine::DISK))\n      {\n         if (fds)\n            delete fds;\n         fds = 0;\n      }\n\n      delete machine;\n   }",
+                             "   is_nsf = false;\n   nsf_prev_buttons = 0;\n\n#ifdef _3DS",
+                             "   linearFree(video_buffer);",
+                             "   if (audio) delete audio;\n   audio_spf = is_pal ? (SAMPLERATE / 50) : (SAMPLERATE / 60);\n   audio = new Api::Sound::Output(audio_buffer, audio_spf);"))) or
             (core == "nestopia" and relative == "source/core/NstVideoRenderer.cpp" and
              old.startswith("\t\t\t\t\tif (state.update)\n")) or
             (core == "mednafen_psx_hw" and relative == "mednafen/psx/gpu.c" and
