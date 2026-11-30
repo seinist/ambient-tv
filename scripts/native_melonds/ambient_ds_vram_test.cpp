@@ -356,5 +356,24 @@ int main(){
         }
       }
     std::printf("PASS %u contiguous capture conversion cases\n",runCases);
+    // Every 16-bit source word in every supported native upload format.
+    std::vector<uint16_t> paletteSource(65536),paletteOutput(65536*4+2,0xdead);
+    for(unsigned i=0;i<65536;++i)paletteSource[i]=uint16_t(i);
+    for(auto format:{DsPalettePacking::R5G5B5A1,DsPalettePacking::A1R5G5B5,DsPalettePacking::RGBA16}){
+        const unsigned stride=format==DsPalettePacking::RGBA16?4:1;
+        std::fill(paletteOutput.begin(),paletteOutput.end(),0xdead);
+        packDsPalette(paletteSource.data(),paletteOutput.data()+1,paletteSource.size(),format);
+        for(unsigned i=0;i<65536;++i){
+            const auto* pixel=paletteOutput.data()+1+i*stride;
+            if(stride==4){
+                for(unsigned c=0;c<3;++c)assert(pixel[c]==(((i>>(c*5))&31u)*65535u+15u)/31u);
+                assert(pixel[3]==((i&0x8000u)?65535:0));
+            }else if(format==DsPalettePacking::R5G5B5A1)
+                assert(*pixel==((i&31u)<<11|((i>>5)&31u)<<6|((i>>10)&31u)<<1|(i>>15)));
+            else assert(*pixel==((i&31u)<<10|(i&0x83e0u)|((i>>10)&31u)));
+        }
+        assert(paletteOutput.front()==0xdead&&paletteOutput[65536*stride+1]==0xdead);
+    }
+    std::puts("PASS 196608 palette format/word combinations");
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }
