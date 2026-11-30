@@ -205,6 +205,8 @@ class GameArchiveStageCopyTest {
             for (symlink in listOf(false, true)) {
                 target.writeBytes(previous)
                 replacement.writeBytes(byteArrayOf(4, 5, 6))
+                if (!symlink && java.nio.file.Files.readAttributes(replacement.toPath(),
+                        java.nio.file.attribute.BasicFileAttributes::class.java).fileKey() == null) continue
                 val input = object : ByteArrayInputStream(bytes) {
                     override fun close() {
                         val stage = root.listFiles()!!.single { it.name.endsWith(".partial") }
@@ -212,9 +214,6 @@ class GameArchiveStageCopyTest {
                             java.nio.file.Files.delete(stage.toPath())
                             java.nio.file.Files.createSymbolicLink(stage.toPath(), replacement.toPath())
                         } else {
-                            val key = java.nio.file.Files.readAttributes(stage.toPath(),
-                                java.nio.file.attribute.BasicFileAttributes::class.java).fileKey()
-                            org.junit.Assume.assumeNotNull(key)
                             java.nio.file.Files.move(replacement.toPath(), stage.toPath(),
                                 java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                         }
