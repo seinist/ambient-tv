@@ -139,6 +139,8 @@ class GameRomPreparer @Inject constructor(
         }
 
         val folder = File(cache, key)
+        fun preparedPath(file: File): String = if (ext in GameSystems.archiveExtensions)
+            GameArchives.preparedSourcePath(entry.path, File(folder, "content"), file) else entry.path
         val marker = File(folder, ".complete")
         val stamp = "${entry.size}:${entry.modified}"
         val main = File(folder, safeName(entry.name))
@@ -151,7 +153,7 @@ class GameRomPreparer @Inject constructor(
                     ?.let { lines ->
                         val relative = safeRelativePath(lines[1]) ?: return@let null
                         File(folder, relative).takeIf { it.isFile && it.length().toString() == lines[2] &&
-                            GameSystems.forPreparedFile(it, entry.path, assignedId) != null }
+                            GameSystems.forPreparedFile(it, preparedPath(it), assignedId) != null }
                     }
             }.getOrNull()
             // Do not re-copy already cached compressed archives or materialized single ROMs.
@@ -163,7 +165,7 @@ class GameRomPreparer @Inject constructor(
                 if (budget <= 0) throw IOException("Insufficient cache space for ROM extraction")
                 val staged = access.open(source, path).use { media ->
                     GameArchives.stageSingle(entry.name, media, File(folder, "content"),
-                        budget, systemId = assignedId, onProgress = onProgress)
+                        budget, systemId = assignedId, originalPath = entry.path, onProgress = onProgress)
                 }
                 if (staged != null) {
                     singleMarker.writeText(
@@ -175,7 +177,7 @@ class GameRomPreparer @Inject constructor(
             if (single != null) {
                 folder.setLastModified(System.currentTimeMillis())
                 trim(keep = folder)
-                val chosen = GameSystems.forPreparedFile(single, entry.path, assignedId)
+                val chosen = GameSystems.forPreparedFile(single, preparedPath(single), assignedId)
                     ?: throw UnknownGameException(entry.name)
                 return@withContext PreparedGame(fileId = fileId,
                     title = entry.name.substringBeforeLast('.'), file = single, system = chosen,
@@ -220,7 +222,7 @@ class GameRomPreparer @Inject constructor(
         trim(keep = folder)
         val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, assignedId, entry.path) else main
         trim(keep = folder)
-        val system = GameSystems.forPreparedFile(playable, entry.path, assignedId)
+        val system = GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
             ?: throw UnknownGameException(entry.name)
         PreparedGame(
             fileId = fileId,

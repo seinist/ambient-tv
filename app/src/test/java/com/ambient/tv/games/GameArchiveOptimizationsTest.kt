@@ -75,6 +75,40 @@ class GameArchiveOptimizationsTest {
             originalPath = "/nas/Videopac+/game.bin.gz")?.system?.id)
     }
 
+    @Test fun directRawArchiveStageAndFinalSystemMatchProbeDirectoryPrecedence() {
+        val rom = ByteArray(4096).also(Random(37)::nextBytes)
+        val root = Files.createTempDirectory("ambient-raw-stage").toFile()
+        try {
+            val outer = "/nas/ColecoVision/game.zip"
+            val flat = zip("colecovision.rom" to byteArrayOf(1), "game.bin" to rom)
+            val staged = GameArchives.stageSingle("game.zip", Bytes(flat), File(root, "flat"),
+                8192, originalPath = outer) { }!!
+            assertArrayEquals(rom, staged.readBytes())
+            assertEquals("colecovision", GameSystems.forPreparedFile(staged,
+                GameArchives.preparedSourcePath(outer, File(root, "flat"), staged))?.id)
+            assertNull(GameArchives.stageSingle("game.zip", Bytes(flat), File(root, "unknown"),
+                8192, originalPath = "/nas/unknown/game.zip") { })
+            val nested = zip("Vectrex/game.bin" to rom)
+            val content = File(root, "nested")
+            val inner = GameArchives.stageSingle("game.zip", Bytes(nested), content,
+                8192, originalPath = outer) { }!!
+            val combined = GameArchives.preparedSourcePath(outer, content, inner)
+            assertEquals("vectrex", GameArchives.probe("game.zip", Bytes(nested), originalPath = outer)?.system?.id)
+            assertEquals("vectrex", GameSystems.forPreparedFile(inner, combined)?.id)
+            assertEquals("colecovision", GameSystems.forPreparedFile(inner, combined, "colecovision")?.id)
+            assertEquals(outer, GameArchives.preparedSourcePath(outer, content, staged))
+            val multi = zip("game.bin" to rom, "Vectrex/other.bin" to rom)
+            assertNull(GameArchives.stageSingle("many.zip", Bytes(multi), File(root, "multi"),
+                8192, originalPath = "/nas/ColecoVision/many.zip") { })
+            val compressed = ByteArrayOutputStream().also { out ->
+                GZIPOutputStream(out).use { it.write(rom) }
+            }.toByteArray()
+            val gzip = GameArchives.stageSingle("game.bin.gz", Bytes(compressed), File(root, "gz"),
+                8192, originalPath = "/nas/Videopac+/game.bin.gz") { }!!
+            assertArrayEquals(rom, gzip.readBytes())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun renamedShaderZipIsDetectedWithoutClassifyingOrdinaryRomsAsPacks() {
         val pack = zip("manifest.json" to "{}".toByteArray(),
             "manifest.sig" to byteArrayOf(1), "shaders/example.frag" to byteArrayOf(2))

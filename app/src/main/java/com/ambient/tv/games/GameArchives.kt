@@ -372,6 +372,7 @@ object GameArchives {
         content: File,
         maxOutputBytes: Long,
         systemId: String? = null,
+        originalPath: String = archiveName,
         onProgress: (Float?) -> Unit,
     ): File? {
         require(maxOutputBytes in 1..MAX_BYTES)
@@ -414,7 +415,8 @@ object GameArchives {
                 partial.delete()
             }
         }
-        fun eligible(name: String): Boolean = GameSystems.forAssignedFile(name, systemId) != null &&
+        fun eligible(name: String): Boolean = GameSystems.forAssignedFile(name, systemId,
+            GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name))) != null &&
             GameSystems.extension(name) !in setOf("cue", "gdi", "m3u", "iso", "wad", "iwad", "pwad", "pk3", "ipk3", "pak")
         return when (GameSystems.extension(archiveName)) {
             "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
@@ -487,6 +489,13 @@ object GameArchives {
     private fun archiveEntryPath(originalPath: String?, entry: String): String {
         val parent = originalPath?.replace('\\', '/')?.substringBeforeLast('/', "").orEmpty()
         return if (parent.isEmpty()) entry else "$parent/$entry"
+    }
+
+    /** Keep the same inner-over-outer directory precedence used by the archive probe. */
+    internal fun preparedSourcePath(originalPath: String, content: File, file: File): String {
+        val relative = file.relativeToOrNull(content)?.invariantSeparatorsPath
+            ?.let(GameRomPreparer::safeRelativePath) ?: return originalPath
+        return archiveEntryPath(originalPath, relative)
     }
 
     internal fun <T> choose(items: List<T>, systemId: String?, originalPath: String?, name: (T) -> String): T? = items
