@@ -5,7 +5,6 @@ import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.ambient.tv.ui.keyboard.KEY_BINDING_LONG_PRESS_MS
-import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -73,9 +72,7 @@ class RetroPadInput(
     /** Controllers in the order they were first used: automatic players 1, 2, 3, 4. */
     /** Keep assigned player ports stable when another controller is unplugged. */
     private val automaticPorts = mutableMapOf<String, Int>()
-    private val portButtons = AtomicIntegerArray(RetroPorts.COUNT)
-    private val portAnalog = AtomicIntegerArray(RetroPorts.COUNT * 4)
-    private val portTriggers = AtomicIntegerArray(RetroPorts.COUNT * 2)
+    private val portSnapshots = RetroPortSnapshots(RetroPorts.COUNT)
     private var portSettings: RetroInputConfig? = null
     private var appliedSettings: RetroInputConfig? = null
     private val resolvedPorts = mutableMapOf<String, Int>()
@@ -114,16 +111,17 @@ class RetroPadInput(
     /** Immediate native hand-off, only for the changed aggregate port. Main thread. */
     var onPortChanged: ((Int) -> Unit)? = null
 
+    /** Read one coherent sample for the native hand-off or another cross-thread consumer. */
+    internal fun snapshot(port: Int): RetroPortSnapshot = portSnapshots.get(port)
+
     /** RETRO_DEVICE_JOYPAD bitmask of [port] (bit = RETRO_DEVICE_ID_JOYPAD_*). Any thread. */
-    fun buttons(port: Int): Int = if (port in 0 until RetroPorts.COUNT) portButtons.get(port) else 0
+    fun buttons(port: Int): Int = snapshot(port).buttons
 
     /** RETRO_DEVICE_ANALOG: [index] 0 left / 1 right stick, [axis] 0 x / 1 y, −32767…32767. Any thread. */
-    fun analog(port: Int, index: Int, axis: Int): Int =
-        if (port in 0 until RetroPorts.COUNT && index in 0..1 && axis in 0..1) portAnalog.get(port * 4 + index * 2 + axis) else 0
+    fun analog(port: Int, index: Int, axis: Int): Int = snapshot(port).analog(index, axis)
 
     /** RETRO_DEVICE_INDEX_ANALOG_BUTTON L2/R2 pressure, 0…32767. Any thread. */
-    fun trigger(port: Int, index: Int): Int =
-        if (port in 0 until RetroPorts.COUNT && index in 0..1) portTriggers.get(port * 2 + index) else 0
+    fun trigger(port: Int, index: Int): Int = snapshot(port).trigger(index)
 
     /** A held virtual button. Always pair down/up; menu, pause and dispose clear it as well. */
     fun touchButton(button: RetroPadButton, pressed: Boolean) {
@@ -742,25 +740,10 @@ class RetroPadInput(
             if (leftX == 0) leftX = dpadAxis(buttons, 0)
             if (leftY == 0) leftY = dpadAxis(buttons, 1)
         }
-        var changed = portButtons.publishIfChanged(port, buttons)
-        if (portAnalog.publishIfChanged(at, leftX)) changed = true
-        if (portAnalog.publishIfChanged(at + 1, leftY)) changed = true
-        if (portAnalog.publishIfChanged(at + 2, rightX)) changed = true
-        if (portAnalog.publishIfChanged(at + 3, rightY)) changed = true
-        if (portTriggers.publishIfChanged(triggerAt, leftTrigger)) changed = true
-        if (portTriggers.publishIfChanged(triggerAt + 1, rightTrigger)) changed = true
-        if (changed) {
+        if (portSnapshots.publish(port, buttons, leftX, leftY, rightX, rightY, leftTrigger, rightTrigger)) {
             onPortChanged?.invoke(port)
             onChanged?.invoke()
         }
-    }
-
-    // All writers are on the main thread. Readers still get volatile atomic values.
-    // Avoid seven read-modify-write operations for unchanged high-rate input events.
-    private fun AtomicIntegerArray.publishIfChanged(index: Int, value: Int): Boolean {
-        if (get(index) == value) return false
-        set(index, value)
-        return true
     }
 
     private fun digitalPressure(buttons: Int, button: RetroPadButton): Int =
