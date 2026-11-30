@@ -320,12 +320,25 @@ class GamepadInputTest {
                 raw.clear()
                 host.gameInputMode = after
                 host.gameInputGeneration++
+                val high = mapOf(axis to 0.8f)
+                val sentBefore = host.sent.size
+                val pressesBefore = pressed.size
                 controller.handleMotion(stick(values = held))
+                controller.handleMotion(stick(values = high))
                 controller.handleMotion(stick(values = emptyMap()))
                 assertTrue(raw.isEmpty())
+                assertEquals(sentBefore, host.sent.size)
+                assertEquals(pressesBefore, pressed.size)
                 if (after == GameInputMode.RUNNING) {
                     controller.handleMotion(stick(values = held))
                     assertEquals(listOf(0.15f), raw)
+                } else {
+                    controller.handleMotion(stick(values = high))
+                    if (axis == MotionEvent.AXIS_LTRIGGER || axis == MotionEvent.AXIS_RTRIGGER) {
+                        assertEquals(pressesBefore + 1, pressed.size)
+                    } else {
+                        assertEquals(sentBefore + 1, host.sent.size)
+                    }
                 }
             }
         }

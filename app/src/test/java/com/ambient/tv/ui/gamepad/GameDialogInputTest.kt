@@ -166,6 +166,66 @@ class GameDialogInputTest {
         assertEquals(listOf(KeyEvent.KEYCODE_BUTTON_Y), seen)
     }
 
+    @Test fun overlappingWindowRootsUseOneBridgeAndNeverRestoreADisposedHandler() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val window = activity.get().window
+            val original = checkNotNull(window.callback)
+            var native = 0
+            val delegate = object : android.view.Window.Callback by original {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean { native++; return true }
+            }
+            window.callback = delegate
+            GameInputRouting.attach(owner, GameInputMode.DIALOG, {})
+            val seen = mutableListOf<String>()
+            fun install(label: String): () -> Unit = checkNotNull(registerGameDialogInput(window) {
+                assertSame(delegate, it)
+                input { key -> if (key.action == KeyEvent.ACTION_DOWN) seen += label; true }
+            })
+            fun confirm(time: Long) {
+                assertTrue(window.callback.dispatchKeyEvent(event(KeyEvent.KEYCODE_BUTTON_A, time = time)))
+                assertTrue(window.callback.dispatchKeyEvent(event(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, time)))
+            }
+            val first = install("first")
+            val bridge = window.callback
+            val second = install("second")
+            try {
+                assertSame(bridge, window.callback)
+                assertSame(delegate, gameDialogWindowCallback(window))
+                confirm(100)
+                second()
+                assertSame(bridge, window.callback)
+                confirm(200)
+                val third = install("third")
+                try {
+                    first() // Out-of-order removal must leave the newest handler installed.
+                    assertSame(bridge, window.callback)
+                    confirm(300)
+                    assertTrue(window.callback.dispatchKeyEvent(event(KeyEvent.KEYCODE_A, time = 400)))
+                    assertEquals(1, native)
+                } finally { third() }
+                assertSame(delegate, window.callback)
+                assertEquals(listOf("second", "first", "third"), seen)
+            } finally { second(); first() }
+        } finally { activity.pause().stop().destroy() }
+    }
+
+    @Test fun disposalDoesNotClobberAReplacementNativeWindowCallback() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val window = activity.get().window
+            val original = checkNotNull(window.callback)
+            val dispose = checkNotNull(registerGameDialogInput(window) { input() })
+            val replacement = object : android.view.Window.Callback by original {}
+            try {
+                window.callback = replacement
+                dispose()
+                assertSame(replacement, window.callback)
+                assertSame(replacement, gameDialogWindowCallback(window))
+            } finally { dispose() }
+        } finally { activity.pause().stop().destroy() }
+    }
+
     @Test fun consumedDialogKeysHideTheMouseBeforeCaptureAndMenuCallbacks() {
         PointerVisibility.start(owner, 2)
         var callbacks = 0
