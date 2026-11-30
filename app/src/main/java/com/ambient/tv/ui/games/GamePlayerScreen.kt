@@ -811,6 +811,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (nativeOutputEligible) GameVulkanSurfaceHost(
             context, retroView,
             outputTransfer = nativeTransfer,
+            vulkanCore = session.vulkan,
             onFormats = { vulkanSurfaceFormats = it },
             onNativeStatus = { nativeSdrStatus = it },
             onFullscreenLost = { nativeSdrFullscreenRequested = false },

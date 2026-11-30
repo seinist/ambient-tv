@@ -25,6 +25,15 @@ internal enum class GameVulkanTransferMode(val nativeCode: Int) {
 
 /** Prerequisites for even showing the experimental native output diagnostic. */
 internal object GameVulkanTransferGate {
+    /** Hardware core images require the independent UI provenance contract.
+     * Software/GLES frontend Vulkan verifies the actual callback natively.
+     * A delayed UI observation must not overwrite that per-frame evidence.
+     */
+    fun probeCoreSourceTransfer(
+        vulkanCore: Boolean,
+        confirmed: GameVulkanTransferMode?,
+    ): Int? = if (vulkanCore) confirmed?.nativeCode ?: 0 else null
+
     /** Resolve at core initialization and keep this mode for its lifetime.
      * A live transport toggle cannot revoke a previously negotiated pixel ABI.
      * Software PQ/HLG need the native shader build and session output path;

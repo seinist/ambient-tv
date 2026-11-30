@@ -33,6 +33,7 @@ internal class GameVulkanSurfaceHost(
     context: Context,
     private val retro: GLRetroView,
     private val outputTransfer: GameVulkanTransferMode,
+    private val vulkanCore: Boolean,
     private val onFormats: (GameVulkanSurfaceFormats) -> Unit,
     private val onNativeStatus: (GameVulkanSdrStatus) -> Unit,
     private val onFullscreenLost: () -> Unit,
@@ -430,9 +431,8 @@ internal class GameVulkanSurfaceHost(
                         if (attach) LibretroDroid.setNativeVulkanFullscreenActive(false)
                         // The setters retain native compatibility/retirement checks. A
                         // shader, scaling or metadata change is not itself a new window.
-                        LibretroDroid.setNativeVulkanCoreSourceTransfer(
-                            confirmedCoreTransfer?.nativeCode ?: 0,
-                        )
+                        GameVulkanTransferGate.probeCoreSourceTransfer(vulkanCore, confirmedCoreTransfer)
+                            ?.let(LibretroDroid::setNativeVulkanCoreSourceTransfer)
                         LibretroDroid.setNativeVulkanIntegerScalingAuto(nativeIntegerScalingAuto)
                         LibretroDroid.setNativeVulkanIntegerScaling(nativeIntegerScaling)
                         LibretroDroid.setNativeVulkanOutputTransfer(outputTransfer.nativeCode)

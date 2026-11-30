@@ -4,6 +4,7 @@ import com.ambient.tv.games.GameHdrToneMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GameVulkanTransferGateTest {
@@ -21,6 +22,14 @@ class GameVulkanTransferGateTest {
         assertTrue(GameVulkanTransferGate.supported(GameVulkanTransferMode.SCRGB_LINEAR, allDisplay, allSurface))
         assertFalse(GameVulkanTransferGate.supported(GameVulkanTransferMode.SCRGB_LINEAR, allDisplay, GameVulkanSurfaceFormats(1 or 4)))
         assertFalse(GameVulkanTransferGate.supported(GameVulkanTransferMode.SCRGB_LINEAR, allDisplay.copy(hdr10 = false, hlg = false), allSurface))
+    }
+
+    @Test fun onlyHardwareVulkanProbeWritesUiSourceEvidence() {
+        for (transfer in GameVulkanTransferMode.entries + listOf(null)) {
+            assertEquals(transfer?.nativeCode ?: 0,
+                GameVulkanTransferGate.probeCoreSourceTransfer(true, transfer))
+            assertNull(GameVulkanTransferGate.probeCoreSourceTransfer(false, transfer))
+        }
     }
 
     @Test fun sessionInputModeMatchesAvailableCoreAndFrontendPaths() {
