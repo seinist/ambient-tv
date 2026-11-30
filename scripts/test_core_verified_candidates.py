@@ -1,20 +1,104 @@
 from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
-from core_verified_candidates import optimized_proof
+from unittest.mock import patch
+from core_verified_candidates import collect, optimized_proof, trusted_runs
+from test_core_device_qualification import CATALOG, SHA, catalog_evidence, summary
 
 class OptimizedProofTests(unittest.TestCase):
     def test_exact_paired_candidate(self):
         job = dict(core="mgba",abi="arm64-v8a",profile="optimized",commit="c"*40,fingerprint="f"*64)
-        summary = dict(source_sha="a"*40,device_run_id="1",catalog_run_id="2",abi=job["abi"],complete=True,
+        summary = dict(source_sha="a"*40,device_run_id="1",device_run_attempt=2,expected_page_size=16384,catalog_run_id="2",abi=job["abi"],complete=True,
                        results={"mgba":{"status":"pass","profiles":["baseline","optimized"],"state_validation":"verified",
                        "comparison":{"identity":{k:job[k] for k in ("core","abi","commit")},
                        "correctness_verified":True,"performance_acceptance":{"verified":True},"page_size":16384,
                        "profiles":{"optimized":{"binary_sha256":"b"*64,"runs":[{"build_report_sha256":"d"*64} for _ in range(3)]}}}}})
-        self.assertEqual(optimized_proof(summary,"a"*40,"1",job)["binary_sha256"],"b"*64)
-        for key,value in (("complete",False),("catalog_run_id",""),("source_sha","x"*40)):
+        self.assertEqual(optimized_proof(summary,"a"*40,"1",job,2)["binary_sha256"],"b"*64)
+        for key,value in (("complete",False),("catalog_run_id",""),("source_sha","x"*40),("device_run_attempt",1),("expected_page_size",4096)):
             bad=deepcopy(summary);bad[key]=value
             with self.assertRaises(ValueError):
-                optimized_proof(bad,"a"*40,"1",job)
+                optimized_proof(bad,"a"*40,"1",job,2)
         bad=deepcopy(summary);bad["results"]["mgba"]["comparison"]["performance_acceptance"]["verified"]=False
         with self.assertRaises(ValueError):
-            optimized_proof(bad,"a"*40,"1",job)
+            optimized_proof(bad,"a"*40,"1",job,2)
+
+    def test_trusted_runs_records_current_completed_attempt(self):
+        repo = "owner/repo"
+        workflow = "core-device-validation.yml"
+        row = dict(id=1, run_attempt=2, event="workflow_dispatch", head_branch="main",
+                   head_sha=SHA, status="completed", conclusion="success",
+                   head_repository={"full_name":repo}, repository={"full_name":repo},
+                   path=".github/workflows/"+workflow)
+        rows = [row, dict(row, id=2, run_attempt=0), dict(row, id=3, status="in_progress"),
+                dict(row, id=4, run_attempt=True), dict(row, id=5, head_sha="d"*40)]
+        with patch("core_verified_candidates.gh", return_value=json.dumps([{"workflow_runs":rows}])):
+            self.assertEqual(trusted_runs(repo, SHA, workflow), {"1":2})
+
+    def test_collection_binds_real_evidence_before_downloading_candidate(self):
+        abi = "arm64-v8a"
+        artifact = "candidate-optimized-all-" + abi
+        job = dict(core="all", abi=abi, profile="optimized", commit="c"*40,
+                   fingerprint="f"*64, artifact=artifact)
+        binary, build, runner = b"core bytes", b"report bytes", b"runner bytes"
+        sha = lambda data: hashlib.sha256(data).hexdigest()
+        catalog_bytes = json.dumps(CATALOG).encode()
+        evidence = catalog_evidence(CATALOG, catalog_bytes)
+        evidence["builds"][artifact].update(binary_sha256=sha(binary), report_sha256=sha(build))
+        device = summary(1, abi, 4096, ["all"])
+        comparison = device["results"]["all"]["comparison"]
+        comparison["identity"]["app_commit"] = sha(runner)
+        candidate = comparison["profiles"]["optimized"]
+        candidate["binary_sha256"] = sha(binary)
+        for row in candidate["runs"]:
+            row["build_report_sha256"] = sha(build)
+        workflows = {"core-catalog-validation.yml":{"10":2},
+                     "core-benchmark-runner.yml":{"20":2},
+                     "core-device-validation.yml":{"1":2}}
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            catalog = root / "catalog.json"
+            catalog.write_bytes(catalog_bytes)
+            def run_case(case, record, runner_data=runner, proof=evidence):
+                calls = []
+                def download(*args):
+                    self.assertEqual(args[:2], ("run", "download"))
+                    run, name, target = args[2], args[6], Path(args[8])
+                    calls.append((run, name))
+                    target.mkdir(parents=True, exist_ok=True)
+                    if name == "core-device-validation-summary-" + abi:
+                        (target/"summary.json").write_text(json.dumps(record))
+                    elif name == "catalog-build-evidence":
+                        (target/"catalog-build-evidence.json").write_text(json.dumps(proof))
+                    elif name == "core-benchmark-runner-" + abi:
+                        (target/"core-benchmark-runner").write_bytes(runner_data)
+                    elif name == artifact:
+                        (target/"build.json").write_bytes(build)
+                        (target/"all_libretro_android.so").write_bytes(binary)
+                        (target/"source.tar.gz").write_bytes(b"source")
+                    else:
+                        self.fail("Unexpected artifact " + name)
+                with patch("core_verified_candidates.trusted_runs", side_effect=lambda r,s,w:workflows[w]), patch("core_verified_candidates.gh", side_effect=download):
+                    if case == "valid":
+                        result = collect("owner/repo", SHA, {"include":[job]}, root/case, catalog)
+                        self.assertEqual(result[artifact]["runner_sha256"], sha(runner))
+                        self.assertEqual(result[artifact]["device_run_attempt"], 2)
+                        self.assertIn(("10",artifact), calls)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "Missing successful"):
+                            collect("owner/repo", SHA, {"include":[job]}, root/case, catalog)
+                        self.assertNotIn(("10",artifact), calls)
+            run_case("valid", device)
+            stale = deepcopy(device)
+            stale["device_run_attempt"] = 1
+            run_case("stale", stale)
+            run_case("runner-tampered", device, runner_data=b"wrong")
+            altered = deepcopy(evidence)
+            altered["builds"][artifact]["binary_sha256"] = "0"*64
+            run_case("catalog-tampered", device, proof=altered)
+            slow = deepcopy(device)
+            slow["results"]["all"]["comparison"]["profiles"]["optimized"]["runs"][0]["p50_ms"] = 1.8
+            run_case("regression", slow)
