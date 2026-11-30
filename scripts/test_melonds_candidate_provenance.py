@@ -331,6 +331,23 @@ class CompileEvidenceTests(unittest.TestCase):
 
 
 class RetainCandidateTests(unittest.TestCase):
+    def test_noninteger_manifest_not_retained(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            library = root / "built.so"
+            library.write_bytes(b"candidate")
+            output = root / "output"
+            core = {"repo": "wrapper", "commit": "a" * 40,
+                    "melonds_engine": {"repo": "engine", "commit": "b" * 40}}
+            module = "build_melonds_gles_candidate."
+            for value in (1.0, float("inf"), float("nan")):
+                with self.subTest(value=value), \
+                     patch(module + "candidate_recipe", return_value={"args": [value]}), \
+                     patch(module + "candidate_elf_evidence", return_value={}):
+                    with self.assertRaises(ValueError):
+                        retain_candidate(output, library, "arm64-v8a", False, core, root)
+                self.assertEqual(list(root.iterdir()), [library])
+
     def test_oversized_manifest_not_retained(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
