@@ -11,9 +11,9 @@ import re
 import subprocess
 import sys
 import tempfile
-import urllib.parse
 
-from update_external_libraries import get_bytes, github_repo
+from update_external_libraries import github_repo
+from core_update_download import fetch_core_source as get_bytes, SourceDownloadBudget
 from svp_dependency import apply_files
 from core_build_policy import validate_catalog, validate_update_ref
 from core_update_preflight import (required_entrypoints, preflight_public_profiles,
@@ -125,14 +125,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         with tempfile.TemporaryDirectory(prefix="ambient-core-update-") as directory:
             root = Path(directory) / "optimized"
             root.mkdir()
-            for relative in sorted(files):
-                path = root / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                url = f"https://raw.githubusercontent.com/{upstream}/{revision}/{urllib.parse.quote(relative, safe='/')}"
-                contents = get_bytes(url)
-                if not contents.strip():
-                    raise ValueError(f"Empty required upstream file: {relative}")
-                path.write_bytes(contents)
+            SourceDownloadBudget().stage(root, sorted(files), upstream, revision, get_bytes)
             if core.get("build"):
                 preflight_public_profiles(root, Path(directory) / "public", core)
             else:
@@ -253,6 +246,7 @@ def preflight_melonds_pair(core: dict, wrapper_revision: str, engine_revision: s
     engine_sources = tuple(dict.fromkeys((*ENGINE_SOURCES, *NATIVE_ENGINE_SOURCES, *RASTER_SOURCES)))
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-update-") as directory:
         root = Path(directory)
+        budget = SourceDownloadBudget()
         for label, repo, revision, sources, prepare in (
                 ("wrapper", core["repo"], wrapper_revision, wrapper_sources, prepare_wrapper),
                 ("engine", core["melonds_engine"]["repo"], engine_revision, engine_sources, prepare_engine)):
@@ -260,11 +254,7 @@ def preflight_melonds_pair(core: dict, wrapper_revision: str, engine_revision: s
                 raise ValueError("Invalid melonDS dependency candidate")
             upstream = github_repo(repo)
             target = root / label
-            for relative in sources:
-                path = target / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                url = f"https://raw.githubusercontent.com/{upstream}/{revision}/{urllib.parse.quote(relative, safe='/')}"
-                path.write_bytes(get_bytes(url))
+            budget.stage(target, sources, upstream, revision, get_bytes)
             prepare(target)
 
 
