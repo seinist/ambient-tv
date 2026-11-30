@@ -84,6 +84,13 @@ void reassignIdleSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
         [](const Slot&){return false;});
 }
 
+template<class Slot>
+bool hasProvisionalSyncSlots(const std::array<std::unique_ptr<Slot>,32>& slots,unsigned acquired) noexcept {
+    for(unsigned n=0;n<32;++n)
+        if(n!=acquired&&slots[n]&&slots[n]->provisional&&!slots[n]->frontendLease)return true;
+    return false;
+}
+
 // A provisional slot has had no recording or publication since device
 // idle. Retire only those speculative reservations, never a used slot
 // or the slot currently being acquired. This preserves existing budget

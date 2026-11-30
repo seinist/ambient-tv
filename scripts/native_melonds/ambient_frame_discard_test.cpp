@@ -17,13 +17,15 @@ using ambient::melonds::vk::allocateWithIdleReclaim;
 using ambient::melonds::vk::reassignIdleSyncSlots;
 using ambient::melonds::vk::releaseProvisionalSyncSlots;
 using ambient::melonds::vk::reclaimProvisionalSyncSlots;
+using ambient::melonds::vk::hasProvisionalSyncSlots;
 using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
     VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 struct Driver {
     unsigned locks=0,unlocks=0,waits=0,failures=0,resets=0,frameWaits=0,probes=0;
     bool locked=false;
-    unsigned allocationCalls=0;
+    unsigned allocationCalls=0,requirementProbes=0;
     uint64_t allocationLimit=0,requiredOutput=0;
+    VkResult requirementResult=VK_SUCCESS;
     VkResult allocationResult=VK_SUCCESS;
     VkResult failure=VK_SUCCESS,final=VK_SUCCESS,proof=VK_NOT_READY;
 } driver;
@@ -82,6 +84,12 @@ struct Slot {
         }
         image.size=extent;image.bytes=driver.requiredOutput;
         return VK_SUCCESS;
+    }
+    static VkResult probeRequired(const Interface&,VkExtent2D,const FrameBudget& budget,VkDeviceSize& required){
+        ++driver.requirementProbes;required=0;
+        if(driver.requirementResult!=VK_SUCCESS)return driver.requirementResult;
+        if(driver.requiredOutput>UINT64_MAX-budget.uploadBytes)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        required=budget.uploadBytes+driver.requiredOutput;return VK_SUCCESS;
     }
     VkResult initialize(const Interface&,VkExtent2D extent,const FrameBudget& budget,VkDeviceSize limit,VkDeviceSize* required=nullptr){
         if(required)*required=0;
@@ -502,8 +510,8 @@ int main(){
             donor->frame.bytes=16;donor->image.bytes=n?48:8;
             ring.slots_[n+1]=std::move(donor);
         }
-        ring.budget_.ringBytes=24+64+16+room;
-        const auto free=room+(newSlot?16u:0u);
+        ring.budget_.ringBytes=24+64+(newSlot?0u:16u)+room;
+        const auto free=room;
         const auto need=required+(newSlot?16u:0u);
         const unsigned eligible=provisional&~leased;
         const unsigned weights[]{24,64};
@@ -524,6 +532,28 @@ int main(){
         if(newSlot)assert(bool(ring.slots_[0])==(actual==VK_SUCCESS));
         ++selectivePressure;
       }
+    // Requirements-only probes are used only for otherwise rejected
+    // allocations with eligible donors. An actual probe error is not
+    // converted into a successful admission or retried as a host failure.
+    unsigned probeCases=0;
+    for(bool provisional:{false,true})for(bool leased:{false,true})
+      for(auto status:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST,VK_ERROR_INITIALIZATION_FAILED}){
+        driver={};driver.requiredOutput=32;driver.requirementResult=status;
+        Interface interface;Ring ring{nullptr,false,false,false};ring.interface_=&interface;
+        ring.slots_[3]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+        ring.slots_[3]->frontendLease=leased;ring.slots_[3]->provisional=provisional;
+        ring.slots_[3]->frame.bytes=16;ring.slots_[3]->image.bytes=32;
+        ring.budget_.ringBytes=48;
+        const bool canProbe=provisional&&!leased;
+        const auto result=ring.allocate(0,{512,768});
+        const auto expected=!canProbe?VK_ERROR_OUT_OF_DEVICE_MEMORY:status;
+        assert(result==expected&&driver.requirementProbes==unsigned(canProbe));
+        assert(driver.resets==unsigned(canProbe&&status==VK_SUCCESS));
+        assert(bool(ring.slots_[0])==(expected==VK_SUCCESS));
+        assert(ring.deviceLost()==(expected==VK_ERROR_DEVICE_LOST));
+        ++probeCases;
+      }
+    std::printf("PASS %u selective requirement probe fault cases\n",probeCases);
     std::printf("PASS %u integrated selective budget reclaim cases\n",selectivePressure);
     std::printf("PASS %u extracted allocation and resize pressure cases\n",pressure);
     std::printf("PASS %u injected ring discard states, %u teardown states, %u engine queue states and %u resize states\n",count,teardown,engine,resize);

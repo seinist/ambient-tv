@@ -27,8 +27,14 @@ public:
     NativeFrameSlot(const NativeFrameSlot&)=delete;
     NativeFrameSlot& operator=(const NativeFrameSlot&)=delete;
     ~NativeFrameSlot(){reset();}
+    static VkResult probeUpload(VkPhysicalDevice physical,VkDevice device,const FrameBudget& budget,
+                                VkDeviceSize& required) noexcept {
+        return TextureUploadArena::probeAllocation(physical,device,budget.uploadBytes,uploadUsage_,required);
+    }
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,uint32_t family,
-                        const FrameBudget& budget={},VkDeviceSize allocationLimit=UINT64_MAX) noexcept {
+                        const FrameBudget& budget={},VkDeviceSize allocationLimit=UINT64_MAX,
+                        VkDeviceSize* budgetRequired=nullptr) noexcept {
+        if(budgetRequired)*budgetRequired=0;
         if(device_||!physical||!device)return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;
         VkCommandPoolCreateInfo pool{};
@@ -48,8 +54,7 @@ public:
             r=acquireHandle(fence_,[&](auto* out){return vkCreateFence(device_,&ci,nullptr,out);});
         }
         if(r==VK_SUCCESS)r=uploads_.initialize(physical,device,budget.uploadBytes,
-            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-            allocationLimit);
+            uploadUsage_,allocationLimit,budgetRequired);
         if(r==VK_SUCCESS)r=descriptors_.initialize(device,budget.descriptorSets,budget.uniforms,budget.images);
         if(r!=VK_SUCCESS)reset();
         return r;
@@ -224,6 +229,8 @@ public:
         if(tryReset(queueRetirement)!=VK_SUCCESS)std::abort();
     }
 private:
+    static constexpr VkBufferUsageFlags uploadUsage_=VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
+        VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     enum class State {Idle,Recording,Submitted,Failed};
     VkDevice device_=VK_NULL_HANDLE;
     VkCommandPool pool_=VK_NULL_HANDLE;

@@ -1812,12 +1812,13 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         "exact budget resize evicted more reservations than required");
     publish();ring.reset();
 
-    // A new slot can successfully allocate its upload arena, yet fail
-    // output-image budget admission. The exact combined requirements
-    // should evict only the smaller donor and keep the large one.
+    // New slots rejected either before upload allocation or during
+    // output admission must release only the smaller sufficient donor.
+    // The early case also checks the requirements-only buffer probe.
     require(upload<UINT64_MAX/4&&small<=(UINT64_MAX-4*upload-1)/2&&
         large<=UINT64_MAX-4*upload-2*small-1,"selective new slot budget overflow");
-    tight.ringBytes=4*upload+2*small+large+1;
+    for(bool early:{false,true}){
+    tight.ringBytes=(early?3:4)*upload+2*small+large+unsigned(!early);
     frontend.mask=21;frontend.index=0;
     check(ring.initialize(interface,tight),"selective new slot ring");
     check(ring.begin({16,16}),"selective new slot survivor");publish();
@@ -1837,6 +1838,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(ring.frame()->uploads().buffer()==retainedLarge,
         "known combined budget deficit discarded unnecessary large donor");
     publish();ring.reset();
+    }
     std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }

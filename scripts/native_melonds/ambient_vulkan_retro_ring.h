@@ -95,11 +95,22 @@ public:
                 // allocation cannot fit. Driver size is checked separately.
                 if(deviceLost())return VK_ERROR_DEVICE_LOST;
                 const auto remaining=remainingAllocation();
-                if(budget_.uploadBytes>=remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+                if(budget_.uploadBytes>=remaining){
+                    // Probe only when idle reservations can be reclaimed.
+                    // Otherwise retain the cheap allocation-free rejection.
+                    if(hasProvisionalSyncSlots(slots_,index)){
+                        const auto probed=noteResult(health_->run([&]{
+                            return Slot::probeRequired(*interface_,extent,budget_,required);
+                        }));
+                        if(probed!=VK_SUCCESS)return probed;
+                    }
+                    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+                }
                 auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
                 if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
                 const auto result=noteResult(health_->run([&]{
-                    return next->initialize(*interface_,extent,budget_,remaining,&required);
+                    return next->initialize(*interface_,extent,budget_,remaining,
+                        hasProvisionalSyncSlots(slots_,index)?&required:nullptr);
                 }));
                 if(result==VK_SUCCESS)slot=std::move(next);
                 return result;
@@ -286,13 +297,40 @@ private:
         Image metadata{};
         bool defined=false,frontendLease=false,provisional=false;
         ~Slot(){frame.reset();target.reset();image.reset();}
+        static constexpr VkImageUsageFlags outputUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
+        static VkResult completeRequirement(const Interface& i,VkExtent2D extent,VkDeviceSize upload,
+                                            VkDeviceSize& required) noexcept {
+            required=0;
+            VkDeviceSize output=0;
+            const auto r=RasterImage::probeAllocation(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
+                outputUsage,output,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT);
+            if(r!=VK_SUCCESS)return r;
+            if(output>UINT64_MAX-upload)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+            required=upload+output;return VK_SUCCESS;
+        }
+        static VkResult probeRequired(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
+                                      VkDeviceSize& required) noexcept {
+            required=0;
+            VkDeviceSize upload=0;
+            const auto r=NativeFrameSlot::probeUpload(i.gpu,i.device,budget,upload);
+            return r==VK_SUCCESS?completeRequirement(i,extent,upload,required):r;
+        }
         VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
                             VkDeviceSize remaining,VkDeviceSize* budgetRequired=nullptr) noexcept {
             if(budgetRequired)*budgetRequired=0;
-            const auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget,remaining);
-            if(r!=VK_SUCCESS)return r;
+            VkDeviceSize uploadRequired=0;
+            const auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget,remaining,
+                budgetRequired?&uploadRequired:nullptr);
+            if(r!=VK_SUCCESS){
+                if(r==VK_ERROR_OUT_OF_DEVICE_MEMORY&&uploadRequired&&budgetRequired){
+                    const auto probed=completeRequirement(i,extent,uploadRequired,*budgetRequired);
+                    if(probed!=VK_SUCCESS)return probed;
+                }
+                return r;
+            }
             const auto upload=frame.allocationBytes();
-            if(upload>=remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+            if(upload>remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
             VkDeviceSize outputRequired=0;
             const auto result=resizeOutput(i,extent,remaining-upload,&outputRequired);
             if(budgetRequired&&outputRequired&&outputRequired<=UINT64_MAX-upload)
@@ -308,8 +346,7 @@ private:
             if(frontendLease)return VK_ERROR_INITIALIZATION_FAILED;
             target.reset();image.reset();metadata={};defined=false;
             auto r=image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining,budgetRequired);
+                outputUsage,VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining,budgetRequired);
             if(r==VK_SUCCESS){
                 TargetAttachment a{};a.view=image.view();a.format=VK_FORMAT_R8G8B8A8_UNORM;
                 a.load=VK_ATTACHMENT_LOAD_OP_CLEAR;

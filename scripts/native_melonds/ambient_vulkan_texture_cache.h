@@ -21,20 +21,41 @@ public:
     TextureUploadArena(const TextureUploadArena&)=delete;
     TextureUploadArena& operator=(const TextureUploadArena&)=delete;
     ~TextureUploadArena(){reset();}
+    // Requirements-only probe for an explicitly budget-rejected ring slot.
+    // No buffer memory is allocated, bound or mapped on this path.
+    static VkResult probeAllocation(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,
+                                    VkBufferUsageFlags extraUsage,VkDeviceSize& required) noexcept {
+        required=0;
+        if(!physical||!device||!bytes||bytes>64ull*1024*1024)return VK_ERROR_INITIALIZATION_FAILED;
+        const auto ci=bufferInfo(bytes,extraUsage);
+        VkBuffer buffer{};
+        auto r=acquireHandle(buffer,[&](auto* out){return vkCreateBuffer(device,&ci,nullptr,out);});
+        if(r!=VK_SUCCESS)return r;
+        VkMemoryRequirements req{};vkGetBufferMemoryRequirements(device,buffer,&req);
+        vkDestroyBuffer(device,buffer,nullptr);
+        if(!req.size)return VK_ERROR_INITIALIZATION_FAILED;
+        uint32_t type{};
+        if(!memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,type))
+            return VK_ERROR_FEATURE_NOT_PRESENT;
+        required=req.size;return VK_SUCCESS;
+    }
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,
-                        VkBufferUsageFlags extraUsage=0,VkDeviceSize allocationLimit=UINT64_MAX) noexcept {
+                        VkBufferUsageFlags extraUsage=0,VkDeviceSize allocationLimit=UINT64_MAX,
+                        VkDeviceSize* budgetRequired=nullptr) noexcept {
+        if(budgetRequired)*budgetRequired=0;
         if(device_||!physical||!device||!bytes||bytes>64ull*1024*1024)
             return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;capacity_=bytes;
-        VkBufferCreateInfo ci{};
-        ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        ci.size=bytes;ci.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|extraUsage;
-        ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        const auto ci=bufferInfo(bytes,extraUsage);
         auto r=acquireHandle(buffer_,[&](auto* out){return vkCreateBuffer(device_,&ci,nullptr,out);});
         if(r!=VK_SUCCESS)return fail(r);
         VkMemoryRequirements req{};
         vkGetBufferMemoryRequirements(device_,buffer_,&req);
-        if(!req.size||req.size>allocationLimit)return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        if(!req.size)return fail(VK_ERROR_INITIALIZATION_FAILED);
+        if(req.size>allocationLimit){
+            if(budgetRequired)*budgetRequired=req.size;
+            return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        }
         VkMemoryAllocateInfo ai{};
         ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
         allocationBytes_=req.size;
@@ -129,6 +150,11 @@ public:
         recording_=coherent_=false;fence_=VK_NULL_HANDLE;
     }
 private:
+    static VkBufferCreateInfo bufferInfo(VkDeviceSize bytes,VkBufferUsageFlags extraUsage) noexcept {
+        VkBufferCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        ci.size=bytes;ci.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|extraUsage;
+        ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;return ci;
+    }
     friend class NativeFrameSlot;
     // Only NativeFrameSlot may bypass the driver status query, after
     // its own wait succeeded for this exact submission fence.
