@@ -47,6 +47,8 @@ object RommPlatforms {
         map("quake2", "quake2", "quake-2")
         map("pokemini", "pokemon-mini", "pokemini")
         map("intellivision", "intellivision")
+        map("jaguar", "atari-jaguar", "jaguar", "jaguar-cd", "atari-jaguar-cd")
+        map("3do", "3do")
     }
 
     /** The Ambient TV system id for a RomM platform, or null when no core plays it. */

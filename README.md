@@ -151,7 +151,7 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 <td valign="top">
 
 ### 🎮 Games
-- **libretro game player** for 36 systems — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable
+- **libretro game player** for 38 systems — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable
 - **Game library** from local, USB and NAS folders: own Games menu, consoles, favorites, recently played, A–Z and Home rows; metadata and artwork (Libretro, optional ScreenScraper/TheGamesDB)
 - **RomM** as its own system — library, firmware, saves, states, memory cards and favorites managed by the server, sign-in by code, playable offline from the last copy
 - **Save states like chapters**, rewind, fast forward, cheats, RetroAchievements, LAN play with a second Ambient TV

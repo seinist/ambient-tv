@@ -11,7 +11,7 @@ internal object GameNameDatabases {
     // Lynx and 7800 dumps usually keep their header; No-Intro lists them without it.
     private const val HEADERED = "metadat/headered/"
     private const val REDUMP = "metadat/redump/"
-    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "doom", "quake", "quake2")
+    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "doom", "quake", "quake2", "3do")
     fun usesChecksums(systemId: String): Boolean = systemId !in titleOnly
 
     private val files: Map<String, List<String>> = mapOf(
@@ -42,6 +42,8 @@ internal object GameNameDatabases {
         "a2600" to listOf(NO_INTRO + "Atari - 2600"),
         "a5200" to listOf(NO_INTRO + "Atari - 5200"),
         "pokemini" to listOf(NO_INTRO + "Nintendo - Pokemon Mini"),
+        "jaguar" to listOf(NO_INTRO + "Atari - Jaguar"),
+        "3do" to listOf(REDUMP + "The 3DO Company - 3DO"),
         "intellivision" to listOf(NO_INTRO + "Mattel - Intellivision"),
         "a7800" to listOf(HEADERED + "Atari - 7800", NO_INTRO + "Atari - 7800"),
         "c64" to listOf(NO_INTRO + "Commodore - 64"),

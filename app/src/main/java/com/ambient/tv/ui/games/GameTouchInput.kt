@@ -235,20 +235,14 @@ internal fun gameTouchOutputState(
     independentN64: Boolean,
 ): GameTouchInputState {
     if (presentation.stickActions.isNotEmpty()) {
-        // Keypad axes must emit one cardinal at a time; a diagonal is not a two-key press.
-        fun keypad(axis: Offset, index: Int): Offset {
-            if (axis.getDistance() < .25f) return Offset.Zero
-            val direction = if (abs(axis.x) >= abs(axis.y))
-                (if (axis.x < 0f) RetroPadButton.LEFT else RetroPadButton.RIGHT)
-            else (if (axis.y < 0f) RetroPadButton.UP else RetroPadButton.DOWN)
-            if (direction !in presentation.stickActions.getOrElse(index) { emptyMap() }) return Offset.Zero
-            return when (direction) {
+        fun keypad(axis: Offset, index: Int): Offset =
+            when (gameTouchKeypadDirection(axis, presentation.stickActions.getOrElse(index) { emptyMap() })) {
                 RetroPadButton.LEFT -> Offset(-1f, 0f)
                 RetroPadButton.RIGHT -> Offset(1f, 0f)
                 RetroPadButton.UP -> Offset(0f, -1f)
-                else -> Offset(0f, 1f)
+                RetroPadButton.DOWN -> Offset(0f, 1f)
+                else -> Offset.Zero
             }
-        }
         return state.copy(leftStick = keypad(state.leftStick, 0), rightStick = keypad(state.rightStick, 1))
     }
     if (!presentation.n64) return state
@@ -270,4 +264,13 @@ internal fun gameTouchOutputState(
         rightStick = Offset(if (horizontal) x else state.rightStick.x,
             if (vertical) y else state.rightStick.y),
     )
+}
+
+/** A keypad press is a single cardinal; reject unassigned directions and diagonals as chords. */
+internal fun gameTouchKeypadDirection(axis: Offset, actions: Map<RetroPadButton, String>): RetroPadButton? {
+    if (hypot(axis.x, axis.y) < .25f) return null
+    val direction = if (abs(axis.x) >= abs(axis.y))
+        (if (axis.x < 0f) RetroPadButton.LEFT else RetroPadButton.RIGHT)
+    else (if (axis.y < 0f) RetroPadButton.UP else RetroPadButton.DOWN)
+    return direction.takeIf { it in actions }
 }

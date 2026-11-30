@@ -15,7 +15,7 @@ import com.ambient.tv.R
  */
 object GameSystemIcons {
     val supportedSystemIds: Set<String> = setOf(
-        "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx", "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu", "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4", "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision"
+        "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx", "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu", "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4", "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do"
     )
 
     @DrawableRes
@@ -56,6 +56,8 @@ object GameSystemIcons {
         "quake2" -> R.drawable.game_system_quake2
         "pokemini" -> R.drawable.game_system_pokemini
         "intellivision" -> R.drawable.game_system_intellivision
+        "jaguar" -> R.drawable.game_system_jaguar
+        "3do" -> R.drawable.game_system_3do
         else -> R.drawable.game_library_console
     }
 }

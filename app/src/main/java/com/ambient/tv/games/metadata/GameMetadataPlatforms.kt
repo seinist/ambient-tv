@@ -55,6 +55,8 @@ internal object GameMetadataPlatforms {
         "quake" to platform("Quake1", null, "PC", "PC (Microsoft Windows)"),
         "quake2" to platform(null, null, "PC", "PC (Microsoft Windows)"),
         "pokemini" to platform("Nintendo - Pokemon Mini", null, "Pokemon Mini", "Nintendo Pokemon Mini"),
+        "jaguar" to platform("Atari - Jaguar", null, "Atari Jaguar"),
+        "3do" to platform("The 3DO Company - 3DO", null, "3DO", "3DO Interactive Multiplayer"),
         "intellivision" to platform("Mattel - Intellivision", null, "Intellivision", "Mattel Intellivision"),
         "sega32x" to platform("Sega - 32X", 19, "Sega 32X"),
     )
@@ -82,6 +84,8 @@ internal object GameMetadataPlatforms {
                 else -> listOf(pcEngine, superGrafx)
             }
             "ngp" -> if (extension == "ngc") listOf(ngpc) else if (extension == "ngp") listOf(ngp) else listOf(ngp, ngpc)
+            "jaguar" -> if (extension in setOf("cue", "cdi", "chd"))
+                listOf(platform("Atari - Jaguar CD", null, "Atari Jaguar CD")) else listOfNotNull(systems["jaguar"])
             "wswan" -> if (extension == "wsc") listOf(wonderSwanColor) else if (extension == "ws") listOf(wonderSwan) else listOf(wonderSwan, wonderSwanColor)
             else -> listOfNotNull(systems[query.systemId])
         }

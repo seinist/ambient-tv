@@ -163,14 +163,20 @@ internal fun GameTouchControls(
                 GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"), presentation.digitalJoystick, presentation.dpadActions)
             }
             layout.leftStick?.let { bounds ->
-                GameTouchStick(bounds.width.dp, state.leftStick, state.leftStickHeld,
+                val actions = presentation.stickActions.getOrNull(0).orEmpty()
+                if (actions.isEmpty()) GameTouchStick(bounds.width.dp, state.leftStick, state.leftStickHeld,
                     presentation.stickLabels.getOrElse(0) { "L" },
                     bounds.receiver().testTag("game-touch-stick-0"))
+                else GameTouchDpad(gameTouchKeypadDirection(state.leftStick, actions)?.let { setOf(it) }.orEmpty(),
+                    bounds.receiver().testTag("game-touch-stick-0"), actions = actions, keypad = true)
             }
             layout.rightStick?.let { bounds ->
-                GameTouchStick(bounds.width.dp, state.rightStick, state.rightStickHeld,
+                val actions = presentation.stickActions.getOrNull(1).orEmpty()
+                if (actions.isEmpty()) GameTouchStick(bounds.width.dp, state.rightStick, state.rightStickHeld,
                     presentation.stickLabels.getOrElse(1) { "R" },
                     bounds.receiver().testTag("game-touch-stick-1"))
+                else GameTouchDpad(gameTouchKeypadDirection(state.rightStick, actions)?.let { setOf(it) }.orEmpty(),
+                    bounds.receiver().testTag("game-touch-stick-1"), actions = actions, keypad = true)
             }
             layout.faceButtonsBounds?.let { cluster ->
                 // One receiver includes the intermediate A+B / B+Y / Y+X / X+A sectors.
@@ -251,7 +257,7 @@ private fun Modifier.gameTouchInput(
 
 @Composable
 private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier,
-    digitalJoystick: Boolean = false, actions: Map<RetroPadButton, String> = emptyMap()) {
+    digitalJoystick: Boolean = false, actions: Map<RetroPadButton, String> = emptyMap(), keypad: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val label = stringResource(GameTouchMode.DPAD.titleRes)
     val textMeasurer = rememberTextMeasurer()
@@ -284,6 +290,7 @@ private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Mo
         }
         listOf(RetroPadButton.UP, RetroPadButton.RIGHT, RetroPadButton.DOWN, RetroPadButton.LEFT)
             .forEachIndexed { index, button ->
+                if (keypad && button !in actions) return@forEachIndexed
                 val held = button in selected
                 rotate(index * 90f) {
                     drawPath(segment, if (held) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
