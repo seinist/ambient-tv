@@ -3,6 +3,7 @@
 #include "ambient_vulkan_target.h"
 #include "ambient_ds_mapped_range.h"
 #include "ambient_ds_upload_budget.h"
+#include "ambient_ds_texture_layer_writes.h"
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -159,6 +160,9 @@ public:
         cmd_=cmd;arena_=&arena;rollover_=rollover;context_=context;reserve_=reserve;return true;
     }
     void endFrame() noexcept{
+        // A failed decode is abandoned by the owner; never record more
+        // commands into a possibly failed slot. Reset drops its ledger.
+        if(cmd_&&failure_==VK_SUCCESS)flushWrites();
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
     }
     VkResult status() const noexcept{return failure_;}
@@ -210,6 +214,9 @@ public:
             if(!rollover_||!arena_->canFitFresh(bytes,4,reserve_)){
                 failed(VK_ERROR_OUT_OF_HOST_MEMORY);return;
             }
+            // Finish all pending layer transitions before submitting
+            // this command buffer and resetting its staging resources.
+            flushWrites();
             const auto retired=rollover_(context_);
             if(retired!=VK_SUCCESS){failed(retired);return;}
             if(!arena_->canAppend(bytes,4,reserve_)){failed(VK_ERROR_OUT_OF_HOST_MEMORY);return;}
@@ -219,23 +226,28 @@ public:
         if(r!=VK_SUCCESS){failed(r);return;}
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.srcAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_TRANSFER_WRITE_BIT;
+        const bool rewriting=entry->writes.contains(layer);
+        barrier.srcAccessMask=rewriting?VK_ACCESS_TRANSFER_WRITE_BIT:
+            VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_TRANSFER_WRITE_BIT;
         barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.oldLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.oldLayout=rewriting?VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
         barrier.image=entry->image.image();
         barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,layer,1};
-        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
+        vkCmdPipelineBarrier(cmd_,rewriting?VK_PIPELINE_STAGE_TRANSFER_BIT:
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
             VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
         VkBufferImageCopy copy{};
         copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
         copy.imageExtent={width,height,1};
         vkCmdCopyBufferToImage(cmd_,arena_->buffer(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
-        toSampled(barrier);
+        if(entry->writes.empty())dirtyArrays_[dirtyCount_++]=handle-1;
+        (void)entry->writes.mark(layer);
     }
     VkImageView view(uint32_t handle) const noexcept {
-        const auto* entry=find(handle);return entry?entry->image.view():VK_NULL_HANDLE;
+        const auto* entry=find(handle);
+        return entry&&entry->writes.empty()?entry->image.view():VK_NULL_HANDLE;
     }
     VkImage image(uint32_t handle) const noexcept {
         const auto* entry=find(handle);return entry?entry->image.image():VK_NULL_HANDLE;
@@ -248,9 +260,9 @@ public:
     // Call only after all queue users retire and Texcache.Reset() drops
     // its handles. Also required after a failed/discarded upload frame.
     void reset() noexcept {
-        endFrame();
+        cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
         for(size_t i=0;i<used_;++i)arrays_[i].reset();
-        used_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
+        used_=dirtyCount_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
         physical_=VK_NULL_HANDLE;device_=VK_NULL_HANDLE;
     }
 private:
@@ -258,7 +270,33 @@ private:
         RasterImage image;
         uint32_t width=0,height=0,layers=0;
         bool retired=false;
+        TextureLayerWrites writes;
     };
+    void flushWrites() noexcept {
+        // Use the owning array entries, not find(): a retired entry may
+        // still be referenced by an earlier recorded transfer.
+        std::array<VkImageMemoryBarrier,64> barriers{};
+        uint32_t count=0;
+        auto emit=[&](){
+            if(!count)return;
+            vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                0,0,nullptr,0,nullptr,count,barriers.data());
+            count=0;
+        };
+        for(size_t i=0;i<dirtyCount_;++i){
+            auto& entry=*arrays_[dirtyArrays_[i]];
+            entry.writes.drain([&](unsigned first,unsigned layers){
+                auto& b=barriers[count++];
+                b={};b.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                b.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;b.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+                b.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;b.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+                b.image=entry.image.image();b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,first,layers};
+                if(count==barriers.size())emit();
+            });
+        }
+        emit();dirtyCount_=0;
+    }
     Entry* find(uint32_t h) noexcept {
         return h&&h<=used_&&arrays_[h-1]&&!arrays_[h-1]->retired?arrays_[h-1].get():nullptr;
     }
@@ -282,7 +320,8 @@ private:
     void* context_=nullptr;
     VkDeviceSize reserve_=0;
     std::array<std::unique_ptr<Entry>,256> arrays_{};
-    size_t used_=0;
+    std::array<uint32_t,256> dirtyArrays_{};
+    size_t used_=0,dirtyCount_=0;
     VkDeviceSize allocated_=0,budget_=0;
     VkResult failure_=VK_SUCCESS;
 };

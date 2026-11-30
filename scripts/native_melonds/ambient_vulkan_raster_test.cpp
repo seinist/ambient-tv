@@ -347,6 +347,7 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     // ordering and reuse of the persistent array image.
     for(auto& texel:texels)texel=0x1f00003f;
     loader.UploadTexture(handle,8,8,0,texels);
+    require(!texturePool.view(handle),"pending upload exposed as a shader-ready array");
     check(texturePool.status(),"DS decoded texture uploads");
     require(uploads.used()==512&&texturePool.allocatedBytes()>=512,"DS upload accounting");
     texturePool.endFrame();
@@ -1087,7 +1088,9 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
     }
     require(context.count==1&&frame.uploads().used()==256&&
             frame.uploads().canAppend(256),"rollover did not preserve final reserve");
+    require(!pool.view(handle),"post-rollover upload was prematurely exposed");
     pool.endFrame();
+    require(pool.view(handle)!=VK_NULL_HANDLE,"batched layout transition did not expose texture");
     // Read every layer after the partial submission, including the first
     // three which were uploaded before the command pool was recycled.
     VkBufferCreateInfo bi{};bi.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;

@@ -51,6 +51,8 @@ jobs:
           /tmp/melonds-mapped-range
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_upload_budget_test.cpp -o /tmp/melonds-upload-budget
           /tmp/melonds-upload-budget
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_layer_writes_test.cpp -o /tmp/melonds-layer-writes
+          /tmp/melonds-layer-writes
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
           /tmp/melonds-display
           python3 scripts/native_melonds/test_capture_remap.py
