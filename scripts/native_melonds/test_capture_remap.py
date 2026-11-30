@@ -53,9 +53,9 @@ def main():
         # inject driver device loss at these exact boundaries.
         ring = (HERE / "ambient_vulkan_retro_ring.h").read_text()
         start = ring.index("    VkResult discard() noexcept {")
-        end = ring.index("    // Call while the frontend Vulkan context", start)
+        end = ring.index("    unsigned reclaimRetiredForTeardown(", start)
         (work / "ambient_frame_discard_hook.inc").write_text(ring[start:end])
-        start = ring.index("    unsigned reclaimRetiredForTeardown(", end)
+        start = end
         end = ring.index("private:", start)
         (work / "ambient_ring_reset_hook.inc").write_text(ring[start:end])
         start = ring.index("        if(mask_!=mask){")

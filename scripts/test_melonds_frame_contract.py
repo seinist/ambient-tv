@@ -44,7 +44,7 @@ def run(native, sanitize):
         "ambient_frame_reset_hook.inc": block(frame, "    VkResult tryReset(") + block(frame, "    void reset(VkResult"),
         "ambient_upload_retired_hook.inc": block(upload, "    VkResult beginAfterRetirement("),
         "ambient_frame_discard_hook.inc": block(ring, "    VkResult discard()"),
-        "ambient_ring_reset_hook.inc": block(ring, "    VkResult tryReset()"),
+        "ambient_ring_reset_hook.inc": block(ring, "    unsigned reclaimRetiredForTeardown(") + block(ring, "    VkResult tryReset()"),
         "ambient_ring_mask_hook.inc": between(ring, "        if(mask_!=mask){", "        interface_->wait_sync_index"),
         "ambient_ring_acquire_hook.inc": between(ring, "        if(slot){\n            slot->frontendLease=false;", "        if(slot&&(slot->image.extent().width"),
         "ambient_ring_resize_hook.inc": between(ring, "        if(slot&&(slot->image.extent().width", "        if(!slot){"),
