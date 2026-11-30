@@ -443,4 +443,64 @@ class GameLocalDataTest {
             assertTrue(states.read(game, preserved)!!.contentEquals(byteArrayOf(2)))
         } finally { directory.deleteRecursively() }
     }
+
+    @Test fun remoteImportAndDeleteCannotOverwriteOrRemoveAChangedLocalVersion() {
+        val directory = storage.statesDirectory(game)
+        try {
+            val original = states.save(game, GameStateKind.AUTO, byteArrayOf(1), null, "build", now = 100)
+            val version = states.syncVersion(game, original.id)!!
+            val remote = original.copy(localRevision = null)
+            val replaced = states.save(game, GameStateKind.AUTO, byteArrayOf(2), null, "build", now = 100)
+            assertNull(states.importIfUnchanged(game, version, remote, byteArrayOf(9), null))
+            assertFalse(states.deleteIfUnchanged(game, version))
+            assertNull(states.syncPayload(game, version))
+            assertTrue(states.read(game, replaced)!!.contentEquals(byteArrayOf(2)))
+            val current = states.syncVersion(game, replaced.id)!!
+            states.rename(game, replaced, "changed")
+            assertNull(states.importIfUnchanged(game, current, remote, byteArrayOf(9), null))
+            assertFalse(states.deleteIfUnchanged(game, current))
+            val renamed = states.syncVersion(game, replaced.id)!!
+            assertFalse(current.stamp == renamed.stamp)
+            assertTrue(states.deleteIfUnchanged(game, renamed))
+            assertNull(states.syncVersion(game, replaced.id))
+            val imported = states.importIfUnchanged(game, null, remote, byteArrayOf(3), byteArrayOf(8))!!
+            assertEquals(imported, states.syncVersion(game, original.id))
+            val payload = states.syncPayload(game, imported)!!
+            assertEquals(imported, payload.version)
+            assertTrue(payload.bytes.contentEquals(byteArrayOf(3)))
+            assertTrue(payload.preview!!.contentEquals(byteArrayOf(8)))
+            assertNull(states.importIfUnchanged(game, null, remote, byteArrayOf(4), null))
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun corruptedLocalSlotIsNotReportedAsAnAbsentMirrorState() {
+        val directory = storage.statesDirectory(game)
+        try {
+            val original = states.save(game, GameStateKind.AUTO, byteArrayOf(1), null, "build", now = 100)
+            val metadata = File(directory, "auto.json")
+            metadata.writeText("not JSON")
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                states.syncVersion(game, original.id)
+            }
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                states.importIfUnchanged(game, null, original, byteArrayOf(2), null)
+            }
+            assertTrue(File(directory, "auto.state").readBytes().contentEquals(byteArrayOf(1)))
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun sameLengthRenameWithRestoredMtimeStillChangesRevisionAwareMirrorStamp() {
+        val directory = storage.statesDirectory(game)
+        try {
+            val original = states.save(game, GameStateKind.AUTO, byteArrayOf(1), null, "build", now = 100)
+            val named = states.rename(game, original, "One")
+            val metadata = File(directory, "auto.json")
+            val stamp = states.stamp(game, named)
+            val mtime = metadata.lastModified()
+            val renamed = states.rename(game, named, "Two")
+            assertTrue(metadata.setLastModified(mtime))
+            assertTrue(named.sameSlotRevision(renamed))
+            assertFalse(stamp == states.stamp(game, renamed))
+        } finally { directory.deleteRecursively() }
+    }
 }
