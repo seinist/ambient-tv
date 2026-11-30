@@ -322,8 +322,15 @@ class GamePlayerViewModel @Inject constructor(
             return
         }
         val initialPackSelection = GameSettings.state.packShader(game.system, game.saveKey)
+        val stamp = try {
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) { GameStateStore.coreStamp(core) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)
+            return
+        }
         val session = withContext(Dispatchers.IO) {
-            val stamp = GameStateStore.coreStamp(core)
             // A RomM game continues from the server's saves and states (the last copy when offline).
             if (game.remote != null) remoteData.beforeStart(game, chosen.id, stamp)
             val existing = states.entry(game, GameStateKind.AUTO)
