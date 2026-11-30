@@ -240,7 +240,21 @@ class CompileEvidenceTests(unittest.TestCase):
             native = source / "src/ambient_vulkan_candidate/renderer.cpp"
             native_command = {"directory": str(source), "file": str(native.relative_to(source)),
                               "arguments": ["clang++", "-c", str(native)]}
-            verify_compile_evidence(commands + [native_command], source, wrapper, True)
+            integration = [source / "src/GPU.cpp", wrapper / "src/libretro/render/render.cpp",
+                           wrapper / "src/libretro/core/core.cpp"]
+            native_rows = [native_command] + [
+                {"directory": str(root), "file": str(path.relative_to(root)),
+                 "arguments": ["clang++", "-c", str(path)]} for path in integration]
+            verify_compile_evidence(commands + native_rows, source, wrapper, True)
+            for i, row in enumerate(native_rows):
+                with self.subTest(missing_integration=row["file"]):
+                    with self.assertRaisesRegex(RuntimeError, "Native Vulkan"):
+                        verify_compile_evidence(commands + native_rows[:i] + native_rows[i+1:],
+                                                source, wrapper, True)
+                    impostor = dict(row, file=str(root / "unrelated" / Path(row["file"]).name))
+                    with self.assertRaisesRegex(RuntimeError, "Native Vulkan"):
+                        verify_compile_evidence(commands + native_rows[:i] + [impostor] + native_rows[i+1:],
+                                                source, wrapper, True)
             for file in (native_command["file"], str(native)):
                 with self.subTest(unexpected_native=file), self.assertRaisesRegex(RuntimeError, "GLES-only"):
                     verify_compile_evidence(commands + [dict(native_command, file=file)],
@@ -304,8 +318,11 @@ class CompileEvidenceTests(unittest.TestCase):
                     rows.append({"directory": str(root), "file": str(path.relative_to(root)),
                                  **({"arguments": args} if use_argv else {"command": shlex.join(args)})})
                 if has_native:
-                    rows.append({"directory": str(root), "file": str(native),
-                                 "arguments": ["clang++", "-c", str(native)]})
+                    for path in (native, source / "src/GPU.cpp",
+                                 wrapper / "src/libretro/render/render.cpp",
+                                 wrapper / "src/libretro/core/core.cpp"):
+                        rows.append({"directory": str(root), "file": str(path),
+                                     "arguments": ["clang++", "-c", str(path)]})
                 if ap and bp and mode == has_native:
                     verify_compile_evidence(rows, source, wrapper, mode)
                 else:
