@@ -89,7 +89,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         var time = preferred.coerceAtLeast(0)
         repeat(MAX_DIRECTORY_ENTRIES) {
             val id = "m$time"
-            if (listOf("state", "jpg", "json").none { Files.exists(File(directory, "$id.$it").toPath(), NOFOLLOW_LINKS) })
+            if (listOf("state", "jpg", "json").all { Files.notExists(File(directory, "$id.$it").toPath(), NOFOLLOW_LINKS) })
                 return id
             if (time == Long.MAX_VALUE) throw IOException("No free manual save state id")
             time++
@@ -98,7 +98,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
     }
 
     private fun nextManualNumber(entries: List<GameStateEntry>): Int =
-        Math.addExact(entries.filter { it.kind == GameStateKind.MANUAL }.maxOfOrNull { it.number } ?: 0, 1)
+        Math.addExact((entries.filter { it.kind == GameStateKind.MANUAL }.maxOfOrNull { it.number } ?: 0).coerceAtLeast(0), 1)
 
     fun latestManual(game: PreparedGame): GameStateEntry? =
         list(game).filter { it.kind == GameStateKind.MANUAL }.maxWithOrNull(compareBy<GameStateEntry> { it.createdAt }.thenBy { it.number })
