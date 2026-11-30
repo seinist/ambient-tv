@@ -325,6 +325,22 @@ int main() {
                 assert(graph.validForAdmission() == (suffix == "0"));
             }
         }
+        // A zero first scale is still a present key; duplicates must never
+        // change the budget parser's interpretation of the runtime preset.
+        for (const std::string axis : {"scale_x0", "scale_y0"}) {
+            const auto key = axis + " = ";
+            for (const std::string first : {"0", "0.0", "1.0", "2.0"}) {
+                for (const std::string second : {"0", "0.0", "1.0", "2.0"}) {
+                    auto duplicate = canonical;
+                    const auto pos = duplicate.find(key);
+                    assert(pos != std::string::npos);
+                    duplicate.replace(pos + key.size(), 3, first);
+                    { std::ofstream out(file); out << duplicate << key << second << "\n"; }
+                    graph.parse(file.string());
+                    assert(!graph.validForAdmission() && !graph.allows(g,8192));
+                }
+            }
+        }
         for (const std::string key : {"float_framebuffer0", "srgb_framebuffer0"}) {
             for (const std::string first : {"true", "false"}) {
                 for (const std::string second : {"true", "false"}) {
@@ -345,6 +361,27 @@ int main() {
             { std::ofstream out(file); out << malformed; }
             graph.parse(file.string());
             assert(!graph.validForAdmission());
+        }
+        for (unsigned count=1;count<=16;++count) {
+            std::string descriptor = "shaders = " + std::to_string(count) + "\n";
+            for (unsigned i=0;i<count;++i) {
+                const auto n = std::to_string(i);
+                descriptor += "shader"+n+" = pass"+n+".slang\nscale_type_x"+n+" = viewport\nscale_type_y"+n+
+                    " = viewport\nscale_x"+n+" = 1.0\nscale_y"+n+" = 1.0\n";
+                { std::ofstream out(dir / ("pass"+n+".slang")); out << "#version 450\n"; }
+            }
+            { std::ofstream out(file); out << descriptor; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission());
+            for (unsigned i=0;i<count;++i) {
+                const auto n = std::to_string(i);
+                { std::ofstream out(file); out << descriptor << "float_framebuffer0" << n << " = false\n"; }
+                graph.parse(file.string());
+                assert(!graph.validForAdmission());
+                { std::ofstream out(file); out << descriptor << "srgb_framebuffer" << n << ".0 = true\n"; }
+                graph.parse(file.string());
+                assert(!graph.validForAdmission());
+            }
         }
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
