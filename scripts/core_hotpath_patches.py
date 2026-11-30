@@ -512,6 +512,13 @@ WSWAN_RESOLVED_SCAN_OLD = "      switch(depth)\n      {\n         case 15:\n    
 WSWAN_RESOLVED_SCAN_NEW = "      switch(depth)\n      {\n         case 15:\n         case 16: {\n            for(l=0;l<224;l++)\n               target[l] = ambient_ws_colors[b_bg_pal[l+7]][b_bg[(l+7)]&0xf];\n         } break;\n\n         case 24: {\n            for(l=0;l<224;l++)\n               ((uint32_t*)target)[l] = ambient_ws_colors[b_bg_pal[l+7]][b_bg[(l+7)]&0xf];\n         } break;\n      }\n"
 
 
+# WonderSwan: NEON palette scanout for monochrome display modes.
+WSWAN_MONO_HEAD_OLD = "static uint32 ColorMapG[16];\n"
+WSWAN_MONO_HEAD_NEW = "#if (defined(__ARM_NEON) || defined(__ARM_NEON__)) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__\n#include <arm_neon.h>\n#define AMBIENT_WS_MONO_NEON 1\n#if defined(__aarch64__)\n#define AMBIENT_WS_MONO_TBL64 1\n#endif\n#endif\n\n#ifdef AMBIENT_WS_MONO_NEON\nstatic inline uint8x16_t ambient_ws_mono_lookup(uint8x16_t table, uint8x16_t index)\n{\n#ifdef AMBIENT_WS_MONO_TBL64\n   return vqtbl1q_u8(table, index);\n#else\n   uint8x8x2_t t;\n   t.val[0] = vget_low_u8(table);\n   t.val[1] = vget_high_u8(table);\n   return vcombine_u8(vtbl2_u8(t, vget_low_u8(index)),\n                      vtbl2_u8(t, vget_high_u8(index)));\n#endif\n}\n\n/* The 16 host colors fit in four byte-lane lookup tables. Android ARM is\n * little-endian; use byte stores so the 16/32-bit output need not be aligned. */\nstatic inline void ambient_ws_mono_scanline(uint16 *target, int depth,\n      const uint8 *src, const uint32 *colors)\n{\n   const uint8x16x4_t table = vld4q_u8((const uint8 *)colors);\n   const uint8x16_t mask = vdupq_n_u8(15);\n   uint8 *out = (uint8 *)target;\n   unsigned x;\n   if (depth == 15 || depth == 16)\n   {\n      for (x = 0; x < 224; x += 16)\n      {\n         const uint8x16_t index = vandq_u8(vld1q_u8(src + x), mask);\n         uint8x16x2_t pixel;\n         pixel.val[0] = ambient_ws_mono_lookup(table.val[0], index);\n         pixel.val[1] = ambient_ws_mono_lookup(table.val[1], index);\n         vst2q_u8(out + 2 * x, pixel);\n      }\n   }\n   else if (depth == 24)\n   {\n      for (x = 0; x < 224; x += 16)\n      {\n         const uint8x16_t index = vandq_u8(vld1q_u8(src + x), mask);\n         uint8x16x4_t pixel;\n         pixel.val[0] = ambient_ws_mono_lookup(table.val[0], index);\n         pixel.val[1] = ambient_ws_mono_lookup(table.val[1], index);\n         pixel.val[2] = ambient_ws_mono_lookup(table.val[2], index);\n         pixel.val[3] = ambient_ws_mono_lookup(table.val[3], index);\n         vst4q_u8(out + 4 * x, pixel);\n      }\n   }\n}\n#endif\n\nstatic uint32 ColorMapG[16];\n"
+WSWAN_MONO_SCAN_OLD = "      switch(depth)\n      {\n         case 15:\n         case 16: {\n            for(l=0;l<224;l++)\n               target[l] = ColorMapG[(b_bg[l+7])&15];\n         } break;\n\n         case 24: {\n            for(l=0;l<224;l++)\n               ((uint32_t*)target)[l] = ColorMapG[(b_bg[l+7])&15];\n         } break;\n      }\n"
+WSWAN_MONO_SCAN_NEW = "#ifdef AMBIENT_WS_MONO_NEON\n      ambient_ws_mono_scanline(target, depth, b_bg + 7, ColorMapG);\n#else\n      switch(depth)\n      {\n         case 15:\n         case 16: {\n            for(l=0;l<224;l++)\n               target[l] = ColorMapG[(b_bg[l+7])&15];\n         } break;\n\n         case 24: {\n            for(l=0;l<224;l++)\n               ((uint32_t*)target)[l] = ColorMapG[(b_bg[l+7])&15];\n         } break;\n      }\n#endif\n"
+
+
 # The ordinary StateMem layout is deliberately unchanged. Existing dynamically
 # allocated state writers continue to use their existing ownership contract.
 # The fixed-buffer operation marks only its own StateMem on this API thread.
@@ -697,7 +704,9 @@ def prepare_fixed_states(root, core):
                          (WSWAN_RESOLVED_WRITE_OLD, WSWAN_RESOLVED_WRITE_NEW),
                          (WSWAN_RESOLVED_FORMAT_OLD, WSWAN_RESOLVED_FORMAT_NEW),
                          (WSWAN_RESOLVED_RESET_OLD, WSWAN_RESOLVED_RESET_NEW),
-                         (WSWAN_RESOLVED_SCAN_OLD, WSWAN_RESOLVED_SCAN_NEW)):
+                         (WSWAN_RESOLVED_SCAN_OLD, WSWAN_RESOLVED_SCAN_NEW),
+                         (WSWAN_MONO_HEAD_OLD, WSWAN_MONO_HEAD_NEW),
+                         (WSWAN_MONO_SCAN_OLD, WSWAN_MONO_SCAN_NEW)):
             pixels = replace_once(pixels, old, new, core + " color tile composition")
         pending[graphics] = pixels
     if core == "mednafen_ngp":

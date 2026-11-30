@@ -23,6 +23,7 @@ from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWA
                                   WSWAN_RESOLVED_FORMAT_OLD, WSWAN_RESOLVED_FORMAT_NEW,
                                   WSWAN_RESOLVED_RESET_OLD, WSWAN_RESOLVED_RESET_NEW,
                                   WSWAN_RESOLVED_SCAN_OLD, WSWAN_RESOLVED_SCAN_NEW,
+                                  WSWAN_MONO_HEAD_OLD, WSWAN_MONO_HEAD_NEW, WSWAN_MONO_SCAN_OLD, WSWAN_MONO_SCAN_NEW,
                                   NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
                                   VB_BRIGHT_OLD, VB_BRIGHT_NEW, VB_LUT_OLD, VB_LUT_NEW,
                                   VB_SELECT_OLD, VB_SELECT_NEW, VB_CALL_OLD, VB_CALL_NEW,
@@ -176,7 +177,7 @@ void co_switch(cothread_t handle) {
                                      + WSWAN_RESOLVED_WRITE_OLD
                                      + WSWAN_RESOLVED_FORMAT_OLD
                                      + WSWAN_RESOLVED_RESET_OLD
-                                     + WSWAN_RESOLVED_SCAN_OLD)
+                                     + WSWAN_RESOLVED_SCAN_OLD + WSWAN_MONO_HEAD_OLD + WSWAN_MONO_SCAN_OLD)
                 elif core == "mednafen_vb":
                     graphics = root / "mednafen/vb/vip.c"
                     graphics.parent.mkdir()
@@ -239,7 +240,7 @@ void co_switch(cothread_t handle) {
                                      + WSWAN_RESOLVED_WRITE_NEW
                                      + WSWAN_RESOLVED_FORMAT_NEW
                                      + WSWAN_RESOLVED_RESET_NEW
-                                     + WSWAN_RESOLVED_SCAN_NEW)
+                                     + WSWAN_RESOLVED_SCAN_NEW + WSWAN_MONO_HEAD_NEW + WSWAN_MONO_SCAN_NEW)
                 elif core == "mednafen_vb":
                     for new in (VB_BRIGHT_NEW, VB_LUT_NEW, VB_SELECT_NEW, VB_CALL_NEW, VB_PRESCALE_NEW):
                         self.assertIn(new, graphics.read_text())
