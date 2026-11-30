@@ -942,10 +942,10 @@ def main():
     elif args.action == "prepare-hotpaths":
         if args.profile in {"core-hotpaths", "citra-arm64-jit", "yabause-arm64-jit", "picodrive-sh2", "snes9x2010-threaded"} or (args.profile in PUBLIC_EXPERIMENTS | {"pgo-generate", "pgo-use"} and args.core in HOTPATH_CORES):
             prepare_hotpaths(args.root, args.core)
-        elif args.core == "noods":
+        elif args.core in {"noods", "o2em"}:
             # Compatibility fixes are shared by every profile; optimization
             # remains opt-in. The full hotpath recipe already includes these.
-            prepare_remaining(args.root, "noods", replace_once, compatibility_only=True)
+            prepare_remaining(args.root, args.core, replace_once, compatibility_only=True)
     elif args.action == "prepare-ndk":
         prepare_ndk(args.root, args.core, args.profile)
     elif args.action == "ndk-flags":

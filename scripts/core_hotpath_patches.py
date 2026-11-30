@@ -1,7 +1,7 @@
 """Pin-checked, opt-in source-level improvements for individual Libretro cores."""
 from pathlib import Path
 import re
-from core_hotpath_remaining import PATCHES, prepare_remaining, noods_compatibility_patch
+from core_hotpath_remaining import PATCHES, prepare_remaining, remaining_compatibility_patch
 
 
 SUPPORTED = {"bsnes", "mesen", "sameboy", "mednafen_pce_fast", "mednafen_supergrafx", "mednafen_ngp",
@@ -325,7 +325,7 @@ def patched_sources(core, abi, profile):
                        "picodrive-sh2", "snes9x2010-threaded"}
     if core in PATCHES:
         files = {path for path, old, _ in PATCHES[core]
-                 if full or (core == "noods" and noods_compatibility_patch(path, old))}
+                 if full or remaining_compatibility_patch(core, path, old)}
         # Mupen builds ParaLLEl-RDP only on ARM; x86 builds do not link rdp.cpp.
         if core != "mupen64plus_next_gles3" or abi in {"arm64-v8a", "armeabi-v7a"}:
             files.update(VULKAN_FRAME_SOURCES.get(core, ()))
