@@ -123,7 +123,9 @@ public:
 
     // Records into an already active DS color/attribute/depth render pass.
     // Descriptor resolver returns a set with the actual texture/capture views
-    // and UBO for the selected Z/W program. It must not mutate in-flight sets.
+    // and UBO for the selected Z/W program. It must not mutate in-flight sets
+    // or record/interleave graphics commands: the local binding ledger owns
+    // all state changes until the scene recording returns.
     template<class Resolve>
     VkResult record(VkCommandBuffer cmd,bool wbuffer,const DsPolygonDraw* polygons,size_t count,
                     uint32_t indexLimit,uint32_t display,uint32_t clearAttr,
