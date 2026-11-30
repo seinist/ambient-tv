@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <algorithm>
+#include <array>
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
@@ -62,7 +63,7 @@ size_t pruneTextureArrays(Arrays& arrays,Free& free,const Live& live,Retire&& re
 // Preserve free layers that the upcoming scene will consume. Without
 // this, pruning a fully free array can discard the very capacity used
 // by the demand estimate. Protect existing live arrays first, then
-// choose additional free arrays in the decoder's LIFO allocation order.
+// choose additional native arrays by free capacity, with LIFO tie breaks.
 template<class Cache,class Free,class Membership>
 void protectSceneFreeLayers(const Cache& cache,const Free& free,const uint64_t* keys,
                             size_t count,Membership& live) {
@@ -78,6 +79,40 @@ void protectSceneFreeLayers(const Cache& cache,const Free& free,const uint64_t* 
         for(const auto& slot:slots){
             if(initiallyProtected.count(slot.TextureID)&&!--remaining)break;
         }
+        if(!remaining)continue;
+        // Count complete free slabs before choosing native pool handles.
+        // Interleaved lists otherwise retain multiple arrays for a demand
+        // which fits in just one. Largest capacity first minimizes the
+        // number of retained arrays; reverse free-list order breaks ties.
+        using Handle=std::decay_t<decltype(slots.front().TextureID)>;
+        if constexpr(std::is_integral_v<Handle>){
+            std::array<size_t,257> capacity{};
+            std::array<unsigned,257> order{},priority{};
+            unsigned candidates=0;
+            bool bounded=true;
+            for(auto it=slots.rbegin();it!=slots.rend();++it){
+                if(initiallyProtected.count(it->TextureID))continue;
+                const auto handle=static_cast<uint64_t>(it->TextureID);
+                if(handle>=capacity.size()){bounded=false;break;}
+                if(!capacity[handle]){
+                    priority[handle]=candidates;
+                    order[candidates++]=unsigned(handle);
+                }
+                ++capacity[handle];
+            }
+            if(bounded){
+                std::sort(order.begin(),order.begin()+candidates,[&](unsigned a,unsigned b){
+                    return capacity[a]!=capacity[b]?capacity[a]>capacity[b]:priority[a]<priority[b];
+                });
+                for(unsigned i=0;remaining&&i<candidates;++i){
+                    const auto handle=order[i];
+                    live.insert(static_cast<Handle>(handle));
+                    remaining-=std::min(remaining,capacity[handle]);
+                }
+                continue;
+            }
+        }
+        // Arbitrary loader handles retain the former LIFO policy.
         for(auto it=slots.rbegin();remaining&&it!=slots.rend();++it){
             if(initiallyProtected.count(it->TextureID))continue;
             live.insert(it->TextureID);--remaining;
