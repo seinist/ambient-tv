@@ -122,18 +122,32 @@ def build_commands(log, cwd=None, root=None, strict=False, archive_events=False)
             tokens = tokens[3:]
         while tokens[:2] == [":", "&&"]:
             tokens = tokens[2:]
-        # CMake/Ninja can remove an archive in a standalone command or
-        # as a prefix to another command. Forget the old membership in both
-        # cases, even when the next command is not llvm-ar.
+        # CMake/Ninja can remove build outputs in a standalone command or
+        # as a prefix to another command. A deleted object, shared library
+        # or dependency file is just as stale as a deleted archive.
         if tokens and ((Path(tokens[0]).name == "cmake" and tokens[1:4] == ["-E", "rm", "-f"])
                        or (Path(tokens[0]).name == "rm" and tokens[1:2] == ["-f"])):
             boundary = next((i for i, part in enumerate(tokens)
                              if part in {"&&", ";", "||"}), len(tokens))
             first = 4 if Path(tokens[0]).name == "cmake" else 2
-            reset = [part for part in tokens[first:boundary]
-                     if not part.startswith("-") and Path(part).suffix == ".a"]
+            operands = tokens[first:boundary]
+            # The existing explicit rm -f contract is retained. Include
+            # literal output paths of any suffix (depfiles need not be .d).
+            # '--' permits a literal operand beginning with '-'.
+            reset = []
+            literal = False
+            for part in operands:
+                if not literal and part == "--":
+                    literal = True
+                elif literal or not part.startswith("-"):
+                    reset.append(part)
             if archive_events and reset:
-                yield "archive-reset", reset, command_cwd
+                archives = [part for part in reset if Path(part).suffix == ".a"]
+                outputs = [part for part in reset if Path(part).suffix != ".a"]
+                if archives:
+                    yield "archive-reset", archives, command_cwd
+                if outputs:
+                    yield "output-reset", outputs, command_cwd
             if boundary == len(tokens) or tokens[boundary] != "&&":
                 continue
             tokens = tokens[boundary + 1:]
