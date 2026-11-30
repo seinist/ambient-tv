@@ -411,6 +411,8 @@ def main():
             (inputs, "    // The caller supplies a full-addressed snapshot", "    void invalidateRecording()", "ambient_palette_batch_hook.inc"),
             (vram, "template<unsigned ExtendedRows>\nclass PaletteUploadPlan", "constexpr uint16_t dsR5G5B5A1", "ambient_palette_plan_hook.inc"),
             (vram, "constexpr uint16_t dsR5G5B5A1", "inline std::array<int8_t,256*16> dsMosaicTable", "ambient_palette_pack_hook.inc"),
+            (vram, "template<class Word,class Emit>\nbool dirtyVramRows(", "// Each extended palette", "ambient_dirty_vram_rows_hook.inc"),
+            (inputs, "    template<class Word>\n    VkResult updateVram(", "    VkResult updatePalette(", "ambient_update_vram_batch_hook.inc"),
         ):
             start = production.index(prefix)
             end = production.index(suffix, start)
