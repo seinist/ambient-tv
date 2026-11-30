@@ -167,9 +167,10 @@ class GameCoreChannel @Inject constructor() {
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
     private data class VerifiedRelease(val manifest: GameCoreManifest, val assets: Set<String>)
-    private var cachedReleases = emptyList<Release>()
+    private data class CachedRelease(val tag: String, val prerelease: Boolean, val published: String?, val assets: Set<String>)
+    private var cachedReleases = emptyList<CachedRelease>()
     private var cachedAt = 0L
-    private val verified = mutableMapOf<String, VerifiedRelease>()
+    private val verified = LinkedHashMap<String, VerifiedRelease>(16, 0.75f, true)
     private data class CachedIndex(val checkedAt: Long, val manifest: GameCoreManifest?)
     private val channelIndices = mutableMapOf<String, CachedIndex>()
 
@@ -210,14 +211,13 @@ class GameCoreChannel @Inject constructor() {
                 cachedAt = System.currentTimeMillis()
                 verified.clear()
             }
-            val candidates = cachedReleases.filter { !it.draft && matchesChannel(it.tag, it.prerelease, profile) }
+            val candidates = cachedReleases.filter { matchesChannel(it.tag, it.prerelease, profile) }
                 .sortedByDescending { it.published.orEmpty() }
             for (release in candidates) {
                 val expectedAsset = "$abi--${core.id}_libretro_android.so.zip"
                 // Only the signed manifest may establish that a core is absent.
                 val entry = verified[release.tag] ?: run {
-                    val assets = release.assets.map { it.name }.toSet()
-                    if (assets.size != release.assets.size) throw GameCoreSignatureException("duplicate release assets")
+                    val assets = release.assets
                     if ("manifest.json" !in assets) throw GameCoreSignatureException("manifest missing")
                     if ("manifest.json.sig" !in assets) throw GameCoreSignatureException("signature missing")
                     val bytes = get(releaseUrl(release.tag, "manifest.json"))
@@ -229,7 +229,10 @@ class GameCoreChannel @Inject constructor() {
                         throw GameCoreSignatureException("invalid signed manifest")
                     }
                     if (!matchesManifest(manifest, release.tag, profile)) throw GameCoreSignatureException("manifest channel mismatch")
-                    VerifiedRelease(manifest, assets).also { verified[release.tag] = it }
+                    VerifiedRelease(manifest, assets).also {
+                        verified[release.tag] = it
+                        if (verified.size > MAX_VERIFIED_RELEASES) verified.remove(verified.keys.first())
+                    }
                 }
                 val build = entry.manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
                 if (build == null) {
@@ -276,12 +279,17 @@ class GameCoreChannel @Inject constructor() {
         }
     }
 
-    private suspend fun fetchReleaseHistory(pageSize: Int): List<Release> {
-        val releases = mutableListOf<Release>()
+    private suspend fun fetchReleaseHistory(pageSize: Int): List<CachedRelease> {
+        val releases = mutableListOf<CachedRelease>()
+        val budget = CoreReleaseHistoryBudget()
         for (page in 1..100) {
             val batch = json.decodeFromString(ListSerializer(Release.serializer()),
                 get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page").decodeToString())
-            releases += batch
+            for (release in batch) {
+                if (release.draft || indexedProfiles.none { matchesChannel(release.tag, release.prerelease, it) }) continue
+                val assets = budget.compactAssets(release.tag, release.assets.asSequence().map { it.name })
+                releases += CachedRelease(release.tag, release.prerelease, release.published, assets)
+            }
             if (batch.size < pageSize) return releases
         }
         throw IOException("Core release history exceeds supported search limit")
@@ -318,6 +326,7 @@ class GameCoreChannel @Inject constructor() {
             manifest.version == 1 && validCoreReleaseTag(tag) && manifest.tag == tag && manifest.profile == profile &&
                 validCoreManifestEntries(manifest.cores)
 
+        private const val MAX_VERIFIED_RELEASES = 16
         private const val CACHE_MS = 30 * 60_000L
         private const val MAX_METADATA_BYTES = 8L * 1024 * 1024
 
