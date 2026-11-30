@@ -38,6 +38,16 @@ class GameSidecarMediaPathTest {
         assertNull(gameSidecarRelativePath("a/../b.png"))
     }
 
+    @Test fun generatedMediaPathsNeverNormalizeOneRomIntoAnother() {
+        for (path in listOf("root/ Game.sfc", "root/Game.sfc ", "root//Game.sfc",
+            "root/./Game.sfc", "root/US\\Game.sfc", "root/Other.sfc")) {
+            assertNull(path, gameSidecarMediaPath(path, "root", "Game.sfc", false))
+        }
+        assertNull(gameSidecarMediaPath("opaque:123", "opaque:root", " Game.sfc", true))
+        assertNull(gameSidecarMediaPath("opaque:123", "opaque:root", "Game.sfc ", true))
+        assertEquals("EU/Game.sfc", gameSidecarMediaPath("root/EU/Game.sfc", "root", "Game.sfc", false))
+    }
+
     @Test fun removesOnlyTheFilenameExtensionNotDotsInDirectories() {
         assertEquals("EU.v1/Game", gameSidecarMediaStem("EU.v1/Game.sfc"))
         assertEquals("EU.v1/Game", gameSidecarMediaStem("EU.v1/Game"))
