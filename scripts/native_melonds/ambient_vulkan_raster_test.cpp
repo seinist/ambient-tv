@@ -1086,10 +1086,16 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
             inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),256,16,16)==VK_ERROR_INITIALIZATION_FAILED&&
             inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),255,16,17)==VK_ERROR_INITIALIZATION_FAILED&&
             upload.used()==beforeExtended,"invalid extended palette range consumed upload space");
-    check(inputs.updatePaletteRows(cmd,upload,false,bgPalette.data(),256,64,65),"last extended BG row");
-    check(inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),256,16,17),"last extended OBJ row");
-    require(upload.used()-beforeExtended==prefixBytes+objPrefixBytes,
-            "extended palette update did not use exactly two rows");
+    // Batch the first and last extended rows without touching the
+    // intervening rows or the standard palette. BG3 below samples row 64.
+    std::fill_n(bgPalette.data()+64*256,256,uint16_t(0x7c00));
+    bgPalette[64*256+2]=0x001f;
+    const ambient::melonds::PaletteUploadPlan<64> bgPlan(true,true,false,1ull|(1ull<<63));
+    const ambient::melonds::PaletteUploadPlan<16> objPlan(true,true,false,1ull|(1ull<<15));
+    check(inputs.updatePalettePlan(cmd,upload,bgPlan,bgPalette.data()),"disjoint extended BG palette rows");
+    check(inputs.updatePalettePlan(cmd,upload,objPlan,objPalette.data()),"disjoint extended OBJ palette rows");
+    require(upload.used()-beforeExtended==2*prefixBytes+2*objPrefixBytes,
+            "extended palette batch included unmodified rows");
     const auto beforeAdjacent=upload.used();
     check(inputs.updatePaletteRows(cmd,upload,false,bgPalette.data(),512,31,33),"adjacent extended BG rows");
     require(upload.used()-beforeAdjacent==2*prefixBytes,"adjacent extended rows were not bounded");
@@ -1114,7 +1120,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     auto& bg=layers.uBGConfig[2];
     bg.Size[0]=bg.Size[1]=256;bg.Type=4;
     auto& other=layers.uBGConfig[3];
-    other=bg;other.MapOffset=65536;
+    other=bg;other.MapOffset=65536;other.PalOffset=64;
     const std::array<int,4> selection{{-1,-1,4,5}};
     const auto beforeBatch=arena.used();
     const auto beforeUniform=upload.used();
