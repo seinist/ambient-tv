@@ -110,6 +110,16 @@ PATCHES = {
       "frontend/libretro.c",
       "      if (type == PSE_PAD_TYPE_NONE)\n         continue;\n\n      if (libretro_supports_bitmasks)",
       "      if (type == PSE_PAD_TYPE_NONE)\n         continue;\n\n      // These peripheral handlers query their own device, not the RetroPad.\n      if (type == PSE_PAD_TYPE_GUNCON || type == PSE_PAD_TYPE_GUN || type == PSE_PAD_TYPE_MOUSE)\n      {\n         if (type == PSE_PAD_TYPE_GUNCON)\n            update_input_guncon(i, 0);\n         else if (type == PSE_PAD_TYPE_GUN)\n            update_input_justifier(i, 0);\n         else\n            update_input_mouse(i, 0);\n         continue;\n      }\n\n      if (libretro_supports_bitmasks)"
+    ],
+    [
+      "frontend/cspace.c",
+      "static inline uint32_t bgr555_to_xrgb8888_one(uint16_t p)\n{\n\tuint32_t t = ((p << 19) | (p >> 7)) & 0xf800f8;\n\tt |= (p << 6) & 0xf800;\n\treturn t | ((t >> 5) & 0x070707);\n}\n\nstatic inline uint32_t bgr888_to_xrgb8888_one(const uint8_t * __restrict__ src)\n{\n\treturn (src[0] << 16) | (src[1] << 8) | src[2];\n}\n",
+      "static inline uint32_t bgr555_to_xrgb8888_one(uint16_t p)\n{\n\tuint32_t t = (((uint32_t)p << 19) | (p >> 7)) & 0xf800f8;\n\tt |= (p << 6) & 0xf800;\n\treturn t | ((t >> 5) & 0x070707);\n}\n\nstatic inline uint32_t bgr888_to_xrgb8888_one(const uint8_t * __restrict__ src)\n{\n\treturn (src[0] << 16) | (src[1] << 8) | src[2];\n}\n"
+    ],
+    [
+      "frontend/cspace.c",
+      "void bgr555_to_xrgb8888(void * __restrict__ dst_,\n\tconst void * __restrict__ src_, int pixels)\n{\n\tconst uint16_t * __restrict__ src = src_;\n\tuint32_t * __restrict__ dst = dst_;\n\n\tfor (; pixels >= 1; pixels--, src++, dst++)\n\t\t*dst = bgr555_to_xrgb8888_one(*src);\n}\n\nvoid bgr888_to_xrgb8888(void * __restrict__ dst_,\n\tconst void * __restrict__ src_, int pixels)\n{\n\tconst uint8_t * __restrict__ src = src_;\n\tuint32_t * __restrict__ dst = dst_;\n\n\tfor (; pixels >= 1; pixels--, src += 3, dst++)\n\t\t*dst = bgr888_to_xrgb8888_one(src);\n}\n",
+      "#if (defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)) && __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__\n#include <arm_neon.h>\nstatic inline uint8x8_t ambient_pcsx_expand5(uint16x8_t value)\n{\n\tvalue = vandq_u16(value, vdupq_n_u16(31));\n\treturn vmovn_u16(vorrq_u16(vshlq_n_u16(value, 3), vshrq_n_u16(value, 2)));\n}\n#endif\n\nvoid bgr555_to_xrgb8888(void * __restrict__ dst_,\n\tconst void * __restrict__ src_, int pixels)\n{\n\tconst uint16_t * __restrict__ src = src_;\n\tuint32_t * __restrict__ dst = dst_;\n#if (defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)) && __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__\n\tfor (; pixels >= 8; pixels -= 8, src += 8, dst += 8) {\n\t\tconst uint16x8_t p = vld1q_u16(src);\n\t\tconst uint8x8x4_t rgba = {{ambient_pcsx_expand5(vshrq_n_u16(p, 10)),\n\t\t\tambient_pcsx_expand5(vshrq_n_u16(p, 5)), ambient_pcsx_expand5(p), vdup_n_u8(0)}};\n\t\tvst4_u8((uint8_t *)dst, rgba);\n\t}\n#endif\n\tfor (; pixels >= 1; pixels--, src++, dst++)\n\t\t*dst = bgr555_to_xrgb8888_one(*src);\n}\n\nvoid bgr888_to_xrgb8888(void * __restrict__ dst_,\n\tconst void * __restrict__ src_, int pixels)\n{\n\tconst uint8_t * __restrict__ src = src_;\n\tuint32_t * __restrict__ dst = dst_;\n#if (defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)) && __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__\n\tfor (; pixels >= 16; pixels -= 16, src += 48, dst += 16) {\n\t\tconst uint8x16x3_t p = vld3q_u8(src);\n\t\tconst uint8x16x4_t rgba = {{p.val[2], p.val[1], p.val[0], vdupq_n_u8(0)}};\n\t\tvst4q_u8((uint8_t *)dst, rgba);\n\t}\n#endif\n\tfor (; pixels >= 1; pixels--, src += 3, dst++)\n\t\t*dst = bgr888_to_xrgb8888_one(src);\n}\n"
     ]
   ],
   "race": [
@@ -1524,6 +1534,8 @@ def noods_compatibility_patch(relative, old):
 
 def remaining_compatibility_patch(core, relative, old):
     return ((core == "noods" and noods_compatibility_patch(relative, old)) or
+            (core == "pcsx_rearmed" and relative == "frontend/cspace.c" and
+             old.startswith("static inline uint32_t bgr555_to_xrgb8888_one(")) or
             (core == "sameboy" and relative == "libretro/libretro.c" and
              old.startswith("static void ensure_output_audio_buffer_capacity(")) or
             (core == "o2em" and relative == "libretro.c" and
