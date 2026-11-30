@@ -29,6 +29,27 @@ class RetroTouchVariantPersistenceTest {
         }
     }
 
+    @Test fun gameKeysRemainLosslessAndMalformedAliasesCannotOverrideAnotherGame() {
+        val empty = RetroInputConfig()
+        val key = "rom/ä/🎮"
+        val config = empty.withTouchVariant("doom", key, "heretic-modern")
+        assertEquals(config, RetroInputConfig.decode(config.encode()))
+        val malformed = "rom/" + 0xd800.toChar()
+        assertEquals(empty, empty.withTouchVariant("doom", malformed, "classic"))
+        assertEquals(empty, RetroInputConfig.decode(empty.copy(
+            touchGameVariants = mapOf(malformed to "classic")).encode()))
+        val valid = empty.withTouchVariant("doom", "f", "classic")
+        val stored = valid.encode() + mapOf(
+            "touch_game_variant.Zh" to "modern",
+            "touch_game_variant.Zg==" to "modern",
+            "touch_game_variant._w" to "modern")
+        assertEquals(valid, RetroInputConfig.decode(stored))
+        val maxKey = "界".repeat(512)
+        val max = empty.withTouchVariant("doom", maxKey, "hexen-classic")
+        assertEquals(max, RetroInputConfig.decode(max.encode()))
+        assertEquals(empty, empty.withTouchVariant("doom", maxKey + "x", "classic"))
+    }
+
     @Test fun invalidIdsAreRejectedByAllThreePersistencePaths() {
         val key = "test/game"
         val token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(key.toByteArray())

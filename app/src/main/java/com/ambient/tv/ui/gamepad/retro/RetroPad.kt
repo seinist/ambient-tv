@@ -347,7 +347,7 @@ data class RetroInputConfig(
     fun withTouchVariant(systemId: String?, gameKey: String? = null, variant: String): RetroInputConfig {
         if (variant.isNotEmpty() && !variant.matches(TOUCH_VARIANT_ID)) return this
         if (gameKey != null) {
-            if (gameKey.isBlank() || gameKey.length > 512) return this
+            if (TouchGameVariantKey.encode(gameKey) == null) return this
             return copy(touchGameVariants = if (variant.isEmpty()) touchGameVariants - gameKey
                 else touchGameVariants + (gameKey to variant))
         }
@@ -430,10 +430,10 @@ data class RetroInputConfig(
         put("touch_button_haptics", if (touchStyle.buttonHaptics) "1" else "0")
         if (touchDefaultVariant == "retropad") put("touch_default_variant", touchDefaultVariant)
         touchGameVariants.forEach { (gameKey, variant) ->
-            if (gameKey.isNotBlank() && gameKey.length <= 512 && variant.matches(TOUCH_VARIANT_ID)) {
-                val token = java.util.Base64.getUrlEncoder().withoutPadding()
-                    .encodeToString(gameKey.toByteArray(Charsets.UTF_8))
-                put("touch_game_variant.$token", variant)
+            if (variant.matches(TOUCH_VARIANT_ID)) {
+                TouchGameVariantKey.encode(gameKey)?.let { token ->
+                    put("touch_game_variant.$token", variant)
+                }
             }
         }
         touchVariants.forEach { (system, variant) ->
@@ -559,9 +559,8 @@ data class RetroInputConfig(
                 touchGameVariants = stored.filterKeys { it.startsWith("touch_game_variant.") }
                     .mapNotNull { (key, value) ->
                         val token = key.removePrefix("touch_game_variant.")
-                        if (token.length > 3072 || !value.matches(TOUCH_VARIANT_ID)) return@mapNotNull null
-                        val gameKey = runCatching { String(java.util.Base64.getUrlDecoder().decode(token), Charsets.UTF_8) }
-                            .getOrNull()?.takeIf { it.isNotBlank() && it.length <= 512 } ?: return@mapNotNull null
+                        if (!value.matches(TOUCH_VARIANT_ID)) return@mapNotNull null
+                        val gameKey = TouchGameVariantKey.decode(token) ?: return@mapNotNull null
                         gameKey to value
                     }.toMap(),
                 touchVariants = stored.filterKeys { it.startsWith("touch_variant.") }
