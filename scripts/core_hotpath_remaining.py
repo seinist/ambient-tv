@@ -202,6 +202,31 @@ PATCHES = {
     "libretro/libretro.cpp",
     "   std::stringstream ss;\n   if (machine->SaveState(ss, Api::Machine::NO_COMPRESSION))\n      return false;\n",
     "   const size_t payload_capacity = size - tracked_input_state_size_bytes;\n   if (payload_capacity > static_cast<size_t>(std::numeric_limits<std::ptrdiff_t>::max()) ||\n       payload_capacity > static_cast<size_t>(std::numeric_limits<std::streamoff>::max()))\n      return false;\n   AmbientNestopiaStateOutput state_output(reinterpret_cast<char*>(data),\n                                          static_cast<std::streamoff>(payload_capacity));\n   std::ostream ss(&state_output);\n   if (machine->SaveState(ss, Api::Machine::NO_COMPRESSION) || !ss || !state_output.valid())\n      return false;\n"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "static keymap *bindmap = bindmap_default;",
+    "static inline unsigned ambient_nestopia_map_pad(uint16_t ret, bool shifted, bool turbo_off)\n{\n   // SELECT, START and the four directions have identical bit positions.\n   unsigned buttons = ret & 0xfc;\n   const unsigned normal_a = 1u << (shifted ? RETRO_DEVICE_ID_JOYPAD_B : RETRO_DEVICE_ID_JOYPAD_A);\n   const unsigned normal_b = 1u << (shifted ? RETRO_DEVICE_ID_JOYPAD_Y : RETRO_DEVICE_ID_JOYPAD_B);\n   const unsigned turbo_a = 1u << (shifted ? RETRO_DEVICE_ID_JOYPAD_A : RETRO_DEVICE_ID_JOYPAD_X);\n   const unsigned turbo_b = 1u << (shifted ? RETRO_DEVICE_ID_JOYPAD_X : RETRO_DEVICE_ID_JOYPAD_Y);\n   if ((ret & turbo_a) ? !turbo_off : (ret & normal_a) != 0)\n      buttons |= Core::Input::Controllers::Pad::A;\n   if ((ret & turbo_b) ? !turbo_off : (ret & normal_b) != 0)\n      buttons |= Core::Input::Controllers::Pad::B;\n   return buttons;\n}\n\nstatic keymap *bindmap = bindmap_default;"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "static void update_input_snapshot(void)\n{",
+    "static void ambient_nestopia_poll_aux(bool paddle, bool gun)\n{\n   // A physical input source shared by two emulated devices is sampled once.\n   const bool mouse = (paddle && arkanoid_device == ARKANOID_DEVICE_MOUSE) ||\n                      (gun && zapper_device == ZAPPER_DEVICE_MOUSE);\n   const bool pointer = (paddle && arkanoid_device == ARKANOID_DEVICE_POINTER) ||\n                        (gun && zapper_device == ZAPPER_DEVICE_POINTER);\n   const bool lightgun = gun && zapper_device == ZAPPER_DEVICE_LIGHTGUN;\n   aux_mouse_dx = mouse ? input_state_cb(1, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X) : 0;\n   aux_mouse_dy = mouse ? input_state_cb(1, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_Y) : 0;\n   aux_mouse_left = mouse ? input_state_cb(1, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_LEFT) : 0;\n   aux_pointer_x = pointer ? input_state_cb(1, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X) : 0;\n   aux_pointer_y = pointer ? input_state_cb(1, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y) : 0;\n   aux_pointer_pressed = pointer ? input_state_cb(1, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED) : 0;\n   aux_gun_offscreen = lightgun ? input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN) : 0;\n   aux_gun_x = lightgun ? input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X) : 0;\n   aux_gun_y = lightgun ? input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y) : 0;\n   aux_gun_trigger = lightgun ? input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_TRIGGER) : 0;\n   aux_gun_reload = lightgun ? input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_RELOAD) : 0;\n}\n\nstatic void update_input_snapshot(void)\n{"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   aux_mouse_dx        = input_state_cb(1, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X);\n   aux_mouse_dy        = input_state_cb(1, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_Y);\n   aux_mouse_left      = input_state_cb(1, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_LEFT);\n   aux_pointer_x       = input_state_cb(1, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X);\n   aux_pointer_y       = input_state_cb(1, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y);\n   aux_pointer_pressed = input_state_cb(1, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED);\n   aux_gun_offscreen   = input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN);\n   aux_gun_x           = input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X);\n   aux_gun_y           = input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y);\n   aux_gun_trigger     = input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_TRIGGER);\n   aux_gun_reload      = input_state_cb(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_RELOAD);",
+    "   const Api::Input connected(emulator);\n   ambient_nestopia_poll_aux(connected.IsControllerConnected(Api::Input::PADDLE),\n                              connected.IsControllerConnected(Api::Input::ZAPPER));"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   uint buttons = 0;\n   int16_t ret = pad_state[port];\n\n   for (unsigned bind = 0; bind < sizeof(bindmap_default) / sizeof(bindmap[0]); bind++)\n      buttons |= (ret & (1 << bindmap[bind].retro)) ? bindmap[bind].nes : 0;\n   if (ret & (1 << bindmap[2].retro))\n      tstate[port] ? buttons &= ~Core::Input::Controllers::Pad::A : buttons |= Core::Input::Controllers::Pad::A;\n   if (ret & (1 << bindmap[3].retro))\n      tstate[port] ? buttons &= ~Core::Input::Controllers::Pad::B : buttons |= Core::Input::Controllers::Pad::B;\n",
+    "   const int16_t ret = pad_state[port];\n   uint buttons = ambient_nestopia_map_pad(static_cast<uint16_t>(ret),\n                                          bindmap == bindmap_shifted, tstate[port] != 0);\n"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "static bool NST_CALLBACK gamepad_callback(Api::Base::UserData data, Core::Input::Controllers::Pad& pad, unsigned int port)\n{",
+    "static bool NST_CALLBACK gamepad_callback(Api::Base::UserData data, Core::Input::Controllers::Pad& pad, unsigned int port)\n{\n   if (port >= sizeof(pad_state) / sizeof(pad_state[0]))\n      return false;"
   ]
 ],
   "snes9x": [
@@ -1832,7 +1857,8 @@ def remaining_compatibility_patch(core, relative, old):
                              "   if (audio) delete audio;\n   audio_spf = is_pal ? (SAMPLERATE / 50) : (SAMPLERATE / 60);\n   audio = new Api::Sound::Output(audio_buffer, audio_spf);",
                              "size_t retro_serialize_size(void)\n{\n",
                              "bool retro_serialize(void *data, size_t size)\n{\n",
-                             "bool retro_unserialize(const void *data, size_t size)\n{\n"))) or
+                             "bool retro_unserialize(const void *data, size_t size)\n{\n",
+                             "static bool NST_CALLBACK gamepad_callback(Api::Base::UserData data, Core::Input::Controllers::Pad& pad, unsigned int port)\n{"))) or
             (core == "nestopia" and relative == "source/core/NstVideoRenderer.cpp" and
              old.startswith("\t\t\t\t\tif (state.update)\n")) or
             (core == "mednafen_psx_hw" and relative == "mednafen/psx/gpu.c" and
