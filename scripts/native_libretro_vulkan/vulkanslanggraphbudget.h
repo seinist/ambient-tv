@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <vector>
+#include <utility>
 
 namespace libretrodroid {
 
@@ -154,10 +155,32 @@ class SlangGraphBudget {
         }
         return i == value.size();
     }
+    // Mirror the signed pack's PNG header/size bounds. Vulkan uploads
+    // LUTs as BGRA8 without mipmaps; at most four 1024x1024 images fit the
+    // reserved 16 MiB nominal texel budget. Full PNG decoding stays in
+    // librashader; the Android installer also checks the signed hash.
+    static bool validLutHeader(const std::string& path) {
+        std::ifstream in(path,std::ios::binary | std::ios::ate);
+        if (!in || in.tellg()<33 || in.tellg()>512*1024) return false;
+        std::array<unsigned char,33> bytes {};
+        in.seekg(0);
+        if (!in.read(reinterpret_cast<char*>(bytes.data()),bytes.size())) return false;
+        constexpr std::array<unsigned char,8> signature {137,80,78,71,13,10,26,10};
+        if (!std::equal(signature.begin(),signature.end(),bytes.begin())) return false;
+        const auto be32 = [&](size_t i) {
+            return (uint32_t(bytes[i])<<24) | (uint32_t(bytes[i+1])<<16) |
+                (uint32_t(bytes[i+2])<<8) | uint32_t(bytes[i+3]);
+        };
+        if (be32(8)!=13 || be32(12)!=0x49484452u) return false;
+        const uint32_t w=be32(16), h=be32(20);
+        return w>=1 && w<=1024 && h>=1 && h<=1024 &&
+            (bytes[24]==8 || bytes[24]==16) &&
+            (bytes[25]==0 || bytes[25]==2 || bytes[25]==4 || bytes[25]==6);
+    }
     // The pinned parser resolves named parameters/textures before many pass
     // directives, and interprets otherwise unknown file values as implicit
     // LUTs. Admit only the typed writer's bounded declared bindings.
-    static bool validateBindings(Bindings& bindings, unsigned count) {
+    static bool validateBindings(Bindings& bindings, unsigned count, const std::string& directory) {
         const auto take = [&](const std::string& key, std::string& value) {
             const auto it = bindings.find(key);
             if (it == bindings.end()) return false;
@@ -203,7 +226,7 @@ class SlangGraphBudget {
         for (size_t i=0;i<textures.size();++i) {
             const auto& name = textures[i];
             if (!take(name,value) || value!="lut"+std::to_string(i)+".png" ||
-                !take(name+"_linear",value) || !boolean(value) ||
+                !validLutHeader(directory+value) || !take(name+"_linear",value) || !boolean(value) ||
                 !take(name+"_wrap_mode",value) || !wrap(value) ||
                 !take(name+"_mipmap",value) || value!="false") return false;
         }
@@ -342,7 +365,7 @@ public:
             }
             if (!assigned && !bindings.emplace(std::string(key),std::string(value)).second) return;
         }
-        if (!count || in.bad() || !validateBindings(bindings,count)) return;
+        if (!count || in.bad() || !validateBindings(bindings,count,directory)) return;
         for (unsigned i = 0; i < count; ++i) {
             if (!axisValid(passes[i].x) || !axisValid(passes[i].y) ||
                 !passes[i].sourceSeen || (passes[i].floatTarget && passes[i].srgbTarget)) return;
