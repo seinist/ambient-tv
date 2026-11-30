@@ -60,5 +60,22 @@ int main(){
     sprites.uOAM[0].OBJMode=2;
     assert(packSprites(sprites,count,true,false,0,192,verts,30,n)&&n==0);
     assert(packSprites(sprites,count,true,true,0,192,verts,30,n)&&n==6);
+    // Bitmap sprites can start at X=8 inside a complete 128px capture.
+    for(auto& c:gpu.captures)c=-1;
+    gpu.captures[0]=gpu.captures[1]=0x8010;
+    oam[0]=0x0c00;oam[1]=0;oam[2]=0xf001;
+    count=0;mosaic=false;
+    assert(extractOam(sprites,gpu,oam,0,192,count,mosaic));
+    assert(count==1&&sprites.uOAM[0].Type==3&&sprites.uOAM[0].TileOffset==16);
+    // An X=120, 16px sprite crosses the physical row boundary.
+    oam[1]=0x4000;oam[2]=0xf00f;
+    count=0;
+    assert(extractOam(sprites,gpu,oam,0,192,count,mosaic));
+    assert(count==1&&sprites.uOAM[0].Type==2&&sprites.uOAM[0].TileStride==256);
+    // 256px pitch, non-zero X, and the matching 256px capture array.
+    gpu.DispCnt=1u<<5;gpu.captures[0]=gpu.captures[1]=0x8050;
+    oam[1]=0;oam[2]=0xf001;count=0;
+    assert(extractOam(sprites,gpu,oam,0,192,count,mosaic));
+    assert(count==1&&sprites.uOAM[0].Type==4&&sprites.uOAM[0].TileOffset==16);
     std::puts("PASS DS background target selection, capture VRAM ranges, OAM and sprite vertex packing");
 }

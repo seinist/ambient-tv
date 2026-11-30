@@ -32,6 +32,27 @@ int main(){
         auto bad=map;bad[start>>shift]^=0x10;
         assert(selectCaptureRange(bad.data(),mask,shift,start,stride,width)==-1);
       }
+    // Every 8-pixel X/Y origin and supported sprite dimension against
+    // an independent rectangle-in-capture test (including ring wrap).
+    unsigned sprites=0;
+    for(unsigned size=0;size<4;++size)for(unsigned start=0;start<4;++start){
+        const unsigned pitch=size?256:128,rows=size?size*64:128;
+        std::array<int,8> map;map.fill(-1);
+        const int flags=0x8000|((size?size:1u)<<4)|(size<<6)|start;
+        for(unsigned b=0;b<(size?size:1u)*2;++b)map[(start*2+b)&7]=flags;
+        for(unsigned y=0;y<131072/(pitch*2);y+=8)
+          for(unsigned x=0;x<pitch;x+=8)
+            for(unsigned width:{8u,16u,32u,64u})for(unsigned height:{8u,16u,32u,64u}){
+                const unsigned address=(y*pitch+x)*2;
+                const unsigned firstRow=((address+131072-start*32768)&131071)/(pitch*2);
+                const bool valid=x+width<=pitch&&firstRow+height<=rows;
+                assert(selectCaptureSprite(map.data(),7,address,pitch,width,height)==(valid?int(start):-1));
+                ++sprites;
+            }
+    }
+    assert(selectCaptureSprite(nullptr,7,0,128,8,8)==-1);
+    assert(selectCaptureSprite(nullptr,7,0,128,0,8)==-1);
     assert(selectCaptureRange(nullptr,15,15,0,32768,128)==-1);
+    std::printf("PASS %u bitmap sprite rectangle cases\\n",sprites);
     std::printf("PASS %u capture range/width cases and mixed-owner controls\n",count);
 }
