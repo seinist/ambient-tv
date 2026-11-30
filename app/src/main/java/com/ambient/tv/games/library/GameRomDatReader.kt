@@ -29,15 +29,19 @@ object GameRomDatReader {
         val limited = object : FilterInputStream(input) {
             var total = 0L
             override fun read(): Int {
-                if (Thread.currentThread().isInterrupted) throw InterruptedIOException("DAT import interrupted")
+                checkDatInterrupted()
                 val value = super.read()
+                checkDatInterrupted()
+                if (value !in -1..255) throw IOException("DAT input returned an invalid byte")
                 if (value >= 0 && ++total > MAX_XML_BYTES) throw IOException("DAT exceeds size limit")
                 return value
             }
             override fun read(b: ByteArray, off: Int, len: Int): Int {
-                if (Thread.currentThread().isInterrupted) throw InterruptedIOException("DAT import interrupted")
+                checkDatInterrupted()
                 val count = super.read(b, off, len)
-                if (len > 0 && count == 0) throw IOException("DAT input made no progress")
+                checkDatInterrupted()
+                if (count < -1 || count > len || (len > 0 && count == 0))
+                    throw IOException("DAT input returned an invalid read length")
                 if (count > 0 && (total + count).also { total = it } > MAX_XML_BYTES)
                     throw IOException("DAT exceeds size limit")
                 return count
@@ -45,7 +49,7 @@ object GameRomDatReader {
         }
         val buffered = BufferedInputStream(limited)
         return if (isXml(buffered)) parseXml(buffered, receive)
-            else parseClrMamePro(InputStreamReader(buffered, Charsets.UTF_8).buffered(), receive)
+            else parseClrMamePro(InputStreamReader(buffered, Charsets.UTF_8), receive)
     }
 
     /** The first visible character decides: `<` for XML, a word such as `clrmamepro` otherwise. */
@@ -72,7 +76,9 @@ object GameRomDatReader {
         var gameDepth = 0
         var count = 0
         while (true) {
+            checkDatInterrupted()
             val event = parser.nextToken()
+            checkDatInterrupted()
             if (event == XmlPullParser.END_DOCUMENT) break
             if (event == XmlPullParser.DOCDECL) throw IOException("DTD is not allowed in DAT")
             if (parser.depth > MAX_DEPTH) throw IOException("DAT nesting exceeds limit")
@@ -101,6 +107,7 @@ object GameRomDatReader {
                     if (!validTitle(title)) continue
                     if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
                     receive(Entry(crc, title))
+                    checkDatInterrupted()
                 }
             }
         }
@@ -137,6 +144,7 @@ object GameRomDatReader {
                         if (crc != null && crc.matches(CRC) && title != null && validTitle(title)) {
                             if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
                             receive(Entry(crc, title))
+                            checkDatInterrupted()
                         }
                         romName = null
                         romCrc = null
@@ -190,10 +198,26 @@ object GameRomDatReader {
 private class ClrMameProTokens(private val reader: Reader) {
     class Token(val text: String, val quoted: Boolean = false)
     private var pending = -2
+    private val chars = CharArray(4096)
+    private var position = 0
+    private var available = 0
 
-    private fun read(): Int = if (pending != -2) pending.also { pending = -2 } else reader.read()
+    private fun read(): Int {
+        if (pending != -2) return pending.also { pending = -2 }
+        if (position == available) {
+            checkDatInterrupted()
+            val count = reader.read(chars, 0, chars.size)
+            checkDatInterrupted()
+            if (count == -1) return -1
+            if (count !in 1..chars.size) throw IOException("DAT reader returned an invalid read length")
+            available = count
+            position = 0
+        }
+        return chars[position++].code
+    }
 
     fun next(): Token? {
+        checkDatInterrupted()
         var value = read()
         while (value >= 0 && (value.toChar().isWhitespace() || value == 0xFEFF)) value = read()
         if (value < 0) return null
@@ -231,4 +255,8 @@ private class ClrMameProTokens(private val reader: Reader) {
         val CLOSE = Token(")")
         private const val MAX_TOKEN = 4096
     }
+}
+
+private fun checkDatInterrupted() {
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("DAT import interrupted")
 }
