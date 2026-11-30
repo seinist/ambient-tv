@@ -329,7 +329,7 @@ class GameCoreManager @Inject constructor(
                 try {
                     if (!Files.isRegularFile(archive.toPath(), NOFOLLOW_LINKS))
                         throw GameCoreSignatureException("Invalid staged core archive")
-                    return@withContext installCore(core, Files.newInputStream(archive.toPath(), NOFOLLOW_LINKS), zipped = true,
+                    return@withContext installVerifiedArchive(core, Files.newInputStream(archive.toPath(), NOFOLLOW_LINKS),
                         origin = (if (source.experimentalProfile != null) SOURCE_EXPERIMENT_PREFIX else SOURCE_AMBIENT_PREFIX) + tag,
                         source = source, integrity = integrity)
                 } finally {
@@ -364,6 +364,11 @@ class GameCoreManager @Inject constructor(
      */
     suspend fun install(core: GameCore, input: InputStream, zipped: Boolean, origin: String, source: GameCoreSource = GameCoreSource.AUTO): File =
         installCore(core, input, zipped, origin, source, integrity = null)
+
+    /** The signed download and integration tests share the same verified installation path. */
+    internal suspend fun installVerifiedArchive(
+        core: GameCore, input: InputStream, origin: String, source: GameCoreSource, integrity: CoreArchiveIntegrity,
+    ): File = installCore(core, input, zipped = true, origin = origin, source = source, integrity = integrity)
 
     private suspend fun installCore(
         core: GameCore, input: InputStream, zipped: Boolean, origin: String, source: GameCoreSource,
