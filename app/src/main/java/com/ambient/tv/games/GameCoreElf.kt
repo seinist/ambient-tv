@@ -41,7 +41,7 @@ internal fun validateCoreElf(file: File, pageSize: Long, expectedAbi: String?) {
         val phEntrySize = header.ushort(if (is64) 0x36 else 0x2a)
         val phCount = header.ushort(if (is64) 0x38 else 0x2c)
         val phBytes = ByteArray(if (is64) 56 else 32)
-        if (phCount == 0L || phEntrySize < phBytes.size ||
+        if (phCount == 0L || phCount == 0xffffL || phEntrySize < phBytes.size ||
             phOffset < headerSize || phOffset > length || phCount * phEntrySize > length - phOffset)
             invalid("Invalid ELF program headers")
         val ph = ByteBuffer.wrap(phBytes).order(order)
@@ -54,7 +54,6 @@ internal fun validateCoreElf(file: File, pageSize: Long, expectedAbi: String?) {
             elf.seek(phOffset + index * phEntrySize)
             elf.readFully(phBytes)
             if (ph.getInt(0) != 1) continue // PT_LOAD
-            foundLoad = true
             val offset = ph.word(if (is64) 0x08 else 0x04)
             val vaddr = ph.word(if (is64) 0x10 else 0x08)
             val filesz = ph.word(if (is64) 0x20 else 0x10)
@@ -67,6 +66,9 @@ internal fun validateCoreElf(file: File, pageSize: Long, expectedAbi: String?) {
                 invalid("Invalid ELF load segment bounds")
             if ((offset and (align - 1)) != (vaddr and (align - 1)))
                 invalid("ELF load segment offset and address are not congruent")
+            // Zero-sized entries may accompany a real load segment, but do
+            // not establish a loadable image on their own.
+            foundLoad = foundLoad || memsz > 0
         }
         if (!foundLoad) invalid("ELF has no loadable segments")
     }
