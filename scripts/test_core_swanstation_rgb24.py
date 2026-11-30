@@ -57,7 +57,107 @@ def kernel():
                  if p[1].startswith("template<HostDisplayPixelFormat display_format>\nvoid GPU_SW::CopyOut24Bit(uint32_t"))
     return HEADER + patch.split("template<HostDisplayPixelFormat display_format>\nvoid GPU_SW::CopyOut24Bit(uint32_t", 1)[0] + WRAPPERS
 
+FRAME_HEADER = r"""#include <stdint.h>
+#include <stddef.h>
+#include <cstring>
+#include <type_traits>
+#include <vector>
+#include <assert.h>
+#include <stdio.h>
+#if defined(CPU_AARCH64) || defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+#endif
+enum class HostDisplayPixelFormat {RGBA8,BGRA8,RGB565,RGBA5551};
+using F=HostDisplayPixelFormat;
+static constexpr uint32_t VRAM_WIDTH=1024, VRAM_HEIGHT=512;
+namespace Common {template<typename T> T AlignUpPow2(T n,T a){return (n+a-1)&~(a-1);}}
+struct Host {
+  std::vector<uint8_t> pixels;
+  const uint8_t* display=nullptr;
+  uint32_t pitch=0, calls=0, begins=0;
+  bool refuse=false;
+  bool BeginSetDisplayPixels(F f,uint32_t w,uint32_t h,void** p,uint32_t* stride){
+    ++begins;
+    if(refuse)return false;
+    pitch=w*(f==F::RGBA8||f==F::BGRA8?4:2)+12;
+    pixels.assign(static_cast<size_t>(pitch)*h+16,0x55);
+    *p=pixels.data();*stride=pitch;return true;
+  }
+  void EndSetDisplayPixels(){display=pixels.data();++calls;}
+  void SetDisplayPixels(F,uint32_t,uint32_t,const void* p,uint32_t stride){display=static_cast<const uint8_t*>(p);pitch=stride;++calls;}
+};
+struct GPU_SW {
+  std::vector<uint16_t> vram=std::vector<uint16_t>(VRAM_WIDTH*VRAM_HEIGHT);
+  uint16_t* m_vram_ptr=vram.data();
+  Host* m_host_display=nullptr;
+  std::vector<uint8_t> m_display_texture_buffer;
+  template<F format> void CopyOut24Bit(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,bool,bool);
+};
+"""
+FRAME_CASES = r"""static uint32_t rng_state=1;
+static uint32_t rng(){return rng_state=rng_state*1664525u+1013904223u;}
+template<F f> static size_t test_frames(GPU_SW& gpu,Host& host){
+  constexpr unsigned bpp=f==F::RGBA8||f==F::BGRA8?4:2;
+  const uint32_t xs[]={0,1,680,1023,2049,UINT32_MAX};
+  const uint32_t ys[]={0,510,511,UINT32_MAX};
+  const uint32_t crops[]={0,1,2,683,UINT32_MAX};
+  const uint32_t widths[]={1,7,8,15,16,17,320,640,683};
+  const uint8_t* vram=reinterpret_cast<const uint8_t*>(gpu.m_vram_ptr);
+  size_t checks=0;
+  for(uint32_t x:xs)for(uint32_t y:ys)for(uint32_t crop:crops)for(uint32_t w:widths)
+  for(unsigned mode=0;mode<5;mode++){
+    const bool interlaced=mode!=0, interleaved=mode>=3;
+    const unsigned field=interlaced?(mode-1)%2:0;
+    const unsigned h=interlaced?6:5;
+    const unsigned pitch=interlaced?((w*bpp+3)&~3u):(w*bpp+12);
+    gpu.m_display_texture_buffer.assign(static_cast<size_t>(pitch)*h+16,0x55);
+    host.calls=host.begins=0;host.display=nullptr;
+    gpu.CopyOut24Bit<f>(x,y,crop,w,h,field,interlaced,interleaved);
+    assert(host.calls==1&&host.begins==!interlaced&&host.pitch==pitch);
+    for(unsigned row=0;row<h;row++){
+      const uint8_t* d=host.display+static_cast<size_t>(row)*pitch;
+      if(interlaced&&row%2!=field){for(unsigned j=0;j<pitch;j++)assert(d[j]==0x55);continue;}
+      const unsigned sy=(static_cast<uint64_t>(y)+(interlaced?row/2:row)*(interleaved?2:1))%512;
+      const uint8_t* s=vram+sy*2048;
+      for(unsigned col=0;col<w;col++){
+        const unsigned p=(2ull*x+3ull*crop+3ull*col)%2048;
+        unsigned r=s[p],g=s[(p+1)%2048],b=s[(p+2)%2048];
+        if constexpr(bpp==4){assert(d[col*4]==(f==F::RGBA8?r:b));assert(d[col*4+1]==g);assert(d[col*4+2]==(f==F::RGBA8?b:r));assert(d[col*4+3]==255);}
+        else {uint16_t actual;std::memcpy(&actual,d+col*2,2);const unsigned expected=f==F::RGB565?(r/8)*2048+(g/4)*32+b/8:(r/8)*1024+(g/8)*32+b/8;assert(actual==expected);}
+        ++checks;
+      }
+      for(unsigned j=w*bpp;j<pitch;j++)assert(d[j]==0x55);
+    }
+    for(unsigned j=0;j<16;j++)assert(host.display[pitch*h+j]==0x55);
+  }
+  host.calls=host.begins=0;host.refuse=true;
+  gpu.CopyOut24Bit<f>(0,0,1,320,240,0,false,false);
+  assert(host.calls==0&&host.begins==1);host.refuse=false;
+  return checks;
+}
+int main(){Host host;GPU_SW gpu;gpu.m_host_display=&host;for(auto& x:gpu.vram)x=static_cast<uint16_t>(rng()>>16);
+ size_t n=test_frames<F::RGBA8>(gpu,host)+test_frames<F::BGRA8>(gpu,host)+test_frames<F::RGB565>(gpu,host)+test_frames<F::RGBA5551>(gpu,host);
+ printf("%zu integration pixel checks passed\n",n);
+}
+"""
+
 class SwanStationRgb24Test(unittest.TestCase):
+    def test_frame_integration(self):
+        compiler = shutil.which("c++")
+        if not compiler:
+            self.skipTest("C++ compiler unavailable")
+        patch = next(p[2] for p in PATCHES["swanstation"]
+                     if p[1].startswith("template<HostDisplayPixelFormat display_format>\nvoid GPU_SW::CopyOut24Bit(uint32_t"))
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "frame.cpp"
+            path.write_text(FRAME_HEADER + patch + FRAME_CASES)
+            binary = path.with_suffix("")
+            subprocess.run([compiler,"-DAMBIENT_SWAN_24_NEON=1","-std=c++17","-O2","-Wall","-Wextra","-Werror",
+                            "-fsanitize=address,undefined","-fno-sanitize-recover=all","-no-pie",
+                            str(path),"-o",str(binary)],check=True)
+            subprocess.run([str(binary)],check=True,timeout=120)
+
+
     def test_native(self):
         compiler = shutil.which("c++")
         if not compiler:
