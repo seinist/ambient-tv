@@ -136,18 +136,24 @@ internal fun encodeCoreLocalMetadata(text: String, maxBytes: Int): ByteArray {
 }
 
 /** A failed options-cache update must not truncate the last readable snapshot. */
-internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
+internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int, checkActive: () -> Unit = {}) {
+    fun active() {
+        checkActive()
+        ensureCoreMetadataActive()
+    }
+    active()
     val bytes = encodeCoreLocalMetadata(text, maxBytes)
     val target = file.toPath().toAbsolutePath().normalize()
     val parent = target.parent ?: throw IOException("Missing core metadata directory")
-    ensureCoreMetadataActive()
+    active()
     val existingParent = metadataAttributes(parent)
     if (existingParent == null) Files.createDirectories(parent)
     val directory = metadataDirectory(parent)
     if (existingParent != null && !sameMetadataIdentity(existingParent, directory))
         throw IOException("Core metadata directory changed")
+    active()
+    requireMetadataDirectory(parent, directory)
     metadataRegular(target)
-    ensureCoreMetadataActive()
     val temporary = Files.createTempFile(parent, "core-metadata-", ".tmp")
     val identity = metadataRegular(temporary) ?: throw IOException("Missing core metadata stage")
     var failure: Throwable? = null
@@ -156,13 +162,14 @@ internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
         FileChannel.open(temporary, WRITE, NOFOLLOW_LINKS).use { channel ->
             val buffer = ByteBuffer.wrap(bytes)
             while (buffer.hasRemaining()) {
-                ensureCoreMetadataActive()
+                active()
                 if (channel.write(buffer) <= 0) throw IOException("Incomplete core metadata write")
             }
-            ensureCoreMetadataActive()
+            active()
             channel.force(true)
         }
-        ensureCoreMetadataActive()
+        active()
+        requireMetadataDirectory(parent, directory)
         val written = metadataRegular(temporary) ?: throw IOException("Missing core metadata stage")
         if (!sameMetadataIdentity(identity, written) || written.size() != bytes.size.toLong())
             throw IOException("Core metadata stage changed")
@@ -171,6 +178,7 @@ internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
             verifyCoreLocalMetadataBytes(Channels.newInputStream(channel), bytes)
             if (channel.size() != bytes.size.toLong()) throw IOException("Core metadata stage verification failed")
         }
+        active()
         requireMetadataDirectory(parent, directory)
         val verified = metadataRegular(temporary) ?: throw IOException("Missing core metadata stage")
         if (!sameMetadataStamp(written, verified)) throw IOException("Core metadata stage changed")
