@@ -2,8 +2,12 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 import zipfile
 
@@ -167,6 +171,76 @@ class ReleaseSnapshotTest(unittest.TestCase):
             verify_upload(inventory, metadata, pages[:-1], tag, True, True, 71)
         with self.assertRaises(ValueError):
             verify_upload(inventory, metadata, pages + [pages[0]], tag, True, True, 71)
+
+
+    def test_workflow_draft_and_published_asset_gates(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/cores.yml").read_text()
+        start = workflow.index('          release_id=$(gh release view "$tag"')
+        end = workflow.index('          echo "::error::Published core release $tag is missing or incomplete"', start)
+        fragment = textwrap.dedent(workflow[start:end]) + "\nexit 9\n"
+        args = self.fixture("baseline", 1)
+        inventory = validate_snapshot(*args)
+        tag = args[-1]
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        directory = Path(temp.name)
+        (directory / "inventory.json").write_text(json.dumps(inventory))
+        assets = [{"name": name, "size": row["size"], "digest": "sha256:" + row["sha256"],
+                   "state": "uploaded"} for name, row in inventory.items()]
+        (directory / "good.json").write_text(json.dumps([assets]))
+        bad = copy.deepcopy(assets)
+        bad[-1]["digest"] = "sha256:" + "0" * 64
+        (directory / "bad.json").write_text(json.dumps([bad]))
+        for draft in (True, False):
+            (directory / ("draft.json" if draft else "published.json")).write_text(json.dumps(
+                {"id": 71, "tag_name": tag, "draft": draft, "prerelease": False}))
+        stubs = r"""
+            set -euo pipefail
+            PROFILE=baseline
+            EXPERIMENT=false
+            GITHUB_REPOSITORY=fixture/repo
+            inventory="$RUNNER_TEMP/inventory.json"
+            state=draft
+            gh() {
+              case "$1 $2" in
+                "release view") echo 71 ;;
+                "release edit") state=published; echo visible ;;
+                "api --paginate")
+                  if [[ "$state" == draft && "$BAD_DRAFT" == 1 ]] || [[ "$state" == published && "$BAD_PUBLISHED" == 1 ]]; then
+                    cat "$RUNNER_TEMP/bad.json"
+                  else cat "$RUNNER_TEMP/good.json"; fi ;;
+                "api repos/fixture/repo/releases/71") cat "$RUNNER_TEMP/$state.json" ;;
+                *) return 99 ;;
+              esac
+            }
+            python3() {
+              if [[ "$1" == scripts/core_channel_index.py ]]; then echo promoted; return; fi
+              shift
+              "$PYTHON_EXECUTABLE" "$SNAPSHOT_HELPER" "$@"
+            }
+            sleep() { :; }
+            assert_current_recipe() {
+              if [[ "$state" == draft && "$STALE_DRAFT" == 1 ]] || [[ "$state" == published && "$STALE_PUBLISHED" == 1 ]]; then return 7; fi
+              echo checked
+            }
+        """
+        for bad_draft, bad_published, stale_draft, stale_published, code, output in (
+                (0, 0, 0, 0, 0, "checked\nvisible\nchecked\npromoted\n"),
+                (1, 0, 0, 0, 1, "::error::Draft core assets failed integrity verification\n"),
+                (0, 1, 0, 0, 9, "checked\nvisible\n"),
+                (0, 0, 1, 0, 7, ""),
+                (0, 0, 0, 1, 7, "checked\nvisible\n")):
+            with self.subTest(bad_draft=bad_draft, bad_published=bad_published,
+                              stale_draft=stale_draft, stale_published=stale_published):
+                run = subprocess.run(["bash", "-c", textwrap.dedent(stubs) + "\n" + fragment],
+                                     env=dict(os.environ, RUNNER_TEMP=str(directory), tag=tag,
+                                              PYTHON_EXECUTABLE=sys.executable,
+                                              SNAPSHOT_HELPER=str(root / "scripts/core_release_snapshot.py"),
+                                              BAD_DRAFT=str(bad_draft), BAD_PUBLISHED=str(bad_published),
+                                              STALE_DRAFT=str(stale_draft), STALE_PUBLISHED=str(stale_published)),
+                                     capture_output=True, text=True)
+                self.assertEqual((run.returncode, run.stdout), (code, output), run.stderr)
 
 
 if __name__ == "__main__":
