@@ -537,6 +537,20 @@ test checks descriptor counts and distinct background colors in separate
 scanline chunks. Physical device timing and full emulator qualification
 remain necessary before claiming a performance improvement.
 
+Native BG/OBJ VRAM, standard and extended palette, and raw display/capture
+auxiliary uploads batch nonoverlapping dirty row spans per image layer.
+The staging arena admits the entire aligned batch before any image layout
+transition; converted spans retain their individual source row addresses.
+Each nonempty batch records one transfer command and one barrier pair,
+without including clean rows. First initialization still covers the full
+layer. A failed stage emits no image transfer; unexpected staging failure
+can consume unused arena slices until the recording is discarded. Existing
+scanline flush order and dirty-flag consumption are retained. The host
+fixture exercises exact production transfer methods and scalar color
+packing with deterministic command sinks; the GPU raster regression checks
+distinct disjoint VRAM, extended palette and auxiliary updates in the
+rendered output. This is not a hardware timing or release qualification.
+
 To build and retain a candidate locally (use a new or empty output directory):
 
 ```sh
