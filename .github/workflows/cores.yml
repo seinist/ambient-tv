@@ -12,6 +12,8 @@ on:
       - app/src/main/java/com/ambient/tv/games/GameSystems.kt
       - scripts/core_*.py
       - scripts/test_core_*.py
+      - scripts/update_cores.py
+      - scripts/tests/test_core_updates.py
       - scripts/native_core_candidates/**
       - scripts/check_core_policy.sh
       - scripts/check_elf_pages.py

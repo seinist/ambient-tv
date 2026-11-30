@@ -1,0 +1,98 @@
+"""Run actual production NEON replacements, not a lane model, on AArch64."""
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from core_hotpath_remaining import PATCHES
+from test_core_opera_scanline import source as opera_source
+from test_core_second_cohort_evidence import SecondCohortEvidence
+
+
+class NativeArm64Hotpaths(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if platform.machine().lower() not in {"aarch64", "arm64"}:
+            if os.environ.get("AMBIENT_REQUIRE_NATIVE_NEON") == "1":
+                raise RuntimeError("Native AArch64 runner required")
+            raise unittest.SkipTest("Requires real AArch64 NEON instructions")
+
+    def execute(self, source):
+        cc = shutil.which("cc")
+        self.assertIsNotNone(cc)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "neon.c"
+            path.write_text(source)
+            binary = path.with_suffix("")
+            subprocess.run([cc, "-std=c99", "-O2", "-fno-strict-aliasing",
+                            "-fsanitize=undefined", "-fno-sanitize-recover=all",
+                            str(path), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True, timeout=90)
+
+    def test_o2em_real_neon_blend(self):
+        include = PATCHES["o2em"][0][2]
+        guard = r"""
+#if !defined(__aarch64__) || !defined(AMBIENT_O2EM_NEON)
+#error Production NEON path must be enabled
+#endif
+"""
+        cases = r"""
+int main(void) {
+    enum { STRIDE=131, HEIGHT=5, SIZE=STRIDE*HEIGHT+2 };
+    uint16_t a[SIZE], b[SIZE], c[SIZE], d[SIZE];
+    uint32_t seed=0x9e3779b9u;
+    for (unsigned iteration=0;iteration<128;iteration++) {
+        for (size_t width=0;width<=STRIDE;width++) {
+            for (unsigned i=0;i<SIZE;i++) {
+                seed=seed*1664525u+1013904223u; a[i]=b[i]=(uint16_t)(seed>>16);
+                seed=seed*1664525u+1013904223u; c[i]=d[i]=(uint16_t)(seed>>16);
+            }
+            baseline(a+1,c+1,width,HEIGHT,STRIDE);
+            candidate(b+1,d+1,width,HEIGHT,STRIDE);
+            assert(!memcmp(a,b,sizeof a) && !memcmp(c,d,sizeof c));
+        }
+    }
+    return 0;
+}
+"""
+        for define in ("", "#define SUPPORT_ABGR1555 1\n"):
+            with self.subTest(format=define or "RGB565"):
+                self.execute(define + "#include <stdint.h>\n#include <stddef.h>\n#include <assert.h>\n" +
+                             include + guard + SecondCohortEvidence.blend_source() + cases)
+
+    def test_opera_real_neon_scanline(self):
+        code = opera_source() + r"""
+#if !defined(__aarch64__) || !defined(AMBIENT_VDLP_NEON)
+#error Production NEON path must be enabled
+#endif
+#include <assert.h>
+#include <string.h>
+int main(void) {
+    enum { MAX=257 };
+    uint32_t src[MAX];
+    uint16_t a[MAX+2], b[MAX+2];
+    uint32_t c[MAX+2], d[MAX+2];
+    for (unsigned base=0;base<65536;base+=256) {
+        for (unsigned i=0;i<MAX;i++) src[i]=0xdead0000u | ((base+i)&65535u);
+        for (int w=0;w<=MAX;w++) {
+            memset(a,0x55,sizeof a); memset(b,0x55,sizeof b);
+            reference_0RGB1555(src,a+1,w); optimized_0RGB1555(src,b+1,w);
+            assert(!memcmp(a,b,sizeof a));
+            reference_RGB565(src,a+1,w); optimized_RGB565(src,b+1,w);
+            assert(!memcmp(a,b,sizeof a));
+            memset(c,0x55,sizeof c); memset(d,0x55,sizeof d);
+            reference_XRGB8888(src,c+1,w); optimized_XRGB8888(src,d+1,w);
+            assert(!memcmp(c,d,sizeof c));
+        }
+    }
+    return 0;
+}
+"""
+        self.execute(code)
+
+
+if __name__ == "__main__":
+    unittest.main()

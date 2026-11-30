@@ -6,6 +6,8 @@ on:
       - app/src/main/java/com/ambient/tv/games/GameSystems.kt
       - scripts/core_*.py
       - scripts/test_core_*.py
+      - scripts/update_cores.py
+      - scripts/tests/test_core_updates.py
       - scripts/native_core_candidates/**
       - scripts/check_core_policy.sh
       - scripts/check_elf_pages.py
@@ -27,6 +29,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - name: Execute production NEON hotpaths on AArch64
+        env:
+          AMBIENT_REQUIRE_NATIVE_NEON: "1"
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          python3 scripts/test_core_arm64_hotpaths.py
       - name: Execute emitted SH2 instructions and shared-memory tests on AArch64
         run: |
           cc -std=c99 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE scripts/native_core_candidates/sh2_arm64_test.c -o /tmp/sh2-arm64-test
