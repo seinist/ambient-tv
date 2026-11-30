@@ -1541,6 +1541,25 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(ring.tryReset(),"lost-device teardown");
     require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,
             "lost ring called frontend or queue after device loss");
+    // An abandoned recording retains its command buffer for unwinding, but
+    // must not allocate presentation resources, begin a pass or submit.
+    check(ring.initialize(interface,budget),"abandoned output ring");
+    check(ring.begin({16,16}),"abandoned output frame");
+    check(presentation.initialize(physical,device,ring.outputPass()),"abandoned output pipeline");
+    check(screens.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{8,8},2,
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT,true),
+        "abandoned output input");
+    auto* abandoned=ring.frame();
+    abandoned->abandonRecording();
+    require(abandoned->command()&&ring.recordingStatus()==VK_ERROR_INITIALIZATION_FAILED,
+            "abandonment destroyed recording handle or admitted output");
+    require(presentation.record(ring,screens.view(),screenVertices,12,uniform)==VK_ERROR_INITIALIZATION_FAILED&&
+            !abandoned->uploads().used(),"abandoned presentation wrote staging data");
+    require(!ring.beginOutput(clear)&&!ring.endOutput()&&
+            ring.submitWithoutPresentation()==VK_ERROR_INITIALIZATION_FAILED&&
+            !abandoned->submissionAccepted(),"abandoned output recorded or submitted");
+    check(ring.discard(),"discard abandoned output");
+    ring.reset();presentation.reset();screens.reset();
     check(ring.initialize(interface,budget),"fresh context after loss");
     check(ring.begin({8,8}),"fresh context frame");
     check(ring.discard(),"fresh context discard");
