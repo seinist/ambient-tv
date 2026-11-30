@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from core_benchmark_capture import (DIRECT, MAIN, MAX_TIMESTAMP_NS, frame_window,
-                                    snapshot, snapshot_digest, validate_thermal)
+                                    snapshot, snapshot_digest, validate_thermal, parse_jit_counters)
 from compare_core_profiles import compare
 from benchmark_core_matrix import matrix_once, validate_workload
 
@@ -120,6 +120,41 @@ class CaptureTests(unittest.TestCase):
                 with patch('core_benchmark_capture.hashlib.sha256', side_effect=replace_directory):
                     with self.assertRaisesRegex(ValueError, 'directory changed'):
                         read(root, 'nested/capture')
+
+    def test_snapshot_rejects_replacement_before_open(self):
+        for read in (snapshot, snapshot_digest):
+            for mode in ('root','directory','file'):
+                with self.subTest(read=read,mode=mode), tempfile.TemporaryDirectory() as folder:
+                    root = Path(folder)/'root'
+                    (root/'nested').mkdir(parents=True)
+                    (root/'nested'/'capture').write_bytes(b'old')
+                    original_open = os.open
+                    def swap(path, flags, *args, **kwargs):
+                        if mode == 'root' and path == root:
+                            root.rename(root.with_name('old'))
+                            (root/'nested').mkdir(parents=True)
+                            (root/'nested'/'capture').write_bytes(b'new')
+                        elif mode == 'directory' and path == 'nested':
+                            (root/'nested').rename(root/'old')
+                            (root/'nested').mkdir()
+                            (root/'nested'/'capture').write_bytes(b'new')
+                        elif mode == 'file' and path == 'capture':
+                            (root/'nested'/'capture').rename(root/'nested'/'old')
+                            (root/'nested'/'capture').write_bytes(b'new')
+                        return original_open(path, flags, *args, **kwargs)
+                    with patch('core_benchmark_capture.os.open',side_effect=swap):
+                        with self.assertRaisesRegex(ValueError,'changed before opening'):
+                            read(root,'nested/capture')
+
+    def test_jit_counter_contract(self):
+        self.assertEqual(parse_jit_counters(b'jit_blocks 2\njit_blocks 5\nother 1\n'),
+                         {'jit_blocks':5,'other':1})
+        self.assertEqual(parse_jit_counters(b'counter 18446744073709551615\n'),
+                         {'counter':18446744073709551615})
+        for raw in (b'counter 0',b'counter -1',b'counter 01',b'counter 18446744073709551616',
+                    b'counter '+b'9'*100,b'bad-key 1',b'counter 1 extra'):
+            with self.subTest(raw=raw),self.assertRaises(ValueError):
+                parse_jit_counters(raw)
 
     def test_capture_timestamp_bounds(self):
         start = MAX_TIMESTAMP_NS - 64*16_000_000 - 10_000_000
@@ -325,7 +360,9 @@ class CaptureTests(unittest.TestCase):
         for fault in (None, 'baseline-replaced', 'candidate-replaced', 'during-replay',
                       'wrong-state-metadata', 'changed-report', 'short-trace', 'empty-state', 'wrong-window',
                       'wrong-build-object', 'wrong-page-type', 'wrong-meta-window', 'late-report-change',
-                      'late-trace-change','late-thermal-change'):
+                      'late-trace-change','late-thermal-change','missing-receipt','post-transfer-summary',
+                      'post-transfer-trace','post-transfer-thermal','post-transfer-output','post-transfer-state',
+                      'duplicate-output-json','injected-proof'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 config = dict(profiles={p: dict(binary=p+'.so', report=p+'.json') for p in profiles},
@@ -399,8 +436,34 @@ class CaptureTests(unittest.TestCase):
                             state_input.write_bytes(b'changed')
                         elif fault == 'wrong-state-metadata':
                             meta['state_input_sha256'] = '0'*64
-                    (target/'metadata.json').write_text(json.dumps(meta))
                     (target/'capture-summary.json').write_text(json.dumps(summary))
+                    if target.name == 'verify-optimized':
+                        proof_path = target/'capture-output.json'
+                        if fault == 'duplicate-output-json':
+                            proof_path.write_bytes(proof_path.read_bytes().replace(b'{',b'{"audio_hash":"bad",',1))
+                        elif fault == 'injected-proof':
+                            proof_path.write_bytes(proof_path.read_bytes().replace(b'{',b'{"jit_counters":{},',1))
+                    names = ['capture.csv','capture-thermal.csv','capture-summary.json']
+                    if getattr(args,'verify_output',False): names.append('capture-output.json')
+                    if getattr(args,'export_state',False): names.append('capture-state.bin')
+                    meta['capture_sha256'] = {name: hashlib.sha256((target/name).read_bytes()).hexdigest()
+                                              for name in names}
+                    if target.name == 'round-01-baseline':
+                        if fault == 'missing-receipt':
+                            del meta['capture_sha256']
+                        changed = {'post-transfer-summary':'capture-summary.json',
+                                   'post-transfer-trace':'capture.csv',
+                                   'post-transfer-thermal':'capture-thermal.csv'}.get(fault)
+                        if changed:
+                            path = target/changed
+                            path.write_bytes(path.read_bytes()+b'\n')
+                    if target.name == 'verify-optimized':
+                        changed = {'post-transfer-output':'capture-output.json',
+                                   'post-transfer-state':'capture-state.bin'}.get(fault)
+                        if changed:
+                            path = target/changed
+                            path.write_bytes(path.read_bytes()+b'\n')
+                    (target/'metadata.json').write_text(json.dumps(meta))
 
                 args = SimpleNamespace(fixture=fixture, output=output, serial='serial', rounds=3, cooldown=0)
                 with patch('benchmark_core_matrix.run', side_effect=simulate):

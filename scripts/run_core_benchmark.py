@@ -11,7 +11,8 @@ import re
 import shlex
 import subprocess
 import uuid
-from core_benchmark_fixture import snapshot_tree, validate_output_location, verify_remote_tree
+from core_benchmark_fixture import snapshot_tree, validate_output_location, verify_remote_tree, pull_verified_captures
+from core_benchmark_capture import MAX_CAPTURE_BYTES, MAX_REPORT_BYTES, snapshot, snapshot_digest, parse_jit_counters
 
 def sha(path):
     with path.open("rb") as stream:
@@ -30,8 +31,10 @@ def fixture_identity(args, content, system, rom):
             "bios_files":bios, "bios_directories":bios_directories}
 
 def run(args):
-    report_bytes = args.report.read_bytes()
+    report_bytes, report_digest = snapshot(args.report.parent, args.report.name, MAX_REPORT_BYTES)
     build = json.loads(report_bytes.decode('utf-8'))
+    if not isinstance(build, dict):
+        raise ValueError("Invalid build report")
     if sha(args.binary) != build["binary_sha256"]:
         raise ValueError("Core binary does not match verified build report")
     if args.training and build["profile"] != "pgo-generate":
@@ -124,21 +127,20 @@ def run(args):
         shell("env",*extra,"AMBIENT_BENCHMARK_RENDERER="+getattr(args,"renderer","auto"),"LD_LIBRARY_PATH="+remote,"LLVM_PROFILE_FILE="+remote+"/training-%p-%m.profraw",
               remote+"/runner",remote+"/core.so",remote+"/content/"+str(rom.relative_to(content)),
               remote+"/system",remote+"/save",remote+"/input.txt",remote+"/options.txt",args.frames,prefix,warmup)
-        suffixes=[".csv","-thermal.csv","-summary.json"]
+        limits = {"capture.csv": MAX_CAPTURE_BYTES, "capture-thermal.csv": MAX_CAPTURE_BYTES,
+                  "capture-summary.json": MAX_REPORT_BYTES}
         if verify_output:
-            suffixes.append("-output.json")
+            limits["capture-output.json"] = MAX_REPORT_BYTES
         if export_state:
-            suffixes.append("-state.bin")
-        for suffix in suffixes:
-            cmd("pull",prefix+suffix,out/("capture"+suffix))
+            limits["capture-state.bin"] = MAX_CAPTURE_BYTES
         if jit_diagnostics:
-            cmd("pull",remote+"/jit-counters.txt",out/"jit-counters.txt")
-            counters = {}
-            for line in (out/"jit-counters.txt").read_text().splitlines():
-                if not re.fullmatch(r"[a-z_]+ [1-9][0-9]*", line):
-                    raise ValueError("Malformed JIT counter evidence")
-                key, value = line.split()
-                counters[key] = max(counters.get(key, 0), int(value))
+            limits["jit-counters.txt"] = MAX_REPORT_BYTES
+        capture_inventory = pull_verified_captures(shell, cmd, remote, out, limits)
+        if jit_diagnostics:
+            counter_bytes, counter_digest = snapshot(out, "jit-counters.txt", MAX_REPORT_BYTES)
+            if counter_digest != capture_inventory["jit-counters.txt"][1]:
+                raise ValueError("JIT counter evidence changed after transfer")
+            counters = parse_jit_counters(counter_bytes)
             (out/"jit-counters.json").write_text(json.dumps(counters)+"\n")
         if state_input and sha(state_input)!=state_digest:
             raise ValueError("Local interchange state changed during capture")
@@ -159,16 +161,20 @@ def run(args):
                 shell("getprop","ro.product.cpu.abilist",capture=True).split(",") != actual_abi):
             raise ValueError("Android device identity changed during capture")
         if (fixture_identity(args, content, system, rom) != identity or
-                sha(args.binary) != build["binary_sha256"] or args.report.read_bytes() != report_bytes):
+                sha(args.binary) != build["binary_sha256"] or
+                snapshot_digest(args.report.parent, args.report.name, MAX_REPORT_BYTES) != report_digest):
             raise ValueError("Local fixture or build changed during capture")
         metadata={"build":build,"device_fingerprint":fingerprint,"device_serial":serial,
                   "frames":args.frames,"warmup_frames":warmup,"measured_frames":args.frames-warmup,
                   "verify_output":verify_output,"verify_rewind":verify_rewind,
                   "state_input_sha256":state_digest,**identity}
-        (out/"metadata.json").write_text(json.dumps(metadata,indent=2)+"\n")
-        (out/"build.json").write_bytes(report_bytes)
+        metadata["capture_sha256"] = {name: digest for name, (_, digest) in capture_inventory.items()}
     finally:
         shell("rm","-rf",remote)
+    # Metadata is the completion record: publish it only after successful
+    # transfer, local revalidation and remote cleanup.
+    (out/"build.json").write_bytes(report_bytes)
+    (out/"metadata.json").write_text(json.dumps(metadata,indent=2)+"\n")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

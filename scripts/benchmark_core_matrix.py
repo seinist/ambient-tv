@@ -7,9 +7,20 @@ import re
 import time
 from types import SimpleNamespace
 from run_core_benchmark import run, sha
-from core_benchmark_capture import MAX_FRAMES, MAX_REPORT_BYTES, snapshot, snapshot_digest, frame_window
+from core_benchmark_capture import (MAX_FRAMES, MAX_REPORT_BYTES, snapshot, snapshot_digest,
+                                    frame_window, parse_jit_counters)
 from core_benchmark_fixture import validate_output_location
-from compare_core_profiles import compare, PUBLIC, unique_object
+from compare_core_profiles import compare, PUBLIC, unique_object, valid_digest
+
+
+CAPTURE_REQUIRED = {"capture.csv", "capture-thermal.csv", "capture-summary.json"}
+CAPTURE_OPTIONAL = {"capture-output.json", "capture-state.bin", "jit-counters.txt"}
+
+
+def require_capture_digest(meta, name, actual):
+    if meta["capture_sha256"].get(name) != actual:
+        raise ValueError("Capture differs from verified transfer: " + name)
+    return actual
 
 
 def read_matrix_capture(target, warmup, measured):
@@ -22,8 +33,14 @@ def read_matrix_capture(target, warmup, measured):
         return obj, digest
 
     meta, _ = object_snapshot("metadata.json")
-    summary, _ = object_snapshot("capture-summary.json")
+    summary, summary_digest = object_snapshot("capture-summary.json")
     build, report_sha = object_snapshot("build.json")
+    receipt = meta.get("capture_sha256")
+    if (not isinstance(receipt, dict) or not CAPTURE_REQUIRED <= receipt.keys()
+            or not receipt.keys() <= CAPTURE_REQUIRED | CAPTURE_OPTIONAL
+            or any(not valid_digest(digest) for digest in receipt.values())):
+        raise ValueError("Missing or invalid capture transfer receipt")
+    require_capture_digest(meta, "capture-summary.json", summary_digest)
     # JSON serialization preserves type distinctions (e.g. true vs 1)
     # that ordinary Python dict equality would otherwise erase.
     def canonical(value):
@@ -238,7 +255,10 @@ def matrix_once(args):
                 rom=config["rom"],serial=args.serial,frames=warmup+measured,warmup_frames=warmup,training=False,renderer=config.get("renderer","auto")))
             meta, summary, report_hash = read_matrix_capture(target, warmup, measured)
             build=meta["build"]
-            if build["profile"]!=profile or not summary["video_frames"]:
+            if (build["profile"]!=profile or not summary["video_frames"]
+                    or meta.get("verify_output") is not False or meta.get("verify_rewind") is not False
+                    or meta.get("state_input_sha256") is not None
+                    or set(meta["capture_sha256"]) != CAPTURE_REQUIRED):
                 raise ValueError("Incorrect profile or incomplete rendered workload")
             common={key:build[key] for key in ("core","abi","commit","ndk")}
             common.update({key:meta[key] for key in ("device_fingerprint","content_sha256","input_sha256","settings_sha256")})
@@ -255,8 +275,8 @@ def matrix_once(args):
                 raise ValueError("Fixture, device, renderer or build changed between measurements")
             runs.append({**common,"round":i+1,"profile":profile,
                          "binary_sha256":build["binary_sha256"],"build_report_sha256":report_hash,
-                         "trace_sha256":snapshot_digest(out, name+"/capture.csv"),
-                         "thermal_sha256":snapshot_digest(out, name+"/capture-thermal.csv"),
+                         "trace_sha256":require_capture_digest(meta,"capture.csv",snapshot_digest(out,name+"/capture.csv")),
+                         "thermal_sha256":require_capture_digest(meta,"capture-thermal.csv",snapshot_digest(out,name+"/capture-thermal.csv")),
                          "build_report":name+"/build.json","slices":name+"/capture.csv",
                          "thermal":name+"/capture-thermal.csv"})
             results.append({**summary,"round":i+1,"profile":profile})
@@ -313,22 +333,37 @@ def matrix_once(args):
                 raise ValueError("Correctness replay identity mismatch")
             if any(row["build_report_sha256"] != report_hash for row in result["profiles"][profile]["runs"]):
                 raise ValueError("Correctness build report differs from measured report")
+            expected_files = CAPTURE_REQUIRED | {"capture-output.json"}
+            if export_state:
+                expected_files.add("capture-state.bin")
+            if profile in {"citra-arm64-jit", "yabause-arm64-jit"}:
+                expected_files.add("jit-counters.txt")
+            if set(meta["capture_sha256"]) != expected_files:
+                raise ValueError("Incorrect correctness capture transfer inventory")
             trace, trace_hash = snapshot(target, "capture.csv")
+            require_capture_digest(meta, "capture.csv", trace_hash)
+            require_capture_digest(meta, "capture-thermal.csv", snapshot_digest(target, "capture-thermal.csv"))
             frame_window(trace, summary["fps"], warmup, measured, diagnostic=True)
             validate_workload([{**summary,"round":0,"profile":"baseline"}],warmup,measured,diagnostic=True)
             proof_bytes, proof_hash = snapshot(target, "capture-output.json", MAX_REPORT_BYTES)
-            proof=json.loads(proof_bytes.decode("utf-8"))
+            require_capture_digest(meta, "capture-output.json", proof_hash)
+            proof=json.loads(proof_bytes.decode("utf-8"), object_pairs_hook=unique_object)
+            if (not isinstance(proof, dict) or not proof.keys() <=
+                    {"audio_hash", "video_hash", "state_loaded", "rewind_checked", "rewind_history_frames"}):
+                raise ValueError("Invalid native output proof fields")
             proof.update(trace_sha256=trace_hash, build_report_sha256=report_hash,
                          output_proof_sha256=proof_hash, state_input_sha256=expected_state)
             if export_state:
                 state_bytes, state_hash = snapshot(target, "capture-state.bin")
+                require_capture_digest(meta, "capture-state.bin", state_hash)
                 if not state_bytes:
                     raise ValueError("Empty exported interchange state")
                 proof["state_output_sha256"] = state_hash
                 del state_bytes
-            counters=target/"jit-counters.json"
-            if counters.is_file():
-                proof["jit_counters"]=json.loads(counters.read_text())
+            if "jit-counters.txt" in expected_files:
+                counters, counters_hash = snapshot(target, "jit-counters.txt", MAX_REPORT_BYTES)
+                require_capture_digest(meta, "jit-counters.txt", counters_hash)
+                proof["jit_counters"] = parse_jit_counters(counters)
             if verify_rewind and (meta.get("verify_rewind") is not True or
                                   type(proof.get("rewind_checked")) is not int or proof["rewind_checked"]<4 or
                                   type(proof.get("rewind_history_frames")) is not int or proof["rewind_history_frames"]<4):

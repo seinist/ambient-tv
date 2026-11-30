@@ -2,8 +2,11 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import shlex
 import stat
+
+from core_benchmark_capture import snapshot_digest
 
 MAX_ENTRIES = 100_000
 MAX_DEPTH = 64
@@ -156,3 +159,45 @@ def verify_remote_tree(shell, root, files, directories):
     if (remote_paths(output, len(expected_files)) if output else set()) != expected_files:
         raise ValueError('Transferred fixture contains non-regular files: ' + root)
     verify_remote_hashes(shell, root, files)
+
+
+def remote_capture_snapshot(shell, root, limits):
+    """Observe regular capture files, bounded lengths and exact SHA-256 rows."""
+    if not limits or any(not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,127}", name)
+                         or type(limit) is not int or limit <= 0 for name, limit in limits.items()):
+        raise ValueError("Invalid capture transfer inventory")
+    paths = [root + "/" + name for name in limits]
+    actual = remote_paths(shell("find", *paths, "-maxdepth", "0", "-type", "f", "-print0",
+                                capture=True), len(paths))
+    if actual != set(paths):
+        raise ValueError("Remote capture inventory differs")
+    sizes = shell("stat", "-c", "%s", *paths, capture=True).removesuffix("\n").split("\n")
+    if len(sizes) != len(paths):
+        raise ValueError("Remote capture size count differs")
+    lengths = {}
+    for (name, limit), size in zip(limits.items(), sizes):
+        if not re.fullmatch(r"[1-9][0-9]{0,18}", size) or int(size) > limit:
+            raise ValueError("Empty, invalid or oversized remote capture: " + name)
+        lengths[name] = int(size)
+    lines = shell("sha256sum", *paths, capture=True).removesuffix("\n").split("\n")
+    if len(lines) != len(paths):
+        raise ValueError("Remote capture digest count differs")
+    result = {}
+    for name, path, line in zip(limits, paths, lines):
+        fields = line.split(maxsplit=1)
+        if len(fields) != 2 or not re.fullmatch(r"[0-9a-f]{64}", fields[0]) or fields[1] != path:
+            raise ValueError("Invalid remote capture digest row: " + name)
+        result[name] = (lengths[name], fields[0])
+    return result
+
+
+def pull_verified_captures(shell, cmd, root, out, limits):
+    """Bind the transfer to the observed remote bytes before and after ADB pull."""
+    expected = remote_capture_snapshot(shell, root, limits)
+    for name, (size, digest) in expected.items():
+        cmd("pull", root + "/" + name, out / name)
+        if snapshot_digest(out, name, size) != digest:
+            raise ValueError("Transferred capture digest mismatch: " + name)
+    if remote_capture_snapshot(shell, root, limits) != expected:
+        raise ValueError("Remote capture changed during transfer")
+    return expected

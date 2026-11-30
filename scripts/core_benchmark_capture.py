@@ -5,6 +5,7 @@ import hashlib
 import io
 import math
 import os
+import re
 from pathlib import Path
 import stat
 
@@ -41,22 +42,35 @@ def _snapshot(directory, name, limit, retain):
     # resolve() before opening a path is insufficient if an ancestor is swapped.
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     with ExitStack() as stack:
+        root_identity = _directory_identity(root.lstat())
         root_fd = os.open(root, flags)
         stack.callback(os.close, root_fd)
-        root_identity = _directory_identity(os.fstat(root_fd))
+        if _directory_identity(os.fstat(root_fd)) != root_identity:
+            raise ValueError("Capture root changed before opening")
         parent = root_fd
         ancestors = []
         for component in parts[:-1]:
+            expected = _directory_identity(os.stat(component, dir_fd=parent, follow_symlinks=False))
             fd = os.open(component, flags, dir_fd=parent)
             stack.callback(os.close, fd)
-            ancestors.append((parent, component, _directory_identity(os.fstat(fd))))
+            if _directory_identity(os.fstat(fd)) != expected:
+                raise ValueError("Capture directory changed before opening")
+            ancestors.append((parent, component, expected))
             parent = fd
         leaf = parts[-1]
+        expected = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+        if not stat.S_ISREG(expected.st_mode):
+            # Preserve the non-following open contract for a symlink.
+            if stat.S_ISLNK(expected.st_mode):
+                raise OSError("Capture file is a symlink")
+            raise ValueError("Invalid or oversized capture file")
+        if expected.st_size > limit:
+            raise ValueError("Invalid or oversized capture file")
         fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
         with os.fdopen(fd, "rb") as stream:
             before = os.fstat(stream.fileno())
-            if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
-                raise ValueError("Invalid or oversized capture file")
+            if _file_identity(before) != _file_identity(expected):
+                raise ValueError("Capture file changed before opening")
             if retain:
                 data = stream.read(before.st_size + 1)
                 length = len(data)
@@ -91,6 +105,19 @@ def snapshot(directory, name, limit=MAX_CAPTURE_BYTES):
 def snapshot_digest(directory, name, limit=MAX_CAPTURE_BYTES):
     """Hash a bounded, observed-stable file without retaining its payload."""
     return _snapshot(directory, name, limit, False)[1]
+
+
+def parse_jit_counters(data):
+    counters = {}
+    for line in data.decode("utf-8").splitlines():
+        if not re.fullmatch(r"[a-z_]+ [1-9][0-9]{0,19}", line):
+            raise ValueError("Malformed JIT counter evidence")
+        key, value = line.split()
+        count = int(value)
+        if count > (1 << 64) - 1:
+            raise ValueError("JIT counter exceeds native uint64 range")
+        counters[key] = max(counters.get(key, 0), count)
+    return counters
 
 
 def csv_rows(data, required):

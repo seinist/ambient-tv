@@ -262,7 +262,8 @@ class RunnerIntegrationTest(unittest.TestCase):
         # SHA-256, local fixture scan and report publication use real files.
         real_run = subprocess.run
         for mode in ('ok', 'extra-file', 'missing-dir', 'wrong-type', 'digest',
-                     'device', 'abi', 'serial', 'local-dir', 'report', 'nested-output'):
+                     'device', 'abi', 'serial', 'local-dir', 'report', 'nested-output',
+                     'capture-symlink', 'empty-capture', 'oversized-capture', 'bad-pull', 'remote-change'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 args = SimpleNamespace(**{key: root/key for key in ('runner', 'binary', 'report', 'content', 'system', 'input', 'options', 'output', 'runtime')},
@@ -309,7 +310,11 @@ class RunnerIntegrationTest(unittest.TestCase):
                             shutil.copyfile(src, dst)
                         return response()
                     if action == 'pull':
-                        shutil.copyfile(local(rest[0]), rest[1])
+                        source = local(rest[0])
+                        shutil.copyfile(source, rest[1])
+                        if source.name == 'capture.csv':
+                            if mode == 'bad-pull': Path(rest[1]).write_bytes(b'corrupt')
+                            if mode == 'remote-change': source.write_bytes(b'changed')
                         return response()
                     self.assertEqual(action, 'shell')
                     op, *values = shlex.split(rest[0])
@@ -322,6 +327,14 @@ class RunnerIntegrationTest(unittest.TestCase):
                         prefix = local(values[-2])
                         for suffix in ('.csv', '-thermal.csv', '-summary.json'):
                             Path(str(prefix)+suffix).write_text('capture')
+                        capture = Path(str(prefix)+'.csv')
+                        if mode == 'capture-symlink':
+                            capture.unlink()
+                            capture.symlink_to(Path(str(prefix)+'-thermal.csv'))
+                        if mode == 'empty-capture': capture.write_bytes(b'')
+                        if mode == 'oversized-capture':
+                            with capture.open('wb') as stream:
+                                stream.truncate(256*1024**2+1)
                         if mode == 'local-dir': (args.content/'new-dir').mkdir()
                         if mode == 'report': args.report.write_bytes(raw_report.replace(b'\r\n', b'\n'))
                         return response()
@@ -338,6 +351,9 @@ class RunnerIntegrationTest(unittest.TestCase):
                         self.assertEqual((args.output/'build.json').read_bytes(), raw_report)
                         meta = json.loads((args.output/'metadata.json').read_text())
                         self.assertEqual(meta['fixture_directories'], ['empty'])
+                        self.assertEqual(meta['capture_sha256'], {
+                            name: hashlib.sha256(b'capture').hexdigest() for name in
+                            ('capture.csv','capture-thermal.csv','capture-summary.json')})
                         self.assertTrue(executed)
                     else:
                         with self.assertRaises(ValueError): run(args)
@@ -345,6 +361,8 @@ class RunnerIntegrationTest(unittest.TestCase):
                         if mode in ('extra-file', 'missing-dir', 'wrong-type', 'digest', 'nested-output'):
                             self.assertFalse(executed)
                         if mode == 'nested-output': self.assertEqual(calls, [])
+                        if mode in ('capture-symlink','empty-capture','oversized-capture'):
+                            self.assertFalse(any('pull' in command for command in calls))
                 self.assertEqual(list(remote.iterdir()), [])
 
 
