@@ -66,9 +66,9 @@ internal class GameStatePreviewOutput(private val maxBytes: Int) : OutputStream(
         }
     }
 
-    fun finish(): ByteArray? {
+    fun finish(encoded: Boolean = true): ByteArray? {
         checkActive()
-        if (failed || size == 0) return null
+        if (!encoded || failed || size == 0) return null
         if (chunks.size == 1 && chunks[0].size == size)
             return chunks[0].copyOf().also { checkActive() }
         val result = ByteArray(size)
@@ -84,6 +84,19 @@ internal class GameStatePreviewOutput(private val maxBytes: Int) : OutputStream(
     }
 
     companion object { private const val CHUNK_BYTES = 16 * 1024 }
+}
+
+/** Optional encoding failures discard only the preview, but observed cancellation is terminal. */
+internal fun encodeGameStatePreview(maxBytes: Int, encode: (OutputStream) -> Boolean): ByteArray? {
+    val output = GameStatePreviewOutput(maxBytes)
+    val encoded = try {
+        encode(output)
+    } catch (error: InterruptedIOException) {
+        throw error
+    } catch (_: Exception) {
+        false
+    }
+    return output.finish(encoded)
 }
 
 /** Core provenance uses the observed, bounded regular file rather than an unbounded stream. */
