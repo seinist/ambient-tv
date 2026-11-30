@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 import re
+import statistics
 
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 PUBLIC = ("baseline", "optimized", "optimized-a57")
@@ -69,6 +70,35 @@ def verify_proofs(proofs, profiles, state_loaded):
         require(proof.get("state_loaded") is state_loaded and all(digest(proof.get(k), 16) and proof[k] == baseline[k] for k in ("audio_hash", "video_hash")), "Mismatching replay proof")
 
 
+def verify_performance(comparison, profiles):
+    """Recalculate the paired regression policy from raw timing evidence."""
+    measured_frames = comparison["measured_frames"]
+    data = comparison["profiles"]
+    baseline = data["baseline"]["runs"]
+    for profile in profiles:
+        if profile == "baseline":
+            continue
+        candidate = data[profile]["runs"]
+        paired = list(zip(baseline, candidate, strict=True))
+        require(len(paired) >= 3, "Incomplete paired performance evidence")
+        for metric, median_limit, round_limit in (
+                ("p50_ms", 10, 25), ("p95_ms", 10, 30), ("p99_ms", 15, 40)):
+            ratios = [after[metric] / before[metric] for before, after in paired]
+            require(all(math.isfinite(ratio) and ratio > 0 for ratio in ratios), "Invalid paired timing ratio")
+            require(statistics.median((ratio - 1) * 100 for ratio in ratios) <= median_limit,
+                    f"{profile}: median {metric} regression")
+            require(all((ratio - 1) * 100 <= round_limit for ratio in ratios),
+                    f"{profile}: single-round {metric} regression")
+            middle = sorted(ratios)[len(ratios) // 2]
+            require((max(ratios) - min(ratios)) / middle <= 0.35,
+                    f"{profile}: unstable paired {metric} ratios")
+        require(statistics.median(row["overruns"] for row in candidate) <=
+                statistics.median(row["overruns"] for row in baseline) + max(1, measured_frames * 0.01),
+                f"{profile}: median frame budget regression")
+        require(all(after["overruns"] <= before["overruns"] + max(2, measured_frames * 0.03)
+                    for before, after in paired), f"{profile}: single-round frame budget regression")
+
+
 def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
     require(digest(source_sha, 40) and run_id(catalog_run) and run_id(runner_run), "Invalid source or artifact run identity")
     pins, expected = expected_matrix(catalog)
@@ -104,10 +134,10 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
             allowed = set(public) | ({JITS[core]} if abi == "arm64-v8a" and core in JITS else set())
             require(set(selected) <= allowed, "Unexpected internal profile")
             rounds = comparison["rounds"]
-            require(isinstance(rounds, list) and len(rounds) >= 3 and all(type(n) is int and n > 0 for n in rounds) and len(set(rounds)) == len(rounds), "Incomplete paired rounds")
+            require(isinstance(rounds, list) and len(rounds) >= 3 and all(type(n) is int and n > 0 for n in rounds) and rounds == sorted(set(rounds)), "Incomplete or unordered paired rounds")
             require(type(comparison.get("measured_frames")) is int and comparison["measured_frames"] >= 60 and type(comparison.get("warmup_frames")) is int and comparison["warmup_frames"] >= 0, "Invalid measured window")
-            verify_proofs(comparison["output_correctness"], public, False)
-            for profile in public:
+            verify_proofs(comparison["output_correctness"], selected, False)
+            for profile in selected:
                 data = measured[profile]
                 binary, runs = data["binary_sha256"], data["runs"]
                 require(digest(binary) and isinstance(runs, list) and len(runs) == len(rounds), "Invalid binary or paired run evidence")
@@ -118,7 +148,9 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
                     require(all(type(row.get(k)) in (int, float) and math.isfinite(row[k]) and row[k] > 0 for k in ("p50_ms", "p95_ms", "p99_ms")) and row["p50_ms"] <= row["p95_ms"] <= row["p99_ms"] and type(row.get("overruns")) is int and 0 <= row["overruns"] <= comparison["measured_frames"], "Invalid frame timing")
                 require(len(reports) == 1, "Inconsistent build reports")
                 artifact = (binary, next(iter(reports)))
-                require(binaries.setdefault((core, abi, profile), artifact) == artifact, "Different binaries/build reports across device runs")
+                if profile in public:
+                    require(binaries.setdefault((core, abi, profile), artifact) == artifact, "Different binaries/build reports across device runs")
+            verify_performance(comparison, selected)
             state = record.get("state_validation")
             limitation = record.get("state_validation_limitation")
             require(state in ("verified", "limited"), "Unknown state coverage")
