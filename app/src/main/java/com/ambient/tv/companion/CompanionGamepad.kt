@@ -61,6 +61,8 @@ data class CompanionGamepadInfo(
     val rewindSeconds: Float = 0f,
     /** A netplay handshake may leave the menu usable while continuation is unsafe. */
     val canResume: Boolean = true,
+    /** Only the combined Sega system needs a ROM format hint; never send a filename or path. */
+    val touchRomExtension: String? = null,
 )
 
 internal val CompanionGamepadInfo.interactionMode: CompanionGamepadInteraction?
@@ -400,15 +402,20 @@ object CompanionGamepadSession {
                onPointer: (Int, CompanionPointerState?) -> Unit = { _, _ -> },
                onMotion: (Int, CompanionMotionState?) -> Unit = { _, _ -> },
                onRewind: (Boolean) -> Unit = {},
+               touchRomExtension: String? = null,
                onMenu: () -> Unit) {
+        val formatHint = touchRomExtension?.lowercase(java.util.Locale.ROOT)
+            ?.takeIf { systemId == "megadrive" && it in setOf("sms", "sg", "gg") }
         if (active?.input === input && active?.info?.systemId == systemId &&
-            active?.info?.coreId == coreId && active?.info?.title == title.take(120)) return
+            active?.info?.coreId == coreId && active?.info?.title == title.take(120) &&
+            active?.info?.touchRomExtension == formatHint) return
         detachCurrent()
         active = Active(input, CompanionGamepadInfo(
             sessionId = UUID.randomUUID().toString(),
             systemId = systemId.take(40), coreId = coreId.take(80),
             title = title.take(120), pointerInput = pointerInput,
             interaction = CompanionGamepadInteraction.LOADING.key,
+            touchRomExtension = formatHint,
         ), onMenu, onPointer, onMotion, onRewind)
     }
 

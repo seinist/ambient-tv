@@ -201,6 +201,35 @@ class CompanionGamepadTest {
         }
     }
 
+    @Test fun combinedSegaTouchHintSurvivesCompactFramesAndGameChanges() {
+        val input = pad()
+        try {
+            for ((extension, expected) in listOf("SMS" to "sms", "sg" to "sms", "GG" to "gg",
+                "md" to "md6", "/private/game.gg" to "md6")) {
+                CompanionGamepadSession.attach(input, "megadrive", "genesis_plus_gx", "Same", false,
+                    touchRomExtension = extension) {}
+                val info = requireNotNull(CompanionGamepadSession.info(includeDescriptions = false))
+                val frame = CompanionFrame(type = "state", gamepadInfo = info)
+                val restored = companionRealtimeJson.decodeFromString<CompanionFrame>(
+                    companionRealtimeJson.encodeToString(CompanionFrame.serializer(), frame))
+                val hint = restored.gamepadInfo?.touchRomExtension
+                assertEquals(info.touchRomExtension, hint)
+                assertEquals(expected, com.ambient.tv.ui.games.gameTouchVariant("megadrive", "auto",
+                    filename = hint?.let { ".$it" }))
+                assertEquals("retropad", com.ambient.tv.ui.games.gameTouchVariant("megadrive", "retropad",
+                    filename = hint?.let { ".$it" }))
+                if (expected == "md6") assertNull(hint)
+            }
+            CompanionGamepadSession.attach(input, "snes", "snes9x", "Same", false,
+                touchRomExtension = "gg") {}
+            assertNull(CompanionGamepadSession.info()?.touchRomExtension)
+            val legacy = companionJson.decodeFromString<CompanionGamepadInfo>("""{"systemId":"megadrive"}""")
+            assertNull(legacy.touchRomExtension)
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
     @Test fun snapshotsValidateAndRetainCompatibilityWithLegacyFrames() {
         val pad = CompanionGamepadState(buttons = 0xffff, leftX = -1f, rightY = 1f)
         pad.validate()

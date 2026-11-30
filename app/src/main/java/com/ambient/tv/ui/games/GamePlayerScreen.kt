@@ -1618,6 +1618,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     DisposableEffect(input, handheld, system.id, core.id, game.saveKey) {
         if (!handheld) com.ambient.tv.companion.CompanionGamepadSession.attach(
             input, system.id, core.id, game.file.nameWithoutExtension, system.pointerInput,
+            touchRomExtension = game.entry.name.substringAfterLast('.', ""),
             onMenu = { latestCompanionMenu() },
             onRewind = { held -> companionRewinding = held && latestAvailability.rewind },
             onPointer = { port, pointer ->

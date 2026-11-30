@@ -145,7 +145,8 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
         com.ambient.tv.games.GameInputDescriptions.forPort(
             com.ambient.tv.games.GameInputDescriptions.normalized(info?.inputDescriptions.orEmpty()), port)
     }
-    val effectiveTouchVariant = com.ambient.tv.ui.games.gameTouchVariant(info?.systemId, touchVariant, actions = coreActions)
+    val effectiveTouchVariant = com.ambient.tv.ui.games.gameTouchVariant(info?.systemId, touchVariant,
+        filename = info?.touchRomExtension?.let { ".$it" }, actions = coreActions)
     val touchPresentation = remember(info?.systemId, effectiveTouchVariant) { gameTouchPresentation(info?.systemId, effectiveTouchVariant) }
     var hidingGamepadId by remember(info?.sessionId) { mutableStateOf<Int?>(null) }
     val hideTouchForGamepad by rememberUpdatedState(touchStyle.hideOnGamepadInput)
