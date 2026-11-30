@@ -53,6 +53,42 @@ class GameCoreElfTest {
         verify(fixture(true) { it.putInt(64, 2) }, "arm64-v8a", false)
     }
 
+    @Test fun preservesEndianAndExtendedProgramHeaderStride() {
+        for (is64 in listOf(false, true)) for (little in listOf(false, true)) {
+            val header = if (is64) 64 else 52
+            val stride = if (is64) 64 else 40
+            val buffer = ByteBuffer.allocate(512).order(if (little) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN)
+            buffer.put(byteArrayOf(127, 69, 76, 70, if (is64) 2 else 1, if (little) 1 else 2, 1))
+            buffer.putShort(16, 3)
+            buffer.putShort(18, if (is64) 183 else 40)
+            if (is64) {
+                buffer.putLong(32, header.toLong())
+                buffer.putShort(54, stride.toShort())
+                buffer.putShort(56, 2)
+            } else {
+                buffer.putInt(28, header)
+                buffer.putShort(42, stride.toShort())
+                buffer.putShort(44, 2)
+            }
+            buffer.putInt(header, 2) // Ignore non-PT_LOAD.
+            val segment = header + stride
+            buffer.putInt(segment, 1)
+            if (is64) {
+                buffer.putLong(segment + 32, 128)
+                buffer.putLong(segment + 40, 128)
+                buffer.putLong(segment + 48, 16384)
+            } else {
+                buffer.putInt(segment + 16, 128)
+                buffer.putInt(segment + 20, 128)
+                buffer.putInt(segment + 28, 16384)
+            }
+            verify(buffer.array(), null, true)
+            verify(buffer.array(), if (is64) "arm64-v8a" else "armeabi-v7a", little)
+            if (is64) buffer.putLong(segment + 8, 1) else buffer.putInt(segment + 4, 1)
+            verify(buffer.array(), null, false)
+        }
+    }
+
     @Test fun rejectsTruncatedAndOutOfBoundsHeaders() {
         verify(fixture(true).copyOf(32), "arm64-v8a", false)
         verify(fixture(true) { it.putLong(32, Long.MAX_VALUE) }, "arm64-v8a", false)
