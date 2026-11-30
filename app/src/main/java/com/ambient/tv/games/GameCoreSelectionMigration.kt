@@ -21,3 +21,28 @@ internal fun migrateGameCoreSourceSelections(
     }
     return migrated ?: values
 }
+
+/** One immutable settings publication for a scoped emulator/profile selection. */
+internal fun updateGameCoreSelection(
+    values: Map<String, String>,
+    changes: Map<String, String?>,
+): Map<String, String> {
+    if (changes.all { (key, value) -> values[key] == value }) return values
+    return values.toMutableMap().apply {
+        for ((key, value) in changes) {
+            if (value == null) remove(key) else put(key, value)
+        }
+    }
+}
+
+/** Flags are subordinate to their selected emulator and concrete public source. */
+internal fun isExactCoreSelection(
+    marker: String?,
+    hasValidCore: Boolean,
+    rawSource: String?,
+    concretePublicSources: Set<String>,
+): Boolean = marker == "1" && hasValidCore && rawSource in concretePublicSources
+
+/** A restored orphaned AUTO flag must not discard a valid inherited emulator. */
+internal fun isExplicitAutomaticCoreSelection(marker: String?, rawSource: String?, autoKey: String): Boolean =
+    marker == "1" && rawSource == autoKey
