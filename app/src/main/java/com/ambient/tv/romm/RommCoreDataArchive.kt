@@ -9,13 +9,15 @@ import java.nio.file.Path
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
 
-internal fun copyRommData(input: InputStream, output: OutputStream?, limit: Long, crc: CRC32? = null): Long {
+internal fun copyRommData(input: InputStream, output: OutputStream?, limit: Long, crc: CRC32? = null,
+    check: () -> Unit = ::checkRommDataInterrupted,
+): Long {
     val buffer = ByteArray(64 * 1024)
     var total = 0L
     while (true) {
-        checkRommDataInterrupted()
+        check()
         val count = input.read(buffer)
-        checkRommDataInterrupted()
+        check()
         if (count < 0) return total
         if (count == 0 || count.toLong() > limit - total) throw IOException("Core data exceeds byte budget")
         output?.write(buffer, 0, count)
@@ -32,11 +34,13 @@ internal class StagedRommData(private val directory: Path) : Closeable {
         private set
 
     fun read(bytes: ByteArray, maxArchive: Long, maxExpanded: Long, maxManifest: Long,
-        maxEntries: Int, manifestName: String, tracked: (String) -> Boolean) {
-        checkRommDataInterrupted()
+        maxEntries: Int, manifestName: String, tracked: (String) -> Boolean,
+        check: () -> Unit = ::checkRommDataInterrupted,
+    ) {
+        check()
         if (bytes.isEmpty() || bytes.size.toLong() > maxArchive) throw IOException("Invalid core data archive size")
         val archive = directory.resolve("archive.zip")
-        Files.newOutputStream(archive).use { copyRommData(bytes.inputStream(), it, maxArchive) }
+        Files.newOutputStream(archive).use { copyRommData(bytes.inputStream(), it, maxArchive, check = check) }
         var remaining = maxExpanded
         ZipFile(archive.toFile()).use { zip ->
             if (zip.size() > maxEntries) throw IOException("Too many core data entries")
@@ -44,7 +48,7 @@ internal class StagedRommData(private val directory: Path) : Closeable {
             val names = hashSetOf<String>()
             var index = 0
             while (entries.hasMoreElements()) {
-                checkRommDataInterrupted()
+                check()
                 val entry = entries.nextElement()
                 if (!names.add(entry.name)) throw IOException("Duplicate core data entry")
                 if (entry.size < 0L || entry.size > remaining) throw IOException("Core data exceeds byte budget")
@@ -55,8 +59,8 @@ internal class StagedRommData(private val directory: Path) : Closeable {
                 if (entry.size > limit) throw IOException("Core data entry exceeds byte budget")
                 val crc = CRC32()
                 val size = zip.getInputStream(entry).use { input ->
-                    if (target == null) copyRommData(input, null, limit, crc)
-                    else Files.newOutputStream(target).use { copyRommData(input, it, limit, crc) }
+                    if (target == null) copyRommData(input, null, limit, crc, check)
+                    else Files.newOutputStream(target).use { copyRommData(input, it, limit, crc, check) }
                 }
                 if (size != entry.size || crc.value != entry.crc) throw IOException("Invalid core data entry integrity")
                 remaining -= size
@@ -69,13 +73,14 @@ internal class StagedRommData(private val directory: Path) : Closeable {
         }
         // A regular file cannot also be a parent of another accepted file.
         for (name in members.keys) {
+            check()
             var parent = name.substringBeforeLast('/', "")
             while (parent.isNotEmpty()) {
                 if (parent in members) throw IOException("Conflicting core data archive paths")
                 parent = parent.substringBeforeLast('/', "")
             }
         }
-        checkRommDataInterrupted()
+        check()
     }
 
     override fun close() {
