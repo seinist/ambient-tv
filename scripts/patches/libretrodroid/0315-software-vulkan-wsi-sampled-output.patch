@@ -9,17 +9,15 @@ diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/so
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -35,3 +35,7 @@
--#include "vulkancoresyncindices.h"
--#include "ambientcoreframe.h"
--#include "nativepresentation.h"
-+#include "vulkancoresyncindices.h"
-+#include "ambientcoreframe.h"
-+#include "nativepresentation.h"
+@@ -35,4 +35,8 @@
+ #include "vulkancoresyncindices.h"
+ #include "ambientcoreframe.h"
+ #include "nativepresentation.h"
 +#if defined(__ANDROID__)
 +#include "softwarevulkanimport.h"
 +#include <array>
 +#endif
+ 
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
@@ -332,13 +330,13 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
 --- a/src/main/cpp/renderers/es3/softwareahbframes.h
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -230,3 +230,3 @@
+@@ -230,4 +230,4 @@
 -        bool unlockForGpu(bool selected) noexcept {
--            if (!locked || !buffer) return false;
--            const bool serverWait = selected && createProducerSync && destroyProducerSync && waitProducerSync &&
 +        bool unlockForGpu(bool selected, bool forceCpuCompletion) noexcept {
-+            if (!locked || !buffer) return false;
+             if (!locked || !buffer) return false;
+-            const bool serverWait = selected && createProducerSync && destroyProducerSync && waitProducerSync &&
 +            const bool serverWait = !forceCpuCompletion && selected && createProducerSync && destroyProducerSync && waitProducerSync &&
+                 eglGetCurrentContext() == context && eglGetCurrentDisplay() == display;
 diff --git a/src/main/cpp/renderers/renderer.h b/src/main/cpp/renderers/renderer.h
 --- a/src/main/cpp/renderers/renderer.h
 +++ b/src/main/cpp/renderers/renderer.h
@@ -358,12 +356,13 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/render
 diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
 --- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
 +++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
-@@ -18,1 +18,4 @@
--#include "imagerendereres3.h"
-+#include "imagerendereres3.h"
+@@ -18,3 +18,6 @@
+ #include "imagerendereres3.h"
 +#if defined(__ANDROID__)
 +#include "../../vulkan/vulkanbackend.h"
 +#endif
+ #include "../../libretro-common/include/libretro.h"
+ #include "es3utils.h"
 diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
 --- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
 +++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
@@ -398,34 +397,36 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/rend
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -140,2 +140,2 @@
+@@ -140,3 +140,3 @@
                                    int format, unsigned transfer);
 -    void finishSoftwareFramebuffer(bool publishFrame) noexcept;
 +    void finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible) noexcept;
+ 
 diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 --- a/src/main/cpp/video.cpp
 +++ b/src/main/cpp/video.cpp
-@@ -1050,6 +1050,6 @@
+@@ -1050,7 +1050,7 @@
 -void Video::finishSoftwareFramebuffer(bool publishFrame) noexcept {
--    const int format = mappedSoftwareFormat;
--    const auto transfer = mappedSoftwareTransfer;
--    mappedSoftwareFormat = -1;
--    mappedSoftwareTransfer = 0;
--    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame && format >= 0)) return;
 +void Video::finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible) noexcept {
-+    const int format = mappedSoftwareFormat;
-+    const auto transfer = mappedSoftwareTransfer;
-+    mappedSoftwareFormat = -1;
-+    mappedSoftwareTransfer = 0;
+     const int format = mappedSoftwareFormat;
+     const auto transfer = mappedSoftwareTransfer;
+     mappedSoftwareFormat = -1;
+     mappedSoftwareTransfer = 0;
+-    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame && format >= 0)) return;
 +    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame && format >= 0, aspect, compatible, transfer)) return;
+     if (framePixelFormat != format) {
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -712,2 +712,3 @@
+@@ -712,5 +712,7 @@
      const bool vulkan = Environment::getInstance().isUseVulkan();
 -    if (vulkan && !VulkanBackend::getInstance().prepareForShutdown()) {
 +    const bool softwareVulkan = VulkanBackend::getInstance().softwareOutputActive();
++    VulkanBackend::getInstance().setSoftwareVulkanOutputEnabled(false);
 +    if ((vulkan || softwareVulkan) && !VulkanBackend::getInstance().prepareForShutdown()) {
+         // Keep the core library, content, imported image and all Vulkan objects
+         // alive. Context-destroy/unload may otherwise free still-pending work.
+         throw LibretroDroidError("Vulkan device idle could not be established for teardown", ERROR_GENERIC);
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
@@ -478,3 +479,17 @@ diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/
      public static native void setPreferAsyncCoreBridge(boolean enabled);
 +    public static native void setSoftwareVulkanOutputEnabled(boolean enabled);
      public static native int getSoftwareFramebufferStatus();
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -340,4 +340,10 @@
+ uint32_t VulkanBackend::probeRealDisplaySurfaceFormats(ANativeWindow* window) {
++#if defined(__ANDROID__)
++    if (window && !isStarted() && !negotiation &&
++            softwareOutputRequested.load(std::memory_order_relaxed) && !hasFatalError() && !shutdownReady) {
++        softwarePresentation = start();
++    }
++#endif
+     // This method is diagnostic only. The existing Vulkan->GLES compositor
+     // remains the sole presenter until a separate window swapchain backend is
+     // implemented and validated. Do not query the offscreen AImageReader!
