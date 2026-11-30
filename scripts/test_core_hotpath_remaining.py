@@ -158,9 +158,19 @@ int main(void) {
                 root = Path(directory)
                 files = {}
                 expected = {}
+                # Gearcoleco's palette prefix is contained in the subsequent
+                # overscan anchor. Its replacement deliberately preserves that
+                # prefix for the next patch. Do not invent a second copy of it.
                 for relative, old, new in changes:
+                    if core == "gearcoleco" and any(
+                            other_path == relative and old != other_old and old in other_old
+                            for other_path, other_old, _ in changes):
+                        continue
                     files[relative] = files.get(relative, "") + "\n/* fixture */\n" + old + "\n"
-                    expected[relative] = expected.get(relative, "") + "\n/* fixture */\n" + new + "\n"
+                expected.update(files)
+                for relative, old, new in changes:
+                    self.assertEqual(expected[relative].count(old), 1, (core, relative))
+                    expected[relative] = expected[relative].replace(old, new, 1)
                 for relative, source in files.items():
                     path = root / relative
                     path.parent.mkdir(parents=True, exist_ok=True)
@@ -713,7 +723,7 @@ int main() {
     def test_neon_kernels_compile_for_aarch64(self):
         clang = shutil.which("clang")
         self.assertIsNotNone(clang, "Clang is required for the ARM64 candidate syntax check")
-        _, snes = replacement("snes9x", "uint16 l, r;")
+        _, snes = replacement("snes9x", "l = *input++;\n                    r = *input++;")
         _, handy = replacement("handy", "static void lcd_ghosting_apply_2frames_555")
         _, gambatte = replacement("gambatte", "gambatte::video_pixel_t *curr")
         _, gpsp = replacement("gpsp", "Mix colours:")
