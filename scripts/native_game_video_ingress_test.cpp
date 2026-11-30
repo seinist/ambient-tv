@@ -28,7 +28,10 @@ struct Environment {
     int pixelFormat = RETRO_PIXEL_FORMAT_XRGB8888;
     static Environment& getInstance() { static Environment value; return value; }
     unsigned getHdrSourceStatus() const { return handshake; }
-    int getPixelFormat() const { return pixelFormat; }
+    int getDeclaredPixelFormat() const { return pixelFormat; }
+    int getPixelFormat() const {
+        return pixelFormat == RETRO_PIXEL_FORMAT_HLG_2101010 ? RETRO_PIXEL_FORMAT_HDR10_2101010 : pixelFormat;
+    }
 };
 
 struct VulkanBackend {
@@ -814,6 +817,26 @@ int main() {
         assert(video.stagedFormat == (classification == 1 ? RETRO_PIXEL_FORMAT_SCRGB_RGBA16F : -1));
         assert(video.stagedTransfer == (classification == 1 ? 3u : 0u));
     }
+    // HLG and PQ have the same packed storage but distinct source ABI.
+    for (unsigned handshake : {0u, 3u, 16u, 48u}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        Environment::getInstance() = {handshake, RETRO_PIXEL_FORMAT_HLG_2101010};
+        Video video;
+        video.hardware = video.external = false;
+        LibretroDroid host {&video};
+        const uint32_t packed = 0x3ff;
+        host.handleVideoRefresh(&packed, 1, 1, 4);
+        const bool accepted = handshake == 48u;
+        assert(video.frameCalls == unsigned(accepted));
+        assert(video.transferUpdates == unsigned(accepted) && video.transfer == 2u);
+        if (accepted) {
+            video.mappedClassification = 1;
+            host.handleVideoRefresh(&packed, 1, 1, 4);
+            assert(video.stagedFormat == RETRO_PIXEL_FORMAT_HDR10_2101010);
+            assert(video.stagedTransfer == 2u && video.frameCalls == 1);
+        }
+    }
     Environment::getInstance() = {};
     enum class Input { Vulkan, Software, Duplicate, GlesHardware };
     struct Case {
@@ -887,5 +910,5 @@ int main() {
         std::printf("PASS source ingress: %s\n", test.name);
         ++count;
     }
-    std::printf("Production bridge and ingress acceptance: %u cases passed\n", count + 24);
+    std::printf("Production bridge and ingress acceptance: %u cases passed\n", count + 28);
 }
