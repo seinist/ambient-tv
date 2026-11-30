@@ -287,6 +287,10 @@ def verify_compile_evidence(commands, source, wrapper, validate_vulkan):
 
 
 def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False, host_smoke=False):
+    if prepare_only and output is not None:
+        raise ValueError("Preparation does not produce a candidate artifact")
+    if host_smoke and (prepare_only or output is not None):
+        raise ValueError("Host smoke is a test, not an artifact or preparation mode")
     if output is not None:
         require_empty_output(output)
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
@@ -408,6 +412,8 @@ def main():
         verify_linkage(args.verify_output / manifest["library"], nm, nm.with_name("llvm-readelf"))
         print("PASS unpublished Android candidate provenance, library integrity and libretro linkage")
         return
+    if args.prepare_only and args.output:
+        parser.error("--prepare-only cannot be combined with --output")
     if args.host_smoke and (args.prepare_only or args.output):
         parser.error("--host-smoke is a test, not a publication or preparation mode")
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-gles-") as directory:
