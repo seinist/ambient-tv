@@ -360,7 +360,7 @@ internal fun BoxScope.PerformanceOsd(
             streamPlacement.maxHeight, streamPlacement.position != null) {
             StatisticsCardTitle(StatisticsCardKind.MOONLIGHT)
             CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsEngineMetricFilter provides (streamSelection::shows)) {
-                if (streamSelection.hasMetrics) externalContent?.invoke(streamSelection.collectionLevel)
+                if (streamSelection.hasMetrics) externalContent(streamSelection.collectionLevel)
             }
             CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsGraphCard provides StatisticsCardKind.MOONLIGHT,
                 com.ambient.tv.ui.player.LocalStatisticsEngineIssuesOnly provides (streamMode == 4)) {
