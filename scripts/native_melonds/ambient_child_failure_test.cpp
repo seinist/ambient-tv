@@ -13,6 +13,12 @@ struct Frame {
     State state_=State::Recording;
     unsigned cmd_=1;
     bool deviceLost_=false,abandoned_=false;
+    struct VulkanQueueHealth;
+    struct Descriptors {
+        bool lost=false;
+        bool deviceLost() const noexcept{return lost;}
+        VulkanQueueHealth* queueHealth() const noexcept{return nullptr;}
+    } descriptors_;
     explicit Frame(unsigned mode=2):state_(mode==1?State::Idle:mode==5?State::Submitted:
         mode==6?State::Failed:State::Recording),cmd_(mode==7?0u:1u),
         deviceLost_(mode==4),abandoned_(mode==3){}
@@ -142,9 +148,11 @@ int main(){
         ++count;
     }
     for(auto state:{Frame::State::Idle,Frame::State::Recording,Frame::State::Submitted,Frame::State::Failed})
-      for(bool lost:{false,true})for(bool abandoned:{false,true})for(unsigned command:{0u,1u}){
+      for(bool lost:{false,true})for(bool sharedLost:{false,true})
+      for(bool abandoned:{false,true})for(unsigned command:{0u,1u}){
         Frame frame;frame.state_=state;frame.cmd_=command;frame.deviceLost_=lost;frame.abandoned_=abandoned;
-        const auto expected=lost?VK_ERROR_DEVICE_LOST:
+        frame.descriptors_.lost=sharedLost;
+        const auto expected=lost||sharedLost?VK_ERROR_DEVICE_LOST:
             state==Frame::State::Recording&&!abandoned&&command?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         assert(frame.recordingStatus()==expected);
         assert(frame.command()==(state==Frame::State::Recording?command:0u));

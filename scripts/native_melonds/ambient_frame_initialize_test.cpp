@@ -61,7 +61,7 @@ struct TextureUploadArena {
     VkResult fail(VkResult r){reset();return r;}
 };
 struct FrameBudget{VkDeviceSize uploadBytes=64;unsigned descriptorSets=4,uniforms=8,images=16;};
-struct DescriptorArena{unsigned pool=0;VkResult initialize(VkDevice,unsigned,unsigned,unsigned){
+struct DescriptorArena{unsigned pool=0;VkResult initialize(VkDevice,unsigned,unsigned,unsigned,VulkanQueueHealth* =nullptr){
     return acquireHandle(pool,[&](auto* out){return d.acquire(out,64);});}
     void reset(){d.destroy(pool);pool=0;}
 };

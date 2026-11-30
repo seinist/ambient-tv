@@ -56,7 +56,7 @@ public:
         }
         if(r==VK_SUCCESS)r=run([&]{return uploads_.initialize(physical,device,budget.uploadBytes,
             uploadUsage_,allocationLimit,budgetRequired,health);});
-        if(r==VK_SUCCESS)r=run([&]{return descriptors_.initialize(device,budget.descriptorSets,budget.uniforms,budget.images);});
+        if(r==VK_SUCCESS)r=run([&]{return descriptors_.initialize(device,budget.descriptorSets,budget.uniforms,budget.images,health);});
         if(r!=VK_SUCCESS){
             if(r==VK_ERROR_DEVICE_LOST&&budgetRequired)*budgetRequired=0;
             reset();
@@ -101,9 +101,10 @@ public:
     // New recording work must separately check admission after a nested
     // CPU/VRAM synchronization may have abandoned or submitted the slot.
     VkResult recordingStatus() const noexcept {
-        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
+        if(deviceLost_||descriptors_.deviceLost())return VK_ERROR_DEVICE_LOST;
         return state_==State::Recording&&!abandoned_&&cmd_?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
     }
+    VulkanQueueHealth* queueHealth() const noexcept{return descriptors_.queueHealth();}
     bool submissionAccepted() const noexcept{return state_==State::Submitted;}
     // A nested callback can still hold the command buffer. Disallow
     // submission immediately, but retain recording resources until discard.

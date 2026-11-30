@@ -2,6 +2,7 @@
 #pragma once
 #include "ambient_vulkan_raster.h"
 #include "ambient_ds_descriptor_budget.h"
+#include "ambient_queue_retirement.h"
 
 namespace ambient::melonds::vk {
 
@@ -15,7 +16,8 @@ public:
     DescriptorArena& operator=(const DescriptorArena&) = delete;
     ~DescriptorArena() { reset(); }
     VkResult initialize(VkDevice device, uint32_t sets, uint32_t uniforms,
-                        uint32_t images) noexcept {
+                        uint32_t images,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if (device_ || !device || !sets || (!uniforms && !images))
             return VK_ERROR_INITIALIZATION_FAILED;
         VkDescriptorPoolSize sizes[2]{};
@@ -28,15 +30,23 @@ public:
         ci.poolSizeCount = count;
         ci.pPoolSizes = sizes;
         VkDescriptorPool pool{};
-        auto result = vkCreateDescriptorPool(device, &ci, nullptr, &pool);
+        const auto result = vkCreateDescriptorPool(device, &ci, nullptr, &pool);
         if (result == VK_SUCCESS) {
             device_ = device;
             pool_ = pool;
+            health_=health;
             budget_.initialize({sets,uniforms,images});
         }
-        return result;
+        const auto status=health?health->observe(result):result;
+        if(result==VK_SUCCESS&&status!=VK_SUCCESS)reset();
+        return status;
     }
+    // Borrowed from the owning frame/context. The context outlives the
+    // arena, which clears the pointer on reset.
+    VulkanQueueHealth* queueHealth() const noexcept{return health_;}
+    bool deviceLost() const noexcept{return health_&&health_->lost();}
     VkResult allocate(const RasterProgram& program, VkDescriptorSet& result) const noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if (!pool_ || !program.spec() || !program.descriptorLayout() || result ||
             !program.spec()->bindingCount) return VK_ERROR_INITIALIZATION_FAILED;
         DescriptorCounts request{1,0,0};
@@ -54,9 +64,15 @@ public:
         ai.descriptorPool = pool_;
         ai.descriptorSetCount = 1;
         ai.pSetLayouts = &layout;
-        const auto status=acquireHandle(result,[&](auto* out){return vkAllocateDescriptorSets(device_, &ai, out);});
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
+        VkDescriptorSet owned{};
+        const auto status=acquireHandle(owned,[&](auto* out){return vkAllocateDescriptorSets(device_, &ai, out);});
+        // A successful driver allocation belongs to the pool even if
+        // another owner reported loss before we could expose the set.
         if(status==VK_SUCCESS)(void)budget_.record(request);
-        return status;
+        const auto observed=observe(status);
+        if(observed==VK_SUCCESS)result=owned;
+        return observed;
     }
     bool pressured() const noexcept {return budget_.pressured();}
     bool hasCapacity(DescriptorCounts request) const noexcept{return pool_&&budget_.fits(request);}
@@ -64,7 +80,7 @@ public:
     bool writeUniform(const RasterProgram& program, VkDescriptorSet set, uint32_t binding,
                       const VkDescriptorBufferInfo& buffer) const noexcept {
         const auto* spec = find(program, binding);
-        if (!pool_ || !set || !spec || spec->descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
+        if (deviceLost() || !pool_ || !set || !spec || spec->descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
             spec->descriptorCount != 1 || !buffer.buffer || !buffer.range)
             return false;
         VkWriteDescriptorSet write{};
@@ -74,13 +90,14 @@ public:
         write.descriptorCount = 1;
         write.descriptorType = spec->descriptorType;
         write.pBufferInfo = &buffer;
+        if(deviceLost())return false;
         vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
-        return true;
+        return !deviceLost();
     }
     bool writeImages(const RasterProgram& program, VkDescriptorSet set, uint32_t binding,
                      const VkDescriptorImageInfo* images, uint32_t count) const noexcept {
         const auto* spec = find(program, binding);
-        if (!pool_ || !set || !spec || spec->descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER ||
+        if (deviceLost() || !pool_ || !set || !spec || spec->descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER ||
             !images || count != spec->descriptorCount) return false;
         for (uint32_t i = 0; i < count; ++i) {
             const auto& image = images[i];
@@ -96,31 +113,37 @@ public:
         write.descriptorCount = count;
         write.descriptorType = spec->descriptorType;
         write.pImageInfo = images;
+        if(deviceLost())return false;
         vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
-        return true;
+        return !deviceLost();
     }
     // Fence must identify the submission which last used this arena.
     // Refuse to recycle descriptors until that submission has retired.
     VkResult recycle(VkFence fence) const noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if (!pool_ || !fence) return VK_ERROR_INITIALIZATION_FAILED;
-        const auto status = vkGetFenceStatus(device_, fence);
+        const auto status = observe(vkGetFenceStatus(device_, fence));
         return status==VK_SUCCESS?resetPool():status;
     }
     // Only after resetting an unsubmitted command buffer, or full retirement.
     VkResult discardUnsubmitted() const noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         return pool_?resetPool():VK_ERROR_INITIALIZATION_FAILED;
     }
     void reset() noexcept {
         if (pool_) vkDestroyDescriptorPool(device_, pool_, nullptr);
         device_ = VK_NULL_HANDLE;
         pool_ = VK_NULL_HANDLE;
+        health_=nullptr;
         budget_.initialize({});
     }
 private:
+    VkResult observe(VkResult r) const noexcept{return health_?health_->observe(r):r;}
     VkResult resetPool() const noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         const auto r=vkResetDescriptorPool(device_,pool_,0);
         if(r==VK_SUCCESS)budget_.recycle();
-        return r;
+        return observe(r);
     }
     static const VkDescriptorSetLayoutBinding* find(const RasterProgram& program,
                                                      uint32_t binding) noexcept {
@@ -133,6 +156,7 @@ private:
     VkDevice device_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     mutable DescriptorBudget budget_{};
+    VulkanQueueHealth* health_=nullptr;
 };
 
 } // namespace ambient::melonds::vk
