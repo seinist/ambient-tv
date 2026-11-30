@@ -97,6 +97,57 @@ class CoreLinkEvidenceTests(unittest.TestCase):
                     args = compile_with(*flags)
                     self.assertNotIn(root / "src/old.h", source_dependencies(args, root))
 
+    def test_shared_depfile_cannot_credit_another_compilation(self):
+        compiler = shutil.which("clang")
+        if compiler is None:
+            self.skipTest("clang unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "src/conditional.h").write_text("#define VALUE 5\n")
+            (root / "src/core.c").write_text(
+                '#ifdef USE_HEADER\n#include "conditional.h"\n#else\n#define VALUE 1\n#endif\nint pixel = VALUE;\n')
+            log = []
+            def run(*args):
+                command = [compiler, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+            run("-fPIC", "-MMD", "-MF", "shared.d", "-c", "src/core.c", "-o", "core.o")
+            original = log[:]
+            for after_link in (False, True):
+                with self.subTest(after_link=after_link):
+                    log[:] = original
+                    if after_link:
+                        run("-shared", "core.o", "-o", "core.so")
+                    run("-fPIC", "-DUSE_HEADER", "-MMD", "-MF", "./shared.d",
+                        "-c", "src/core.c", "-o", "other.o")
+                    if not after_link:
+                        run("-shared", "core.o", "-o", "core.so")
+                    self.assertIn("conditional.h", (root / "shared.d").read_text())
+                    with self.assertRaisesRegex(ValueError, "dependency file was overwritten"):
+                        target_commands("\n".join(log), root, root, root / "core.so", ("conditional.h",))
+            # Distinct output/depfile pairs retain the actual selected source.
+            log.clear()
+            run("-fPIC", "-MMD", "-MF", "shared.d", "-c", "src/core.c", "-o", "core.o")
+            run("-fPIC", "-DUSE_HEADER", "-MMD", "-MF", "other.d",
+                "-c", "src/core.c", "-o", "other.o")
+            run("-shared", "core.o", "-o", "core.so")
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("core.c",))
+            self.assertNotIn("src/conditional.h", graph["linked_source_files"])
+
+    def test_unsupported_recompile_cannot_reuse_old_object_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = ("clang -c src/old.c -o replaced.o\n"
+                   "clang -c src/live.c -o live.o\n"
+                   "clang -c -x c src/replacement.unknown -o replaced.o\n"
+                   "clang -shared replaced.o live.o -o core.so\n")
+            _, graph = target_commands(log, root, root, root / "core.so", ("live.c",))
+            self.assertEqual(graph["linked_source_files"], ["src/live.c"])
+            self.assertEqual(graph["unresolved_local_inputs"], ["replaced.o"])
+            with self.assertRaisesRegex(ValueError, "old.c"):
+                target_commands(log, root, root, root / "core.so", ("old.c",))
+
     def test_real_compiler_include_is_required_in_selected_link(self):
         compiler = shutil.which("clang++")
         if compiler is None:
