@@ -135,4 +135,38 @@ class GameCacheManifestTest {
             alias.delete()
         } finally { base.deleteRecursively() }
     }
+
+    @Test fun markerDecodingAndCancellationFailClosed() {
+        val base = Files.createTempDirectory("game-cache-marker-read").toFile()
+        try {
+            val root = File(base, "content").apply { mkdir() }
+            val marker = File(base, ".unpacked")
+            val file = File(root, "track.bin").apply { writeText("data") }
+            val stamp = "full-v2:1"
+            writeGameCacheManifest(marker, root, stamp, listOf(file), 1)
+            val valid = marker.readBytes()
+            for (invalid in listOf(byteArrayOf(), byteArrayOf(0xc0.toByte(), 0xaf.toByte()),
+                byteArrayOf(0xe2.toByte()), valid + byteArrayOf(0xff.toByte()))) {
+                marker.writeBytes(invalid)
+                assertNull(readGameCacheManifest(marker, root, stamp, 1))
+            }
+            marker.writeBytes(valid)
+            Thread.currentThread().interrupt()
+            try {
+                assertThrows(java.io.InterruptedIOException::class.java) {
+                    readGameCacheManifest(marker, root, stamp, 1)
+                }
+                assertThrows(java.io.InterruptedIOException::class.java) {
+                    writeGameCacheManifest(marker, root, "changed", listOf(file), 1)
+                }
+                assertTrue(Thread.currentThread().isInterrupted)
+            } finally { Thread.interrupted() }
+            assertArrayEquals(valid, marker.readBytes())
+            assertEquals(listOf(file), readGameCacheManifest(marker, root, stamp, 1))
+            assertFalse(base.listFiles()!!.any { it.name.startsWith(".game-manifest-") })
+            marker.delete()
+            marker.mkdir()
+            assertNull(readGameCacheManifest(marker, root, stamp, 1))
+        } finally { base.deleteRecursively() }
+    }
 }
