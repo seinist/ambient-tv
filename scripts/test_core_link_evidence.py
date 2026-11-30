@@ -20,6 +20,13 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             self.assertEqual(source_dependencies(["-c", "src/a.c", "-MFa.d"], root),
                              {root / name for name in expected})
 
+    def test_unicode_whitespace_and_literal_backslash_before_colon(self):
+        # GCC emits these bytes literally in prerequisites. Unicode spaces
+        # are filename characters, not Make token separators.
+        rule = "a.o: src/a.c src/a\u00a0b.h src/a\\:b.h src/a\\\\#b.h\n"
+        self.assertEqual(depfile_prerequisites(rule, "fixture.d"),
+                         ["src/a.c", "src/a\u00a0b.h", "src/a\\:b.h", "src/a\\#b.h"])
+
     def test_empty_and_malformed_rules(self):
         for rule in ("", "missing separator\n", "a\\:b\n", "# comment\n"):
             with self.subTest(rule=rule), self.assertRaisesRegex(ValueError, "Invalid compiler dependency rule"):

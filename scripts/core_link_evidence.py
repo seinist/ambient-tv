@@ -43,12 +43,12 @@ def depfile_prerequisites(content, file):
                 count += 1
                 i += 1
             following = rule[i:i+1]
-            if following and following.isspace():
+            if following and following in " \t\r":
                 word.extend("\\" * (count // 2))
                 if count % 2:
                     word.append(following)
                     i += 1
-            elif following in ("#", ":"):
+            elif following == "#" or (following == ":" and target):
                 word.extend("\\" * (count - 1))
                 word.append(following)
                 i += 1
@@ -63,7 +63,7 @@ def depfile_prerequisites(content, file):
             target = False
         elif char == "#":
             break
-        elif char.isspace():
+        elif char in " \t\r":
             if word:
                 words.append("".join(word))
                 word.clear()
