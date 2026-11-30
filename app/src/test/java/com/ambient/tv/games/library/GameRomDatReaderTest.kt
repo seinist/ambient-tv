@@ -64,6 +64,8 @@ class GameRomDatReaderTest {
         for (tail in listOf(
             " game ( name \"Truncated\" rom ( name partial.pak crc AABBCCDD )",
             " game ( name \"unterminated",
+            " game",
+            " machine ",
             " )",
             " comment " + "(".repeat(65) + ")".repeat(65),
         )) {

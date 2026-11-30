@@ -574,8 +574,11 @@ class GameLibraryRepository @Inject constructor(
         systemId: String, removing: Boolean = false, read: ((GameRomDatReader.Entry) -> Unit) -> Int,
     ): Int = scanLock.withLock {
         require(GameSystems.byId(systemId) != null)
-        withContext(Dispatchers.IO) {
+        // DAT parsing and SQLite writes are blocking. Interrupt the import worker on
+        // cancellation so its transaction rolls back instead of publishing a partial job.
+        kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
             synchronized(queryLock) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 val configuration = ensureQueryIndex()
                 val writable = db.writableDatabase
                 writable.beginTransaction()
@@ -632,6 +635,7 @@ class GameLibraryRepository @Inject constructor(
                     val affected = writable.rawQuery("SELECT file_id FROM game_entries WHERE system_id=?",
                         arrayOf(systemId)).use { rows -> buildSet { while (rows.moveToNext()) add(rows.getString(0)) } }
                     refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true)
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
                     writable.setTransactionSuccessful()
                     changed()
                     imported

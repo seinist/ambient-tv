@@ -257,6 +257,32 @@ class GameLibraryRepositoryQueryTest {
         assertTrue(library.searchDatTitles("snes", "Mario", 0).isEmpty())
     }
 
+    @Test fun cancellingBlockedDatImportRestoresPreviousCatalog() = runBlocking {
+        val library = repository()
+        val entered = CompletableDeferred<Unit>()
+        val released = CompletableDeferred<Unit>()
+        val input = object : java.io.FilterInputStream(
+            "game ( name \"Replacement\" rom ( crc 12345678 ) )".byteInputStream()
+        ) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = super.read(b, off, len)
+                if (n >= 0) return n
+                entered.complete(Unit)
+                try {
+                    Thread.sleep(30_000)
+                    return -1
+                } finally { released.complete(Unit) }
+            }
+        }
+        val job = launch { library.importDat("snes", input) }
+        try {
+            withTimeout(5_000) { entered.await() }
+            withTimeout(5_000) { job.cancelAndJoin(); released.await() }
+            assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "verified"))
+            assertTrue(library.searchDatTitles("snes", "replacement").isEmpty())
+        } finally { job.cancelAndJoin() }
+    }
+
     @Test fun engineDatSharedResourcesKeepAllSearchNamesButNeverCertifyAnEdition() = runBlocking {
         seed("shared", folder = "root", system = "doom", filename = "shared.wad")
         seed("unique", folder = "root", system = "doom", filename = "unique.wad")

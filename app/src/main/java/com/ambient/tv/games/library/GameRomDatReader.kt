@@ -136,6 +136,10 @@ object GameRomDatReader {
                 else -> {
                     val key = token.text.lowercase(Locale.ROOT)
                     val next = tokens.next()
+                    // EOF immediately after a new record keyword is also truncation,
+                    // even though the opening parenthesis was never received.
+                    if (blocks.isEmpty() && !token.quoted && key in TOP_LEVEL_BLOCKS &&
+                        next != ClrMameProTokens.OPEN) throw IOException("Truncated DAT record")
                     token = when {
                         next == ClrMameProTokens.OPEN -> {
                             open(if (token.quoted) "" else key)
@@ -160,6 +164,7 @@ object GameRomDatReader {
     }
 
     private val GAME_BLOCKS = setOf("game", "machine")
+    private val TOP_LEVEL_BLOCKS = GAME_BLOCKS + setOf("clrmamepro", "header")
     private val CRC = Regex("[0-9A-F]{8}")
 }
 
