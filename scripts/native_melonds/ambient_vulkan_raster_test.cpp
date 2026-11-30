@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "raster_abi.h"
 #include "ambient_vulkan_target.h"
+#include "ambient_vulkan_descriptors.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -166,6 +167,201 @@ static void executeClear(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     std::puts("PASS actual DS clear shader color and attribute attachment readback");
 }
 
+// Exercise the real two-screen final compositor including brightness,
+// per-scanline screen swap, array layer targets and bound texture/UBO ABI.
+static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t family) {
+    constexpr VkExtent2D extent{8,8};
+    constexpr VkDeviceSize pixels = extent.width*extent.height*4;
+    constexpr VkDeviceSize vertexOffset=1024, readOffset=2048;
+    RasterImage mainImage, subImage, aux, output;
+    const auto inputUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    check(mainImage.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,inputUsage,
+                               VK_IMAGE_ASPECT_COLOR_BIT), "main display image");
+    check(subImage.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,inputUsage,
+                              VK_IMAGE_ASPECT_COLOR_BIT), "sub display image");
+    check(aux.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,inputUsage,
+                         VK_IMAGE_ASPECT_COLOR_BIT,true), "single-layer array auxiliary image");
+    check(output.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,2,
+          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+          VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT), "dual display image");
+    VkImageView layers[2]{};
+    TargetAttachment colors[2]{};
+    for (unsigned i=0;i<2;++i) {
+        check(output.layerView(i,VK_IMAGE_ASPECT_COLOR_BIT,layers[i]), "display layer view");
+        colors[i].view = layers[i];
+        colors[i].format = VK_FORMAT_R8G8B8A8_UNORM;
+        colors[i].load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        colors[i].initial = VK_IMAGE_LAYOUT_UNDEFINED;
+    }
+    RasterTarget target;
+    check(target.initialize(device,extent,colors,2), "display target");
+    RasterProgram program;
+    check(program.initialize(device,generated::display), "display program");
+    RasterState state;
+    VkPipeline pipeline{};
+    check(program.createPipeline(target.pass(),0,state,VK_NULL_HANDLE,pipeline), "display pipeline");
+
+    VkBufferCreateInfo bc{};
+    bc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bc.size = readOffset + 2*pixels;
+    bc.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
+               VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer buffer{};
+    check(vkCreateBuffer(device,&bc,nullptr,&buffer), "display buffer");
+    VkMemoryRequirements requirements{};
+    vkGetBufferMemoryRequirements(device,buffer,&requirements);
+    VkMemoryAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    ai.allocationSize = requirements.size;
+    require(memoryType(physical,requirements.memoryTypeBits,
+                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                       ai.memoryTypeIndex), "display coherent memory");
+    VkDeviceMemory memory{};
+    check(vkAllocateMemory(device,&ai,nullptr,&memory), "display buffer memory");
+    check(vkBindBufferMemory(device,buffer,memory,0), "bind display buffer");
+    void* mapped=nullptr;
+    check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped), "map display buffer");
+    struct alignas(16) FinalConfig {
+        uint32_t swap[192]{};
+        int32_t scale=1, auxLayer=0, dispA=1, dispB=1;
+        int32_t brightA=2, brightB=0, factorA=8, factorB=0;
+        float auxColorFactor=63.0f;
+        uint32_t padding[3]{};
+    } config;
+    static_assert(sizeof(FinalConfig)==816 && offsetof(FinalConfig,scale)==768 &&
+                  offsetof(FinalConfig,auxColorFactor)==800, "pinned std140 display layout");
+    for (unsigned i=96;i<192;++i) config.swap[i]=1;
+    std::memcpy(mapped,&config,sizeof(config));
+    const float vertices[]{-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1};
+    std::memcpy(static_cast<uint8_t*>(mapped)+vertexOffset,vertices,sizeof(vertices));
+    VkSamplerCreateInfo si{};
+    si.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    si.magFilter = si.minFilter = VK_FILTER_NEAREST;
+    si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    VkSampler sampler{};
+    check(vkCreateSampler(device,&si,nullptr,&sampler), "display sampler");
+    DescriptorArena arena;
+    check(arena.initialize(device,2,2,6), "display descriptor arena");
+    VkDescriptorSet set{};
+    check(arena.allocate(program,set), "display descriptor set");
+    VkDescriptorBufferInfo ub{buffer,0,sizeof(config)};
+    require(arena.writeUniform(program,set,10,ub), "display config binding");
+    const VkImageView views[]{mainImage.view(),subImage.view(),aux.view()};
+    for (unsigned i=0;i<3;++i) {
+        VkDescriptorImageInfo image{sampler,views[i],VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        require(arena.writeImages(program,set,22+i,&image,1), "display texture binding");
+        require(!arena.writeImages(program,set,22+i,&image,0), "invalid image count admitted");
+    }
+    require(!arena.writeUniform(program,set,22,ub), "sampler admitted as UBO");
+    VkCommandPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    poolInfo.queueFamilyIndex = family;
+    VkCommandPool pool{};
+    check(vkCreateCommandPool(device,&poolInfo,nullptr,&pool), "display command pool");
+    VkCommandBufferAllocateInfo alloc{};
+    alloc.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    alloc.commandPool = pool;
+    alloc.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    alloc.commandBufferCount = 1;
+    VkCommandBuffer cmd{};
+    check(vkAllocateCommandBuffers(device,&alloc,&cmd), "display command buffer");
+    VkCommandBufferBeginInfo begin{};
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    check(vkBeginCommandBuffer(cmd,&begin), "display begin");
+    const VkImage inputs[]{mainImage.image(),subImage.image(),aux.image()};
+    for (unsigned i=0;i<3;++i) {
+        VkImageMemoryBarrier b{};
+        b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = inputs[i];
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             0,0,nullptr,0,nullptr,1,&b);
+        VkClearColorValue fill{};
+        fill.float32[0]=i==0 ? 1.0f : 0.0f;
+        fill.float32[2]=i==1 ? 1.0f : 0.0f;
+        fill.float32[3]=1.0f;
+        vkCmdClearColorImage(cmd,inputs[i],VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&fill,1,&b.subresourceRange);
+        b.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+        b.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                             0,0,nullptr,0,nullptr,1,&b);
+    }
+    VkClearValue clears[2]{};
+    require(target.begin(cmd,clears,2), "begin display target");
+    const VkViewport viewport{0,0,float(extent.width),float(extent.height),0,1};
+    const VkRect2D rect{{0,0},extent};
+    require(program.record(cmd,pipeline,set,buffer,vertexOffset,VK_NULL_HANDLE,0,6,
+                           viewport,rect,nullptr,0), "record display pass");
+    vkCmdEndRenderPass(cmd);
+    VkImageMemoryBarrier b{};
+    b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    b.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    b.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
+    b.oldLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    b.newLayout=VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    b.image=output.image();
+    b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,2};
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&b);
+    VkBufferImageCopy copy{};
+    copy.bufferOffset=readOffset;
+    copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,2};
+    copy.imageExtent={extent.width,extent.height,1};
+    vkCmdCopyImageToBuffer(cmd,output.image(),VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
+    VkBufferMemoryBarrier host{};
+    host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+    host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+    host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
+    host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    host.buffer=buffer; host.offset=readOffset; host.size=2*pixels;
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+                         0,0,nullptr,1,&host,0,nullptr);
+    check(vkEndCommandBuffer(cmd), "display end");
+    VkQueue queue{};
+    vkGetDeviceQueue(device,family,0,&queue);
+    VkFenceCreateInfo fi{};
+    fi.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence{};
+    check(vkCreateFence(device,&fi,nullptr,&fence), "display fence");
+    require(arena.recycle(fence)==VK_NOT_READY,"unretired descriptor arena recycled");
+    VkSubmitInfo submit{};
+    submit.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount=1; submit.pCommandBuffers=&cmd;
+    check(vkQueueSubmit(queue,1,&submit,fence),"display submit");
+    check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull),"display retire");
+    const auto* bytes=static_cast<const uint8_t*>(mapped)+readOffset;
+    for (unsigned layer=0;layer<2;++layer) for (unsigned y=0;y<extent.height;++y)
+        for (unsigned x=0;x<extent.width;++x) {
+            const bool red = (layer==0) == (y>=extent.height/2);
+            const auto* pixel=bytes+layer*pixels+4*(y*extent.width+x);
+            require(std::abs(int(pixel[0])-(red?124:0))<=1 &&
+                    pixel[1]==0 && std::abs(int(pixel[2])-(red?0:252))<=1 && pixel[3]==255,
+                    "DS display brightness / screen swap mismatch");
+        }
+    check(arena.recycle(fence),"retired descriptor arena recycle");
+    arena.reset();
+    vkDestroyFence(device,fence,nullptr);
+    vkDestroyCommandPool(device,pool,nullptr);
+    vkDestroySampler(device,sampler,nullptr);
+    vkUnmapMemory(device,memory);
+    vkDestroyBuffer(device,buffer,nullptr);
+    vkFreeMemory(device,memory,nullptr);
+    vkDestroyPipeline(device,pipeline,nullptr);
+    program.reset(); target.reset();
+    for (auto view:layers) vkDestroyImageView(device,view,nullptr);
+    std::puts("PASS actual DS dual-screen shader brightness, scanline swap and descriptor retirement");
+}
+
 int main() {
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -288,6 +484,7 @@ int main() {
     }
     require(tested == 13, "incomplete DS raster catalog");
     executeClear(physical,device,family);
+    executeDisplay(physical,device,family);
     vkDestroyPipelineCache(device, cache, nullptr);
     vkDestroyDevice(device, nullptr);
     vkDestroyInstance(instance, nullptr);

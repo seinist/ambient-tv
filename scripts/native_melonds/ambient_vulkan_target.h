@@ -31,7 +31,7 @@ public:
     ~RasterImage() { reset(); }
     VkResult initialize(VkPhysicalDevice physical, VkDevice device, VkFormat format,
                         VkExtent2D extent, uint32_t layers, VkImageUsageFlags usage,
-                        VkImageAspectFlags sampledAspect) noexcept {
+                        VkImageAspectFlags sampledAspect, bool arrayView = false) noexcept {
         if (device_ || !physical || !device || format == VK_FORMAT_UNDEFINED ||
             !extent.width || !extent.height || !layers || !usage || !sampledAspect)
             return VK_ERROR_INITIALIZATION_FAILED;
@@ -70,7 +70,7 @@ public:
         if (result != VK_SUCCESS) return fail(result);
         result = vkBindImageMemory(device_, image_, memory_, 0);
         if (result != VK_SUCCESS) return fail(result);
-        result = makeView(sampledAspect, 0, layers, layers == 1 ? VK_IMAGE_VIEW_TYPE_2D :
+        result = makeView(sampledAspect, 0, layers, layers == 1 && !arrayView ? VK_IMAGE_VIEW_TYPE_2D :
                           VK_IMAGE_VIEW_TYPE_2D_ARRAY, view_);
         if (result != VK_SUCCESS) return fail(result);
         return VK_SUCCESS;
