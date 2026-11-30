@@ -476,20 +476,8 @@ object GameArchives {
     ): File? {
         require(maxOutputBytes in 1..MAX_BYTES)
         fun write(name: String, expectedSize: Long, input: InputStream, expectedCrc: Long? = null): File {
-            return input.use { source ->
-                if (expectedSize > maxOutputBytes) throw GameArchiveException("Unpacked ROM exceeds cache budget")
-                val target = GameArchivePaths(content).file(name)
-                val partial = File.createTempFile(".rom-stage-", ".partial", target.parentFile)
-                try {
-                    partial.outputStream().buffered(256 * 1024).use { output ->
-                        copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
-                    }
-                    if (!partial.renameTo(target)) throw GameArchiveException("Cannot complete extracted ROM")
-                    target
-                } finally {
-                    partial.delete()
-                }
-            }
+            return publishStagedGameRom(input, { GameArchivePaths(content).file(name) },
+                expectedSize, maxOutputBytes, expectedCrc, onProgress)
         }
         val fullExtractionFormats = setOf("cue", "gdi", "m3u", "iso", "wad", "iwad", "pwad", "pk3", "ipk3", "pak")
         fun requiresFullExtraction(name: String): Boolean = GameSystems.extension(name) in fullExtractionFormats
