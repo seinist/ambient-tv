@@ -8,7 +8,8 @@ import subprocess
 import os
 import tempfile
 
-from core_pgo_training import read_json, receipt_inventory, stage_profiles
+from core_artifact_snapshot import snapshot
+from core_pgo_training import MAX_PROFILES, MAX_TOTAL_BYTES, SHA, read_json, receipt_inventory, stage_profiles
 
 def digest(path):
     with path.open("rb") as stream:
@@ -25,19 +26,57 @@ def recipe_digest(root, core, abi, ndk):
         raise ValueError("Expected one PGO build recipe")
     return fingerprint(jobs[0], ndk, root)
 
-def verify(directory, core, abi, commit, ndk, sha256, source_recipe):
-    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+def verify(directory, core, abi, commit, ndk, sha256, source_recipe,
+           require_training_receipt=False, stage=None):
+    if not SHA.fullmatch(sha256):
         raise ValueError("Expected explicit SHA-256 of trained profile")
     data = directory / "ambient.profdata"
-    metadata = json.loads((directory / "metadata.json").read_text())
-    if not re.fullmatch(r"[0-9a-f]{64}", source_recipe):
+    metadata, _ = read_json(directory / "metadata.json")
+    if not SHA.fullmatch(source_recipe):
         raise ValueError("Expected source recipe digest")
     expected = {"core": core, "abi": abi, "commit": commit, "ndk": ndk,
                 "source_recipe": source_recipe}
     if any(metadata.get(key) != value for key, value in expected.items()):
         raise ValueError("Profile belongs to a different core, ABI, pin or compiler")
-    if metadata.get("sha256") != sha256 or digest(data) != sha256 or not data.stat().st_size:
+    if metadata.get("sha256") != sha256:
         raise ValueError("Profile integrity mismatch")
+    if require_training_receipt:
+        hashes = metadata.get("training_inputs")
+        if (any(not isinstance(metadata.get(key), str) or not SHA.fullmatch(metadata[key])
+                for key in ("training_receipt_sha256", "binary_sha256"))
+                or not isinstance(hashes, list) or not 1 <= len(hashes) <= MAX_PROFILES
+                or any(not isinstance(value, str) or not SHA.fullmatch(value) for value in hashes)):
+            raise ValueError("Missing or invalid receipt-bound training provenance")
+
+    def verify_bytes(output=None):
+        with snapshot(data) as (stream, size):
+            if size > MAX_TOTAL_BYTES:
+                raise ValueError("Merged profile exceeds byte budget")
+            hasher = hashlib.sha256()
+            remaining = size
+            while remaining:
+                chunk = stream.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    raise ValueError("Merged profile shrank during verification")
+                hasher.update(chunk)
+                if output is not None:
+                    output.write(chunk)
+                remaining -= len(chunk)
+            if stream.read(1) or hasher.hexdigest() != sha256:
+                raise ValueError("Profile integrity mismatch")
+
+    if stage is None:
+        verify_bytes()
+    else:
+        # Only the verified private copy is passed to the compiler. Link the
+        # complete temporary file without replacing an existing destination.
+        fd, temporary = tempfile.mkstemp(prefix=".profdata-", dir=stage.parent)
+        try:
+            with os.fdopen(fd, "wb") as output:
+                verify_bytes(output)
+            os.link(temporary, stage)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
     return metadata
 
 def merge(llvm_profdata, directory, report, inputs, training_receipt=None):
@@ -82,6 +121,8 @@ def main():
     p.add_argument("--directory", type=Path, required=True)
     for name in ("core", "abi", "commit", "ndk", "sha256", "source-recipe"):
         p.add_argument("--" + name, required=True)
+    p.add_argument("--require-training-receipt", action="store_true")
+    p.add_argument("--stage", type=Path)
     p = sub.add_parser("recipe")
     p.add_argument("--root", type=Path, default=Path.cwd())
     p.add_argument("--core", required=True)
