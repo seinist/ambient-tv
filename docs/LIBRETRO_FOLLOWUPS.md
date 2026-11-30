@@ -208,6 +208,23 @@ cannot silently pass index repair. An authenticated predecessor still supplies
 the monotonic timestamp barrier even if its old core entries are not admissible.
 An invalid historical snapshot may require a new release or manual repair.
 
+Release and reuse verification now bind the signed outer ZIP digest, inner
+binary digest and ZIP metadata to the same regular no-follow file descriptor.
+The complete staged inventory is rechecked against observed device/inode,
+mode, size, mtime and ctime before returning; already verified ZIP and metadata
+bytes are not hashed a second time. Only source packages need an additional
+full read in that final inventory phase. Manifest/signature reads retain the
+8 MiB limit, build-evidence JSON is bounded to 128 MiB. The central-directory
+footer and exact single-entry extent are checked before ZipFile parsing, with
+ZIP64/multidisk/extra-directory layouts rejected. Production seekable zip -q -X
+archives and ordinary ZIP comments remain supported; noncanonical historical
+archives may need repackaging. Reuse and index recovery also recheck the
+observed staging directory, reject symlink/special-file inputs and check file
+identity before descriptor-relative cleanup. These are observed-change checks,
+not atomic filesystem transactions or a guarantee against arbitrary concurrent
+writes after the final check. The new host regressions are discovered by the
+shared test_core_*.py policy gate.
+
 The local roundtrip exercised all three public profiles with 260 synthetic
 core/ABI jobs each, null/delta/full selection, historical source reuse and actual
 Git/OpenSSL promotion. The snapshot tests used real fixture ZIPs and files,
