@@ -34,23 +34,25 @@ class HandySuzyTest(unittest.TestCase):
                             str(path), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=90)
 
-    def test_default_wrap_only(self):
+    def test_default_safety_patches(self):
         self.assertIn("handy", COMPATIBILITY_HOTPATH_CORES)
         patches = [(path, old, new) for path, old, new in PATCHES["handy"]
                    if remaining_compatibility_patch("handy", path, old)]
-        self.assertEqual(len(patches), 1)
-        relative, old, new = patches[0]
-        self.assertEqual(relative, "lynx/susie.cpp")
+        self.assertEqual({path for path, _, _ in patches}, {"lynx/susie.cpp", "lynx/mikie.cpp"})
+        self.assertEqual(len(patches), 2)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            target = root / relative
-            target.parent.mkdir()
-            target.write_text(old)
+            for relative, old, new in patches:
+                target = root / relative
+                target.parent.mkdir(exist_ok=True)
+                target.write_text(old)
             prepare_remaining(root, "handy", replace_once, compatibility_only=True)
-            self.assertEqual(target.read_text(), new)
+            for relative, _, new in patches:
+                self.assertEqual((root / relative).read_text(), new)
         for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"):
             for profile in ("baseline", "optimized", "optimized-a57"):
-                self.assertIn(relative, patched_sources("handy", abi, profile))
+                self.assertTrue({"lynx/susie.cpp", "lynx/mikie.cpp"} <=
+                                patched_sources("handy", abi, profile))
 
 
 if __name__ == "__main__":
