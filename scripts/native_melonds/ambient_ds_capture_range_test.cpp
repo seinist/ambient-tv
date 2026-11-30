@@ -53,6 +53,6 @@ int main(){
     assert(selectCaptureSprite(nullptr,7,0,128,8,8)==-1);
     assert(selectCaptureSprite(nullptr,7,0,128,0,8)==-1);
     assert(selectCaptureRange(nullptr,15,15,0,32768,128)==-1);
-    std::printf("PASS %u bitmap sprite rectangle cases\\n",sprites);
+    std::printf("PASS %u bitmap sprite rectangle cases\n",sprites);
     std::printf("PASS %u capture range/width cases and mixed-owner controls\n",count);
 }

@@ -174,17 +174,12 @@ NATIVE_ENGINE_PATCHES = [
     [
         "src/GPU.h",
         "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;",
-        "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;\n    virtual bool CaptureSyncPending(u32 bank, u32 start, u32 len) const noexcept {\n        (void)bank; (void)start; (void)len; return false;\n    }\n    virtual void InvalidateCapture(u32 bank, u32 start, u32 len) noexcept {\n        (void)bank; (void)start; (void)len;\n    }\n    virtual void RetireCapture(u32 bank, u32 start, u32 len) noexcept {\n        (void)bank; (void)start; (void)len;\n    }\n    virtual bool PrepareCaptureBankRemap(u32 bank) noexcept { (void)bank; return false; }\n    virtual bool CaptureFullyCovered(u32 bank, u32 start, u32 len) const noexcept {\n        (void)bank; (void)start; (void)len; return true;\n    }\n    virtual bool AmbientCaptureMetadata() const noexcept { return false; }"
+        "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;\n    virtual bool CaptureSyncPending(u32 bank, u32 start, u32 len) const noexcept {\n        (void)bank; (void)start; (void)len; return false;\n    }\n    virtual void InvalidateCapture(u32 bank, u32 start, u32 len) noexcept {\n        (void)bank; (void)start; (void)len;\n    }\n    virtual void RetireCapture(u32 bank, u32 start, u32 len) noexcept {\n        (void)bank; (void)start; (void)len;\n    }\n    virtual bool PrepareCaptureBankRemap(u32 bank) noexcept { (void)bank; return false; }\n    virtual bool CaptureFullyCovered(u32 bank, u32 start, u32 len) const noexcept {\n        (void)bank; (void)start; (void)len; return true;\n    }\n    virtual bool AmbientCaptureMetadata() const noexcept { return false; }\n    virtual void SyncAmbientCaptureBank(u32 bank) noexcept { (void)bank; }"
     ],
     [
         "src/GPU.cpp",
         "    if (flags & CBFlag_Synced)\n    {\n        if (write)",
         "    if ((flags & CBFlag_Synced) && !Rend->CaptureSyncPending(bank, start, len))\n    {\n        if (write)"
-    ],
-    [
-        "src/GPU.cpp",
-        "        if (flags & CBFlag_Synced)\n            continue;\n\n        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n\n        Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n        VRAMCBFlagsClear(bank, start);",
-        "        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n        if (!(flags & CBFlag_Synced) || Rend->CaptureSyncPending(bank, start, len))\n            Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n\n        // SyncAll is used before replacing the renderer and saving state.\n        // Even a previously synced capture must lose its GPU mapping.\n        VRAMCBFlagsClear(bank, start);"
     ],
     [
         "src/GPU.cpp",
@@ -196,14 +191,56 @@ NATIVE_ENGINE_PATCHES = [
         "        // the renderer will need to use the emulated VRAM contents\n        VRAMCBFlagsClear(bank, start);",
         "        // the renderer will need to use the emulated VRAM contents\n        Rend->InvalidateCapture(bank, start, len);\n        VRAMCBFlagsClear(bank, start);"
     ],
-    ["src/GPU.h","    int GetCaptureBlock_LCDC(u32 offset);","    int GetCaptureBlock_LCDC(u32 offset);\n    // Native renderer flushes the old scanline chunk before remapping.\n    void RefreshAmbientCaptureMapping() { CheckCaptureStart(); }"],
-    ["src/GPU.cpp","        Rend->SyncVRAMCapture(dstbank, oldstart, oldsize, (oldflags & CBFlag_Complete));\n        VRAMCBFlagsClear(dstbank, oldstart);","        Rend->SyncVRAMCapture(dstbank, oldstart, oldsize, (oldflags & CBFlag_Complete));\n        Rend->RetireCapture(dstbank, oldstart, oldsize);\n        VRAMCBFlagsClear(dstbank, oldstart);"],
-    ["src/GPU.h","    void CheckCaptureStart();","    void PrepareAmbientCaptureBankRemap(u32 bank, bool cpuOnly) noexcept;\n    void CheckCaptureStart();"],
-    ["src/GPU.cpp","void GPU::MapVRAM_AB(u32 bank, u8 cnt) noexcept\n{\n    cnt &= 0x9B;\n\n    u8 oldcnt = VRAMCNT[bank];\n    VRAMCNT[bank] = cnt;","void GPU::MapVRAM_AB(u32 bank, u8 cnt) noexcept\n{\n    cnt &= 0x9B;\n\n    u8 oldcnt = VRAMCNT[bank];\n    if (oldcnt != cnt && (oldcnt & 0x83) == 0x80 && (cnt & 0x83) != 0x80)\n        PrepareAmbientCaptureBankRemap(bank, false);\n    VRAMCNT[bank] = cnt;"],
-    ["src/GPU.cpp","void GPU::MapVRAM_CD(u32 bank, u8 cnt) noexcept\n{\n    cnt &= 0x9F;\n\n    u8 oldcnt = VRAMCNT[bank];\n    VRAMCNT[bank] = cnt;","void GPU::MapVRAM_CD(u32 bank, u8 cnt) noexcept\n{\n    cnt &= 0x9F;\n\n    u8 oldcnt = VRAMCNT[bank];\n    const bool cpuOnly = (cnt & 0x87) == 0x82;\n    if (oldcnt != cnt && (cpuOnly || ((oldcnt & 0x87) == 0x80 && (cnt & 0x87) != 0x80)))\n        PrepareAmbientCaptureBankRemap(bank, cpuOnly);\n    VRAMCNT[bank] = cnt;"],
-    ["src/GPU.cpp","void GPU::CheckCaptureStart()\n{","void GPU::PrepareAmbientCaptureBankRemap(u32 bank, bool cpuOnly) noexcept\n{\n    // Opt-in: existing software/GL renderers retain their original contract.\n    if (!Rend || !Rend->PrepareCaptureBankRemap(bank)) return;\n    for (u32 b = 0; b < 4; ++b)\n    {\n        const u16 flags = VRAMCaptureBlockFlags[(bank << 2) | b];\n        if (!(flags & CBFlag_IsCapture)) continue;\n        const u32 start = flags & 3, size = (flags >> 6) & 3;\n        if (!cpuOnly && Rend->CaptureFullyCovered(bank, start, size))\n        {\n            // Raw VRAM must also be coherent for mixed-format consumers.\n            if (!(flags & CBFlag_Synced) || Rend->CaptureSyncPending(bank, start, size))\n            {\n                Rend->SyncVRAMCapture(bank, start, size, (flags & CBFlag_Complete));\n                VRAMCBFlagsOr(bank, start, CBFlag_Synced);\n            }\n            continue;\n        }\n        Rend->SyncVRAMCapture(bank, start, size, (flags & CBFlag_Complete));\n        Rend->RetireCapture(bank, start, size);\n        VRAMCBFlagsClear(bank, start);\n    }\n}\n\nvoid GPU::CheckCaptureStart()\n{"],
-    ["src/GPU.cpp","            info[b] = flags & 0xF;","            info[b] = Rend && Rend->AmbientCaptureMetadata() ? flags : (flags & 0xF);"],
-    ["src/GPU.cpp","            info[b] = cbf & 0xF;","            info[b] = Rend && Rend->AmbientCaptureMetadata() ? cbf : (cbf & 0xF);"]
+    [
+        "src/GPU.h",
+        "    int GetCaptureBlock_LCDC(u32 offset);",
+        "    int GetCaptureBlock_LCDC(u32 offset);\n    // Native renderer flushes the old scanline chunk before remapping.\n    void RefreshAmbientCaptureMapping() { CheckCaptureStart(); }"
+    ],
+    [
+        "src/GPU.cpp",
+        "        Rend->SyncVRAMCapture(dstbank, oldstart, oldsize, (oldflags & CBFlag_Complete));\n        VRAMCBFlagsClear(dstbank, oldstart);",
+        "        Rend->SyncVRAMCapture(dstbank, oldstart, oldsize, (oldflags & CBFlag_Complete));\n        Rend->RetireCapture(dstbank, oldstart, oldsize);\n        VRAMCBFlagsClear(dstbank, oldstart);"
+    ],
+    [
+        "src/GPU.h",
+        "    void CheckCaptureStart();",
+        "    void PrepareAmbientCaptureBankRemap(u32 bank, bool cpuOnly) noexcept;\n    void CheckCaptureStart();"
+    ],
+    [
+        "src/GPU.cpp",
+        "void GPU::MapVRAM_AB(u32 bank, u8 cnt) noexcept\n{\n    cnt &= 0x9B;\n\n    u8 oldcnt = VRAMCNT[bank];\n    VRAMCNT[bank] = cnt;",
+        "void GPU::MapVRAM_AB(u32 bank, u8 cnt) noexcept\n{\n    cnt &= 0x9B;\n\n    u8 oldcnt = VRAMCNT[bank];\n    if (oldcnt != cnt && (oldcnt & 0x83) == 0x80 && (cnt & 0x83) != 0x80)\n        PrepareAmbientCaptureBankRemap(bank, false);\n    VRAMCNT[bank] = cnt;"
+    ],
+    [
+        "src/GPU.cpp",
+        "void GPU::MapVRAM_CD(u32 bank, u8 cnt) noexcept\n{\n    cnt &= 0x9F;\n\n    u8 oldcnt = VRAMCNT[bank];\n    VRAMCNT[bank] = cnt;",
+        "void GPU::MapVRAM_CD(u32 bank, u8 cnt) noexcept\n{\n    cnt &= 0x9F;\n\n    u8 oldcnt = VRAMCNT[bank];\n    const bool cpuOnly = (cnt & 0x87) == 0x82;\n    if (oldcnt != cnt && (cpuOnly || ((oldcnt & 0x87) == 0x80 && (cnt & 0x87) != 0x80)))\n        PrepareAmbientCaptureBankRemap(bank, cpuOnly);\n    VRAMCNT[bank] = cnt;"
+    ],
+    [
+        "src/GPU.cpp",
+        "void GPU::CheckCaptureStart()\n{",
+        "void GPU::PrepareAmbientCaptureBankRemap(u32 bank, bool cpuOnly) noexcept\n{\n    // Opt-in: existing software/GL renderers retain their original contract.\n    if (!Rend || !Rend->PrepareCaptureBankRemap(bank)) return;\n    for (u32 b = 0; b < 4; ++b)\n    {\n        const u16 flags = VRAMCaptureBlockFlags[(bank << 2) | b];\n        if (!(flags & CBFlag_IsCapture)) continue;\n        const u32 start = flags & 3, size = (flags >> 6) & 3;\n        if (!cpuOnly && Rend->CaptureFullyCovered(bank, start, size))\n        {\n            // Raw VRAM must also be coherent for mixed-format consumers.\n            if (!(flags & CBFlag_Synced) || Rend->CaptureSyncPending(bank, start, size))\n            {\n                Rend->SyncVRAMCapture(bank, start, size, (flags & CBFlag_Complete));\n                VRAMCBFlagsOr(bank, start, CBFlag_Synced);\n            }\n            continue;\n        }\n        Rend->SyncVRAMCapture(bank, start, size, (flags & CBFlag_Complete));\n        Rend->RetireCapture(bank, start, size);\n        VRAMCBFlagsClear(bank, start);\n    }\n}\n\nvoid GPU::CheckCaptureStart()\n{"
+    ],
+    [
+        "src/GPU.cpp",
+        "            info[b] = flags & 0xF;",
+        "            info[b] = Rend && Rend->AmbientCaptureMetadata() ? flags : (flags & 0xF);"
+    ],
+    [
+        "src/GPU.cpp",
+        "            info[b] = cbf & 0xF;",
+        "            info[b] = Rend && Rend->AmbientCaptureMetadata() ? cbf : (cbf & 0xF);"
+    ],
+    [
+        "src/GPU.h",
+        "    int GetCaptureBlock_LCDC(u32 offset);",
+        "    int GetCaptureBlock_LCDC(u32 offset);\n    // Native batching and recovery must match both owner and size.\n    u16 GetAmbientCaptureFlags(u32 bank, u32 block) const noexcept {\n        return bank < 4 && block < 4 ? VRAMCaptureBlockFlags[bank*4+block] : 0;\n    }"
+    ],
+    [
+        "src/GPU.cpp",
+        "void GPU::SyncAllVRAMCaptures()\n{\n    for (u32 b = 0; b < 16; b++)\n    {\n        u16 flags = VRAMCaptureBlockFlags[b];\n        if (!(flags & CBFlag_IsCapture))\n            continue;\n        if (flags & CBFlag_Synced)\n            continue;\n\n        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n\n        Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n        VRAMCBFlagsClear(bank, start);\n    }\n}\n",
+        "void GPU::SyncAllVRAMCaptures()\n{\n    if (!Rend) return;\n    // The native renderer may retire one batch per physical bank.\n    // The ordinary callbacks below still handle legacy renderers and\n    // any owners not included in the batch.\n    for (u32 bank = 0; bank < 4; ++bank)\n        Rend->SyncAmbientCaptureBank(bank);\n    for (u32 b = 0; b < 16; b++)\n    {\n        u16 flags = VRAMCaptureBlockFlags[b];\n        if (!(flags & CBFlag_IsCapture))\n            continue;\n        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n        if (!(flags & CBFlag_Synced) || Rend->CaptureSyncPending(bank, start, len))\n            Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n\n        // SyncAll is used before replacing the renderer and saving state.\n        // Even a previously synced capture must lose its GPU mapping.\n        VRAMCBFlagsClear(bank, start);\n    }\n}\n"
+    ]
 ]
 NATIVE_ENGINE_SOURCES = tuple(p[0] for p in NATIVE_ENGINE_PATCHES)
 

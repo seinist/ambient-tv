@@ -36,6 +36,16 @@ int main(){
         auto rgba=[](unsigned x){return uint8_t((x*255+15)/31);};
         assert(dsRgba8To5551(rgba(w&31),rgba((w>>5)&31),rgba((w>>10)&31),(w>>15)?255:0)==w);
     }
+    // Raw native transfer matches the downscale shader's truncation,
+    // including the nonzero-alpha rule and all 8-bit channel values.
+    for(unsigned channel=0;channel<256;++channel)for(unsigned alpha=0;alpha<256;++alpha){
+        const auto q=uint8_t(((channel>>3)*255+15)/31);
+        const auto a=uint8_t(alpha?255:0);
+        const auto raw=uint8_t(channel);
+        assert(dsRawCaptureTo5551(raw,0,0,uint8_t(alpha))==dsRgba8To5551(q,0,0,a));
+        assert(dsRawCaptureTo5551(0,raw,0,uint8_t(alpha))==dsRgba8To5551(0,q,0,a));
+        assert(dsRawCaptureTo5551(0,0,raw,uint8_t(alpha))==dsRgba8To5551(0,0,q,a));
+    }
     const auto mosaic=dsMosaicTable();
     for(unsigned m=0;m<16;++m)for(unsigned x=0;x<256;++x)assert(mosaic[m*256+x]==int(x%(m+1)));
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
@@ -168,6 +178,16 @@ int main(){
             if(written)expectedDirty.set(word/256);
         }
         assert(marked==expectedDirty);
+        // Native RGBA bytes must be quantized while preserving sparse holes.
+        std::fill(source.begin(),source.end(),uint8_t(7));
+        std::fill(vram.begin(),vram.end(),0x55);
+        assert(applyVramSyncSelected(bank,start,size,*coverage.rows(bank,start,size),
+            source.data(),source.size(),vram.data(),vram.size(),[](unsigned,unsigned){},true));
+        for(unsigned word=0;word<65536;++word){
+            const unsigned row=((word+65536-start*16384)%65536)/plan.width;
+            const bool written=row<height&&(row==1||row==2||row==height-2);
+            assert(vram[word*2]==(written?0:0x55)&&vram[word*2+1]==(written?0x80:0x55));
+        }
         assert(coverage.allocate(bank,start,size,false));
         assert(coverage.rows(bank,start,size)->none()&&!coverage.pending(bank,start,size));
         assert(coverage.allocate(bank,start,(size+1)%4,true));
@@ -189,5 +209,52 @@ int main(){
         assert(!coverage.fullyCovered(bank,start,size));
         assert(!coverage.rows(bank,start,(size+1)%4));
       }
+    // Match the exact pinned capture flag ABI, including wrapped owner
+    // starts and length. Synced/complete flags do not alter identity.
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size){
+        const unsigned flags=0x8000u|(bank*4+start)|((size?size:1u)<<4)|(size<<6);
+        for(unsigned other=0;other<64;++other){
+            const bool same=other==(bank|(start<<2)|(size<<4));
+            assert(captureFlagsMatch(flags,other&3u,(other>>2)&3u,other>>4)==same);
+            assert(captureFlagsMatch(flags|0x6000u,other&3u,(other>>2)&3u,other>>4)==same);
+        }
+        assert(!captureFlagsMatch(flags^0x10u,bank,start,size));
+        assert(!captureFlagsMatch(flags^0x8000u,bank,start,size));
+      }
+    // All four physical blocks may have separate capture owners.
+    // Their buffer slices must never overlap, even when only one row is dirty.
+    unsigned batchCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned key=0;key<256;++key){
+        CaptureCoverage coverage;
+        CaptureReadbackBatch batch;
+        unsigned occupied=0;
+        size_t bytes=0;
+        for(unsigned start=0;start<4;++start){
+            const unsigned size=(key>>(start*2))&3u;
+            assert(coverage.allocate(bank,start,size,false));
+            assert(coverage.record(bank,start,size,0,1));
+            unsigned mask=0;
+            for(unsigned i=0;i<(size?size:1u);++i)mask|=1u<<((start+i)&3u);
+            const bool valid=!(occupied&mask);
+            const unsigned oldCount=batch.count;
+            assert(batch.append(bank,start,size,coverage)==valid);
+            if(valid){
+                const auto& q=batch.requests[oldCount];
+                assert(q.bank==bank&&q.start==start&&q.size==size&&q.offset==bytes&&q.rows.count()==1);
+                bytes+=q.bytes;occupied|=mask;
+                assert(batch.count==oldCount+1&&batch.bytes==bytes&&bytes<=CaptureReadbackBatch::capacity);
+            }else assert(batch.count==oldCount&&batch.bytes==bytes);
+            ++batchCases;
+        }
+        assert(batch.occupied==occupied);
+        assert(!batch.append((bank+1)%4,0,0,coverage));
+        // A synchronized owner cannot enqueue another transfer.
+        const auto q=batch.requests[0];
+        coverage.synchronized(q.bank,q.start,q.size);
+        const auto count=batch.count;
+        assert(batch.append(q.bank,q.start,q.size,coverage)&&batch.count==count);
+    }
+    std::printf("PASS %u capture readback batch admission cases\n",batchCases);
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }

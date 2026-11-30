@@ -291,7 +291,7 @@ public:
     // LCDC mappings can change between scanlines, including to ARM7
     // memory which does not invoke the normal capture synchronization.
     bool PrepareCaptureBankRemap(uint32_t bank) noexcept override {
-        if(status_==VK_SUCCESS&&frame_&&lastDrawn_>0&&lastDrawn_<192){
+        if(status_==VK_SUCCESS&&frame_&&lastDrawn_>0){
             const auto c=registers_.capture;
             if((captureMapped_&&((c>>16)&3u)==bank)||((registers_.a>>18)&3u)==bank){
                 auto r=flushDisplayThrough(lastDrawn_);
@@ -299,8 +299,27 @@ public:
                 if(r!=VK_SUCCESS)fail(r);
             }
         }
-        if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
+        SyncAmbientCaptureBank(bank);
         return true;
+    }
+    void SyncAmbientCaptureBank(uint32_t bank) noexcept override {
+        if(!initialized_||bank>=4)return;
+        if(status_==VK_SUCCESS){
+            // SyncAll normally runs outside retro_run. If it is invoked
+            // during a frame, materialize this bank's pending scanlines.
+            const auto c=registers_.capture;
+            if(((c>>16)&3u)==bank&&pendingCaptureLines(bank,(c>>18)&3u,(c>>20)&3u)){
+                const auto end=std::min(lastDrawn_,int(CaptureCoverage::height((c>>20)&3u)));
+                auto r=flushDisplayThrough(end);
+                if(r==VK_SUCCESS)r=flushCaptureThrough(end);
+                if(r!=VK_SUCCESS)fail(r);
+            }
+            if(status_==VK_SUCCESS){
+                CaptureReadbackBatch batch;
+                if(buildCaptureBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
+            }
+        }
+        if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
     }
     bool AmbientCaptureMetadata() const noexcept override{return true;}
     bool CaptureFullyCovered(uint32_t bank,uint32_t start,uint32_t size) const noexcept override {
@@ -362,18 +381,49 @@ public:
             if(result==VK_SUCCESS)result=flushCaptureThrough(end);
             if(result!=VK_SUCCESS){fail(result);recoverSubmittedCaptures();return;}
         }
-        const auto* rows=coverage_.dirtyRows(bank,start,len);
-        if(!rows||rows->none())return;
+        CaptureReadbackBatch batch;
+        if(!batch.append(bank,start,len,coverage_)){
+            fail(VK_ERROR_INITIALIZATION_FAILED);recoverSubmittedCaptures();return;
+        }
+        if(batch.count)syncCaptureBatch(batch);
+    }
+
+private:
+    bool liveCaptureOwner(unsigned bank,unsigned start,unsigned size) const noexcept {
+        if(bank>=4||start>=4||size>=4)return false;
+        for(unsigned i=0;i<(size?size:1u);++i)
+            if(!captureFlagsMatch(GPU.GetAmbientCaptureFlags(bank,(start+i)&3u),bank,start,size))
+                return false;
+        return true;
+    }
+    bool buildCaptureBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
+        if(bank>=4)return false;
+        for(unsigned start=0;start<4;++start){
+            const unsigned flags=GPU.GetAmbientCaptureFlags(bank,start);
+            const unsigned size=(flags>>6)&3u;
+            if(!captureFlagsMatch(flags,bank,start,size))continue;
+            if(!liveCaptureOwner(bank,start,size)||!batch.append(bank,start,size,coverage_))return false;
+        }
+        return true;
+    }
+    // The capture slot owns all upload/descriptor data until retirement.
+    // Every request reserves a distinct slice of the existing readback
+    // buffer; the persistent downscale image is reused in queue order.
+    void syncCaptureBatch(const CaptureReadbackBatch& batch) noexcept {
+        if(!batch.count)return;
         auto* slot=frame_?frame_:&syncFrame_;
-        bool standalone=!frame_;
+        const bool standalone=!frame_;
         auto r=standalone?slot->begin():VK_SUCCESS;
-        VramSyncPlan plan;
-        if(r==VK_SUCCESS&&!planVramSync(bank,start,len,plan))r=VK_ERROR_INITIALIZATION_FAILED;
         constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
         VkDeviceSize offset{};
-        if(r==VK_SUCCESS)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
-        if(r==VK_SUCCESS)r=captures_.recordVramSync(slot->command(),bank,start,len,
-            slot->uploads().buffer(),offset,slot->descriptors(),readback_,0,readbackBytes_,rows);
+        const bool rawNative=scale_==1;
+        if(r==VK_SUCCESS&&!rawNative)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
+        for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
+            const auto& q=batch.requests[i];
+            r=captures_.recordVramSync(slot->command(),q.bank,q.start,q.size,
+                slot->uploads().buffer(),offset,slot->descriptors(),readback_,
+                q.offset,readbackBytes_,&q.rows,rawNative);
+        }
         if(r==VK_SUCCESS){
             r=queue_.submit(*slot);
             if(slot->submissionAccepted())captureSubmissionAccepted();
@@ -384,12 +434,17 @@ public:
             range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;range.size=VK_WHOLE_SIZE;
             r=vkInvalidateMappedMemoryRanges(queue_.device,1,&range);
         }
-        if(r==VK_SUCCESS&&!applyVramSyncSelected(bank,start,len,*rows,static_cast<const uint8_t*>(readbackMap_),
-            vramSyncBytes(plan),GPU.VRAM[bank],128*1024,[&](unsigned first,unsigned n){
-                for(unsigned i=first;i<first+n;++i)GPU.VRAMDirty[bank][i]=true;
-            }))r=VK_ERROR_INITIALIZATION_FAILED;
-        if(r==VK_SUCCESS){
-            coverage_.synchronized(bank,start,len);submittedCoverage_.synchronized(bank,start,len);
+        for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
+            const auto& q=batch.requests[i];
+            if(!applyVramSyncSelected(q.bank,q.start,q.size,q.rows,
+                static_cast<const uint8_t*>(readbackMap_)+q.offset,q.bytes,
+                GPU.VRAM[q.bank],128*1024,[&](unsigned first,unsigned n){
+                    for(unsigned j=first;j<first+n;++j)GPU.VRAMDirty[q.bank][j]=true;
+                },rawNative))r=VK_ERROR_INITIALIZATION_FAILED;
+            if(r==VK_SUCCESS){
+                coverage_.synchronized(q.bank,q.start,q.size);
+                submittedCoverage_.synchronized(q.bank,q.start,q.size);
+            }
         }
         if(r==VK_SUCCESS&&!standalone)r=slot->begin();
         if(r!=VK_SUCCESS){
@@ -399,7 +454,6 @@ public:
         }
     }
 
-private:
     // The failed renderer will not run another frame. Preserve the last
     // accepted writes still owned by the engine before it clears flags.
     // CPU writes/retired mappings have already invalidated both ledgers.
@@ -424,14 +478,20 @@ private:
         // frontend slot. The one-shot guard prevents recursive recovery.
         frame_=nullptr;
         status_=VK_SUCCESS;
-        for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank)
-            for(unsigned start=0;start<4&&status_==VK_SUCCESS;++start)
-                for(unsigned size=0;size<4&&status_==VK_SUCCESS;++size){
-                    if(!coverage_.pending(bank,start,size))continue;
-                    const unsigned owner=bank*4+start;
-                    if(GPU.GetCaptureBlock_LCDC(owner<<15)!=int(owner))continue;
+        for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank){
+            CaptureReadbackBatch batch;
+            if(buildCaptureBankBatch(bank,batch)){
+                if(batch.count)syncCaptureBatch(batch);
+                continue;
+            }
+            // One inconsistent mapping must not suppress recovery of
+            // unrelated owners whose complete block identities still match.
+            for(unsigned start=0;start<4&&status_==VK_SUCCESS;++start){
+                const unsigned size=(GPU.GetAmbientCaptureFlags(bank,start)>>6)&3u;
+                if(liveCaptureOwner(bank,start,size)&&coverage_.pending(bank,start,size))
                     SyncVRAMCapture(bank,start,size,false);
-                }
+            }
+        }
         status_=failure;
         frame_=interrupted;
     }
