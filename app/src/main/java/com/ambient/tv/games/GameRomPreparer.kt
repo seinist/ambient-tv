@@ -14,7 +14,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -87,9 +86,9 @@ class GameRomPreparer @Inject constructor(
         }
     }
 
-    private suspend fun prepareInternal(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean, systemOverride: String?, coreOverride: String?): PreparedGame = coroutineScope {
+    private suspend fun prepareInternal(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean, systemOverride: String?, coreOverride: String?): PreparedGame {
         // A RomM game is downloaded from its server into the same cache (see materialize).
-        if (com.ambient.tv.romm.RommKeys.owns(fileId)) return@coroutineScope remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
+        if (com.ambient.tv.romm.RommKeys.owns(fileId)) return remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
         val (sourceId, path) = FileKeys.parse(fileId)
         val source = store.sources().firstOrNull { it.id == sourceId } ?: throw FileNotFoundException(path)
         access.prepare(source)
@@ -116,7 +115,7 @@ class GameRomPreparer @Inject constructor(
         val doomPlaylist = sourceSystem?.id == "doom" && ext == "m3u"
         if (sourceSystem?.directoryContent == true && ext !in GameSystems.archiveExtensions && !doomPlaylist) {
             val playable = prepareEngineDirectory(source, entry, sourceSystem, key, onProgress)
-            return@coroutineScope PreparedGame(
+            return PreparedGame(
                 fileId = fileId, title = entry.name.substringBeforeLast('.'),
                 file = playable, system = sourceSystem, saveKey = key,
                 sourceName = source.name, entry = entry,
@@ -167,7 +166,7 @@ class GameRomPreparer @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 throw GameDirectUnavailableException("Direct ROM access unavailable; choose a local cache fallback", error)
             }
-            return@coroutineScope PreparedGame(
+            return PreparedGame(
                 fileId = fileId,
                 title = entry.name.substringBeforeLast('.'),
                 file = File(virtualPath), system = sourceSystem, saveKey = key,
@@ -218,7 +217,7 @@ class GameRomPreparer @Inject constructor(
                 trim(keep = folder)
                 val chosen = GameSystems.forPreparedFile(single, preparedPath(single), assignedId)
                     ?: throw UnknownGameException(entry.name)
-                return@coroutineScope PreparedGame(fileId = fileId,
+                return PreparedGame(fileId = fileId,
                     title = entry.name.substringBeforeLast('.'), file = single, system = chosen,
                     saveKey = key, sourceName = source.name, entry = entry)
             }
@@ -250,7 +249,7 @@ class GameRomPreparer @Inject constructor(
         val system = GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
             ?: throw UnknownGameException(entry.name)
         if (system.id == "doom" && GameSystems.extension(playable.name) == "m3u") requireDoomPlaylist(playable)
-        PreparedGame(
+        return PreparedGame(
             fileId = fileId,
             title = entry.name.substringBeforeLast('.'),
             file = playable,
