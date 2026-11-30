@@ -150,11 +150,7 @@ class GameMetadataLocalImporter @Inject constructor(
                 try {
                     currentCoroutineContext().ensureActive()
                     if (!resolver.sourceCurrent()) return@use false
-                    if (!library.setArtwork(ticket, kind, staged, pinned = true)) return@use false
-                    val previous = library.metadata(game.fileId) ?: GameMetadata(title = game.title)
-                    val updated = previous.withArtwork(kind, null, null, null).copy(
-                        lockedFields = previous.lockedFields + gameArtworkLock(kind))
-                    library.saveMetadata(ticket, updated, updated.lockedFields)
+                    library.setLocalArtwork(ticket, kind, staged, game.title)
                 } finally { library.artworkFiles.discard(staged) }
             }
         } catch (error: CancellationException) { throw error }
