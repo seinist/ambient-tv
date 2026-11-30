@@ -207,7 +207,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
             self.assertTrue(patched_sources(core["core"], "arm64-v8a", "optimized"))
         self.assertIn("Common/Thread/ThreadManager.cpp", patched_sources("ppsspp", "arm64-v8a", "optimized"))
         self.assertIn("src/memfile.h", patched_sources("noods", "arm64-v8a", "baseline"))
-        self.assertFalse(patched_sources("picodrive", "x86", "optimized"))
+        self.assertEqual(patched_sources("picodrive", "x86", "optimized"), {"pico/sound/mix.c"})
         self.assertNotIn("libco/arm.c", patched_sources("bsnes", "arm64-v8a", "optimized"))
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
