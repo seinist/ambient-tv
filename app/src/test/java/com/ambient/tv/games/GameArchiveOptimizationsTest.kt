@@ -257,6 +257,29 @@ class GameArchiveOptimizationsTest {
         } finally { folder.deleteRecursively() }
     }
 
+    @Test fun singleStageCountsCandidatesBeforeFastPathEligibility() {
+        val folder = Files.createTempDirectory("ambient-stage-ambiguous").toFile()
+        try {
+            val archive = zip("a.gba" to gba("TEST ROM"), "PSX/b.chd" to ByteArray(512))
+            assertNull(GameArchives.stageSingle("mixed.zip", Bytes(archive), folder, 8192) { })
+            assertTrue(folder.walkTopDown().none(File::isFile))
+            val mixed = zip("a.gba" to gba("TEST ROM"), "z.nes" to ByteArray(512))
+            val assigned = GameArchives.stageSingle("mixed.zip", Bytes(mixed), folder,
+                8192, systemId = "gba") { }
+            assertEquals("a.gba", assigned?.name)
+        } finally { folder.deleteRecursively() }
+    }
+
+    @Test fun singleStageCacheIdentityIncludesAssignmentAndPolicy() {
+        val stamp = "123:456"
+        val automatic = GameArchives.singleStageCacheStamp(stamp, null)
+        assertEquals(automatic, GameArchives.singleStageCacheStamp(stamp, "auto"))
+        assertTrue(automatic != stamp)
+        assertTrue(automatic != GameArchives.singleStageCacheStamp(stamp, "gba"))
+        assertTrue(GameArchives.singleStageCacheStamp(stamp, "gba") != GameArchives.singleStageCacheStamp(stamp, "nes"))
+        assertTrue(automatic != GameArchives.singleStageCacheStamp("123:457", null))
+    }
+
     @Test fun zstandardZipEntriesCanBeListedButAreNotOpened() {
         val rom = "rom".toByteArray()
         // A Zstandard frame containing the three bytes above.

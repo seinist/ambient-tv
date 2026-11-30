@@ -148,8 +148,9 @@ class GameRomPreparer @Inject constructor(
             main.isFile && cachedCompanionsComplete(main)
         if (ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
+            val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId)
             val saved = runCatching {
-                singleMarker.readLines().takeIf { it.size == 3 && it[0] == stamp }
+                singleMarker.readLines().takeIf { it.size == 3 && it[0] == singleStamp }
                     ?.let { lines ->
                         val relative = safeRelativePath(lines[1]) ?: return@let null
                         File(folder, relative).takeIf { it.isFile && it.length().toString() == lines[2] &&
@@ -169,7 +170,7 @@ class GameRomPreparer @Inject constructor(
                 }
                 if (staged != null) {
                     singleMarker.writeText(
-                        "$stamp\n${staged.relativeTo(folder).invariantSeparatorsPath}\n${staged.length()}"
+                        "$singleStamp\n${staged.relativeTo(folder).invariantSeparatorsPath}\n${staged.length()}"
                     )
                 }
                 staged

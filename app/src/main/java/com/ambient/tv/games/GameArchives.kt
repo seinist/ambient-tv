@@ -432,8 +432,8 @@ object GameArchives {
                     .take(MAX_PROBE_ENTRIES + 1).toList()
                 if (files.size > MAX_PROBE_ENTRIES) return@use null
                 if (files.any { requiresFullExtraction(it.name) }) return@use null
-                val roms = files.filter { eligible(it.name) }
-                val rom = roms.singleOrNull() ?: return@use null
+                val rom = singleLaunchCandidate(files, systemId, originalPath) { it.name }
+                    ?.takeIf { eligible(it.name) } ?: return@use null
                 if (!zip.canReadGameEntry(rom)) return@use null
                 write(rom.name, rom.size, zip.getInputStream(rom),
                     rom.crc.takeIf { it in 0..0xffffffffL })
@@ -443,9 +443,8 @@ object GameArchives {
                 val files = seven.entries.take(MAX_PROBE_ENTRIES + 1)
                 if (files.size > MAX_PROBE_ENTRIES) return@use null
                 if (files.any { !it.isDirectory && requiresFullExtraction(it.name) }) return@use null
-                val roms = files.filter { !it.isDirectory && eligible(it.name) }
-                if (roms.size != 1) return@use null
-                val rom = roms.single()
+                val rom = singleLaunchCandidate(files.filterNot { it.isDirectory }, systemId, originalPath) { it.name }
+                    ?.takeIf { eligible(it.name) } ?: return@use null
                 val first = seven.nextEntry ?: return@use null
                 if (first.name != rom.name || first.isDirectory || !first.hasStream())
                     return@use null // avoid scanning huge solid predecessors
@@ -506,12 +505,22 @@ object GameArchives {
         return archiveEntryPath(originalPath, relative)
     }
 
+    private fun isLaunchCandidate(name: String, systemId: String?, originalPath: String?): Boolean {
+        val filename = name.substringAfterLast('/').substringAfterLast('\\')
+        return if (systemId != null && systemId != "auto") GameSystems.forAssignedFile(filename, systemId) != null
+        else GameSystems.isGame(filename, archiveEntryPath(originalPath, name)) && GameSystems.extension(filename) !in extensions
+    }
+
+    // Count all ordinary launch candidates before testing the narrower fast-path eligibility.
+    private fun <T> singleLaunchCandidate(items: List<T>, systemId: String?, originalPath: String?, name: (T) -> String): T? =
+        items.filter { isLaunchCandidate(name(it), systemId, originalPath) }.singleOrNull()
+
+    // Old entries and entries staged under another assignment must be re-evaluated.
+    internal fun singleStageCacheStamp(stamp: String, systemId: String?): String =
+        "single-v2:$stamp:${systemId?.takeUnless { it.isBlank() || it == "auto" } ?: "auto"}"
+
     internal fun <T> choose(items: List<T>, systemId: String?, originalPath: String?, name: (T) -> String): T? = items
-        .filter {
-            val filename = name(it).substringAfterLast('/').substringAfterLast('\\')
-            if (systemId != null && systemId != "auto") GameSystems.forAssignedFile(filename, systemId) != null
-            else GameSystems.isGame(filename, archiveEntryPath(originalPath, name(it))) && GameSystems.extension(filename) !in extensions
-        }
+        .filter { isLaunchCandidate(name(it), systemId, originalPath) }
         .minWithOrNull(compareBy({ rank(name(it)) }, { name(it).count { c -> c == '/' } }, { name(it).lowercase(Locale.ROOT) }))
 
     private fun rank(name: String): Int = when (GameSystems.extension(name)) {
