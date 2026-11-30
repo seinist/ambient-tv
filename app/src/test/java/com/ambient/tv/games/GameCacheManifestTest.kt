@@ -169,4 +169,34 @@ class GameCacheManifestTest {
             assertNull(readGameCacheManifest(marker, root, stamp, 1))
         } finally { base.deleteRecursively() }
     }
+
+    @Test fun invalidStampCannotReplaceExistingMarker() {
+        val base = Files.createTempDirectory("game-cache-stamp").toFile()
+        try {
+            val root = File(base, "content").apply { mkdir() }
+            val marker = File(base, ".unpacked")
+            val file = File(root, "track.bin").apply { writeText("data") }
+            val stamp = "valid:é:🎮"
+            writeGameCacheManifest(marker, root, stamp, listOf(file), 1)
+            val valid = marker.readBytes()
+            val invalid = sequence {
+                for (i in 0xd800..0xdfff) yield("stamp:" + i.toChar())
+                yield("stamp:\nextra")
+                yield("stamp:\rextra")
+                yield("x".repeat(8 * 1024 * 1024 + 1))
+                yield("é".repeat(4 * 1024 * 1024 + 1))
+                // Stamp alone fits, but the complete record exceeds the byte budget.
+                yield("x".repeat(8 * 1024 * 1024))
+            }
+            for (bad in invalid) {
+                assertThrows(IOException::class.java) {
+                    writeGameCacheManifest(marker, root, bad, listOf(file), 1)
+                }
+                assertArrayEquals(valid, marker.readBytes())
+            }
+            assertEquals(listOf(file), readGameCacheManifest(marker, root, stamp, 1))
+            assertFalse(base.listFiles()!!.any { it.name.startsWith(".game-manifest-") })
+        } finally { base.deleteRecursively() }
+    }
+
 }
