@@ -43,13 +43,23 @@ PATCHES = {
   "mgba": [
     [
       "src/platform/libretro/libretro.c",
+      "/* Video post processing */\n#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)\n",
+      "/* Video post processing */\n#if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)\n\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#define AMBIENT_MGBA_NEON 1\n#endif\n#ifdef AMBIENT_MGBA_NEON\nstatic inline uint16x8_t ambient_mgba_mix8(uint16x8_t a, uint16x8_t b) {\n    // Exact packed RGB565 scalar rounding, including all channel carries.\n    const uint16x8_t correction = vandq_u16(veorq_u16(a, b), vdupq_n_u16(0x821));\n    return vaddq_u16(vhaddq_u16(a, b), vrshrq_n_u16(correction, 1));\n}\n#endif\n"
+    ],
+    [
+      "src/platform/libretro/libretro.c",
       "\tmColor *srcCurr = outputBuffer;\n\tmColor *srcPrev = outputBufferPrev1;\n\tmColor *dst     = ppOutputBuffer;\n\tsize_t x, y;\n\n\tfor (y = 0; y < height; y++) {",
-      "\tmColor *srcCurr = outputBuffer;\n\tmColor *srcPrev = outputBufferPrev1;\n\tmColor *dst     = ppOutputBuffer;\n\tsize_t x, y;\n\n\t// Separate the invariant no-colour-correction case from the LUT loop.\n\tif (!colorCorrectionEnabled) {\n\t\tfor (y = 0; y < height; y++) {\n\t\t\tfor (x = 0; x < width; x++) {\n\t\t\t\tconst mColor a = srcCurr[x], b = srcPrev[x];\n\t\t\t\tsrcPrev[x] = a;\n\t\t\t\tdst[x] = (a + b + ((a ^ b) & 0x821)) >> 1;\n\t\t\t}\n\t\t\tsrcCurr += VIDEO_WIDTH_MAX;\n\t\t\tsrcPrev += VIDEO_WIDTH_MAX;\n\t\t\tdst += VIDEO_WIDTH_MAX;\n\t\t}\n\t\treturn;\n\t}\n\n\tfor (y = 0; y < height; y++) {"
+      "\tmColor *srcCurr = outputBuffer;\n\tmColor *srcPrev = outputBufferPrev1;\n\tmColor *dst     = ppOutputBuffer;\n\tsize_t x, y;\n\n\t// Separate the invariant no-colour-correction case from the LUT loop.\n\tif (!colorCorrectionEnabled) {\n\t\tfor (y = 0; y < height; y++) {\n\t\t\tx = 0;\n#ifdef AMBIENT_MGBA_NEON\n\t\t\tfor (; x + 8 <= width; x += 8) {\n\t\t\t\tconst uint16x8_t a = vld1q_u16(srcCurr + x), b = vld1q_u16(srcPrev + x);\n\t\t\t\tvst1q_u16(srcPrev + x, a);\n\t\t\t\tvst1q_u16(dst + x, ambient_mgba_mix8(a, b));\n\t\t\t}\n#endif\n\t\t\tfor (; x < width; x++) {\n\t\t\t\tconst mColor a = srcCurr[x], b = srcPrev[x];\n\t\t\t\tsrcPrev[x] = a;\n\t\t\t\tdst[x] = (a + b + ((a ^ b) & 0x821)) >> 1;\n\t\t\t}\n\t\t\tsrcCurr += VIDEO_WIDTH_MAX;\n\t\t\tsrcPrev += VIDEO_WIDTH_MAX;\n\t\t\tdst += VIDEO_WIDTH_MAX;\n\t\t}\n\t\treturn;\n\t}\n\n\tfor (y = 0; y < height; y++) {"
     ],
     [
       "src/platform/libretro/libretro.c",
       "*(dst + x)      = colorCorrectionEnabled ?\n\t\t\t\t\t*(ccLUT + rgbMix) : rgbMix;",
       "*(dst + x)      = *(ccLUT + rgbMix);"
+    ],
+    [
+      "src/platform/libretro/libretro.c",
+      "static void videoPostProcessMixSmart(unsigned width, unsigned height) {\n\n\tmColor *srcCurr  = outputBuffer;\n\tmColor *srcPrev1 = outputBufferPrev1;\n\tmColor *srcPrev2 = outputBufferPrev2;\n\tmColor *srcPrev3 = outputBufferPrev3;\n\tmColor *dst      = ppOutputBuffer;\n\tsize_t x, y;\n\n\tfor (y = 0; y < height; y++) {\n\t\tfor (x = 0; x < width; x++) {",
+      "static void videoPostProcessMixSmart(unsigned width, unsigned height) {\n\n\tmColor *srcCurr  = outputBuffer;\n\tmColor *srcPrev1 = outputBufferPrev1;\n\tmColor *srcPrev2 = outputBufferPrev2;\n\tmColor *srcPrev3 = outputBufferPrev3;\n\tmColor *dst      = ppOutputBuffer;\n\tsize_t x, y;\n\n\tfor (y = 0; y < height; y++) {\n\t\tx = 0;\n#ifdef AMBIENT_MGBA_NEON\n\t\t// The colour-correction LUT is intentionally scalar. Without it,\n\t\t// evaluate the original temporal pattern independently in each lane.\n\t\tif (!colorCorrectionEnabled) {\n\t\t\tfor (; x + 8 <= width; x += 8) {\n\t\t\t\tconst uint16x8_t a = vld1q_u16(srcCurr + x);\n\t\t\t\tconst uint16x8_t b = vld1q_u16(srcPrev1 + x);\n\t\t\t\tconst uint16x8_t c = vld1q_u16(srcPrev2 + x);\n\t\t\t\tconst uint16x8_t d = vld1q_u16(srcPrev3 + x);\n\t\t\t\tconst uint16x8_t alternating = vorrq_u16(vceqq_u16(a, c), vceqq_u16(b, d));\n\t\t\t\tconst uint16x8_t adjacent = vorrq_u16(vceqq_u16(a, b),\n\t\t\t\t\tvorrq_u16(vceqq_u16(a, d), vceqq_u16(b, c)));\n\t\t\t\tconst uint16x8_t mix = vbicq_u16(alternating, adjacent);\n\t\t\t\tvst1q_u16(srcPrev1 + x, a);\n\t\t\t\tvst1q_u16(srcPrev2 + x, b);\n\t\t\t\tvst1q_u16(srcPrev3 + x, c);\n\t\t\t\tvst1q_u16(dst + x, vbslq_u16(mix, ambient_mgba_mix8(a, b), a));\n\t\t\t}\n\t\t}\n#endif\n\t\tfor (; x < width; x++) {"
     ]
   ],
   "handy": [
