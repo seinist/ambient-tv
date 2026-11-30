@@ -37,6 +37,18 @@ class GameMetadataProviderParsingBudgetTest {
         assertEquals("513", gamesDb(wrongDb.dropLast(1) + gamesDbGame(513)).single().metadata.providerGameId)
     }
 
+    @Test fun malformedSlotsCannotBypassRecordOrMediaScanLimits() {
+        val malformed = List(512) { "null" }
+        assertTrue(screen(malformed + screenGame(42)).isEmpty())
+        assertTrue(gamesDb(malformed + gamesDbGame(42)).isEmpty())
+        assertEquals("42", screen(malformed.dropLast(1) + screenGame(42)).single().metadata.providerGameId)
+        assertEquals("42", gamesDb(malformed.dropLast(1) + gamesDbGame(42)).single().metadata.providerGameId)
+        val valid = """{"type":"box-2D","region":"eu","url":"https://media.screenscraper.fr/42.png"}"""
+        assertTrue(screen(listOf(screenGame(42, media = (malformed + valid).joinToString(","))), GameArtworkKind.COVER).isEmpty())
+        assertEquals("https://media.screenscraper.fr/42.png",
+            screen(listOf(screenGame(42, media = (malformed.dropLast(1) + valid).joinToString(","))), GameArtworkKind.COVER).single().metadata.coverUrl)
+    }
+
     @Test fun selectedImageRequestIdsAreExactlyParserIds() {
         val rows = (1..80).map { gamesDbGame(it, 99) } +
             (1..40).flatMap { listOf(gamesDbGame(it), gamesDbGame(it)) }
