@@ -19,7 +19,6 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -365,36 +364,9 @@ class GameCoreManager @Inject constructor(
                 }
             }
             if (zipped) {
-                var found = false
-                // Reject a ZIP containing an unrelated .so instead of installing it under
-                // a trusted core ID. The streaming copy has a separate decompressed cap.
-                // Also cap compressed input. A ZIP may contain enormous ignored entries
-                // ahead of the matching .so, even if the extracted binary is small.
-                val boundedInput = object : java.io.FilterInputStream(input) {
-                    private var bytes = 0L
-                    private fun limit(count: Long) {
-                        bytes += count
-                        if (bytes > MAX_CORE_ZIP) throw IOException("Core ZIP exceeds 128 MiB")
-                    }
-                    override fun read(): Int = super.read().also { if (it >= 0) limit(1) }
-                    override fun read(b: ByteArray, off: Int, len: Int): Int =
-                        super.read(b, off, len).also { if (it > 0) limit(it.toLong()) }
+                partial.outputStream().use { out ->
+                    extractCoreArchive(input, out, core.id, MAX_CORE_ZIP, MAX_CORE_BINARY) { job?.ensureActive() }
                 }
-                ZipInputStream(boundedInput).use { zip ->
-                    val expected = setOf("${core.id}_libretro_android.so", "${core.id}_libretro.so")
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        if (entry.isDirectory) continue
-                        val name = entry.name.replace('\\', '/').substringAfterLast('/')
-                        if (name !in expected) continue
-                        if (entry.size > MAX_CORE_BINARY)
-                            throw GameCoreIncompatibleException("Core binary exceeds limit")
-                        copy(zip)
-                        found = true
-                        break
-                    }
-                }
-                if (!found) throw GameCoreIncompatibleException("No matching ${core.id} library in archive")
             } else input.use(::copy)
             checkElf(partial, pageSize(), abi)
             job?.ensureActive()
