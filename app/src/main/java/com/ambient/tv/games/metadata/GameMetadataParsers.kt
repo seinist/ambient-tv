@@ -39,7 +39,7 @@ internal fun parseScreenScraper(
         val title = regionalText(game["noms"], query.region, listOf("wor", "us", "ss"), "region")
             .ifBlank { game.text("nom") }.takeIf(String::isNotBlank) ?: return@gameLoop emptyList()
         // Invalid duplicates must not hide a later valid record of the same identity.
-        if (!seen.add(id)) return@gameLoop emptyList()
+        if (id in seen) return@gameLoop emptyList()
         val summary = regionalText(game["synopsis"], query.language, listOf("en"), "langue")
         val release = regionalText(game["dates"], query.region, listOf("wor", "us", "jp"), "region")
         val genres = when (val raw = game["genres"]) {
@@ -74,12 +74,14 @@ internal fun parseScreenScraper(
             coverUrl = coverChoices.firstOrNull(), backdropUrl = backdropChoices.firstOrNull(), titleScreenUrl = titleChoices.firstOrNull(),
             sourceUrl = "https://www.screenscraper.fr/gameinfos.php?gameid=" + id,
         ).bounded()
-        if (artworkKind == null) listOf(GameMetadataCandidate(metadata, exactMatch = exact))
+        val candidates = if (artworkKind == null) listOf(GameMetadataCandidate(metadata, exactMatch = exact))
         else artworkCandidates(metadata, artworkKind, when (artworkKind) {
             GameArtworkKind.COVER -> coverChoices
             GameArtworkKind.BACKDROP -> backdropChoices
             GameArtworkKind.TITLE -> titleChoices
         }, exact)
+        if (candidates.isNotEmpty()) seen.add(id)
+        candidates
     }
 }
 
@@ -131,7 +133,7 @@ internal fun parseTheGamesDb(
         val id = game.text("id").takeIf { it.matches(providerGameIdPattern) } ?: return@gameLoop emptyList()
         if (game.text("platform") !in platforms) return@gameLoop emptyList()
         val title = game.text("game_title").takeIf(String::isNotBlank) ?: return@gameLoop emptyList()
-        if (!seen.add(id)) return@gameLoop emptyList()
+        if (id in seen) return@gameLoop emptyList()
         fun names(key: String, lookup: Map<String, String>): List<String> =
             (game[key] as? JsonArray).orEmpty().mapNotNull { value ->
                 val text = value.scalarText()
@@ -168,12 +170,14 @@ internal fun parseTheGamesDb(
             backdropUrl = backdropChoices.firstOrNull(), titleScreenUrl = titleChoices.firstOrNull(),
             sourceUrl = "https://thegamesdb.net/game.php?id=" + id,
         ).bounded()
-        if (artworkKind == null) listOf(GameMetadataCandidate(metadata, exactMatch = exact))
+        val candidates = if (artworkKind == null) listOf(GameMetadataCandidate(metadata, exactMatch = exact))
         else artworkCandidates(metadata, artworkKind, when (artworkKind) {
             GameArtworkKind.COVER -> coverChoices
             GameArtworkKind.BACKDROP -> backdropChoices
             GameArtworkKind.TITLE -> titleChoices
         }, exact)
+        if (candidates.isNotEmpty()) seen.add(id)
+        candidates
     }
 }
 
