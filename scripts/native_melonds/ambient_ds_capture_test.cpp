@@ -20,5 +20,21 @@ int main(){
     assert(planCapture(0,3u<<18,100,192,false,p));
     assert(p.width==128&&p.last==128&&p.destinationLayer==3&&p.vertexCount==6);
     assert(!planCapture(0,0,130,192,false,p));
+    // Exhaustively check each valid interval and bank offset against
+    // the logical-to-physical row mapping, including exact wrap boundaries.
+    for(int height:{128,256})for(int offset=0;offset<height;offset+=64)
+        for(int first=0;first<192;++first)for(int last=first+1;last<=192;++last){
+            const auto spans=captureSpans(first,last,offset,height);
+            if(last-first>height){assert(!spans.count);continue;}
+            assert(spans.count>=1&&spans.count<=2);
+            int logical=first;
+            for(unsigned i=0;i<spans.count;++i){
+                const auto s=spans.spans[i];
+                assert(s.source==logical&&s.first>=0&&s.last<=height&&s.first<s.last);
+                for(int row=s.first;row<s.last;++row,++logical)
+                    assert(row==(offset+logical)%height);
+            }
+            assert(logical==last);
+        }
     std::puts("PASS DS capture modes, ring wrapping, source overlap and FIFO isolation");
 }

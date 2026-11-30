@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 namespace ambient::melonds {
 
 struct alignas(16) DsCaptureConfig {
