@@ -168,6 +168,41 @@ int main(){
         assert(!slot.deviceLost_&&slot.wait()==VK_ERROR_INITIALIZATION_FAILED);
         ++count;
       }
+    // A first frame has no prior fence retirement to fall back on.
+    for(unsigned stage=0;stage<2;++stage){
+        driver={};Slot slot;slot.state_=Slot::State::Idle;slot.uploads_.fence_=0;
+        if(stage==0)driver.resetResult=VK_ERROR_DEVICE_LOST;
+        else driver.beginResult=VK_ERROR_DEVICE_LOST;
+        assert(slot.begin()==VK_ERROR_DEVICE_LOST&&slot.deviceLost_);
+        assert(slot.state_==Slot::State::Failed&&!slot.retired_&&!driver.waits);
+        assert(driver.resets==1&&driver.begins==stage&&slot.uploads_.initialBegins==stage);
+        driver.resetResult=driver.beginResult=VK_SUCCESS;
+        for(unsigned retry=0;retry<8;++retry){
+            assert(slot.begin()==VK_ERROR_DEVICE_LOST&&slot.wait()==VK_ERROR_DEVICE_LOST);
+        }
+        assert(!driver.waits&&driver.resets==1&&driver.begins==stage&&
+               slot.uploads_.initialBegins==stage&&!slot.descriptors_.resets);
+        slot.reset();
+        assert(driver.poolsDestroyed==1&&driver.fencesDestroyed==1&&!slot.deviceLost_);
+        ++count;
+    }
+    // A descriptor allocation failure is retryable without querying a
+    // previously retired fence, but only until a real device loss occurs.
+    for(auto failure:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY})
+      for(unsigned failed=1;failed<=8;++failed){
+        driver={};Slot slot;slot.descriptors_.result=failure;
+        for(unsigned retry=0;retry<failed;++retry)
+            assert(slot.begin()==failure&&slot.retired_&&!slot.deviceLost_);
+        assert(driver.waits==1&&!driver.resets&&!driver.begins&&slot.descriptors_.resets==failed);
+        slot.descriptors_.result=VK_ERROR_DEVICE_LOST;
+        assert(slot.begin()==VK_ERROR_DEVICE_LOST&&slot.deviceLost_);
+        slot.descriptors_.result=VK_SUCCESS;
+        assert(slot.begin()==VK_ERROR_DEVICE_LOST&&slot.wait()==VK_ERROR_DEVICE_LOST);
+        assert(driver.waits==1&&!driver.resets&&!driver.begins&&slot.descriptors_.resets==failed+1);
+        slot.reset();
+        assert(driver.poolsDestroyed==1&&driver.fencesDestroyed==1&&!slot.deviceLost_);
+        ++count;
+      }
     driver={};Slot idle;idle.state_=Slot::State::Idle;idle.uploads_.fence_=0;
     assert(idle.begin()==VK_SUCCESS&&driver.waits==0&&idle.uploads_.initialBegins==1);
     assert(idle.begin()==VK_ERROR_INITIALIZATION_FAILED&&idle.wait()==VK_ERROR_INITIALIZATION_FAILED);
