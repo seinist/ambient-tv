@@ -435,7 +435,6 @@ class GameRomPreparer @Inject constructor(
         fetch: suspend (target: File, maxBytes: Long, onProgress: (Float?) -> Unit) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         val folder = gameFolder(sha1(fileId))
-        val marker = File(folder, ".complete")
         // The actual transfer length differs from the server's aggregate size for ZIP bundles.
         val recorded = readRommGameCacheRecord(folder, stamp, acceptCached)
         val main = recorded ?: File(folder, safeName(name).also {
@@ -447,18 +446,25 @@ class GameRomPreparer @Inject constructor(
                 throw IOException("Cannot recreate RomM game cache")
             if (expectedBytes > CACHE_LIMIT_BYTES) throw IOException("Game exceeds the 4 GiB cache limit")
             val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-            val budget = minOf(CACHE_LIMIT_BYTES, free)
+            val budget = minOf(CACHE_LIMIT_BYTES, free - CACHE_RESERVE_BYTES)
             if (budget <= 0 || expectedBytes > budget) throw IOException("Insufficient free space for the game")
-            val partial = File(folder, main.name + ".partial")
+            val partial = java.nio.file.Files.createTempFile(folder.toPath(), ".romm-download-", ".partial").toFile()
+            var published = false
             try {
                 fetch(partial, budget, onProgress)
                 currentCoroutineContext().ensureActive()
-                if (!partial.isFile || partial.length() !in 1L..budget)
+                if (!java.nio.file.Files.isRegularFile(partial.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                    partial.length() !in 1L..budget)
                     throw IOException("Invalid RomM game download size")
-                if (!partial.renameTo(main)) throw IOException("Cannot store ${main.name}")
+                java.nio.file.Files.move(partial.toPath(), main.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
                 if (!cachedCompanionsComplete(main)) throw IOException("Incomplete or unsafe downloaded game")
-                marker.writeText(encodeRommGameCacheRecord(stamp, main))
-            } finally { partial.delete() }
+                currentCoroutineContext().ensureActive()
+                publishRommGameCacheRecord(folder, stamp, main)
+                published = true
+            } finally {
+                partial.delete()
+                if (!published) main.delete()
+            }
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
