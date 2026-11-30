@@ -287,4 +287,17 @@ class GameLibraryCompanionSyncTest {
             }
         }
     }
+
+    @Test fun danglingReceiverActiveIdCannotSelectUnrelatedNewAccount() {
+        val first = ServerBackup(ServerProfile("stale", "First", "first.home"), "first-token")
+        val second = ServerBackup(ServerProfile("chosen", "Second", "second.home"), "second-token")
+        val sender = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            servers = listOf(first, second), activeServerId = second.profile.id)
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1, activeServerId = first.profile.id)
+        val merged = json.decodeFromString<SettingsBackup>(
+            CompanionBackupPolicy.merge(sender, target, "settings", true, true))
+        assertEquals(2, merged.servers.size)
+        assertTrue(merged.servers.none { it.profile.id == first.profile.id })
+        assertEquals(second.profile.id, merged.activeServerId)
+    }
 }
