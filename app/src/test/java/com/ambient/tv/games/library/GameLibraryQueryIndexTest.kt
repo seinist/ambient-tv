@@ -180,18 +180,27 @@ class GameLibraryQueryIndexTest {
         fun changes() = db.rawQuery("SELECT total_changes()", null).use { it.moveToFirst(); it.getLong(0) }
         verify(null)
         val before = changes()
-        val empty = original.copy(metadataTitle = "", coverPath = "", backdropPath = "",
-            metadataRegion = "", metadataPlatform = "")
-        GameLibraryQueryIndex.put(db, empty, "snes")
-        verify("")
-        assertEquals(before + 1, changes())
-        GameLibraryQueryIndex.put(db, empty, "snes")
-        assertEquals(before + 1, changes())
-        GameLibraryQueryIndex.put(db, original, "snes")
-        verify(null)
-        assertEquals(before + 2, changes())
-        GameLibraryQueryIndex.put(db, original, "snes")
-        assertEquals(before + 2, changes())
+        val variants = listOf(original.copy(metadataTitle = ""), original.copy(coverPath = ""),
+            original.copy(backdropPath = ""), original.copy(metadataRegion = ""), original.copy(metadataPlatform = ""))
+        for ((index, variant) in variants.withIndex()) {
+            val start = before + index * 2L
+            GameLibraryQueryIndex.put(db, variant, "snes")
+            db.rawQuery("SELECT $columns FROM game_query WHERE file_id='1'", null).use { row ->
+                assertTrue(row.moveToFirst())
+                for (column in 0 until row.columnCount) {
+                    if (column == index) assertEquals("", row.getString(column))
+                    else assertTrue(row.isNull(column))
+                }
+            }
+            assertEquals(start + 1, changes())
+            GameLibraryQueryIndex.put(db, variant, "snes")
+            assertEquals(start + 1, changes())
+            GameLibraryQueryIndex.put(db, original, "snes")
+            verify(null)
+            assertEquals(start + 2, changes())
+            GameLibraryQueryIndex.put(db, original, "snes")
+            assertEquals(start + 2, changes())
+        }
     }
 
     @Test fun recentTiesKeepThePreviousDeepFolderOrderWhileTheRecentSortUsesTitles() {
