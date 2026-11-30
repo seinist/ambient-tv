@@ -83,19 +83,24 @@ class GameEngineTraversalTest {
                     val job = kotlinx.coroutines.Job()
                     var calls = 0
                     try {
-                        val failure = runCatching {
+                        var observed: Throwable? = null
+                        runCatching {
                             kotlinx.coroutines.withContext(job) {
-                                collectEngineContent(selected, "quake", 100) { _, _ ->
-                                    calls++
-                                    if (missionPack && calls == 1) page(selected)
-                                    else {
-                                        job.cancel()
-                                        FileListing(emptyList(), oversized)
+                                observed = runCatching {
+                                    collectEngineContent(selected, "quake", 100) { _, _ ->
+                                        calls++
+                                        if (missionPack && calls == 1) page(selected)
+                                        else {
+                                            job.cancel()
+                                            FileListing(emptyList(), oversized)
+                                        }
                                     }
-                                }
+                                }.exceptionOrNull()
                             }
-                        }.exceptionOrNull()
-                        assertTrue(failure is CancellationException)
+                        }
+                        // Inspect the failure inside withContext: its own cancellation
+                        // must not mask an IOException thrown by the traversal.
+                        assertTrue(observed is CancellationException)
                         assertEquals(if (missionPack) 2 else 1, calls)
                     } finally { job.cancel() }
                 }
