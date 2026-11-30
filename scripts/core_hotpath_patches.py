@@ -289,6 +289,12 @@ WSWAN_ROTATE_OLD = "#define ROTATE_PIXEL_BUF(typename_t, src, width, height, dst
 WSWAN_ROTATE_NEW = "/* Rotate into the existing portrait buffer, four adjacent source pixels\n * from four rows at a time. No additional frame buffer or format conversion. */\n#if defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#define AMBIENT_WSWAN_NEON 1\n#endif\n\n#ifdef AMBIENT_WSWAN_NEON\nstatic inline void ambient_ws_rotate4_u16(const uint16_t *src, uint16_t *dst,\n      size_t sw, size_t dh)\n{\n   const uint16x4x2_t a = vtrn_u16(vld1_u16(src), vld1_u16(src + sw));\n   const uint16x4x2_t b = vtrn_u16(vld1_u16(src + 2 * sw), vld1_u16(src + 3 * sw));\n   const uint32x2x2_t c = vtrn_u32(vreinterpret_u32_u16(a.val[0]), vreinterpret_u32_u16(b.val[0]));\n   const uint32x2x2_t d = vtrn_u32(vreinterpret_u32_u16(a.val[1]), vreinterpret_u32_u16(b.val[1]));\n   vst1_u16(dst, vreinterpret_u16_u32(c.val[0]));\n   vst1_u16(dst - dh, vreinterpret_u16_u32(d.val[0]));\n   vst1_u16(dst - 2 * dh, vreinterpret_u16_u32(c.val[1]));\n   vst1_u16(dst - 3 * dh, vreinterpret_u16_u32(d.val[1]));\n\n}\n\nstatic inline void ambient_ws_rotate4_u32(const uint32_t *src, uint32_t *dst,\n      size_t sw, size_t dh)\n{\n   const uint32x4x2_t a = vtrnq_u32(vld1q_u32(src), vld1q_u32(src + sw));\n   const uint32x4x2_t b = vtrnq_u32(vld1q_u32(src + 2 * sw), vld1q_u32(src + 3 * sw));\n   vst1q_u32(dst, vcombine_u32(vget_low_u32(a.val[0]), vget_low_u32(b.val[0])));\n   vst1q_u32(dst - dh, vcombine_u32(vget_low_u32(a.val[1]), vget_low_u32(b.val[1])));\n   vst1q_u32(dst - 2 * dh, vcombine_u32(vget_high_u32(a.val[0]), vget_high_u32(b.val[0])));\n   vst1q_u32(dst - 3 * dh, vcombine_u32(vget_high_u32(a.val[1]), vget_high_u32(b.val[1])));\n\n}\n\n#define AMBIENT_WS_ROTATE_DEFINE(type, name, tile) \\\nstatic void name(const type *src, size_t width, size_t height, type *dst) \\\n{ \\\n   size_t x, y = 0, dy; \\\n   for (; height - y >= 4; y += 4) \\\n   { \\\n      for (x = 0; width - x >= 4; x += 4) \\\n         tile(src + y * width + x, dst + (width - 1 - x) * height + y, width, height); \\\n      for (; x < width; ++x) \\\n         for (dy = 0; dy < 4; ++dy) \\\n            dst[(width - 1 - x) * height + y + dy] = src[(y + dy) * width + x]; \\\n   } \\\n   for (; y < height; ++y) \\\n      for (x = 0; x < width; ++x) \\\n         dst[(width - 1 - x) * height + y] = src[y * width + x]; \\\n}\nAMBIENT_WS_ROTATE_DEFINE(uint16_t, ambient_ws_rotate_uint16_t, ambient_ws_rotate4_u16)\nAMBIENT_WS_ROTATE_DEFINE(uint32_t, ambient_ws_rotate_uint32_t, ambient_ws_rotate4_u32)\n#undef AMBIENT_WS_ROTATE_DEFINE\n\n#define ROTATE_PIXEL_BUF(type, src, width, height, dst) \\\n   { ambient_ws_rotate_##type((const type *)(src), (width), (height), (type *)(dst)); }\n#else\n#define ROTATE_PIXEL_BUF(typename_t, src, width, height, dst)                            \\\n   {                                                                                     \\\n      typename_t *in_ptr  = (typename_t*)src;                                            \\\n      typename_t *out_ptr = (typename_t*)dst;                                            \\\n      size_t x, y;                                                                       \\\n      for (x = 0; x < width; x++)                                                        \\\n         for (y = 0; y < height; y++)                                                    \\\n            *(out_ptr + y + (((width - 1) - x) * height)) = *(in_ptr + x + (y * width)); \\\n   }\n#endif"
 
 
+NGP_SCANLINE_OLD = "bool ngpgfx_draw(ngpgfx_t *gfx, void *data, bool skip)\n{"
+NGP_SCANLINE_NEW = "/* RGB444 to the two negotiated 16-bit pixel formats. Arithmetic replaces\n * a per-pixel gather from the 16 KiB colour table on NEON targets. */\n#if defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#define AMBIENT_NGP_NEON 1\nstatic inline uint16x8_t ambient_ngp_expand5(uint16x8_t p)\n{\n   return vorrq_u16(vshlq_n_u16(p, 1), vshrq_n_u16(p, 3));\n}\nstatic inline uint16x8_t ambient_ngp_expand6(uint16x8_t p)\n{\n   return vorrq_u16(vshlq_n_u16(p, 2), vshrq_n_u16(p, 2));\n}\nstatic void ambient_ngp_scanline(uint16_t *dst, const uint16_t *src,\n      unsigned count, const uint32_t *palette, bool rgb565)\n{\n   unsigned x = 0;\n   const uint16x8_t mask = vdupq_n_u16(15);\n   if (rgb565)\n   {\n      for (; count - x >= 8; x += 8)\n      {\n         const uint16x8_t p = vld1q_u16(src + x);\n         const uint16x8_t r = ambient_ngp_expand5(vandq_u16(p, mask));\n         const uint16x8_t g = ambient_ngp_expand6(vandq_u16(vshrq_n_u16(p, 4), mask));\n         const uint16x8_t b = ambient_ngp_expand5(vandq_u16(vshrq_n_u16(p, 8), mask));\n         vst1q_u16(dst + x, vorrq_u16(vorrq_u16(vshlq_n_u16(r, 11),\n                     vshlq_n_u16(g, 5)), b));\n      }\n   }\n   else\n   {\n      for (; count - x >= 8; x += 8)\n      {\n         const uint16x8_t p = vld1q_u16(src + x);\n         const uint16x8_t r = ambient_ngp_expand5(vandq_u16(p, mask));\n         const uint16x8_t g = ambient_ngp_expand5(vandq_u16(vshrq_n_u16(p, 4), mask));\n         const uint16x8_t b = ambient_ngp_expand5(vandq_u16(vshrq_n_u16(p, 8), mask));\n         vst1q_u16(dst + x, vorrq_u16(vorrq_u16(vshlq_n_u16(r, 10),\n                     vshlq_n_u16(g, 5)), b));\n      }\n   }\n   for (; x < count; ++x)\n      dst[x] = (uint16_t)palette[src[x] & 4095];\n}\n#endif\n\nbool ngpgfx_draw(ngpgfx_t *gfx, void *data, bool skip)\n{"
+NGP_DRAW_OLD = "            uint16_t *dest = surface->pixels + surface->pitch * gfx->raster_line;\n\n            for (x = 0; x < SCREEN_WIDTH; x++)\n               dest[x] = gfx->ColorMap[cfb_scanline[x] & 4095];"
+NGP_DRAW_NEW = "            uint16_t *dest = surface->pixels + surface->pitch * gfx->raster_line;\n#ifdef AMBIENT_NGP_NEON\n            /* Match the initialized palette, not a possibly pending frontend format. */\n            if (gfx->ColorMap[15] == 0xf800 || gfx->ColorMap[15] == 0x7c00)\n               ambient_ngp_scanline(dest, cfb_scanline, SCREEN_WIDTH,\n                     gfx->ColorMap, gfx->ColorMap[15] == 0xf800);\n            else\n#endif\n            for (x = 0; x < SCREEN_WIDTH; x++)\n               dest[x] = gfx->ColorMap[cfb_scanline[x] & 4095];"
+
+
 def prepare_fixed_states(root, core):
     state = root / ("mednafen/state.cpp" if core == "mednafen_lynx" else "mednafen/state.c")
     header = root / "mednafen/state.h"
@@ -317,6 +323,12 @@ def prepare_fixed_states(root, core):
     state.write_bytes((source + FIXED_SAVE).encode("utf-8"))
     header.write_bytes(declarations.encode("utf-8"))
     entry.write_bytes(frontend.encode("utf-8"))
+    if core == "mednafen_ngp":
+        graphics = root / "mednafen/ngp/gfx.c"
+        pixels = graphics.read_bytes().decode("utf-8")
+        pixels = replace_once(pixels, NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, core + " NEON conversion")
+        pixels = replace_once(pixels, NGP_DRAW_OLD, NGP_DRAW_NEW, core + " scanline dispatch")
+        graphics.write_bytes(pixels.encode("utf-8"))
 
 
 from core_vulkan_frame_contract import CORE_SOURCES as VULKAN_FRAME_SOURCES
@@ -357,9 +369,12 @@ def patched_sources(core, abi, profile):
     if core in {"mednafen_pce_fast", "mednafen_supergrafx"}:
         return {"libretro.c" if core == "mednafen_pce_fast" else "libretro.cpp"}
     if core in {"mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"}:
-        return {"mednafen/state.h",
-                "mednafen/state.cpp" if core == "mednafen_lynx" else "mednafen/state.c",
-                "libretro.cpp" if core in {"mednafen_vb", "mednafen_lynx"} else "libretro.c"}
+        result = {"mednafen/state.h",
+                  "mednafen/state.cpp" if core == "mednafen_lynx" else "mednafen/state.c",
+                  "libretro.cpp" if core in {"mednafen_vb", "mednafen_lynx"} else "libretro.c"}
+        if core == "mednafen_ngp":
+            result.add("mednafen/ngp/gfx.c")
+        return result
     raise ValueError(f"No source evidence recipe for {core}")
 
 
