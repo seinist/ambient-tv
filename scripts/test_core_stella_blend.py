@@ -97,7 +97,7 @@ extern "C" int blend16(const uint8_t *in,const uint16_t *pal,uint16_t *prev,uint
 extern "C" int blend32(const uint8_t *in,const uint32_t *pal,uint32_t *prev,uint32_t *out,int n){return ambient_stella_blend32<122>(in,pal,prev,out,n);}
 """)
             for target,flags,expected in (("aarch64-none-elf",[],("umax", ".8h", ".4s")),
-                    ("armv7a-none-eabi",["-mfpu=neon"],("vmax.u16","vmax.u32"))):
+                    ("armv7a-none-eabi",["-mfpu=neon", "-mfloat-abi=softfp"],("vmax.u16","vmax.u32"))):
                 asm=path.with_suffix(".s")
                 subprocess.run([clang,"--target="+target,*flags,"-ffreestanding","-std=c++11","-O2","-S",str(path),"-o",str(asm)],check=True)
                 for token in expected:
