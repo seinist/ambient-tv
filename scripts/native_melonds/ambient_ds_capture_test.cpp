@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ambient_ds_capture.h"
+#include <cassert>
+#include <cstdio>
+using namespace ambient::melonds;
+int main(){
+    DsCapturePlan p;
+    uint32_t cap=(3u<<20)|(3u<<18)|(2u<<16)|(3u<<29)|(3u<<26)|(12u<<8)|31u;
+    assert(planCapture(2u<<18,cap,32,100,true,p));
+    assert(p.width==256&&p.height==192&&p.eva==16&&p.useB&&p.highresB&&p.scratchB);
+    assert(p.destination.count==2&&p.destination.spans[0].first==224&&p.destination.spans[0].last==256);
+    assert(p.destination.spans[1].first==0&&p.destination.spans[1].source==64&&p.vertexCount==12);
+    assert(p.scratch.count==2&&p.scratch.spans[1].source==64);
+    assert(planCapture(2u<<18,cap,80,100,true,p));
+    assert(p.destination.count==1&&p.destination.spans[0].first==16&&p.vertexCount==6);
+    DsCaptureConfig cfg{};cfg.uSrcAOffset[10]=0.5f;p.configure(cfg);
+    assert(cfg.uSrcBOffset==192&&cfg.uSrcBLayer==0&&cfg.uSrcBColorFactor==255.f&&cfg.uSrcAOffset[10]==0.5f);
+    assert(planCapture(2u<<18,cap|(1u<<25),80,100,true,p));
+    assert(!p.highresB&&!p.scratchB&&p.sourceLayer==1);
+    assert(planCapture(0,3u<<18,100,192,false,p));
+    assert(p.width==128&&p.last==128&&p.destinationLayer==3&&p.vertexCount==6);
+    assert(!planCapture(0,0,130,192,false,p));
+    std::puts("PASS DS capture modes, ring wrapping, source overlap and FIFO isolation");
+}

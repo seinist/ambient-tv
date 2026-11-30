@@ -13,7 +13,7 @@ import re
 import subprocess
 import tempfile
 
-from core_melonds_gles import catalog_entry, verify_checkout
+from core_melonds_gles import catalog_entry, verify_checkout, correct_sprite_capture
 
 # Stable location, descriptor and push-constant ABI for native pipeline creation.
 # Positive-height Vulkan viewport: DS y=0 maps to image row zero, as do the
@@ -86,6 +86,8 @@ def translate(name, source, wbuffer=False):
     if name not in {x for _, vs, fs, _ in PROGRAMS for x in (vs, fs)}:
         raise ValueError("Unknown native DS shader")
     vertex = name.endswith("VS")
+    if name == "2DSpriteFS":
+        source = correct_sprite_capture(source)
     source = replace_once(source, "#version 140\n", "#version 450\n" +
                           ("#define WBuffer\n" if wbuffer else ""), name)
     # Exact shared UBO packing. Preserve all std140 array strides.

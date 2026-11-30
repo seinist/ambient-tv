@@ -36,6 +36,7 @@ SCENE = HEADER.with_name("ambient_ds_scene.h")
 FRAME = HEADER.with_name("ambient_ds_frame.h")
 SCANLINE = HEADER.with_name("ambient_ds_scanline.h")
 LAYERS = HEADER.with_name("ambient_ds_layers.h")
+CAPTURE = HEADER.with_name("ambient_ds_capture.h")
 
 
 def replace(source, old, new, label):
@@ -596,6 +597,69 @@ def prepare_2d(source):
     return source
 
 
+def correct_sprite_capture(source):
+    # The 128px path must sample its own 16-layer array, not the four-bank
+    # 256px array (which can also make layers 4..15 out of bounds).
+    return replace(source,
+        "coord *= (1.0/128.0);\n        col = texture(Capture256Tex,",
+        "coord *= (1.0/128.0);\n        col = texture(Capture128Tex,",
+        "128-pixel sprite capture sampler")
+
+
+def prepare_capture(source):
+    source = replace(source, '#include "GPU_OpenGL.h"\n',
+        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_capture.h"\n#endif\n',
+        "shared capture include")
+    start = source.index("void GLRenderer::DoCapture(int ystart, int yend)")
+    begin = source.index("    u32 dispcnt = DispCntA;", start)
+    end = source.index("    glUseProgram(CaptureShader);", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    ambient::melonds::DsCapturePlan plan;
+    if (!ambient::melonds::planCapture(DispCntA, CaptureCnt, ystart, yend, Aux0VRAMCap != -1, plan))
+        return;
+    const auto srcA = plan.srcA, srcBblock = plan.srcBank;
+    const auto dstblock = plan.dstBank, dstoffset = plan.dstOffset, capsize = plan.size;
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    begin = source.index("    bool useSrcB = ", start)
+    end = source.index("    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    GLuint inputB = AuxInputTex;
+    if (plan.highresB)
+    {
+        if (plan.scratchB)
+        {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, CaptureOutput256FB[srcBblock]);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, CaptureVRAMFB);
+            for (unsigned i = 0; i < plan.scratch.count; ++i)
+            {
+                const auto span = plan.scratch.spans[i];
+                glBlitFramebuffer(0, span.first*ScaleFactor, 256*ScaleFactor, span.last*ScaleFactor,
+                                  0, span.first*ScaleFactor, 256*ScaleFactor, span.last*ScaleFactor,
+                                  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            }
+            inputB = CaptureVRAMTex;
+        }
+        else inputB = CaptureOutput256Tex;
+    }
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    begin = source.index("    CaptureConfig.uInvCaptureSize[0] =", start)
+    end = source.index("    glBindBuffer(GL_UNIFORM_BUFFER, CaptureConfigUBO);", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    plan.configure(CaptureConfig);
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    begin = source.index("    u16 vtxbuf[12 * 4];", start)
+    end = source.index("    glBindBuffer(GL_ARRAY_BUFFER, CaptureVtxBuffer);", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    const auto* vtxbuf = plan.vertices.data();
+    const int numvtx = plan.vertexCount;
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    return source
+
+
 def prepare_engine(root, revision=None):
     root = Path(root).resolve()
     verify_checkout(root, revision or catalog_entry()["melonds_engine"]["commit"])
@@ -615,7 +679,9 @@ def prepare_engine_sources(root):
     frame_destination = root / "src/ambient_ds_frame.h"
     scanline_destination = root / "src/ambient_ds_scanline.h"
     layers_destination = root / "src/ambient_ds_layers.h"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination)):
+    capture_destination = root / "src/ambient_ds_capture.h"
+    sprite_shader = root / "src/OpenGL_shaders/2DSpriteFS.glsl"
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -623,10 +689,11 @@ def prepare_engine_sources(root):
         {"attachments": 3})
     two_d_text = prepare_pixel_calls(prepare_2d(two_d.read_text()), "2D raster",
         {"attachments": 4, "alloc2d": 2, "upload2d": 2})
-    composition_text = prepare_pixel_calls(composition.read_text(), "display capture",
+    composition_text = prepare_pixel_calls(prepare_capture(composition.read_text()), "display capture",
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
-    header, pixels, geometry, scene, frame, scanline, layers = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS))
+    sprite_text = correct_sprite_capture(sprite_shader.read_text())
+    header, pixels, geometry, scene, frame, scanline, layers, capture = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
@@ -634,6 +701,8 @@ def prepare_engine_sources(root):
     frame_destination.write_text(frame)
     scanline_destination.write_text(scanline)
     layers_destination.write_text(layers)
+    capture_destination.write_text(capture)
+    sprite_shader.write_text(sprite_text)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)
