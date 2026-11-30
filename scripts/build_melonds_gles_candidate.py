@@ -308,8 +308,14 @@ def verify_compile_evidence(commands, source, wrapper, validate_vulkan):
                 for definitions in map(compile_definitions, selected)):
             raise RuntimeError(f"GLES compile evidence missing: {path.name}")
     native = source / "src/ambient_vulkan_candidate/renderer.cpp"
-    if validate_vulkan and native.resolve() not in by_source:
-        raise RuntimeError("Native Vulkan callback compilation missing")
+    if validate_vulkan:
+        # The generated renderer alone does not establish that the real
+        # engine and wrapper integration units participate in this build.
+        for path in (native, source / "src/GPU.cpp",
+                     wrapper / "src/libretro/render/render.cpp",
+                     wrapper / "src/libretro/core/core.cpp"):
+            if path.resolve() not in by_source:
+                raise RuntimeError(f"Native Vulkan callback compilation missing: {path.name}")
     if not validate_vulkan and native.resolve() in by_source:
         raise RuntimeError("Unexpected native Vulkan callback compilation in GLES-only candidate")
     if any(path.name == "GPU3D_Compute.cpp" for path in by_source):
