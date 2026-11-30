@@ -1,10 +1,14 @@
 package com.ambient.tv.games
 
-import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
+import java.nio.channels.ClosedByInterruptException
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardOpenOption.READ
 import java.util.Locale
 
 private const val MAX_CACHE_MANIFEST_BYTES = 8 * 1024 * 1024
@@ -25,18 +29,35 @@ private fun manifestFile(root: File, path: String): File {
     return file
 }
 
-private fun readCacheMarker(marker: File, maxBytes: Int): String {
+private fun checkCacheMarkerInterrupt() {
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-    val markerPath = File(marker.absoluteFile.parentFile!!.canonicalFile, marker.name)
-    val length = marker.length()
-    if (!marker.isFile || marker.canonicalFile != markerPath || length !in 1L..maxBytes.toLong())
-        throw IOException("Invalid game cache marker")
-    val bytes = ByteArray(length.toInt())
-    DataInputStream(marker.inputStream().buffered()).use { input ->
-        input.readFully(bytes)
-        if (input.read() != -1) throw IOException("Game cache marker changed")
+}
+
+private fun readCacheMarker(marker: File, maxBytes: Int): String {
+    checkCacheMarkerInterrupt()
+    val path = marker.toPath()
+    if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) throw IOException("Invalid game cache marker")
+    try {
+        return FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
+            val length = channel.size()
+            if (length !in 1L..maxBytes.toLong()) throw IOException("Invalid game cache marker")
+            val bytes = ByteBuffer.allocate(length.toInt())
+            while (bytes.hasRemaining()) {
+                checkCacheMarkerInterrupt()
+                if (channel.read(bytes) <= 0) throw IOException("Game cache marker changed")
+            }
+            checkCacheMarkerInterrupt()
+            if (channel.read(ByteBuffer.allocate(1)) != -1 || channel.size() != length)
+                throw IOException("Game cache marker changed")
+            checkCacheMarkerInterrupt()
+            bytes.flip()
+            val result = Charsets.UTF_8.newDecoder().decode(bytes).toString()
+            checkCacheMarkerInterrupt()
+            result
+        }
+    } catch (error: ClosedByInterruptException) {
+        throw InterruptedIOException().apply { initCause(error) }
     }
-    return Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
 }
 
 /** A completion record is trusted only if every recorded file still has its exact byte count. */
@@ -85,7 +106,9 @@ internal fun writeGameCacheManifest(marker: File, root: File, stamp: String, fil
     }
     val partial = File.createTempFile(".game-manifest-", ".tmp", marker.parentFile)
     try {
+        checkCacheMarkerInterrupt()
         partial.writeText(text.toString())
+        checkCacheMarkerInterrupt()
         if (!partial.renameTo(marker)) throw IOException("Cannot publish game cache manifest")
     } finally { partial.delete() }
 }
