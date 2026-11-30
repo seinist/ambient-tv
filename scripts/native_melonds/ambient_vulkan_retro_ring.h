@@ -132,8 +132,13 @@ public:
     }
     VkResult discard() noexcept {
         if(!active_)return VK_ERROR_INITIALIZATION_FAILED;
-        const auto r=active_->frame.discard();
-        if(r!=VK_SUCCESS)poisoned_=true;
+        // A submission may have been accepted even when publication or
+        // subsequent bookkeeping failed. Its commands cannot be reset.
+        // Retire that slot, keep the original wait error (especially
+        // DEVICE_LOST), and disallow reusing its speculative output layout.
+        const bool submitted=active_->frame.submissionAccepted();
+        const auto r=submitted?active_->frame.wait():active_->frame.discard();
+        if(submitted||r!=VK_SUCCESS)poisoned_=true;
         active_=nullptr;inside_=finished_=false;
         return r;
     }
