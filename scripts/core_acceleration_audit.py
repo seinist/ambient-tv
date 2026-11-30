@@ -15,7 +15,7 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
            "melondsds", "noods", "citra2018", "panda3ds", "dolphin", "cemu", "ppsspp",
            "flycast", "mednafen_saturn", "yabause", "yabasanshiro", "ymir", "armsx2",
            "vice_x64sc", "vice_x64", "vice_xscpu64", "vice_x128", "vice_xvic", "vice_xplus4",
-           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"}
+           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera"}
 
 
 def expand_response(tokens, cwd, root, depth=0):
@@ -180,6 +180,8 @@ def requirements(core, abi, profile):
     arm64 = abi == "arm64-v8a"
     # These are build-path contracts, not claims that a given runtime option
     # is enabled or a particular function has become faster.
+    if core in {"virtualjaguar", "opera"}:
+        return {"input_hotpath": ("libretro.c" if core == "virtualjaguar" else "lr_input.c", ())}
     if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"}:
         source = {"tyrquake": "common/libretro.c", "freeintv": "src/libretro.c"}.get(core, "libretro/libretro.c")
         return {"engine_frontend_hotpath": (source, ())}
