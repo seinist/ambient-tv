@@ -78,7 +78,7 @@ public:
         try {status_=render();}
         catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
         catch(...){status_=VK_ERROR_INITIALIZATION_FAILED;}
-        textures_.endFrame();
+        textures_.endFrame(status_==VK_SUCCESS);
     }
 
     // Owner must wait for the queue and discard any unsubmitted command

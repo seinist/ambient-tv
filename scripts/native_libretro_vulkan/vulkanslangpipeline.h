@@ -10,6 +10,7 @@
 #include <chrono>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 namespace libretrodroid {
 
@@ -39,10 +40,11 @@ public:
         if (!geometryRejected || errorForThisPreset || !supportsTransfer(transfer) ||
                 !width || !height || !maxImageDimension) return false;
         const SlangFrameGeometry minimum {width,height,16,16,0,0,1,1};
-        return chain ? !allowsGeometry(minimum) :
-            !rejectedReflection.allows(&minimum, [&](const SlangFrameGeometry& g, uint32_t history, uint32_t feedback) {
-                return allowsGeometry(g,history,feedback);
-            });
+        // A producer lower-bound query must not evict the actual frame's
+        // admission proof (and vice versa) when the two geometries alternate.
+        return !allowsGeometry(probeAdmissionCache, minimum,
+            chain ? historyCount : rejectedReflection.history,
+            chain ? feedbackMask : rejectedReflection.feedback);
     }
     bool supportsBorrowedSource() const { return renderBorrowed != nullptr; }
     // A mapped software view is sampled-only and can swizzle channels. A
@@ -63,11 +65,15 @@ public:
     void releaseGpu();   // Must be called after the queue/device is idle (also on resize/shutdown).
 
 private:
-    bool allowsGeometry(const SlangFrameGeometry& geometry, uint32_t history, uint32_t feedback) {
-        return admissionCache.allows(geometry, maxImageDimension, history, feedback, [&] {
+    bool allowsGeometry(SlangFrameAdmissionCache& cache, const SlangFrameGeometry& geometry,
+                        uint32_t history, uint32_t feedback) {
+        return cache.allows(geometry, maxImageDimension, history, feedback, [&] {
             return SlangGeometryPolicy::allows(geometryBudget, geometry, maxImageDimension) &&
                 graphBudget.allows(geometry, maxImageDimension, history, feedback);
         });
+    }
+    bool allowsGeometry(const SlangFrameGeometry& geometry, uint32_t history, uint32_t feedback) {
+        return allowsGeometry(admissionCache, geometry, history, feedback);
     }
     bool allowsGeometry(const SlangFrameGeometry& geometry) {
         return allowsGeometry(geometry, historyCount, feedbackMask);
@@ -80,12 +86,14 @@ private:
     uint32_t selectedTransfer = 0;
     SlangGeometryPolicy::Budget geometryBudget = SlangGeometryPolicy::Budget::Ordinary;
     SlangGraphBudget graphBudget;
-    SlangFrameAdmissionCache admissionCache;
+    SlangFrameAdmissionCache admissionCache, probeAdmissionCache;
     SlangRejectedReflection rejectedReflection;
     void* dynamicLibrary = nullptr;
     libra_vk_filter_chain_t chain = nullptr;
     bool errorForThisPreset = false;
     bool geometryRejected = false;
+    using DeviceLimitKey = std::tuple<VkInstance, VkPhysicalDevice, VkDevice, PFN_vkGetInstanceProcAddr>;
+    SlangDeviceLimitCache<DeviceLimitKey> deviceLimits;
     uint32_t maxImageDimension = 0;
     uint32_t activeTransfer = 0;
     uint32_t historyCount = 0;

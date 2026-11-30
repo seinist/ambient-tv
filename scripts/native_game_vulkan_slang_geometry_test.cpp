@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <cassert>
+#include <array>
 #include <cstdio>
 #include <limits>
 
@@ -12,6 +13,55 @@ using Policy = libretrodroid::SlangGeometryPolicy;
 using Budget = Policy::Budget;
 
 int main() {
+    {
+        libretrodroid::SlangFrameAdmissionCache actual, probe;
+        const SlangFrameGeometry full {320,240,16,16,0,2,16,12};
+        const SlangFrameGeometry minimum {320,240,16,16,0,0,1,1};
+        unsigned actualChecks = 0, probeChecks = 0;
+        for (unsigned frame = 0; frame < 10000; ++frame) {
+            assert(!actual.allows(full,8192,0,0,[&] { ++actualChecks; return false; }));
+            assert(probe.allows(minimum,8192,0,0,[&] { ++probeChecks; return true; }));
+        }
+        assert(actualChecks == 1 && probeChecks == 1);
+        assert(!probe.allows(minimum,8192,1,0,[&] { ++probeChecks; return false; }));
+        assert(probeChecks == 2 && actualChecks == 1);
+        actual.reset(); probe.reset();
+        assert(actual.allows(full,8192,0,0,[&] { ++actualChecks; return true; }));
+        assert(!probe.allows(minimum,8192,0,0,[&] { ++probeChecks; return false; }));
+        assert(actualChecks == 2 && probeChecks == 3);
+    }
+    {
+        using Key = std::array<unsigned,4>;
+        for (unsigned field = 0; field < 4; ++field) {
+            libretrodroid::SlangDeviceLimitCache<Key> cache;
+            const Key first {1,2,3,4};
+            auto second = first;
+            ++second[field];
+            unsigned calls = 0;
+            auto query = [&](uint32_t value) { ++calls; return value; };
+            for (unsigned i = 0; i < 120; ++i)
+                assert(cache.get(first,[&] { return query(8192); }) == 8192);
+            assert(calls == 1);
+            assert(cache.get(second,[&] { return query(0); }) == 0);
+            assert(calls == 2);
+            assert(cache.get(second,[&] { return query(4096); }) == 4096);
+            for (unsigned i = 0; i < 120; ++i)
+                assert(cache.get(second,[&] { return query(8192); }) == 4096);
+            assert(calls == 3);
+            // Preserve a live device during a chain-only budget rejection.
+            auto saved = cache;
+            cache.reset();
+            cache = saved;
+            assert(cache.get(second,[&] { return query(0); }) == 4096);
+            assert(calls == 3);
+            // Explicit retirement invalidates even recycled numeric handles.
+            cache.reset();
+            assert(cache.get(second,[&] { return query(2048); }) == 2048);
+            assert(calls == 4);
+            assert(cache.get(first,[&] { return query(8192); }) == 8192);
+            assert(calls == 5);
+        }
+    }
     // A lower-bound viewport may reject only if every valid tiny-probe
     // viewport rejects. Cover scale-dependent and ordinary geometry policies.
     for (auto budget : {Policy::Budget::Ordinary, Policy::Budget::Scale2, Policy::Budget::Scale3,

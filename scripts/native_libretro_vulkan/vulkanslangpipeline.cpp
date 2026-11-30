@@ -37,6 +37,7 @@ void VulkanSlangPipeline::setPresetPath(const std::string& path) {
     geometryBudget = SlangGeometryPolicy::classify(presetPath);
     graphBudget.parse(presetPath);
     admissionCache.reset();
+    probeAdmissionCache.reset();
     errorForThisPreset = false;
 }
 
@@ -112,15 +113,18 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         errorForThisPreset = true;
         return false;
     }
-    const auto getProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
-        getInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties"));
-    if (getProperties == nullptr) {
+    maxImageDimension = deviceLimits.get({instance, physicalDevice, device, getInstanceProcAddr}, [&]() -> uint32_t {
+        const auto getProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
+            getInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties"));
+        if (!getProperties) return 0;
+        VkPhysicalDeviceProperties properties {};
+        getProperties(physicalDevice, &properties);
+        return std::min(SlangGeometryPolicy::maxDimension, properties.limits.maxImageDimension2D);
+    });
+    if (!maxImageDimension) {
         errorForThisPreset = true;
         return false;
     }
-    VkPhysicalDeviceProperties properties {};
-    getProperties(physicalDevice, &properties);
-    maxImageDimension = std::min(SlangGeometryPolicy::maxDimension, properties.limits.maxImageDimension2D);
     // Reject a known oversized or invalid frame before parsing, loading or
     // compiling its filter chain. Geometry rejection is not a preset failure.
     if (!rejectedReflection.allows(geometry, [&](const SlangFrameGeometry& g, uint32_t history, uint32_t feedback) {
@@ -213,7 +217,12 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         // Release all GPU resources, but remember why the graph was rejected.
         // Otherwise unchanged frames repeatedly compile and discard the chain.
         const SlangRejectedReflection rejected {historyCount, feedbackMask};
+        // Only this chain is being discarded; its device remains live.
+        const auto limits = deviceLimits;
+        const auto dimension = maxImageDimension;
         releaseGpu();
+        deviceLimits = limits;
+        maxImageDimension = dimension;
         rejectedReflection = rejected;
         geometryRejected = geometry != nullptr;
         return false;
@@ -305,6 +314,8 @@ void VulkanSlangPipeline::releaseGpu() {
     historyCount = 0;
     feedbackMask = 0;
     rejectedReflection.reset();
+    deviceLimits.reset();
+    maxImageDimension = 0;
     geometryRejected = false;
     sampledOnlyQueried = false;
     sampledOnlySupported = false;
