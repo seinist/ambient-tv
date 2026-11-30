@@ -442,7 +442,14 @@ def main():
 
         # Exercise the actual presentation and shader initialization gates.
         presentation = (HERE / "ambient_vulkan_presentation.h").read_text()
+        scene = (HERE / "ambient_vulkan_scene.h").read_text()
+        final = (HERE / "ambient_vulkan_scene_final.h").read_text()
+        scene_target = (HERE / "ambient_vulkan_3d_target.h").read_text()
         for source, prefix, suffix, name in (
+            (scene, "    VkResult initialize(", "    const RasterProgram& polygonProgram", "ambient_scene_init_hook.inc"),
+            (final, "    VkResult initialize(", "    static RasterState edgeState", "ambient_scene_final_init_hook.inc"),
+            (scene_target, "    VkResult initialize(", "    const RasterImage& color()", "ambient_3d_target_init_hook.inc"),
+            (child3d, "    bool Init() override", "    // Reset may be called", "ambient_3d_renderer_init_hook.inc"),
             (presentation, "    VkResult initialize(", "    void reset()", "ambient_presentation_hook.inc"),
             (raster, "    VkResult initialize(", "    VkResult createPipeline(", "ambient_raster_init_hook.inc"),
             (raster, "        VkPipeline pipeline = VK_NULL_HANDLE;", "    // Record a DS draw", "ambient_raster_pipeline_tail.inc"),
