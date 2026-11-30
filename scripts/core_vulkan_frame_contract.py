@@ -555,6 +555,7 @@ def prepare_noods_software_frame(root):
 
 # Framebuffer leases are applied in every profile, before optional hotpath patches.
 SOFTWARE_CORE_PATCHES = {
+    "prosystem": [["#include <stddef.h>\n","#include <stddef.h>\n#include <stdint.h>\n"],["   if (videoPixelBytes == 2)\n   {\n      BLIT_VIDEO_BUFFER(uint16_t, buffer, display_palette16, videoWidth, videoHeight, video_pitch, videoBuffer);\n   }\n   else\n   {\n      BLIT_VIDEO_BUFFER(uint32_t, buffer, display_palette32, videoWidth, videoHeight, video_pitch, videoBuffer);\n   }\n\n   video_cb(videoBuffer, videoWidth, videoHeight, videoWidth * videoPixelBytes);","   /* Palette conversion overwrites the complete visible frame. A loan is\n    * used only for this callback; Maria's persistent indexed surface stays owned\n    * by the core. The heap remains available if negotiation fails. */\n   uint8_t *ambient_target = videoBuffer;\n   struct retro_framebuffer ambient_frame = {0};\n   video_pitch = (uint32_t)videoWidth;\n   ambient_frame.width = (unsigned)videoWidth;\n   ambient_frame.height = (unsigned)videoHeight;\n   ambient_frame.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n   if (videoWidth > 0 && videoWidth <= 320 && videoHeight > 0 && videoHeight <= 292 &&\n       (videoPixelBytes == 2 || videoPixelBytes == 4) &&\n       environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &ambient_frame) &&\n       ambient_frame.data &&\n       ambient_frame.format == (videoPixelBytes == 2 ? RETRO_PIXEL_FORMAT_RGB565 : RETRO_PIXEL_FORMAT_XRGB8888) &&\n       ambient_frame.width == (unsigned)videoWidth && ambient_frame.height == (unsigned)videoHeight &&\n       (ambient_frame.access_flags & RETRO_MEMORY_ACCESS_WRITE) &&\n       (uintptr_t)ambient_frame.data % videoPixelBytes == 0 &&\n       ambient_frame.pitch % videoPixelBytes == 0 &&\n       ambient_frame.pitch >= (size_t)videoWidth * videoPixelBytes &&\n       ambient_frame.pitch / videoPixelBytes <= UINT32_MAX &&\n       ambient_frame.pitch <= (size_t)PTRDIFF_MAX / (unsigned)videoHeight)\n   {\n      ambient_target = (uint8_t*)ambient_frame.data;\n      video_pitch = (uint32_t)(ambient_frame.pitch / videoPixelBytes);\n   }\n\n   if (videoPixelBytes == 2)\n   {\n      BLIT_VIDEO_BUFFER(uint16_t, buffer, display_palette16, videoWidth, videoHeight, video_pitch, ambient_target);\n   }\n   else\n   {\n      BLIT_VIDEO_BUFFER(uint32_t, buffer, display_palette32, videoWidth, videoHeight, video_pitch, ambient_target);\n   }\n\n   video_cb(ambient_target, videoWidth, videoHeight, (size_t)video_pitch * videoPixelBytes);"]],
     "prboom": [["            && fb.format == want_fmt\n            && fb.pitch  == (size_t)SCREENPITCH)","            && fb.format == want_fmt\n            && fb.width == (unsigned)SCREENWIDTH\n            && fb.height == (unsigned)SCREENHEIGHT\n            && SCREENWIDTH > 0 && SCREENHEIGHT > 0\n            && (fb.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==\n               (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)\n            && (uintptr_t)fb.data % (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) == 0\n            && fb.pitch  == (size_t)SCREENPITCH\n            && fb.pitch <= SIZE_MAX / (size_t)SCREENHEIGHT)"]],
     "pokemini": [
         [
@@ -579,7 +580,7 @@ SOFTWARE_CORE_PATCHES = {
 }
 
 def prepare_direct_software_core(root, core):
-    relative = {"prboom": "libretro/libretro.c", "pokemini": "libretro/libretro.c", "tyrquake": "common/libretro.c"}[core]
+    relative = {"prosystem": "core/libretro.c", "prboom": "libretro/libretro.c", "pokemini": "libretro/libretro.c", "tyrquake": "common/libretro.c"}[core]
     path = root / relative
     source = path.read_bytes().decode("utf-8")
     for old, new in SOFTWARE_CORE_PATCHES[core]:
@@ -781,6 +782,7 @@ def prepare_mgba_software_frame(root):
 
 
 CORE_SOURCES = {
+    "prosystem": {"core/libretro.c"},
     "mgba": {"src/platform/libretro/libretro.c"},
     "prboom": {"libretro/libretro.c"},
     "freeintv": {"src/libretro.c"},
