@@ -69,7 +69,7 @@ def directory_identity(value):
 
 
 @contextmanager
-def release_file(path, expected_size=None):
+def release_file(path, expected_size=None, observe=None):
     """Bind one regular file and its direct directory to all validation reads."""
     path = Path(path)
     try:
@@ -102,6 +102,8 @@ def release_file(path, expected_size=None):
                         f"Release asset changed during validation: {path.name}")
             except OSError as error:
                 raise ValueError(f"Release asset changed during validation: {path.name}") from error
+            if observe is not None:
+                observe(path, observed)
     finally:
         os.close(parent_fd)
 
@@ -120,26 +122,26 @@ def digest_release_stream(stream, size, name):
     return digest.hexdigest()
 
 
-def read_release_file(path, max_bytes):
-    with release_file(path) as (stream, size):
+def read_release_file(path, max_bytes, observe=None):
+    with release_file(path, observe=observe) as (stream, size):
         require(size <= max_bytes, f"Release metadata exceeds size limit: {path.name}")
         raw = stream.read(size + 1)
         require(len(raw) == size, f"Staged release asset hash/size mismatch: {path.name}")
         return raw
 
 
-def file_record(path, expected_size=None):
-    with release_file(path, expected_size) as (stream, size):
+def file_record(path, expected_size=None, observe=None):
+    with release_file(path, expected_size, observe) as (stream, size):
         return {"sha256": digest_release_stream(stream, size, path.name), "size": size}
 
 
-def installable_binary_digest(path, core, signed_size, expected_sha256=None):
+def installable_binary_digest(path, core, signed_size, expected_sha256=None, observe=None):
     """Check the same single local ZIP entry that Android's ZipInputStream will read."""
     require(valid_size(signed_size) and signed_size <= MAX_CORE_ZIP_BYTES,
             f"Core ZIP exceeds Android installation limit: {path.name}")
     member = f"{core}_libretro_android.so"
     try:
-        with release_file(path, signed_size) as (stream, size):
+        with release_file(path, signed_size, observe) as (stream, size):
             if expected_sha256 is not None:
                 require(digest_release_stream(stream, size, path.name) == expected_sha256,
                         f"Staged core ZIP hash/size mismatch: {path.name}")
@@ -226,10 +228,18 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
         require({k: v for k, v in job.items() if k != "fingerprint"} == wanted[key]
                 and valid_digest(job.get("fingerprint")), f"Build recipe differs from full catalog: {key}")
     require(not directory.is_symlink() and directory.is_dir(), "Invalid release staging directory")
+    root_identity = stat_identity(directory.stat(follow_symlinks=False))
+    observations = {}
+
+    def observe(path, identity):
+        require(path.parent == directory and path.name not in observations,
+                f"Unexpected release snapshot observation: {path.name}")
+        observations[path.name] = identity
+
     manifest_path = regular(directory / "manifest.json")
-    manifest_raw = read_release_file(manifest_path, MAX_INDEX_BYTES)
+    manifest_raw = read_release_file(manifest_path, MAX_INDEX_BYTES, observe)
     manifest = strict_json(manifest_raw)
-    signature_raw = read_release_file(directory / "manifest.json.sig", MAX_INDEX_BYTES)
+    signature_raw = read_release_file(directory / "manifest.json.sig", MAX_INDEX_BYTES, observe)
     validate_index_payload_size(manifest_raw, signature_raw)
     validate_publishable_manifest(manifest, profile)
     require(type(manifest.get("version")) is int and manifest["version"] == 1
@@ -238,7 +248,7 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
     entries = unique_entries(manifest.get("cores"), profile)
     require(entries.keys() == wanted.keys(), "Manifest does not exactly cover the full catalog")
     evidence_path = regular(directory / "build-evidence.json")
-    evidence_raw = read_release_file(evidence_path, MAX_RELEASE_EVIDENCE_BYTES)
+    evidence_raw = read_release_file(evidence_path, MAX_RELEASE_EVIDENCE_BYTES, observe)
     evidence = strict_json(evidence_raw)
     require(type(evidence.get("version")) is int and evidence["version"] == 1
             and evidence.get("device_validation") is None
@@ -262,7 +272,7 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
         name = f"{abi}--{core}_libretro_android.so.zip"
         require(entry.get("asset") == name and valid_digest(entry.get("fingerprint")), f"Invalid binary entry: {key}")
         expect(name, entry.get("sha256"), entry.get("size"))
-        binary_digest = installable_binary_digest(directory / name, core, entry["size"], entry["sha256"])
+        binary_digest = installable_binary_digest(directory / name, core, entry["size"], entry["sha256"], observe)
         source_sha = entry.get("source_sha256")
         source_name = entry.get("source_asset")
         source_tag = entry.get("source_tag")
@@ -293,7 +303,20 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
     expected["manifest.json.sig"] = {"sha256": hashlib.sha256(signature_raw).hexdigest(), "size": len(signature_raw)}
     require({path.name for path in directory.iterdir()} == expected.keys(), "Unexpected or missing staged release assets")
     for name, record in expected.items():
-        require(file_record(directory / name, record["size"]) == record, f"Staged release asset hash/size mismatch: {name}")
+        # ZIPs and metadata were already hashed through their admitted
+        # descriptors. Only source packages still require a full hash pass.
+        if name not in observations:
+            require(file_record(directory / name, record["size"], observe) == record,
+                    f"Staged release asset hash/size mismatch: {name}")
+    require(observations.keys() == expected.keys(), "Incomplete release file observations")
+    for name, observed in observations.items():
+        try:
+            require(stat_identity((directory / name).stat(follow_symlinks=False)) == observed,
+                    f"Staged release asset hash/size or identity changed: {name}")
+        except OSError as error:
+            raise ValueError(f"Staged release asset changed: {name}") from error
+    require(stat_identity(directory.stat(follow_symlinks=False)) == root_identity,
+            "Release staging directory changed during validation")
     return expected
 
 
