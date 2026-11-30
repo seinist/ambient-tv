@@ -106,7 +106,7 @@ PATCHES = {
   [
     "libretro/libretro.cpp",
     "   unsigned frames = audio->length[0];",
-    "   unsigned frames = executed ? audio->length[0] : 0;"
+    "   // The sound output object was configured with audio_spf frames. Never\n   // allow a failed or inconsistent output length to overrun either buffer.\n   unsigned frames = executed && static_cast<size_t>(audio->length[0]) <=\n       static_cast<size_t>(audio_spf) && audio_spf <= SAMPLERATE / 50 ?\n       static_cast<unsigned>(audio->length[0]) : 0;"
   ],
   [
     "libretro/libretro.cpp",
