@@ -48,6 +48,42 @@ class CoreCIContract(unittest.TestCase):
         return textwrap.dedent(content.split(f"# BEGIN {label}\n", 1)[1]
                                .split(f"            # END {label}", 1)[0])
 
+    def test_ymir_vendored_submodule_filter(self):
+        workflow = (WORKFLOWS / "cores-build-shard.yml").read_text()
+        block = "# Ymir vendors" + workflow.split("# Ymir vendors", 1)[1].split("\n          if [ -n \"$paths\" ]; then", 1)[0]
+        stale = "vendor/dr_libs/dr_libs"
+        repo = "https://github.com/warmenhoven/Emir"
+        for paths, tracked, missing, source, expected, success in (
+            (stale, False, False, repo, "", True),
+            (stale + "\nother/submodule", False, False, repo, "other/submodule", True),
+            ("other/submodule\n" + stale + "\nthird/submodule", False, False, repo, "other/submodule\nthird/submodule", True),
+            (stale, True, True, repo, stale, True),
+            (stale, False, True, repo, "", False),
+            (stale, False, True, "https://github.com/example/core", stale, True),
+            ("", False, False, repo, "", True),
+        ):
+            with self.subTest(paths=paths, tracked=tracked, missing=missing, source=source), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                src = root / "src"
+                subprocess.run(["git", "init", "-q", str(src)], check=True)
+                for header in ("dr_flac.h", "dr_mp3.h", "dr_wav.h"):
+                    if missing and header == "dr_wav.h":
+                        continue
+                    target = src / "vendor/dr_libs/include/dr_libs" / header
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("fixture")
+                    subprocess.run(["git", "-C", str(src), "add", str(target)], check=True)
+                if tracked:
+                    subprocess.run(["git", "-C", str(src), "update-index", "--add", "--cacheinfo", "160000," + "1" * 40 + "," + stale], check=True)
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", block + '\nprintf "%s" "$paths"'],
+                                        cwd=root, env=dict(os.environ, CORE_REPO=source, paths=paths),
+                                        capture_output=True, text=True)
+                if success:
+                    self.assertEqual((result.returncode, result.stdout), (0, expected), result.stderr)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+
     def test_sameboy_keeps_generated_linked_sources(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
