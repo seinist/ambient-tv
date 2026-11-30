@@ -151,6 +151,30 @@ constexpr TexturePressureAction texturePressureAction(TextureDemand demand,uint6
     return pressured||critical?TexturePressureAction::Unused:TexturePressureAction::None;
 }
 
+// Prefer reusing an existing layer over destroying its entire image.
+// Reclamation needs queue retirement, but ordered layer overwrites do not.
+// If recycling alone removes the allocation pressure, keep those arrays
+// (including newly freed layers) available for the imminent decoder.
+template<class Cache>
+size_t relieveTexturePressure(Cache& cache,const uint64_t* keys,size_t count,
+                             uint64_t remainingBytes,uint64_t remainingArrays,
+                             bool pressured,bool critical) {
+    auto demand=cache.RequiredTextureDemand(keys,count);
+    auto action=texturePressureAction(demand,remainingBytes,remainingArrays,pressured,critical);
+    if(action==TexturePressureAction::None)return 0;
+    if(action==TexturePressureAction::Unused)return cache.PruneUnusedArrays();
+    if(cache.RecycleColdLayers(keys,count)){
+        demand=cache.RequiredTextureDemand(keys,count);
+        action=texturePressureAction(demand,remainingBytes,remainingArrays,pressured,critical);
+        if(action!=TexturePressureAction::Scene)return 0;
+    }
+    const auto retired=cache.PruneUnneededArrays(keys,count);
+    // Removing entire arrays may also remove free layers. Recompute the
+    // shortfall inside the surviving arrays before decoder allocation.
+    if(retired)cache.RecycleColdLayers(keys,count);
+    return retired;
+}
+
 // Reuse cold layers in arrays which must stay alive. Calculate the
 // exact per-dimension shortfall for the upcoming scene before evicting.
 // The ordered queue and existing upload barriers protect prior readers;
