@@ -767,32 +767,63 @@ def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
 
 def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device_proof=None, require_source=False):
     """Match the exact downloaded bytes to the successful build's evidence."""
-    from core_build_policy import verify_elf_abi, REQUIRED_EXPORTS, ALLOWED_NEEDED, exports, dynamic_dependencies
-    from check_elf_pages import load_alignments, MIN_ALIGN
+    import struct
+    from core_build_policy import ELF_ABIS, REQUIRED_EXPORTS, ALLOWED_NEEDED, exports, dynamic_dependencies
+    from check_elf_pages import stream_load_alignments, MIN_ALIGN
+    from core_channel_index import strict_json
+    from core_release_snapshot import (MAX_CORE_BINARY_BYTES, MAX_RELEASE_EVIDENCE_BYTES,
+        release_file, digest_release_stream, read_release_file, release_directory_identity,
+        check_release_file_identity)
 
     jobs = matrix["include"]
     if len({key(job) for job in jobs}) != len(jobs):
         raise ValueError("Duplicate planned artifact")
+    if not jobs:
+        return {}
+    directory = Path(directory)
+    root_identity = release_directory_identity(directory)
+    folders, observed = {}, {}
+
+    def observe(path, identity):
+        if observed.setdefault(path, identity) != identity:
+            raise ValueError(f"Staged build artifact changed: {path.name}")
+
+    def check_folder(folder):
+        release_directory_identity(directory, root_identity)
+        release_directory_identity(folder, folders[folder])
+        candidate = folder / "candidate.json"
+        if candidate.exists() or candidate.is_symlink():
+            raise ValueError("Unpublished GPU candidate cannot enter a core release")
+
+    # Validate the entire plan and directory inventory before hashing payloads.
+    for job in jobs:
+        core, abi = key(job)
+        profile = job["profile"]
+        if (not isinstance(core, str) or not re.fullmatch(r"[a-z0-9_]{1,128}", core)
+                or abi not in ELF_ABIS or not isinstance(profile, str)
+                or not re.fullmatch(r"[a-z0-9-]+", profile)
+                or not isinstance(job.get("fingerprint"), str) or not HEX.fullmatch(job["fingerprint"])):
+            raise ValueError("Unexpected planned artifact identity")
+        artifact = job["artifact"]
+        expected_name = ("core" if profile == "baseline" else "candidate-" + profile) + f"-{core}-{abi}"
+        if artifact != expected_name:
+            raise ValueError("Unexpected planned artifact identity")
+        folder = directory / artifact
+        folders[folder] = release_directory_identity(folder)
+        check_folder(folder)
+
     evidence = {}
     for job in jobs:
         core, abi = key(job)
         artifact = job["artifact"]
-        expected_name = ("core" if job["profile"] == "baseline" else "candidate-" + job["profile"]) + f"-{core}-{abi}"
-        if artifact != expected_name or Path(artifact).name != artifact:
-            raise ValueError("Unexpected planned artifact identity")
         folder = directory / artifact
-        # Diagnostic GPU candidates carry their own manifest and are not
-        # release artifacts, even if copied into a correctly named folder
-        # alongside a stale or fabricated regular build report.
-        candidate_manifest = folder / "candidate.json"
-        if candidate_manifest.exists() or candidate_manifest.is_symlink():
-            raise ValueError("Unpublished GPU candidate cannot enter a core release")
+        check_folder(folder)
         binary = folder / f"{core}_libretro_android.so"
         report_path = folder / "build.json"
         if not binary.is_file() or not report_path.is_file():
             raise ValueError(f"{core}/{abi}: missing binary or build report")
-        report_bytes = report_path.read_bytes()
-        report = json.loads(report_bytes)
+        report_bytes = read_release_file(report_path, MAX_RELEASE_EVIDENCE_BYTES, observe)
+        report = strict_json(report_bytes)
         expected = {field: job[field] for field in ("core", "abi", "commit", "profile", "fingerprint")}
         expected["ndk"] = ndk
         proof = (device_proof if device_proof and "profile" in device_proof else
@@ -805,46 +836,76 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
                     core, abi, job["profile"], job["fingerprint"], digest(report_bytes)):
                 raise ValueError("Device proof does not bind original build report")
             expected.pop("fingerprint")
-        if not HEX.fullmatch(job["fingerprint"]) or any(report.get(k) != val for k, val in expected.items()):
+        if any(report.get(k) != val for k, val in expected.items()):
             raise ValueError(f"{core}/{abi}: build report recipe mismatch")
-        with binary.open("rb") as stream:
-            actual = hashlib.file_digest(stream, "sha256").hexdigest()
-        if report.get("binary_sha256") != actual or report.get("binary_bytes") != binary.stat().st_size:
-            raise ValueError(f"{core}/{abi}: build report binary hash/size mismatch")
-        identity = verify_elf_abi(binary, abi)
-        aligns = load_alignments(binary)
-        if not aligns or any(a < MIN_ALIGN for a in aligns) or any(report.get(k) != val for k, val in identity.items()):
-            raise ValueError(f"{core}/{abi}: ELF identity or alignment mismatch")
-        if (report.get("export_count", 0) < len(REQUIRED_EXPORTS) or
-                report.get("linked_compile_commands", 0) < 1 or report.get("unresolved_local_inputs") != [] or
-                not isinstance(report.get("needed_libraries"), list) or
-                not set(report["needed_libraries"]) <= ALLOWED_NEEDED):
+        size = report.get("binary_bytes")
+        if (type(size) is not int or not 0 < size <= MAX_CORE_BINARY_BYTES
+                or not isinstance(report.get("binary_sha256"), str) or not HEX.fullmatch(report["binary_sha256"])):
+            raise ValueError(f"{core}/{abi}: invalid build report binary hash/size")
+        with release_file(binary, size, observe) as (stream, actual_size):
+            actual = digest_release_stream(stream, actual_size, binary.name)
+            if report["binary_sha256"] != actual:
+                raise ValueError(f"{core}/{abi}: build report binary hash/size mismatch")
+            stream.seek(0)
+            header = stream.read(64)
+            machine, elfclass = ELF_ABIS[abi]
+            if (len(header) < (64 if elfclass == 2 else 52)
+                    or header[:7] != b"\\x7fELF" + bytes((elfclass, 1, 1))
+                    or struct.unpack_from("<HHI", header, 16) != (3, machine, 1)):
+                raise ValueError(f"{core}/{abi}: ELF identity mismatch")
+            aligns = stream_load_alignments(stream, binary)
+            identity = {"elf_class": elfclass * 32, "elf_machine": machine}
+            if (not aligns or any(a < MIN_ALIGN for a in aligns)
+                    or any(type(report.get(k)) is not int or report[k] != val for k, val in identity.items())):
+                raise ValueError(f"{core}/{abi}: ELF identity or alignment mismatch")
+        needed = report.get("needed_libraries")
+        if (type(report.get("export_count")) is not int or report["export_count"] < len(REQUIRED_EXPORTS)
+                or type(report.get("linked_compile_commands")) is not int or report["linked_compile_commands"] < 1
+                or report.get("unresolved_local_inputs") != []
+                or not isinstance(needed, list) or any(not isinstance(lib, str) for lib in needed)
+                or len(set(needed)) != len(needed) or not set(needed) <= ALLOWED_NEEDED):
             raise ValueError(f"{core}/{abi}: incomplete native verification evidence")
         if proof and proof.get("binary_sha256") != actual:
             raise ValueError("Device proof binary digest mismatch")
         if nm and readelf:
+            # External tools reopen the path. Check the observed inode/size/time
+            # around each invocation, not merely around the initial hash.
+            check_folder(folder)
+            check_release_file_identity(binary, observed[binary])
             symbols = exports(nm, binary)
+            check_release_file_identity(binary, observed[binary])
             if not REQUIRED_EXPORTS <= symbols or len(symbols) != report["export_count"]:
                 raise ValueError("Independent Libretro export verification failed")
-            if dynamic_dependencies(readelf, binary) != sorted(report["needed_libraries"]):
+            dependencies = dynamic_dependencies(readelf, binary)
+            check_release_file_identity(binary, observed[binary])
+            check_folder(folder)
+            if dependencies != sorted(needed):
                 raise ValueError("Independent ELF dependency verification failed")
         source_evidence = {}
         if require_source:
             source = folder / "source.tar.gz"
-            if (not source.is_file() or source.stat().st_size != report.get("source_size")
-                    or not HEX.fullmatch(report.get("source_sha256", "")) or not report.get("source_license_files")):
+            size = report.get("source_size")
+            source_hash = report.get("source_sha256")
+            licenses = report.get("source_license_files")
+            if (not source.is_file() or type(size) is not int or not 0 < size < 2 * 1024**3
+                    or not isinstance(source_hash, str) or not HEX.fullmatch(source_hash)
+                    or not isinstance(licenses, list) or not licenses
+                    or any(not isinstance(name, str) or not name for name in licenses)):
                 raise ValueError("Missing source distribution evidence")
-            with source.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != report["source_sha256"]:
+            with release_file(source, size, observe) as (stream, actual_size):
+                if digest_release_stream(stream, actual_size, source.name) != source_hash:
                     raise ValueError("Source package hash mismatch")
             source_evidence = {k: report[k] for k in ("source_sha256", "source_size")}
-        # Retain exact UTF-8 bytes as a JSON string so independent auditors
-        # can reproduce the signed report digest without guessing formatting.
         evidence[artifact] = {"binary_sha256": actual, "build_report_sha256": digest(report_bytes),
                               "report_json": report_bytes.decode("utf-8"), **source_evidence,
-                              "device_proof_sha256": digest(json.dumps(proof, sort_keys=True, separators=(",", ":")).encode()) if proof else None}
-    return evidence
+                              "device_proof_sha256": digest(json.dumps(proof, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()) if proof else None}
 
+    # A later artifact or external tool must not invalidate earlier evidence.
+    for folder in folders:
+        check_folder(folder)
+    for path, identity in observed.items():
+        check_release_file_identity(path, identity)
+    return evidence
 
 REUSE_BATCH_SIZE = 16
 

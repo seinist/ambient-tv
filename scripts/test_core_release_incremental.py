@@ -778,7 +778,7 @@ for name in names:
             struct.pack_into("<Q", elf, 32, 64)
             struct.pack_into("<HH", elf, 54, 56, 1)
             struct.pack_into("<I", elf, 64, 1)
-            struct.pack_into("<Q", elf, 112, 16384)
+            struct.pack_into("<QQQ", elf, 96, len(elf), len(elf), 16384)
             binary.write_bytes(elf)
             report = {k: job[k] for k in ("core", "abi", "commit", "profile", "fingerprint")}
             report.update(ndk=self.ndk, elf_class=64, elf_machine=183,
@@ -839,7 +839,7 @@ for name in names:
                 struct.pack_into("<Q", elf, 32, 64)
                 struct.pack_into("<HH", elf, 54, 56, 1)
                 struct.pack_into("<I", elf, 64, 1)
-                struct.pack_into("<Q", elf, 112, 16384)
+                struct.pack_into("<QQQ", elf, 96, len(elf), len(elf), 16384)
                 (folder / f"{core}_libretro_android.so").write_bytes(elf)
                 source = folder / "source.tar.gz"
                 source.write_bytes(b"fixture source")
