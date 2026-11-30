@@ -204,4 +204,53 @@ class GameLibraryCompanionSyncTest {
         assertEquals(2, merged.fileSources.size)
         assertEquals(receiver, merged.fileSources.single { it.id == receiver.id })
     }
+
+    @Test fun ambiguousSenderEndpointsCannotOverwriteOrExportCredentials() {
+        val sender = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            fileSources = listOf(gameSource, gameSource.copy(id = "alias")),
+            smbPasswords = mapOf(gameSource.id to "first", "alias" to "second"))
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+            fileSources = listOf(videoSource), smbPasswords = mapOf(videoSource.id to "original"))
+        val prepared = json.decodeFromString<SettingsBackup>(
+            CompanionBackupPolicy.prepare(sender, credentials = true, mode = "settings"))
+        assertTrue(prepared.fileSources.isEmpty())
+        assertTrue(prepared.smbPasswords.isEmpty())
+        for (overwrite in listOf(false, true)) {
+            val merged = json.decodeFromString<SettingsBackup>(
+                CompanionBackupPolicy.merge(sender, target, "settings", overwrite, true))
+            assertEquals(target.fileSources, merged.fileSources)
+            assertEquals(target.smbPasswords, merged.smbPasswords)
+        }
+    }
+
+    @Test fun ambiguousReceiverEndpointsAndIdsAreNeverCredentialTargets() {
+        val sender = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            fileSources = listOf(gameSource), smbPasswords = mapOf(gameSource.id to "remote"),
+            extras = extras(listOf(GameLibraryFolder(id = "new", sourceId = gameSource.id,
+                path = "Games", systemId = "snes"))))
+        for (other in listOf(videoSource.copy(id = "another"), videoSource.copy(host = "other-nas.home"))) {
+            val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+                fileSources = listOf(videoSource, other), smbPasswords = mapOf(videoSource.id to "original"))
+            for (overwrite in listOf(false, true)) {
+                val merged = json.decodeFromString<SettingsBackup>(
+                    CompanionBackupPolicy.merge(sender, target, "settings", overwrite, true))
+                assertEquals(target.fileSources, merged.fileSources)
+                assertEquals(target.smbPasswords, merged.smbPasswords)
+                assertTrue(merged.extras?.portable?.gameLibraryFolders.orEmpty().isEmpty())
+            }
+        }
+    }
+
+    @Test fun orphanedCredentialIdIsReservedWhenImportingNewNas() {
+        val sender = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            fileSources = listOf(gameSource))
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+            smbPasswords = mapOf(gameSource.id to "old-password"),
+            sshKeys = mapOf(gameSource.id to "old-key"))
+        val merged = transfer(sender, target)
+        val newId = merged.fileSources.single().id
+        assertTrue(newId != gameSource.id)
+        assertFalse(newId in merged.smbPasswords)
+        assertFalse(newId in merged.sshKeys)
+    }
 }
