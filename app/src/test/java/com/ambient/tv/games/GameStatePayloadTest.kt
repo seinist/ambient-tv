@@ -142,6 +142,10 @@ class GameStatePayloadTest {
         assertNull(encodeGameStatePreview(8) { it.write(1); false })
         assertNull(encodeGameStatePreview(8) { it.write(1); throw IOException("encoder failed") })
         assertArrayEquals(byteArrayOf(1), encodeGameStatePreview(8) { it.write(1); true })
+        val cancelled = java.util.concurrent.CancellationException("cancelled")
+        assertTrue(assertThrows(java.util.concurrent.CancellationException::class.java) {
+            encodeGameStatePreview(8) { throw cancelled }
+        } === cancelled)
         for (throwsAfterInterrupt in listOf(false, true)) {
             assertThrows(InterruptedIOException::class.java) {
                 encodeGameStatePreview(8) { output ->
