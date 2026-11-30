@@ -1553,7 +1553,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val coreInputActions = remember(coreInputDescriptions) {
         List(RetroPorts.COUNT) { com.ambient.tv.games.GameInputDescriptions.forPort(coreInputDescriptions, it) }
     }
-    val effectiveTouchVariant = gameTouchVariant(system.id, touchVariant, game.entry.name, coreInputActions[0])
+    val effectiveTouchVariant = remember(system.id, touchVariant, game.entry.name, coreInputActions[0]) {
+        gameTouchVariant(system.id, touchVariant, game.entry.name, coreInputActions[0])
+    }
     val touchPresentation = remember(system.id, effectiveTouchVariant) { gameTouchPresentation(system.id, effectiveTouchVariant) }
     val touchMode = settings.touchModeOverride(system) ?: touchPresentation.preferredMode ?: settings.touchMode(system)
     var contentAspectRatio by remember(retroView) { mutableFloatStateOf(aspect.ratio ?: (4f / 3f)) }

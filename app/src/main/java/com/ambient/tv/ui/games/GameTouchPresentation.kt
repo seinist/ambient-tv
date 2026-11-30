@@ -53,12 +53,23 @@ internal fun gameTouchVariants(systemId: String): List<Pair<String, String>> = w
 /** Automatic variants for combined systems use the actual ROM extension, not the parent folder. */
 internal fun gameTouchVariant(systemId: String?, variant: String, filename: String? = null,
     actions: Map<RetroPadButton, String> = emptyMap()): String {
-    if (systemId == null || variant !in setOf("", "auto")) return variant
-    val ext = filename?.substringAfterLast('.', "")?.lowercase(java.util.Locale.ROOT)
-    val names = actions.values.map { it.lowercase(java.util.Locale.ROOT) }
-    fun has(name: String) = names.any { it == name }
+    if (systemId == null || (variant.isNotEmpty() && variant != "auto")) return variant
+    if (systemId == "megadrive") {
+        when (filename?.substringAfterLast('.', "")?.lowercase(java.util.Locale.ROOT)) {
+            "sms", "sg" -> return "sms"
+            "gg" -> return "gg"
+        }
+    }
+    // Only these systems infer a variant by searching descriptor labels. Fixed layouts
+    // and slot-specific selectors must not scan or normalize every core action.
+    val names = when (systemId) {
+        "megadrive", "a5200", "pce", "n3ds", "psx", "doom", "wii" ->
+            actions.values.map { it.lowercase(java.util.Locale.ROOT) }
+        else -> emptyList()
+    }
+    fun has(name: String) = name in names
     return when (systemId) {
-        "megadrive" -> when (ext) { "sms", "sg" -> "sms"; "gg" -> "gg"; else -> if (has("mode") || has("z")) "md6" else if (actions.isNotEmpty()) "md3" else "md6" }
+        "megadrive" -> if (has("mode") || has("z")) "md6" else if (actions.isNotEmpty()) "md3" else "md6"
         "a5200" -> if (has("numpad 9")) "keymap" else "osk"
         "pce" -> if (has("vi")) "pce6" else "pce2"
         "n3ds" -> if (has("zl") || has("zr")) "new3ds" else "old3ds"
