@@ -755,6 +755,11 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
         "sparse downscale exposed stale gap rows");
     require(!targets.copySync(cmd,buffer,readOffset+2*pixels,2,3),
         "sparse downscale exposed an unselected row");
+    const ambient::melonds::CaptureCoverage::Rows empty;
+    check(targets.recordVramSync(cmd,0,3,3,uploads.buffer(),rectOffset,arena,
+          buffer,readOffset+2*pixels,bc.size,&empty),"empty capture readback");
+    require(!targets.copySync(cmd,buffer,readOffset+2*pixels,1,2),
+        "empty capture readback retained previous downscale output");
     check(uploads.flush(),"flush capture immutable slices");
     VkBufferMemoryBarrier host{};
     host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;

@@ -165,7 +165,9 @@ public:
             lastByte=std::max(lastByte,bytes+size_t(b-a)*plan.width*4);
             return true;
         }))return VK_ERROR_INITIALIZATION_FAILED;
-        if(physicalRows.none())return VK_SUCCESS;
+        if(physicalRows.none()){
+            syncWidth_=0;syncRows_.reset();return VK_SUCCESS;
+        }
         auto r=downscaleRows(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors,physicalRows);
         if(r!=VK_SUCCESS)return r;
         if(!visitVramSyncRuns(bank,start,len,selected,[&](unsigned a,unsigned b,size_t bytes){
