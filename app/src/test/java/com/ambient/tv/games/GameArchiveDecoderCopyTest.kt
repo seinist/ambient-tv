@@ -54,4 +54,16 @@ class GameArchiveDecoderCopyTest {
             assertTrue(Thread.currentThread().isInterrupted)
         } finally { Thread.interrupted() }
     }
+    @Test fun wrappedDecoderAndOutputCancellationAreNotOrdinaryIoErrors() {
+        for (duringRead in listOf(false, true)) {
+            val cancel = java.util.concurrent.CancellationException("stop")
+            val failure = java.io.IOException("adapter").apply { addSuppressed(cancel) }
+            assertSame(cancel, assertThrows(java.util.concurrent.CancellationException::class.java) {
+                copyGameArchiveDecodedEntry("test", ByteArray(8), {
+                    if (duringRead) throw failure
+                    1
+                }) { _, _ -> throw failure }
+            })
+        }
+    }
 }
