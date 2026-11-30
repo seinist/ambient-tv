@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cassert>
 #include <cstdio>
+#include <cstdint>
 #include <initializer_list>
 
 enum VkResult {VK_SUCCESS=0,VK_ERROR_OUT_OF_HOST_MEMORY=-1,
@@ -72,6 +73,26 @@ struct Parent {
 #include "child_check_children.inc"
 #include "child_abort.inc"
 };
+using VkCommandBuffer=unsigned;
+using VkDeviceSize=uint64_t;
+constexpr unsigned VK_NULL_HANDLE=0;
+struct TextureUploadArena {bool available=true;bool recording() const{return available;}};
+struct TexturePool {
+    unsigned device_=1,cmd_=0,flushes=0;
+    VkResult failure_=VK_SUCCESS;
+    TextureUploadArena* arena_=nullptr;
+    void* context_=nullptr;void* admissionContext_=nullptr;
+    VkDeviceSize reserve_=0;
+    void flushWrites(){++flushes;}
+#include "texture_admission_lifecycle.inc"
+    Rollover rollover_=nullptr;
+    Admission admission_=nullptr;
+#include "texture_admission_gate.inc"
+};
+struct AdmissionEvidence {VkResult result=VK_SUCCESS;unsigned calls=0;};
+VkResult admitTexture(void* opaque) noexcept {
+    auto& e=*static_cast<AdmissionEvidence*>(opaque);++e.calls;return e.result;
+}
 int main(){
     unsigned count=0;
     for(auto status:results)for(bool used:{false,true}){
@@ -146,6 +167,28 @@ int main(){
         assert(p.status_==expected&&p.recoveryStatus==expected&&p.unbinds==1&&p.recoveries==1);
         assert(p.captures_.invalidations==1&&p.display_.invalidations==1);
         assert(p.checkChildren()==(expected==VK_SUCCESS));
+        ++count;
+      }
+    for(auto initial:results)for(auto later:results)for(bool complete:{false,true})
+      for(bool explicitGate:{false,true})for(unsigned pair=0;pair<4;++pair){
+        TextureUploadArena arena;TexturePool pool;AdmissionEvidence evidence{initial};
+        const bool pairValid=pair==0||pair==3;
+        const bool accepted=pairValid&&(pair==0||initial==VK_SUCCESS);
+        assert(pool.beginFrame(1,arena,nullptr,nullptr,0,pair&1?admitTexture:nullptr,
+                               pair&2?&evidence:nullptr)==accepted);
+        assert(evidence.calls==unsigned(pair==3));
+        assert(pool.failure_==(pair==3?initial:VK_SUCCESS));
+        evidence.result=later;
+        if(accepted&&explicitGate)assert(pool.admitRecording()==(pair==0||later==VK_SUCCESS));
+        pool.endFrame(complete);
+        const auto expected=pair==3?(initial!=VK_SUCCESS?initial:
+            (explicitGate||complete)?later:VK_SUCCESS):VK_SUCCESS;
+        assert(pool.failure_==expected);
+        assert(pool.flushes==unsigned(accepted&&complete&&expected==VK_SUCCESS));
+        assert(!pool.cmd_&&!pool.arena_&&!pool.admission_&&!pool.admissionContext_&&
+               !pool.rollover_&&!pool.context_&&!pool.reserve_);
+        const auto calls=evidence.calls;evidence.result=VK_SUCCESS;
+        assert(pool.admitRecording()==(expected==VK_SUCCESS)&&evidence.calls==calls);
         ++count;
       }
     std::printf("PASS %u native child lifecycle and abort cases\n",count);
