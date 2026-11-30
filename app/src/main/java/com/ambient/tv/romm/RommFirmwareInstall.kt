@@ -37,6 +37,7 @@ internal object RommFirmwareInstall {
         val original = transaction.snapshot(target)
         val stage = Files.createTempFile(parent.toPath(), ".romm-firmware-", ".partial").toFile()
         var failure: Throwable? = null
+        var published = false
         try {
             transaction.checkFile(target, original)
             download(stage)
@@ -60,12 +61,13 @@ internal object RommFirmwareInstall {
             transaction.checkFile(target, original)
             transaction.checkFile(stage, before)
             Files.move(path, targetPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            published = true
             digest
         } catch (error: Throwable) {
             failure = error
             throw error
         } finally {
-            try { transaction.cleanup(stage) } catch (error: IOException) {
+            try { if (!published) transaction.cleanup(stage) } catch (error: IOException) {
                 if (failure == null) throw error else failure.addSuppressed(error)
             }
         }
