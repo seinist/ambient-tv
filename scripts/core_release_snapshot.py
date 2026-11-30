@@ -11,6 +11,9 @@ from core_channel_index import PROFILES, strict_json
 
 HEX = re.compile(r"[0-9a-f]{64}")
 TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
+# Match GameCoreManager's compressed/expanded installation limits.
+MAX_CORE_ZIP_BYTES = 128 * 1024 * 1024
+MAX_CORE_BINARY_BYTES = 128 * 1024 * 1024
 
 
 def require(condition, message):
@@ -56,6 +59,34 @@ def file_record(path):
     size = path.stat().st_size
     require(valid_size(size), f"Empty release asset: {path.name}")
     return {"sha256": digest, "size": size}
+
+
+def installable_binary_digest(path, core, signed_size):
+    """Check all staged core ZIPs, including historical reuse, before publication."""
+    require(valid_size(signed_size) and signed_size <= MAX_CORE_ZIP_BYTES,
+            f"Core ZIP exceeds Android installation limit: {path.name}")
+    require(regular(path).stat().st_size == signed_size,
+            f"Staged core ZIP hash/size mismatch: {path.name}")
+    member = f"{core}_libretro_android.so"
+    with zipfile.ZipFile(path) as archive:
+        require(archive.namelist() == [member], f"Invalid release ZIP contents: {path.name}")
+        info = archive.getinfo(member)
+        require(0 < info.file_size <= MAX_CORE_BINARY_BYTES,
+                f"Core binary exceeds Android installation limit or is empty: {path.name}")
+        digest = hashlib.sha256()
+        total = 0
+        with archive.open(info) as stream:
+            while True:
+                # A forged central-directory size cannot authorize unbounded inflation.
+                block = stream.read(min(64 * 1024, MAX_CORE_BINARY_BYTES - total + 1))
+                if not block:
+                    break
+                total += len(block)
+                require(total <= MAX_CORE_BINARY_BYTES and total <= info.file_size,
+                        f"Core binary exceeds Android installation limit: {path.name}")
+                digest.update(block)
+        require(total == info.file_size, f"Core binary size mismatch: {path.name}")
+        return digest.hexdigest()
 
 
 def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
@@ -112,6 +143,7 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
         name = f"{abi}--{core}_libretro_android.so.zip"
         require(entry.get("asset") == name and valid_digest(entry.get("fingerprint")), f"Invalid binary entry: {key}")
         expect(name, entry.get("sha256"), entry.get("size"))
+        binary_digest = installable_binary_digest(directory / name, core, entry["size"])
         source_sha = entry.get("source_sha256")
         source_name = entry.get("source_asset")
         source_tag = entry.get("source_tag")
@@ -121,6 +153,8 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
                 and isinstance(source_tag, str) and TAG.fullmatch(source_tag), f"Invalid source entry: {key}")
         if key in reused:
             require(entry == reused[key] and source_tag != tag, f"Reused manifest entry differs from signed plan: {key}")
+            if entry.get("binary_sha256") is not None:
+                require(binary_digest == entry["binary_sha256"], f"Reused ZIP does not contain the verified binary: {name}")
             continue
         job = built[key]
         report = builds[job["artifact"]]
@@ -133,12 +167,8 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
                 f"Manifest is not bound to verified build evidence: {key}")
         require(source_tag == tag and source_name == f"source-{source_sha}.tar.gz", f"New source archive identity mismatch: {key}")
         expect(source_name, source_sha, entry["source_size"])
-        with zipfile.ZipFile(regular(directory / name)) as archive:
-            member = f"{core}_libretro_android.so"
-            require(archive.namelist() == [member], f"Invalid release ZIP contents: {name}")
-            with archive.open(member) as stream:
-                require(hashlib.file_digest(stream, "sha256").hexdigest() == report["binary_sha256"],
-                        f"Release ZIP does not contain the verified binary: {name}")
+        require(binary_digest == report["binary_sha256"],
+                f"Release ZIP does not contain the verified binary: {name}")
     expected["build-evidence.json"] = {"sha256": hashlib.sha256(evidence_raw).hexdigest(), "size": len(evidence_raw)}
     expected["manifest.json"] = {"sha256": hashlib.sha256(manifest_raw).hexdigest(), "size": len(manifest_raw)}
     expected["manifest.json.sig"] = file_record(directory / "manifest.json.sig")
