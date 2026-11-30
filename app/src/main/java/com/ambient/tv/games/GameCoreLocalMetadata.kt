@@ -120,18 +120,64 @@ internal fun verifyCoreLocalMetadataBytes(input: InputStream, expected: ByteArra
     if (extra != -1) throw IOException("Invalid core metadata stage")
 }
 
-/** The staged origin and the options cache use the same byte-budget contract as readers. */
-internal fun encodeCoreLocalMetadata(text: String, maxBytes: Int): ByteArray {
+/** Count valid Unicode scalars before allocating the exact output, not the advertised budget. */
+internal fun encodeCoreLocalMetadata(text: String, maxBytes: Int, checkActive: () -> Unit = {}): ByteArray {
     require(maxBytes > 0)
-    ensureCoreMetadataActive()
+    fun active() {
+        checkActive()
+        ensureCoreMetadataActive()
+    }
+    active()
     if (text.length > maxBytes) throw IOException("Core metadata exceeds size limit")
-    val encoded = Charsets.UTF_8.newEncoder()
+    var index = 0
+    var nextCheck = 4096
+    var size = 0
+    while (index < text.length) {
+        if (index >= nextCheck) {
+            active()
+            nextCheck = index + minOf(4096, text.length - index)
+        }
+        val c = text[index++]
+        val width = when {
+            c.code <= 0x7f -> 1
+            c.code <= 0x7ff -> 2
+            Character.isHighSurrogate(c) -> {
+                if (index >= text.length || !Character.isLowSurrogate(text[index]))
+                    throw IOException("Invalid core metadata UTF-16")
+                index++
+                4
+            }
+            Character.isLowSurrogate(c) -> throw IOException("Invalid core metadata UTF-16")
+            else -> 3
+        }
+        if (width > maxBytes - size) throw IOException("Core metadata exceeds size limit")
+        size += width
+    }
+    active()
+    val bytes = ByteArray(size)
+    val output = ByteBuffer.wrap(bytes)
+    val input = CharBuffer.wrap(text)
+    val encoder = Charsets.UTF_8.newEncoder()
         .onMalformedInput(CodingErrorAction.REPORT)
         .onUnmappableCharacter(CodingErrorAction.REPORT)
-        .encode(CharBuffer.wrap(text))
-    if (encoded.remaining() > maxBytes) throw IOException("Core metadata exceeds size limit")
-    val bytes = ByteArray(encoded.remaining()).also { encoded.get(it) }
-    ensureCoreMetadataActive()
+    // Keep surrogate pairs within each window. One encoder writes directly into the
+    // exact result buffer; no intermediate growing buffer or full payload copy.
+    do {
+        active()
+        val remaining = text.length - input.position()
+        var end = input.position() + minOf(4096, remaining)
+        if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+        input.limit(end)
+        val result = encoder.encode(input, output, end == text.length)
+        if (result.isError) result.throwException()
+        if (!result.isUnderflow || input.position() != end)
+            throw IOException("Invalid core metadata encoding extent")
+    } while (input.position() < text.length)
+    val flushed = encoder.flush(output)
+    if (flushed.isError) flushed.throwException()
+    if (!flushed.isUnderflow || output.position() != size)
+        throw IOException("Invalid core metadata encoding extent")
+    active()
     return bytes
 }
 
@@ -142,7 +188,7 @@ internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int, che
         ensureCoreMetadataActive()
     }
     active()
-    val bytes = encodeCoreLocalMetadata(text, maxBytes)
+    val bytes = encodeCoreLocalMetadata(text, maxBytes, ::active)
     val target = file.toPath().toAbsolutePath().normalize()
     val parent = target.parent ?: throw IOException("Missing core metadata directory")
     active()
