@@ -449,17 +449,21 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withSystemCoreSelection(system: GameSystem, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
         val publicSource = source?.publicReplacement()
-        return set("syscore.${system.id}", core?.id)
-            .withSystemCoreSource(system, publicSource)
-            .set("syscoreexact.${system.id}", "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO })
+        return withSelectionChanges(mapOf(
+            "syscore.${system.id}" to core?.id,
+            "syscoresource.${system.id}" to publicSource?.key,
+            "syscoreexact.${system.id}" to "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO },
+        ))
     }
 
-    fun exactSystemCoreSource(system: GameSystem): Boolean = values["syscoreexact.${system.id}"] == "1"
+    fun exactSystemCoreSource(system: GameSystem): Boolean =
+        isExactCoreSelection(values["syscoreexact.${system.id}"], ownSystemCore(system) != null,
+            values["syscoresource.${system.id}"], concreteCoreSourceKeys)
     fun ownSystemCore(system: GameSystem): GameCore? = system.core(values["syscore.${system.id}"])
 
     /** The core for one game ([gameKey]): its own choice, else the system's. */
     fun gameCore(system: GameSystem, gameKey: String): GameCore =
-        ownGameCore(system, gameKey) ?: if (values["gamecoreauto.$gameKey"] == "1") system.core else systemCore(system)
+        ownGameCore(system, gameKey) ?: if (explicitAutomaticCore(gameKey)) system.core else systemCore(system)
 
     /** The game's own core, or null when it follows the system. */
     fun ownGameCore(system: GameSystem, gameKey: String): GameCore? = system.core(values["gamecore.$gameKey"])
@@ -473,14 +477,18 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withGameCoreSelection(system: GameSystem, gameKey: String, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
         val publicSource = source?.publicReplacement()
-        return withGameCore(system, gameKey, core).withGameCoreSource(gameKey, publicSource)
-            .set("gamecoreexact.$gameKey", "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO })
-            .set("gamecoreauto.$gameKey", "1".takeIf { core == null && publicSource == GameCoreSource.AUTO })
+        return withSelectionChanges(mapOf(
+            "gamecore.$gameKey" to core?.id,
+            "gamecoresource.$gameKey" to publicSource?.key,
+            "gamecoreexact.$gameKey" to "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO },
+            "gamecoreauto.$gameKey" to "1".takeIf { core == null && publicSource == GameCoreSource.AUTO },
+        ))
     }
 
     fun exactGameCoreSource(system: GameSystem, gameKey: String): Boolean =
         if (ownGameCore(system, gameKey) != null || ownGameCoreSource(gameKey) != null)
-            ownGameCore(system, gameKey) != null && values["gamecoreexact.$gameKey"] == "1"
+            isExactCoreSelection(values["gamecoreexact.$gameKey"], ownGameCore(system, gameKey) != null,
+                values["gamecoresource.$gameKey"], concreteCoreSourceKeys)
         else exactSystemCoreSource(system)
 
     val coreStrategy: GameCoreStrategy get() = GameCoreStrategy.fromKey(values["core_strategy"])
@@ -490,7 +498,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     fun automaticCoreCandidates(system: GameSystem, gameKey: String, extension: String): List<GameCore> {
         ownGameCore(system, gameKey)?.let { return listOf(it) }
-        val explicitAuto = values["gamecoreauto.$gameKey"] == "1"
+        val explicitAuto = explicitAutomaticCore(gameKey)
         if (!explicitAuto) ownSystemCore(system)?.let { return listOf(it) }
         return if (gameCoreSource(system, gameKey) == GameCoreSource.AUTO)
             GameCoreResolver.cores(system, coreStrategy, extension)
@@ -568,8 +576,21 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     private fun withPrefix(prefix: String): Map<String, String> =
         values.filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }
 
+    private fun explicitAutomaticCore(gameKey: String): Boolean =
+        isExplicitAutomaticCoreSelection(values["gamecoreauto.$gameKey"],
+            values["gamecoresource.$gameKey"], GameCoreSource.AUTO.key)
+
+    private fun withSelectionChanges(changes: Map<String, String?>): GameSettingsState {
+        val updated = updateGameCoreSelection(values, changes)
+        return if (updated === values) this else copy(values = updated)
+    }
+
     private fun set(key: String, value: String?): GameSettingsState =
         copy(values = if (value == null) values - key else values + (key to value))
+}
+
+private val concreteCoreSourceKeys by lazy {
+    GameCoreSource.regular.filterNot { it == GameCoreSource.AUTO }.map { it.key }.toSet()
 }
 
 /** App-wide game settings; MainActivity attaches storage. Main thread only. */
