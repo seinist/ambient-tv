@@ -50,7 +50,7 @@ public:
         }
         VkPipelineCacheCreateInfo cache{};
         cache.sType=VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
-        status_=vkCreatePipelineCache(device,&cache,nullptr,&pipelineCache_);
+        status_=acquireHandle(pipelineCache_,[&](auto* out){return vkCreatePipelineCache(device,&cache,nullptr,out);});
         if(status_==VK_SUCCESS)status_=captures_.initialize(physical,device,pipelineCache_,scale_,
             generated::capture,generated::capture_downscale);
         if(status_==VK_SUCCESS)status_=display_.initialize(physical,device,pipelineCache_,scale_,generated::display);
@@ -60,7 +60,7 @@ public:
             ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
             ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
             ci.addressModeU=ci.addressModeV=ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            status_=vkCreateSampler(device,&ci,nullptr,&sampler_);
+            status_=acquireHandle(sampler_,[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});
         }
         if(status_==VK_SUCCESS)status_=syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64});
         if(status_==VK_SUCCESS)status_=initializeReadback();
@@ -700,7 +700,7 @@ private:
     VkResult initializeReadback() noexcept {
         VkBufferCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         ci.size=readbackBytes_;ci.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
-        auto r=vkCreateBuffer(queue_.device,&ci,nullptr,&readback_);
+        auto r=acquireHandle(readback_,[&](auto* out){return vkCreateBuffer(queue_.device,&ci,nullptr,out);});
         if(r!=VK_SUCCESS)return r;
         VkMemoryRequirements req{};vkGetBufferMemoryRequirements(queue_.device,readback_,&req);
         VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
@@ -716,9 +716,9 @@ private:
             if(!mappedPrefixSize(readbackBytes_,readbackAllocationBytes_,readbackAtom_))
                 return VK_ERROR_INITIALIZATION_FAILED;
         }
-        r=vkAllocateMemory(queue_.device,&ai,nullptr,&readbackMemory_);
+        r=acquireHandle(readbackMemory_,[&](auto* out){return vkAllocateMemory(queue_.device,&ai,nullptr,out);});
         if(r==VK_SUCCESS)r=vkBindBufferMemory(queue_.device,readback_,readbackMemory_,0);
-        if(r==VK_SUCCESS)r=vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,&readbackMap_);
+        if(r==VK_SUCCESS)r=acquireHandle(readbackMap_,[&](auto* out){return vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,out);});
         return r;
     }
     void release() noexcept {
