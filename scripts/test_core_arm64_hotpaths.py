@@ -9,7 +9,7 @@ import unittest
 
 from core_hotpath_remaining import PATCHES
 from test_core_opera_scanline import source as opera_source
-from test_core_second_cohort_evidence import SecondCohortEvidence
+import test_core_second_cohort_evidence as second_cohort
 
 
 class NativeArm64Hotpaths(unittest.TestCase):
@@ -61,7 +61,7 @@ int main(void) {
         for define in ("", "#define SUPPORT_ABGR1555 1\n"):
             with self.subTest(format=define or "RGB565"):
                 self.execute(define + "#include <stdint.h>\n#include <stddef.h>\n#include <assert.h>\n" +
-                             include + guard + SecondCohortEvidence.blend_source() + cases)
+                             include + guard + second_cohort.SecondCohortEvidence.blend_source() + cases)
 
     def test_opera_real_neon_scanline(self):
         code = opera_source() + r"""
