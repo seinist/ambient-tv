@@ -116,6 +116,7 @@ class GameRomPreparer @Inject constructor(
                 } else listOf(entry.name)
                 val parent = path.substringBeforeLast('/', "")
                 names.forEach { name ->
+                    currentCoroutineContext().ensureActive()
                     // Preserve exactly the names the core will request; no path traversal or
                     // silent filename rewrites inside a game's descriptor.
                     if (name != safeName(name) || name == "." || name == ".." ||
@@ -125,11 +126,15 @@ class GameRomPreparer @Inject constructor(
                     val child = if (name == entry.name) path else FilePaths.child(parent, name)
                     parts += directAccess.open(source, child, "/ambient-games/$key/$name")
                 }
+                currentCoroutineContext().ensureActive()
                 if (parts.size == 1) parts.single() else GameDirectContent(
                     parts.flatMap { it.virtualFiles }, parts.sumOf { it.bytes },
                 )
             } catch (error: Exception) {
-                parts.forEach(GameDirectContent::close)
+                parts.forEach { part -> runCatching { part.close() } }
+                if (error is java.util.concurrent.CancellationException || error is java.io.InterruptedIOException)
+                    throw error
+                currentCoroutineContext().ensureActive()
                 throw GameDirectUnavailableException("Direct ROM access unavailable; choose a local cache fallback", error)
             }
             return@withContext PreparedGame(
@@ -147,7 +152,7 @@ class GameRomPreparer @Inject constructor(
         val stamp = "${entry.size}:${entry.modified}"
         val main = File(folder, safeName(entry.name))
         val archiveCached = marker.isFile && marker.readText() == stamp &&
-            main.isFile && cachedCompanionsComplete(main)
+            main.isFile && (entry.size <= 0L || main.length() == entry.size) && cachedCompanionsComplete(main)
         if (ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
             val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId)
@@ -336,24 +341,10 @@ class GameRomPreparer @Inject constructor(
                              exactSize: Boolean = false) {
         try {
             access.open(source, path).use { media ->
-                if (exactSize && media.size >= 0) requireEngineContentSize(size, media.size)
-                val total = media.size.takeIf { it > 0 } ?: size
+                val copyContext = currentCoroutineContext()
                 target.outputStream().buffered(256 * 1024).use { out ->
-                    val buffer = ByteArray(1024 * 1024)
-                    var position = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = media.read(position, buffer, buffer.size)
-                        if (count <= 0) break
-                        if (count.toLong() > maxBytes - position) {
-                            throw IOException("ROM copy exceeds available storage or cache budget")
-                        }
-                        out.write(buffer, 0, count)
-                        position += count
-                        onProgress(if (total > 0) (position.toFloat() / total).coerceIn(0f, 1f) else null)
-                    }
-                    if (exactSize) requireEngineContentSize(size, position)
-                    else if (total > 0 && position < total) throw IOException("Incomplete ROM copy: $path")
+                    copyGameMedia(media, size, maxBytes, exactSize, out,
+                        { copyContext.ensureActive() }, onProgress)
                 }
             }
         } catch (error: Exception) {
