@@ -167,6 +167,36 @@ PATCHES = {
     "libretro/libretro.cpp",
     "   if (audio) delete audio;\n   audio_spf = is_pal ? (SAMPLERATE / 50) : (SAMPLERATE / 60);\n   audio = new Api::Sound::Output(audio_buffer, audio_spf);",
     "   audio_spf = is_pal ? (SAMPLERATE / 50) : (SAMPLERATE / 60);\n   if (audio)\n      *audio = Api::Sound::Output(audio_buffer, audio_spf);\n   else\n      audio = new Api::Sound::Output(audio_buffer, audio_spf);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "#include <sstream>\n",
+    "#include <sstream>\n#include <limits>\n#include <cstddef>\n"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "size_t retro_serialize_size(void)\n{\n",
+    "size_t retro_serialize_size(void)\n{\n   if (!machine)\n      return 0;\n"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "bool retro_serialize(void *data, size_t size)\n{\n",
+    "bool retro_serialize(void *data, size_t size)\n{\n   if (!machine || !data || size < tracked_input_state_size_bytes)\n      return false;\n"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "bool retro_unserialize(const void *data, size_t size)\n{\n",
+    "bool retro_unserialize(const void *data, size_t size)\n{\n   if (!machine || !data)\n      return false;\n"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   std::stringstream ss(std::string(reinterpret_cast<const char*>(data), len));",
+    "   if (len > static_cast<size_t>(std::numeric_limits<std::ptrdiff_t>::max()) ||\n       len > static_cast<size_t>(std::numeric_limits<std::streamoff>::max()))\n      return false;\n   AmbientNestopiaStateInput state_input(reinterpret_cast<const char*>(data), len);\n   std::istream ss(&state_input);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "bool retro_load_game_special(unsigned, const struct retro_game_info *, size_t)\n{",
+    "/* A synchronous LoadState only reads the declared NST payload. Expose that\n * memory as a bounded stream rather than copying the whole state twice. */\nclass AmbientNestopiaStateInput : public std::streambuf\n{\npublic:\n   AmbientNestopiaStateInput(const char *data, size_t size)\n   {\n      char *begin = const_cast<char*>(data); // get area only; never a put area\n      setg(begin, begin, begin + size);\n   }\nprotected:\n   pos_type seekoff(off_type offset, std::ios_base::seekdir direction,\n                    std::ios_base::openmode mode)\n   {\n      if (!(mode & std::ios_base::in) || (mode & std::ios_base::out))\n         return pos_type(off_type(-1));\n      const off_type length = egptr() - eback();\n      off_type base;\n      if (direction == std::ios_base::beg)\n         base = 0;\n      else if (direction == std::ios_base::cur)\n         base = gptr() - eback();\n      else if (direction == std::ios_base::end)\n         base = length;\n      else\n         return pos_type(off_type(-1));\n      // Check before addition, including the minimum representable offset.\n      if (offset < -base || offset > length - base)\n         return pos_type(off_type(-1));\n      const off_type position = base + offset;\n      setg(eback(), eback() + position, egptr());\n      return pos_type(position);\n   }\n\n   pos_type seekpos(pos_type position, std::ios_base::openmode mode)\n   {\n      return seekoff(off_type(position), std::ios_base::beg, mode);\n   }\n};\n\nbool retro_load_game_special(unsigned, const struct retro_game_info *, size_t)\n{"
   ]
 ],
   "snes9x": [
@@ -1763,7 +1793,10 @@ def remaining_compatibility_patch(core, relative, old):
                              "   if (machine)\n   {\n      machine->Unload();\n\n      if (machine->Is(Nes::Api::Machine::DISK))\n      {\n         if (fds)\n            delete fds;\n         fds = 0;\n      }\n\n      delete machine;\n   }",
                              "   is_nsf = false;\n   nsf_prev_buttons = 0;\n\n#ifdef _3DS",
                              "   linearFree(video_buffer);",
-                             "   if (audio) delete audio;\n   audio_spf = is_pal ? (SAMPLERATE / 50) : (SAMPLERATE / 60);\n   audio = new Api::Sound::Output(audio_buffer, audio_spf);"))) or
+                             "   if (audio) delete audio;\n   audio_spf = is_pal ? (SAMPLERATE / 50) : (SAMPLERATE / 60);\n   audio = new Api::Sound::Output(audio_buffer, audio_spf);",
+                             "size_t retro_serialize_size(void)\n{\n",
+                             "bool retro_serialize(void *data, size_t size)\n{\n",
+                             "bool retro_unserialize(const void *data, size_t size)\n{\n"))) or
             (core == "nestopia" and relative == "source/core/NstVideoRenderer.cpp" and
              old.startswith("\t\t\t\t\tif (state.update)\n")) or
             (core == "mednafen_psx_hw" and relative == "mednafen/psx/gpu.c" and
