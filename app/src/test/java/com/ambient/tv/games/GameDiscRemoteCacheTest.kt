@@ -24,7 +24,7 @@ class GameDiscRemoteCacheTest {
             relative to FileEntry("nas", "share/$relative", file.name, false, file.length(), 1)
         }.toMutableMap()
         val calls = mutableListOf<String>()
-        fun publish() = writeDiscCacheManifest(marker, main, discSourceStamp(rootStamp, entries.toList()))
+        fun publish() = writeRemoteDiscCacheManifest(marker, main, rootStamp, entries.toList())
         suspend fun matches(stamp: String = rootStamp): Boolean =
             remoteDiscCacheMatches(marker, main, stamp) { relative ->
                 calls += relative
@@ -85,6 +85,51 @@ class GameDiscRemoteCacheTest {
         assertNotEquals(stamp("x" to a), stamp("x" to b))
         assertNotEquals(stamp("x" to c), stamp("x" to d))
         assertThrows(IllegalArgumentException::class.java) { stamp("x" to a, "x" to b) }
+    }
+
+    @Test fun publicationRejectsChangedLocalGraphAndPreservesPreviousMarker() {
+        val root = Files.createTempDirectory("disc-source-publish").toFile()
+        try {
+            val f = Fixture(root)
+            f.publish()
+            val oldMarker = f.marker.readBytes()
+            f.track.writeBytes(ByteArray(33))
+            assertThrows(IOException::class.java) { f.publish() }
+            assertArrayEquals(oldMarker, f.marker.readBytes())
+            f.track.writeBytes(ByteArray(32))
+            val oldCue = f.cue.readText()
+            File(f.cue.parentFile, "other.bin").writeBytes(ByteArray(32))
+            f.cue.writeText(oldCue.replace("track.bin", "other.bin"))
+            assertThrows(IOException::class.java) { f.publish() }
+            assertArrayEquals(oldMarker, f.marker.readBytes())
+            f.cue.writeText(oldCue)
+            f.publish()
+            assertArrayEquals(oldMarker, f.marker.readBytes())
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun customRootReferencesAndSharedTracksAreCheckedExactlyOnce() = runBlocking {
+        val root = Files.createTempDirectory("disc-source-custom").toFile()
+        try {
+            val main = File(root, "doom.m3u").apply { writeText("game.wad\n") }
+            val wad = File(root, "game.wad").apply { writeBytes(ByteArray(32)) }
+            val marker = File(root, ".complete")
+            val rootStamp = discCacheStamp("${main.length()}:1", true)
+            val entries = listOf(main, wad).associate {
+                it.name to FileEntry("nas", "share/${it.name}", it.name, false, it.length(), 1)
+            }
+            val refs: (File) -> List<String> = { listOf(wad.name, wad.name) }
+            writeRemoteDiscCacheManifest(marker, main, rootStamp, entries.toList(), refs)
+            val calls = mutableListOf<String>()
+            assertTrue(remoteDiscCacheMatches(marker, main, rootStamp, refs) { relative ->
+                calls += relative
+                entries.getValue(relative)
+            })
+            assertEquals(listOf(main.name, wad.name), calls)
+            assertFalse(remoteDiscCacheMatches(marker, main, discCacheStamp("${main.length()}:1", false), refs) {
+                error("Wrong system marker must not stat")
+            })
+        } finally { root.deleteRecursively() }
     }
 
     @Test fun sourceFailuresAndCancellationNeverRewriteExistingMarker() = runBlocking {
