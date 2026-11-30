@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Mock only the Vulkan command sink; compile the actual RasterProgram::record.
 #include "ambient_ds_scene.h"
+#include "ambient_queue_retirement.h"
 #include <cassert>
 #include <cstdio>
 #include <vector>
 
+using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<int,-4,-1,-2>;
 using VkCommandBuffer=uint64_t;
 using VkPipeline=uint64_t;
 using VkBuffer=uint64_t;
@@ -24,48 +26,51 @@ struct Sink {
     VkDeviceSize vertexOffset=0,indexOffset=0;
     VkDescriptorSet descriptor=0;
     unsigned compare=0,write=0,reference=0,push=0;
-    unsigned calls=0;
+    unsigned calls=0,loseAfter=0;
+    VulkanQueueHealth* health=nullptr;
+    void called(){assert(!health||!health->lost());if(++calls==loseAfter&&health)health->observe(-4);}
     std::vector<Draw> draws;
 };
 static Sink sink;
-static void vkCmdBindPipeline(VkCommandBuffer,unsigned,VkPipeline p){++sink.calls;sink.pipeline=p;}
+static void vkCmdBindPipeline(VkCommandBuffer,unsigned,VkPipeline p){sink.called();sink.pipeline=p;}
 static void vkCmdSetViewport(VkCommandBuffer,unsigned,unsigned,const VkViewport* v){
-    ++sink.calls;assert(v->width==256&&v->height==192);
+    sink.called();assert(v->width==256&&v->height==192);
 }
 static void vkCmdSetScissor(VkCommandBuffer,unsigned,unsigned,const VkRect2D* r){
-    ++sink.calls;assert(r->extent.width==256&&r->extent.height==192);
+    sink.called();assert(r->extent.width==256&&r->extent.height==192);
 }
-static void vkCmdSetStencilCompareMask(VkCommandBuffer,unsigned,unsigned v){++sink.calls;sink.compare=v;}
-static void vkCmdSetStencilWriteMask(VkCommandBuffer,unsigned,unsigned v){++sink.calls;sink.write=v;}
-static void vkCmdSetStencilReference(VkCommandBuffer,unsigned,unsigned v){++sink.calls;sink.reference=v;}
+static void vkCmdSetStencilCompareMask(VkCommandBuffer,unsigned,unsigned v){sink.called();sink.compare=v;}
+static void vkCmdSetStencilWriteMask(VkCommandBuffer,unsigned,unsigned v){sink.called();sink.write=v;}
+static void vkCmdSetStencilReference(VkCommandBuffer,unsigned,unsigned v){sink.called();sink.reference=v;}
 static void vkCmdBindVertexBuffers(VkCommandBuffer,unsigned,unsigned,const VkBuffer* b,const VkDeviceSize* o){
-    ++sink.calls;sink.vertices=*b;sink.vertexOffset=*o;
+    sink.called();sink.vertices=*b;sink.vertexOffset=*o;
 }
 static void vkCmdBindDescriptorSets(VkCommandBuffer,unsigned,VkPipelineLayout,unsigned,unsigned,const VkDescriptorSet* d,unsigned,const uint32_t*){
-    ++sink.calls;sink.descriptor=*d;
+    sink.called();sink.descriptor=*d;
 }
 static void vkCmdPushConstants(VkCommandBuffer,VkPipelineLayout,unsigned,unsigned,unsigned size,const void* p){
-    ++sink.calls;assert(size==4);sink.push=*static_cast<const unsigned*>(p);
+    sink.called();assert(size==4);sink.push=*static_cast<const unsigned*>(p);
 }
 static void vkCmdBindIndexBuffer(VkCommandBuffer,VkBuffer b,VkDeviceSize o,unsigned type){
-    ++sink.calls;assert(type==VK_INDEX_TYPE_UINT16);sink.indices=b;sink.indexOffset=o;
+    sink.called();assert(type==VK_INDEX_TYPE_UINT16);sink.indices=b;sink.indexOffset=o;
 }
 static void vkCmdDrawIndexed(VkCommandBuffer,unsigned count,unsigned instances,unsigned first,int32_t offset,unsigned instance){
-    ++sink.calls;assert(instances==1&&offset==0&&instance==0);
+    sink.called();assert(instances==1&&offset==0&&instance==0);
     sink.draws.push_back({sink.pipeline,sink.vertices,sink.vertexOffset,sink.indices,sink.indexOffset+2ull*first,
         sink.descriptor,sink.compare,sink.write,sink.reference,sink.push,count,1});
 }
 static void vkCmdDraw(VkCommandBuffer,unsigned count,unsigned instances,unsigned first,unsigned instance){
-    ++sink.calls;assert(instances==1&&!first&&!instance);
+    sink.called();assert(instances==1&&!first&&!instance);
     sink.draws.push_back({sink.pipeline,sink.vertices,sink.vertexOffset,0,0,0,sink.compare,sink.write,
         sink.reference,sink.push,count,0});
 }
 class MockProgram {
 public:
-    explicit MockProgram(const Spec& spec):spec_(&spec){}
+    explicit MockProgram(const Spec& spec,VulkanQueueHealth* health=nullptr):spec_(&spec),health_(health){}
 #include "ambient_raster_record_hook.inc"
 private:
     const Spec* spec_;
+    VulkanQueueHealth* health_;
     VkPipelineLayout layout_=1;
 };
 static Sink run(bool cached,unsigned mask){
@@ -107,7 +112,35 @@ static Sink run(bool cached,unsigned mask){
     assert(sink.calls==before);
     return sink;
 }
+static unsigned testLoss(){
+    const Spec polygon{1,{4,1,0}},clear{0,{4,1,0}};
+    const VkViewport viewport{256,192};const VkRect2D rect{{256,192}};
+    const unsigned push=1;
+    unsigned cases=0;
+    for(bool indexed:{false,true})for(bool cached:{false,true}){
+        const auto& spec=indexed?polygon:clear;
+        const auto set=indexed?1u:0u;
+        const auto index=indexed?1u:0u;
+        sink={};
+        const MockProgram reference(spec);
+        assert(reference.record(1,1,set,1,0,index,0,6,viewport,rect,&push,4));
+        const auto commands=sink.calls;
+        for(unsigned phase=0;phase<=commands;++phase){
+            VulkanQueueHealth health;RasterDrawBindings ledger;
+            const MockProgram p(spec,&health);
+            sink={};sink.health=&health;sink.loseAfter=phase;
+            if(!phase)health.observe(-4);
+            assert(!p.record(1,1,set,1,0,index,0,6,viewport,rect,&push,4,0xff,0xff,0,cached?&ledger:nullptr));
+            assert(health.lost()&&sink.calls==phase);
+            assert(!p.record(1,1,set,1,0,index,0,6,viewport,rect,&push,4,0xff,0xff,0,cached?&ledger:nullptr));
+            assert(sink.calls==phase);
+            ++cases;
+        }
+    }
+    sink={};return cases;
+}
 int main(){
+    std::printf("PASS %u raster device loss cases\n",testLoss());
     unsigned savings=0;
     for(unsigned mask=0;mask<512;++mask){
         const auto full=run(false,mask),cached=run(true,mask);

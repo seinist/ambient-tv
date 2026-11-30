@@ -119,9 +119,10 @@ public:
         const auto plain=clearPlane(attr1,attr2);
         const auto image=clearBitmap(attr1,attr2);
         const void* push=bitmap?static_cast<const void*>(&image):static_cast<const void*>(plain.data());
-        return program.record(cmd,pipeline,bitmap?bitmapSet:VK_NULL_HANDLE,rectangle,offset,
+        const auto result=program.record(cmd,pipeline,bitmap?bitmapSet:VK_NULL_HANDLE,rectangle,offset,
             VK_NULL_HANDLE,0,6,viewport,scissor,push,bitmap?sizeof(image):sizeof(uint32_t)*plain.size(),
             0xff,0xff,0xff)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        return health_?health_->observe(result):result;
     }
 
     // Records into an already active DS color/attribute/depth render pass.
@@ -174,6 +175,7 @@ public:
                          VkBuffer vertices,VkDeviceSize vertexOffset,VkBuffer indices,VkDeviceSize indexOffset,
                          VkBuffer rectangle,VkDeviceSize rectOffset,const VkViewport& viewport,
                          const VkRect2D& scissor,Resolve&& resolve) {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!frame.valid)return VK_ERROR_INITIALIZATION_FAILED;
         return record(cmd,frame.wbuffer,frame.draws.data(),frame.drawCount,frame.indexCount,
                       frame.display,frame.clearAttr1,vertices,vertexOffset,indices,indexOffset,

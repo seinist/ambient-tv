@@ -89,7 +89,7 @@ public:
             if(!arena.writeUniform(program,sets[i],0,uniform)||
                !arena.writeImages(program,sets[i],1,images,1)||
                !arena.writeImages(program,sets[i],2,images+1,1))
-                return VK_ERROR_INITIALIZATION_FAILED;
+                return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
         }
         if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         VkImageMemoryBarrier barriers[3]{};
@@ -117,21 +117,27 @@ public:
             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
             0,0,nullptr,0,nullptr,3,barriers);
 
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         VkClearValue unused{};
-        if(!target_.begin(cmd,&unused,1))return VK_ERROR_INITIALIZATION_FAILED;
+        if(!target_.begin(cmd,&unused,1))return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         const VkViewport viewport{0,0,float(extent_.width),float(extent_.height),0,1};
         const VkRect2D rect{{0,0},extent_};
         bool ok=true;
         if(sets[0])ok=edge_.record(cmd,pipelines_[0],sets[0],rectangle,offset,
             VK_NULL_HANDLE,0,6,viewport,rect,nullptr,0);
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(ok&&sets[1]){
             // Blend constants vary with the emulated register, not the pipeline.
             vkCmdSetBlendConstants(cmd,config.fogColor);
+            if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
             ok=fog_.record(cmd,pipelines_[(display&0x40u)?2:1],sets[1],rectangle,offset,
                 VK_NULL_HANDLE,0,6,viewport,rect,nullptr,0);
         }
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         vkCmdEndRenderPass(cmd);
-        return ok?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        const auto result=ok?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        return health_?health_->observe(result):result;
     }
     void reset() noexcept {
         if(device_)for(auto pipeline:pipelines_)if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);

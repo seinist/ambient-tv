@@ -68,6 +68,7 @@ public:
             return VK_ERROR_INITIALIZATION_FAILED;
         device_ = device;
         spec_ = &spec;
+        health_ = health;
         VkDescriptorSetLayoutCreateInfo descriptors{};
         descriptors.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         descriptors.bindingCount = spec.bindingCount;
@@ -90,6 +91,7 @@ public:
     }
     VkResult createPipeline(VkRenderPass pass, uint32_t subpass, const RasterState& state,
                             VkPipelineCache cache, VkPipeline& output, VulkanQueueHealth* health=nullptr) const noexcept {
+        if(health_)health=health_;
         if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if (!device_ || !pass || !layout_ || output) return VK_ERROR_INITIALIZATION_FAILED;
         const auto& spec = *spec_;
@@ -176,6 +178,7 @@ public:
                 uint32_t stencilCompare = 0xff, uint32_t stencilWrite = 0xff,
                 uint32_t stencilReference = 0, RasterDrawBindings* bindings = nullptr,
                 uint32_t firstIndex = 0) const noexcept {
+        if (health_&&health_->lost())return false;
         if (!spec_ || !layout_ || !cmd || !pipeline || !vertices || !count ||
             (spec_->bindingCount && !set) || pushBytes != spec_->push.size ||
             (pushBytes && !push) || !(viewport.width > 0) || !(viewport.height > 0) ||
@@ -185,26 +188,37 @@ public:
         const auto changes=bindings?bindings->admit({pipeline,vertices,indices,vertexOffset,indexOffset,
             set,stencilCompare,stencilWrite,stencilReference}):
             RasterDrawBindings::Changes{true,true,true,true,true,true,true};
+        // A terminal loss invalidates the entire recording, including the binding ledger.
+        const auto live=[&]{return !health_||!health_->lost();};
         if(changes.pipeline){
+            if(!live())return false;
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            if(!live())return false;
             vkCmdSetViewport(cmd, 0, 1, &viewport);
+            if(!live())return false;
             vkCmdSetScissor(cmd, 0, 1, &scissor);
         }
-        if(changes.compare)vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilCompare);
-        if(changes.write)vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilWrite);
-        if(changes.reference)vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);
-        if(changes.vertex)vkCmdBindVertexBuffers(cmd, 0, 1, &vertices, &vertexOffset);
-        if (spec_->bindingCount&&changes.descriptor)
+        if(changes.compare){if(!live())return false;vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilCompare);}
+        if(changes.write){if(!live())return false;vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilWrite);}
+        if(changes.reference){if(!live())return false;vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);}
+        if(changes.vertex){if(!live())return false;vkCmdBindVertexBuffers(cmd, 0, 1, &vertices, &vertexOffset);}
+        if (spec_->bindingCount&&changes.descriptor){
+            if(!live())return false;
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
-        if (pushBytes)
+        }
+        if (pushBytes){
+            if(!live())return false;
             vkCmdPushConstants(cmd, layout_, spec_->push.stageFlags, spec_->push.offset, pushBytes, push);
+        }
         if (indices) {
-            if(changes.index)vkCmdBindIndexBuffer(cmd, indices, indexOffset, VK_INDEX_TYPE_UINT16);
+            if(changes.index){if(!live())return false;vkCmdBindIndexBuffer(cmd, indices, indexOffset, VK_INDEX_TYPE_UINT16);}
+            if(!live())return false;
             vkCmdDrawIndexed(cmd, count, 1, firstIndex, 0, 0);
         } else {
+            if(!live())return false;
             vkCmdDraw(cmd, count, 1, 0, 0);
         }
-        return true;
+        return live();
     }
     VkPipelineLayout layout() const noexcept { return layout_; }
     VkDescriptorSetLayout descriptorLayout() const noexcept { return descriptors_; }
@@ -217,6 +231,7 @@ public:
         if (descriptors_) vkDestroyDescriptorSetLayout(device_, descriptors_, nullptr);
         device_ = VK_NULL_HANDLE;
         spec_ = nullptr;
+        health_ = nullptr;
         fragment_ = vertex_ = VK_NULL_HANDLE;
         layout_ = VK_NULL_HANDLE;
         descriptors_ = VK_NULL_HANDLE;
@@ -230,6 +245,7 @@ private:
         info.pCode = words.data;
         return acquireHandle(module,[&](auto* out){return vkCreateShaderModule(device_, &info, nullptr, out);});
     }
+    VulkanQueueHealth* health_=nullptr;
     VkDevice device_ = VK_NULL_HANDLE;
     const RasterSpec* spec_ = nullptr; // generated static lifetime
     VkDescriptorSetLayout descriptors_ = VK_NULL_HANDLE;

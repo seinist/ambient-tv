@@ -65,7 +65,7 @@ public:
     const RasterImage& color() const noexcept{return color_;}
     const RasterImage& attributes() const noexcept{return attr_;}
     const SceneRaster& scene() const noexcept{return scene_;}
-    bool ready() const noexcept{return state_==State::Sampled;}
+    bool ready() const noexcept{return state_==State::Sampled&&(!health_||!health_->lost());}
     VkDeviceSize allocationBytes() const noexcept {
         return color_.allocationBytes()+attr_.allocationBytes()+depth_.allocationBytes();
     }
@@ -116,10 +116,12 @@ public:
             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT|
             VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,0,0,nullptr,0,nullptr,3,barriers);
 
+        state_=State::Failed;
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         VkClearValue clears[3]{};
         clears[2].depthStencil={1.f,0xff};
-        state_=State::Failed;
-        if(!target_.begin(cmd,clears,3))return VK_ERROR_INITIALIZATION_FAILED;
+        if(!target_.begin(cmd,clears,3))return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         const VkViewport viewport{0,0,float(extent_.width),float(extent_.height),0,1};
         const VkRect2D rect{{0,0},extent_};
         auto r=scene_.recordClear(cmd,config.display,attr1,attr2,rectangle,rectOffset,viewport,rect,bitmapSet);
@@ -129,15 +131,18 @@ public:
         // A terminal loss abandons this recording; it is never submitted.
         if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         vkCmdEndRenderPass(cmd);
+        if(health_)r=health_->observe(r);
         if(r!=VK_SUCCESS)return r;
         // Original GL renderer does not execute final effects for empty
         // polygon lists, but the clear still defines all output pixels.
         if(polygonCount)r=final_.record(cmd,config.display,config,descriptors,uniform,color_,attr_,depth_,sampler,rectangle,rectOffset);
+        if(health_)r=health_->observe(r);
         if(r!=VK_SUCCESS)return r;
         auto sampled=barrier(color_.image(),VK_IMAGE_ASPECT_COLOR_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT);
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
             0,0,nullptr,0,nullptr,1,&sampled);
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         effects_=polygonCount&&(config.display&0xa0u)!=0;
         state_=State::Sampled;
         return VK_SUCCESS;
