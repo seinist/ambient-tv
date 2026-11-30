@@ -1,0 +1,360 @@
+diff --git a/src/main/cpp/glesvulkansource.h b/src/main/cpp/glesvulkansource.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/glesvulkansource.h
+@@ -0,0 +1,211 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#if defined(__ANDROID__)
++#include <android/hardware_buffer.h>
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <GLES3/gl3.h>
++#include <GLES2/gl2ext.h>
++#include <cstdint>
++#include <cstring>
++
++namespace libretrodroid {
++
++// One GPU-only, exact-size RGBA8 allocation for an ES hardware core.
++// A blit is ordered in the producing context; a signalled GL fence is
++// required before the Vulkan importer can acquire FOREIGN ownership.
++// The Vulkan consumer must synchronously retire its read before returning
++// true. A failed/uncertain read poisons this source until session teardown.
++class GlesVulkanSource {
++public:
++    GlesVulkanSource() = default;
++    GlesVulkanSource(const GlesVulkanSource&) = delete;
++    GlesVulkanSource& operator=(const GlesVulkanSource&) = delete;
++    ~GlesVulkanSource() { release(false); }
++
++    bool copy(GLuint coreFbo, GLuint coreTexture, unsigned width, unsigned height) noexcept {
++        if (failed_ || !coreFbo || !coreTexture || !width || !height ||
++            width > 4096 || height > 4096 ||
++            uint64_t(width)*height*4 > 32ull*1024*1024) return false;
++        const EGLDisplay display = eglGetCurrentDisplay();
++        const EGLContext context = eglGetCurrentContext();
++        if (display == EGL_NO_DISPLAY || context == EGL_NO_CONTEXT) return false;
++        if (buffer_ && (display_ != display || context_ != context)) {
++            // A recycled GL name must never be deleted in a new generation.
++            release(true);
++        }
++        if (!retireProducer(0)) return false;
++        if (!buffer_ || width_ != width || height_ != height) {
++            release(false);
++            if (!allocate(display,context,width,height)) return false;
++        }
++
++        // Preserve core state; don't issue a copy after a pre-existing GL
++        // error. The source FBO's read buffer is its own per-FBO state.
++        if (glGetError() != GL_NO_ERROR) return false;
++        GLint readFbo=0, drawFbo=0, sourceReadBuffer=0;
++        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&readFbo);
++        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&drawFbo);
++        const GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST);
++        glBindFramebuffer(GL_READ_FRAMEBUFFER,coreFbo);
++        glGetIntegerv(GL_READ_BUFFER,&sourceReadBuffer);
++        glReadBuffer(GL_COLOR_ATTACHMENT0);
++        const auto restore = [&]() noexcept {
++            glReadBuffer(static_cast<GLenum>(sourceReadBuffer));
++            glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(readFbo));
++            glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(drawFbo));
++            if (scissor) glEnable(GL_SCISSOR_TEST);
++        };
++        GLint type=0,name=0,level=0,component=0,encoding=0,r=0,g=0,b=0;
++        const auto attachment = [&](GLenum parameter,GLint& value) {
++            glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,parameter,&value);
++        };
++        attachment(GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE,type);
++        attachment(GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,name);
++        if (type != GL_TEXTURE || GLuint(name) != coreTexture) { restore(); return false; }
++        attachment(GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL,level);
++        attachment(GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE,component);
++        attachment(GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING,encoding);
++        attachment(GL_FRAMEBUFFER_ATTACHMENT_RED_SIZE,r);
++        attachment(GL_FRAMEBUFFER_ATTACHMENT_GREEN_SIZE,g);
++        attachment(GL_FRAMEBUFFER_ATTACHMENT_BLUE_SIZE,b);
++        if (level != 0 || component != GL_UNSIGNED_NORMALIZED || encoding != GL_LINEAR ||
++            r != 8 || g != 8 || b != 8 ||
++            glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE ||
++            glGetError()!=GL_NO_ERROR) {
++            restore();
++            return false;
++        }
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo_);
++        if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE) {
++            restore();
++            return false;
++        }
++        if (scissor) glDisable(GL_SCISSOR_TEST);
++        // Existing frontend samples the lower-left used rectangle of the
++        // maximum-sized core target with v=0 at the visual top. Preserve
++        // that exact row order; no scaling or CPU readback is performed.
++        glBlitFramebuffer(0,0,GLint(width),GLint(height),0,0,GLint(width),GLint(height),
++            GL_COLOR_BUFFER_BIT,GL_NEAREST);
++        fence_=glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE,0);
++        const bool ok=glGetError()==GL_NO_ERROR && fence_;
++        glFlush();
++        restore();
++        if (!ok) {
++            failed_=true;
++            return false;
++        }
++        // A busy GPU skips this native frame, rather than stalling the
++        // emulation indefinitely. Subsequent writes in the same context
++        // remain ordered after the blit. The allocation remains pinned.
++        return retireProducer(2000000ull);
++    }
++
++    AHardwareBuffer* buffer() const noexcept { return buffer_; }
++    void poison() noexcept { failed_=true; }
++    void abandon() noexcept { release(true); }
++
++private:
++    static bool has(const char* list,const char* token) noexcept {
++        if (!list || !token || !*token) return false;
++        const size_t n=std::strlen(token);
++        for (auto* p=list;(p=std::strstr(p,token));p+=n)
++            if ((p==list || p[-1]==' ') && (p[n]==' ' || p[n]=='\0')) return true;
++        return false;
++    }
++    bool retireProducer(GLuint64 timeout) noexcept {
++        if (!fence_) return true;
++        if (eglGetCurrentDisplay()!=display_ || eglGetCurrentContext()!=context_) return false;
++        const auto result=glClientWaitSync(fence_,0,timeout);
++        if (result==GL_TIMEOUT_EXPIRED) return false;
++        if (result!=GL_ALREADY_SIGNALED && result!=GL_CONDITION_SATISFIED) {
++            failed_=true;
++            return false;
++        }
++        glDeleteSync(fence_);
++        fence_=nullptr;
++        return true;
++    }
++    bool allocate(EGLDisplay display,EGLContext context,unsigned width,unsigned height) noexcept {
++        const auto* extensions=eglQueryString(display,EGL_EXTENSIONS);
++        if (!has(extensions,"EGL_ANDROID_image_native_buffer") ||
++            !has(extensions,"EGL_ANDROID_get_native_client_buffer") ||
++            !has(extensions,"EGL_KHR_image_base")) return false;
++        const auto getBuffer=reinterpret_cast<PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC>(
++            eglGetProcAddress("eglGetNativeClientBufferANDROID"));
++        const auto createImage=reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(
++            eglGetProcAddress("eglCreateImageKHR"));
++        destroyImage_=reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR"));
++        const auto targetImage=reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(
++            eglGetProcAddress("glEGLImageTargetTexture2DOES"));
++        if (!getBuffer || !createImage || !destroyImage_ || !targetImage) return false;
++        display_=display;
++        context_=context;
++        AHardwareBuffer_Desc desc{};
++        desc.width=width; desc.height=height; desc.layers=1;
++        desc.format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
++        desc.usage=AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
++        if (AHardwareBuffer_allocate(&desc,&buffer_)!=0 || !buffer_) return fail();
++        const auto client=getBuffer(buffer_);
++        if (!client) return fail();
++        const EGLint attrs[]={EGL_IMAGE_PRESERVED_KHR,EGL_TRUE,EGL_NONE};
++        image_=createImage(display,EGL_NO_CONTEXT,EGL_NATIVE_BUFFER_ANDROID,client,attrs);
++        if (image_==EGL_NO_IMAGE_KHR) return fail();
++        GLint previousTexture=0,previousDraw=0;
++        glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousTexture);
++        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&previousDraw);
++        glGenTextures(1,&texture_);
++        glBindTexture(GL_TEXTURE_2D,texture_);
++        targetImage(GL_TEXTURE_2D,image_);
++        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
++        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
++        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
++        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
++        glGenFramebuffers(1,&fbo_);
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo_);
++        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,texture_,0);
++        const GLenum draw=GL_COLOR_ATTACHMENT0;
++        glDrawBuffers(1,&draw);
++        const bool complete=texture_ && fbo_ &&
++            glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE &&
++            glGetError()==GL_NO_ERROR;
++        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(previousDraw));
++        glBindTexture(GL_TEXTURE_2D,static_cast<GLuint>(previousTexture));
++        if (!complete) return fail();
++        width_=width; height_=height;
++        return true;
++    }
++    bool fail() noexcept {
++        release(false);
++        failed_=true;
++        return false;
++    }
++    void release(bool abandonNames) noexcept {
++        const bool currentDisplay=display_!=EGL_NO_DISPLAY && eglGetCurrentDisplay()==display_;
++        const bool currentContext=currentDisplay && eglGetCurrentContext()==context_;
++        if (!abandonNames && currentContext) {
++            if (fence_) glDeleteSync(fence_);
++            if (fbo_) glDeleteFramebuffers(1,&fbo_);
++            if (texture_) glDeleteTextures(1,&texture_);
++        }
++        // EGLImage storage is independently retained by the GL texture
++        // and any Vulkan import. No foreign GL name is ever deleted here.
++        if (currentDisplay && image_!=EGL_NO_IMAGE_KHR && destroyImage_)
++            destroyImage_(display_,image_);
++        if (buffer_) AHardwareBuffer_release(buffer_);
++        buffer_=nullptr; image_=EGL_NO_IMAGE_KHR; texture_=fbo_=0; fence_=nullptr;
++        display_=EGL_NO_DISPLAY; context_=EGL_NO_CONTEXT; destroyImage_=nullptr;
++        width_=height_=0;
++    }
++    AHardwareBuffer* buffer_=nullptr;
++    EGLDisplay display_=EGL_NO_DISPLAY;
++    EGLContext context_=EGL_NO_CONTEXT;
++    EGLImageKHR image_=EGL_NO_IMAGE_KHR;
++    PFNEGLDESTROYIMAGEKHRPROC destroyImage_=nullptr;
++    GLuint texture_=0,fbo_=0;
++    GLsync fence_=nullptr;
++    unsigned width_=0,height_=0;
++    bool failed_=false;
++};
++} // namespace libretrodroid
++#endif
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+--- a/src/main/cpp/vulkan/softwarevulkanimport.h
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -20,2 +20,4 @@
+     VkComponentMapping components{};
++    // Internal source contract, never a Libretro CPU pixel format.
++    static constexpr int GlesRgba8 = -100;
+     static SoftwareVulkanSourceFormat forPixelFormat(int format) noexcept {
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+--- a/src/main/cpp/vulkan/softwarevulkanimport.h
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -27,2 +27,6 @@
+         switch (format) {
++            case GlesRgba8:
++                return {AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,VK_FORMAT_R8G8B8A8_UNORM,4,
++                    {VK_COMPONENT_SWIZZLE_R,VK_COMPONENT_SWIZZLE_G,
++                     VK_COMPONENT_SWIZZLE_B,VK_COMPONENT_SWIZZLE_ONE}};
+             case RETRO_PIXEL_FORMAT_RGB565:
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+--- a/src/main/cpp/vulkan/softwarevulkanimport.h
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -80,10 +80,19 @@
+-        if (!format.bytes || !width || !height || !maxBytes ||
+-            width != desc.width || height != desc.height || desc.layers != 1 ||
+-            desc.format != format.ahb || desc.stride < width ||
+-            !(desc.usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) ||
+-            (desc.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT) ||
++        const bool gpuSource = pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8;
++        if (!format.bytes || !width || !height || !maxBytes ||
++            width != desc.width || height != desc.height || desc.layers != 1 ||
++            desc.format != format.ahb ||
++            !(desc.usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) ||
++            (desc.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT))
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++        if (gpuSource) {
++            // GPU-only AHBs do not promise a meaningful linear CPU stride.
++            // Admit only the exact color-output producer and zero CPU pitch.
++            if (pitch || !(desc.usage & AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT) ||
++                uint64_t(width)*height > maxBytes/4u)
++                return VK_ERROR_FORMAT_NOT_SUPPORTED;
++        } else if (desc.stride < width ||
+             desc.stride > std::numeric_limits<size_t>::max() / format.bytes ||
+             pitch != size_t(desc.stride) * format.bytes ||
+             pitch > std::numeric_limits<size_t>::max() / height ||
+             VkDeviceSize(pitch) > maxBytes / height)
+             return VK_ERROR_FORMAT_NOT_SUPPORTED;
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2010,3 +2010,4 @@
+     const bool sdr = transfer == 0u && (pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
+-        pixelFormat == RETRO_PIXEL_FORMAT_RGB565);
++        pixelFormat == RETRO_PIXEL_FORMAT_RGB565 ||
++        pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8);
+     setFrameTransferEvidence(linear ? 3u : pq ? 1u : 0u);
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -35,3 +35,6 @@
+ #include "backgroundframe.h"
++#if defined(__ANDROID__)
++#include "glesvulkansource.h"
++#endif
+ 
+ namespace libretrodroid {
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -145,4 +145,7 @@
+     // A new EGL generation may recycle the old numeric GL names.
+     void abandonFrontendResources() noexcept;
++#if defined(__ANDROID__)
++    void presentGlesVulkanFrame(unsigned width,unsigned height,float aspect,bool compatible) noexcept;
++#endif
+ 
+     uintptr_t getCurrentFramebuffer() {
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -320,2 +320,5 @@
+     GLuint hwRenderDepthStencil = 0;
++#if defined(__ANDROID__)
++    GlesVulkanSource glesVulkanSource;
++#endif
+     unsigned hwFBOWidth = 0;
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -610,3 +610,6 @@
+ void Video::abandonFrontendResources() noexcept {
++#if defined(__ANDROID__)
++    glesVulkanSource.abandon();
++#endif
+     // Context recreation: do not delete old numeric names in the new context.
+     rawCapture = {};
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -1100,2 +1100,31 @@
++#if defined(__ANDROID__)
++void Video::presentGlesVulkanFrame(unsigned width,unsigned height,float aspect,bool compatible) noexcept {
++    auto& backend = VulkanBackend::getInstance();
++    if (!backend.softwareOutputActive()) return;
++    if (!backend.softwareCopyOutputActive() || !compatible || !hwAccelerated || externalFrames ||
++        openGLESVersion < 3 || eglGetCurrentContext()!=hwCtx || eglGetCurrentDisplay()!=eglDisplay ||
++        width>hwFBOWidth || height>hwFBOHeight ||
++        !glesVulkanSource.copy(hwRenderFBO,hwRenderTexture,width,height)) {
++        backend.invalidateNativeFrame();
++        SoftwareFramebufferScope::status.store(0,std::memory_order_release);
++        return;
++    }
++    try {
++        if (!backend.presentSoftwareFrame(glesVulkanSource.buffer(),
++                SoftwareVulkanSourceFormat::GlesRgba8,width,height,0,aspect,compatible,0)) {
++            glesVulkanSource.poison();
++            backend.invalidateNativeFrame();
++        }
++    } catch (...) {
++        // A possible submitted read may still own the allocation. Never
++        // overwrite it again, including after a surface resize.
++        glesVulkanSource.poison();
++        backend.invalidateNativeFrame();
++    }
++    SoftwareFramebufferScope::status.store((backend.getNativeSdrStatus() & 68u)==68u ? 4u : 0u,
++        std::memory_order_release);
++}
++#endif
++
+ void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
+     if (data != nullptr && data != RETRO_HW_FRAME_BUFFER_VALID) {
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1850,2 +1850,10 @@
++#if defined(__ANDROID__)
++        if (data == RETRO_HW_FRAME_BUFFER_VALID && video->isHWAccelerated() &&
++                !video->presentsExternalFrames()) {
++            video->presentGlesVulkanFrame(width,height,getAspectRatio(),
++                nextSourceTransfer==0u && nativePictureCompatible() &&
++                !secondaryOutput.hasWindow() && !rewinding.load());
++        }
++#endif
+         if (data != nullptr) video->setSourceTransfer(nextSourceTransfer);
+         traceGameCall("AmbientGame source upload", [&] { video->onNewFrame(data, width, height, pitch); });
