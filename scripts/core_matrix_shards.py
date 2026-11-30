@@ -1,5 +1,6 @@
 """Partition a complete incremental build list into bounded Actions matrices."""
 import argparse
+import hashlib
 import json
 import re
 import stat
@@ -81,13 +82,77 @@ def write_shards(matrix, output):
     return {"include": [{"shard": index} for index in range(len(shards))]}
 
 
+PLAN_FILES = ("matrix.json", "reuse.json", "repair-index.json")
+PLAN_NAME = re.compile(r"release-plan-([a-z0-9][a-z0-9-]*)-([1-9][0-9]*)-([0-9a-f]{64})")
+
+
+def read_plan_file(path):
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError(f"Non-regular core plan file: {path.name}")
+    return path.read_bytes()
+
+
+def validate_plan_bundle(output):
+    """Bind the logical plan and every worker matrix to the same exact input."""
+    raw = [read_plan_file(output / name) for name in PLAN_FILES]
+    matrix, reuse, repair = (json.loads(value.decode("utf-8")) for value in raw)
+    if not isinstance(reuse, list) or not (repair is None or isinstance(repair, dict)):
+        raise ValueError("Invalid core reuse or repair plan")
+    shards = partition(matrix)
+    expected = set(PLAN_FILES) | {f"shard-{index}.json" for index in range(len(shards))}
+    if {path.name for path in output.iterdir()} != expected:
+        raise ValueError("Incomplete or unexpected core plan files")
+    for index, batch in enumerate(shards):
+        if read_plan_file(output / f"shard-{index}.json") != encode(batch).encode("utf-8"):
+            raise ValueError(f"Core matrix shard {index} differs from logical plan")
+    # Fixed order, fixed-size component digests; no delimiter ambiguity.
+    digest = hashlib.sha256(b"".join(hashlib.sha256(value).digest() for value in raw)).hexdigest()
+    return digest, shards
+
+
+def plan_artifact_name(output, profile, attempt):
+    prefix = f"release-plan-{profile}-{attempt}-"
+    if not PLAN_NAME.fullmatch(prefix + "0" * 64):
+        raise ValueError("Invalid core plan artifact identity")
+    digest, _ = validate_plan_bundle(output)
+    return prefix + digest
+
+
+def verify_plan_bundle(output, artifact, shard=None):
+    match = PLAN_NAME.fullmatch(artifact)
+    if not match:
+        raise ValueError("Invalid core plan artifact identity")
+    digest, shards = validate_plan_bundle(output)
+    if digest != match.group(3):
+        raise ValueError("Core plan artifact digest mismatch")
+    if shard is not None:
+        if not 0 <= shard < len(shards):
+            raise ValueError("Unknown core matrix shard")
+        # Return the verified in-memory matrix, not a second file read.
+        return encode(shards[shard])
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--matrix-file", type=Path, required=True)
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--matrix-file", type=Path)
+    modes.add_argument("--name-plan", nargs=2, metavar=("PROFILE", "ATTEMPT"))
+    modes.add_argument("--verify-plan", metavar="ARTIFACT")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--shard", type=int)
     args = parser.parse_args()
-    print(json.dumps(write_shards(json.loads(args.matrix_file.read_text()), args.output),
-                     separators=(",", ":")))
+    if args.shard is not None and args.verify_plan is None:
+        parser.error("--shard requires --verify-plan")
+    if args.matrix_file:
+        print(json.dumps(write_shards(json.loads(args.matrix_file.read_text()), args.output),
+                         separators=(",", ":")))
+    elif args.name_plan:
+        print(plan_artifact_name(args.output, *args.name_plan))
+    else:
+        verified = verify_plan_bundle(args.output, args.verify_plan, args.shard)
+        if verified is not None:
+            print(verified)
 
 
 if __name__ == "__main__":
