@@ -10,6 +10,7 @@ import re
 import subprocess
 
 ENGINE_REVISION = "16f127dbb587a73371827ce79689c5d237c4b59b"
+CORE_REVISION = "f394adbacb5722ee97c1b37c8064da9a25818310"
 HEADER = Path(__file__).resolve().parent / "native_melonds/ambient_gles_contract.h"
 PIXELS = HEADER.with_name("ambient_gles_pixels.h")
 
@@ -156,6 +157,117 @@ def prepare_pixel_calls(source, label, expected):
     return replace(source, marker, marker + definitions, label + " wrappers")
 
 
+def prepare_raster_only(composition, cmake):
+    composition = replace(composition, """    IsCompute = compute;
+    if (IsCompute)
+        Rend3D = std::make_unique<ComputeRenderer3D>(GPU.GPU3D, *this);
+    else
+        Rend3D = std::make_unique<GLRenderer3D>(GPU.GPU3D, *this);""", """#ifdef AMBIENT_GLES_RASTER_ONLY
+    (void)compute;
+    IsCompute = false;
+    Rend3D = std::make_unique<GLRenderer3D>(GPU.GPU3D, *this);
+#else
+    IsCompute = compute;
+    if (IsCompute)
+        Rend3D = std::make_unique<ComputeRenderer3D>(GPU.GPU3D, *this);
+    else
+        Rend3D = std::make_unique<GLRenderer3D>(GPU.GPU3D, *this);
+#endif""", "raster renderer construction")
+    compute_branch = """    if (IsCompute)
+    {
+        auto rend3d = dynamic_cast<ComputeRenderer3D *>(Rend3D.get());
+        rend3d->SetRenderSettings(settings.ScaleFactor, settings.HiresCoordinates);
+    }
+    else"""
+    composition = replace(composition, compute_branch,
+        "#ifndef AMBIENT_GLES_RASTER_ONLY\n" + compute_branch + "\n#endif",
+        "raster renderer settings")
+    cmake = replace(cmake, "        GPU3D_Compute.cpp\n", "", "compute source")
+    cmake = replace(cmake, "    target_compile_definitions(core PUBLIC OGLRENDERER_ENABLED)",
+        """    if (AMBIENT_GLES_RASTER_ONLY)
+        target_compile_definitions(core PUBLIC AMBIENT_GLES_RASTER_ONLY=1)
+    else()
+        target_sources(core PRIVATE GPU3D_Compute.cpp)
+    endif()
+    target_compile_definitions(core PUBLIC OGLRENDERER_ENABLED)""", "raster build switch")
+    return composition, cmake
+
+
+def prepare_core_wrapper(root):
+    root = Path(root).resolve()
+    revision = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    if revision != CORE_REVISION:
+        raise ValueError(f"Unreviewed melonDS DS revision: {revision}")
+    build = root / "CMakeLists.txt"
+    features = root / "cmake/ConfigureFeatures.cmake"
+    header = root / "src/libretro/PlatformOGLPrivate.h"
+    renderer = root / "src/libretro/render/opengl.cpp"
+    b, f, h, r = (p.read_text() for p in (build,features,header,renderer))
+    b = replace(b, """if (ENABLE_OPENGL AND (NOT OPENGL_PROFILE STREQUAL "OpenGL"))
+    message(FATAL_ERROR "melonDS does not support OpenGL ES yet")
+endif()""", """option(AMBIENT_GLES_RASTER_ONLY "Unpublished GLES 3.2 raster candidate" OFF)
+if (ENABLE_OPENGL AND (NOT OPENGL_PROFILE STREQUAL "OpenGL"))
+    if (NOT AMBIENT_GLES_RASTER_ONLY OR NOT OPENGL_PROFILE STREQUAL "OpenGLES32")
+        message(FATAL_ERROR "Only the explicit Ambient GLES 3.2 candidate is supported")
+    endif()
+endif()""", "GLES candidate opt-in")
+    anchor = 'option(ENABLE_COMPUTE_RENDERER "Offer melonDS\'s compute-shader 3D renderer as a render mode. Needs OpenGL 4.3." ${DEFAULT_ENABLE_COMPUTE_RENDERER})'
+    b = replace(b, anchor, anchor +
+        '\nif (AMBIENT_GLES_RASTER_ONLY)\n    set(ENABLE_COMPUTE_RENDERER OFF CACHE BOOL "" FORCE)\nendif()',
+        "candidate compute disable")
+    f = replace(f, """    if (HAVE_OPENGLES32)
+        target_compile_definitions(${TARGET} PUBLIC HAVE_OPENGLES32 HAVE_OPENGLES_32 HAVE_OPENGLES_3_2)
+    endif ()""",
+        """    if (HAVE_OPENGLES32)
+        target_compile_definitions(${TARGET} PUBLIC HAVE_OPENGLES32 HAVE_OPENGLES_32 HAVE_OPENGLES_3_2)
+        if (AMBIENT_GLES_RASTER_ONLY)
+            target_compile_definitions(${TARGET} PUBLIC HAVE_OPENGLES3 HAVE_OPENGLES_3 AMBIENT_GLES_RASTER_ONLY=1)
+        endif()
+    endif ()""", "GLES3 symbol profile")
+    h = replace(h, "#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)\n#include <glsym/glsym.h>",
+        "#if defined(AMBIENT_GLES_RASTER_ONLY)\n#include <GLES3/gl32.h>\n#endif\n"
+        "#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)\n#include <glsym/glsym.h>", "GLES 3.2 declarations")
+    h = replace(h, "#define glColorMaski glColorMaskiEXT",
+        "#ifndef AMBIENT_GLES_RASTER_ONLY\n#define glColorMaski glColorMaskiEXT\n#endif",
+        "core indexed color masks")
+    r = replace(r, """    _hw_render.context_type = RETRO_HW_CONTEXT_OPENGL_CORE;
+    _hw_render.version_major = LEGACY_GL_VERSION.first;
+    _hw_render.version_minor = LEGACY_GL_VERSION.second;""", """#ifdef AMBIENT_GLES_RASTER_ONLY
+    _hw_render.context_type = RETRO_HW_CONTEXT_OPENGLES_VERSION;
+    _hw_render.version_major = 3;
+    _hw_render.version_minor = 2;
+#else
+    _hw_render.context_type = RETRO_HW_CONTEXT_OPENGL_CORE;
+    _hw_render.version_major = LEGACY_GL_VERSION.first;
+    _hw_render.version_minor = LEGACY_GL_VERSION.second;
+#endif""", "GLES libretro context")
+    start = "    rglgen_resolve_symbols_custom(\n"
+    end = "    // Now resolve everything else that glsym knows about\n"
+    if r.count(start) != 1 or r.count(end) != 1:
+        raise ValueError("base GL resolver anchors changed")
+    i,j = r.index(start),r.index(end)
+    r = r[:i]+"#ifndef AMBIENT_GLES_RASTER_ONLY\n"+r[i:j]+"#endif\n\n"+r[j:]
+    r = replace(r, """    glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);
+
+    // Only the compute renderer needs checking:""", """    glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);
+#ifdef AMBIENT_GLES_RASTER_ONLY
+    const auto* glVersion = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    GLint drawBuffers=0, attachments=0, uboBindings=0;
+    glGetIntegerv(GL_MAX_DRAW_BUFFERS, &drawBuffers);
+    glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &attachments);
+    glGetIntegerv(GL_MAX_UNIFORM_BUFFER_BINDINGS, &uboBindings);
+    if (!glVersion || strncmp(glVersion, "OpenGL ES ", 10) != 0 ||
+            _contextVersion < std::pair<int,int>{3,2} ||
+            drawBuffers < 2 || attachments < 2 || uboBindings < 32)
+        throw opengl_not_initialized_exception();
+#endif
+
+    // Only the compute renderer needs checking:""", "GLES capability admission")
+    for p,s in ((build,b),(features,f),(header,h),(renderer,r)):
+        p.write_text(s)
+
+
 def prepare_engine(root):
     root = Path(root).resolve()
     revision = subprocess.check_output(
@@ -166,6 +278,7 @@ def prepare_engine(root):
     renderer = root / "src/GPU3D_OpenGL.cpp"
     two_d = root / "src/GPU2D_OpenGL.cpp"
     composition = root / "src/GPU_OpenGL.cpp"
+    cmake = root / "src/CMakeLists.txt"
     destination = root / "src/ambient_gles_contract.h"
     pixel_destination = root / "src/ambient_gles_pixels.h"
     if destination.exists() or pixel_destination.exists():
@@ -178,6 +291,7 @@ def prepare_engine(root):
         {"attachments": 4, "alloc2d": 2, "upload2d": 2})
     composition_text = prepare_pixel_calls(composition.read_text(), "display capture",
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
+    composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
     header, pixels = HEADER.read_text(), PIXELS.read_text()
     destination.write_text(header)
     pixel_destination.write_text(pixels)
@@ -185,9 +299,14 @@ def prepare_engine(root):
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)
     composition.write_text(composition_text)
+    cmake.write_text(cmake_text)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("engine", type=Path)
-    prepare_engine(parser.parse_args().engine)
+    parser.add_argument("--core", type=Path, help="Prepare pinned libretro wrapper for explicit GLES candidate")
+    args = parser.parse_args()
+    prepare_engine(args.engine)
+    if args.core:
+        prepare_core_wrapper(args.core)
