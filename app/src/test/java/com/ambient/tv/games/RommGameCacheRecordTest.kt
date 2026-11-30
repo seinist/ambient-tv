@@ -45,4 +45,46 @@ class RommGameCacheRecordTest {
             assertNull(readRommGameCacheRecord(root, "old", true))
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun atomicPublicationRejectsLinksAndPreservesPreviousRecordOnInterruption() {
+        val base = Files.createTempDirectory("ambient-romm-publish").toFile()
+        try {
+            val root = File(base, "cache").apply { mkdir() }
+            val main = File(root, "game.iso").apply { writeBytes(ByteArray(64)) }
+            val marker = File(root, ".complete")
+            publishRommGameCacheRecord(root, "old", main)
+            val previous = marker.readBytes()
+            assertEquals(main, readRommGameCacheRecord(root, "old", false))
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                try {
+                    Thread.currentThread().interrupt()
+                    publishRommGameCacheRecord(root, "new", main)
+                } finally { Thread.interrupted() }
+            }
+            assertArrayEquals(previous, marker.readBytes())
+            assertEquals(setOf("game.iso", ".complete"), root.list()!!.toSet())
+            val outside = File(base, "outside").apply { writeBytes(previous) }
+            assertTrue(marker.delete())
+            Files.createSymbolicLink(marker.toPath(), outside.toPath())
+            assertNull(readRommGameCacheRecord(root, "old", true))
+            assertThrows(java.io.IOException::class.java) { publishRommGameCacheRecord(root, "new", main) }
+            assertArrayEquals(previous, outside.readBytes())
+            assertTrue(marker.delete())
+            publishRommGameCacheRecord(root, "old", main)
+            val outsideRom = File(base, "outside.iso").apply { writeBytes(ByteArray(64)) }
+            assertTrue(main.delete())
+            Files.createSymbolicLink(main.toPath(), outsideRom.toPath())
+            assertNull(readRommGameCacheRecord(root, "old", true))
+            assertThrows(java.io.IOException::class.java) { encodeRommGameCacheRecord("old", main) }
+            val alias = File(base, "alias")
+            Files.createSymbolicLink(alias.toPath(), root.toPath())
+            assertNull(readRommGameCacheRecord(alias, "old", true))
+            assertThrows(java.io.IOException::class.java) { publishRommGameCacheRecord(alias, "old", File(alias, main.name)) }
+            assertTrue(main.delete())
+            main.writeBytes(ByteArray(64))
+            marker.writeBytes(byteArrayOf(0xc3.toByte(), 0x28))
+            assertNull(readRommGameCacheRecord(root, "old", true))
+        } finally { deleteGameCacheTree(base) }
+    }
+
 }
