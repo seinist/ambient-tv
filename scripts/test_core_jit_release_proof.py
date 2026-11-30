@@ -52,5 +52,79 @@ class AppProcessEvidenceTest(unittest.TestCase):
                 self.parse(self.success, bad, self.code)
 
 
+class JitPromotionEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        import json
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        from test_core_device_qualification import ABIS, PIN
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        root = Path(self.directory.name)
+        (root / "cores").mkdir()
+        (root / "cores/cores.json").write_text(json.dumps({
+            "abis": list(ABIS), "cores": [
+                {"core": core, "commit": PIN, "abis": [ABIS[0]]}
+                for core in ("citra2018", "yabause")]}))
+        patcher = patch("validate_core_device_matrix.ROOT", root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def fixture(self, core, jit):
+        from test_core_device_qualification import ABIS, HASH, SHA, proof, summary
+        item = summary(1, ABIS[0], 16384, [core])
+        item["jit_run_id"] = "30"
+        record = item["results"][core]
+        comparison = record["comparison"]
+        record["profiles"].append(jit)
+        comparison["profiles"][jit] = {
+            "binary_sha256": HASH,
+            "runs": [dict(row) for row in comparison["profiles"]["baseline"]["runs"]]}
+        comparison["output_correctness"][jit] = proof(False)
+        comparison["output_correctness"][jit]["jit_counters"] = {
+            k: 1 for k in ("native_ticks_events", "jit_runs", "fastmem_mapped", "compiled_blocks",
+                           "fastmem_blocks", "fastmem_direct_reads", "fastmem_direct_writes", "native_blocks")}
+        comparison["state_interchange"][jit] = proof(True)
+        comparison["reverse_state_interchange"][jit] = {"baseline": proof(True), jit: proof(True)}
+        item["app_process"] = {core: {
+            "verified": True, "source_sha": SHA, "binary_sha256": HASH,
+            "page_size": 16384, "fixture_sha256": HASH, "renderer": "auto",
+            "non_debuggable": True, "input_frames": 60, "audio_frames": 1000,
+            "nonzero_audio_frames": 900, "frames": 60, "apk_sha256": HASH, "test_apk_sha256": HASH}}
+        return item
+
+    def test_both_jit_candidates_recompute_qualification(self):
+        from validate_core_device_matrix import JITS, jit_release_proof
+        from test_core_device_qualification import SHA, HASH
+        for core, jit in JITS.items():
+            item = self.fixture(core, jit)
+            with self.subTest(core=core):
+                result = jit_release_proof(item, SHA, "1", jit)
+                self.assertEqual(result["binary_sha256"], HASH)
+                self.assertEqual(result["profile"], jit)
+                self.assertEqual(result["build_report_sha256"], HASH)
+
+    def test_summary_flags_cannot_replace_underlying_evidence(self):
+        from validate_core_device_matrix import JITS, jit_release_proof
+        from test_core_device_qualification import SHA
+        for core, jit in JITS.items():
+            for mutation in (
+                lambda r, c, a: c["profiles"][jit]["runs"][0].update(p95_ms=300, p99_ms=400),
+                lambda r, c, a: c["profiles"][jit]["runs"].pop(),
+                lambda r, c, a: c["state_interchange"][jit].update(video_hash="0" * 16),
+                lambda r, c, a: c["reverse_state_interchange"][jit][jit].update(state_loaded=False),
+                lambda r, c, a: c["output_correctness"][jit].update(rewind_checked=3),
+                lambda r, c, a: c["identity"].update(commit="0" * 40),
+                lambda r, c, a: c["output_correctness"][jit]["jit_counters"].update(compiled_blocks=0),
+                lambda r, c, a: a.update(renderer="unrecognized"),
+            ):
+                item = self.fixture(core, jit)
+                record = item["results"][core]
+                mutation(record, record["comparison"], item["app_process"][core])
+                with self.subTest(core=core, mutation=mutation), self.assertRaises(ValueError):
+                    jit_release_proof(item, SHA, "1", jit)
+
+
 if __name__ == "__main__":
     unittest.main()
