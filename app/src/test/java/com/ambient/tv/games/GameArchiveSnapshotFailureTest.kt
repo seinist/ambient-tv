@@ -138,4 +138,35 @@ class GameArchiveSnapshotFailureTest {
             }
         }
     }
+    @Test fun outerDecoderFailuresCannotHidePreviouslyObservedCancellation() {
+        for (cause in listOf(InterruptedIOException(), CancellationException())) {
+            val media = Source()
+            val expected = if (cause is CancellationException) CancellationException::class.java
+                else InterruptedIOException::class.java
+            assertThrows(expected) {
+                gameArchiveProbeOrNull {
+                    withArchiveMediaSnapshot(media) { snapshot ->
+                        media.readAction = { throw java.io.IOException("wrapped", cause) }
+                        assertThrows(Exception::class.java) { snapshot.read(0, ByteArray(4), 4) }
+                        Thread.interrupted()
+                        throw java.io.IOException("unrelated decoder error")
+                    }
+                }
+            }
+        }
+        assertNull(gameArchiveProbeOrNull<String> { throw SocketTimeoutException() })
+        assertNull(gameArchiveProbeOrNull<String> { throw java.io.IOException("ordinary") })
+        assertEquals("metadata", gameArchiveProbeOrNull { "metadata" })
+        val cancellation = CancellationException("stop")
+        assertSame(cancellation, assertThrows(CancellationException::class.java) {
+            gameArchiveProbeOrNull<String> {
+                throw java.io.IOException("close failed").apply { addSuppressed(cancellation) }
+            }
+        })
+        try {
+            assertThrows(InterruptedIOException::class.java) {
+                gameArchiveProbeOrNull { Thread.currentThread().interrupt(); "metadata" }
+            }
+        } finally { Thread.interrupted() }
+    }
 }
