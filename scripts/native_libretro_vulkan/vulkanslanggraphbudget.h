@@ -116,6 +116,7 @@ class SlangGraphBudget {
     }
 public:
     bool requested() const { return external; }
+    bool validForAdmission() const noexcept { return !external || valid; }
     void parse(const std::string& path) {
         *this = SlangGraphBudget{};
         const auto slash = path.find_last_of('/');

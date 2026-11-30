@@ -95,9 +95,18 @@ bool VulkanSlangPipeline::loadLibrary() {
 bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalDevice, VkDevice device,
                                  VkQueue graphicsQueue, PFN_vkGetInstanceProcAddr getInstanceProcAddr,
                                  const SlangFrameGeometry* geometry, uint32_t transfer) {
+    geometryRejected = false;
     if (!requested() || errorForThisPreset || !supportsTransfer(transfer) ||
         (graphBudget.requested() && !geometry)) return false;
-    if (chain != nullptr) return activeTransfer == transfer && (!geometry || allowsGeometry(*geometry));
+    if (!graphBudget.validForAdmission()) {
+        errorForThisPreset = true;
+        return false;
+    }
+    if (chain != nullptr) {
+        if (activeTransfer != transfer) return false;
+        geometryRejected = geometry && !allowsGeometry(*geometry);
+        return !geometryRejected;
+    }
     if (instance == VK_NULL_HANDLE || physicalDevice == VK_NULL_HANDLE || device == VK_NULL_HANDLE ||
         graphicsQueue == VK_NULL_HANDLE || getInstanceProcAddr == nullptr) {
         errorForThisPreset = true;
@@ -116,7 +125,10 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
     // compiling its filter chain. Geometry rejection is not a preset failure.
     if (!rejectedReflection.allows(geometry, [&](const SlangFrameGeometry& g, uint32_t history, uint32_t feedback) {
             return allowsGeometry(g, history, feedback);
-        })) return false;
+        })) {
+        geometryRejected = geometry != nullptr;
+        return false;
+    }
     if (!isRegular(presetPath) || !loadLibrary()) {
         errorForThisPreset = true;
         return false;
@@ -203,6 +215,7 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         const SlangRejectedReflection rejected {historyCount, feedbackMask};
         releaseGpu();
         rejectedReflection = rejected;
+        geometryRejected = geometry != nullptr;
         return false;
     }
     rejectedReflection.reset();
@@ -292,6 +305,7 @@ void VulkanSlangPipeline::releaseGpu() {
     historyCount = 0;
     feedbackMask = 0;
     rejectedReflection.reset();
+    geometryRejected = false;
     sampledOnlyQueried = false;
     sampledOnlySupported = false;
     hasPreviousFrameTime = false;

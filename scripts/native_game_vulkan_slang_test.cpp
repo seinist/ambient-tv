@@ -488,14 +488,14 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
         : libretrodroid::SlangFrameGeometry{2048,2048,outputWidth,height,float(left),0,width,height};
     const unsigned beforeRejection = descriptorSetCalls.load();
     require(!history.ensure(d.instance,d.physical,d.device,d.queue,faultInstanceProc,&overBudget,0) &&
-            !history.ready() && !history.failed() && history.originalHistoryCount() == 0 &&
+            !history.ready() && !history.failed() && history.retryableGeometryRejection() && history.originalHistoryCount() == 0 &&
             history.passFeedbackMask() == 0, "reflected budget rejection must release the chain without poisoning it");
     const unsigned afterRejection = descriptorSetCalls.load();
     require(afterRejection > beforeRejection, "test geometry was rejected before real chain construction");
     arm(Fault::DescriptorSets);
     for (unsigned frame=0; frame<120; ++frame) {
         require(!history.ensure(d.instance,d.physical,d.device,d.queue,faultInstanceProc,&overBudget,0) &&
-                !history.ready() && !history.failed() && injectedFaults == 0,
+                !history.ready() && !history.failed() && history.retryableGeometryRejection() && injectedFaults == 0,
                 "reflected budget rejection recompiled or poisoned the chain");
     }
     require(armedFault == Fault::DescriptorSets && descriptorSetCalls == afterRejection,
@@ -504,8 +504,8 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
     // The actual small-image render below proves that recovery recompiles
     // successfully and that old reflected state does not pollute the new chain.
     std::cout << "PASS 120 budget-rejected temporal frames without recompiling\n";
-    require(history.ensure(d.instance,d.physical,d.device,d.queue,vkGetInstanceProcAddr,&geometry,0),
-            "history chain creation");
+    require(history.ensure(d.instance,d.physical,d.device,d.queue,vkGetInstanceProcAddr,&geometry,0) &&
+            !history.retryableGeometryRejection(), "history chain creation");
     require(normalizer.supportsSampledOnlySource() &&
             history.supportsSampledOnlySource() == feedback &&
             normalizer.originalHistoryCount() == 0 &&
@@ -634,17 +634,20 @@ int main(int argc, char** argv) {
             const bool scrgb = transfer == 3;
             const bool palette = std::string(argv[i]).find("gb-dmg-scrgb.slangp") != std::string::npos;
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
-                                     vkGetInstanceProcAddr, nullptr, transfer ? 0u : 1u),
-                    "wrong transfer must not allocate a filter chain");
+                                     vkGetInstanceProcAddr, nullptr, transfer ? 0u : 1u) &&
+                    !pipeline.retryableGeometryRejection(), "wrong transfer must not allocate a filter chain");
             const libretrodroid::SlangFrameGeometry invalid {32, 24, 160, 128, 16, 16, 160, 96};
             const libretrodroid::SlangFrameGeometry valid {32, 24, 160, 128, 16, 16, 128, 96};
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
-                                     vkGetInstanceProcAddr, &invalid, transfer) && !pipeline.ready() && !pipeline.failed(),
+                                     vkGetInstanceProcAddr, &invalid, transfer) && !pipeline.ready() && !pipeline.failed() &&
+                    pipeline.retryableGeometryRejection(),
                     "invalid geometry allocated or poisoned the chain");
             require(pipeline.ensure(device.instance, device.physical, device.device, device.queue,
-                                     vkGetInstanceProcAddr, &valid, transfer), "ensure failed for " + std::string(argv[i]));
+                                     vkGetInstanceProcAddr, &valid, transfer) &&
+                    !pipeline.retryableGeometryRejection(), "ensure failed for " + std::string(argv[i]));
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
-                                     vkGetInstanceProcAddr, &invalid, transfer) && pipeline.ready() && !pipeline.failed(),
+                                     vkGetInstanceProcAddr, &invalid, transfer) && pipeline.ready() && !pipeline.failed() &&
+                    pipeline.retryableGeometryRejection(),
                     "invalid resize destroyed or poisoned the ready chain");
             renderFrame(device, pipeline, 0, false, false, pq, false, scrgb, palette);
             // The caller destroys the borrowed view after the submission, before
