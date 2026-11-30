@@ -15,6 +15,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -59,9 +60,18 @@ class GameMetadataProviders @Inject constructor(
         .callTimeout(35, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
     // A name database is a few MB of text: slow TV networks need longer than an API answer.
     private val databaseClient = client.newBuilder().callTimeout(3, TimeUnit.MINUTES).build()
+    private val packClient = client.newBuilder().callTimeout(20, TimeUnit.MINUTES).build()
+    private val packSlot = Semaphore(1)
     // ScreenScraper guests may have only one worker. A conservative shared API lane respects it.
     private val apiSlots = Semaphore(1)
     private val artworkSlots = Semaphore(2)
+    private val libretroArtworkSlots = Semaphore(6)
+    private data class ArtworkIndex(val paths: Set<String>, val expiresAt: Long)
+    private val artworkIndexLock = Mutex()
+    private val indexCache = object : LinkedHashMap<String, ArtworkIndex>(8, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ArtworkIndex>?): Boolean = size > 6
+    }
+    private val indexFailures = mutableMapOf<String, Long>()
     private val screenScraperSlots = Semaphore(1)
     private val cooldowns = ConcurrentHashMap<String, Long>()
     private val minimumIntervals = ConcurrentHashMap<String, Long>()
@@ -97,11 +107,153 @@ class GameMetadataProviders @Inject constructor(
         return choices.filter { it.metadata.artwork(kind) != null }.distinctBy { it.metadata.artwork(kind) }.take(MAX_ARTWORK_CHOICES)
     }
 
+    /** Fetch complete official file trees once per platform, only for large automatic batches.
+     * Unavailable/truncated indexes never suppress ordinary downloads. No credentials are sent. */
+    internal suspend fun prepareLibretroArtworkIndexes(systems: Collection<String>) = withContext(Dispatchers.IO) {
+        val repositories = systems.flatMap { system ->
+            GameMetadataPlatforms.forQuery(GameMetadataQuery(system, "", "")).mapNotNull { it.libretro }
+        }.mapNotNull { GameMetadataPlatforms.libretroThumbnailRepositories[it] }.distinct()
+        for (repository in repositories.take(6)) artworkIndexLock.withLock {
+            val now = System.currentTimeMillis()
+            if (synchronized(indexCache) { indexCache[repository]?.expiresAt?.let { it > now } == true } ||
+                (indexFailures[repository] ?: 0L) > now) return@withLock
+            val file = File(context.cacheDir, "game_libretro_artwork_index/${gameMetadataDigest(repository)}.txt")
+            val disk = runCatching {
+                val age = now - file.lastModified()
+                if (age !in 0 until INDEX_TTL || file.length() !in 1..MAX_JSON_BYTES) null
+                else file.readLines().takeIf { it.isNotEmpty() && it.all(::validLibretroArtworkIndexPath) }
+                    ?.toSet()?.let { ArtworkIndex(it, file.lastModified() + INDEX_TTL) }
+            }.getOrNull()
+            if (disk != null) {
+                synchronized(indexCache) { indexCache[repository] = disk }
+                return@withLock
+            }
+            val url = HttpUrl.Builder().scheme("https").host("api.github.com")
+                .addPathSegments("repos/libretro-thumbnails").addPathSegment(repository)
+                .addPathSegments("git/trees/master").addQueryParameter("recursive", "1").build()
+            val paths = try { getJson(LIBRETRO_INDEX_PROVIDER, url)?.let(::parseLibretroArtworkIndex) }
+                catch (_: IOException) { null }
+            if (paths == null) {
+                indexFailures[repository] = now + 15 * 60_000L
+                return@withLock
+            }
+            val fresh = ArtworkIndex(paths, System.currentTimeMillis() + INDEX_TTL)
+            synchronized(indexCache) { indexCache[repository] = fresh }
+            // Atomic cache replacement; an interrupted write cannot become a negative index.
+            runCatching {
+                file.parentFile?.mkdirs()
+                val atomic = android.util.AtomicFile(file)
+                val output = atomic.startWrite()
+                try {
+                    output.write(paths.joinToString("\n").toByteArray(Charsets.UTF_8))
+                    atomic.finishWrite(output)
+                } catch (error: Throwable) {
+                    atomic.failWrite(output)
+                    throw error
+                }
+            }
+        }
+    }
+
+    private fun indexedArtworkAvailability(url: HttpUrl): Boolean? {
+        val mirror = libretroArtworkMirrorUrl(url) ?: return null
+        val segments = mirror.pathSegments
+        val index = synchronized(indexCache) { indexCache[segments[1]] } ?: return null
+        if (index.expiresAt <= System.currentTimeMillis()) return null
+        return "${segments[3]}/${segments[4]}" in index.paths
+    }
+
+    /**
+     * Optional full-platform archives. Keep only a temporary ZIP during the batch, share it
+     * among its workers, and retain the existing per-ROM validated image ownership on disk.
+     * An unavailable, corrupt or oversized package always falls back to individual artwork.
+     */
+    internal suspend fun <T> withLibretroArtworkPacks(systems: List<String>,
+        onProgress: (Int, Int) -> Unit, action: suspend () -> T): T = withContext(Dispatchers.IO) {
+        val directory = File(context.cacheDir, "game_libretro_packs")
+        val packs = mutableListOf<LibretroArtworkPack>()
+        packSlot.withPermit {
+            try {
+                if (!directory.isDirectory && !directory.mkdirs()) return@withPermit action()
+                directory.listFiles()?.filter { it.isFile && it.name.startsWith("pack-") &&
+                    System.currentTimeMillis() - it.lastModified() > 24L * 60 * 60 * 1000 }
+                    ?.forEach { it.delete() }
+                val budget = libretroPackBudget(directory.usableSpace)
+                val repositories = systems.flatMap { system ->
+                    GameMetadataPlatforms.forQuery(GameMetadataQuery(system, "", "")).mapNotNull { it.libretro }
+                }.mapNotNull { GameMetadataPlatforms.libretroThumbnailRepositories[it] }.distinct()
+                for (repository in repositories.take(3)) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (!settings.options().downloadThumbnailPacks) break
+                    val remaining = minOf(budget - packs.sumOf { it.bytes }, libretroPackBudget(directory.usableSpace))
+                    if (remaining < 32L * 1024 * 1024) break
+                    val url = libretroPackUrl(repository) ?: continue
+                    val temporary = try { File.createTempFile("pack-", ".zip", directory) }
+                    catch (_: IOException) { break }
+                    val downloadContext = kotlinx.coroutines.currentCoroutineContext()
+                    var owned = false
+                    try {
+                        onProgress(0, 0)
+                        request(LIBRETRO_PACK_PROVIDER, url, packClient) { response ->
+                            downloadContext.ensureActive()
+                            checkStatus(LIBRETRO_PACK_PROVIDER, response)
+                            val body = response.body
+                            val length = body.contentLength()
+                            if (length > remaining) throw IOException("Artwork pack exceeds storage budget")
+                            val mib = 1024L * 1024L
+                            val expected = if (length > 0) ((length + mib - 1) / mib).toInt() else 0
+                            var total = 0L
+                            var previous = -1
+                            body.byteStream().use { input ->
+                                temporary.outputStream().buffered().use { output ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    while (true) {
+                                        downloadContext.ensureActive()
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        if (total > remaining) throw IOException("Artwork pack exceeds storage budget")
+                                        output.write(buffer, 0, count)
+                                        val progress = (total / mib).toInt()
+                                        if (progress != previous) {
+                                            previous = progress
+                                            downloadContext.ensureActive()
+                                            onProgress(progress, expected)
+                                        }
+                                    }
+                                }
+                            }
+                            if (total == 0L || length >= 0 && length != total)
+                                throw IOException("Incomplete artwork pack")
+                        }
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        packs += LibretroArtworkPack.open(repository, temporary)
+                        owned = true
+                    } catch (_: IOException) {
+                        timber.log.Timber.w("Libretro artwork package unavailable; using individual downloads")
+                    } catch (_: IllegalArgumentException) {
+                        timber.log.Timber.w("Invalid Libretro artwork package; using individual downloads")
+                    } finally { if (!owned) temporary.delete() }
+                }
+                withContext(LibretroArtworkPacks(packs)) { action() }
+            } finally {
+                packs.forEach { pack -> runCatching { pack.close() } }
+            }
+        }
+    }
+
     /** Writes only to the caller's staging file. Publishing/ownership is the library's decision. */
-    suspend fun downloadArtwork(provider: String, reference: String, destination: File): Boolean {
+    suspend fun downloadArtwork(provider: String, reference: String, destination: File,
+                                useIndex: Boolean = false): Boolean {
         val url = sanitizedGameArtworkUrl(provider, reference)?.toHttpUrlOrNull()
             ?: throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-        return artworkSlots.withPermit {
+        // A complete fresh official index avoids a primary + mirror 404 for every missing
+        // image variant. Explicit/manual refresh always bypasses the index.
+        if (provider == GameMetadataProviderIds.LIBRETRO && useIndex && indexedArtworkAvailability(url) == false) {
+            destination.delete()
+            return false
+        }
+        return (if (provider == GameMetadataProviderIds.LIBRETRO) libretroArtworkSlots else artworkSlots).withPermit {
             withProviderSlot(provider) {
                 try {
                     val alternatives = listOfNotNull(url,
@@ -396,6 +548,10 @@ class GameMetadataProviders @Inject constructor(
     }
 
     private suspend fun <T> request(provider: String, url: HttpUrl, http: OkHttpClient = client, consume: (Response) -> T): T {
+        if (provider == GameMetadataProviderIds.LIBRETRO) {
+            val remaining = (cooldowns[credentialScope(provider)] ?: 0L) - System.currentTimeMillis()
+            if (remaining > 0) throw GameMetadataProviderException(GameMetadataFailure.RATE_LIMIT, remaining)
+        }
         if (url.host in setOf("api.screenscraper.fr", "api.thegamesdb.net")) {
             val scope = credentialScope(provider)
             val until = cooldowns[scope] ?: 0L
@@ -448,6 +604,7 @@ class GameMetadataProviders @Inject constructor(
     companion object {
         const val MAX_IMAGE_BYTES = 8L * 1024L * 1024L
         private const val MAX_JSON_BYTES = 8L * 1024L * 1024L
+        private const val INDEX_TTL = 24L * 60 * 60 * 1000
         private const val LOOKUP_MAX_AGE = 30L * 24L * 60L * 60L * 1000L
         internal const val MAX_MATCHES = 24
         internal const val MAX_ARTWORK_CHOICES = 30
@@ -457,8 +614,16 @@ class GameMetadataProviders @Inject constructor(
     }
 }
 
+private const val LIBRETRO_INDEX_PROVIDER = "libretro_artwork_index"
+
 internal fun allowedGameProviderHost(provider: String, url: HttpUrl): Boolean =
     url.scheme == "https" && url.username.isEmpty() && url.password.isEmpty() && url.port == 443 && when (provider) {
+        LIBRETRO_PACK_PROVIDER -> allowedLibretroPackUrl(url)
+        LIBRETRO_INDEX_PROVIDER -> url.host == "api.github.com" && url.fragment == null &&
+            url.queryParameterNames == setOf("recursive") && url.queryParameterValues("recursive") == listOf("1") &&
+            url.pathSegments.size == 6 && url.pathSegments.take(2) == listOf("repos", "libretro-thumbnails") &&
+            url.pathSegments[2] in GameMetadataPlatforms.libretroThumbnailRepositories.values &&
+            url.pathSegments.drop(3) == listOf("git", "trees", "master")
         GameMetadataProviderIds.LIBRETRO -> url.host == "thumbnails.libretro.com" || allowedLibretroArtworkMirror(url)
         GameMetadataProviderIds.SCREENSCRAPER -> url.host in setOf("api.screenscraper.fr", "www.screenscraper.fr", "screenscraper.fr", "media.screenscraper.fr")
         GameMetadataProviderIds.THEGAMESDB -> url.host in setOf("api.thegamesdb.net", "cdn.thegamesdb.net", "images.thegamesdb.net")
@@ -475,6 +640,25 @@ private fun libretroPngFilename(value: String): Boolean = value.length > 4 && va
     value.none { it == '/' || it == '\\' || it.isISOControl() } &&
     // Do not let encoded separators survive as a second path after a downstream decode.
     !LIBRETRO_ENCODED_SEPARATOR.containsMatchIn(value)
+
+internal fun validLibretroArtworkIndexPath(path: String): Boolean {
+    val parts = path.split('/')
+    return parts.size == 2 && parts[0] in LIBRETRO_ARTWORK_DIRECTORIES && libretroPngFilename(parts[1])
+}
+
+internal fun parseLibretroArtworkIndex(payload: JsonObject): Set<String>? {
+    if ((payload["truncated"] as? JsonPrimitive)?.booleanOrNull != false) return null
+    val tree = payload["tree"] as? JsonArray ?: return null
+    if (tree.size > 100_000) return null
+    val result = linkedSetOf<String>()
+    for (element in tree) {
+        val item = element as? JsonObject ?: return null
+        val type = (item["type"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val path = (item["path"] as? JsonPrimitive)?.contentOrNull ?: return null
+        if (type == "blob" && validLibretroArtworkIndexPath(path)) result += path
+    }
+    return result.takeIf { it.isNotEmpty() }
+}
 
 /** GitHub is an artwork host only inside explicitly mapped, official Libretro thumbnail repos. */
 private fun allowedLibretroArtworkMirror(url: HttpUrl): Boolean {

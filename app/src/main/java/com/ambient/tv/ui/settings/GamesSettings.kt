@@ -376,7 +376,8 @@ internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
             else if (local != null && canInstall) SettingsHint(stringResource(R.string.games_shader_packs_update_available))
             else if (local != null) SettingsHint(stringResource(R.string.games_shader_packs_no_downgrade))
         }
-        if (checkFailed) SettingsHint(stringResource(R.string.games_shader_packs_check_failed))
+        if (checkFailed) SettingsHint(stringResource(if (local != null) R.string.games_shader_packs_check_failed
+            else R.string.games_shader_packs_fetch_failed))
         SettingsActionRow {
             TvActionButton(
                 text = stringResource(R.string.games_shader_packs_check),

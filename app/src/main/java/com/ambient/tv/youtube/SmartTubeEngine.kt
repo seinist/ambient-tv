@@ -84,9 +84,14 @@ class SmartTubeEngine @Inject constructor(
     private val continuationScopeLock = Any()
     private var continuationScopeEpoch = 0L
 
+    /** scope -> next Home section-list page key of the last load; absent: no further sections. */
+    private val sectionContinuations = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val sectionContinuationLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
     private fun clearRowContinuations() = synchronized(continuationScopeLock) {
         continuationScopeEpoch++
         rowContinuations.clear()
+        sectionContinuations.clear()
     }
 
     /** Freeze a row's upstream page handle for one player session, even if Home refreshes. */
@@ -102,6 +107,7 @@ class SmartTubeEngine @Inject constructor(
 
     fun discardRowContinuation(scope: String) {
         rowContinuations.remove(scope)
+        sectionContinuations.remove(scope)
         rowContinuationLocks.keys.removeAll { it.startsWith("$scope|") }
     }
     /** SmartTube's client selector is global: format loads that may switch it run one at a time. */
@@ -298,7 +304,10 @@ class SmartTubeEngine @Inject constructor(
     private fun helpers() = Class.forName("com.liskovsoft.sharedutils.helpers.Helpers")
 
     suspend fun home(onRows: suspend (List<YouTubeRow>) -> Unit = {}): List<YouTubeRow> {
-        val home = contentRows("getHomeObserve", "getHomeRowObserve", "getHome", onRows = onRows)
+        // First section page only; further sections load on scroll (continueSections). Engines
+        // without the paged calls keep the complete observable traversal.
+        val home = pagedHome(onRows)
+            ?: contentRows("getHomeObserve", "getHomeRowObserve", "getHome", onRows = onRows)
         if (home.isNotEmpty()) return home
 
         // A signed-out YouTube account can legitimately have no personalized Home response on
@@ -313,6 +322,85 @@ class SmartTubeEngine @Inject constructor(
             emptyList()
         }
     }
+    /** Whether the last Home load of [scope] has further section-list pages. */
+    fun hasMoreSections(scope: String): Boolean = sectionContinuations.containsKey(scope)
+
+    /**
+     * Home's first section-list page (pages without mappable rows are skipped, bounded). Null when
+     * this engine lacks the paged calls. The page's row handles and the next section key replace
+     * those of the previous load only once the page arrived, so a failure keeps the last ones.
+     */
+    private suspend fun pagedHome(onRows: suspend (List<YouTubeRow>) -> Unit): List<YouTubeRow>? = withContext(Dispatchers.IO) {
+        val rowScope = coroutineContext[RowContinuationScope]?.scope ?: return@withContext null
+        val content = service("getContentService")
+        if (!content.hasMethod("getHomeSectionsFirstPage", 0) || !content.hasMethod("continueHomeSections", 1)) {
+            return@withContext null
+        }
+        requestPlaybackWarmup()
+        val scopeEpoch = synchronized(continuationScopeLock) { continuationScopeEpoch }
+        onlineServices.request("youtube", isFailure = ::smartTubeServiceRequestFailed) { request ->
+            val page = homeSectionPages(content, null) { onlineServices.succeeded(request) }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            synchronized(continuationScopeLock) {
+                if (scopeEpoch != continuationScopeEpoch) throw CancellationException("SmartTube account or language changed")
+                rowContinuations[rowScope] = page.handles
+                if (page.nextKey != null) sectionContinuations[rowScope] = page.nextKey else sectionContinuations.remove(rowScope)
+            }
+            Timber.tag("youtube-rows").i("Home first section page: %d rows, more=%s", page.rows.size, page.nextKey != null)
+            if (page.rows.isNotEmpty()) onRows(page.rows)
+            page.rows
+        }
+    }
+
+    /**
+     * Next Home sections of the last load of [scope], appended below the rows on screen. Null when
+     * that load has no further sections. Handles of the new rows join the scope's handles.
+     */
+    suspend fun continueSections(scope: String): YouTubeSectionPage? =
+        sectionContinuationLocks.computeIfAbsent(scope) { Mutex() }.withLock { io {
+            if (!available) return@io null
+            val key = sectionContinuations[scope] ?: return@io null
+            val scopeEpoch = synchronized(continuationScopeLock) { continuationScopeEpoch }
+            val page = homeSectionPages(service("getContentService"), key) {}
+            synchronized(continuationScopeLock) {
+                // A newer load of the scope owns its own keys; this page still extends the visit.
+                if (scopeEpoch == continuationScopeEpoch && sectionContinuations[scope] == key) {
+                    rowContinuations.getOrPut(scope) { java.util.concurrent.ConcurrentHashMap() }.putAll(page.handles)
+                    if (page.nextKey != null) sectionContinuations[scope] = page.nextKey else sectionContinuations.remove(scope)
+                }
+            }
+            Timber.tag("youtube-rows").i("Home sections continued: %d rows, more=%s", page.rows.size, page.nextKey != null)
+            YouTubeSectionPage(filtered(scope, page.rows), hasMore = page.nextKey != null)
+        } }
+
+    private class HomeSectionPage(val rows: List<YouTubeRow>, val handles: java.util.concurrent.ConcurrentHashMap<String, Any>, val nextKey: String?)
+
+    /** One section page from [startKey] (null: first page), skipping up to two pages without rows. */
+    private suspend fun homeSectionPages(content: Any, startKey: String?, onResponse: () -> Unit): HomeSectionPage {
+        val rows = linkedMapOf<String, YouTubeRow>()
+        val handles = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        var key = startKey
+        var first = startKey == null
+        var pages = 0
+        do {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val invocation = if (first) content.invokeDetailed("getHomeSectionsFirstPage")
+                else content.invokeDetailed("continueHomeSections", key)
+            first = false
+            invocation.error?.let { throw it }
+            val pair = invocation.value
+            if (pair != null) onResponse()
+            pages++
+            mapGroupsWithSource(pair?.call("getFirst")).forEach { (row, group) ->
+                val previous = rows[row.title]
+                rows[row.title] = row.copy(items = (previous?.items.orEmpty() + row.items).distinctBy { it.videoId })
+                if (group != null) handles[row.title] = group
+            }
+            key = pair?.call("getSecond")?.toString()?.takeIf(String::isNotBlank)
+        } while (rows.isEmpty() && key != null && pages < 3)
+        return HomeSectionPage(rows.values.toList(), handles, key)
+    }
+
     suspend fun subscriptions(onRows: suspend (List<YouTubeRow>) -> Unit = {}): List<YouTubeRow> = contentRows(
         "getSubscriptionsObserve", "getSubscriptionsRowObserve", "getSubscriptions", onRows = onRows,
     )
@@ -1129,6 +1217,16 @@ class SmartTubeEngine @Inject constructor(
                     }
                     onRows(accumulated.values.toList())
                 }
+                // Rows of an interrupted Home load are still this load's fresh first pages. Their
+                // handles join the existing ones, so paging a fresh row never uses an old handle.
+                fun adoptPartialHomeHandles() {
+                    if (!homeFeed || continuations.isNullOrEmpty() || rowScope == null || accumulated.isEmpty()) return
+                    synchronized(continuationScopeLock) {
+                        if (scopeEpoch != continuationScopeEpoch) return
+                        rowContinuations.getOrPut(rowScope) { java.util.concurrent.ConcurrentHashMap() }
+                            .putAll(continuations)
+                    }
+                }
                 try {
                     val stream = invocation.value?.let(::reactiveContent)
                     if (stream != null) {
@@ -1142,6 +1240,9 @@ class SmartTubeEngine @Inject constructor(
                         val finished = stream.collectBoundedSnapshot(
                             timeoutMs = if (homeFeed) 60_000L else 30_000L,
                             maxEmissions = emissionLimit,
+                            // The cache keeps MAX_ROWS rows. Once Home has that many, the rest of the
+                            // section traversal cannot change what is shown: it is a full snapshot.
+                            sufficient = { homeFeed && accumulated.size >= YouTubeContentCache.MAX_ROWS },
                         ) { publish(it) }
                         if (progressiveRowsFeed) {
                             // Subscription and playlist-row observables can emit one row at a time
@@ -1158,11 +1259,15 @@ class SmartTubeEngine @Inject constructor(
                     // A never-ending upstream feed must not hold the loading job open forever.
                     // Preserve partial content and still honour cancellation of the caller.
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    adoptPartialHomeHandles()
                     throw IncompleteYouTubeFeedException(error)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    if (accumulated.isNotEmpty()) throw IncompleteYouTubeFeedException(error)
+                    if (accumulated.isNotEmpty()) {
+                        adoptPartialHomeHandles()
+                        throw IncompleteYouTubeFeedException(error)
+                    }
                     lastFailure = error
                     if (smartTubeAuthRejected(error)) authFailure = error
                     continue

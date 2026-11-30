@@ -97,7 +97,7 @@ class YouTubeContentCacheTest {
 
     @Test fun partialInsertionAtCapacityCannotEvictPendingRowsOrVideos() {
         val cache = YouTubeContentCache()
-        val oldRows = (0 until YouTubeContentCache.MAX_ROWS).map { row ->
+        val oldRows = (0 until YouTubeContentCache.MAX_MEMORY_ROWS).map { row ->
             YouTubeRow("row-$row", (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW).map { item("$row-$it") })
         }
         cache.replace("home", oldRows)

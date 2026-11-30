@@ -773,7 +773,10 @@ class HomeViewModel @Inject constructor(
         restorePlaybackFocus(focusStateKey, playbackReturn)
         trailerPlaybackReturn.enter()
         hasEntered = true
-        start(plexOnly, jellyfinOnly, embyOnly, focusStateKey, refreshing = false, youtubeMode = HomeYouTubeLoadMode.OPEN)
+        // Like the SmartTube page, a new opening shows the order of the last completed load;
+        // returning from playback keeps the visit's tiles so the played card stays in place.
+        start(plexOnly, jellyfinOnly, embyOnly, focusStateKey, refreshing = false, youtubeMode = HomeYouTubeLoadMode.OPEN,
+            youtubeAdoptFreshOrder = playbackReturn == null)
     }
 
     private fun start(
@@ -783,6 +786,7 @@ class HomeViewModel @Inject constructor(
         focusStateKey: String = homeFocusStateKey,
         refreshing: Boolean,
         youtubeMode: HomeYouTubeLoadMode = HomeYouTubeLoadMode.BACKGROUND,
+        youtubeAdoptFreshOrder: Boolean = false,
     ) {
         val keepSnapshot = _uiState.value is HomeUiState.Loaded &&
             this.plexOnly == plexOnly && this.jellyfinOnly == jellyfinOnly &&
@@ -837,7 +841,7 @@ class HomeViewModel @Inject constructor(
         loadMoonlightRows()
         if (!plexOnly && !jellyfinOnly && !embyOnly) prefetchMoonlightCatalogs(refreshing)
         else moonlightPrefetchJob?.cancel()
-        loadYouTubeRows(youtubeMode)
+        loadYouTubeRows(youtubeMode, youtubeAdoptFreshOrder)
         loadTelegramRows()
         if (!plexOnly && !jellyfinOnly && !embyOnly && liveTvRegistry.configured().isNotEmpty()) startTvPreview()
         if ((jellyfinOnly || embyOnly) && !refreshing && _uiState.value !is HomeUiState.Loaded) {
@@ -1875,7 +1879,10 @@ class HomeViewModel @Inject constructor(
      * [mode] OPEN shows the newest cached feeds and then keeps them still; BACKGROUND loads never
      * change visible YouTube tiles and only update the cache; EXPLICIT applies fresh rows at once.
      */
-    private fun loadYouTubeRows(youtubeMode: HomeYouTubeLoadMode = HomeYouTubeLoadMode.BACKGROUND) {
+    private fun loadYouTubeRows(
+        youtubeMode: HomeYouTubeLoadMode = HomeYouTubeLoadMode.BACKGROUND,
+        adoptFreshOrder: Boolean = false,
+    ) {
         val generation = ++youtubeRowsGeneration
         youtubeJob?.cancel()
         youtubeRowsPending = false
@@ -1924,6 +1931,9 @@ class HomeViewModel @Inject constructor(
                     // Keep the current Home row until an explicit refresh has a complete result.
                     if (key == "home" && mode == HomeYouTubeLoadMode.EXPLICIT && key in youtubeSourceRows) return@forEach
                     if (!youtubeHomePins.mayShowCached(key, mode, key in youtubeSourceRows)) return@forEach
+                    // Without this, background loads only reconciled into the old order: videos
+                    // that YouTube kept recommending stayed in front for the whole app session.
+                    if (adoptFreshOrder && mode == HomeYouTubeLoadMode.OPEN) youtubeContentCache.adoptFreshOrder("feed:$key")
                     homeYouTubeSourceRow(youtubeContentCache.get("feed:$key").orEmpty(), HOME_ROW_LIMIT)
                         ?.let {
                             updateHomeYouTubeRow(generation, definition, it)
@@ -2018,14 +2028,14 @@ class HomeViewModel @Inject constructor(
                             } else if (generation == youtubeRowsGeneration && failure is IncompleteYouTubeFeedException &&
                                 partialRows.isNotEmpty() && youtubeContentCache.revision() == revision
                             ) {
-                                if (definition.contentKey == "home" && !youtubeContentCache.get(cacheKey).isNullOrEmpty()) {
-                                    // Never persist a hybrid of stale and truncated recommendations.
-                                    timber.log.Timber.tag("youtube-rows").i(failure, "Home %s refresh incomplete; retaining previous snapshot", cacheKey)
-                                    return@withPermit
-                                }
-                                // Other feeds and uncached Home can still display useful partial rows.
+                                // The rows that did arrive are fresh. Recommendations lead with them in
+                                // YouTube's order (shown now on an explicit reload, otherwise at the
+                                // next opening); rows that did not arrive stay behind them.
+                                val home = definition.contentKey == "home"
                                 timber.log.Timber.tag("youtube-rows").i(failure, "Home %s stopped early; keeping %d partial rows as display state", cacheKey, partialRows.size)
-                                val stored = youtubeContentCache.persistPartial(cacheKey, partialRows, revision)
+                                val stored = youtubeContentCache.persistPartial(cacheKey, partialRows, revision,
+                                    preferIncomingOrder = home && mode == HomeYouTubeLoadMode.EXPLICIT,
+                                    deferSourceOrder = home)
                                 if (youtubeHomePins.mayApplyFresh(definition.contentKey, definition.contentKey in youtubeSourceRows)) {
                                     homeYouTubeSourceRow(stored, HOME_ROW_LIMIT)?.let { updateHomeYouTubeRow(generation, definition, it) }
                                 }

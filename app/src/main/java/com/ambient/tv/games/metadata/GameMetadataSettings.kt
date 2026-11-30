@@ -19,6 +19,11 @@ data class GameMetadataOptions(
     val automatic: Boolean = true,
     val region: String = "eu",
     val language: String = "auto",
+    val showScanProgress: Boolean = true,
+    val downloadBackdrops: Boolean = false,
+    val downloadTitleScreens: Boolean = false,
+    val downloadThumbnailPacks: Boolean = false,
+    val artworkCacheMb: Int = 0,
 ) {
     val enabled: Boolean get() = provider != "none"
 
@@ -26,11 +31,13 @@ data class GameMetadataOptions(
         provider = provider.takeIf { it in PROVIDERS } ?: GameMetadataProviderIds.LIBRETRO,
         region = region.lowercase(Locale.ROOT).takeIf { it in REGIONS } ?: "eu",
         language = language.lowercase(Locale.ROOT).takeIf { it in LANGUAGES } ?: "auto",
+        artworkCacheMb = artworkCacheMb.takeIf { it in ARTWORK_CACHE_OPTIONS } ?: 0,
     )
 
     companion object {
         val PROVIDERS = setOf("none", GameMetadataProviderIds.LIBRETRO,
             GameMetadataProviderIds.SCREENSCRAPER, GameMetadataProviderIds.THEGAMESDB)
+        val ARTWORK_CACHE_OPTIONS = listOf(0, 256, 512, 1024, 2048, 4096, 8192)
         val REGIONS = listOf("eu", "de", "us", "jp", "wor")
         val LANGUAGES = listOf("auto", "de", "en", "fr", "es", "it", "pt", "ru", "ja")
     }

@@ -57,6 +57,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
     @Inject lateinit var mediaArtworkNetworkAccess: com.ambient.tv.network.MediaArtworkNetworkAccess
     @Inject lateinit var mediaArtworkNetworkInterceptor: com.ambient.tv.network.MediaArtworkNetworkInterceptor
     @Inject lateinit var performanceProfileResolver: PerformanceProfileResolver
+    @Inject lateinit var gameLibraryWork: Provider<com.ambient.tv.ui.games.GameLibraryWork>
     @Inject @SharedOkHttp lateinit var sharedConnectionPool: ConnectionPool
     @Inject @SharedOkHttp lateinit var sharedDispatcher: Dispatcher
 
@@ -240,6 +241,8 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.ambient.tv.ui.player.backend.VideoAccelerationRuntime.refresh(this@AmbientTvApplication)
         }
+        // Only a previously requested, unfinished ROM scan may resume at cold start.
+        if (com.ambient.tv.ui.games.GameLibraryWork.hasPending(this)) gameLibraryWork.get().resumePending()
         // Disabled providers must not load native libraries or restore accounts on cold start.
         // YouTube initializes itself on IO on its first actual request.
         if (preferences.spotifyEnabled &&

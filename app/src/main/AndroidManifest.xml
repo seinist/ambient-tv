@@ -21,6 +21,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- WireGuard .conf import from device/USB storage on TVs without a document picker.
@@ -97,6 +98,8 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+        <service android:name=".ui.games.GameLibraryScanService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service android:name=".companion.CompanionReceiverService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
         <!-- Live TV reminders: the alarm itself, and re-arming after a reboot or an update. -->

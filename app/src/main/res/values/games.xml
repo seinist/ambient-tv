@@ -336,6 +336,7 @@
     <string name="games_shader_packs_remote_info">Available: V%1$d · %2$s · download %3$s</string>
     <string name="games_shader_packs_legacy">The published legacy package has no signed update metadata. Its revision cannot be compared.</string>
     <string name="games_shader_packs_check_failed">Could not check for shader updates. The installed package is unchanged.</string>
+    <string name="games_shader_packs_fetch_failed">Could not load the shader pack from GitHub. Please try again later.</string>
     <string name="games_shader_packs_no_downgrade">The available package format is older than the installed one.</string>
     <string name="games_shader_packs_remove">Remove</string>
     <string name="games_shader_packs_confirm">Tap again to remove</string>

@@ -45,6 +45,39 @@ class YouTubePartialFeedPersistenceTest {
         assertEquals(setOf("a", "b", "x"), restored.first().items.map { it.videoId }.toSet())
     }
 
+    @Test fun interruptedHomeLeadsWithFreshRowsAtTheNextOpening() = runBlocking {
+        val disk = BrowseDiskStore(RuntimeEnvironment.getApplication())
+        val cache = YouTubeContentCache(disk) { "account-b" }
+        cache.restore()
+        val revision = cache.revision()
+        cache.replace("feed:home", listOf(
+            YouTubeRow("Empfohlen", listOf(item("a"), item("b"))),
+            YouTubeRow("Musik", listOf(item("m"))),
+        ), revision, preferIncomingOrder = true)
+
+        // A pinned visit: the visible order stays, the fresh prefix is deferred, not discarded.
+        val fresh = listOf(YouTubeRow("Neu", listOf(item("n"))), YouTubeRow("Empfohlen", listOf(item("x"), item("a"))))
+        val visible = cache.persistPartial("feed:home", fresh, revision, deferSourceOrder = true)
+        assertEquals(listOf("Empfohlen", "Musik", "Neu"), visible.map { it.id })
+        assertEquals(listOf("a", "b", "x"), visible.first().items.map { it.videoId })
+
+        cache.adoptFreshOrder("feed:home")
+        val reopened = cache.get("feed:home").orEmpty()
+        assertEquals(listOf("Neu", "Empfohlen", "Musik"), reopened.map { it.id })
+        assertEquals(listOf("x", "a", "b"), reopened[1].items.map { it.videoId })
+        awaitDisk(disk, "account-b") { it.indexOf("\"Neu\"") in 0 until it.indexOf("\"Musik\"") }
+    }
+
+    @Test fun explicitInterruptedHomeShowsFreshRowsFirstImmediately() = runBlocking {
+        val cache = YouTubeContentCache(BrowseDiskStore(RuntimeEnvironment.getApplication())) { "account-c" }
+        cache.restore()
+        val revision = cache.revision()
+        cache.replace("feed:home", listOf(YouTubeRow("Empfohlen", listOf(item("a"), item("b")))), revision, preferIncomingOrder = true)
+        val shown = cache.persistPartial("feed:home", listOf(YouTubeRow("Empfohlen", listOf(item("x"), item("a")))), revision,
+            preferIncomingOrder = true, deferSourceOrder = true)
+        assertEquals(listOf("x", "a", "b"), shown.single().items.map { it.videoId })
+    }
+
     @Test fun stopFlushesSnapshotsThatPlaybackDeferred() = runBlocking {
         val disk = BrowseDiskStore(RuntimeEnvironment.getApplication())
         BrowseWorkBudget.foreground = true

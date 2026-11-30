@@ -832,7 +832,7 @@ private fun GameFolderManager(
                                     onClick = onCancelScan, icon = Icons.Filled.Close)
                             else TvActionButton(stringResource(R.string.game_library_folder_scan_only),
                                 onClick = { onScan(folder) },
-                                enabled = !state.scanning && folder.id !in state.removingFolders,
+                                enabled = folder.id !in state.removingFolders,
                                 icon = Icons.Filled.Refresh)
                         }
                     }
@@ -840,7 +840,7 @@ private fun GameFolderManager(
                         com.ambient.tv.ui.common.SettingsActionRow {
                             TvActionButton(stringResource(R.string.game_library_folder_enrich_only),
                                 onClick = { onEnrich(folder) },
-                                enabled = !state.scanning && folder.id !in state.removingFolders,
+                                enabled = folder.id !in state.removingFolders,
                                 icon = Icons.Filled.Image)
                         }
                     }
