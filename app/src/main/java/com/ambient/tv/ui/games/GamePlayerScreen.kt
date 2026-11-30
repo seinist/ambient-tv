@@ -449,6 +449,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         settings.sdrToHdr && toneMap == GameHdrToneMap.OFF && GameHdrDisplayProbe.capture(physicalContext).hdr10
     }
     val nativePictureSupported = effect == null && !sdrToHdrSession &&
+        (session.vulkan || (softwareNativeOutput && settings.softwareFramebufferEnabled)) &&
         (nativeSlangPath != null || (session.vulkan && selectedPack == null && GameVulkanPictureCompatibility.rawFullscreenEligible(shader)))
     val saveStates by model.saveStates.collectAsState()
     val coverUrl by produceState<String?>(null, game.fileId) { value = model.coverUrl() }
@@ -770,6 +771,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             onDiagnosticLost = { nativeSdrDiagnostic = false },
         ) else null
     }
+    val latestVulkanSurfaceHost by rememberUpdatedState(vulkanSurfaceHost)
     DisposableEffect(vulkanSurfaceHost) {
         onDispose { vulkanSurfaceHost?.dispose() }
     }
@@ -1365,21 +1367,21 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     softwareFramebufferStatus = runCatching { LibretroDroid.getSoftwareFramebufferStatus() }.getOrDefault(0)
                 }
                 if (session.vulkan) {
-                // Frame notifications are conflated; keep status reads on a wall-clock cadence.
-                // A driver may switch to
-                // RGBA8 on resize, so a startup-only snapshot would become inaccurate.
-                val status = GameVulkanFrameStatus(runCatching {
-                    LibretroDroid.getVulkanFrameStatus()
-                }.getOrDefault(0))
-                if (vulkanFrameStatus != status) vulkanFrameStatus = status
-                val source = GameVulkanCoreSourceFormat(runCatching {
-                    LibretroDroid.getVulkanCoreSourceFormat()
-                }.getOrDefault(0))
-                if (vulkanCoreSourceFormat != source) vulkanCoreSourceFormat = source
-                if (nativeSdrDiagnostic) {
-                    val direct = vulkanSurfaceHost?.readNativeStatus() ?: GameVulkanSdrStatus()
-                    if (nativeSdrStatus != direct) nativeSdrStatus = direct
+                    // A driver may switch to RGBA8 on resize.
+                    val status = GameVulkanFrameStatus(runCatching {
+                        LibretroDroid.getVulkanFrameStatus()
+                    }.getOrDefault(0))
+                    if (vulkanFrameStatus != status) vulkanFrameStatus = status
+                    val source = GameVulkanCoreSourceFormat(runCatching {
+                        LibretroDroid.getVulkanCoreSourceFormat()
+                    }.getOrDefault(0))
+                    if (vulkanCoreSourceFormat != source) vulkanCoreSourceFormat = source
                 }
+                // Native output is independent of the core's graphics API.
+                // The long-lived collector must use the current surface host.
+                if (nativeSdrDiagnostic) {
+                    val direct = latestVulkanSurfaceHost?.readNativeStatus() ?: GameVulkanSdrStatus()
+                    if (nativeSdrStatus != direct) nativeSdrStatus = direct
                 }
                 GameFrameTransportTelemetry.publish(owner, GameFrameTransportSnapshot(
                     vulkanBridgeCopies = if (session.vulkan) vulkanFrameStatus.bridgeCopies else null,
@@ -2305,7 +2307,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         text = stringResource(R.string.game_shader_pack_test_output),
                                         subtitle = stringResource(R.string.game_shader_pack_test_output_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting,
+                                        enabled = !netplay.busy && !exiting &&
+                                            (session.vulkan || settings.softwareFramebufferEnabled),
                                         onClick = {
                                             nativeSdrDiagnostic = !nativeSdrDiagnostic
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
@@ -2744,7 +2747,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         subtitle = stringResource(if (nativeTransfer == GameVulkanTransferMode.SDR)
                                             R.string.game_info_native_sdr_test_hint else R.string.game_info_native_hdr_test_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting,
+                                        enabled = !netplay.busy && !exiting &&
+                                            (session.vulkan || settings.softwareFramebufferEnabled),
                                         onClick = {
                                             nativeSdrDiagnostic = !nativeSdrDiagnostic
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
