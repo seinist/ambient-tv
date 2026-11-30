@@ -43,6 +43,7 @@ public:
         // Do not query a lost device again, or idle a queue that this
         // renderer has never submitted work to.
         const auto retirement=status_==VK_ERROR_DEVICE_LOST?VK_ERROR_DEVICE_LOST:
+            releaseProof_==VK_SUCCESS?VK_SUCCESS:
             used_&&queue_.valid()?queue_.idle():VK_NOT_READY;
         release(retirement);
     }
@@ -99,6 +100,18 @@ public:
         release(r);status_=VK_SUCCESS;
         if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
     }
+    // Called after the engine has synchronized and cleared its capture
+    // mappings, before ownership of this renderer can change. Normal
+    // replacement must be deferred on nonterminal queue failures.
+    bool PrepareRendererRelease(bool allowLostDevice) noexcept override {
+        if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return false;}
+        if(status_==VK_ERROR_DEVICE_LOST)return allowLostDevice;
+        if(releaseProof_==VK_SUCCESS||!used_)return true;
+        const auto r=queue_.idle();
+        if(r==VK_SUCCESS){releaseProof_=r;return true;}
+        fail(r);
+        return r==VK_ERROR_DEVICE_LOST&&allowLostDevice;
+    }
     void PreSavestate() override {
         hadCaptureAtSave_=false;
         for(unsigned block=0;block<16;++block)
@@ -134,6 +147,7 @@ public:
     }
     bool beginFrame(NativeFrameSlot& frame) {
         if(!initialized_||!checkChildren()||frame_||!frame.command())return false;
+        releaseProof_=VK_NOT_READY;
         frame_=&frame;used_=true;
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         cpuBackedCaptures_.reset();captureMapped_=false;allocatedCaptureKey_=64;
@@ -767,12 +781,12 @@ private:
         readbackMap_=nullptr;readback_=VK_NULL_HANDLE;readbackMemory_=VK_NULL_HANDLE;
         readbackAllocationBytes_=0;readbackAtom_=1;
         sampler_=VK_NULL_HANDLE;pipelineCache_=VK_NULL_HANDLE;
-        initialized_=used_=false;outputView_=VK_NULL_HANDLE;
+        initialized_=used_=false;releaseProof_=VK_NOT_READY;outputView_=VK_NULL_HANDLE;
     }
 
     EmulatorQueue queue_;
     unsigned scale_;bool better_;
-    VkResult status_=VK_SUCCESS;
+    VkResult status_=VK_SUCCESS,releaseProof_=VK_NOT_READY;
     bool initialized_=false,used_=false,restart3D_=true,hadCaptureAtSave_=false;
     NativeFrameSlot* frame_=nullptr;
     NativeFrameSlot syncFrame_;
