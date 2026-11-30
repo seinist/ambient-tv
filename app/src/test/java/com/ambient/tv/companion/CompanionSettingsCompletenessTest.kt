@@ -244,7 +244,10 @@ class CompanionSettingsCompletenessTest {
                 // Not part of the incoming payload: the target keeps and reports its own statistics cards.
                 statisticsCardPositions = target.statisticsCardPositions, statisticsCardLevels = target.statisticsCardLevels,
                 statisticsCardMetrics = target.statisticsCardMetrics, statisticsCardActivation = target.statisticsCardActivation,
-                statisticsCardOptions = target.statisticsCardOptions, statisticsProfiles = target.statisticsProfiles), restored.extras?.portable)
+                statisticsCardOptions = target.statisticsCardOptions, statisticsProfiles = target.statisticsProfiles,
+                youtubeNextUpStillWatching = target.youtubeNextUpStillWatching,
+                nextUpConfirmationTimeoutSeconds = target.nextUpConfirmationTimeoutSeconds,
+                smartTubeNextUp = target.smartTubeNextUp, monogramNextUp = target.monogramNextUp), restored.extras?.portable)
             assertEquals(setOf("jellyfin"), target.allContinueSystems)
             assertFalse(target.filterBarShown)
             assertTrue(target.launcherIntegrationEnabled)

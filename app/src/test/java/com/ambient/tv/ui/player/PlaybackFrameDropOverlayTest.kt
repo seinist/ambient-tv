@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
@@ -255,7 +256,7 @@ class PlaybackFrameDropOverlayTest {
         settle()
         clickPanelRow(presentationTitle)
         settle()
-        rule.onNodeWithText(compact).assertIsDisplayed().performClick()
+        rule.onAllNodesWithText(compact).onLast().assertIsDisplayed().performClick()
         settle()
         rule.onNodeWithText(graphTitle, substring = true).assertDoesNotExist()
         rule.onNodeWithText(overlayText).assertExists()
