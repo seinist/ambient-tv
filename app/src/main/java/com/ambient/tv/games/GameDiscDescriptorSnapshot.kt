@@ -14,11 +14,35 @@ internal fun checkDiscDescriptorActive(checkActive: () -> Unit = {}) {
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Disc descriptor read interrupted")
 }
 
-internal fun observeDiscDescriptorSize(media: SeekableMedia, checkActive: () -> Unit = {}): Long {
+internal inline fun <T> discDescriptorIo(checkActive: () -> Unit = {}, block: () -> T): T {
     checkDiscDescriptorActive(checkActive)
-    val size = media.size
+    val result = try { block() } catch (failure: Exception) {
+        rethrowDirectGameCancellation(failure)
+        checkDiscDescriptorActive(checkActive)
+        throw failure
+    }
     checkDiscDescriptorActive(checkActive)
-    return size
+    return result
+}
+
+internal fun observeDiscDescriptorSize(media: SeekableMedia, checkActive: () -> Unit = {}): Long =
+    discDescriptorIo(checkActive) { media.size }
+
+/** A format rejection is authoritative only if the observed source still matches.
+ * Never revalidate on cancellation, and preserve the original error for diagnosis. */
+internal inline fun <T> parseObservedDiscSnapshot(verify: () -> Unit, parse: () -> T): T {
+    val result = try { discDescriptorIo { parse() } } catch (failure: IOException) {
+        rethrowDirectGameCancellation(failure)
+        try {
+            verify()
+        } catch (changed: Exception) {
+            if (changed !== failure) changed.addSuppressed(failure)
+            throw changed
+        }
+        throw failure
+    }
+    verify()
+    return result
 }
 
 /** SeekableMedia reads into offset zero; use one bounded scratch buffer across short reads. */
@@ -33,8 +57,7 @@ internal fun readSeekableDiscSnapshot(
     while (position < size) {
         checkDiscDescriptorActive(checkActive)
         val wanted = minOf(scratch.size, size - position)
-        val count = media.read(position.toLong(), scratch, wanted)
-        checkDiscDescriptorActive(checkActive)
+        val count = discDescriptorIo(checkActive) { media.read(position.toLong(), scratch, wanted) }
         if (count !in 1..wanted) throw IOException("Incomplete disc descriptor read")
         scratch.copyInto(bytes, position, 0, count)
         position += count
@@ -43,13 +66,11 @@ internal fun readSeekableDiscSnapshot(
     return bytes
 }
 
-private data class LocalDiscStamp(val size: Long, val modified: FileTime, val key: Any?)
+internal data class LocalDiscStamp(val size: Long, val modified: FileTime, val key: Any?)
 
-private fun localDiscStamp(file: File): LocalDiscStamp {
-    checkDiscDescriptorActive()
+internal fun localDiscStamp(file: File): LocalDiscStamp {
     // Follow existing legitimate filesystem aliases; compare the target's observed identity.
-    val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
-    checkDiscDescriptorActive()
+    val attrs = discDescriptorIo { Files.readAttributes(file.toPath(), BasicFileAttributes::class.java) }
     if (!attrs.isRegularFile) throw IOException("Disc descriptor is not a regular file")
     return LocalDiscStamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey())
 }
@@ -59,14 +80,21 @@ internal fun <T> readLocalDiscSnapshot(
     file: File, validateSize: (Long) -> Int, parse: (ByteArray) -> T,
 ): T {
     checkDiscDescriptorActive()
-    val observed = file.length()
-    checkDiscDescriptorActive()
-    val size = validateSize(observed)
-    require(size in 1..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES && size.toLong() == observed)
+    val observed = discDescriptorIo { file.length() }
     val stamp = localDiscStamp(file)
     if (stamp.size != observed) throw IOException("Disc descriptor changed before reading")
+    fun verify() {
+        val finalSize = discDescriptorIo { file.length() }
+        if (finalSize != observed || localDiscStamp(file) != stamp)
+            throw IOException("Disc descriptor changed while reading")
+    }
+    val size = try { validateSize(observed) } catch (failure: IOException) {
+        // A missing/nonregular source or a changed size is not a malformed playlist.
+        parseObservedDiscSnapshot(::verify) { throw failure }
+    }
+    require(size in 1..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES && size.toLong() == observed)
     val bytes = ByteArray(size)
-    file.inputStream().use { input ->
+    discDescriptorIo { file.inputStream().use { input ->
         var position = 0
         while (position < size) {
             checkDiscDescriptorActive()
@@ -80,13 +108,6 @@ internal fun <T> readLocalDiscSnapshot(
         val extra = input.read()
         checkDiscDescriptorActive()
         if (extra != -1) throw IOException("Disc descriptor changed while reading")
-    }
-    checkDiscDescriptorActive()
-    val result = parse(bytes)
-    checkDiscDescriptorActive()
-    val finalSize = file.length()
-    checkDiscDescriptorActive()
-    if (finalSize != observed || localDiscStamp(file) != stamp)
-        throw IOException("Disc descriptor changed while reading")
-    return result
+    } }
+    return parseObservedDiscSnapshot(::verify) { parse(bytes) }
 }
