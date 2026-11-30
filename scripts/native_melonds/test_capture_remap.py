@@ -193,6 +193,30 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Exercise the actual save-state preflight and wrapper patch
+        # statements without a Vulkan driver or a full upstream build.
+        start = engine.index("    bool PrepareAmbientSavestate(")
+        end = engine.index("    // Stop can happen", start)
+        (work / "ambient_savestate_preflight_hook.inc").write_text(engine[start:end])
+        for old_anchor, name in (
+            ("            melonDS::Savestate state;\n            Console->DoSavestate(&state);", "ambient_savestate_size_hook.inc"),
+            ("    if (_savestateSize) {\n        // If we know how big", "ambient_savestate_save_hook.inc"),
+            ("    melonDS::Savestate state;\n    Console->DoSavestate(&state);", "ambient_savestate_uncached_hook.inc"),
+            ("        _savestateSize = SerializeSize();", "ambient_savestate_load_size_hook.inc"),
+            ("    if (!(Console->DoSavestate(&savestate)", "ambient_savestate_load_hook.inc"),
+        ):
+            hooks = [new for path, old, new in wrapper_patches[0]
+                     if path == "core/core.cpp" and old.startswith(old_anchor)]
+            if len(hooks) != 1:
+                raise RuntimeError(f"Missing or ambiguous save-state hook: {name}")
+            (work / name).write_text(hooks[0] + "\n")
+        executable = work / "savestate-preflight-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_savestate_preflight_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Verify the exact frame-retirement and upload-fence admission
         # methods with deterministic driver outcomes, including timeouts.
         slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
