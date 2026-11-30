@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import java.io.File
 import java.io.InputStream
 import java.io.InterruptedIOException
 import java.io.OutputStream
@@ -14,8 +15,7 @@ internal fun copyStagedGameRom(
     expectedCrc: Long?,
     onProgress: (Float?) -> Unit,
 ): Long {
-    require(maxOutputBytes > 0)
-    if (expectedSize > maxOutputBytes) throw GameArchiveException("Unpacked ROM exceeds cache budget")
+    validateStagedGameRomSize(expectedSize, maxOutputBytes)
     val limit = if (expectedSize >= 0L) expectedSize else maxOutputBytes
     val buffer = ByteArray(minOf(128L * 1024, maxOf(1L, limit)).toInt())
     val digest = expectedCrc?.let { CRC32() }
@@ -41,4 +41,42 @@ internal fun copyStagedGameRom(
     if (expectedCrc != null && expectedCrc != digest?.value)
         throw GameArchiveException("ROM archive checksum mismatch")
     return total
+}
+
+private fun validateStagedGameRomSize(expectedSize: Long, maxOutputBytes: Long) {
+    require(maxOutputBytes > 0)
+    if (expectedSize < -1L || expectedSize == 0L)
+        throw GameArchiveException("Invalid or empty ROM archive size")
+    if (expectedSize > maxOutputBytes)
+        throw GameArchiveException("Unpacked ROM exceeds cache budget")
+}
+
+/** Do not expose a staged file until both decoder and buffered output have closed successfully. */
+internal fun publishStagedGameRom(
+    input: InputStream,
+    targetFile: () -> File,
+    expectedSize: Long,
+    maxOutputBytes: Long,
+    expectedCrc: Long?,
+    onProgress: (Float?) -> Unit,
+): File {
+    var partial: File? = null
+    try {
+        val target = input.use { source ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+            validateStagedGameRomSize(expectedSize, maxOutputBytes)
+            val target = targetFile()
+            val staged = File.createTempFile(".rom-stage-", ".partial", target.parentFile).also { partial = it }
+            staged.outputStream().buffered(256 * 1024).use { output ->
+                copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
+            }
+            target
+        }
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        if (!checkNotNull(partial).renameTo(target))
+            throw GameArchiveException("Cannot complete extracted ROM")
+        return target
+    } finally {
+        partial?.delete()
+    }
 }
