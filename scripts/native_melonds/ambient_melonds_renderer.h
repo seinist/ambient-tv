@@ -64,20 +64,24 @@ public:
         }
         VkPipelineCacheCreateInfo cache{};
         cache.sType=VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
-        status_=acquireHandle(pipelineCache_,[&](auto* out){return vkCreatePipelineCache(device,&cache,nullptr,out);});
-        if(status_==VK_SUCCESS)status_=captures_.initialize(physical,device,pipelineCache_,scale_,
-            generated::capture,generated::capture_downscale);
-        if(status_==VK_SUCCESS)status_=display_.initialize(physical,device,pipelineCache_,scale_,generated::display);
-        if(status_==VK_SUCCESS)status_=aux_.initialize(physical,device);
+        // A newly constructed renderer shares device health with the
+        // existing output ring and any renderer being replaced. Observe
+        // each initialization boundary, not just the final result.
+        status_=queue_.run([&]{return acquireHandle(pipelineCache_,[&](auto* out){
+            return vkCreatePipelineCache(device,&cache,nullptr,out);});});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return captures_.initialize(physical,device,pipelineCache_,scale_,
+            generated::capture,generated::capture_downscale);});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return display_.initialize(physical,device,pipelineCache_,scale_,generated::display);});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return aux_.initialize(physical,device);});
         if(status_==VK_SUCCESS){
             VkSamplerCreateInfo ci{};
             ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
             ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
             ci.addressModeU=ci.addressModeV=ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            status_=acquireHandle(sampler_,[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});
+            status_=queue_.run([&]{return acquireHandle(sampler_,[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});});
         }
-        if(status_==VK_SUCCESS)status_=syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64});
-        if(status_==VK_SUCCESS)status_=initializeReadback();
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64});});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return initializeReadback();});
         if(status_==VK_SUCCESS){
             try{
                 Rend3D=std::make_unique<EmulatorRenderer3D>(GPU.GPU3D,physical,device,pipelineCache_,scale_,better_);
@@ -86,12 +90,16 @@ public:
             }catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
             // Preserve the actual Vulkan result from a failed child instead
             // of turning device loss into a retryable initialization error.
-            if(status_==VK_SUCCESS&&!scene().Init())
-                status_=scene().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:scene().status();
-            if(status_==VK_SUCCESS&&!main().Init())
-                status_=main().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:main().status();
-            if(status_==VK_SUCCESS&&!sub().Init())
-                status_=sub().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:sub().status();
+            auto initializeChild=[&](auto& child){
+                return queue_.run([&]{
+                    if(child.Init())return VK_SUCCESS;
+                    const auto result=child.status();
+                    return result==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:result;
+                });
+            };
+            if(status_==VK_SUCCESS)status_=initializeChild(scene());
+            if(status_==VK_SUCCESS)status_=initializeChild(main());
+            if(status_==VK_SUCCESS)status_=initializeChild(sub());
         }
         status_=queue_.observe(status_);
         if(status_!=VK_SUCCESS){release();return false;}
@@ -834,7 +842,7 @@ private:
     VkResult initializeReadback() noexcept {
         VkBufferCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         ci.size=readbackBytes_;ci.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
-        auto r=acquireHandle(readback_,[&](auto* out){return vkCreateBuffer(queue_.device,&ci,nullptr,out);});
+        auto r=queue_.run([&]{return acquireHandle(readback_,[&](auto* out){return vkCreateBuffer(queue_.device,&ci,nullptr,out);});});
         if(r!=VK_SUCCESS)return r;
         VkMemoryRequirements req{};vkGetBufferMemoryRequirements(queue_.device,readback_,&req);
         VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
@@ -850,9 +858,9 @@ private:
             if(!mappedPrefixSize(readbackBytes_,readbackAllocationBytes_,readbackAtom_))
                 return VK_ERROR_INITIALIZATION_FAILED;
         }
-        r=acquireHandle(readbackMemory_,[&](auto* out){return vkAllocateMemory(queue_.device,&ai,nullptr,out);});
-        if(r==VK_SUCCESS)r=vkBindBufferMemory(queue_.device,readback_,readbackMemory_,0);
-        if(r==VK_SUCCESS)r=acquireHandle(readbackMap_,[&](auto* out){return vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,out);});
+        r=queue_.run([&]{return acquireHandle(readbackMemory_,[&](auto* out){return vkAllocateMemory(queue_.device,&ai,nullptr,out);});});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return vkBindBufferMemory(queue_.device,readback_,readbackMemory_,0);});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return acquireHandle(readbackMap_,[&](auto* out){return vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,out);});});
         return r;
     }
     void release(VkResult queueRetirement=VK_NOT_READY) noexcept {
