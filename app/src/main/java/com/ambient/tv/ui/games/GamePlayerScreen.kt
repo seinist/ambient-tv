@@ -2518,10 +2518,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelHeading(stringResource(R.string.game_picture_hdr))
                                 if (hdrOption != null) GamePanelText(stringResource(R.string.game_picture_hdr_steps))
                                 GameHdrToneMap.entries.filter {
-                                    if (!core.hardware) it == GameHdrToneMap.OFF || it == GameHdrToneMap.SCRGB ||
-                                        (softwareNativeOutput && ((displayHdr.hdr10 && it == GameHdrToneMap.PQ) ||
-                                            (displayHdr.hlg && it == GameHdrToneMap.HLG) || it == toneMap))
-                                    else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
+                                    if (!core.hardware) GameVulkanTransferGate.softwareInputChoiceAvailable(
+                                        it, toneMap,
+                                        settings.softwareNativePresentation(core, BuildConfig.LIBRASHADER_NATIVE),
+                                        displayHdr,
+                                    ) else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
                                 }.forEach { choice ->
                                     GamePanelChoice(
                                         text = stringResource(choice.titleRes),

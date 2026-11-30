@@ -33,6 +33,18 @@ class GameVulkanTransferGateTest {
         }
     }
 
+    @Test fun softwareChoicesUseNextStartCapabilitiesWithoutHidingActiveInput() {
+        for (active in GameHdrToneMap.entries) for (choice in GameHdrToneMap.entries) {
+            assertEquals(choice == active || choice == GameHdrToneMap.OFF || choice == GameHdrToneMap.SCRGB,
+                GameVulkanTransferGate.softwareInputChoiceAvailable(choice, active, false, allDisplay))
+            assertTrue(GameVulkanTransferGate.softwareInputChoiceAvailable(choice, active, true, allDisplay))
+        }
+        assertFalse(GameVulkanTransferGate.softwareInputChoiceAvailable(
+            GameHdrToneMap.PQ, GameHdrToneMap.OFF, true, allDisplay.copy(hdr10 = false)))
+        assertFalse(GameVulkanTransferGate.softwareInputChoiceAvailable(
+            GameHdrToneMap.HLG, GameHdrToneMap.OFF, true, allDisplay.copy(hlg = false)))
+    }
+
     @Test fun earlyLibretroHdr10CapabilityIsNeverConfusedWithHdrActiveOutput() {
         assertEquals(1, GameVulkanTransferGate.configuredCoreOutputMode(
             GameHdrToneMap.PQ, allDisplay, vulkanCore = true))

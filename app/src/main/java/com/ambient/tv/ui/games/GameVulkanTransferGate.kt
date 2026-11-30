@@ -41,6 +41,21 @@ internal object GameVulkanTransferGate {
         else -> GameHdrToneMap.OFF
     }
 
+    /** Keep the active input visible, but only offer changes that can be
+     * negotiated on the next core start with the current settings.
+     */
+    fun softwareInputChoiceAvailable(
+        choice: GameHdrToneMap,
+        active: GameHdrToneMap,
+        nextNativeOutput: Boolean,
+        display: GameHdrDisplayCapabilities,
+    ): Boolean = when (choice) {
+        active, GameHdrToneMap.OFF, GameHdrToneMap.SCRGB -> true
+        GameHdrToneMap.PQ -> nextNativeOutput && display.hdr10
+        GameHdrToneMap.HLG -> nextNativeOutput && display.hlg
+        else -> false
+    }
+
     /**
      * Libretro cores can query a configured HDR presenter during retro_init, before
      * the Vulkan device/surface can be probed. This is NOT an active HDR signal
