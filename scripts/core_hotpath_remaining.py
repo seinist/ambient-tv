@@ -1886,3 +1886,17 @@ PATCHES["genesis_plus_gx"] += [
         "#ifdef LSB_FIRST\r\n        ambient_genesis_pattern_row(dst, bp, y, 0x20000, 3);\r\n#else\r\n        ambient_genesis_pattern_row(dst, bp, y, 0x20000, 7);\r\n#endif"
     ]
 ]
+
+# FreeIntv STIC: skip non-MOB collision bits and accumulate only active MOBs.
+PATCHES["freeintv"] += [
+    [
+        "src/stic.c",
+        "void STICDrawFrame(int enabled)\r\n{",
+        "/* Only low eight bits identify MOBs; background/border alone cannot\r\n * update the MOB collision registers. Keep both subrows independent. */\r\nstatic void ambient_stic_collisions(const unsigned int *row, unsigned int *regs)\r\n{\r\n    unsigned int i, j;\r\n    for (i = 2; i < 336; i += 2)\r\n    {\r\n        const unsigned int collision = row[i];\r\n        unsigned int mobs = collision & 255u;\r\n        while (mobs)\r\n        {\r\n#if defined(__GNUC__) || defined(__clang__)\r\n            j = (unsigned int)__builtin_ctz(mobs);\r\n#else\r\n            for (j = 0; !(mobs & (1u << j)); ++j) {}\r\n#endif\r\n            regs[j] |= collision;\r\n            mobs &= mobs - 1u;\r\n        }\r\n    }\r\n}\r\n\r\nvoid STICDrawFrame(int enabled)\r\n{"
+    ],
+    [
+        "src/stic.c",
+        "            for (i = 1 * 2; i < 168 * 2; i += 2) {\r\n                if (collBuffer[i] == 0)\r\n                    continue;\r\n                if (collBuffer[i] & 0x01)\r\n                    Memory[0x18] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x02)\r\n                    Memory[0x19] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x04)\r\n                    Memory[0x1a] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x08)\r\n                    Memory[0x1b] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x10)\r\n                    Memory[0x1c] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x20)\r\n                    Memory[0x1d] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x40)\r\n                    Memory[0x1e] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x80)\r\n                    Memory[0x1f] |= collBuffer[i];\r\n            }\r\n            for (i = 1 * 2 + 384; i < 168 * 2 + 384; i += 2) {\r\n                if (collBuffer[i] == 0)\r\n                    continue;\r\n                if (collBuffer[i] & 0x01)\r\n                    Memory[0x18] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x02)\r\n                    Memory[0x19] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x04)\r\n                    Memory[0x1a] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x08)\r\n                    Memory[0x1b] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x10)\r\n                    Memory[0x1c] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x20)\r\n                    Memory[0x1d] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x40)\r\n                    Memory[0x1e] |= collBuffer[i];\r\n                if (collBuffer[i] & 0x80)\r\n                    Memory[0x1f] |= collBuffer[i];\r\n            }\r\n",
+        "            ambient_stic_collisions(collBuffer, Memory + 0x18);\r\n            ambient_stic_collisions(collBuffer + 384, Memory + 0x18);\r\n"
+    ]
+]
