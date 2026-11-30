@@ -26,7 +26,10 @@ def strict_json(raw):
 
     if isinstance(raw, bytes):
         raw = raw.decode("utf-8", errors="strict")
-    return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+    value = json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+    if not isinstance(value, dict):
+        raise ValueError("Channel JSON must be an object")
+    return value
 
 
 def encode(release, profile):
@@ -35,9 +38,9 @@ def encode(release, profile):
     manifest = (release/"manifest.json").read_bytes()
     signature = (release/"manifest.json.sig").read_bytes()
     data = strict_json(manifest)
-    tag = data["tag"]
+    tag = data.get("tag")
     prefix = "cores-" if profile=="baseline" else "core-experiments-"+profile+"--"
-    if (data.get("profile")!=profile or not tag.startswith(prefix)
+    if (data.get("profile")!=profile or not isinstance(tag, str) or not tag.startswith(prefix)
             or not re.fullmatch(r"[a-z0-9-]{1,160}",tag) or not signature):
         raise ValueError("Invalid channel index manifest")
     return (json.dumps({"manifest":base64.b64encode(manifest).decode(),
@@ -49,6 +52,8 @@ def git(*args, input=None):
 def verified_payload(payload, profile):
     """Authenticate exact index bytes before trusting their tag or timestamp."""
     data = strict_json(payload)
+    if not all(isinstance(data.get(field), str) and data[field] for field in ("manifest", "signature")):
+        raise ValueError("Invalid channel index envelope")
     manifest = base64.b64decode(data["manifest"], validate=True)
     signature = base64.b64decode(data["signature"], validate=True)
     with tempfile.TemporaryDirectory(prefix="core-index-verify-") as directory:
@@ -59,7 +64,7 @@ def verified_payload(payload, profile):
                         "-signature", str(root / "manifest.json.sig"), str(root / "manifest.json")],
                        check=True, stdout=subprocess.DEVNULL)
     parsed = strict_json(manifest)
-    tag = parsed["tag"]
+    tag = parsed.get("tag")
     prefix = "cores-" if profile == "baseline" else "core-experiments-" + profile + "--"
     if (type(parsed.get("version")) is not int or parsed["version"] != 1
             or parsed.get("profile") != profile
