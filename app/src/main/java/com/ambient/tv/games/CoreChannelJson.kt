@@ -17,6 +17,7 @@ internal fun decodeStrictCoreChannelJson(
 private class CoreChannelJsonValidator(private val text: String, private val checkActive: () -> Unit) {
     private enum class Shape { ANY, ENVELOPE, INDEX, LEGACY, CORE, RELEASE, ASSET, CORES, RELEASES, ASSETS, STRING, NULLABLE_STRING, BOOLEAN, INTEGER, VERSION }
     private var pos = 0
+    private var historyAssetCount = 0
     private fun invalid(): Nothing = throw GameCoreSignatureException("Invalid or ambiguous core channel JSON")
     private fun peek(): Char = text.getOrElse(pos) { '\u0000' }
     private fun take(): Char {
@@ -88,8 +89,21 @@ private class CoreChannelJsonValidator(private val text: String, private val che
     private fun array(item: Shape, depth: Int) {
         expect('[')
         whitespace()
+        var count = 0
         if (peek() != ']') {
             while (true) {
+                // Check before parsing the next record, and before the serializer
+                // can allocate a DTO for every element in a compact hostile array.
+                when (item) {
+                    Shape.RELEASE -> if (count >= MAX_RELEASES_PER_PAGE) invalid()
+                    Shape.CORE -> if (count >= MAX_MANIFEST_ENTRIES) invalid()
+                    Shape.ASSET -> {
+                        if (historyAssetCount >= MAX_HISTORY_ASSETS_PER_PAGE) invalid()
+                        historyAssetCount++
+                    }
+                    else -> Unit
+                }
+                count++
                 value(item, depth + 1)
                 whitespace()
                 if (peek() == ']') break
@@ -181,6 +195,11 @@ private class CoreChannelJsonValidator(private val text: String, private val che
     } ?: Shape.ANY
 
     private companion object {
+        // Bound typed collection allocations independently of the 8 MiB wire limit.
+        const val MAX_RELEASES_PER_PAGE = 100
+        const val MAX_MANIFEST_ENTRIES = 16_384
+        const val MAX_HISTORY_ASSETS_PER_PAGE = 120_000
+
         val envelopeFields = mapOf("manifest" to Shape.STRING, "signature" to Shape.STRING)
         val indexFields = mapOf("version" to Shape.VERSION, "tag" to Shape.STRING, "created" to Shape.STRING,
             "profile" to Shape.STRING, "cores" to Shape.CORES)
