@@ -31,6 +31,7 @@ def verify_checkout(root, revision):
         raise ValueError(f"melonDS checkout mismatch: expected {revision}, got {actual}")
 HEADER = Path(__file__).resolve().parent / "native_melonds/ambient_gles_contract.h"
 PIXELS = HEADER.with_name("ambient_gles_pixels.h")
+GEOMETRY = HEADER.with_name("ambient_ds_geometry.h")
 
 
 def replace(source, old, new, label):
@@ -149,6 +150,54 @@ def prepare_3d(source):
         glUnmapBuffer(GL_UNIFORM_BUFFER);
     }
 #endif""", "3D UBO update")
+    # Reuse the exact backend-independent packed polygon geometry for
+    # GLES and Vulkan. Desktop OpenGL remains unchanged.
+    source = replace(source, '#include "GPU_OpenGL.h"\n',
+        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_geometry.h"\n#endif\n',
+        "shared DS geometry header")
+    start = "    rp->RenderKey = (polygon->Attr >> 14)"
+    end = "\n}\n\nu32* GLRenderer3D::SetupVertex"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise ValueError("DS render key contract changed")
+    i,j = source.index(start),source.index(end)
+    source = source[:i] + "#ifdef HAVE_OPENGLES\n    rp->RenderKey = ambient::melonds::polygonRenderKey(*polygon, TexEnable);\n#else\n" + source[i:j] + "\n#endif" + source[j:]
+    start = "        // assemble vertices\n"
+    end = "\n    }\n\n    NumVertices = vidx;"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise ValueError("DS polygon assembly contract changed")
+    i,j = source.index(start),source.index(end)
+    shared = """#ifdef HAVE_OPENGLES
+        ambient::melonds::PackedPolygon packed;
+        rp->IndicesOffset = iidx;
+        rp->EdgeIndicesOffset = eidx;
+        rp->NumIndices = rp->NumEdgeIndices = 0;
+        rp->PrimType = poly->Type == 1 ? GL_LINES : GL_TRIANGLES;
+        if (ambient::melonds::packPolygon(*poly, ScaleFactor, BetterPolygons, curtexlayer, packed) &&
+            vidx <= 10240 && iidx <= EdgeIndicesOffset && eidx <= sizeof(IndexBuffer)/sizeof(IndexBuffer[0]) &&
+            ambient::melonds::appendPolygon(packed, vptr, 10240-vidx, IndexBuffer+iidx,
+                EdgeIndicesOffset-iidx, IndexBuffer+eidx, sizeof(IndexBuffer)/sizeof(IndexBuffer[0])-eidx, vidx))
+        {
+            rp->NumIndices = packed.indexCount;
+            rp->NumEdgeIndices = packed.edgeCount;
+            vidx += packed.vertexCount;
+            vptr += packed.vertexCount * ambient::melonds::dsVertexWords;
+            iidx += packed.indexCount;
+            eidx += packed.edgeCount;
+        }
+#else
+"""
+    source = source[:i] + shared + source[i:j] + "\n#endif" + source[j:]
+    # The original loop locals are only needed by the desktop assembler.
+    source = replace(source, "        u32 vidx_first = vidx;\n", "#ifndef HAVE_OPENGLES\n        u32 vidx_first = vidx;\n#endif\n", "desktop geometry base")
+    source = replace(source, "        u32 polyattr = poly->Attr;\n", "#ifndef HAVE_OPENGLES\n        u32 polyattr = poly->Attr;\n#endif\n", "desktop polygon attrs")
+    old = """        u32 alpha = (polyattr >> 16) & 0x1F;
+
+        u32 vtxattr = polyattr & 0x1F00C8F0;
+        if (poly->FacingView) vtxattr |= (1<<8);
+        if (poly->WBuffer)    vtxattr |= (1<<9);"""
+    source = replace(source, old, "#ifndef HAVE_OPENGLES\n" + old + "\n#endif", "desktop vertex flags")
+    # Capture texture addresses can wrap past the 16 VRAM slots.
+    source = replace(source, "int blk = captureinfo[b];", "int blk = captureinfo[b & 15u];", "bounded capture block index")
     return source
 
 
@@ -377,7 +426,8 @@ def prepare_engine_sources(root):
     cmake = root / "src/CMakeLists.txt"
     destination = root / "src/ambient_gles_contract.h"
     pixel_destination = root / "src/ambient_gles_pixels.h"
-    if destination.exists() or pixel_destination.exists():
+    geometry_destination = root / "src/ambient_ds_geometry.h"
+    if destination.exists() or pixel_destination.exists() or geometry_destination.exists():
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -388,9 +438,10 @@ def prepare_engine_sources(root):
     composition_text = prepare_pixel_calls(composition.read_text(), "display capture",
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
-    header, pixels = HEADER.read_text(), PIXELS.read_text()
+    header, pixels, geometry = HEADER.read_text(), PIXELS.read_text(), GEOMETRY.read_text()
     destination.write_text(header)
     pixel_destination.write_text(pixels)
+    geometry_destination.write_text(geometry)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)

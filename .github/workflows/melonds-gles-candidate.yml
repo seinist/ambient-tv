@@ -23,6 +23,10 @@ jobs:
       - uses: actions/checkout@v5
       - name: Install SPIR-V compiler and validator
         run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+      - name: Verify shared DS polygon geometry and packed vertex ABI
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_geometry_test.cpp -o /tmp/melonds-geometry
+          /tmp/melonds-geometry
       - name: Port and validate current catalog engine raster shaders
         run: python3 scripts/core_melonds_vulkan.py --output candidate/vulkan-shaders
       - name: Create all native DS graphics pipelines on Vulkan
