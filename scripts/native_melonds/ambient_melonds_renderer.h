@@ -560,12 +560,12 @@ private:
         constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
         VkDeviceSize offset{};
         const bool rawNative=scale_==1;
-        if(r==VK_SUCCESS&&!rawNative)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
+        if(r==VK_SUCCESS&&!rawNative)r=queue_.run([&]{return slot->uploads().append(rectangle,sizeof(rectangle),offset);});
         for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
             const auto& q=batch.requests[i];
-            r=captures_.recordVramSync(slot->command(),q.bank,q.start,q.size,
+            r=queue_.run([&]{return captures_.recordVramSync(slot->command(),q.bank,q.start,q.size,
                 slot->uploads().buffer(),offset,slot->descriptors(),readback_,
-                q.offset,readbackBytes_,&q.rows,rawNative);
+                q.offset,readbackBytes_,&q.rows,rawNative);});
         }
         if(r==VK_SUCCESS){
             r=queue_.submit(*slot);
@@ -582,6 +582,7 @@ private:
         r=queue_.observe(r);
         for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
             const auto& q=batch.requests[i];
+            if(queue_.lost()){r=VK_ERROR_DEVICE_LOST;break;}
             if(!applyVramSyncSelected(q.bank,q.start,q.size,q.rows,
                 static_cast<const uint8_t*>(readbackMap_)+q.offset,q.bytes,
                 GPU.VRAM[q.bank],128*1024,[&](unsigned first,unsigned n){
@@ -598,7 +599,7 @@ private:
             // A capture command may fail before the slot itself learns of
             // device loss. Do not reset its pool on a known lost device.
             if(standalone&&r!=VK_ERROR_DEVICE_LOST&&slot->command()){
-                const auto discard=queue_.observe(slot->discard());
+                const auto discard=queue_.run([&]{return slot->discard();});
                 if(discard==VK_ERROR_DEVICE_LOST)r=discard;
             }
             fail(r);
@@ -632,7 +633,7 @@ private:
         // The usual readback slot may itself have failed. Queue idle is
         // established before recycling any command/fence resources.
         syncFrame_.reset(idle);
-        const auto init=syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64});
+        const auto init=queue_.run([&]{return syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64});});
         if(init!=VK_SUCCESS){fail(init);return;}
         // Recovery uses the independent sync slot, never the aborted
         // frontend slot. The one-shot guard prevents recursive recovery.
@@ -644,7 +645,8 @@ private:
             // other non-overlapping owners remain independently recoverable.
             if(buildRecoveryBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
         }
-        if(status_!=VK_ERROR_DEVICE_LOST)status_=failure;
+        if(queue_.lost())status_=VK_ERROR_DEVICE_LOST;
+        else if(status_!=VK_ERROR_DEVICE_LOST)status_=failure;
         frame_=interrupted;
     }
     bool pendingCaptureLines(unsigned bank,unsigned start,unsigned size) const noexcept {
