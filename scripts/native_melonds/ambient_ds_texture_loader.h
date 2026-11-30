@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstdint>
+#include <new>
 
 namespace ambient::melonds {
 
@@ -25,7 +26,14 @@ bool reserveTextureEntries(Vector& entries,typename Vector::size_type additional
     const auto capacity=entries.capacity();
     if(needed<=capacity)return true;
     const auto grown=capacity>limit-capacity?limit:capacity*2;
-    entries.reserve(grown>needed?grown:needed);
+    const auto target=grown>needed?grown:needed;
+    try {entries.reserve(target);}
+    catch(const std::bad_alloc&){
+        // Extra capacity is optional. Under host memory pressure try the
+        // exact requirement once before reporting allocation failure.
+        if(target==needed)throw;
+        entries.reserve(needed);
+    }
     return true;
 }
 
