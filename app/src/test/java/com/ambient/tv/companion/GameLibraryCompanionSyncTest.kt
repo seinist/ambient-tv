@@ -169,4 +169,39 @@ class GameLibraryCompanionSyncTest {
         assertEquals(null, prepared.extras?.portable?.gameLibraryFolders)
         assertEquals(null, prepared.extras?.portable?.gameLibraryOverrides)
     }
+
+    @Test fun differentWebDavTransportOrPinnedPeerNeverInheritsReceiverCredentials() {
+        val webdav = FileSource(id = "same-nas", name = "NAS", kind = "webdav",
+            host = "nas.home", port = 443, share = "/Games", secure = true)
+        val sftp = FileSource(id = "same-nas", name = "NAS", kind = "sftp",
+            host = "nas.home", port = 22, share = "/Games", username = "games",
+            serverKey = "SHA256:" + "a".repeat(43))
+        for ((receiver, sender) in listOf(
+            webdav to webdav.copy(secure = false),
+            sftp to sftp.copy(serverKey = "SHA256:" + "b".repeat(43)),
+        )) {
+            val source = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+                fileSources = listOf(sender), extras = extras(listOf(
+                    GameLibraryFolder(id = "sender-folder", sourceId = sender.id, path = "SNES", systemId = "snes"))))
+            val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+                fileSources = listOf(receiver), smbPasswords = mapOf(receiver.id to "receiver-password"))
+            val merged = transfer(source, target)
+            assertEquals(2, merged.fileSources.size)
+            assertEquals(receiver, merged.fileSources.single { it.id == receiver.id })
+            val newSource = merged.fileSources.single { it.id != receiver.id }
+            assertEquals(sender.copy(id = newSource.id), newSource)
+            assertEquals(mapOf(receiver.id to "receiver-password"), merged.smbPasswords)
+            assertEquals(newSource.id, merged.extras?.portable?.gameLibraryFolders?.single()?.sourceId)
+        }
+    }
+
+    @Test fun sourceIdentityDoesNotConflateFieldsContainingTheOldTupleSeparator() {
+        val receiver = videoSource.copy(username = "a\u0000b", domain = "c")
+        val sender = videoSource.copy(username = "a", domain = "b\u0000c")
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1, fileSources = listOf(receiver))
+        val source = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2, fileSources = listOf(sender))
+        val merged = transfer(source, target)
+        assertEquals(2, merged.fileSources.size)
+        assertEquals(receiver, merged.fileSources.single { it.id == receiver.id })
+    }
 }
