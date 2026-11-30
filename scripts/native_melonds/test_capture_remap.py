@@ -91,6 +91,8 @@ def main():
         frames = (HERE / "ambient_vulkan_frame_slot.h").read_text()
         for production, prefix, suffix, name in (
             (targets, "template<class Handle,class Create>", "inline bool memoryType", "frame_requirement_handle.inc"),
+            (targets, "    static VkResult probeAllocation(", "    const VkImageViewCreateInfo& createInfo()", "frame_image_initialize_hook.inc"),
+            (targets, "    VkResult initialize(VkDevice device, VkExtent2D extent,", "    VkRenderPass pass()", "frame_target_initialize_hook.inc"),
             (uploads, "    static VkBufferCreateInfo bufferInfo(", "    friend class NativeFrameSlot;", "frame_requirement_buffer_info.inc"),
             (uploads, "    static VkResult probeAllocation(", "    VkResult initialize(", "frame_requirement_upload.inc"),
             (frames, "    static constexpr VkBufferUsageFlags uploadUsage_", "    enum class State", "frame_requirement_usage.inc"),
@@ -113,6 +115,13 @@ def main():
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
                         str(HERE / "ambient_frame_initialize_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+        executable = work / "frame-output-initialize-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_frame_output_initialize_test.cpp"), "-o", str(executable)],
                        check=True)
         subprocess.run([str(executable)], check=True)
 
