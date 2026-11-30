@@ -192,3 +192,34 @@ internal class EngineCacheSnapshot(assets: List<EngineCacheAsset>) {
     fun publish(marker: File, content: File) =
         writeGameCacheManifest(marker, content, stamp, verifiedFiles(content), 4096)
 }
+
+/** A normal ROM/archive copy records its actual local size, even if the source cannot report it. */
+internal fun copiedGameCacheMatches(marker: File, main: File, sourceStamp: String, expectedSize: Long): Boolean {
+    val root = main.absoluteFile.parentFile ?: return false
+    val stamp = "copy-v1:$sourceStamp"
+    val recorded = readGameCacheManifest(marker, root, stamp, 1)
+    if (recorded != null) {
+        return recorded.singleOrNull() == main.absoluteFile && main.length() > 0L &&
+            (expectedSize <= 0L || main.length() == expectedSize)
+    }
+    // Legacy records contain only source metadata, so a known size is required to migrate safely.
+    if (expectedSize <= 0L) return false
+    val legacy = try {
+        readCacheMarker(marker, 256) == sourceStamp &&
+            manifestFile(cacheManifestRoot(root), main.name).length() == expectedSize
+    } catch (error: InterruptedIOException) {
+        throw error
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+    if (legacy) publishCopiedGameCache(marker, main, sourceStamp)
+    return legacy
+}
+
+internal fun publishCopiedGameCache(marker: File, main: File, sourceStamp: String) {
+    val root = main.absoluteFile.parentFile ?: throw IOException("Missing game cache directory")
+    if (main.length() <= 0L) throw IOException("Empty cached game")
+    writeGameCacheManifest(marker, root, "copy-v1:$sourceStamp", listOf(main.absoluteFile), 1)
+}

@@ -153,13 +153,15 @@ class GameRomPreparer @Inject constructor(
             GameArchives.preparedSourcePath(entry.path, File(folder, "content"), file) else entry.path
         val marker = File(folder, ".complete")
         val stamp = "${entry.size}:${entry.modified}"
-        val main = File(folder, safeName(entry.name))
+        val mainName = safeName(entry.name)
+        if (safeRelativePath(mainName) != mainName) throw IOException("Unsafe game cache filename")
+        val main = File(folder, mainName)
         val descriptor = ext in setOf("cue", "gdi", "m3u")
         val companionStamp = discCacheStamp(stamp, doomPlaylist)
         val rootReferences: ((File) -> List<String>)? = if (doomPlaylist) ::doomPlaylistReferences else null
         val archiveCached = main.isFile && (entry.size <= 0L || main.length() == entry.size) &&
             if (descriptor) discCacheManifestMatches(marker, main, companionStamp, rootReferences)
-            else marker.isFile && marker.length() <= 256L && marker.readText() == stamp && cachedCompanionsComplete(main)
+            else copiedGameCacheMatches(marker, main, stamp, entry.size)
         if (ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
             val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId)
@@ -210,7 +212,7 @@ class GameRomPreparer @Inject constructor(
             copyDiscCompanions(source, path, main, folder, doomPlaylist)
             if (doomPlaylist) requireDoomPlaylist(main)
             if (descriptor) writeDiscCacheManifest(marker, main, companionStamp, rootReferences)
-            else marker.writeText(stamp)
+            else publishCopiedGameCache(marker, main, stamp)
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
