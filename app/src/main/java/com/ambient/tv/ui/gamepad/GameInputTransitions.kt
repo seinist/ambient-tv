@@ -16,12 +16,15 @@ class GameInputTransitions {
 
     internal fun advance(nextGeneration: Long, nextActive: Boolean) {
         if (generation == nextGeneration && active == nextActive) return
-        if (active || nextActive) {
-            blockedKeys.putAll(heldKeys)
-            blockedMotionDevices += movingDevices
-        }
+        if (active || nextActive) quarantineHeld()
         generation = nextGeneration
         active = nextActive
+    }
+
+    /** A window/root handoff can occur even without a game-mode generation change. */
+    internal fun quarantineHeld() {
+        blockedKeys.putAll(heldKeys)
+        blockedMotionDevices += movingDevices
     }
 
     internal fun key(event: KeyEvent): Boolean {
