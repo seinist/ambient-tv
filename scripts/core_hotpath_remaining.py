@@ -2363,3 +2363,22 @@ PATCHES["flycast"] += [
         "\tstatic AmbientPaletteHashCache hashes;\n\thashes.update(PALETTE_RAM, pal_hash_16, pal_hash_256);"
     ]
 ]
+
+# Flycast packed row stores for GPU indexed textures (optimized profiles).
+PATCHES["flycast"] += [
+    [
+        "core/rend/texconv.cpp",
+        "// Palette\nconst TexConvFP texPAL4_TW",
+        "// Write the indexed texture in row order, without expanding its palette.\n// This is the GPU palette-texture path only; the RGB converters are unchanged.\ntemplate<bool Pal4>\nstatic void ambient_texture_indexed(PixelBuffer<u8>* pb, const u8* p_in, u32 width, u32 height)\n{\n#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__\n\tconstexpr u32 xpp = Pal4 ? 4 : 2;\n\tconstexpr u32 divider = xpp * 4;\n\tif (width >= xpp && height >= 4 && width <= 1024 && height <= 1024 &&\n\t\t!(width & (width - 1)) && !(height & (height - 1)))\n\t{\n\t\tconst u32 bcx = bitscanrev(width), bcy = bitscanrev(height);\n\t\tpb->amove(0, 0);\n\t\tfor (u32 y = 0; y < height; y += 4)\n\t\t{\n\t\t\tu8* rows[] = {pb->data(0, y), pb->data(0, y + 1), pb->data(0, y + 2), pb->data(0, y + 3)};\n\t\t\tconst u32 row = detwiddle[1][bcx][y];\n\t\t\tfor (u32 x = 0; x < width; x += xpp)\n\t\t\t{\n\t\t\t\tconst u8* src = p_in + ((detwiddle[0][bcy][x] + row) / divider) * 8;\n\t\t\t\tif constexpr (Pal4)\n\t\t\t\t{\n\t\t\t\t\tu16 a, b, c, d;\n\t\t\t\t\tstd::memcpy(&a, src, 2);\n\t\t\t\t\tstd::memcpy(&b, src + 2, 2);\n\t\t\t\t\tstd::memcpy(&c, src + 4, 2);\n\t\t\t\t\tstd::memcpy(&d, src + 6, 2);\n\t\t\t\t\tconst u32 upper = u32(a) | (u32(c) << 16);\n\t\t\t\t\tconst u32 lower = u32(b) | (u32(d) << 16);\n\t\t\t\t\tconst u32 packed[] = {upper & 0x0f0f0f0f, (upper >> 4) & 0x0f0f0f0f,\n\t\t\t\t\t\tlower & 0x0f0f0f0f, (lower >> 4) & 0x0f0f0f0f};\n\t\t\t\t\tfor (unsigned r = 0; r < 4; ++r)\n\t\t\t\t\t\tstd::memcpy(rows[r] + x, &packed[r], 4);\n\t\t\t\t}\n\t\t\t\telse\n\t\t\t\t{\n\t\t\t\t\tconst u16 packed[] = {u16(src[0] | (u16(src[2]) << 8)), u16(src[1] | (u16(src[3]) << 8)),\n\t\t\t\t\t\tu16(src[4] | (u16(src[6]) << 8)), u16(src[5] | (u16(src[7]) << 8))};\n\t\t\t\t\tfor (unsigned r = 0; r < 4; ++r)\n\t\t\t\t\t\tstd::memcpy(rows[r] + x, &packed[r], 2);\n\t\t\t\t}\n\t\t\t}\n\t\t\tpb->rmovey(4);\n\t\t}\n\t\treturn;\n\t}\n#endif\n\tif constexpr (Pal4)\n\t\ttexture_TW<ConvertTwiddlePal4<UnpackerNop<u8>>>(pb, p_in, width, height);\n\telse\n\t\ttexture_TW<ConvertTwiddlePal8<UnpackerNop<u8>>>(pb, p_in, width, height);\n}\n\n// Palette\nconst TexConvFP texPAL4_TW"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_TW<ConvertTwiddlePal4<UnpackerNop<u8>>>;",
+        "ambient_texture_indexed<true>;"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_TW<ConvertTwiddlePal8<UnpackerNop<u8>>>;",
+        "ambient_texture_indexed<false>;"
+    ]
+]
