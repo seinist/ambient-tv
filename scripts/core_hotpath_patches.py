@@ -450,6 +450,13 @@ void CMikie::CopyLineSurface(int32 bpp)
 """
 
 
+# SuperGrafx: constant-priority VPC spans, with the original mixer pinned.
+SGX_VPC_OLD = "static void MixVPC(const uint32 count, const uint16 *lb0, const uint16 *lb1, uint16_t *target)\n{\n   // Windowing disabled.\n   if (vpc.winwidths[0] <= 0x40 && vpc.winwidths[1] <= 0x40)\n   {\n      const uint8 pb = (vpc.priority[prio_select[0]] >> prio_shift[0]) & 0xF;\n\n      for (int x = 0; x < (int)count; x++)\n      {\n#include \"vpc_mix_inner.inc\"\n      }\n\n      //switch(pb & 0xF)\n      //{\n      // case 0x0: for(int x = 0; x < (int)count; x++)\n      //\t    {\n      //\t     #include \"vpc_mix_inner.inc\"\n      //\t    }\n      //\t    break;\n      //}\n   }\n   else\n      for (int x = 0; x < (int)count; x++)\n      {\n         int in_window = 0;\n\n         if (x < (vpc.winwidths[0] - 0x40))\n            in_window |= 1;\n\n         if (x < (vpc.winwidths[1] - 0x40))\n            in_window |= 2;\n\n         uint8 pb = (vpc.priority[prio_select[in_window]] >> prio_shift[in_window]) & 0xF;\n\n#include \"vpc_mix_inner.inc\"\n      }\n}\n"
+SGX_VPC_NEW = "// Window membership changes at most twice on a scanline. Specialize the\n// original mixer for the constant priority nibble of each contiguous span.\ntemplate<unsigned pb>\nstatic inline void ambient_sgx_mix_span(int begin, int end,\n                                      const uint16 *lb0, const uint16 *lb1,\n                                      uint16_t *target)\n{\n   for (int x = begin; x < end; ++x)\n   {\n#include \"vpc_mix_inner.inc\"\n   }\n}\n\nstatic void MixVPC(const uint32 count, const uint16 *lb0, const uint16 *lb1, uint16_t *target)\n{\n   const int limit = (int)count;\n   const int edge0 = (int)vpc.winwidths[0] - 0x40;\n   const int edge1 = (int)vpc.winwidths[1] - 0x40;\n   int begin = 0;\n   while (begin < limit)\n   {\n      const bool in0 = begin < edge0;\n      const bool in1 = begin < edge1;\n      const unsigned region = (in0 ? 1u : 0u) | (in1 ? 2u : 0u);\n      int end = limit;\n      if (in0 && edge0 < end) end = edge0;\n      if (in1 && edge1 < end) end = edge1;\n      const unsigned pb = (vpc.priority[prio_select[region]] >> prio_shift[region]) & 0xF;\n      switch (pb)\n      {\n#define AMBIENT_SGX_VPC_CASE(n) case n: ambient_sgx_mix_span<n>(begin, end, lb0, lb1, target); break\n         AMBIENT_SGX_VPC_CASE(0);  AMBIENT_SGX_VPC_CASE(1);\n         AMBIENT_SGX_VPC_CASE(2);  AMBIENT_SGX_VPC_CASE(3);\n         AMBIENT_SGX_VPC_CASE(4);  AMBIENT_SGX_VPC_CASE(5);\n         AMBIENT_SGX_VPC_CASE(6);  AMBIENT_SGX_VPC_CASE(7);\n         AMBIENT_SGX_VPC_CASE(8);  AMBIENT_SGX_VPC_CASE(9);\n         AMBIENT_SGX_VPC_CASE(10); AMBIENT_SGX_VPC_CASE(11);\n         AMBIENT_SGX_VPC_CASE(12); AMBIENT_SGX_VPC_CASE(13);\n         AMBIENT_SGX_VPC_CASE(14); AMBIENT_SGX_VPC_CASE(15);\n#undef AMBIENT_SGX_VPC_CASE\n      }\n      begin = end;\n   }\n}\n"
+SGX_VPC_INNER_OLD = "\n\t uint16 vdc2_pixel, vdc1_pixel;\n\n\t vdc2_pixel = vdc1_pixel = vce.color_table_cache[0];\n\n\t if(pb & 1)\n\t  vdc1_pixel = lb0[x];\n\n\t if(pb & 2)\n          vdc2_pixel = lb1[x];\n\n\t /* Dai MakaiMura uses setting 1, and expects VDC #2 sprites in front of VDC #1 background, but\n\t    behind VDC #1's sprites.\n\t  */\n\t switch(pb >> 2)\n\t {    \n\t  case 1:\n                //if((vdc2_pixel & (ALPHA_MASK << 2)) && !(vdc1_pixel & (ALPHA_MASK << 2)))\n                //        vdc1_pixel |= ALPHA_MASK;\n\t\tvdc1_pixel |= (((vdc2_pixel ^ vdc1_pixel) & vdc2_pixel) >> 2) & ALPHA_MASK;\n                break;\n\n\t  case 2:\n                //if((vdc1_pixel & (ALPHA_MASK << 2)) && !(vdc2_pixel & (ALPHA_MASK << 2)) && !(vdc2_pixel & ALPHA_MASK))\n                //        vdc1_pixel |= ALPHA_MASK;\n\t\t// TODO: Verify that this is correct logic.\n\t\t{\n\t\t const uint16 intermediate = ((vdc1_pixel ^ vdc2_pixel) & vdc1_pixel) >> 2;\n\t\t vdc1_pixel |= (intermediate ^ vdc2_pixel) & intermediate & ALPHA_MASK;\n\t\t}\n                break;\n\t }\n\n\tconst uint16 *cm16 = systemColorMap16[vce.CR >> 7];\n\tif (vdc1_pixel & ALPHA_MASK)\n\t target[x] = cm16[vdc2_pixel & 0x1ff];\n\telse\n     target[x] = cm16[vdc1_pixel & 0x1ff];\n"
+SGX_VPC_INNER_NEW = "\n\t uint16 vdc2_pixel, vdc1_pixel;\n\n\t vdc2_pixel = vdc1_pixel = vce.color_table_cache[0];\n\n\t if(pb & 1)\n\t  vdc1_pixel = lb0[x];\n\n\t if(pb & 2)\n          vdc2_pixel = lb1[x];\n\n\t /* Dai MakaiMura uses setting 1, and expects VDC #2 sprites in front of VDC #1 background, but\n\t    behind VDC #1's sprites.\n\t  */\n\t switch(pb >> 2)\n\t {    \n\t  case 1:\n                //if((vdc2_pixel & (ALPHA_MASK << 2)) && !(vdc1_pixel & (ALPHA_MASK << 2)))\n                //        vdc1_pixel |= ALPHA_MASK;\n\t\tvdc1_pixel |= (((vdc2_pixel ^ vdc1_pixel) & vdc2_pixel) >> 2) & ALPHA_MASK;\n                break;\n\n\t  case 2:\n                //if((vdc1_pixel & (ALPHA_MASK << 2)) && !(vdc2_pixel & (ALPHA_MASK << 2)) && !(vdc2_pixel & ALPHA_MASK))\n                //        vdc1_pixel |= ALPHA_MASK;\n\t\t// TODO: Verify that this is correct logic.\n\t\t{\n\t\t const uint16 intermediate = ((vdc1_pixel ^ vdc2_pixel) & vdc1_pixel) >> 2;\n\t\t vdc1_pixel |= (intermediate ^ vdc2_pixel) & intermediate & ALPHA_MASK;\n\t\t}\n                break;\n          default:\n                break;\n\t }\n\n\tconst uint16 *cm16 = systemColorMap16[vce.CR >> 7];\n\tif (vdc1_pixel & ALPHA_MASK)\n\t target[x] = cm16[vdc2_pixel & 0x1ff];\n\telse\n     target[x] = cm16[vdc1_pixel & 0x1ff];\n"
+
+
 # The ordinary StateMem layout is deliberately unchanged. Existing dynamically
 # allocated state writers continue to use their existing ownership contract.
 # The fixed-buffer operation marks only its own StateMem on this API thread.
@@ -675,7 +682,8 @@ def patched_sources(core, abi, profile):
     if core == "mednafen_pce_fast":
         return {"libretro.c", "mednafen/pce_fast/vdc.c"}
     if core == "mednafen_supergrafx":
-        return {"libretro.cpp", "mednafen/pce_fast/vdc.cpp"}
+        return {"libretro.cpp", "mednafen/pce_fast/vdc.cpp",
+                "mednafen/pce_fast/vpc_mix_inner.inc"}
     if core in {"mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"}:
         result = {"mednafen/state.h",
                   "mednafen/state.cpp" if core == "mednafen_lynx" else "mednafen/state.c",
@@ -723,6 +731,12 @@ def prepare_hotpaths(root, core):
             vdc = root / "mednafen/pce_fast/vdc.cpp"
             vdc_source = replace_once(vdc.read_bytes().decode("utf-8"),
                                       SGX_VDC_OLD, SGX_VDC_NEW, "SuperGrafx VDC cache")
+            vdc_source = replace_once(vdc_source, SGX_VPC_OLD, SGX_VPC_NEW,
+                                      "SuperGrafx VPC priority spans")
+            inner = root / "mednafen/pce_fast/vpc_mix_inner.inc"
+            if inner.read_bytes().decode("utf-8") != SGX_VPC_INNER_OLD:
+                raise ValueError("SuperGrafx VPC inner mixer changed")
+            inner.write_bytes(SGX_VPC_INNER_NEW.encode("utf-8"))
             vdc.write_bytes(vdc_source.encode("utf-8"))
         path.write_bytes(source.encode("utf-8"))
     elif core not in {"mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"}:
