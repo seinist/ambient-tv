@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cassert>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
@@ -223,14 +224,25 @@ int main(){
       for(bool retired:{false,true}){
         driver={};driver.waitResult=failure;driver.transientFailures=transient;
         Slot slot;slot.state_=state;slot.retired_=retired;
-        slot.reset(proof);
+        const auto resetResult=slot.tryReset(proof);
         unsigned expected=0;
         if(state==Slot::State::Submitted&&proof!=VK_SUCCESS&&proof!=VK_ERROR_DEVICE_LOST&&!retired){
             expected=1;
             if(failure==VK_ERROR_OUT_OF_HOST_MEMORY||failure==VK_ERROR_OUT_OF_DEVICE_MEMORY)
                 expected=transient<2?transient+1:3;
         }
-        assert(driver.waits==expected&&driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
+        const bool unknown=state==Slot::State::Submitted&&proof!=VK_SUCCESS&&
+            proof!=VK_ERROR_DEVICE_LOST&&!retired&&
+            ((failure==VK_TIMEOUT&&transient!=0)||
+             ((failure==VK_ERROR_OUT_OF_HOST_MEMORY||failure==VK_ERROR_OUT_OF_DEVICE_MEMORY)&&transient>=3));
+        assert(driver.waits==expected);
+        if(unknown){
+            assert(resetResult==failure&&slot.device_&&slot.pool_&&slot.fence_);
+            assert(!driver.poolsDestroyed&&!driver.fencesDestroyed&&!slot.uploads_.destroyed&&!slot.descriptors_.destroyed);
+            driver.transientFailures=0;
+            assert(slot.tryReset()==VK_SUCCESS);
+        }else assert(resetResult==VK_SUCCESS);
+        assert(driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
         assert(slot.uploads_.destroyed==1&&slot.descriptors_.destroyed==1);
         assert(!slot.device_&&!slot.pool_&&!slot.cmd_&&!slot.fence_&&!slot.retired_&&!slot.deviceLost_&&!slot.abandoned_);
         assert(slot.state_==Slot::State::Idle&&slot.wait()==VK_ERROR_INITIALIZATION_FAILED);

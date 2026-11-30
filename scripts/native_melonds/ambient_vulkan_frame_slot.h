@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <cstdlib>
 #include "ambient_vulkan_descriptors.h"
 #include "ambient_vulkan_texture_cache.h"
 
@@ -135,7 +136,7 @@ public:
     // Queue retirement is proof only for destruction, not for successful
     // readback. DEVICE_LOST is terminal: Vulkan permits freeing pending
     // command buffers after a wait reports device loss.
-    void reset(VkResult queueRetirement=VK_NOT_READY) noexcept {
+    VkResult tryReset(VkResult queueRetirement=VK_NOT_READY) noexcept {
         if(device_){
             if(state_==State::Submitted&&queueRetirement!=VK_SUCCESS&&
                queueRetirement!=VK_ERROR_DEVICE_LOST){
@@ -146,6 +147,7 @@ public:
                 for(unsigned attempt=0;attempt<2&&
                     (r==VK_ERROR_OUT_OF_HOST_MEMORY||r==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
                     r=wait();
+                if(r!=VK_SUCCESS&&r!=VK_ERROR_DEVICE_LOST)return r;
             }
             if(pool_)vkDestroyCommandPool(device_,pool_,nullptr);
         }
@@ -153,6 +155,13 @@ public:
         if(device_&&fence_)vkDestroyFence(device_,fence_,nullptr);
         device_=VK_NULL_HANDLE;pool_=VK_NULL_HANDLE;cmd_=VK_NULL_HANDLE;fence_=VK_NULL_HANDLE;
         retired_=false;deviceLost_=false;abandoned_=false;state_=State::Idle;
+        return VK_SUCCESS;
+    }
+    void reset(VkResult queueRetirement=VK_NOT_READY) noexcept {
+        // The frontend owns the device. Without retirement proof the caller
+        // cannot safely destroy this object's dependent resources. Explicit
+        // tryReset callers can keep the complete slot alive and retry.
+        if(tryReset(queueRetirement)!=VK_SUCCESS)std::abort();
     }
 private:
     enum class State {Idle,Recording,Submitted,Failed};

@@ -731,6 +731,9 @@ private:
         return r;
     }
     void release(VkResult queueRetirement=VK_NOT_READY) noexcept {
+        // Shared targets can be referenced by submissions outside syncFrame_.
+        if(used_&&queueRetirement!=VK_SUCCESS&&queueRetirement!=VK_ERROR_DEVICE_LOST)
+            std::abort();
         unbindFrame();syncFrame_.reset(queueRetirement);
         Rend2D_A.reset();Rend2D_B.reset();Rend3D.reset();
         display_.reset();captures_.reset();aux_.reset();
