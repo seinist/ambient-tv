@@ -54,8 +54,9 @@ internal class GameMetadataBatchQueue<T>(
                     unavailable += id
                     continue
                 }
-                if (fileId(game) != id) throw IOException("Metadata priority lookup returned a different file ID")
+                val returnedId = fileId(game)
                 checkActive()
+                if (returnedId != id) throw IOException("Metadata priority lookup returned a different file ID")
                 attemptedAhead += id
                 promotedInRow++
                 return game
@@ -74,6 +75,7 @@ internal class GameMetadataBatchQueue<T>(
                 for (row in rows) {
                     checkActive()
                     val id = fileId(row)
+                    checkActive()
                     if (id.isBlank() || previous?.let { id <= it } == true)
                         throw IOException("Metadata page does not advance in file ID order")
                     previous = id
