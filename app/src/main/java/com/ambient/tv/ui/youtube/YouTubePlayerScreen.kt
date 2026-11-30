@@ -773,11 +773,6 @@ private fun YouTubeMedia3Playback(
     var position by remember(playback.videoId) { mutableLongStateOf(startPositionMs) }
     var duration by remember(playback.videoId) { mutableLongStateOf(playback.durationMs) }
     var speed by remember { mutableFloatStateOf(1f) }
-    var resizeMode by remember(player, playback.videoId) { mutableIntStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeMode) }
-    var aspectKey by remember(player, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
-    var zoomFactor by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
-    var panX by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
-    var panY by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var tracks by remember { mutableStateOf<Tracks?>(null) }
     var completionPending by remember { mutableStateOf(false) }
     val resume = rememberYouTubePlaybackResume(playback.videoId, startPositionMs,
@@ -827,6 +822,12 @@ private fun YouTubeMedia3Playback(
             } }
         }.player
     }
+    // Acquire the session first: it initializes the presentation for the new item or renderer.
+    var resizeMode by remember(player, playback.videoId) { mutableIntStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeMode) }
+    var aspectKey by remember(player, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
+    var zoomFactor by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     // Errors and track overrides belong to this decoder, including a same-video reload.
     var error by remember(player) { mutableStateOf<String?>(null) }
     var defaultAudioTrackApplied by remember(player) { mutableStateOf(false) }
