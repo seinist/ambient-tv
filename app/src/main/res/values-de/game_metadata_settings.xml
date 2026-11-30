@@ -46,4 +46,8 @@
     <string name="game_metadata_download_title_screens">Titelbilder herunterladen</string>
     <string name="game_metadata_artwork_cache">Speicher für heruntergeladene Spielbilder</string>
     <string name="game_metadata_artwork_cache_auto">Automatisch (bis 2 GiB)</string>
+    <string name="game_metadata_thumbnail_packs">Libretro-Thumbnail-Komplettpakete herunterladen</string>
+    <string name="game_metadata_thumbnail_packs_hint">Für große Bibliotheken (ab 512 Spielen je System). Archive können mehrere Gigabyte groß sein. Wenn ein Paket nicht nutzbar ist, werden Bilder einzeln geladen.</string>
+    <string name="game_metadata_pack_progress">Thumbnail-Paket: %1$d / %2$d MiB</string>
+    <string name="game_metadata_pack_loading">Thumbnail-Paket wird geladen: %1$d MiB</string>
 </resources>

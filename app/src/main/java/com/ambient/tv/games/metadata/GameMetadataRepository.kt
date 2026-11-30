@@ -10,6 +10,7 @@ import com.ambient.tv.data.local.RegularPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -641,6 +642,7 @@ class GameMetadataRepository @Inject constructor(
                              systemId: String? = null,
                              maxParallelism: Int = 1,
                              onNamesProgress: (Int, Int) -> Unit = { _, _ -> },
+                             onPackProgress: (Int, Int) -> Unit = { _, _ -> },
                              onProgress: (Int, Int) -> Unit = { _, _ -> }): Unit =
         withContext(Dispatchers.IO) {
             coroutineScope {
@@ -681,7 +683,7 @@ class GameMetadataRepository @Inject constructor(
                             library.flushMetadataBatch()
                         }
                     }
-                    try {
+                    suspend fun processQueue() = coroutineScope {
                         onProgress(0, total)
                         // Only the public Libretro image endpoint gets additional workers.
                         // Authenticated API requests retain their separate serial limits.
@@ -735,6 +737,16 @@ class GameMetadataRepository @Inject constructor(
                         else (0 until parallelism).map { lane -> async { worker(lane) } }.awaitAll()
                         onProgress(completed, total)
                         firstFailure?.let { throw GameMetadataBatchException(failed, completed, it) }
+                    }
+                    try {
+                        if (options.provider == GameMetadataProviderIds.LIBRETRO &&
+                            options.downloadThumbnailPacks && total >= 512) {
+                            val largeSystems = systems.filter { library.folderGameCount(folderId, it) >= 512 }
+                                .sortedByDescending { library.folderGameCount(folderId, it) }
+                            if (largeSystems.isNotEmpty())
+                                providers.withLibretroArtworkPacks(largeSystems, onPackProgress) { processQueue() }
+                            else processQueue()
+                        } else processQueue()
                     } finally { publisher.cancel(); indexJob?.cancel() }
                 } finally { library.endMetadataBatch(); unregister(folderId, job) }
             }
@@ -890,6 +902,15 @@ class GameMetadataRepository @Inject constructor(
         incoming.mkdirs()
         val temporary = File.createTempFile("art-", ".tmp", incoming)
         return try {
+            val packs = currentCoroutineContext()[LibretroArtworkPacks]?.packs.orEmpty()
+            if (provider == GameMetadataProviderIds.LIBRETRO && packs.isNotEmpty()) {
+                val url = sanitizedGameArtworkUrl(provider, reference)?.toHttpUrlOrNull()
+                if (url != null) for (pack in packs) {
+                    if (!pack.copyArtwork(url, temporary)) continue
+                    try { return temporary.inputStream().use(library.artworkFiles::stage) }
+                    catch (_: GameArtworkValidationException) { temporary.delete() }
+                }
+            }
             if (!downloadSlots.withPermit { providers.downloadArtwork(provider, reference, temporary, useIndex) }) return null
             currentCoroutineContext().ensureActive()
             temporary.inputStream().use(library.artworkFiles::stage)

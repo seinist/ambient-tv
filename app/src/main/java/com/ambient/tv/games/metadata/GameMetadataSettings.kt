@@ -22,6 +22,7 @@ data class GameMetadataOptions(
     val showScanProgress: Boolean = true,
     val downloadBackdrops: Boolean = false,
     val downloadTitleScreens: Boolean = false,
+    val downloadThumbnailPacks: Boolean = false,
     val artworkCacheMb: Int = 0,
 ) {
     val enabled: Boolean get() = provider != "none"

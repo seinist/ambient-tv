@@ -217,6 +217,9 @@ class GameLibraryWork @Inject constructor(
                 onNamesProgress = { processed, known ->
                     progress.update { it.copy(scanPhase = GameLibraryScanPhase.MATCHING_NAMES,
                         scanProcessed = processed, scanDiscovered = known) }
+                }, onPackProgress = { processed, known ->
+                    progress.update { it.copy(scanPhase = GameLibraryScanPhase.ARTWORK_PACKS,
+                        scanProcessed = processed, scanDiscovered = known) }
                 }) { processed, known ->
                 progress.update { it.copy(scanPhase = GameLibraryScanPhase.METADATA,
                     scanProcessed = processed, scanDiscovered = known) }

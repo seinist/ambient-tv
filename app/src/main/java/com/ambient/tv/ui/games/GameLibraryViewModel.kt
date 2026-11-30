@@ -42,7 +42,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-enum class GameLibraryScanPhase { FILES, NAME_DATABASES, MATCHING_NAMES, METADATA }
+enum class GameLibraryScanPhase { FILES, NAME_DATABASES, MATCHING_NAMES, ARTWORK_PACKS, METADATA }
 
 data class GameLibraryUiState(
     val games: List<LibraryGame> = emptyList(),
@@ -542,7 +542,7 @@ class GameLibraryViewModel @Inject constructor(
     private fun nameDatabaseErrorFallback(loadingError: Int): Int = when (mutable.value.scanPhase) {
         GameLibraryScanPhase.NAME_DATABASES -> loadingError
         GameLibraryScanPhase.FILES, GameLibraryScanPhase.MATCHING_NAMES -> R.string.game_error_scan
-        GameLibraryScanPhase.METADATA -> R.string.game_error_search
+        GameLibraryScanPhase.ARTWORK_PACKS, GameLibraryScanPhase.METADATA -> R.string.game_error_search
     }
 
     private suspend fun finishNameDatabaseWork(refreshCatalogs: Boolean) {

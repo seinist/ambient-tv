@@ -130,6 +130,12 @@ internal fun GameMetadataSettingsDialog(
                 },
             )
             if (options.enabled) {
+                if (options.provider == GameMetadataProviderIds.LIBRETRO) TvSettingRow(
+                    title = stringResource(R.string.game_metadata_thumbnail_packs),
+                    body = stringResource(R.string.game_metadata_thumbnail_packs_hint),
+                    checked = options.downloadThumbnailPacks,
+                    onCheckedChange = { options = options.copy(downloadThumbnailPacks = it) },
+                )
                 TvSettingRow(
                     title = stringResource(R.string.game_metadata_download_backdrops),
                     checked = options.downloadBackdrops,
