@@ -63,6 +63,10 @@ data class CompanionGamepadInfo(
     val canResume: Boolean = true,
     /** Only the combined Sega system needs a ROM format hint; never send a filename or path. */
     val touchRomExtension: String? = null,
+    /** Opaque existing save key; lets a paired phone select its own saved game layout. */
+    val touchGameKey: String? = null,
+    /** Optional game-scoped visual override from the TV, not a controller device selection. */
+    val touchGameVariant: String? = null,
 )
 
 internal val CompanionGamepadInfo.interactionMode: CompanionGamepadInteraction?
@@ -403,12 +407,20 @@ object CompanionGamepadSession {
                onMotion: (Int, CompanionMotionState?) -> Unit = { _, _ -> },
                onRewind: (Boolean) -> Unit = {},
                touchRomExtension: String? = null,
+               touchGameKey: String? = null,
+               touchGameVariant: String? = null,
                onMenu: () -> Unit) {
         val formatHint = touchRomExtension?.lowercase(java.util.Locale.ROOT)
             ?.takeIf { systemId == "megadrive" && it in setOf("sms", "sg", "gg") }
+        val profileKey = companionTouchGameKey(touchGameKey)
+        val profileVariant = profileKey?.let { companionTouchVariantHint(touchGameVariant) }
         if (active?.input === input && active?.info?.systemId == systemId &&
             active?.info?.coreId == coreId && active?.info?.title == title.take(120) &&
-            active?.info?.touchRomExtension == formatHint) return
+            active?.info?.touchRomExtension == formatHint &&
+            active?.info?.touchGameKey == profileKey) {
+            setTouchGameVariant(input, profileVariant)
+            return
+        }
         detachCurrent()
         active = Active(input, CompanionGamepadInfo(
             sessionId = UUID.randomUUID().toString(),
@@ -416,6 +428,8 @@ object CompanionGamepadSession {
             title = title.take(120), pointerInput = pointerInput,
             interaction = CompanionGamepadInteraction.LOADING.key,
             touchRomExtension = formatHint,
+            touchGameKey = profileKey,
+            touchGameVariant = profileVariant,
         ), onMenu, onPointer, onMotion, onRewind)
     }
 
@@ -450,6 +464,12 @@ object CompanionGamepadSession {
             game.info = game.info.copy(rewindAvailable = enabled, rewindSeconds = bounded)
         }
         if (!enabled) stopRewind(game)
+    }
+
+    fun setTouchGameVariant(input: RetroPadInput, variant: String?) {
+        val game = active?.takeIf { it.input === input } ?: return
+        val bounded = game.info.touchGameKey?.let { companionTouchVariantHint(variant) }
+        if (game.info.touchGameVariant != bounded) game.info = game.info.copy(touchGameVariant = bounded)
     }
 
     fun setInputDescriptions(input: RetroPadInput, descriptions: Map<String, String>) {
