@@ -347,6 +347,120 @@ static INLINE void CheckFixSpriteTileCache(vdc_t *which_vdc, uint16 no, uint32 s
 """
 
 
+# Beetle Lynx: per-scanline palette resolution and direction specialization.
+LYNX_LINE_OLD = """void CMikie::CopyLineSurface(int32 bpp)
+{
+	if(mpDisplayCurrentLine > 102)
+	 return;
+
+	switch (bpp)
+	{
+	case 16:
+	{
+		uint16 *bitmap_tmp = mpDisplayCurrent->pixels + mpDisplayCurrentLine * mpDisplayCurrent->pitch;
+		for (uint32 loop = 0; loop < SCREEN_WIDTH / 2; loop++)
+		{
+			uint32 source = mpRamPointer[(uint16)mLynxAddr];
+			if (mDISPCTL_Flip)
+			{
+				mLynxAddr--;
+				*bitmap_tmp = mColourMap[mPalette[source & 0x0f].Index];
+				bitmap_tmp++;
+				*bitmap_tmp = mColourMap[mPalette[source >> 4].Index];
+				bitmap_tmp++;
+			}
+			else
+			{
+				mLynxAddr++;
+				*bitmap_tmp = mColourMap[mPalette[source >> 4].Index];
+				bitmap_tmp++;
+				*bitmap_tmp = mColourMap[mPalette[source & 0x0f].Index];
+				bitmap_tmp++;
+			}
+		}
+		break;
+	}
+	case 32:
+	{
+		uint32 *bitmap_tmp = (uint32 *)mpDisplayCurrent->pixels + mpDisplayCurrentLine * mpDisplayCurrent->pitch;
+		for (uint32 loop = 0; loop < SCREEN_WIDTH / 2; loop++)
+		{
+			uint32 source = mpRamPointer[(uint16)mLynxAddr];
+			if (mDISPCTL_Flip)
+			{
+				mLynxAddr--;
+				*bitmap_tmp = mColourMap[mPalette[source & 0x0f].Index];
+				bitmap_tmp++;
+				*bitmap_tmp = mColourMap[mPalette[source >> 4].Index];
+				bitmap_tmp++;
+			}
+			else
+			{
+				mLynxAddr++;
+				*bitmap_tmp = mColourMap[mPalette[source >> 4].Index];
+				bitmap_tmp++;
+				*bitmap_tmp = mColourMap[mPalette[source & 0x0f].Index];
+				bitmap_tmp++;
+			}
+		}
+	}
+	}
+}
+
+"""
+LYNX_LINE_NEW = """// Ambient TV: resolve the 16 hardware palette entries once per scanline.
+// Palette RAM can change between lines; do not cache it across lines.
+// Mask the 12-bit hardware palette index, including malformed saved state.
+template<typename Pixel, bool Flip>
+static inline void ambient_lynx_copy_line(Pixel *dst, const uint8 *ram,
+      uint32 &address, const TPALETTE *palette, const uint32 *colors)
+{
+   Pixel resolved[16];
+   for (unsigned i = 0; i < 16; ++i)
+      resolved[i] = (Pixel)colors[palette[i].Index & 0xfff];
+
+   uint32 addr = address;
+   for (unsigned i = 0; i < SCREEN_WIDTH / 2; ++i)
+   {
+      const uint32 source = ram[(uint16)addr];
+      addr += Flip ? (uint32)-1 : 1u;
+      dst[2 * i] = resolved[Flip ? source & 15 : source >> 4];
+      dst[2 * i + 1] = resolved[Flip ? source >> 4 : source & 15];
+   }
+   address = addr;
+}
+
+void CMikie::CopyLineSurface(int32 bpp)
+{
+   if (mpDisplayCurrentLine > 102)
+      return;
+
+   switch (bpp)
+   {
+   case 16:
+   {
+      uint16 *dst = mpDisplayCurrent->pixels + mpDisplayCurrentLine * mpDisplayCurrent->pitch;
+      if (mDISPCTL_Flip)
+         ambient_lynx_copy_line<uint16, true>(dst, mpRamPointer, mLynxAddr, mPalette, mColourMap);
+      else
+         ambient_lynx_copy_line<uint16, false>(dst, mpRamPointer, mLynxAddr, mPalette, mColourMap);
+      break;
+   }
+   case 32:
+   {
+      uint32 *dst = (uint32 *)mpDisplayCurrent->pixels + mpDisplayCurrentLine * mpDisplayCurrent->pitch;
+      if (mDISPCTL_Flip)
+         ambient_lynx_copy_line<uint32, true>(dst, mpRamPointer, mLynxAddr, mPalette, mColourMap);
+      else
+         ambient_lynx_copy_line<uint32, false>(dst, mpRamPointer, mLynxAddr, mPalette, mColourMap);
+      break;
+   }
+   }
+}
+
+"""
+
+
 # The ordinary StateMem layout is deliberately unchanged. Existing dynamically
 # allocated state writers continue to use their existing ownership contract.
 # The fixed-buffer operation marks only its own StateMem on this API thread.
@@ -527,6 +641,11 @@ def prepare_fixed_states(root, core):
                          (VB_PRESCALE_OLD, VB_PRESCALE_NEW)):
             pixels = replace_once(pixels, old, new, core + " VIP brightness/LUT")
         pending[graphics] = pixels
+    if core == "mednafen_lynx":
+        graphics = root / "mednafen/lynx/mikie.cpp"
+        pixels = graphics.read_bytes().decode("utf-8")
+        pending[graphics] = replace_once(pixels, LYNX_LINE_OLD, LYNX_LINE_NEW,
+                                         core + " scanline palette")
     for path, content in pending.items():
         path.write_bytes(content.encode("utf-8"))
 
@@ -578,6 +697,8 @@ def patched_sources(core, abi, profile):
             result.add("mednafen/ngp/gfx.c")
         if core == "mednafen_vb":
             result.add("mednafen/vb/vip.c")
+        if core == "mednafen_lynx":
+            result.add("mednafen/lynx/mikie.cpp")
         return result
     raise ValueError(f"No source evidence recipe for {core}")
 

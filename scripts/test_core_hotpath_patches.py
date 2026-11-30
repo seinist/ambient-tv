@@ -11,7 +11,7 @@ from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWA
                                   NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
                                   VB_BRIGHT_OLD, VB_BRIGHT_NEW, VB_LUT_OLD, VB_LUT_NEW,
                                   VB_SELECT_OLD, VB_SELECT_NEW, VB_CALL_OLD, VB_CALL_NEW,
-                                  VB_PRESCALE_OLD, VB_PRESCALE_NEW,
+                                  VB_PRESCALE_OLD, VB_PRESCALE_NEW, LYNX_LINE_OLD, LYNX_LINE_NEW,
                                   FIXED_STATE_DECL, FIXED_WRITE_OLD, FIXED_WRITE_NEW,
                                   FIXED_GROW_OLD, FIXED_GROW_NEW, FIXED_SAVE,
                                   FIXED_RETRO_OLD, FIXED_RETRO_NEW, prepare_hotpaths,
@@ -136,6 +136,10 @@ void co_switch(cothread_t handle) {
                     graphics = root / "mednafen/vb/vip.c"
                     graphics.parent.mkdir()
                     graphics.write_text("\n".join((VB_LUT_OLD, VB_BRIGHT_OLD, VB_SELECT_OLD, VB_CALL_OLD, VB_PRESCALE_OLD)))
+                elif core == "mednafen_lynx":
+                    graphics = root / "mednafen/lynx/mikie.cpp"
+                    graphics.parent.mkdir()
+                    graphics.write_text(LYNX_LINE_OLD)
                 # A late anchor mismatch must not partially apply the NGP AV fix
                 # or leave a modified state writer/header behind.
                 original_writer = writer.read_text()
@@ -151,7 +155,8 @@ void co_switch(cothread_t handle) {
                 writer.write_text(original_writer)
                 if graphics is not None:
                     original_graphics = graphics.read_text()
-                    late_anchor = NGP_DRAW_OLD if core == "mednafen_ngp" else VB_CALL_OLD
+                    late_anchor = {"mednafen_ngp": NGP_DRAW_OLD, "mednafen_vb": VB_CALL_OLD,
+                                   "mednafen_lynx": LYNX_LINE_OLD}[core]
                     graphics.write_text(original_graphics.replace(late_anchor, "/* graphics drift */"))
                     changed_graphics = graphics.read_text()
                     with self.assertRaises(ValueError):
@@ -176,6 +181,8 @@ void co_switch(cothread_t handle) {
                 elif core == "mednafen_vb":
                     for new in (VB_BRIGHT_NEW, VB_LUT_NEW, VB_SELECT_NEW, VB_CALL_NEW, VB_PRESCALE_NEW):
                         self.assertIn(new, graphics.read_text())
+                elif core == "mednafen_lynx":
+                    self.assertIn(LYNX_LINE_NEW, graphics.read_text())
                 with self.assertRaises(ValueError):
                     prepare_hotpaths(root, core)
 
