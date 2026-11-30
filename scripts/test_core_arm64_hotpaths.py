@@ -108,6 +108,8 @@ int main(void) {
         # harnesses on the required AArch64 runner. Reject skipped cases.
         cases = (
             "test_core_handy_blend.HandyBlendTest.test_differential",
+            "test_core_handy_suzy.HandySuzyTest.test_exact_sprite_dispatch",
+            "test_core_handy_mikie.HandyMikieTest.test_exact_display_line",
             "test_core_gambatte_blend.GambatteBlendTest.test_differential",
             "test_core_race_plot.RacePlotTest.test_all_patterns",
             "test_core_race_clip.RaceClipTest.test_exact_clip",
