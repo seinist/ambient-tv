@@ -41,14 +41,21 @@ private fun readCacheMarker(marker: File, maxBytes: Int): String {
     try {
         return FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
             val length = channel.size()
+            checkCacheMarkerInterrupt()
             if (length !in 1L..maxBytes.toLong()) throw IOException("Invalid game cache marker")
             val bytes = ByteBuffer.allocate(length.toInt())
             while (bytes.hasRemaining()) {
                 checkCacheMarkerInterrupt()
-                if (channel.read(bytes) <= 0) throw IOException("Game cache marker changed")
+                val count = channel.read(bytes)
+                checkCacheMarkerInterrupt()
+                if (count <= 0) throw IOException("Game cache marker changed")
             }
             checkCacheMarkerInterrupt()
-            if (channel.read(ByteBuffer.allocate(1)) != -1 || channel.size() != length)
+            val eof = channel.read(ByteBuffer.allocate(1))
+            checkCacheMarkerInterrupt()
+            val finalLength = channel.size()
+            checkCacheMarkerInterrupt()
+            if (eof != -1 || finalLength != length)
                 throw IOException("Game cache marker changed")
             checkCacheMarkerInterrupt()
             bytes.flip()
@@ -63,6 +70,7 @@ private fun readCacheMarker(marker: File, maxBytes: Int): String {
 
 /** A completion record is trusted only if every recorded file still has its exact byte count. */
 internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxEntries: Int): List<File>? = try {
+    checkCacheMarkerInterrupt()
     val canonical = cacheManifestRoot(root)
     val lines = readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES).lineSequence().iterator()
     if (!lines.hasNext() || lines.next() != stamp) throw IOException("Stale game cache marker")
@@ -79,12 +87,15 @@ internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxE
         if (expected == null || expected < 0L || expected != file.length()) throw IOException("Cached game length changed")
         files.add(File(root, fields[0]))
     }
+    checkCacheMarkerInterrupt()
     files.takeIf { it.isNotEmpty() }
 } catch (error: InterruptedIOException) {
     throw error
 } catch (_: IOException) {
+    checkCacheMarkerInterrupt()
     null
 } catch (_: SecurityException) {
+    checkCacheMarkerInterrupt()
     null
 }
 
@@ -126,6 +137,7 @@ internal fun writeGameCacheManifest(marker: File, root: File, stamp: String, fil
 
 /** Both the old three-line marker and the new manifest must point inside content/. */
 internal fun readSingleStageCacheRecord(marker: File, content: File, stamp: String): File? = try {
+    checkCacheMarkerInterrupt()
     val canonical = cacheManifestRoot(content)
     val lines = readCacheMarker(marker, 16 * 1024).lines()
     if (lines.firstOrNull() != stamp) throw IOException("Stale single game cache")
@@ -143,13 +155,16 @@ internal fun readSingleStageCacheRecord(marker: File, content: File, stamp: Stri
     }
     val file = manifestFile(canonical, relative)
     val length = file.length()
+    checkCacheMarkerInterrupt()
     if (length <= 0L || sizeText.toLongOrNull() != length) throw IOException("Invalid single game cache length")
     File(content, relative)
 } catch (error: InterruptedIOException) {
     throw error
 } catch (_: IOException) {
+    checkCacheMarkerInterrupt()
     null
 } catch (_: SecurityException) {
+    checkCacheMarkerInterrupt()
     null
 }
 
