@@ -60,12 +60,16 @@ internal fun deleteGameCacheTree(root: File): Boolean = try {
 /** Evict oldest copies, measuring each folder once and retaining the active game. */
 internal fun trimGameCacheTree(cache: File, keep: File, limit: Long, protectedKeys: Set<String> = emptySet()) {
     require(limit >= 0L)
+    // File.listFiles follows a symbolic link at the root even when children are
+    // checked with NOFOLLOW_LINKS. Refuse an unsafe root before listing.
+    if (!Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) return
+    val keepPath = keep.toPath().toAbsolutePath().normalize()
     val folders = cache.listFiles()?.filter { Files.isDirectory(it.toPath(), LinkOption.NOFOLLOW_LINKS) } ?: return
     val sizes = folders.map { it to gameCacheTreeBytes(it) }
     var total = sizes.fold(0L) { sum, entry -> Math.addExact(sum, entry.second) }
     if (total <= limit) return
     // Snapshot timestamps once; filesystem calls inside a comparator scale as O(n log n).
-    val candidates = sizes.asSequence().filter { it.first != keep && it.first.name !in protectedKeys }
+    val candidates = sizes.asSequence().filter { it.first.toPath().toAbsolutePath().normalize() != keepPath && it.first.name !in protectedKeys }
         .map { (folder, size) -> Triple(folder, size, folder.lastModified()) }
         .sortedBy { it.third }
     for ((folder, size) in candidates) {
@@ -80,6 +84,7 @@ internal fun clearGameCacheTree(cache: File, protectedKeys: Set<String>) {
         deleteGameCacheTree(cache)
         return
     }
+    if (!Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) return
     cache.listFiles()?.forEach { child ->
         if (child.name !in protectedKeys) deleteGameCacheTree(child)
     }
