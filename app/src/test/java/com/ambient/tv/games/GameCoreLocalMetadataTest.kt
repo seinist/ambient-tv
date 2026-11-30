@@ -49,6 +49,17 @@ class GameCoreLocalMetadataTest {
         assertEquals(listOf(file), root.listFiles()!!.toList())
     }
 
+    @Test fun stagedOriginUsesUtf8ByteBudget() {
+        for (text in listOf("a", "é", "☃", "😀", "")) {
+            val expected = text.toByteArray(Charsets.UTF_8)
+            for (limit in 1..8) {
+                val result = runCatching { encodeCoreLocalMetadata(text, limit) }
+                if (expected.size <= limit) assertArrayEquals(expected, result.getOrThrow())
+                else assertTrue(result.exceptionOrNull() is IOException)
+            }
+        }
+    }
+
     @Test fun symbolicLinkIsNotReadAsLocalMetadata() = withDirectory { root ->
         val target = File(root, "target").apply { writeText("data") }
         val link = File(root, "link")
