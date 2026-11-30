@@ -176,7 +176,8 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
     private var cachedReleases = emptyList<CachedRelease>()
     private var cachedAt = 0L
     private val verified = CoreVerifiedManifestCache<VerifiedRelease>()
-    private data class CachedIndex(val checkedAt: Long, val manifest: GameCoreManifest?)
+    private data class VerifiedIndex(val manifest: GameCoreManifest, val digest: String)
+    private data class CachedIndex(val checkedAt: Long, val index: VerifiedIndex?)
     private val channelIndices = mutableMapOf<String, CachedIndex>()
     // Scope the ledger to the exact repository and pinned trust key. Do not restore it
     // from a device backup or silently reset it after a process restart.
@@ -201,11 +202,15 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
             if (profile in indexedProfiles) {
                 val now = System.currentTimeMillis()
                 val cached = channelIndices[profile]?.takeIf { now - it.checkedAt in 0L until CACHE_MS }
+                    ?.takeIf { matchesCurrentIndex(profile, it.index) }
                     ?: CachedIndex(now, fetchSignedIndex(profile)).also { channelIndices[profile] = it }
-                cached.manifest?.let { manifest ->
+                cached.index?.let { index ->
+                    val manifest = index.manifest
                     val build = manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
-                        ?: return@withContext null
-                    return@withContext Download(build, releaseUrl(manifest.tag, build.asset), manifest.tag)
+                    currentCoroutineContext().ensureActive()
+                    if (!matchesCurrentIndex(profile, index))
+                        throw GameCoreSignatureException("Core channel index advanced during lookup")
+                    return@withContext build?.let { Download(it, releaseUrl(manifest.tag, it.asset), manifest.tag) }
                 }
                 // No index on older repositories/channels: use the legacy signed
                 // history path. Integrity/network failures never trigger fallback.
@@ -248,12 +253,20 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                 val build = entry.manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
                 if (build == null) {
                     if (expectedAsset in entry.assets) throw GameCoreSignatureException("core missing from signed manifest")
-                    if (profile == "baseline") return@withContext null
+                    if (profile == "baseline") {
+                        currentCoroutineContext().ensureActive()
+                        indexRevisions.checkMissing(profile)
+                        return@withContext null
+                    }
                     continue
                 }
                 if (build.asset !in entry.assets) throw GameCoreSignatureException("signed asset missing")
+                currentCoroutineContext().ensureActive()
+                indexRevisions.checkMissing(profile)
                 return@withContext Download(build, releaseUrl(release.tag, build.asset), release.tag)
             }
+            currentCoroutineContext().ensureActive()
+            indexRevisions.checkMissing(profile)
             null
         }
     }
@@ -266,7 +279,10 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
 
     @Serializable private data class IndexEnvelope(val manifest: String, val signature: String)
 
-    private suspend fun fetchSignedIndex(profile: String): GameCoreManifest? {
+    private fun matchesCurrentIndex(profile: String, index: VerifiedIndex?): Boolean =
+        indexRevisions.matchesCached(profile, index?.manifest?.tag, index?.manifest?.created, index?.digest)
+
+    private suspend fun fetchSignedIndex(profile: String): VerifiedIndex? {
         require(profile in indexedProfiles)
         val raw = try {
             get("https://raw.githubusercontent.com/${BuildConfig.CORES_REPO}/refs/heads/core-index-$profile/index.json", optional = true)
@@ -288,7 +304,7 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
             currentCoroutineContext().ensureActive()
             indexRevisions.accept(profile, manifest.tag, manifest.created, digest)
             currentCoroutineContext().ensureActive()
-            return manifest
+            return VerifiedIndex(manifest, digest)
         } catch (error: kotlinx.serialization.SerializationException) {
             throw GameCoreSignatureException("invalid signed channel index")
         } catch (error: IllegalArgumentException) {
