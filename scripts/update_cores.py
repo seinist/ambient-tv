@@ -309,7 +309,9 @@ def main() -> int:
             latest["melondsds"] = wrapper
             if engine_status == "ERROR":
                 errors["melondsds"] = "engine ref unavailable"
-            elif wrapper != old_wrapper:
+            elif engine_status == "BLOCKED":
+                # Engine-only drift also blocks the dependency pair. Report
+                # it in the same manual-review summary as wrapper drift.
                 withheld["melondsds"] = old_wrapper
     changed = [c["core"] for c in selected if c["commit"] != latest[c["core"]]]
     engine_changed = melonds is not None and engine_update != melonds["melonds_engine"]["commit"]

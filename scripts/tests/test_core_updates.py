@@ -35,7 +35,8 @@ class CoreUpdateTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(updater, "core_candidate_compatible", side_effect=compatible))
             stack.enter_context(mock.patch.object(updater, "preflight_melonds_pair", side_effect=pair_preflight))
             stack.enter_context(mock.patch.object(sys, "argv", ["updater", mode] + ([selected] if selected else [])))
-            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            self.output = io.StringIO()
+            stack.enter_context(contextlib.redirect_stdout(self.output))
             return updater.main()
 
     @staticmethod
@@ -149,6 +150,11 @@ class CoreUpdateTest(unittest.TestCase):
         next(c for c in expected["cores"] if c["core"] == "melondsds")["melonds_engine"]["commit"] = NEW
         self.assertEqual(json.loads(self.cores.read_text()), expected)
         self.cores.write_text(json.dumps(original))
+        self.assertEqual(self.run_updater("--apply", engine_only, selected="melondsds",
+                                         pair_preflight=ValueError("engine drift")), 0)
+        self.assertEqual(json.loads(self.cores.read_text()), original)
+        self.assertIn("0 compatible core updates, 1 blocked, 0 unavailable, 0 current", self.output.getvalue())
+        self.assertIn("Manual review required (pins retained): melondsds", self.output.getvalue())
         self.assertEqual(self.run_updater("--apply", self.new_head, selected="melondsds",
                                          pair_preflight=ValueError("drift")), 0)
         self.assertEqual(json.loads(self.cores.read_text()), original)
@@ -301,7 +307,9 @@ class CoreUpdateTest(unittest.TestCase):
 
     def test_new_core_updates_validate_real_patch_and_android_recipe(self):
         from core_hotpath_remaining import PATCHES
-        from core_vulkan_frame_contract import CORE_SOURCES, SOFTWARE_CORE_PATCHES
+        from core_vulkan_frame_contract import (CORE_SOURCES, SOFTWARE_CORE_PATCHES,
+                                                VITAQUAKE2_FRAME_PATCHES, FREEINTV_CLEAR_OLD,
+                                                FREEINTV_PRESENT_OLD)
         catalog = json.loads(self.cores.read_text())
         for name in ("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera"):
             core = next(c for c in catalog["cores"] if c["core"] == name)
@@ -309,29 +317,37 @@ class CoreUpdateTest(unittest.TestCase):
                        "jni/Application.mk": b"APP_ABI := all"}
             for path, old, _ in PATCHES[name]:
                 sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+            drift = []
             if name in SOFTWARE_CORE_PATCHES:
                 path, = CORE_SOURCES[name]
                 for old, _ in SOFTWARE_CORE_PATCHES[name]:
                     sources[path] = sources.get(path, b"") + old.encode() + b"\n"
-            # Standalone renderers have their own production patch fixtures.
-            # Here verify the updater fetches every contract source and invokes
-            # the real build recipe; generic single-file patches run unmocked.
-            for path in CORE_SOURCES.get(name, ()):
-                sources.setdefault(path, b"renderer source")
-            framebuffer = (contextlib.nullcontext() if name in SOFTWARE_CORE_PATCHES or name not in CORE_SOURCES
-                           else mock.patch("core_build_policy.prepare_vulkan_frame_contract"))
+                drift.append((path, SOFTWARE_CORE_PATCHES[name][-1][0]))
+            elif name == "vitaquake2":
+                for path, changes in VITAQUAKE2_FRAME_PATCHES.items():
+                    sources[path] = sources.get(path, b"") + "\n".join(old for old, _ in changes).encode()
+                    drift.append((path, changes[-1][0]))
+            elif name == "freeintv":
+                path = "src/libretro.c"
+                row = "    multi_buffer[y * WORKSPACE_WIDTH + x] = 0;\r\n"
+                fixture = ("static void render_multi_screen(void)\r\n{\r\n"
+                           "    unsigned int* multi_buffer;\r\n" + FREEINTV_CLEAR_OLD +
+                           row * 19 +
+                           "if (y >= WORKSPACE_HEIGHT) continue;\r\n                for (x = h->x\r\n}\r\n"
+                           + FREEINTV_PRESENT_OLD)
+                sources[path] += fixture.encode()
+                drift.append((path, FREEINTV_PRESENT_OLD))
+            # The real build-policy and framebuffer patchers run sequentially
+            # on these fixtures, just like the optimized Android build.
+            self.assertTrue(CORE_SOURCES.get(name, set()) <= sources.keys())
             def fetch(url):
                 return sources[url.split(NEW + "/", 1)[1]]
-            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get, framebuffer as prepare:
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get:
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
-                if prepare is not None:
-                    self.assertEqual(prepare.call_args.args[-1], name)
                 self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
                                  set(sources))
-                if name in SOFTWARE_CORE_PATCHES:
-                    path, = CORE_SOURCES[name]
+                for path, old in drift:
                     original = sources[path]
-                    old, _ = SOFTWARE_CORE_PATCHES[name][-1]
                     sources[path] = original.replace(old.encode(), b"changed renderer anchor")
                     self.assertFalse(updater.core_candidate_compatible(core, NEW))
                     sources[path] = original
