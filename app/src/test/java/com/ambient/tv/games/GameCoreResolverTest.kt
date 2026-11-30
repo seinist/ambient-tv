@@ -128,4 +128,18 @@ class GameCoreResolverTest {
         assertSame(state, state.withGameCoreSelection(system, "game", system.core, GameCoreSource.AMBIENT))
         assertEquals("preserved", state.values["unrelated"])
     }
+
+    @Test fun standaloneProfileChangesDoNotReviveAnAutomaticEmulatorOverride() {
+        val alternate = system.core("snes9x2010")!!
+        val initial = GameSettingsState()
+            .withSystemCoreSelection(system, alternate, GameCoreSource.OPTIMIZED)
+            .withGameCoreSelection(system, "game", null, GameCoreSource.AUTO)
+        val changed = initial.withGameCoreSource("game", GameCoreSource.OPTIMIZED)
+        val backToAuto = changed.withGameCoreSource("game", GameCoreSource.AUTO)
+        assertEquals(alternate, changed.gameCore(system, "game"))
+        assertEquals(alternate, backToAuto.gameCore(system, "game"))
+        assertEquals(listOf(alternate), backToAuto.automaticCoreCandidates(system, "game", "sfc"))
+        assertSame(backToAuto, backToAuto.withGameCoreSource("game", GameCoreSource.AUTO))
+        assertEquals(system.core, initial.withGameCoreSource("game", GameCoreSource.AUTO).gameCore(system, "game"))
+    }
 }
