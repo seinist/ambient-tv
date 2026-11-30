@@ -1,0 +1,104 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -700,9 +700,34 @@
+     } else {
+         auto extensions = requiredDeviceExtensions();
+         VkPhysicalDeviceFeatures requiredFeatures {};
+-        negotiatedDevice = negotiation->create_device(
+-            &context, instance, gpu, surface, &coreGetInstanceProcAddr,
+-            extensions.data(), static_cast<unsigned>(extensions.size()), nullptr, 0, &requiredFeatures);
++        // v1 cores such as Mupen64Plus-Next explicitly accept the frontend's
++        // required extensions. Never infer enablement from a proc address.
++        const auto requestedGpu = gpu;
++        const auto baseCount = extensions.size();
++        const auto fenceFeatures = preferAsyncCoreBridge.load(std::memory_order_relaxed)
++            ? bridgeFenceFeatures() : 0;
++        constexpr VkExternalSemaphoreFeatureFlags requiredFenceFeatures =
++            VK_EXTERNAL_SEMAPHORE_FEATURE_IMPORTABLE_BIT |
++            VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT;
++        bool enableCoreFences = requestedGpu &&
++            (fenceFeatures & requiredFenceFeatures) == requiredFenceFeatures;
++        if (enableCoreFences) extensions.push_back(VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME);
++        negotiatedDevice = negotiation->create_device(
++            &context, instance, gpu, surface, &coreGetInstanceProcAddr,
++            extensions.data(), static_cast<unsigned>(extensions.size()), nullptr, 0, &requiredFeatures);
++        if (!negotiatedDevice && enableCoreFences) {
++            LOGW("Core rejected optional SYNC_FD extension; retrying baseline device");
++            extensions.resize(baseCount);
++            context = {};
++            enableCoreFences = false;
++            negotiatedDevice = negotiation->create_device(
++                &context, instance, gpu, surface, &coreGetInstanceProcAddr,
++                extensions.data(), static_cast<unsigned>(extensions.size()), nullptr, 0, &requiredFeatures);
++        }
++        // Only a successful negotiation for the probed physical device
++        // establishes extension and handle support for both directions.
++        bridgeFenceEnabled = bridgeWriteFenceEnabled =
++            negotiatedDevice && enableCoreFences && context.gpu == requestedGpu;
+     }
+ 
+     if (!negotiatedDevice) return false;
+@@ -950,6 +950,8 @@
+-    // Experimental, default-off and limited to a device we create ourselves.
+-    // Custom drivers and core-negotiated devices retain the proven CPU handoff.
+-    char value[PROP_VALUE_MAX] {};
+-    if (__system_property_get("debug.ambient.game_sync_fd", value) <= 0 ||
+-        strcmp(value, "1") != 0 || driverConfig.isCustom() ||
++    // Default-off; explicitly opted-in v1 core negotiation may also use
++    // this capability query. Custom drivers retain the proven CPU handoff.
++    char value[PROP_VALUE_MAX] {};
++    const bool diagnostic = __system_property_get("debug.ambient.game_sync_fd", value) > 0 &&
++        strcmp(value, "1") == 0;
++    if ((!diagnostic && !preferAsyncCoreBridge.load(std::memory_order_relaxed)) ||
++        driverConfig.isCustom() || !gpu ||
+         !vk.enumerateDeviceExtensionProperties || !vk.getPhysicalDeviceProperties) return 0;
+@@ -1300,8 +1300,10 @@
+     unsigned syncCount = 1;
+ #if defined(__ANDROID__)
+     char dualSlots[PROP_VALUE_MAX] {};
+-    if (__system_property_get("debug.ambient.game_dual_slots", dualSlots) > 0 &&
+-            std::strcmp(dualSlots, "1") == 0 && bridgeFenceEnabled && bridgeWriteFenceEnabled)
++    const bool diagnostic = __system_property_get("debug.ambient.game_dual_slots", dualSlots) > 0 &&
++        std::strcmp(dualSlots, "1") == 0;
++    if ((diagnostic || preferAsyncCoreBridge.load(std::memory_order_relaxed)) &&
++            bridgeFenceEnabled && bridgeWriteFenceEnabled && vk.importSemaphoreFd && vk.getSemaphoreFd)
+         syncCount = 2;
+ #endif
+     if (!coreSync.open(syncCount)) {
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -103,3 +103,6 @@
+     void setPreferDirectBridge(bool enabled) noexcept {
+         preferDirectBridge.store(enabled, std::memory_order_relaxed);
+     }
++    void setPreferAsyncCoreBridge(bool enabled) noexcept {
++        preferAsyncCoreBridge.store(enabled, std::memory_order_relaxed);
++    }
+@@ -500,2 +500,4 @@
+     std::atomic<bool> preferDirectBridge { true };
++    // Session-start preference: the libretro sync mask never changes live.
++    std::atomic<bool> preferAsyncCoreBridge { false };
+     std::atomic<uint32_t> coreSourceFormat { 0 };
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -805,4 +805,10 @@
+     VulkanBackend::getInstance().setPreferDirectBridge(enabled == JNI_TRUE);
+ }
+ 
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setPreferAsyncCoreBridge(
++    JNIEnv*, jclass, jboolean enabled
++) {
++    VulkanBackend::getInstance().setPreferAsyncCoreBridge(enabled == JNI_TRUE);
++}
++
+ JNIEXPORT jint JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getSoftwareFramebufferStatus(
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -135,2 +135,3 @@
+     public static native void setPreferDirectBridge(boolean enabled);
++    public static native void setPreferAsyncCoreBridge(boolean enabled);
+     public static native int getSoftwareFramebufferStatus();
