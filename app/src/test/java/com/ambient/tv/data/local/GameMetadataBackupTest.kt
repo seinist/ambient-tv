@@ -18,7 +18,9 @@ class GameMetadataBackupTest {
     private val json = Json { ignoreUnknownKeys = true }
     private val keys = GameMetadataCredentials(screenScraperDevId = "test-app", screenScraperDevPassword = "dev-secret",
         screenScraperUser = "user", screenScraperPassword = "user-secret", theGamesDbApiKey = "tgdb-secret")
-    private val options = GameMetadataOptions(GameMetadataProviderIds.SCREENSCRAPER, automatic = false, region = "jp", language = "de")
+    private val options = GameMetadataOptions(GameMetadataProviderIds.SCREENSCRAPER, automatic = false, region = "jp", language = "de",
+        showScanProgress = false, downloadBackdrops = true, downloadTitleScreens = true,
+        downloadThumbnailPacks = true, artworkCacheMb = 4096)
     private fun store(): Triple<AppPreferences, TokenStore, SettingsBackupManager> {
         val preferences = AppPreferences(memoryPreferences())
         val tokens = TokenStore(memoryPreferences(), preferences)

@@ -515,6 +515,44 @@ class GameLibraryRepositoryQueryTest {
         } finally { metadata.closeForTests() }
     }
 
+    @Test fun automaticArtworkBudgetAdaptsToDiskSpaceAndExplicitLimits() {
+        val mib = 1024L * 1024L
+        assertEquals(2048 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(0, 8192 * mib, 0))
+        assertEquals(256 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(256, 8192 * mib, 0))
+        assertEquals(64 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(2048, 192 * mib, 0))
+    }
+
+    @Test fun importingDatPublishesFilenameMatchesBeforeAnyEnrichment() = runBlocking {
+        seed("a", filename = "[Release] First Game (Europe).sfc", title = "INTERNAL FIRST")
+        seed("z", filename = "[Release] Last Game (Europe).sfc", title = "INTERNAL LAST")
+        val library = repository()
+        library.importDat("snes", """<datafile>
+            <game name="First Game (Europe)"><rom crc="AABBCCDD"/></game>
+            <game name="Last Game (Europe)"><rom crc="AABBCCEE"/></game>
+            </datafile>""".byteInputStream())
+        assertEquals("First Game (Europe)", library.metadata("a")?.title)
+        assertEquals("Last Game (Europe)", library.metadata("z")?.title)
+        assertNull(library.game("a")?.verifiedTitle)
+    }
+
+    @Test fun entireFolderGetsLocalCatalogNamesWithoutArtworkOrRomReads() = runBlocking {
+        seed("a", filename = "[Release] First Game (Europe).sfc", title = "INTERNAL FIRST")
+        seed("z", filename = "[Release] Last Game (Europe).sfc", title = "INTERNAL LAST")
+        val library = repository()
+        library.importDat("snes", """<datafile>
+            <game name="First Game (Europe)"><rom crc="AABBCCDD"/></game>
+            <game name="Last Game (Europe)"><rom crc="AABBCCEE"/></game>
+            </datafile>""".byteInputStream())
+        val metadata = metadataRepository(library, okhttp3.Interceptor {
+            throw AssertionError("Local catalog resolution must not request artwork")
+        })
+        try {
+            metadata.resolveFolderCatalogNames("snes")
+            assertEquals("First Game (Europe)", library.metadata("a")?.title)
+            assertEquals("Last Game (Europe)", library.metadata("z")?.title)
+        } finally { metadata.closeForTests() }
+    }
+
     @Test fun automaticCatalogNameUpdatesBrowseAndSurvivesMissingArtworkAndReopen() = runBlocking {
         seed("one", filename = "[Release] Super Mario World (Europe) [!].sfc", title = "INTERNAL NAME")
         val library = repository()

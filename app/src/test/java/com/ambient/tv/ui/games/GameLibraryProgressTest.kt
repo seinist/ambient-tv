@@ -23,6 +23,18 @@ class GameLibraryProgressTest {
         })
     }
 
+    @Test fun durableQueueRetainsRequestIdentityAndCheckpoint() {
+        val first = GameLibraryWork.Request("folder", true, "nds")
+        val restarted = GameLibraryWork.Request("folder", true, "nds")
+        val checkpoint = first.copy(indexed = true, indexedToken = "source-fingerprint")
+        val pending = mutableListOf(checkpoint, restarted)
+        val restored = GameLibraryWork.decode(GameLibraryWork.encode(pending))
+        assertEquals(pending, restored)
+        pending.remove(checkpoint)
+        assertEquals(listOf(restarted), pending)
+        assertFalse(first == restarted)
+    }
+
     @Test fun downloadingMatchingAndEnrichingReportDistinctWorkWithCurrentCounts() {
         val context = context("en")
         val downloading = GameLibraryUiState(scanning = true, scanPhase = GameLibraryScanPhase.NAME_DATABASES,
@@ -31,6 +43,9 @@ class GameLibraryProgressTest {
         val matching = downloading.copy(scanPhase = GameLibraryScanPhase.MATCHING_NAMES,
             scanProcessed = 7, scanDiscovered = 15)
         assertEquals("Matching game names: 7 / 15", gameLibraryProgressMessage(context, matching))
+        val pack = matching.copy(scanPhase = GameLibraryScanPhase.ARTWORK_PACKS, scanProcessed = 7, scanDiscovered = 15)
+        assertEquals("Thumbnail pack: 7 / 15 MiB", gameLibraryProgressMessage(context, pack))
+        assertEquals("Downloading thumbnail pack: 7 MiB", gameLibraryProgressMessage(context, pack.copy(scanDiscovered = 0)))
         val enriching = matching.copy(scanPhase = GameLibraryScanPhase.METADATA, enriching = true,
             scanProcessed = 3, scanDiscovered = 15)
         assertEquals("Game information: 3 / 15", gameLibraryProgressMessage(context, enriching))
