@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "vulkanslanggeometry.h"
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <string>
@@ -11,6 +12,8 @@
 #include <map>
 #include <set>
 #include <vector>
+#include <utility>
+#include <initializer_list>
 
 namespace libretrodroid {
 
@@ -50,39 +53,52 @@ class SlangGraphBudget {
             format == "R32G32_SFLOAT" || format == "R32G32_UINT") return 8;
         return 16;
     }
-    static unsigned shaderBytes(const std::string& path) {
+    // The signed archive caps the combined pass/LUT payload at 2 MiB,
+    // independently of the descriptor's own 16 KiB limit.
+    static bool admitResourceSize(std::streamoff size, size_t minimum, size_t& total) noexcept {
+        constexpr size_t maxResource=512u*1024u, maxGraph=2u*1024u*1024u;
+        if (size<0 || static_cast<uint64_t>(size)<minimum ||
+            static_cast<uint64_t>(size)>maxResource || total>maxGraph ||
+            static_cast<uint64_t>(size)>maxGraph-total) return false;
+        total+=static_cast<size_t>(size);
+        return true;
+    }
+    // Zero denotes an unavailable or oversized source, not a format estimate.
+    static unsigned shaderBytes(const std::string& path, size_t& resourceBytes) {
         std::ifstream in(path, std::ios::binary | std::ios::ate);
-        if (!in || in.tellg() <= 0 || in.tellg() > 512 * 1024) return 16;
-        const auto size = static_cast<size_t>(in.tellg());
+        if (!in) return 0;
+        const auto end = in.tellg();
+        if (!admitResourceSize(end,1,resourceBytes)) return 0;
+        const auto size = static_cast<size_t>(end);
         std::string source(size, '\0');
         in.seekg(0);
-        if (!in.read(source.data(), static_cast<std::streamsize>(size))) return 16;
+        if (!in.read(source.data(), static_cast<std::streamsize>(size))) return 0;
         // librashader uses RGBA8 when no format pragma is present.
-        // Count all possible pragma spellings conservatively rather than
-        // allowing a conditional/commented directive to underbudget an image.
+        // Match whitespace variants accepted by the signed-source policy,
+        // including "# pragma" and tabs. A second directive is ambiguous
+        // even if the first one was canonical. Comments can only increase
+        // this estimate; they must never hide a larger format.
         unsigned result = 4;
         size_t pos = 0;
         bool found = false;
-        while ((pos = source.find("#pragma", pos)) != std::string::npos) {
-            const auto end = source.find('\n', pos);
-            auto line = std::string_view(source).substr(pos, end == std::string::npos ? std::string::npos : end-pos);
-            pos += 7;
-            line.remove_prefix(7);
-            const auto first = line.find_first_not_of(" \t");
+        constexpr std::string_view whitespace = " \t\r\n\v\f";
+        while ((pos = source.find("pragma", pos)) != std::string::npos) {
+            auto tail = std::string_view(source).substr(pos + 6);
+            pos += 6;
+            if (tail.empty() || whitespace.find(tail.front()) == std::string_view::npos) continue;
+            const auto first = tail.find_first_not_of(whitespace);
             if (first == std::string_view::npos) continue;
-            line.remove_prefix(first);
-            if (line.substr(0, 6) != "format") continue;
-            line.remove_prefix(6);
-            const auto start = line.find_first_not_of(" \t");
-            if (start == std::string_view::npos || found) return 16;
-            line.remove_prefix(start);
-            line = line.substr(0, line.find_first_of(" \t\r"));
-            result = std::max(result, formatBytes(line));
+            tail.remove_prefix(first);
+            if (tail.substr(0, 6) != "format") continue;
+            tail.remove_prefix(6);
+            if (found || tail.empty() || whitespace.find(tail.front()) == std::string_view::npos)
+                return 16;
+            const auto start = tail.find_first_not_of(whitespace);
+            if (start == std::string_view::npos) return 16;
+            tail.remove_prefix(start);
+            result = std::max(result, formatBytes(tail.substr(0, tail.find_first_of(whitespace))));
             found = true;
         }
-        // Noncanonical preprocessor whitespace might change the runtime parser.
-        // A suspicious format directive is deliberately not optimized.
-        if (!found && source.find("pragma format") != std::string::npos) return 16;
         return result;
     }
 
@@ -138,26 +154,104 @@ class SlangGraphBudget {
     static bool parameterNumber(std::string_view value) noexcept {
         if (value.empty() || value.size() > 32) return false;
         size_t i = 0;
-        const auto sign = [&] { if (i < value.size() && (value[i]=='+' || value[i]=='-')) ++i; };
-        const auto digits = [&] {
+        if (value[i]=='+' || value[i]=='-') ++i;
+        // Compare decimal magnitude without locale-sensitive conversion or
+        // integer overflow. Mirror the signed manifest's abs(value)<=10000.
+        int integerDigits = 0, digitCount = 0, firstNonzero = -1;
+        char leading = '0';
+        bool nonzeroTail = false;
+        const auto digits = [&](bool integer) {
             const size_t start = i;
-            while (i < value.size() && value[i]>='0' && value[i]<='9') ++i;
+            while (i < value.size() && value[i]>='0' && value[i]<='9') {
+                const char c = value[i++];
+                if (integer) ++integerDigits;
+                if (c!='0') {
+                    if (firstNonzero<0) { firstNonzero=digitCount; leading=c; }
+                    else nonzeroTail=true;
+                }
+                ++digitCount;
+            }
             return i != start;
         };
-        sign();
-        bool found = digits();
-        if (i < value.size() && value[i]=='.') { ++i; found = digits() || found; }
+        bool found = digits(true);
+        if (i < value.size() && value[i]=='.') { ++i; found = digits(false) || found; }
         if (!found) return false;
+        int exponent = 0;
         if (i < value.size() && (value[i]=='e' || value[i]=='E')) {
-            ++i; sign();
-            if (!digits()) return false;
+            ++i;
+            bool negative = false;
+            if (i < value.size() && (value[i]=='+' || value[i]=='-')) negative=value[i++]=='-';
+            const size_t start = i;
+            while (i < value.size() && value[i]>='0' && value[i]<='9') {
+                exponent=exponent*10+(value[i++]-'0');
+                // Double.toString() never emits an exponent outside this range.
+                if (exponent>324) return false;
+            }
+            if (i==start) return false;
+            if (negative) exponent=-exponent;
         }
-        return i == value.size();
+        if (i!=value.size()) return false;
+        if (firstNonzero<0) return true;
+        const int magnitude=integerDigits-firstNonzero-1+exponent;
+        return magnitude<4 || (magnitude==4 && leading=='1' && !nonzeroTail);
+    }
+    // Mirror the signed pack's PNG header/size bounds. Vulkan uploads
+    // LUTs as BGRA8 without mipmaps; at most four 1024x1024 images fit the
+    // reserved 16 MiB nominal texel budget. Full PNG decoding stays in
+    // librashader; the Android installer also checks the signed hash.
+    static bool validLutHeader(const std::string& path, size_t& resourceBytes) {
+        std::ifstream in(path,std::ios::binary | std::ios::ate);
+        if (!in || !admitResourceSize(in.tellg(),33,resourceBytes)) return false;
+        std::array<unsigned char,33> bytes {};
+        in.seekg(0);
+        if (!in.read(reinterpret_cast<char*>(bytes.data()),bytes.size())) return false;
+        constexpr std::array<unsigned char,8> signature {137,80,78,71,13,10,26,10};
+        if (!std::equal(signature.begin(),signature.end(),bytes.begin())) return false;
+        const auto be32 = [&](size_t i) {
+            return (uint32_t(bytes[i])<<24) | (uint32_t(bytes[i+1])<<16) |
+                (uint32_t(bytes[i+2])<<8) | uint32_t(bytes[i+3]);
+        };
+        if (be32(8)!=13 || be32(12)!=0x49484452u) return false;
+        const uint32_t w=be32(16), h=be32(20);
+        return w>=1 && w<=1024 && h>=1 && h<=1024 &&
+            (bytes[24]==8 || bytes[24]==16) &&
+            (bytes[25]==0 || bytes[25]==2 || bytes[25]==4 || bytes[25]==6);
     }
     // The pinned parser resolves named parameters/textures before many pass
     // directives, and interprets otherwise unknown file values as implicit
     // LUTs. Admit only the typed writer's bounded declared bindings.
-    static bool validateBindings(Bindings& bindings, unsigned count) {
+    static bool distinctBindings(const std::vector<std::string>& aliases,
+                                 const std::vector<std::string>& textures,
+                                 const std::vector<std::string>& parameters,
+                                 const std::set<std::string>& names) {
+        const auto lower = [](std::string value) {
+            for (char& c : value) if (c>='A' && c<='Z') c += 'a'-'A';
+            return value;
+        };
+        std::set<std::string> derived;
+        std::vector<std::string> prefixes;
+        const auto reserve = [&](const std::string& alias, auto suffixes) {
+            const auto base = lower(alias);
+            prefixes.push_back(base+"_");
+            for (const auto suffix : suffixes) {
+                const auto key = base+suffix;
+                if (names.count(key) || !derived.insert(key).second) return false;
+            }
+            return true;
+        };
+        for (const auto& alias : aliases)
+            if (!reserve(alias,std::initializer_list<const char*>{"size","feedback","feedbacksize"})) return false;
+        for (const auto& texture : textures)
+            if (!reserve(texture,std::initializer_list<const char*>{"size","_linear","_wrap_mode","_mipmap"})) return false;
+        for (const auto& parameter : parameters) {
+            const auto key=lower(parameter);
+            for (const auto& prefix : prefixes)
+                if (key.compare(0,prefix.size(),prefix)==0) return false;
+        }
+        return true;
+    }
+    static bool validateBindings(Bindings& bindings, unsigned count, const std::string& directory,
+                                 size_t& resourceBytes) {
         const auto take = [&](const std::string& key, std::string& value) {
             const auto it = bindings.find(key);
             if (it == bindings.end()) return false;
@@ -171,6 +265,7 @@ class SlangGraphBudget {
         };
         std::string value;
         std::set<std::string> names;
+        std::vector<std::string> aliases;
         const auto claim = [&](std::string_view symbol) {
             if (!safeSymbol(symbol)) return false;
             std::string lower(symbol);
@@ -181,7 +276,10 @@ class SlangGraphBudget {
             const auto n = std::to_string(i);
             if (take("filter_linear"+n,value) && !boolean(value)) return false;
             if (take("wrap_mode"+n,value) && !wrap(value)) return false;
-            if (take("alias"+n,value) && !claim(value)) return false;
+            if (take("alias"+n,value)) {
+                if (!claim(value)) return false;
+                aliases.push_back(value);
+            }
         }
         const auto list = [&](const char* key, size_t limit, std::vector<std::string>& out) {
             std::string raw;
@@ -197,13 +295,14 @@ class SlangGraphBudget {
             }
         };
         std::vector<std::string> parameters, textures;
-        if (!list("parameters",32,parameters) || !list("textures",4,textures)) return false;
+        if (!list("parameters",32,parameters) || !list("textures",4,textures) ||
+            !distinctBindings(aliases,textures,parameters,names)) return false;
         for (const auto& name : parameters)
             if (!take(name,value) || !parameterNumber(value)) return false;
         for (size_t i=0;i<textures.size();++i) {
             const auto& name = textures[i];
             if (!take(name,value) || value!="lut"+std::to_string(i)+".png" ||
-                !take(name+"_linear",value) || !boolean(value) ||
+                !validLutHeader(directory+value,resourceBytes) || !take(name+"_linear",value) || !boolean(value) ||
                 !take(name+"_wrap_mode",value) || !wrap(value) ||
                 !take(name+"_mipmap",value) || value!="false") return false;
         }
@@ -267,7 +366,7 @@ public:
         const auto directory = slash == std::string::npos ? std::string() : path.substr(0, slash+1);
         std::string line;
         Bindings bindings;
-        size_t bytes = 0;
+        size_t bytes = 0, resourceBytes = 0;
         while (std::getline(in, line)) {
             bytes += line.size() + 1;
             if (bytes > 16 * 1024 || line.size() > 4096) return;
@@ -302,8 +401,9 @@ public:
                 auto& pass = passes[index];
                 const auto expected = "pass" + std::to_string(index) + ".slang";
                 if (pass.sourceSeen || value != expected) return;
+                pass.texelBytes = shaderBytes(directory + expected,resourceBytes);
+                if (!pass.texelBytes) return;
                 pass.sourceSeen = true;
-                pass.texelBytes = shaderBytes(directory + expected);
                 continue;
             }
             const auto floating = passIndex("float_framebuffer", index);
@@ -342,7 +442,7 @@ public:
             }
             if (!assigned && !bindings.emplace(std::string(key),std::string(value)).second) return;
         }
-        if (!count || in.bad() || !validateBindings(bindings,count)) return;
+        if (!count || in.bad() || !validateBindings(bindings,count,directory,resourceBytes)) return;
         for (unsigned i = 0; i < count; ++i) {
             if (!axisValid(passes[i].x) || !axisValid(passes[i].y) ||
                 !passes[i].sourceSeen || (passes[i].floatTarget && passes[i].srgbTarget)) return;

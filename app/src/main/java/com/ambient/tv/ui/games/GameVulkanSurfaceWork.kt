@@ -80,6 +80,34 @@ internal class GameVulkanPresentationEvidence {
     }
 }
 
+/** Coalesce identical outstanding status polls for the same generation.
+ * Explicit negative requests are FIFO barriers and always reach the GL thread.
+ * A later negative request invalidates any queued positive request, even
+ * within the same generation. Never cache the native gate's applied value:
+ * the backend may independently revoke it after a failed frame.
+ */
+internal class GameVulkanFullscreenRequests {
+    class Ticket internal constructor(val generation: Long, val enable: Boolean)
+    private var pending: Ticket? = null
+
+    @Synchronized fun request(generation: Long, enable: Boolean, statusPoll: Boolean = false): Ticket? {
+        val old = pending
+        if ((enable || statusPoll) && old?.enable == enable && old.generation == generation) return null
+        return Ticket(generation, enable).also { pending = it }
+    }
+
+    /** A stale positive request is a no-op, not an extra negative barrier. */
+    @Synchronized fun begin(ticket: Ticket): Boolean {
+        val current = pending === ticket
+        if (current) pending = null
+        return !ticket.enable || current
+    }
+
+    @Synchronized fun enqueueFailed(ticket: Ticket) {
+        if (pending === ticket) pending = null
+    }
+}
+
 /** UI-thread-only timeout token. Every Surface callback invalidates its predecessor. */
 internal class GameVulkanSurfaceWatchdog {
     private var epoch = 0L
@@ -99,6 +127,14 @@ internal class GameVulkanSurfaceWatchdog {
 
     fun shouldDemote(token: Long, fullscreen: Boolean, confirmed: Boolean): Boolean =
         token == epoch && fullscreen && !confirmed
+
+    /** A successful timeout observation is evidence even if no status poll saw it.
+     * Stale callbacks and callbacks after demotion must not seed a new recovery window.
+     */
+    fun timeoutExpired(token: Long, fullscreen: Boolean, confirmed: Boolean): Boolean {
+        if (token == epoch && fullscreen && confirmed) observeConfirmation(true)
+        return shouldDemote(token, fullscreen, confirmed)
+    }
 
     companion object {
         fun matchesMode(fullscreen: Boolean, width: Int, height: Int): Boolean =

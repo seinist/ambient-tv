@@ -4,6 +4,93 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameVulkanSurfaceWorkTest {
+    @Test fun gateQueueInterleavingsKeepExplicitBarriersAndLatestIntent() {
+        for (bits in 0 until 4096) {
+            val requests = GameVulkanFullscreenRequests()
+            val tickets = mutableListOf<GameVulkanFullscreenRequests.Ticket>()
+            var expected: GameVulkanFullscreenRequests.Ticket? = null
+            var generation = 1L
+            repeat(6) { step ->
+                when ((bits shr (2 * step)) and 3) {
+                    0, 1 -> {
+                        val enable = ((bits shr (2 * step)) and 3) == 1
+                        if (step == 3) generation++
+                        val poll = step % 2 == 0
+                        val duplicate = (enable || poll) && expected?.enable == enable &&
+                            expected?.generation == generation
+                        val ticket = requests.request(generation, enable, poll)
+                        assertEquals(duplicate, ticket == null)
+                        if (ticket != null) {
+                            tickets.add(ticket)
+                            expected = ticket
+                        }
+                    }
+                    2 -> if (tickets.isNotEmpty()) {
+                        val ticket = tickets.removeAt(0)
+                        assertEquals(!ticket.enable || expected === ticket, requests.begin(ticket))
+                        if (expected === ticket) expected = null
+                    }
+                    3 -> if (tickets.isNotEmpty()) {
+                        val ticket = tickets.removeAt(tickets.lastIndex)
+                        requests.enqueueFailed(ticket)
+                        if (expected === ticket) expected = null
+                    }
+                }
+            }
+            for (ticket in tickets) {
+                assertEquals(!ticket.enable || expected === ticket, requests.begin(ticket))
+                if (expected === ticket) expected = null
+            }
+            val ticket = checkNotNull(requests.request(generation, true))
+            repeat(8) { assertNull(requests.request(generation, true)) }
+            assertTrue(requests.begin(ticket))
+        }
+    }
+
+    @Test fun gateRequestsCoalesceOnlyWhilePositiveRequestIsQueued() {
+        val requests = GameVulkanFullscreenRequests()
+        val first = checkNotNull(requests.request(1, true))
+        repeat(1000) { assertNull(requests.request(1, true)) }
+        assertTrue(requests.begin(first))
+        // Native may revoke on its own: a later poll must reassert the gate.
+        val next = checkNotNull(requests.request(1, true))
+        assertTrue(requests.begin(next))
+        val failed = checkNotNull(requests.request(1, true))
+        requests.enqueueFailed(failed)
+        assertTrue(requests.begin(checkNotNull(requests.request(1, true))))
+    }
+
+    @Test fun fallbackPollsCoalesceButExplicitBarriersNeverDisappear() {
+        val requests = GameVulkanFullscreenRequests()
+        val first = checkNotNull(requests.request(1, false, statusPoll = true))
+        repeat(1000) { assertNull(requests.request(1, false, statusPoll = true)) }
+        val barrier = checkNotNull(requests.request(1, false))
+        assertTrue(requests.begin(first))
+        repeat(1000) { assertNull(requests.request(1, false, statusPoll = true)) }
+        assertTrue(requests.begin(barrier))
+        val retry = checkNotNull(requests.request(1, false, statusPoll = true))
+        requests.enqueueFailed(retry)
+        assertTrue(requests.begin(checkNotNull(requests.request(1, false, statusPoll = true))))
+    }
+
+    @Test fun negativeGateBarriersAndNewGenerationsSupersedeQueuedEnables() {
+        val requests = GameVulkanFullscreenRequests()
+        val old = checkNotNull(requests.request(1, true))
+        val off = checkNotNull(requests.request(1, false))
+        val secondOff = checkNotNull(requests.request(1, false))
+        val next = checkNotNull(requests.request(2, true))
+        assertFalse(requests.begin(old))
+        assertTrue(requests.begin(off))
+        assertTrue(requests.begin(secondOff))
+        requests.enqueueFailed(old)
+        assertNull(requests.request(2, true))
+        assertTrue(requests.begin(next))
+        val oldGeneration = checkNotNull(requests.request(2, true))
+        val newGeneration = checkNotNull(requests.request(3, true))
+        assertFalse(requests.begin(oldGeneration))
+        assertTrue(requests.begin(newGeneration))
+    }
+
     @Test fun metadataChangesDoNotRetireAnUnchangedWindow() {
         val work = GameVulkanSurfaceWork<String>()
         assertTrue(work.needsAttachment(1))
@@ -60,6 +147,21 @@ class GameVulkanSurfaceWorkTest {
         val next = watchdog.advance()
         assertFalse(watchdog.shouldDemote(recovery, true, false))
         assertTrue(watchdog.shouldDemote(next, true, false))
+    }
+
+    @Test fun timeoutConfirmationRearmsRecoveryEvenWithoutAnInterveningStatusPoll() {
+        for (prior in listOf(false, true)) for (stale in listOf(false, true))
+            for (fullscreen in listOf(false, true)) for (confirmed in listOf(false, true)) {
+                val watchdog = GameVulkanSurfaceWatchdog()
+                val old = watchdog.advance()
+                val current = watchdog.advance()
+                watchdog.observeConfirmation(prior)
+                assertEquals(!stale && fullscreen && !confirmed,
+                    watchdog.timeoutExpired(if (stale) old else current, fullscreen, confirmed))
+                assertEquals(prior || (!stale && fullscreen && confirmed),
+                    watchdog.observeConfirmation(false))
+                assertFalse(watchdog.observeConfirmation(false))
+            }
     }
 
     @Test fun reenabledDiagnosticRequiresNewAttachmentEvenWhenDetachWasNotExecuted() {

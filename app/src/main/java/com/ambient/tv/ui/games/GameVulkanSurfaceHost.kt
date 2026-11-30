@@ -51,6 +51,7 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var diagnosticRevision = 0L
     @Volatile private var probeSerial = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
+    private val fullscreenRequests = GameVulkanFullscreenRequests()
     @Volatile private var disposed = false
     // A rejected retirement may retain a live native window.
     @Volatile private var nativeAttached = false
@@ -90,6 +91,7 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var fullscreenSurfaceReady = false
     @Volatile private var surfaceMatchesMode = false
     private val surfaceWatchdog = GameVulkanSurfaceWatchdog()
+    private var watchdogTimeout: Runnable? = null
     private var lastStatus = GameVulkanSdrStatus()
 
     private val probeSurface = SurfaceView(context).apply {
@@ -301,7 +303,7 @@ internal class GameVulkanSurfaceHost(
         }
         setNativeFullscreenGate(GameVulkanFullscreenPolicy.canSkipGles(
             fullscreenRequested, fullscreenVisible, fullscreenSurfaceReady && confirmed(lastStatus), lastStatus, outputTransfer,
-        ))
+        ), statusPoll = true)
     }
 
     private fun promoteToFullscreen() {
@@ -325,20 +327,30 @@ internal class GameVulkanSurfaceHost(
         onNativeStatus(lastStatus)
     }
 
+    private fun clearSurfaceWatchdogTimeout() {
+        watchdogTimeout?.let { main.removeCallbacks(it) }
+        watchdogTimeout = null
+    }
+
     private fun refreshSurfaceWatchdog() {
+        clearSurfaceWatchdogTimeout()
         val attempt = surfaceWatchdog.advance()
         if (!fullscreenVisible || disposed) return
-        main.postDelayed({
-            if (surfaceWatchdog.shouldDemote(attempt, !disposed && fullscreenVisible,
+        val timeout = Runnable {
+            watchdogTimeout = null
+            if (surfaceWatchdog.timeoutExpired(attempt, !disposed && fullscreenVisible,
                     fullscreenSurfaceReady && confirmed(readNativeStatus()))) {
                 fullscreenRequested = false
                 demoteToProbe()
                 onFullscreenLost()
             }
-        }, 5000L)
+        }
+        watchdogTimeout = timeout
+        main.postDelayed(timeout, 5000L)
     }
 
     private fun demoteToProbe() {
+        clearSurfaceWatchdogTimeout()
         setNativeFullscreenGate(false)
         fullscreenSurfaceReady = false
         if (!fullscreenVisible) return
@@ -385,18 +397,19 @@ internal class GameVulkanSurfaceHost(
             SURFACE_DETACH_WAIT_MS)
     }
 
-    private fun setNativeFullscreenGate(enabled: Boolean) {
+    private fun setNativeFullscreenGate(enabled: Boolean, statusPoll: Boolean = false) {
         if (!canProbe) return
-        val token = generation
+        val ticket = fullscreenRequests.request(generation, enabled, statusPoll) ?: return
         runCatching { retro.queueEvent {
+            if (!fullscreenRequests.begin(ticket)) return@queueEvent
             // The native backend additionally checks success of the exact frame
             // being rendered. A delayed UI status never suppresses a failed frame.
             LibretroDroid.setNativeVulkanFullscreenActive(
-                enabled && !disposed && token == generation && nativeSdrDiagnostic &&
+                ticket.enable && !disposed && ticket.generation == generation && nativeSdrDiagnostic &&
                     fullscreenRequested && fullscreenVisible && fullscreenSurfaceReady &&
                     confirmed(readNativeStatus()),
             )
-        } }
+        } }.onFailure { fullscreenRequests.enqueueFailed(ticket) }
     }
 
     private fun tryProbe() {

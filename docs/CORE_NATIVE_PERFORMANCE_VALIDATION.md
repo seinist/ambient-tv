@@ -483,3 +483,39 @@ The production build contains no replay hook instructions. The signed proof
 requires complete input replay, nonzero output PCM and non-debuggable policy.
 Citra direct read/write instrumentation emits an atomic increment after each
 successful direct memory instruction only in diagnostic JIT sessions.
+
+## Unpublished melonDS GPU candidates (PR #583)
+
+The GLES-only and native Vulkan candidates are diagnostic builds, **not**
+additional regular core profiles or signed releases. The melonDS GPU candidate
+workflow builds each mode for arm64-v8a, armeabi-v7a and x86_64 independently.
+The Vulkan artifact names remain `melonds-gpu-candidate-<abi>`; the GLES-only
+artifacts use `melonds-gles-candidate-<abi>`. Both expire after seven days.
+The Linux host-smoke job separately exercises the pinned homebrew through the
+native Vulkan Libretro core.
+
+To build and retain a candidate locally (use a new or empty output directory):
+
+```sh
+python3 scripts/build_melonds_gles_candidate.py --abi arm64-v8a \
+  --ndk "$ANDROID_NDK_HOME" --validate-vulkan --output candidate/vulkan-a57
+python3 scripts/build_melonds_gles_candidate.py --abi arm64-v8a \
+  --validate-vulkan --verify-output candidate/vulkan-a57
+```
+
+Omit `--validate-vulkan` from both commands for GLES-only. The Android build
+requires the complete Libretro export surface, expected ELF machine/class,
+16 KiB PT_LOAD alignment and allowed NDK shared dependencies. Verification
+binds the library SHA-256, mode, ABI, catalog recipe, upstream wrapper/engine
+pins, renderer and translator inputs. It does not certify performance,
+cryptographically sign an artifact, or prove that it ran successfully on a
+physical device. The candidate manifest must say `publishable: false`; never
+rename the artifact or manufacture a regular `build.json` for it. The regular
+release artifact verifier explicitly rejects the presence of candidate.json.
+
+PR #594 is stacked on the #583 integration branch. Qualify and land #583
+before reconciling #594 with main; check the shared core catalog, build policy,
+hotpath patches, Vulkan contracts and paired melonDS update preflight again
+on the final combined revision. Do not publish this experimental renderer as
+a complete core without a separately approved release decision after Android,
+GPU, emulator lifecycle and real-device validation.

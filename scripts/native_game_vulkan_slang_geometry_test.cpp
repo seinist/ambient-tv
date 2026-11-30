@@ -251,6 +251,20 @@ int main() {
         const auto dir = std::filesystem::temp_directory_path() / "ambient-slang-graph-budget";
         std::filesystem::create_directories(dir);
         const auto file = dir / "external-graph-sdr.slangp";
+        // Header-only fixtures exercise the budget parser, not PNG decode.
+        const auto writeLut = [&](unsigned i, uint32_t w, uint32_t h,
+                                  unsigned depth=8, unsigned color=6, size_t size=33) {
+            std::array<unsigned char,33> png {137,80,78,71,13,10,26,10,
+                0,0,0,13,73,72,68,82};
+            const auto put32 = [&](size_t at,uint32_t v) {
+                for (unsigned j=0;j<4;++j) png[at+j]=static_cast<unsigned char>(v>>(24-8*j));
+            };
+            put32(16,w); put32(20,h); png[24]=depth; png[25]=color;
+            std::ofstream out(dir/("lut"+std::to_string(i)+".png"),std::ios::binary);
+            out.write(reinterpret_cast<const char*>(png.data()),std::min(size,png.size()));
+            if (size>png.size()) { out.seekp(size-1); out.put(0); }
+        };
+        for (unsigned i=0;i<4;++i) writeLut(i,1,1);
         { std::ofstream out(dir / "pass0.slang"); out << "#version 450\n#pragma format R32G32B32A32_SFLOAT\n"; }
         { std::ofstream out(dir / "pass1.slang"); out << "#version 450\n"; }
         { std::ofstream out(file); out << "shaders = 2\nshader0 = pass0.slang\nshader1 = pass1.slang\n"
@@ -356,6 +370,19 @@ int main() {
         // Reject noncanonical numeric aliases and duplicate format overrides.
         const std::string canonical = "shaders = 1\nshader0 = pass0.slang\n"
             "scale_type_x0 = viewport\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n";
+        // Missing/empty/oversized source files must fail admission rather
+        // than reaching the runtime as an apparently valid 16-byte format.
+        { std::ofstream out(file); out << canonical; }
+        std::filesystem::remove(dir/"pass0.slang");
+        graph.parse(file.string());
+        assert(!graph.validForAdmission() && !graph.allows(g,8192));
+        for (size_t size : {0u,1u,512u*1024u,512u*1024u+1u}) {
+            { std::ofstream out(dir/"pass0.slang",std::ios::binary);
+              if(size){out.seekp(size-1);out.put(' ');} }
+            graph.parse(file.string());
+            assert(graph.validForAdmission() == (size>=1 && size<=512u*1024u));
+        }
+        { std::ofstream out(dir/"pass0.slang"); out << "#version 450\n"; }
         for (const std::string suffix : {"", "0", "00", "0.0", "0.", ".0", "+0", "-0", " 0", "0 ",
                 "1", "16", "4294967296", "9999999999999999999999"}) {
             for (const std::string prefix : {"shader", "scale_type_x", "scale_type_y", "scale_x", "scale_y"}) {
@@ -487,6 +514,112 @@ int main() {
             { std::ofstream out(file); out << canonical << extra; }
             graph.parse(file.string());
             assert(graph.validForAdmission());
+        }
+        const std::string lutDescriptor = canonical + "textures = LUT\nLUT = lut0.png\n"
+            "LUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = false\n";
+        { std::ofstream out(file); out << lutDescriptor; }
+        for (uint32_t w : {0u,1u,1024u,1025u,0xffffffffu})
+            for (uint32_t h : {0u,1u,1024u,1025u,0xffffffffu})
+                for (unsigned depth : {1u,8u,16u,32u})
+                    for (unsigned color : {0u,2u,3u,4u,6u}) {
+                        writeLut(0,w,h,depth,color);
+                        graph.parse(file.string());
+                        assert(graph.validForAdmission() ==
+                            (w>=1 && w<=1024 && h>=1 && h<=1024 &&
+                             (depth==8 || depth==16) && color!=3));
+                    }
+        for (size_t size : {0u,8u,32u,33u,512u*1024u,512u*1024u+1u}) {
+            writeLut(0,1,1,8,6,size);
+            graph.parse(file.string());
+            assert(graph.validForAdmission() == (size>=33 && size<=512u*1024u));
+        }
+        std::filesystem::remove(dir/"lut0.png");
+        graph.parse(file.string());
+        assert(!graph.validForAdmission());
+        writeLut(0,1,1);
+        for (unsigned n : {1u,32u,33u}) {
+            std::string list = "parameters = P0", values = "P0 = 0.0\n";
+            for (unsigned i=1;i<n;++i) {
+                list += ";P"+std::to_string(i);
+                values += "P"+std::to_string(i)+" = -1.2E-4\n";
+            }
+            { std::ofstream out(file); out << canonical << list << "\n" << values; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission() == (n<=32));
+        }
+        // Mirror the signed manifest's parameter range without relying
+        // on locale or allowing a huge exponent to overflow the parser.
+        for (const std::string value : {"10000.0","-10000","1e4",".1e5","000010000.0000",
+                "0","-0.0","4.9E-324","1.0E-100","+1.5","1.",".5"}) {
+            { std::ofstream out(file); out << canonical << "parameters = P0\nP0 = " << value << "\n"; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission());
+        }
+        for (const std::string value : {"10000.00000000000001","-10001","1.00001e4",
+                "1e999999999999999999","0e325","1e-325","1e","1e+",".","+","nan","Inf",
+                "1,2","0x10","1 2","1.2.3","1e1e2"}) {
+            { std::ofstream out(file); out << canonical << "parameters = P0\nP0 = " << value << "\n"; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
+        // Generated reflection and LUT option names must not shadow a
+        // pass alias, parameter or texture name (including case variants).
+        for (const std::string name : {"LUTSize","lut_LINEAR","lut_wrap_mode","lut_mipmap",
+                "PassSize","passFeedback","PASSFeedbackSize","Pass_custom","LUT_custom","Strength"}) {
+            const std::string descriptor = canonical + "alias0 = Pass\ntextures = LUT\n"
+                "LUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = false\n"
+                "parameters = " + name + "\n" + name + " = 1.0\n";
+            { std::ofstream out(file); out << descriptor; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission() == (name=="Strength"));
+        }
+        // Real source format reads and relative extent admission at a
+        // device-limit boundary (the old repeated ceiling rejected this).
+        {
+            const SlangFrameGeometry largeSource {4096,2048,16,16,0,0,16,16};
+            const std::string twoPass = "shaders = 2\nshader0 = pass0.slang\nshader1 = pass1.slang\n"
+                "scale_type_x0 = source\nscale_type_y0 = source\nscale_x0 = 1.0\nscale_y0 = 1.0\n"
+                "scale_type_x1 = viewport\nscale_type_y1 = viewport\nscale_x1 = 1.0\nscale_y1 = 1.0\n";
+            for (const std::string format : {"R8_UNORM","R8G8B8A8_UNORM",
+                    "R16G16B16A16_SFLOAT","R32G32B32A32_SFLOAT","UNKNOWN"}) {
+                { std::ofstream out(dir/"pass0.slang"); out << "#version 450\n#pragma format " << format << "\n"; }
+                for (const std::string override : {"","float_framebuffer0 = true\n","srgb_framebuffer0 = true\n"}) {
+                    { std::ofstream out(file); out << twoPass << override; }
+                    graph.parse(file.string());
+                    assert(graph.validForAdmission());
+                    const bool small = format=="R8_UNORM" || format=="R8G8B8A8_UNORM";
+                    assert(graph.allows(largeSource,8192) ==
+                        (override=="srgb_framebuffer0 = true\n" || (override.empty() && small)));
+                }
+            }
+            // The Kotlin signed-source validator accepts whitespace around
+            // pragma tokens. A second noncanonical format must not be hidden
+            // behind a first, cheaper canonical directive.
+            for (const std::string prefix : {"# pragma\tformat ", "#\tpragma  format ",
+                    "#pragma\tformat\t", "#pragma\nformat\t"}) {
+                for (const std::string prior : {"", "#pragma format R8_UNORM\n"}) {
+                    for (const std::string format : {"R8_UNORM", "R32G32B32A32_SFLOAT"}) {
+                        { std::ofstream out(dir/"pass0.slang"); out << "#version 450\n"
+                            << prior << prefix << format << "\n"; }
+                        { std::ofstream out(file); out << twoPass; }
+                        graph.parse(file.string());
+                        assert(graph.validForAdmission());
+                        assert(graph.allows(largeSource,8192) ==
+                            (prior.empty() && format=="R8_UNORM"));
+                    }
+                }
+            }
+            { std::ofstream out(dir/"pass0.slang"); out << "#version 450\n"; }
+            { std::ofstream out(dir/"pass1.slang"); out << "#version 450\n"; }
+            { std::ofstream out(dir/"pass2.slang"); out << "#version 450\n"; }
+            { std::ofstream out(file); out << "shaders = 3\nshader0 = pass0.slang\nshader1 = pass1.slang\nshader2 = pass2.slang\n";
+              for (unsigned i=0;i<2;++i)
+                  out << "scale_type_x" << i << " = source\nscale_type_y" << i << " = source\n"
+                      << "scale_x" << i << " = 1.00001\nscale_y" << i << " = 1.0\n";
+              out << "scale_type_x2 = viewport\nscale_type_y2 = viewport\nscale_x2 = 1.0\nscale_y2 = 1.0\n"; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission());
+            assert(graph.allows({8191,1,16,16,0,0,16,16},8192));
         }
         for (unsigned count=1;count<=16;++count) {
             std::string descriptor = "shaders = " + std::to_string(count) + "\n";
