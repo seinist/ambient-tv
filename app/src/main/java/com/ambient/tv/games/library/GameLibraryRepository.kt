@@ -137,7 +137,18 @@ internal fun cachedGameMatchesFolder(
         else GameSystems.acceptsFile(system, filename)
 }
 
-private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_library.db", null, 10) {
+// Engine distributions may include identical resources under several game/edition names.
+private val engineDatSystems = setOf("doom", "quake", "quake2")
+private fun datTitleTable(systemId: String): String =
+    if (systemId in engineDatSystems) "game_dat_engine_names" else "game_dat_entries"
+
+private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_library.db", null, 11) {
+    private fun createEngineNames(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS game_dat_engine_names (
+            system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
+            PRIMARY KEY(system_id,crc32,title))""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS game_dat_engine_search ON game_dat_engine_names(system_id,search_title)")
+    }
     init { setWriteAheadLoggingEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_entries (
@@ -156,6 +167,7 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_li
             system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
             PRIMARY KEY(system_id, crc32))""")
         db.execSQL("CREATE INDEX game_dat_search ON game_dat_entries(system_id,search_title)")
+        createEngineNames(db)
         db.execSQL("""CREATE TABLE game_dat_versions (
             system_id TEXT NOT NULL PRIMARY KEY, revision INTEGER NOT NULL, auto_blocked INTEGER NOT NULL DEFAULT 0)""")
         GameLibraryQueryIndex.create(db)
@@ -210,6 +222,14 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_li
         if (oldVersion < 9)
             db.execSQL("CREATE INDEX IF NOT EXISTS game_dat_search ON game_dat_entries(system_id,search_title)")
         if (oldVersion < 10) db.execSQL("ALTER TABLE game_dat_versions ADD COLUMN auto_blocked INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 11) {
+            createEngineNames(db)
+            // Preserve existing locally imported names. A new DAT import can restore
+            // aliases that earlier versions had already collapsed.
+            db.execSQL("""INSERT OR IGNORE INTO game_dat_engine_names(system_id,crc32,title,search_title)
+                SELECT system_id,crc32,title,search_title FROM game_dat_entries
+                WHERE system_id IN ('doom','quake','quake2')""")
+        }
     }
 }
 
@@ -495,7 +515,9 @@ class GameLibraryRepository @Inject constructor(
 
     /** Names in each system's catalog (imported or loaded); systems without one are absent. */
     suspend fun datCatalogSizes(): Map<String, Int> = withContext(Dispatchers.IO) {
-        db.readableDatabase.rawQuery("SELECT system_id,COUNT(*) FROM game_dat_entries GROUP BY system_id", null).use { rows ->
+        db.readableDatabase.rawQuery("""SELECT system_id,COUNT(*) FROM game_dat_entries
+            WHERE system_id NOT IN ('doom','quake','quake2') GROUP BY system_id
+            UNION ALL SELECT system_id,COUNT(DISTINCT crc32) FROM game_dat_engine_names GROUP BY system_id""", null).use { rows ->
             buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getInt(1)) }
         }
     }
@@ -528,7 +550,7 @@ class GameLibraryRepository @Inject constructor(
     fun searchDatTitles(systemId: String, query: String, limit: Int = 30): List<String> {
         val key = gameDatSearchKey(query.take(256))
         if (key.isEmpty() || limit <= 0) return emptyList()
-        return db.readableDatabase.rawQuery("""SELECT DISTINCT title,search_title FROM game_dat_entries
+        return db.readableDatabase.rawQuery("""SELECT DISTINCT title,search_title FROM ${datTitleTable(systemId)}
             WHERE system_id=? AND instr(search_title,?)>0
             ORDER BY CASE WHEN search_title=? THEN 0 ELSE 1 END,title COLLATE NOCASE
             LIMIT ?""", arrayOf(systemId, key, key, limit.coerceAtMost(100).toString())).use { rows ->
@@ -540,7 +562,7 @@ class GameLibraryRepository @Inject constructor(
     internal fun searchDatTitlePrefixes(systemId: String, query: String, limit: Int = 100): List<String> {
         val key = gameDatSearchKey(query.take(256))
         if (key.isEmpty() || limit <= 0) return emptyList()
-        return db.readableDatabase.rawQuery("""SELECT DISTINCT title,search_title FROM game_dat_entries
+        return db.readableDatabase.rawQuery("""SELECT DISTINCT title,search_title FROM ${datTitleTable(systemId)}
             WHERE system_id=? AND search_title>=? AND search_title<?
             ORDER BY CASE WHEN search_title=? THEN 0 ELSE 1 END,title COLLATE NOCASE
             LIMIT ?""", arrayOf(systemId, key, key + '\uFFFF', key, limit.coerceAtMost(100).toString())).use { rows ->
@@ -559,6 +581,9 @@ class GameLibraryRepository @Inject constructor(
                 writable.beginTransaction()
                 try {
                     writable.delete("game_dat_entries", "system_id=?", arrayOf(systemId))
+                    val titleTable = datTitleTable(systemId)
+                    if (systemId in engineDatSystems)
+                        writable.delete(titleTable, "system_id=?", arrayOf(systemId))
                     val imported = read { record ->
                         val values = android.content.ContentValues().apply {
                             put("system_id", systemId)
@@ -566,10 +591,18 @@ class GameLibraryRepository @Inject constructor(
                             put("title", record.title)
                             put("search_title", gameDatSearchKey(record.title))
                         }
-                        writable.insertWithOnConflict("game_dat_entries", null, values,
+                        writable.insertWithOnConflict(titleTable, null, values,
                             SQLiteDatabase.CONFLICT_REPLACE)
                     }
                     require(removing || imported > 0) { "DAT contains no ROM CRC32 entries" }
+                    if (systemId in engineDatSystems) {
+                        // Only CRCs with one distinct title are identity evidence. All
+                        // aliases remain separately searchable, regardless of import order.
+                        writable.execSQL("""INSERT INTO game_dat_entries(system_id,crc32,title,search_title)
+                            SELECT system_id,crc32,MIN(title),MIN(search_title)
+                            FROM game_dat_engine_names WHERE system_id=?
+                            GROUP BY system_id,crc32 HAVING COUNT(*)=1""", arrayOf(systemId))
+                    }
                     val previous = writable.rawQuery(
                         "SELECT revision FROM game_dat_versions WHERE system_id=?", arrayOf(systemId)
                     ).use { if (it.moveToFirst()) it.getLong(0) else 0L }

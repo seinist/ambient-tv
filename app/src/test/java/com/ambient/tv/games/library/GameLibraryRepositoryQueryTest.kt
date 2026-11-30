@@ -213,7 +213,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("other"), library.games(GameLibraryQuery(section = "gba")).map { it.fileId })
         assertTrue(library.games(GameLibraryQuery(section = "favorites")).isEmpty())
         raw().use { db ->
-            assertEquals(10, db.version)
+            assertEquals(11, db.version)
             db.rawQuery("SELECT revision FROM game_dat_versions WHERE system_id='snes'", null).use {
                 assertTrue(it.moveToFirst()); assertEquals(7L, it.getLong(0))
             }
@@ -228,7 +228,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "verified_datname"))
         assertTrue(library.searchDatTitles("gba", "verified").isEmpty())
         raw().use { db ->
-            assertEquals(10, db.version)
+            assertEquals(11, db.version)
             db.rawQuery("SELECT search_title FROM game_dat_entries", null).use { rows ->
                 assertTrue(rows.moveToFirst())
                 assertEquals("verifieddatname", rows.getString(0))
@@ -255,6 +255,41 @@ class GameLibraryRepositoryQueryTest {
         assertTrue(library.searchDatTitles("gba", "Mario").isEmpty())
         assertTrue(library.searchDatTitles("snes", "_%").isEmpty())
         assertTrue(library.searchDatTitles("snes", "Mario", 0).isEmpty())
+    }
+
+    @Test fun engineDatSharedResourcesKeepAllSearchNamesButNeverCertifyAnEdition() = runBlocking {
+        seed("shared", folder = "root", system = "doom", filename = "shared.wad")
+        seed("unique", folder = "root", system = "doom", filename = "unique.wad")
+        val library = repository()
+        library.games()
+        raw().use { db ->
+            db.execSQL("UPDATE game_entries SET archive_crc='AABBCCDD' WHERE file_id='unique'")
+        }
+        val dat = """game ( name "Doom Edition A" rom ( name shared.wad crc 12345678 ) )
+            game ( name "Doom Edition B" rom ( name shared.wad crc 12345678 ) )
+            game ( name "Unique Doom" rom ( name unique.wad crc AABBCCDD ) )
+            game ( name "Unique Doom" rom ( name unique.wad crc AABBCCDD ) )"""
+        assertEquals(4, library.importDat("doom", dat.byteInputStream()))
+        assertNull(library.game("shared")!!.verifiedTitle)
+        assertEquals("Unique Doom", library.game("unique")!!.verifiedTitle)
+        assertEquals(listOf("Doom Edition A", "Doom Edition B"), library.searchDatTitlePrefixes("doom", "Doom Edition"))
+        assertEquals(listOf("Doom Edition A", "Doom Edition B"), library.searchDatTitles("doom", "edition"))
+        assertEquals(2, library.datCatalogSizes()["doom"])
+        raw().use { db ->
+            db.rawQuery("SELECT title FROM game_dat_entries WHERE system_id='doom'", null).use { rows ->
+                assertEquals(1, rows.count)
+                assertTrue(rows.moveToFirst())
+                assertEquals("Unique Doom", rows.getString(0))
+            }
+        }
+        // Failure after a valid record must roll back both tables and the old revision.
+        assertTrue(runCatching { library.importDat("doom", (dat + " game ( name \"unfinished").byteInputStream()) }.isFailure)
+        assertEquals(listOf("Doom Edition A", "Doom Edition B"), library.searchDatTitles("doom", "edition"))
+        assertEquals("Unique Doom", library.game("unique")!!.verifiedTitle)
+        library.removeDat("doom")
+        assertTrue(library.searchDatTitles("doom", "doom").isEmpty())
+        assertNull(library.datCatalogSizes()["doom"])
+        assertNull(library.game("unique")!!.verifiedTitle)
     }
 
     @Test fun importingDatImmediatelyMatchesCachedRawAndHeaderlessCrcWithoutReplacingUserEdits() = runBlocking {
@@ -410,7 +445,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Super Mario World (USA)", oldLibrary.game("automatic")!!.verifiedTitle)
         assertEquals("INTERNAL NAME", oldLibrary.game("automatic")!!.title)
         raw().use { db ->
-            assertEquals(10, db.version)
+            assertEquals(11, db.version)
             // Reproduce the persisted display policy from the release before this repair.
             GameLibraryQueryIndex.signature(db, gameQueryDigest(listOf("3",
                 prefs.getString("game_library_folders", "[]").orEmpty(),
@@ -1213,7 +1248,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Online title", library.game("one")!!.title)
         assertEquals(1995, library.game("one")!!.metadataYear)
         assertEquals("Full description", library.metadata("one")!!.summary)
-        raw().use { assertEquals(10, it.version) }
+        raw().use { assertEquals(11, it.version) }
     }
 
     @Test fun metadataLocksAndCanonicalIdentitySurviveTitleAndFavoriteEdits() {
@@ -1320,7 +1355,7 @@ class GameLibraryRepositoryQueryTest {
         val revision = library.revisions.value
         assertEquals(0, library.backfillCoverGeometry { error("An already checked cover must not be reopened") })
         assertEquals(revision, library.revisions.value)
-        raw().use { assertEquals(10, it.version) }
+        raw().use { assertEquals(11, it.version) }
     }
 
     private fun pendingGeometry(fileId: String) = raw().use { db ->
