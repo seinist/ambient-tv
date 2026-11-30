@@ -2830,6 +2830,11 @@ void softwareVulkanImportContracts() {
     assert(pq.components.r == VK_COMPONENT_SWIZZLE_B && pq.components.g == VK_COMPONENT_SWIZZLE_G &&
            pq.components.b == VK_COMPONENT_SWIZZLE_R && pq.components.a == VK_COMPONENT_SWIZZLE_ONE);
     assert(!SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_XRGB2101010).bytes);
+    const auto gles = SoftwareVulkanSourceFormat::forPixelFormat(SoftwareVulkanSourceFormat::GlesRgba8);
+    assert(gles.ahb == AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM &&
+           gles.vk == VK_FORMAT_R8G8B8A8_UNORM && gles.bytes == 4);
+    assert(gles.components.r == VK_COMPONENT_SWIZZLE_R && gles.components.g == VK_COMPONENT_SWIZZLE_G &&
+           gles.components.b == VK_COMPONENT_SWIZZLE_B && gles.components.a == VK_COMPONENT_SWIZZLE_ONE);
 
     static unsigned failure, creates, allocs, binds, views, destroyedImages, freedMemory, destroyedViews;
     static VkFormat expectedFormat;
@@ -2938,6 +2943,29 @@ void softwareVulkanImportContracts() {
         assert(image.retireRead(false,true)); // discarded recording
         assert(image.close() && image.close() && !image.image());
         assert(sourceAcquires == 1 && driver.bufferFrees == 1 && destroyedViews == 1 && destroyedImages == 1 && freedMemory == 1);
+    }
+    // GPU-only inputs do not promise a linear CPU pitch, and must have
+    // been allocated as color-output + sampled images. Keep RGBA order.
+    for (unsigned bad=0;bad<4;++bad) {
+        reset(gles);
+        sourceDesc.stride=0;
+        sourceDesc.usage |= AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
+        size_t pitch=0;
+        if (bad==1) sourceDesc.usage &= ~AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
+        if (bad==2) pitch=1024;
+        if (bad==3) sourceDesc.usage |= AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT;
+        SoftwareVulkanImportedImage image;
+        const auto result = image.open(physical,device,d,buffer,SoftwareVulkanSourceFormat::GlesRgba8,
+            256,384,pitch,allocationSize);
+        if (!bad) {
+            assert(result==VK_SUCCESS);
+            VkImageMemoryBarrier acquire{},release{};
+            assert(!image.beginRead(2,false,acquire));
+            assert(image.beginRead(2,true,acquire) && image.endRead(release));
+            assert(!image.close() && image.retireRead(true) && image.close());
+        } else {
+            assert(result!=VK_SUCCESS && !sourceAcquires && !creates);
+        }
     }
     for (unsigned fail=1; fail<=5; ++fail) {
         reset(xrgb); failure=fail;
