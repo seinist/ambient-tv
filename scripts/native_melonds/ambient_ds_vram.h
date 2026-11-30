@@ -398,6 +398,31 @@ struct CaptureReadbackBatch {
     }
 };
 
+// Validate the complete physical owner map before admitting any GPU
+// readback. A missing anchor or a stale continuation must not silently
+// suppress dirty rows. Synchronized flags may differ in status bits,
+// but every occupied block must identify the same bank/start/size.
+inline bool planLiveCaptureBank(unsigned bank,const unsigned (&flags)[4],
+                                const CaptureCoverage& coverage,CaptureReadbackBatch& batch) noexcept {
+    if(bank>=4||batch.count||batch.bytes||batch.occupied||batch.bank!=4)return false;
+    CaptureReadbackBatch next;
+    unsigned owners=0;
+    for(unsigned block=0;block<4;++block){
+        const unsigned f=flags[block];
+        if(!(f&0x8000u))continue;
+        const unsigned start=f&3u,size=(f>>6)&3u;
+        const unsigned mask=capturePhysicalBlocks(start,size);
+        if(!captureFlagsMatch(f,bank,start,size)||!(mask&(1u<<block)))return false;
+        if(owners&(1u<<start))continue;
+        for(unsigned i=0;i<4;++i)
+            if((mask&(1u<<i))&&!captureFlagsMatch(flags[i],bank,start,size))return false;
+        if(!next.append(bank,start,size,coverage))return false;
+        owners|=1u<<start;
+    }
+    batch=next;
+    return true;
+}
+
 // Batch adjacent dirty rows while retaining individual sparse updates.
 template<size_t N,class Emit>
 bool visitDirtyRows(const std::bitset<N>& rows,Emit&& emit) {
