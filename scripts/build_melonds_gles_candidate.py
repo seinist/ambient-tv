@@ -26,7 +26,7 @@ def checkout(destination, repo, revision):
     run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", "FETCH_HEAD")
 
 
-def validate_shaders(work, source):
+def validate_shaders(work, source, wrapper):
     """Compile and link the actual engine raster shaders before Android build."""
     shader_dir = source / "src/OpenGL_shaders"
     driver = ROOT / "scripts/native_melonds/translate_gles_shader.cpp"
@@ -59,7 +59,14 @@ def validate_shaders(work, source):
                     str(shader_dir / name), mode, *bindings]))
             run("glslangValidator", "-l", vertex, fragment)
             count += 1
-    print(f"PASS {count} actual engine GLSL ES program pairs, including W-buffer variation")
+    # The libretro compositor has its own embedded shader pair. Exercise
+    # the exact fragment binding used in the patched wrapper too.
+    vertex, fragment = work / "wrapper-screen.vert", work / "wrapper-screen.frag"
+    for target, name, bindings in ((vertex, "melondsds.vert", ()), (fragment, "melondsds.frag", ("oColor",))):
+        target.write_bytes(subprocess.check_output([str(translator),
+            str(wrapper / "src/libretro/glsl" / name), "normal", *bindings]))
+    run("glslangValidator", "-l", vertex, fragment)
+    print(f"PASS {count} engine GLSL ES program pairs plus the libretro compositor")
 
 
 def build(work, abi, ndk, prepare_only=False):
@@ -75,7 +82,7 @@ def build(work, abi, ndk, prepare_only=False):
     checkout(source, engine["repo"], engine["commit"])
     prepare_engine(source, engine["commit"])
     prepare_core_wrapper(wrapper, core["commit"])
-    validate_shaders(work, source)
+    validate_shaders(work, source, wrapper)
     if prepare_only:
         print("PASS both catalog source revisions accepted the complete GLES candidate patcher")
         return
