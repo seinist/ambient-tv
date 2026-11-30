@@ -116,4 +116,47 @@ class GameRomDatReaderTest {
             GameRomDatReader.parse(ByteArrayInputStream(data.toByteArray())) { }
         }
     }
+    @Test fun nestedExtensionRecordsCannotOverwriteActiveGameOrRom() {
+        val text = """
+            header ( game ( name "Ignore header" rom ( crc 00000001 ) ) )
+            game (
+                name "Outer"
+                metadata ( game ( name "Ignore game" rom ( crc 00000002 ) ) )
+                rom ( name original.bin crc 12345678 extra ( rom ( name other.bin crc 00000003 ) ) )
+                rom ( name second.bin crc DEADBEEF )
+            )
+            machine ( rom ( name fallback.bin crc AABBCCDD ) )
+            rom ( name orphan.bin crc 00000004 )
+        """.trimIndent()
+        val xml = """
+            <datafile>
+                <header><game name="Ignore header"><rom crc="00000001"/></game></header>
+                <game name="Outer">
+                    <metadata><game name="Ignore game"><rom crc="00000002"/></game></metadata>
+                    <rom name="original.bin" crc="12345678"><extra><rom name="other.bin" crc="00000003"/></extra></rom>
+                    <rom name="second.bin" crc="DEADBEEF"/>
+                </game>
+                <machine><rom name="fallback.bin" crc="AABBCCDD"/></machine>
+                <rom name="orphan.bin" crc="00000004"/>
+            </datafile>
+        """.trimIndent()
+        val expected = listOf(
+            GameRomDatReader.Entry("12345678", "Outer"),
+            GameRomDatReader.Entry("DEADBEEF", "Outer"),
+            GameRomDatReader.Entry("AABBCCDD", "fallback"),
+        )
+        for (data in listOf(text, xml)) {
+            val seen = mutableListOf<GameRomDatReader.Entry>()
+            assertEquals(expected.size, GameRomDatReader.parse(ByteArrayInputStream(data.toByteArray()), seen::add))
+            assertEquals(expected, seen)
+        }
+    }
+
+    @Test fun rootGameXmlRemainsSupportedWithoutAContainer() {
+        val data = """<game name="Standalone"><rom crc="12345678"/></game>"""
+        val seen = mutableListOf<GameRomDatReader.Entry>()
+        assertEquals(1, GameRomDatReader.parse(ByteArrayInputStream(data.toByteArray()), seen::add))
+        assertEquals(listOf(GameRomDatReader.Entry("12345678", "Standalone")), seen)
+    }
+
 }

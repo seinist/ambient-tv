@@ -69,19 +69,29 @@ object GameRomDatReader {
         runCatching { parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
         parser.setInput(input, "UTF-8")
         var name: String? = null
+        var gameDepth = 0
         var count = 0
         while (true) {
             val event = parser.nextToken()
             if (event == XmlPullParser.END_DOCUMENT) break
             if (event == XmlPullParser.DOCDECL) throw IOException("DTD is not allowed in DAT")
             if (parser.depth > MAX_DEPTH) throw IOException("DAT nesting exceeds limit")
-            if (event == XmlPullParser.END_TAG && parser.name in listOf("game", "machine")) name = null
+            if (event == XmlPullParser.END_TAG && parser.depth == gameDepth) {
+                name = null
+                gameDepth = 0
+            }
             if (event != XmlPullParser.START_TAG) continue
             when (parser.name) {
                 "game", "machine" -> {
-                    name = parser.getAttributeValue(null, "name")?.trim()
+                    // A record is either the document root or a direct child of its catalog root.
+                    // Nested extension elements must not change the active record.
+                    if (gameDepth == 0 && parser.depth <= 2) {
+                        gameDepth = parser.depth
+                        name = parser.getAttributeValue(null, "name")?.trim()
+                    }
                 }
                 "rom" -> {
+                    if (gameDepth == 0 || parser.depth != gameDepth + 1) continue
                     val crc = parser.getAttributeValue(null, "crc")
                         ?.trim()?.uppercase(Locale.ROOT) ?: continue
                     if (!crc.matches(CRC)) continue
@@ -142,9 +152,17 @@ object GameRomDatReader {
                         next != ClrMameProTokens.OPEN) throw IOException("Truncated DAT record")
                     token = when {
                         next == ClrMameProTokens.OPEN -> {
-                            open(if (token.quoted) "" else key)
-                            if (key in GAME_BLOCKS) gameName = null
-                            if (key == "rom") { romName = null; romCrc = null }
+                            // Only top-level games and their direct ROM children are records.
+                            // Unknown/nested blocks get an inert scope, even if named game or rom.
+                            val block = when {
+                                token.quoted -> ""
+                                blocks.isEmpty() && key in GAME_BLOCKS -> key
+                                blocks.lastOrNull() in GAME_BLOCKS && key == "rom" -> key
+                                else -> ""
+                            }
+                            open(block)
+                            if (block in GAME_BLOCKS) gameName = null
+                            if (block == "rom") { romName = null; romCrc = null }
                             tokens.next()
                         }
                         next == null || next == ClrMameProTokens.CLOSE || token.quoted -> next
