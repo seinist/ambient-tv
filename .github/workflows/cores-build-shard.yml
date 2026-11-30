@@ -129,7 +129,7 @@ jobs:
                 git -C src ls-files --error-unmatch "vendor/dr_libs/include/dr_libs/$header" >/dev/null
               done
               # An empty filtered list is valid; awk succeeds when no lines remain.
-            paths=$(printf '%s\n' "$paths" | awk -v stale="$stale" '$0 != stale')
+              paths=$(printf '%s\n' "$paths" | awk -v stale="$stale" '$0 != stale')
             fi
           fi
           if [ -n "$paths" ]; then
