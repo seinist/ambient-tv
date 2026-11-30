@@ -235,4 +235,38 @@ class GameLibraryQueryIndexTest {
         }
         assertEquals(2_000, names(GameLibraryQuery(section = "gba")).size)
     }
+
+    @Test fun sharedTitleSourcesKeepIndependentSearchAndStableProjectionStamps() {
+        val tags = listOf("USA", "Japan", "Europe")
+        val styles = listOf("auto", "internal", "filename")
+        for (auto in tags) for (internal in tags) for (filename in tags) {
+            val entry = game("1", "Game ($internal)").copy(
+                verifiedTitle = "Game ($auto)", filename = "Game ($filename).sfc")
+            db.execSQL("DELETE FROM game_entries")
+            db.execSQL("DELETE FROM game_query")
+            insert(entry)
+            val chosen = listOf(auto, internal, filename)
+            for ((index, style) in styles.withIndex()) {
+                assertEquals(listOf("Game"), names(GameLibraryQuery(), style))
+                // Raw filename remains searchable in every mode; other hidden
+                // locale tags must be visible only in their actual source mode.
+                for (tag in tags) {
+                    val matches = tag == chosen[index] || tag == filename
+                    assertEquals(if (matches) listOf("Game") else emptyList<String>(),
+                        names(GameLibraryQuery(search = tag), style))
+                }
+            }
+            fun stamp() = db.rawQuery("SELECT projection_stamp FROM game_query", null).use {
+                assertTrue(it.moveToFirst()); it.getString(0)
+            }
+            fun changes() = db.rawQuery("SELECT total_changes()", null).use { it.moveToFirst(); it.getLong(0) }
+            val before = stamp()
+            val writes = changes()
+            GameLibraryQueryIndex.put(db, entry, "snes")
+            assertEquals(before, stamp())
+            assertEquals(writes, changes())
+            GameLibraryQueryIndex.put(db, entry.copy(customTitle = "Own (USA)"), "snes")
+            for (style in styles) assertEquals(listOf("Own (USA)"), names(GameLibraryQuery(), style))
+        }
+    }
 }
