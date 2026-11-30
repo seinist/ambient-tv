@@ -78,4 +78,53 @@ class GameGzipMetadataStreamTest {
             }
         }
     }
+
+    @Test fun prefixAndChecksumBudgetsRemainIndependentAcrossShortReads() {
+        for (size in listOf(0, 1, 31, 8191, 8192, 8193, 65537, 73728, 73729)) {
+            val raw = ByteArray(size) { (it * 31).toByte() }
+            for (prefix in listOf(0, 1, 32, 8192, 73728)) {
+                for (budget in listOf(0, 1, 32, 8192, 73728)) {
+                    for (chunk in listOf(7, 8192, 65536)) {
+                        var position = 0
+                        var consumed = 0
+                        val input = object : InputStream() {
+                            override fun read(): Int {
+                                if (position == size) return -1
+                                consumed++
+                                return raw[position++].toInt() and 255
+                            }
+                            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                                if (position == size) return -1
+                                val n = minOf(len, chunk, size - position)
+                                raw.copyInto(b, off, position, position + n)
+                                position += n
+                                consumed += n
+                                return n
+                            }
+                        }
+                        val result = readGzipMetadata(input, prefix, budget.toLong())
+                        assertArrayEquals(raw.copyOf(minOf(size, prefix)), result.prefix)
+                        assertEquals(minOf(size, maxOf(prefix, budget)).toLong(), result.size)
+                        val expected = if (size in 1..budget) CRC32().apply { update(raw) }.value else null
+                        assertEquals(expected, result.crc)
+                        assertTrue(consumed <= maxOf(prefix, budget) + 1)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun wrappedIoCancellationIsNotAnInvalidGzipStream() {
+        for (probe in listOf(false, true)) {
+            val cause = java.nio.channels.ClosedByInterruptException()
+            val failure = java.io.IOException(cause)
+            try {
+                val error = assertThrows(InterruptedIOException::class.java) {
+                    readGzipMetadata(stream({ if (probe) 1 else throw failure }, { throw failure }), 1, 1)
+                }
+                assertSame(cause, error.cause)
+                assertTrue(Thread.interrupted())
+            } finally { Thread.interrupted() }
+        }
+    }
 }
