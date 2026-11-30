@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import gzip
 from functools import lru_cache
+from collections import deque
 import subprocess
 import json
 import os
@@ -178,31 +179,113 @@ def repair_filtered_hardlink(info, root, members):
 
 
 def safe_archive_symlink(info, root):
-    """Keep only relative links whose resolved checkout target shares their archive namespace."""
+    """Check every traversed link against the actual archive namespace/filter."""
     name = PurePosixPath(info.name)
-    link = info.linkname
-    if not link or link.startswith("/") or "\\" in link:
-        return False
-    lexical = posixpath.normpath(posixpath.join(posixpath.dirname(info.name), link))
-    if lexical == ".." or lexical.startswith("../"):
-        return False
     recipe = name.parts[0] == "recipe"
     relative = name.relative_to("recipe") if recipe else name
+    prefixes = (("scripts", "native_core_candidates"),) if recipe else (("src",), ("build",))
+
+    def in_namespace(parts):
+        return any(parts[:len(prefix)] == prefix for prefix in prefixes)
+
+    def allowed_path(parts):
+        return in_namespace(parts) or any(prefix[:len(parts)] == parts for prefix in prefixes)
+
+    def included(parts):
+        return not any(part in EXCLUDED or PurePosixPath(part).suffix.lower() in BINARY_SUFFIX
+                       for part in parts)
+
+    def link_parts(parent, link):
+        if not link or link.startswith("/") or "\\" in link:
+            raise ValueError("Invalid archive symlink")
+        lexical = tuple(PurePosixPath(posixpath.normpath(posixpath.join(*parent, link))).parts)
+        if not in_namespace(lexical) or not included(lexical):
+            raise ValueError("Symlink leaves archived namespace")
+        return link.split("/")
+
     try:
-        # Resolve the original, unnormalized path: an intermediate symlink
-        # followed by '..' can escape even when normpath() looks harmless.
-        # strict=True also rejects cycles on Python 3.13+, where non-strict
-        # resolution can return an unresolved loop instead of raising.
-        target = ((root / relative).parent / link).resolve(strict=True)
+        resolved = list(relative.parts[:-1])
+        pending = deque(link_parts(resolved, info.linkname))
+        # Count the original link as well as every intermediate link.
+        links = 1
+        while pending:
+            part = pending.popleft()
+            if part in ("", "."):
+                continue
+            if part == "..":
+                if not resolved:
+                    return False
+                resolved.pop()
+                continue
+            parts = (*resolved, part)
+            if not allowed_path(parts) or not included(parts):
+                return False
+            path = root.joinpath(*parts)
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                if not in_namespace(parts) or links >= 40:
+                    return False
+                links += 1
+                pending.extendleft(reversed(link_parts(resolved, os.readlink(path))))
+                continue
+            if pending and not stat.S_ISDIR(mode):
+                return False
+            if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                return False
+            resolved.append(part)
+        return in_namespace(tuple(resolved))
     except (OSError, RuntimeError, ValueError):
         return False
-    if recipe:
-        return target.is_relative_to(root / "scripts/native_core_candidates") and \
-            (lexical == "recipe/scripts/native_core_candidates" or
-             lexical.startswith("recipe/scripts/native_core_candidates/"))
-    return any(target.is_relative_to(root / prefix) and
-               (lexical == prefix or lexical.startswith(prefix + "/"))
-               for prefix in ("src", "build"))
+
+
+def member_identity(st):
+    # atime is intentionally ignored: reading the source may change it.
+    return (st.st_dev, st.st_ino, st.st_mode, st.st_nlink, st.st_size,
+            st.st_mtime_ns, st.st_ctime_ns)
+
+
+class SourceSnapshotTar(tarfile.TarFile):
+    """Stream members without following replaced leaves or accepting changed bytes."""
+    def add(self, name, arcname=None, recursive=True, *, filter=None):
+        name = os.fspath(name)
+        arcname = os.fspath(arcname if arcname is not None else name)
+        observed = member_identity(os.lstat(name))
+        info = self.gettarinfo(name, arcname)
+        if info is None:
+            raise ValueError("Unsupported source archive member: " + arcname)
+        if filter is not None:
+            info = filter(info)
+            if info is None:
+                return
+
+        def require_same(st):
+            if member_identity(st) != observed:
+                raise ValueError("Source archive member changed: " + arcname)
+
+        require_same(os.lstat(name))
+        if info.isreg():
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                require_same(os.fstat(stream.fileno()))
+                self.addfile(info, stream)
+                require_same(os.fstat(stream.fileno()))
+            if not hasattr(self, "source_identities"):
+                self.source_identities = {}
+            self.source_identities[info.name] = observed
+        elif info.islnk():
+            if getattr(self, "source_identities", {}).get(info.linkname) != observed:
+                raise ValueError("Source hardlink changed: " + arcname)
+            self.addfile(info)
+        elif info.isdir():
+            self.addfile(info)
+            if recursive:
+                for child in sorted(os.listdir(name)):
+                    require_same(os.lstat(name))
+                    self.add(os.path.join(name, child), os.path.join(arcname, child),
+                             recursive, filter=filter)
+        else:
+            self.addfile(info)
+        require_same(os.lstat(name))
 
 
 def publish_report(report, data):
@@ -288,7 +371,7 @@ def package(root, destination, report):
                                          prefix=".core-source-", delete=False) as stream:
             staged_archive = Path(stream.name)
             writer = BoundedAssetWriter(stream, SOURCE_ASSET_LIMIT)
-            with gzip.GzipFile(filename="", mode="wb", fileobj=writer, compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w|", dereference=False) as archive:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=writer, compresslevel=3, mtime=0) as compressed, SourceSnapshotTar.open(fileobj=compressed, mode="w|", dereference=False) as archive:
                 archive.add(source, arcname="src", filter=include)
                 if build.is_dir():
                     archive.add(build, arcname="build", filter=include)
