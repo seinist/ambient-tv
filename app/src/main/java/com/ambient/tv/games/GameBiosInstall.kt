@@ -57,6 +57,19 @@ internal object GameBiosInstall {
         return parent
     }
 
+    // Directory timestamps can change merely by creating/removing a stage. Some providers
+    // also synthesize creationTime from mtime; only compare an available stable file key.
+    private fun sameParent(parent: Path, expected: BasicFileAttributes): Boolean {
+        val actual = Files.readAttributes(parent, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        return actual.isDirectory && (expected.fileKey() == null || expected.fileKey() == actual.fileKey())
+    }
+
+    private fun cleanupStage(stage: Path, parentIdentity: BasicFileAttributes) {
+        // A replaced parent may contain a different file under the old temporary name.
+        val same = try { sameParent(stage.parent, parentIdentity) } catch (_: NoSuchFileException) { false }
+        if (same) Files.deleteIfExists(stage)
+    }
+
     private class Pending(
         private val stage: Path, private val target: File,
         private val original: BasicFileAttributes, private val parentIdentity: BasicFileAttributes,
@@ -65,9 +78,7 @@ internal object GameBiosInstall {
         fun publish(): String {
             checkInterrupted()
             val parent = checkedParent(target)
-            val actualParent = Files.readAttributes(parent, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-            if (!actualParent.isDirectory || parentIdentity.fileKey() != actualParent.fileKey() ||
-                parentIdentity.creationTime() != actualParent.creationTime())
+            if (!sameParent(parent, parentIdentity))
                 throw IOException("BIOS directory changed before publication")
             val before = Files.readAttributes(stage, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
             if (!before.isRegularFile || before.size() != bytes ||
@@ -79,13 +90,14 @@ internal object GameBiosInstall {
                 throw IOException("BIOS stage checksum changed before publication")
             val after = Files.readAttributes(stage, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
             if (!sameFirmwareFileSnapshot(before, after)) throw IOException("BIOS stage changed during verification")
-            checkedParent(target)
+            if (!sameParent(checkedParent(target), parentIdentity))
+                throw IOException("BIOS directory changed before publication")
             checkInterrupted()
             Files.move(stage, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             return digest
         }
 
-        override fun close() { Files.deleteIfExists(stage) }
+        override fun close() { cleanupStage(stage, parentIdentity) }
     }
 
     private fun stage(target: File, size: Long, expectedMd5: Collection<String>,
@@ -138,7 +150,7 @@ internal object GameBiosInstall {
             Thread.currentThread().interrupt()
             throw InterruptedIOException("BIOS import interrupted").apply { initCause(error) }
         } finally {
-            if (!ready) Files.deleteIfExists(stage)
+            if (!ready) cleanupStage(stage, parentIdentity)
         }
     }
 }
