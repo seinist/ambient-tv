@@ -69,13 +69,15 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -103,3 +103,6 @@
+@@ -103,5 +103,8 @@
      void setPreferDirectBridge(bool enabled) noexcept {
          preferDirectBridge.store(enabled, std::memory_order_relaxed);
      }
 +    void setPreferAsyncCoreBridge(bool enabled) noexcept {
 +        preferAsyncCoreBridge.store(enabled, std::memory_order_relaxed);
 +    }
+     // A native frame may revoke stale UI evidence before WSI consumes it.
+     // Only the explicit scRGB contract independently grants permission here;
 @@ -500,2 +500,4 @@
      std::atomic<bool> preferDirectBridge { true };
 +    // Session-start preference: the libretro sync mask never changes live.
