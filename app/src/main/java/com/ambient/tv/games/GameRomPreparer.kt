@@ -237,10 +237,12 @@ class GameRomPreparer @Inject constructor(
                 minOf(copyBudget, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else copyBudget
             copy(source, path, entry.size, main, onProgress, mainBudget)
             if (descriptor) {
-                val sourceStamp = copyDiscCompanions(source, path, entry, main, folder, companionStamp, doomPlaylist)
+                val sourceEntries = copyDiscCompanions(source, path, entry, main, folder, doomPlaylist)
                 if (doomPlaylist) requireDoomPlaylist(main)
-                currentCoroutineContext().ensureActive()
-                writeDiscCacheManifest(marker, main, sourceStamp, rootReferences)
+                val publishContext = currentCoroutineContext()
+                writeRemoteDiscCacheManifest(marker, main, companionStamp, sourceEntries, rootReferences) {
+                    publishContext.ensureActive()
+                }
             } else publishCopiedGameCache(marker, main, stamp)
         }
         folder.setLastModified(System.currentTimeMillis())
@@ -335,7 +337,7 @@ class GameRomPreparer @Inject constructor(
 
     /** Stage the complete bounded descriptor graph, including nested M3U, CUE and GDI. */
     private suspend fun copyDiscCompanions(source: FileSource, path: String, entry: FileEntry, main: File,
-                                           folder: File, rootStamp: String, doomPlaylist: Boolean = false): String {
+                                           folder: File, doomPlaylist: Boolean = false): List<Pair<String, FileEntry>> {
         require(GameSystems.extension(main.name) in setOf("cue", "gdi", "m3u"))
         val traversal = GameDiscCompanionTraversal()
         val staged = mutableListOf(Triple(path, entry, main))
@@ -377,11 +379,10 @@ class GameRomPreparer @Inject constructor(
             currentCoroutineContext().ensureActive()
             requireDiscSourceSnapshot(expected, actual, target.length())
         }
-        val snapshotContext = currentCoroutineContext()
-        snapshotContext.ensureActive()
-        return discSourceStamp(rootStamp, staged.map { (_, expected, target) ->
+        currentCoroutineContext().ensureActive()
+        return staged.map { (_, expected, target) ->
             target.relativeTo(folder).invariantSeparatorsPath to expected
-        }) { snapshotContext.ensureActive() }
+        }
     }
 
     private fun discSourceRequestPath(path: String, relative: String): String =
