@@ -107,7 +107,7 @@ extern "C" void blend(video_pixel_t *a,video_pixel_t *b,unsigned n) {
     video_buf=a;video_buf_prev_1=b;width=n;candidate();
 }
 """)
-            for target,flags in (("aarch64-none-elf",[]),("armv7a-none-eabi",["-mfpu=neon"])):
+            for target,flags in (("aarch64-none-elf",[]),("armv7a-none-eabi",["-mfpu=neon", "-mfloat-abi=softfp"])):
                 for fmt in FORMATS:
                     asm=path.with_suffix(".s")
                     subprocess.run([clang,"--target="+target,*flags,"-ffreestanding","-std=c++11","-O2","-D"+fmt,
