@@ -1031,6 +1031,21 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     const auto objPrefixBytes=upload.used()-beforeObjPrefix;
     require((objPrefixBytes==512||objPrefixBytes==2048)&&fullObjBytes==17*objPrefixBytes,
             "standard OBJ palette update did not use exactly one row");
+    // Exercise nonzero offsets and the very last extended row in both
+    // palette images. The standard rows must retain their rendered colors.
+    const auto beforeExtended=upload.used();
+    require(inputs.updatePaletteRows(cmd,upload,false,bgPalette.data(),256,65,66)==VK_ERROR_INITIALIZATION_FAILED&&
+            inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),256,16,16)==VK_ERROR_INITIALIZATION_FAILED&&
+            inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),255,16,17)==VK_ERROR_INITIALIZATION_FAILED&&
+            upload.used()==beforeExtended,"invalid extended palette range consumed upload space");
+    check(inputs.updatePaletteRows(cmd,upload,false,bgPalette.data(),256,64,65),"last extended BG row");
+    check(inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),256,16,17),"last extended OBJ row");
+    require(upload.used()-beforeExtended==prefixBytes+objPrefixBytes,
+            "extended palette update did not use exactly two rows");
+    const auto beforeAdjacent=upload.used();
+    check(inputs.updatePaletteRows(cmd,upload,false,bgPalette.data(),512,31,33),"adjacent extended BG rows");
+    require(upload.used()-beforeAdjacent==2*prefixBytes,"adjacent extended rows were not bounded");
+
     const auto beforeDirty=upload.used();
     check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"clean BG VRAM");
     require(upload.used()==beforeDirty,"clean VRAM was redundantly uploaded");
