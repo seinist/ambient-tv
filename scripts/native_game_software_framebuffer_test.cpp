@@ -93,7 +93,11 @@ int main() {
     static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_RGB565) == 2);
     static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_XRGB8888) == 4);
     static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) == 8);
-    static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_HDR10_2101010) == 0);
+    static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_HDR10_2101010) == 4);
+    static_assert(Format::swapsRedBlue(RETRO_PIXEL_FORMAT_HDR10_2101010));
+    static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_XRGB2101010) == 0);
+    assert(SoftwareMappedFrame::classifyFormat(bytes, bytes, 8, 4, 32, 8, 4, 32,
+        RETRO_PIXEL_FORMAT_HDR10_2101010, RETRO_PIXEL_FORMAT_XRGB8888) == -1);
     static_assert(!Format::swapsRedBlue(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F));
     static_assert(Format::swapsRedBlue(RETRO_PIXEL_FORMAT_XRGB8888));
     // Exact mapped pointer AND negotiated format must agree. A switch
