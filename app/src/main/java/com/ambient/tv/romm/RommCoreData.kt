@@ -80,7 +80,7 @@ internal object RommCoreData {
         if (paths.size > MAX_FILES) throw IOException("Too many core data files")
         return paths.filterTo(linkedSetOf()) { path ->
             check()
-            tracked(path) && Files.isRegularFile(rommDataPath(base, path), NOFOLLOW_LINKS)
+            tracked(path) && rommDataFilePresent(rommDataPath(base, path))
         }
     }
 
@@ -175,7 +175,7 @@ internal object RommCoreData {
             for ((path, modified) in timestamps) {
                 check()
                 val target = rommDataPath(base, path)
-                if (Files.isRegularFile(target, NOFOLLOW_LINKS)) {
+                if (rommDataFilePresent(target)) {
                     val current = rommDataAttributes(target).lastModifiedTime().toMillis()
                     if (current >= modified) {
                         if (current > modified) keptNewer = true
