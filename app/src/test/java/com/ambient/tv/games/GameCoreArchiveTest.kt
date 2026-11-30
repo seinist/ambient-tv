@@ -161,4 +161,118 @@ class GameCoreArchiveTest {
         assertEquals(0, output.size())
     }
 
+
+    private fun integrity(bytes: ByteArray): CoreArchiveIntegrity = CoreArchiveIntegrity(
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) },
+        bytes.size.toLong(),
+    )
+
+    @Test fun physicalZipSuffixCountsTowardsCompressedBudget() {
+        val zip = archive("core_libretro.so" to binary)
+        val extended = zip + ByteArray(32768) { (it % 251).toByte() }
+        for (chunk in listOf(1, 7, 512, 8192)) {
+            for (limit in listOf(zip.size.toLong(), extended.size.toLong() - 1, extended.size.toLong())) {
+                var offset = 0
+                val stream = object : java.io.InputStream() {
+                    override fun read(): Int = error("Expected bulk read")
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        check(len.toLong() in 1..limit - offset + 1)
+                        if (offset == extended.size) return -1
+                        val n = minOf(chunk, len, extended.size - offset)
+                        extended.copyInto(b, off, offset, offset + n)
+                        offset += n
+                        return n
+                    }
+                }
+                val out = ByteArrayOutputStream()
+                if (limit == extended.size.toLong()) {
+                    extractCoreArchive(stream, out, "core", limit, 8)
+                    assertArrayEquals(binary, out.toByteArray())
+                    assertEquals(extended.size, offset)
+                } else {
+                    assertThrows(IOException::class.java) {
+                        extractCoreArchive(stream, out, "core", limit, 8)
+                    }
+                    assertEquals(limit + 1, offset.toLong())
+                }
+            }
+        }
+    }
+
+    @Test fun signedExtractionBindsAllPhysicalBytesIncludingCentralDirectoryAndSuffix() {
+        val zip = archive("core_libretro.so" to binary) + ByteArray(4096) { it.toByte() }
+        val signed = integrity(zip)
+        for (chunk in listOf(1, 7, 512, 8192)) {
+            fun stream(bytes: ByteArray) = object : java.io.ByteArrayInputStream(bytes) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, minOf(len, chunk))
+            }
+            val out = ByteArrayOutputStream()
+            extractVerifiedCoreArchive(stream(zip), out, "core", zip.size.toLong(), 8, signed)
+            assertArrayEquals(binary, out.toByteArray())
+            for (invalid in listOf(zip.copyOf(zip.size - 1), zip + byteArrayOf(1),
+                zip.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() })) {
+                assertThrows(GameCoreSignatureException::class.java) {
+                    extractVerifiedCoreArchive(stream(invalid), ByteArrayOutputStream(), "core",
+                        zip.size.toLong() + 1, 8, signed)
+                }
+            }
+        }
+        // A valid but different library with a different signed digest must not be accepted.
+        val changed = archive("core_libretro.so" to byteArrayOf(4, 5, 6)) + ByteArray(4096) { it.toByte() }
+        assertThrows(GameCoreSignatureException::class.java) {
+            extractVerifiedCoreArchive(changed.inputStream(), ByteArrayOutputStream(), "core",
+                maxOf(zip.size, changed.size).toLong(), 8, signed)
+        }
+    }
+
+    @Test fun suffixReadCancellationAndInvalidCountsRemainTerminal() {
+        val prefix = archive("core_libretro.so" to binary)
+        val extended = prefix + ByteArray(16384)
+        val signed = integrity(extended)
+        for (invalid in listOf(0, -2, Int.MAX_VALUE)) {
+            var offset = 0
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Expected bulk read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (offset >= prefix.size) return invalid
+                    val n = minOf(len, prefix.size - offset)
+                    prefix.copyInto(b, off, offset, offset + n)
+                    offset += n
+                    return n
+                }
+            }
+            assertThrows(GameCoreSignatureException::class.java) {
+                extractVerifiedCoreArchive(stream, ByteArrayOutputStream(), "core", signed.size, 8, signed)
+            }
+        }
+        var cancelled = false
+        val stream = object : java.io.ByteArrayInputStream(extended) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = super.read(b, off, minOf(len, 7))
+                if (pos > prefix.size + 100) cancelled = true
+                return n
+            }
+        }
+        assertThrows(CancellationException::class.java) {
+            extractVerifiedCoreArchive(stream, ByteArrayOutputStream(), "core", signed.size, 8, signed) {
+                if (cancelled) throw CancellationException()
+            }
+        }
+        assertTrue(cancelled)
+    }
+
+    @Test fun signedPreflightRejectsInvalidManifestIdentityBeforeReading() {
+        val zip = archive("core_libretro.so" to binary)
+        val valid = integrity(zip)
+        for (invalid in listOf(valid.copy(size = 0), valid.copy(size = zip.size.toLong() + 1),
+            valid.copy(sha256 = "x".repeat(64)), valid.copy(sha256 = "a"))) {
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Unexpected read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int = error("Unexpected read")
+            }
+            assertThrows(GameCoreSignatureException::class.java) {
+                extractVerifiedCoreArchive(stream, ByteArrayOutputStream(), "core", zip.size.toLong(), 8, invalid)
+            }
+        }
+    }
 }
