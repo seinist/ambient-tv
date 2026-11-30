@@ -151,12 +151,12 @@ Ambient TV entsteht in der Freizeit, aus Liebe zu einem guten Fernsehabend. Wenn
 <td valign="top">
 
 ### 🎮 Spiele
-- **libretro-Spiele-Player** für 38 Spielsysteme – von NES bis PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn und die Commodore-Familie; Cores werden bei Bedarf geladen (eigene signierte Builds oder libretro-Buildserver), mehrere je System, vorheriger Core wiederherstellbar
+- **libretro-Spiele-Player** mit 41 registrierten Spielsystemen und 60 Katalog-Cores – von NES bis PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn und die Commodore-Familie; Cores werden bei Bedarf geladen (eigene signierte Builds oder libretro-Buildserver), mehrere je System, vorheriger Core wiederherstellbar; Verfügbarkeit abhängig von validierten Builds und unterstützten ABIs
 - **Spielebibliothek** aus lokalen, USB- und NAS-Ordnern: eigenes Spiele-Menü, Konsolen, Favoriten, Zuletzt gespielt, A–Z und Home-Reihen; Metadaten und Cover (Libretro, optional ScreenScraper/TheGamesDB)
 - **RomM** als eigenes System – Bibliothek, Firmware, Speicherstände, Spielstände, Memory Cards und Favoriten verwaltet der Server, Anmeldung per Code, offline aus der letzten Kopie spielbar
 - **Spielstände wie Kapitel**, Zurückspulen, Vorspulen, Cheats, RetroAchievements, LAN-Spiel mit einem zweiten Ambient TV
-- **Bild** – Filter (Skalierung, Röhre, Handheld, analoges Signal), optionale signierte Shader-Pakete, ganzzahlige Skalierung, Vulkan für GPU-Cores, SDR-Spiele als HDR10
-- Große Disc-Abbilder werden **direkt vom NAS** gelesen, ohne Kopie
+- **Bild** – Filter (Skalierung, Röhre, Handheld, analoges Signal), optionale signierte Shader-Pakete, ganzzahlige Skalierung, Vulkan-Ausgabe, soweit unterstützt, SDR-Spiele als HDR10 auf kompatiblen Geräten; natives Vulkan-Rendering und Zero-Copy sind Core- und geräteabhängig
+- Unterstützte große Disc-Abbilder können per seekfähigem VFS **direkt vom NAS** gelesen werden; Cores oder Quellen, die lokale Inhalte benötigen, nutzen eine lokale Kopie als Rückfallpfad
 
 </td>
 <td valign="top">
@@ -227,7 +227,7 @@ PRIVATE_KEYS=1 ./build.sh release
 ./build.sh cores-update ppsspp
 ```
 
-Alle registrierten Cores werden über `cores/cores.json` verwaltet. `cores-update` löst die konfigurierten Upstream-Refs auf, prüft Hotpath-, Vulkan- und Build-Anker und behält inkompatible Pins bei. Signierte Core-Releases werden erst durch die CI-Builds erzeugt. Wii nutzt Dolphin mit getrennten Wii-/GameCube-Controller-Einstellungen und systembezogenen Handy-/Companion-Layouts für Wiimote, Querformat, Nunchuk, Classic, Classic Pro und GameCube. MotionPlus nutzt das entsprechende Layout; die Sensor- und Gerätevalidierung bleibt erforderlich.
+Alle registrierten Cores werden über `cores/cores.json` verwaltet. `cores-update` löst die konfigurierten Upstream-Refs auf, prüft Hotpath-, Vulkan- und Build-Anker und behält inkompatible Pins bei. Signierte Core-Releases werden erst durch die CI-Builds erzeugt. Die drei öffentlichen Ambient-TV-Profile sind Ambient TV Default (`baseline`), Optimized (`optimized`) und A57 (`optimized-a57`, nur ARM64). A57 kann auf Optimized und anschließend Default zurückfallen. Buildbot ist eine separate Herkunft, kein viertes Performance-Profil. Die Katalogregistrierung belegt noch keine erfolgreiche Build- oder Gerätequalifikation aller Binärdateien; siehe [Funktionsaudit](docs/LIBRETRO_FOLLOWUPS.md). Wii nutzt Dolphin mit getrennten Wii-/GameCube-Controller-Einstellungen und systembezogenen Handy-/Companion-Layouts für Wiimote, Querformat, Nunchuk, Classic, Classic Pro und GameCube. MotionPlus nutzt das entsprechende Layout; die Sensor- und Gerätevalidierung bleibt erforderlich.
 
 **Core-Erweiterung:** Doom (PrBoom), Quake (TyrQuake), Quake II (vitaQuake II), Pokémon Mini, Intellivision, Atari Jaguar und 3DO sind mit Build-Rezepten und Systemintegration im Katalog erfasst. Ein Vulkan-Frontend kann Software-Frames ausgeben; das bedeutet weder einen nativen Vulkan-Renderer im Emulator noch durchgängiges Zero-Copy. Direkter Bildspeicher wird zur Laufzeit ausgehandelt, bei Bedarf greift ein Kopierpfad. Siehe [Core-spezifische Nachweise und Freigabekriterien](docs/LIBRETRO_FOLLOWUPS.md#core-expansion-and-rendering-evidence-594) zum Umfang des Entwicklungsbranches.
 
