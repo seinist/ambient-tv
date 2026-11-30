@@ -20,7 +20,7 @@ class CoreLinkEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "a.d").write_text(rule)
-            self.assertEqual(source_dependencies(["-c", "src/a.c", "-MFa.d"], root),
+            self.assertEqual(source_dependencies(["-MMD", "-c", "src/a.c", "-MFa.d"], root),
                              {root / name for name in expected})
 
     def test_unicode_whitespace_and_literal_backslash_before_colon(self):
@@ -43,9 +43,9 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             (root / "a.d").write_text("a.o: src/a.c src/shared.h\n")
             (root / "b.d").write_text("b.o: src/b.c src/shared.h\n")
             (root / "unrelated.d").write_text("unrelated.o: src/unrelated.c src/unused.h\n")
-            log = ("clang -c src/a.c -MF a.d -o a.o\n"
-                   "clang -c src/b.c -MF b.d -o b.o\n"
-                   "clang -c src/unrelated.c -MF unrelated.d -o unrelated.o\n"
+            log = ("clang -MMD -c src/a.c -MF a.d -o a.o\n"
+                   "clang -MMD -c src/b.c -MF b.d -o b.o\n"
+                   "clang -MMD -c src/unrelated.c -MF unrelated.d -o unrelated.o\n"
                    "clang -shared a.o b.o -o libretro.so\n")
             with patch("core_link_evidence.source_dependencies", wraps=source_dependencies) as reads:
                 _, result = target_commands(log, root, root, root / "libretro.so",
@@ -56,6 +56,46 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Missing linked patched-source evidence"):
                 target_commands(log, root, root, root / "libretro.so", ("unused.h",))
 
+
+    def test_stale_depfile_is_not_current_compiler_evidence(self):
+        compiler = shutil.which("clang")
+        if compiler is None:
+            self.skipTest("clang unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "src/old.h").write_text("#define VALUE 7\n")
+            source = root / "src/core.c"
+            source.write_text('#include "old.h"\nint pixel = VALUE;\n')
+            def compile_with(*flags):
+                args = ["-fPIC", *flags, "-c", "src/core.c", "-o", "core.o"]
+                subprocess.run([compiler, *args], cwd=root, check=True, capture_output=True)
+                return args
+            first = compile_with("-MMD")
+            self.assertIn(root / "src/old.h", source_dependencies(first, root))
+            # A stale alternative spelling must not shadow the actual depfile.
+            (root / "core.o.d").write_text("core.o: src/phantom.h\n")
+            self.assertNotIn(root / "src/phantom.h", source_dependencies(first, root))
+            source.write_text("int pixel = 3;\n")
+            for flags in ((), ("-MF", "core.d"), ("-MFcore.d",)):
+                with self.subTest(flags=flags):
+                    args = compile_with(*flags)
+                    self.assertEqual(source_dependencies(args, root), {source})
+                    log = shlex.join([compiler, *args]) + "\n"
+                    link = [compiler, "-shared", "core.o", "-o", "core.so"]
+                    subprocess.run(link, cwd=root, check=True, capture_output=True)
+                    log += shlex.join(link)
+                    with self.assertRaisesRegex(ValueError, "old.h"):
+                        target_commands(log, root, root, root / "core.so", ("old.h",))
+            for flags in (("-MMD", "-MF", "current.d"), ("-MD", "-MFcurrent.d"),
+                          ("-Wp,-MMD,current.d",), ("-Wp,-MD,current.d",), ("-MMD",)):
+                with self.subTest(flags=flags):
+                    source.write_text('#include "old.h"\nint pixel = VALUE;\n')
+                    args = compile_with(*flags)
+                    self.assertIn(root / "src/old.h", source_dependencies(args, root))
+                    source.write_text("int pixel = 3;\n")
+                    args = compile_with(*flags)
+                    self.assertNotIn(root / "src/old.h", source_dependencies(args, root))
 
     def test_real_compiler_include_is_required_in_selected_link(self):
         compiler = shutil.which("clang++")
