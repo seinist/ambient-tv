@@ -400,5 +400,24 @@ def main():
         subprocess.run([str(executable)], check=True)
 
 
+        # Verify the exact sparse image transfer and auxiliary conversion
+        # methods without relying on a Vulkan driver for fault injection.
+        inputs = (HERE / "ambient_vulkan_2d_inputs.h").read_text()
+        aux = (HERE / "ambient_vulkan_aux_inputs.h").read_text()
+        for production, prefix, suffix, name in (
+            (inputs, "    struct RowUpload {", "    void invalidateRecording()", "ambient_input_row_batch_hook.inc"),
+            (aux, "    VkResult updateDirtyRows(", "    void reset()", "ambient_aux_dirty_batch_hook.inc"),
+        ):
+            start = production.index(prefix)
+            end = production.index(suffix, start)
+            (work / name).write_text(production[start:end])
+        executable = work / "input-row-batch-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_input_row_batch_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+
 if __name__ == "__main__":
     main()
