@@ -103,7 +103,9 @@ HDR_DERIVED_PRESETS = {
     "hdr-derived/xbrz-freescale-scrgb": ("hdr-derived/xbrz-freescale-scrgb",),
     "hdr-derived/super-eagle-scrgb": ("hdr-derived/super-eagle-scrgb",),
 }
-PRESETS = ORIGINAL_PRESETS | UPSTREAM_PRESETS | HDR_DERIVED_PRESETS
+PRESETS = ORIGINAL_PRESETS | UPSTREAM_PRESETS | HDR_DERIVED_PRESETS | {
+    "software-pixel": ("upstream/stock",),
+}
 
 
 def parse_preset(text):
@@ -144,7 +146,9 @@ def validate_assets():
     hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle|Xsal2x|Super2xsai|Scalehq2x|Scalefx|GbDmg|GbcGrid)\s*=\s*preset\((.*?)\)', registry)
     assert len(hdr) == 51, "Missing explicit HDR preset"
     copied = {}
-    for entry in entries + hdr:
+    software = re.findall(r'private val softwarePixel\s*=\s*preset\((.*?)\)', registry, re.S)
+    assert len(software) == 1, "Missing software pixel preset"
+    for entry in entries + hdr + software:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)
         assert paths and paths[0].endswith(".slangp"), "Invalid Kotlin Slang entry"
         copied[paths[0][:-7]] = tuple(path[:-6] for path in paths[1:])
