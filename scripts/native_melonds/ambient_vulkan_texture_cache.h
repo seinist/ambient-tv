@@ -4,6 +4,7 @@
 #include "ambient_ds_mapped_range.h"
 #include "ambient_ds_upload_budget.h"
 #include "ambient_ds_texture_layer_writes.h"
+#include "ambient_ds_texture_array_budget.h"
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -167,6 +168,10 @@ public:
     }
     VkResult status() const noexcept{return failure_;}
     VkDeviceSize allocatedBytes() const noexcept{return allocated_;}
+    uint32_t preferredLayers(uint32_t width,uint32_t height,uint32_t ordinal,uint32_t upstream) const noexcept {
+        return preferredTextureLayers(width,height,ordinal,upstream,
+            allocated_<=budget_?budget_-allocated_:0);
+    }
     uint32_t generate(uint32_t width,uint32_t height,uint32_t layers) noexcept {
         if(failure_!=VK_SUCCESS)return 0;
         if(!cmd_||!width||!height||width>1024||height>1024||!layers||layers>64||
@@ -331,6 +336,9 @@ private:
 // frame and resets both cache and pool before another decode.
 struct VulkanTexcacheLoader {
     TextureArrayPool* pool=nullptr;
+    uint32_t PreferredArrayLayers(uint32_t w,uint32_t h,uint32_t ordinal,uint32_t upstream) const noexcept {
+        return pool?pool->preferredLayers(w,h,ordinal,upstream):upstream;
+    }
     uint32_t GenerateTexture(uint32_t w,uint32_t h,uint32_t layers) const noexcept {
         return pool?pool->generate(w,h,layers):0;
     }
