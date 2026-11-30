@@ -4,6 +4,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameVulkanSurfaceWorkTest {
+    @Test fun supersededNativeProbeRetiresObsoleteOwnershipAndRevokesFailedEvidence() {
+        val key = GameVulkanPresentationEvidence.Key(1, 2, 3)
+        val next = GameVulkanPresentationEvidence.Key(2, 3, 4)
+        for (prior in listOf(false, true)) for (active in listOf(null, key, next))
+            for (latest in listOf(false, true)) for (accepted in listOf(false, true)) {
+                val evidence = GameVulkanPresentationEvidence()
+                evidence.record(key, prior)
+                assertEquals(!accepted || active != key,
+                    evidence.finishAttempt(key, active, latest, accepted))
+                val expected = if (active == key && (latest || !accepted)) accepted else prior
+                assertEquals(expected, evidence.isAccepted(key))
+                assertFalse(evidence.isAccepted(next))
+                // The next actual GL operation may authorize its own generation.
+                assertFalse(evidence.finishAttempt(next, next, true, true))
+                assertTrue(evidence.isAccepted(next))
+                assertFalse(evidence.isAccepted(key))
+            }
+    }
+
     @Test fun gateQueueInterleavingsKeepExplicitBarriersAndLatestIntent() {
         for (bits in 0 until 4096) {
             val requests = GameVulkanFullscreenRequests()
@@ -255,6 +274,53 @@ class GameVulkanSurfaceWorkTest {
         val work = GameVulkanSurfaceWork<String>()
         assertEquals(3, work.rememberFormats(1, "sdr", 3))
         assertEquals(0, work.rememberFormats(2, "sdr", 0))
+    }
+
+    @Test fun sourceRetirementCannotAcknowledgeARejectedDetach() {
+        for (bits in 0 until 4096) {
+            val work = GameVulkanSurfaceWork<String>()
+            var revision = 0L
+            var retired = 0L
+            var pending = false
+            var calls = 0
+            repeat(4) { step ->
+                val state = (bits shr (3 * step)) and 7
+                if (state and 1 != 0) revision++
+                val attached = state and 2 != 0
+                val succeeds = state and 4 != 0
+                val needsRetirement = pending || (retired != revision && attached)
+                val expected = !needsRetirement || succeeds
+                val before = calls
+                assertEquals(expected, work.retireForSourceRevision(revision, attached) {
+                    calls++
+                    succeeds
+                })
+                assertEquals(if (needsRetirement) 1 else 0, calls - before)
+                pending = !expected
+                if (expected) retired = revision
+            }
+            // A previously failed request may be retried, but an already
+            // acknowledged revision must not detach the newly attached WSI.
+            assertTrue(work.retireForSourceRevision(revision, true) { true })
+            assertTrue(work.retireForSourceRevision(revision, true) { error("duplicate retirement") })
+        }
+    }
+
+    @Test fun rejectedExplicitDetachBlocksEvenAnUnchangedRevision() {
+        for (throwOnDetach in listOf(false, true)) for (attached in listOf(false, true)) {
+            val work = GameVulkanSurfaceWork<String>()
+            assertFalse(work.retireAttachment({}, {
+                if (throwOnDetach) error("detach failure")
+                false
+            }))
+            var attempts = 0
+            repeat(3) {
+                assertFalse(work.retireForSourceRevision(0, attached) { attempts++; false })
+            }
+            assertTrue(work.retireForSourceRevision(0, attached) { attempts++; true })
+            assertEquals(4, attempts)
+            assertTrue(work.retireForSourceRevision(0, true) { error("duplicate retirement") })
+        }
     }
 
     @Test fun rejectedAttachmentAlwaysAttemptsNativeRetirementAndDropsProof() {

@@ -38,6 +38,40 @@ class CoreBuildPolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             translate("3DClearFS", fs.replace("out vec4 oAttr;", "out vec4 unknown;"))
 
+    def test_melonds_raster_preflight_rejects_interface_drift(self):
+        from core_melonds_vulkan import preflight_raster_sources
+        from copy import deepcopy
+        varying = {"name": "fColor", "type": "vec4", "interpolation": ""}
+        vertex = {"bindings": {}, "descriptor_counts": {},
+                  "interfaces": {"in": {0: {}}, "out": {0: varying}}}
+        fragment = {"bindings": {}, "descriptor_counts": {},
+                    "interfaces": {"in": {0: varying}, "out": {0: {}}}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shaders = root / "src/OpenGL_shaders"
+            shaders.mkdir(parents=True)
+            for name in ("3DClearVS", "3DClearFS"):
+                (shaders / (name + ".glsl")).write_text("fixture")
+            with patch("core_melonds_vulkan.PROGRAMS", (("clear", "3DClearVS", "3DClearFS", False),)):
+                def run(v, f):
+                    with patch("core_melonds_vulkan.translate", side_effect=[("", v), ("", f)]):
+                        preflight_raster_sources(root)
+                run(vertex, fragment)
+                for side, direction, location in (("vertex", "in", 1), ("fragment", "out", 2)):
+                    v, f = deepcopy(vertex), deepcopy(fragment)
+                    (v if side == "vertex" else f)["interfaces"][direction][location] = {}
+                    with self.assertRaisesRegex(ValueError, "packed vertex ABI|sparse output"):
+                        run(v, f)
+                for field, value in (("name", "fZ"), ("type", "vec3"), ("interpolation", "flat")):
+                    f = deepcopy(fragment)
+                    f["interfaces"]["in"][0][field] = value
+                    with self.assertRaisesRegex(ValueError, "vertex/fragment interface mismatch"):
+                        run(vertex, f)
+                f = deepcopy(fragment)
+                f["interfaces"]["in"].clear()
+                with self.assertRaisesRegex(ValueError, "vertex/fragment interface mismatch"):
+                    run(vertex, f)
+
     def test_melonds_native_savestate_preserves_legacy_callbacks(self):
         import subprocess
         from core_melonds_vulkan_wrapper import prepare_native_engine, NATIVE_ENGINE_SOURCES

@@ -22,6 +22,18 @@ int main(){
             assert(selectCaptureRange(map.data(),mask,shift,address,bytes,width==128?256:128)==-1);
             ++count;
           }
+        // Native capture pixels are RGB5551: reject partial pixels even
+        // when the starting address and the capture owner are valid.
+        for(unsigned address=0;address<131072;address+=stride)
+          for(unsigned bytes:{1u,2u,3u,stride-1,stride,stride+1})
+            for(bool rowAligned:{false,true}){
+                const unsigned relative=(address+131072-start)&131071;
+                const bool valid=!(bytes%2)&&relative<capacity&&bytes<=capacity-relative;
+                assert(selectCaptureRange(map.data(),mask,shift,address,bytes,width,rowAligned)==(valid?int(owner):-1));
+                ++count;
+            }
+        assert(selectCaptureRange(map.data(),mask,shift,start+2,1,width,false)==-1);
+        assert(selectCaptureRange(map.data(),mask,shift,start+2,2,width,false)==int(owner));
         assert(selectCaptureRange(map.data(),mask,shift,start+2,stride,width)==-1);
         auto mixed=map;
         mixed[((start>>shift)+1)&mask]=flags^4;
@@ -59,6 +71,43 @@ int main(){
     assert(selectCaptureRange(legacy.data(),15,15,0,32768,128)==-1);
     assert(selectLegacyCaptureRange(legacy.data(),15,15,32768,32768)==-1);
     assert(selectCaptureRange(nullptr,15,15,0,32768,128)==-1);
+    // Compare with the original forward scan, including invalid owners,
+    // wrapped starts and intervals spanning more than one revolution.
+    unsigned legacyCases=0;
+    for(unsigned mask:{0u,1u,3u,7u,15u,31u})for(unsigned shift:{14u,15u}){
+        const uint32_t blockBytes=1u<<shift;
+        for(unsigned pattern=0;pattern<64;++pattern){
+            std::array<int,32> map;
+            for(unsigned i=0;i<=mask;++i){
+                const unsigned v=(pattern*13+i*7+(pattern>>2)*i)%23;
+                map[i]=v<16?int(v):v<20?-1:int(v);
+            }
+            for(unsigned start=0;start<=mask;++start)
+              for(unsigned span=1;span<=2*(mask+1)+1;++span){
+                const uint32_t address=0xffff0000u+uint32_t(start)*blockBytes+blockBytes-1;
+                const uint32_t bytes=(span-1)*blockBytes+1;
+                const uint64_t first=address>>shift,last=(uint64_t(address)+bytes-1)>>shift;
+                int expected=-1;
+                for(uint64_t b=first;b<=last;++b){
+                    const int owner=map[b&mask];
+                    if(owner>=0&&owner<16)expected=owner;
+                }
+                assert(selectLegacyCaptureRange(map.data(),mask,shift,address,bytes)==expected);
+                ++legacyCases;
+              }
+        }
+        // Largest possible address and length, no valid entries and a
+        // sole valid entry at every ring position. No uint32_t end wrap.
+        std::array<int,32> map;map.fill(-1);
+        assert(selectLegacyCaptureRange(map.data(),mask,shift,UINT32_MAX,UINT32_MAX)==-1);
+        for(unsigned i=0;i<=mask;++i){
+            map[i]=int(i%16);
+            assert(selectLegacyCaptureRange(map.data(),mask,shift,UINT32_MAX,UINT32_MAX)==int(i%16));
+            map[i]=-1;
+            ++legacyCases;
+        }
+    }
+    std::printf("PASS %u legacy capture ring equivalence cases\n",legacyCases);
     std::printf("PASS %u bitmap sprite rectangle cases\n",sprites);
     std::printf("PASS %u capture range/width cases and mixed-owner controls\n",count);
 }

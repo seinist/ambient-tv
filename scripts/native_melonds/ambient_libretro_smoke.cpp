@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Real core lifecycle smoke test. No proprietary ROMs or firmware required.
+#include "smoke_pixel_evidence.h"
 #include <libretro.h>
 #include <libretro_vulkan.h>
 #include <dlfcn.h>
@@ -139,43 +140,23 @@ void inspectPixels(const retro_vulkan_image& image,unsigned width,unsigned heigh
     check(vkQueueSubmit(f.context.queue,1,&submit,VK_NULL_HANDLE),"readback submit");
     check(vkQueueWaitIdle(f.context.queue),"readback retire");
     void* mapped{};check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"readback map");
-    const auto* pixels=static_cast<const uint32_t*>(mapped);
-    // The pinned memory-region ROM prints its results on the bottom
-    // screen. Distinct solid colors on the two screens, screen gaps and
-    // a frontend cursor are not evidence of rendered game content.
-    require(width%256==0&&height==(width/256)*384,"top/bottom geometry");
-    const unsigned scale=width/256;
-    const unsigned firstRow=height/2+8*scale,lastRow=height-8*scale;
-    const auto rgb=pixels[size_t(firstRow)*width+8*scale]&0xffffffu;
-    size_t different=0,matching=0;
-    for(unsigned y=firstRow;y<lastRow;++y)
-        for(unsigned x=8*scale;x<width-8*scale;++x)
-            if((pixels[size_t(y)*width+x]&0xffffffu)!=rgb)++different;else ++matching;
-    if(different>=128u*scale*scale&&matching>=128u*scale*scale)f.nonuniform=true;
+    if(ambient::melonds::smoke::bottomScreenContent(mapped,width,height,size_t(width)*4))f.nonuniform=true;
     vkUnmapMemory(device,memory);vkDestroyCommandPool(device,pool,nullptr);
     vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
 }
 void video(const void* data,unsigned width,unsigned height,size_t pitch){
     if(f.expectSoftware&&f.fallback){
-        require(data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&width&&height&&pitch>=size_t(width)*4,
+        require(data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&ambient::melonds::smoke::validGeometry(width,height,pitch),
             "valid XRGB8888 software frame required after fallback");
         require(!f.image&&!f.locked,"stale Vulkan image after software fallback");
-        // Observe actual pixels rather than only the callback pointer.
-        const auto* row=static_cast<const uint8_t*>(data)+pitch*(height/2);
-        uint32_t first{};std::memcpy(&first,row,sizeof(first));
-        for(unsigned y=height/2;y<height&&!f.nonuniform;++y){
-            row=static_cast<const uint8_t*>(data)+pitch*y;
-            for(unsigned x=0;x<width;++x){
-                uint32_t pixel{};std::memcpy(&pixel,row+size_t(x)*4,sizeof(pixel));
-                if((pixel&0xffffffu)!=(first&0xffffffu)){f.nonuniform=true;break;}
-            }
-        }
+        if(ambient::melonds::smoke::bottomScreenContent(data,width,height,pitch))f.nonuniform=true;
         ++f.softwareFrames;return;
     }
     require(data==RETRO_HW_FRAME_BUFFER_VALID&&width&&height&&!pitch,"native hardware frame required");
     require(f.image&&f.image->image_view&&f.image->create_info.image,"published image required");
     require(f.images==f.frames+1&&!f.locked,"one image per video callback");
-    require(width<=8192&&height<=8192&&f.image->create_info.format==VK_FORMAT_R8G8B8A8_UNORM,
+    require(ambient::melonds::smoke::validGeometry(width,height,size_t(width)*4)&&
+        f.image->create_info.format==VK_FORMAT_R8G8B8A8_UNORM,
         "bounded RGBA8 frontend image");
     ++f.frames;f.width=width;f.height=height;
     if(f.frames%8==0)inspectPixels(*f.image,width,height);

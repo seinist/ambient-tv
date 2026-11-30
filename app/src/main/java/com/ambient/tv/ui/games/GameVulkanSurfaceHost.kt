@@ -50,6 +50,7 @@ internal class GameVulkanSurfaceHost(
     // A re-enabled diagnostic must attach even if a previous detach never ran.
     @Volatile private var diagnosticRevision = 0L
     @Volatile private var probeSerial = 0L
+    @Volatile private var windowRetirementRevision = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
     private val fullscreenRequests = GameVulkanFullscreenRequests()
     @Volatile private var disposed = false
@@ -112,6 +113,7 @@ internal class GameVulkanSurfaceHost(
             override fun surfaceCreated(holder: SurfaceHolder) {
                 if (disposed) return
                 windowRevision++
+                windowRetirementRevision++
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
@@ -127,7 +129,10 @@ internal class GameVulkanSurfaceHost(
                 if (disposed) return
                 // Resize revokes the old presentation before another frame may
                 // skip GLES. The tiny capability probe never qualifies.
-                if (activeSurface !== holder.surface) windowRevision++
+                if (activeSurface !== holder.surface) {
+                    windowRevision++
+                    windowRetirementRevision++
+                }
                 surfaceRevision++
                 generation++
                 surfaceMatchesMode = GameVulkanSurfaceWatchdog.matchesMode(fullscreenVisible, width, height)
@@ -142,6 +147,7 @@ internal class GameVulkanSurfaceHost(
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 if (disposed) return
                 windowRevision++
+                windowRetirementRevision++
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
@@ -232,13 +238,33 @@ internal class GameVulkanSurfaceHost(
 
     fun updateSourceContract(transfer: GameVulkanTransferMode?) {
         if (disposed || confirmedCoreTransfer == transfer) return
+        val transition = GameVulkanTransferGate.sourceTransition(
+            nativeSdrDiagnostic, outputTransfer, vulkanCore, confirmedCoreTransfer, transfer,
+        )
+        // Revoke the old generation before publishing the new source code.
+        // A queued GL event must not reuse the previous presentation proof.
+        if (transition == GameVulkanTransferGate.SourceTransition.RESET_PRESENTATION ||
+            transition == GameVulkanTransferGate.SourceTransition.DISABLE_DIAGNOSTIC) generation++
         confirmedCoreTransfer = transfer
-        if (nativeSdrDiagnostic && outputTransfer != GameVulkanTransferMode.SDR &&
-            confirmedCoreTransfer != outputTransfer) {
-            setNativeSdrDiagnostic(false)
-            onDiagnosticLost()
-        } else if (nativeSdrDiagnostic) {
-            tryProbe()
+        when (transition) {
+            GameVulkanTransferGate.SourceTransition.NONE -> Unit
+            GameVulkanTransferGate.SourceTransition.DISABLE_DIAGNOSTIC -> {
+                setNativeSdrDiagnostic(false)
+                onDiagnosticLost()
+            }
+            GameVulkanTransferGate.SourceTransition.REPROBE -> tryProbe()
+            GameVulkanTransferGate.SourceTransition.RESET_PRESENTATION -> {
+                val wasRequested = fullscreenRequested || fullscreenVisible
+                fullscreenRequested = false
+                // Retire on the GL thread before the next probe attaches.
+                // Keep the request pending if the native detach is rejected.
+                windowRetirementRevision++
+                demoteToProbe()
+                if (wasRequested) onFullscreenLost()
+                lastStatus = GameVulkanSdrStatus(1)
+                onNativeStatus(lastStatus)
+                tryProbe()
+            }
         }
     }
 
@@ -255,6 +281,7 @@ internal class GameVulkanSurfaceHost(
         diagnosticRevision++
         nativeSdrDiagnostic = enabled
         if (!enabled) {
+            windowRetirementRevision++
             setFullscreenRequested(false)
             detachNativeSdrSurface()
             onNativeStatus(GameVulkanSdrStatus())
@@ -364,13 +391,14 @@ internal class GameVulkanSurfaceHost(
     }
 
     /** Only the GL thread may retire the actual native window. */
-    private fun retireNativeAttachment() {
+    private fun retireNativeAttachment(): Boolean {
         val retired = surfaceWork.retireAttachment(
             disableFullscreen = { LibretroDroid.setNativeVulkanFullscreenActive(false) },
             detach = { LibretroDroid.setNativeSdrVulkanSurface(null) },
         )
         if (retired) nativeAttached = false
         else if (nativeAttached) Timber.w("Native Vulkan window retirement was rejected")
+        return retired
     }
 
     private fun detachNativeSdrSurface(): CountDownLatch? {
@@ -419,6 +447,7 @@ internal class GameVulkanSurfaceHost(
         val revision = surfaceRevision
         val window = windowRevision
         val diagnostic = diagnosticRevision
+        val retirement = windowRetirementRevision
         val serial = ++probeSerial
         val caps = displayHdr
         val shaderRevision = presetRevision
@@ -432,7 +461,21 @@ internal class GameVulkanSurfaceHost(
                 // Coalesce superseded probes while preserving the GL FIFO lifecycle boundary.
                 // A real SurfaceChanged is a new revision even if Android reuses its object.
                 if (!current()) return@queueEvent
-                val bits = surfaceWork.cachedFormats(revision, caps, window) ?: runCatching {
+                // A failed native detach may still own the old WSI
+                // surface. Do not query or attach it as the new source.
+                if (!surfaceWork.retireForSourceRevision(
+                        retirement, nativeAttached, ::retireNativeAttachment)) {
+                    if (current() && evidenceKey() == key) presentationEvidence.record(key, false)
+                    main.post {
+                        if (current()) {
+                            onFormats(GameVulkanSurfaceFormats())
+                            onNativeStatus(readNativeStatus())
+                        }
+                    }
+                    return@queueEvent
+                }
+                if (!current()) return@queueEvent
+                var bits = surfaceWork.cachedFormats(revision, caps, window) ?: runCatching {
                     val eotfs = if (caps.hdr10 || caps.hlg || caps.hdr10Plus || caps.dolbyVision) {
                         1 or (if (caps.hdr10) 2 else 0) or (if (caps.hlg) 4 else 0)
                     } else 0
@@ -471,14 +514,14 @@ internal class GameVulkanSurfaceHost(
                             true
                         }
                     }.getOrDefault(false)
-                    if (current() && evidenceKey() == key) {
-                        presentationEvidence.record(key, accepted)
-                        if (!accepted) {
-                            // A rejected setter/attachment can leave the old
-                            // swapchain alive. Do not keep rendering that
-                            // unacknowledged preset into the previous window.
-                            retireNativeAttachment()
-                        }
+                    val latest = current()
+                    if (presentationEvidence.finishAttempt(key, evidenceKey(), latest, accepted)) {
+                        // JNI may have changed native ownership even when a newer
+                        // Surface or probe superseded this operation during the call.
+                        // Retire before the next queued GL operation can attach.
+                        // A rejected retirement must not publish capabilities
+                        // from the window that may still be owned natively.
+                        if (!retireNativeAttachment()) bits = 0
                     }
                 }
                 main.post {

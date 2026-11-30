@@ -156,7 +156,7 @@ public:
     // Call while the frontend Vulkan context still exists, after it has
     // stopped accepting video frames. Do not retain this borrowed interface
     // across a context reset/destroy.
-    void reset() noexcept {
+    VkResult tryReset() noexcept {
         VkResult retirement=VK_NOT_READY;
         if(interface_){
             if(active_&&!active_->frame.submissionAccepted())(void)discard();
@@ -166,12 +166,23 @@ public:
                 (retirement==VK_ERROR_OUT_OF_HOST_MEMORY||retirement==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
                 retirement=vkQueueWaitIdle(interface_->queue);
             interface_->unlock_queue(interface_->handle);
+            // A core fence does not retire the frontend's image readers.
+            // Keep every slot and the borrowed context alive on unknown idle.
+            if(retirement!=VK_SUCCESS&&retirement!=VK_ERROR_DEVICE_LOST){
+                for(const auto& slot:slots_)if(slot){poisoned_=true;return retirement;}
+            }
         }
         for(auto& slot:slots_){
             if(slot)slot->frame.reset(retirement);
             slot.reset();
         }
         interface_=nullptr;active_=nullptr;mask_=0;inside_=finished_=poisoned_=false;
+        return VK_SUCCESS;
+    }
+    void reset() noexcept {
+        // A context-destroy callback cannot return with live Vulkan children.
+        // Fail closed rather than destroying images still used by the frontend.
+        if(tryReset()!=VK_SUCCESS)std::abort();
     }
 private:
     struct Slot {

@@ -40,11 +40,14 @@ public:
         :Renderer(nds.GPU),queue_(queue),scale_(scale),better_(better){}
     ~EmulatorRenderer() override {
         // The wrapper must discard any active recording before destroying.
-        const auto retirement=queue_.valid()?queue_.idle():VK_NOT_READY;
+        // Do not query a lost device again, or idle a queue that this
+        // renderer has never submitted work to.
+        const auto retirement=status_==VK_ERROR_DEVICE_LOST?VK_ERROR_DEVICE_LOST:
+            used_&&queue_.valid()?queue_.idle():VK_NOT_READY;
         release(retirement);
     }
     bool Init() override {
-        if(initialized_||!queue_.valid()||!scale_||scale_>16)return false;
+        if(status_==VK_ERROR_DEVICE_LOST||initialized_||!queue_.valid()||!scale_||scale_>16)return false;
         const auto device=queue_.device;
         const auto physical=queue_.physical;
         VkPhysicalDeviceProperties properties{};
@@ -75,14 +78,20 @@ public:
                 Rend2D_A=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_A,physical,device,pipelineCache_,scale_);
                 Rend2D_B=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_B,physical,device,pipelineCache_,scale_);
             }catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
-            if(status_==VK_SUCCESS&&(!Rend3D->Init()||!Rend2D_A->Init()||!Rend2D_B->Init()))
-                status_=VK_ERROR_INITIALIZATION_FAILED;
+            // Preserve the actual Vulkan result from a failed child instead
+            // of turning device loss into a retryable initialization error.
+            if(status_==VK_SUCCESS&&!scene().Init())
+                status_=scene().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:scene().status();
+            if(status_==VK_SUCCESS&&!main().Init())
+                status_=main().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:main().status();
+            if(status_==VK_SUCCESS&&!sub().Init())
+                status_=sub().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:sub().status();
         }
         if(status_!=VK_SUCCESS){release();return false;}
         initialized_=true;clearRegisters();return true;
     }
     void Reset() override {
-        if(!initialized_)return;
+        if(!initialized_||status_==VK_ERROR_DEVICE_LOST)return;
         if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
         if(!used_){clearRegisters();return;}
         const auto r=queue_.idle();
@@ -113,6 +122,7 @@ public:
     // resources must survive until the wrapper has submitted/retired it.
     void Stop() override{}
     void SetRenderSettings(::melonDS::RendererSettings& settings) override {
+        if(status_==VK_ERROR_DEVICE_LOST)return;
         const auto scale=unsigned(settings.ScaleFactor);
         if(scale==scale_&&settings.BetterPolygons==better_)return;
         // Changing scale loses high-resolution capture history unless the
@@ -644,6 +654,11 @@ private:
     VkResult recordDisplay(int first,int last,bool enabled) {
         if(status_!=VK_SUCCESS)return status_;
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        // A disabled screen chunk is an attachment clear, not a sampled
+        // draw. Keep dirty auxiliary rows pending for the next actual
+        // consumer (recordCapture also calls updateAux independently).
+        if(!enabled)return display_.record(frame_->command(),{},false,first,last,
+            {},{},{},frame_->uploads(),frame_->descriptors(),0);
         auto r=updateAux();
         if(r!=VK_SUCCESS)return r;
         configureDisplay(displayConfig_,registers_,scale_,auxCapture_);
@@ -727,6 +742,9 @@ private:
         return r;
     }
     void release(VkResult queueRetirement=VK_NOT_READY) noexcept {
+        // Shared targets can be referenced by submissions outside syncFrame_.
+        if(used_&&queueRetirement!=VK_SUCCESS&&queueRetirement!=VK_ERROR_DEVICE_LOST)
+            std::abort();
         unbindFrame();syncFrame_.reset(queueRetirement);
         Rend2D_A.reset();Rend2D_B.reset();Rend3D.reset();
         display_.reset();captures_.reset();aux_.reset();

@@ -621,6 +621,27 @@ int main() {
             assert(graph.validForAdmission());
             assert(graph.allows({8191,1,16,16,0,0,16,16},8192));
         }
+        // Both pass sources and LUTs count against the signed graph's
+        // aggregate payload limit; the descriptor has its own bound.
+        for (unsigned n : {3u,4u,5u}) {
+            std::string descriptor = "shaders = "+std::to_string(n)+"\n";
+            for(unsigned i=0;i<n;++i) {
+                const auto k=std::to_string(i);
+                descriptor += "shader"+k+" = pass"+k+".slang\nscale_type_x"+k+" = viewport\n"
+                    "scale_type_y"+k+" = viewport\nscale_x"+k+" = 1.0\nscale_y"+k+" = 1.0\n";
+                std::ofstream out(dir/("pass"+k+".slang"),std::ios::binary);
+                out.seekp(512u*1024u-1);out.put(' ');
+            }
+            for(bool lut : {false,true}) {
+                { std::ofstream out(file); out << descriptor;
+                  if(lut) out << "textures = LUT\nLUT = lut0.png\nLUT_linear = false\n"
+                      "LUT_wrap_mode = repeat\nLUT_mipmap = false\n"; }
+                writeLut(0,1,1,8,6,512u*1024u);
+                graph.parse(file.string());
+                assert(graph.validForAdmission() == (n+unsigned(lut)<=4));
+            }
+        }
+        writeLut(0,1,1);
         for (unsigned count=1;count<=16;++count) {
             std::string descriptor = "shaders = " + std::to_string(count) + "\n";
             for (unsigned i=0;i<count;++i) {

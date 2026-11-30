@@ -1,21 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <algorithm>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <type_traits>
 #include <unordered_set>
 
 namespace ambient::melonds {
 
+// Keep native pool handles (1..256) in an inline bitmap, avoiding
+// per-handle allocation under texture pressure. Other loaders may
+// use arbitrary handles; retain exact membership for those too.
+template<class Handle>
+class TextureArrayMembership {
+public:
+    void insert(Handle handle) {
+        if constexpr(std::is_integral_v<Handle>){
+            const auto index=static_cast<uint64_t>(handle);
+            if(index<small_.size()){small_.set(size_t(index));return;}
+        }
+        if(!overflow_)overflow_.emplace();
+        overflow_->insert(handle);
+    }
+    bool count(Handle handle) const {
+        if constexpr(std::is_integral_v<Handle>){
+            const auto index=static_cast<uint64_t>(handle);
+            if(index<small_.size())return small_.test(size_t(index));
+        }
+        return overflow_&&overflow_->count(handle)!=0;
+    }
+private:
+    std::bitset<257> small_;
+    std::optional<std::unordered_set<Handle>> overflow_;
+};
+
 // Upstream Cache entries own individual texture layers. FreeTextures
 // contains the remaining layers. Remove only arrays with no cached layer;
 // the loader retains their images until its queue owner retires all work.
-template<class Cache,class Arrays,class Free,class Retire>
-size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Retire&& retire) {
+template<class Arrays,class Free,class Live,class Retire>
+size_t pruneTextureArrays(Arrays& arrays,Free& free,const Live& live,Retire&& retire) {
     using Handle=std::decay_t<decltype(arrays[0][0][0])>;
-    std::unordered_set<Handle> live;
-    for(const auto& item:cache)live.insert(item.second.Texture.TextureID);
     size_t count=0;
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         auto& handles=arrays[x][y];
@@ -31,6 +57,15 @@ size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Ret
         }),slots.end());
     }
     return count;
+}
+
+// Build the live set before changing any cache or free-list state.
+template<class Cache,class Arrays,class Free,class Retire>
+size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Retire&& retire) {
+    using Handle=std::decay_t<decltype(arrays[0][0][0])>;
+    TextureArrayMembership<Handle> live;
+    for(const auto& item:cache)live.insert(item.second.Texture.TextureID);
+    return pruneTextureArrays(arrays,free,live,retire);
 }
 
 // Match upstream GetTexture's key exactly. In particular direct color
@@ -49,18 +84,31 @@ constexpr uint64_t textureCacheKey(uint32_t param,uint32_t palette) noexcept {
 // scene. Other arrays can be regenerated from emulated VRAM on demand.
 // Do not erase individual layers of a protected array: that would add
 // churn without reclaiming its device allocation.
-template<class Cache,class Arrays,class Free,class Required,class Retire>
+template<class Cache,class Arrays,class Free,class Retire>
 size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
-                                 Required&& required,Retire&& retire) {
+                                 const uint64_t* keys,size_t count,Retire&& retire) {
     using Handle=std::decay_t<decltype(arrays[0][0][0])>;
-    std::unordered_set<Handle> protectedArrays;
-    for(const auto& item:cache)
-        if(required(item.first))protectedArrays.insert(item.second.Texture.TextureID);
+    TextureArrayMembership<Handle> protectedArrays;
+    // Scene keys are sorted and unique. Probe only the smaller set:
+    // sparse scenes avoid searching every cached key; dense scenes avoid
+    // looking up all the missing keys. No key access for an empty scene.
+    if(count<=cache.size()){
+        for(size_t i=0;i<count;++i){
+            const auto it=cache.find(keys[i]);
+            if(it!=cache.end())protectedArrays.insert(it->second.Texture.TextureID);
+        }
+    }else{
+        for(const auto& item:cache)
+            if(std::binary_search(keys,keys+count,item.first))
+                protectedArrays.insert(item.second.Texture.TextureID);
+    }
     for(auto it=cache.begin();it!=cache.end();){
         if(!protectedArrays.count(it->second.Texture.TextureID))it=cache.erase(it);
         else ++it;
     }
-    return pruneUnusedTextureArrays(cache,arrays,free,retire);
+    // Every surviving entry belongs to protectedArrays. Reuse that proof
+    // instead of allocating a second hash set after mutating the cache.
+    return pruneTextureArrays(arrays,free,protectedArrays,retire);
 }
 
 // Lower bound of new decoded layer allocation, excluding driver alignment
@@ -90,19 +138,24 @@ size_t recycleColdTextureLayers(Cache& cache,Free& free,const uint64_t* keys,siz
         if(cache.find(keys[i])!=cache.end())continue;
         ++needed[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
     }
+    size_t remaining=0;
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         const auto available=free[x][y].size();
         needed[x][y]=needed[x][y]>available?needed[x][y]-available:0;
+        remaining+=needed[x][y];
     }
+    // Total shortfall cannot exceed count. Avoid scanning the cache when
+    // free layers already cover demand, and stop once every deficit is met.
+    if(!remaining)return 0;
     size_t recycled=0;
-    for(auto it=cache.begin();it!=cache.end();){
+    for(auto it=cache.begin();remaining&&it!=cache.end();){
         const uint64_t key=it->first;
         const unsigned x=(key>>20)&7u,y=(key>>23)&7u;
         if(!needed[x][y]||std::binary_search(keys,keys+count,key)){++it;continue;}
         // Preserve the entry if vector growth fails.
         free[x][y].push_back(it->second.Texture);
         it=cache.erase(it);
-        --needed[x][y];++recycled;
+        --needed[x][y];--remaining;++recycled;
     }
     return recycled;
 }

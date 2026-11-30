@@ -5,18 +5,21 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import tempfile
 
-from core_build_policy import validate_catalog, verify_elf_abi, REQUIRED_EXPORTS, exports, dynamic_dependencies
+from core_build_policy import validate_catalog, verify_elf_abi, REQUIRED_EXPORTS, dynamic_dependencies
+from core_build_policy import file_digest as digest
 from check_elf_pages import load_alignments, MIN_ALIGN
 from core_melonds_gles import prepare_engine, prepare_core_wrapper
 from core_melonds_vulkan import compile_raster, compile_wrapper_screen
 from core_melonds_vulkan_wrapper import prepare_native_wrapper, prepare_native_engine
 
 ROOT = Path(__file__).resolve().parents[1]
+MAX_MANIFEST_BYTES = 256 * 1024
 
 
 def run(*args, **kwargs):
@@ -24,12 +27,19 @@ def run(*args, **kwargs):
 
 
 def checkout(destination, repo, revision):
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", revision):
+        raise ValueError("Candidate requires a full upstream commit SHA")
     destination.mkdir()
-    run("git", "-C", destination, "init", "-q")
+    # Catalog pins are SHA-1 object IDs, independent of the host Git default.
+    run("git", "-C", destination, "init", "-q", "--object-format=sha1")
     run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "fetch",
         "--depth", "1", repo, revision, timeout=300,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-    run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", "FETCH_HEAD")
+    fetched = subprocess.check_output(["git", "-C", str(destination), "rev-parse",
+                                       "--verify", "FETCH_HEAD^{commit}"], text=True).strip()
+    if fetched != revision.lower():
+        raise ValueError("Fetched candidate commit does not match the catalog pin")
+    run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", fetched)
 
 
 def validate_shaders(work, source, wrapper):
@@ -98,10 +108,6 @@ def install_native_headers(source, native, headers):
         shutil.copy2(header, native / header.name)
 
 
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def candidate_recipe(root, core, abi):
     paths = [root / "scripts/build_melonds_gles_candidate.py",
              root / "scripts/core_build_policy.py",
@@ -118,6 +124,54 @@ def candidate_recipe(root, core, abi):
             "recipe_sha256": {str(path.relative_to(root)): digest(path) for path in paths}}
 
 
+def verify_linkage(library, nm, readelf=None):
+    # A libretro entry point must be callable, not just a dynamic symbol
+    # with a matching name. POSIX nm output works with GNU and NDK LLVM nm.
+    lines = subprocess.check_output([str(nm), "-D", "--defined-only", "--format=posix",
+                                     str(library)], text=True).splitlines()
+    callable_exports = set()
+    for line in lines:
+        fields = line.split()
+        if len(fields) < 2 or fields[1] not in ("T", "W"):
+            continue
+        name = fields[0]
+        # dlsym can resolve the unversioned name or its default version,
+        # not a symbol exported solely under a non-default version.
+        if "@" in name and "@@" not in name:
+            continue
+        callable_exports.add(name.split("@", 1)[0])
+    # nm's T/W class describes section/binding, not the ELF symbol type.
+    # Require STT_FUNC as well, including on the Linux ROM smoke path.
+    symbol_reader = readelf if readelf is not None else shutil.which("readelf")
+    if symbol_reader is None:
+        raise ValueError("Host readelf is required for libretro ABI verification")
+    symbols = subprocess.check_output([str(symbol_reader), "--dyn-syms", "--wide",
+                                       str(library)], text=True).splitlines()
+    function_exports = set()
+    for line in symbols:
+        fields = line.split()
+        if (len(fields) < 8 or not fields[0].endswith(":") or fields[3] != "FUNC"
+                or fields[4] not in ("GLOBAL", "WEAK")
+                or fields[5] not in ("DEFAULT", "PROTECTED") or not fields[6].isdigit()):
+            continue
+        name = fields[7]
+        if "@" in name and "@@" not in name:
+            continue
+        function_exports.add(name.split("@", 1)[0])
+    missing = REQUIRED_EXPORTS - (callable_exports & function_exports)
+    if missing:
+        raise ValueError(f"Missing libretro ABI exports: {sorted(missing)}")
+    if readelf is not None:
+        dynamic_dependencies(str(readelf), library)
+
+
+def candidate_nm(ndk):
+    tools = list((ndk / "toolchains/llvm/prebuilt").glob("*/bin/llvm-nm"))
+    if len(tools) != 1 or not tools[0].is_file() or not tools[0].with_name("llvm-readelf").is_file():
+        raise ValueError("Could not identify NDK llvm-nm and llvm-readelf")
+    return tools[0]
+
+
 def candidate_elf_evidence(library, abi):
     identity = verify_elf_abi(library, abi)
     alignments = load_alignments(library)
@@ -127,36 +181,178 @@ def candidate_elf_evidence(library, abi):
 
 
 def require_empty_output(output):
-    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+    if output.is_symlink() or (output.exists() and
+                               (not output.is_dir() or any(output.iterdir()))):
         raise ValueError("Candidate output must be a new or empty directory")
 
 
+def retain_candidate(output, built_library, abi, validate_vulkan, core, root=ROOT):
+    """Expose the unpublished artifact only after both files are complete."""
+    require_empty_output(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".melonds-candidate-", dir=output.parent) as work:
+        staging = Path(work) / "artifact"
+        staging.mkdir()
+        library = staging / "melondsds_libretro_android.so"
+        shutil.copy2(built_library, library)
+        manifest = {"candidate": "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster",
+                    "publishable": False, "abi": abi, "native_vulkan_candidate": validate_vulkan,
+                    "wrapper": {"repo": core["repo"], "commit": core["commit"]},
+                    "engine": core["melonds_engine"], "library": library.name,
+                    "sha256": digest(library), **candidate_recipe(root, core, abi)}
+        manifest["elf"] = candidate_elf_evidence(library, abi)
+        encoded = (json.dumps(manifest, indent=2, allow_nan=False) + "\n").encode("utf-8")
+        if len(encoded) > MAX_MANIFEST_BYTES:
+            raise ValueError("Candidate manifest exceeds 256 KiB")
+        (staging / "candidate.json").write_bytes(encoded)
+        read_candidate_manifest(staging / "candidate.json")
+        # Same filesystem: replace only a missing or empty directory. If
+        # another writer adds content, rename fails instead of deleting it.
+        require_empty_output(output)
+        os.replace(staging, output)
+
+
+def read_candidate_manifest(descriptor):
+    def unique_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate candidate manifest key: {key}")
+            result[key] = value
+        return result
+
+    def reject_constant(value):
+        raise ValueError(f"Invalid candidate manifest constant: {value}")
+
+    # Candidate provenance has only integer, string, Boolean and container
+    # fields. Bound the metadata read independently of the library size.
+    with descriptor.open("rb") as stream:
+        raw = stream.read(MAX_MANIFEST_BYTES + 1)
+    if len(raw) > MAX_MANIFEST_BYTES:
+        raise ValueError("Candidate manifest exceeds 256 KiB")
+    try:
+        manifest = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys,
+                              parse_constant=reject_constant, parse_float=reject_constant)
+    except RecursionError as exc:
+        raise ValueError("Candidate manifest nesting exceeds parser limit") from exc
+    if not isinstance(manifest, dict):
+        raise ValueError("Candidate manifest must be a JSON object")
+    return manifest
+
+
 def verify_candidate(output, abi, validate_vulkan, core, root=ROOT):
+    if output.is_symlink() or not output.is_dir():
+        raise ValueError("Invalid candidate directory")
     if {path.name for path in output.iterdir()} != {"candidate.json", "melondsds_libretro_android.so"}:
         raise ValueError("Unexpected files in unpublished candidate directory")
     descriptor = output / "candidate.json"
     if descriptor.is_symlink() or not descriptor.is_file():
         raise ValueError("Invalid candidate manifest")
-    manifest = json.loads(descriptor.read_text())
+    manifest = read_candidate_manifest(descriptor)
     mode = "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster"
-    if (manifest.get("candidate") != mode or manifest.get("publishable") is not False
-            or manifest.get("abi") != abi
-            or manifest.get("native_vulkan_candidate") is not validate_vulkan
-            or manifest.get("wrapper") != {"repo": core["repo"], "commit": core["commit"]}
-            or manifest.get("engine") != core["melonds_engine"]
-            or manifest.get("library") != "melondsds_libretro_android.so"
-            or any(manifest.get(key) != value
-                   for key, value in candidate_recipe(root, core, abi).items())):
+    expected = {"candidate": mode, "publishable": False, "abi": abi,
+                "native_vulkan_candidate": validate_vulkan,
+                "wrapper": {"repo": core["repo"], "commit": core["commit"]},
+                "engine": core["melonds_engine"], "library": "melondsds_libretro_android.so",
+                **candidate_recipe(root, core, abi)}
+    # Accept only the manifest schema produced by retain_candidate. Unknown
+    # claims must not survive verification, and JSON booleans must not
+    # compare equal to integer provenance values.
+    if (manifest.keys() != expected.keys() | {"sha256", "elf"}
+            or any(json.dumps(manifest[key], sort_keys=True) != json.dumps(value, sort_keys=True)
+                   for key, value in expected.items())):
         raise ValueError("Candidate provenance or non-publication contract mismatch")
     library = output / manifest["library"]
     if not library.is_file() or library.is_symlink() or digest(library) != manifest.get("sha256"):
         raise ValueError("Candidate library integrity mismatch")
-    if manifest.get("elf") != candidate_elf_evidence(library, abi):
+    # Python equality treats True == 1; compare the canonical JSON
+    # representations to require the actual integer ELF evidence types.
+    if json.dumps(manifest.get("elf"), sort_keys=True) != json.dumps(
+            candidate_elf_evidence(library, abi), sort_keys=True):
         raise ValueError("Candidate ELF identity mismatch")
     return manifest
 
 
+def compile_definitions(command):
+    """Read explicit compiler macro definitions, including later undefines."""
+    args = command.get("arguments")
+    if args is None:
+        args = shlex.split(command["command"])
+    definitions = {}
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if not arg.startswith(("-D", "-U")):
+            continue
+        option, value = arg[:2], arg[2:]
+        if not value:
+            if i == len(args):
+                raise ValueError("Incomplete compiler macro option")
+            value = args[i]
+            i += 1
+        name, _, definition = value.partition("=")
+        if option == "-U":
+            definitions.pop(name, None)
+        else:
+            definitions[name] = definition if "=" in value else "1"
+    return definitions
+
+
+def verify_compile_evidence(commands, source, wrapper, validate_vulkan):
+    by_source = {}
+    for command in commands:
+        path = (Path(command["directory"]) / command["file"]).resolve()
+        by_source.setdefault(path, []).append(command)
+    expected_sources = [source / "src" / name for name in
+        ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp", "OpenGLSupport.cpp")]
+    expected_sources.append(wrapper / "src/libretro/render/opengl.cpp")
+    required = ("AMBIENT_GLES_RASTER_ONLY", "HAVE_OPENGLES32")
+    for path in expected_sources:
+        selected = by_source.get(path.resolve(), ())
+        if not selected or any(
+                any(definitions.get(name) != "1" for name in required)
+                for definitions in map(compile_definitions, selected)):
+            raise RuntimeError(f"GLES compile evidence missing: {path.name}")
+    native = source / "src/ambient_vulkan_candidate/renderer.cpp"
+    if validate_vulkan:
+        # The generated renderer alone does not establish that the real
+        # engine and wrapper integration units participate in this build.
+        for path in (native, source / "src/GPU.cpp",
+                     wrapper / "src/libretro/render/render.cpp",
+                     wrapper / "src/libretro/core/core.cpp"):
+            if path.resolve() not in by_source:
+                raise RuntimeError(f"Native Vulkan callback compilation missing: {path.name}")
+    if not validate_vulkan and native.resolve() in by_source:
+        raise RuntimeError("Unexpected native Vulkan callback compilation in GLES-only candidate")
+    if any(path.name == "GPU3D_Compute.cpp" for path in by_source):
+        raise RuntimeError("Unexpected desktop compute renderer in GLES candidate")
+
+
+def candidate_build_environment(abi, ndk, host_smoke):
+    """Resolve local build tools without fetching either upstream repository."""
+    if host_smoke:
+        nm = shutil.which("nm")
+        if nm is None or shutil.which("readelf") is None:
+            raise RuntimeError("Host nm and readelf are required")
+        return ["-DENABLE_JIT=OFF", "-DENABLE_NETWORKING=OFF"], nm
+    if ndk is None:
+        raise ValueError("Android NDK toolchain is missing")
+    toolchain = ndk / "build/cmake/android.toolchain.cmake"
+    if not toolchain.is_file():
+        raise ValueError("Android NDK toolchain is missing")
+    return ["-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
+            "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
+            "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"], candidate_nm(ndk)
+
+
 def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False, host_smoke=False):
+    if prepare_only and output is not None:
+        raise ValueError("Preparation does not produce a candidate artifact")
+    if host_smoke and (prepare_only or output is not None):
+        raise ValueError("Host smoke is a test, not an artifact or preparation mode")
+    if host_smoke and not validate_vulkan:
+        raise ValueError("Host smoke requires the native Vulkan candidate")
     if output is not None:
         require_empty_output(output)
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
@@ -165,6 +361,10 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     engine = core["melonds_engine"]
     if abi not in core["abis"]:
         raise ValueError(f"Unsupported melonDS ABI: {abi}")
+    # Validate local build tools before fetching and patching upstream sources.
+    # Preparation only needs shader tooling, and host smoke needs no Android NDK.
+    if not prepare_only:
+        platform_args, nm = candidate_build_environment(abi, ndk, host_smoke)
     wrapper = work / "wrapper"
     # Upstream adds FETCHCONTENT_BASE_DIR/melonds-src/cmake to its module
     # search path. Keep the locally patched checkout at that exact location.
@@ -209,13 +409,6 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     if prepare_only:
         print("PASS both catalog source revisions accepted the complete GLES candidate patcher")
         return
-    toolchain = ndk / "build/cmake/android.toolchain.cmake"
-    if not host_smoke and not toolchain.is_file():
-        raise ValueError("Android NDK toolchain is missing")
-    platform_args = ["-DENABLE_JIT=OFF", "-DENABLE_NETWORKING=OFF"] if host_smoke else [
-        "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
-        "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
-        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"]
     build_dir = work / "build"
     run("cmake", "-S", wrapper, "-B", build_dir, "-G", "Ninja",
         *platform_args, "-DCMAKE_BUILD_TYPE=Release",
@@ -229,34 +422,16 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         *shlex.split(core.get("args", "")),
         *shlex.split(core.get("abi_args", {}).get(abi, "")))
     commands = json.loads((build_dir / "compile_commands.json").read_text())
-    expected_sources = [source / "src" / name for name in
-        ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp", "OpenGLSupport.cpp")]
-    expected_sources.append(wrapper / "src/libretro/render/opengl.cpp")
-    for path in expected_sources:
-        name = path.name
-        selected = [c for c in commands if (Path(c["directory"]) / c["file"]).resolve() == path.resolve()]
-        if not selected or not all("AMBIENT_GLES_RASTER_ONLY" in c.get("command", "") and
-                                   "HAVE_OPENGLES32" in c.get("command", "") for c in selected):
-            raise RuntimeError(f"GLES compile evidence missing: {name}")
-    if validate_vulkan and not any(Path(c['file']).name == 'renderer.cpp' and
-                                   'ambient_vulkan_candidate' in c['file'] for c in commands):
-        raise RuntimeError('Native Vulkan callback compilation missing')
-    if any(Path(c["file"]).name == "GPU3D_Compute.cpp" for c in commands):
-        raise RuntimeError("Unexpected desktop compute renderer in GLES candidate")
+    verify_compile_evidence(commands, source, wrapper, validate_vulkan)
     run("cmake", "--build", build_dir, "--target", "melondsds_libretro", "--parallel", str(min(4, os.cpu_count() or 1)))
     outputs = list(build_dir.rglob("melondsds_libretro.so" if host_smoke else "melondsds_libretro_android.so"))
     if len(outputs) != 1:
         raise RuntimeError(f"Expected one built candidate library, got {outputs}")
-    host_tools = [Path(shutil.which("nm"))] if host_smoke else list((ndk / "toolchains/llvm/prebuilt").glob("*/bin/llvm-nm"))
-    if len(host_tools) != 1:
-        raise RuntimeError("Could not identify NDK llvm-nm")
-    missing = REQUIRED_EXPORTS - exports(str(host_tools[0]), outputs[0])
-    if missing:
-        raise RuntimeError(f"Missing libretro ABI exports: {sorted(missing)}")
-    if not host_smoke:
+    if host_smoke:
+        verify_linkage(outputs[0], nm)
+    else:
         candidate_elf_evidence(outputs[0], abi)
-        readelf = host_tools[0].with_name("llvm-readelf")
-        dynamic_dependencies(str(readelf), outputs[0])
+        verify_linkage(outputs[0], nm, nm.with_name("llvm-readelf"))
     print("PASS experimental GPU candidate compiled and linked:", outputs[0])
     if host_smoke:
         smoke = work / "libretro-smoke"
@@ -267,17 +442,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         run(smoke, outputs[0], wrapper / "test/nds/tests_sys_mem_regions.nds", work)
     # Never publish this candidate as a regular core; device validation is separate.
     if output is not None:
-        require_empty_output(output)
-        output.mkdir(parents=True, exist_ok=True)
-        library = output / outputs[0].name
-        shutil.copy2(outputs[0], library)
-        manifest = {"candidate": "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster",
-                    "publishable": False, "abi": abi, "native_vulkan_candidate": validate_vulkan,
-                    "wrapper": {"repo": core["repo"], "commit": core["commit"]},
-                    "engine": engine, "library": library.name, "sha256": digest(library),
-                    **candidate_recipe(ROOT, core, abi)}
-        manifest["elf"] = candidate_elf_evidence(library, abi)
-        (output / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        retain_candidate(output, outputs[0], abi, validate_vulkan, core)
 
 
 def main():
@@ -297,14 +462,18 @@ def main():
         core = next(c for c in entries if c["core"] == "melondsds")
         if args.abi not in core["abis"]:
             parser.error("Unsupported melonDS ABI")
-        verify_candidate(args.verify_output, args.abi, args.validate_vulkan, core)
-        print("PASS unpublished Android candidate provenance and library integrity")
+        manifest = verify_candidate(args.verify_output, args.abi, args.validate_vulkan, core)
+        nm = candidate_nm(args.ndk.resolve())
+        verify_linkage(args.verify_output / manifest["library"], nm, nm.with_name("llvm-readelf"))
+        print("PASS unpublished Android candidate provenance, library integrity and libretro linkage")
         return
+    if args.prepare_only and args.output:
+        parser.error("--prepare-only cannot be combined with --output")
     if args.host_smoke and (args.prepare_only or args.output):
         parser.error("--host-smoke is a test, not a publication or preparation mode")
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-gles-") as directory:
         build(Path(directory), args.abi, args.ndk.resolve(), args.prepare_only,
-              args.output.resolve() if args.output else None, args.validate_vulkan or args.host_smoke, args.host_smoke)
+              args.output.absolute() if args.output else None, args.validate_vulkan or args.host_smoke, args.host_smoke)
 
 
 if __name__ == "__main__":

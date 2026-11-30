@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <cstdlib>
 #include "ambient_vulkan_descriptors.h"
 #include "ambient_vulkan_texture_cache.h"
 
@@ -46,6 +47,7 @@ public:
         return r;
     }
     VkResult begin(uint64_t timeout=UINT64_MAX) noexcept {
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(!device_||state_==State::Recording||state_==State::Failed)
             return VK_ERROR_INITIALIZATION_FAILED;
         const bool submitted=state_==State::Submitted;
@@ -55,6 +57,8 @@ public:
             // wait() established full retirement. Do not query the same
             // signaled fence again in both resource arenas.
             r=descriptors_.discardUnsubmitted();
+            // A retired fence does not make a subsequently lost device usable.
+            if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
             if(r!=VK_SUCCESS)return r;
         }
         auto r=vkResetCommandPool(device_,pool_,0);
@@ -65,7 +69,10 @@ public:
             begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             r=vkBeginCommandBuffer(cmd_,&begin);
         }
-        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        if(r!=VK_SUCCESS){
+            if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
+            state_=State::Failed;return r;
+        }
         retired_=false;abandoned_=false;state_=State::Recording;return VK_SUCCESS;
     }
     VkCommandBuffer command() const noexcept{return state_==State::Recording?cmd_:VK_NULL_HANDLE;}
@@ -77,43 +84,59 @@ public:
     DescriptorArena& descriptors() noexcept{return descriptors_;}
     VkResult submit(VkQueue queue,void* handle=nullptr,QueueLock lock=nullptr,
                     QueueLock unlock=nullptr) noexcept {
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(state_!=State::Recording||abandoned_||!queue||bool(lock)!=bool(unlock))
             return VK_ERROR_INITIALIZATION_FAILED;
         auto r=uploads_.flush();
         if(r==VK_SUCCESS)r=vkEndCommandBuffer(cmd_);
         if(r==VK_SUCCESS)r=vkResetFences(device_,1,&fence_);
-        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        if(r!=VK_SUCCESS){if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;state_=State::Failed;return r;}
         VkSubmitInfo info{};info.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
         info.commandBufferCount=1;info.pCommandBuffers=&cmd_;
         if(lock)lock(handle);
         r=vkQueueSubmit(queue,1,&info,fence_);
         if(unlock)unlock(handle);
-        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        if(r!=VK_SUCCESS){if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;state_=State::Failed;return r;}
         retired_=false;state_=State::Submitted;
         return uploads_.submitted(fence_)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
     }
     VkResult wait(uint64_t timeout=UINT64_MAX) const noexcept {
         if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(state_==State::Idle)return VK_SUCCESS;
         if(state_!=State::Submitted)return VK_ERROR_INITIALIZATION_FAILED;
         if(retired_)return VK_SUCCESS;
-        const auto result=vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);
+        auto result=vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);
+        // A wait may fail to allocate host/device bookkeeping even when
+        // the submitted fence has already signaled. A single status query
+        // provides independent retirement proof without retrying forever.
+        // Never convert an unsignaled fence or a failed status query into
+        // successful retirement, and propagate an explicitly lost device.
+        if(result==VK_ERROR_OUT_OF_HOST_MEMORY||result==VK_ERROR_OUT_OF_DEVICE_MEMORY){
+            const auto status=vkGetFenceStatus(device_,fence_);
+            if(status==VK_SUCCESS||status==VK_ERROR_DEVICE_LOST)result=status;
+        }
         if(result==VK_SUCCESS)retired_=true;
+        // Device loss is terminal for this slot; never promote a later
+        // driver result to readable retirement or recycle the command pool.
+        if(result==VK_ERROR_DEVICE_LOST)deviceLost_=true;
         return result;
     }
     // Discarding must also invalidate the caller's image layout ledger.
     VkResult discard() noexcept {
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(state_!=State::Recording)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=vkResetCommandPool(device_,pool_,0);
         if(r==VK_SUCCESS&&!uploads_.discard())r=VK_ERROR_INITIALIZATION_FAILED;
         if(r==VK_SUCCESS)r=descriptors_.discardUnsubmitted();
+        if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
         state_=r==VK_SUCCESS?State::Idle:State::Failed;
         abandoned_=false;return r;
     }
     // Queue retirement is proof only for destruction, not for successful
     // readback. DEVICE_LOST is terminal: Vulkan permits freeing pending
     // command buffers after a wait reports device loss.
-    void reset(VkResult queueRetirement=VK_NOT_READY) noexcept {
+    VkResult tryReset(VkResult queueRetirement=VK_NOT_READY) noexcept {
         if(device_){
             if(state_==State::Submitted&&queueRetirement!=VK_SUCCESS&&
                queueRetirement!=VK_ERROR_DEVICE_LOST){
@@ -124,13 +147,21 @@ public:
                 for(unsigned attempt=0;attempt<2&&
                     (r==VK_ERROR_OUT_OF_HOST_MEMORY||r==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
                     r=wait();
+                if(r!=VK_SUCCESS&&r!=VK_ERROR_DEVICE_LOST)return r;
             }
             if(pool_)vkDestroyCommandPool(device_,pool_,nullptr);
         }
         descriptors_.reset();uploads_.reset();
         if(device_&&fence_)vkDestroyFence(device_,fence_,nullptr);
         device_=VK_NULL_HANDLE;pool_=VK_NULL_HANDLE;cmd_=VK_NULL_HANDLE;fence_=VK_NULL_HANDLE;
-        retired_=false;abandoned_=false;state_=State::Idle;
+        retired_=false;deviceLost_=false;abandoned_=false;state_=State::Idle;
+        return VK_SUCCESS;
+    }
+    void reset(VkResult queueRetirement=VK_NOT_READY) noexcept {
+        // The frontend owns the device. Without retirement proof the caller
+        // cannot safely destroy this object's dependent resources. Explicit
+        // tryReset callers can keep the complete slot alive and retry.
+        if(tryReset(queueRetirement)!=VK_SUCCESS)std::abort();
     }
 private:
     enum class State {Idle,Recording,Submitted,Failed};
@@ -142,6 +173,6 @@ private:
     DescriptorArena descriptors_;
     State state_=State::Idle;
     bool abandoned_=false;
-    mutable bool retired_=false;
+    mutable bool retired_=false,deviceLost_=false;
 };
 } // namespace ambient::melonds::vk

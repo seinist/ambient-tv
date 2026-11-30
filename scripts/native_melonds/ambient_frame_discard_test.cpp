@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cassert>
+#include <cstdlib>
 #include <cstdio>
 #include <initializer_list>
 #include <array>
@@ -85,12 +86,19 @@ int main(){
         ring.slots_[0]=std::make_unique<Slot>(Slot{{submitted,VK_SUCCESS}});
         ring.slots_[2]=std::make_unique<Slot>(Slot{{false,VK_SUCCESS}});
         if(active)ring.active_=ring.slots_[0].get();
-        ring.reset();
+        const auto resetResult=ring.tryReset();
         const bool retry=failure==VK_ERROR_OUT_OF_HOST_MEMORY||failure==VK_ERROR_OUT_OF_DEVICE_MEMORY;
         const unsigned calls=connected?(retry?(failures<2?failures+1:3):1):0;
         const auto proof=!connected?VK_NOT_READY:failures>=calls?failure:final;
         assert(driver.waits==calls&&driver.locks==unsigned(connected)&&driver.unlocks==unsigned(connected));
-        assert(driver.resets==2&&driver.proof==proof&&!driver.locked&&!driver.frameWaits);
+        const bool unknown=connected&&proof!=VK_SUCCESS&&proof!=VK_ERROR_DEVICE_LOST;
+        if(unknown){
+            assert(resetResult==proof&&ring.interface_==&interface&&ring.poisoned_);
+            assert(ring.slots_[0]&&ring.slots_[2]&&!driver.resets&&!driver.locked);
+            driver.failures=0;driver.final=VK_SUCCESS;
+            assert(ring.tryReset()==VK_SUCCESS&&driver.proof==VK_SUCCESS);
+        }else assert(resetResult==VK_SUCCESS&&driver.proof==proof);
+        assert(driver.resets==2&&!driver.locked&&!driver.frameWaits);
         assert(!ring.interface_&&!ring.active_&&!ring.mask_&&!ring.inside_&&!ring.finished_&&!ring.poisoned_);
         for(const auto& slot:ring.slots_)assert(!slot);
         ++teardown;

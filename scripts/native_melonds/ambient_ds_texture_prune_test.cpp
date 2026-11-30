@@ -8,7 +8,84 @@
 using namespace ambient::melonds;
 struct Slot {uint32_t TextureID,Layer;};
 struct Entry {Slot Texture;};
+struct CountingCache : std::unordered_map<uint64_t,Entry> {
+    unsigned begins=0,ends=0;
+    mutable unsigned constBegins=0;
+    auto begin(){++begins;return std::unordered_map<uint64_t,Entry>::begin();}
+    auto end(){++ends;return std::unordered_map<uint64_t,Entry>::end();}
+    auto begin() const {++constBegins;return std::unordered_map<uint64_t,Entry>::begin();}
+    auto end() const {return std::unordered_map<uint64_t,Entry>::end();}
+};
 int main(){
+    {
+    unsigned membershipCases=0;
+    for(unsigned mask=0;mask<256;++mask){
+        TextureArrayMembership<uint32_t> members;
+        const uint32_t handles[]={0,1,63,64,255,256,257,UINT32_MAX};
+        for(unsigned i=0;i<8;++i)if(mask&(1u<<i)){
+            members.insert(handles[i]);members.insert(handles[i]);
+        }
+        for(unsigned i=0;i<8;++i){assert(members.count(handles[i])==bool(mask&(1u<<i)));++membershipCases;}
+        assert(!members.count(128)&&!members.count(258));
+    }
+    TextureArrayMembership<int32_t> signedHandles;
+    signedHandles.insert(-1);signedHandles.insert(256);
+    assert(signedHandles.count(-1)&&signedHandles.count(256)&&!signedHandles.count(-2));
+    TextureArrayMembership<const void*> pointers;
+    int a=0,b=0;pointers.insert(&a);assert(pointers.count(&a)&&!pointers.count(&b));
+    unsigned reclaimCases=0;
+    for(unsigned mask=0;mask<256;++mask)for(unsigned severe=0;severe<2;++severe){
+        const uint32_t handles[]={1,63,64,128,255,256,257,UINT32_MAX};
+        std::unordered_map<uint64_t,Entry> cache;
+        std::vector<uint32_t> arrays[8][8];std::vector<Slot> free[8][8];
+        std::vector<uint32_t> retired;
+        for(unsigned i=0;i<8;++i){
+            arrays[0][i%2].push_back(handles[i]);
+            free[0][i%2].push_back({handles[i],1});
+            if(severe||(mask&(1u<<i)))cache.emplace(i,Entry{{handles[i],0}});
+        }
+        auto retire=[&](uint32_t h){retired.push_back(h);};
+        std::vector<uint64_t> required;
+        for(unsigned i=0;i<8;++i)if(mask&(1u<<i))required.push_back(i);
+        auto n=severe?pruneUnneededTextureArrays(cache,arrays,free,required.data(),required.size(),retire):pruneUnusedTextureArrays(cache,arrays,free,retire);
+        unsigned expected=0;
+        for(unsigned i=0;i<8;++i){
+            bool live=bool(mask&(1u<<i));const auto h=handles[i];
+            assert(cache.count(i)==unsigned(live));
+            assert(std::count(arrays[0][i%2].begin(),arrays[0][i%2].end(),h)==unsigned(live));
+            assert(std::count_if(free[0][i%2].begin(),free[0][i%2].end(),[&](Slot s){return s.TextureID==h;})==unsigned(live));
+            assert(std::count(retired.begin(),retired.end(),h)==unsigned(!live));expected+=!live;
+        }
+        assert(n==expected);++reclaimCases;
+    }
+    unsigned lookupCases=0;
+    for(unsigned resident=0;resident<=16;++resident)
+    for(unsigned count=0;count<=32;++count)
+    for(unsigned offset=0;offset<=16;++offset){
+        std::unordered_map<uint64_t,Entry> cache;
+        std::vector<uint32_t> arrays[8][8];std::vector<Slot> free[8][8];
+        std::vector<uint64_t> keys;
+        for(unsigned i=0;i<count;++i)keys.push_back(offset+i);
+        for(unsigned i=0;i<resident;++i){
+            cache.emplace(i,Entry{{i+1,0}});
+            arrays[0][0].push_back(i+1);free[0][0].push_back({i+1,1});
+        }
+        unsigned retired=0;
+        const auto n=pruneUnneededTextureArrays(cache,arrays,free,keys.data(),keys.size(),[&](uint32_t h){
+            assert(h&&h<=resident);assert(!(retired&(1u<<(h-1))));retired|=1u<<(h-1);
+        });
+        unsigned expected=0;
+        for(unsigned i=0;i<resident;++i){
+            const bool live=i>=offset&&i-offset<count;
+            assert(cache.count(i)==unsigned(live));
+            assert(bool(retired&(1u<<i))==!live);expected+=!live;
+        }
+        assert(n==expected&&arrays[0][0].size()==resident-expected&&free[0][0].size()==resident-expected);
+        ++lookupCases;
+    }
+    std::printf("PASS %u sparse/dense key lookup cases\n",lookupCases);
+    std::printf("PASS %u membership checks, %u reclamation cases, signed/pointer controls\n",membershipCases,reclaimCases);
+    }
     unsigned count=0;
     for(unsigned pattern=0;pattern<4096;++pattern){
         std::unordered_map<uint64_t,Entry> cache;
@@ -52,32 +129,38 @@ int main(){
     assert((arrays[7][7]==std::vector<uint32_t>{2,4}));
     assert((retired==std::vector<uint32_t>{1,3,5}));
     assert(free[7][7].size()==2&&free[7][7][0].TextureID==2&&free[7][7][1].TextureID==4);
-    // Every possible subset of required textures in four 3-layer
-    // arrays. Protect the whole array whenever any layer is required.
+    // Every subset of four four-layer arrays, including shared and
+    // disjoint dimensions. Protect the entire array for any required layer.
     unsigned pressureCases=0;
-    for(unsigned pattern=0;pattern<4096;++pattern){
-        std::unordered_map<uint64_t,Entry> c;
+    for(unsigned placement=0;placement<4;++placement)
+    for(unsigned pattern=0;pattern<65536;++pattern){
+        CountingCache c;
         std::vector<uint32_t> a[8][8];
         std::vector<Slot> f[8][8];
-        std::vector<uint32_t> retired;
+        unsigned retired=0;
         for(unsigned handle=1;handle<=4;++handle){
-            a[0][0].push_back(handle);
-            for(unsigned layer=0;layer<3;++layer)
-                c.emplace((handle-1)*3+layer,Entry{{handle,layer}});
-            f[0][0].push_back({handle,3});
+            const unsigned x=placement?handle%placement:0, y=placement==3?handle:0;
+            a[x][y].push_back(handle);
+            for(unsigned layer=0;layer<4;++layer){
+                c.emplace((handle-1)*4+layer,Entry{{handle,layer}});
+            }
+            f[x][y].push_back({handle,4});
         }
-        const auto n=pruneUnneededTextureArrays(c,a,f,[&](uint64_t key){
-            return (pattern&(1u<<key))!=0;
-        },[&](uint32_t handle){retired.push_back(handle);});
-        unsigned keep=0;
-        for(unsigned handle=1;handle<=4;++handle){
-            const bool live=(pattern&(7u<<((handle-1)*3)))!=0;
-            for(unsigned layer=0;layer<3;++layer)
-                assert(c.count((handle-1)*3+layer)==unsigned(live));
-            assert(std::count(retired.begin(),retired.end(),handle)==unsigned(!live));
-            keep+=live;
+        std::vector<uint64_t> required;
+        for(unsigned key=0;key<16;++key)if(pattern&(1u<<key))required.push_back(key);
+        const auto n=pruneUnneededTextureArrays(c,a,f,required.data(),required.size(),[&](uint32_t h){assert(!(retired&(1u<<h)));retired|=1u<<h;});
+        unsigned expected=0;
+        for(unsigned h=1;h<=4;++h){
+            const bool live=(pattern&(15u<<((h-1)*4)))!=0;
+            const unsigned x=placement?h%placement:0,y=placement==3?h:0;
+            for(unsigned layer=0;layer<4;++layer)assert(c.count((h-1)*4+layer)==unsigned(live));
+            assert(std::count(a[x][y].begin(),a[x][y].end(),h)==unsigned(live));
+            assert(std::count_if(f[x][y].begin(),f[x][y].end(),[&](auto s){return s.TextureID==h;})==unsigned(live));
+            assert(bool(retired&(1u<<h))==!live);expected+=!live;
         }
-        assert(n==4-keep&&a[0][0].size()==keep&&f[0][0].size()==keep&&c.size()==keep*3);
+        assert(n==expected&&c.begins==1&&c.constBegins==0);
+        assert(pruneUnusedTextureArrays(c,a,f,[](uint32_t){assert(false);})==0);
+        assert(c.constBegins==1);
         ++pressureCases;
     }
     unsigned keyCases=0;
@@ -128,5 +211,53 @@ int main(){
             assert(f[x][y][i].TextureID==1&&!c.count(base+f[x][y][i].Layer));
         ++layerCases;
       }
+    // Count both lookup end() checks and traversal end() checks. All
+    // resident entries are cold, so each scanned entry satisfies a deficit.
+    unsigned scanCases=0;
+    for(unsigned demand=0;demand<=8;++demand)for(unsigned available=0;available<=8;++available){
+        CountingCache c;
+        std::vector<Slot> f[8][8];
+        std::vector<uint64_t> required;
+        for(unsigned i=0;i<256;++i)c.emplace(i,Entry{{1,i}});
+        for(unsigned i=0;i<available;++i)f[0][0].push_back({2,i});
+        for(unsigned i=0;i<demand;++i)required.push_back(1024+i);
+        const unsigned deficit=demand>available?demand-available:0;
+        assert(recycleColdTextureLayers(c,f,required.data(),required.size())==deficit);
+        assert(c.begins==unsigned(deficit!=0)&&c.ends==demand+deficit);
+        assert(c.size()==256-deficit&&f[0][0].size()==available+deficit);
+        ++scanCases;
+    }
+    std::printf("PASS %u bounded cache scan cases\n",scanCases);
+    unsigned mixedCases=0;
+    for(unsigned mask=0;mask<4096;++mask){
+        std::unordered_map<uint64_t,Entry> c;
+        std::vector<Slot> f[8][8];
+        std::vector<uint64_t> required;
+        unsigned expected=0;
+        for(unsigned x=0;x<3;++x){
+            const unsigned demand=(mask>>(4*x))&3u;
+            const unsigned available=(mask>>(4*x+2))&1u;
+            const unsigned cold=1+((mask>>(4*x+3))&1u);
+            const uint64_t base=uint64_t(x)<<20;
+            c.emplace(base,Entry{{x+1,0}});
+            required.push_back(base);
+            for(unsigned i=0;i<cold;++i)c.emplace(base+16+i,Entry{{x+1,16+i}});
+            for(unsigned i=0;i<available;++i)f[x][0].push_back({x+1,32+i});
+            for(unsigned i=0;i<demand;++i)required.push_back(base+64+i);
+            expected+=std::min(cold,demand>available?demand-available:0u);
+        }
+        assert(recycleColdTextureLayers(c,f,required.data(),required.size())==expected);
+        for(unsigned x=0;x<3;++x){
+            const unsigned demand=(mask>>(4*x))&3u;
+            const unsigned available=(mask>>(4*x+2))&1u;
+            const unsigned cold=1+((mask>>(4*x+3))&1u);
+            const unsigned reclaimed=std::min(cold,demand>available?demand-available:0u);
+            const uint64_t base=uint64_t(x)<<20;
+            assert(c.count(base)&&f[x][0].size()==available+reclaimed);
+            assert(c.count(base+16)+(cold==2?c.count(base+17):0)==cold-reclaimed);
+        }
+        ++mixedCases;
+    }
+    std::printf("PASS %u mixed dimension cases\n",mixedCases);
     std::printf("PASS %u array reclamation, %u protected scene configurations, %u key cases, %u layer recycling cases\n",count,pressureCases,keyCases,layerCases);
 }

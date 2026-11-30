@@ -1663,6 +1663,32 @@ void nativeWsiMissRevokesPresentedStatus() {
 }
 
 void nativeWsiAcknowledgementContracts() {
+    {
+        // The optional software Vulkan device starts only on a real attach.
+        // A null detach cannot require that device to have started already.
+        VulkanBackend backend;
+        assert(!backend.isStarted());
+        assert(backend.setNativeSdrSurface(nullptr));
+        assert(backend.getNativeSdrStatus() == 0u);
+        // An inactive device does not prove retirement of an owned window.
+        backend.nativeSdrWindow = object<ANativeWindow*>(18);
+        const auto releases = driver.windowReleases;
+        assert(!backend.setNativeSdrSurface(nullptr));
+        assert(backend.nativeSdrWindow == object<ANativeWindow*>(18));
+        assert(driver.windowReleases == releases);
+        backend.nativeSdrWindow = nullptr;
+        // A residual Vulkan handle is also an ownership barrier even
+        // without the Android window pointer. Never touch those handles.
+        backend.nativeSdrSurface = object<VkSurfaceKHR>(19);
+        assert(!backend.setNativeSdrSurface(nullptr));
+        assert(backend.nativeSdrSurface == object<VkSurfaceKHR>(19));
+        backend.nativeSdrSurface = VK_NULL_HANDLE;
+        backend.nativeSdrSwapchain = object<VkSwapchainKHR>(20);
+        assert(!backend.setNativeSdrSurface(nullptr));
+        assert(backend.nativeSdrSwapchain == object<VkSwapchainKHR>(20));
+        backend.nativeSdrSwapchain = VK_NULL_HANDLE;
+        assert(backend.setNativeSdrSurface(nullptr));
+    }
     for (bool changePreset : {false, true})
         for (auto idle : {VK_SUCCESS, VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_DEVICE_LOST}) {
         const bool fail = idle != VK_SUCCESS;

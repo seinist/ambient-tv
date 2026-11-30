@@ -55,7 +55,7 @@ def main():
         start = ring.index("    VkResult discard() noexcept {")
         end = ring.index("    // Call while the frontend Vulkan context", start)
         (work / "ambient_frame_discard_hook.inc").write_text(ring[start:end])
-        start = ring.index("    void reset() noexcept {", end)
+        start = ring.index("    VkResult tryReset() noexcept {", end)
         end = ring.index("private:", start)
         (work / "ambient_ring_reset_hook.inc").write_text(ring[start:end])
         start = ring.index("        if(slot&&(slot->image.extent().width")
@@ -72,6 +72,25 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Extract actual emulator lifecycle methods for terminal-device tests.
+        for prefix, suffix, name in (
+            ("    ~EmulatorRenderer() override", "    bool Init() override", "ambient_renderer_destructor_hook.inc"),
+            ("    void Reset() override", "    void PreSavestate()", "ambient_renderer_reset_hook.inc"),
+            ("    void SetRenderSettings(", "    bool beginFrame(", "ambient_renderer_settings_hook.inc"),
+        ):
+            start = engine.index(prefix)
+            end = engine.index(suffix, start)
+            (work / name).write_text(engine[start:end])
+        start = engine.index("            // Preserve the actual Vulkan result from a failed child")
+        end = engine.index("        }\n        if(status_!=VK_SUCCESS){release();", start)
+        (work / "ambient_renderer_child_init_hook.inc").write_text(engine[start:end])
+        executable = work / "renderer-lifecycle-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_renderer_lifecycle_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Verify the exact frame-retirement and upload-fence admission
         # methods with deterministic driver outcomes, including timeouts.
         slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
@@ -79,7 +98,7 @@ def main():
         for source, prefix, suffix, name in (
             (slot, "    VkResult begin(uint64_t", "    VkCommandBuffer command()", "ambient_frame_begin_hook.inc"),
             (slot, "    VkResult wait(uint64_t", "    // Discarding must", "ambient_frame_wait_hook.inc"),
-            (slot, "    void reset(VkResult queueRetirement", "private:", "ambient_frame_reset_hook.inc"),
+            (slot, "    VkResult tryReset(VkResult queueRetirement", "private:", "ambient_frame_reset_hook.inc"),
             (uploads, "    VkResult beginAfterRetirement(", "    VkResult fail(", "ambient_upload_retired_hook.inc"),
         ):
             start = source.index(prefix)

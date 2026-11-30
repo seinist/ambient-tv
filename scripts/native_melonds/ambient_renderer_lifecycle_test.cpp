@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <cassert>
+#include <cstdio>
+#include <initializer_list>
+
+enum VkResult {
+    VK_SUCCESS=0,VK_NOT_READY=1,VK_ERROR_INITIALIZATION_FAILED=-3,
+    VK_ERROR_DEVICE_LOST=-4,VK_ERROR_OUT_OF_HOST_MEMORY=-1
+};
+namespace melonDS {
+struct RendererSettings {int ScaleFactor;bool BetterPolygons;};
+struct Renderer {
+    virtual ~Renderer()=default;
+    virtual void Reset()=0;
+    virtual void SetRenderSettings(RendererSettings&)=0;
+};
+}
+struct Evidence {
+    unsigned waits=0,releases=0,inits=0,clears=0,failures=0;
+    VkResult proof=VK_NOT_READY,idleResult=VK_SUCCESS;
+} evidence;
+struct Queue {
+    bool available=true;
+    bool valid() const{return available;}
+    VkResult idle() const{assert(available);++evidence.waits;return evidence.idleResult;}
+};
+struct EmulatorRenderer final : melonDS::Renderer {
+    Queue queue_;
+    unsigned scale_=1;bool better_=false;
+    VkResult status_=VK_SUCCESS;
+    bool initialized_=true,used_=false;
+    void* frame_=nullptr;
+    void release(VkResult proof=VK_NOT_READY){
+        ++evidence.releases;evidence.proof=proof;initialized_=used_=false;frame_=nullptr;
+    }
+    bool Init(){++evidence.inits;initialized_=true;return true;}
+    void clearRegisters(){++evidence.clears;}
+    void fail(VkResult r){++evidence.failures;if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)status_=r;}
+#include "ambient_renderer_destructor_hook.inc"
+#include "ambient_renderer_reset_hook.inc"
+#include "ambient_renderer_settings_hook.inc"
+};
+struct Child {
+    bool success=true;
+    VkResult result=VK_SUCCESS;
+    unsigned calls=0;
+    bool Init(){++calls;return success;}
+    VkResult status() const{return result;}
+};
+struct ChildGroup {
+    VkResult status_=VK_SUCCESS;
+    Child children[3];
+    Child& scene(){return children[0];}
+    Child& main(){return children[1];}
+    Child& sub(){return children[2];}
+    void initialize(){
+#include "ambient_renderer_child_init_hook.inc"
+    }
+};
+int main(){
+    unsigned count=0;
+    for(bool initialized:{false,true})for(bool used:{false,true})
+      for(bool recording:{false,true})for(bool valid:{false,true})
+      for(auto idle:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY})
+      for(int scale:{0,1,2,17})for(bool better:{false,true}){
+        evidence={};evidence.idleResult=idle;
+        {
+            EmulatorRenderer r;
+            r.initialized_=initialized;r.used_=used;r.queue_.available=valid;
+            r.frame_=recording?&r:nullptr;r.status_=VK_ERROR_DEVICE_LOST;
+            melonDS::RendererSettings settings{scale,better};
+            for(unsigned i=0;i<8;++i){r.Reset();r.SetRenderSettings(settings);}
+            assert(r.status_==VK_ERROR_DEVICE_LOST&&r.initialized_==initialized&&r.used_==used);
+            assert(r.frame_==(recording?&r:nullptr)&&r.scale_==1&&!r.better_);
+            assert(!evidence.waits&&!evidence.releases&&!evidence.inits&&!evidence.clears&&!evidence.failures);
+        }
+        assert(!evidence.waits&&evidence.releases==1&&evidence.proof==VK_ERROR_DEVICE_LOST);
+        ++count;
+      }
+    for(bool used:{false,true})for(bool valid:{false,true})
+      for(auto status:{VK_SUCCESS,VK_ERROR_INITIALIZATION_FAILED,VK_ERROR_OUT_OF_HOST_MEMORY})
+      for(auto idle:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY}){
+        evidence={};evidence.idleResult=idle;
+        {EmulatorRenderer r;r.used_=used;r.queue_.available=valid;r.status_=status;}
+        assert(evidence.waits==unsigned(used&&valid)&&evidence.releases==1);
+        assert(evidence.proof==(used&&valid?idle:VK_NOT_READY));
+        ++count;
+      }
+    // Normal reset and settings paths must still work on a live device.
+    evidence={};
+    {
+        EmulatorRenderer r;r.Reset();
+        assert(evidence.clears==1&&!evidence.waits&&!evidence.releases);
+        melonDS::RendererSettings settings{2,true};r.SetRenderSettings(settings);
+        assert(r.scale_==2&&r.better_&&evidence.releases==1&&evidence.inits==1);
+        r.used_=true;r.Reset();
+        assert(evidence.waits==1&&evidence.releases==2&&evidence.inits==2);
+        r.used_=true;evidence.idleResult=VK_ERROR_DEVICE_LOST;r.Reset();
+        assert(r.status_==VK_ERROR_DEVICE_LOST&&evidence.waits==2&&evidence.releases==2);
+        r.Reset();r.SetRenderSettings(settings);
+        assert(evidence.waits==2&&evidence.releases==2&&evidence.inits==2);
+    }
+    assert(evidence.waits==2&&evidence.releases==3&&evidence.proof==VK_ERROR_DEVICE_LOST);
+    ++count;
+    for(auto initial:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY})
+      for(unsigned failed=0;failed<4;++failed)
+      for(auto result:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_INITIALIZATION_FAILED}){
+        ChildGroup group;group.status_=initial;
+        if(failed<3)group.children[failed]={false,result,0};
+        group.initialize();
+        const auto expected=initial!=VK_SUCCESS?initial:
+            failed==3?VK_SUCCESS:result==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:result;
+        assert(group.status_==expected);
+        for(unsigned i=0;i<3;++i)
+            assert(group.children[i].calls==unsigned(initial==VK_SUCCESS&&i<=failed));
+        ++count;
+      }
+    std::printf("PASS %u renderer lifecycle cases\n",count);
+}

@@ -11,6 +11,22 @@ internal class GameVulkanSurfaceWork<C> {
     private var attachedFormats: Formats<C>? = null
     private data class Attachment(val revision: Long, val diagnostic: Long, val window: Long)
     private var attachment: Attachment? = null
+    private var retiredSourceRevision = 0L
+    private var retirementPending = false
+
+    /** GL-thread only. A rejected detach remains a retirement barrier even
+     * if the source revision did not change. Never probe or attach a new
+     * window while native ownership may still belong to an obsolete one. */
+    fun retireForSourceRevision(revision: Long, nativeAttached: Boolean, retire: () -> Boolean): Boolean {
+        if (retiredSourceRevision == revision && !retirementPending) return true
+        if ((nativeAttached || retirementPending) && !retire()) {
+            retirementPending = true
+            return false
+        }
+        retirementPending = false
+        retiredSourceRevision = revision
+        return true
+    }
 
     fun cachedFormats(revision: Long, capabilities: C, window: Long = 0L): Int? =
         formats?.takeIf { it.revision == revision && it.window == window && it.capabilities == capabilities }?.bits
@@ -47,6 +63,7 @@ internal class GameVulkanSurfaceWork<C> {
     fun retireAttachment(disableFullscreen: () -> Unit, detach: () -> Boolean): Boolean {
         runCatching(disableFullscreen)
         val retired = runCatching(detach).getOrDefault(false)
+        retirementPending = !retired
         detached()
         return retired
     }
@@ -62,6 +79,17 @@ internal class GameVulkanPresentationEvidence {
     @Volatile private var decision: Decision? = null
 
     fun record(key: Key, accepted: Boolean) { decision = Decision(key, accepted) }
+
+    /** GL thread: a superseded JNI operation can still have changed native WSI.
+     * Retire a failed attempt even if another probe is queued, and retire a
+     * successful attempt for a no-longer-current window/generation. The queued
+     * successor has not run yet. Same-key successful metadata probes can keep
+     * the attachment, but only the latest may publish a positive decision.
+     */
+    fun finishAttempt(key: Key, activeKey: Key?, latest: Boolean, accepted: Boolean): Boolean {
+        if (activeKey == key && (latest || !accepted)) record(key, accepted)
+        return !accepted || activeKey != key
+    }
 
     fun isAccepted(key: Key?): Boolean = key != null &&
         decision?.let { it.key == key && it.accepted } == true

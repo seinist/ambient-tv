@@ -34,6 +34,25 @@ internal object GameVulkanTransferGate {
         confirmed: GameVulkanTransferMode?,
     ): Int? = if (vulkanCore) confirmed?.nativeCode ?: 0 else null
 
+    enum class SourceTransition { NONE, REPROBE, RESET_PRESENTATION, DISABLE_DIAGNOSTIC }
+
+    /** Source evidence changes can invalidate the hardware-core color contract
+     * even if the requested output stays SDR. Software/GLES source validation
+     * is native and per-frame, so do not reset WSI for those UI observations. */
+    fun sourceTransition(
+        diagnostic: Boolean,
+        output: GameVulkanTransferMode,
+        vulkanCore: Boolean,
+        previous: GameVulkanTransferMode?,
+        next: GameVulkanTransferMode?,
+    ): SourceTransition = when {
+        previous == next || !diagnostic -> SourceTransition.NONE
+        output != GameVulkanTransferMode.SDR && next != output -> SourceTransition.DISABLE_DIAGNOSTIC
+        probeCoreSourceTransfer(vulkanCore, previous) != probeCoreSourceTransfer(vulkanCore, next) ->
+            SourceTransition.RESET_PRESENTATION
+        else -> SourceTransition.REPROBE
+    }
+
     /** Resolve at core initialization and keep this mode for its lifetime.
      * A live transport toggle cannot revoke a previously negotiated pixel ABI.
      * Software PQ/HLG need the native shader build and session output path;
