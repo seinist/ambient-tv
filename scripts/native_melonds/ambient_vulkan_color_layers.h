@@ -33,7 +33,29 @@ public:
         if(r!=VK_SUCCESS)reset();
         return r;
     }
+    // Two array layers (OBJ color and flags) plus the original D16 depth
+    // target. Partial scanline clears are performed by Scene2DRaster.
+    VkResult initializeSprite(VkPhysicalDevice physical,VkDevice device,VkExtent2D extent) noexcept {
+        if(device_)return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=initialize(physical,device,extent,2);
+        if(r!=VK_SUCCESS)return r;
+        r=depth_.initialize(physical,device,VK_FORMAT_D16_UNORM,extent,1,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_IMAGE_ASPECT_DEPTH_BIT);
+        if(r==VK_SUCCESS){
+            TargetAttachment colors[2]{};
+            for(unsigned i=0;i<2;++i){colors[i].view=views_[i];colors[i].format=VK_FORMAT_R8G8B8A8_UNORM;}
+            TargetAttachment depth{};
+            depth.view=depth_.view();depth.format=VK_FORMAT_D16_UNORM;
+            depth.load=VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            depth.initial=depth.final=VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            r=mrt_.initialize(device,extent,colors,2,&depth);
+        }
+        if(r!=VK_SUCCESS)reset();
+        return r;
+    }
     const RasterImage& image() const noexcept{return image_;}
+    VkRenderPass spritePass() const noexcept{return mrt_.pass();}
+    VkDeviceSize allocationBytes() const noexcept{return image_.allocationBytes()+depth_.allocationBytes();}
     VkRenderPass pass() const noexcept{return targets_[0].pass();}
     uint32_t layers() const noexcept{return layers_;}
     bool ready() const noexcept{return prepared_&&!failed_&&active_<0;}
@@ -55,10 +77,30 @@ public:
         if(!targets_[layer].begin(cmd,&unused,1)){failed_=true;return false;}
         active_=int(layer);command_=cmd;return true;
     }
+    bool beginSprite(VkCommandBuffer cmd) noexcept {
+        if(!mrt_.pass()||layers_!=2||!prepare(cmd))return false;
+        transition(cmd,0,2,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkImageMemoryBarrier depth{};
+        depth.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        depth.oldLayout=depthPrepared_?VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:VK_IMAGE_LAYOUT_UNDEFINED;
+        depth.newLayout=VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        depth.srcAccessMask=depthPrepared_?VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT:0;
+        depth.dstAccessMask=VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT|VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        depth.srcQueueFamilyIndex=depth.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        depth.image=depth_.image();depth.subresourceRange={VK_IMAGE_ASPECT_DEPTH_BIT,0,1,0,1};
+        constexpr auto tests=VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT|VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        vkCmdPipelineBarrier(cmd,depthPrepared_?tests:VkPipelineStageFlags(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT),
+            tests,0,0,nullptr,0,nullptr,1,&depth);
+        VkClearValue unused[3]{};
+        if(!mrt_.begin(cmd,unused,3)){failed_=true;return false;}
+        depthPrepared_=true;active_=int(layers_);command_=cmd;return true;
+    }
     bool end(VkCommandBuffer cmd) noexcept {
         if(!cmd||cmd!=command_||active_<0||failed_)return false;
         vkCmdEndRenderPass(cmd);
-        transition(cmd,unsigned(active_),1,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        const bool sprite=active_==int(layers_);
+        transition(cmd,sprite?0u:unsigned(active_),sprite?layers_:1u,
+            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         active_=-1;command_=VK_NULL_HANDLE;return true;
     }
     // Snapshot one or more row spans into a disjoint image. No overlapping
@@ -112,6 +154,7 @@ public:
     void invalidateRecording() noexcept{failed_=true;}
     // Only after queue retirement; reset an aborted command buffer first.
     void reset() noexcept {
+        mrt_.reset();depth_.reset();depthPrepared_=false;
         for(auto& t:targets_)t.reset();
         if(device_)for(auto& v:views_)if(v)vkDestroyImageView(device_,v,nullptr);
         views_={};image_.reset();device_=VK_NULL_HANDLE;layers_=0;
@@ -145,7 +188,9 @@ private:
         vkCmdPipelineBarrier(cmd,src.stage,dst.stage,0,0,nullptr,0,nullptr,1,&b);
     }
     VkDevice device_=VK_NULL_HANDLE;
-    RasterImage image_;
+    RasterImage image_,depth_;
+    RasterTarget mrt_;
+    bool depthPrepared_=false;
     std::array<VkImageView,16> views_{};
     std::array<RasterTarget,16> targets_;
     uint32_t layers_=0;
