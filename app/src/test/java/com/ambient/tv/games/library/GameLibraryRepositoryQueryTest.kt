@@ -414,6 +414,49 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(1, library.mediaStorage().metadata)
     }
 
+    @Test fun nameDatabaseProviderNeverPublishesPartialHttpCatalogs() = runBlocking {
+        val settings = GameMetadataSettings(preferences, TokenStore(prefs, preferences))
+        val providers = GameMetadataProviders(settings,
+            Json { ignoreUnknownKeys = true }, okhttp3.ConnectionPool(), okhttp3.Dispatcher(), context)
+        val status = java.util.concurrent.atomic.AtomicInteger(206)
+        val range = java.util.concurrent.atomic.AtomicBoolean(true)
+        val content = """game ( name "Complete" rom ( crc 12345678 ) )"""
+        val field = providers.javaClass.getDeclaredField("databaseClient").apply { isAccessible = true }
+        val http = (field.get(providers) as okhttp3.OkHttpClient).newBuilder()
+            .addInterceptor { chain ->
+                okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(status.get()).message("Mock catalog").body(content.toResponseBody())
+                    .apply { if (range.get()) header("Content-Range", "bytes 0-40/100") }.build()
+            }.build()
+        field.set(providers, http)
+        val directory = java.nio.file.Files.createTempDirectory("game-dat-http").toFile()
+        try {
+            val target = File(directory, "catalog.dat").apply { writeText("old") }
+            val path = "metadat/no-intro/Nintendo - Super Nintendo Entertainment System.dat"
+            for ((code, contentRange) in listOf(206 to true, 206 to false, 200 to true, 201 to false)) {
+                status.set(code)
+                range.set(contentRange)
+                val failure = runCatching { providers.downloadNameDatabase(path, target) }.exceptionOrNull()
+                assertEquals(GameMetadataFailure.INVALID_RESPONSE, (failure as? GameMetadataProviderException)?.kind)
+                assertEquals("old", target.readText())
+                assertEquals(listOf("catalog.dat"), directory.list()!!.toList())
+            }
+            status.set(200)
+            range.set(false)
+            assertTrue(providers.downloadNameDatabase(path, target))
+            assertEquals(content, target.readText())
+            assertEquals(listOf("catalog.dat"), directory.list()!!.toList())
+            status.set(404)
+            assertFalse(providers.downloadNameDatabase(path, target))
+            assertFalse(target.exists())
+            assertTrue(directory.list()!!.isEmpty())
+        } finally {
+            directory.deleteRecursively()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
+
     @Test fun combinedDatImportRollsBackWhenAnySuppliedPartIsEmptyOrMalformed() = runBlocking {
         val library = repository()
         val directory = java.nio.file.Files.createTempDirectory("game-dat-parts").toFile()
