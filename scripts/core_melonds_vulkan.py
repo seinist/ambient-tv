@@ -257,6 +257,28 @@ def write_native_abi(records, output, namespace="generated", header="raster_abi.
     (output / header).write_text("\n".join(lines) + "\n")
 
 
+# Source-only updater preflight must cover every original shader used by
+# the native renderer, including both Z/W variants. This does not replace
+# the full checkout's shader catalog check or SPIR-V compile/link gate.
+RASTER_SOURCES = tuple(sorted({"src/OpenGL_shaders/" + name + ".glsl"
+                               for _, vs, fs, _ in PROGRAMS for name in (vs, fs)}))
+
+
+def preflight_raster_sources(engine):
+    shader_dir = Path(engine) / "src/OpenGL_shaders"
+    for program, vs, fs, wbuffer in PROGRAMS:
+        combined = {}
+        counts = {}
+        for shader in (vs, fs):
+            _, abi = translate(shader, (shader_dir / (shader + ".glsl")).read_text(), wbuffer)
+            for binding, descriptor in abi["bindings"].items():
+                count = abi["descriptor_counts"][binding]
+                if binding in combined and (combined[binding] != descriptor or counts[binding] != count):
+                    raise ValueError(f"{program}: conflicting stage descriptor ABI")
+                combined[binding] = descriptor
+                counts[binding] = count
+
+
 def compile_raster(engine, output):
     entry = catalog_entry()["melonds_engine"]
     verify_checkout(engine, entry["commit"])

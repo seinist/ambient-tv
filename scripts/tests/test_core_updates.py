@@ -342,6 +342,33 @@ class CoreUpdateTest(unittest.TestCase):
         self.assertTrue(reads)
         self.assertEqual(reads, set(ENGINE_SOURCES))
 
+    def test_melonds_preflight_translates_every_raster_variant(self):
+        from core_melonds_vulkan import PROGRAMS, RASTER_SOURCES, preflight_raster_sources
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for relative in RASTER_SOURCES:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(path.stem)
+            expected = [(shader, shader, wbuffer)
+                        for _, vs, fs, wbuffer in PROGRAMS for shader in (vs, fs)]
+            abi = {"bindings": {0: "uniform-buffer"}, "descriptor_counts": {0: 1}}
+            with mock.patch("core_melonds_vulkan.translate", return_value=("", abi)) as translate:
+                preflight_raster_sources(root)
+                self.assertEqual([call.args for call in translate.call_args_list], expected)
+            with mock.patch("core_melonds_vulkan.translate", side_effect=[("", abi),
+                    ("", {"bindings": {0: "sampler"}, "descriptor_counts": {0: 1}})]):
+                with self.assertRaisesRegex(ValueError, "conflicting stage descriptor ABI"):
+                    preflight_raster_sources(root)
+            with mock.patch("core_melonds_vulkan.translate", side_effect=[("", abi),
+                    ("", {"bindings": {0: "uniform-buffer"}, "descriptor_counts": {0: 2}})]):
+                with self.assertRaisesRegex(ValueError, "conflicting stage descriptor ABI"):
+                    preflight_raster_sources(root)
+            (root / RASTER_SOURCES[0]).unlink()
+            with mock.patch("core_melonds_vulkan.translate", return_value=("", abi)):
+                with self.assertRaises(FileNotFoundError):
+                    preflight_raster_sources(root)
+
     def test_github_repo_parsing(self):
         self.assertEqual(updater.github_repo("https://github.com/rommapp/argosy-launcher"), "rommapp/argosy-launcher")
         self.assertEqual(updater.github_repo("https://github.com/a/b.git"), "a/b")
