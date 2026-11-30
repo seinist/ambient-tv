@@ -74,6 +74,41 @@ private:
     size_t used_=0;
 };
 
+// Only used for a single uninterrupted scene recording, with a fixed
+// viewport/scissor. Pipeline changes deliberately invalidate all cached
+// bindings, including descriptor compatibility and dynamic stencil state.
+template<class Pipeline,class Buffer,class Descriptor>
+class DsDrawBindings {
+public:
+    struct Request {
+        Pipeline pipeline{};
+        Buffer vertices{},indices{};
+        uint64_t vertexOffset=0,indexOffset=0;
+        Descriptor descriptor{};
+        uint32_t compare=0,write=0,reference=0;
+    };
+    struct Changes {
+        bool pipeline=false,vertex=false,index=false,descriptor=false;
+        bool compare=false,write=false,reference=false;
+    };
+    Changes admit(const Request& next) noexcept {
+        const bool changed=!valid_||previous_.pipeline!=next.pipeline;
+        Changes out{
+            changed,
+            changed||previous_.vertices!=next.vertices||previous_.vertexOffset!=next.vertexOffset,
+            changed||previous_.indices!=next.indices||previous_.indexOffset!=next.indexOffset,
+            changed||previous_.descriptor!=next.descriptor,
+            changed||previous_.compare!=next.compare,
+            changed||previous_.write!=next.write,
+            changed||previous_.reference!=next.reference
+        };
+        previous_=next;valid_=true;return out;
+    }
+private:
+    Request previous_{};
+    bool valid_=false;
+};
+
 inline bool needOpaque(const DsPolygonDraw& p) noexcept {
     return (p.attr & 0x001f0000u)==0x001f0000u;
 }
