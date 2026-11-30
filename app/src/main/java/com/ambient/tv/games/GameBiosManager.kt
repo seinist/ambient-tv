@@ -16,6 +16,29 @@ enum class GameBiosState { PRESENT, OTHER_VERSION, MISSING }
 
 data class GameBiosStatus(val system: GameSystem, val bios: GameBios, val state: GameBiosState)
 
+/**
+ * Match the firmware actually opened by the core. O2EM's emulated-hardware option
+ * selects exactly one BIOS; the other recognized dumps cannot satisfy that selection.
+ */
+internal fun missingGameFirmware(
+    system: GameSystem, extension: String, core: GameCore,
+    statuses: List<GameBiosStatus>, coreOptions: Map<String, String>,
+): GameBios? {
+    fun present(bios: GameBios) = statuses.any { it.bios == bios && it.state == GameBiosState.PRESENT }
+    system.bios.firstOrNull { it.requiredFor(extension) && !present(it) }?.let { return it }
+    if (!core.needsBios || system.bios.isEmpty()) return null
+    if (core.id == "o2em") {
+        val selected = when (val option = coreOptions["o2em_bios"]) {
+            "c52.bin", "g7400.bin", "jopac.bin" -> option
+            else -> "o2rom.bin" // Mirrors the upstream default and unknown-option fallback.
+        }
+        system.bios.firstOrNull { it.file == selected }?.let {
+            return it.takeUnless(::present)
+        }
+    }
+    return system.bios.first().takeIf { system.bios.none(::present) }
+}
+
 /** Result of taking a firmware file over from a file source. */
 data class GameBiosImport(val file: String, val systems: List<String>, val verified: Boolean)
 
@@ -47,17 +70,11 @@ class GameBiosManager @Inject constructor(
         GameBiosStatus(system, bios, state)
     }
 
-    /** A required firmware file missing for a game with [extension], or null. */
     /** A firmware file [core] cannot start [system]'s game without, or null when it has what it needs. */
     fun missingRequired(system: GameSystem, extension: String, core: GameCore = system.core,
-                        directory: File = storage.systemDirectory): GameBios? {
-        val present = status(system, directory)
-        return system.bios.firstOrNull { it.requiredFor(extension) && present.firstOrNull { st -> st.bios == it }?.state != GameBiosState.PRESENT }
-            // Cores without a built-in replacement need at least one recognized firmware dump.
-            ?: system.bios.takeIf { core.needsBios && it.isNotEmpty() &&
-                present.none { item -> item.state == GameBiosState.PRESENT }
-            }?.first()
-    }
+                        directory: File = storage.systemDirectory,
+                        coreOptions: Map<String, String> = core.defaultOptions): GameBios? =
+        missingGameFirmware(system, extension, core, status(system, directory), coreOptions)
 
     suspend fun import(fileId: String): GameBiosImport = withContext(Dispatchers.IO) {
         val (sourceId, path) = FileKeys.parse(fileId)
