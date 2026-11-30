@@ -1,6 +1,8 @@
 package com.ambient.tv.games.library
 
-import java.io.BufferedInputStream
+import java.io.BufferedReader
+import java.io.PushbackReader
+import java.nio.charset.CodingErrorAction
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -26,31 +28,31 @@ object GameRomDatReader {
      */
     fun parse(input: InputStream, receive: (Entry) -> Unit): Int {
         val limited = GameDatInput(input, MAX_XML_BYTES)
-        val buffered = BufferedInputStream(limited)
-        return if (isXml(buffered)) parseXml(buffered, receive)
-            else parseClrMamePro(InputStreamReader(buffered, Charsets.UTF_8), receive)
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val reader = PushbackReader(BufferedReader(InputStreamReader(limited, decoder)), 1)
+        // Inspect decoded characters, not arbitrary EF/BB/BF bytes. A UTF-8 BOM is
+        // permitted only at the beginning; the same strict decoder feeds both parsers.
+        var first = reader.read()
+        if (first == 0xFEFF) first = reader.read()
+        while (first >= 0 && first.toChar().isWhitespace()) {
+            checkDatInterrupted()
+            first = reader.read()
+        }
+        checkDatInterrupted()
+        if (first < 0) return 0
+        reader.unread(first)
+        return if (first == '<'.code) parseXml(reader, receive)
+            else parseClrMamePro(reader, receive)
     }
 
-    /** The first visible character decides: `<` for XML, a word such as `clrmamepro` otherwise. */
-    private fun isXml(input: BufferedInputStream): Boolean {
-        input.mark(4096)
-        try {
-            repeat(4096) {
-                val value = input.read()
-                if (value < 0) return true
-                if (value == 0xEF || value == 0xBB || value == 0xBF || value.toChar().isWhitespace()) return@repeat
-                return value == '<'.code
-            }
-            return true
-        } finally { input.reset() }
-    }
-
-    private fun parseXml(input: InputStream, receive: (Entry) -> Unit): Int {
+    private fun parseXml(input: Reader, receive: (Entry) -> Unit): Int {
         val factory = XmlPullParserFactory.newInstance()
         factory.isNamespaceAware = false
         val parser = factory.newPullParser()
         runCatching { parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
-        parser.setInput(input, "UTF-8")
+        parser.setInput(input)
         var name: String? = null
         var gameDepth = 0
         var count = 0
@@ -105,7 +107,13 @@ object GameRomDatReader {
         var gameName: String? = null
         var romName: String? = null
         var romCrc: String? = null
+        data class PendingRom(val crc: String, val fallbackTitle: String?)
+        val pendingRoms = ArrayList<PendingRom>()
         var count = 0
+        fun mergeField(previous: String?, value: String): String {
+            if (previous != null && previous != value) throw IOException("Conflicting DAT field")
+            return value
+        }
         fun open(block: String) {
             if (blocks.size >= MAX_DEPTH) throw IOException("DAT nesting exceeds limit")
             blocks.addLast(block)
@@ -118,16 +126,28 @@ object GameRomDatReader {
                     val closed = blocks.removeLastOrNull() ?: throw IOException("Unexpected closing parenthesis in DAT")
                     if (closed == "rom" && blocks.lastOrNull() in GAME_BLOCKS) {
                         val crc = romCrc?.trim()?.uppercase(Locale.ROOT)
-                        val title = gameName?.trim()?.takeIf(String::isNotBlank)
-                            ?: romName?.substringBeforeLast('.')?.trim()
-                        if (crc != null && crc.matches(CRC) && title != null && validTitle(title)) {
-                            if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
-                            receive(Entry(crc, title))
-                            checkDatInterrupted()
+                        if (crc != null && crc.matches(CRC)) {
+                            if (pendingRoms.size >= MAX_ENTRIES) throw IOException("DAT record contains too many ROMs")
+                            val fallback = romName?.substringBeforeLast('.')?.trim()?.takeIf(::validTitle)
+                            pendingRoms.add(PendingRom(crc, fallback))
                         }
                         romName = null
                         romCrc = null
-                    } else if (closed in GAME_BLOCKS) gameName = null
+                    } else if (closed in GAME_BLOCKS) {
+                        // CMP fields can appear in any order. Resolve every ROM against the
+                        // final game name, and never publish an incomplete game record.
+                        val name = gameName?.trim()?.takeIf(String::isNotBlank)
+                        for (rom in pendingRoms) {
+                            checkDatInterrupted()
+                            val title = name ?: rom.fallbackTitle ?: continue
+                            if (!validTitle(title)) continue
+                            if (++count > MAX_ENTRIES) throw IOException("DAT contains too many entries")
+                            receive(Entry(rom.crc, title))
+                            checkDatInterrupted()
+                        }
+                        pendingRoms.clear()
+                        gameName = null
+                    }
                     token = tokens.next()
                 }
                 else -> {
@@ -155,8 +175,11 @@ object GameRomDatReader {
                         next == null || next == ClrMameProTokens.CLOSE || token.quoted -> next
                         else -> {
                             when (blocks.lastOrNull()) {
-                                in GAME_BLOCKS -> if (key == "name") gameName = next.text
-                                "rom" -> when (key) { "name" -> romName = next.text; "crc" -> romCrc = next.text }
+                                in GAME_BLOCKS -> if (key == "name") gameName = mergeField(gameName, next.text.trim())
+                                "rom" -> when (key) {
+                                    "name" -> romName = mergeField(romName, next.text.trim())
+                                    "crc" -> romCrc = mergeField(romCrc, next.text.trim().uppercase(Locale.ROOT))
+                                }
                             }
                             tokens.next()
                         }
