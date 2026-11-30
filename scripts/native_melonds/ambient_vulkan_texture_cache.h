@@ -178,8 +178,15 @@ public:
         return allocated_>=budget_-budget_/8||activeCount_>=arrays_.size()*7/8;
     }
     uint32_t preferredLayers(uint32_t width,uint32_t height,uint32_t ordinal,uint32_t upstream) const noexcept {
-        return preferredTextureLayers(width,height,ordinal,upstream,
-            allocated_<=budget_?budget_-allocated_:0);
+        const auto remaining=remainingBytes();
+        const auto layers=preferredTextureLayers(width,height,ordinal,upstream,remaining);
+        if(layers<2||!pressured()||uint64_t(width)*height*4*layers<=remaining/2)return layers;
+        return fitTextureLayers(layers,remaining,[&](uint32_t candidate) noexcept {
+            VkDeviceSize bytes=0;
+            const auto r=RasterImage::probeAllocation(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,
+                {width,height},candidate,textureUsage_,bytes);
+            return r==VK_SUCCESS?bytes:VkDeviceSize(0);
+        });
     }
     uint32_t generate(uint32_t width,uint32_t height,uint32_t layers) noexcept {
         if(failure_!=VK_SUCCESS)return 0;
@@ -194,8 +201,7 @@ public:
         auto entry=std::unique_ptr<Entry>(new(std::nothrow) Entry);
         if(!entry)return failed(VK_ERROR_OUT_OF_HOST_MEMORY);
         auto r=entry->image.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{width,height},
-            layers,VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|
-                   VK_IMAGE_USAGE_TRANSFER_SRC_BIT,VK_IMAGE_ASPECT_COLOR_BIT,true);
+            layers,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes());
         if(r!=VK_SUCCESS)return failed(r);
         const auto bytes=entry->image.allocationBytes();
         if(allocated_>budget_||bytes>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
@@ -301,6 +307,8 @@ public:
         physical_=VK_NULL_HANDLE;device_=VK_NULL_HANDLE;
     }
 private:
+    static constexpr VkImageUsageFlags textureUsage_=VK_IMAGE_USAGE_SAMPLED_BIT|
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     struct Entry {
         RasterImage image;
         uint32_t width=0,height=0,layers=0;
