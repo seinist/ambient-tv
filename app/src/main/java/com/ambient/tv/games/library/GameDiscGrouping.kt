@@ -199,3 +199,17 @@ internal fun recordGameScanDescriptor(
         throw IOException("Conflicting disc descriptor observations: $path")
     if (previous == null) target[path] = references
 }
+
+/** Revalidate only when the portable preference revision changes. Metadata-only
+ * edits can advance the revision without changing the scan's system mappings. */
+internal class GameScanSystemSnapshot(initialRevision: String, initialSystems: Map<String, String>) {
+    private val systems = initialSystems.toMap()
+    private var validatedRevision = initialRevision
+
+    fun matches(revision: String, currentSystems: () -> Map<String, String>): Boolean {
+        if (revision == validatedRevision) return true
+        if (systems != currentSystems()) return false
+        validatedRevision = revision
+        return true
+    }
+}
