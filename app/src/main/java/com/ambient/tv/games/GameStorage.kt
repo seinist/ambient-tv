@@ -57,6 +57,9 @@ class GameStorage @Inject constructor(@ApplicationContext private val context: C
 
     internal fun stat(file: File) = files.stat(file)
 
+    internal fun matches(file: File, expected: java.nio.file.attribute.BasicFileAttributes?,
+                         bytes: ByteArray, check: () -> Unit): Boolean = files.matches(file, expected, bytes, check)
+
     internal fun preflightWrite(vararg targets: File) = files.preflightWrite(targets.asList())
 
     /** The old complete file remains visible until an atomic replacement succeeds. */
