@@ -17,6 +17,11 @@ public:
         mask_|=uint64_t(1)<<layer;
         return true;
     }
+    bool markAll(unsigned layers) noexcept {
+        if(!layers||layers>64)return false;
+        mask_|=layers==64?UINT64_MAX:(uint64_t(1)<<layers)-1;
+        return true;
+    }
     template<class Emit>
     void drain(Emit&& emit) noexcept {
         // A run describes consecutive layers of the same image/layout.

@@ -42,5 +42,14 @@ int main(){
         check(state);++count;
     }
     check(0);check(UINT64_MAX);check(0xaaaaaaaaaaaaaaaaull);
+    for(unsigned layers=1;layers<=64;++layers){
+        TextureLayerWrites fresh;
+        assert(!fresh.markAll(0)&&!fresh.markAll(65)&&fresh.empty());
+        assert(fresh.markAll(layers)&&fresh.markAll(layers));
+        for(unsigned i=0;i<64;++i)assert(fresh.contains(i)==(i<layers));
+        unsigned runs=0;
+        fresh.drain([&](unsigned first,unsigned count){assert(first==0&&count==layers);++runs;});
+        assert(runs==1&&fresh.empty());
+    }
     std::printf("PASS %u texture layer write-mask cases and boundary controls\n",count);
 }

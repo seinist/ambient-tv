@@ -188,8 +188,9 @@ public:
         const auto bytes=entry->image.allocationBytes();
         if(allocated_>budget_||bytes>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         entry->width=width;entry->height=height;entry->layers=layers;
-        // Transition the entire sampled array view, not only its first
-        // populated layer. Every descriptor layer has a defined layout.
+        // Clear all layers, including the dummy texture and unused slots.
+        // Keep the new array in TRANSFER_DST until the decode batch ends:
+        // its first uploads need no intermediate shader-layout transition.
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -202,7 +203,8 @@ public:
             0,0,nullptr,0,nullptr,1,&barrier);
         VkClearColorValue zero{};
         vkCmdClearColorImage(cmd_,barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&zero,1,&barrier.subresourceRange);
-        toSampled(barrier);
+        (void)entry->writes.markAll(layers);
+        dirtyArrays_[dirtyCount_++]=uint32_t(used_);
         allocated_+=bytes;
         arrays_[used_++]=std::move(entry);
         return uint32_t(used_);
@@ -309,14 +311,6 @@ private:
         return h&&h<=used_&&arrays_[h-1]&&!arrays_[h-1]->retired?arrays_[h-1].get():nullptr;
     }
     uint32_t failed(VkResult r) noexcept{if(failure_==VK_SUCCESS)failure_=r;return 0;}
-    void toSampled(VkImageMemoryBarrier barrier) noexcept {
-        barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
-        barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-            0,0,nullptr,0,nullptr,1,&barrier);
-    }
     VkPhysicalDevice physical_=VK_NULL_HANDLE;
     VkDevice device_=VK_NULL_HANDLE;
     VkCommandBuffer cmd_=VK_NULL_HANDLE;
