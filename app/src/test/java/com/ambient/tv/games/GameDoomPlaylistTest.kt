@@ -242,4 +242,35 @@ class GameDoomPlaylistTest {
             assertThrows(IOException::class.java) { requireDoomPlaylist(playlist) }
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun localDoomPlaylistRejectsLateSizeChangesAndPrioritizesInterrupt() {
+        val file = Files.createTempFile("doom-stat", ".m3u").toFile()
+        class StatFile(val delta: Long = 0, val interrupt: Boolean = false) : File(file.path) {
+            var queries = 0
+            override fun length(): Long {
+                val n = super.length()
+                if (++queries == 2) {
+                    if (interrupt) Thread.currentThread().interrupt()
+                    return n + delta
+                }
+                return n
+            }
+        }
+        try {
+            file.writeText("base.wad\nmod.pk3")
+            assertEquals(listOf("base.wad", "mod.pk3"), doomPlaylistReferences(StatFile()))
+            for (delta in listOf(-1L, 1L)) {
+                val error = assertThrows(IOException::class.java) {
+                    doomPlaylistReferences(StatFile(delta))
+                }
+                assertFalse(error is DoomPlaylistFormatException)
+                try {
+                    assertThrows(java.io.InterruptedIOException::class.java) {
+                        doomPlaylistReferences(StatFile(delta, true))
+                    }
+                    assertTrue(Thread.interrupted())
+                } finally { Thread.interrupted() }
+            }
+        } finally { file.delete(); Thread.interrupted() }
+    }
 }
