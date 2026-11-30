@@ -156,6 +156,20 @@ class CoreUpdateTest(unittest.TestCase):
             return NEW
         self.assertEqual(self.run_updater("--apply", unavailable, selected="melondsds"), 1)
         self.assertEqual(json.loads(self.cores.read_text()), original)
+        skipped = mock.Mock()
+        self.assertEqual(self.run_updater("--apply", self.new_head,
+            compatible=lambda core, rev: core["core"] != "melondsds",
+            selected="melondsds", pair_preflight=skipped), 0)
+        skipped.assert_not_called()
+        self.assertEqual(json.loads(self.cores.read_text()), original)
+        def wrapper_unavailable(repo, ref="HEAD"):
+            if repo == ds["repo"]:
+                raise RuntimeError("wrapper unavailable")
+            return NEW
+        self.assertEqual(self.run_updater("--apply", wrapper_unavailable,
+            selected="melondsds", pair_preflight=skipped), 1)
+        skipped.assert_not_called()
+        self.assertEqual(json.loads(self.cores.read_text()), original)
 
     def test_shared_repository_resolved_once(self):
         cores = [
