@@ -116,6 +116,28 @@ public:
         if(r==VK_ERROR_DEVICE_LOST)fail(r);
         return r==VK_ERROR_DEVICE_LOST&&allowLostDevice;
     }
+    // Checked ownership changes have a retry boundary outside retro_run.
+    // Preserve all GPU owner flags until accepted writes are materialized.
+    bool PrepareCaptureTransfer(bool allowLostDevice) noexcept override {
+        if(frame_)return false;
+        if(status()==VK_ERROR_DEVICE_LOST)return allowLostDevice;
+        if(!initialized_)return true;
+        if(status()==VK_SUCCESS){
+            for(unsigned bank=0;bank<4&&status()==VK_SUCCESS;++bank)
+                SyncAmbientCaptureBank(bank);
+        }else if(submittedCoverage_.anyPending()&&captures_.hasSubmittedCheckpoint()){
+            // A previous one-shot recovery may have failed allocating or
+            // waiting on the independent readback slot. Only this explicit
+            // transfer boundary re-arms it, never a nested CPU callback.
+            recoveryAttempted_=false;
+            recoverSubmittedCaptures();
+        }
+        if(status()==VK_ERROR_DEVICE_LOST)return allowLostDevice;
+        // Speculative writes in an abandoned frame are not recoverable.
+        // Accepted pending rows, however, cannot be silently discarded.
+        return !submittedCoverage_.anyPending()&&
+            (status()!=VK_SUCCESS||!coverage_.anyPending());
+    }
     void PreSavestate() override {
         hadCaptureAtSave_=false;
         for(unsigned block=0;block<16;++block)
@@ -191,8 +213,10 @@ public:
     // on the same queue. Save only CPU-side coverage/layout metadata.
     void captureSubmissionAccepted() noexcept {
         if(status()!=VK_SUCCESS)return;
-        if(captures_.checkpointSubmitted())submittedCoverage_=coverage_;
-        else submittedCoverage_.reset();
+        // Even when the layout checkpoint fails, retain evidence of
+        // accepted dirty rows. A failed checkpoint is not a successful sync.
+        (void)captures_.checkpointSubmitted();
+        submittedCoverage_=coverage_;
     }
     // A discarded command buffer may contain transitions which never
     // executed. Recover only previously submitted rows while the device
@@ -431,7 +455,7 @@ public:
     bool CaptureSyncPending(uint32_t bank,uint32_t start,uint32_t len) const noexcept override {
         if(!initialized_||status()==VK_ERROR_DEVICE_LOST)return false;
         if(status_!=VK_SUCCESS)
-            return !recoveryAttempted_&&submittedCoverage_.pending(bank,start,len);
+            return submittedCoverage_.pending(bank,start,len);
         return coverage_.pending(bank,start,len)||pendingCaptureLines(bank,start,len);
     }
     void SyncVRAMCapture(uint32_t bank,uint32_t start,uint32_t len,bool complete) override {
