@@ -111,19 +111,44 @@ size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
     return pruneTextureArrays(arrays,free,protectedArrays,retire);
 }
 
-// Lower bound of new decoded layer allocation, excluding driver alignment
-// and future slab growth. Each key occurs once, as collected by the scene.
+// Lower bounds of new decoded allocation and array handles, excluding
+// driver alignment and adaptive slab growth. Each key occurs once, as
+// collected by the scene. The pinned upstream slab ceiling is 8 MiB /
+// layer size, capped at 64; the native allocator may choose fewer layers.
+struct TextureDemand {uint64_t bytes=0,arrays=0;};
 template<class Cache,class Free>
-uint64_t requiredTextureBytes(const Cache& cache,const Free& free,const uint64_t* keys,size_t count) {
+TextureDemand requiredTextureDemand(const Cache& cache,const Free& free,const uint64_t* keys,size_t count) {
     size_t missing[8][8]{};
     for(size_t i=0;i<count;++i)
         if(cache.find(keys[i])==cache.end())++missing[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
-    uint64_t bytes=0;
+    TextureDemand demand{};
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         const auto available=free[x][y].size();
-        if(missing[x][y]>available)bytes+=uint64_t(missing[x][y]-available)*(256ull<<(x+y));
+        if(missing[x][y]<=available)continue;
+        const uint64_t deficit=missing[x][y]-available;
+        const uint64_t layerBytes=256ull<<(x+y);
+        const uint64_t ceiling=std::min<uint64_t>(64,8ull*1024*1024/layerBytes);
+        demand.bytes+=deficit*layerBytes;
+        demand.arrays+=deficit/ceiling+(deficit%ceiling!=0);
     }
-    return bytes;
+    return demand;
+}
+
+template<class Cache,class Free>
+uint64_t requiredTextureBytes(const Cache& cache,const Free& free,const uint64_t* keys,size_t count) {
+    return requiredTextureDemand(cache,free,keys,count).bytes;
+}
+
+enum class TexturePressureAction {None,Unused,Scene};
+constexpr TexturePressureAction texturePressureAction(TextureDemand demand,uint64_t remainingBytes,
+                                                     uint64_t remainingArrays,bool pressured,bool critical) noexcept {
+    // Reclaim proactively even below the usual occupancy watermark.
+    // Leave headroom for driver alignment and smaller native slabs.
+    if(demand.bytes>remainingBytes/2||demand.arrays>remainingArrays/2||
+       (critical&&(demand.bytes||demand.arrays)))return TexturePressureAction::Scene;
+    // No new allocation is needed in this scene: do not evict still
+    // resident layers simply because the budget is nearly full.
+    return pressured||critical?TexturePressureAction::Unused:TexturePressureAction::None;
 }
 
 // Reuse cold layers in arrays which must stay alive. Calculate the
