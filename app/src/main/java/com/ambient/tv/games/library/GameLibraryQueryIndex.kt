@@ -72,8 +72,20 @@ internal object GameLibraryQueryIndex {
         )
         // Manual renames are literal user choices. Other sources retain their full names in the
         // catalog while all display modes omit explicit region/language annotations.
-        val titles = sourceTitles.mapValues { (_, title) ->
-            if (game.customTitle != null) title else gameDisplayTitle(title)
+        val titles = if (game.customTitle != null) sourceTitles else {
+            // Auto/internal/filename frequently share the same source string on large
+            // libraries. Reuse its presentation without changing the ordered stamp fields.
+            val autoSource = sourceTitles.getValue("auto")
+            val internalSource = sourceTitles.getValue("internal")
+            val filenameSource = sourceTitles.getValue("filename")
+            val autoTitle = gameDisplayTitle(autoSource)
+            val internalTitle = if (internalSource == autoSource) autoTitle else gameDisplayTitle(internalSource)
+            val filenameTitle = when (filenameSource) {
+                autoSource -> autoTitle
+                internalSource -> internalTitle
+                else -> gameDisplayTitle(filenameSource)
+            }
+            mapOf("auto" to autoTitle, "internal" to internalTitle, "filename" to filenameTitle)
         }
         // A rescan normally changes only game_entries.seen. Keep the title indexes untouched
         // in that case; rewriting every unchanged index page is wasted I/O on TV flash.
