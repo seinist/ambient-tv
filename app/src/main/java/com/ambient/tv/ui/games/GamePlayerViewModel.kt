@@ -434,19 +434,45 @@ class GamePlayerViewModel @Inject constructor(
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { cores.saveDeclaredOptions(core, options) }
     }
 
+    private fun checkpointTarget(game: PreparedGame, part: GameCheckpointTarget.Part) =
+        GameCheckpointTarget(game.remote?.serverKey, game.saveKey, part)
+
     /** Reserve before GL capture; disk/JPEG work outlives the screen on the serial IO queue. */
-    internal fun reserveCheckpoint(session: GameSession, screenshot: Bitmap?): GameCheckpointTicket<Pair<ByteArray?, ByteArray?>> =
-        GameCheckpointIo.reserve { (sram, state) ->
-            sram?.let { runCatching { storage.write(storage.sramFile(session.game), it) } }
-            state?.let {
-                runCatching {
-                    states.save(session.game, GameStateKind.AUTO, it, screenshot, session.coreStamp,
-                        coreId = session.core.id)
+    internal fun reserveCheckpoint(session: GameSession, screenshot: Bitmap?): GameCheckpointTicket<Pair<ByteArray?, ByteArray?>> {
+        val game = session.game
+        val sramTarget = checkpointTarget(game, GameCheckpointTarget.Part.SRAM)
+        val autoTarget = checkpointTarget(game, GameCheckpointTarget.Part.AUTO)
+        return GameCheckpointIo.reserve(
+            targets = setOf(sramTarget, autoTarget),
+            select = { (sram, state) ->
+                buildSet {
+                    if (sram != null) add(sramTarget)
+                    if (state != null) add(autoTarget)
+                }
+            },
+        ) { (sram, state), active ->
+            // Persist each independent file even if its sibling fails, but report the error to
+            // the next preparation instead of silently publishing an apparently successful save.
+            var failure: Throwable? = null
+            fun attempt(step: () -> Unit) {
+                runCatching(step).onFailure { error ->
+                    val previous = failure
+                    if (previous == null) failure = error
+                    else if (previous !== error) previous.addSuppressed(error)
                 }
             }
-            refreshStates(session.game)
-            upload(session.game, session.core.id)
+            if (sramTarget in active) attempt {
+                storage.write(storage.sramFile(game), checkNotNull(sram))
+            }
+            if (autoTarget in active) attempt {
+                states.save(game, GameStateKind.AUTO, checkNotNull(state), screenshot, session.coreStamp,
+                    coreId = session.core.id)
+            }
+            attempt { refreshStates(game) }
+            failure?.let { throw it }
+            upload(game, session.core.id)
         }
+    }
 
     suspend fun saveState(session: GameSession, kind: GameStateKind, bytes: ByteArray, screenshot: Bitmap?): GameStateEntry = withContext(Dispatchers.IO) {
         val entry = states.save(session.game, kind, bytes, screenshot, session.coreStamp, coreId = session.core.id)
@@ -487,14 +513,15 @@ class GamePlayerViewModel @Inject constructor(
         }
         // Only AUTO shares files with asynchronous checkpoints. Fence its deletion like
         // "Start over", including captures that complete late after the IO wait timed out.
-        if (entry.kind == GameStateKind.AUTO) GameCheckpointIo.execute(remove)
+        if (entry.kind == GameStateKind.AUTO)
+            GameCheckpointIo.execute(checkpointTarget(game, GameCheckpointTarget.Part.AUTO), remove)
         else viewModelScope.launch(Dispatchers.IO) { remove() }
     }
 
     /** "Start over": the next start does not continue from the automatic state. */
     fun clearAutoState(game: PreparedGame) {
         // Ordered after an earlier background save, so it cannot resurrect an old auto-state.
-        GameCheckpointIo.execute {
+        GameCheckpointIo.execute(checkpointTarget(game, GameCheckpointTarget.Part.AUTO)) {
             states.entry(game, GameStateKind.AUTO)?.let { states.delete(game, it) }
             refreshStates(game)
             upload(game)
