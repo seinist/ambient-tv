@@ -84,7 +84,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1960,4 +1960,307 @@
+@@ -1960,4 +1960,312 @@
      return true;
  }
  
@@ -193,7 +193,12 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    SoftwareVulkanImportedImage* source = nullptr;
 +    VkDeviceSize used = 0;
 +    for (auto& entry : softwareSources) {
-+        if (entry.buffer() == buffer) source = &entry;
++        if (entry.buffer() == buffer) {
++            // Do not sample a stale view using incompatible callback metadata.
++            // The native frame was invalidated above; EGL may retain this source.
++            if (!entry.matches(buffer, pixelFormat, width, height, pitch)) return true;
++            source = &entry;
++        }
 +        used += entry.allocationBytes();
 +    }
 +    if (!source) {

@@ -2927,6 +2927,14 @@ void softwareVulkanImportContracts() {
         SoftwareVulkanImportedImage image;
         assert(image.open(physical, device, d, buffer, pixel,256,384,272*format.bytes,allocationSize) == VK_SUCCESS);
         assert(image.image() && image.view() && image.format() == format.vk && image.allocationBytes() == allocationSize);
+        const size_t pitch = 272 * format.bytes;
+        assert(image.matches(buffer,pixel,256,384,pitch));
+        assert(!image.matches(nullptr,pixel,256,384,pitch));
+        assert(!image.matches(buffer,pixel == RETRO_PIXEL_FORMAT_RGB565 ?
+            RETRO_PIXEL_FORMAT_XRGB8888 : RETRO_PIXEL_FORMAT_RGB565,256,384,pitch));
+        assert(!image.matches(buffer,pixel,255,384,pitch));
+        assert(!image.matches(buffer,pixel,256,383,pitch));
+        assert(!image.matches(buffer,pixel,256,384,pitch+format.bytes));
         VkImageMemoryBarrier acquire{}, release{};
         assert(!image.beginRead(2,false,acquire));
         assert(!image.beginRead(VK_QUEUE_FAMILY_IGNORED,true,acquire));
@@ -2942,6 +2950,7 @@ void softwareVulkanImportContracts() {
         assert(image.beginRead(2,true,acquire));
         assert(image.retireRead(false,true)); // discarded recording
         assert(image.close() && image.close() && !image.image());
+        assert(!image.matches(buffer,pixel,256,384,pitch));
         assert(sourceAcquires == 1 && driver.bufferFrees == 1 && destroyedViews == 1 && destroyedImages == 1 && freedMemory == 1);
     }
     // GPU-only inputs do not promise a linear CPU pitch, and must have
@@ -2959,6 +2968,9 @@ void softwareVulkanImportContracts() {
             256,384,pitch,allocationSize);
         if (!bad) {
             assert(result==VK_SUCCESS);
+            assert(image.matches(buffer,SoftwareVulkanSourceFormat::GlesRgba8,256,384,0));
+            assert(!image.matches(buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,0));
+            assert(!image.matches(buffer,SoftwareVulkanSourceFormat::GlesRgba8,256,384,1024));
             VkImageMemoryBarrier acquire{},release{};
             assert(!image.beginRead(2,false,acquire));
             assert(image.beginRead(2,true,acquire) && image.endRead(release));

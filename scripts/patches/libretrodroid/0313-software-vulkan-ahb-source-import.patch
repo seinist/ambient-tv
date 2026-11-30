@@ -2,7 +2,7 @@ diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/so
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/vulkan/softwarevulkanimport.h
-@@ -0,0 +1,273 @@
+@@ -0,0 +1,290 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <android/hardware_buffer.h>
@@ -198,6 +198,10 @@ new file mode 100644
 +        if (result != VK_SUCCESS) return fail(result);
 +        bytes_ = props.allocationSize;
 +        format_ = format.vk;
++        pixelFormat_ = pixelFormat;
++        width_ = width;
++        height_ = height;
++        pitch_ = pitch;
 +        return VK_SUCCESS;
 +    }
 +
@@ -252,6 +256,13 @@ new file mode 100644
 +    VkImageView view() const noexcept { return view_; }
 +    VkFormat format() const noexcept { return format_; }
 +    VkDeviceSize allocationBytes() const noexcept { return bytes_; }
++    // A cached view encodes the exact pixel packing and component swizzle.
++    // An AHB reference alone is not proof of the current callback geometry.
++    bool matches(AHardwareBuffer* buffer, int pixelFormat, unsigned width,
++                 unsigned height, size_t pitch) const noexcept {
++        return buffer_ && image_ && view_ && buffer_ == buffer &&
++            pixelFormat_ == pixelFormat && width_ == width && height_ == height && pitch_ == pitch;
++    }
 +private:
 +    VkResult fail(VkResult result) noexcept { destroy(); return result; }
 +    void destroy() noexcept {
@@ -262,6 +273,9 @@ new file mode 100644
 +        view_ = VK_NULL_HANDLE; image_ = VK_NULL_HANDLE; memory_ = VK_NULL_HANDLE;
 +        buffer_ = nullptr; device_ = VK_NULL_HANDLE; bytes_ = 0;
 +        format_ = VK_FORMAT_UNDEFINED;
++        pixelFormat_ = -1;
++        width_ = height_ = 0;
++        pitch_ = 0;
 +    }
 +    VkDevice device_ = VK_NULL_HANDLE;
 +    SoftwareVulkanImportDispatch d_{};
@@ -271,6 +285,9 @@ new file mode 100644
 +    VkImageView view_ = VK_NULL_HANDLE;
 +    VkFormat format_ = VK_FORMAT_UNDEFINED;
 +    VkDeviceSize bytes_ = 0;
++    int pixelFormat_ = -1;
++    unsigned width_ = 0, height_ = 0;
++    size_t pitch_ = 0;
 +    uint32_t queueFamily_ = VK_QUEUE_FAMILY_IGNORED;
 +    bool gpuOwned_ = false, releaseRecorded_ = false;
 +};
