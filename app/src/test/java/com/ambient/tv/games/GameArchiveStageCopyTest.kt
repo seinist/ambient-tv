@@ -55,4 +55,59 @@ class GameArchiveStageCopyTest {
             } finally { Thread.interrupted() }
         }
     }
+    @Test fun decodedReadNeverRequestsBeyondBudgetPlusOne() {
+        for (limit in listOf(1, 257, 131071, 131072, 131073)) {
+            for (known in listOf(false, true)) for (extra in listOf(false, true)) {
+                val bytes = ByteArray(limit + if (extra) 1 else 0) { it.toByte() }
+                var offset = 0
+                val stream = object : InputStream() {
+                    override fun read(): Int = error("Expected bounded bulk read")
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        assertTrue(len > 0 && len <= limit - offset + 1)
+                        if (offset >= bytes.size) return -1
+                        val n = minOf(len, 257, bytes.size - offset)
+                        bytes.copyInto(b, off, offset, offset + n)
+                        offset += n
+                        return n
+                    }
+                }
+                val output = ByteArrayOutputStream()
+                val expected = if (known) limit.toLong() else -1L
+                if (extra) {
+                    assertThrows(GameArchiveException::class.java) {
+                        copyStagedGameRom(stream, output, expected, limit.toLong(), null) { }
+                    }
+                    assertEquals(limit + 1, offset)
+                    assertTrue(output.size() <= limit)
+                } else {
+                    assertEquals(limit.toLong(), copyStagedGameRom(stream, output, expected, limit.toLong(), null) { })
+                    assertArrayEquals(bytes, output.toByteArray())
+                }
+            }
+        }
+    }
+
+    @Test fun interruptionDuringReadOrWriteStopsBeforeNextPublication() {
+        for (duringRead in listOf(false, true)) {
+            val stream = object : ByteArrayInputStream(byteArrayOf(1, 2, 3)) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int =
+                    super.read(b, off, len).also { if (duringRead) Thread.currentThread().interrupt() }
+            }
+            val output = object : ByteArrayOutputStream() {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    super.write(b, off, len)
+                    if (!duringRead) Thread.currentThread().interrupt()
+                }
+            }
+            var progress = 0
+            try {
+                assertThrows(InterruptedIOException::class.java) {
+                    copyStagedGameRom(stream, output, 3, 3, null) { progress++ }
+                }
+                assertEquals(0, progress)
+                assertEquals(if (duringRead) 0 else 3, output.size())
+            } finally { Thread.interrupted() }
+        }
+    }
+
 }
