@@ -1,13 +1,30 @@
 """Trace the selected ELF back to the compiler invocations that contributed to it."""
 from pathlib import Path
 import re
-from core_acceleration_audit import DRIVER, ASSEMBLER, assembler_source, build_commands, compile_source
+from core_acceleration_audit import DRIVER, ASSEMBLER, assembler_source, build_commands, compile_source, DRIVER_VALUE_OPTIONS
+
+
+def driver_options(args):
+    """Yield driver-level options and operands, excluding forwarded operands."""
+    tokens = iter(args)
+    for token in tokens:
+        if token == "--":
+            break
+        if token in DRIVER_VALUE_OPTIONS:
+            operand = next(tokens, None)
+            if operand is None:
+                raise ValueError(f"Missing compiler argument for {token}")
+            yield token, operand
+        else:
+            yield token, None
 
 
 def output_file(args, cwd):
-    if "-o" not in args or args.index("-o") + 1 >= len(args):
-        return None
-    return (cwd / args[args.index("-o") + 1]).resolve()
+    output = None
+    for token, operand in driver_options(args):
+        if token == "-o":
+            output = operand
+    return (cwd / output).resolve() if output else None
 
 
 # Linker options whose next token is metadata, not an input object.
@@ -171,14 +188,11 @@ def dependency_file(args, cwd):
     # a previous compilation that used different includes or flags.
     generates_depfile = False
     dep = None
-    tokens = iter(args)
-    for token in tokens:
-        if token == "--":
-            break
+    for token, operand in driver_options(args):
         if token in {"-MD", "-MMD"}:
             generates_depfile = True
         elif token == "-MF":
-            dep = next(tokens, None)
+            dep = operand
         elif token.startswith("-MF") and len(token) > 3:
             dep = token[3:]
         elif token.startswith(("-Wp,-MD,", "-Wp,-MMD,")):
