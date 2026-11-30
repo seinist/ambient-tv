@@ -29,6 +29,7 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             scripts.mkdir()
             (scripts / "core_hotpath_patches.py").write_text(
                 "from core_hotpath_remaining import PATCHES\n"
+                'SUPPORTED = {"bsnes"} | set(PATCHES)\n'
                 "def prepare_hotpaths(root, core):\n    pass\n")
             recipe = scripts / "core_hotpath_remaining.py"
             initial = 'PATCHES = {"opera": [["a", "x", "y"]], "mgba": [["b", "m", "n"]]}\n'
@@ -101,6 +102,70 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             before = {core: fingerprint(job, self.ndk, root) for core, job in jobs.items()}
             patches.write_text(changed)
             self.assertTrue(all(fingerprint(job, self.ndk, root) != before[core] for core, job in jobs.items()))
+
+    def test_dynamic_recipe_registries_cannot_reuse_old_fingerprints(self):
+        from core_release_incremental import compatibility_hotpath_cores, hotpath_fingerprint
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            policy = scripts / "core_build_policy.py"
+            initial = 'COMPATIBILITY_HOTPATH_CORES = {"o2em"}\n'
+            policy.write_text(initial)
+            self.assertEqual(compatibility_hotpath_cores(root), {"o2em"})
+            for mutation in ('COMPATIBILITY_HOTPATH_CORES.add("mgba")\n',
+                             'COMPATIBILITY_HOTPATH_CORES |= {"mgba"}\n',
+                             'COMPATIBILITY_HOTPATH_CORES = {"mgba"}\n',
+                             'alias = COMPATIBILITY_HOTPATH_CORES\nalias.add("mgba")\n'):
+                policy.write_text(initial + mutation)
+                self.assertIsNone(compatibility_hotpath_cores(root))
+            policy.write_text(initial + 'def run():\n    return COMPATIBILITY_HOTPATH_CORES\n')
+            self.assertEqual(compatibility_hotpath_cores(root), {"o2em"})
+
+            primary = scripts / "core_hotpath_patches.py"
+            (scripts / "core_hotpath_remaining.py").write_text(
+                'PATCHES = {"mgba": [["a", "old", "new"]]}\n')
+            original = ('from core_hotpath_remaining import PATCHES\n'
+                        'SUPPORTED = {"bsnes", "mesen"} | set(PATCHES)\n'
+                        'BSNES_INPUT = "old"\nMESEN_NEW = "new"\n')
+            primary.write_text(original)
+            names = ("mgba", "bsnes", "mesen")
+            before = {name: hotpath_fingerprint(name, root) for name in names}
+            primary.write_text(original.replace('{"bsnes", "mesen"}', '{"mesen"}'))
+            self.assertNotEqual(before["bsnes"], hotpath_fingerprint("bsnes", root))
+            for name in ("mgba", "mesen"):
+                self.assertEqual(before[name], hotpath_fingerprint(name, root))
+            for mutation in ('SUPPORTED.remove("mgba")\n',
+                             'SUPPORTED -= {"mgba"}\n',
+                             'alias = SUPPORTED\nalias.remove("mgba")\n',
+                             'PATCHES["mgba"] = []\n'):
+                primary.write_text(original + mutation)
+                self.assertTrue(all(before[name] != hotpath_fingerprint(name, root)
+                                    for name in names))
+            primary.write_text(original.replace('set(PATCHES)', '(set(PATCHES) - {"mgba"})'))
+            self.assertNotEqual(before["mgba"], hotpath_fingerprint("mgba", root))
+
+    def test_vulkan_dispatch_wrappers_and_ambiguous_mappings_invalidate(self):
+        from core_release_incremental import cached_vulkan_fingerprint
+        import ast
+        initial = ('def prepare_a(root):\n    return "a"\n'
+                   'def prepare_b(root):\n    return "b"\n'
+                   'CORE_SOURCES = {"a": {"a.c"}, "b": {"b.c"}}\n'
+                   'def prepare_vulkan_frame_contract(root, core):\n'
+                   '    if core == "a":\n        prepare_a(root)\n'
+                   '    elif core == "b":\n        prepare_b(root)\n')
+        def hashes(source):
+            tree = ast.parse(source)
+            return {name: cached_vulkan_fingerprint(name, tree) for name in ("a", "b", "c")}
+        before = hashes(initial)
+        changed = hashes(initial.replace('return "a"', 'return "different"'))
+        self.assertEqual({name for name in before if before[name] != changed[name]}, {"a"})
+        for variant in (
+                initial.replace('def prepare_vulkan_frame_contract', '@wrap\ndef prepare_vulkan_frame_contract'),
+                initial.replace('{"a": {"a.c"}, "b": {"b.c"}}', '{"a": {"old.c"}, "a": {"a.c"}, "b": {"b.c"}}'),
+                initial + 'def prepare_a(root):\n    return "redefined"\n'):
+            after = hashes(variant)
+            self.assertTrue(all(before[name] != after[name] for name in before))
 
     def test_build_recovery_fingerprints_are_core_specific(self):
         source = Path(__file__).resolve().parents[1]
