@@ -407,6 +407,7 @@ class YouTubeViewModel @Inject constructor(
     private var signInWatchJob: Job? = null
     private var contentJob: Job? = null
     private var contentGeneration = 0L
+    private var manualHomeGeneration: Long? = null
     private var displayedContentKey: String? = null
     /** Tiles shown from the cache stay still for this visit; refreshes only update the cache. */
     private val visitPin = YouTubeVisitPin()
@@ -509,7 +510,13 @@ class YouTubeViewModel @Inject constructor(
 
     fun refresh() = refresh(manual = false)
     fun reload() {
-        if (_uiState.value.refreshing || _uiState.value.authBusy || contentJob?.isActive == true) return
+        val current = _uiState.value
+        if (current.authBusy) return
+        val home = channelId == null && current.feed == YouTubeFeed.HOME && current.query.isBlank()
+        // A user-requested Home refetch must not be swallowed by a background refresh.
+        if (current.refreshing || contentJob?.isActive == true) {
+            if (!home || manualHomeGeneration == contentGeneration) return
+        }
         refresh(manual = true)
     }
     private fun refresh(manual: Boolean) {
@@ -885,6 +892,7 @@ class YouTubeViewModel @Inject constructor(
         // and then the fresh list, not the old list followed by a completely different one.
         val coldOpen = !keepVisible && previousRows.isEmpty() && YouTubeFreshThisRun.first(requestedKey)
         val generation = beginContentLoad()
+        if (manual && feed == YouTubeFeed.HOME) manualHomeGeneration = generation
         resetPaging(null)
         if (coldOpen) {
             displayedContentKey = requestedKey
@@ -947,6 +955,7 @@ class YouTubeViewModel @Inject constructor(
                 val firstSinceStart = YouTubeFreshThisRun.first(cacheKey)
                 visitPin.begin(cacheKey, cacheRevision, refreshRows, explicit || firstSinceStart)
                 val preferIncomingOrder = !pinned(cacheKey)
+                val fullHomeRefresh = manual && selectedFeed == YouTubeFeed.HOME
                 var partialRows = emptyList<YouTubeRow>()
                 suspendResult {
                     val signed = engine.isSignedIn()
@@ -971,7 +980,7 @@ class YouTubeViewModel @Inject constructor(
                     } else loadCoordinator.request("youtube", "view-feed:${selectedFeed.key}:$cacheRevision:$generation", BrowseLoadPriority.VISIBLE) {
                         engine.feed(selectedFeed.key) { partial ->
                             partialRows = partial
-                            if (refreshRows.isEmpty() || streamingFeed) {
+                            if ((refreshRows.isEmpty() && !(selectedFeed == YouTubeFeed.HOME && coldStale != null)) || streamingFeed) {
                                 showRows(cacheKey, partial, cacheRevision, generation, preferIncomingOrder)
                             }
                         }
@@ -983,12 +992,19 @@ class YouTubeViewModel @Inject constructor(
                         for (attempt in 0..2) {
                             delay(400L * (attempt + 1))
                             rows = loadCoordinator.request("youtube", "view-retry:${selectedFeed.key}:$cacheRevision:$generation:$attempt", BrowseLoadPriority.VISIBLE) {
-                                engine.feed(selectedFeed.key) { rows -> showRows(cacheKey, rows, cacheRevision, generation) }
+                                engine.feed(selectedFeed.key) { rows ->
+                                    partialRows = rows
+                                    if (coldStale == null) showRows(cacheKey, rows, cacheRevision, generation)
+                                }
                             }
                             if (rows.isNotEmpty()) break
                         }
                     }
-                    signed to refreshYouTubeRowExtents(rows, refreshRows) { rowId -> engine.continueRow(cacheKey, rowId) }
+                    // An explicit Home reload starts from fresh first pages. Do not fetch
+                    // old extents before publishing the recommendation snapshot; viewport
+                    // paging will expand the new rows using their new continuation handles.
+                    signed to if (fullHomeRefresh) rows else
+                        refreshYouTubeRowExtents(rows, refreshRows) { rowId -> engine.continueRow(cacheKey, rowId) }
                 }.onSuccess { (signed, rows) ->
                     if (generation != contentGeneration || contentCache.revision() != cacheRevision) return@onSuccess
                     YouTubeFreshThisRun.loaded(cacheKey)
@@ -1008,12 +1024,24 @@ class YouTubeViewModel @Inject constructor(
                             preferIncomingOrder = preferIncomingOrder), cacheRevision, signed)
                     }
                 }.onFailure { e ->
-                    if (coldStale != null && partialRows.isEmpty() && generation == contentGeneration &&
+                    if (coldStale != null && (partialRows.isEmpty() || selectedFeed == YouTubeFeed.HOME) &&
+                        generation == contentGeneration && contentCache.revision() == cacheRevision &&
                         contentCache.get(cacheKey) == null) {
                         contentCache.merge(cacheKey, coldStale, cacheRevision)
                         showCachedContent(cacheKey)
                     }
-                    if (!keepPartialFeed(e, cacheKey, partialRows, cacheRevision, generation)) contentLoadFailed(e, manual, generation)
+                    // For a populated Home, a failed/incomplete refresh is a fallback,
+                    // not a new authoritative snapshot containing a mixture of generations.
+                    val keepOldHome = selectedFeed == YouTubeFeed.HOME &&
+                        (refreshRows.isNotEmpty() || coldStale != null)
+                    if (keepOldHome || !keepPartialFeed(e, cacheKey, partialRows, cacheRevision, generation)) {
+                        contentLoadFailed(e, manual, generation)
+                        if (keepOldHome && fullHomeRefresh && refreshRows.isNotEmpty() &&
+                            generation == contentGeneration && contentCache.revision() == cacheRevision &&
+                            !smartTubeAuthRejected(e) && e !is SmartTubeSignInRequiredException) {
+                            armPaging(cacheKey, cacheRevision)
+                        }
+                    }
                 }
             } finally {
                 if (generation == contentGeneration) _uiState.value = _uiState.value.copy(refreshing = false)

@@ -1824,6 +1824,8 @@ class HomeViewModel @Inject constructor(
                 // Rows pinned for this visit stay exactly as they are during background loads.
                 definitions.forEach { definition ->
                     val key = definition.contentKey
+                    // Keep the current Home row until an explicit refresh has a complete result.
+                    if (key == "home" && mode == HomeYouTubeLoadMode.EXPLICIT && key in youtubeSourceRows) return@forEach
                     if (!youtubeHomePins.mayShowCached(key, mode, key in youtubeSourceRows)) return@forEach
                     homeYouTubeSourceRow(youtubeContentCache.get("feed:$key").orEmpty(), HOME_ROW_LIMIT)
                         ?.let {
@@ -1888,7 +1890,8 @@ class HomeViewModel @Inject constructor(
                                 }
                             }
                             val failure = result.exceptionOrNull()
-                            if (generation == youtubeRowsGeneration && result.isSuccess) {
+                            if (generation == youtubeRowsGeneration && result.isSuccess &&
+                                youtubeContentCache.revision() == revision) {
                                 val rows = result.getOrThrow()
                                 val hadCachedRows = youtubeContentCache.get(cacheKey).orEmpty()
                                     .any { it.items.isNotEmpty() }
@@ -1904,7 +1907,8 @@ class HomeViewModel @Inject constructor(
                                 // The common SmartTube cache reconciles by ID, preserving
                                 // the positions of focused tiles while fresh results arrive.
                                 val visible = if (youtubeContentCache.revision() == revision)
-                                    youtubeContentCache.replace(cacheKey, rows, revision) else rows
+                                    youtubeContentCache.replace(cacheKey, rows, revision,
+                                        preferIncomingOrder = definition.contentKey == "home" && mode == HomeYouTubeLoadMode.EXPLICIT) else rows
                                 val selected = homeYouTubeSourceRow(visible, HOME_ROW_LIMIT)
                                 // A successful empty feed removes expired Home tiles. A failed
                                 // refresh keeps the previously shown cached source instead.
@@ -1917,8 +1921,12 @@ class HomeViewModel @Inject constructor(
                             } else if (generation == youtubeRowsGeneration && failure is IncompleteYouTubeFeedException &&
                                 partialRows.isNotEmpty() && youtubeContentCache.revision() == revision
                             ) {
-                                // SmartTube stopped at its emission/time limit: keep what arrived
-                                // as display state for the next opening, without deleting entries.
+                                if (definition.contentKey == "home" && !youtubeContentCache.get(cacheKey).isNullOrEmpty()) {
+                                    // Never persist a hybrid of stale and truncated recommendations.
+                                    timber.log.Timber.tag("youtube-rows").i(failure, "Home %s refresh incomplete; retaining previous snapshot", cacheKey)
+                                    return@withPermit
+                                }
+                                // Other feeds and uncached Home can still display useful partial rows.
                                 timber.log.Timber.tag("youtube-rows").i(failure, "Home %s stopped early; keeping %d partial rows as display state", cacheKey, partialRows.size)
                                 val stored = youtubeContentCache.persistPartial(cacheKey, partialRows, revision)
                                 if (youtubeHomePins.mayApplyFresh(definition.contentKey, definition.contentKey in youtubeSourceRows)) {
