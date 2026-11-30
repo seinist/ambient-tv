@@ -158,9 +158,10 @@ class GameCoreManager @Inject constructor(
     /** For presentation and management of an already installed preferred variant. */
     fun installedPreferredSource(core: GameCore, source: GameCoreSource): GameCoreSource? =
         abi?.takeIf { core.supportedAbis.isEmpty() || it in core.supportedAbis }?.let { currentAbi ->
-            val candidates = if (source == GameCoreSource.AUTO)
+            val requested = source.publicReplacement()
+            val candidates = if (requested == GameCoreSource.AUTO)
                 automaticBuilds(core, currentAbi, GameSettings.state.coreStrategy) + GameCoreSource.AUTO
-            else source.preferredSources(core, currentAbi, includeInstalledBuildbot = true)
+            else requested.preferredSources(core, currentAbi, includeInstalledBuildbot = true)
             candidates.firstOrNull { installed(core, it) != null }
         }
 
@@ -174,11 +175,12 @@ class GameCoreManager @Inject constructor(
         source: GameCoreSource,
         preferInstalled: Boolean = true,
     ): GameCoreSource {
-        if (source !in GameCoreSource.publicExperiments) return source
+        val requested = source.publicReplacement()
+        if (requested !in GameCoreSource.publicExperiments) return requested
         val currentAbi = abi ?: throw GameCoreIncompatibleException("No core build for this ABI")
         if (core.supportedAbis.isNotEmpty() && currentAbi !in core.supportedAbis)
             throw GameCoreIncompatibleException("${core.name} is not available for $currentAbi")
-        return firstAvailableCoreSource(source.preferredSources(core, currentAbi, includeInstalledBuildbot = preferInstalled)) { candidate ->
+        return firstAvailableCoreSource(requested.preferredSources(core, currentAbi, includeInstalledBuildbot = preferInstalled)) { candidate ->
             // Reuse a previously accepted local buildbot binary, never automatically download one.
             if (candidate == GameCoreSource.BUILDBOT) installed(core, candidate) != null
             else (preferInstalled && installed(core, candidate) != null) ||
@@ -292,6 +294,10 @@ class GameCoreManager @Inject constructor(
      * manifest) and/or the libretro buildbot. [onProgress] gets 0…1, or null while the size is unknown.
      */
     suspend fun download(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO, onProgress: (Float?) -> Unit): File = withContext(Dispatchers.IO) {
+        // The resolver normalizes retired selections before download. Never relabel
+        // a new optimized binary as a historical diagnostic build or query retired channels.
+        if (source !in GameCoreSource.regular)
+            throw GameCoreIncompatibleException("Legacy core profile is not downloadable")
         val abi = abi ?: throw GameCoreIncompatibleException("No core build for ${Build.SUPPORTED_ABIS.joinToString()}")
         if (!source.supportsCore(core, abi)) {
             throw GameCoreIncompatibleException("${core.name} is not available for $abi")
