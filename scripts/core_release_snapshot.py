@@ -9,12 +9,11 @@ import struct
 import zipfile
 import zlib
 
-from core_channel_index import PROFILES, strict_json
+from core_channel_index import PROFILES, MAX_CORE_ZIP_BYTES, strict_json
 
 HEX = re.compile(r"[0-9a-f]{64}")
 TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
 # Match GameCoreManager's compressed/expanded installation limits.
-MAX_CORE_ZIP_BYTES = 128 * 1024 * 1024
 MAX_CORE_BINARY_BYTES = 128 * 1024 * 1024
 
 
