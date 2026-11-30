@@ -84,6 +84,7 @@ int main(void) {
             "test_core_race_plot.RacePlotTest.test_all_patterns",
             "test_core_mgba_blend.MgbaBlendTest.test_scalar_and_vector_differential",
             "test_core_gpsp_mix.GpspMixTest.test_native_differential",
+            "test_core_fceumm_delay.FceummDelayTest.test_native",
             "test_core_snes9x_hires.Snes9xHiresTest.test_native_inplace",
             "test_core_wswan_rotation.WonderSwanRotationTest.test_pinned_scalar_and_optimized_pixels",
             "test_core_ngp_scanline.NgpScanlineTest.test_exact_packed_values_and_tails",
