@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import androidx.compose.runtime.RememberObserver
+import com.ambient.tv.games.GameCacheLease
 
 /**
  * Both Compose disposal orders are valid: the Android View can detach first, or the remembered
@@ -9,8 +10,26 @@ import androidx.compose.runtime.RememberObserver
  * composition. That case requests a new session after attach, using its saved checkpoint.
  * An abandoned composition also releases its reservation, including before a View was created.
  */
-internal class GameNativeSessionOwner(gate: GameNativeSessionGate = gameNativeSessions) : RememberObserver {
-    val closed = gate.tryOpen()
+internal class GameNativeSessionOwner(
+    gate: GameNativeSessionGate = gameNativeSessions,
+    cacheLease: GameCacheLease? = null,
+) : RememberObserver {
+    private val nativeCacheLease = cacheLease?.retain()
+    val closed = gate.tryOpen().also { if (it == null) nativeCacheLease?.close() }
+
+    /** Release the cache before publishing successful teardown to the next preparation. */
+    @Synchronized
+    fun complete(error: Throwable? = null) {
+        val completion = closed ?: return
+        if (completion.isDone) return
+        if (error == null) {
+            nativeCacheLease?.close()
+            completion.complete(Unit)
+        } else {
+            // The core may still access its files. Keep them protected until process exit.
+            completion.completeExceptionally(error)
+        }
+    }
     var cleanup: (() -> Unit)? = null
     var onRetainedAttach: (() -> Unit)? = null
     private var released = false
@@ -22,7 +41,7 @@ internal class GameNativeSessionOwner(gate: GameNativeSessionGate = gameNativeSe
         released = true
         val action = cleanup
         cleanup = null
-        if (action == null) closed?.complete(Unit) else action()
+        if (action == null) complete() else action()
     }
 
     /** Posted after View attach, so any disposal in the same Compose apply pass has finished. */
