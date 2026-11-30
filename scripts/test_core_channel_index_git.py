@@ -112,5 +112,48 @@ class ChannelIndexGitTest(unittest.TestCase):
                                           "refs/heads/core-index-baseline"), "")
 
 
+    def test_competing_promotion_preserves_winner(self):
+        from unittest.mock import patch
+        import core_channel_index
+
+        real_git = core_channel_index.git
+        for profile, existing in (("baseline", False), ("optimized", True), ("optimized-a57", True)):
+            with self.subTest(profile=profile, existing=existing):
+                if existing:
+                    self.signed_release(profile, 1, "2026-11-30T12:00:00Z")
+                    publish(self.release, profile)
+                original = self.head(profile) if existing else None
+                self.signed_release(profile, 2, "2026-11-30T12:00:01Z")
+                files = [self.release / name for name in ("manifest.json", "manifest.json.sig")]
+                stale = [p.read_bytes() for p in files]
+                winner = []
+
+                def competing_git(*args, input=None):
+                    if args[0] == "push":
+                        self.signed_release(profile, 3, "2026-11-30T12:00:02Z")
+                        with patch.object(core_channel_index, "git", real_git):
+                            publish(self.release, profile)
+                        winner.append(self.head(profile))
+                    return real_git(*args, input=input)
+
+                with patch.object(core_channel_index, "git", competing_git):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        publish(self.release, profile)
+                self.assertEqual(len(winner), 1)
+                self.assertEqual(self.head(profile), winner[0])
+                payload = json.loads(self.run_command("git", "--git-dir", str(self.remote),
+                                                      "show", winner[0] + ":index.json"))
+                manifest = json.loads(base64.b64decode(payload["manifest"]))
+                self.assertEqual(manifest["created"], "2026-11-30T12:00:02Z")
+                parents = self.run_command("git", "--git-dir", str(self.remote), "rev-list",
+                                           "--parents", "-n", "1", winner[0]).split()[1:]
+                self.assertEqual(parents, [original] if original else [])
+                for path, content in zip(files, stale):
+                    path.write_bytes(content)
+                with self.assertRaisesRegex(ValueError, "backward"):
+                    publish(self.release, profile)
+                self.assertEqual(self.head(profile), winner[0])
+
+
 if __name__ == "__main__":
     unittest.main()
