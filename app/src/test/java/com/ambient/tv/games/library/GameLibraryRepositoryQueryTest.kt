@@ -1724,6 +1724,56 @@ class GameLibraryRepositoryQueryTest {
         }
     }
 
+    @Test fun localSidecarArtworkPublishesItsLockWithoutOverwritingManualChoices() {
+        seed("local")
+        seed("pinned")
+        seed("locked")
+        val library = repository()
+        val local = library.metadataTicket("local")!!
+        val pinned = library.metadataTicket("pinned")!!
+        val locked = library.metadataTicket("locked")!!
+        val remote = "https://example.com/cover.png"
+        assertTrue(library.saveMetadata(local, GameMetadata(title = "Existing", coverUrl = remote,
+            backdropUrl = "https://example.com/bg.png", lockedFields = setOf("title"))))
+        assertTrue(library.setArtwork(local, GameArtworkKind.COVER,
+            library.artworkFiles.stage(imageBytes().inputStream())))
+        val automaticPath = library.artworkPath("local", GameArtworkKind.COVER)!!
+        assertTrue(library.setLocalArtwork(local, GameArtworkKind.COVER,
+            library.artworkFiles.stage(imageBytes().inputStream()), "Fallback"))
+        val localPath = library.artworkPath("local", GameArtworkKind.COVER)!!
+        assertNotEquals(automaticPath, localPath)
+        assertFalse(java.io.File(automaticPath).exists())
+        assertTrue(java.io.File(localPath).isFile)
+        assertTrue(library.artworkPinned("local", GameArtworkKind.COVER))
+        val saved = library.metadata("local")!!
+        assertEquals("Existing", saved.title)
+        assertNull(saved.coverUrl)
+        assertEquals("https://example.com/bg.png", saved.backdropUrl)
+        assertEquals(setOf("title", "cover"), saved.lockedFields)
+
+        // The import ticket was acquired before the manual image was pinned.
+        assertTrue(library.setArtwork(pinned, GameArtworkKind.COVER,
+            library.artworkFiles.stage(imageBytes().inputStream()), pinned = true))
+        val manualPath = library.artworkPath("pinned", GameArtworkKind.COVER)
+        val rejected = library.artworkFiles.stage(imageBytes().inputStream())
+        assertFalse(library.setLocalArtwork(pinned, GameArtworkKind.COVER, rejected, "Fallback"))
+        assertFalse(rejected.file.exists())
+        assertEquals(manualPath, library.artworkPath("pinned", GameArtworkKind.COVER))
+
+        // A locked reference also has priority when its image is not cached yet.
+        assertTrue(library.saveMetadata(locked, GameMetadata(title = "Manual", coverUrl = remote,
+            lockedFields = setOf("cover")), manual = true))
+        assertFalse(library.setLocalArtwork(locked, GameArtworkKind.COVER,
+            library.artworkFiles.stage(imageBytes().inputStream()), "Fallback"))
+        assertNull(library.artworkPath("locked", GameArtworkKind.COVER))
+        assertEquals(remote, library.metadata("locked")!!.coverUrl)
+
+        // Explicit user replacement must still be permitted.
+        assertTrue(library.setArtwork(local, GameArtworkKind.COVER,
+            library.artworkFiles.stage(imageBytes().inputStream()), pinned = true))
+        assertNotEquals(localPath, library.artworkPath("local", GameArtworkKind.COVER))
+    }
+
     @Test fun folderPagesAreStableAndIncludeMembershipHiddenByTheDeeperDisplayAssignment() {
         for (id in listOf("a", "b", "c")) { seed(id, folder = "root"); seed(id) }
         seed("outside", folder = "root", system = "gba", filename = "Outside.gba")
