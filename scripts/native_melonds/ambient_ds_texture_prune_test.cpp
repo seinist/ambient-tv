@@ -492,6 +492,76 @@ int main(){
         ++censusCases;
     }
     std::printf("PASS %u adaptive texture census cases\n",censusCases);
+    // Compare the optimized native selection with the original sorted
+    // policy, including exact tie-breaking and the no-sort fast paths.
+    unsigned selectionCases=0;
+    for(unsigned a=1;a<=5;++a)for(unsigned b=1;b<=5;++b)
+    for(unsigned d=1;d<=5;++d)for(unsigned demand=0;demand<=16;++demand){
+        std::array<unsigned,3> perm{1,2,3};
+        do {
+            std::array<size_t,257> capacity{};
+            capacity[1]=a;capacity[2]=b;capacity[3]=d;
+            std::array<unsigned,257> order{},priority{};
+            for(unsigned i=0;i<perm.size();++i){order[i]=perm[i];priority[perm[i]]=i;}
+            auto reference=order;
+            std::sort(reference.begin(),reference.begin()+3,[&](unsigned x,unsigned y){
+                return capacity[x]!=capacity[y]?capacity[x]>capacity[y]:priority[x]<priority[y];
+            });
+            size_t remaining=demand;
+            unsigned expected=0;
+            for(unsigned i=0;remaining&&i<3;++i){
+                auto handle=reference[i];
+                if(capacity[handle]>=remaining)
+                    for(unsigned j=i+1;j<3&&capacity[reference[j]]>=remaining;++j)
+                        if(capacity[reference[j]]<capacity[handle])handle=reference[j];
+                expected|=1u<<handle;
+                remaining-=std::min(remaining,capacity[handle]);
+            }
+            TextureArrayMembership<uint32_t> chosen;
+            const auto before=order;
+            protectNativeTextureSlabs<uint32_t>(capacity,order,priority,3,demand,chosen);
+            unsigned actual=0;
+            for(unsigned i=1;i<=3;++i)if(chosen.count(i))actual|=1u<<i;
+            assert(actual==expected&&chosen.empty()==(expected==0));
+            if(!demand||demand<=std::max({a,b,d})||demand>=a+b+d)assert(order==before);
+            ++selectionCases;
+        }while(std::next_permutation(perm.begin(),perm.end()));
+    }
+    std::printf("PASS %u exact native slab selection cases\n",selectionCases);
+    // Dense scene with a mixed resident/cold cache in two dimensions.
+    // Pruning may not increase decoder demand, and recycling must cover
+    // the exact shortfall without evicting any required resident key.
+    unsigned denseCases=0;
+    for(unsigned available=0;available<=32;++available)
+    for(unsigned mode=0;mode<3;++mode){
+        PressureCache c;
+        std::vector<uint64_t> required;
+        for(unsigned x=0;x<2;++x){
+            const uint64_t base=uint64_t(x)<<20;
+            const unsigned h=x*3+1;
+            c.arrays[x][0]={h,h+1,h+2};
+            c.cache.emplace(base,Entry{{h,0}});
+            c.cache.emplace(base+100,Entry{{h,1}});
+            for(unsigned i=0;i<32;++i)required.push_back(base+i);
+            for(unsigned i=0;i<available;++i)c.free[x][0].push_back({h+1+i%2,i/2});
+        }
+        const auto initial=c.RequiredTextureDemand(required.data(),required.size());
+        if(mode==0)c.PruneUnusedArrays(required.data(),required.size());
+        if(mode==1)c.PruneUnneededArrays(required.data(),required.size());
+        if(mode==2)assert(c.RecycleColdLayers(required.data(),required.size())==(available<31?2u:0u));
+        const auto after=c.RequiredTextureDemand(required.data(),required.size());
+        if(mode<2)assert(after.bytes==initial.bytes&&after.arrays==initial.arrays);
+        else assert(after.bytes==initial.bytes-(available<31?768u:0u));
+        for(unsigned x=0;x<2;++x){
+            const uint64_t base=uint64_t(x)<<20;
+            assert(c.cache.count(base));
+            assert(c.free[x][0].size()>=std::min(available,31u));
+            for(const auto& slot:c.free[x][0])
+                assert(std::find(c.arrays[x][0].begin(),c.arrays[x][0].end(),slot.TextureID)!=c.arrays[x][0].end());
+        }
+        ++denseCases;
+    }
+    std::printf("PASS %u dense scene pressure integration cases\n",denseCases);
     unsigned mixedCases=0;
     for(unsigned mask=0;mask<4096;++mask){
         std::unordered_map<uint64_t,Entry> c;
