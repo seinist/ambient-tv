@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ambient_ds_layers.h"
+#include <cassert>
+#include <cstdio>
+using namespace ambient::melonds;
+struct Gpu {
+    uint32_t DispCnt=0;
+    uint8_t Num=0,OBJMosaicSize[2]{};
+    uint16_t BGCnt[4]{};
+    int captures[32]{};
+    void GetCaptureInfo_BG(int* out){for(unsigned i=0;i<32;++i)out[i]=captures[i];}
+    void GetCaptureInfo_OBJ(int* out){for(unsigned i=0;i<16;++i)out[i]=captures[i];}
+};
+int main(){
+    Gpu gpu;
+    for(auto& c:gpu.captures)c=-1;
+    DsLayerConfig layer{};
+    uint32_t ranges[4][4]{};
+    int selected[4]{-1,-1,-1,-1};
+    auto select=[&](int n,int i){assert(i>=0&&i<22);selected[n]=i;};
+    gpu.DispCnt=8;
+    extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
+    assert(layer.uBGConfig[0].Type==6&&ranges[0][0]==0xffffffffu);
+    assert(layer.uBGConfig[1].Size[0]==256&&selected[1]==3);
+    gpu.DispCnt=5;
+    gpu.BGCnt[2]=0x84;
+    gpu.captures[0]=3;
+    extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
+    assert(layer.uBGConfig[2].Type==7&&layer.uBGConfig[2].TileOffset==3);
+    assert(ranges[2][3]==0x8000);
+    gpu.DispCnt=6;gpu.BGCnt[2]=0;
+    extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
+    assert(layer.uBGConfig[2].Size[0]==512&&ranges[2][2]==0);
+    DsSpriteConfig sprites{};
+    uint16_t oam[512]{};
+    for(unsigned i=0;i<128;++i)oam[i*4]=0x200;
+    oam[0]=0x1000|250;oam[1]=0x1fe;oam[2]=0x400;
+    gpu.DispCnt=0;gpu.OBJMosaicSize[0]=2;
+    int count=0;bool mosaic=false;
+    assert(extractOam(sprites,gpu,oam,0,192,count,mosaic));
+    assert(count==1&&mosaic&&sprites.uOAM[0].Position[0]==-2&&sprites.uOAM[0].Position[1]==-6);
+    assert(sprites.uOAM[0].BGPrio==1&&sprites.uOAM[0].Type==0);
+    assert(!extractOam(sprites,gpu,oam,-1,192,count,mosaic));
+    std::puts("PASS DS background target selection, capture VRAM ranges and sprite OAM decoding");
+}

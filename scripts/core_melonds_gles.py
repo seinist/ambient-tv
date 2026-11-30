@@ -35,6 +35,7 @@ GEOMETRY = HEADER.with_name("ambient_ds_geometry.h")
 SCENE = HEADER.with_name("ambient_ds_scene.h")
 FRAME = HEADER.with_name("ambient_ds_frame.h")
 SCANLINE = HEADER.with_name("ambient_ds_scanline.h")
+LAYERS = HEADER.with_name("ambient_ds_layers.h")
 
 
 def replace(source, old, new, label):
@@ -556,7 +557,7 @@ endif()""", "GLES candidate opt-in")
 
 def prepare_2d(source):
     source = replace(source, '#include "GPU2D_OpenGL.h"\n',
-        '#include "GPU2D_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_scanline.h"\n#endif\n',
+        '#include "GPU2D_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_scanline.h"\n#include "ambient_ds_layers.h"\n#endif\n',
         "2D shared register include")
     start = source.index("void GLRenderer2D::UpdateScanlineConfig(int line)")
     begin = source.index("    // update BG layer coordinates", start)
@@ -571,6 +572,25 @@ def prepare_2d(source):
     end = source.index("    glBindBuffer(GL_UNIFORM_BUFFER, CompositorConfigUBO);", begin)
     source = source[:begin] + """#ifdef HAVE_OPENGLES
     ambient::melonds::extractCompositor(CompositorConfig, DispCnt, LayerEnable, BGCnt, BlendCnt, EVA, EVB, EVY);
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    start = source.index("void GLRenderer2D::UpdateLayerConfig()")
+    begin = source.index("    // determine which parts", start)
+    end = source.index("    glBindBuffer(GL_UNIFORM_BUFFER, LayerConfigUBO);", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    ambient::melonds::extractLayers(LayerConfig, GPU2D, DispCnt, BGVRAMRange,
+        [&](int layer, int index) {
+            BGLayerTex[layer] = AllBGLayerTex[index];
+            BGLayerFB[layer] = AllBGLayerFB[index];
+        });
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    start = source.index("void GLRenderer2D::UpdateOAM(int ystart, int yend)")
+    begin = source.index("    // determine which parts", start)
+    end = source.index("    glBindBuffer(GL_UNIFORM_BUFFER, SpriteConfigUBO);", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    if (!ambient::melonds::extractOam(cfg, GPU2D, oam, ystart, yend, NumSprites, SpriteUseMosaic))
+        Log(LogLevel::Error, "GPU2D GLES: invalid sprite register state");
 #else
 """ + source[begin:end] + "#endif\n" + source[end:]
     return source
@@ -594,7 +614,8 @@ def prepare_engine_sources(root):
     scene_destination = root / "src/ambient_ds_scene.h"
     frame_destination = root / "src/ambient_ds_frame.h"
     scanline_destination = root / "src/ambient_ds_scanline.h"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination)):
+    layers_destination = root / "src/ambient_ds_layers.h"
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -605,13 +626,14 @@ def prepare_engine_sources(root):
     composition_text = prepare_pixel_calls(composition.read_text(), "display capture",
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
-    header, pixels, geometry, scene, frame, scanline = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE))
+    header, pixels, geometry, scene, frame, scanline, layers = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
     scene_destination.write_text(scene)
     frame_destination.write_text(frame)
     scanline_destination.write_text(scanline)
+    layers_destination.write_text(layers)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)
