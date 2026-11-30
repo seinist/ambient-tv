@@ -217,10 +217,7 @@ def write_native_abi(records, output, namespace="generated", header="raster_abi.
             lines.append("};")
         stride, attributes = VERTEX_LAYOUTS.get(vs["source"].removesuffix(".glsl"),
                                                 (8, ((0, "R32G32_SFLOAT", 0),)))
-        if {x[0] for x in attributes} != set(vs["interfaces"]["in"]):
-            raise ValueError(f"{name}: packed vertex ABI mismatch")
-        if vs["interfaces"]["out"] != fs["interfaces"]["in"]:
-            raise ValueError(f"{name}: vertex/fragment interface mismatch")
+        outputs = validate_raster_interfaces(name, vs["source"].removesuffix(".glsl"), vs, fs)
         lines.append(f"inline constexpr VkVertexInputAttributeDescription {name}_attributes[] = {{")
         for location, fmt, offset in attributes:
             lines.append(f"    {{{location},0,VK_FORMAT_{fmt},{offset}}},")
@@ -244,9 +241,6 @@ def write_native_abi(records, output, namespace="generated", header="raster_abi.
         size = next(iter(push), 0)
         flags = " | ".join(push.get(size, [])) or "0"
         bindings_expr = f"{name}_bindings, {len(bindings)}" if bindings else "nullptr, 0"
-        outputs = sorted(fs["interfaces"]["out"])
-        if outputs != list(range(len(outputs))):
-            raise ValueError(f"{name}: sparse output attachments")
         lines.append(f'inline constexpr RasterSpec {name} = {{"{program["program"]}", '
                      f'{{{name}_vert,sizeof({name}_vert)}}, {{{name}_frag,sizeof({name}_frag)}}, '
                      f'{bindings_expr}, {name}_attributes, {len(attributes)}, {stride}, '
@@ -269,14 +263,30 @@ def preflight_raster_sources(engine):
     for program, vs, fs, wbuffer in PROGRAMS:
         combined = {}
         counts = {}
+        stages = []
         for shader in (vs, fs):
             _, abi = translate(shader, (shader_dir / (shader + ".glsl")).read_text(), wbuffer)
+            stages.append(abi)
             for binding, descriptor in abi["bindings"].items():
                 count = abi["descriptor_counts"][binding]
                 if binding in combined and (combined[binding] != descriptor or counts[binding] != count):
                     raise ValueError(f"{program}: conflicting stage descriptor ABI")
                 combined[binding] = descriptor
                 counts[binding] = count
+        validate_raster_interfaces(program, vs, *stages)
+
+
+def validate_raster_interfaces(program, vertex_name, vertex, fragment):
+    """Check identical packed vertex and stage contracts before pinning or emitting ABI."""
+    _, attributes = VERTEX_LAYOUTS.get(vertex_name, (8, ((0, "R32G32_SFLOAT", 0),)))
+    if {x[0] for x in attributes} != set(vertex["interfaces"]["in"]):
+        raise ValueError(f"{program}: packed vertex ABI mismatch")
+    if vertex["interfaces"]["out"] != fragment["interfaces"]["in"]:
+        raise ValueError(f"{program}: vertex/fragment interface mismatch")
+    outputs = sorted(fragment["interfaces"]["out"])
+    if outputs != list(range(len(outputs))):
+        raise ValueError(f"{program}: sparse output attachments")
+    return outputs
 
 
 def compile_raster(engine, output):
