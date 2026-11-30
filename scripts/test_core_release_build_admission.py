@@ -30,7 +30,7 @@ class BuildAdmissionTest(unittest.TestCase):
             struct.pack_into("<I", elf, 28, 52)
             struct.pack_into("<HH", elf, 42, 32, 1)
             struct.pack_into("<IIIIIIII", elf, 52, 1, 0, 0, 0, len(elf), len(elf), 5, 16384)
-        elf[:7] = b"\\x7fELF" + bytes((elfclass, 1, 1))
+        elf[:7] = b"\x7fELF" + bytes((elfclass, 1, 1))
         struct.pack_into("<HHI", elf, 16, 3, machine, 1)
         binary = folder / f"{core}_libretro_android.so"
         binary.write_bytes(elf)

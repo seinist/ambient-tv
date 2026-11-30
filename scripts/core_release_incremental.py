@@ -850,7 +850,7 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
             header = stream.read(64)
             machine, elfclass = ELF_ABIS[abi]
             if (len(header) < (64 if elfclass == 2 else 52)
-                    or header[:7] != b"\\x7fELF" + bytes((elfclass, 1, 1))
+                    or header[:7] != b"\x7fELF" + bytes((elfclass, 1, 1))
                     or struct.unpack_from("<HHI", header, 16) != (3, machine, 1)):
                 raise ValueError(f"{core}/{abi}: ELF identity mismatch")
             aligns = stream_load_alignments(stream, binary)
