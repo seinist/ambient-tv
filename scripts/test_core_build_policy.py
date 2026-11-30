@@ -580,6 +580,40 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     dynamic_dependencies("readelf", Path("test.so"))
 
+    def test_noods_shared_software_frame_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        core = "noods"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "src/libretro/libretro.cpp"
+            path.parent.mkdir(parents=True)
+            source = ('#include <cstring>\n'
+                      "static void renderVideo()\n{\n"
+                      "  auto height = layout.minHeight << shift;\n" +
+                      "    copyScreen(\n      &buffer[0], videoBuffer.data(),\n      width\n    );\n" * 3 +
+                      "        videoBuffer.data(), touchX, touchY,\n"
+                      "        layout.minWidth << shift, (layout.botWidth / 256) << shift\n"
+                      "  videoCallback(videoBuffer.data(), width, height, width * 4);\n"
+                      "}\nstatic void renderAudio()\n{\n}\n")
+            path.write_text(source)
+            prepare_vulkan_frame_contract(path.parent, core)
+            patched = path.read_text()
+            self.assertEqual(patched.count("&buffer[0], output,"), 3)
+            self.assertEqual(patched.count("      stride\n    );"), 3)
+            self.assertIn("output, touchX, touchY,", patched)
+            self.assertIn("stride, (layout.botWidth / 256) << shift", patched)
+            self.assertIn("videoCallback(output, width, height, size_t(stride) * sizeof(uint32_t))", patched)
+            self.assertIn("memset(output + y * stride, 0, size_t(width) * sizeof(uint32_t))", patched)
+            self.assertIn("frame.format == RETRO_PIXEL_FORMAT_XRGB8888", patched)
+            self.assertIn("std::numeric_limits<int>::max()) / size_t(height)", patched)
+            self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "arm64-v8a", "baseline"))
+            broken = source.replace("      width\n    );", "      other\n    );", 1)
+            path.write_text(broken)
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(path.parent, core)
+            self.assertEqual(path.read_text(), broken)
+
     def test_melonds_shared_software_frame_pixels(self):
         import shutil
         import subprocess
