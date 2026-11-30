@@ -7,15 +7,16 @@ import stat
 MAX_ENTRIES = 100_000
 MAX_DEPTH = 64
 MAX_BYTES = 256 * 1024**3
+MAX_PATH_BYTES = 32 * 1024**2
 
 
 def identity(st):
     return (st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
 
-def regular_digest(path, before):
+def regular_digest(path, before, dir_fd=None):
     # O_NONBLOCK prevents a swapped FIFO from hanging before fstat.
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
     with os.fdopen(fd, 'rb') as stream:
         opened = os.fstat(stream.fileno())
         if not stat.S_ISREG(opened.st_mode) or identity(opened) != identity(before):
@@ -30,51 +31,62 @@ def regular_digest(path, before):
             remaining -= len(data)
         if stream.read(1) or identity(os.fstat(stream.fileno())) != identity(opened):
             raise ValueError('Fixture file changed during hashing')
-    if identity(path.lstat()) != identity(before):
+    if identity(os.stat(path, dir_fd=dir_fd, follow_symlinks=False)) != identity(before):
         raise ValueError('Fixture file replaced during hashing')
     return digest.hexdigest()
 
 
-def snapshot_tree(root, *, max_entries=MAX_ENTRIES, max_depth=MAX_DEPTH, max_bytes=MAX_BYTES):
-    """Return a deterministic file digest map and directory list, including empty directories."""
+def snapshot_tree(root, *, max_entries=MAX_ENTRIES, max_depth=MAX_DEPTH,
+                  max_bytes=MAX_BYTES, max_path_bytes=MAX_PATH_BYTES):
+    """Return a deterministic, bounded file digest map and directory list."""
     root = Path(root)
-    if not stat.S_ISDIR(root.lstat().st_mode):
+    root_before = root.lstat()
+    if not stat.S_ISDIR(root_before.st_mode):
         raise ValueError('Fixture root must be a real directory')
     files, directories = {}, []
-    count, total = 0, 0
+    count, total, path_bytes = 0, 0, 0
 
-    def visit(folder, depth):
-        nonlocal count, total
-        before = folder.lstat()
-        if not stat.S_ISDIR(before.st_mode):
-            raise ValueError('Unsafe fixture directory')
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                count += 1
-                if count > max_entries or depth >= max_depth:
-                    raise ValueError('Fixture tree exceeds entry/depth budget')
-                path = Path(entry.path)
-                name = path.relative_to(root).as_posix()
-                # ADB's text protocol and sha256sum filename escaping must not
-                # create ambiguous names. Spaces and non-ASCII UTF-8 are valid.
-                name.encode('utf-8', errors='strict')
-                if any(ord(ch) < 32 or ord(ch) == 127 or ch == '\\' for ch in name):
-                    raise ValueError('Unsafe fixture filename')
-                st = entry.stat(follow_symlinks=False)
-                if stat.S_ISDIR(st.st_mode):
-                    directories.append(name)
-                    visit(path, depth + 1)
-                elif stat.S_ISREG(st.st_mode):
-                    if st.st_size > max_bytes - total:
-                        raise ValueError('Fixture tree exceeds byte budget')
-                    total += st.st_size
-                    files[name] = regular_digest(path, st)
-                else:
-                    raise ValueError('Fixture contains a symlink or special file')
-        if identity(folder.lstat()) != identity(before):
-            raise ValueError('Fixture directory changed during scan')
+    def visit(path, prefix, depth, before, parent_fd=None):
+        nonlocal count, total, path_bytes
+        # Resolve each component relative to an already verified open directory,
+        # never through a mutable pathname containing intermediate components.
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
+                     os.O_NONBLOCK, dir_fd=parent_fd)
+        try:
+            if identity(os.fstat(fd)) != identity(before):
+                raise ValueError('Fixture directory changed before scan')
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    count += 1
+                    if count > max_entries or depth >= max_depth:
+                        raise ValueError('Fixture tree exceeds entry/depth budget')
+                    name = prefix + entry.name
+                    # ADB's text protocol and sha256sum filename escaping must
+                    # not create ambiguous names. Spaces and UTF-8 are valid.
+                    size = len(name.encode('utf-8', errors='strict'))
+                    if any(ord(ch) < 32 or ord(ch) == 127 or ch == chr(92) for ch in entry.name):
+                        raise ValueError('Unsafe fixture filename')
+                    if size > max_path_bytes - path_bytes:
+                        raise ValueError('Fixture tree exceeds path budget')
+                    path_bytes += size
+                    st = entry.stat(follow_symlinks=False)
+                    if stat.S_ISDIR(st.st_mode):
+                        directories.append(name)
+                        visit(entry.name, name + '/', depth + 1, st, fd)
+                    elif stat.S_ISREG(st.st_mode):
+                        if st.st_size > max_bytes - total:
+                            raise ValueError('Fixture tree exceeds byte budget')
+                        total += st.st_size
+                        files[name] = regular_digest(entry.name, st, fd)
+                    else:
+                        raise ValueError('Fixture contains a symlink or special file')
+            if (identity(os.fstat(fd)) != identity(before) or
+                    identity(os.stat(path, dir_fd=parent_fd, follow_symlinks=False)) != identity(before)):
+                raise ValueError('Fixture directory changed during scan')
+        finally:
+            os.close(fd)
 
-    visit(root, 0)
+    visit(root, '', 0, root_before)
     return dict(sorted(files.items())), sorted(directories)
 
 
