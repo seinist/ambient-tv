@@ -103,51 +103,51 @@ class GameMetadataProviders @Inject constructor(
             ?: throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
         return artworkSlots.withPermit {
             withProviderSlot(provider) {
+                val staging = GameArtworkDownloadTarget(destination)
+                var published = false
                 try {
                     val alternatives = listOfNotNull(url,
                         if (provider == GameMetadataProviderIds.LIBRETRO) libretroArtworkMirrorUrl(url) else null)
                     var invalidResponse: GameMetadataProviderException? = null
                     for (target in alternatives) {
                         try {
-                            if (downloadArtworkAt(provider, target, destination)) return@withProviderSlot true
+                            if (downloadArtworkAt(provider, target, staging)) {
+                                published = true
+                                return@withProviderSlot true
+                            }
                         } catch (failure: GameMetadataProviderException) {
                             if (failure.kind != GameMetadataFailure.INVALID_RESPONSE) throw failure
                             invalidResponse = failure
                         }
-                        destination.delete()
                     }
                     // A broken response followed by a missing mirror is still an error, not a cached miss.
                     invalidResponse?.let { throw it }
                     false
-                } catch (failure: Throwable) {
-                    destination.delete()
-                    throw failure
+                } finally {
+                    if (!published) {
+                        try { staging.discardDestination() }
+                        catch (error: IOException) { timber.log.Timber.w(error, "Artwork download cleanup deferred") }
+                    }
                 }
             }
         }
     }
 
-    private suspend fun downloadArtworkAt(provider: String, url: HttpUrl, destination: File): Boolean =
-        request(provider, url) { response ->
-            if (response.code == 404) return@request false
-            checkStatus(provider, response)
-            val body = response.body
-            if (body.contentLength() > MAX_IMAGE_BYTES || body.contentType()?.type != "image") {
-                throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-            }
-            body.byteStream().use { input -> destination.outputStream().use { output ->
-                val buffer = ByteArray(32 * 1024)
-                var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > MAX_IMAGE_BYTES) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-                    output.write(buffer, 0, count)
+    private suspend fun downloadArtworkAt(provider: String, url: HttpUrl, staging: GameArtworkDownloadTarget): Boolean =
+        staging.download { output, checkActive ->
+            request(provider, url) { response ->
+                checkActive()
+                if (response.code == 404) return@request false
+                checkStatus(provider, response)
+                val body = response.body
+                validateArtworkResponse(response.code, response.header("Content-Range") != null,
+                    body.contentType()?.type == "image")
+                body.byteStream().use { input ->
+                    copyCompleteArtwork(input, output, body.contentLength(), MAX_IMAGE_BYTES, checkActive)
                 }
-                if (total == 0L) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-            } }
-            true
+                checkActive()
+                true
+            }
         }
 
     /**
