@@ -1,0 +1,79 @@
+diff --git a/librashader-runtime/src/framebuffer.rs b/librashader-runtime/src/framebuffer.rs
+--- a/librashader-runtime/src/framebuffer.rs
++++ b/librashader-runtime/src/framebuffer.rs
+@@ -245,6 +245,15 @@
+-    /// Whether any pass output is retained from the previous frame.
+-    pub fn has_pass_feedback(&self) -> bool {
+-        self.requirements.feedback_mask.iter().next().is_some()
++    /// Sparse intermediate-pass feedback. Bound the exact reflected pass
++    /// indices and exclude final-pass feedback, which has a different WSI
++    /// output contract and is not part of Ambient's intermediate budget.
++    pub fn bounded_feedback_mask(&self) -> Option<u32> {
++        let mut mask = 0u32;
++        for pass in self.requirements.feedback_mask.iter() {
++            if pass >= 15 || pass >= self.filters_count.saturating_sub(1) {
++                return None;
++            }
++            mask |= 1u32 << pass;
++        }
++        (mask.count_ones() <= 2).then_some(mask)
+     }
+ 
+     /// Initialize history framebuffers and views.
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -460,8 +460,8 @@
+-        // Ambient's signed graph policy budgets up to two original frames.
+-        // Reflection, not a string scan, is authoritative: reject macro-hidden
+-        // or alias-based feedback before creating any history/feedback images.
+-        if framebuffer_init.original_history_count() > 2 || framebuffer_init.has_pass_feedback() {
++        // Reflection, not a source token scan, is authoritative. The
++        // frontend additionally budgets the exact feedback pass extents
++        // before any frame is recorded. Reject unsupported pools up front.
++        if framebuffer_init.original_history_count() > 2 || framebuffer_init.bounded_feedback_mask().is_none() {
+             return Err(FilterChainError::TemporalBudgetExceeded);
+         }
+ 
+         // initialize output framebuffers
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -719,5 +719,16 @@
+     pub fn original_history_count(&self) -> u32 {
+         self.history_framebuffers.len() as u32
+     }
+ 
++    pub fn pass_feedback_mask(&self) -> u32 {
++        // Admission above proves every retained intermediate index fits.
++        let mut mask = 0u32;
++        for pass in 0..self.passes.len().min(15) {
++            if self.feedback_framebuffers.contains(pass) {
++                mask |= 1u32 << pass;
++            }
++        }
++        mask
++    }
++
+     /// The caller owns a supplied input view and guarantees its exact single-mip,
+diff --git a/librashader-capi/src/runtime/vk/filter_chain.rs b/librashader-capi/src/runtime/vk/filter_chain.rs
+--- a/librashader-capi/src/runtime/vk/filter_chain.rs
++++ b/librashader-capi/src/runtime/vk/filter_chain.rs
+@@ -449,3 +449,17 @@
+ extern_fn! {
++    /// Exact reflected mask of intermediate passes with retained feedback.
++    nopanic fn libra_vk_filter_chain_pass_feedback_mask(
++        chain: *const libra_vk_filter_chain_t,
++        out: *mut MaybeUninit<u32>
++    ) |chain| {
++        assert_some_ptr!(chain);
++        assert_non_null!(out);
++        unsafe {
++            out.write(MaybeUninit::new(chain.pass_feedback_mask()))
++        }
++    }
++}
++
++extern_fn! {
+     /// Sets a parameter for the filter chain.
+     ///
