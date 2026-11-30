@@ -288,6 +288,56 @@ class CoreLinkEvidenceTests(unittest.TestCase):
                                          "-object-file-name=debug.o", "-objcmt-migrate-all"], root),
                              root / "live.o")
 
+    def test_dependency_only_and_syntax_actions_preserve_unwritten_outputs(self):
+        compiler = shutil.which("clang")
+        if compiler is None:
+            self.skipTest("clang unavailable")
+        from core_link_evidence import dependency_file, output_file
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "src/live.c").write_text("int live(void) { return 1; }\n")
+            (root / "src/header.h").write_text("#define VALUE 5\n")
+            (root / "src/probe.c").write_text('#include "header.h"\nint probe = VALUE;\n')
+            log = []
+            def run(*args):
+                command = [compiler, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+
+            run("-fPIC", "-c", "src/live.c", "-o", "live.o")
+            original = (root / "live.o").read_bytes()
+            for flags in (("-M", "-MF", "probe.dep", "-o", "live.o"),
+                          ("-MM", "-MF", "-", "-o", "live.o"),
+                          ("-fsyntax-only", "-o", "live.o")):
+                with self.subTest(flags=flags):
+                    run(*flags, "src/probe.c")
+                    self.assertEqual((root / "live.o").read_bytes(), original)
+                    self.assertIsNone(output_file([*flags, "src/probe.c"], root))
+            run("-shared", "live.o", "-o", "core.so")
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("live.c",))
+            self.assertEqual(graph["linked_source_files"], ["src/live.c"])
+
+            for flags in (("-MMD", "-E"), ("-MMD", "-fsyntax-only"),
+                          ("-MMD", "-S"), ("-MMD", "-S", "-emit-llvm")):
+                with self.subTest(flags=flags):
+                    log.clear()
+                    run("-fPIC", "-MMD", "-MF", "probe.d", "-c", "src/live.c", "-o", "live.o")
+                    run("-shared", "live.o", "-o", "core.so")
+                    run(*flags, "src/probe.c")
+                    self.assertEqual(dependency_file([*flags, "src/probe.c"], root), root / "probe.d")
+                    self.assertIn("header.h", (root / "probe.d").read_text())
+                    with self.assertRaisesRegex(ValueError, "dependency file was overwritten"):
+                        target_commands("\n".join(log), root, root, root / "core.so", ("header.h",))
+
+            (root / "-").write_bytes(b"literal")
+            run("-MMD", "-E", "-o", "-", "src/probe.c")
+            self.assertEqual((root / "-").read_bytes(), b"literal")
+            self.assertIsNone(output_file(["-MMD", "-E", "-o", "-", "src/probe.c"], root))
+            self.assertEqual(dependency_file(["-MMD", "-E", "-o", "-", "src/probe.c"], root), root / "-.d")
+            self.assertTrue((root / "-.d").is_file())
+            self.assertIsNone(dependency_file(["-MMD", "-MF", "-", "-c", "src/probe.c"], root))
+
     def test_symbol_only_linker_input_is_not_compiled_code(self):
         compiler, nm = shutil.which("clang"), shutil.which("nm")
         if compiler is None or nm is None:
