@@ -179,6 +179,46 @@ int main() {
         assert(graph.allows(g,8192,0,2u));
         g = {320,240,3840,2160,480,0,2880,2160};
         assert(!graph.allows(g,8192,0,1u)); // full-target FP16 feedback exceeds budget
+        // Match the actual temporal GPU tests and prove that the initial
+        // unreflected graph fits before reflection rejects retained textures.
+        { std::ofstream out(dir / "pass0.slang"); out << "#version 450\n"; }
+        { std::ofstream out(dir / "pass1.slang"); out << "#version 450\n"; }
+        const SlangFrameGeometry smallTemporal {16,12,16,12,0,0,16,12};
+        for (const bool finalFeedback : {false,true}) {
+            { std::ofstream out(file);
+              out << (finalFeedback ? "shaders = 1\n" : "shaders = 2\n");
+              out << "shader0 = pass0.slang\n";
+              if (finalFeedback) {
+                  out << "scale_type_x0 = viewport\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n";
+              } else {
+                  out << "shader1 = pass1.slang\nscale_type_x0 = source\nscale_type_y0 = source\nscale_x0 = 1.0\nscale_y0 = 1.0\n"
+                         "scale_type_x1 = viewport\nscale_type_y1 = viewport\nscale_x1 = 1.0\nscale_y1 = 1.0\n";
+              }
+            }
+            graph.parse(file.string());
+            const SlangFrameGeometry overBudget = finalFeedback
+                ? SlangFrameGeometry{16,12,3840,2160,0,0,3840,2160}
+                : SlangFrameGeometry{3072,2048,2560,1440,0,0,2560,1440};
+            assert(graph.allows(overBudget,8192));
+            assert(!graph.allows(overBudget,8192,0,1));
+            libretrodroid::SlangRejectedReflection rejected {0,1};
+            libretrodroid::SlangFrameAdmissionCache cache;
+            unsigned evaluations = 0;
+            auto check = [&](const SlangFrameGeometry& geometry, uint32_t history, uint32_t feedback) {
+                return cache.allows(geometry,8192,history,feedback,[&] {
+                    ++evaluations;
+                    return graph.allows(geometry,8192,history,feedback);
+                });
+            };
+            for (unsigned frame = 0; frame < 120; ++frame)
+                assert(!rejected.allows(&overBudget,check));
+            assert(evaluations == 1);
+            assert(rejected.allows(&smallTemporal,check));
+            assert(evaluations == 2);
+            rejected.reset();
+            assert(rejected.allows(&overBudget,check));
+            assert(evaluations == 3);
+        }
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
         assert(!graph.allows(g, 8192));
