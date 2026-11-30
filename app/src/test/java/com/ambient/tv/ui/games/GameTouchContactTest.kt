@@ -65,6 +65,33 @@ class GameTouchContactTest {
         assertFalse(input.release(2))
     }
 
+    @Test fun faceAndUtilityGesturesNeverTransferOwnershipAcrossGroups() {
+        val input = GameTouchInput(layout)
+        val a = layout.buttons.getValue(RetroPadButton.A).center
+        val b = layout.buttons.getValue(RetroPadButton.B).center
+        val start = layout.buttons.getValue(RetroPadButton.START).center
+        assertTrue(input.press(1, a))
+        assertEquals(setOf(RetroPadButton.A), input.state.buttons)
+        assertTrue(input.move(1, start))
+        assertTrue(input.state.buttons.isEmpty())
+        assertTrue(input.move(1, b))
+        assertEquals(setOf(RetroPadButton.B), input.state.buttons)
+        assertTrue(input.press(2, start))
+        assertEquals(setOf(RetroPadButton.B, RetroPadButton.START), input.state.buttons)
+        assertTrue(input.move(2, a))
+        assertEquals(setOf(RetroPadButton.B), input.state.buttons)
+        assertTrue(input.move(2, start))
+        assertEquals(setOf(RetroPadButton.B, RetroPadButton.START), input.state.buttons)
+        assertTrue(input.move(1, start))
+        assertEquals(setOf(RetroPadButton.START), input.state.buttons)
+        assertTrue(input.release(2))
+        assertTrue(input.state.buttons.isEmpty())
+        assertTrue(input.move(1, a))
+        assertEquals(setOf(RetroPadButton.A), input.state.buttons)
+        assertTrue(input.release(1))
+        assertEquals(GameTouchInputState(), input.state)
+    }
+
     @Test fun invalidPositionsReleaseContributionWithoutLosingPointerOwnership() {
         val input = GameTouchInput(layout)
         val invalid = listOf(Offset.Unspecified, Offset(Float.NaN, 0f), Offset(0f, Float.NaN),

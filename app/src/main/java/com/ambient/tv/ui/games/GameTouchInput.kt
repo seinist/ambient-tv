@@ -57,7 +57,7 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
         2 -> .25f
         else -> .41421356f
     }
-    private enum class Target { DPAD, LEFT_STICK, RIGHT_STICK, BUTTONS, IGNORED_STICK }
+    private enum class Target { DPAD, LEFT_STICK, RIGHT_STICK, FACES, BUTTONS, IGNORED_STICK }
     private class Contact(val target: Target, var position: Offset) {
         var buttons = 0
         var stick = Offset.Zero
@@ -80,7 +80,7 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
             layout.dpad?.contains(position) == true -> Target.DPAD
             layout.leftStick?.contains(position) == true -> Target.LEFT_STICK
             layout.rightStick?.contains(position) == true -> Target.RIGHT_STICK
-            faces?.contains(position) == true -> Target.BUTTONS
+            faces?.contains(position) == true -> Target.FACES
             layout.buttons.values.any { it.contains(position) } -> Target.BUTTONS
             else -> return false
         }
@@ -123,7 +123,8 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
         val position = contact.position
         val buttons = when (contact.target) {
             Target.DPAD -> layout.dpad?.let { dpadMask(position, it, diagonalBoundary) } ?: 0
-            Target.BUTTONS -> buttonMaskAt(position)
+            Target.FACES -> faceMaskAt(position)
+            Target.BUTTONS -> utilityMaskAt(position)
             else -> 0
         }
         val stick = when (contact.target) {
@@ -158,18 +159,23 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
         state = GameTouchInputState(buttons, leftStick, rightStick, leftStickHeld, rightStickHeld)
     }
 
-    private fun buttonMaskAt(position: Offset): Int {
+    // A captured thumb cluster can roll within its own area, but cannot activate a
+    // different cluster or a utility key (e.g. Start/Power) while leaving that area.
+    private fun faceMaskAt(position: Offset): Int {
+        if (!finiteTouchPosition(position) || faces == null || !faces.contains(position)) return 0
+        if (layout.faceShape != GameTouchFaceShape.DIAMOND) return rolledFaceMask(position)
+        return eightWayMask(
+            position, faces, deadzone = .16f,
+            up = RetroPadButton.X, down = RetroPadButton.B,
+            left = RetroPadButton.Y, right = RetroPadButton.A,
+        ) and faceButtons
+    }
+
+    private fun utilityMaskAt(position: Offset): Int {
         if (!finiteTouchPosition(position)) return 0
-        if (faces != null && faces.contains(position)) {
-            if (layout.faceShape != GameTouchFaceShape.DIAMOND) return rolledFaceMask(position)
-            return eightWayMask(
-                position, faces, deadzone = .16f,
-                up = RetroPadButton.X, down = RetroPadButton.B,
-                left = RetroPadButton.Y, right = RetroPadButton.A,
-            ) and faceButtons
-        }
-        return layout.buttons.entries.firstOrNull { (_, bounds) -> bounds.contains(position) }
-            ?.key?.mask ?: 0
+        return layout.buttons.entries.firstOrNull { (button, bounds) ->
+            button.mask and faceButtons == 0 && bounds.contains(position)
+        }?.key?.mask ?: 0
     }
 
     /** Two-/three-/six-button pads keep rolling chords without exposing phantom ABXY inputs. */
