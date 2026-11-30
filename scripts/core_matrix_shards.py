@@ -51,6 +51,8 @@ def partition(matrix):
         if batch and (len(batch) >= MAX_JOBS or
                       batch_bytes + separator_bytes + job_bytes > MAX_OUTPUT_BYTES):
             shards.append(batch)
+            if len(shards) >= MAX_SHARDS:
+                raise ValueError("Too many core matrix shards")
             batch = []
             batch_bytes = envelope_bytes
             separator_bytes = 0
@@ -100,8 +102,10 @@ def snapshot_identity(attrs):
             attrs.st_mtime_ns, attrs.st_ctime_ns)
 
 
-def read_plan_file(path, limit=MAX_PLAN_FILE_BYTES, *, dir_fd=None, observed=None):
+def read_plan_file(path, limit=None, *, dir_fd=None, observed=None):
     """Read exactly the observed regular file, without following a final link."""
+    if limit is None:
+        limit = MAX_PLAN_FILE_BYTES
     try:
         before = os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
         if not stat.S_ISREG(before.st_mode):
@@ -159,6 +163,14 @@ def plan_inventory(fd):
             attrs = entry.stat(follow_symlinks=False)
             if not stat.S_ISREG(attrs.st_mode):
                 raise ValueError(f"Non-regular core plan file: {entry.name}")
+            if entry.name in PLAN_FILES:
+                limit = MAX_PLAN_FILE_BYTES
+            elif re.fullmatch(r"shard-(?:0|[1-9][0-9]*)\.json", entry.name):
+                limit = MAX_OUTPUT_BYTES // 2
+            else:
+                raise ValueError("Unexpected core plan file: " + entry.name)
+            if attrs.st_size > limit:
+                raise ValueError("Core plan file exceeds byte limit: " + entry.name)
             observed[entry.name] = snapshot_identity(attrs)
     return observed
 
@@ -176,8 +188,12 @@ def validate_plan_bundle(output):
                 raise ValueError("Incomplete core plan files")
             if sum(item[3] for item in inventory.values()) > MAX_PLAN_TOTAL_BYTES:
                 raise ValueError("Core plan bundle exceeds total byte limit")
-            raw = [read_plan_file(name, dir_fd=fd, observed=inventory[name]) for name in PLAN_FILES]
-            matrix, reuse, repair = (strict_plan_json(value) for value in raw)
+            component_digests = []
+            def read_logical(name):
+                value = read_plan_file(name, dir_fd=fd, observed=inventory[name])
+                component_digests.append(hashlib.sha256(value).digest())
+                return strict_plan_json(value)
+            matrix, reuse, repair = (read_logical(name) for name in PLAN_FILES)
             if not isinstance(reuse, list) or not (repair is None or isinstance(repair, dict)):
                 raise ValueError("Invalid core reuse or repair plan")
             shards = partition(matrix)
@@ -189,11 +205,15 @@ def validate_plan_bundle(output):
                 if read_plan_file(name, MAX_OUTPUT_BYTES // 2, dir_fd=fd,
                                   observed=inventory[name]) != encode(batch).encode("utf-8"):
                     raise ValueError(f"Core matrix shard {index} differs from logical plan")
-            if (plan_inventory(fd) != inventory or snapshot_identity(os.fstat(fd)) != before
+            # Fixed order, fixed-size component digests; no delimiter ambiguity.
+            digest = hashlib.sha256(b"".join(component_digests)).hexdigest()
+            try:
+                final_inventory = plan_inventory(fd)
+            except (OSError, ValueError) as error:
+                raise ValueError("Core plan bundle changed during verification") from error
+            if (final_inventory != inventory or snapshot_identity(os.fstat(fd)) != before
                     or snapshot_identity(output.lstat()) != before):
                 raise ValueError("Core plan bundle changed during verification")
-            # Fixed order, fixed-size component digests; no delimiter ambiguity.
-            digest = hashlib.sha256(b"".join(hashlib.sha256(value).digest() for value in raw)).hexdigest()
             return digest, shards, matrix, reuse, repair
         finally:
             os.close(fd)
