@@ -47,5 +47,54 @@ int main(){
         assert(calls==1&&health.lost()==(failure==Result::Lost));
         ++cases;
     }
+    // Exhaust all occupancy/mask combinations on sparse indices including
+    // bit 31. No surviving identity is replaced, and speculative slots
+    // can be evicted without destroying the acquired or surviving arenas.
+    struct Slot {unsigned identity;bool provisional=false,frontendLease=true;};
+    constexpr unsigned indices[]{0,3,7,31};
+    unsigned migrations=0;
+    for(unsigned occupied=0;occupied<16;++occupied)
+      for(unsigned maskBits=1;maskBits<16;++maskBits)
+        for(unsigned a=0;a<4;++a){
+            if(!(maskBits&(1u<<a)))continue;
+            std::array<std::unique_ptr<Slot>,32> slots{};
+            uint32_t mask=0;unsigned retained=0,donors=0,holes=0,released=0;
+            for(unsigned n=0;n<4;++n){
+                const bool present=occupied&(1u<<n),active=maskBits&(1u<<n);
+                if(present)slots[indices[n]]=std::make_unique<Slot>(Slot{n});
+                if(active)mask|=uint32_t(1)<<indices[n];
+                retained+=present&&active;donors+=present&&!active;holes+=!present&&active;
+            }
+            const auto reused=donors<holes?donors:holes;
+            bool retired[4]{};
+            auto retire=[&](Slot& slot){assert(!retired[slot.identity]);retired[slot.identity]=true;++released;};
+            reassignIdleSyncSlots(slots,mask,indices[a],retire);
+            assert(released==donors-reused);
+            unsigned seen=0,moved=0;
+            for(unsigned n=0;n<32;++n){
+                const auto& slot=slots[n];if(!slot)continue;
+                assert((mask&(uint32_t(1)<<n))&&!slot->frontendLease&&!retired[slot->identity]);
+                assert(!(seen&(1u<<slot->identity)));seen|=1u<<slot->identity;
+                if(slot->provisional)++moved;
+                else assert(n==indices[slot->identity]);
+            }
+            assert(moved==reused);
+            if(occupied&(1u<<a))assert(slots[indices[a]]->identity==a);
+            else if(donors)assert(slots[indices[a]]&&slots[indices[a]]->provisional);
+            // Model actual acquisition, followed by an allocation for
+            // that index: only unused transplants may be released.
+            if(slots[indices[a]])slots[indices[a]]->provisional=false;
+            const auto acquired=slots[indices[a]].get();
+            releaseProvisionalSyncSlots(slots,indices[a],retire);
+            assert(slots[indices[a]].get()==acquired);
+            unsigned remaining=0;
+            for(const auto& slot:slots)if(slot){
+                assert(!slot->provisional&&!retired[slot->identity]);++remaining;
+            }
+            assert(remaining==retained+unsigned(!(occupied&(1u<<a))&&donors));
+            assert(released+remaining==retained+donors);
+            ++migrations;
+        }
+    std::printf("PASS %u sparse slot migration and provisional eviction cases\n",migrations);
     std::printf("PASS %u shared device-loss and bounded queue retirement cases\n",cases);
 }

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <atomic>
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <utility>
 
 namespace ambient::melonds::vk {
 
@@ -38,5 +42,49 @@ public:
 private:
     std::atomic<bool> lost_{false};
 };
+
+// Only after the v5 mask-change device-idle guarantee. Preserve stable
+// indices and reuse obsolete arenas for new indices even when the first
+// acquired index survives. Unacquired transplants are provisional: they
+// may be dropped to make room for an actual allocation or resize.
+template<class Slot,class Retire>
+void reassignIdleSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
+                           uint32_t mask,unsigned acquired,Retire&& retire) noexcept {
+    if(acquired>=32||!(mask&(uint32_t(1)<<acquired)))return;
+    auto moveTo=[&](unsigned index){
+        if(slots[index])return;
+        for(unsigned n=0;n<32;++n){
+            if(slots[n]&&!(mask&(uint32_t(1)<<n))){
+                slots[index]=std::move(slots[n]);
+                slots[index]->provisional=true;
+                return;
+            }
+        }
+    };
+    moveTo(acquired);
+    for(unsigned n=0;n<32;++n)
+        if(mask&(uint32_t(1)<<n))moveTo(n);
+    for(unsigned n=0;n<32;++n){
+        auto& slot=slots[n];
+        if(!slot)continue;
+        if(mask&(uint32_t(1)<<n))slot->frontendLease=false;
+        else{retire(*slot);slot.reset();}
+    }
+}
+
+// A provisional slot has had no recording or publication since device
+// idle. Retire only those speculative reservations, never a used slot
+// or the slot currently being acquired. This preserves existing budget
+// admission when the requested frame needs a real allocation.
+template<class Slot,class Retire>
+void releaseProvisionalSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
+                                 unsigned acquired,Retire&& retire) noexcept {
+    for(unsigned n=0;n<32;++n){
+        auto& slot=slots[n];
+        if(n!=acquired&&slot&&slot->provisional&&!slot->frontendLease){
+            retire(*slot);slot.reset();
+        }
+    }
+}
 
 } // namespace ambient::melonds::vk

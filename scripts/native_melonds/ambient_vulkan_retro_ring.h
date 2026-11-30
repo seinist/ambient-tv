@@ -46,26 +46,10 @@ public:
         const uint32_t index=interface_->get_sync_index(interface_->handle);
         if(!mask||index>=32||!(mask&(uint32_t(1)<<index)))return VK_ERROR_INITIALIZATION_FAILED;
         if(mask_!=mask){
-            // Libretro v5 guarantees device idle when the sync-index mask
-            // changes. Other extent changes retire only the acquired slot.
-            // Retain resources for indices which survive the mask change.
-            // Device idle also retires their previous frontend image leases.
-            // If the acquired index is new, transplant one obsolete slot
-            // rather than destroying and reallocating its extent-independent
-            // arenas. Never steal an index that is still in the new mask.
-            if(!slots_[index]){
-                for(unsigned n=0;n<slots_.size();++n){
-                    if(slots_[n]&&!(mask&(uint32_t(1)<<n))){
-                        slots_[index]=std::move(slots_[n]);break;
-                    }
-                }
-            }
-            for(unsigned n=0;n<slots_.size();++n){
-                auto& slot=slots_[n];
-                if(!slot)continue;
-                if(mask&(uint32_t(1)<<n))slot->frontendLease=false;
-                else{slot->frame.reset(VK_SUCCESS);slot.reset();}
-            }
+            // Libretro v5 guarantees device idle on a mask change.
+            // Retain surviving slots and provisionally migrate obsolete
+            // arenas to new indices without allocating or moving GPU data.
+            reassignIdleSyncSlots(slots_,mask,index,[](Slot& slot){slot.frame.reset(VK_SUCCESS);});
             mask_=mask;
         }
         interface_->wait_sync_index(interface_->handle);
@@ -73,7 +57,7 @@ public:
         auto& slot=slots_[index];
         // The v5 index wait retires this index's previous frontend reads.
         // Core submission retirement is still checked independently.
-        if(slot)slot->frontendLease=false;
+        if(slot){slot->frontendLease=false;slot->provisional=false;}
         if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height)){
             // Frontend index retirement protects its image reads. A core
             // submission may nevertheless not have been consumed by the
@@ -84,10 +68,12 @@ public:
             // The staging buffer, descriptor arena, fence and command pool
             // do not depend on extent. Keep them instead of allocating a
             // fresh (normally 32 MiB) upload arena for each layout change.
+            releaseProvisionalSyncSlots(slots_,index,[](Slot& old){old.frame.reset(VK_SUCCESS);});
             const auto resized=noteResult(health_->run([&]{return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()));}));
             if(resized!=VK_SUCCESS){poisoned_=true;return resized;}
         }
         if(!slot){
+            releaseProvisionalSyncSlots(slots_,index,[](Slot& old){old.frame.reset(VK_SUCCESS);});
             const auto remaining=remainingAllocation();
             // Avoid even constructing a slot when its nominal upload
             // allocation cannot fit. The driver size is checked separately.
@@ -246,7 +232,7 @@ private:
         RasterImage image;
         RasterTarget target;
         Image metadata{};
-        bool defined=false,frontendLease=false;
+        bool defined=false,frontendLease=false,provisional=false;
         ~Slot(){frame.reset();target.reset();image.reset();}
         VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
                             VkDeviceSize remaining) noexcept {

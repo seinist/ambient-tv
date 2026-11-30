@@ -1501,6 +1501,8 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     vkDestroyImageView(device,alternate,nullptr);
     frontend.index=2;
     check(ring.begin({16,16}),"second sparse slot");
+    auto* const secondSlot=ring.frame();
+    const auto secondUpload=secondSlot->uploads().buffer();
     publish();
     require(frontend.image!=first&&first->create_info.image==firstImage,"borrowed slot overwritten");
     frontend.index=0;
@@ -1521,8 +1523,13 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(ring.frame()==firstSlot&&ring.frame()->uploads().buffer()==firstUpload,
         "mask change discarded surviving frame resources");
     check(ring.discard(),"discard retained sync-index frame");
+    frontend.index=1;
+    check(ring.begin({16,16}),"acquire provisionally migrated sync index");
+    require(ring.frame()==secondSlot&&ring.frame()->uploads().buffer()==secondUpload,
+        "retained-first mask change discarded reusable obsolete arena");
+    check(ring.discard(),"discard provisionally migrated frame");
     check(vkQueueWaitIdle(frontend.queue),"frontend idle for second mask change");
-    frontend.mask=2;frontend.index=1;
+    frontend.mask=4;frontend.index=2;
     check(ring.begin({8,8}),"reconfigure sync mask");
     require(ring.frame()==firstSlot&&ring.frame()->uploads().buffer()==firstUpload&&ring.outputExtent().width==8,
         "new sync index did not reuse retired obsolete frame arena");
@@ -1538,7 +1545,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         "terminal submission did not retire exactly once without publishing");
     require(ring.begin({8,8})==VK_ERROR_INITIALIZATION_FAILED,"terminal ring reused");
     ring.reset();
-    require(frontend.images==5&&frontend.waits==8&&frontend.locks==frontend.unlocks&&!frontend.locked,
+    require(frontend.images==5&&frontend.waits==9&&frontend.locks==frontend.unlocks&&!frontend.locked,
         "frontend lifecycle callbacks unbalanced");
     // Exercise the abort path after the queue accepted commands, but
     // before publication. No reset of the pending buffer is permitted.
