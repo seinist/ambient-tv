@@ -52,4 +52,31 @@ class GameFirmwareDigestTest {
             assertEquals("900150983cd24fb0d6963f7d28e17f72", GameFirmwareDigest.md5(f))
         } finally { dir.deleteRecursively() }
     }
+
+    @Test fun firmwareSnapshotRejectsChangedIdentityEvenWithEqualSize() {
+        val dir = Files.createTempDirectory("digest-identity").toFile()
+        try {
+            val f = File(dir, "bios.bin").apply { writeText("abc") }
+            fun attributes(file: File) = Files.readAttributes(file.toPath(),
+                java.nio.file.attribute.BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            val first = attributes(f)
+            assertTrue(sameFirmwareFileSnapshot(first, attributes(f)))
+            assertEquals("900150983cd24fb0d6963f7d28e17f72", GameFirmwareDigest.md5(f))
+            assertTrue(sameFirmwareFileSnapshot(first, attributes(f)))
+            Files.setLastModifiedTime(f.toPath(), java.nio.file.attribute.FileTime.fromMillis(first.lastModifiedTime().toMillis() + 10000))
+            assertFalse(sameFirmwareFileSnapshot(first, attributes(f)))
+            val changed = attributes(f)
+            val replacement = File(dir, "replacement.bin").apply { writeText("xyz") }
+            Files.setLastModifiedTime(replacement.toPath(), changed.lastModifiedTime())
+            Files.move(replacement.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            val replaced = attributes(f)
+            if (changed.fileKey() != null && changed.fileKey() != replaced.fileKey())
+                assertFalse(sameFirmwareFileSnapshot(changed, replaced))
+            assertEquals("d16fb36f0911f878998c136191af705e", GameFirmwareDigest.md5(f))
+            f.delete()
+            Files.createSymbolicLink(f.toPath(), File(dir, "missing").toPath())
+            assertFalse(sameFirmwareFileSnapshot(replaced, attributes(f)))
+            assertThrows(IOException::class.java) { GameFirmwareDigest.md5(f) }
+        } finally { dir.deleteRecursively() }
+    }
 }
