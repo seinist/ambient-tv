@@ -37,9 +37,8 @@ object GameArchives {
     fun looksLikeShaderPack(media: SeekableMedia): Boolean {
         if (media.size !in 1L..GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES.toLong()) return false
         return ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
-            val names = zip.entries.asSequence().filterNot { it.isDirectory }
-                .take(MAX_PROBE_ENTRIES + 1).map { it.name }.toList()
-            names.size <= MAX_PROBE_ENTRIES && shaderPackNames(names)
+            val entries = boundedProbeEntries(zip.entries.asSequence()) ?: return@use false
+            shaderPackNames(entries.filterNot { it.isDirectory }.map { it.name })
         }
     }
 
@@ -56,6 +55,17 @@ object GameArchives {
     internal const val MAX_PROBE_HEADER = 72 * 1024
     internal const val MAX_PROBE_ENTRIES = 5_000
     private const val SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB = 48 * 1024
+
+    // Count directory records as well as files before filtering either archive format.
+    internal fun <T> boundedProbeEntries(entries: Sequence<T>): List<T>? {
+        val result = ArrayList<T>()
+        for (entry in entries) {
+            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+            if (result.size >= MAX_PROBE_ENTRIES) return null
+            result.add(entry)
+        }
+        return result
+    }
 
     // Commons Compress delegates these ZIP methods to the optional zstd-jni runtime.
     private fun ZipArchiveEntry.usesZstandard(): Boolean =
@@ -108,9 +118,8 @@ object GameArchives {
     fun probe(fileName: String, media: SeekableMedia, systemId: String? = null,
               checksumSystems: Set<String> = emptySet(), originalPath: String = fileName): Metadata? = when (GameSystems.extension(fileName)) {
         "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
-            val candidates = zip.entries.asSequence().filter { !it.isDirectory }
-                .take(MAX_PROBE_ENTRIES + 1).toList()
-            if (candidates.size > MAX_PROBE_ENTRIES) return@use null
+            val candidates = boundedProbeEntries(zip.entries.asSequence())?.filterNot { it.isDirectory }
+                ?: return@use null
             if (media.size <= GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES &&
                 shaderPackNames(candidates.map { it.name }))
                 return@use Metadata(null, null, shaderPack = true)
@@ -132,8 +141,7 @@ object GameArchives {
         }
         "7z" -> SevenZFile.builder().setSeekableByteChannel(MediaChannel(media))
             .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
-            val candidates = seven.entries.take(MAX_PROBE_ENTRIES + 1)
-            if (candidates.size > MAX_PROBE_ENTRIES) return@use null
+            val candidates = boundedProbeEntries(seven.entries.asSequence()) ?: return@use null
             val entry = choose(candidates.filterNot { it.isDirectory }, systemId, originalPath) { it.name } ?: return@use null
             val byName = GameSystems.forAssignedFile(entry.name, systemId,
                 GameSystems.forSourceFile(entry.name, archiveEntryPath(originalPath, entry.name)))
@@ -475,9 +483,8 @@ object GameArchives {
         }
         return when (GameSystems.extension(archiveName)) {
             "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
-                val files = zip.entries.asSequence().filterNot { it.isDirectory }
-                    .take(MAX_PROBE_ENTRIES + 1).toList()
-                if (files.size > MAX_PROBE_ENTRIES) return@use null
+                val files = boundedProbeEntries(zip.entries.asSequence())?.filterNot { it.isDirectory }
+                    ?: return@use null
                 if (files.any { requiresFullExtraction(it.name) }) return@use null
                 val rom = singleLaunchCandidate(files, systemId, originalPath) { it.name }
                     ?.takeIf { eligible(it.name) } ?: return@use null
@@ -487,8 +494,7 @@ object GameArchives {
             }
             "7z" -> SevenZFile.builder().setSeekableByteChannel(MediaChannel(media))
                 .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
-                val files = seven.entries.take(MAX_PROBE_ENTRIES + 1)
-                if (files.size > MAX_PROBE_ENTRIES) return@use null
+                val files = boundedProbeEntries(seven.entries.asSequence()) ?: return@use null
                 if (files.any { !it.isDirectory && requiresFullExtraction(it.name) }) return@use null
                 val rom = singleLaunchCandidate(files.filterNot { it.isDirectory }, systemId, originalPath) { it.name }
                     ?.takeIf { eligible(it.name) } ?: return@use null
@@ -568,7 +574,9 @@ object GameArchives {
 
     internal fun <T> choose(items: List<T>, systemId: String?, originalPath: String?, name: (T) -> String): T? = items
         .filter { isLaunchCandidate(name(it), systemId, originalPath) }
-        .minWithOrNull(compareBy({ rank(name(it)) }, { name(it).count { c -> c == '/' } }, { name(it).lowercase(Locale.ROOT) }))
+        .minWithOrNull(compareBy({ rank(name(it)) },
+            { name(it).count { c -> c == '/' || c == '\\' } },
+            { name(it).replace('\\', '/').lowercase(Locale.ROOT) }))
 
     private fun rank(name: String): Int = when (GameSystems.extension(name)) {
         "m3u" -> 0
@@ -581,14 +589,11 @@ object GameArchives {
     /** Lightweight listing of archive entry names; bounded to avoid giant untrusted indices. */
     fun names(fileName: String, media: SeekableMedia): List<String>? = when (GameSystems.extension(fileName)) {
         "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
-            zip.entries.asSequence().filter { !it.isDirectory }
-                .take(MAX_PROBE_ENTRIES + 1).map { it.name }.toList()
-                .takeIf { it.size <= MAX_PROBE_ENTRIES }
+            boundedProbeEntries(zip.entries.asSequence())?.filterNot { it.isDirectory }?.map { it.name }
         }
         "7z" -> SevenZFile.builder().setSeekableByteChannel(MediaChannel(media))
             .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
-            seven.entries.filter { !it.isDirectory }.take(MAX_PROBE_ENTRIES + 1)
-                .map { it.name }.takeIf { it.size <= MAX_PROBE_ENTRIES }
+            boundedProbeEntries(seven.entries.asSequence())?.filterNot { it.isDirectory }?.map { it.name }
         }
         "gz", "rar" -> listOf(fileName.substringBeforeLast('.'))
         else -> null

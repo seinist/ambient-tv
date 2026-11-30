@@ -280,6 +280,48 @@ class GameArchiveOptimizationsTest {
         assertTrue(automatic != GameArchives.singleStageCacheStamp("123:457", null))
     }
 
+    @Test fun directoryOnlyRecordsCountTowardsEveryZipProbeBudget() {
+        val archive = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry("game.gba"))
+                zip.write(gba("TEST ROM"))
+                zip.closeEntry()
+                repeat(GameArchives.MAX_PROBE_ENTRIES) { i ->
+                    zip.putNextEntry(ZipEntry("d$i/"))
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+        val root = Files.createTempDirectory("ambient-probe-entries").toFile()
+        try {
+            assertNull(GameArchives.names("game.zip", Bytes(archive)))
+            assertNull(GameArchives.probe("game.zip", Bytes(archive)))
+            assertNull(GameArchives.stageSingle("game.zip", Bytes(archive), root, 8192) { })
+            assertTrue(root.walkTopDown().none(File::isFile))
+            assertEquals(GameArchives.MAX_PROBE_ENTRIES,
+                GameArchives.boundedProbeEntries((0 until GameArchives.MAX_PROBE_ENTRIES).asSequence())?.size)
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun archiveSelectionCountsBothPathSeparators() {
+        assertEquals("z.gba", GameArchives.choose(listOf("A\\nested\\game.gba", "z.gba")) { it })
+        assertEquals("A/game.gba", GameArchives.choose(listOf("Z\\game.gba", "A/game.gba")) { it })
+    }
+
+    @Test fun fullExtractionAcceptsMixedCaseGzipSuffix() {
+        val root = Files.createTempDirectory("ambient-gzip-case").toFile()
+        try {
+            val rom = gba("TEST ROM")
+            for (suffix in listOf("gz", "GZ", "Gz", "gZ")) {
+                val archive = File(root, "game.gba.$suffix")
+                GZIPOutputStream(archive.outputStream()).use { it.write(rom) }
+                val result = GameArchives.extract(archive, File(root, "out-$suffix"), 8192).single()
+                assertEquals("game.gba", result.name)
+                assertArrayEquals(rom, result.readBytes())
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun fullExtractionCacheVersionRejectsLegacyUncheckedContent() {
         assertTrue(GameArchives.fullExtractionCacheStamp(123) != "123")
         assertTrue(GameArchives.fullExtractionCacheStamp(123) != GameArchives.fullExtractionCacheStamp(124))
