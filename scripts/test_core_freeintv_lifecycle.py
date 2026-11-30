@@ -64,7 +64,7 @@ class FreeIntvLifecycleTest(unittest.TestCase):
     def test_native(self):
         patches = [(old,new) for path,old,new in PATCHES["freeintv"]
                    if remaining_compatibility_patch("freeintv",path,old)]
-        self.assertEqual(len(patches), 7)
+        self.assertEqual(len(patches), 8)
         helper = next(new for old,new in patches
                       if old.startswith("static void load_controller_base")).split("static void load_controller_base")[0]
         cleanup = next(new for old,new in patches if old.startswith("void quit(int state)"))
@@ -87,6 +87,48 @@ class FreeIntvLifecycleTest(unittest.TestCase):
                             str(path),"-o",str(exe)],check=True)
             subprocess.run([str(exe)],check=True,timeout=90)
 
+
+    def test_startup_asset_routing(self):
+        old, loader = next((old,new) for path,old,new in PATCHES["freeintv"]
+                           if old.startswith("bool retro_load_game("))
+        self.assertTrue(remaining_compatibility_patch("freeintv","src/libretro.c",old))
+        stub = r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <string.h>
+struct retro_game_info { const char *path; };
+static int multi_screen_enabled, configured, loads, base, banner, overlay, hotspots;
+static const char *SystemPath="system";
+static void check_variables(bool first){assert(first);multi_screen_enabled=configured;}
+static void LoadGame(const char *path){assert(!strcmp(path,"rom"));++loads;}
+static void load_controller_base(void){++base;}
+static void load_banner(void){++banner;}
+static void load_overlay_for_rom(const char *path,const char *system){
+    assert(!strcmp(path,"rom")&&!strcmp(system,"system"));++overlay;
+}
+static void init_overlay_hotspots(void){++hotspots;}
+"""
+        harness = r"""
+int main(void){
+    struct retro_game_info game={"rom"};
+    for (int i=0;i<1024;++i){
+        configured=i&1;
+        assert(retro_load_game(&game));
+        assert(loads==i+1);
+        assert(base==(i+1)/2 && banner==base && overlay==base && hotspots==base);
+    }
+}
+"""
+        compiler=shutil.which("cc")
+        self.assertIsNotNone(compiler)
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"startup.c"
+            path.write_text(stub+loader+harness)
+            exe=path.with_suffix("")
+            subprocess.run([compiler,"-std=c99","-O2","-Wall","-Wextra","-Werror",
+                            "-fsanitize=undefined","-fno-sanitize-recover=all",
+                            str(path),"-o",str(exe)],check=True)
+            subprocess.run([str(exe)],check=True,timeout=30)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1598,6 +1598,7 @@ def remaining_compatibility_patch(core, relative, old):
                              "static void load_banner(void)",
                              "static void load_overlay_for_rom(",
                              "void quit(int state)",
+                             "bool retro_load_game(const struct retro_game_info *info)",
                              "bool retro_serialize(void *data",
                              "bool retro_unserialize(const void *data",
                              "    if (!rom_path || !overlay_path || overlay_path_size"))) or
@@ -1976,5 +1977,14 @@ PATCHES["freeintv"] += [
         "src/libretro.c",
         "    if (!rom_path || !overlay_path || overlay_path_size == 0 || !system_dir) {\r\n        overlay_path[0] = '\\0';\r\n        return;\r\n    }",
         "    if (!overlay_path || overlay_path_size == 0)\r\n        return;\r\n    if (!rom_path || !system_dir) {\r\n        overlay_path[0] = '\\0';\r\n        return;\r\n    }"
+    ]
+]
+
+# Restart-only dual-screen assets are not needed for the default single screen.
+PATCHES["freeintv"] += [
+    [
+        "src/libretro.c",
+        "bool retro_load_game(const struct retro_game_info *info)\r\n\t{\r\n\t\tcheck_variables(true);\r\n\t\tLoadGame(info->path);\r\n\t\t\r\n\t\t// Load embedded asset images (controller base, banner, overlay)\r\n\t\tload_controller_base();\r\n\t\tload_banner();\r\n\t\tload_overlay_for_rom(info->path, SystemPath);\r\n\t\tinit_overlay_hotspots();\treturn true;\r\n}",
+        "bool retro_load_game(const struct retro_game_info *info)\r\n{\r\n    check_variables(true);\r\n    LoadGame(info->path);\r\n\r\n    /* This option is restart-only. Single-screen input uses the mini keypad\r\n     * and never consumes the decoded dual-screen assets. */\r\n    if (multi_screen_enabled) {\r\n        load_controller_base();\r\n        load_banner();\r\n        load_overlay_for_rom(info->path, SystemPath);\r\n        init_overlay_hotspots();\r\n    }\r\n    return true;\r\n}"
     ]
 ]
