@@ -404,9 +404,12 @@ def main():
         # methods without relying on a Vulkan driver for fault injection.
         inputs = (HERE / "ambient_vulkan_2d_inputs.h").read_text()
         aux = (HERE / "ambient_vulkan_aux_inputs.h").read_text()
+        vram = (HERE / "ambient_ds_vram.h").read_text()
         for production, prefix, suffix, name in (
             (inputs, "    struct RowUpload {", "    void invalidateRecording()", "ambient_input_row_batch_hook.inc"),
             (aux, "    VkResult updateDirtyRows(", "    void reset()", "ambient_aux_dirty_batch_hook.inc"),
+            (inputs, "    // The caller supplies a full-addressed snapshot", "    void invalidateRecording()", "ambient_palette_batch_hook.inc"),
+            (vram, "template<unsigned ExtendedRows>\nclass PaletteUploadPlan", "constexpr uint16_t dsR5G5B5A1", "ambient_palette_plan_hook.inc"),
         ):
             start = production.index(prefix)
             end = production.index(suffix, start)
