@@ -170,7 +170,7 @@ class GameCoreChannel @Inject constructor() {
     private data class CachedRelease(val tag: String, val prerelease: Boolean, val published: String?, val assets: Set<String>)
     private var cachedReleases = emptyList<CachedRelease>()
     private var cachedAt = 0L
-    private val verified = LinkedHashMap<String, VerifiedRelease>(16, 0.75f, true)
+    private val verified = CoreVerifiedManifestCache<VerifiedRelease>()
     private data class CachedIndex(val checkedAt: Long, val manifest: GameCoreManifest?)
     private val channelIndices = mutableMapOf<String, CachedIndex>()
     private val indexRevisions = CoreIndexRevisionGuard()
@@ -232,8 +232,7 @@ class GameCoreChannel @Inject constructor() {
                     }
                     if (!matchesManifest(manifest, release.tag, profile)) throw GameCoreSignatureException("manifest channel mismatch")
                     VerifiedRelease(manifest, assets).also {
-                        verified[release.tag] = it
-                        if (verified.size > MAX_VERIFIED_RELEASES) verified.remove(verified.keys.first())
+                        verified.put(release.tag, it, bytes.size)
                     }
                 }
                 val build = entry.manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
@@ -330,7 +329,6 @@ class GameCoreChannel @Inject constructor() {
             manifest.version == 1 && validCoreReleaseTag(tag) && manifest.tag == tag && manifest.profile == profile &&
                 validCoreManifestEntries(manifest.cores)
 
-        private const val MAX_VERIFIED_RELEASES = 16
         private const val CACHE_MS = 30 * 60_000L
         private const val MAX_METADATA_BYTES = 8L * 1024 * 1024
 

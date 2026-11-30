@@ -30,7 +30,8 @@ class GameCoreIndexRevisionTest {
 
     @Test fun creationTimeMustMatchPublisherUtcFormat() {
         for (invalid in listOf("", "2026-02-30T00:00:00Z", "2026-11-30T10:00:00+00:00",
-            "2026-11-30T10:00:00.0Z", "0000-01-01T00:00:00Z", "2016-12-31T23:59:60Z")) {
+            "2026-11-30T10:00:00.0Z", "0000-01-01T00:00:00Z", "2016-12-31T23:59:60Z",
+            "2026-11-30T24:00:00Z", "2026-11-30T00:60:00Z", "2025-02-29T00:00:00Z")) {
             rejected { guard.accept("baseline", "cores-1", invalid, "a") }
         }
         guard.checkMissing("baseline")
