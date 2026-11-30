@@ -38,8 +38,9 @@ class HandySuzyTest(unittest.TestCase):
         self.assertIn("handy", COMPATIBILITY_HOTPATH_CORES)
         patches = [(path, old, new) for path, old, new in PATCHES["handy"]
                    if remaining_compatibility_patch("handy", path, old)]
-        self.assertEqual({path for path, _, _ in patches}, {"lynx/susie.cpp", "lynx/mikie.cpp", "lynx/ram.cpp"})
-        self.assertEqual(len(patches), 4)
+        self.assertEqual({path for path, _, _ in patches}, {"lynx/susie.cpp", "lynx/mikie.cpp", "lynx/ram.cpp",
+                                                             "lynx/cart.cpp", "lynx/system.cpp"})
+        self.assertEqual(len(patches), 7)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             originals = {}
@@ -56,7 +57,7 @@ class HandySuzyTest(unittest.TestCase):
                 self.assertEqual((root / relative).read_text(), source)
         for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"):
             for profile in ("baseline", "optimized", "optimized-a57"):
-                self.assertTrue({"lynx/susie.cpp", "lynx/mikie.cpp", "lynx/ram.cpp"} <=
+                self.assertTrue({"lynx/susie.cpp", "lynx/mikie.cpp", "lynx/ram.cpp", "lynx/cart.cpp", "lynx/system.cpp"} <=
                                 patched_sources("handy", abi, profile))
 
 
