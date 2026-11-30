@@ -109,4 +109,27 @@ class CoreChannelJsonTest {
             check(visited == cancelAt)
         }
     }
+
+    @Test fun typedCollectionsAreBoundedBeforeDtoAllocation() {
+        // These are grammar-only fixtures. Identity/uniqueness is validated later.
+        val release = """{"tag_name":"cores-1","draft":false,"prerelease":false,"assets":[]}"""
+        fun repeated(value: String, count: Int): String =
+            List(count) { value }.joinToString(",", "[", "]")
+        accepted(repeated(release, 100), CoreChannelJsonKind.RELEASE_HISTORY)
+        rejected(repeated(release, 101), CoreChannelJsonKind.RELEASE_HISTORY)
+
+        for (kind in listOf(CoreChannelJsonKind.INDEX_MANIFEST, CoreChannelJsonKind.LEGACY_MANIFEST)) {
+            accepted(manifest.replace("[$core]", repeated(core, 16_384)), kind)
+            rejected(manifest.replace("[$core]", repeated(core, 16_385)), kind)
+        }
+
+        // The asset limit is cumulative across distinct release objects, not reset
+        // for each nested array. Both fixtures are well below the wire-byte limit.
+        fun historyWithAssets(first: Int, second: Int): String =
+            "[" + release.replace("[]", repeated("""{"name":"a"}""", first)) + "," +
+                release.replace("cores-1", "cores-2")
+                    .replace("[]", repeated("""{"name":"b"}""", second)) + "]"
+        accepted(historyWithAssets(60_000, 60_000), CoreChannelJsonKind.RELEASE_HISTORY)
+        rejected(historyWithAssets(60_000, 60_001), CoreChannelJsonKind.RELEASE_HISTORY)
+    }
 }
