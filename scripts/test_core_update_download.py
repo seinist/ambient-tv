@@ -234,5 +234,54 @@ class CoreSourceDownloadTest(unittest.TestCase):
                     self.assertFalse((root / "src/file").exists())
 
 
+    def test_remaining_shared_budget_caps_production_http_read(self):
+        opener = Mock()
+        response = Response(b"1234", [("Content-Length", "4")])
+        opener.open.return_value = response
+        with self.assertRaisesRegex(ValueError, "download byte limit"):
+            download.fetch_core_source(URL, opener=opener, max_bytes=3)
+        self.assertEqual(response.requests, [])
+        response = Response(b"1234")
+        opener.open.return_value = response
+        with self.assertRaisesRegex(ValueError, "allowed byte length"):
+            download.fetch_core_source(URL, opener=opener, max_bytes=3)
+        self.assertEqual(response.requests, [4])
+        with tempfile.TemporaryDirectory() as temp, patch.object(download, "MAX_SOURCE_TREE_BYTES", 5):
+            root = Path(temp)
+            budget = download.SourceDownloadBudget()
+            budget.stage(root, ["first"], "owner/repo", REV, lambda url: b"abc")
+            fetch = Mock(return_value=b"de")
+            with patch.object(download, "fetch_core_source", fetch):
+                budget.stage(root, ["second"], "owner/repo", REV, fetch)
+            self.assertEqual(fetch.call_args.kwargs, {"max_bytes": 2})
+            self.assertEqual((budget.entries, budget.bytes), (2, 5))
+
+    def test_later_fetch_cannot_silently_change_earlier_staged_file(self):
+        import os
+        for mutation in ("rewrite", "replace", "delete", "parent"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                first = root / "src/first"
+                def fetch(url):
+                    if url.endswith("/second"):
+                        if mutation == "rewrite":
+                            before = first.stat()
+                            first.write_bytes(b"evil")
+                            os.utime(first, ns=(before.st_atime_ns, before.st_mtime_ns))
+                        elif mutation == "replace":
+                            first.unlink()
+                            first.write_bytes(b"good")
+                        elif mutation == "delete":
+                            first.unlink()
+                        else:
+                            first.parent.rename(root / "retired")
+                            first.parent.mkdir()
+                            first.write_bytes(b"good")
+                    return b"good"
+                with self.assertRaises((ValueError, OSError)):
+                    download.SourceDownloadBudget().stage(
+                        root, ["src/first", "second"], "owner/repo", REV, fetch)
+
+
 if __name__ == '__main__':
     unittest.main()
