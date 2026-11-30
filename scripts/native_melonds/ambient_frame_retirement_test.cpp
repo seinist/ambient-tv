@@ -6,18 +6,22 @@
 
 using VkFence=unsigned;
 enum VkResult {VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4,
-               VK_ERROR_OUT_OF_HOST_MEMORY=-1,VK_TIMEOUT=2};
+               VK_ERROR_OUT_OF_HOST_MEMORY=-1,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2,VK_NOT_READY=1,VK_TIMEOUT=2};
 constexpr unsigned VK_NULL_HANDLE=0,VK_TRUE=1;
 constexpr unsigned VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO=1;
 constexpr unsigned VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT=1;
 struct VkCommandBufferBeginInfo {unsigned sType=0,flags=0;};
 struct Driver {
     VkResult waitResult=VK_SUCCESS,resetResult=VK_SUCCESS,beginResult=VK_SUCCESS;
-    unsigned waits=0,resets=0,begins=0;
+    unsigned waits=0,resets=0,begins=0,poolsDestroyed=0,fencesDestroyed=0;
+    unsigned transientFailures=0;
+    VkResult recoveredResult=VK_SUCCESS;
 } driver;
 VkResult vkWaitForFences(unsigned device,unsigned count,const VkFence* fence,unsigned all,uint64_t) {
     assert(device&&count==1&&fence&&*fence==7&&all==VK_TRUE);
-    ++driver.waits;return driver.waitResult;
+    ++driver.waits;
+    if(driver.transientFailures){--driver.transientFailures;return driver.waitResult;}
+    return driver.recoveredResult;
 }
 VkResult vkResetCommandPool(unsigned device,unsigned pool,unsigned flags){
     assert(device&&pool&&!flags);++driver.resets;return driver.resetResult;
@@ -27,14 +31,23 @@ VkResult vkBeginCommandBuffer(unsigned command,const VkCommandBufferBeginInfo* b
            begin->flags==VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
     ++driver.begins;return driver.beginResult;
 }
+void vkDestroyCommandPool(unsigned device,unsigned pool,void*){
+    assert(device&&pool);++driver.poolsDestroyed;
+}
+void vkDestroyFence(unsigned device,unsigned fence,void*){
+    assert(device&&fence);++driver.fencesDestroyed;
+}
 struct Uploads {
     unsigned buffer_=1,fence_=7,used_=32,initialBegins=0;
     bool recording_=false;
+    unsigned destroyed=0;
+    void reset(){++destroyed;buffer_=fence_=used_=0;recording_=false;}
     VkResult begin(){++initialBegins;assert(!fence_);recording_=true;used_=0;return VK_SUCCESS;}
 #include "ambient_upload_retired_hook.inc"
 };
 struct Descriptors {
-    unsigned resets=0;
+    unsigned resets=0,destroyed=0;
+    void reset(){++destroyed;}
     VkResult result=VK_SUCCESS;
     VkResult discardUnsubmitted(){++resets;return result;}
 };
@@ -48,6 +61,7 @@ struct Slot {
     Descriptors descriptors_;
 #include "ambient_frame_begin_hook.inc"
 #include "ambient_frame_wait_hook.inc"
+#include "ambient_frame_reset_hook.inc"
 };
 int main(){
     unsigned count=0;
@@ -55,7 +69,7 @@ int main(){
     // retirement, and both begin and repeated waits reuse that proof.
     for(auto failure:{VK_TIMEOUT,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY})
       for(unsigned failed=1;failed<=8;++failed){
-        driver={};driver.waitResult=failure;Slot slot;
+        driver={};driver.waitResult=failure;driver.transientFailures=failed;Slot slot;
         for(unsigned i=0;i<failed;++i)assert(slot.begin(0)==failure&&!slot.retired_);
         assert(driver.waits==failed&&driver.resets==0&&slot.descriptors_.resets==0);
         driver.waitResult=VK_SUCCESS;
@@ -87,5 +101,27 @@ int main(){
         assert(upload.fence_==(ok?0:fence)&&upload.used_==(ok?0u:32u)&&upload.recording_==(ok||recording));
         ++count;
     }
+    // The proof belongs only to teardown. A lost device must not be
+    // exposed as successful frame/readback retirement.
+    for(auto state:{Slot::State::Idle,Slot::State::Recording,Slot::State::Submitted,Slot::State::Failed})
+      for(auto proof:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_NOT_READY,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT})
+      for(auto failure:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_ERROR_DEVICE_LOST,VK_TIMEOUT})
+      for(unsigned transient=0;transient<4;++transient)
+      for(bool retired:{false,true}){
+        driver={};driver.waitResult=failure;driver.transientFailures=transient;
+        Slot slot;slot.state_=state;slot.retired_=retired;
+        slot.reset(proof);
+        unsigned expected=0;
+        if(state==Slot::State::Submitted&&proof!=VK_SUCCESS&&proof!=VK_ERROR_DEVICE_LOST&&!retired){
+            expected=1;
+            if(failure==VK_ERROR_OUT_OF_HOST_MEMORY||failure==VK_ERROR_OUT_OF_DEVICE_MEMORY)
+                expected=transient<2?transient+1:3;
+        }
+        assert(driver.waits==expected&&driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
+        assert(slot.uploads_.destroyed==1&&slot.descriptors_.destroyed==1);
+        assert(!slot.device_&&!slot.pool_&&!slot.cmd_&&!slot.fence_&&!slot.retired_&&!slot.abandoned_);
+        assert(slot.state_==Slot::State::Idle&&slot.wait()==VK_ERROR_INITIALIZATION_FAILED);
+        ++count;
+      }
     std::printf("PASS %u frame retirement and upload fence identity cases\n",count);
 }
