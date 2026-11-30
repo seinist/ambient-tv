@@ -203,4 +203,29 @@ class RommCoreDataTest {
         assertEquals(setOf("card.mcd"), root.list().orEmpty().toSet())
     }
 
+
+    @Test fun impossibleDestinationsAndOwnershipOverflowAreRejectedBeforeFirstMove() {
+        val root = temporary.newFolder("preflight")
+        val existing = root.put("card.mcd", "original", 1_000L)
+        for (invalid in listOf("x".repeat(256), "界".repeat(86), List(66) { "d" }.joinToString("/"))) {
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                RommCoreData.unpack(archive("card.mcd" to "new".toByteArray(), invalid to byteArrayOf(1)), root, json)
+            }
+            assertEquals("original", existing.readText())
+        }
+        val owned = (0 until RommCoreData.MAX_FILES).mapTo(hashSetOf()) { "owned-$it.bin" }
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            RommCoreData.unpack(archive("card.mcd" to "new".toByteArray()), root, json, existingPaths = owned)
+        }
+        assertEquals("original", existing.readText())
+        assertEquals(setOf("card.mcd"), root.list().orEmpty().toSet())
+    }
+
+    @Test fun uploadRejectsExpandedOversizeBeforeReadingSparsePayload() {
+        val root = temporary.newFolder("oversized")
+        val file = File(root, "large.bin")
+        java.io.RandomAccessFile(file, "rw").use { it.setLength(256L * 1024 * 1024 + 1) }
+        assertNull(RommCoreData.pack(root, setOf("large.bin"), json))
+    }
+
 }
