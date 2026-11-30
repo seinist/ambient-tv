@@ -72,17 +72,24 @@ internal object GameDiscGrouping {
     /** A higher-level playlist or engine primary hides only its own companion entries. */
     fun visiblePaths(paths: Set<String>, references: Map<String, Set<String>>,
                      engineSystems: Map<String, String> = emptyMap(),
-                     modPlaylists: Set<String> = emptySet()): Set<String> {
-        checkInterrupted()
+                     modPlaylists: Set<String> = emptySet(),
+                     systems: Map<String, String> = emptyMap(),
+                     protectedPaths: Set<String> = emptySet(),
+                     checkActive: () -> Unit = {}): Set<String> {
+        fun checkpoint() {
+            checkActive()
+            checkInterrupted()
+        }
+        checkpoint()
         val hidden = hashSetOf<String>()
         // Do not hide children under a cyclic or incomplete descriptor graph. Tracks of
         // CUE/GDI files need not appear in the catalog (unlike direct M3U children).
         // Validate independently of map iteration order; nested descriptors must have
         // been parsed successfully and obey the same traversal bounds as launch.
         references.forEach { (descriptor, children) ->
-            checkInterrupted()
+            checkpoint()
             if (descriptor in paths && descriptor !in modPlaylists &&
-                validGroup(descriptor, paths, references, modPlaylists)) {
+                validGroup(descriptor, paths, references, modPlaylists, systems, protectedPaths, ::checkpoint)) {
                 hidden.addAll(children)
             }
         }
@@ -90,39 +97,53 @@ internal object GameDiscGrouping {
         // remain independent. Missing pak0 or a different system must never hide a file.
         val primaries = hashSetOf<Pair<String, String>>()
         engineSystems.forEach { (path, system) ->
-            checkInterrupted()
+            checkpoint()
             if (path in paths && (system == "quake" || system == "quake2") && basename(path) == "pak0.pak")
                 primaries += parent(path) to system
         }
         engineSystems.forEach { (path, system) ->
-            checkInterrupted()
+            checkpoint()
             if (path in paths && isNumberedEngineCompanion(path) && (parent(path) to system) in primaries)
                 hidden += path
         }
         val visible = LinkedHashSet<String>()
         for (path in paths) {
-            checkInterrupted()
-            if (path !in hidden) visible += path
+            checkpoint()
+            if (path !in hidden || path in protectedPaths) visible += path
         }
-        checkInterrupted()
+        checkpoint()
         return visible
     }
 
     private fun validGroup(root: String, paths: Set<String>, references: Map<String, Set<String>>,
-                           modPlaylists: Set<String>): Boolean {
+                           modPlaylists: Set<String>, systems: Map<String, String>,
+                           protectedPaths: Set<String>, checkpoint: () -> Unit): Boolean {
         if (GameSystems.extension(root) !in types) return false
         val traversal = GameDiscCompanionTraversal()
         val prefix = root.substring(0, root.lastIndexOf('/') + 1)
+        val rootSystem = systems[root]
         fun walk(path: String, depth: Int): Boolean {
+            checkpoint()
             if (!path.startsWith(prefix) || path in modPlaylists) return false
+            val ext = GameSystems.extension(path)
+            // A nested descriptor must launch with the same core family. Raw CUE/GDI
+            // tracks can be auto-detected as cartridges; only explicit mappings are
+            // authoritative for those files.
+            val system = systems[path]
+            if (rootSystem != null && system != null && system != rootSystem &&
+                (ext in types || path in protectedPaths)) return false
             val relative = path.substring(prefix.length)
             if (!traversal.begin(relative, depth)) return true
-            val ext = GameSystems.extension(path)
             if (ext in types) {
                 val children = references[path] ?: return false
                 if (path !in paths || children.isEmpty() || children.size > 128) return false
                 for (child in children) {
-                    if (ext == "m3u" && child !in paths) return false
+                    checkpoint()
+                    if (ext == "m3u") {
+                        if (child !in paths) return false
+                        val childSystem = systems[child]
+                        if (rootSystem != null && childSystem != null && childSystem != rootSystem) return false
+                    }
                     if (!walk(child, depth + 1)) return false
                 }
             }
@@ -134,7 +155,7 @@ internal object GameDiscGrouping {
         } catch (error: InterruptedIOException) {
             throw error
         } catch (_: IOException) {
-            checkInterrupted()
+            checkpoint()
             false
         }
     }
