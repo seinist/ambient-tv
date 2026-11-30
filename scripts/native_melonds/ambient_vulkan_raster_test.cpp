@@ -534,9 +534,11 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     check(upload.initialize(physical,device,2*1024*1024,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
           VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT),"display uploads");
     check(upload.begin(),"display upload begin");
-    const float vertices[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
-    VkDeviceSize vertexOffset{};
-    check(upload.append(vertices,sizeof(vertices),vertexOffset),"display rectangle");
+    VkDeviceSize vertexOffset{},reusedOffset{};
+    check(upload.appendClipQuad(vertexOffset),"display rectangle");
+    const auto rectangleBytes=upload.used();
+    check(upload.appendClipQuad(reusedOffset),"reuse display rectangle");
+    require(vertexOffset==reusedOffset&&upload.used()==rectangleBytes,"display quad allocated twice");
     VkBufferCreateInfo bc{};
     bc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bc.size = readOffset + 2*pixels;
@@ -1467,8 +1469,18 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     auto* const firstSlot=ring.frame();
     uint32_t data=7;VkDeviceSize offset{};
     check(ring.frame()->uploads().append(&data,sizeof(data),offset),"partial frame upload");
+    VkDeviceSize firstQuad{},secondQuad{},cachedQuad{};
+    check(ring.frame()->uploads().appendUnitQuad(firstQuad),"partial unit quad");
+    check(ring.frame()->uploads().appendClipQuad(secondQuad),"partial clip quad");
+    check(ring.frame()->uploads().appendUnitQuad(cachedQuad),"partial reused unit quad");
+    require(firstQuad==4&&secondQuad==52&&cachedQuad==firstQuad&&
+        ring.frame()->uploads().used()==100,"invalid partial quad layout");
     check(ring.submitPartial(),"submit and retire partial capture readback frame");
     require(ring.frame()->uploads().used()==0,"partial submission did not recycle uploads");
+    check(ring.frame()->uploads().appendClipQuad(cachedQuad),"fresh partial clip quad");
+    require(cachedQuad==0&&ring.frame()->uploads().used()==48,"stale clip quad after partial submission");
+    check(ring.frame()->uploads().appendUnitQuad(cachedQuad),"fresh partial unit quad");
+    require(cachedQuad==48&&ring.frame()->uploads().used()==96,"stale unit quad after partial submission");
     VkClearColorValue clear{};clear.float32[0]=1.f;clear.float32[3]=1.f;
     auto publish=[&](){
         require(ring.beginOutput(clear)&&ring.outputPass()&&ring.endOutput(),"record frontend output");
@@ -1665,8 +1677,13 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     Scene2DTargets lossScene;
     check(lossScene.initialize(physical,device,VK_NULL_HANDLE,1,generated::bg_layer,generated::sprite_pre,
         generated::sprite,generated::compositor,128ull*1024*1024,sharedHealth.get()),"shared health 2D scene");
+    VkDeviceSize lossQuad{};
+    check(lossFrame->uploads().appendUnitQuad(lossQuad),"shared health unit quad");
     const auto lossUploadBytes=lossFrame->uploads().used();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
+    lossQuad=UINT64_MAX;
+    require(lossFrame->uploads().appendUnitQuad(lossQuad)==VK_ERROR_DEVICE_LOST&&lossQuad==UINT64_MAX&&
+        lossFrame->uploads().used()==lossUploadBytes,"cached unit quad admitted after device loss");
     bool lostCheckpoint=false;
     require(!lossLayers.ready()&&!lossLayers.prepare(lossFrame->command())&&
         !lossLayers.begin(lossFrame->command(),0)&&!lossLayers.checkpointColorState(lostCheckpoint),
