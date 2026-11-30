@@ -59,31 +59,31 @@ class SlangGraphBudget {
         in.seekg(0);
         if (!in.read(source.data(), static_cast<std::streamsize>(size))) return 16;
         // librashader uses RGBA8 when no format pragma is present.
-        // Count all possible pragma spellings conservatively rather than
-        // allowing a conditional/commented directive to underbudget an image.
+        // Match whitespace variants accepted by the signed-source policy,
+        // including "# pragma" and tabs. A second directive is ambiguous
+        // even if the first one was canonical. Comments can only increase
+        // this estimate; they must never hide a larger format.
         unsigned result = 4;
         size_t pos = 0;
         bool found = false;
-        while ((pos = source.find("#pragma", pos)) != std::string::npos) {
-            const auto end = source.find('\n', pos);
-            auto line = std::string_view(source).substr(pos, end == std::string::npos ? std::string::npos : end-pos);
-            pos += 7;
-            line.remove_prefix(7);
-            const auto first = line.find_first_not_of(" \t");
+        constexpr std::string_view whitespace = " \t\r\n\v\f";
+        while ((pos = source.find("pragma", pos)) != std::string::npos) {
+            auto tail = std::string_view(source).substr(pos + 6);
+            pos += 6;
+            if (tail.empty() || whitespace.find(tail.front()) == std::string_view::npos) continue;
+            const auto first = tail.find_first_not_of(whitespace);
             if (first == std::string_view::npos) continue;
-            line.remove_prefix(first);
-            if (line.substr(0, 6) != "format") continue;
-            line.remove_prefix(6);
-            const auto start = line.find_first_not_of(" \t");
-            if (start == std::string_view::npos || found) return 16;
-            line.remove_prefix(start);
-            line = line.substr(0, line.find_first_of(" \t\r"));
-            result = std::max(result, formatBytes(line));
+            tail.remove_prefix(first);
+            if (tail.substr(0, 6) != "format") continue;
+            tail.remove_prefix(6);
+            if (found || tail.empty() || whitespace.find(tail.front()) == std::string_view::npos)
+                return 16;
+            const auto start = tail.find_first_not_of(whitespace);
+            if (start == std::string_view::npos) return 16;
+            tail.remove_prefix(start);
+            result = std::max(result, formatBytes(tail.substr(0, tail.find_first_of(whitespace))));
             found = true;
         }
-        // Noncanonical preprocessor whitespace might change the runtime parser.
-        // A suspicious format directive is deliberately not optimized.
-        if (!found && source.find("pragma format") != std::string::npos) return 16;
         return result;
     }
 
