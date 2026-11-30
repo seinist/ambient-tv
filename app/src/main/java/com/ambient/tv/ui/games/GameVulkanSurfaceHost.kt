@@ -491,14 +491,11 @@ internal class GameVulkanSurfaceHost(
                             true
                         }
                     }.getOrDefault(false)
-                    if (current() && evidenceKey() == key) {
-                        presentationEvidence.record(key, accepted)
-                        if (!accepted) {
-                            // A rejected setter/attachment can leave the old
-                            // swapchain alive. Do not keep rendering that
-                            // unacknowledged preset into the previous window.
-                            retireNativeAttachment()
-                        }
+                    if (presentationEvidence.finishAttempt(key, evidenceKey(), current(), accepted)) {
+                        // JNI may have changed native ownership even when a newer
+                        // Surface or probe superseded this operation during the call.
+                        // Retire before the next queued GL operation can attach.
+                        retireNativeAttachment()
                     }
                 }
                 main.post {
