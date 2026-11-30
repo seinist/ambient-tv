@@ -21,6 +21,7 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
 RESPONSE_FILE_LIMIT = 8 * 1024 * 1024
 RESPONSE_TOTAL_LIMIT = 32 * 1024 * 1024
 RESPONSE_TOKEN_LIMIT = 1_000_000
+RESPONSE_REFERENCE_LIMIT = 4096
 
 
 def expand_response(tokens, cwd, root, depth=0):
@@ -30,9 +31,10 @@ def expand_response(tokens, cwd, root, depth=0):
     active = set()
     remaining_bytes = RESPONSE_TOTAL_LIMIT
     remaining_tokens = RESPONSE_TOKEN_LIMIT
+    remaining_references = RESPONSE_REFERENCE_LIMIT
 
     def expand(items, level):
-        nonlocal remaining_bytes, remaining_tokens
+        nonlocal remaining_bytes, remaining_tokens, remaining_references
         if level > 4:
             raise ValueError("Compiler response-file nesting exceeds limit")
         for token in items:
@@ -42,6 +44,9 @@ def expand_response(tokens, cwd, root, depth=0):
             if not token.startswith("@"):
                 result.append(token)
                 continue
+            remaining_references -= 1
+            if remaining_references < 0:
+                raise ValueError("Compiler response reference count exceeds audit limit")
             path = (cwd / token[1:]).resolve()
             if not path.is_relative_to(root) or not path.is_file():
                 raise ValueError(f"Cannot audit compiler response file: {path}")
@@ -55,7 +60,9 @@ def expand_response(tokens, cwd, root, depth=0):
             if len(data) > limit:
                 raise ValueError("Compiler response file exceeds audit byte budget")
             remaining_bytes -= len(data)
-            lexer = shlex.shlex(data.decode("utf-8"), posix=True)
+            # Preserve the universal-newline behavior of Path.read_text().
+            decoded = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+            lexer = shlex.shlex(decoded, posix=True)
             lexer.whitespace_split = True
             lexer.commenters = ""
             active.add(path)
