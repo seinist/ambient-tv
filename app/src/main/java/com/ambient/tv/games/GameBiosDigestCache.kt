@@ -56,8 +56,10 @@ internal class GameBiosDigestCache(private val digest: (File) -> String) {
                 if (observed !== generation) return@repeat
                 if (identity == null) { checked.remove(path); return null }
                 if (identity.size > GameFirmwareDigest.MAX_BYTES) { checked.remove(path); return "" }
-                if (identity.key != null)
-                    checked[path]?.takeIf { it.first == identity }?.let { return it.second }
+                checked[path]?.let { cached ->
+                    if (identity.key != null && cached.first == identity) return cached.second
+                    checked.remove(path)
+                }
             }
             val value = readOr<String?>({ null }) { digest(file) }
             val after = readOr({ return "" }) { stamp(file) }
