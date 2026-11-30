@@ -4,6 +4,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -15,12 +17,18 @@ private const val ROMM_RECORD_VERSION = "romm-v2"
 private const val ROMM_RECORD_MAX_BYTES = 16 * 1024
 private val rommDigestPattern = Regex("[0-9a-f]{64}")
 
-private fun rommRecordStamp(stamp: String): String =
-    MessageDigest.getInstance("SHA-256").digest(stamp.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+private fun rommRecordStamp(stamp: String): String {
+    // The default UTF-8 conversion replaces malformed UTF-16 with '?', which
+    // would alias distinct source identities. Reject rather than hash a replacement.
+    val bytes = Charsets.UTF_8.newEncoder().encode(CharBuffer.wrap(stamp))
+    val digest = MessageDigest.getInstance("SHA-256")
+    digest.update(bytes)
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
 
 private fun safeRommCacheName(name: String): Boolean =
-    GameRomPreparer.safeRelativePath(name) == name && '/' !in name
+    name.length <= ROMM_RECORD_MAX_BYTES && Charsets.UTF_8.newEncoder().canEncode(name) &&
+        GameRomPreparer.safeRelativePath(name) == name && '/' !in name
 
 private fun regularRommFile(file: File): Boolean =
     Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)
@@ -49,12 +57,15 @@ private fun readRommMarker(marker: File): List<String>? {
                 if (channel.read(bytes) <= 0) return null
             }
             checkInterrupted()
-            if (channel.read(ByteBuffer.allocate(1)) != -1) return null
+            if (channel.read(ByteBuffer.allocate(1)) != -1 || channel.size() != size) return null
             checkInterrupted()
             bytes.flip()
             Charsets.UTF_8.newDecoder().decode(bytes).toString()
         }
-        text.reader().buffered().use { it.readLines() }
+        checkInterrupted()
+        text.reader().buffered().use { it.readLines() }.also { checkInterrupted() }
+    } catch (error: ClosedByInterruptException) {
+        throw InterruptedIOException("RomM cache read interrupted").apply { initCause(error) }
     } catch (error: InterruptedIOException) {
         throw error
     } catch (_: IOException) {
@@ -85,6 +96,10 @@ internal fun publishRommGameCacheRecord(folder: File, stamp: String, main: File)
 
 /** Keep old offline copies readable; new records bind the real downloaded byte count. */
 internal fun readRommGameCacheRecord(folder: File, stamp: String, acceptCached: Boolean): File? {
+    // Validate online identity before a cache miss can cause the caller to remove
+    // an existing cache. Offline acceptance intentionally ignores the remote stamp.
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("RomM cache read interrupted")
+    val expectedStamp = if (acceptCached) null else rommRecordStamp(stamp)
     if (!Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS)) return null
     val lines = readRommMarker(File(folder, ".complete")) ?: return null
     val versioned = lines.size == 4 && lines[0] == ROMM_RECORD_VERSION
@@ -92,13 +107,14 @@ internal fun readRommGameCacheRecord(folder: File, stamp: String, acceptCached: 
     if (!versioned && !legacy) return null
     if (versioned) {
         if (!rommDigestPattern.matches(lines[1]) ||
-            (!acceptCached && lines[1] != rommRecordStamp(stamp))) return null
+            (expectedStamp != null && lines[1] != expectedStamp)) return null
     } else if (!acceptCached && lines[0] != stamp) return null
     val name = if (versioned) lines[2] else lines[1]
     if (!safeRommCacheName(name)) return null
     val main = File(folder, name)
+    if (!regularRommFile(main)) return null
     val size = main.length()
-    if (!regularRommFile(main) || size <= 0L || size > GameRomPreparer.CACHE_LIMIT_BYTES) return null
+    if (size <= 0L || size > GameRomPreparer.CACHE_LIMIT_BYTES) return null
     if (versioned && lines[3].toLongOrNull() != size) return null
     return try {
         main.takeIf { it.canonicalFile == File(folder.canonicalFile, name) }
