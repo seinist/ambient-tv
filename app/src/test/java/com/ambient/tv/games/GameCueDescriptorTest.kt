@@ -24,6 +24,54 @@ class GameCueDescriptorTest {
         }
     }
 
+    @Test fun descriptorRejectsLateSizeChangesAndPrioritizesCancellation() {
+        val file = Files.createTempFile("cue-stat-test", ".cue").toFile()
+        class StatFile(val change: Long = 0, val interruptAt: Int = 0) : java.io.File(file.path) {
+            var calls = 0
+            override fun length(): Long {
+                calls++
+                if (calls == interruptAt) Thread.currentThread().interrupt()
+                return super.length() + if (calls > 1) change else 0
+            }
+        }
+        try {
+            for (size in listOf(1, 8191, 8192, 8193, 262144)) {
+                val text = "x".repeat(size)
+                file.writeText(text)
+                val normal = StatFile()
+                assertEquals(text, readDiscDescriptorText(normal))
+                assertEquals(2, normal.calls)
+                for (delta in listOf(-1L, 1L)) {
+                    val changed = StatFile(change = delta)
+                    assertThrows(IOException::class.java) { readDiscDescriptorText(changed) }
+                    assertEquals(2, changed.calls)
+                }
+                for (at in 1..2) {
+                    val cancelled = StatFile(interruptAt = at)
+                    assertThrows(java.io.InterruptedIOException::class.java) { readDiscDescriptorText(cancelled) }
+                    assertTrue(Thread.interrupted())
+                    assertEquals(at, cancelled.calls)
+                }
+                val preCancelled = StatFile()
+                Thread.currentThread().interrupt()
+                assertThrows(java.io.InterruptedIOException::class.java) { readDiscDescriptorText(preCancelled) }
+                assertTrue(Thread.interrupted())
+                assertEquals(0, preCancelled.calls)
+            }
+        } finally {
+            Thread.interrupted()
+            file.delete()
+        }
+    }
+
+    @Test fun deleteControlCharacterIsNotAcceptedInFileNameOrType() {
+        for (directive in listOf("FILE \"x\u007fy.bin\" BINARY", "FILE x\u007fy.bin BINARY", "FILE good.bin BI\u007fNARY")) {
+            assertThrows(IOException::class.java) { parseCueTrackNames(directive) }
+        }
+        assertEquals(listOf("ä.bin", "Game (Track 2).bin"),
+            parseCueTrackNames("FILE ä.bin BINARY\nFILE \"Game (Track 2).bin\" BINARY"))
+    }
+
     @Test fun descriptorReadsAreBoundedStrictAndInterruptible() {
         val file = Files.createTempFile("cue-test", ".cue").toFile()
         try {
