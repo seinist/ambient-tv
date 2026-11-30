@@ -17,10 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.security.KeyFactory
 import java.security.MessageDigest
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -239,11 +236,12 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                     if ("manifest.json.sig" !in assets) throw GameCoreSignatureException("signature missing")
                     val bytes = get(releaseUrl(release.tag, "manifest.json"))
                     val signature = get(releaseUrl(release.tag, "manifest.json.sig"))
-                    if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY)) throw GameCoreSignatureException("manifest signature invalid")
                     val decodeContext = currentCoroutineContext()
                     val manifest = try {
                         json.decodeFromString(GameCoreManifest.serializer(),
-                            decodeStrictCoreChannelJson(bytes, CoreChannelJsonKind.LEGACY_MANIFEST) { decodeContext.ensureActive() })
+                            authenticateCoreManifestJson(bytes, signature, BuildConfig.CORES_PUBLIC_KEY, indexed = false) {
+                                decodeContext.ensureActive()
+                            })
                     } catch (_: kotlinx.serialization.SerializationException) {
                         throw GameCoreSignatureException("invalid signed manifest")
                     }
@@ -299,10 +297,10 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                 decodeStrictCoreChannelJson(raw, CoreChannelJsonKind.INDEX_ENVELOPE) { decodeContext.ensureActive() })
             val bytes = java.util.Base64.getDecoder().decode(envelope.manifest)
             val signature = java.util.Base64.getDecoder().decode(envelope.signature)
-            if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY))
-                throw GameCoreSignatureException("channel index signature invalid")
             val manifest = json.decodeFromString(GameCoreManifest.serializer(),
-                decodeStrictCoreChannelJson(bytes, CoreChannelJsonKind.INDEX_MANIFEST) { decodeContext.ensureActive() })
+                authenticateCoreManifestJson(bytes, signature, BuildConfig.CORES_PUBLIC_KEY, indexed = true) {
+                    decodeContext.ensureActive()
+                })
             if (!validIndexedTag(manifest.tag, profile) || !matchesManifest(manifest, manifest.tag, profile))
                 throw GameCoreSignatureException("channel index identity mismatch")
             val digest = sha256(bytes)
@@ -382,14 +380,8 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
         private const val MAX_METADATA_BYTES = 8L * 1024 * 1024
 
         /** ECDSA P-256 / SHA-256 over [data] (signature DER, as openssl dgst -sign writes it). */
-        fun verify(data: ByteArray, signature: ByteArray, publicKeyBase64: String): Boolean = runCatching {
-            val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(java.util.Base64.getMimeDecoder().decode(publicKeyBase64)))
-            Signature.getInstance("SHA256withECDSA").run {
-                initVerify(key)
-                update(data)
-                verify(signature)
-            }
-        }.getOrDefault(false)
+        fun verify(data: ByteArray, signature: ByteArray, publicKeyBase64: String): Boolean =
+            verifyCoreChannelSignature(data, signature, publicKeyBase64)
 
         fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
