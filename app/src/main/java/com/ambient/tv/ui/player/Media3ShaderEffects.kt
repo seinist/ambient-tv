@@ -193,13 +193,12 @@ internal class Media3CubicScaleEffect(
     private val c: Float,
     private val gamma: Int = 0,
     private val antiring: Int = 0,
-    private val hoistWeights: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         gamma == 0 && media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) == (inputWidth to inputHeight)
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        object : Media3FragmentShaderProgram(useHdr, media3CubicShader(antiring, hoistWeights), media3GammaExponent(gamma)) {
+        object : Media3FragmentShaderProgram(useHdr, media3CubicShader(antiring), media3GammaExponent(gamma)) {
             override fun outputSize(inputWidth: Int, inputHeight: Int) =
                 media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight).let { Size(it.first, it.second) }
             override fun setUniforms(program: Media3SinglePassProgram) {
@@ -313,41 +312,9 @@ void main() {
 """
 
 // Select at program creation; the no-anti-ringing path retains its original GLSL.
-internal fun media3CubicShader(antiring: Int, hoistWeights: Boolean = false): String {
-    val reference = if (antiring.coerceIn(0, 100) > 0)
-        "#define MEDIA3_CUBIC_REUSE_CENTER 1\n" + MEDIA3_CUBIC_SHADER
+internal fun media3CubicShader(antiring: Int): String =
+    if (antiring.coerceIn(0, 100) > 0) "#define MEDIA3_CUBIC_REUSE_CENTER 1\n" + MEDIA3_CUBIC_SHADER
     else MEDIA3_CUBIC_SHADER
-    if (!hoistWeights) return reference
-    // Each X weight depends only on the pixel phase, not the current Y row.
-    // Preserve row-major summation and the exact per-tap weight multiplication.
-    // Literal column expansion avoids GLSL ES 1.00 dynamic vector indexing.
-    val start = reference.indexOf("  for (int j = -1; j <= 2; j++)")
-    val end = reference.indexOf("  vec3 color = sum /", start)
-    check(start >= 0 && end > start)
-    val loop = buildString {
-        for (i in -1..2) {
-            append("  float wx").append(i + 1).append(" = cubicWeight(float(")
-                .append(i).append(") - f.x);\n")
-        }
-        append("  for (int j = -1; j <= 2; j++) {\n")
-        append("    float wy = cubicWeight(float(j) - f.y);\n")
-        for (i in -1..2) {
-            append("    {\n      float w = wx").append(i + 1).append(" * wy;\n")
-            append("      vec3 sampleColor = tap(base + vec2(float(").append(i)
-                .append("), float(j)));\n")
-            append("      sum += sampleColor * w;\n      weights += w;\n")
-            if (antiring > 0 && i in 0..1) {
-                val upper = if (i == 0) "a" else "b"
-                val lower = if (i == 0) "c" else "d"
-                append("      if (j == 0) ").append(upper).append(" = sampleColor;\n")
-                append("      if (j == 1) ").append(lower).append(" = sampleColor;\n")
-            }
-            append("    }\n")
-        }
-        append("  }\n")
-    }
-    return reference.substring(0, start) + loop + reference.substring(end)
-}
 
 internal const val MEDIA3_CUBIC_SHADER = """
 uniform float uB;

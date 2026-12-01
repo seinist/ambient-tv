@@ -33,27 +33,6 @@ class Media3SpatialShaderHotpathTest {
         assertTrue(clamp.contains("max(max(a, b), max(c, d))"))
     }
 
-    @Test fun cubicHoistsOnlyInvariantXWeightsAndKeepsRowMajorAccumulation() {
-        for (antiring in listOf(0, 50, 100)) {
-            val reference = media3CubicShader(antiring)
-            val candidate = media3CubicShader(antiring, hoistWeights = true)
-            assertEquals(reference.substringBefore("  for (int j"), candidate.substringBefore("  float wx0"))
-            assertEquals(reference.substringAfter("  vec3 color ="), candidate.substringAfter("  vec3 color ="))
-            assertTrue(candidate.contains("for (int j = -1; j <= 2; j++)"))
-            assertFalse(candidate.contains("for (int i ="))
-            for (i in -1..2) {
-                assertTrue(candidate.contains("float wx" + (i + 1) + " = cubicWeight(float(" + i + ") - f.x);"))
-                assertTrue(candidate.contains("float w = wx" + (i + 1) + " * wy;"))
-                assertTrue(candidate.contains("tap(base + vec2(float(" + i + "), float(j)))"))
-            }
-            assertEquals(4, Regex("""sum \+= sampleColor \* w;""").findAll(candidate).count())
-            assertEquals(4, Regex("""weights \+= w;""").findAll(candidate).count())
-            if (antiring > 0) for ((row, names) in listOf(0 to listOf("a", "b"), 1 to listOf("c", "d"))) {
-                for (name in names) assertTrue(candidate.contains("if (j == " + row + ") " + name + " = sampleColor;"))
-            }
-        }
-    }
-
     @Test fun adaptiveKeepsAllTapsButDefersOuterLuminanceUntilAfterFlatReturn() {
         val shader = MEDIA3_ADAPTIVE_SHARPEN_SHADER
         assertEquals(25, Regex("""\btap\(""").findAll(shader).count())
