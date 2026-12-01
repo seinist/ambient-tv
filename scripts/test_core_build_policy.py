@@ -15,6 +15,65 @@ class CoreBuildPolicyTest(unittest.TestCase):
     def setUp(self):
         self.catalog = json.loads((Path(__file__).resolve().parents[1] / "cores/cores.json").read_text())
 
+    def test_citra_arm64_dynarmic_honors_scoped_legacy_cmake_options(self):
+        import shutil
+        import subprocess
+        from core_citra_arm64 import DYNARMIC_CMAKE_INTEGRATION
+
+        cmake = shutil.which("cmake")
+        ninja = shutil.which("ninja")
+        compiler = shutil.which("clang++") or shutil.which("c++")
+        if not (cmake and ninja and compiler):
+            self.skipTest("CMake, Ninja and a C++ compiler required")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            dependency = source / "ambient-dynarmic"
+            dependency.mkdir(parents=True)
+            # Match the pinned project's policy baseline and option defaults.
+            (dependency / "CMakeLists.txt").write_text(
+                'cmake_minimum_required(VERSION 3.12)\n'
+                'project(dynarmic LANGUAGES CXX)\n'
+                'option(DYNARMIC_TESTS "Build tests" ON)\n'
+                'option(DYNARMIC_USE_BUNDLED_EXTERNALS "Bundled" OFF)\n'
+                'option(DYNARMIC_USE_PRECOMPILED_HEADERS "PCH" ON)\n'
+                'option(DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT "W^X" OFF)\n'
+                'file(WRITE "${CMAKE_BINARY_DIR}/options.txt" '
+                '"${DYNARMIC_TESTS};${DYNARMIC_USE_BUNDLED_EXTERNALS};'
+                '${DYNARMIC_USE_PRECOMPILED_HEADERS};${DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT}")\n'
+                'add_library(dynarmic STATIC core.cpp)\n'
+                'if(DYNARMIC_USE_PRECOMPILED_HEADERS)\n'
+                '  target_precompile_headers(dynarmic PRIVATE <vector>)\n'
+                'endif()\n')
+            (dependency / "core.cpp").write_text("int dynarmic_fixture() { return 7; }\n")
+            (source / "CMakeLists.txt").write_text(
+                'cmake_minimum_required(VERSION 3.12)\n'
+                'project(fixture LANGUAGES CXX)\n'
+                'set(ANDROID ON)\nset(ARCHITECTURE_ARM64 ON)\n'
+                + DYNARMIC_CMAKE_INTEGRATION +
+                '\nendif()\n'
+                'if(DEFINED CMAKE_POLICY_DEFAULT_CMP0077)\n'
+                '  message(FATAL_ERROR "Dynarmic policy leaked outside its function")\n'
+                'endif()\n')
+            for stale_cache in (False, True):
+                with self.subTest(stale_cache=stale_cache):
+                    build = root / ("cached" if stale_cache else "fresh")
+                    flags = (["-DDYNARMIC_TESTS:BOOL=ON",
+                              "-DDYNARMIC_USE_BUNDLED_EXTERNALS:BOOL=OFF",
+                              "-DDYNARMIC_USE_PRECOMPILED_HEADERS:BOOL=ON",
+                              "-DDYNARMIC_ENABLE_NO_EXECUTE_SUPPORT:BOOL=OFF"]
+                             if stale_cache else [])
+                    subprocess.run([cmake, "-S", str(source), "-B", str(build),
+                                    "-G", "Ninja", "-DCMAKE_CXX_COMPILER=" + compiler,
+                                    "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", *flags],
+                                   check=True, capture_output=True, text=True)
+                    self.assertEqual((build / "options.txt").read_text(), "OFF;ON;OFF;ON")
+                    commands = json.loads((build / "compile_commands.json").read_text())
+                    self.assertEqual(len(commands), 1)
+                    self.assertNotIn("cmake_pch", commands[0]["command"])
+                    subprocess.run([cmake, "--build", str(build), "--target", "dynarmic"],
+                                   check=True, capture_output=True, text=True)
+
     def test_melonds_vulkan_shader_contract(self):
         from core_melonds_vulkan import translate
         vs = ("#version 140\nin vec2 vPosition;\nuniform uint uDepth;\n"
