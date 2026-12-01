@@ -84,7 +84,7 @@ class DlnaRenderer @Inject constructor(
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private val control = Executors.newSingleThreadExecutor { Thread(it, "renderer-control").apply { isDaemon = true } }
+    private val control = com.ambient.tv.util.idleSerialExecutor("renderer-control")
     private val lock = Any()
     @Volatile private var foreground = false
     @Volatile private var running = false
