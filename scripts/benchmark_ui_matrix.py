@@ -70,9 +70,29 @@ def summarize_csv(path, min_frames):
             if any(value < 0 for value in samples):
                 raise ValueError(f"Required {column} unavailable in {phase}")
             for label, fraction in (("p50", .50), ("p95", .95), ("p99", .99)):
-                values[f"{column}_{label}"] = percentile(samples, fraction) / 1e6
+                values[f"{column.removesuffix('_ns')}_ms_{label}"] = percentile(samples, fraction) / 1e6
         metrics[phase] = values
     return metrics
+
+
+def require_scenario_coverage(metrics, scenario):
+    home = ("home-depth", "home-static")
+    library = ("library-grid", "library-landscape", "library-info", "library-cinematic")
+    if scenario == "all":
+        expected = set(home + library)
+    elif scenario == "home":
+        expected = set(home)
+    elif scenario == "library-grid-density":
+        expected = {f"library-grid-{columns}-{movement}" for columns in (4, 8, 12)
+                    for movement in ("horizontal", "vertical", "held")}
+    else:
+        expected = {scenario}
+    for tag in tuple(expected):
+        if tag in home:
+            expected.update((f"{tag}-rapid", f"{tag}-held"))
+    observed = {phase.split("/", 1)[0] for phase in metrics}
+    if not expected.issubset(observed):
+        raise ValueError(f"Missing required scenario phases: {sorted(expected - observed)}")
 
 
 def same_schema(reference, sample):
@@ -198,7 +218,8 @@ def run_sample(adb, manifest, identity, output, profile, scenario, cache, min_fr
         path = Path(artifact["path"])
         if digest(path) != artifact["sha256"]:
             raise ValueError(f"APK changed after build: {path}")
-        command(adb + ["install", "-r", "-d", str(path)])
+    for artifact in manifest["artifacts"]:
+        command(adb + ["install", "-r", "-d", artifact["path"]])
     # Never clear the regular application or a user-supplied package.
     if command(adb + ["shell", "pm", "clear", PACKAGE]) != "Success":
         raise ValueError("Could not reset isolated audit fixture")
@@ -230,6 +251,7 @@ def run_sample(adb, manifest, identity, output, profile, scenario, cache, min_fr
     if device_identity(adb) != identity:
         raise ValueError("Device identity or display controls changed during audit")
     metrics = summarize_csv(frame_path, min_frames)
+    require_scenario_coverage(metrics, scenario)
     write_json(output / "sample.json", {"sha": manifest["sha"], "raw_sha256": digest(frame_path), "metrics": metrics})
     return metrics
 
@@ -237,6 +259,8 @@ def run_sample(adb, manifest, identity, output, profile, scenario, cache, min_fr
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
+    parser.add_argument("--allow-reset-isolated-audit", action="store_true",
+                        help="Permit clearing only com.ambient.tv.uiperfaudit before each run")
     parser.add_argument("--baseline-worktree", required=True, type=Path)
     parser.add_argument("--candidate-worktree", required=True, type=Path)
     parser.add_argument("--candidate-sha", required=True)
@@ -249,6 +273,8 @@ def main():
     parser.add_argument("--min-frames", type=int, default=10)
     parser.add_argument("--settle-seconds", type=float, default=10)
     options = parser.parse_args()
+    if not options.allow_reset_isolated_audit:
+        parser.error("Explicit --allow-reset-isolated-audit required")
     if (options.rounds < 5 or options.calibrations < 5 or options.min_frames < 10 or
             not math.isfinite(options.settle_seconds) or options.settle_seconds < 0):
         parser.error("Require >=5 pairs/calibrations, at least 10 frames per phase and nonnegative settle time")
