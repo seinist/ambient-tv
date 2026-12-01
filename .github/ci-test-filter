@@ -5,3 +5,4 @@ com.ambient.tv.moonlight.MoonlightPcmDownmixTest
 com.ambient.tv.moonlight.MoonlightAvQueuePolicyTest
 com.ambient.tv.moonlight.MoonlightPcmOwnerTest
 com.ambient.tv.moonlight.MoonlightAudioFocusIntentTest
+com.ambient.tv.ui.player.backend.VlcAudioSelectionIntentTest
