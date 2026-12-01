@@ -5,15 +5,17 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.IntState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -49,13 +51,16 @@ class TeletextViewerRenderingTest {
         val rows = mutableStateOf(sampleRows())
         val mix = mutableStateOf(false)
         val tick = mutableIntStateOf(0)
+        val referenceVisible = mutableStateOf(false)
         var passes = 0
         val onCompose: () -> Unit = { passes++ }
         rule.setContent {
-            Column {
-                Candidate(rows.value, mix.value, tick, onCompose)
-                Original(rows.value, mix.value, tick.intValue % 2 == 0,
-                    Modifier.size(400.dp, 300.dp).testTag("reference"))
+            Box {
+                Candidate(rows.value, mix.value, tick, referenceVisible, onCompose)
+                Original(rows.value, mix.value, tick,
+                    Modifier.size(400.dp, 300.dp).drawWithContent {
+                        if (referenceVisible.value) drawContent()
+                    }.testTag("reference"))
             }
         }
         for (mixed in listOf(false, true)) {
@@ -68,8 +73,9 @@ class TeletextViewerRenderingTest {
                 var stable = 0
                 rule.runOnIdle { stable = passes }
                 for (value in listOf(0, 1, 2, 3)) {
-                    rule.runOnIdle { tick.intValue = value }
+                    rule.runOnIdle { tick.intValue = value; referenceVisible.value = false }
                     val actual = rule.onNodeWithTag("cached").captureToImage().asAndroidBitmap()
+                    rule.runOnIdle { referenceVisible.value = true }
                     val expected = rule.onNodeWithTag("reference").captureToImage().asAndroidBitmap()
                     assertTrue("mix=$mixed change=$change blink=$value", expected.sameAs(actual))
                     rule.runOnIdle { assertEquals(stable, passes) }
@@ -88,16 +94,19 @@ class TeletextViewerRenderingTest {
     }
 
     @Composable
-    private fun Candidate(rows: List<TeletextRow>, mix: Boolean, tick: IntState, onCompose: () -> Unit) {
+    private fun Candidate(rows: List<TeletextRow>, mix: Boolean, tick: IntState, referenceVisible: State<Boolean>, onCompose: () -> Unit) {
         SideEffect { onCompose() }
-        TeletextPageCanvas(rows, mix, tick, Modifier.size(400.dp, 300.dp).testTag("cached"))
+        TeletextPageCanvas(rows, mix, tick, Modifier.size(400.dp, 300.dp).drawWithContent {
+            if (!referenceVisible.value) drawContent()
+        }.testTag("cached"))
     }
 
     /** Original drawing implementation, deliberately independent of the cached Canvas. */
     @Composable
-    private fun Original(rows: List<TeletextRow>, mix: Boolean, blinkOn: Boolean, modifier: Modifier) {
+    private fun Original(rows: List<TeletextRow>, mix: Boolean, tick: IntState, modifier: Modifier) {
         val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; textAlign = Paint.Align.CENTER } }
         Canvas(modifier) {
+            val blinkOn = tick.intValue % 2 == 0
             val cellW = size.width / 40f
             val cellH = size.height / 25f
             paint.textScaleX = 1f
