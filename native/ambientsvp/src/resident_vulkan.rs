@@ -622,6 +622,11 @@ struct Core{
     stats:Mutex<Option<Arc<StatsPipelines>>>,stats_idle:Mutex<Vec<StatsJob>>,
 }
 pub struct VulkanResident(Arc<Core>);
+#[cfg(target_os="android")]
+impl VulkanResident{
+    pub(crate) fn device_lost(&self)->bool{self.0.lost.load(Ordering::Acquire)}
+    pub(crate) fn mark_device_lost(&self){self.0.lost.store(true,Ordering::Release);}
+}
 #[repr(C)]
 #[derive(Clone,Copy)]
 pub struct VulkanPicture{
@@ -1973,6 +1978,9 @@ pub unsafe extern "C" fn ambient_svp_vk_release(pair:*mut VulkanPair)->i32{
     if pair.is_null(){return -1;}
     let p=unsafe{&*pair};
     if p.fence==vk::Fence::null(){return -1;}
+    // An already confirmed loss is terminal for this device generation.
+    // Do not probe a dead device or recycle any of its resources.
+    if p.core.lost.load(Ordering::Acquire){unsafe{drop(Box::from_raw(pair))};return 1;}
     match unsafe{p.core.device.get_fence_status(p.fence)}{
         Ok(true)=>{let mut p=unsafe{Box::from_raw(pair)};p.recycle();drop(p);1}
         Ok(false)=>0,
@@ -1991,6 +1999,7 @@ pub unsafe extern "C" fn ambient_svp_vk_release_unsealed(pair:*mut VulkanPair,fe
     if pair.is_null()||fence==vk::Fence::null(){return -1;}
     let p=unsafe{&*pair};
     if p.fence!=vk::Fence::null()&&p.fence!=fence{return -1;}
+    if p.core.lost.load(Ordering::Acquire){unsafe{drop(Box::from_raw(pair))};return 1;}
     match unsafe{p.core.device.get_fence_status(fence)}{
         Ok(true)=>{unsafe{drop(Box::from_raw(pair))};1}
         Ok(false)=>0,

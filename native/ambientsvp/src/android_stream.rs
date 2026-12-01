@@ -194,6 +194,7 @@ struct DeviceOwner{
     ahb:Option<ash::android::external_memory_android_hardware_buffer::Device>,
     semaphore_fd:Option<ash::khr::external_semaphore_fd::Device>,
     output_caps:OutputFormatCapabilities,
+    lost:std::sync::atomic::AtomicBool,
     output_budget:Arc<Mutex<ByteBudget>>,adaptive_output_limit:u64,
 }
 impl Drop for DeviceOwner{
@@ -204,9 +205,16 @@ impl Drop for DeviceOwner{
 }
 impl DeviceOwner{
     fn d(&self)->&ash::Device{self.device.as_ref().unwrap()}
+    fn device_lost(&self)->bool{self.lost.load(std::sync::atomic::Ordering::Acquire)}
+    fn mark_device_lost(&self){self.lost.store(true,std::sync::atomic::Ordering::Release);}
+    fn vk_error(&self,e:vk::Result)->String{
+        if e==vk::Result::ERROR_DEVICE_LOST{self.mark_device_lost();}
+        err(e)
+    }
     fn ahb(&self)->&ash::android::external_memory_android_hardware_buffer::Device{self.ahb.as_ref().unwrap()}
     fn semaphore_fd(&self)->&ash::khr::external_semaphore_fd::Device{self.semaphore_fd.as_ref().unwrap()}
     fn ensure_output_format(&self,high:bool)->Result<()>{
+        if self.device_lost(){return Err("compositor device generation lost".into());}
         self.output_caps.ensure(high,||{
             let mut ext_in=vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEMORY);
             let info=vk::PhysicalDeviceImageFormatInfo2::default().format(output_format(high))
@@ -214,7 +222,7 @@ impl DeviceOwner{
                 .usage(OUTPUT_USAGE).push_next(&mut ext_in);
             let mut external=vk::ExternalImageFormatProperties::default();
             let mut format_props=vk::ImageFormatProperties2::default().push_next(&mut external);
-            unsafe{self.instance.get_physical_device_image_format_properties2(self.physical,&info,&mut format_props)}.map_err(err)?;
+            unsafe{self.instance.get_physical_device_image_format_properties2(self.physical,&info,&mut format_props)}.map_err(|e|self.vk_error(e))?;
             if !external.external_memory_properties.external_memory_features.contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE){
                 return Err("compositor AHB external format cannot be imported".into());
             }
@@ -227,6 +235,7 @@ impl DeviceOwner{
         let instance=unsafe{entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app),None)}.map_err(err)?;
         let mut owner=Self{_entry:entry,instance,device:None,physical:vk::PhysicalDevice::null(),queue:vk::Queue::null(),family:0,memory:OrdinaryMemoryTypes::new(&vk::PhysicalDeviceMemoryProperties::default()),
             ahb:None,semaphore_fd:None,output_caps:OutputFormatCapabilities::default(),
+            lost:std::sync::atomic::AtomicBool::new(false),
             output_budget:Arc::new(Mutex::new(ByteBudget::new(u64::MAX))),adaptive_output_limit:0};
         let names=[c"VK_ANDROID_external_memory_android_hardware_buffer",c"VK_EXT_queue_family_foreign",c"VK_KHR_external_semaphore_fd"];
         let (p,family)=unsafe{owner.instance.enumerate_physical_devices()}.map_err(err)?.into_iter().find_map(|p|unsafe{
@@ -279,6 +288,7 @@ impl DisplayImage{
         let (buffer,charge)=recycled.map_or((ptr::null_mut(),None),RecycledBuffer::take);
         let mut s=Self{owner,buffer,image:vk::Image::null(),view:vk::ImageView::null(),
             memory:vk::DeviceMemory::null(),signal,signal_exported:false,leased:false,charge};
+        if s.owner.device_lost(){return Err("compositor device generation lost".into());}
         // GPU_SAMPLED_IMAGE | GPU_COLOR_OUTPUT | COMPOSER_OVERLAY.
         // Never request CPU-readable/writable allocations.
         let desc=Desc{width,height,layers:1,format:if high{0x16}else{1},usage:(1<<8)|(1<<9)|(1<<11),..Default::default()};
@@ -287,7 +297,7 @@ impl DisplayImage{
         let ahb=s.owner.ahb();
         let mut fmt=vk::AndroidHardwareBufferFormatPropertiesANDROID::default();
         let mut props=vk::AndroidHardwareBufferPropertiesANDROID::default().push_next(&mut fmt);
-        unsafe{ahb.get_android_hardware_buffer_properties(s.buffer.cast_const(),&mut props)}.map_err(err)?;
+        unsafe{ahb.get_android_hardware_buffer_properties(s.buffer.cast_const(),&mut props)}.map_err(|e|s.owner.vk_error(e))?;
         let (size,bits)=(props.allocation_size,props.memory_type_bits);
         if size==0 || fmt.format!=format ||
             !fmt.format_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE){
@@ -311,19 +321,19 @@ impl DisplayImage{
                 .image_type(vk::ImageType::TYPE_2D).format(format)
                 .extent(vk::Extent3D{width,height,depth:1}).mip_levels(1).array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1).tiling(vk::ImageTiling::OPTIMAL)
-                .usage(OUTPUT_USAGE).sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(err)?;
+                .usage(OUTPUT_USAGE).sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(|e|s.owner.vk_error(e))?;
             let index=s.owner.memory.prefer_device_local(bits)
                 .ok_or("no compositor AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(s.image);
             let mut import=vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(s.buffer);
             s.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(size).memory_type_index(index)
-                .push_next(&mut dedicated).push_next(&mut import),None).map_err(err)?;
-            d.bind_image_memory(s.image,s.memory,0).map_err(err)?;
+                .push_next(&mut dedicated).push_next(&mut import),None).map_err(|e|s.owner.vk_error(e))?;
+            d.bind_image_memory(s.image,s.memory,0).map_err(|e|s.owner.vk_error(e))?;
             s.view=d.create_image_view(&vk::ImageViewCreateInfo::default().image(s.image)
-                .view_type(vk::ImageViewType::TYPE_2D).format(format).subresource_range(range()),None).map_err(err)?;
+                .view_type(vk::ImageViewType::TYPE_2D).format(format).subresource_range(range()),None).map_err(|e|s.owner.vk_error(e))?;
             if s.signal==vk::Semaphore::null(){
                 let mut export=vk::ExportSemaphoreCreateInfo::default().handle_types(HANDLE);
-                s.signal=d.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export),None).map_err(err)?;
+                s.signal=d.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export),None).map_err(|e|s.owner.vk_error(e))?;
             }
         }
         Ok(s)
@@ -332,11 +342,12 @@ impl DisplayImage{
     // The semaphore still belongs to the submitted batch until its fence
     // retires; the compositor owns only the exported FD and AHB reference.
     fn export_signal(&mut self,fd:&ash::khr::external_semaphore_fd::Device)->Result<i32>{
+        if self.owner.device_lost(){return Err("compositor device generation lost".into());}
         if self.signal_exported||self.signal==vk::Semaphore::null(){
             return Err("display signal already exported or missing".into());
         }
         let fence=unsafe{fd.get_semaphore_fd(&vk::SemaphoreGetFdInfoKHR::default()
-            .semaphore(self.signal).handle_type(HANDLE))}.map_err(err)?;
+            .semaphore(self.signal).handle_type(HANDLE))}.map_err(|e|self.owner.vk_error(e))?;
         if fence< -1{return Err("invalid display sync_file".into());}
         self.signal_exported=true;
         Ok(fence)
@@ -365,15 +376,16 @@ impl Drop for BatchCommands{
 }
 impl BatchCommands{
     fn new(owner:Arc<DeviceOwner>)->Result<Self>{
+        if owner.device_lost(){return Err("compositor device generation lost".into());}
         let mut s=Self{owner,pool:vk::CommandPool::null(),command:vk::CommandBuffer::null(),fence:vk::Fence::null(),
             idle_signals:Vec::with_capacity(MAX_PHASES),spare_images:Vec::with_capacity(MAX_PHASES)};
         let d=s.owner.d();
         unsafe{
             s.pool=d.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(s.owner.family)
-                .flags(vk::CommandPoolCreateFlags::TRANSIENT),None).map_err(err)?;
+                .flags(vk::CommandPoolCreateFlags::TRANSIENT),None).map_err(|e|s.owner.vk_error(e))?;
             s.command=d.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(s.pool)
-                .level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1)).map_err(err)?[0];
-            s.fence=d.create_fence(&Default::default(),None).map_err(err)?;
+                .level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1)).map_err(|e|s.owner.vk_error(e))?[0];
+            s.fence=d.create_fence(&Default::default(),None).map_err(|e|s.owner.vk_error(e))?;
         }
         Ok(s)
     }
@@ -384,7 +396,11 @@ impl BatchCommands{
     // completion). Failed or unattempted exports may retain a signaled
     // payload and must be destroyed, not signaled again.
     fn cache_exported_signals(&mut self,images:&mut[DisplayImage])->bool{
-        if !matches!(unsafe{self.owner.d().get_fence_status(self.fence)},Ok(true)){return false;}
+        if self.owner.device_lost(){return false;}
+        match unsafe{self.owner.d().get_fence_status(self.fence)}{
+            Ok(true)=>{},Ok(false)=>return false,
+            Err(e)=>{self.owner.vk_error(e);return false;}
+        }
         for img in images{
             if self.idle_signals.len()>=MAX_PHASES{break;}
             if img.signal_exported&&img.signal!=vk::Semaphore::null(){
@@ -395,11 +411,12 @@ impl BatchCommands{
         true
     }
     fn reset(&self)->Result<()>{
+        if self.owner.device_lost(){return Err("compositor device generation lost".into());}
         let d=self.owner.d();
         unsafe{
-            if !d.get_fence_status(self.fence).map_err(err)?{return Err("compositor command bundle still active".into());}
-            d.reset_command_pool(self.pool,vk::CommandPoolResetFlags::empty()).map_err(err)?;
-            d.reset_fences(&[self.fence]).map_err(err)?;
+            if !d.get_fence_status(self.fence).map_err(|e|self.owner.vk_error(e))?{return Err("compositor command bundle still active".into());}
+            d.reset_command_pool(self.pool,vk::CommandPoolResetFlags::empty()).map_err(|e|self.owner.vk_error(e))?;
+            d.reset_fences(&[self.fence]).map_err(|e|self.owner.vk_error(e))?;
         }
         Ok(())
     }
@@ -438,6 +455,7 @@ impl Batch{
         preflight:Option<DisplayImage>,mut recycled:RecycledSelection,high:bool)->Result<Self>{
         // The fixed submission scratch below is bounded by the existing phase ABI.
         if phases.is_empty() || phases.len()>MAX_PHASES{return Err("invalid compositor phase count".into());}
+        if owner.device_lost(){return Err("compositor device generation lost".into());}
         let mut commands=if let Some(cached)=cached{cached.reset()?;cached}
             else{BatchCommands::new(owner.clone())?};
         let cmd=commands.command;let fence=commands.fence;
@@ -454,7 +472,7 @@ impl Batch{
         }
         let d=s.owner.d();
         unsafe{
-            d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(err)?;
+            d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(|e|s.owner.vk_error(e))?;
             let mut barriers=[vk::ImageMemoryBarrier::default();MAX_PHASES];
             let count=s.images.len();
             for (barrier,img) in barriers.iter_mut().zip(&s.images){
@@ -481,8 +499,8 @@ impl Batch{
             }
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::BOTTOM_OF_PIPE,
                 vk::DependencyFlags::empty(),&[],&[],&barriers[..count]);
-            d.end_command_buffer(cmd).map_err(err)?;
-            d.queue_submit(s.owner.queue,&[vk::SubmitInfo::default().command_buffers(&[cmd]).signal_semaphores(&signals[..count])],fence).map_err(err)?;
+            d.end_command_buffer(cmd).map_err(|e|s.owner.vk_error(e))?;
+            d.queue_submit(s.owner.queue,&[vk::SubmitInfo::default().command_buffers(&[cmd]).signal_semaphores(&signals[..count])],fence).map_err(|e|s.owner.vk_error(e))?;
             s.state=BatchState::SubmittedUnsealed;
             // The exact submit fence remains authoritative on failed seal.
             // Do not cancel or discard a submitted pair on a seal failure.
@@ -586,12 +604,32 @@ impl Stream{
         }
         Ok(s)
     }
+    // All three owners were constructed from this exact VkDevice. A
+    // confirmed device loss in any one is terminal for the entire stream.
+    // Other errors never establish retirement or trigger this transition.
+    fn sync_device_loss(&mut self)->bool{
+        let importer=unsafe{self.importer.as_ref()};
+        let resident=unsafe{self.resident.as_ref()};
+        if !self.owner.device_lost()&&!importer.is_some_and(|x|x.device_lost())&&
+            !resident.is_some_and(|x|x.device_lost()){return false;}
+        self.owner.mark_device_lost();
+        if let Some(x)=importer{x.mark_device_lost();}
+        if let Some(x)=resident{x.mark_device_lost();}
+        // No cache callback may publish another reference after loss.
+        {let mut pool=self.output_pool.lock().unwrap_or_else(|e|e.into_inner());pool.closed=true;pool.buffers.clear();}
+        self.idle_commands.clear();
+        self.preflight.take();
+        true
+    }
     fn reap(&mut self){
+        self.sync_device_loss();
         let mut i=0;
         while i<self.batches.len(){
             if !self.batches[i].reap(){i+=1;continue;}
             let mut batch=self.batches.swap_remove(i);
-            if self.idle_commands.len()<MAX_BATCHES{
+            // Pair retirement can itself discover loss. Propagate before
+            // any compositor resource can enter the idle command cache.
+            if !self.sync_device_loss()&&self.idle_commands.len()<MAX_BATCHES{
                 if let Some(commands)=batch.take_retired_commands(){self.idle_commands.push(commands);}
             }
         }
@@ -601,6 +639,7 @@ impl Stream{
         for job in [self.previous,self.older,self.lookahead]{
             if !job.is_null(){let _=unsafe{(&mut *job).reap_source()};}
         }
+        self.sync_device_loss();
     }
     fn reset(&mut self){
         for slot in [&mut self.previous,&mut self.older,&mut self.lookahead]{
@@ -617,6 +656,7 @@ impl Stream{
         if phases.is_empty() || phases.len()>MAX_PHASES || phases.iter().any(|p|!p.is_finite()||!(0.0..=1.0).contains(p)){
             return Err("invalid compositor phases".into());
         }
+        if self.sync_device_loss(){return Err("compositor device generation lost".into());}
         if self.batches.len()>=MAX_BATCHES{return Err("compositor GPU backpressure".into());}
         let recycled={
             let mut pool=self.output_pool.lock().unwrap_or_else(|e|e.into_inner());
@@ -683,6 +723,10 @@ pub unsafe extern "C" fn ambient_svp_android_stream_push(stream:*mut Stream,buff
     catch_unwind(AssertUnwindSafe(||{
         let s=unsafe{&mut *stream};
         s.reap();
+        if s.owner.device_lost(){
+            unsafe{std::slice::from_raw_parts_mut(out,count as usize)}.fill(DisplayOutput::default());
+            unsafe{release(context,-1)};return -4;
+        }
         let priming=s.previous.is_null()||s.extended&&s.lookahead.is_null();
         if (width,height)!=(s.width,s.height)||priming!=(count==0){
             unsafe{release(context,-1)};return -4;
@@ -728,6 +772,7 @@ pub unsafe extern "C" fn ambient_svp_android_stream_lease_output(stream:*mut Str
     if stream.is_null()||buffer.is_null()||producer< -1{return ptr::null_mut();}
     catch_unwind(AssertUnwindSafe(||{
         let s=unsafe{&mut *stream};
+        if s.sync_device_loss(){return ptr::null_mut();}
         let Some(img)=s.batches.iter_mut().filter(|b|b.state==BatchState::Published)
             .flat_map(|b|b.images.iter_mut()).find(|img|img.buffer==buffer&&!img.leased)
             else{return ptr::null_mut();};
@@ -757,8 +802,8 @@ pub unsafe extern "C" fn ambient_svp_android_stream_drain(stream:*mut Stream,pha
     if stream.is_null()||phases.is_null()||out.is_null()||count==0||count as usize>MAX_PHASES{return -4;}
     catch_unwind(AssertUnwindSafe(||{
         let s=unsafe{&mut *stream};s.reap();
-        if s.previous.is_null()||s.extended{return -4;}
         let out=unsafe{std::slice::from_raw_parts_mut(out,count as usize)};out.fill(DisplayOutput::default());
+        if s.owner.device_lost()||s.previous.is_null()||s.extended{return -4;}
         let phases=unsafe{std::slice::from_raw_parts(phases,count as usize)};
         if s.render(s.previous,s.previous,ptr::null_mut(),ptr::null_mut(),phases,out).is_err(){return -4;}
         s.reset();0
@@ -788,6 +833,33 @@ pub unsafe extern "C" fn ambient_svp_android_stream_destroy(stream:*mut Stream)-
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    #[ignore="requires a physical Android Vulkan device with compositor AHB extensions"]
+    fn compositor_loss_propagates_between_all_same_device_owners(){
+        // Inject a confirmed-loss marker only on a fresh stream with no
+        // submitted work. Do not simulate completion of pending GPU work.
+        for origin in 0..3{
+            let mut stream=Stream::new(64,64,0,None).unwrap();
+            assert!(!stream.sync_device_loss());
+            assert!(stream.preflight.is_some());
+            match origin{
+                0=>stream.owner.mark_device_lost(),
+                1=>unsafe{(&*stream.importer).mark_device_lost()},
+                _=>unsafe{(&*stream.resident).mark_device_lost()},
+            }
+            assert!(stream.sync_device_loss());
+            assert!(stream.owner.device_lost());
+            assert!(unsafe{(&*stream.importer).device_lost()});
+            assert!(unsafe{(&*stream.resident).device_lost()});
+            assert!(stream.preflight.is_none());
+            assert!(stream.output_pool.lock().unwrap().closed);
+            assert!(stream.idle_commands.is_empty());
+            assert!(stream.owner.ensure_output_format(false).is_err());
+            assert!(BatchCommands::new(stream.owner.clone()).is_err());
+            stream.reset();
+            stream.dispose();
+        }
+    }
     #[test]
     fn recycled_selection_is_bounded_lifo_and_drops_unconsumed_fds(){
         unsafe{

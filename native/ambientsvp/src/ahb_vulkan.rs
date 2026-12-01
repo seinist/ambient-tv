@@ -331,6 +331,8 @@ impl Core{
 }
 pub struct Importer(Arc<Core>);
 impl Importer{
+    pub(crate) fn device_lost(&self)->bool{self.0.lost.load(Ordering::Acquire)}
+    pub(crate) fn mark_device_lost(&self){self.0.lost.store(true,Ordering::Release);}
     pub(crate) fn enable_extended_budget(&self){
         if self.0.in_flight.load(Ordering::Acquire)==0{self.0.max_jobs.store(8,Ordering::Release);}
     }
