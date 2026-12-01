@@ -8,7 +8,6 @@ import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -725,7 +724,7 @@ private fun TeletextPageList(
 
 /** Draws 40 × 25 cells: background, text (double height stretched), mosaics as sixels. */
 @Composable
-private fun TeletextPageCanvas(rows: List<TeletextRow>, mix: Boolean, tick: IntState, modifier: Modifier) {
+internal fun TeletextPageCanvas(rows: List<TeletextRow>, mix: Boolean, tick: IntState, modifier: Modifier) {
     val latestRows = rememberUpdatedState(rows)
     val hasFlash = remember(rows) { teletextViewerHasVisibleFlash(rows) }
     val latestFlash = rememberUpdatedState(hasFlash)
