@@ -84,7 +84,7 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         check(state.contentEquals(intArrayOf(1, 1, expected, expected)))
         if (es3) {
             GLES30.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, state, 0)
-            check(state[0] == 0) { "FSRCNNX changed the independent read framebuffer" }
+            check(state[0] == 0) { "${label} changed the independent read framebuffer" }
             GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
         }
         GlUtil.checkGlError()
@@ -109,6 +109,13 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         }
         execute("FSRCNNX 8", Media3FsrcnnxEffect("fsrcnnx8", 32, 32), 16, 32)
         execute("FSRCNNX 16", Media3FsrcnnxEffect("fsrcnnx16", 32, 32), 16, 32)
+        // Use the same offset viewport and independent read-FBO checks for the
+        // remaining fragment scalers, including the no-intermediate fast paths.
+        execute("Mitchell separable", Media3KernelEffect("mitchell", 32, 32), 16, 32)
+        execute("Mitchell downscale", Media3KernelEffect("mitchell", 16, 16, downscaling = true), 32, 16)
+        execute("EWA Lanczos polar", Media3KernelEffect("ewa_lanczos", 32, 32), 16, 32)
+        execute("RAVU Lite active", Media3RavuEffect("ravu_lite_r3", 32, 32), 16, 32)
+        execute("RAVU Lite direct", Media3RavuEffect("ravu_lite_r3", 32, 32), 32, 32)
         val original = fbos[0]
         val scratch = fbos[1]
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, original)
