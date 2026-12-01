@@ -180,6 +180,17 @@ struct ambient_ahb_owner {
         s.texture = nullptr;
         return true;
     }
+    // First pressure tier: retire only other idle imports and their passes.
+    // Output images and held libplacebo wrappers are independent of these
+    // decoder imports; active slots and the selected picture remain intact.
+    bool trim_retired_imports(size_t selected) {
+        return pool.trim_other_retired(selected, [&](size_t i) {
+            auto &s = slots[i];
+            s.recording.invalidate();
+            return s.cache->evict_import_retired();
+        });
+    }
+
     // Call only with all other slots Free and the selected slot Recording,
     // before recording any new work. Destroy libplacebo wrappers first.
     // A failed wrapper retirement leaves the entire slot intact.
@@ -351,13 +362,22 @@ struct ambient_ahb_owner {
         if (!exact_cache_hit) s.recording.invalidate();
         VkResult result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
                                                     in.buffer_id, in.buffer_id_valid, in.raw_yuv);
-        // Retry exactly once after retiring cached resources. Never wait for
-        // or evict an active slot; the existing renderer fallback remains.
-        if ((result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) &&
-            evict_for_memory_pressure(ticket.index)) {
-            exact_cache_hit = false;
-            result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
-                                               in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+        // On actual memory pressure, first discard only retired peer imports
+        // while preserving their output textures. Retry only after releasing
+        // resources; if still OOM, keep the previous all-free full-eviction
+        // fallback. No waiting, active eviction or retry on device loss.
+        if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) {
+            if (trim_retired_imports(ticket.index)) {
+                exact_cache_hit = false;
+                result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
+                                                   in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+            }
+            if ((result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) &&
+                evict_for_memory_pressure(ticket.index)) {
+                exact_cache_hit = false;
+                result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
+                                                   in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+            }
         }
         if (result != VK_SUCCESS) return cancel_before_submit(s, result);
         if (in.raw_yuv ? !s.cache->imported()->raw_yuv() :

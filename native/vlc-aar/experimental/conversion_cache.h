@@ -139,11 +139,13 @@ public:
     }
 
     // Evict after full GPU retirement; keep the reusable output image.
-    void evict_import_retired() {
+    bool evict_import_retired() {
+        const bool had_import = imported_.has_value();
         pass_.reset();
         imported_.reset();
         buffer_ = nullptr;
         buffer_id_valid_ = false;
+        return had_import;
     }
     const ImportedImage *imported() const { return pass_ ? &*imported_ : nullptr; }
     const SamplePass *pass() const { return pass_ ? &*pass_ : nullptr; }

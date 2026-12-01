@@ -4,6 +4,36 @@
 using namespace ambient::vlc_ahb;
 int main() {
     {
+        SlotPool<3> pressure;
+        using PressureState = SlotPool<3>::State;
+        auto selected = pressure.acquire(pressure.epoch(), 0);
+        auto active = pressure.acquire(pressure.epoch(), 1);
+        assert(selected && active && pressure.submitted(active));
+        unsigned visited = 0;
+        auto trim = [&](size_t i) {
+            assert(i != selected.index && pressure.state(i) == PressureState::Free);
+            visited |= 1u << i;
+            return true;
+        };
+        assert(!pressure.trim_other_retired(3, trim) && visited == 0);
+        assert(!pressure.trim_other_retired(active.index, trim) && visited == 0);
+        assert(pressure.trim_other_retired(selected.index, trim) && visited == 4);
+        assert(pressure.state(active.index) == PressureState::Converting);
+        assert(pressure.converted(active) && pressure.begin_render(active));
+        assert(pressure.begin_reclaim(active));
+        visited = 0;
+        assert(pressure.trim_other_retired(selected.index, trim) && visited == 4);
+        assert(pressure.reclaimed(active));
+        visited = 0;
+        assert(pressure.trim_other_retired(selected.index, trim) && visited == 6);
+        visited = 0;
+        assert(!pressure.trim_other_retired(selected.index, [&](size_t i) {
+            visited |= 1u << i;
+            return false;
+        }) && visited == 6);
+        assert(pressure.cancel(selected) && pressure.drained());
+    }
+    {
         RetiredCommandRecording recording;
         const float full[4] = {0, 0, 1, 1};
         const float cropped[4] = {0.1f, 0.1f, 0.8f, 0.8f};

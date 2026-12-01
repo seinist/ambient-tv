@@ -136,6 +136,19 @@ public:
         return true;
     }
 
+    // Memory-pressure recovery before recording the selected slot. Only
+    // completely retired peers may release their cached resources. Visit
+    // every eligible peer, even if an earlier callback reclaimed memory.
+    template <class Evict> bool trim_other_retired(size_t selected, Evict evict) const {
+        if (state(selected) != State::Recording) return false;
+        bool reclaimed = false;
+        for (size_t i = 0; i < N; ++i) {
+            if (i != selected && slots_[i].state == State::Free && evict(i))
+                reclaimed = true;
+        }
+        return reclaimed;
+    }
+
     uint64_t epoch() const { return epoch_; }
     State state(size_t i) const {
         return i < N ? slots_[i].state : State::Quarantined;
