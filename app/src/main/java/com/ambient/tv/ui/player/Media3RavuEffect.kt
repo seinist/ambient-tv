@@ -53,6 +53,10 @@ private fun media3LutNextLine(text: String, endOfLine: Int, end: Int): Int {
     return if (text[endOfLine] == '\r' && endOfLine + 1 < end && text[endOfLine + 1] == '\n') endOfLine + 2 else endOfLine + 1
 }
 
+// Only ASCII uses the contiguous fast path. Other hexadecimal Unicode digits
+// and words split across lines keep the existing scalar decoder.
+private val MEDIA3_LUT_ASCII_HEX = IntArray(128) { it.toChar().digitToIntOrNull(16) ?: -1 }
+
 private val MEDIA3_LUT_SIZE = Regex("""//!SIZE (\d+) (\d+)""")
 
 /** Every `//!TEXTURE` block of an MPV shader by name; null if one is malformed. */
@@ -84,6 +88,34 @@ internal fun media3RavuLuts(mpvShader: String): Map<String, Media3RavuLut>? {
                 var right = lineEnd
                 while (left < right && mpvShader[left].isWhitespace()) left++
                 while (right > left && mpvShader[right - 1].isWhitespace()) right--
+                // Decode complete little-endian float words without updating the
+                // per-nibble state. Do not look across a trimmed line boundary.
+                while (nibble == 0 && right - left >= 8) {
+                    if (index >= values.size) return null
+                    val c0 = mpvShader[left].code
+                    val c1 = mpvShader[left + 1].code
+                    val c2 = mpvShader[left + 2].code
+                    val c3 = mpvShader[left + 3].code
+                    val c4 = mpvShader[left + 4].code
+                    val c5 = mpvShader[left + 5].code
+                    val c6 = mpvShader[left + 6].code
+                    val c7 = mpvShader[left + 7].code
+                    if ((c0 or c1 or c2 or c3 or c4 or c5 or c6 or c7) >= 128) break
+                    val d0 = MEDIA3_LUT_ASCII_HEX[c0]
+                    val d1 = MEDIA3_LUT_ASCII_HEX[c1]
+                    val d2 = MEDIA3_LUT_ASCII_HEX[c2]
+                    val d3 = MEDIA3_LUT_ASCII_HEX[c3]
+                    val d4 = MEDIA3_LUT_ASCII_HEX[c4]
+                    val d5 = MEDIA3_LUT_ASCII_HEX[c5]
+                    val d6 = MEDIA3_LUT_ASCII_HEX[c6]
+                    val d7 = MEDIA3_LUT_ASCII_HEX[c7]
+                    if ((d0 or d1 or d2 or d3 or d4 or d5 or d6 or d7) < 0) return null
+                    val value = Float.fromBits((d0 shl 4) or d1 or (d2 shl 12) or (d3 shl 8) or
+                        (d4 shl 20) or (d5 shl 16) or (d6 shl 28) or (d7 shl 24))
+                    if (!value.isFinite()) return null
+                    values[index++] = value
+                    left += 8
+                }
                 while (left < right) {
                     if (index >= values.size) return null
                     val ch = mpvShader[left++]

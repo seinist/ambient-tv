@@ -37,4 +37,44 @@ class Media3ShaderLutParserTest {
         }
         assertNull(media3RavuLuts(block("a") + block("b", "0")))
     }
+
+    @Test fun contiguousAndWrappedWordsPreserveAllFiniteFloatBits() {
+        // Signed zero, subnormal, and both finite extremes.
+        val expected = listOf(Int.MIN_VALUE, 1, 0x7f7fffff, 0xff7fffff.toInt())
+        val words = "0000008001000000ffff7f7fffff7fff"
+        for (wrap in 1..32) {
+            for (separator in listOf("\n", "\r\n", "\r")) {
+                for (data in listOf(words, words.uppercase(), words.map { c ->
+                    when (c) {
+                        in '0'..'9' -> '０' + (c - '0')
+                        in 'a'..'f' -> 'ａ' + (c - 'a')
+                        else -> c
+                    }
+                }.joinToString(""))) {
+                    val wrapped = data.chunked(wrap).joinToString("\n") { "  $it  " }
+                    val table = media3RavuLuts(block("a", wrapped).replace("\n", separator))!!.getValue("a")
+                    assertEquals(expected, table.values.map { it.toRawBits() })
+                }
+            }
+        }
+    }
+
+    @Test fun rejectsInvalidDigitsAndNonfiniteWordsAtEveryWordBoundary() {
+        for (index in payload.indices) {
+            for (invalid in listOf('x', '\u0000', '\u0080')) {
+                val damaged = payload.replaceRange(index, index + 1, invalid.toString())
+                for (wrap in listOf(7, 8, 9, 32)) {
+                    assertNull(media3RavuLuts(block("a", damaged.chunked(wrap).joinToString("\n"))))
+                }
+            }
+        }
+        for (word in 0..3) {
+            for (invalid in listOf("0000807f", "0000c07f", "000080ff")) {
+                val damaged = payload.replaceRange(word * 8, word * 8 + 8, invalid)
+                for (wrap in 1..32) {
+                    assertNull(media3RavuLuts(block("a", damaged.chunked(wrap).joinToString("\n"))))
+                }
+            }
+        }
+    }
 }
