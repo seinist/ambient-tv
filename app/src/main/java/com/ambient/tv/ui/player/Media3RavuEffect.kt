@@ -216,8 +216,9 @@ private class Media3RavuShaderProgram(
         ravuActive = minOf(width.toDouble() / inputWidth, height.toDouble() / inputHeight) >= MEDIA3_RAVU_MIN_SCALE
         try {
             if (ravuActive) {
-                intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision)
-                luma = media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision)
+                val capabilities = media3CurrentGlCapabilities()
+                intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision, capabilities)
+                luma = media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision, capabilities)
                 step2.setSamplerTexIdUniform("uTexSampler", checkNotNull(intermediate).texture, 0)
             }
             val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())

@@ -187,10 +187,11 @@ void main() {
         if (inputWidth.toLong() * 2L > max || inputHeight.toLong() * 2L > max)
             throw VideoFrameProcessingException("NNEDI3 2x target exceeds GPU texture limit")
         try {
-            targets += media3Intermediate(width, height, false)       // predict missing Y rows
-            targets += media3Intermediate(width, height * 2, false)   // interleaved Y
-            targets += media3Intermediate(width, height * 2, false)   // predict missing X columns
-            targets += media3Intermediate(width * 2, height * 2, false) // interleaved X
+            val capabilities = media3CurrentGlCapabilities()
+            targets += media3Intermediate(width, height, false, capabilities)       // predict missing Y rows
+            targets += media3Intermediate(width, height * 2, false, capabilities)   // interleaved Y
+            targets += media3Intermediate(width, height * 2, false, capabilities)   // predict missing X columns
+            targets += media3Intermediate(width * 2, height * 2, false, capabilities) // interleaved X
             programs.forEachIndexed { i, program ->
                 val sourceHeight = if (i < 2) height else height * 2
                 program.setFloatsUniformIfPresent("uHookedSize", floatArrayOf(width.toFloat(), sourceHeight.toFloat()))
