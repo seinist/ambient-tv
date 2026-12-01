@@ -193,6 +193,30 @@ class AudioMultichannelTest {
         assertEquals(null, audioOutputKind(emptyList()))
     }
 
+    @Test fun liveSummaryUsesSelectedAudioPlanInsteadOfRouteBitstreamCapability() {
+        val route = AudioRouteCapabilities(setOf("ac3", "eac3"), 8, true)
+        val options = AudioOptions(output = "auto")
+        val aac = planAudioOutput(options, "aac", route, "media3", true, sourceChannels = 2)
+        val summary = audioRouteSummary(route, options, true, 2, plan = aac)
+        assertFalse(summary.bitstream)
+        assertEquals(AudioOutputMode.PCM, summary.plannedMode)
+        val encoded = planAudioOutput(options, "ac3", route, "media3", true, sourceChannels = 6)
+        assertTrue(audioRouteSummary(route, options, true, 6, plan = encoded).bitstream)
+        assertEquals(null, audioRouteSummary(route, options, true, null).plannedMode)
+    }
+
+    @Test fun liveSummaryReportsEffectiveStereoFallbackWithoutChangingSavedSettings() {
+        val route = AudioRouteCapabilities(setOf("ac3"), 8, true)
+        val options = AudioOptions(output = "auto", forceChannels = 8)
+        val plan = AudioOutputPlan(AudioOutputMode.PCM, channels = "stereo")
+        val summary = audioRouteSummary(route, options, true, 6, plan = plan, forceStereoPcm = true)
+        assertEquals(2, summary.channels)
+        assertEquals(0, summary.forcedChannels)
+        assertFalse(summary.bitstream)
+        assertTrue(summary.stereoMixHint)
+        assertEquals(8, options.forceChannels)
+    }
+
     // F1: plan log
 
     @Test fun planLogNamesSwitchesAndDevices() {
