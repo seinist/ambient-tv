@@ -36,11 +36,13 @@ fn range()->vk::ImageSubresourceRange{
     vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1)
 }
 /// Per-job submission objects, recycled only after a positively signaled
-/// fence. The descriptor pool has a fixed per-importer size and is reset
-/// before reuse; its single set is reallocated for the job's converter.
+/// fence. Keep one descriptor set and its exact immutable-sampler owner.
+/// A different converter resets the pool; matching converters overwrite
+/// all image bindings before recording again.
 struct ImportCommands{
     device:ash::Device,pool:vk::CommandPool,cmd:vk::CommandBuffer,fence:vk::Fence,
     descriptors:vk::DescriptorPool,
+    set:vk::DescriptorSet,descriptor_owner:Option<Arc<Converter>>,
     // Both binary semaphores must have an unsignaled permanent payload.
     // Wait imports are temporary and consumed by the retired queue wait;
     // signal semaphores are admitted only after successful SYNC_FD export.
@@ -57,16 +59,19 @@ impl Drop for ImportCommands{
 }
 impl ImportCommands{
     fn acquire(core:&Core)->Result<Self>{
+        if core.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         let cached=core.idle_commands.lock().unwrap_or_else(|e|e.into_inner()).pop();
         if let Some(x)=cached{
             unsafe{
-                // Pools were reset after positive retirement, before publication.
+                // The command pool was reset after positive retirement.
+                // The descriptor set is idle, not necessarily populated.
                 x.device.reset_fences(&[x.fence]).map_err(|e|core.vk_error(e))?;
             }
             return Ok(x);
         }
         let mut x=Self{device:core.device.clone(),pool:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),
             fence:vk::Fence::null(),descriptors:vk::DescriptorPool::null(),
+            set:vk::DescriptorSet::null(),descriptor_owner:None,
             wait:vk::Semaphore::null(),signal:vk::Semaphore::null()};
         unsafe{
             x.pool=x.device.create_command_pool(&vk::CommandPoolCreateInfo::default()
@@ -557,6 +562,7 @@ pub struct Job{
     output:vk::Image,output_memory:vk::DeviceMemory,output_view:vk::ImageView,output_bytes:u64,
     destination:Option<Destination>,chroma:Option<Destination>,
     pool:vk::DescriptorPool,commands:vk::CommandPool,cmd:vk::CommandBuffer,fence:vk::Fence,
+    set:vk::DescriptorSet,descriptor_owner:Option<Arc<Converter>>,
     wait:vk::Semaphore,signal:vk::Semaphore,wait_active:bool,signal_exported:bool,
     frame:Option<Box<Frame>>,completed:bool,recyclable:bool,commands_reset:bool,
     consumers:AtomicU32,
@@ -574,10 +580,12 @@ impl Drop for Job{
         if can_cache{
             let d=&self.core.device;
             let mut idle=self.core.idle_commands.lock().unwrap_or_else(|e|e.into_inner());
-            if idle.len()<self.core.max_jobs.load(Ordering::Acquire) as usize{
+            if !self.core.lost.load(Ordering::Acquire)&&idle.len()<self.core.max_jobs.load(Ordering::Acquire) as usize{
                 idle.push(ImportCommands{device:d.clone(),pool:std::mem::replace(&mut self.commands,vk::CommandPool::null()),
                     cmd:self.cmd,fence:std::mem::replace(&mut self.fence,vk::Fence::null()),
                     descriptors:std::mem::replace(&mut self.pool,vk::DescriptorPool::null()),
+                    set:std::mem::replace(&mut self.set,vk::DescriptorSet::null()),
+                    descriptor_owner:self.descriptor_owner.take(),
                     wait:std::mem::replace(&mut self.wait,vk::Semaphore::null()),
                     // Failed or missing export may leave a signaled payload.
                     // Destroy that semaphore rather than returning it idle.
@@ -586,13 +594,15 @@ impl Drop for Job{
                     }else{vk::Semaphore::null()}});
             }
         }
-        // Dispose of any remaining descriptor/command references before
-        // destroying the source view and its immutable sampler.
+        // Destroy remaining command/descriptor objects before dropping
+        // their immutable sampler owner. Cached sets may contain undefined
+        // image descriptors, but are never used before a full rewrite.
         unsafe{
             let d=&self.core.device;
             d.destroy_command_pool(self.commands,None);
             d.destroy_descriptor_pool(self.pool,None);
         }
+        self.descriptor_owner.take();
         self.retire_source_resources(can_cache);
         let d=&self.core.device;
         if can_cache && self.destination.is_none() && self.output_bytes!=0{
@@ -618,9 +628,11 @@ impl Drop for Job{
     }
 }
 impl Job{
-    // Reset only the conversion's own command and descriptor pools, never
-    // the fence. Output consumers use independent submissions and resources.
-    // Once done, the same bundle can be cached without another pool reset.
+    // Reset only the conversion's command pool, never its fence. The
+    // retired descriptor set can survive destruction of referenced image
+    // views (their descriptors become undefined). Keep its immutable
+    // sampler owner until the set/pool is destroyed or reset. Every used
+    // binding is overwritten before recording the next command buffer.
     fn reset_conversion_commands(&mut self)->bool{
         if self.core.lost.load(Ordering::Acquire){return false;}
         if self.commands_reset{return true;}
@@ -629,16 +641,12 @@ impl Job{
         if let Err(e)=unsafe{d.reset_command_pool(self.commands,vk::CommandPoolResetFlags::empty())}{
             self.core.vk_error(e);return false;
         }
-        if self.pool!=vk::DescriptorPool::null(){
-            if let Err(e)=unsafe{d.reset_descriptor_pool(self.pool,vk::DescriptorPoolResetFlags::empty())}{
-                self.core.vk_error(e);return false;
-            }
-        }
         self.commands_reset=true;
         true
     }
-    // Called after descriptor references are reset/destroyed, and either
+    // Called after command references are reset/destroyed, and either
     // producer completion is proven or the job is being safely discarded.
+    // Idle descriptors must be rewritten before their next use.
     // The source is not sampled by resident pairs: only the owned output
     // remains live for those consumers.
     fn retire_source_resources(&mut self,recycle:bool){
@@ -707,6 +715,7 @@ impl Job{
             source_view:vk::ImageView::null(),converter:None,source_key:None,source_identity:None,source_bytes:0,
             output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),output_bytes:0,destination,chroma,
             pool:vk::DescriptorPool::null(),commands:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),fence:vk::Fence::null(),
+            set:vk::DescriptorSet::null(),descriptor_owner:None,
             wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),wait_active:false,signal_exported:false,
             frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0)};
         unsafe{AHardwareBuffer_acquire(j.buffer)};
@@ -849,6 +858,8 @@ impl Job{
         self.cmd=bundle.cmd;
         self.fence=std::mem::replace(&mut bundle.fence,vk::Fence::null());
         self.pool=std::mem::replace(&mut bundle.descriptors,vk::DescriptorPool::null());
+        self.set=std::mem::replace(&mut bundle.set,vk::DescriptorSet::null());
+        self.descriptor_owner=bundle.descriptor_owner.take();
         self.wait=std::mem::replace(&mut bundle.wait,vk::Semaphore::null());
         self.signal=std::mem::replace(&mut bundle.signal,vk::Semaphore::null());
         let d=&self.core.device;
@@ -877,6 +888,7 @@ impl Job{
         Ok(())
     }
     fn record_submit(&mut self)->Result<()>{
+        if self.core.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         let d=&self.core.device;
         // A converted external-format descriptor can consume more than
         // one combined sampler slot. Reserve up to the device stage budget
@@ -894,15 +906,28 @@ impl Job{
             if self.pool==vk::DescriptorPool::null(){
                 self.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes),None).map_err(|e|self.core.vk_error(e))?;
             }
-            // Exactly one descriptor is requested. Avoid ash's Vec-returning
-            // convenience wrapper on every frame; preserve the same ABI and
-            // propagate allocation failure without publishing a partial set.
-            let layouts=[converter.set_layout];
-            let allocate=vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.pool).set_layouts(&layouts);
-            let mut set=vk::DescriptorSet::null();
-            let status=(d.fp_v1_0().allocate_descriptor_sets)(d.handle(),&allocate,&mut set);
-            if status!=vk::Result::SUCCESS{return Err(self.core.vk_error(status));}
-            if set==vk::DescriptorSet::null(){return Err("AHB descriptor allocation returned null".into());}
+            // Exact Arc identity, not merely equal format keys: a converter
+            // rebuilt after LRU eviction has a different immutable sampler.
+            let same=self.set!=vk::DescriptorSet::null()&&self.descriptor_owner.as_ref()
+                .is_some_and(|owner|Arc::ptr_eq(owner,&converter));
+            if !same{
+                if self.set!=vk::DescriptorSet::null(){
+                    d.reset_descriptor_pool(self.pool,vk::DescriptorPoolResetFlags::empty()).map_err(|e|self.core.vk_error(e))?;
+                    self.set=vk::DescriptorSet::null();
+                    self.descriptor_owner.take();
+                }
+                let layouts=[converter.set_layout];
+                let allocate=vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.pool).set_layouts(&layouts);
+                let mut set=vk::DescriptorSet::null();
+                // Retain the sampler even if allocation fails unexpectedly;
+                // the destructor destroys the pool before dropping the owner.
+                self.descriptor_owner=Some(converter.clone());
+                let status=(d.fp_v1_0().allocate_descriptor_sets)(d.handle(),&allocate,&mut set);
+                if status!=vk::Result::SUCCESS{return Err(self.core.vk_error(status));}
+                if set==vk::DescriptorSet::null(){return Err("AHB descriptor allocation returned null".into());}
+                self.set=set;
+            }
+            let set=self.set;
             let input=[vk::DescriptorImageInfo::default().image_view(self.source_view).image_layout(vk::ImageLayout::GENERAL)];
             let output=[vk::DescriptorImageInfo::default().image_view(self.output_view).image_layout(vk::ImageLayout::GENERAL)];
             let chroma_output=[vk::DescriptorImageInfo::default().image_view(self.chroma.map_or(vk::ImageView::null(),|uv|uv.view)).image_layout(vk::ImageLayout::GENERAL)];
@@ -978,6 +1003,7 @@ impl Job{
             if !sync.waits().is_empty(){submit=submit.wait_semaphores(sync.waits()).wait_dst_stage_mask(&stages[..sync.waits().len()]);}
             if self.destination.is_some(){submit=submit.push_next(&mut timeline);}
             // Caller owns external synchronization of this exact queue.
+            if self.core.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
             d.queue_submit(self.core.queue,&[submit],self.fence).map_err(|e|self.core.vk_error(e))?;
         }
         Ok(())
@@ -1184,6 +1210,7 @@ mod device_tests{
         let context=(&count as *const std::cell::Cell<usize>).cast_mut().cast::<c_void>();
         let mut previous=None;
         let mut previous_sync:Option<(vk::Semaphore,vk::Semaphore,vk::Fence)>=None;
+        let mut previous_descriptor:Option<(vk::DescriptorSet,Arc<Converter>)>=None;
         for pass in 0..2{
             let borrowed=unsafe{Frame::borrowed(owner.buffer,owner.acquire_fd,crop,
                 info.timestamp_ns,context,count_pool_test_release,false)}
@@ -1203,6 +1230,14 @@ mod device_tests{
                 assert_eq!(j.fence,fence,"retired conversion fence must be reused");
             }
             let sync_handles=(j.wait,if j.signal_exported{j.signal}else{vk::Semaphore::null()},j.fence);
+            let descriptor_owner=j.descriptor_owner.as_ref().unwrap();
+            assert!(Arc::ptr_eq(descriptor_owner,j.converter.as_ref().unwrap()));
+            assert_ne!(j.set,vk::DescriptorSet::null());
+            if let Some((set,owner))=previous_descriptor.as_ref(){
+                assert!(Arc::ptr_eq(owner,descriptor_owner));
+                assert_eq!(*set,j.set,"same converter must retain the retired descriptor set");
+            }
+            let descriptor=(j.set,descriptor_owner.clone());
             let source_key=j.source_key.expect("imported AHB must have an exact cache key");
             let output_key=ImageKey::Output{width:info.width,height:info.height,
                 format:j.output_format().as_raw()};
@@ -1243,6 +1278,9 @@ mod device_tests{
                 let j=unsafe{&*job};
                 assert!(j.source_identity.is_none()&&j.source.is_null()&&j.source_bytes==0);
                 assert_eq!(j.output,handles.3,"retirement must preserve the consumer output");
+                assert_eq!(j.set,descriptor.0);
+                assert!(Arc::ptr_eq(j.descriptor_owner.as_ref().unwrap(),&descriptor.1));
+                assert!(j.converter.is_none(),"source converter ownership has retired");
                 let resources=core.resources.lock().unwrap_or_else(|e|e.into_inner());
                 let pool=&resources.idle;
                 assert_eq!(pool.contains_key(&ImageKey::Source(source_key)),stable);
@@ -1263,7 +1301,10 @@ mod device_tests{
                 let retired=idle.last().expect("completed commands must be pooled");
                 assert_eq!((retired.wait,retired.signal,retired.fence),sync_handles,
                     "only exported signal payloads enter the command pool");
+                assert_eq!(retired.set,descriptor.0);
+                assert!(Arc::ptr_eq(retired.descriptor_owner.as_ref().unwrap(),&descriptor.1));
             }
+            previous_descriptor=Some(descriptor);
             previous=Some(handles);
             previous_sync=Some(sync_handles);
         }
