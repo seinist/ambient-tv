@@ -48,6 +48,22 @@ class HdrControlSamplingTest {
         assertEquals(3, handle.reads)
     }
 
+    @Test fun independentDisplayUpdatesDoNotChangeRendererEligibilityFacts() {
+        val path = SdrToHdrPath(SdrToHdrPlayerKind.VLC_GL, 3840, 2160, 60f,
+            blocked = true, reason = SdrToHdrUnavailableReason.FRAME_BUDGET)
+        val handle = Handle(path)
+        val playback = hdrControlPlaybackFacts(display, demand) { handle }
+        val freshDisplay = HdrControlDisplayFacts(true, true, 1.75f, 450f, true)
+        val merged = playback.withHdrControlDisplay(freshDisplay, "auto", true)
+        assertEquals(playback.copy(mode = "auto", reducedEffects = true, ratio = 1.75f,
+            peakNits = 450f), merged)
+        assertEquals(1, handle.reads)
+        assertEquals(merged.copy(displayHdr = false, wideColor = false, ratio = null,
+            peakNits = null, hdr10Supported = false),
+            merged.withHdrControlDisplay(HdrControlDisplayFacts(), "auto", true))
+        assertEquals(1, handle.reads)
+    }
+
     @Test fun missingEngineIsNotConfusedWithAnExistingUnsupportedEngine() {
         val unsupported = Handle(null)
         assertEquals(display.copy(player = SdrToHdrPlayerKind.MPV_UNSUPPORTED, pathBlocked = true),
