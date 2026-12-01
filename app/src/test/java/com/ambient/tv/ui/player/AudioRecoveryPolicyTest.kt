@@ -65,6 +65,23 @@ class AudioRecoveryPolicyTest {
         }
     }
 
+    @Test fun intermediatePcmRouteKeepsSurroundWithConfirmedAc3() {
+        val options = AudioOptions(conversionLocation = "server", output = "auto")
+        val quad = arc.copy(pcmChannels = 4)
+        assertEquals("ac3", serverAudioTarget(options, quad, 6))
+        assertTrue(shouldConvertAudioOnServer(options, "truehd", 6, quad, true))
+        assertEquals(6, serverAudioChannels(options, quad, 6, "ac3"))
+        assertEquals("aac", serverAudioTarget(options, quad, 4))
+        assertFalse(shouldConvertAudioOnServer(options, "aac", 4, quad, true))
+        assertEquals("aac", serverAudioTarget(options, quad.copy(pcmChannels = 6), 8))
+        assertEquals("aac", serverAudioTarget(options.copy(output = "pcm"), quad, 6))
+        assertEquals("aac", serverAudioTarget(options.copy(localFallback = "off"), quad, 6))
+        assertEquals("aac", serverAudioTarget(options.copy(channels = "stereo"), quad, 6))
+        assertEquals("eac3", serverAudioTarget(options, quad.copy(passthrough = setOf("ac3", "eac3")), 6))
+        AudioCodecRejects.reject("ac3")
+        assertEquals("aac", serverAudioTarget(options, quad, 6))
+    }
+
     @Test fun runtimeServerRecoveryIsBoundedAndRespectsFallbackOff() {
         val options = AudioOptions(conversionLocation = "server")
         assertTrue(shouldAttemptServerAudioRecovery(options, true, false, false))
