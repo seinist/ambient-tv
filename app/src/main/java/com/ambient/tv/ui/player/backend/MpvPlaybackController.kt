@@ -55,6 +55,7 @@ class MpvPlaybackController(
     // Declared before the owner thread can start and construct the engine.
     private val preparationState = com.ambient.tv.ui.player.PlaybackPreparationState()
     private var ownedSurface: Surface? = null // independent Surface reference; owner thread only
+    private var ownedHdrSurfaceGeneration: Long? = null // owner thread, set only after native attach
     private var surfaceIdentity: Surface? = null // UI's SurfaceHolder identity
     private var retiringSurfaceIdentity: Surface? = null // last requested detach, UI thread only
     @Volatile private var surfaceGeneration = 0L // main writes, owner validates before attaching
@@ -507,6 +508,7 @@ class MpvPlaybackController(
                 // if retiring the old VO throws. After transfer, retain it until confirmed detach.
                 var transferred = false
                 try {
+                    ownedHdrSurfaceGeneration = null
                     player.detachSurface()
                     ownedSurface?.release()
                     // Detach may have blocked while a new Surface generation was requested.
@@ -520,6 +522,8 @@ class MpvPlaybackController(
                         if (generation != surfaceGeneration || released || !copy.isValid || ownedSurface !== copy) return
                         surfaceGate.attaching()
                         player.attachSurface(copy, width, height)
+                        ownedHdrSurfaceGeneration = generation
+                        queries["uiHdrStandard"]?.sampled = 0L
                         sample()
                     }
                     // The mailbox already retired the prior window. Do not
@@ -542,6 +546,7 @@ class MpvPlaybackController(
         if (!released) {
             val ticket = surfaceGate.requestDetach()
             mailbox.submit("surface-detach", keepOnClose = true) {
+                ownedHdrSurfaceGeneration = null
                 engine?.detachSurface()
                 // An exception is not evidence that the VO has stopped. Only acknowledge
                 // the detach after the native operation succeeds; release can settle it later.
@@ -674,7 +679,18 @@ class MpvPlaybackController(
     fun configuredVideoOutput(): String? = read("configuredVideoOutput", null, 750L) { configuredVideoOutput() }
     fun audioOutputFormat(): String? = read("audioOutputFormat", null, 750L) { audioOutputFormat() }
     fun audioOutputDriver(): String? = read("audioOutputDriver", null, 750L) { audioOutputDriver() }
-    override fun uiHdrStandard(): HdrStandard? = read("uiHdrStandard", null, 250L) { uiHdrStandard() }
+    override fun uiHdrStandard(): HdrStandard? {
+        if (released || audioOnly || surfaceIdentity?.isValid != true ||
+            state.status.ended || state.status.error != null || backendUnresponsive) return null
+        val observation = read<MpvHdrSurfaceSample?>("uiHdrStandard", null, 250L) {
+            // Tag with the native owner's generation, never a newer UI request that
+            // may still be queued behind a detach or delayed HDR-analysis retirement.
+            ownedHdrSurfaceGeneration?.let {
+                MpvHdrSurfaceSample(it, SystemClock.elapsedRealtime(), uiHdrStandard())
+            }
+        }
+        return observation?.current(surfaceGeneration, SystemClock.elapsedRealtime())
+    }
     override fun sdrToHdrPath(): SdrToHdrPath = read("sdrToHdrPath", SdrToHdrPath(SdrToHdrPlayerKind.MPV_UNSUPPORTED, blocked = true), 250L) { sdrToHdrPath() }
 }
 
@@ -717,6 +733,12 @@ private data class MpvEngineState(
     val restoredOutputAudioSelection: Boolean = false,
     val restoreOutput: List<String?>? = null,
 )
+
+/** A cached transfer must belong to the currently attached producer, and remain fresh. */
+internal data class MpvHdrSurfaceSample(val generation: Long, val sampledAtMs: Long, val standard: HdrStandard?) {
+    fun current(surfaceGeneration: Long, nowMs: Long): HdrStandard? =
+        standard.takeIf { generation == surfaceGeneration && nowMs >= sampledAtMs && nowMs - sampledAtMs <= 1_000L }
+}
 
 /** Media info must be re-read when mpv reported a load/reconfigure since the last sample. */
 internal fun mpvMediaInfoChanged(sampledGeneration: Int, currentGeneration: Int): Boolean =
