@@ -50,6 +50,21 @@ def native_defaults(kotlin_type):
     return result
 
 
+def scalar_pq_reference(body):
+    """Restore only the original scalar PQ channel evaluation for the audit."""
+    replacements = (
+        ("vec3 pqEotf(vec3 code)", "float pqEotf(float code)"),
+        ("vec3 p = pow(clamp(code, 0.0, 1.0), vec3(1.0 / m2));",
+         "float p = pow(clamp(code, 0.0, 1.0), 1.0 / m2);"),
+        ("0.00001), vec3(1.0 / m1));", "0.00001), 1.0 / m1);"),
+        ("return pqEotf(code);", "return vec3(pqEotf(code.r), pqEotf(code.g), pqEotf(code.b));"),
+    )
+    for vector, scalar in replacements:
+        assert body.count(vector) == 1, "Update the scalar PQ reference for changed production source"
+        body = body.replace(vector, scalar)
+    return body
+
+
 def write_audit_header(destination):
     retro_path = GAMES / "GameRetroShaders.kt"
     retro = constants(retro_path)
@@ -131,6 +146,8 @@ def write_audit_header(destination):
     lines += ["return result; }", "inline libretrodroid::ShaderManager::Pass gameAuditHdrPass(bool hlg, bool linear) {",
               "return {" + raw(hdr_vertex) + ",hlg ? " + raw(hdr_body.replace('$hlg', '1')) + " : " +
               raw(hdr_body.replace('$hlg', '0')) + ",linear,1.0f,false}; }",
+              "inline libretrodroid::ShaderManager::Pass gameAuditPqScalarReference(bool linear) {",
+              "return {" + raw(hdr_vertex) + "," + raw(scalar_pq_reference(hdr_body).replace('$hlg', '0')) + ",linear,1.0f,false}; }",
               "inline libretrodroid::ShaderManager::Pass gameAuditScRgbPass(bool linear) {",
               "return {" + raw(hdr_vertex) + "," + raw(hdr_body.replace('$hlg', '2')) + ",linear,1.0f,false}; }",
               "inline std::vector<std::string> gameAuditEffects() { return {" +

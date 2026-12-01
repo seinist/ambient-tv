@@ -419,6 +419,23 @@ Image decodedReference(const Image& raw,bool hlg,int version) {
 
 void auditInput(Audit& audit) {
     const auto samples=patterns();
+    audit.run("transfer-reference", "PQ vector/scalar exact RGBA", [&] {
+        const int before=ambientShaderFallbacks;
+        for(bool linear:{false,true}) {
+            Video scalar(options(audit.version),prefixed(pixel(),gameAuditPqScalarReference(linear)),false,0,false,false,Rect(0,0,1,1),{});
+            Video vector(options(audit.version),prefixed(pixel(),gameAuditHdrPass(false,linear)),false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(scalar);setLayout(vector);
+            for(unsigned transfer:{1u,0u,2u,3u,99u,1u}) {
+                scalar.setSourceTransfer(transfer);vector.setSourceTransfer(transfer);
+                for(const auto& sample:samples) {
+                    uploadImage(scalar,sample.pixels);scalar.renderFrame(true);const auto reference=readImage();
+                    uploadImage(vector,sample.pixels);vector.renderFrame(true);const auto actual=readImage();
+                    require(reference==actual,sample.name+" PQ vector/scalar RGBA parity failed");
+                }
+            }
+        }
+        require(ambientShaderFallbacks==before,"unexpected fallback in PQ vector/scalar comparison");
+    });
     for(bool hlg:{false,true}) {
         std::vector<Image> decoded;
         for(const auto& sample:samples) decoded.push_back(decodedReference(sample.pixels,hlg,audit.version));
@@ -566,6 +583,18 @@ void auditPreciseInput(Audit& audit,bool fp16) {
         video.onNewFrame(pixels.data(),SOURCE,SOURCE,SOURCE*4u);
         require(pixels==original,"HDR10 upload modified the core input");
     };
+    audit.run("precise-transfer-reference", std::string(fp16 ? "FP16/" : "RGB10/")+"PQ vector/scalar exact RGBA", [&] {
+        const int before=ambientShaderFallbacks;
+        Video scalar(inputOptions(),prefixed(pixel(),gameAuditPqScalarReference(false)),fp16,0,false,false,Rect(0,0,1,1),{});
+        Video vector(inputOptions(),prefixed(pixel(),gameAuditHdrPass(false,false)),fp16,0,false,false,Rect(0,0,1,1),{});
+        setLayout(scalar);setLayout(vector);scalar.setSourceTransfer(1);vector.setSourceTransfer(1);
+        for(const auto& sample:samples) {
+            uploadPrecise(scalar,sample);scalar.renderFrame(true);const auto reference=readImage();
+            uploadPrecise(vector,sample);vector.renderFrame(true);const auto actual=readImage();
+            require(reference==actual,sample.name+" precise PQ vector/scalar RGBA parity failed");
+        }
+        require(ambientShaderFallbacks==before,"unexpected fallback in precise PQ vector/scalar comparison");
+    });
     for(bool hlg:{false,true}) {
         std::vector<Image> decoded;
         audit.run("precise-transfer-reference",std::string(fp16 ? "FP16/" : "RGB10/")+(hlg ? "HLG" : "PQ"),[&] {

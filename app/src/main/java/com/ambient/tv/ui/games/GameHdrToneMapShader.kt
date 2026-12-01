@@ -80,14 +80,14 @@ internal object GameHdrToneMapShader {
             const int INPUT_HLG = $hlg;
 
             // SMPTE ST 2084 EOTF: BT.2020 PQ -> absolute cd/m².
-            float pqEotf(float code) {
+            vec3 pqEotf(vec3 code) {
                 const float m1 = 0.1593017578125;
                 const float m2 = 78.84375;
                 const float c1 = 0.8359375;
                 const float c2 = 18.8515625;
                 const float c3 = 18.6875;
-                float p = pow(clamp(code, 0.0, 1.0), 1.0 / m2);
-                return 10000.0 * pow(max(p - c1, 0.0) / max(c2 - c3 * p, 0.00001), 1.0 / m1);
+                vec3 p = pow(clamp(code, 0.0, 1.0), vec3(1.0 / m2));
+                return 10000.0 * pow(max(p - c1, 0.0) / max(c2 - c3 * p, 0.00001), vec3(1.0 / m1));
             }
 
             // ITU-R BT.2100 HLG inverse OETF, approximate 1000-nit OOTF.
@@ -104,7 +104,7 @@ internal object GameHdrToneMapShader {
                     float sceneLuma = dot(scene, vec3(0.2627, 0.6780, 0.0593));
                     return scene * pow(max(sceneLuma, 0.00001), 0.2) * 1000.0;
                 }
-                return vec3(pqEotf(code.r), pqEotf(code.g), pqEotf(code.b));
+                return pqEotf(code);
             }
 
             vec3 sRgbEncode(vec3 linearRgb) {
