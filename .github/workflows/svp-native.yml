@@ -32,7 +32,8 @@ on:
       - 'scripts/tests/test_svp_pgo_metadata.sh'
       - 'scripts/svp_dependency.py'
       - 'scripts/tests/test_svp_updates.py'
-      - 'scripts/tests/test_mpv_fel_source_leases.py'
+      - 'scripts/tests/test_mpv_fel_*.py'
+      - 'scripts/tests/test_placebo_*.py'
       - 'scripts/tests/test_mpv_android_geometry.py'
       - 'scripts/tests/test_svp_mesa.sh'
       - 'scripts/vendor_svp_licenses.sh'
@@ -68,7 +69,8 @@ on:
       - 'scripts/tests/test_svp_pgo_metadata.sh'
       - 'scripts/svp_dependency.py'
       - 'scripts/tests/test_svp_updates.py'
-      - 'scripts/tests/test_mpv_fel_source_leases.py'
+      - 'scripts/tests/test_mpv_fel_*.py'
+      - 'scripts/tests/test_placebo_*.py'
       - 'scripts/tests/test_mpv_android_geometry.py'
       - 'scripts/tests/test_svp_mesa.sh'
       - 'scripts/vendor_svp_licenses.sh'
@@ -97,7 +99,8 @@ jobs:
           python3 scripts/svp_dependency.py
           bash scripts/tests/test_svp_pgo_metadata.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
-          python3 -m unittest discover -s scripts/tests -p test_mpv_fel_source_leases.py
+          python3 -m unittest discover -s scripts/tests -p 'test_mpv_fel_*.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_placebo_*.py'
           python3 -m unittest discover -s scripts/tests -p test_mpv_android_geometry.py
           python3 -m unittest discover -s scripts/tests -p test_mpv_stage_restore.py
           python3 -m unittest discover -s scripts/tests -p test_frame_transport_apk.py
