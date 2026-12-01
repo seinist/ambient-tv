@@ -6,6 +6,7 @@ import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.effect.BaseGlShaderProgram
+import java.nio.FloatBuffer
 
 /**
  * Shared GL plumbing for SSimDownscaler / SSimSuperRes.
@@ -60,6 +61,19 @@ internal abstract class Media3SsimProgram(
 internal fun Media3ShaderResources.ssimShader(body: String): GlProgram =
     acquire({ media3GlProgram(SSIM_FRAGMENT_COMMON + body) }, GlProgram::delete)
 
+/** All SSim programs borrow one vertex buffer and retain their program-local uniforms. */
+internal fun Media3ShaderResources.ssimGraphShader(
+    vertices: FloatBuffer, body: String, names: List<String>, inputUnits: BooleanArray, sizeName: String,
+): Media3GraphPass = Media3GraphPass.create(this, vertices, SSIM_FRAGMENT_COMMON + body, names, inputUnits,
+    sizeName = sizeName)
+
+internal fun Media3ShaderResources.ssimResizeGraphShader(vertices: FloatBuffer): Media3GraphPass =
+    Media3GraphPass.create(this, vertices, SSIM_FRAGMENT_COMMON + SSIM_RESIZE_SHADER,
+        listOf("uSource"), booleanArrayOf(true), extraUniforms = listOf(
+            "uInputSize" to 2, "uOutputSize" to 2, "uDirection" to 2, "uBC" to 2,
+            "uSquare" to 1, "uVariance" to 1,
+        )).also { it.configure(0, 0) }
+
 /** Configuration-owned resize command; null source means the current external frame. */
 internal class SsimResizeCommand(
     private val source: Media3Intermediate?,
@@ -74,6 +88,14 @@ internal class SsimResizeCommand(
     private val bc = floatArrayOf(b, c)
     private val squareInput = floatArrayOf(square)
     private val varianceMode = floatArrayOf(variance)
+
+    private val packed = floatArrayOf(sourceWidth.toFloat(), sourceHeight.toFloat(), width.toFloat(),
+        height.toFloat(), if (horizontal) 1f else 0f, if (horizontal) 0f else 1f, b, c, square, variance)
+
+    fun draw(frame: Media3FrameTargets, program: Media3GraphPass, external: Int) {
+        frame.focus(output.fbo, width, height)
+        program.draw(source?.texture ?: external, packed)
+    }
 
     fun draw(frame: Media3FrameTargets, program: GlProgram, external: Int) {
         frame.focus(output.fbo, width, height)
