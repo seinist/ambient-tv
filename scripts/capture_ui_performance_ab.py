@@ -118,6 +118,7 @@ def capture(args, output, run=command, sleep=time.sleep):
                 save(folder / f"after-{service}.txt", adb("shell", "dumpsys", service))
             need(configuration() == config, "Device configuration changed during audit")
             pair[side] = str(csv_path.relative_to(output))
+        pair["raw_sha256"] = [digest(output / pair[side]) for side in ("a", "b")]
         pairs.append(pair)
     result = {"mode": args.mode, "baseline_sha": baseline["commit"], "other_sha": candidate["commit"],
               "configuration": config, "expected_phases": phases, "pairs": pairs,
