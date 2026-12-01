@@ -391,17 +391,19 @@ fun PlaybackSessionContent(
     }
 
     val itemActionsReady = ownsSnapshot && !changingItem && !queuePending
-    // Native canSeekNow() is not necessarily a snapshot state. Keep sampling on the
-    // existing transport updates, but invalidate chrome only if its capability changes.
-    val canSeek by remember(transport) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            transport.value
-            BackgroundPlaybackSession.activeHandle()?.canSeekNow() == true
-        }
-    }
-    val restartAction = if (itemActionsReady && (onTimelineSeek != null || canSeek)) ::restart else null
     val hasTrailerNavigation = candidate != null || onPlayPrevious != null
-    val itemControls = if (metadata.hasVideo && !metadata.isLive && (!metadata.isTrailer || hasTrailerNavigation)) {
+    val hasItemControls = metadata.hasVideo && !metadata.isLive && (!metadata.isTrailer || hasTrailerNavigation)
+    val itemControls = if (hasItemControls) {
+        // Native seekability can require a synchronous renderer property read. Only
+        // observe it when a ready item really needs the native restart capability.
+        val canRestart = itemActionsReady && (onTimelineSeek != null ||
+            remember(transport) {
+                derivedStateOf(structuralEqualityPolicy()) {
+                    transport.value
+                    BackgroundPlaybackSession.activeHandle()?.canSeekNow() == true
+                }
+            }.value)
+        val restartAction = if (canRestart) ::restart else null
         rememberPlaybackItemControls(metadata.route, snapshot.generation, acquisitionKey, candidateKey,
             restart = restartAction,
             next = if (itemActionsReady && candidate != null) ({ playNext(automatic = false) }) else null,
