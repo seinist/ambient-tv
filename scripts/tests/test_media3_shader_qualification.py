@@ -37,6 +37,7 @@ CASES = {
         "PASS LUT GL resources: 32 exact plane readbacks",
         "PASS kernel anti-ringing: 432 exact RGBA8 output comparisons",
         "PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=true",
+        "PASS NIS packed LUT: 120 exact RGBA8 output comparisons",
     ]),
     "neural-compute": ("media3NeuralComputeShaders", "NEURAL COMPUTE", [
         "PASS neural compute FP16 storage-only image binding", "PASS neural luma sampled RGBA parity: R16F",
@@ -102,6 +103,7 @@ case "$*" in
         case "$MOCK_SCENARIO:$name" in
             missing-anime4k:anime4k) unset 'markers[5]';;
             missing-graph:fsrcnnx) unset 'markers[8]';;
+            missing-nis:lut) unset 'markers[3]';;
             missing-neural-model:neural-compute) unset 'markers[15]';;
             missing-neural-lifecycle:neural-compute) unset 'markers[16]';;
             wrong-read-binding:lut) markers[2]='PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=false';;
@@ -182,7 +184,8 @@ class Media3ShaderQualificationTest(unittest.TestCase):
     def test_full_catalog_and_es3_evidence_are_required(self):
         for scenario, case in (("missing-anime4k", "anime4k"), ("missing-graph", "fsrcnnx"),
                                ("missing-neural-model", "neural-compute"),
-                               ("missing-neural-lifecycle", "neural-compute"), ("wrong-read-binding", "lut")):
+                               ("missing-neural-lifecycle", "neural-compute"), ("wrong-read-binding", "lut"),
+                               ("missing-nis", "lut")):
             with self.subTest(scenario=scenario):
                 run, statuses, trace = self.run_suite(scenario)
                 self.assertNotEqual(run.returncode, 0)
