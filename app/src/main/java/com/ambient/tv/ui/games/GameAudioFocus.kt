@@ -124,8 +124,10 @@ internal class AndroidGameAudioFocusTransport(context: Context) : GameAudioFocus
             .setOnAudioFocusChangeListener({ change ->
                 when (change) {
                     AudioManager.AUDIOFOCUS_GAIN -> listener(GameAudioFocusEvent.GAIN)
-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> listener(GameAudioFocusEvent.TRANSIENT_LOSS)
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> listener(GameAudioFocusEvent.TRANSIENT_LOSS)
+                    // Android does not duck AAudio/Oboe players itself and delivers this
+                    // event instead. Focus is retained: keep emulating, as documented above.
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit
                     AudioManager.AUDIOFOCUS_LOSS -> listener(GameAudioFocusEvent.LOSS)
                 }
             }, main)

@@ -181,6 +181,14 @@ internal fun localSourceDecoderName(codec: String?): String? =
 
 internal fun localDecodableSourceCodec(codec: String?): Boolean = localSourceDecoderName(codec) != null
 
+/**
+ * The loaded FFmpeg build really contains this source's decoder. A known codec name alone is
+ * not availability: playback planning and AudioSession must agree, or a backend is chosen for
+ * a local path the session then refuses.
+ */
+internal fun localSourceDecoderAvailable(codec: String?): Boolean =
+    LocalAudioBridge.canDecode(localSourceDecoderName(codec))
+
 /** "DTS-HD 7.1 → DTS 6.1": the target names the core layout from its header, not the AudioTrack's 5.1 cap. */
 internal fun dtsCoreConversionText(input: Format, header: DtsCoreHeader?): String {
     val base = com.ambient.tv.ui.player.audioConversionFormats(input.sampleMimeType, input.channelCount, MimeTypes.AUDIO_DTS, null)

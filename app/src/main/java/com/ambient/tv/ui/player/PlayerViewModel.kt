@@ -695,8 +695,7 @@ class PlayerViewModel @Inject constructor(
 
                 val conversionRoute = rendererAudioRoute(route, directBackend, conversionOptions.normalized())
                 val conversionSourceSupported = serverAudioPreflightSupported(directBackend, selectedAudioSupported,
-                    com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
-                        com.ambient.tv.ui.player.audio.localDecodableSourceCodec(selectedAudioCodec))
+                    com.ambient.tv.ui.player.audio.localSourceDecoderAvailable(selectedAudioCodec))
                 var convertedStreamId: Long? = null
                 if (plan?.mode == PlaybackMode.DIRECT_PLAY && supportsServerAudioConversion(playbackRatingKey) &&
                     ((conversionRestart?.wasServerConverted == true && conversionOptions.conversionLocation == "server" && conversionOptions.localFallback != "off") ||
@@ -1216,13 +1215,12 @@ class PlayerViewModel @Inject constructor(
             sourcePassthrough = appPreferences.mediaAudioPassthroughEnabled,
             media3CanDecode = media3CanDecode,
             sourceChannels = audioChannels,
-            media3LocalAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
-                com.ambient.tv.ui.player.audio.localDecodableSourceCodec(audioCodec),
+            media3LocalAvailable = com.ambient.tv.ui.player.audio.localSourceDecoderAvailable(audioCodec),
+            media3LocalEncoderAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.canEncodeAc3(),
         )
         val resolved = when {
             requested in setOf("auto", "media3") &&
-                com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
-                com.ambient.tv.ui.player.audio.localDecodableSourceCodec(audioCodec) -> requested
+                com.ambient.tv.ui.player.audio.localSourceDecoderAvailable(audioCodec) -> requested
             // DTS-HD → DTS core needs no native library; Media3 strips the extension itself.
             requested in setOf("auto", "media3") && audioPlan.mode == AudioOutputMode.DTS_CORE -> requested
             audioPlan.needsMpv && MpvBackendAvailability.isAvailable -> "mpv"
