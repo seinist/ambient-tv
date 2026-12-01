@@ -26,6 +26,7 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
         "spline36 downscale" to Media3KernelEffect("spline36", 16, 16, antiring = 100, downscaling = true),
     )
     var comparisons = 0
+    var rebindComparisons = 0
     for ((label, effect) in effects) {
         val program = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
         try {
@@ -55,14 +56,15 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
                         GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, w, h,
                             GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
                         GlUtil.checkGlError()
-                        fun render(x: Int, y: Int): ByteArray {
+                        fun render(x: Int, y: Int, shader: BaseGlShaderProgram = program,
+                                   texture: Int = input): ByteArray {
                             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
                             GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
                             GLES20.glClearColor(0f, 0f, 0f, 0f)
                             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
                             GLES20.glViewport(x, y, ow, oh)
                             if (es3) GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, readFbo)
-                            program.drawFrame(input, comparisons.toLong() * 33_333L)
+                            shader.drawFrame(texture, comparisons.toLong() * 33_333L)
                             val binding = IntArray(1)
                             GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, binding, 0)
                             check(binding[0] == fbo) { "$label output framebuffer lost" }
@@ -90,6 +92,31 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
                             "$label did not draw the full output"
                         }
                         comparisons++
+                        if (label.startsWith("ravu_lite_")) {
+                            // New texture, same geometry: the borrowed passes must rebind the
+                            // dynamic image/auxiliary inputs without losing static LUT uniforms.
+                            val alternate = acquire({ GlUtil.createTexture(w, h, false) }, GlUtil::deleteTexture)
+                            for (n in 0 until bytes.capacity()) {
+                                if (n % 4 != 3) bytes.put(n, (255 - (bytes.get(n).toInt() and 255)).toByte())
+                            }
+                            bytes.position(0)
+                            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, alternate)
+                            GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, w, h,
+                                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
+                            GlUtil.checkGlError()
+                            val fresh = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
+                            try {
+                                val freshSize = fresh.configure(w, h)
+                                check(freshSize.width == ow && freshSize.height == oh)
+                                val expected = render(0, 0, fresh, alternate)
+                                val actual = render(3, 2, program, alternate)
+                                check(expected.contentEquals(actual)) { "$label stale sampler or uniform after rebinding" }
+                                check(!reference.contentEquals(actual)) { "$label ignored changed input texture" }
+                                rebindComparisons++
+                            } finally {
+                                fresh.release()
+                            }
+                        }
                     }
                 } finally {
                     owner.release()
@@ -100,5 +127,5 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
         }
         log("PASS $label production viewport and resize parity")
     }
-    log("PASS scaler targets: $comparisons exact viewport comparisons; independent read framebuffer checked=$es3")
+    log("PASS scaler targets: $comparisons exact viewport comparisons, $rebindComparisons RAVU rebind comparisons; independent read framebuffer checked=$es3")
 }
