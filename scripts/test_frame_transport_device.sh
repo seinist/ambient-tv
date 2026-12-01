@@ -85,6 +85,8 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
         'PASS anime4k_denoise_m 2x real GLES' 'PASS anime4k_denoise_m reconfigured real GLES' 'PASS anime4k_denoise_m restored 2x real GLES' 'PASS anime4k_denoise_m recreated 1.5x real GLES'
     run_shader_audit fsrcnnx media3FsrcnnxShaders 'MEDIA3 FSRCNNX GPU AUDIT FINISHED' \
         'PASS FSRCNNX 8 real GLES shader' 'PASS FSRCNNX 16 real GLES shader' \
+        'PASS fsrcnnx8 full-frame prediction format parity R16F' \
+        'PASS fsrcnnx16 full-frame prediction format parity R16F' \
         'PASS Mitchell separable real GLES shader' 'PASS Mitchell downscale real GLES shader' \
         'PASS EWA Lanczos polar real GLES shader' 'PASS Oversample direct real GLES shader' \
         'PASS RAVU Lite active real GLES shader' 'PASS RAVU Lite direct real GLES shader' \
