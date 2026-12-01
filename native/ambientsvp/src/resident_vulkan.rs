@@ -428,13 +428,25 @@ impl Pipeline{
         }
         Ok(p)
     }
-    unsafe fn dispatch(&self,cmd:vk::CommandBuffer,set:vk::DescriptorSet,words:[u32;4],x:u32,y:u32){
-        let bytes=crate::vulkan_submit::resident_push_constants(words);
+    unsafe fn bind(&self,cmd:vk::CommandBuffer,set:vk::DescriptorSet){
         unsafe{
             self.device.cmd_bind_pipeline(cmd,vk::PipelineBindPoint::COMPUTE,self.pipeline);
             self.device.cmd_bind_descriptor_sets(cmd,vk::PipelineBindPoint::COMPUTE,self.layout,0,&[set],&[]);
+        }
+    }
+    // Only for uninterrupted runs of this pipeline and descriptor set.
+    // Buffer memory barriers do not invalidate compute binding state.
+    unsafe fn dispatch_bound(&self,cmd:vk::CommandBuffer,words:[u32;4],x:u32,y:u32){
+        let bytes=crate::vulkan_submit::resident_push_constants(words);
+        unsafe{
             self.device.cmd_push_constants(cmd,self.layout,vk::ShaderStageFlags::COMPUTE,0,&bytes);
             self.device.cmd_dispatch(cmd,x,y,1);
+        }
+    }
+    unsafe fn dispatch(&self,cmd:vk::CommandBuffer,set:vk::DescriptorSet,words:[u32;4],x:u32,y:u32){
+        unsafe{
+            self.bind(cmd,set);
+            self.dispatch_bound(cmd,words,x,y);
         }
     }
 }
@@ -733,8 +745,9 @@ impl VulkanPair{
                 .dst_access_mask(vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE)
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .buffer(self.field).offset(0).size(c.field_size)];
+            c.motion.bind(self.command,set);
             for pass in [0,1<<30,(1<<30)|(1<<29)]{
-                c.motion.dispatch(self.command,set,[c.width,c.height,c.gw,flags|pass],c.gw,c.gh*2);
+                c.motion.dispatch_bound(self.command,[c.width,c.height,c.gw,flags|pass],c.gw,c.gh*2);
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
             }
@@ -743,7 +756,7 @@ impl VulkanPair{
             // All winners remain in device-local fields.
             for wave in 0..c.gw+2*(c.gh-1){
                 let mode=flags|(1<<28)|(wave<<16);
-                c.motion.dispatch(self.command,set,[c.width,c.height,c.gw,mode],c.gh,2);
+                c.motion.dispatch_bound(self.command,[c.width,c.height,c.gw,mode],c.gh,2);
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
             }
@@ -758,8 +771,9 @@ impl VulkanPair{
                 snapshot.dispatch(self.command,set,[c.width,c.height,c.gw,flags],2,1);
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
+                quality.bind(self.command,set);
                 for wave in 0..c.gw+2*(c.gh-1){
-                    quality.dispatch(self.command,set,[c.width,c.height,c.gw,flags|(wave<<19)],c.gh,2);
+                    quality.dispatch_bound(self.command,[c.width,c.height,c.gw,flags|(wave<<19)],c.gh,2);
                     c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                         vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
                 }
