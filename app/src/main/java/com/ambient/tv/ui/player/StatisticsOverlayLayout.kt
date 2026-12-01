@@ -77,7 +77,7 @@ internal fun placeStatisticsCards(
         if (w <= 0 || h <= 0 || w > area.width || h > area.height) continue
         val anchor = request.anchor.takeIf { it in 0..5 } ?: kind.defaultAnchor
         val preferRight = anchor % 2 == 1
-        val sides = if (!rightEdgeAllowed) listOf(false) else if (request.keepSide) listOf(preferRight) else listOf(preferRight, !preferRight)
+        val sideCount = if (!rightEdgeAllowed || request.keepSide) 1 else 2
         val top = area.top
         val bottom = area.bottom - h
         val target = (when (anchor / 2) {
@@ -86,14 +86,10 @@ internal fun placeStatisticsCards(
             else -> top
         } + request.offsetPx).coerceIn(top, bottom)
         var placed: IntRect? = null
-        for (right in sides) {
+        for (side in 0 until sideCount) {
+            val right = rightEdgeAllowed && (if (side == 0) preferRight else !preferRight)
             val x = if (right) area.right - w else area.left
-            val blockers = occupied.filter { x < it.right + gap && x + w + gap > it.left }
-            val candidates = (listOf(target, top, bottom) + blockers.flatMap { listOf(it.bottom + gap, it.top - gap - h) })
-                .filter { it in top..bottom }.distinct().sortedWith(compareBy({ abs(it - target) }, { it }))
-            val y = candidates.firstOrNull { y ->
-                blockers.none { y < it.bottom + gap && y + h + gap > it.top }
-            }
+            val y = nearestStatisticsY(x, w, h, top, bottom, target, gap, occupied)
             if (y != null) {
                 placed = IntRect(x, y, x + w, y + h)
                 break
@@ -105,6 +101,48 @@ internal fun placeStatisticsCards(
         }
     }
     return result
+}
+
+/** Select the same nearest valid candidate as sorting distinct boundary coordinates,
+ * without constructing per-card blocker/candidate lists or boxing their coordinates.
+ */
+internal fun nearestStatisticsY(
+    x: Int, w: Int, h: Int, top: Int, bottom: Int, target: Int, gap: Int,
+    occupied: List<IntRect>,
+): Int? {
+    var found = false
+    var bestY = 0
+    var bestDistance = 0
+    for (index in 0 until 3 + occupied.size * 2) {
+        val y = when (index) {
+            0 -> target
+            1 -> top
+            2 -> bottom
+            else -> {
+                val blocker = occupied[(index - 3) / 2]
+                if (!(x < blocker.right + gap && x + w + gap > blocker.left)) continue
+                if ((index - 3) % 2 == 0) blocker.bottom + gap else blocker.top - gap - h
+            }
+        }
+        if (y < top || y > bottom) continue
+        val distance = abs(y - target)
+        if (found && (distance > bestDistance || distance == bestDistance && y >= bestY)) continue
+        var blocked = false
+        for (blockerIndex in occupied.indices) {
+            val blocker = occupied[blockerIndex]
+            if (x < blocker.right + gap && x + w + gap > blocker.left &&
+                y < blocker.bottom + gap && y + h + gap > blocker.top) {
+                blocked = true
+                break
+            }
+        }
+        if (!blocked) {
+            found = true
+            bestY = y
+            bestDistance = distance
+        }
+    }
+    return if (found) bestY else null
 }
 
 /** Overflow cards are shown on subsequent pages rather than silently discarded. */
@@ -130,7 +168,10 @@ internal class StatisticsOverlayLayout {
     var page by mutableIntStateOf(0)
         private set
     fun nextPage(count: Int) { page = (page + 1) % count.coerceAtLeast(1) }
-    fun snapshot(): Map<StatisticsCardKind, StatisticsCardRequest> = cards.mapValues { it.value.request }
+    private val requests = derivedStateOf(structuralEqualityPolicy()) {
+        java.util.Collections.unmodifiableMap(cards.mapValues { it.value.request })
+    }
+    fun snapshot(): Map<StatisticsCardKind, StatisticsCardRequest> = requests.value
     fun publish(kind: StatisticsCardKind, owner: Any, request: StatisticsCardRequest) {
         val next = Owned(owner, request)
         if (cards[kind] != next) cards[kind] = next
@@ -140,15 +181,39 @@ internal class StatisticsOverlayLayout {
     }
 }
 
+/** A measured plan is shared by the card and its PopupPositionProvider. A new measurement
+ * is computed from the same immutable inputs, never from an already-mutated registry.
+ */
+internal class StatisticsPlacementPlan(
+    private val area: IntRect,
+    private val gap: Int,
+    private val others: Map<StatisticsCardKind, StatisticsCardRequest>,
+    private val kind: StatisticsCardKind,
+    private val request: StatisticsCardRequest,
+    private val rightEdgeAllowed: Boolean,
+    private val reserved: List<IntRect>,
+) {
+    private fun calculate(size: IntSize) = placeStatisticsCardPages(area, gap,
+        others + (kind to request.copy(size = size)), rightEdgeAllowed, reserved)
+    val pages = calculate(request.size)
+    fun positionFor(size: IntSize, page: Int): IntOffset? {
+        val all = if (size == request.size) pages else calculate(size)
+        return all.getOrNull(page % all.size.coerceAtLeast(1))?.get(kind)
+    }
+}
+
 internal class StatisticsCardPlacement(
     val maxWidth: Dp,
     val maxHeight: Dp,
     val position: IntOffset?,
     val recordSize: (IntSize) -> Unit,
     val positionFor: (IntSize) -> IntOffset?,
-    val cardAlpha: Float = 1f,
+    private val opacity: State<Float>,
     val combined: Boolean = false,
 ) {
+    // Both regular cards and the separate frame-drop popup read this in graphicsLayer.
+    val cardAlpha: Float get() = opacity.value
+
     /** All regular overlays are placed from the fullscreen top-left origin. */
     fun modifier(): Modifier = Modifier.then(if (combined) Modifier.width(maxWidth) else Modifier.widthIn(max = maxWidth))
         .onSizeChanged(recordSize)
@@ -174,7 +239,8 @@ internal fun rememberStatisticsCardPlacement(
     val ownDrawer = drawerOpenOverride || LocalPerformanceDrawerOpen.current ||
         navigation?.externalPage != null ||
         (navigation?.panel?.let { it != UnifiedPlayerPanel.NONE } == true)
-    val others = layout.snapshot() - kind
+    val snapshot = layout.snapshot()
+    val others = remember(snapshot, kind) { snapshot - kind }
     val drawer = ownDrawer || others.values.any { it.drawerOpen }
     val reserveBottom = avoidBottom || others.values.any { it.avoidBottom }
     val reserveExternal = externalTopLeftOccupied || others.values.any { it.externalOccupied }
@@ -206,10 +272,14 @@ internal fun rememberStatisticsCardPlacement(
         if (size.width > 0 && size.height > 0) layout.publish(kind, owner, request(size))
         else layout.clear(kind, owner)
     }
-    fun pages(measured: IntSize) = placeStatisticsCardPages(area, gap,
-        others + (kind to request(measured)), rightEdgeAllowed = !drawer, reserved = reserved)
-    val plans = pages(size)
-    val leader = (others.keys + kind).minByOrNull { it.ordinal } ?: kind
+    val ownRequest = request(size)
+    val plan = remember(area, gap, others, kind, ownRequest, drawer, reserved) {
+        StatisticsPlacementPlan(area, gap, others, kind, ownRequest, !drawer, reserved)
+    }
+    val plans = plan.pages
+    val leader = remember(others, kind) {
+        others.keys.minByOrNull { it.ordinal }?.takeIf { it.ordinal < kind.ordinal } ?: kind
+    }
     LaunchedEffect(layout, plans.size, leader, kind) {
         if (leader == kind && plans.size > 1) while (isActive) {
             delay(6000)
@@ -217,11 +287,10 @@ internal fun rememberStatisticsCardPlacement(
         }
     }
     val page = layout.page
-    val positionFor: (IntSize) -> IntOffset? = { measured ->
-        val all = pages(measured)
-        all.getOrNull(page % all.size.coerceAtLeast(1))?.get(kind)
+    val positionFor: (IntSize) -> IntOffset? = remember(plan, page) {
+        { measured -> plan.positionFor(measured, page) }
     }
-    val position = positionFor(size)
+    val position = plan.positionFor(size, page)
     val animate = prefs.statisticsCardOption(kind.key, "animate", 1) != 0 && !com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects
     val opacity = remember { Animatable(1f) }
     // Changing numbers can slightly change measured width. Fade only on side/page changes,
@@ -231,7 +300,11 @@ internal fun rememberStatisticsCardPlacement(
         if (side != null && animate) { opacity.snapTo(0f); opacity.animateTo(1f, tween(180)) }
         else opacity.snapTo(1f)
     }
-    return StatisticsCardPlacement(maxWidth, with(density) { area.height.coerceAtLeast(0).toDp() }, position, { size = it }, positionFor, opacity.value, combined)
+    val maxHeight = with(density) { area.height.coerceAtLeast(0).toDp() }
+    val recordSize: (IntSize) -> Unit = remember(layout, kind) { { size = it } }
+    return remember(maxWidth, maxHeight, position, recordSize, positionFor, opacity, combined) {
+        StatisticsCardPlacement(maxWidth, maxHeight, position, recordSize, positionFor, opacity.asState(), combined)
+    }
 }
 
 @Composable
