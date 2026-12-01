@@ -3,6 +3,7 @@
 #endif
 #include <jni.h>
 #include <stdint.h>
+#include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -376,6 +377,29 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadGeometry(JNIEnv 
         if (mpv_get_property(ctx->mpv, height, MPV_FORMAT_DOUBLE, &values[1]) < 0) values[1] = 0.0;
     }
     (*env)->SetDoubleArrayRegion(env, out, 0, 2, values);
+    return JNI_TRUE;
+}
+
+/* Mode 0: drops; mode 1: drops and SVP cost; mode 2: SVP runtime reason. */
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadRenderSample(JNIEnv *env, jobject thiz, jlong handle, jint mode, jdoubleArray out) {
+    (void) thiz;
+    if (mode < 0 || mode > 2 || !out || (*env)->GetArrayLength(env, out) < 6) return JNI_FALSE;
+    static const char *const names[6] = {
+        "frame-drop-count", "decoder-frame-drop-count", "vf-metadata/plex-svp/bypass",
+        "vf-metadata/plex-svp/analysis-us", "vf-metadata/plex-svp/synthesis-us", "vf-metadata/plex-svp/passthrough",
+    };
+    static const unsigned masks[] = {0x03, 0x1f, 0x24};
+    ambient_mpv_context *ctx = ctx_from(handle);
+    jdouble values[6] = {0};
+    for (unsigned i = 0; i < 6; ++i) {
+        if (!(masks[mode] & (1u << i))) continue;
+        const double fallback = i < 2 ? NAN : 0.0;
+        values[i] = fallback;
+        if (ctx && ctx->mpv && mpv_get_property(ctx->mpv, names[i], MPV_FORMAT_DOUBLE, &values[i]) < 0)
+            values[i] = fallback;
+    }
+    (*env)->SetDoubleArrayRegion(env, out, 0, 6, values);
     return JNI_TRUE;
 }
 

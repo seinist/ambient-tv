@@ -278,6 +278,7 @@ internal class MpvPlaybackEngine(
     private var eventPump: Thread? = null
     private var packedEventPollAvailable = true
     private val geometryReader = MpvGeometryReader(::readNativeMpvGeometry, { name -> getPropertyDouble(name, 0.0) })
+    private val renderSampleReader = MpvRenderSampleReader(::readNativeRenderSample, ::getPropertyDouble)
     private val sdrToHdrProperties: MpvHdrProperties = object : MpvHdrProperties {
         override fun outputDataSpace(): Int = attachedSurface?.takeIf { it.isValid }?.let {
             if (VulkanNativeProbe.available) runCatching { VulkanNativeProbe.dataSpace(it) }.getOrDefault(0) else 0
@@ -1668,8 +1669,10 @@ internal class MpvPlaybackEngine(
                     continue
                 }
                 steadySeconds++
-                val dropped = (frameDropCount() ?: 0L) + (decoderFrameDropCount() ?: 0L)
-                val (bypass, nativeCost) = if (svpNow) svpNativeSignals() else 0 to 0L
+                renderSampleReader.read(if (svpNow) MPV_SAMPLE_DROPS_SVP else MPV_SAMPLE_DROPS)
+                val dropped = renderSampleReader.dropped
+                val bypass = renderSampleReader.bypass
+                val nativeCost = renderSampleReader.nativeCost
                 if (steadySeconds == warmup) {
                     baseline = dropped
                     costBaseline = nativeCost
@@ -1727,14 +1730,9 @@ internal class MpvPlaybackEngine(
         }
     }
 
-    /** Cumulative plex-svp cost and bypass. Missing metadata reads as idle. */
-    private fun svpNativeSignals(): Pair<Int, Long> {
-        val bypass = getPropertyDouble("vf-metadata/plex-svp/bypass", 0.0).toInt()
-        val analysis = getPropertyDouble("vf-metadata/plex-svp/analysis-us", 0.0)
-        val synthesis = getPropertyDouble("vf-metadata/plex-svp/synthesis-us", 0.0)
-        val cost = (analysis.takeIf { it.isFinite() && it > 0.0 } ?: 0.0) +
-            (synthesis.takeIf { it.isFinite() && it > 0.0 } ?: 0.0)
-        return bypass to cost.toLong()
+    private fun readNativeRenderSample(mode: Int, out: DoubleArray): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return !nativeCommandsBlocked() && MpvNativeBridge.nativeReadRenderSample(handle, mode, out)
     }
 
     private fun qualityProbePending(): Boolean =
@@ -2361,10 +2359,10 @@ internal class MpvPlaybackEngine(
         val svpWidth = if (svpEnabled) geometryReader.width.toInt() else 0
         val svpHeight = if (svpEnabled) geometryReader.height.toInt() else 0
         // Only a native compute overload removes SVP work; format/timing passthrough is reported, not escalated.
-        val svpBypass = if ("plex-svp" in activeCpuImageFilters)
-            getPropertyDouble("vf-metadata/plex-svp/bypass", 0.0).toInt() else 0
-        svpRuntimeReason = if ("plex-svp" in activeCpuImageFilters) svpRuntimeReason(svpBypass,
-            getPropertyDouble("vf-metadata/plex-svp/passthrough", 0.0).toInt()) else null
+        val svpInChain = "plex-svp" in activeCpuImageFilters
+        if (svpInChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
+        val svpBypass = if (svpInChain) renderSampleReader.bypass else 0
+        svpRuntimeReason = if (svpInChain) svpRuntimeReason(svpBypass, renderSampleReader.passthrough) else null
         // Do not wait out the frame sample when native already bypassed a heavy mode.
         if (mpvSvpNativeOverloaded(svpBypass, 0L, 0.0) && !svpOverloaded && !renderOverloaded &&
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
@@ -2677,15 +2675,17 @@ internal class MpvPlaybackEngine(
         applyAudioOptions()
     }
     fun videoSize(): String? {
-        val w = getPropertyDouble("width", 0.0).toInt()
-        val h = getPropertyDouble("height", 0.0).toInt()
+        readMpvGeometry(display = false)
+        val w = geometryReader.width.toInt()
+        val h = geometryReader.height.toInt()
         return if (w > 0 && h > 0) "${w}×${h}" else null
     }
     fun videoAspectRatio(): Float? {
         val reported = getPropertyDouble("video-params/aspect", 0.0).toFloat()
         if (reported.isFinite() && reported > 0f) return reported
-        val width = getPropertyDouble("width", 0.0).toFloat()
-        val height = getPropertyDouble("height", 0.0).toFloat()
+        readMpvGeometry(display = false)
+        val width = geometryReader.width.toFloat()
+        val height = geometryReader.height.toFloat()
         return if (width > 0f && height > 0f) width / height else null
     }
     fun containerFps(): Double? = getPropertyDouble("container-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
@@ -2771,10 +2771,8 @@ internal class MpvPlaybackEngine(
             else -> null
         }
         val size = sourceDimensions()
-        val runtime = if (inChain) svpRuntimeReason(
-            getPropertyDouble("vf-metadata/plex-svp/bypass", 0.0).toInt(),
-            getPropertyDouble("vf-metadata/plex-svp/passthrough", 0.0).toInt(),
-        ) else null
+        if (inChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
+        val runtime = if (inChain) svpRuntimeReason(renderSampleReader.bypass, renderSampleReader.passthrough) else null
         val backend = if (inChain) when (getPropertyString("vf-metadata/plex-svp/backend")) {
             "vulkan" -> 2; "cpu" -> 1; else -> 0
         } else 0
@@ -3540,7 +3538,8 @@ internal class MpvPlaybackEngine(
             com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
             conversionSampleStarted = 0L
         } else {
-            val dropped = (frameDropCount() ?: 0L) + (decoderFrameDropCount() ?: 0L)
+            renderSampleReader.read(MPV_SAMPLE_DROPS)
+            val dropped = renderSampleReader.dropped
             if (conversionSampleStarted == 0L) {
                 // Leave mode-switch warmup out of the steady-playback sample.
                 conversionSampleStarted = now + 3_000L
