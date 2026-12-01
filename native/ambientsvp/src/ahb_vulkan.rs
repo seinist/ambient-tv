@@ -115,6 +115,12 @@ impl ConverterCache{
         Self{device,entries:Vec::with_capacity(MAX_CONVERTERS),
             pipeline_cache:vk::PipelineCache::null(),builds:0,cache_disabled:false}
     }
+    fn disable_pipeline_cache(&mut self){
+        unsafe{self.device.destroy_pipeline_cache(self.pipeline_cache,None);}
+        self.pipeline_cache=vk::PipelineCache::null();
+        self.cache_disabled=true;
+        self.builds=0;
+    }
     // Called under Core::converters mutex. Driver cache access is externally
     // synchronized even if the driver supports internal synchronization.
     fn pipeline_for_build(&mut self,core:&Core)->Result<vk::PipelineCache>{
@@ -192,7 +198,7 @@ impl Drop for Converter{
 }
 impl Converter{
     /// Creation failure destroys every partially created object via Drop.
-    fn new(core:&Core,key:ConverterKey,pipeline_cache:vk::PipelineCache)->Result<Self>{
+    fn new(core:&Core,key:ConverterKey,cache:&mut ConverterCache)->Result<Self>{
         let d=&core.device;
         let mut c=Self{device:d.clone(),conversion:vk::SamplerYcbcrConversion::null(),sampler:vk::Sampler::null(),
             set_layout:vk::DescriptorSetLayout::null(),pipeline_layout:vk::PipelineLayout::null(),pipeline:vk::Pipeline::null()};
@@ -240,10 +246,23 @@ impl Converter{
                 else{include_bytes!(concat!(env!("OUT_DIR"),"/ahb_convert.spv"))};
             let words=bytes.chunks_exact(4)
                 .map(|w|u32::from_le_bytes(w.try_into().unwrap())).collect::<Vec<_>>();
+            // Finish optional cache preparation before allocating a shader
+            // module, so a terminal cache-creation error cannot leak it.
+            let pipeline_cache=cache.pipeline_for_build(core)?;
             let shader=d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words),None).map_err(|e|core.vk_error(e))?;
             let stage=vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(shader).name(c"main");
-            let result=d.create_compute_pipelines(pipeline_cache,
-                &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(c.pipeline_layout)],None);
+            let info=[vk::ComputePipelineCreateInfo::default().stage(stage).layout(c.pipeline_layout)];
+            let result=match d.create_compute_pipelines(pipeline_cache,&info,None){
+                Err((partial,e)) if pipeline_cache!=vk::PipelineCache::null()&&
+                    matches!(e,vk::Result::ERROR_OUT_OF_DEVICE_MEMORY|vk::Result::ERROR_OUT_OF_HOST_MEMORY)=>{
+                    for p in partial{d.destroy_pipeline(p,None);}
+                    // Drop the optional cache before one ordinary retry.
+                    // Do not retry device loss or any unrelated error.
+                    cache.disable_pipeline_cache();
+                    d.create_compute_pipelines(vk::PipelineCache::null(),&info,None)
+                },
+                result=>result,
+            };
             d.destroy_shader_module(shader,None);
             c.pipeline=match result{
                 Ok(p)=>p[0],Err((partial,e))=>{for p in partial{d.destroy_pipeline(p,None);}return Err(core.vk_error(e));}
@@ -395,8 +414,7 @@ impl Core{
         let mut cache=self.converters.lock().unwrap_or_else(|e|e.into_inner());
         if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         if let Some(found)=touch_recent(&mut cache.entries,&key){return Ok(found);}
-        let pipeline_cache=cache.pipeline_for_build(self)?;
-        let created=Arc::new(Converter::new(self,key,pipeline_cache)?);
+        let created=Arc::new(Converter::new(self,key,&mut cache)?);
         if cache.entries.len()>=MAX_CONVERTERS{cache.entries.remove(0);}
         cache.entries.push((key,created.clone()));
         Ok(created)
