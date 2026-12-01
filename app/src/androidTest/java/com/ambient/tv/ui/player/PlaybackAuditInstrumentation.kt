@@ -317,6 +317,13 @@ class PlaybackAuditInstrumentation : Instrumentation() {
                     finish(Activity.RESULT_OK, Bundle().apply { putString("stream", "VLC METADATA SOCKET AUDIT PASSED\n$results") })
                     return@thread
                 }
+                if (arguments.getString("media3SinglePassShaders") == "true") {
+                    auditMedia3SinglePassShaders(::log)
+                    finish(Activity.RESULT_OK, Bundle().apply {
+                        putString("stream", "MEDIA3 SINGLE-PASS GPU AUDIT FINISHED\n" + results)
+                    })
+                    return@thread
+                }
                 if (arguments.getString("media3SsimShaders") == "true") {
                     auditMedia3SsimShaders(targetContext, ::log)
                     finish(Activity.RESULT_OK, Bundle().apply {

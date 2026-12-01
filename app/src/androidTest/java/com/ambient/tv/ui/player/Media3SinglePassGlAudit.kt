@@ -1,0 +1,145 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.ambient.tv.ui.player
+
+import android.opengl.EGL14
+import android.opengl.GLES20
+import androidx.media3.common.util.GlUtil
+import java.nio.ByteBuffer
+
+/** Compare the production single-pass binder to the original Media3 binder on a real GL driver. */
+internal fun auditMedia3SinglePassShaders(log: (String) -> Unit) {
+    val vertex = """#version 100
+attribute vec4 aFramePosition;
+varying vec2 vTexSamplingCoord;
+void main() {
+    gl_Position = aFramePosition;
+    vTexSamplingCoord = aFramePosition.xy * 0.5 + 0.5;
+}
+"""
+    val fragment = """#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTexSampler;
+uniform vec2 uInputSize;
+uniform float uOutGamma;
+uniform float uValue;
+uniform float uSeed;
+varying vec2 vTexSamplingCoord;
+void main() {
+    vec3 rgb = texture2D(uTexSampler, vTexSamplingCoord + vec2(0.25, -0.25) / uInputSize).rgb;
+    gl_FragColor = vec4(pow(clamp(rgb * uValue + uSeed, 0.0, 1.0), vec3(uOutGamma)), 1.0);
+}
+"""
+    val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+    check(display != EGL14.EGL_NO_DISPLAY)
+    check(EGL14.eglInitialize(display, IntArray(2), 0, IntArray(2), 0))
+    try {
+        for (version in listOf(2, 3)) {
+            val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+            val count = IntArray(1)
+            val renderable = if (version == 2) EGL14.EGL_OPENGL_ES2_BIT else 0x0040 // EGL_OPENGL_ES3_BIT_KHR
+            if (!EGL14.eglChooseConfig(display, intArrayOf(
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                    EGL14.EGL_RENDERABLE_TYPE, renderable,
+                    EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8,
+                    EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_NONE),
+                    0, configs, 0, 1, count, 0) || count[0] == 0) {
+                check(version != 2) { "No GLES2 config" }
+                log("SKIP GLES3 single-pass audit: no EGL config")
+                continue
+            }
+            val config = checkNotNull(configs[0])
+            val context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
+                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, version, EGL14.EGL_NONE), 0)
+            if (context == EGL14.EGL_NO_CONTEXT) {
+                check(version != 2) { "No GLES2 context" }
+                log("SKIP GLES3 single-pass audit: context unavailable")
+                continue
+            }
+            val surface = EGL14.eglCreatePbufferSurface(display, config,
+                intArrayOf(EGL14.EGL_WIDTH, 32, EGL14.EGL_HEIGHT, 32, EGL14.EGL_NONE), 0)
+            try {
+                check(surface != EGL14.EGL_NO_SURFACE)
+                check(EGL14.eglMakeCurrent(display, surface, surface, context))
+                val legacy = media3GlProgram(fragment, vertex)
+                try {
+                    val optimized = Media3SinglePassProgram.create(vertex, fragment)
+                    try {
+                        var setups = 0
+                        val setup: () -> Unit = {
+                            setups++
+                            optimized.setFloat("uValue", 0.75f)
+                            optimized.setFloat("optimizedOut", 99f)
+                        }
+                        val dimensions = listOf(16 to 12, 16 to 12, 19 to 13, 19 to 13, 16 to 12)
+                        dimensions.forEachIndexed { index, (width, height) ->
+                            val seed = index * 0.03125f
+                            val gamma = if (index < 4) 0.9f else 1.1f
+                            val input = GlUtil.createTexture(width, height, false)
+                            try {
+                                val pixels = ByteBuffer.allocateDirect(width * height * 4)
+                                for (y in 0 until height) for (x in 0 until width) {
+                                    pixels.put(((x * 17 + y * 31 + index * 19) and 255).toByte())
+                                    pixels.put(((x * 43 + y * 11 + index * 29) and 255).toByte())
+                                    pixels.put(((x * 7 + y * 53 + index * 97) and 255).toByte())
+                                    pixels.put(255.toByte())
+                                }
+                                pixels.position(0)
+                                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+                                GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
+                                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+                                GlUtil.checkGlError()
+                                fun readOutput(): ByteArray {
+                                    val bytes = ByteBuffer.allocateDirect(width * height * 4)
+                                    GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA,
+                                        GLES20.GL_UNSIGNED_BYTE, bytes)
+                                    GlUtil.checkGlError()
+                                    return ByteArray(bytes.capacity()).also { bytes.position(0); bytes.get(it) }
+                                }
+                                GlUtil.focusFramebufferUsingCurrentContext(0, width, height)
+                                legacy.use()
+                                legacy.setSamplerTexIdUniform("uTexSampler", input, 0)
+                                legacy.setFloatsUniformIfPresent("uInputSize", floatArrayOf(width.toFloat(), height.toFloat()))
+                                legacy.setFloatsUniformIfPresent("uOutGamma", floatArrayOf(gamma))
+                                legacy.setFloatsUniformIfPresent("uValue", floatArrayOf(0.75f))
+                                legacy.setFloatsUniformIfPresent("uSeed", floatArrayOf(seed))
+                                media3DrawQuad(legacy)
+                                val expected = readOutput()
+                                // Input textures and the active program are not owned by the optimized binder.
+                                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+                                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+                                GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + 1)
+                                GLES20.glClearColor(0f, 0f, 0f, 0f)
+                                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                                optimized.configure(width, height, gamma)
+                                optimized.draw(input, seed, setup)
+                                check(expected.contentEquals(readOutput())) {
+                                    "GLES$version single-pass output differs at frame $index"
+                                }
+                            } finally {
+                                GlUtil.deleteTexture(input)
+                            }
+                        }
+                        check(setups == 3) { "Expected 3 static uniform setups, got $setups" }
+                        log("PASS GLES$version single-pass binder, 5 full-frame comparisons")
+                    } finally {
+                        optimized.release()
+                    }
+                } finally {
+                    legacy.delete()
+                }
+            } finally {
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
+                EGL14.eglDestroyContext(display, context)
+            }
+        }
+    } finally {
+        EGL14.eglTerminate(display)
+        EGL14.eglReleaseThread()
+    }
+}

@@ -3,9 +3,7 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
-import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
@@ -58,52 +56,55 @@ private abstract class Media3FragmentShaderProgram(
     /** Gamma exponent fused into this pass (1 = none), saving the separate gamma texture. */
     private val outGamma: Float = 1f,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
-    private val program = media3GlProgram(FRAGMENT_HEADER + fragmentBody, VERTEX_SHADER)
+    private val program = Media3SinglePassProgram.create(VERTEX_SHADER, FRAGMENT_HEADER + fragmentBody)
+    // Allocate the callback once, not for each frame.
+    private val configureUniforms: () -> Unit = { setUniforms(program) }
 
     open fun outputSize(inputWidth: Int, inputHeight: Int): Size = Size(inputWidth, inputHeight)
-    open fun setUniforms(program: GlProgram) {}
-    open fun setFrameUniforms(program: GlProgram, presentationTimeUs: Long) {}
+    open fun setUniforms(program: Media3SinglePassProgram) {}
+    open fun frameSeed(presentationTimeUs: Long): Float = 0f
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        // GlProgram copies these values into its own storage. Binding still uploads them for
-        // each draw, but dimensions, effect settings and gamma need no repeated CPU setup.
-        program.setFloatsUniformIfPresent("uInputSize",
-            floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
-        program.setFloatsUniformIfPresent("uOutGamma", floatArrayOf(outGamma))
-        setUniforms(program)
-        return outputSize(inputWidth, inputHeight)
+        val size = outputSize(inputWidth, inputHeight)
+        program.configure(inputWidth, inputHeight, outGamma)
+        return size
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
-            program.use()
-            program.setSamplerTexIdUniform("uTexSampler", inputTexId, /* texUnitIndex= */ 0)
-            setFrameUniforms(program, presentationTimeUs)
-            program.bindAttributesAndUniforms()
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-            GlUtil.checkGlError()
+            program.draw(inputTexId, frameSeed(presentationTimeUs), configureUniforms)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
     }
 
     override fun release() {
-        super.release()
+        var failure: Throwable? = null
         try {
-            program.delete()
-        } catch (e: GlUtil.GlException) {
-            throw VideoFrameProcessingException(e)
+            super.release()
+        } catch (t: Throwable) {
+            failure = t
+        }
+        try {
+            program.release()
+        } catch (t: Throwable) {
+            if (failure == null) failure = t
+            else if (failure !== t) failure.addSuppressed(t)
+        }
+        failure?.let {
+            if (it is GlUtil.GlException) throw VideoFrameProcessingException(it)
+            throw it
         }
     }
 }
 
-private fun GlProgram.float(name: String, value: Float) = setFloatsUniformIfPresent(name, floatArrayOf(value))
+private fun Media3SinglePassProgram.float(name: String, value: Float) = setFloat(name, value)
 
 /** Spatial deblocker for 8x8 transform-grid artifacts; not FFmpeg's CPU deblock. */
 internal class Media3DeblockEffect(private val strength: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         object : Media3FragmentShaderProgram(useHdr, DEBLOCK, media3GammaExponent(gamma)) {
-            override fun setUniforms(program: GlProgram) =
+            override fun setUniforms(program: Media3SinglePassProgram) =
                 program.float("uDeblockStrength", media3DeblockStrength(strength))
         }
 }
@@ -122,7 +123,7 @@ internal fun media3DeblockStrength(strength: String): Float = when (strength) {
 internal class Media3DenoiseEffect(private val strength: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         object : Media3FragmentShaderProgram(useHdr, DENOISE, media3GammaExponent(gamma)) {
-            override fun setUniforms(program: GlProgram) {
+            override fun setUniforms(program: Media3SinglePassProgram) {
                 val (spatial, range) = media3DenoiseSigmas(strength)
                 program.float("uSpatial", 1f / (2f * spatial * spatial))
                 program.float("uRange", 1f / (2f * range * range))
@@ -141,7 +142,7 @@ internal fun media3DenoiseSigmas(strength: String): Pair<Float, Float> = when (s
 internal class Media3DebandEffect(private val strength: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         object : Media3FragmentShaderProgram(useHdr, DEBAND, media3GammaExponent(gamma)) {
-            override fun setUniforms(program: GlProgram) {
+            override fun setUniforms(program: Media3SinglePassProgram) {
                 val (range, threshold, grain) = when (strength) {
                     "medium" -> Triple(16f, 0.008f, 0.003f)
                     "strong" -> Triple(24f, 0.012f, 0.004f)
@@ -170,7 +171,7 @@ internal class Media3CubicScaleEffect(
         object : Media3FragmentShaderProgram(useHdr, media3CubicShader(antiring), media3GammaExponent(gamma)) {
             override fun outputSize(inputWidth: Int, inputHeight: Int) =
                 media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight).let { Size(it.first, it.second) }
-            override fun setUniforms(program: GlProgram) {
+            override fun setUniforms(program: Media3SinglePassProgram) {
                 program.float("uB", b)
                 program.float("uC", c)
                 program.float("uAntiRing", antiring.coerceIn(0, 100) / 100f)
@@ -194,18 +195,18 @@ internal class Media3FsrEasuEffect(private val outputWidth: Int, private val out
 internal class Media3SharpenEffect(private val kind: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = when (kind) {
         "cas" -> object : Media3FragmentShaderProgram(useHdr, CAS, media3GammaExponent(gamma)) {
-            override fun setUniforms(program: GlProgram) = program.float("uSharpness", 0.6f)
+            override fun setUniforms(program: Media3SinglePassProgram) = program.float("uSharpness", 0.6f)
         }
         // Same curve height as MPV's bundled Adaptive Sharpen; runs post-resize like there.
         "adaptive" -> object : Media3FragmentShaderProgram(useHdr, MEDIA3_ADAPTIVE_SHARPEN_SHADER, media3GammaExponent(gamma)) {
-            override fun setUniforms(program: GlProgram) = program.float("uCurveHeight", 1f)
+            override fun setUniforms(program: Media3SinglePassProgram) = program.float("uCurveHeight", 1f)
         }
         "rcas" -> object : Media3FragmentShaderProgram(useHdr, RCAS, media3GammaExponent(gamma)) {
             // Same strength as the MPV FSR shader (0.2 stops below maximum).
-            override fun setUniforms(program: GlProgram) = program.float("uSharpnessStops", 0.2f)
+            override fun setUniforms(program: Media3SinglePassProgram) = program.float("uSharpnessStops", 0.2f)
         }
         else -> object : Media3FragmentShaderProgram(useHdr, UNSHARP, media3GammaExponent(gamma)) {
-            override fun setUniforms(program: GlProgram) = program.float("uAmount", when (kind) { "medium" -> 0.8f; "strong" -> 1.2f; else -> 0.4f })
+            override fun setUniforms(program: Media3SinglePassProgram) = program.float("uAmount", when (kind) { "medium" -> 0.8f; "strong" -> 1.2f; else -> 0.4f })
         }
     }
 }
@@ -217,15 +218,10 @@ internal class Media3SharpenEffect(private val kind: String, private val gamma: 
 internal class Media3FilmGrainEffect(private val strength: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         object : Media3FragmentShaderProgram(useHdr, FILM_GRAIN, media3GammaExponent(gamma)) {
-            private val seed = FloatArray(1)
-
-            override fun setUniforms(program: GlProgram) =
+            override fun setUniforms(program: Media3SinglePassProgram) =
                 program.float("uIntensity", media3GrainIntensity(strength))
 
-            override fun setFrameUniforms(program: GlProgram, presentationTimeUs: Long) {
-                seed[0] = media3GrainSeed(presentationTimeUs)
-                program.setFloatsUniformIfPresent("uSeed", seed)
-            }
+            override fun frameSeed(presentationTimeUs: Long): Float = media3GrainSeed(presentationTimeUs)
         }
 }
 
@@ -249,7 +245,7 @@ internal class Media3GammaEffect(private val gamma: Int) : GlEffect {
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
         object : Media3FragmentShaderProgram(useHdr, GAMMA) {
-            override fun setUniforms(program: GlProgram) = program.float("uInvGamma", media3GammaExponent(gamma))
+            override fun setUniforms(program: Media3SinglePassProgram) = program.float("uInvGamma", media3GammaExponent(gamma))
         }
 }
 
