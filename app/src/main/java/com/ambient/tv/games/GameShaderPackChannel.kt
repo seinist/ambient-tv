@@ -80,7 +80,7 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
         for (page in 1..200) {
             val batch = json.decodeFromString(ListSerializer(Release.serializer()),
                 fetch("https://api.github.com/repos/$repo/releases?per_page=10&page=$page",
-                    16 * 1024 * 1024).decodeToString())
+                    16 * 1024 * 1024, API_ACCEPT).decodeToString())
             for (release in batch) {
                 val published = release.publishedAt ?: continue
                 if (release.draft || release.prerelease ||
@@ -94,8 +94,12 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
         throw IOException("Shader release history exceeds limit")
     }
 
-    private fun fetch(url: String, maxBytes: Int): ByteArray {
-        val request = Request.Builder().url(url).header("Accept", "application/octet-stream").build()
+    /**
+     * The REST release list answers HTTP 415 to an octet-stream-only Accept header;
+     * release asset downloads (github.com/.../releases/download) keep the binary type.
+     */
+    private fun fetch(url: String, maxBytes: Int, accept: String = ASSET_ACCEPT): ByteArray {
+        val request = Request.Builder().url(url).header("Accept", accept).build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Shader download HTTP " + response.code)
             val body = response.body
@@ -116,6 +120,8 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
 
     private companion object {
         const val ARCHIVE_NAME = "shader-pack.zip"
+        const val API_ACCEPT = "application/vnd.github+json"
+        const val ASSET_ACCEPT = "application/octet-stream"
         const val PACK_FORMAT = 4
         const val PACK_ID = "ambient-extras"
         val VERSION_TAG = Regex("shader-packs-[0-9]{8}-[0-9]+-[0-9]+")

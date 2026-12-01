@@ -788,6 +788,8 @@
     <string name="settings_projectm_resolution_hint">Higher is sharper but more demanding.</string>
     <string name="settings_projectm_hdr_4k">Allow 4K HDR (experimental)</string>
     <string name="settings_projectm_hdr_4k_hint">HDR at 4K too. Demanding.</string>
+    <string name="settings_projectm_hdr_vivid">Vivid HDR colours</string>
+    <string name="settings_projectm_hdr_vivid_hint">Colours beyond SDR. Shifts hues slightly.</string>
     <string name="settings_projectm_all_presets">All presets</string>
     <string name="settings_projectm_favorites_only">Favorites only</string>
     <string name="projectm_favorite">Favorite</string>

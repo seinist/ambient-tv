@@ -1,0 +1,170 @@
+diff --git a/src/Limelight.h b/src/Limelight.h
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -1013,6 +1013,14 @@
+ #define LI_FF_CONTROLLER_TOUCH_EVENTS 0x02 // LiSendControllerTouchEvent() supported
+ uint32_t LiGetHostFeatureFlags(void);
+ 
++// Ambient TV: Foundation Sunshine text-only clipboard extension (v1 frame).
++#define LI_FF_AMBIENT_CLIPBOARD_TEXT 0x04
++#define LI_AMBIENT_CLIPBOARD_MAX_FRAME 4106
++bool LiAmbientClipboardSupported(void);
++bool LiSetAmbientClipboardReception(bool enabled);
++int LiTakeAmbientClipboard(void* output, int capacity);
++int LiSendAmbientClipboard(const void* data, int length);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/ControlStream.c b/src/ControlStream.c
+--- a/src/ControlStream.c
++++ b/src/ControlStream.c
+@@ -106,6 +106,60 @@
+ static bool hdrEnabled;
+ static SS_HDR_METADATA hdrMetadata;
+ 
++// Foundation Sunshine text-only clipboard extension. A single bounded mailbox
++// is owned by the active control stream; no automatic platform clipboard access.
++#define AMBIENT_CLIPBOARD_TYPE 0x5508
++static PLT_MUTEX ambientClipboardMutex;
++static bool ambientClipboardReceiving;
++static unsigned char ambientClipboardFrame[LI_AMBIENT_CLIPBOARD_MAX_FRAME];
++static int ambientClipboardLength;
++
++bool LiAmbientClipboardSupported(void) {
++    return encryptedControlStream && IS_SUNSHINE() &&
++           (EncryptionFeaturesEnabled & SS_ENC_CONTROL_V2) &&
++           (LiGetHostFeatureFlags() & LI_FF_AMBIENT_CLIPBOARD_TEXT);
++}
++
++static bool ambientClipboardFrameValid(const unsigned char* data, int length) {
++    if (data == NULL || length <= 10 || length > LI_AMBIENT_CLIPBOARD_MAX_FRAME ||
++            data[0] != 1 || data[1] != 1) return false;
++    uint32_t size = (uint32_t)data[6] | ((uint32_t)data[7] << 8) |
++                    ((uint32_t)data[8] << 16) | ((uint32_t)data[9] << 24);
++    return size == (uint32_t)(length - 10);
++}
++
++bool LiSetAmbientClipboardReception(bool enabled) {
++    PltLockMutex(&ambientClipboardMutex);
++    ambientClipboardReceiving = enabled && LiAmbientClipboardSupported();
++    ambientClipboardLength = 0;
++    memset(ambientClipboardFrame, 0, sizeof(ambientClipboardFrame));
++    bool accepted = ambientClipboardReceiving;
++    PltUnlockMutex(&ambientClipboardMutex);
++    return !enabled || accepted;
++}
++
++static void ambientClipboardReceive(const unsigned char* data, int length) {
++    if (!LiAmbientClipboardSupported() || !ambientClipboardFrameValid(data, length)) return;
++    PltLockMutex(&ambientClipboardMutex);
++    if (ambientClipboardReceiving) {
++        memset(ambientClipboardFrame, 0, sizeof(ambientClipboardFrame));
++        memcpy(ambientClipboardFrame, data, length);
++        ambientClipboardLength = length;
++    }
++    PltUnlockMutex(&ambientClipboardMutex);
++}
++
++int LiTakeAmbientClipboard(void* output, int capacity) {
++    if (output == NULL || capacity < LI_AMBIENT_CLIPBOARD_MAX_FRAME) return 0;
++    PltLockMutex(&ambientClipboardMutex);
++    int length = ambientClipboardReceiving ? ambientClipboardLength : 0;
++    if (length > 0) memcpy(output, ambientClipboardFrame, length);
++    ambientClipboardLength = 0;
++    memset(ambientClipboardFrame, 0, sizeof(ambientClipboardFrame));
++    PltUnlockMutex(&ambientClipboardMutex);
++    return length;
++}
++
+ static int intervalGoodFrameCount;
+ static int intervalTotalFrameCount;
+ static uint64_t intervalStartTimeMs;
+@@ -386,6 +440,10 @@
+     decryptionCtx = PltCreateCryptoContext();
+     hdrEnabled = false;
+     memset(&hdrMetadata, 0, sizeof(hdrMetadata));
++    PltCreateMutex(&ambientClipboardMutex);
++    ambientClipboardReceiving = false;
++    ambientClipboardLength = 0;
++    memset(ambientClipboardFrame, 0, sizeof(ambientClipboardFrame));
+ 
+     return 0;
+ }
+@@ -419,6 +477,8 @@
+     freeBasicLbqList(LbqDestroyLinkedBlockingQueue(&asyncCallbackQueue));
+ 
+     PltDeleteMutex(&enetMutex);
++    LiSetAmbientClipboardReception(false);
++    PltDeleteMutex(&ambientClipboardMutex);
+ }
+ 
+ static void queueFrameInvalidationTuple(uint32_t startFrame, uint32_t endFrame) {
+@@ -748,11 +808,15 @@
+         } tempBuffer;
+ 
+         // Prepare plaintext outside the shared encryption/transport lock.
+-        if (paylen < 0 || (size_t)paylen > sizeof(tempBuffer.bytes) - sizeof(*packet) ||
+-                (paylen != 0 && payload == NULL)) {
+-            return false;
+-        }
+-        packet = (PNVCTL_ENET_PACKET_HEADER_V2)tempBuffer.bytes;
++        if (paylen < 0 || (paylen != 0 && payload == NULL)) return false;
++        // The normal low-latency packet path stays on its original small stack
++        // buffer. Only the reviewed, bounded clipboard opcode can allocate more.
++        bool heapPlaintext = (size_t)paylen > sizeof(tempBuffer.bytes) - sizeof(*packet);
++        if (heapPlaintext && (ptype != AMBIENT_CLIPBOARD_TYPE ||
++                paylen > LI_AMBIENT_CLIPBOARD_MAX_FRAME)) return false;
++        packet = heapPlaintext ? malloc(sizeof(*packet) + paylen) :
++                 (PNVCTL_ENET_PACKET_HEADER_V2)tempBuffer.bytes;
++        if (packet == NULL) return false;
+         packet->type = ptype;
+         packet->payloadLength = paylen;
+         if (paylen != 0) memcpy(&packet[1], payload, paylen);
+@@ -761,6 +825,7 @@
+                                         sizeof(*encPacket) + AES_GCM_TAG_LENGTH + sizeof(*packet) + paylen,
+                                         flags);
+         if (enetPacket == NULL) {
++            if (heapPlaintext) free(packet);
+             return false;
+         }
+ 
+@@ -775,7 +840,12 @@
+ 
+ 
+         // Encrypt the data into the final packet (and byteswap for BE machines)
+-        if (!encryptControlMessage(encPacket, packet)) {
++        bool encrypted = encryptControlMessage(encPacket, packet);
++        if (heapPlaintext) {
++            memset(packet, 0, sizeof(*packet) + paylen);
++            free(packet);
++        }
++        if (!encrypted) {
+             Limelog("Failed to encrypt control stream message\n");
+             enet_packet_destroy(enetPacket);
+             PltUnlockMutex(&enetMutex);
+@@ -907,6 +977,13 @@
+     return ret;
+ }
+ 
++int LiSendAmbientClipboard(const void* data, int length) {
++    if (!LiAmbientClipboardSupported() ||
++            !ambientClipboardFrameValid(data, length)) return LI_ERR_UNSUPPORTED;
++    return sendMessageAndForget(AMBIENT_CLIPBOARD_TYPE, (short)length, data,
++                                CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_RELIABLE, false) ? 0 : -1;
++}
++
+ static bool sendMessageAndDiscardReply(short ptype, short paylen, const void* payload, uint8_t channelId, uint32_t flags, bool moreData) {
+     if (AppVersionQuad[0] >= 5) {
+         if (!sendMessageEnet(ptype, paylen, payload, channelId, flags, moreData)) {
+@@ -1345,6 +1422,10 @@
+             if (needsAsyncCallback(ctlHdr->type)) {
+                 queueAsyncCallback(ctlHdr, packetLength);
+             }
++            else if (ctlHdr->type == AMBIENT_CLIPBOARD_TYPE) {
++                ambientClipboardReceive((const unsigned char*)(ctlHdr + 1),
++                                       packetLength - (int)sizeof(*ctlHdr));
++            }
+             else if (ctlHdr->type == packetTypes[IDX_TERMINATION]) {
+                 BYTE_BUFFER bb;
+ 

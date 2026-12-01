@@ -142,6 +142,22 @@ class ReactiveContentTest {
         assertEquals((0 until 16).toList(), received)
     }
 
+    @Test fun filledDisplayCapEndsAnOngoingTraversalAsComplete() = runBlocking {
+        val received = mutableListOf<Int>()
+        var cancelled = false
+        val completed = flow {
+            try {
+                repeat(10) { emit(it) }
+                awaitCancellation()
+            } finally { cancelled = true }
+        }.collectBoundedSnapshot(timeoutMs = 5_000L, maxEmissions = 128, sufficient = { received.size >= 3 }) {
+            received += it
+        }
+        assertTrue(completed)
+        assertTrue(cancelled)
+        assertEquals(listOf(0, 1, 2), received)
+    }
+
     @Test fun completedSubscriptionDoesNotWaitForTimeout() = runBlocking {
         val received = mutableListOf<String>()
         val completed = flow {

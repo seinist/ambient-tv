@@ -6,36 +6,33 @@
 #include <cstring>
 #include <cstdint>
 
-// Bounded newest-sample queue. External synchronization is required; no allocation.
+// Bounded newest-frame queue of interleaved stereo float frames (L, R). Positions and counts are
+// in frames. External synchronization is required; no allocation.
 struct PcmRing {
-    static constexpr size_t capacity = 2048;
-    std::array<float, capacity> samples{};
-    size_t end = 0;
-    size_t count = 0;
+    static constexpr size_t channels = 2;
+    static constexpr size_t capacity = 2048; // frames
+    static constexpr size_t sampleCapacity = capacity * channels;
+    std::array<float, sampleCapacity> samples{};
+    size_t end = 0;   // frame index
+    size_t count = 0; // frames
     uint64_t sequence = 0;
 
     void clear() { end = count = 0; sequence = 0; }
-    void push(float sample) {
-        samples[end] = sample;
-        end = (end + 1) % capacity;
-        count = std::min(count + 1, capacity);
-        ++sequence;
-    }
-    void append(const float* data, size_t size) {
-        if (size > capacity) { data += size - capacity; size = capacity; }
-        const size_t first = std::min(size, capacity - end);
-        std::copy_n(data, first, samples.data() + end);
-        std::copy_n(data + first, size - first, samples.data());
-        end = (end + size) % capacity;
-        count = std::min(count + size, capacity);
-        sequence += size;
+    void append(const float* data, size_t frames) {
+        if (frames > capacity) { data += (frames - capacity) * channels; frames = capacity; }
+        const size_t first = std::min(frames, capacity - end);
+        std::copy_n(data, first * channels, samples.data() + end * channels);
+        std::copy_n(data + first * channels, (frames - first) * channels, samples.data());
+        end = (end + frames) % capacity;
+        count = std::min(count + frames, capacity);
+        sequence += frames;
     }
     size_t copyLatest(float* output, size_t limit) const {
         const size_t size = std::min(count, limit);
         const size_t start = (end + capacity - size) % capacity;
         const size_t first = std::min(size, capacity - start);
-        std::copy_n(samples.data() + start, first, output);
-        std::copy_n(samples.data(), size - first, output + first);
+        std::copy_n(samples.data() + start * channels, first * channels, output);
+        std::copy_n(samples.data(), (size - first) * channels, output + first * channels);
         return size;
     }
     size_t drainLatest(float* output, size_t limit) {
@@ -76,23 +73,39 @@ inline float readPcmSample(const unsigned char* sample) {
     }
 }
 
+// MilkDrop draws several waveform modes (XY scope, spiral, double line) and custom waves from
+// separate left/right channels, so keep stereo. Mono is duplicated. Front L/R stay on their
+// sides; any further channels (centre, LFE, surround) are averaged and shared by both sides.
 template<int Encoding, int FixedChannels>
-inline void downmix(const unsigned char* data, float* output, size_t count, int channelCount) {
+inline void toStereo(const unsigned char* data, float* output, size_t count, int channelCount) {
     const int channels = FixedChannels ? FixedChannels : channelCount;
     const size_t stride = channels * Encoding;
     for (size_t frame = 0; frame < count; ++frame) {
-        float mono = 0.f;
-        for (int ch = 0; ch < channels; ++ch)
-            mono += readPcmSample<Encoding>(data + frame * stride + ch * Encoding);
-        output[frame] = mono / channels;
+        const unsigned char* in = data + frame * stride;
+        float left, right;
+        if (channels == 1) {
+            left = right = readPcmSample<Encoding>(in);
+        } else {
+            left = readPcmSample<Encoding>(in);
+            right = readPcmSample<Encoding>(in + Encoding);
+            if (channels > 2) {
+                float extra = 0.f;
+                for (int ch = 2; ch < channels; ++ch) extra += readPcmSample<Encoding>(in + ch * Encoding);
+                extra /= channels - 2;
+                left = (left + extra) * .5f;
+                right = (right + extra) * .5f;
+            }
+        }
+        output[frame * 2] = left;
+        output[frame * 2 + 1] = right;
     }
 }
 
 template<int Encoding>
-inline void downmixChannels(const unsigned char* data, float* output, size_t count, int channels) {
-    if (channels == 1) downmix<Encoding, 1>(data, output, count, channels);
-    else if (channels == 2) downmix<Encoding, 2>(data, output, count, channels);
-    else downmix<Encoding, 0>(data, output, count, channels);
+inline void toStereoChannels(const unsigned char* data, float* output, size_t count, int channels) {
+    if (channels == 1) toStereo<Encoding, 1>(data, output, count, channels);
+    else if (channels == 2) toStereo<Encoding, 2>(data, output, count, channels);
+    else toStereo<Encoding, 0>(data, output, count, channels);
 }
 
 extern "C" __attribute__((visibility("default"))) void
@@ -109,10 +122,9 @@ ambient_projectm_pcm_v1(int source, const void* data, size_t frames, int channel
     const size_t stride = channels * encoding;
     if (frames > SIZE_MAX / stride || count == 0) return;
     bytes += (frames - count) * stride;
-    std::array<float, PcmRing::capacity> converted;
-    if (encoding == 4) downmixChannels<4>(bytes, converted.data(), count, channels);
-    else if (encoding == 2) downmixChannels<2>(bytes, converted.data(), count, channels);
-    else downmixChannels<1>(bytes, converted.data(), count, channels);
+    std::array<float, PcmRing::sampleCapacity> converted;
+    if (encoding == 4) toStereoChannels<4>(bytes, converted.data(), count, channels);
+    else if (encoding == 2) toStereoChannels<2>(bytes, converted.data(), count, channels);
+    else toStereoChannels<1>(bytes, converted.data(), count, channels);
     tap.pcm.append(converted.data(), count);
 }
-

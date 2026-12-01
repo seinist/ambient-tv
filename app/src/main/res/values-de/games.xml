@@ -336,6 +336,7 @@
     <string name="games_shader_packs_remote_info">Verfügbar: V%1$d · %2$s · Download %3$s</string>
     <string name="games_shader_packs_legacy">Für das ältere Paket fehlen signierte Update-Informationen. Die Version kann nicht verglichen werden.</string>
     <string name="games_shader_packs_check_failed">Die Update-Prüfung ist fehlgeschlagen. Das installierte Paket bleibt unverändert.</string>
+    <string name="games_shader_packs_fetch_failed">Das Shader-Paket konnte nicht von GitHub abgerufen werden. Bitte später erneut versuchen.</string>
     <string name="games_shader_packs_no_downgrade">Das verfügbare Paketformat ist älter als das installierte.</string>
     <string name="games_shader_packs_remove">Entfernen</string>
     <string name="games_shader_packs_confirm">Erneut drücken zum Entfernen</string>

@@ -55,7 +55,7 @@ internal fun sourceOrderedYouTubeRows(
     // At capacity, a partial insertion must not evict a still-pending cached row or video.
     // Additional new IDs wait for completion, which is allowed to replace membership.
     val newRowIds = freshRows.filter { it.id !in previousById }
-        .take((YouTubeContentCache.MAX_ROWS - previousById.size).coerceAtLeast(0))
+        .take((YouTubeContentCache.MAX_MEMORY_ROWS - previousById.size).coerceAtLeast(0))
         .mapTo(HashSet()) { it.id }
     val availableRows = freshRows.filter { it.id in previousById || it.id in newRowIds }
     val freshIds = availableRows.mapTo(HashSet()) { it.id }
@@ -151,6 +151,17 @@ class YouTubeContentCache() {
         return if (appended === current) current else storeRows(key, appended)
     }
 
+    /**
+     * Appends Home sections loaded on scroll. Process-local like row continuation pages: disk
+     * keeps the rows of the last completed first page. A deferred order is extended as well.
+     */
+    @Synchronized fun appendSections(key: String, incoming: List<YouTubeRow>, expected: Long = generation): List<YouTubeRow>? {
+        if (expected != generation) return null
+        val current = get(key) ?: return null
+        freshOrder[key]?.let { freshOrder[key] = appendYouTubeSections(it, incoming) }
+        return storeRows(key, appendYouTubeSections(current, incoming))
+    }
+
     @Synchronized fun replace(
         key: String,
         incoming: List<YouTubeRow>,
@@ -162,15 +173,7 @@ class YouTubeContentCache() {
         val ordered = if (preferIncomingOrder) sourceOrderedYouTubeRows(previous, incoming, complete = true)
             else stableYouTubeRows(previous, incoming, complete = true)
         val rows = storeRows(key, reconcileComplete(previous, ordered) { it.id })
-        if (key == "feed:home" && preferIncomingOrder) {
-            val before = previous.flatMap { it.items }.mapTo(HashSet()) { it.videoId }
-            val after = rows.flatMap { it.items }.mapTo(HashSet()) { it.videoId }
-            timber.log.Timber.tag("youtube-rows").d(
-                "Home refetch: %d rows, %d new, %d removed, %d unchanged videos",
-                rows.size, after.count { it !in before }, before.count { it !in after },
-                after.count { it in before },
-            )
-        }
+        logHomeRefetch(key, "complete", previous, incoming, applied = preferIncomingOrder)
         // Persist the server's current ordering for the next cold start; the active view
         // keeps stable ordering unless its caller explicitly applies the new source order.
         persist(key, incoming, expected)
@@ -188,14 +191,40 @@ class YouTubeContentCache() {
         incoming: List<YouTubeRow>,
         expected: Long = generation,
         preferIncomingOrder: Boolean = false,
+        deferSourceOrder: Boolean = false,
     ): List<YouTubeRow> {
         if (expected != generation) return emptyList()
         if (incoming.isEmpty()) return get(key).orEmpty()
+        val previous = get(key).orEmpty()
         val rows = merge(key, incoming, expected, preferIncomingOrder)
+        logHomeRefetch(key, "partial", previous, incoming, applied = preferIncomingOrder)
+        if (deferSourceOrder && !preferIncomingOrder) {
+            // A pinned visit keeps its order, but the next opening must lead with the fresh
+            // prefix (rows/videos that did not arrive stay behind it), not with the old order.
+            val ordered = sourceOrderedYouTubeRows(previous, incoming, complete = false)
+            freshOrder[key] = ordered
+            persist(key, ordered, expected)
+            return rows
+        }
         // An older completed snapshot must not replace the newer retained partial state.
         freshOrder.remove(key)
         persist(key, rows, expected)
         return rows
+    }
+
+    /** Info level, so a diagnostics export shows whether YouTube itself returned the same Home. */
+    private fun logHomeRefetch(key: String, kind: String, previous: List<YouTubeRow>, incoming: List<YouTubeRow>, applied: Boolean) {
+        if (key != "feed:home") return
+        val before = previous.flatMap { it.items }.mapTo(HashSet()) { it.videoId }
+        val after = incoming.flatMap { it.items }.mapTo(HashSet()) { it.videoId }
+        val firstRow = incoming.firstOrNull()?.items.orEmpty().take(24).map { it.videoId }
+        val firstBefore = previous.firstOrNull()?.items.orEmpty().take(24).mapTo(HashSet()) { it.videoId }
+        timber.log.Timber.tag("youtube-rows").i(
+            "Home %s refetch (%s): %d rows, %d new, %d removed, %d unchanged videos; first row %d/%d new",
+            kind, if (applied) "shown now" else "next opening", incoming.size,
+            after.count { it !in before }, before.count { it !in after }, after.count { it in before },
+            firstRow.count { it !in firstBefore }, firstRow.size,
+        )
     }
 
     private fun persist(key: String, rows: List<YouTubeRow>, expected: Long) {
@@ -209,7 +238,7 @@ class YouTubeContentCache() {
     }
 
     private fun storeRows(key: String, rows: List<YouTubeRow>): List<YouTubeRow> {
-        val bounded = rows.take(MAX_ROWS).map { it.copy(items = it.items.distinctBy { item -> item.videoId }.take(MAX_ITEMS_PER_ROW)) }
+        val bounded = rows.take(MAX_MEMORY_ROWS).map { it.copy(items = it.items.distinctBy { item -> item.videoId }.take(MAX_ITEMS_PER_ROW)) }
         entries[key] = bounded
         while (entries.size > MAX_ENTRIES) entries.remove(entries.entries.first().key)
         return bounded
@@ -260,6 +289,8 @@ class YouTubeContentCache() {
     internal companion object {
         const val MAX_ENTRIES = 24
         const val MAX_ROWS = 24
+        /** Sections loaded on scroll stay for the session; disk keeps the first [MAX_ROWS]. */
+        const val MAX_MEMORY_ROWS = 96
         const val MAX_ITEMS_PER_ROW = 120
     }
 }

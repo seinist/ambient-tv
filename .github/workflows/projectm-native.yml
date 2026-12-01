@@ -6,6 +6,7 @@ on:
       - 'native/ambientprojectm/**'
       - 'scripts/build_projectm_android.sh'
       - 'scripts/test_projectm_classic_composite.sh'
+      - 'scripts/test_projectm_target_fbo.sh'
       - 'build.sh'
       - 'gradle/external-versions.properties'
       - 'app/src/main/java/com/ambient/tv/ui/common/projectm/**'
@@ -17,6 +18,7 @@ on:
       - 'native/ambientprojectm/**'
       - 'scripts/build_projectm_android.sh'
       - 'scripts/test_projectm_classic_composite.sh'
+      - 'scripts/test_projectm_target_fbo.sh'
       - 'build.sh'
       - 'gradle/external-versions.properties'
       - '.github/workflows/projectm-native.yml'
@@ -54,6 +56,8 @@ jobs:
           sudo apt-get install -y -qq cmake g++ libegl-dev libgles-dev libgl1-mesa-dri python3-numpy
       - name: Compare actual MilkDrop classic composite paths
         run: bash scripts/test_projectm_classic_composite.sh
+      - name: Target FBO and 10-bit HDR composite through the C API
+        run: bash scripts/test_projectm_target_fbo.sh
 
   android-native:
     runs-on: ubuntu-latest
@@ -82,6 +86,12 @@ jobs:
             "$nm" -D --defined-only "$dir/libambientprojectm.so" > "/tmp/projectm-symbols-$abi"
             grep -q 'Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeSetFps' "/tmp/projectm-symbols-$abi"
             grep -q 'ambient_projectm_pcm_v1' "/tmp/projectm-symbols-$abi"
+            grep -q 'Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeSetHdrOutput' "/tmp/projectm-symbols-$abi"
+            grep -q 'Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeSetProgramCacheDir' "/tmp/projectm-symbols-$abi"
+            "$nm" -D --defined-only "$dir/libprojectM-4.so" > "/tmp/projectm-lib-symbols-$abi"
+            grep -q 'projectm_opengl_render_frame_fbo' "/tmp/projectm-lib-symbols-$abi"
+            grep -q 'projectm_ambient_set_high_precision_composite' "/tmp/projectm-lib-symbols-$abi"
+            grep -q 'projectm_ambient_set_program_cache_dir' "/tmp/projectm-lib-symbols-$abi"
           done
       - name: Compile reference classic composite fallback on ARM64
         env:

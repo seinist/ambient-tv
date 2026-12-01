@@ -1445,6 +1445,75 @@ def patch_format_client_restoration(msc: Path, check: bool) -> list[Path]:
     return patch_exact_sources(edits, check)
 
 
+def patch_home_section_paging(msc: Path, check: bool) -> list[Path]:
+    """Expose Home's section-list pages so the host loads further sections on scroll.
+
+    getHomeObserve walks every section continuation before completing. These two calls
+    return one page each (chip sections expanded like emitGroupsPartial) plus the next
+    section-list key; a null key ends Home.
+    """
+    service = msc / "youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeContentService.java"
+    edits = {
+        service: [
+            ("    @Override\n    public Observable<List<MediaGroup>> getTrendingObserve() {",
+             """    public kotlin.Pair<List<MediaGroup>, String> getHomeSectionsFirstPage() {
+        checkSigned();
+
+        return expandHomeSectionPage(getBrowseService2().getHome());
+    }
+
+    public kotlin.Pair<List<MediaGroup>, String> continueHomeSections(String nextPageKey) {
+        checkSigned();
+
+        if (nextPageKey == null) {
+            return null;
+        }
+
+        return expandHomeSectionPage(getBrowseService2().continueSectionList(nextPageKey, MediaGroup.TYPE_HOME));
+    }
+
+    private kotlin.Pair<List<MediaGroup>, String> expandHomeSectionPage(kotlin.Pair<List<MediaGroup>, String> page) {
+        if (page == null) {
+            return null;
+        }
+
+        List<MediaGroup> groups = page.getFirst();
+        List<MediaGroup> result = new ArrayList<>();
+
+        if (groups != null) {
+            for (MediaGroup group : groups) {
+                if (group == null) {
+                    continue;
+                }
+
+                if (group.isEmpty()) { // Contains Chips (nested sections)?
+                    List<MediaGroup> sections = getBrowseService2().continueEmptyGroup(group);
+
+                    if (sections != null) {
+                        for (MediaGroup section : sections) {
+                            if (section != null) {
+                                result.add(section);
+                            }
+                        }
+                    }
+                } else {
+                    result.add(group);
+                }
+            }
+        }
+
+        // Same end condition as emitGroupsPartial: an empty page ends the section list.
+        boolean ended = groups == null || groups.isEmpty();
+        return new kotlin.Pair<>(result, ended ? null : page.getSecond());
+    }
+
+    @Override
+    public Observable<List<MediaGroup>> getTrendingObserve() {"""),
+        ],
+    }
+    return patch_exact_sources(edits, check)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -1489,6 +1558,7 @@ def main() -> int:
     changed.extend(patch_auth_header_snapshots(msc, args.check))
     changed.extend(patch_account_changes(msc, args.check))
     changed.extend(patch_format_client_restoration(msc, args.check))
+    changed.extend(patch_home_section_paging(msc, args.check))
 
     v8_utils = shared / "j2v8/src/main/java/com/eclipsesource/v8/utils/V8ObjectUtils.java"
     if patch_v8_object_utils_double(v8_utils, args.check):

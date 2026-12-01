@@ -788,6 +788,8 @@
     <string name="settings_projectm_resolution_hint">Höher ist schärfer, braucht mehr Leistung.</string>
     <string name="settings_projectm_hdr_4k">4K-HDR erlauben (experimentell)</string>
     <string name="settings_projectm_hdr_4k_hint">HDR auch in 4K. Braucht viel Leistung.</string>
+    <string name="settings_projectm_hdr_vivid">Lebhafte HDR-Farben</string>
+    <string name="settings_projectm_hdr_vivid_hint">Farben über SDR hinaus. Verschiebt Töne leicht.</string>
     <string name="settings_projectm_all_presets">Alle Presets</string>
     <string name="settings_projectm_favorites_only">Nur Favoriten</string>
     <string name="projectm_favorite">Favorit</string>

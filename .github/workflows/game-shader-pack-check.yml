@@ -31,10 +31,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Read pinned upstream shader revision
+        id: shader_upstream
+        run: |
+          revision="$(jq -er '.upstream | select(type == "string" and test("^[0-9a-f]{40}$"))' shader_packs/advanced-catalog.json)"
+          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
           repository: libretro/slang-shaders
-          ref: 02bf134555c4595bd6b69be89feaff923da83754
+          ref: ${{ steps.shader_upstream.outputs.revision }}
           path: .shader-upstream
           persist-credentials: false
       - name: Install shader compiler
