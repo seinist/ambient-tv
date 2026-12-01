@@ -13,11 +13,8 @@ import androidx.compose.foundation.lazy.LazyLayoutScrollScope
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -220,6 +217,14 @@ internal class RowFocusCenteringGate {
 suspend fun LazyListState.centerItemInViewport(index: Int, topInset: Int = 0) =
     RowCenteringState(this).centerItem(index, topInset)
 
+// These values are exclusively owned by focus callbacks and their coroutine.
+private class FocusContextRelocation {
+    var hadFocus = false
+    var job: Job? = null
+}
+
+private class FocusContextSkip(var pending: Boolean)
+
 /**
  * Keeps the complete semantic block around a focused TV control visible.
  *
@@ -232,22 +237,22 @@ suspend fun LazyListState.centerItemInViewport(index: Int, topInset: Int = 0) =
 fun Modifier.bringFocusedContextIntoView(skipFirstFocus: Boolean = false): Modifier {
     val requester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
-    var hadFocus by remember { mutableStateOf(false) }
-    var skipNextFocus by remember(skipFirstFocus) { mutableStateOf(skipFirstFocus) }
-    var relocationJob by remember { mutableStateOf<Job?>(null) }
+    val relocation = remember { FocusContextRelocation() }
+    // Only the skip flag resets when its parameter changes, just as before.
+    val skip = remember(skipFirstFocus) { FocusContextSkip(skipFirstFocus) }
 
     return this
         .bringIntoViewRequester(requester)
         .onFocusChanged { state ->
-            val entered = state.hasFocus && !hadFocus
-            hadFocus = state.hasFocus
+            val entered = state.hasFocus && !relocation.hadFocus
+            relocation.hadFocus = state.hasFocus
             if (entered) {
-                if (skipNextFocus) {
-                    skipNextFocus = false
+                if (skip.pending) {
+                    skip.pending = false
                     return@onFocusChanged
                 }
-                relocationJob?.cancel()
-                relocationJob = scope.launch {
+                relocation.job?.cancel()
+                relocation.job = scope.launch {
                     // Let the child's own LazyRow/LazyColumn relocation settle first, then make
                     // one contextual correction for the heading/row container.
                     withFrameNanos { }
@@ -255,8 +260,8 @@ fun Modifier.bringFocusedContextIntoView(skipFirstFocus: Boolean = false): Modif
                     requester.bringIntoView()
                 }
             } else if (!state.hasFocus) {
-                relocationJob?.cancel()
-                relocationJob = null
+                relocation.job?.cancel()
+                relocation.job = null
             }
         }
 }
