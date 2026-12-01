@@ -79,12 +79,31 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
     run_shader_audit single-pass media3SinglePassShaders 'MEDIA3 SINGLE-PASS GPU AUDIT FINISHED' \
         'PASS GLES2 single-pass binder' 'PASS GLES3 single-pass binder' \
         'PASS GLES2 1 private LUTs' 'PASS GLES2 2 private LUTs' 'PASS GLES2 4 private LUTs' \
-        'PASS GLES3 1 private LUTs' 'PASS GLES3 2 private LUTs' 'PASS GLES3 4 private LUTs'
+        'PASS GLES3 1 private LUTs' 'PASS GLES3 2 private LUTs' 'PASS GLES3 4 private LUTs' \
+        'PASS GLES2 Deband neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES2 Deblock neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES2 Film Grain neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES2 Unsharp neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES2 CAS neutral gamma: 12 exact full-frame comparisons' \
+        'PASS GLES2 RCAS neutral gamma: 12 exact full-frame comparisons' \
+        'PASS GLES2 Denoise neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 Deband neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 Deblock neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 Film Grain neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 Unsharp neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 CAS neutral gamma: 12 exact full-frame comparisons' \
+        'PASS GLES3 RCAS neutral gamma: 12 exact full-frame comparisons' \
+        'PASS GLES3 Denoise neutral gamma: 36 exact full-frame comparisons'
     run_shader_audit ssim media3SsimShaders 'MEDIA3 SSIM GPU AUDIT FINISHED' \
         'PASS shared intermediate allocation, binding restoration and terminal release' \
         'PASS SSimDown compatible configure and terminal release lifecycle' \
         'PASS SSimSuper Cubic compatible configure and terminal release lifecycle' \
-        'PASS SSimSuper Lanczos3 compatible configure and terminal release lifecycle'
+        'PASS SSimSuper Lanczos3 compatible configure and terminal release lifecycle' \
+        'PASS SSimDown specialized resize: 24 exact full-frame comparisons' \
+        'PASS SSimSuper Cubic specialized resize: 24 exact full-frame comparisons' \
+        'PASS SSimSuper Lanczos3 specialized resize: 24 exact full-frame comparisons' \
+        'PASS SSimSuper Cubic RG16F variance: 24 exact full-frame comparisons' \
+        'PASS SSimSuper Lanczos3 RG16F variance: 24 exact full-frame comparisons'
     run_shader_audit anime4k media3Anime4kShaders 'MEDIA3 ANIME4K GPU AUDIT FINISHED' \
         'PASS anime4k 2x real GLES' 'PASS anime4k reconfigured real GLES' 'PASS anime4k restored 2x real GLES' 'PASS anime4k recreated 1.5x real GLES' \
         'PASS anime4k_denoise 2x real GLES' 'PASS anime4k_denoise reconfigured real GLES' 'PASS anime4k_denoise restored 2x real GLES' 'PASS anime4k_denoise recreated 1.5x real GLES' \
@@ -121,7 +140,17 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
         'PASS LUT GL resources: 32 exact plane readbacks' \
         'PASS kernel anti-ringing: 432 exact RGBA8 output comparisons' \
         'PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=true' \
-        'PASS NIS packed LUT: 120 exact RGBA8 output comparisons'
+        'PASS NIS packed LUT: 120 exact RGBA8 output comparisons' \
+        'PASS ravu_lite_r2 luma R16F parity: 3 exact full-frame comparisons' \
+        'PASS ravu_lite_r3 luma R16F parity: 3 exact full-frame comparisons' \
+        'PASS ravu_lite_r4 luma R16F parity: 3 exact full-frame comparisons' \
+        'PASS ewa_robidoux full-frame polar anti-ringing candidate parity' \
+        'PASS ewa_robidouxsharp full-frame polar anti-ringing candidate parity' \
+        'PASS small polar anti-ringing candidate: 72 exact RGBA8 output comparisons' \
+        'PASS ewa_lanczos full-frame pruned polar support parity' \
+        'PASS ewa_lanczossharp full-frame pruned polar support parity' \
+        'PASS ewa_lanczossoft full-frame pruned polar support parity' \
+        'PASS wide polar support: 162 exact RGBA8 output comparisons'
     run_shader_audit neural-compute media3NeuralComputeShaders 'MEDIA3 NEURAL COMPUTE GPU AUDIT FINISHED' \
         'PASS neural compute FP16 storage-only image binding' 'PASS neural luma sampled RGBA parity: R16F' \
         'PASS ArtCNN C4F16 real GLES shader' 'PASS CuNNy Veryfast SOFT real GLES shader' \

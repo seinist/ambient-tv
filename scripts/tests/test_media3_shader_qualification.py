@@ -11,11 +11,30 @@ CASES = {
     "single-pass": ("media3SinglePassShaders", "SINGLE-PASS", [
         "PASS GLES2 single-pass binder", "PASS GLES3 single-pass binder",
         *[f"PASS GLES{version} {count} private LUTs" for version in (2, 3) for count in (1, 2, 4)],
+        "PASS GLES2 Deband neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES2 Deblock neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES2 Film Grain neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES2 Unsharp neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES2 CAS neutral gamma: 12 exact full-frame comparisons",
+        "PASS GLES2 RCAS neutral gamma: 12 exact full-frame comparisons",
+        "PASS GLES2 Denoise neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES3 Deband neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES3 Deblock neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES3 Film Grain neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES3 Unsharp neutral gamma: 36 exact full-frame comparisons",
+        "PASS GLES3 CAS neutral gamma: 12 exact full-frame comparisons",
+        "PASS GLES3 RCAS neutral gamma: 12 exact full-frame comparisons",
+        "PASS GLES3 Denoise neutral gamma: 36 exact full-frame comparisons",
     ]),
     "ssim": ("media3SsimShaders", "SSIM", [
         "PASS shared intermediate allocation, binding restoration and terminal release",
         *[f"PASS {label} compatible configure and terminal release lifecycle"
           for label in ("SSimDown", "SSimSuper Cubic", "SSimSuper Lanczos3")],
+        "PASS SSimDown specialized resize: 24 exact full-frame comparisons",
+        "PASS SSimSuper Cubic specialized resize: 24 exact full-frame comparisons",
+        "PASS SSimSuper Lanczos3 specialized resize: 24 exact full-frame comparisons",
+        "PASS SSimSuper Cubic RG16F variance: 24 exact full-frame comparisons",
+        "PASS SSimSuper Lanczos3 RG16F variance: 24 exact full-frame comparisons",
     ]),
     "anime4k": ("media3Anime4kShaders", "ANIME4K", [
         *[f"PASS {key} {phase} real GLES"
@@ -44,6 +63,16 @@ CASES = {
         "PASS kernel anti-ringing: 432 exact RGBA8 output comparisons",
         "PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=true",
         "PASS NIS packed LUT: 120 exact RGBA8 output comparisons",
+        "PASS ravu_lite_r2 luma R16F parity: 3 exact full-frame comparisons",
+        "PASS ravu_lite_r3 luma R16F parity: 3 exact full-frame comparisons",
+        "PASS ravu_lite_r4 luma R16F parity: 3 exact full-frame comparisons",
+        "PASS ewa_robidoux full-frame polar anti-ringing candidate parity",
+        "PASS ewa_robidouxsharp full-frame polar anti-ringing candidate parity",
+        "PASS small polar anti-ringing candidate: 72 exact RGBA8 output comparisons",
+        "PASS ewa_lanczos full-frame pruned polar support parity",
+        "PASS ewa_lanczossharp full-frame pruned polar support parity",
+        "PASS ewa_lanczossoft full-frame pruned polar support parity",
+        "PASS wide polar support: 162 exact RGBA8 output comparisons",
     ]),
     "neural-compute": ("media3NeuralComputeShaders", "NEURAL COMPUTE", [
         "PASS neural compute FP16 storage-only image binding", "PASS neural luma sampled RGBA parity: R16F",
@@ -117,6 +146,14 @@ case "$*" in
             missing-nnedi3-*:nnedi3) index=${MOCK_SCENARIO##*-}; unset "markers[$index]";;
             nnedi3-fallback:nnedi3) markers[6]='SKIP nnedi3_nns16 R16F intermediate qualification: reference=[RGBA16F, RGBA16F, RGBA16F, RGBA16F] candidate=[R16F, R16F, R16F, RGBA16F]';;
             missing-nis:lut) unset 'markers[3]';;
+            missing-new-marker-*:single-pass|missing-new-marker-*:ssim|missing-new-marker-*:lut)
+                if [[ "$MOCK_SCENARIO" == "missing-new-marker-$name-"* ]]; then
+                    index=${MOCK_SCENARIO##*-}; unset "markers[$index]"
+                fi;;
+            gamma-fallback:single-pass) markers[8]='SKIP GLES2 Deband neutral gamma qualification: compile fallback';;
+            ssim-resize-fallback:ssim) markers[4]='SKIP SSimDown specialized resize qualification: compile fallback';;
+            ssim-variance-fallback:ssim) markers[7]='SKIP SSimSuper Cubic RG16F variance qualification: RGBA16F fallback';;
+            ravu-fallback:lut) markers[4]='SKIP ravu_lite_r2 R16F luma qualification: reference=RGBA16F candidate=RGBA16F';;
             missing-neural-model:neural-compute) unset 'markers[15]';;
             missing-neural-lifecycle:neural-compute) unset 'markers[16]';;
             wrong-read-binding:lut) markers[2]='PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=false';;
@@ -258,6 +295,27 @@ class Media3ShaderQualificationTest(unittest.TestCase):
         self.assertEqual(statuses["suite"], "BLOCKED")
         self.assertEqual(statuses["neural-compute"], "PASS")
         self.assert_all_dispatched(trace)
+
+    def test_new_filter_optimizations_require_all_evidence(self):
+        for case, first_new in (("single-pass", 8), ("ssim", 4), ("lut", 4)):
+            for index in range(first_new, len(CASES[case][2])):
+                with self.subTest(case=case, index=index):
+                    run, statuses, trace = self.run_suite(f"missing-new-marker-{case}-{index}")
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertEqual(statuses[case], "FAIL")
+                    self.assertEqual(statuses["suite"], "FAIL")
+                    self.assert_all_dispatched(trace)
+
+    def test_new_filter_fallbacks_are_blocked(self):
+        for scenario, case in (("gamma-fallback", "single-pass"), ("ssim-resize-fallback", "ssim"),
+                               ("ssim-variance-fallback", "ssim"), ("ravu-fallback", "lut")):
+            with self.subTest(scenario=scenario):
+                run, statuses, trace = self.run_suite(scenario)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(statuses[case], "BLOCKED")
+                self.assertEqual(statuses["suite"], "BLOCKED")
+                self.assertEqual(statuses["neural-compute"], "PASS")
+                self.assert_all_dispatched(trace)
 
     def test_preflight_invalidates_stale_pass_without_dispatch(self):
         for scenario in ("disconnected", "missing-test"):
