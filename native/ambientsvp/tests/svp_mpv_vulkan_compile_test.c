@@ -196,6 +196,23 @@ static void test_admission(void)
     s.mode=1;assert(!svp_vk_matches_admitted(&s,&img,mode));s.mode=0;
     img.params.crop.x0=1;assert(!svp_vk_matches(&s,&img));img.params.crop.x0=0;
     assert(svp_vk_matches(&s,&img));
+    // A compatible new generation is retried only after the old history
+    // and all outputs are drained; failures must retain the existing fallback.
+    struct mp_image previous=img;
+    s.previous=&previous;
+    assert(!svp_vk_can_drain_transition(&s,&img,mode));
+    s.width++;
+    assert(svp_vk_can_drain_transition(&s,&img,mode));
+    s.gpu_stalled=true;assert(!svp_vk_can_drain_transition(&s,&img,mode));s.gpu_stalled=false;
+    s.capture_failed=true;assert(!svp_vk_can_drain_transition(&s,&img,mode));s.capture_failed=false;
+    s.scene_pass=(AmbientSvpHdrPass *)&s;
+    assert(!svp_vk_can_drain_transition(&s,&img,mode));s.scene_pass=NULL;
+    s.output_count=1;assert(!svp_vk_can_drain_transition(&s,&img,mode));s.output_count=0;
+    s.queued_count=1;assert(!svp_vk_can_drain_transition(&s,&img,mode));s.queued_count=0;
+    struct svp_vk_job pending={0};
+    s.metadata_job=&pending;assert(!svp_vk_can_drain_transition(&s,&img,mode));s.metadata_job=NULL;
+    s.previous=NULL;assert(!svp_vk_can_drain_transition(&s,&img,mode));
+    s.width--;
     // Full job budget must not enter the driver, even with pending metadata.
     struct svp_vk_job jobs[SVP_VK_JOBS]={0};
     s.previous=&img;s.metadata_job=&jobs[0];

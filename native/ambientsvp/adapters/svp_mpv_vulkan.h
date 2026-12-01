@@ -1106,6 +1106,14 @@ static bool svp_vk_matches_admitted(struct svp_vk_mpv *s,struct mp_image *img,in
     AVHWFramesContext *fc=(AVHWFramesContext *)img->hwctx->data;
     return fc->device_ctx==s->avdev && mode==(int)s->mode;
 }
+/* A valid new source with a different session key is a format transition,
+ * not a failed GPU submission. Never restart a failed or two-pass session. */
+static bool svp_vk_can_drain_transition(struct svp_vk_mpv *s,struct mp_image *img,int mode)
+{
+    return s->previous&&!s->gpu_stalled&&!s->capture_failed&&!s->scene_pass&&
+        !s->output_count&&!s->queued_count&&!s->metadata_job&&
+        !svp_vk_matches_admitted(s,img,mode);
+}
 static bool svp_vk_matches(struct svp_vk_mpv *s,struct mp_image *img)
 {
     int mode;

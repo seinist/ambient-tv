@@ -326,8 +326,19 @@ static void process(struct mp_filter *f) {
     if (p->opts->hwresident && !p->vk_disabled && !p->bypass
         && p->api.lib && p->api.enabled() && svp_vk_eligible_mode(img,&resident_mode)) {
         if (p->engine || p->preparation) reset(f);
+        // A normal format transition must drain the old source history
+        // before consuming the new frame. Unlike a failed submit, this alone
+        // does not disable the resident path for the rest of playback.
+        if (p->vk && !p->opts->hdr_pass &&
+            svp_vk_can_drain_transition(p->vk,img,resident_mode)) {
+            struct mp_image *previous=svp_vk_take_previous(p->vk);
+            mp_pin_out_unread(f->ppins[0],frame);
+            mp_pin_in_write(f->ppins[1],MAKE_FRAME(MP_FRAME_VIDEO,previous));
+            return;
+        }
         if (p->vk && !svp_vk_matches_admitted(p->vk,img,resident_mode) && !p->vk->previous
-            && !svp_vk_reap(p->vk, false)) {
+            && !p->vk->gpu_stalled && !p->vk->output_count && !p->vk->queued_count &&
+            !p->vk->metadata_job && !svp_vk_reap(p->vk, false) && !p->vk->gpu_stalled) {
             if (svp_vk_destroy_state(p->vk)) p->vk = NULL;
         }
         if (!p->vk) {
