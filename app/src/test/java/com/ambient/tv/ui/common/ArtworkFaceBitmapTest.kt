@@ -31,7 +31,9 @@ class ArtworkFaceBitmapTest {
             assertEquals(coil3.request.CachePolicy.DISABLED, request.memoryCachePolicy)
             assertTrue(request.diskCachePolicy.readEnabled)
         }
-        assertEquals(online.sizeResolver, locked.sizeResolver)
+        kotlinx.coroutines.runBlocking {
+            assertEquals(online.sizeResolver.size(), locked.sizeResolver.size())
+        }
     }
 
     @Test fun analysisPixelsMatchPreviousConversionAndOnlyOwnedBitmapsAreRecycled() {
