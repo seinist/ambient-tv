@@ -1,0 +1,92 @@
+import csv
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from ui_performance_ab import FIELDS, compare, freeze, manifest
+
+
+class PairedGateTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.seq = 0
+        self.config = dict.fromkeys(("device", "firmware", "scenario", "profile", "resolution",
+                                     "refresh_rate", "cache", "fixture", "build"), "fixture")
+        self.phases = ["home-depth/down", "home-depth/up"]
+        self.calibration = self.make_manifest("aa", [10] * 5)
+        self.frozen = self.root / "frozen.json"
+        self.frozen.write_text(json.dumps(freeze(self.calibration)))
+
+    def make_csv(self, delta, *, phase_delta=0, dropped=0, phases=None, count=20):
+        self.seq += 1
+        path = self.root / f"run-{self.seq}.csv"
+        with path.open("w", newline="") as dest:
+            writer = csv.DictWriter(dest, fieldnames=["phase", "budget_ns", "dropped_reports", "vsync", *FIELDS])
+            writer.writeheader()
+            for phase in self.phases if phases is None else phases:
+                for i in range(count):
+                    row = dict.fromkeys(FIELDS, 1000 + i + delta)
+                    if phase.endswith("/up"):
+                        row["draw_ns"] += phase_delta
+                    writer.writerow(dict(row, phase=phase, budget_ns=2000, dropped_reports=dropped, vsync=self.seq))
+        return path.name
+
+    def make_manifest(self, mode, deltas, **kwargs):
+        pairs = []
+        for i, delta in enumerate(deltas):
+            pairs.append({"a": self.make_csv(0), "b": self.make_csv(delta, **kwargs),
+                          "order": "ab" if i % 2 == 0 else "ba"})
+        path = self.root / f"{mode}-{self.seq}.json"
+        path.write_text(json.dumps(dict(mode=mode, baseline_sha="a" * 40,
+            other_sha=("a" if mode == "aa" else "b") * 40, configuration=self.config,
+            expected_phases=self.phases, pairs=pairs)))
+        return path
+
+    def test_partial_pass_requires_improvement(self):
+        self.assertEqual("partial_pass", compare(self.make_manifest("ab", [-20]*5), self.frozen)["verdict"])
+        self.assertEqual("inconclusive", compare(self.make_manifest("ab", [0]*5), self.frozen)["verdict"])
+
+    def test_regression_in_one_metric_cannot_be_averaged_away(self):
+        result = compare(self.make_manifest("ab", [-20]*5, phase_delta=50), self.frozen)
+        self.assertEqual("regression", result["verdict"])
+        self.assertTrue(any(r["phase"].endswith("/up") and r["metric"] == "draw_ns.p95" and r["status"] == "regression" for r in result["results"]))
+
+    def test_single_bad_pair_is_not_silently_passed(self):
+        self.assertEqual("inconclusive", compare(self.make_manifest("ab", [-20]*4+[11]), self.frozen)["verdict"])
+
+    def test_reject_incomplete_or_dropped_reports(self):
+        for kwargs in (dict(phases=[self.phases[0]]), dict(dropped=1), dict(count=19)):
+            with self.assertRaises(ValueError):
+                compare(self.make_manifest("ab", [-20]*5, **kwargs), self.frozen)
+
+    def test_reject_fewer_pairs_mismatched_configuration_and_duplicate_paths(self):
+        with self.assertRaises(ValueError):
+            manifest(self.make_manifest("aa", [0]*4), "aa")
+        path = self.make_manifest("ab", [-20]*5)
+        data = json.loads(path.read_text())
+        data["configuration"]["refresh_rate"] = "different"
+        path.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            compare(path, self.frozen)
+        data["pairs"][1]["a"] = data["pairs"][0]["a"]
+        path.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            manifest(path, "ab")
+
+    def test_calibration_reuse_and_wrong_baseline_rejected(self):
+        data = json.loads(self.calibration.read_text())
+        data.update(mode="ab", other_sha="b"*40)
+        path = self.root / "reuse.json"
+        path.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            compare(path, self.frozen)
+        data["baseline_sha"] = "c"*40
+        path.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            compare(path, self.frozen)
+
+
+if __name__ == "__main__":
+    unittest.main()
