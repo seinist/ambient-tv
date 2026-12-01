@@ -94,6 +94,20 @@ class CaptureTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(ab, self.args.frozen)
 
+    def test_modified_capture_artifacts_are_rejected(self):
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            path = capture(self.args, self.root/"changed-data", run=self.fake_adb, sleep=lambda _: None)
+        raw = path.parent/"pair-01-a"/"ui-frames.csv"
+        original = raw.read_bytes()
+        raw.write_bytes(original + b"\n")
+        with self.assertRaises(ValueError):
+            compare(path, self.args.frozen)
+        raw.write_bytes(original)
+        artifact = path.parent/"artifacts.json"
+        artifact.write_bytes(artifact.read_bytes() + b"\n")
+        with self.assertRaises(ValueError):
+            compare(path, self.args.frozen)
+
     def test_no_reset_without_consent_or_with_wrong_package(self):
         self.args.confirm_reset_audit_app = False
         with self.assertRaises(ValueError):
