@@ -60,4 +60,16 @@ static inline void svp_join_uv(uint8_t *uv, const uint8_t *u, const uint8_t *v, 
 #endif
     for (; x < n; ++x) { uv[2*x] = u[x]; uv[2*x+1] = v[x]; }
 }
+
+/* The caller has validated the full visible window and planar byte count.
+ * For tightly packed rows with a short SIMD tail, join the entire plane
+ * at once. All other layouts retain the existing row-wise path. */
+static inline int svp_join_uv_tight(uint8_t *uv, ptrdiff_t pitch, const uint8_t *u,
+                                    const uint8_t *v, size_t width, size_t height)
+{
+    if (!(width & 7u) || width > PTRDIFF_MAX / 2 || pitch != (ptrdiff_t)(2 * width))
+        return 0;
+    svp_join_uv(uv, u, v, width * height);
+    return 1;
+}
 #endif

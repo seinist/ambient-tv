@@ -89,4 +89,49 @@ class VlcVulkanOutputWatchTest {
         assertNull(watch.observe(38_000, 10, 0))
         assertEquals(VlcVulkanOutputVerdict.STALLED, watch.observe(39_000, 11, 0))
     }
+
+    @Test fun shortGenerationTransitionDiscardsOldPresentationEvidence() {
+        val watch = VlcVulkanOutputWatch()
+        watch.onPlaybackGeneration(1)
+        assertNull(watch.observe(0, 100, 90))
+        watch.onPlaybackGeneration(2)
+        assertTrue(watch.shouldSample(500))
+        assertNull(watch.observe(500, 101, 91))
+        assertEquals(VlcVulkanOutputVerdict.CONFIRMED, watch.observe(1500, 102, 92))
+        watch.onPlaybackGeneration(3)
+        assertFalse(watch.shouldSample(20_000))
+    }
+
+    @Test fun continuousGenerationTransitionRestartsDeadlineButNotConfirmation() {
+        val watch = VlcVulkanOutputWatch()
+        watch.onPlaybackGeneration(1)
+        assertNull(watch.observe(0, 100, 90, continuous = true))
+        assertEquals(VlcVulkanOutputVerdict.CONFIRMED, watch.observe(1000, 101, 91, continuous = true))
+        assertNull(watch.observe(8000, 101, 91, continuous = true))
+        watch.onPlaybackGeneration(2)
+        assertNull(watch.observe(9000, 103, 91, continuous = true))
+        assertNull(watch.observe(10000, 104, 92, continuous = true))
+        watch.onPlaybackGeneration(2)
+        assertNull(watch.observe(17000, 110, 92, continuous = true))
+        assertEquals(VlcVulkanOutputVerdict.STALLED, watch.observe(18000, 111, 92, continuous = true))
+    }
+
+    @Test fun decodedRegressionAboveBaselineStartsFreshEvidence() {
+        val watch = VlcVulkanOutputWatch()
+        assertNull(watch.observe(0, 100, 90))
+        assertNull(watch.observe(7000, 200, 90))
+        assertNull(watch.observe(8000, 150, 90))
+        assertNull(watch.observe(15000, 151, 90))
+        assertEquals(VlcVulkanOutputVerdict.STALLED, watch.observe(16000, 152, 90))
+    }
+
+    @Test fun repeatedDecoderRegressionsDoNotExtendExperimentalDeadline() {
+        val watch = VlcVulkanOutputWatch()
+        assertNull(watch.observe(0, 100, 90, continuous = true))
+        assertNull(watch.observe(6000, 200, 90, continuous = true))
+        assertNull(watch.observe(7000, 150, 90, continuous = true))
+        assertNull(watch.observe(13000, 201, 90, continuous = true))
+        assertNull(watch.observe(14000, null, null, continuous = true))
+        assertEquals(VlcVulkanOutputVerdict.STALLED, watch.observe(15000, 151, 90, continuous = true))
+    }
 }

@@ -89,21 +89,28 @@ fn coverage_and_sad_masks_match_upstream(){
                 let source=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{
                     label:None,contents:&bytes(&data),usage:wgpu::BufferUsages::STORAGE|wgpu::BufferUsages::COPY_SRC});
                 for phase in [0,31,64,127,128,201,256]{
+                    // Full coverage first, then SAD-only on the same
+                    // buffer: the latter must overwrite stale coverage.
+                    for coverage in [1,0]{
                     let uniform=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{
-                        label:None,contents:&bytes(&[gw,gh,phase,0]),usage:wgpu::BufferUsages::UNIFORM});
+                        label:None,contents:&bytes(&[gw,gh,phase,coverage]),usage:wgpu::BufferUsages::UNIFORM});
                     let bind=device.create_bind_group(&wgpu::BindGroupDescriptor{label:None,layout:&layout,entries:&[
                         wgpu::BindGroupEntry{binding:6,resource:source.as_entire_binding()},
                         wgpu::BindGroupEntry{binding:7,resource:uniform.as_entire_binding()},
                     ]});
                     let mut encoder=device.create_command_encoder(&Default::default());
-                    for (p,groups) in pipelines.iter().zip([n.div_ceil(64), (2*n).div_ceil(64), n.div_ceil(64)]){
+                    let first=if coverage!=0{0}else{2};
+                    let groups=[n.div_ceil(64),(2*n).div_ceil(64),n.div_ceil(64)];
+                    for (p,&groups) in pipelines[first..].iter().zip(&groups[first..]){
                         let mut pass=encoder.begin_compute_pass(&Default::default());
                         pass.set_pipeline(p);pass.set_bind_group(0,&bind,&[]);pass.dispatch_workgroups(groups as u32,1,1);
                     }
                     let actual=read(&device,&queue,encoder,&source,(data.len()*4) as u64);
                     let mut expected=[vec![0u8;n],vec![0u8;n],vec![0u8;n],vec![0u8;n]];
-                    field.cover_mask(&mut Vec::new(),true,&mut expected[1],100,phase,gw,gh);
-                    field.cover_mask(&mut Vec::new(),false,&mut expected[2],100,256-phase,gw,gh);
+                    if coverage!=0{
+                        field.cover_mask(&mut Vec::new(),true,&mut expected[1],100,phase,gw,gh);
+                        field.cover_mask(&mut Vec::new(),false,&mut expected[2],100,256-phase,gw,gh);
+                    }
                     if artifacts>1{
                         let scale=if artifacts==2{0.005}else{0.01};
                         field.sad_mask(false,&mut expected[0],scale,1.0,gw,gh);
@@ -112,9 +119,163 @@ fn coverage_and_sad_masks_match_upstream(){
                     for j in 0..n{
                         for c in 0..4{
                             assert_eq!(actual[4*(7*n+3+j)+c],i32::from(expected[c][j]),
-                                "block={block} overlap={overlap} pel={pel} artifacts={artifacts} phase={phase} cell={j} channel={c}");
+                                "block={block} overlap={overlap} pel={pel} artifacts={artifacts} phase={phase} coverage={coverage} cell={j} channel={c}");
                         }
                     }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Compare the actual packed workgroup cache and its motion differences
+// with the original uncached sampler, including clipped edge blocks.
+#[test]
+#[ignore="requires Vulkan, including Mesa software Vulkan"]
+fn quality_source_cache_matches_direct_samples_and_differences(){
+    let (device,queue)=device();
+    let (width,height)=(38u32,34u32);
+    let extent=wgpu::Extent3d{width,height,depth_or_array_layers:1};
+    for (mode,flags) in [(0,0),(0,0x30000),(0,0x40000),(3,0x40000)]{
+        // Mode 3 binds RGBA16F in production, not normalized 8-bit RGB.
+        // Exercise real half-float sampling, including finite values outside
+        // [0,1] which the scalar/vector code must clamp identically.
+        let (format,bpp)=if mode==3{
+            (wgpu::TextureFormat::Rgba16Float,8)
+        }else{
+            (wgpu::TextureFormat::Rgba8Unorm,4)
+        };
+        let textures:[wgpu::Texture;2]=std::array::from_fn(|direction|{
+            let texture=device.create_texture(&wgpu::TextureDescriptor{
+                label:Some("quality source cache fixture"),size:extent,
+                mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,
+                format,view_formats:&[],
+                usage:wgpu::TextureUsages::TEXTURE_BINDING|wgpu::TextureUsages::COPY_DST,
+            });
+            let pixels:Vec<u8>=if mode==3{
+                (0..width*height*4).flat_map(|i|{
+                    let n=i*73+i/13*17+direction as u32*113;
+                    let code:u16=match n%16{
+                        0=>0xbc00,1=>0x8001,2=>0x8000,3=>0,4=>1,
+                        5=>0x03ff,6=>0x0400,7=>0x3bff,8=>0x3c00,
+                        9=>0x3c01,10=>0x4000,_=>(n%0x3c01) as u16,
+                    };
+                    code.to_le_bytes()
+                }).collect()
+            }else{
+                (0..width*height*4).map(|i|
+                    ((i*73+i/13*17+direction as u32*113)%256) as u8).collect()
+            };
+            assert_eq!(pixels.len(),(width*height*bpp) as usize);
+            queue.write_texture(wgpu::TexelCopyTextureInfo{texture:&texture,mip_level:0,
+                origin:wgpu::Origin3d::ZERO,aspect:wgpu::TextureAspect::All},
+                &pixels,wgpu::TexelCopyBufferLayout{offset:0,bytes_per_row:Some(width*bpp),
+                    rows_per_image:Some(height)},extent);
+            texture
+        });
+        let views=textures.each_ref().map(|t|t.create_view(&Default::default()));
+        // Preserve the planar matrix; RGB exercises every distinct sub-pel FIR.
+        // PEL=1 never evaluates FILTER, so one full-pel case is sufficient.
+        let cases = if flags & 0x40000 != 0 {
+            &[(8,1,0),(16,2,0),(16,2,1),(16,2,2),(32,4,0),(32,4,1),(32,4,2)][..]
+        } else {
+            &[(8,1,0),(16,2,1),(32,4,2)][..]
+        };
+        for &(block,pel,filter) in cases{
+            for chroma in [0,1]{
+                let t=ResidentTuning{block,overlap:0,pel,radius:4,satd:1,chroma,
+                    lambda:64,pnew:50,scene:50,artifacts:2};
+                let mut weights=ResidentSearchWeights::legacy(t);weights.filter=filter;
+                let mut source=quality_source(mode,t,weights).unwrap();
+                source.push_str(r#"
+fn rgb_reference(t:texture_2d<f32>,p:vec2i,hi:vec2i,plane:u32)->i32{
+    let r=sample_plane(t,p,hi,0u);
+    let g=sample_plane(t,p,hi,1u);
+    let b=sample_plane(t,p,hi,2u);
+    let y=(54*r+183*g+19*b+128)/256;
+    // Signed color differences, not independent RGB luminance weights.
+    if plane==1u{return (b-y)/2;}
+    if plane==2u{return (r-y)/2;}
+    return y;
+}
+fn code_reference(p:vec2i,plane:u32,second:bool)->i32{
+    if (geometry.w&0x40000u)==0u{return code(p,plane,second);}
+    let hi=vec2i(geometry.xy)-vec2i(1);
+    let full_p=p*select(1,2,plane!=0u);
+    if second{return rgb_reference(by,full_p,hi,plane);}
+    return rgb_reference(ay,full_p,hi,plane);
+}
+@compute @workgroup_size(64)
+fn cache_probe(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32){
+    let origin=vec2i(select(0u,geometry.x-2u,g.x!=0u),
+        select(0u,geometry.y-2u,g.y!=0u));
+    let reverse=g.z!=0u;
+    cache_source(origin,reverse,lane);
+    let samples=BLOCK*BLOCK+select(0,2*(BLOCK/2)*(BLOCK/2),CHROMA);
+    let group=g.x+2u*g.y+4u*g.z;
+    for(var i=lane;i<u32(samples);i+=64u){
+        var plane=0u;
+        var index=i32(i);
+        var side=BLOCK;
+        var start=origin;
+        let luma=BLOCK*BLOCK;
+        if index>=luma{
+            let area=(BLOCK/2)*(BLOCK/2);
+            index-=luma;
+            plane=1u+u32(index/area);
+            index%=area;
+            side=BLOCK/2;
+            start=origin/2;
+        }
+        let offset=vec2i(index%side,index/side);
+        let point=start+offset;
+        let size=vec2i(geometry.xy)/select(1,2,plane!=0u);
+        var reference=0;
+        var delta=0;
+        let mv=vec2i(i32(i%9u)-4,i32((i/9u)%9u)-4);
+        if all(point<size){
+            reference=code_reference(point*PEL,plane,reverse);
+            let v=select(mv,mv>>vec2u(1u),plane!=0u);
+            delta=reference-code_reference(point*PEL+v,plane,!reverse);
+        }
+        fields[group*u32(samples)+i]=vec4i(cached_source(offset,plane),reference,
+            diff(start,offset,mv,plane,reverse),delta);
+    }
+}
+"#);
+                let module=device.create_shader_module(wgpu::ShaderModuleDescriptor{
+                    label:None,source:wgpu::ShaderSource::Wgsl(source.into())});
+                let p=pipeline(&device,&module,None,"cache_probe");
+                let samples=block*block+if chroma!=0{2*(block/2)*(block/2)}else{0};
+                let size=u64::from(samples)*8*16;
+                let output=device.create_buffer(&wgpu::BufferDescriptor{label:None,size,
+                    usage:wgpu::BufferUsages::STORAGE|wgpu::BufferUsages::COPY_SRC,mapped_at_creation:false});
+                let uniform=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{
+                    label:None,contents:&bytes(&[width as i32,height as i32,0,flags]),
+                    usage:wgpu::BufferUsages::UNIFORM});
+                let bind=device.create_bind_group(&wgpu::BindGroupDescriptor{label:None,
+                    layout:&p.get_bind_group_layout(0),entries:&[
+                        wgpu::BindGroupEntry{binding:0,resource:wgpu::BindingResource::TextureView(&views[0])},
+                        wgpu::BindGroupEntry{binding:1,resource:wgpu::BindingResource::TextureView(&views[0])},
+                        wgpu::BindGroupEntry{binding:2,resource:wgpu::BindingResource::TextureView(&views[0])},
+                        wgpu::BindGroupEntry{binding:3,resource:wgpu::BindingResource::TextureView(&views[1])},
+                        wgpu::BindGroupEntry{binding:4,resource:wgpu::BindingResource::TextureView(&views[1])},
+                        wgpu::BindGroupEntry{binding:5,resource:wgpu::BindingResource::TextureView(&views[1])},
+                        wgpu::BindGroupEntry{binding:6,resource:output.as_entire_binding()},
+                        wgpu::BindGroupEntry{binding:7,resource:uniform.as_entire_binding()},
+                    ]});
+                let mut encoder=device.create_command_encoder(&Default::default());
+                {
+                    let mut pass=encoder.begin_compute_pass(&Default::default());
+                    pass.set_pipeline(&p);pass.set_bind_group(0,&bind,&[]);
+                    pass.dispatch_workgroups(2,2,2);
+                }
+                let actual=read(&device,&queue,encoder,&output,size);
+                assert_eq!(actual.len(),(samples*8*4) as usize);
+                for (i,pair) in actual.chunks_exact(4).enumerate(){
+                    assert_eq!(pair[0],pair[1],"cache mode={mode} flags={flags} block={block} pel={pel} chroma={chroma} sample={i}");
+                    assert_eq!(pair[2],pair[3],"difference mode={mode} flags={flags} block={block} pel={pel} chroma={chroma} sample={i}");
                 }
             }
         }

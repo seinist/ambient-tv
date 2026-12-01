@@ -44,6 +44,7 @@ def main() -> None:
         raise SystemExit("C++ compiler unavailable")
     validate_assets()
     presets = [(SHADERS / (name + ".slangp")).resolve(strict=True) for name in sorted(PRESETS)]
+    parity_pairs = []
     if args.external_dir:
         snapshots = args.external_dir.resolve(strict=True)
         advanced = json.loads((root / "shader_packs/advanced-catalog.json").read_text())
@@ -59,6 +60,15 @@ def main() -> None:
             raise SystemExit("Missing production-materialized external shader fixture")
         # Constructor failure injection needs a simple non-external first preset.
         presets = [(SHADERS / "sharp-bilinear.slangp").resolve(strict=True)] + expected
+        if not args.compile_only:
+            for ident, family in (("scale3x", "Scale3x"), ("jinc2", "Jinc2")):
+                for transfer in transfers:
+                    name = f"external-graph-{transfer}.slangp"
+                    candidate = snapshots / ident / transfer / name
+                    reference = snapshots / f"{ident}-reference" / transfer / name
+                    if not reference.is_file():
+                        raise SystemExit(f"Missing test-only {family} native reference")
+                    parity_pairs.append((ident, family, candidate, reference))
     environment = os.environ.copy()
     if not args.compile_only and not environment.get("VK_ICD_FILENAMES") and not environment.get("VK_DRIVER_FILES"):
         candidates = sorted(Path("/usr/share/vulkan/icd.d").glob("*lvp*.json"))
@@ -154,6 +164,18 @@ void main() { FragColor=texture(OriginalHistory1,uv); }
         result.check_returncode()
         if re.search(r"Validation Error|VUID-|SYNC-HAZARD", result.stdout + result.stderr):
             raise SystemExit("Vulkan validation reported an API or synchronization error")
+        for ident, family, candidate, reference in parity_pairs:
+            result = subprocess.run([str(executable), f"--{ident}-parity", str(candidate), str(reference)],
+                                    cwd=root, env=environment, text=True, capture_output=True, timeout=180)
+            print(result.stdout, end="")
+            print(result.stderr, end="", file=sys.stderr)
+            result.check_returncode()
+            if re.search(r"Validation Error|VUID-|SYNC-HAZARD", result.stdout + result.stderr):
+                raise SystemExit(f"{family} parity Vulkan validation reported an error")
+            frames = 6 if candidate.name in ("external-graph-pq.slangp", "external-graph-hlg.slangp") else 4
+            marker = f"PASS {family} native exact full-graph parity: {candidate} / {frames} frames"
+            if marker not in result.stdout.splitlines():
+                raise SystemExit(f"Missing {family} native parity evidence")
 
 
 if __name__ == "__main__":

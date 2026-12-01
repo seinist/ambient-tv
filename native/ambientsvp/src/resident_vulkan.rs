@@ -4,39 +4,101 @@
 //! All command submission, image transitions and external-memory acquire/
 //! release remain the caller's responsibility. See ambientsvp_vulkan.h.
 use ash::vk;
+use crate::vulkan_memory::OrdinaryMemoryTypes;
 use std::{sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU32,Ordering}},panic::{catch_unwind,AssertUnwindSafe},ptr};
 use crate::resident::{MOTION,SYNTHESIS};
 #[path="resident_hdr_stats.rs"]
 mod hdr_stats;
+#[path="resident_spirv_cache.rs"]
+mod spirv_cache;
 use hdr_stats::{HdrWindow,HdrResult,HdrTrack,StatsJob,StatsPipelines,HdrScene,SceneResult,TwoPass,LegacySceneResult};
 
 const MAX_PHASES:usize=8;
+const MAX_HELD_IMAGES:usize=5;
 const MAX_IN_FLIGHT:u32=4;
 const MAX_PIXELS:u64=3840*2160;
 const HD_PIXELS:u64=1920*1080;
+// Keep in step with family_blend: algorithms 21/22/23 alone use mask.y/z.
+fn uses_coverage_masks(algorithm:u32)->bool{
+    matches!(algorithm,21|22|23)
+}
+// SAD values depend only on the immutable analysed pair. Coverage
+// additionally depends on the exact quantized interpolation phase.
+fn mask_key(coverage:bool,phase:u32)->(bool,u32){
+    (coverage,if coverage{phase}else{0})
+}
+#[cfg(test)]
+#[test]
+fn coverage_mask_requirements_follow_synthesis_family(){
+    for algorithm in [0,1,2,11,13]{assert!(!uses_coverage_masks(algorithm));}
+    for algorithm in [21,22,23]{assert!(uses_coverage_masks(algorithm));}
+    for phase in 1..256{
+        assert_eq!(mask_key(false,phase),mask_key(false,1));
+        assert_ne!(mask_key(true,phase),mask_key(false,phase));
+        if phase>1{assert_ne!(mask_key(true,phase),mask_key(true,phase-1));}
+    }
+}
+// A causal wave contains precisely the cells x+2*y == wave. The
+// shader derives the same first row from the unchanged push constants.
+fn causal_wave_groups(gw:u32,gh:u32,wave:u32)->u32{
+    debug_assert!(gw>0&&gh>0);
+    let first=wave.saturating_sub(gw-1).div_ceil(2);
+    let end=(wave/2+1).min(gh);
+    end.saturating_sub(first)
+}
+
+#[cfg(test)]
+#[test]
+fn compact_causal_dispatch_preserves_cells_and_dependency_order(){
+    for gw in [1,2,3,7,16,31,64,120,240,480]{
+        for gh in [1,2,3,9,17,68,135,270]{
+            let mut covered=vec![false;(gw*gh) as usize];
+            for wave in 0..gw+2*(gh-1){
+                let first=wave.saturating_sub(gw-1).div_ceil(2);
+                let actual:Vec<_>=(0..causal_wave_groups(gw,gh,wave))
+                    .map(|lane|{let y=first+lane;(wave-2*y,y)}).collect();
+                let expected:Vec<_>=(0..gh).filter_map(|y|wave.checked_sub(2*y)
+                    .filter(|&x|x<gw).map(|x|(x,y))).collect();
+                assert_eq!(actual,expected);
+                for (x,y) in actual{
+                    let i=(y*gw+x) as usize;
+                    if x>0{assert!(covered[i-1]);}
+                    if y>0{
+                        assert!(covered[i-gw as usize]);
+                        if x+1<gw{assert!(covered[i-gw as usize+1]);}
+                    }
+                    assert!(!covered[i]);covered[i]=true;
+                }
+            }
+            assert!(covered.into_iter().all(|v|v));
+        }
+    }
+}
 type Result<T>=std::result::Result<T,String>;
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
-fn spirv(source:&str,uniform:&str,entry:&str)->Result<Vec<u32>>{
+fn spirv(source:&str,uniform:&str,entry:&str)->Result<Arc<[u32]>>{
     if source.matches(uniform).count()!=1{return Err("invalid resident uniform contract".into());}
     let name=if matches!(entry,"analyse"|"scene"|"snapshot"){"geometry"}else{"params"};
     let source=source.replace(uniform,&format!("var<push_constant> {name}:vec4u;"));
-    let module=naga::front::wgsl::parse_str(&source).map_err(|e|e.emit_to_string(&source))?;
-    let info=naga::valid::Validator::new(naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::PUSH_CONSTANT|naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS).validate(&module).map_err(|e|e.to_string())?;
-    naga::back::spv::write_vec(&module,&info,&Default::default(),Some(&naga::back::spv::PipelineOptions{
-        shader_stage:naga::ShaderStage::Compute,entry_point:entry.into(),
-    })).map_err(|e|e.to_string())
+    spirv_cache::get_or_compile(source,entry,|source,entry|{
+        let module=naga::front::wgsl::parse_str(source).map_err(|e|e.emit_to_string(source))?;
+        let info=naga::valid::Validator::new(naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::PUSH_CONSTANT|naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS).validate(&module).map_err(|e|e.to_string())?;
+        naga::back::spv::write_vec(&module,&info,&Default::default(),Some(&naga::back::spv::PipelineOptions{
+            shader_stage:naga::ShaderStage::Compute,entry_point:entry.into(),
+        })).map_err(|e|e.to_string())
+    })
 }
-fn motion_spirv()->Result<Vec<u32>>{
+fn motion_spirv()->Result<Arc<[u32]>>{
     spirv(MOTION,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
 }
-fn synthesis_spirv()->Result<Vec<u32>>{
+fn synthesis_spirv()->Result<Arc<[u32]>>{
     spirv(SYNTHESIS,"@group(0) @binding(8) var<uniform> params:vec4u;","synthesize")
 }
 // High-depth sessions use separate shader variants, not a mutable
 // per-frame interpretation of the legacy RGBA8 ABI. R16 UNORM stores
 // P010 in the high ten bits and planar 10-bit in the low ten bits.
-fn high_motion_spirv(mode:u32)->Result<Vec<u32>>{
+fn high_motion_spirv(mode:u32)->Result<Arc<[u32]>>{
     let scale=match mode{1|4=>"65535.0/64.0",2|5=>"65535.0",3=>"1023.0",_=>return Err("unknown high-depth mode".into())};
     for (anchor,count) in [("luminance*255.0",1),("sad+=255u;",1),("i32(scores[0]/128u)",2)]{
         if MOTION.matches(anchor).count()!=count{return Err("high-depth motion shader contract changed".into());}
@@ -50,8 +112,8 @@ fn high_motion_spirv(mode:u32)->Result<Vec<u32>>{
     spirv(&source,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
 }
 #[cfg(test)]
-fn high_synthesis_spirv(mode:u32)->Result<Vec<u32>>{high_synthesis_config(mode,None)}
-fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
+fn high_synthesis_spirv(mode:u32)->Result<Arc<[u32]>>{high_synthesis_config(mode,None)}
+fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Arc<[u32]>>{
     if mode==3{
         let mut source=SYNTHESIS.replace("rgba8unorm,write","rgba16float,write");
         if let Some(t)=t{source=tuned_synthesis(&source,t,mode)?;}
@@ -83,8 +145,8 @@ fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
 }
 
 #[cfg(test)]
-fn raw_synthesis_spirv(mode:u32)->Result<Vec<u32>>{raw_synthesis_config(mode,None)}
-fn raw_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
+fn raw_synthesis_spirv(mode:u32)->Result<Arc<[u32]>>{raw_synthesis_config(mode,None)}
+fn raw_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Arc<[u32]>>{
     if !matches!(mode,4|5){return Err("invalid raw YUV format".into());}
     // Reuse the exact bilinear sampler and motion-field layout. Do not
     // use any RGB conversion, transfer function or Dolby reshaping here.
@@ -180,7 +242,7 @@ impl ResidentSearchWeights{
         (f64::from(self.lambda)*depth/scale/f64::from(pel*pel)).min(21_474_836.0) as u32
     }
 }
-fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Vec<u32>>{
+fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Arc<[u32]>>{
     let sample=t.block/8;
     let mut source=MOTION.replace("y<16;y+=2",&format!("y<{};y+={sample}",t.block))
         .replace("x<16;x+=2",&format!("x<{};x+={sample}",t.block))
@@ -195,10 +257,10 @@ fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Vec<u32>>{
     spirv(&source,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
 }
 #[cfg(test)]
-fn quality_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Vec<u32>>{
+fn quality_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Arc<[u32]>>{
     quality_spirv_weighted(mode,t,ResidentSearchWeights::legacy(t),entry)
 }
-fn quality_spirv_weighted(mode:u32,t:ResidentTuning,w:ResidentSearchWeights,entry:&str)->Result<Vec<u32>>{
+fn quality_spirv_weighted(mode:u32,t:ResidentTuning,w:ResidentSearchWeights,entry:&str)->Result<Arc<[u32]>>{
     spirv(&quality_source(mode,t,w)?,"@group(0) @binding(7) var<uniform> geometry:vec4u;",entry)
 }
 fn quality_source(mode:u32,t:ResidentTuning,w:ResidentSearchWeights)->Result<String>{
@@ -225,7 +287,7 @@ fn mask_source(mode:u32,t:ResidentTuning)->String{
         .replace("SVP_SAD_AREA",match t.artifacts{2=>"50",3=>"100",_=>"0"})
         .replace("SVP_DEPTH_SCALE",if mode==0{"1"}else{"4"})
 }
-fn mask_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Vec<u32>>{
+fn mask_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Arc<[u32]>>{
     spirv(&mask_source(mode,t),"@group(0) @binding(7) var<uniform> params:vec4u;",entry)
 }
 fn tuned_synthesis(source:&str,t:ResidentTuning,mode:u32)->Result<String>{
@@ -257,10 +319,11 @@ fn overlap_grid(p:vec2u,grid:vec2u)->BlendGrid{{
         vec4f((1.0-x)*(1.0-y),x*(1.0-y),(1.0-x)*y,x*y));
 }}
 fn warp_block(p:vec2f,grid:vec2u,index:u32,phase:f32)->Warp{{
-    let n=grid.x*grid.y;
-    let f=decode_mv(fields[index]);let r=decode_mv(fields[index+n]);
     if phase==0.0||phase==1.0{{return Warp(p,p,phase);}}
-    if fields[2u*n].x!=0||f.z>64*{threshold}||r.z>64*{threshold}||
+    let n=grid.x*grid.y;
+    if fields[2u*n].x!=0{{return Warp(p,p,select(0.0,1.0,phase>=0.5));}}
+    let f=decode_mv(fields[index]);let r=decode_mv(fields[index+n]);
+    if f.z>64*{threshold}||r.z>64*{threshold}||
         abs(f.x+r.x)+abs(f.y+r.y)>{mismatch}{{
         return Warp(p,p,select(0.0,1.0,phase>=0.5));
     }}
@@ -278,7 +341,6 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
     if any(id.xy>=visible)||any(id.xy>=textureDimensions(dy)){return;}
     let grid=(visible+vec2u(SVP_STEP-1u))/SVP_STEP;
     let phase=bitcast<f32>(params.x);
-    let blocks=overlap_grid(id.xy,grid);
     let p=vec2f(id.xy);
     let algo=(params.y>>8u)&31u;
     if algo!=0u{
@@ -291,6 +353,7 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
         }
         return;
     }
+    let blocks=overlap_grid(id.xy,grid);
     var y=vec4f(0);var u=vec4f(0);var v=vec4f(0);
     let chroma=all((id.xy&vec2u(1))==vec2u(0));
     for(var i=0u;i<4u;i++){
@@ -348,6 +411,30 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
         var pixel:vec3f;
         if (params.y&64u)!=0u{
             pixel=family_plane(ay,by,p,m,1.0,visible,algo).rgb;
+        }else if m.cut||algo==1u||algo==2u{
+            // Use the identical family sampler, SAD mix and SDR luma
+            // encode; never sample the unused source or motion direction.
+            var value:vec3f;
+            let use_b=select(algo==1u||m.time>0.5-1.0/256.0,m.time>=0.5,m.cut);
+            if use_b{
+                let nv=(params.y&2u)!=0u;let location=(params.y>>4u)&3u;
+                let original=family_yuv(by,bu,bv,p,nv,location,visible);
+                value=original;
+                if !m.cut{
+                    let warped=family_yuv(by,bu,bv,p+m.b,nv,location,visible);
+                    value=mix(warped,original,m.mask.x);
+                }
+            }else{
+                let nv=(params.y&1u)!=0u;let location=(params.y>>2u)&3u;
+                let original=family_yuv(ay,au,av,p,nv,location,visible);
+                value=original;
+                if !m.cut{
+                    let warped=family_yuv(ay,au,av,p+m.a,nv,location,visible);
+                    value=mix(warped,original,m.mask.w);
+                }
+            }
+            if FAMILY_SDR8{value.x=family_encode(value.x);}
+            pixel=rgb(value);
         }else{
             let ap=p+m.a;let bp=p+m.b;
             let f=family_yuv(ay,au,av,ap,(params.y&1u)!=0u,(params.y>>2u)&3u,visible);
@@ -355,7 +442,7 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
             let f0=family_yuv(ay,au,av,p,(params.y&1u)!=0u,(params.y>>2u)&3u,visible);
             let b0=family_yuv(by,bu,bv,p,(params.y&2u)!=0u,(params.y>>4u)&3u,visible);
             var ff=f;var bb=b;
-            if algo==23u{
+            if algo==23u&&m.extended_ok{
                 ff=family_yuv(ay,au,av,p+m.ext_a,(params.y&1u)!=0u,(params.y>>2u)&3u,visible);
                 bb=family_yuv(by,bu,bv,p+m.ext_b,(params.y&2u)!=0u,(params.y>>4u)&3u,visible);
             }
@@ -422,13 +509,25 @@ impl Pipeline{
         }
         Ok(p)
     }
-    unsafe fn dispatch(&self,cmd:vk::CommandBuffer,set:vk::DescriptorSet,words:[u32;4],x:u32,y:u32){
-        let bytes:Vec<u8>=words.into_iter().flat_map(u32::to_ne_bytes).collect();
+    unsafe fn bind(&self,cmd:vk::CommandBuffer,set:vk::DescriptorSet){
         unsafe{
             self.device.cmd_bind_pipeline(cmd,vk::PipelineBindPoint::COMPUTE,self.pipeline);
             self.device.cmd_bind_descriptor_sets(cmd,vk::PipelineBindPoint::COMPUTE,self.layout,0,&[set],&[]);
+        }
+    }
+    // Only for uninterrupted runs of this pipeline and descriptor set.
+    // Buffer memory barriers do not invalidate compute binding state.
+    unsafe fn dispatch_bound(&self,cmd:vk::CommandBuffer,words:[u32;4],x:u32,y:u32){
+        let bytes=crate::vulkan_submit::resident_push_constants(words);
+        unsafe{
             self.device.cmd_push_constants(cmd,self.layout,vk::ShaderStageFlags::COMPUTE,0,&bytes);
             self.device.cmd_dispatch(cmd,x,y,1);
+        }
+    }
+    unsafe fn dispatch(&self,cmd:vk::CommandBuffer,set:vk::DescriptorSet,words:[u32;4],x:u32,y:u32){
+        unsafe{
+            self.bind(cmd,set);
+            self.dispatch_bound(cmd,words,x,y);
         }
     }
 }
@@ -506,8 +605,7 @@ impl HeldField{
             s.buffer=s.device.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
                 .usage(vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
             let req=s.device.get_buffer_memory_requirements(s.buffer);
-            let ty=(0..c.memory.memory_type_count).find(|&i|req.memory_type_bits&(1<<i)!=0&&
-                c.memory.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+            let ty=c.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL)
                 .ok_or("held field memory")?;
             s.memory=s.device.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty),None).map_err(err)?;
             s.device.bind_buffer_memory(s.buffer,s.memory,0).map_err(err)?;
@@ -548,7 +646,7 @@ struct AdjacentEntry{field:HeldField,key:Option<[u64;2]>}
 struct AdjacentCache{entries:Vec<AdjacentEntry>,recording:bool}
 struct Core{
     device:ash::Device,
-    memory:vk::PhysicalDeviceMemoryProperties,
+    memory:OrdinaryMemoryTypes,
     motion:Pipeline,synthesis:Pipeline,
     quality:Option<(Pipeline,Pipeline,Pipeline)>,tuning:Option<ResidentTuning>,
     masks:Option<[Pipeline;3]>,algorithm:AtomicU32,
@@ -569,6 +667,11 @@ struct Core{
     stats:Mutex<Option<Arc<StatsPipelines>>>,stats_idle:Mutex<Vec<StatsJob>>,
 }
 pub struct VulkanResident(Arc<Core>);
+#[cfg(target_os="android")]
+impl VulkanResident{
+    pub(crate) fn device_lost(&self)->bool{self.0.lost.load(Ordering::Acquire)}
+    pub(crate) fn mark_device_lost(&self){self.0.lost.store(true,Ordering::Release);}
+}
 #[repr(C)]
 #[derive(Clone,Copy)]
 pub struct VulkanPicture{
@@ -598,6 +701,8 @@ pub struct VulkanPair{
     command:vk::CommandBuffer,
     a:VulkanPicture,b:VulkanPicture,
     phases:usize,
+    // This cache is local to the current pair/recording, never pooled.
+    prepared_mask:Option<(bool,u32)>,
     extended:Vec<VulkanPair>,auxiliary:bool,cached_extended:bool,
     adjacent_publish:Option<[(usize,[u64;2]);3]>,
     dynamic_scene:bool,
@@ -605,7 +710,7 @@ pub struct VulkanPair{
     hdr_jobs:[Option<StatsJob>;MAX_PHASES],
     fence:vk::Fence,
     #[cfg(target_os="android")]
-    ahb_inputs:Option<Vec<*const crate::ahb_vulkan::Job>>,
+    ahb_inputs:Option<[*const crate::ahb_vulkan::Job;4]>,
 }
 impl Drop for VulkanPair{
     fn drop(&mut self){unsafe{
@@ -617,12 +722,17 @@ impl Drop for VulkanPair{
         d.destroy_buffer(self.field,None);
         d.free_memory(self.memory,None);
         #[cfg(target_os="android")]
-        if let Some(inputs)=self.ahb_inputs.take(){for p in inputs{(&*p).release_consumer();}}
+        if let Some(inputs)=self.ahb_inputs.take(){
+            let lost=self.core.lost.load(Ordering::Acquire);
+            for p in inputs.into_iter().filter(|p|!p.is_null()){(&*p).release_consumer(lost);}
+        }
         let counter=if self.auxiliary{&self.core.aux_in_flight}else{&self.core.in_flight};
         counter.fetch_sub(1,Ordering::AcqRel);
     }}
 }
 impl VulkanPair{
+    #[cfg(target_os="android")]
+    pub(crate) fn mark_device_lost(&self){self.core.lost.store(true,Ordering::Release);}
     fn new(core:Arc<Core>,command:vk::CommandBuffer,a:VulkanPicture,b:VulkanPicture)->Result<Self>{
         Self::new_kind(core,command,a,b,false)
     }
@@ -636,7 +746,7 @@ impl VulkanPair{
         counter.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|
             (n<max).then_some(n+1)).map_err(|_|"resident in-flight budget")?;
         let mut p=Self{core,pool:vk::DescriptorPool::null(),field:vk::Buffer::null(),
-            memory:vk::DeviceMemory::null(),sets:Vec::new(),command,a,b,phases:0,extended:Vec::new(),auxiliary,cached_extended:false,adjacent_publish:None,dynamic_scene:false,
+            memory:vk::DeviceMemory::null(),sets:Vec::new(),command,a,b,phases:0,prepared_mask:None,extended:Vec::new(),auxiliary,cached_extended:false,adjacent_publish:None,dynamic_scene:false,
             rgb_outputs:[vk::ImageView::null();MAX_PHASES],hdr_jobs:std::array::from_fn(|_|None),fence:vk::Fence::null(),
             #[cfg(target_os="android")]
             ahb_inputs:None};
@@ -654,9 +764,7 @@ impl VulkanPair{
             p.field=d.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
                 .usage(vk::BufferUsageFlags::STORAGE_BUFFER|vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
             let req=d.get_buffer_memory_requirements(p.field);
-            let memory_type=(0..c.memory.memory_type_count).find(|&i|
-                req.memory_type_bits&(1u32<<i)!=0 &&
-                c.memory.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+            let memory_type=c.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL)
                 .ok_or("no device-local motion field memory")?;
             p.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
                 .memory_type_index(memory_type),None).map_err(err)?;
@@ -669,10 +777,10 @@ impl VulkanPair{
             ];
             p.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1+MAX_PHASES as u32+extra)
                 .pool_sizes(&pool_sizes),None).map_err(err)?;
-            let mut layouts=vec![c.synthesis.set;MAX_PHASES+1];layouts[0]=c.motion.set;
-            if let Some((q,_,_))=&c.quality{layouts.push(q.set);}
+            let mut layouts=[c.synthesis.set;MAX_PHASES+2];layouts[0]=c.motion.set;
+            if let Some((q,_,_))=&c.quality{layouts[MAX_PHASES+1]=q.set;}
             p.sets=d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(p.pool)
-                .set_layouts(&layouts)).map_err(err)?;
+                .set_layouts(&layouts[..MAX_PHASES+1+extra as usize])).map_err(err)?;
         }
         Ok(p)
     }
@@ -727,17 +835,20 @@ impl VulkanPair{
                 .dst_access_mask(vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE)
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                 .buffer(self.field).offset(0).size(c.field_size)];
+            c.motion.bind(self.command,set);
             for pass in [0,1<<30,(1<<30)|(1<<29)]{
-                c.motion.dispatch(self.command,set,[c.width,c.height,c.gw,flags|pass],c.gw,c.gh*2);
+                c.motion.dispatch_bound(self.command,[c.width,c.height,c.gw,flags|pass],c.gw,c.gh*2);
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
             }
-            // Compact causal diagonals. Each workgroup handles one row
-            // and direction, rejecting cells outside the active diagonal.
+            // Compact causal diagonals. Dispatch only rows containing
+            // a valid cell, keeping the exact earlier-wave dependency.
             // All winners remain in device-local fields.
             for wave in 0..c.gw+2*(c.gh-1){
+                let groups=causal_wave_groups(c.gw,c.gh,wave);
+                if groups==0{continue;}
                 let mode=flags|(1<<28)|(wave<<16);
-                c.motion.dispatch(self.command,set,[c.width,c.height,c.gw,mode],c.gh,2);
+                c.motion.dispatch_bound(self.command,[c.width,c.height,c.gw,mode],groups,2);
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
             }
@@ -752,8 +863,11 @@ impl VulkanPair{
                 snapshot.dispatch(self.command,set,[c.width,c.height,c.gw,flags],2,1);
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
+                quality.bind(self.command,set);
                 for wave in 0..c.gw+2*(c.gh-1){
-                    quality.dispatch(self.command,set,[c.width,c.height,c.gw,flags|(wave<<19)],c.gh,2);
+                    let groups=causal_wave_groups(c.gw,c.gh,wave);
+                    if groups==0{continue;}
+                    quality.dispatch_bound(self.command,[c.width,c.height,c.gw,flags|(wave<<19)],groups,2);
                     c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                         vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
                 }
@@ -763,14 +877,24 @@ impl VulkanPair{
             }
         }
     }
-    unsafe fn prepare_masks(&self,phase:f32)->u32{
+    unsafe fn prepare_masks(&mut self,phase:f32)->u32{
         let c=&self.core;
         let algo=c.algorithm.load(Ordering::Acquire);
         if algo==0||phase==0.0||phase==1.0{return 0;}
         let Some(masks)=&c.masks else{return 0;};
         let set=self.sets[MAX_PHASES+1];
         let n=c.gw*c.gh;
-        let words=[c.gw,c.gh,(phase*256.0).round() as u32,0];
+        // Only the coverage-dependent family members consume the two
+        // spatial masks. All other algorithms still require their SAD masks.
+        let coverage=uses_coverage_masks(algo);
+        let tick=(phase*256.0).round() as u32;
+        let key=mask_key(coverage,tick);
+        let selected=(if algo==23&&self.extended.len()!=2&&!self.cached_extended{21}else{algo})<<8;
+        // A previous mask pass already established visibility to later
+        // compute reads. Neither synthesis nor HDR statistics changes
+        // these masks. Endpoints also leave the field untouched.
+        if self.prepared_mask==Some(key){return selected;}
+        let words=[c.gw,c.gh,tick,u32::from(coverage)];
         let barrier=[vk::BufferMemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE)
             .dst_access_mask(vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE)
@@ -778,7 +902,9 @@ impl VulkanPair{
             .buffer(self.field).offset(0).size(c.field_size)];
         unsafe{
             // A previous output phase may still be reading these masks.
-            for (p,groups) in masks.iter().zip([n.div_ceil(64),(2*n).div_ceil(64),n.div_ceil(64)]){
+            let first=if coverage{0}else{2};
+            let groups=[n.div_ceil(64),(2*n).div_ceil(64),n.div_ceil(64)];
+            for (p,&groups) in masks[first..].iter().zip(&groups[first..]){
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
                 p.dispatch(self.command,set,words,groups,1);
@@ -786,9 +912,8 @@ impl VulkanPair{
             c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                 vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
         }
-        // Algorithm 23 requires adjacent source-pair fields; the
-        // reference selects 21 when extended vectors are unavailable.
-        (if algo==23&&self.extended.len()!=2&&!self.cached_extended{21}else{algo})<<8
+        self.prepared_mask=Some(key);
+        selected
     }
     unsafe fn render(&mut self,phase:f32,matrix:u32,output:vk::ImageView)->Result<()>{
         if self.core.mode>=4 || self.fence!=vk::Fence::null() || self.phases>=MAX_PHASES || !phase.is_finite()
@@ -801,10 +926,10 @@ impl VulkanPair{
         let sampled=vk::DescriptorType::SAMPLED_IMAGE;
         self.descriptors(set,&[(0,ay,sampled),(1,au,sampled),(2,av,sampled),
             (3,by,sampled),(4,bu,sampled),(5,bv,sampled),(7,output,vk::DescriptorType::STORAGE_IMAGE)],6);
-        let c=&self.core;
-        let phase=if c.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
+        let phase=if self.core.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
         let flags=if self.a.rgb(){64}else{self.a.nv12|(self.b.nv12<<1)|(self.a.chroma_location<<2)|(self.b.chroma_location<<4)};
         let algo=unsafe{self.prepare_masks(phase)};
+        let c=&self.core;
         let scene=if self.dynamic_scene{8192}else{0};
         unsafe{c.synthesis.dispatch(self.command,set,[phase.to_bits(),flags|algo|scene,matrix,c.width|(c.height<<16)],
             c.width.div_ceil(8),c.height.div_ceil(8));}
@@ -826,9 +951,9 @@ impl VulkanPair{
         let images=[(0,ay,sampled),(1,au,sampled),(2,av,sampled),(3,by,sampled),(4,bu,sampled),(5,bv,sampled),
             (7,outputs[0],storage),(8,outputs[1],storage),(9,outputs.get(2).copied().unwrap_or(vk::ImageView::null()),storage)];
         self.descriptors(set,&images[..6+outputs.len()],6);
-        let c=&self.core;
-        let phase=if c.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
+        let phase=if self.core.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
         let algo=unsafe{self.prepare_masks(phase)};
+        let c=&self.core;
         unsafe{c.synthesis.dispatch(self.command,set,[phase.to_bits(),algo,0,c.width|(c.height<<16)],
             c.width.div_ceil(8),c.height.div_ceil(8));}
         self.phases+=1;
@@ -842,7 +967,7 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         return Err("unsupported resident dimensions".into());
     }
     let properties=unsafe{instance.get_physical_device_properties(physical)};
-    let memory=unsafe{instance.get_physical_device_memory_properties(physical)};
+    let memory=OrdinaryMemoryTypes::new(&unsafe{instance.get_physical_device_memory_properties(physical)});
     let limits=properties.limits;
     let step=tuning.map_or(16,ResidentTuning::step);
     let (gw,gh)=(width.div_ceil(step),height.div_ceil(step));
@@ -892,20 +1017,21 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
     let quality=if let Some(t)=tuning{
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
         let w=weights.unwrap_or_else(||ResidentSearchWeights::legacy(t));
-        Some((Pipeline::new(&device,&types,&quality_spirv_weighted(mode,t,w,"analyse")?,c"analyse")?,
-            Pipeline::new(&device,&types,&quality_spirv_weighted(mode,t,w,"scene")?,c"scene")?,
-            Pipeline::new(&device,&types,&quality_spirv_weighted(mode,t,w,"snapshot")?,c"snapshot")?))
+        Some((Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"analyse")?.as_ref(),c"analyse")?,
+            Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"scene")?.as_ref(),c"scene")?,
+            Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"snapshot")?.as_ref(),c"snapshot")?))
     }else{None};
     let masks=if let Some(t)=tuning{
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
-        Some([Pipeline::new(&device,&types,&mask_spirv(mode,t,"clear")?,c"clear")?,
-            Pipeline::new(&device,&types,&mask_spirv(mode,t,"scatter")?,c"scatter")?,
-            Pipeline::new(&device,&types,&mask_spirv(mode,t,"finish")?,c"finish")?])
+        Some([Pipeline::new(&device,&types,mask_spirv(mode,t,"clear")?.as_ref(),c"clear")?,
+            Pipeline::new(&device,&types,mask_spirv(mode,t,"scatter")?.as_ref(),c"scatter")?,
+            Pipeline::new(&device,&types,mask_spirv(mode,t,"finish")?.as_ref(),c"finish")?])
     }else{None};
     Ok(VulkanResident(Arc::new(Core{device,memory,motion,synthesis,quality,tuning,masks,algorithm:AtomicU32::new(0),width,height,gw,gh,field_size,mode,in_flight:AtomicU32::new(0),aux_in_flight:AtomicU32::new(0),idle:Mutex::new(Vec::new()),held_idle:Mutex::new(Vec::new()),held_field:Mutex::new(Vec::new()),adjacent:Mutex::new(AdjacentCache::default()),held_source_ids:Mutex::new(None),lost:AtomicBool::new(false),
         stats_supported:matches!(mode,1..=3)&&limits.max_per_stage_descriptor_storage_buffers>=4&&
             limits.max_storage_buffer_range>=100001*4*3&&
-            u64::from(limits.max_storage_buffer_range)>=4*(3*100001+u64::from(width.div_ceil(5))*u64::from(height.div_ceil(5))),
+            u64::from(limits.max_storage_buffer_range)>=4*(3*100001+u64::from(width.div_ceil(5))*u64::from(height.div_ceil(5))+1)&&
+            (width.div_ceil(5)*height.div_ceil(5)).div_ceil(256)<=limits.max_compute_work_group_count[0],
         stats:Mutex::new(None),stats_idle:Mutex::new(Vec::new()),
         #[cfg(test)]
         held_hits:AtomicU32::new(0),
@@ -1022,11 +1148,35 @@ pub unsafe extern "C" fn ambient_svp_vk_create_quality(instance:vk::Instance,phy
         p
     })).unwrap_or(ptr::null_mut())
 }
+// Null entries are padding, or views not reached before a driver failure.
+// Cleanup stays explicit: submitted views must survive until fence retirement.
+fn live_held_views(views:[vk::ImageView;MAX_HELD_IMAGES])->impl Iterator<Item=vk::ImageView>{
+    views.into_iter().filter(|view|*view!=vk::ImageView::null())
+}
+
+#[cfg(test)]
+#[test]
+fn held_view_storage_preserves_partial_creation_and_ticket_transfer(){
+    use ash::vk::Handle;
+    for count in [2usize,3,MAX_HELD_IMAGES]{
+        for created in 0..=count{
+            let mut views=[vk::ImageView::null();MAX_HELD_IMAGES];
+            for (i,view) in views[..created].iter_mut().enumerate(){
+                *view=vk::ImageView::from_raw(i as u64+1);
+            }
+            let expected:Vec<_>=(1..=created as u64).collect();
+            let ticket=std::mem::replace(&mut views,[vk::ImageView::null();MAX_HELD_IMAGES]);
+            assert_eq!(live_held_views(ticket).map(|view|view.as_raw()).collect::<Vec<_>>(),expected);
+            assert_eq!(live_held_views(views).count(),0);
+        }
+    }
+}
+
 /// A submitted held-image job owns the native command resources until its
 /// actual fence retires. The caller retains the images and semaphores.
 pub struct HeldSubmission {
     core:Arc<Core>,commands:Option<HeldCommands>,
-    views:Vec<vk::ImageView>,pair:*mut VulkanPair,
+    views:[vk::ImageView;MAX_HELD_IMAGES],pair:*mut VulkanPair,
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_vk_retire_held(job:*mut HeldSubmission,wait:u32)->i32{
@@ -1057,6 +1207,9 @@ unsafe fn retire_held_with(job:*mut HeldSubmission,wait:u32,consume:impl FnOnce(
     let d=&j.core.device;
     let fence=j.commands.as_ref().unwrap().fence;
     let lost=loop{
+        // A confirmed loss in another submission of this same core is
+        // terminal; neither a fence query nor readback can recover it.
+        if j.core.lost.load(Ordering::Acquire){break true;}
         #[cfg(test)]
         if wait==0{j.core.held_test_stage.store(3,Ordering::SeqCst);} // inside vkGetFenceStatus
         let status=if wait!=0{unsafe{d.wait_for_fences(&[fence],true,if wait==2{250_000_000}else{u64::MAX})}.map(|_|true)}
@@ -1076,7 +1229,7 @@ unsafe fn retire_held_with(job:*mut HeldSubmission,wait:u32,consume:impl FnOnce(
     if lost{j.core.lost.store(true,Ordering::Release);}
     unsafe{
         if lost||ambient_svp_vk_release(j.pair)!=1{drop(Box::from_raw(j.pair));}
-        for view in j.views{j.core.device.destroy_image_view(view,None);}
+        for view in live_held_views(j.views){j.core.device.destroy_image_view(view,None);}
         if let Some(commands)=j.commands{commands.recycle(&j.core);}
     }
     if lost{3}else if captured{1}else{2}
@@ -1192,7 +1345,9 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
         let mut commands=match HeldCommands::acquire(core,family){Ok(x)=>Some(x),Err(_)=>return -1};
         let cmd=commands.as_ref().unwrap().cmd;
         let fence=commands.as_ref().unwrap().fence;
-        let mut views=Vec::with_capacity(count as usize);
+        // count is validated above; unused entries are null, including after a
+        // partial creation failure. No heap storage is needed for held views.
+        let mut views=[vk::ImageView::null();MAX_HELD_IMAGES];
         let mut pair=ptr::null_mut();
         let mut submitted=false;
         let mut fence_retired=false;
@@ -1201,7 +1356,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
         // async submission must not need any fallible allocation.
         let mut ticket=(!async_job.is_null()).then(||Box::new(HeldSubmission{
             core:core.clone(),commands:None,
-            views:Vec::new(),pair:ptr::null_mut(),
+            views:[vk::ImageView::null();MAX_HELD_IMAGES],pair:ptr::null_mut(),
         }));
         let mut deferred=false;
         let source_ids=core.held_source_ids.lock().unwrap_or_else(|e|e.into_inner()).take();
@@ -1223,11 +1378,11 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
         }
         let mut publish_cache=false;
         let result=catch_unwind(AssertUnwindSafe(||->Result<()>{
-            for &image in images{
-                views.push(d.create_image_view(&vk::ImageViewCreateInfo::default().image(image)
+            for (slot,&image) in views.iter_mut().zip(images){
+                *slot=d.create_image_view(&vk::ImageViewCreateInfo::default().image(image)
                     .view_type(vk::ImageViewType::TYPE_2D).format(vk::Format::R16G16B16A16_SFLOAT)
                     .subresource_range(vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR)
-                        .level_count(1).layer_count(1)),None).map_err(err)?);
+                        .level_count(1).layer_count(1)),None).map_err(err)?;
             }
             d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default()
                 .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(err)?;
@@ -1272,12 +1427,12 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
                 if rc!=0{return Err("held HDR stats rejected".into());}
             }
             d.end_command_buffer(cmd).map_err(err)?;
-            let stages=vec![vk::PipelineStageFlags::ALL_COMMANDS;count as usize];
-            let wait_values=vec![0u64;count as usize];let signals=[signal];let values=[value];let submit_commands=[cmd];
+            let stages=[vk::PipelineStageFlags::ALL_COMMANDS;MAX_HELD_IMAGES];
+            let wait_values=[0u64;MAX_HELD_IMAGES];let signals=[signal];let values=[value];let submit_commands=[cmd];
             let mut timeline=vk::TimelineSemaphoreSubmitInfo::default()
-                .wait_semaphore_values(&wait_values).signal_semaphore_values(&values);
+                .wait_semaphore_values(&wait_values[..waits.len()]).signal_semaphore_values(&values);
             let submit=vk::SubmitInfo::default().push_next(&mut timeline).wait_semaphores(waits)
-                .wait_dst_stage_mask(&stages).command_buffers(&submit_commands).signal_semaphores(&signals);
+                .wait_dst_stage_mask(&stages[..waits.len()]).command_buffers(&submit_commands).signal_semaphores(&signals);
             #[cfg(test)]
             core.held_test_stage.store(1,Ordering::SeqCst); // inside vkQueueSubmit
             let submit_result=d.queue_submit(queue,&[submit],fence);
@@ -1297,7 +1452,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
             if let Some(mut job)=ticket.take(){
                 // Even a rejected seal cannot revoke a successful queue
                 // submit. Publish ownership; the fence is authoritative.
-                job.commands=commands.take();job.views=std::mem::take(&mut views);job.pair=pair;
+                job.commands=commands.take();job.views=std::mem::replace(&mut views,[vk::ImageView::null();MAX_HELD_IMAGES]);job.pair=pair;
                 *async_job=Box::into_raw(job);
                 deferred=true;
                 return if sealed{Ok(())}else{Err("submitted pair seal failed".into())};
@@ -1325,7 +1480,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
             // A panic after queue_submit must not force a live renderer to
             // wait for queue idle. Preserve all ownership in its ticket.
             if let Some(mut job)=ticket.take(){
-                job.commands=commands.take();job.views=std::mem::take(&mut views);job.pair=pair;
+                job.commands=commands.take();job.views=std::mem::replace(&mut views,[vk::ImageView::null();MAX_HELD_IMAGES]);job.pair=pair;
                 *async_job=Box::into_raw(job);
                 return 1;
             }
@@ -1350,7 +1505,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
                 // query fails. Discard rather than reuse the bundle.
                 drop(Box::from_raw(pair));
             }
-            for view in views{d.destroy_image_view(view,None);}
+            for view in live_held_views(views){d.destroy_image_view(view,None);}
             if let Some(commands)=commands.take(){commands.recycle(core);}
             return if lost{-1}else if result.is_err(){1}else{0};
         }
@@ -1358,7 +1513,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
         // Destroy the unsubmitted command buffer before releasing descriptors.
         drop(commands.take());
         if !submitted&&!pair.is_null(){ambient_svp_vk_cancel(pair);}
-        for view in views{d.destroy_image_view(view,None);}
+        for view in live_held_views(views){d.destroy_image_view(view,None);}
         if result.is_ok(){0}else{-1}
     })).unwrap_or(-2)
 }
@@ -1487,7 +1642,7 @@ pub unsafe extern "C" fn ambient_svp_vk_begin_ahb(s:*const VulkanResident,comman
     catch_unwind(AssertUnwindSafe(||{
         let core=unsafe{(*s).0.clone()};
         let convert=|p:*const crate::ahb_vulkan::Job|{
-            let (device,q,w,h,view)=unsafe{(&*p).picture()};
+            let (device,q,w,h,view)=unsafe{(&*p).picture()}?;
             if unsafe{(&*p).high_depth()}!=(core.mode==3){return None;}
             if device!=core.device.handle() || q!=queue || (w,h)!=(core.width,core.height){return None;}
             Some(VulkanPicture{y:view,u:vk::ImageView::null(),v:vk::ImageView::null(),nv12:2,chroma_location:0})
@@ -1495,7 +1650,7 @@ pub unsafe extern "C" fn ambient_svp_vk_begin_ahb(s:*const VulkanResident,comman
         let (Some(pa),Some(pb))=(convert(a),convert(b))else{return ptr::null_mut();};
         let Ok(mut pair)=VulkanPair::new(core,command,pa,pb)else{return ptr::null_mut();};
         unsafe{(&*a).retain_consumer();(&*b).retain_consumer();}
-        pair.ahb_inputs=Some(vec![a,b]);
+        pair.ahb_inputs=Some([a,b,ptr::null(),ptr::null()]);
         unsafe{pair.analyse();}
         Box::into_raw(Box::new(pair))
     })).unwrap_or(ptr::null_mut())
@@ -1507,7 +1662,7 @@ pub(crate) unsafe fn begin_ahb_extended(s:*const VulkanResident,command:vk::Comm
     if s.is_null()||queue==vk::Queue::null()||[past,a,b,next].iter().any(|p|p.is_null()){return ptr::null_mut();}
     let core=unsafe{&(*s).0};
     let convert=|p:*const crate::ahb_vulkan::Job|{
-        let (device,q,w,h,view)=unsafe{(&*p).picture()};
+        let (device,q,w,h,view)=unsafe{(&*p).picture()}?;
         if unsafe{(&*p).high_depth()}!=(core.mode==3)||device!=core.device.handle()||
             q!=queue||(w,h)!=(core.width,core.height){return None;}
         Some(VulkanPicture{y:view,u:vk::ImageView::null(),v:vk::ImageView::null(),nv12:2,chroma_location:0})
@@ -1516,7 +1671,7 @@ pub(crate) unsafe fn begin_ahb_extended(s:*const VulkanResident,command:vk::Comm
         else{return ptr::null_mut();};
     let pair=unsafe{ambient_svp_vk_begin_extended(s,command,&pp,&pa,&pb,&pn)};
     if !pair.is_null(){
-        let inputs=vec![past,a,b,next];
+        let inputs=[past,a,b,next];
         for &p in &inputs{unsafe{(&*p).retain_consumer();}}
         unsafe{(*pair).ahb_inputs=Some(inputs);}
     }
@@ -1886,6 +2041,9 @@ pub unsafe extern "C" fn ambient_svp_vk_release(pair:*mut VulkanPair)->i32{
     if pair.is_null(){return -1;}
     let p=unsafe{&*pair};
     if p.fence==vk::Fence::null(){return -1;}
+    // An already confirmed loss is terminal for this device generation.
+    // Do not probe a dead device or recycle any of its resources.
+    if p.core.lost.load(Ordering::Acquire){unsafe{drop(Box::from_raw(pair))};return 1;}
     match unsafe{p.core.device.get_fence_status(p.fence)}{
         Ok(true)=>{let mut p=unsafe{Box::from_raw(pair)};p.recycle();drop(p);1}
         Ok(false)=>0,
@@ -1904,6 +2062,7 @@ pub unsafe extern "C" fn ambient_svp_vk_release_unsealed(pair:*mut VulkanPair,fe
     if pair.is_null()||fence==vk::Fence::null(){return -1;}
     let p=unsafe{&*pair};
     if p.fence!=vk::Fence::null()&&p.fence!=fence{return -1;}
+    if p.core.lost.load(Ordering::Acquire){unsafe{drop(Box::from_raw(pair))};return 1;}
     match unsafe{p.core.device.get_fence_status(fence)}{
         Ok(true)=>{unsafe{drop(Box::from_raw(pair))};1}
         Ok(false)=>0,
@@ -1945,6 +2104,25 @@ mod tests{
         assert!(ResidentOptions{algorithm:12,..q}.resolve(1920,1080).is_none());
         assert!(ResidentOptions{pel:3,..q}.resolve(1920,1080).is_none());
         assert!(ResidentOptions{block:32,..q}.resolve(16,16).is_none());
+    }
+    #[test]
+    fn resident_cached_shader_is_identical_to_uncached_naga_output(){
+        let source=super::MOTION;
+        let uniform="@group(0) @binding(3) var<uniform> geometry:vec4u;";
+        let transformed=source.replace(uniform,"var<push_constant> geometry:vec4u;");
+        let module=naga::front::wgsl::parse_str(&transformed).unwrap();
+        let info=naga::valid::Validator::new(naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::PUSH_CONSTANT|naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS)
+            .validate(&module).unwrap();
+        let reference=naga::back::spv::write_vec(&module,&info,&Default::default(),
+            Some(&naga::back::spv::PipelineOptions{
+                shader_stage:naga::ShaderStage::Compute,entry_point:"analyse".into(),
+            })).unwrap();
+        let cached=super::spirv(source,uniform,"analyse").unwrap();
+        let repeated=super::spirv(source,uniform,"analyse").unwrap();
+        assert_eq!(cached.as_ref(),reference.as_slice());
+        assert_eq!(repeated.as_ref(),reference.as_slice());
+        assert!(super::spirv(source,"missing uniform","analyse").is_err());
     }
     #[test]
     fn resident_native_shaders_compile_to_spirv(){
@@ -2542,7 +2720,8 @@ mod gpu_tests{
                 image(&d,&props,w,h,vk::Format::R8G8B8A8_UNORM,out),
             ];
             let bytes=u64::from(w*h*4);
-            let readback=d.create_buffer(&vk::BufferCreateInfo::default().size(bytes*3)
+            let readback_capacity=(bytes*3).max(70*100*8);
+            let readback=d.create_buffer(&vk::BufferCreateInfo::default().size(readback_capacity)
                 .usage(vk::BufferUsageFlags::TRANSFER_DST|vk::BufferUsageFlags::TRANSFER_SRC).sharing_mode(vk::SharingMode::EXCLUSIVE),None).unwrap();
             let req=d.get_buffer_memory_requirements(readback);
             let readback_memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
@@ -2920,6 +3099,21 @@ mod gpu_tests{
                         assert_eq!(ambient_svp_hdr_scene_push(scene,pair,0,frame),1);
                         let f=(&*pair).hdr_jobs[0].as_ref().unwrap().scene_frame().unwrap();
                         assert_eq!(f.maxscl,if frame==0{[100000,100000,0]}else{[0,100000,0]});
+                        // Independent 70-digit Decimal PQ reference for
+                        // half-float 0x3bfc, before metadata quantization.
+                        // 66x34 also exercises inactive workgroup edge lanes.
+                        let low_pixels=if frame==0{0}else{23*u64::from(h)};
+                        let full_pixels=u64::from(w)*u64::from(h)-low_pixels;
+                        assert_eq!(f.linear_sum,full_pixels*1_000_000_000+low_pixels*981_519_298);
+                        assert_eq!(f.bins[98152],low_pixels as u32);
+                        assert_eq!(f.bins[100000],full_pixels as u32);
+                        let mut stats=HdrResult::default();
+                        assert_eq!(ambient_svp_vk_hdr_read(pair,0,&mut stats,1),1);
+                        let n=low_pixels+full_pixels;
+                        for (j,pct) in schema.into_iter().enumerate(){
+                            let rank=if pct==99{n-n/5000}else{(n*u64::from(pct)).div_ceil(100).max(1)};
+                            assert_eq!(stats.percentiles[j],if rank<=low_pixels{98152}else{100000});
+                        }
                         assert_eq!((f.fraction*1000.0).round() as u32,if frame==0{643}else{811});
                         assert_eq!(ambient_svp_vk_release(pair),1);
                     }
@@ -2933,6 +3127,74 @@ mod gpu_tests{
                 }
                 ambient_svp_vk_destroy(engine);
                 for img in high{d.destroy_image_view(img.view,None);d.destroy_image(img.image,None);d.free_memory(img.memory,None);}
+            }
+            // Exact 5x5 proxy path on divisible geometry, including mixed
+            // cells and a recycled statistics buffer whose previous proxy
+            // suffix was nonzero. The 66x34 fixture above covers the generic
+            // rational path; keep both on the real Vulkan command path.
+            {
+                // 280 proxy cells require two brightest-weight groups.
+                // Neither proxy dimension is a multiple of eight.
+                let (pw,ph)=(70u32,100u32);
+                let engine=ambient_svp_vk_create_format(instance.handle(),physical,d.handle(),
+                    Some(entry.static_fn().get_instance_proc_addr),pw,ph,3);
+                assert!(!engine.is_null());
+                let input=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,src);
+                let output=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out);
+                let picture=rgb(input.view);
+                let size=u64::from(pw)*u64::from(ph)*8;
+                assert!(size<=readback_capacity);
+                let copy_region=[vk::BufferImageCopy::default().image_subresource(vk::ImageSubresourceLayers::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
+                    .image_extent(vk::Extent3D{width:pw,height:ph,depth:1})];
+                let window=HdrWindow{rect:[0,0,pw,ph],count:3,percentages:[1,50,99,0,0,0,0,0,0,0,0,0,0,0,0]};
+                for cycle in 0..2 {
+                    let mapped=d.map_memory(readback_memory,0,size,vk::MemoryMapFlags::empty()).unwrap();
+                    let pixels=std::slice::from_raw_parts_mut(mapped.cast::<u16>(),(size/2) as usize);
+                    for y in 0..ph{for x in 0..pw{
+                        let c=if cycle==0&&x<23{0x3c00}else{0};
+                        let i=((y*pw+x)*4) as usize;
+                        pixels[i..i+4].copy_from_slice(&[c,c,c,0x3c00]);
+                    }}
+                    d.unmap_memory(readback_memory);
+                    d.reset_fences(&[fence]).unwrap();
+                    d.reset_command_buffer(cmd,vk::CommandBufferResetFlags::empty()).unwrap();
+                    d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).unwrap();
+                    transition(&d,cmd,input.image,if cycle==0{vk::ImageLayout::UNDEFINED}else{vk::ImageLayout::GENERAL},
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,if cycle==0{vk::AccessFlags::empty()}else{vk::AccessFlags::SHADER_READ},
+                        vk::AccessFlags::TRANSFER_WRITE,if cycle==0{vk::PipelineStageFlags::TOP_OF_PIPE}else{vk::PipelineStageFlags::COMPUTE_SHADER},
+                        vk::PipelineStageFlags::TRANSFER);
+                    d.cmd_copy_buffer_to_image(cmd,readback,input.image,vk::ImageLayout::TRANSFER_DST_OPTIMAL,&copy_region);
+                    transition(&d,cmd,input.image,vk::ImageLayout::TRANSFER_DST_OPTIMAL,vk::ImageLayout::GENERAL,
+                        vk::AccessFlags::TRANSFER_WRITE,vk::AccessFlags::SHADER_READ,
+                        vk::PipelineStageFlags::TRANSFER,vk::PipelineStageFlags::COMPUTE_SHADER);
+                    transition(&d,cmd,output.image,if cycle==0{vk::ImageLayout::UNDEFINED}else{vk::ImageLayout::GENERAL},
+                        vk::ImageLayout::GENERAL,if cycle==0{vk::AccessFlags::empty()}else{vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE},
+                        vk::AccessFlags::SHADER_WRITE,if cycle==0{vk::PipelineStageFlags::TOP_OF_PIPE}else{vk::PipelineStageFlags::COMPUTE_SHADER},
+                        vk::PipelineStageFlags::COMPUTE_SHADER);
+                    let pair=ambient_svp_vk_begin(engine,cmd,&picture,&picture);
+                    assert!(!pair.is_null());
+                    assert_eq!(ambient_svp_vk_render(pair,0.0,4,output.view),0);
+                    assert_eq!(ambient_svp_vk_hdr_stats_scene(pair,0,&window,1),0);
+                    d.end_command_buffer(cmd).unwrap();
+                    d.queue_submit(queue,&[vk::SubmitInfo::default().command_buffers(&[cmd])],fence).unwrap();
+                    assert_eq!(ambient_svp_vk_seal(pair,fence),0);
+                    d.wait_for_fences(&[fence],true,fixture_wait).unwrap();
+                    let f=(&*pair).hdr_jobs[0].as_ref().unwrap().scene_frame().unwrap();
+                    let bright=if cycle==0{23*ph}else{0};
+                    assert_eq!(f.bins[100000],bright);
+                    assert_eq!(f.bins[0],pw*ph-bright);
+                    assert_eq!(f.linear_sum,u64::from(bright)*1_000_000_000);
+                    assert_eq!(f.maxscl,if cycle==0{[100000;3]}else{[0;3]});
+                    let expected_average=if cycle==0{23.0/70.0}else{0.0};
+                    let expected_fraction=if cycle==0{4.0/14.0}else{1.0};
+                    assert!((f.average-expected_average).abs()<1e-9);
+                    assert!((f.fraction-expected_fraction).abs()<1e-9);
+                    assert_eq!(ambient_svp_vk_release(pair),1);
+                    assert_eq!((&*engine).0.stats_idle.lock().unwrap().len(),1);
+                }
+                ambient_svp_vk_destroy(engine);
+                for img in [input,output]{d.destroy_image_view(img.view,None);d.destroy_image(img.image,None);d.free_memory(img.memory,None);}
             }
             // Raw YUV transport for a downstream Dolby Vision reshaper:
             // verify exact endpoint packing and a fractional chroma/luma

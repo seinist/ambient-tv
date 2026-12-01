@@ -18,6 +18,7 @@ import androidx.media3.effect.GlShaderProgram
 internal class Media3SsimDownEffect(
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val forceReferenceResize: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3DownscaleSize(inputWidth, inputHeight, targetWidth, targetHeight) ==
@@ -26,17 +27,26 @@ internal class Media3SsimDownEffect(
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         media3RequireFragmentHighp("SSimDownscaler")
         if (useHdr) throw VideoFrameProcessingException("SSimDownscaler is SDR only")
-        return Media3SsimDownShaderProgram(targetWidth, targetHeight)
+        return Media3ShaderResources().build {
+            val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+            Media3SsimDownShaderProgram(targetWidth, targetHeight, this,
+                ssimResizeGraphShader(vertices, if (forceReferenceResize) SsimResizeMode.REFERENCE else SsimResizeMode.DOWN),
+                ssimGraphShader(vertices, SSIM_DOWN_LOCAL, listOf("uBase", "uMoment"),
+                    booleanArrayOf(false, false), "uTextureSize"),
+                ssimGraphShader(vertices, SSIM_DOWN_CORRECT, listOf("uBase", "uLocal"),
+                    booleanArrayOf(false, false), "uTextureSize"))
+        }
     }
 }
 
 private class Media3SsimDownShaderProgram(
     private val targetWidth: Int,
     private val targetHeight: Int,
-) : Media3SsimProgram() {
-    private val resize = shader(SSIM_RESIZE_SHADER)
-    private val local = shader(SSIM_DOWN_LOCAL)
-    private val correct = shader(SSIM_DOWN_CORRECT)
+    resources: Media3ShaderResources,
+    private val resize: SsimResizeGraph,
+    private val local: Media3GraphPass,
+    private val correct: Media3GraphPass,
+) : Media3SsimProgram(resources, resize.mode) {
     private var inputWidth = 1
     private var inputHeight = 1
     private var outWidth = 1
@@ -46,74 +56,75 @@ private class Media3SsimDownShaderProgram(
     private lateinit var moment: Media3Intermediate
     private lateinit var localStats: Media3Intermediate
 
+    private var configured = false
+    private var commands = emptyArray<SsimResizeCommand>()
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
+
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        checkOpen()
+        if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
+            return Size(outWidth, outHeight)
+        configured = false
+        commands = emptyArray()
         clearTargets()
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
         val (width, height) = media3DownscaleSize(inputWidth, inputHeight, targetWidth, targetHeight)
         outWidth = width
         outHeight = height
-        horizontal = newTarget(outWidth, inputHeight)
-        baseline = newTarget(outWidth, outHeight)
-        moment = newTarget(outWidth, outHeight)
-        localStats = newTarget(outWidth, outHeight)
+        try {
+            val capabilities = media3CurrentGlCapabilities()
+            es3 = capabilities.es3
+            horizontal = newTarget(outWidth, inputHeight, capabilities)
+            baseline = newTarget(outWidth, outHeight, capabilities)
+            moment = newTarget(outWidth, outHeight, capabilities)
+            localStats = newTarget(outWidth, outHeight, capabilities)
+            commands = arrayOf(
+                SsimResizeCommand(null, horizontal, inputWidth, inputHeight,
+                    outWidth, inputHeight, true, 0f, 0.5f, 1f, 0f),
+                SsimResizeCommand(horizontal, moment, outWidth, inputHeight,
+                    outWidth, outHeight, false, 0f, 0.5f, 0f, 0f),
+                SsimResizeCommand(null, horizontal, inputWidth, inputHeight,
+                    outWidth, inputHeight, true, 1f / 3f, 1f / 3f, 0f, 0f),
+                SsimResizeCommand(horizontal, baseline, outWidth, inputHeight,
+                    outWidth, outHeight, false, 1f / 3f, 1f / 3f, 0f, 0f),
+            )
+            local.setTexture(0, baseline.texture)
+            local.setTexture(1, moment.texture)
+            local.configure(outWidth, outHeight)
+            correct.setTexture(0, baseline.texture)
+            correct.setTexture(1, localStats.texture)
+            correct.configure(outWidth, outHeight)
+            configured = true
+        } catch (t: Throwable) {
+            commands = emptyArray()
+            media3ShaderRollback(t) { clearTargets() }
+            throw t
+        }
         return Size(outWidth, outHeight)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val finalFbo = currentFramebuffer()
-        val (finalWidth, finalHeight) = currentViewport()
+        check(configured)
         try {
-            // Catmull-Rom second moment of the original source, horizontal then vertical.
-            resizePass(inputTexId, inputWidth, inputHeight, horizontal,
-                outWidth, inputHeight, horizontalAxis = true, catmull = true, squareInput = true)
-            resizePass(horizontal.texture, outWidth, inputHeight, moment,
-                outWidth, outHeight, horizontalAxis = false, catmull = true, squareInput = false)
-
-            // MPV SSimDownscaler assumes the baseline dscale=Mitchell; compute it explicitly.
-            // The moment is complete, so its horizontal scratch texture can be reused.
-            resizePass(inputTexId, inputWidth, inputHeight, horizontal,
-                outWidth, inputHeight, horizontalAxis = true, catmull = false, squareInput = false)
-            resizePass(horizontal.texture, outWidth, inputHeight, baseline,
-                outWidth, outHeight, horizontalAxis = false, catmull = false, squareInput = false)
-
-            focus(localStats, outWidth, outHeight)
-            draw(local, listOf("uBase" to baseline.texture, "uMoment" to moment.texture),
-                listOf("uTextureSize" to dimensions(outWidth, outHeight)))
-
-            GlUtil.focusFramebufferUsingCurrentContext(finalFbo, finalWidth, finalHeight)
-            draw(correct, listOf("uBase" to baseline.texture, "uLocal" to localStats.texture),
-                listOf("uTextureSize" to dimensions(outWidth, outHeight)))
+            frameTargets.render(es3) {
+                // Catmull-Rom moment then Mitchell baseline; preserve pass order.
+                for (command in commands) command.draw(this, resize.program, inputTexId)
+                focus(localStats.fbo, outWidth, outHeight)
+                local.draw(inputTexId)
+                output()
+                correct.draw(inputTexId)
+            }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
-        } finally {
-            GlUtil.focusFramebufferUsingCurrentContext(finalFbo, finalWidth, finalHeight)
         }
     }
 
-    private fun resizePass(
-        input: Int, sourceWidth: Int, sourceHeight: Int,
-        output: Media3Intermediate, width: Int, height: Int,
-        horizontalAxis: Boolean, catmull: Boolean, squareInput: Boolean,
-    ) {
-        focus(output, width, height)
-        draw(resize, listOf("uSource" to input), listOf(
-            "uInputSize" to dimensions(sourceWidth, sourceHeight),
-            "uOutputSize" to dimensions(width, height),
-            "uDirection" to if (horizontalAxis) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f),
-            "uBC" to if (catmull) floatArrayOf(0f, 0.5f) else floatArrayOf(1f / 3f, 1f / 3f),
-            "uSquare" to floatArrayOf(if (squareInput) 1f else 0f),
-            "uVariance" to floatArrayOf(0f),
-        ))
-    }
-
     override fun release() {
+        configured = false
+        commands = emptyArray()
         super.release()
-        try {
-            resize.delete()
-            local.delete()
-            correct.delete()
-        } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     }
 }
 

@@ -27,12 +27,20 @@ const PNBOUR:i32=SVP_PNBOUR;
 const PREVERSE:i32=SVP_PREVERSE;
 const SAD_GATE:bool=SVP_SAD_GATE;
 var<workgroup> scene_bad:array<u32,64>;
-// At most 17x17 candidates. Each lane computes an independent metric;
-// lane zero consumes the results in reference raster order.
-const MAX_CANDIDATES:u32=289u;
-var<workgroup> metrics:array<vec4u,289>;
+// Both validated search radii (RADIUS and PEL) are at most four.
+// At most 9x9 candidates; lane zero consumes metrics in raster order.
+// Keep enough space for every candidate, without unused shared memory.
+const MAX_CANDIDATES:u32=81u;
+var<workgroup> metrics:array<vec4u,MAX_CANDIDATES>;
 var<workgroup> candidates:array<vec2i,8>;
 var<workgroup> enabled:array<u32,8>;
+var<workgroup> metric_owner:array<u32,8>;
+// One signed 16-bit code per source sample (including RGB-derived signed
+// chroma). Each lane owns complete packed words: no shared write races.
+// At BLOCK=32 this requires 3072 bytes, including both chroma planes.
+const SOURCE_LUMA:i32=BLOCK*BLOCK;
+const SOURCE_CHROMA:i32=(BLOCK/2)*(BLOCK/2);
+var<workgroup> source_codes:array<u32,(SOURCE_LUMA+2*SOURCE_CHROMA)/2>;
 var<workgroup> predictor:vec2i;
 var<workgroup> best_vec:vec2i;
 var<workgroup> best_sad:u32;
@@ -114,10 +122,75 @@ fn sample_plane(t:texture_2d<f32>,p:vec2i,hi:vec2i,channel:u32)->i32{
     if f.x==0{return a;}
     return avg(a,vertical_quarter(t,h+vec2i(1,0),f.y!=0,hi,channel));
 }
+// RGB fallback transport: load all three channels from each texel once.
+// Component-wise integer rounding/clipping at each half/quarter-pel stage
+// deliberately matches sample_plane, including the first-row convention.
+// Native planar YUV/NV12/P010 still use the original scalar path.
+fn rgb_texel(t:texture_2d<f32>,p:vec2i,hi:vec2i)->vec3i{
+    let v=textureLoad(t,clamp(p,vec2i(0),hi),0).rgb*SCALE;
+    return vec3i(round(clamp(v,vec3f(0.0),vec3f(f32(CODE_MAX)))));
+}
+fn rgb_avg(a:vec3i,b:vec3i)->vec3i{return (a+b+vec3i(1))>>vec3u(1);}
+fn rgb_half_axis(t:texture_2d<f32>,p:vec2i,hi:vec2i,axis:vec2i)->vec3i{
+    let a=rgb_texel(t,p,hi);let b=rgb_texel(t,p+axis,hi);
+    let at=p.x*axis.x+p.y*axis.y;
+    let last=hi.x*axis.x+hi.y*axis.y;
+    if FILTER==1&&at>=1&&at<last-2{
+        let m=rgb_texel(t,p-axis,hi);let n=rgb_texel(t,p+2*axis,hi);
+        return clamp((-m+9*a+9*b-n+vec3i(8))>>vec3u(4),vec3i(0),vec3i(CODE_MAX));
+    }
+    if FILTER==2&&at>=2&&at<last-3{
+        let m2=rgb_texel(t,p-2*axis,hi);let m1=rgb_texel(t,p-axis,hi);
+        let p2=rgb_texel(t,p+2*axis,hi);let p3=rgb_texel(t,p+3*axis,hi);
+        return clamp((m2-5*m1+20*a+20*b-5*p2+p3+vec3i(16))>>vec3u(5),vec3i(0),vec3i(CODE_MAX));
+    }
+    return rgb_avg(a,b);
+}
+fn rgb_vertical(t:texture_2d<f32>,p:vec2i,hi:vec2i)->vec3i{
+    if FILTER==0&&p.y==0{return rgb_texel(t,p,hi);}
+    return rgb_half_axis(t,p,hi,vec2i(0,1));
+}
+fn rgb_diagonal(t:texture_2d<f32>,p:vec2i,hi:vec2i)->vec3i{
+    if FILTER==0{
+        if p.y==0{return rgb_texel(t,p+vec2i(1,0),hi);}
+        return rgb_avg(rgb_texel(t,p,hi),rgb_texel(t,p+vec2i(1),hi));
+    }
+    let x=vec2i(1,0);
+    let a=rgb_vertical(t,p,hi);let b=rgb_vertical(t,p+x,hi);
+    if FILTER==1&&p.x>=1&&p.x<hi.x-2{
+        return clamp((-rgb_vertical(t,p-x,hi)+9*a+9*b-rgb_vertical(t,p+2*x,hi)+vec3i(8))>>vec3u(4),vec3i(0),vec3i(CODE_MAX));
+    }
+    if FILTER==2&&p.x>=2&&p.x<hi.x-3{
+        return clamp((rgb_vertical(t,p-2*x,hi)-5*rgb_vertical(t,p-x,hi)+20*a+20*b-
+            5*rgb_vertical(t,p+2*x,hi)+rgb_vertical(t,p+3*x,hi)+vec3i(16))>>vec3u(5),vec3i(0),vec3i(CODE_MAX));
+    }
+    return rgb_avg(a,b);
+}
+fn rgb_half_sample(t:texture_2d<f32>,q:vec2i,hi:vec2i)->vec3i{
+    let p=q>>vec2u(1);
+    let f=q&vec2i(1);
+    if all(f==vec2i(0)){return rgb_texel(t,p,hi);}
+    if f.y==0{return rgb_half_axis(t,p,hi,vec2i(1,0));}
+    if f.x==0{return rgb_vertical(t,p,hi);}
+    return rgb_diagonal(t,p,hi);
+}
+fn rgb_vertical_quarter(t:texture_2d<f32>,q:vec2i,yodd:bool,hi:vec2i)->vec3i{
+    let a=rgb_half_sample(t,q,hi);
+    if !yodd{return a;}
+    return rgb_avg(a,rgb_half_sample(t,q+vec2i(0,1),hi));
+}
+fn rgb_sample(t:texture_2d<f32>,p:vec2i,hi:vec2i)->vec3i{
+    let q=clamp(p,vec2i(0),hi*PEL);
+    if PEL==1{return rgb_texel(t,q,hi);}
+    if PEL==2{return rgb_half_sample(t,q,hi);}
+    let h=q>>vec2u(1);let f=q&vec2i(1);
+    let a=rgb_vertical_quarter(t,h,f.y!=0,hi);
+    if f.x==0{return a;}
+    return rgb_avg(a,rgb_vertical_quarter(t,h+vec2i(1,0),f.y!=0,hi));
+}
 fn rgb_code(t:texture_2d<f32>,p:vec2i,hi:vec2i,plane:u32)->i32{
-    let r=sample_plane(t,p,hi,0u);
-    let g=sample_plane(t,p,hi,1u);
-    let b=sample_plane(t,p,hi,2u);
+    let rgb=rgb_sample(t,p,hi);
+    let r=rgb.r;let g=rgb.g;let b=rgb.b;
     let y=(54*r+183*g+19*b+128)/256;
     // Signed color differences, not independent RGB luminance weights.
     if plane==1u{return (b-y)/2;}
@@ -146,6 +219,40 @@ fn code(p:vec2i,plane:u32,second:bool)->i32{
     if nv{return sample_plane(au,p,hi,1u);}
     return sample_plane(av,p,hi,0u);
 }
+fn source_code_at(origin:vec2i,index:i32,reverse:bool)->i32{
+    var plane=0u;
+    var offset=index;
+    var block=BLOCK;
+    var start=origin;
+    if index>=SOURCE_LUMA{
+        let chroma=index-SOURCE_LUMA;
+        plane=1u+u32(chroma/SOURCE_CHROMA);
+        offset=chroma%SOURCE_CHROMA;
+        block=BLOCK/2;
+        start=origin/2;
+    }
+    let p=start+vec2i(offset%block,offset/block);
+    let size=vec2i(geometry.xy)/select(1,2,plane!=0u);
+    if any(p>=size){return 0;}
+    return code(p*PEL,plane,reverse);
+}
+fn cache_source(origin:vec2i,reverse:bool,lane:u32){
+    let samples=SOURCE_LUMA+select(0,2*SOURCE_CHROMA,CHROMA);
+    for(var i=lane;i<u32(samples/2);i+=64u){
+        let first=source_code_at(origin,i32(2u*i),reverse);
+        let second=source_code_at(origin,i32(2u*i+1u),reverse);
+        source_codes[i]=(bitcast<u32>(first)&65535u)|(bitcast<u32>(second)<<16u);
+    }
+    workgroupBarrier();
+}
+fn cached_source(offset:vec2i,plane:u32)->i32{
+    let block=BLOCK/select(1,2,plane!=0u);
+    var index=offset.x+offset.y*block;
+    if plane!=0u{index+=SOURCE_LUMA+i32(plane-1u)*SOURCE_CHROMA;}
+    let packed=source_codes[u32(index)/2u];
+    if (index&1)==0{return bitcast<i32>(packed<<16u)>>16u;}
+    return bitcast<i32>(packed)>>16u;
+}
 fn diff(origin:vec2i,offset:vec2i,mv:vec2i,plane:u32,reverse:bool)->i32{
     let p=origin+offset;
     let size=vec2i(geometry.xy)/select(1,2,plane!=0u);
@@ -153,7 +260,7 @@ fn diff(origin:vec2i,offset:vec2i,mv:vec2i,plane:u32,reverse:bool)->i32{
     // Edge extension matches the declared visible frame, never padded
     // texels outside the image. Chroma uses signed floor displacement.
     let v=select(mv,mv>>vec2u(1u),plane!=0u);
-    return code(p*PEL,plane,reverse)-code(p*PEL+v,plane,!reverse);
+    return cached_source(offset,plane)-code(p*PEL+v,plane,!reverse);
 }
 fn had(v:vec4i)->vec4i{
     let a=v.x+v.y;let b=v.z+v.w;let c=v.x-v.y;let d=v.z-v.w;
@@ -349,8 +456,21 @@ fn pick_predictors(origin:vec2i,cell:vec2u,index:u32,reverse:bool,lane:u32){
     }
     workgroupBarrier();
     if lane<8u{
+        // Share raw metrics for equal clamped predictors, but preserve
+        // all enabled candidate positions and their independent penalties.
+        var owner=lane;
+        if enabled[lane]!=0u{
+            for(var j=0u;j<lane;j++){
+                if enabled[j]!=0u&&all(candidates[j]==candidates[lane]){
+                    owner=j;break;
+                }
+            }
+        }
+        metric_owner[lane]=owner;
         metrics[lane]=vec4u(0,0,0,0);
-        if enabled[lane]!=0u{metrics[lane]=costs(origin,candidates[lane],reverse,SATD);}
+        if enabled[lane]!=0u&&owner==lane{
+            metrics[lane]=costs(origin,candidates[lane],reverse,SATD);
+        }
     }
     workgroupBarrier();
     if lane==0u{
@@ -358,7 +478,8 @@ fn pick_predictors(origin:vec2i,cell:vec2u,index:u32,reverse:bool,lane:u32){
         block_lambda=adapt_lambda(initial.x+initial.y);
         best_vec=predictor;best_sad=initial.x+initial.y;best_raw=initial.z;best_cost=best_sad;
         for(var j=1u;j<8u;j++){
-            let m=metrics[j];
+            if enabled[j]==0u{continue;}
+            let m=metrics[metric_owner[j]];
             if m.w==0u{continue;}
             var penalty=PNBOUR;
             if j==1u{penalty=PREVERSE;}else if j==2u{penalty=PGLOBAL;}else if j==3u{penalty=PZERO;}
@@ -374,11 +495,17 @@ fn pick_predictors(origin:vec2i,cell:vec2u,index:u32,reverse:bool,lane:u32){
     }
     workgroupBarrier();
 }
-fn search(origin:vec2i,reverse:bool,lane:u32,radius:i32,step:i32,satd:bool){
+fn search(origin:vec2i,reverse:bool,lane:u32,radius:i32,step:i32,satd:bool,remeasure:bool){
     let center=best_vec;
     if lane==0u{
-        let m=costs(origin,center,reverse,satd);
-        best_sad=m.x+m.y;best_raw=m.z;best_cost=best_sad;
+        // Predictor selection and the previous search retain the exact
+        // winning raw metric. Only a SATD -> SAD transition needs a new
+        // block evaluation. Reset the weighted search bound in either case.
+        if remeasure{
+            let m=costs(origin,center,reverse,satd);
+            best_sad=m.x+m.y;best_raw=m.z;
+        }
+        best_cost=best_sad;
     }
     workgroupBarrier();
     let side=2*radius+1;
@@ -417,17 +544,19 @@ fn search(origin:vec2i,reverse:bool,lane:u32,radius:i32,step:i32,satd:bool){
 fn analyse(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32){
     let gh=geometry.w&0xffffu;
     let wave=(geometry.w>>19u)&4095u;
-    let gy=g.x;
+    let first=(wave-min(wave,geometry.z-1u)+1u)/2u;
+    let gy=first+g.x;
     if gy>=gh||wave<2u*gy{return;}
     let gx=wave-2u*gy;
     if gx>=geometry.z{return;}
     let reverse=g.y!=0u;
     let index=gx+gy*geometry.z+select(0u,geometry.z*gh,reverse);
     let origin=vec2i(i32(gx),i32(gy))*STEP;
+    cache_source(origin,reverse,lane);
     pick_predictors(origin,vec2u(gx,gy),index,reverse,lane);
-    search(origin,reverse,lane,RADIUS,PEL,SATD);
+    search(origin,reverse,lane,RADIUS,PEL,SATD,false);
     // Fine SAD search uses the exact rounded subpixel phase samples.
-    search(origin,reverse,lane,PEL,1,false);
+    search(origin,reverse,lane,PEL,1,false,SATD);
     if lane==0u{
         let size=min(vec2i(BLOCK),vec2i(geometry.xy)-origin);
         let n=u32(max(size.x*size.y,1));

@@ -28,4 +28,37 @@ printf '%s\n' 'changed profile data' > "$tmp/profile.profdata"
 [[ "$(meta)" != "$first" ]]
 : > "$tmp/profile.profdata"
 if meta >/dev/null; then echo 'Empty profile accepted' >&2; exit 1; fi
+# Cargo uses encoded flags whenever the variable exists, even if empty.
+# Reject both forms before contacting Rust tooling or the device; an unset
+# variable must still reach the normal preflight. No real training is run.
+mkdir -p "$tmp/bin" "$tmp/home"
+cat > "$tmp/bin/rustup" <<'STUB'
+#!/usr/bin/env bash
+printf 'rustup\n' >> "$CALL_LOG"
+printf '%s/rustc\n' "$(dirname "$0")"
+STUB
+cat > "$tmp/bin/adb" <<'STUB'
+#!/usr/bin/env bash
+printf 'adb\n' >> "$CALL_LOG"
+exit 37
+STUB
+chmod +x "$tmp/bin/rustup" "$tmp/bin/adb"
+for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+    for encoded in '' '-Copt-level=3'; do
+        : > "$tmp/calls"
+        status=0
+        env PATH="$tmp/bin:$PATH" HOME="$tmp/home" CALL_LOG="$tmp/calls" \
+            CARGO_ENCODED_RUSTFLAGS="$encoded" \
+            bash "$ROOT/scripts/profile_svp_android.sh" "$abi" "$tmp/output" \
+            > "$tmp/log" 2>&1 || status=$?
+        [[ "$status" == 2 && ! -s "$tmp/calls" && ! -e "$tmp/output" ]]
+        grep -q 'Profiling requires unencoded RUSTFLAGS' "$tmp/log"
+    done
+    : > "$tmp/calls"
+    status=0
+    env -u CARGO_ENCODED_RUSTFLAGS PATH="$tmp/bin:$PATH" HOME="$tmp/home" CALL_LOG="$tmp/calls" \
+        bash "$ROOT/scripts/profile_svp_android.sh" "$abi" "$tmp/output" \
+        > "$tmp/log" 2>&1 || status=$?
+    [[ "$status" == 37 && "$(<"$tmp/calls")" == $'rustup\nadb' && ! -e "$tmp/output" ]]
+done
 echo 'SVP PGO provenance regression passed'

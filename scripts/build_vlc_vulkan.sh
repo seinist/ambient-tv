@@ -15,10 +15,13 @@ fi
 # Include pins, build flags and both patch sets in the per-ABI cache identity.
 if [[ "${1:-}" == "--hash" ]]; then
     (cd "$ROOT"; sha256sum gradle/external-versions.properties scripts/build_vlc_vulkan.sh scripts/vlc_ccache_compiler.sh native/vlc-aar/patches/*.patch native/vlc-aar/jni-patches/*.patch
+        sha256sum native/ambientmpv/patches/ffmpeg-image-copy-packed.patch
+        sha256sum scripts/prepare_mpv_fel_libplacebo.py
+        sha256sum scripts/vlc_runtime_receipt.py scripts/check_elf_page_alignment.py
         bash scripts/prepare_svp_sources.sh --hash vlc
         sha256sum native/vlc-aar/build.gradle.kts native/vlc-aar/settings.gradle.kts native/vlc-aar/consumer-rules.pro gradle/libs.versions.toml gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar gradle.properties
         if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
-            sha256sum scripts/prepare_vlc_ahb_experimental.sh
+            sha256sum scripts/prepare_vlc_ahb_experimental.sh native/vulkan/ordinary_image_memory.h native/vulkan/sync_file_semaphore.h
             # Native staging consumes headers, C/C++ sources, shaders and patches.
             # Host-only tests/reference documents must not invalidate an AAR.
             find native/vlc-aar/experimental -type f \
@@ -181,6 +184,21 @@ fi
 ffmpeg_commit="$(sed -n 's/^FFMPEG_COMMIT=//p' "$ROOT/gradle/external-versions.properties")"
 [[ "$ffmpeg_commit" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid FFmpeg commit' >&2; exit 1; }
 sed -i "s/^FFMPEG_HASH=.*/FFMPEG_HASH=$ffmpeg_commit/" "$JNI/vlc/contrib/src/ffmpeg/rules.mak"
+# Both renderers use exactly the same pinned upstream optimization.
+cp "$ROOT/native/ambientmpv/patches/ffmpeg-image-copy-packed.patch" "$JNI/vlc/contrib/src/ffmpeg/ambient-image-copy-packed.patch"
+python3 - "$JNI/vlc/contrib/src/ffmpeg/rules.mak" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+anchor = "\t$(APPLY) $(SRC)/ffmpeg/0010-restore-v308-v408-v410-decoders.patch\n"
+line = "\t$(APPLY) $(SRC)/ffmpeg/ambient-image-copy-packed.patch\n"
+if s.count(anchor) != 1 or s.count(line) > 1:
+    raise SystemExit("Unexpected pinned FFmpeg contrib patch recipe")
+if line not in s:
+    p.write_text(s.replace(anchor, anchor + line))
+PY
+# Reuse the same bounded GLES vertex-upload cache as MPV in both VLC build modes.
+python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" --stage-vlc-vertex-cache "$JNI/vlc/contrib/src/libplacebo"
 # The app minimum is API 29. Vulkan's system loader is available from API 24.
 sed -i 's/ANDROID_API=21/ANDROID_API=29/' "$JNI"/buildsystem/{compile-libvlc,build-libvlc,build-libvlcjni}.sh
 perl -i -pe 's/\[ "\$REL" != 29 \](?: && \[ "\$REL" != 30 \])*/[ "\$REL" != 29 ] && [ "\$REL" != 30 ]/' "$JNI"/buildsystem/{compile-libvlc,build-libvlc,build-libvlcjni}.sh
@@ -307,16 +325,12 @@ PY
     fi
 fi
 if [[ "$INSTALL_APP" == 1 ]]; then
-    mkdir -p "$ROOT/app/libs"
-    # Publish successful package before updating cache receipts.
-    cp "$aar" "$ROOT/app/libs/libvlc-vulkan.aar.tmp"
-    mv "$ROOT/app/libs/libvlc-vulkan.aar.tmp" "$ROOT/app/libs/libvlc-vulkan.aar"
-    for abi in ${VLC_VULKAN_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
-        bash "$ROOT/scripts/prepare_svp_sources.sh" --hash vlc > "$ROOT/app/libs/.svp-vlc-$abi"
-        touch "$ROOT/app/libs/.projectm-pcm-vlc-$abi"
-        printf '%s\n' "$SOURCE_HASH" > "$ROOT/app/libs/.vlc-source-$abi"
-        printf '%s\n' "$TOOLCHAIN_HASH" > "$ROOT/app/libs/.vlc-toolchain-$abi"
-    done
+    # Verify exact linked ELF payloads and publish the digest receipt last.
+    svp_hash="$(bash "$ROOT/scripts/prepare_svp_sources.sh" --hash vlc)"
+    read -r -a requested_abis <<< "${VLC_VULKAN_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
+    python3 "$ROOT/scripts/vlc_runtime_receipt.py" publish "$ROOT/app/libs" \
+        "$SOURCE_HASH" "$TOOLCHAIN_HASH" "$svp_hash" "$EXPERIMENTAL_AHB" "${requested_abis[@]}" \
+        --aar "$aar" --linked "$JNI/libvlc/jni/libs"
     echo "Installed Vulkan-enabled LibVLC AAR (extended=$EXPERIMENTAL_AHB)"
 else
     echo "Built isolated experimental AHB AAR; app/libs unchanged"

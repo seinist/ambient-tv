@@ -256,7 +256,12 @@ static picture_t *svp_android_filter(filter_t *f,picture_t *pic)
         v->i_x_offset,v->i_y_offset,v->i_visible_width,v->i_visible_height,
         picture_Hold(pic),svp_android_source_release,phases,count,outputs);
     if (rc) {
-        s->bypass=true;msg_Warn(f,"SVP Android GPU transport failed (%d), falling back",rc);
+        // A pre-submit capacity/identity claim miss is temporary. Return
+        // delayed originals in order and reset history, then try the next
+        // picture normally. Do not spin, block or log every busy frame.
+        if (rc!=-2) {
+            s->bypass=true;msg_Warn(f,"SVP Android GPU transport failed (%d), falling back",rc);
+        }
         return svp_android_passthrough(s,pic,rc==-5);
     }
     if (!count) {

@@ -46,5 +46,8 @@ void compile_cache_contract(VkPhysicalDevice physical, VkDevice device, Dispatch
     (void)cache.imported();
     (void)cache.pass();
     (void)cache.target();
+    // Retired same-format geometry change exercises framebuffer-only reuse.
+    if (cache.prepare_retired(buffer, 1280, 720, VK_FORMAT_R8G8B8A8_UNORM, descriptors) != VK_SUCCESS) return;
+    if (!cache.matches(buffer, 1280, 720, VK_FORMAT_R8G8B8A8_UNORM, descriptors)) return;
     cache.evict_import_retired();
 }

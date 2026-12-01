@@ -79,7 +79,15 @@ fn finish(@builtin(global_invocation_id) id:vec3u){
     let cell=vec2i(i32(id.x%params.x),i32(id.x/params.x));
     let m=offset(mask_base(n)+id.x);
     atomicStore(&field[m],sad_mask(id.x));
-    atomicStore(&field[m+1u],coverage(cell,0u));
-    atomicStore(&field[m+2u],coverage(cell,1u));
+    // params.w selects the coverage-dependent synthesis family.
+    // Avoid reading the scatter region when clear/scatter were omitted.
+    // Write defined zeros even on a recycled field from another algorithm.
+    if params.w!=0u{
+        atomicStore(&field[m+1u],coverage(cell,0u));
+        atomicStore(&field[m+2u],coverage(cell,1u));
+    }else{
+        atomicStore(&field[m+1u],0);
+        atomicStore(&field[m+2u],0);
+    }
     atomicStore(&field[m+3u],sad_mask(id.x+n));
 }

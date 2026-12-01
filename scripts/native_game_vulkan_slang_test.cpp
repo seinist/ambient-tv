@@ -232,7 +232,13 @@ struct Image {
     }
 };
 
-static void fillChart(void* output, uint32_t width, uint32_t height) {
+static unsigned edgePaletteIndex(uint32_t x, uint32_t y) {
+    // Tiled corners and isolated diagonal pixels exercise the original Scale3x
+    // corner/edge rules instead of comparing only a smooth color chart.
+    return (x/3 + y/3 + ((x+y)%5 == 0 ? 1u : 0u)) % 4;
+}
+
+static void fillChart(void* output, uint32_t width, uint32_t height, bool edgePattern = false) {
     const uint8_t colors[][3] {
         {224,32,16}, {32,208,64}, {16,64,224}, {224,192,32},
         {192,32,208}, {32,208,208}, {224,128,64}, {96,48,160}
@@ -241,7 +247,9 @@ static void fillChart(void* output, uint32_t width, uint32_t height) {
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x) {
             auto* pixel = pixels + (size_t(y)*width+x)*4;
-            if (y >= height/2) {
+            if (edgePattern) {
+                std::memcpy(pixel, colors[edgePaletteIndex(x, y)], 3);
+            } else if (y >= height/2) {
                 pixel[0] = pixel[1] = pixel[2] = uint8_t(16 + x*224/(width-1));
             } else {
                 const auto& color = colors[std::min(7u, x*8/width)];
@@ -263,12 +271,13 @@ static float halfValue(uint16_t h) {
 }
 
 static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame,
-                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false, bool palette = false, int flat = -1, bool sampledOnly = false) {
+                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false, bool palette = false, int flat = -1, bool sampledOnly = false,
+                        std::vector<uint8_t>* capture = nullptr, bool edgePattern = false) {
     // The second frame shrinks both source and output while retaining the chain.
-    const uint32_t sourceWidth = frame == 0 ? 32 : 16;
-    const uint32_t sourceHeight = frame == 0 ? 24 : 12;
-    const uint32_t contentWidth = frame == 0 ? 128 : 80;
-    const uint32_t contentHeight = frame == 0 ? 96 : 60;
+    const uint32_t sourceWidth = frame == 0 ? 32 : (edgePattern ? 17 : 16);
+    const uint32_t sourceHeight = frame == 0 ? 24 : (edgePattern ? 13 : 12);
+    const uint32_t contentWidth = frame == 0 ? 128 : (edgePattern ? 81 : 80);
+    const uint32_t contentHeight = frame == 0 ? 96 : (edgePattern ? 61 : 60);
     const uint32_t border = 16;
     const uint32_t targetWidth = contentWidth + 2*border;
     const uint32_t targetHeight = contentHeight + 2*border;
@@ -296,7 +305,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         check(vkCreateImageView(d.device, &info, nullptr, &borrowed.view), "create borrowed source view");
     }
-    fillChart(d.mapped, sourceWidth, sourceHeight);
+    fillChart(d.mapped, sourceWidth, sourceHeight, edgePattern);
     if (sampledOnly && !scrgb) {
         auto* bytes = static_cast<uint8_t*>(d.mapped);
         for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
@@ -311,8 +320,9 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         auto* bytes = static_cast<uint8_t*>(d.mapped);
         for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
             const size_t x = i % sourceWidth;
-            const uint16_t pixel[] = {levels[(x*4/sourceWidth)%4], levels[(x*4/sourceWidth+1)%4],
-                                      levels[(x*4/sourceWidth+2)%4], 0x3c00};
+            const auto index = edgePattern ? edgePaletteIndex(uint32_t(x), uint32_t(i/sourceWidth)) : x*4/sourceWidth;
+            const uint16_t pixel[] = {levels[index%4], levels[(index+1)%4],
+                                      levels[(index+2)%4], 0x3c00};
             std::memcpy(bytes + i*8, pixel, 8);
         }
     } else if (pq) {
@@ -465,6 +475,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         require(contentColors.size() >= 2, "shader produced a uniform/empty image");
         require(visible > size_t(contentWidth)*contentHeight/4, "shader produced mostly empty content");
     }
+    if (capture) capture->assign(pixels, pixels + size_t(targetWidth)*targetHeight*pixelBytes);
     // Alpha is deliberately not asserted: librashader clears RGBA(0,0,0,0),
     // while the production Android swapchain requires opaque composition.
 }
@@ -630,10 +641,90 @@ static void allocationFailures(Device& device, const char* preset) {
     std::cout << "PASS 2 real Slang constructor allocation failures / 1 unsubmitted frame failure\n";
 }
 
+static void testPresetTransferSelection() {
+    VulkanSlangPipeline pipeline;
+    const auto expect = [&](uint32_t expected) {
+        for (uint32_t transfer = 0; transfer < 5; ++transfer) {
+            require(pipeline.supportsTransfer(transfer) == (transfer == expected),
+                    "preset transfer classification changed");
+        }
+        require(!pipeline.supportsTransfer(UINT32_MAX), "invalid transfer accepted");
+    };
+    expect(0);
+    const char* const names[] = {"external-graph", "sharp-bilinear", "color-boost",
+        "crt-light", "crt-geometry", "crt-aperture", "crt-glow", "ntsc", "sabr",
+        "xbr-lv2", "xbrz-freescale", "super-eagle", "xsal-2x", "super-2xsai",
+        "scalehq-2x", "scalefx", "gb-dmg", "gbc-grid"};
+    const char* const suffixes[] = {"pq", "hlg", "scrgb"};
+    for (const char* name : names) {
+        for (uint32_t i = 0; i < 3; ++i) {
+            const std::string file = std::string(name) + "-" + suffixes[i] + ".slangp";
+            const std::string path = "/nonexistent/transfer-test/" + file;
+            pipeline.setPresetPath(path);
+            expect(i + 1);
+            pipeline.setPresetPath(path);
+            expect(i + 1);
+            pipeline.releaseGpu();
+            expect(i + 1);
+            pipeline.setPresetPath(file); // original whitelist requires the slash
+            expect(0);
+            pipeline.setPresetPath(path + ".bak");
+            expect(0);
+            pipeline.setPresetPath("/nonexistent/transfer-test/other-" + file);
+            expect(0);
+        }
+    }
+    pipeline.setPresetPath("/nonexistent/transfer-test/gb-dmg-pq.slangp");
+    expect(1);
+    pipeline.setPresetPath("/nonexistent/transfer-test/unknown-pq.slangp");
+    expect(0);
+    pipeline.setPresetPath("/nonexistent/transfer-test/gb-dmg-scrgb.slangp");
+    expect(3);
+    pipeline.setPresetPath("");
+    expect(0);
+}
+
+static void testOptimizedGraphParity(Device& device, const char* family, const char* candidate, const char* reference) {
+    VulkanSlangPipeline optimized, baseline;
+    optimized.setPresetPath(candidate);
+    baseline.setPresetPath(reference);
+    const uint32_t transfer = optimized.supportsTransfer(1) ? 1u :
+        optimized.supportsTransfer(2) ? 2u : optimized.supportsTransfer(3) ? 3u : 0u;
+    const bool pq = transfer == 1 || transfer == 2;
+    const bool scrgb = transfer == 3;
+    const libretrodroid::SlangFrameGeometry initial {32, 24, 160, 128, 16, 16, 128, 96};
+    for (auto* pipeline : {&optimized, &baseline}) {
+        require(pipeline->supportsTransfer(transfer), std::string(family) + " reference transfer mismatch");
+        require(pipeline->ensure(device.instance, device.physical, device.device, device.queue,
+                                 vkGetInstanceProcAddr, &initial, transfer), std::string(family) + " parity chain creation failed");
+    }
+    const unsigned frames = pq ? 6 : 4;
+    for (unsigned frame = 0; frame < frames; ++frame) {
+        const bool borrowed = frame % 2 == 1;
+        const bool fp16 = pq && frame >= 4;
+        const bool edges = frame >= 2;
+        std::vector<uint8_t> expected, actual;
+        renderFrame(device, baseline, frame, false, borrowed, pq, fp16, scrgb, false, -1, false, &expected, edges);
+        renderFrame(device, optimized, frame, false, borrowed, pq, fp16, scrgb, false, -1, false, &actual, edges);
+        require(!expected.empty() && actual == expected,
+                std::string(family) + " native full-frame parity mismatch at frame " + std::to_string(frame));
+    }
+    optimized.releaseGpu();
+    baseline.releaseGpu();
+    std::cout <<  "PASS " << family << " native exact full-graph parity: " << candidate << " / " << frames << " frames\n";
+}
+
 int main(int argc, char** argv) {
     try {
         require(argc > 1, "usage: vulkan-slang-test ABSOLUTE_PRESET_PATH ...");
+        testPresetTransferSelection();
         Device device;
+        if (argc == 4 && (std::string(argv[1]) == "--scale3x-parity" ||
+                          std::string(argv[1]) == "--jinc2-parity")) {
+            const char* family = std::string(argv[1]) == "--scale3x-parity" ? "Scale3x" : "Jinc2";
+            testOptimizedGraphParity(device, family, argv[2], argv[3]);
+            return 0;
+        }
         int standardPresets = 0;
         for (int i = 1; i < argc; ++i) {
             const bool finalFeedback = std::string(argv[i]) == "--software-final-feedback";

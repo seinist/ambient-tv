@@ -109,6 +109,56 @@ layout(set=0,binding=2) uniform sampler2D Source;
 void main() { FragColor=vec4(texture(Source,uv).rgb,1.0); }
 """
 
+def optimize_scale3x(source):
+    """Select only the two diagonal samples needed by the original edge rule.
+
+    This is the exact pinned nearest, non-mipmapped Scale3x first pass. The
+    five axial taps, varying coordinates, RGB equality, and output rules
+    remain unchanged. No filter or color arithmetic is substituted.
+    """
+    if hashlib.sha256(source.encode("utf-8")).hexdigest() != (
+            "d639b06161d9a1129f1e9d9578fde36c9ce60b52f20ea04ebea93e05d066ea5c"):
+        raise ValueError("Scale3x source differs from the audited pin")
+    head, sep, body = source.partition("#pragma stage fragment")
+    for name, coord in (("A", "t1.xw"), ("C", "t1.zw"), ("G", "t3.xw"), ("I", "t3.zw")):
+        body = body.replace(f"\tfloat3 {name} = tex2D(decal, {coord}).xyz;\n", "")
+    body = body.replace("\t// equality checks\n", """\t// Only the edge-centre subpixels use diagonals. Select their original
+\t// coordinates without arithmetic or conditional texture sampling.
+\tvec2 diag0 = fp.y == 0.0 ? t1.xw : fp.y == 1.0 ? (fp.x == 0.0 ? t1.xw : t1.zw) : t3.xw;
+\tvec2 diag1 = fp.y == 0.0 ? t1.zw : fp.y == 1.0 ? (fp.x == 0.0 ? t3.xw : t3.zw) : t3.zw;
+\tbool neqE0 = neq(E,tex2D(decal,diag0).xyz), neqE1 = neq(E,tex2D(decal,diag1).xyz);
+\t// equality checks
+""")
+    body = body.replace(", neqEA = neq(E,A), neqEC = neq(E,C), neqEG = neq(E,G), neqEI = neq(E,I)", "")
+    for old, new in (
+        ("eqBD && neqEC || eqBF && neqEA", "eqBD && neqE1 || eqBF && neqE0"),
+        ("eqBD && neqEG || eqHD && neqEA", "eqBD && neqE1 || eqHD && neqE0"),
+        ("eqBF && neqEI || eqHF && neqEC", "eqBF && neqE1 || eqHF && neqE0"),
+        ("eqHD && neqEI || eqHF && neqEG", "eqHD && neqE1 || eqHF && neqE0"),
+    ):
+        body = body.replace(old, new)
+    if body.count("tex2D(decal,") != 7:
+        raise ValueError("Unexpected optimized Scale3x tap count")
+    return head + sep + body
+
+
+def optimize_jinc2(source):
+    """Use vector weights without changing the pinned Jinc2 reconstruction."""
+    if hashlib.sha256(source.encode("utf-8")).hexdigest() != (
+            "67208feaad75026c2229e6be7c804282a2921d97dd7b676043b4f526d51a1a5c"):
+        raise ValueError("Jinc2 source differs from the audited pin")
+    # GLSL componentwise arithmetic retains all four original weights. Guard
+    # zero lanes before division; the analytic zero-distance limit is wa*wb.
+    source, count = re.subn(r"vec4 resampler\(vec4 x\)\n\{[^}]*\n\}", """vec4 resampler(vec4 x) {
+ bvec4 zero=equal(x,vec4(0.0));
+ vec4 denom=mix(x*x,vec4(1.0),zero);
+ return mix(sin(x*wa)*sin(x*wb)/denom,vec4(wa*wb),zero);
+}""", source)
+    if count != 1:
+        raise ValueError("Unexpected Jinc2 resampler source")
+    return source
+
+
 def graph(root, preset, ident, transfer, entries, work, notices=()):
     preset = inside(root, preset)
     v = preset_values(preset)
@@ -125,6 +175,14 @@ def graph(root, preset, ident, transfer, entries, work, notices=()):
             raise ValueError(f"Missing pass {i}: {preset}")
         path = inside(root, preset.parent / rel)
         source = expand(root, path)
+        if ident == "scale3x" and i == 0:
+            if transfer != "sdr" or path != root.resolve() / "edge-smoothing/scalenx/shaders/scale3x.slang":
+                raise ValueError("Unexpected Scale3x source route")
+            source = optimize_scale3x(source)
+        if ident == "jinc2" and i == 0:
+            if transfer != "sdr" or path != root.resolve() / "interpolation/shaders/jinc2.slang":
+                raise ValueError("Unexpected Jinc2 source route")
+            source = optimize_jinc2(source)
         if i == 0:
             source += "\n" + "\n".join("// " + line for notice in notices for line in notice.splitlines()) + "\n"
         data = source.encode("utf-8")
@@ -140,6 +198,14 @@ def graph(root, preset, ident, transfer, entries, work, notices=()):
                  srgbFramebuffer=boolean(take("srgb_framebuffer", "false")))
         if take("mipmap_input", "false") != "false":
             raise ValueError("Mipmaps require a separate memory budget")
+        if ident == "scale3x" and i == 0:
+            if (n != 2 or p["linear"] or p["wrap"] != "clamp_to_edge" or
+                    (p["typeX"], p["typeY"], p["scaleX"], p["scaleY"]) != ("source", "source", 3, 3)):
+                raise ValueError("Unexpected Scale3x sampling or pass geometry")
+        if ident == "jinc2" and i == 0:
+            if (n != 1 or p["linear"] or p["wrap"] != "clamp_to_edge" or
+                    (p["typeX"], p["typeY"], p["scaleX"], p["scaleY"]) != ("viewport", "viewport", 1, 1)):
+                raise ValueError("Unexpected Jinc2 sampling or pass geometry")
         for axis in ("X", "Y"):
             t, s = p["type"+axis], p["scale"+axis]
             if not ((t in ("source", "viewport") and 0.125 <= s <= 4.0) or
