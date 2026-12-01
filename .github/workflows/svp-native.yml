@@ -53,6 +53,8 @@ on:
       - 'scripts/mpv_ndk_toolchain.sh'
       - 'scripts/check_elf_page_alignment.py'
       - 'scripts/benchmark_svp_resident_android.sh'
+      - 'scripts/verify_mpv_runtime_elf.py'
+      - 'scripts/tests/test_mpv_runtime_elf.py'
       - '.github/workflows/svp-native.yml'
   push:
     branches: [main]
@@ -107,6 +109,8 @@ on:
       - 'scripts/benchmark_svp_resident_android.sh'
       - 'scripts/prepare_mpv_fel_libplacebo.py'
       - 'scripts/prepare_ahb_field_reference.py'
+      - 'scripts/verify_mpv_runtime_elf.py'
+      - 'scripts/tests/test_mpv_runtime_elf.py'
       - '.github/workflows/svp-native.yml'
   workflow_dispatch:
 
@@ -136,6 +140,11 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p test_svp_shader_fingerprint.py
           python3 -m unittest discover -s scripts/tests -p test_svp_android_publication.py
           python3 -m unittest discover -s scripts/tests -p test_elf_page_alignment.py
+          # The cross-ABI fixture must execute, not silently skip for missing host tools.
+          command -v clang >/dev/null
+          command -v ld.lld >/dev/null
+          command -v llvm-readelf >/dev/null || command -v readelf >/dev/null
+          python3 -m unittest discover -s scripts/tests -p test_mpv_runtime_elf.py
           python3 -m unittest discover -s scripts/tests -p test_svp_resident_benchmark.py
           python3 -m unittest discover -s scripts/tests -p test_mpv_build_mode.py
           bash scripts/tests/test_mpv_tarball_pins.sh
