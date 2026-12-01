@@ -63,7 +63,9 @@ internal fun <T> media3CreateFragmentEffectProgram(
     val reference = FRAGMENT_HEADER + fragmentBody
     val neutral = !forceReference && outGamma == 1f &&
         (fragmentBody == MEDIA3_DEBAND_SHADER || fragmentBody == MEDIA3_DEBLOCK_SHADER ||
-            fragmentBody == MEDIA3_FILM_GRAIN_SHADER || fragmentBody == MEDIA3_UNSHARP_SHADER)
+            fragmentBody == MEDIA3_FILM_GRAIN_SHADER || fragmentBody == MEDIA3_UNSHARP_SHADER ||
+            fragmentBody == MEDIA3_CAS_SHADER || fragmentBody == MEDIA3_RCAS_SHADER ||
+            fragmentBody == MEDIA3_DENOISE_SHADER)
     if (!neutral) return create(reference) to false
     try {
         return create(FRAGMENT_HEADER_NEUTRAL + fragmentBody) to true
@@ -152,7 +154,7 @@ internal fun media3DeblockStrength(strength: String): Float = when (strength) {
  */
 internal class Media3DenoiseEffect(private val strength: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        object : Media3FragmentShaderProgram(useHdr, DENOISE, media3GammaExponent(gamma)) {
+        object : Media3FragmentShaderProgram(useHdr, MEDIA3_DENOISE_SHADER, media3GammaExponent(gamma)) {
             override fun setUniforms(program: Media3SinglePassProgram) {
                 val (spatial, range) = media3DenoiseSigmas(strength)
                 program.float("uSpatial", 1f / (2f * spatial * spatial))
@@ -224,14 +226,14 @@ internal class Media3FsrEasuEffect(private val outputWidth: Int, private val out
 /** light/medium: unsharp mask; cas: AMD CAS; rcas: FSR 1 RCAS. */
 internal class Media3SharpenEffect(private val kind: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = when (kind) {
-        "cas" -> object : Media3FragmentShaderProgram(useHdr, CAS, media3GammaExponent(gamma)) {
+        "cas" -> object : Media3FragmentShaderProgram(useHdr, MEDIA3_CAS_SHADER, media3GammaExponent(gamma)) {
             override fun setUniforms(program: Media3SinglePassProgram) = program.float("uSharpness", 0.6f)
         }
         // Same curve height as MPV's bundled Adaptive Sharpen; runs post-resize like there.
         "adaptive" -> object : Media3FragmentShaderProgram(useHdr, MEDIA3_ADAPTIVE_SHARPEN_SHADER, media3GammaExponent(gamma)) {
             override fun setUniforms(program: Media3SinglePassProgram) = program.float("uCurveHeight", 1f)
         }
-        "rcas" -> object : Media3FragmentShaderProgram(useHdr, RCAS, media3GammaExponent(gamma)) {
+        "rcas" -> object : Media3FragmentShaderProgram(useHdr, MEDIA3_RCAS_SHADER, media3GammaExponent(gamma)) {
             // Same strength as the MPV FSR shader (0.2 stops below maximum).
             override fun setUniforms(program: Media3SinglePassProgram) = program.float("uSharpnessStops", 0.2f)
         }
@@ -461,7 +463,7 @@ void main() {
 """
 
 // FidelityFX FSR 1.0.2 RCAS (MIT, AMD), RGB with luma noise detection as in AMD's original.
-private const val RCAS = """
+internal const val MEDIA3_RCAS_SHADER = """
 uniform float uSharpnessStops;
 float luma(vec3 c) { return c.g + 0.5 * (c.r + c.b); }
 void main() {
@@ -487,7 +489,7 @@ void main() {
 """
 
 // AMD FidelityFX CAS (MIT), non-scaling variant on RGB.
-private const val CAS = """
+internal const val MEDIA3_CAS_SHADER = """
 uniform float uSharpness;
 void main() {
   vec2 pos = floor(vTexSamplingCoord * uInputSize);
@@ -751,7 +753,7 @@ void main() {
 }
 """
 
-private const val DENOISE = """
+internal const val MEDIA3_DENOISE_SHADER = """
 uniform float uSpatial;
 uniform float uRange;
 void main() {

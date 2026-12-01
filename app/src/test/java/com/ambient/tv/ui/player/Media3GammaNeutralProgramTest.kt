@@ -8,7 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Media3GammaNeutralProgramTest {
-    private val bodies = listOf(MEDIA3_DEBAND_SHADER, MEDIA3_DEBLOCK_SHADER, MEDIA3_FILM_GRAIN_SHADER, MEDIA3_UNSHARP_SHADER)
+    private val bodies = listOf(MEDIA3_DEBAND_SHADER, MEDIA3_DEBLOCK_SHADER, MEDIA3_FILM_GRAIN_SHADER,
+        MEDIA3_UNSHARP_SHADER, MEDIA3_CAS_SHADER, MEDIA3_RCAS_SHADER, MEDIA3_DENOISE_SHADER)
 
     @Test fun onlyQualifiedNeutralBodiesAreSpecialized() {
         for (body in bodies + "unrelated shader") for (gamma in -20..20) {

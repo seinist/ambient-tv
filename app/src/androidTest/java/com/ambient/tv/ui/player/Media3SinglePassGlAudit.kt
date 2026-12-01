@@ -264,6 +264,12 @@ private fun auditMedia3NeutralGamma(version: Int, vertex: String, log: (String) 
         Filter("Unsharp", MEDIA3_UNSHARP_SHADER, listOf(0.4f, 0.8f, 1.2f).map {
             listOf("uAmount" to it)
         }),
+        Filter("CAS", MEDIA3_CAS_SHADER, listOf(listOf("uSharpness" to 0.6f))),
+        Filter("RCAS", MEDIA3_RCAS_SHADER, listOf(listOf("uSharpnessStops" to 0.2f))),
+        Filter("Denoise", MEDIA3_DENOISE_SHADER, listOf("light", "medium", "strong").map {
+            val (spatial, range) = media3DenoiseSigmas(it)
+            listOf("uSpatial" to 1f / (2f * spatial * spatial), "uRange" to 1f / (2f * range * range))
+        }),
     )
     for ((label, body, levels) in filters) {
         var comparisons = 0
@@ -330,7 +336,7 @@ private fun auditMedia3NeutralGamma(version: Int, vertex: String, log: (String) 
                 reference.release()
             }
         }
-        check(comparisons == 36)
+        check(comparisons == levels.size * 12)
         if (fallback) log("SKIP GLES$version $label neutral gamma qualification: compile fallback")
         else log("PASS GLES$version $label neutral gamma: $comparisons exact full-frame comparisons")
     }
