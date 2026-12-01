@@ -12,6 +12,8 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
     private var dsp: PcmAudioDsp? = null
     private var frame = FloatArray(0)
     private var channelMode = "auto"
+    private var pendingChannelMode = "auto"
+    private var partialFrame = ByteBuffer.allocate(0)
     private val stereo = FloatArray(2)
     private var downmix: StereoDownmixMatrix? = null
     private var downmixLimiter: StereoPeakLimiter? = null
@@ -32,7 +34,8 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
         // Read the effective plan, not the stored profile: a forced stereo fallback or a
         // stereo route must stay stereo even when the profile has upmix enabled.
         val effective = session.pcmOptionsForAudioThread()
-        channelMode = effective.channels
+        pendingChannelMode = effective.channels
+        val channelMode = pendingChannelMode
         val upmix = effective.upmix && !session.forceStereoPcm
         // Match MPV: upmix only on auto expands a stereo input to fake 5.1; stereo stays stereo.
         val upmixStereo = upmix && input.channelCount == 2 && channelMode == "auto"
@@ -48,10 +51,12 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        channelMode = pendingChannelMode
         val format = inputAudioFormat
         if (format.sampleRate > 0 && format.channelCount > 0) {
             dsp = PcmAudioDsp(format.sampleRate, format.channelCount)
             frame = FloatArray(format.channelCount)
+            partialFrame = ByteBuffer.allocate(format.channelCount * 2)
             downmix = StereoDownmixMatrix(inputLayout?.takeIf { it.size == format.channelCount } ?: pcmSpeakerLayout(format.channelCount))
             downmixLimiter = StereoPeakLimiter(format.sampleRate)
             surroundUpmix = if (format.channelCount > 2 && outputAudioFormat.channelCount > format.channelCount)
@@ -60,24 +65,33 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
         }
     }
 
-    override fun onReset() { dsp = null; frame = FloatArray(0); downmix = null; downmixLimiter = null; surroundUpmix = null; inputLayout = null }
+    override fun onReset() { dsp = null; frame = FloatArray(0); downmix = null; downmixLimiter = null; surroundUpmix = null; inputLayout = null; partialFrame = ByteBuffer.allocate(0); channelMode = "auto"; pendingChannelMode = "auto" }
 
     override fun queueInput(input: ByteBuffer) {
         // An empty input makes replaceOutputBuffer() hand back the shared EMPTY_BUFFER that is
         // also the input, and ByteBuffer.put rejects copying a buffer into itself.
         if (!input.hasRemaining()) return
         val channels = inputAudioFormat.channelCount
-        val frames = input.remaining() / (channels * 2)
+        val frameBytes = channels * 2
+        val frames = ((input.remaining().toLong() + partialFrame.position()) / frameBytes).toInt()
         val output = replaceOutputBuffer(frames * outputAudioFormat.channelCount * 2)
         val options = session.pcmOptionsForAudioThread()
-        if (channelMode == "auto" && !options.eqEnabled && options.dialogue == 0 && !options.night && !options.normalize && !options.upmix) {
+        if (channelMode == "auto" && channels == outputAudioFormat.channelCount &&
+            partialFrame.position() == 0 && input.remaining() % frameBytes == 0 &&
+            !options.eqEnabled && options.dialogue == 0 && !options.night && !options.normalize) {
             output.put(input)
             output.flip()
             return
         }
         dsp?.configure(options)
         repeat(frames) {
-            for (c in 0 until channels) frame[c] = input.short / 32768f
+            val source = if (partialFrame.position() != 0) {
+                while (partialFrame.hasRemaining()) partialFrame.put(input.get())
+                partialFrame.flip()
+                partialFrame
+            } else input
+            for (c in 0 until channels) frame[c] = source.short / 32768f
+            if (source === partialFrame) partialFrame.clear()
             dsp?.process(frame)
             if (channels == outputAudioFormat.channelCount && (channelMode == "auto" || channelMode == "5.1" || channelMode == "7.1")) {
                 for (c in 0 until channels) output.putShort(toPcm(frame[c]))
@@ -113,6 +127,9 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
                 output.putShort(toPcm(stereo[0])); output.putShort(toPcm(stereo[1]))
             }
         }
+        // Retain a split frame across buffers; a flush/reset discards it on seek.
+        if (partialFrame.position() == 0) partialFrame.order(input.order())
+        while (input.hasRemaining()) partialFrame.put(input.get())
         output.flip()
     }
 
