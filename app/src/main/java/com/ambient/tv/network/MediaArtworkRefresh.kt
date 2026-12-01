@@ -139,6 +139,18 @@ internal fun mediaArtworkMemoryKeyMatches(extras: Map<String, String>, identity:
     identity != null && extras[MEDIA_ARTWORK_IDENTITY_EXTRA] == identity.imageKey &&
         extras[MEDIA_ARTWORK_REVISION_EXTRA] == identity.revision
 
+/** Validate the same source generation on both cache hits (including cached null) and misses. */
+internal inline fun <T> resolveArtworkSourceVersion(
+    currentVersion: () -> Long,
+    resolve: (Long) -> T,
+): T {
+    while (true) {
+        val version = currentVersion()
+        val result = resolve(version)
+        if (currentVersion() == version) return result
+    }
+}
+
 /** Shared by both Coil loaders and metadata editing, with exactly the same provider/account scope. */
 @Singleton
 class MediaArtworkRefresh @Inject constructor(
@@ -171,16 +183,17 @@ class MediaArtworkRefresh @Inject constructor(
     /** Pure settings/hash lookup: safe during composition; no SQLite open/read occurs here. */
     internal fun address(url: String, headers: Map<String, String> = emptyMap()): MediaArtworkAddress? {
         val headerKey = mediaArtworkHeadersKey(headers)
-        while (true) {
-            val version = sources.value
+        return resolveArtworkSourceVersion<MediaArtworkAddress?>({ sources.value }) { version ->
             val key = AddressKey(url, headerKey, version)
-            addresses.get(key)?.let { return it.address }
-            val endpoint = url.toHttpUrlOrNull() ?: return null
+            addresses.get(key)?.let { return@resolveArtworkSourceVersion it.address }
+            val endpoint = url.toHttpUrlOrNull() ?: return@resolveArtworkSourceVersion null
             // Explicit Authorization owns the request independently of any automatic account.
             val explicitAuthorization = explicitMediaImageCredential(endpoint, null, headers)
             val provider = if (explicitAuthorization) null else {
                 val configured = synchronized(sourceGuard) {
-                    endpoints?.takeIf { it.first == version }?.second ?: mediaImageEndpoints(preferences).also { endpoints = version to it }
+                    endpoints?.takeIf { it.first == version }?.second ?: mediaImageEndpoints(preferences).also {
+                        if (sources.value == version) endpoints = version to it
+                    }
                 }
                 mediaImageProvider(endpoint, configured)
             }
@@ -192,16 +205,17 @@ class MediaArtworkRefresh @Inject constructor(
                 }
             } else {
                 val providerScope = synchronized(sourceGuard) {
-                    scopeValues[provider]?.takeIf { it.first == version }?.second ?: scopes.forProvider(provider).also { scopeValues[provider] = version to it }
+                    scopeValues[provider]?.takeIf { it.first == version }?.second ?: scopes.forProvider(provider).also {
+                        if (sources.value == version) scopeValues[provider] = version to it
+                    }
                 }
                 val scope = if (headerKey == null) providerScope else "$providerScope:$headerKey"
-                val base = normalizedMediaArtworkDiskKey(url, scope) ?: return null
-                val resource = mediaArtworkResourceUrl(url) ?: return null
+                val base = normalizedMediaArtworkDiskKey(url, scope) ?: return@resolveArtworkSourceVersion null
+                val resource = mediaArtworkResourceUrl(url) ?: return@resolveArtworkSourceVersion null
                 MediaArtworkAddress(base, hash("media-artwork-resource-v1:$scope:$resource"), scope, providerScope)
             }
-            if (sources.value != version) continue
-            addresses.put(key, AddressValue(result))
-            return result
+            if (sources.value == version) addresses.put(key, AddressValue(result))
+            result
         }
     }
 
