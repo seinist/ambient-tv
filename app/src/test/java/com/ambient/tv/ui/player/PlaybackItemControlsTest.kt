@@ -28,6 +28,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -156,6 +157,44 @@ class PlaybackItemControlsTest {
             assertEquals(listOf(successor), fixture.advances)
             assertFalse(BackgroundPlaybackSession.shouldConfirmNextUp(1))
         }
+    }
+
+    @Test fun disabledNextUpClockRetainsControlsAndStillObservesSeekCapability() {
+        val fixture = mount()
+        lateinit var controls: PlaybackItemControls
+        rule.runOnIdle { controls = requireNotNull(fixture.controls) }
+        repeat(5) {
+            rule.runOnIdle {
+                fixture.clock.position += 250L
+                BackgroundPlaybackSession.tick()
+            }
+            rule.runOnIdle { assertSame(controls, fixture.controls) }
+        }
+        rule.runOnIdle {
+            fixture.clock.seekable = false
+            fixture.clock.position += 250L
+            BackgroundPlaybackSession.tick()
+        }
+        rule.runOnIdle {
+            assertNull(fixture.controls?.restart)
+            assertNotNull(fixture.controls?.next)
+            fixture.clock.seekable = true
+            fixture.clock.position += 250L
+            BackgroundPlaybackSession.tick()
+        }
+        rule.runOnIdle { assertNotNull(fixture.controls?.restart) }
+    }
+
+    @Test fun enablingNextUpAfterDisabledClockUsesTheRealCurrentPosition() {
+        rule.runOnUiThread { setSmartTubeMinimal(true) }
+        val fixture = mount(clock = Clock().apply { position = 100_000L })
+        rule.onNodeWithText(successor.title).assertDoesNotExist()
+        rule.runOnIdle {
+            fixture.metadata.value = fixture.metadata.value.copy(nextUpConfig = NextUpConfig(
+                enabled = true, autoplay = false, leadSeconds = 30,
+            ))
+        }
+        rule.onNodeWithText(successor.title).assertIsDisplayed()
     }
 
     @Test fun restartSeeksExactlyToZeroAndCancelsThePausedResumeRewind() {
