@@ -5,7 +5,7 @@
 //! AHardwareBuffer_lock, host image upload or pixel readback.
 use ash::vk;
 use crate::vulkan_memory::select_nontransient_memory_type;
-use crate::vulkan_idle_pool::IdlePool;
+use crate::vulkan_idle_pool::{ActiveBudget,IdlePool};
 use crate::vulkan_submit::{AhbSubmitSync, ahb_push_constants};
 use crate::mediacodec_reader::{Frame,FrameInfo,Desc,AHardwareBuffer_describe,AHardwareBuffer_acquire,AHardwareBuffer_release};
 use std::{ffi::{c_void,CStr,c_char},ptr,sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU32,Ordering}},
@@ -17,6 +17,16 @@ const MAX_JOBS:u32=4;
 // an extra full-frame allocation merely to populate the idle pool.
 const MAX_IDLE_IMAGES:usize=4;
 const MAX_IDLE_IMAGE_BYTES:u64=64*1024*1024;
+const MAX_ACTIVE_AND_IDLE_BYTES:u64=512*1024*1024;
+const ERR_IMAGE_BUDGET:&str="AHB image byte budget";
+const ERR_SOURCE_BUSY:&str="AHB allocation still in use";
+// This is an importer-local policy, not VK_EXT_memory_budget telemetry.
+// Count actual Vulkan requirements/import sizes, not estimated pixel sizes.
+fn image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
+    memory.memory_heaps.iter().take(memory.memory_heap_count as usize)
+        .filter(|heap|heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+        .map(|heap|heap.size/8).max().unwrap_or(0).min(MAX_ACTIVE_AND_IDLE_BYTES)
+}
 fn idle_image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
     memory.memory_heaps.iter().take(memory.memory_heap_count as usize)
         .filter(|heap|heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
@@ -166,9 +176,20 @@ impl Converter{
         Ok(c)
     }
 }
+// AHardwareBuffer_getId (API 31) identifies the allocation across wrappers.
+// Resolve it dynamically so the native library still loads on API 29/30.
+// If unavailable, never retain a decoder image in the idle pool; only a
+// live wrapper can be checked for duplicate submission on older systems.
+type GetBufferId=unsafe extern "C" fn(*const c_void,*mut u64)->i32;
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum SourceIdentity{Stable(u64),Wrapper(usize)}
+fn resolve_buffer_id()->Option<GetBufferId>{
+    let symbol=unsafe{libc::dlsym(libc::RTLD_DEFAULT,c"AHardwareBuffer_getId".as_ptr())};
+    if symbol.is_null(){None}else{Some(unsafe{std::mem::transmute::<*mut c_void,GetBufferId>(symbol)})}
+}
 #[derive(Clone,Copy,PartialEq,Eq)]
 struct SourceKey{
-    buffer:usize,width:u32,height:u32,format:u32,usage:u64,stride:u32,
+    identity:SourceIdentity,width:u32,height:u32,format:u32,usage:u64,stride:u32,
     bytes:u64,memory_bits:u32,converter:ConverterKey,
 }
 #[derive(Clone,Copy,PartialEq,Eq)]
@@ -199,6 +220,10 @@ impl Drop for CachedImage{
         // The converter Arc is dropped only after its dependent view.
     }}
 }
+struct Resources{
+    idle:IdlePool<ImageKey,CachedImage>,
+    active:ActiveBudget<SourceIdentity>,
+}
 struct Core{
     device:ash::Device,
     ahb:ash::android::external_memory_android_hardware_buffer::Device,
@@ -208,7 +233,7 @@ struct Core{
     queue:vk::Queue,family:u32,
     in_flight:AtomicU32,max_jobs:AtomicU32,idle_commands:Mutex<Vec<ImportCommands>>,
     converters:Mutex<Vec<(ConverterKey,Arc<Converter>)>>,
-    idle_images:Mutex<IdlePool<ImageKey,CachedImage>>,
+    resources:Mutex<Resources>,get_buffer_id:Option<GetBufferId>,
     lost:AtomicBool,
 }
 impl Core{
@@ -216,14 +241,62 @@ impl Core{
         if e==vk::Result::ERROR_DEVICE_LOST{self.lost.store(true,Ordering::Release);}
         err(e)
     }
+    fn source_identity(&self,buffer:*mut c_void)->Result<SourceIdentity>{
+        let Some(get_id)=self.get_buffer_id else{return Ok(SourceIdentity::Wrapper(buffer as usize));};
+        let mut id=0;
+        if unsafe{get_id(buffer.cast_const(),&mut id)}!=0{
+            // A present-but-failing ID provider must not mix pointer-only
+            // identities with stable identities in the same generation.
+            return Err("AHB allocation identity unavailable".into());
+        }
+        Ok(SourceIdentity::Stable(id))
+    }
+    fn claim_source(&self,identity:SourceIdentity)->Result<()>{
+        let mut resources=self.resources.lock().unwrap_or_else(|e|e.into_inner());
+        if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
+        if !resources.active.claim(identity){return Err(ERR_SOURCE_BUSY.into());}
+        Ok(())
+    }
     fn take_image(&self,key:&ImageKey)->Option<CachedImage>{
-        let mut pool=self.idle_images.lock().unwrap_or_else(|e|e.into_inner());
+        let mut resources=self.resources.lock().unwrap_or_else(|e|e.into_inner());
         if self.lost.load(Ordering::Acquire){return None;}
-        pool.take(key)
+        if let ImageKey::Source(source)=key{
+            // A changed conversion contract cannot leave a second VkImage
+            // import of the same physical allocation in the idle cache.
+            resources.idle.remove_matching(|candidate|matches!(candidate,
+                ImageKey::Source(old) if old.identity==source.identity && old!=source));
+            if !matches!(source.identity,SourceIdentity::Stable(_)){return None;}
+        }
+        let cached=resources.idle.take(key)?;
+        // Transfer accounted bytes from the idle cache to the active ledger
+        // under one lock. No fresh allocation occurs on a hit.
+        if !resources.active.reserve(cached.bytes){drop(cached);return None;}
+        Some(cached)
+    }
+    fn reserve_image(&self,bytes:u64)->Result<()>{
+        let mut resources=self.resources.lock().unwrap_or_else(|e|e.into_inner());
+        if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
+        if !resources.active.reserve(bytes){return Err(ERR_IMAGE_BUDGET.into());}
+        let remaining=resources.active.remaining();
+        resources.idle.trim_bytes(remaining);
+        Ok(())
     }
     fn cache_image(&self,key:ImageKey,image:CachedImage){
-        let mut pool=self.idle_images.lock().unwrap_or_else(|e|e.into_inner());
-        if !self.lost.load(Ordering::Acquire){pool.insert(key,image.bytes,image,matches!(key,ImageKey::Source(_)));}
+        let mut resources=self.resources.lock().unwrap_or_else(|e|e.into_inner());
+        // Ownership and accounting move together; if the cache rejects an
+        // entry, its allocation is destroyed under the same lock.
+        resources.active.release(image.bytes);
+        if !self.lost.load(Ordering::Acquire){
+            resources.idle.insert(key,image.bytes,image,matches!(key,ImageKey::Source(_)));
+            let remaining=resources.active.remaining();
+            resources.idle.trim_bytes(remaining);
+        }else{drop(image);}
+    }
+    fn release_images(&self,source_bytes:u64,output_bytes:u64,identity:Option<SourceIdentity>){
+        let mut resources=self.resources.lock().unwrap_or_else(|e|e.into_inner());
+        resources.active.release(source_bytes);
+        resources.active.release(output_bytes);
+        if let Some(identity)=identity{resources.active.unclaim(&identity);}
     }
     // Free only already-retired idle images and retry at most once. Keep the
     // original fallback/error path when no idle allocation can be released.
@@ -231,7 +304,7 @@ impl Core{
         match unsafe{self.device.allocate_memory(info,None)}{
             Ok(memory)=>Ok(memory),
             Err(e) if matches!(e,vk::Result::ERROR_OUT_OF_DEVICE_MEMORY|vk::Result::ERROR_OUT_OF_HOST_MEMORY)=>{
-                let cleared=self.idle_images.lock().unwrap_or_else(|e|e.into_inner()).clear();
+                let cleared=self.resources.lock().unwrap_or_else(|e|e.into_inner()).idle.clear();
                 if !cleared || self.lost.load(Ordering::Acquire){return Err(self.vk_error(e));}
                 unsafe{self.device.allocate_memory(info,None)}.map_err(|e|self.vk_error(e))
             }
@@ -353,9 +426,12 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
     let ahb=ash::android::external_memory_android_hardware_buffer::Device::new(&instance,&d);
     let fd=ash::khr::external_semaphore_fd::Device::new(&instance,&d);
     let memory=unsafe{instance.get_physical_device_memory_properties(physical)};
-    let idle_images=Mutex::new(IdlePool::new(MAX_IDLE_IMAGES,idle_image_budget(&memory)));
+    let resources=Mutex::new(Resources{
+        idle:IdlePool::new(MAX_IDLE_IMAGES,idle_image_budget(&memory)),
+        active:ActiveBudget::new(8,image_budget(&memory)),
+    });
     Ok(Importer(Arc::new(Core{device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
-        converters:Mutex::new(Vec::new()),idle_images,lost:AtomicBool::new(false)})))
+        converters:Mutex::new(Vec::new()),resources,get_buffer_id:resolve_buffer_id(),lost:AtomicBool::new(false)})))
 }
 
 /// Borrowed player-owned storage image. The caller locks the AVVkFrame,
@@ -382,7 +458,7 @@ pub struct Job{
     buffer:*mut c_void,source:vk::Image,source_memory:vk::DeviceMemory,source_view:vk::ImageView,
     // Keep conversion alive through source-view destruction and GPU retirement.
     converter:Option<Arc<Converter>>,
-    source_key:Option<SourceKey>,
+    source_key:Option<SourceKey>,source_identity:Option<SourceIdentity>,source_bytes:u64,
     output:vk::Image,output_memory:vk::DeviceMemory,output_view:vk::ImageView,output_bytes:u64,
     destination:Option<Destination>,chroma:Option<Destination>,
     pool:vk::DescriptorPool,commands:vk::CommandPool,cmd:vk::CommandBuffer,fence:vk::Fence,
@@ -418,12 +494,12 @@ impl Drop for Job{
             }
         }
         if can_cache{
-            if let Some(key)=self.source_key.take(){
+            if let Some(key)=self.source_key.take().filter(|key|matches!(key.identity,SourceIdentity::Stable(_))){
                 let image=CachedImage{device:d.clone(),buffer:std::mem::replace(&mut self.buffer,ptr::null_mut()) as usize,
                     image:std::mem::replace(&mut self.source,vk::Image::null()),
                     memory:std::mem::replace(&mut self.source_memory,vk::DeviceMemory::null()),
                     view:std::mem::replace(&mut self.source_view,vk::ImageView::null()),
-                    converter:self.converter.take(),bytes:key.bytes};
+                    converter:self.converter.take(),bytes:std::mem::take(&mut self.source_bytes)};
                 self.core.cache_image(ImageKey::Source(key),image);
             }
             if self.destination.is_none() && self.output_bytes!=0{
@@ -432,7 +508,7 @@ impl Drop for Job{
                     image:std::mem::replace(&mut self.output,vk::Image::null()),
                     memory:std::mem::replace(&mut self.output_memory,vk::DeviceMemory::null()),
                     view:std::mem::replace(&mut self.output_view,vk::ImageView::null()),
-                    converter:None,bytes:self.output_bytes};
+                    converter:None,bytes:std::mem::take(&mut self.output_bytes)};
                 self.core.cache_image(key,image);
             }
         }
@@ -451,6 +527,9 @@ impl Drop for Job{
             d.destroy_fence(self.fence,None);
             if !self.buffer.is_null(){AHardwareBuffer_release(self.buffer);}
         }
+        // No active charge or source claim is released before its Vulkan
+        // objects have been destroyed or transferred to the retired cache.
+        self.core.release_images(self.source_bytes,self.output_bytes,self.source_identity.take());
         self.core.in_flight.fetch_sub(1,Ordering::AcqRel);
     }
 }
@@ -476,11 +555,14 @@ impl Job{
         core.in_flight.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|(n<core.max_jobs.load(Ordering::Acquire)).then_some(n+1))
             .map_err(|_|"AHB outstanding job budget")?;
         let mut j=Self{core,info,mode,chroma_siting,buffer:frame.buffer,source:vk::Image::null(),source_memory:vk::DeviceMemory::null(),
-            source_view:vk::ImageView::null(),converter:None,source_key:None,
+            source_view:vk::ImageView::null(),converter:None,source_key:None,source_identity:None,source_bytes:0,
             output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),output_bytes:0,destination,chroma,
             pool:vk::DescriptorPool::null(),commands:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),fence:vk::Fence::null(),
             wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),frame:None,completed:false,recyclable:false,consumers:AtomicU32::new(0)};
         unsafe{AHardwareBuffer_acquire(j.buffer)};
+        let identity=j.core.source_identity(j.buffer)?;
+        j.core.claim_source(identity)?;
+        j.source_identity=Some(identity);
         j.import()?;
         if let Some(dst)=destination{j.output=dst.image;j.output_view=dst.view;}
         else{j.create_output()?;}
@@ -535,16 +617,19 @@ impl Job{
             x_offset:fmt.suggested_x_chroma_offset.as_raw(),y_offset:fmt.suggested_y_chroma_offset.as_raw(),
             high_depth:self.high_depth(),raw_planes:raw,
         };
-        let key=SourceKey{buffer:self.buffer as usize,width:desc.width,height:desc.height,
+        let key=SourceKey{identity:self.source_identity.ok_or("missing source claim")?,width:desc.width,height:desc.height,
             format:desc.format,usage:desc.usage,stride:desc.stride,bytes:size,memory_bits:bits,converter:converter_key};
         if let Some(mut cached)=self.core.take_image(&ImageKey::Source(key)){
             (self.source,self.source_memory,self.source_view)=cached.take_handles();
             self.converter=cached.converter.take();
+            self.source_bytes=cached.bytes;
             self.source_key=Some(key);
             // The new Job already holds its own AHB ref. Dropping cached
             // releases only the old allocation ref, not the current picture.
             return Ok(());
         }
+        self.core.reserve_image(size)?;
+        self.source_bytes=size;
         let mut ext_format=vk::ExternalFormatANDROID::default().external_format(fmt.external_format);
         let mut ext_memory=vk::ExternalMemoryImageCreateInfo::default().handle_types(MEMORY);
         let mut image=vk::ImageCreateInfo::default().push_next(&mut ext_memory)
@@ -596,9 +681,10 @@ impl Job{
                 .sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(|e|self.core.vk_error(e))?;
             let req=d.get_image_memory_requirements(self.output);
             let index=memory_type(&self.core,req.memory_type_bits,true).ok_or("no device-local RGB memory")?;
+            self.core.reserve_image(req.size)?;
+            self.output_bytes=req.size;
             self.output_memory=self.core.allocate_image_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
                 .memory_type_index(index))?;
-            self.output_bytes=req.size;
             d.bind_image_memory(self.output,self.output_memory,0).map_err(|e|self.core.vk_error(e))?;
             self.output_view=d.create_image_view(&vk::ImageViewCreateInfo::default().image(self.output)
                  .view_type(vk::ImageViewType::TYPE_2D).format(format)
@@ -819,7 +905,11 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
         let core=unsafe{(&*importer).0.clone()};
         if core.lost.load(Ordering::Acquire){return -4;}
         if core.in_flight.load(Ordering::Acquire) >=core.max_jobs.load(Ordering::Acquire){return -2;}
-        let Ok(j)=Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting)else{return -4;};
+        let j=match Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting){
+            Ok(j)=>j,
+            Err(e) if matches!(e.as_str(),ERR_IMAGE_BUDGET|ERR_SOURCE_BUSY|"AHB outstanding job budget")=>return -2,
+            Err(_)=>return -4,
+        };
         let mut j=Box::new(j);
         if j.record_submit().is_err(){return -4;}
         // Publish the preallocated job immediately after submission. No
@@ -931,12 +1021,28 @@ mod device_tests{
             let output_key=ImageKey::Output{width:info.width,height:info.height,
                 format:j.output_format().as_raw()};
             let handles=(j.source,j.source_memory,j.source_view,j.output,j.output_memory,j.output_view);
-            if let Some(expected)=previous{assert_eq!(handles,expected,"retired source and output must be reused");}
+            let stable=matches!(source_key.identity,SourceIdentity::Stable(_));
+            if let Some(expected)=previous{
+                let (src,mem,view,out,out_mem,out_view)=expected;
+                if stable{assert_eq!((j.source,j.source_memory,j.source_view),(src,mem,view),"retired source must be reused");}
+                assert_eq!((j.output,j.output_memory,j.output_view),(out,out_mem,out_view),"retired output must be reused");
+            }
+            // Even another lease of this exact allocation cannot import
+            // while the first job owns it. A rejection leaves the new frame
+            // caller-owned and returns the original producer fence.
+            let duplicate=unsafe{Frame::borrowed(owner.buffer,owner.acquire_fd,crop,
+                info.timestamp_ns,context,count_pool_test_release,false)}.unwrap();
+            let mut duplicate=Box::into_raw(Box::new(duplicate));
+            let mut rejected=ptr::null_mut();
+            assert_eq!(unsafe{ambient_svp_ahb_submit(importer,&mut duplicate,1,&mut rejected)},-2);
+            assert!(!duplicate.is_null()&&rejected.is_null());
+            unsafe{drop(Box::from_raw(duplicate));}
             assert!(source_key.bytes.checked_add(j.output_bytes)
                 .is_some_and(|bytes|bytes<=idle_image_budget(&core.memory)),
                 "device cache budget too small for 64x64 reuse qualification");
             {
-                let pool=core.idle_images.lock().unwrap_or_else(|e|e.into_inner());
+                let resources=core.resources.lock().unwrap_or_else(|e|e.into_inner());
+                let pool=&resources.idle;
                 assert!(!pool.contains_key(&ImageKey::Source(source_key)));
                 assert!(!pool.contains_key(&output_key));
             }
@@ -946,17 +1052,19 @@ mod device_tests{
             unsafe{core.device.wait_for_fences(&[j.fence],true,20_000_000_000)}.unwrap();
             assert_eq!(unsafe{ambient_svp_ahb_release(job,vk::Fence::null())},0);
             {
-                let pool=core.idle_images.lock().unwrap_or_else(|e|e.into_inner());
+                let resources=core.resources.lock().unwrap_or_else(|e|e.into_inner());
+                let pool=&resources.idle;
                 assert!(!pool.contains_key(&ImageKey::Source(source_key)));
                 assert!(!pool.contains_key(&output_key));
             }
             // Do not keep a shared Job reference across the mutable release.
             unsafe{(&*job).release_consumer(false);}
             assert_eq!(unsafe{ambient_svp_ahb_release(job,vk::Fence::null())},1);
-            assert_eq!(count.get(),pass+1,"borrowed picture returned exactly once");
+            assert_eq!(count.get(),2*(pass+1),"borrowed and rejected picture returned exactly once");
             {
-                let pool=core.idle_images.lock().unwrap_or_else(|e|e.into_inner());
-                assert!(pool.contains_key(&ImageKey::Source(source_key)));
+                let resources=core.resources.lock().unwrap_or_else(|e|e.into_inner());
+                let pool=&resources.idle;
+                assert_eq!(pool.contains_key(&ImageKey::Source(source_key)),stable);
                 assert!(pool.contains_key(&output_key));
             }
             previous=Some(handles);

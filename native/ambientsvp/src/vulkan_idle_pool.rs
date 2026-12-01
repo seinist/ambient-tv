@@ -44,6 +44,30 @@ impl<K: PartialEq, V> IdlePool<K, V> {
         self.entries.iter().any(|entry| &entry.key == key)
     }
 
+    /// Remove incompatible retired views of the same physical allocation.
+    /// No active resource is stored here.
+    pub(crate) fn remove_matching(&mut self, mut matches: impl FnMut(&K) -> bool) {
+        let mut i = 0;
+        while i < self.entries.len() {
+            if matches(&self.entries[i].key) {
+                let entry = self.entries.remove(i);
+                self.bytes -= entry.bytes;
+                drop(entry);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Keep the idle cache within the residual combined active/idle budget.
+    pub(crate) fn trim_bytes(&mut self, max_bytes: u64) {
+        while self.bytes > max_bytes {
+            let oldest = self.entries.remove(0);
+            self.bytes -= oldest.bytes;
+            drop(oldest);
+        }
+    }
+
     /// Returns whether any retired memory was released for an OOM retry.
     pub(crate) fn clear(&mut self) -> bool {
         let had_entries = !self.entries.is_empty();
@@ -51,6 +75,47 @@ impl<K: PartialEq, V> IdlePool<K, V> {
         self.bytes = 0;
         had_entries
     }
+}
+
+/// Per-importer active accounting. Reserve before allocating Vulkan memory;
+/// release only after destruction or transfer into the retired cache.
+/// The caller holds the same mutex for this ledger and the idle cache.
+pub(crate) struct ActiveBudget<K> {
+    sources: Vec<K>,
+    max_sources: usize,
+    bytes: u64,
+    limit: u64,
+}
+impl<K: PartialEq> ActiveBudget<K> {
+    pub(crate) fn new(max_sources: usize, limit: u64) -> Self {
+        Self { sources: Vec::with_capacity(max_sources), max_sources, bytes: 0, limit }
+    }
+
+    pub(crate) fn claim(&mut self, key: K) -> bool {
+        if self.sources.len() >= self.max_sources || self.sources.contains(&key) { return false; }
+        self.sources.push(key);
+        true
+    }
+
+    pub(crate) fn unclaim(&mut self, key: &K) {
+        if let Some(i) = self.sources.iter().position(|k| k == key) {
+            self.sources.swap_remove(i);
+        } else {
+            debug_assert!(false, "source claim released twice");
+        }
+    }
+
+    pub(crate) fn reserve(&mut self, bytes: u64) -> bool {
+        if bytes == 0 || bytes > self.remaining() { return false; }
+        self.bytes += bytes;
+        true
+    }
+
+    pub(crate) fn release(&mut self, bytes: u64) {
+        self.bytes = self.bytes.checked_sub(bytes).expect("image budget released twice");
+    }
+
+    pub(crate) fn remaining(&self) -> u64 { self.limit - self.bytes }
 }
 
 #[cfg(test)]
@@ -73,6 +138,38 @@ mod tests {
         p.insert(3, 1, "third", true);
         assert_eq!(p.take(&1), None);
         assert_eq!(p.take(&2), Some("second"));
+    }
+
+    #[test]
+    fn active_claims_and_combined_budget_preserve_retirement_boundaries() {
+        let mut active = ActiveBudget::new(2, 20);
+        let mut idle = IdlePool::new(4, 20);
+        assert!(active.claim(42u64));
+        assert!(!active.claim(42));
+        assert!(active.claim(43));
+        assert!(!active.claim(44));
+        assert!(active.reserve(8));
+        assert!(!active.reserve(u64::MAX));
+        assert!(!active.reserve(0));
+        idle.insert(1, 6, "old", true);
+        idle.insert(2, 6, "new", true);
+        assert!(active.reserve(5));
+        idle.trim_bytes(active.remaining());
+        assert_eq!(idle.take(&1), None);
+        assert_eq!(idle.take(&2), Some("new"));
+        assert!(!active.reserve(8));
+        active.release(8);
+        active.unclaim(&42);
+        assert!(active.claim(42));
+        assert_eq!(active.remaining(), 15);
+        active.release(5);
+        assert_eq!(active.remaining(), 20);
+        idle.insert(1, 4, "incompatible", false);
+        idle.insert(2, 4, "other", false);
+        idle.insert(3, 4, "incompatible", false);
+        idle.remove_matching(|key| *key != 2);
+        assert_eq!(idle.bytes, 4);
+        assert_eq!(idle.take(&2), Some("other"));
     }
 
     #[test]
