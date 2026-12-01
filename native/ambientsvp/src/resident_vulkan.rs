@@ -617,7 +617,10 @@ impl Drop for VulkanPair{
         d.destroy_buffer(self.field,None);
         d.free_memory(self.memory,None);
         #[cfg(target_os="android")]
-        if let Some(inputs)=self.ahb_inputs.take(){for p in inputs{(&*p).release_consumer();}}
+        if let Some(inputs)=self.ahb_inputs.take(){
+            let lost=self.core.lost.load(Ordering::Acquire);
+            for p in inputs{(&*p).release_consumer(lost);}
+        }
         let counter=if self.auxiliary{&self.core.aux_in_flight}else{&self.core.in_flight};
         counter.fetch_sub(1,Ordering::AcqRel);
     }}

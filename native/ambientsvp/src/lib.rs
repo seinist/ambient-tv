@@ -22,6 +22,8 @@ mod mediacodec_reader;
 mod vulkan_memory;
 #[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
 mod vulkan_submit;
+#[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
+mod vulkan_idle_pool;
 #[cfg(all(target_os="android",feature="vulkan"))]
 mod ahb_vulkan;
 #[cfg(all(target_os="android",feature="vulkan"))]

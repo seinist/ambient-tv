@@ -5,13 +5,23 @@
 //! AHardwareBuffer_lock, host image upload or pixel readback.
 use ash::vk;
 use crate::vulkan_memory::select_nontransient_memory_type;
+use crate::vulkan_idle_pool::IdlePool;
 use crate::vulkan_submit::{AhbSubmitSync, ahb_push_constants};
 use crate::mediacodec_reader::{Frame,FrameInfo,Desc,AHardwareBuffer_describe,AHardwareBuffer_acquire,AHardwareBuffer_release};
-use std::{ffi::{c_void,CStr,c_char},ptr,sync::{Arc,Mutex,atomic::{AtomicU32,Ordering}},
+use std::{ffi::{c_void,CStr,c_char},ptr,sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU32,Ordering}},
     panic::{catch_unwind,AssertUnwindSafe}};
 use std::os::fd::{FromRawFd,IntoRawFd,OwnedFd,AsRawFd};
 
 const MAX_JOBS:u32=4;
+// Count all retained AHB/import and owned-image bytes together. Never reserve
+// an extra full-frame allocation merely to populate the idle pool.
+const MAX_IDLE_IMAGES:usize=4;
+const MAX_IDLE_IMAGE_BYTES:u64=64*1024*1024;
+fn idle_image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
+    memory.memory_heaps.iter().take(memory.memory_heap_count as usize)
+        .filter(|heap|heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+        .map(|heap|heap.size/64).max().unwrap_or(0).min(MAX_IDLE_IMAGE_BYTES)
+}
 type Result<T>=std::result::Result<T,String>;
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
 const HANDLE:vk::ExternalSemaphoreHandleTypeFlags=vk::ExternalSemaphoreHandleTypeFlags::SYNC_FD;
@@ -38,11 +48,8 @@ impl ImportCommands{
         let cached=core.idle_commands.lock().unwrap_or_else(|e|e.into_inner()).pop();
         if let Some(x)=cached{
             unsafe{
-                x.device.reset_command_pool(x.pool,vk::CommandPoolResetFlags::empty()).map_err(err)?;
-                x.device.reset_fences(&[x.fence]).map_err(err)?;
-                if x.descriptors!=vk::DescriptorPool::null(){
-                    x.device.reset_descriptor_pool(x.descriptors,vk::DescriptorPoolResetFlags::empty()).map_err(err)?;
-                }
+                // Pools were reset after positive retirement, before publication.
+                x.device.reset_fences(&[x.fence]).map_err(|e|core.vk_error(e))?;
             }
             return Ok(x);
         }
@@ -50,10 +57,10 @@ impl ImportCommands{
             fence:vk::Fence::null(),descriptors:vk::DescriptorPool::null()};
         unsafe{
             x.pool=x.device.create_command_pool(&vk::CommandPoolCreateInfo::default()
-                .queue_family_index(core.family).flags(vk::CommandPoolCreateFlags::TRANSIENT),None).map_err(err)?;
+                .queue_family_index(core.family).flags(vk::CommandPoolCreateFlags::TRANSIENT),None).map_err(|e|core.vk_error(e))?;
             x.cmd=x.device.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(x.pool)
-                .level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1)).map_err(err)?[0];
-            x.fence=x.device.create_fence(&Default::default(),None).map_err(err)?;
+                .level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1)).map_err(|e|core.vk_error(e))?[0];
+            x.fence=x.device.create_fence(&Default::default(),None).map_err(|e|core.vk_error(e))?;
         }
         Ok(x)
     }
@@ -117,7 +124,7 @@ impl Converter{
                 .y_chroma_offset(vk::ChromaLocation::from_raw(key.y_offset))
                 .chroma_filter(vk::Filter::NEAREST).force_explicit_reconstruction(false);
             if external{conversion=conversion.push_next(&mut conversion_format);}
-            c.conversion=d.create_sampler_ycbcr_conversion(&conversion,None).map_err(err)?;
+            c.conversion=d.create_sampler_ycbcr_conversion(&conversion,None).map_err(|e|core.vk_error(e))?;
             let mut attach=vk::SamplerYcbcrConversionInfo::default().conversion(c.conversion);
             c.sampler=d.create_sampler(&vk::SamplerCreateInfo::default().push_next(&mut attach)
                 .mag_filter(vk::Filter::NEAREST).min_filter(vk::Filter::NEAREST)
@@ -125,7 +132,7 @@ impl Converter{
                 .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                 .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                 .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
-                .min_lod(0.0).max_lod(0.0),None).map_err(err)?;
+                .min_lod(0.0).max_lod(0.0),None).map_err(|e|core.vk_error(e))?;
             let samplers=[c.sampler];
             let mut bindings=vec![
                 vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
@@ -135,11 +142,11 @@ impl Converter{
             ];
             if key.raw_planes{bindings.push(vk::DescriptorSetLayoutBinding::default().binding(2)
                 .descriptor_type(vk::DescriptorType::STORAGE_IMAGE).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE));}
-            c.set_layout=d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),None).map_err(err)?;
+            c.set_layout=d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),None).map_err(|e|core.vk_error(e))?;
             let layouts=[c.set_layout];
             let ranges=[vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::COMPUTE).size(24)];
             c.pipeline_layout=d.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts)
-                .push_constant_ranges(&ranges),None).map_err(err)?;
+                .push_constant_ranges(&ranges),None).map_err(|e|core.vk_error(e))?;
             let bytes:&[u8]=if key.raw_planes{
                 if key.high_depth{include_bytes!(concat!(env!("OUT_DIR"),"/ahb_planes_high.spv"))}
                 else{include_bytes!(concat!(env!("OUT_DIR"),"/ahb_planes.spv"))}
@@ -147,17 +154,50 @@ impl Converter{
                 else{include_bytes!(concat!(env!("OUT_DIR"),"/ahb_convert.spv"))};
             let words=bytes.chunks_exact(4)
                 .map(|w|u32::from_le_bytes(w.try_into().unwrap())).collect::<Vec<_>>();
-            let shader=d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words),None).map_err(err)?;
+            let shader=d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words),None).map_err(|e|core.vk_error(e))?;
             let stage=vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(shader).name(c"main");
             let result=d.create_compute_pipelines(vk::PipelineCache::null(),
                 &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(c.pipeline_layout)],None);
             d.destroy_shader_module(shader,None);
             c.pipeline=match result{
-                Ok(p)=>p[0],Err((partial,e))=>{for p in partial{d.destroy_pipeline(p,None);}return Err(err(e));}
+                Ok(p)=>p[0],Err((partial,e))=>{for p in partial{d.destroy_pipeline(p,None);}return Err(core.vk_error(e));}
             };
         }
         Ok(c)
     }
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+struct SourceKey{
+    buffer:usize,width:u32,height:u32,format:u32,usage:u64,stride:u32,
+    bytes:u64,memory_bits:u32,converter:ConverterKey,
+}
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum ImageKey{
+    Source(SourceKey),
+    Output{width:u32,height:u32,format:i32},
+}
+// Holds an allocation reference, NOT a decoder-picture lease. A new picture
+// always arrives with its own acquire fence and producer-return contract.
+struct CachedImage{
+    device:ash::Device,buffer:usize,image:vk::Image,memory:vk::DeviceMemory,
+    view:vk::ImageView,converter:Option<Arc<Converter>>,
+    bytes:u64,
+}
+impl CachedImage{
+    fn take_handles(&mut self)->(vk::Image,vk::DeviceMemory,vk::ImageView){
+        (std::mem::replace(&mut self.image,vk::Image::null()),
+         std::mem::replace(&mut self.memory,vk::DeviceMemory::null()),
+         std::mem::replace(&mut self.view,vk::ImageView::null()))
+    }
+}
+impl Drop for CachedImage{
+    fn drop(&mut self){unsafe{
+        self.device.destroy_image_view(self.view,None);
+        self.device.destroy_image(self.image,None);
+        self.device.free_memory(self.memory,None);
+        if self.buffer!=0{AHardwareBuffer_release(self.buffer as *mut c_void);}
+        // The converter Arc is dropped only after its dependent view.
+    }}
 }
 struct Core{
     device:ash::Device,
@@ -168,8 +208,36 @@ struct Core{
     queue:vk::Queue,family:u32,
     in_flight:AtomicU32,max_jobs:AtomicU32,idle_commands:Mutex<Vec<ImportCommands>>,
     converters:Mutex<Vec<(ConverterKey,Arc<Converter>)>>,
+    idle_images:Mutex<IdlePool<ImageKey,CachedImage>>,
+    lost:AtomicBool,
 }
 impl Core{
+    fn vk_error(&self,e:vk::Result)->String{
+        if e==vk::Result::ERROR_DEVICE_LOST{self.lost.store(true,Ordering::Release);}
+        err(e)
+    }
+    fn take_image(&self,key:&ImageKey)->Option<CachedImage>{
+        let mut pool=self.idle_images.lock().unwrap_or_else(|e|e.into_inner());
+        if self.lost.load(Ordering::Acquire){return None;}
+        pool.take(key)
+    }
+    fn cache_image(&self,key:ImageKey,image:CachedImage){
+        let mut pool=self.idle_images.lock().unwrap_or_else(|e|e.into_inner());
+        if !self.lost.load(Ordering::Acquire){pool.insert(key,image.bytes,image,matches!(key,ImageKey::Source(_)));}
+    }
+    // Free only already-retired idle images and retry at most once. Keep the
+    // original fallback/error path when no idle allocation can be released.
+    unsafe fn allocate_image_memory(&self,info:&vk::MemoryAllocateInfo<'_>)->Result<vk::DeviceMemory>{
+        match unsafe{self.device.allocate_memory(info,None)}{
+            Ok(memory)=>Ok(memory),
+            Err(e) if matches!(e,vk::Result::ERROR_OUT_OF_DEVICE_MEMORY|vk::Result::ERROR_OUT_OF_HOST_MEMORY)=>{
+                let cleared=self.idle_images.lock().unwrap_or_else(|e|e.into_inner()).clear();
+                if !cleared || self.lost.load(Ordering::Acquire){return Err(self.vk_error(e));}
+                unsafe{self.device.allocate_memory(info,None)}.map_err(|e|self.vk_error(e))
+            }
+            Err(e)=>Err(self.vk_error(e)),
+        }
+    }
     /// Reuse the immutable objects for a known format; build them once
     /// otherwise. The oldest entry is evicted; jobs still holding it keep it alive.
     fn converter(&self,key:ConverterKey)->Result<Arc<Converter>>{
@@ -285,8 +353,9 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
     let ahb=ash::android::external_memory_android_hardware_buffer::Device::new(&instance,&d);
     let fd=ash::khr::external_semaphore_fd::Device::new(&instance,&d);
     let memory=unsafe{instance.get_physical_device_memory_properties(physical)};
+    let idle_images=Mutex::new(IdlePool::new(MAX_IDLE_IMAGES,idle_image_budget(&memory)));
     Ok(Importer(Arc::new(Core{device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
-        converters:Mutex::new(Vec::new())})))
+        converters:Mutex::new(Vec::new()),idle_images,lost:AtomicBool::new(false)})))
 }
 
 /// Borrowed player-owned storage image. The caller locks the AVVkFrame,
@@ -313,11 +382,12 @@ pub struct Job{
     buffer:*mut c_void,source:vk::Image,source_memory:vk::DeviceMemory,source_view:vk::ImageView,
     // Keep conversion alive through source-view destruction and GPU retirement.
     converter:Option<Arc<Converter>>,
-    output:vk::Image,output_memory:vk::DeviceMemory,output_view:vk::ImageView,
+    source_key:Option<SourceKey>,
+    output:vk::Image,output_memory:vk::DeviceMemory,output_view:vk::ImageView,output_bytes:u64,
     destination:Option<Destination>,chroma:Option<Destination>,
     pool:vk::DescriptorPool,commands:vk::CommandPool,cmd:vk::CommandBuffer,fence:vk::Fence,
     wait:vk::Semaphore,signal:vk::Semaphore,
-    frame:Option<Box<Frame>>,completed:bool,
+    frame:Option<Box<Frame>>,completed:bool,recyclable:bool,
     consumers:AtomicU32,
 }
 impl Drop for Job{
@@ -330,17 +400,40 @@ impl Drop for Job{
         // If a device is lost before its acquire wait completes, Frame's
         // Drop returns the original producer fence rather than -1.
         let d=&self.core.device;
-        // Only a positively signaled conversion fence qualifies for reuse.
-        // Device loss and all partially constructed jobs are discarded.
-        if self.completed&&self.commands!=vk::CommandPool::null()&&self.fence!=vk::Fence::null()&&
-            unsafe{d.get_fence_status(self.fence)}==Ok(true) &&
-            (self.pool==vk::DescriptorPool::null() || unsafe{d.reset_descriptor_pool(self.pool,vk::DescriptorPoolResetFlags::empty())}.is_ok()){
+        // Only release() after all positive fence/consumer checks authorizes
+        // reuse. Producer handoff alone is insufficient; loss never pools.
+        let can_cache=self.recyclable && !self.core.lost.load(Ordering::Acquire) &&
+            self.commands!=vk::CommandPool::null() && self.fence!=vk::Fence::null() &&
+            unsafe{d.reset_command_pool(self.commands,vk::CommandPoolResetFlags::empty())}
+                .map_err(|e|self.core.vk_error(e)).is_ok() &&
+            (self.pool==vk::DescriptorPool::null() || unsafe{d.reset_descriptor_pool(self.pool,vk::DescriptorPoolResetFlags::empty())}
+                .map_err(|e|self.core.vk_error(e)).is_ok());
+        if can_cache{
             // Release descriptor-set references to the immutable sampler before cache eviction.
             let mut idle=self.core.idle_commands.lock().unwrap_or_else(|e|e.into_inner());
             if idle.len()<self.core.max_jobs.load(Ordering::Acquire) as usize{
                 idle.push(ImportCommands{device:d.clone(),pool:std::mem::replace(&mut self.commands,vk::CommandPool::null()),
                     cmd:self.cmd,fence:std::mem::replace(&mut self.fence,vk::Fence::null()),
                     descriptors:std::mem::replace(&mut self.pool,vk::DescriptorPool::null())});
+            }
+        }
+        if can_cache{
+            if let Some(key)=self.source_key.take(){
+                let image=CachedImage{device:d.clone(),buffer:std::mem::replace(&mut self.buffer,ptr::null_mut()) as usize,
+                    image:std::mem::replace(&mut self.source,vk::Image::null()),
+                    memory:std::mem::replace(&mut self.source_memory,vk::DeviceMemory::null()),
+                    view:std::mem::replace(&mut self.source_view,vk::ImageView::null()),
+                    converter:self.converter.take(),bytes:key.bytes};
+                self.core.cache_image(ImageKey::Source(key),image);
+            }
+            if self.destination.is_none() && self.output_bytes!=0{
+                let key=ImageKey::Output{width:self.info.width,height:self.info.height,format:self.output_format().as_raw()};
+                let image=CachedImage{device:d.clone(),buffer:0,
+                    image:std::mem::replace(&mut self.output,vk::Image::null()),
+                    memory:std::mem::replace(&mut self.output_memory,vk::DeviceMemory::null()),
+                    view:std::mem::replace(&mut self.output_view,vk::ImageView::null()),
+                    converter:None,bytes:self.output_bytes};
+                self.core.cache_image(key,image);
             }
         }
         unsafe{
@@ -363,6 +456,7 @@ impl Drop for Job{
 }
 impl Job{
     fn new(core:Arc<Core>,frame:&Frame,destination:Option<Destination>,chroma:Option<Destination>,mode:u32,chroma_siting:u32)->Result<Self>{
+        if core.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         let info=frame.info;
         let raw=matches!(mode,8|10);
         let half=FrameInfo{width:info.width/2,height:info.height/2,..info};
@@ -382,10 +476,10 @@ impl Job{
         core.in_flight.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|(n<core.max_jobs.load(Ordering::Acquire)).then_some(n+1))
             .map_err(|_|"AHB outstanding job budget")?;
         let mut j=Self{core,info,mode,chroma_siting,buffer:frame.buffer,source:vk::Image::null(),source_memory:vk::DeviceMemory::null(),
-            source_view:vk::ImageView::null(),converter:None,
-            output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),destination,chroma,
+            source_view:vk::ImageView::null(),converter:None,source_key:None,
+            output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),output_bytes:0,destination,chroma,
             pool:vk::DescriptorPool::null(),commands:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),fence:vk::Fence::null(),
-            wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),frame:None,completed:false,consumers:AtomicU32::new(0)};
+            wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),frame:None,completed:false,recyclable:false,consumers:AtomicU32::new(0)};
         unsafe{AHardwareBuffer_acquire(j.buffer)};
         j.import()?;
         if let Some(dst)=destination{j.output=dst.image;j.output_view=dst.view;}
@@ -400,19 +494,24 @@ impl Job{
     fn raw_planes(&self)->bool{matches!(self.mode,8|10)}
     fn output_format(&self)->vk::Format{if self.high_depth(){vk::Format::R16G16B16A16_SFLOAT}else{vk::Format::R8G8B8A8_UNORM}}
     pub(crate) fn retain_consumer(&self){self.consumers.fetch_add(1,Ordering::AcqRel);}
-    pub(crate) fn release_consumer(&self){self.consumers.fetch_sub(1,Ordering::AcqRel);}
+    pub(crate) fn release_consumer(&self,lost:bool){
+        if lost{self.core.lost.store(true,Ordering::Release);}
+        self.consumers.fetch_sub(1,Ordering::AcqRel);
+    }
     fn import(&mut self)->Result<()>{
         let d=&self.core.device;
         let mut fmt=vk::AndroidHardwareBufferFormatPropertiesANDROID::default();
         let mut props=vk::AndroidHardwareBufferPropertiesANDROID::default().push_next(&mut fmt);
-        unsafe{self.core.ahb.get_android_hardware_buffer_properties(self.buffer.cast_const(),&mut props)}.map_err(err)?;
+        unsafe{self.core.ahb.get_android_hardware_buffer_properties(self.buffer.cast_const(),&mut props)}.map_err(|e|self.core.vk_error(e))?;
         let (size,bits)=(props.allocation_size,props.memory_type_bits);
         if size==0 || (self.mode==0 && fmt.external_format==0) || !fmt.format_features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE){
             return Err("AHB external format unavailable".into());
         }
         let mut desc=Desc::default();
         unsafe{AHardwareBuffer_describe(self.buffer,&mut desc);}
-        if !valid_source_format(self.mode,desc.format,fmt.format,fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range){
+        if desc.layers!=1 || desc.usage&(1<<14)!=0 || desc.usage&(1<<8)==0 ||
+            (desc.width,desc.height)!=(self.info.buffer_width,self.info.buffer_height) ||
+            !valid_source_format(self.mode,desc.format,fmt.format,fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range){
             return Err("unproven P010 BT2020 external format or incompatible SDR input".into());
         }
         if self.raw_planes(){
@@ -426,6 +525,26 @@ impl Job{
         // also exists. Preserve the allocator/decoder's actual format.
         let external=!self.raw_planes() && fmt.external_format!=0;
         let source_format=if external{vk::Format::UNDEFINED}else{fmt.format};
+        let raw=self.raw_planes();
+        let c=if raw{vk::ComponentMapping::default()}else{fmt.sampler_ycbcr_conversion_components};
+        let converter_key=ConverterKey{
+            external_format:if external{fmt.external_format}else{0},format:source_format.as_raw(),
+            model:if raw{vk::SamplerYcbcrModelConversion::RGB_IDENTITY.as_raw()}else{fmt.suggested_ycbcr_model.as_raw()},
+            range:if raw{vk::SamplerYcbcrRange::ITU_FULL.as_raw()}else{fmt.suggested_ycbcr_range.as_raw()},
+            components:[c.r.as_raw(),c.g.as_raw(),c.b.as_raw(),c.a.as_raw()],
+            x_offset:fmt.suggested_x_chroma_offset.as_raw(),y_offset:fmt.suggested_y_chroma_offset.as_raw(),
+            high_depth:self.high_depth(),raw_planes:raw,
+        };
+        let key=SourceKey{buffer:self.buffer as usize,width:desc.width,height:desc.height,
+            format:desc.format,usage:desc.usage,stride:desc.stride,bytes:size,memory_bits:bits,converter:converter_key};
+        if let Some(mut cached)=self.core.take_image(&ImageKey::Source(key)){
+            (self.source,self.source_memory,self.source_view)=cached.take_handles();
+            self.converter=cached.converter.take();
+            self.source_key=Some(key);
+            // The new Job already holds its own AHB ref. Dropping cached
+            // releases only the old allocation ref, not the current picture.
+            return Ok(());
+        }
         let mut ext_format=vk::ExternalFormatANDROID::default().external_format(fmt.external_format);
         let mut ext_memory=vk::ExternalMemoryImageCreateInfo::default().handle_types(MEMORY);
         let mut image=vk::ImageCreateInfo::default().push_next(&mut ext_memory)
@@ -436,7 +555,7 @@ impl Job{
             .sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED);
         if external{image=image.push_next(&mut ext_format);}
         unsafe{
-            self.source=d.create_image(&image,None).map_err(err)?;
+            self.source=d.create_image(&image,None).map_err(|e|self.core.vk_error(e))?;
             // AHB allocation size and memory type bits come directly from
             // vkGetAndroidHardwareBufferPropertiesANDROID; no pre-bind
             // vkGetImageMemoryRequirements call on an external image.
@@ -444,29 +563,29 @@ impl Job{
                 .ok_or("no compatible AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(self.source);
             let mut import=vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(self.buffer);
-            self.source_memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(size)
-                .memory_type_index(index).push_next(&mut dedicated).push_next(&mut import),None).map_err(err)?;
-            d.bind_image_memory(self.source,self.source_memory,0).map_err(err)?;
-            let raw=self.raw_planes();
-            let c=if raw{vk::ComponentMapping::default()}else{fmt.sampler_ycbcr_conversion_components};
-            let converter=self.core.converter(ConverterKey{
-                external_format:if external{fmt.external_format}else{0},format:source_format.as_raw(),
-                model:if raw{vk::SamplerYcbcrModelConversion::RGB_IDENTITY.as_raw()}else{fmt.suggested_ycbcr_model.as_raw()},
-                range:if raw{vk::SamplerYcbcrRange::ITU_FULL.as_raw()}else{fmt.suggested_ycbcr_range.as_raw()},
-                components:[c.r.as_raw(),c.g.as_raw(),c.b.as_raw(),c.a.as_raw()],
-                x_offset:fmt.suggested_x_chroma_offset.as_raw(),y_offset:fmt.suggested_y_chroma_offset.as_raw(),
-                high_depth:self.high_depth(),raw_planes:raw,
-            })?;
+            self.source_memory=self.core.allocate_image_memory(&vk::MemoryAllocateInfo::default().allocation_size(size)
+                .memory_type_index(index).push_next(&mut dedicated).push_next(&mut import))?;
+            d.bind_image_memory(self.source,self.source_memory,0).map_err(|e|self.core.vk_error(e))?;
+            let converter=self.core.converter(converter_key)?;
             let mut attach=vk::SamplerYcbcrConversionInfo::default().conversion(converter.conversion);
             self.converter=Some(converter);
             self.source_view=d.create_image_view(&vk::ImageViewCreateInfo::default().push_next(&mut attach)
                 .image(self.source).view_type(vk::ImageViewType::TYPE_2D).format(source_format)
-                .subresource_range(range()),None).map_err(err)?;
+                .subresource_range(range()),None).map_err(|e|self.core.vk_error(e))?;
         }
+        self.source_key=Some(key);
         Ok(())
     }
     fn create_output(&mut self)->Result<()>{
         let format=self.output_format();
+        let key=ImageKey::Output{width:self.info.width,height:self.info.height,format:format.as_raw()};
+        if let Some(mut cached)=self.core.take_image(&key){
+            (self.output,self.output_memory,self.output_view)=cached.take_handles();
+            self.output_bytes=cached.bytes;
+            // A positively retired owned output can discard old contents.
+            // The existing UNDEFINED -> GENERAL transition overwrites it.
+            return Ok(());
+        }
         let d=&self.core.device;
         unsafe{
             self.output=d.create_image(&vk::ImageCreateInfo::default().image_type(vk::ImageType::TYPE_2D)
@@ -474,15 +593,16 @@ impl Job{
                 .extent(vk::Extent3D{width:self.info.width,height:self.info.height,depth:1})
                 .mip_levels(1).array_layers(1).samples(vk::SampleCountFlags::TYPE_1)
                 .tiling(vk::ImageTiling::OPTIMAL).usage(vk::ImageUsageFlags::STORAGE|vk::ImageUsageFlags::SAMPLED)
-                .sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(err)?;
+                .sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(|e|self.core.vk_error(e))?;
             let req=d.get_image_memory_requirements(self.output);
             let index=memory_type(&self.core,req.memory_type_bits,true).ok_or("no device-local RGB memory")?;
-            self.output_memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
-                .memory_type_index(index),None).map_err(err)?;
-            d.bind_image_memory(self.output,self.output_memory,0).map_err(err)?;
+            self.output_memory=self.core.allocate_image_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
+                .memory_type_index(index))?;
+            self.output_bytes=req.size;
+            d.bind_image_memory(self.output,self.output_memory,0).map_err(|e|self.core.vk_error(e))?;
             self.output_view=d.create_image_view(&vk::ImageViewCreateInfo::default().image(self.output)
                  .view_type(vk::ImageViewType::TYPE_2D).format(format)
-                .subresource_range(range()),None).map_err(err)?;
+                .subresource_range(range()),None).map_err(|e|self.core.vk_error(e))?;
         }
         Ok(())
     }
@@ -490,18 +610,18 @@ impl Job{
         let d=&self.core.device;
         unsafe{
             if fd>=0{
-                self.wait=d.create_semaphore(&Default::default(),None).map_err(err)?;
+                self.wait=d.create_semaphore(&Default::default(),None).map_err(|e|self.core.vk_error(e))?;
                 let duplicate=libc::fcntl(fd,libc::F_DUPFD_CLOEXEC,0);
                 if duplicate<0{return Err("could not duplicate acquire sync_file".into());}
                 let duplicate=OwnedFd::from_raw_fd(duplicate);
                 let import=vk::ImportSemaphoreFdInfoKHR::default().semaphore(self.wait)
                     .flags(vk::SemaphoreImportFlags::TEMPORARY).handle_type(HANDLE).fd(duplicate.as_raw_fd());
-                self.core.fd.import_semaphore_fd(&import).map_err(err)?;
+                self.core.fd.import_semaphore_fd(&import).map_err(|e|self.core.vk_error(e))?;
                 // Vulkan consumes the duplicate only on successful import.
                 let _=duplicate.into_raw_fd();
             }else if fd!= -1{return Err("invalid acquire fence".into());}
             let mut export=vk::ExportSemaphoreCreateInfo::default().handle_types(HANDLE);
-            self.signal=d.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export),None).map_err(err)?;
+            self.signal=d.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export),None).map_err(|e|self.core.vk_error(e))?;
             let mut bundle=ImportCommands::acquire(&self.core)?;
             self.commands=std::mem::replace(&mut bundle.pool,vk::CommandPool::null());
             self.cmd=bundle.cmd;
@@ -526,10 +646,10 @@ impl Job{
         unsafe{
             // A recycled pool must accommodate both RGB and dual-plane layouts.
             if self.pool==vk::DescriptorPool::null(){
-                self.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes),None).map_err(err)?;
+                self.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes),None).map_err(|e|self.core.vk_error(e))?;
             }
             let set=d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.pool)
-                .set_layouts(&[converter.set_layout])).map_err(err)?[0];
+                .set_layouts(&[converter.set_layout])).map_err(|e|self.core.vk_error(e))?[0];
             let input=[vk::DescriptorImageInfo::default().image_view(self.source_view).image_layout(vk::ImageLayout::GENERAL)];
             let output=[vk::DescriptorImageInfo::default().image_view(self.output_view).image_layout(vk::ImageLayout::GENERAL)];
             let chroma_output=[vk::DescriptorImageInfo::default().image_view(self.chroma.map_or(vk::ImageView::null(),|uv|uv.view)).image_layout(vk::ImageLayout::GENERAL)];
@@ -543,7 +663,7 @@ impl Job{
             ];
             d.update_descriptor_sets(&writes[..if self.raw_planes(){3}else{2}],&[]);
             let cmd=self.cmd;
-            d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(err)?;
+            d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(|e|self.core.vk_error(e))?;
             let mut acquire=[
                 // AHB content originates outside Vulkan. GENERAL is the
                 // preserved external layout; UNDEFINED here discards it.
@@ -592,7 +712,7 @@ impl Job{
             }else{1};
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::ALL_COMMANDS,
                 vk::DependencyFlags::empty(),&[],&[],&ready[..ready_count]);
-            d.end_command_buffer(cmd).map_err(err)?;
+            d.end_command_buffer(cmd).map_err(|e|self.core.vk_error(e))?;
             let sync=AhbSubmitSync::new(self.wait,self.signal,
                 self.destination.map(|d|(d.semaphore,d.value)),
                 self.chroma.map(|d|(d.semaphore,d.value))).ok_or("AHB timeline value exhausted")?;
@@ -604,7 +724,7 @@ impl Job{
             if !sync.waits().is_empty(){submit=submit.wait_semaphores(sync.waits()).wait_dst_stage_mask(&stages[..sync.waits().len()]);}
             if self.destination.is_some(){submit=submit.push_next(&mut timeline);}
             // Caller owns external synchronization of this exact queue.
-            d.queue_submit(self.core.queue,&[submit],self.fence).map_err(err)?;
+            d.queue_submit(self.core.queue,&[submit],self.fence).map_err(|e|self.core.vk_error(e))?;
         }
         Ok(())
     }
@@ -612,7 +732,9 @@ impl Job{
         if !self.frame.as_ref().is_some_and(|f|f.external_pending()){return true;}
         // Rare export failure: wait only for this conversion, not the
         // whole device. Never return an unsynchronized source to a player.
-        if unsafe{self.core.device.wait_for_fences(&[self.fence],true,250_000_000)}.is_err(){return false;}
+        if let Err(e)=unsafe{self.core.device.wait_for_fences(&[self.fence],true,250_000_000)}{
+            self.core.vk_error(e);return false;
+        }
         self.completed=true;
         if let Some(frame)=self.frame.as_mut(){frame.return_after_gpu(-1);}
         true
@@ -621,11 +743,13 @@ impl Job{
         // Exporting SYNC_FD transfers the semaphore payload to the FD.
         // If export fails, retain the original AImage until the fence.
         let info=vk::SemaphoreGetFdInfoKHR::default().semaphore(self.signal).handle_type(HANDLE);
-        if let Ok(fd)=unsafe{self.core.fd.get_semaphore_fd(&info)}{
-            if fd>= -1{
+        match unsafe{self.core.fd.get_semaphore_fd(&info)}{
+            Ok(fd) if fd>= -1=>{
                 if let Some(frame)=self.frame.as_mut(){frame.return_after_gpu(fd);}
                 else if fd>=0{unsafe{libc::close(fd)};}
             }
+            Err(e)=>{self.core.vk_error(e);}
+            _=>{},
         }
     }
 }
@@ -693,14 +817,16 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
     if unsafe{(*frame).is_null()}{return -4;}
     catch_unwind(AssertUnwindSafe(||{
         let core=unsafe{(&*importer).0.clone()};
+        if core.lost.load(Ordering::Acquire){return -4;}
         if core.in_flight.load(Ordering::Acquire) >=core.max_jobs.load(Ordering::Acquire){return -2;}
-        let Ok(mut j)=Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting)else{return -4;};
+        let Ok(j)=Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting)else{return -4;};
+        let mut j=Box::new(j);
         if j.record_submit().is_err(){return -4;}
-        // No fallible work between successful submit and publishing the
-        // owned job; frame cannot be discarded by the caller after this.
+        // Publish the preallocated job immediately after submission. No
+        // allocation or fallible work may lose the submitted picture lease.
         j.frame=Some(unsafe{Box::from_raw(*frame)});
         unsafe{*frame=ptr::null_mut();}
-        let raw=Box::into_raw(Box::new(j));
+        let raw=Box::into_raw(j);
         unsafe{*out=raw;}
         unsafe{(&mut *raw).finish_producer();}
         0
@@ -723,13 +849,18 @@ pub unsafe extern "C" fn ambient_svp_ahb_release(job:*mut Job,consumer:vk::Fence
     if job.is_null(){return -1;}
     let j=unsafe{&mut *job};
     if j.consumers.load(Ordering::Acquire)!=0{return 0;}
-    for fence in [j.fence,consumer]{
-        if fence==vk::Fence::null(){continue;}
-        match unsafe{j.core.device.get_fence_status(fence)}{
-            Ok(true)=>{if fence==j.fence{j.completed=true;}},Ok(false)=>return 0,
-            Err(vk::Result::ERROR_DEVICE_LOST)=>break,Err(_)=>return -1,
+    if !j.core.lost.load(Ordering::Acquire){
+        for fence in [j.fence,consumer]{
+            if fence==vk::Fence::null(){continue;}
+            match unsafe{j.core.device.get_fence_status(fence)}{
+                Ok(true)=>{if fence==j.fence{j.completed=true;}},Ok(false)=>return 0,
+                Err(vk::Result::ERROR_DEVICE_LOST)=>{j.core.lost.store(true,Ordering::Release);break;},
+                Err(_)=>return -1,
+            }
         }
     }
+    // An observed loss permits teardown but is never evidence for reuse.
+    j.recyclable=j.completed && !j.core.lost.load(Ordering::Acquire);
     unsafe{drop(Box::from_raw(job))};
     1
 }
@@ -768,6 +899,70 @@ mod device_tests{
         fn AMediaFormat_delete(format:*mut c_void)->i32;
         fn AMediaFormat_setString(format:*mut c_void,name:*const c_char,value:*const c_char);
         fn AMediaFormat_setInt32(format:*mut c_void,name:*const c_char,value:i32);
+    }
+    // The original AImage stays leased across both conversions. Borrowed
+    // subleases duplicate its acquire FD and return exactly one release FD.
+    // This proves same-allocation reuse without depending on which buffer
+    // MediaCodec next chooses or accessing a returned decoder picture.
+    unsafe extern "C" fn count_pool_test_release(context:*mut c_void,fd:i32){
+        let count=unsafe{&*context.cast::<std::cell::Cell<usize>>()};
+        count.set(count.get()+1);
+        // The original AImage remains held until the exact job fence retires.
+        if fd>=0{unsafe{libc::close(fd)};}
+    }
+    unsafe fn exercise_retired_image_reuse(importer:*mut Importer,owner:&Frame){
+        let core=unsafe{&(*importer).0};
+        let count=std::cell::Cell::new(0usize);
+        let info=owner.info;
+        let crop=Crop{left:info.crop_left as i32,top:info.crop_top as i32,
+            right:(info.crop_left+info.width) as i32,bottom:(info.crop_top+info.height) as i32};
+        let context=(&count as *const std::cell::Cell<usize>).cast_mut().cast::<c_void>();
+        let mut previous=None;
+        for pass in 0..2{
+            let borrowed=unsafe{Frame::borrowed(owner.buffer,owner.acquire_fd,crop,
+                info.timestamp_ns,context,count_pool_test_release,false)}
+                .expect("real decoder picture must admit a borrowed sublease");
+            let mut frame=Box::into_raw(Box::new(borrowed));
+            let mut job=ptr::null_mut();
+            assert_eq!(unsafe{ambient_svp_ahb_submit(importer,&mut frame,1,&mut job)},0);
+            assert!(frame.is_null()&&!job.is_null());
+            let j=unsafe{&*job};
+            let source_key=j.source_key.expect("imported AHB must have an exact cache key");
+            let output_key=ImageKey::Output{width:info.width,height:info.height,
+                format:j.output_format().as_raw()};
+            let handles=(j.source,j.source_memory,j.source_view,j.output,j.output_memory,j.output_view);
+            if let Some(expected)=previous{assert_eq!(handles,expected,"retired source and output must be reused");}
+            assert!(source_key.bytes.checked_add(j.output_bytes)
+                .is_some_and(|bytes|bytes<=idle_image_budget(&core.memory)),
+                "device cache budget too small for 64x64 reuse qualification");
+            {
+                let pool=core.idle_images.lock().unwrap_or_else(|e|e.into_inner());
+                assert!(!pool.contains_key(&ImageKey::Source(source_key)));
+                assert!(!pool.contains_key(&output_key));
+            }
+            // A consumer lease prevents pool admission even with a signaled
+            // producer fence. The main test additionally uses a real pair.
+            j.retain_consumer();
+            unsafe{core.device.wait_for_fences(&[j.fence],true,20_000_000_000)}.unwrap();
+            assert_eq!(unsafe{ambient_svp_ahb_release(job,vk::Fence::null())},0);
+            {
+                let pool=core.idle_images.lock().unwrap_or_else(|e|e.into_inner());
+                assert!(!pool.contains_key(&ImageKey::Source(source_key)));
+                assert!(!pool.contains_key(&output_key));
+            }
+            // Do not keep a shared Job reference across the mutable release.
+            unsafe{(&*job).release_consumer(false);}
+            assert_eq!(unsafe{ambient_svp_ahb_release(job,vk::Fence::null())},1);
+            assert_eq!(count.get(),pass+1,"borrowed picture returned exactly once");
+            {
+                let pool=core.idle_images.lock().unwrap_or_else(|e|e.into_inner());
+                assert!(pool.contains_key(&ImageKey::Source(source_key)));
+                assert!(pool.contains_key(&output_key));
+            }
+            previous=Some(handles);
+        }
+        // Caller still owns the original AImage; its existing conversion and
+        // resident GPU pixel comparison now exercise the warm cache as well.
     }
     #[test]
     #[ignore="requires Android API29+, a MediaCodec decoder and actual Vulkan AHB/sync_file interop"]
@@ -841,6 +1036,7 @@ mod device_tests{
             let mut info=FrameInfo::default();
             assert_eq!(ambient_svp_mediacodec_frame_info(frame,&mut info),0);
             assert_eq!((info.width,info.height),(64,64));
+            exercise_retired_image_reuse(importer,&*frame);
             let mut job=ptr::null_mut();
             // The real frame must remain caller-owned on unsupported HDR.
             assert_eq!(ambient_svp_ahb_submit(importer,&mut frame,0,&mut job),-4);
