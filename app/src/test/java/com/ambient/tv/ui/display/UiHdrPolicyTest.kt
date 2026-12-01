@@ -211,7 +211,11 @@ class UiHdrPolicyTest {
         assertEquals(HdrStandard.HDR10_PLUS, handheldHdrSource("media3", HdrStandard.HDR10, HdrStandard.HDR10_PLUS))
         assertEquals(HdrStandard.DOLBY_VISION, handheldHdrSource("media3", HdrStandard.HDR10, HdrStandard.DOLBY_VISION))
         assertEquals(HdrStandard.HLG, handheldHdrSource("media3", HdrStandard.HLG, HdrStandard.HDR10_PLUS))
-        assertEquals(HdrStandard.HDR10, handheldHdrSource("vlc", null, HdrStandard.HDR10))
+        assertNull(handheldHdrSource("vlc", null, HdrStandard.HDR10))
         assertNull(handheldHdrSource("mpv", null, HdrStandard.HDR10))
+        assertEquals(HdrStandard.HDR10, handheldHdrSource("vlc", HdrStandard.HDR10, HdrStandard.DOLBY_VISION))
+        assertEquals(HdrStandard.HDR10, handheldHdrSource("mpv", HdrStandard.HDR10, HdrStandard.HDR10_PLUS))
+        assertEquals(HdrStandard.HLG, handheldHdrSource("vlc", HdrStandard.HLG, HdrStandard.DOLBY_VISION))
+        assertNull(handheldHdrSource("media3", null, HdrStandard.HDR10_PLUS))
     }
 }

@@ -285,19 +285,19 @@ internal fun rememberUiHdrState(
 }
 
 /**
- * Media3 identifies the active transfer but cannot distinguish HDR10+ from HDR10 in Format.
- * VLC does not publish native HDR metadata. Handheld UI-HDR can safely refine those two cases
- * from the selected non-transcoded stream; television keeps renderer-only reporting unchanged.
+ * Media3 currently reports its selected runtime Format, which cannot distinguish
+ * HDR10+ from HDR10. Only refine that specific source-format signal on handhelds.
+ * VLC and MPV report configured output transfers: never relabel PQ as Dolby Vision
+ * or resurrect an unknown/SDR output from the declared file metadata.
  */
 internal fun handheldHdrSource(
     backend: String,
     runtime: HdrStandard?,
     declared: HdrStandard?,
 ): HdrStandard? = when {
-    runtime == HdrStandard.HDR10 && declared in setOf(HdrStandard.HDR10_PLUS, HdrStandard.DOLBY_VISION) -> declared
-    runtime != null -> runtime
-    backend.equals("vlc", ignoreCase = true) -> declared
-    else -> null
+    backend.equals("media3", ignoreCase = true) && runtime == HdrStandard.HDR10 &&
+        (declared == HdrStandard.HDR10_PLUS || declared == HdrStandard.DOLBY_VISION) -> declared
+    else -> runtime
 }
 
 internal fun uiHdrEligibility(window: Window, display: Display?, mode: String, source: HdrStandard?): UiHdrEligibility {
