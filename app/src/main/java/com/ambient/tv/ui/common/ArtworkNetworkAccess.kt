@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.ambient.tv.AmbientTvApplication
 import com.ambient.tv.network.ArtworkNetworkState
+import com.ambient.tv.network.ArtworkNetworkTarget
+import com.ambient.tv.network.artworkNetworkTarget
 import com.ambient.tv.network.artworkNetworkAccessChanges
 import kotlinx.coroutines.flow.collect
 
@@ -15,16 +17,17 @@ private val UnblockedArtworkNetworkState = ArtworkNetworkState()
 /** Only this image's blocked/recovered state can recompose it; other health reports are ignored. */
 @Composable
 internal fun rememberArtworkNetworkAccess(model: Any?, headers: Map<String, String> = emptyMap()): ArtworkNetworkState {
-    // Non-string Coil models (local resources, bitmaps, null) are never blocked by
-    // MediaArtworkNetworkAccess.blocked. Do not start a connectivity collector for them.
     if (model !is String) return UnblockedArtworkNetworkState
+    val target = remember(model) { artworkNetworkTarget(model) }
+    // Local file cover bridges and non-HTTP models cannot be blocked by this policy.
+    if (target == ArtworkNetworkTarget.Local) return UnblockedArtworkNetworkState
     val access = (LocalContext.current.applicationContext as? AmbientTvApplication)?.mediaArtworkNetworkAccess
     val state = remember(model, headers, access) {
-        mutableStateOf(ArtworkNetworkState(blocked = access?.blocked(model, headers) == true))
+        mutableStateOf(ArtworkNetworkState(blocked = access?.blocked(target, headers) == true))
     }
     LaunchedEffect(model, headers, access) {
         if (access != null) {
-            artworkNetworkAccessChanges(access.changes) { access.blocked(model, headers) }
+            artworkNetworkAccessChanges(access.changes) { access.blocked(target, headers) }
                 .collect { blocked ->
                     val current = state.value
                     if (current.blocked != blocked) state.value = current.update(blocked)
