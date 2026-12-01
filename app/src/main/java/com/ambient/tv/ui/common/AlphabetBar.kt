@@ -40,7 +40,7 @@ private val AlphabetBarEntryHeight = 22.dp
 private val AlphabetPillWidth = 22.dp
 
 /** Keep animated colors in draw rather than invalidating the rail/entry composition. */
-private fun Modifier.alphabetAnimatedBackground(shape: Shape, color: () -> Color): Modifier = drawWithCache {
+internal fun Modifier.alphabetAnimatedBackground(shape: Shape, color: () -> Color): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     onDrawBehind { drawOutline(outline, color()) }
 }
