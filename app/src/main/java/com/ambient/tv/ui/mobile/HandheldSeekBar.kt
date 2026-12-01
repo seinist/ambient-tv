@@ -62,6 +62,7 @@ import com.ambient.tv.ui.player.seekBarVisualPosition
 import com.ambient.tv.ui.player.seekBarFraction
 import com.ambient.tv.ui.player.seekBarPlayheadFraction
 import com.ambient.tv.ui.player.rememberSeekPlayheadVisual
+import com.ambient.tv.ui.player.rememberSeekChapterGapFractions
 import com.ambient.tv.ui.player.rememberRecentPlayerSeekFeedback
 import com.ambient.tv.ui.player.SEEK_PLAYHEAD_ALPHA
 import com.ambient.tv.ui.player.SEEK_PLAYHEAD_WIDTH_DP
@@ -88,6 +89,7 @@ fun HandheldSeekBar(
     val progressBrush = remember(accent, style) { accentBrush(accent, style) }
     val progressMotionPaints = remember(accent, style) { AccentMotionPaints(accent, style) }
     val navigation = LocalPlaybackNavigation.current
+    val chapterGaps = rememberSeekChapterGapFractions(navigation?.timeline?.chapters.orEmpty(), durationMs)
     val osd = LocalPlayerChromeState.current?.osd
     // Remote/media-key direct seeking may show passive feedback without a touch
     // target. Keep its line brief even if the compact OSD remains on screen.
@@ -270,10 +272,8 @@ fun HandheldSeekBar(
                                 }
                             }
                         }
-                        navigation?.timeline?.chapters?.forEach { chapter ->
-                            // No gap on the rounded start/end cap.
-                            if (chapter.startMs <= 0L || chapter.startMs >= durationMs) return@forEach
-                            val x = (chapter.startMs.toDouble() / durationMs).toFloat().coerceIn(0f, 1f) * endX
+                        for (gap in chapterGaps) {
+                            val x = gap * endX
                             drawLine(Color.Black.copy(alpha = 0.76f), Offset(x, centerY - trackWidth / 2), Offset(x, centerY + trackWidth / 2), 2.dp.toPx())
                         }
                         drawBookmarkTicks(bookmarks, durationMs, centerY - trackWidth / 2, centerY + trackWidth / 2)
