@@ -5,7 +5,50 @@ import java.nio.file.Paths;
 
 /** Runs via app_process on Android; input is 10 EAC3 5.1 frames at 640 kbit/s. */
 public final class LocalAudioNativeCheck {
+    // Compare independent drainage with an in-stream rate switch. Both paths must
+    // preserve every PCM sample, including the 44.1 -> 48 kHz resampler delay.
+    private static long pcmBytes(String[] files, String[] packetSizes, int[] rates) throws Exception {
+        long handle=LocalAudioBridge.create("eac3",new byte[0],2,false);
+        if(handle==0) throw new AssertionError("PCM create failed");
+        long bytes=0, time=5000000L;
+        try {
+            for(int stream=0;stream<files.length;stream++) {
+                byte[] input=Files.readAllBytes(Paths.get(files[stream]));
+                int[] sizes=Files.readAllLines(Paths.get(packetSizes[stream])).stream()
+                    .filter(line -> !line.isEmpty()).mapToInt(Integer::parseInt).toArray();
+                int offset=0;
+                long base=time;
+                for(int i=0;i<sizes.length;i++) {
+                    ByteBuffer packet=ByteBuffer.allocateDirect(sizes[i]);
+                    packet.put(input,offset,sizes[i]).flip(); offset+=sizes[i];
+                    int result=LocalAudioBridge.send(handle,packet,sizes[i],base+i*1536L*1000000/rates[stream]);
+                    if(result<0) throw new AssertionError("PCM packet failed: "+result);
+                    byte[] output;
+                    while((output=LocalAudioBridge.receive(handle))!=null) bytes+=output.length;
+                }
+                if(offset!=input.length) throw new AssertionError("Fixture packet sizes do not match");
+                time=base+sizes.length*1536L*1000000/rates[stream];
+            }
+            int result=LocalAudioBridge.send(handle,null,0,time);
+            if(result<0) throw new AssertionError("PCM drain failed: "+result);
+            byte[] output;
+            while((output=LocalAudioBridge.receive(handle))!=null) bytes+=output.length;
+            return bytes;
+        } finally { LocalAudioBridge.destroy(handle); }
+    }
+
+    private static void rateSwitch(String[] args) throws Exception {
+        String[] files={args[1],args[3]}, sizes={args[2],args[4]};
+        long first=pcmBytes(new String[]{files[0]},new String[]{sizes[0]},new int[]{44100});
+        long second=pcmBytes(new String[]{files[1]},new String[]{sizes[1]},new int[]{48000});
+        long mixed=pcmBytes(files,sizes,new int[]{44100,48000});
+        if(first<=0 || second<=0 || mixed!=first+second)
+            throw new AssertionError("Lost resampler samples at format switch: "+mixed+" != "+first+" + "+second);
+        System.out.println("PASS resampler rate switch bytes="+mixed);
+    }
+
     public static void main(String[] args) throws Exception {
+        if(args.length==5 && args[0].equals("--rate-switch")) { rateSwitch(args); return; }
         if (!LocalAudioBridge.AVAILABLE || !LocalAudioBridge.supports("eac3")) throw new AssertionError("Codec unavailable");
         byte[] input=Files.readAllBytes(Paths.get(args[0]));
         String codec=args.length>1?"truehd":"eac3";
