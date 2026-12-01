@@ -20,11 +20,32 @@ class AudioSpectrumAnalyzerTest {
         pcm[3] = -2f
         analyzer.feedMonoFloat(pcm)
         assertEquals(2, packets.size)
-        assertArrayEquals(floatArrayOf(0f, 0f, 1f, -1f), packets[0].copyOf(4), 0f)
+        // Mono input arrives as interleaved stereo with both channels equal.
+        assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f, 1f, 1f, -1f, -1f), packets[0].copyOf(8), 0f)
         assertTrue(analyzer.snapshot().all { it == 0f })
         analyzer.removePcmSink(sink)
         analyzer.feedMonoFloat(pcm)
         assertEquals(2, packets.size)
+    }
+
+    @Test
+    fun pcmSinkKeepsStereoChannelsSeparate() {
+        val analyzer = AudioSpectrumAnalyzer()
+        val packets = mutableListOf<FloatArray>()
+        analyzer.addPcmSink { packets.add(it.copyOf()) }
+        analyzer.flush(48000, 2, C.ENCODING_PCM_16BIT)
+        val buffer = java.nio.ByteBuffer.allocate(512 * 4).order(java.nio.ByteOrder.nativeOrder())
+        repeat(512) {
+            buffer.putShort(16384)
+            buffer.putShort(-16384)
+        }
+        buffer.flip()
+        analyzer.handleBuffer(buffer)
+        assertEquals(1, packets.size)
+        assertEquals(1024, packets[0].size)
+        assertEquals(0.5f, packets[0][0], 0f)
+        assertEquals(-0.5f, packets[0][1], 0f)
+        assertEquals(-0.5f, packets[0][1023], 0f)
     }
 
     @Test

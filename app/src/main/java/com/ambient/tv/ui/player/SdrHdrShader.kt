@@ -49,10 +49,16 @@ internal fun sdrHdrPresentationTimeNs(bufferTimestampNs: Long, nowNs: Long): Lon
  * EGL_METADATA_SCALING_EXT (50000). The converted picture is BT.709 content inside the BT.2020 PQ
  * container, so the mastering primaries are BT.709 with D65 and its peak is [peakNits].
  */
-internal fun sdrHdrStaticMetadata(peakNits: Float, extensions: Set<String>): List<Pair<Int, Int>> {
+internal fun sdrHdrStaticMetadata(
+    peakNits: Float,
+    extensions: Set<String>,
+    /** Frame-average light level bound; defaults to the conservative full-white frame (= peak). */
+    maxFallNits: Float = peakNits,
+): List<Pair<Int, Int>> {
     if (!peakNits.isFinite() || peakNits <= 0f) return emptyList()
     fun scaled(value: Double) = (value * 50_000).toInt()
     val peak = peakNits.toDouble()
+    val fall = (if (maxFallNits.isFinite() && maxFallNits > 0f) minOf(maxFallNits, peakNits) else peakNits).toDouble()
     return buildList {
         if ("EGL_EXT_surface_SMPTE2086_metadata" in extensions) {
             add(0x3341 to scaled(0.640)); add(0x3342 to scaled(0.330)) // red x, y
@@ -64,7 +70,7 @@ internal fun sdrHdrStaticMetadata(peakNits: Float, extensions: Set<String>): Lis
         }
         if ("EGL_EXT_surface_CTA861_3_metadata" in extensions) {
             add(0x3360 to scaled(peak)) // MaxCLL
-            add(0x3361 to scaled(peak)) // Conservative MaxFALL bound: a full-white frame reaches peak.
+            add(0x3361 to scaled(fall)) // MaxFALL (default: conservative full-white frame at peak).
         }
     }
 }
