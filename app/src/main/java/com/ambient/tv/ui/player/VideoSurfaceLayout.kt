@@ -60,8 +60,10 @@ internal fun SurfaceView.applyUiHdrHeadroom(headroom: Float) {
     // recreation. Its setter calls updateSurface()/invalidate() even for equal values.
     // A view-local tag does not retain retired views or mix different renderer owners.
     if (getTag(key) == desired) return
+    // A vendor setter may throw after changing part of the platform state.
+    // Invalidate the previous successful value before attempting the new one.
+    setTag(key, null)
     setDesiredHdrHeadroom(desired)
-    // Never cache a failed platform write: the next update must still attempt it.
     setTag(key, desired)
 }
 
