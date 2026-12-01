@@ -65,9 +65,9 @@ internal class Media3Kernel(
     private val upscaleAntiRingShader by lazy { generateMedia3KernelShader(this, false, 1) }
     private val downscaleShader by lazy { generateMedia3KernelShader(this, true, 0) }
 
-    fun shaderSource(downscaling: Boolean, antiring: Int): String = when {
+    fun shaderSource(downscaling: Boolean, antiring: Int, referencePolar: Boolean = false): String = when {
         downscaling -> downscaleShader
-        !polar && antiring > 0 -> upscaleAntiRingShader
+        antiring > 0 && (!polar || (!referencePolar && media3ReusePolarCenter(this, downscaling, antiring))) -> upscaleAntiRingShader
         else -> upscaleShader
     }
 }
@@ -204,11 +204,15 @@ private class Media3KernelShaderProgram(
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
     private val packedLut = kernel.packedLut
     /** r = high byte, g = low byte; LINEAR stays exact because the decode is linear in both. */
-    private val resources = media3LutGlResources(
-        listOf(media3KernelShader(kernel, downscaling, antiring)),
-        listOf(Media3LutUpload(packedLut.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR)),
-    )
-    private val binder = Media3SinglePassProgram.forLuts(resources, listOf("uLut"))
+    private val shaderSetup = media3KernelProgramWithFallback(media3ReusePolarCenter(kernel, downscaling, antiring)) { referencePolar ->
+        val resources = media3LutGlResources(
+            listOf(media3KernelShader(kernel, downscaling, antiring, referencePolar)),
+            listOf(Media3LutUpload(packedLut.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR)),
+        )
+        resources to Media3SinglePassProgram.forLuts(resources, listOf("uLut"))
+    }
+    private val resources = shaderSetup.first
+    private val binder = shaderSetup.second
     private val passState = Media3KernelUniformState()
     private var inputWidth = 1
     private var inputHeight = 1
@@ -396,11 +400,31 @@ vec3 finishColor(vec3 c) { return uSigmoid.y > 0.5 ? fromSigmoid(c) : clamp(c, 0
 """
 
 /** Shader for [kernel], with its radius and tap loop baked in like MPV's generated code. */
-internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false, antiring: Int = 0): String =
-    kernel.shaderSource(downscaling, antiring)
+internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false, antiring: Int = 0,
+                               referencePolar: Boolean = false): String =
+    kernel.shaderSource(downscaling, antiring, referencePolar)
+
+internal fun media3ReusePolarCenter(kernel: Media3Kernel, downscaling: Boolean, antiring: Int): Boolean =
+    kernel.polar && !downscaling && kernel.taps == 2 && antiring > 0
+
+/** Retry only a recoverable optimized-program setup failure, after transactional rollback. */
+internal fun <T> media3KernelProgramWithFallback(useOptimizedPolar: Boolean, create: (referencePolar: Boolean) -> T): T {
+    try {
+        return create(false)
+    } catch (failure: Exception) {
+        if (!useOptimizedPolar || failure.suppressed.isNotEmpty() ||
+            (failure !is VideoFrameProcessingException && failure !is IllegalStateException)) throw failure
+        try {
+            return create(true)
+        } catch (fallback: Throwable) {
+            if (fallback !== failure) fallback.addSuppressed(failure)
+            throw fallback
+        }
+    }
+}
 
 internal fun generateMedia3KernelShader(kernel: Media3Kernel, downscaling: Boolean, antiring: Int,
-                                       preferPolarCenterReuse: Boolean = false): String {
+                                       referencePolar: Boolean = false): String {
     // A 2x reduction needs twice the kernel radius. Beyond 2x the plan uses native Lanczos.
     val taps = kernel.taps * if (downscaling) 2 else 1
     val radius = String.format(java.util.Locale.ROOT, "%.9f", kernel.support)
@@ -457,10 +481,9 @@ vec3 antiRing(vec3 color, vec2 base) {
   gl_FragColor = vec4(finishColor(color), 1.0);
 """.trim('\n') else
         "  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, across + uDir * base) : color), 1.0);"
-    // Qualification-only for the two support-2 EWA kernels. Wide EWA timings
-    // did not establish a material benefit; normal playback keeps its reference.
-    val reusePolarCenter = preferPolarCenterReuse && kernel.polar && !downscaling &&
-        kernel.taps == 2 && antiring > 0
+    // The support-2 EWA kernels benefit from reusing their central texels.
+    // Wide EWA timings did not establish a benefit; retain their reference.
+    val reusePolarCenter = !referencePolar && media3ReusePolarCenter(kernel, downscaling, antiring)
     val polarCenter = if (reusePolarCenter) """
   vec3 a = texel(base);
   vec3 b = texel(base + vec2(1.0, 0.0));

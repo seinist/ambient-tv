@@ -7,7 +7,7 @@ import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.ByteBuffer
 
-/** Compare actual generated separable shaders and small EWA candidates on the device GL context. */
+/** Compare actual generated separable shaders and automatic small EWA reuse on the device GL context. */
 internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
     if (!media3FragmentHighp()) {
         log("SKIP kernel anti-ringing parity: fragment highp unavailable")
@@ -20,9 +20,8 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
         if (kernel.polar && kernel.taps != 2) continue
         val packed = kernel.packedLut
         val resources = media3LutGlResources(
-            listOf(media3KernelShader(kernel), if (kernel.polar)
-                generateMedia3KernelShader(kernel, false, 100, preferPolarCenterReuse = true)
-                else media3KernelShader(kernel, antiring = 100)),
+            listOf(media3KernelShader(kernel, antiring = 100.takeIf { kernel.polar } ?: 0, referencePolar = true),
+                media3KernelShader(kernel, antiring = 100)),
             listOf(Media3LutUpload(packed.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, GLES20.GL_LINEAR)),
         )
         try {

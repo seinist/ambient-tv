@@ -6,12 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Media3KernelAntiRingHotpathTest {
-    @Test fun onlySeparableUpscalingWithAntiRingingRetainsCentralTaps() {
+    @Test fun separableUpscalingAndReferencePolarPreserveTheirCentralTapContracts() {
         for ((key, kernel) in MEDIA3_KERNELS) {
             val baseline = media3KernelShader(kernel)
             val downscale = media3KernelShader(kernel, downscaling = true)
             for (antiring in listOf(Int.MIN_VALUE, -1, 0, 1, 25, 100, Int.MAX_VALUE)) {
-                val shader = media3KernelShader(kernel, antiring = antiring)
+                val shader = media3KernelShader(kernel, antiring = antiring, referencePolar = true)
                 assertEquals(key, downscale, media3KernelShader(kernel, downscaling = true, antiring = antiring))
                 if (kernel.polar || antiring <= 0) {
                     assertEquals(key, baseline, shader)
@@ -36,13 +36,14 @@ class Media3KernelAntiRingHotpathTest {
         }
     }
 
-    @Test fun smallPolarCenterReuseIsQualificationOnly() {
+    @Test fun smallPolarCenterReuseIsAutomaticAndReferenceRemainsAvailable() {
         for ((key, kernel) in MEDIA3_KERNELS) {
             val eligible = key == "ewa_robidoux" || key == "ewa_robidouxsharp"
             for (downscaling in listOf(false, true)) for (antiring in listOf(-1, 0, 1, 25, 100)) {
-                val reference = generateMedia3KernelShader(kernel, downscaling, antiring)
-                val candidate = generateMedia3KernelShader(kernel, downscaling, antiring, preferPolarCenterReuse = true)
-                assertEquals(key, reference, media3KernelShader(kernel, downscaling, antiring))
+                val reference = generateMedia3KernelShader(kernel, downscaling, antiring, referencePolar = true)
+                val candidate = generateMedia3KernelShader(kernel, downscaling, antiring)
+                assertEquals(key, reference, media3KernelShader(kernel, downscaling, antiring, referencePolar = true))
+                assertEquals(key, candidate, media3KernelShader(kernel, downscaling, antiring))
                 if (!eligible || downscaling || antiring <= 0) {
                     assertEquals(key, reference, candidate)
                     continue
@@ -63,5 +64,46 @@ class Media3KernelAntiRingHotpathTest {
                 assertFalse(key, main.contains("antiRing(color,"))
             }
         }
+    }
+
+    @Test fun smallPolarSetupFallsBackOnlyAfterRecoverableFailure() {
+        val calls = mutableListOf<Boolean>()
+        val failed = androidx.media3.common.VideoFrameProcessingException("compile")
+        val second = androidx.media3.common.VideoFrameProcessingException("reference failed")
+        val cleanup = IllegalStateException("rollback").apply { addSuppressed(Exception("cleanup failed")) }
+        val unexpected = IllegalArgumentException("unexpected")
+        val fatal = AssertionError("fatal")
+        fun expectFailure(expected: Throwable, block: () -> Unit) {
+            try {
+                block()
+                error("did not fail")
+            } catch (actual: Throwable) {
+                assertTrue(actual === expected)
+            }
+        }
+        assertEquals("optimized", media3KernelProgramWithFallback(true) { calls.add(it); "optimized" })
+        assertEquals(listOf(false), calls)
+        calls.clear()
+        assertEquals("reference", media3KernelProgramWithFallback(true) { calls.add(it); if (!it) throw failed; "reference" })
+        assertEquals(listOf(false, true), calls)
+        calls.clear()
+        assertEquals("reference", media3KernelProgramWithFallback(true) { calls.add(it); if (!it) throw IllegalStateException("bad binder"); "reference" })
+        assertEquals(listOf(false, true), calls)
+        calls.clear()
+        expectFailure(failed) { media3KernelProgramWithFallback(false) { calls.add(it); throw failed } }
+        assertEquals(listOf(false), calls)
+        for (error in listOf(unexpected, cleanup, fatal)) {
+            calls.clear()
+            expectFailure(error) { media3KernelProgramWithFallback(true) { calls.add(it); throw error } }
+            assertEquals(listOf(false), calls)
+        }
+        calls.clear()
+        expectFailure(second) { media3KernelProgramWithFallback(true) { calls.add(it); if (!it) throw failed; throw second } }
+        assertEquals(listOf(false, true), calls)
+        assertTrue(second.suppressed.single() === failed)
+        calls.clear()
+        expectFailure(failed) { media3KernelProgramWithFallback(true) { calls.add(it); throw failed } }
+        assertEquals(listOf(false, true), calls)
+        assertTrue(failed.suppressed.isEmpty())
     }
 }
