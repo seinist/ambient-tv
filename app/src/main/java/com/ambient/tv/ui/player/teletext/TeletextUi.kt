@@ -200,13 +200,16 @@ fun LiveTeletextHost(
     LaunchedEffect(TeletextUi.subtitleChoice) {
         LiveTeletext.setSubtitleChoice(TeletextUi.subtitleChoice, subtitleLanguages(context))
     }
-    val hasTeletext = rememberTeletextAvailability()
-    val playback = BackgroundPlaybackSession.snapshot
-    val isLive by remember(playback) {
-        playback.map { it.metadata?.isLive == true }.distinctUntilChanged()
-    }.collectAsState(initial = playback.value.metadata?.isLive == true)
+    val choice = TeletextUi.subtitleChoice
+    val hasTeletext = choice != "off" && rememberTeletextAvailability()
+    val isLive = if (hasTeletext) {
+        val playback = BackgroundPlaybackSession.snapshot
+        remember(playback) {
+            playback.map { it.metadata?.isLive == true }.distinctUntilChanged()
+        }.collectAsState(initial = playback.value.metadata?.isLive == true).value
+    } else false
     val handle = BackgroundPlaybackSession.activeHandle()
-    val subtitlesActive = teletextNeedsNativeSubtitleDisable(hasTeletext, TeletextUi.subtitleChoice, isLive)
+    val subtitlesActive = teletextNeedsNativeSubtitleDisable(hasTeletext, choice, isLive)
     LaunchedEffect(handle, subtitlesActive) {
         // Restoring a choice or replacing the renderer must also disable its native subtitles.
         // Recheck after start(): composition may still have seen the previous channel's status.
@@ -261,14 +264,14 @@ private fun TeletextSubtitleOverlay() {
 @Composable
 private fun rememberTeletextAvailability(): Boolean {
     val statuses = LiveTeletext.status
-    return remember(statuses) { statuses.map { it.hasTeletext }.distinctUntilChanged() }
+    return remember(statuses) { statuses.teletextAvailabilityChanges() }
         .collectAsState(initial = statuses.value.hasTeletext).value
 }
 
 @Composable
 private fun rememberTeletextServiceStatus(): LiveTeletext.Status {
     val statuses = LiveTeletext.status
-    return remember(statuses) { statuses.distinctUntilChanged(::sameTeletextServiceAvailability) }
+    return remember(statuses) { statuses.teletextServiceChanges() }
         .collectAsState(initial = statuses.value).value
 }
 
