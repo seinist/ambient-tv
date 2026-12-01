@@ -50,6 +50,7 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                 val graph = program as Media3FsrcnnxShaderProgram
                 check(graph.usesFusedFeatures)
                 check(graph.fusedMappingLayers == if ("mapping" in label) 4 else 0)
+                check(graph.usesFusedResidual == ("residual" in label))
             }
             check(size.width == expected && size.height == expected) {
                 label + " output " + size.width + "x" + size.height + ", expected " + expected
@@ -150,6 +151,14 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                             "$key mapping MRT changed output pixels"
                         }
                         log("PASS $key mapping MRT parity: $sourceSize to $outputSize")
+                        val residual = execute("$key feature mapping residual MRT candidate",
+                            Media3FsrcnnxEffect(key, outputSize, outputSize, preferRedPrediction = false,
+                                preferFusedFeatures = true, preferFusedMapping = true, preferFusedResidual = true),
+                            sourceSize, outputSize, patterned = true)
+                        check(reference.second == residual.second && reference.first.contentEquals(residual.first)) {
+                            "$key residual MRT changed output pixels"
+                        }
+                        log("PASS $key residual MRT parity: $sourceSize to $outputSize")
                     }
                 }
             } else log("SKIP FSRCNNX feature MRT: needs GLES3")

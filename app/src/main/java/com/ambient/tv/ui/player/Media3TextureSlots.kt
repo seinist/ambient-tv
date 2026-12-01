@@ -12,12 +12,21 @@ internal class Media3TextureSlotPlan(val slotByPass: IntArray, val slotCount: In
  * A slot becomes free only after its last reader: that reader must never render into the
  * texture it is sampling. Null outputs still consume inputs but do not enter the pool.
  */
-internal fun media3TextureSlotPlan(passes: List<Media3TexturePass>): Media3TextureSlotPlan {
-    val lastUse = IntArray(passes.size) { it }
+internal fun media3TextureSlotPlan(
+    passes: List<Media3TexturePass>, simultaneous: IntRange? = null,
+): Media3TextureSlotPlan {
+    if (simultaneous != null) {
+        require(!simultaneous.isEmpty() && simultaneous.first >= 0 && simultaneous.last < passes.size)
+        val outputs = simultaneous.map { requireNotNull(passes[it].output) }
+        require(outputs.distinct().size == outputs.size)
+        require(simultaneous.none { index -> passes[index].inputs.any { it in outputs } })
+    }
+    // Every output of a simultaneous group is live at least through the group end.
+    val lastUse = IntArray(passes.size) { if (simultaneous != null && it in simultaneous) simultaneous.last else it }
     val producers = mutableMapOf<String, Int>()
     passes.forEachIndexed { index, pass ->
         pass.inputs.forEach { name ->
-            producers[name]?.let { lastUse[it] = index }
+            producers[name]?.let { lastUse[it] = if (simultaneous != null && index in simultaneous) simultaneous.last else index }
         }
         pass.output?.let { producers[it] = index }
     }

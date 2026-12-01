@@ -125,6 +125,39 @@ class Media3FsrcnnxTest {
         }
     }
 
+    @Test fun residualMrtProtectsEverySkipInputWithoutAdditionalSlots() {
+        val files = requireNotNull(File("src/main/res/raw").listFiles())
+            .filter { it.name.startsWith("quality_fsrcnnx") && it.name.endsWith(".glsl") }
+        assertEquals(2, files.size)
+        for (file in files) {
+            val passes = requireNotNull(media3FsrcnnxPasses(file.readText()))
+            val (count, shader) = requireNotNull(media3FsrcnnxFusedResidual(passes))
+            val group = 5 * count until 6 * count
+            val plan = passes.map { Media3TexturePass(it.bindings, it.save) }
+            val original = media3TextureSlotPlan(plan)
+            val fused = media3TextureSlotPlan(plan, group)
+            val inputs = media3TextureInputSlots(plan, fused, "LUMA")
+            val inputUnion = group.flatMap { inputs[it].toList() }.toSet()
+            val outputs = group.map { fused.slotByPass[it] }
+            assertEquals(original.slotCount, fused.slotCount)
+            assertEquals(count, outputs.distinct().size)
+            assertTrue(outputs.none { it in inputUnion })
+            assertEquals(2 * count, Regex("texture\\(").findAll(shader).count())
+            for (i in 0 until count) {
+                val originalTerms = passes[group.first + i].body.lineSequence()
+                    .filter { it.startsWith("res += mat4") }.map { it.substringBefore(" * ") }.toList()
+                val generated = shader.lineSequence().filter { it.startsWith("res" + i + " += mat4") }
+                    .map { it.substringBefore(" * ").replaceFirst("res" + i, "res") }.toList()
+                assertEquals(originalTerms, generated)
+                assertTrue(shader.contains("res" + i + " += texture(uFEATURE" + (i + 1) + ","))
+            }
+            val malformed = passes.toMutableList()
+            malformed[group.first] = malformed[group.first].copy(body = malformed[group.first].body
+                .replace("res += FEATURE1_texOff(0);", "res += FEATURE2_texOff(0);"))
+            assertNull(media3FsrcnnxFusedResidual(malformed))
+        }
+    }
+
     @Test fun invalidBindOrderOrMalformedShaderFailsClosed() {
         val valid = model(14)
         assertNull(media3FsrcnnxPasses(valid.replace("//!BIND MODEL1", "//!BIND UNKNOWN")))

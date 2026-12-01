@@ -219,6 +219,65 @@ internal fun media3FsrcnnxFusedMapping(passes: List<Media3FsrcnnxPass>, layer: I
     }
 }
 
+/** Share the final model maps, but keep the distinct residual input and PReLU per output. */
+internal fun media3FsrcnnxFusedResidual(passes: List<Media3FsrcnnxPass>): Pair<Int, String>? {
+    val count = when (passes.size) { 14 -> 2; 26 -> 4; else -> return null }
+    val start = 5 * count
+    val models = List(count) { "MODEL" + (it + 1) }
+    val features = List(count) { "FEATURE" + (it + 1) }
+    val number = """-?\d+\.\d+"""
+    val vec = List(4) { number }.joinToString(",")
+    val matrix = List(16) { number }.joinToString(",")
+    val biasPattern = Regex("""vec4 res = vec4\(($vec)\);""")
+    val tapPattern = Regex("""res \+= mat4\(($matrix)\) \* ([A-Z][A-Z0-9]*)_texOff\(0\);""")
+    val activationPattern = Regex("""res = max\(res, vec4\(0\.0\)\) \+ vec4\(($vec)\) \* min\(res, vec4\(0\.0\)\);""")
+    val biases = ArrayList<String>(count)
+    val terms = ArrayList<List<String>>(count)
+    val activations = ArrayList<String>(count)
+    for (i in 0 until count) {
+        val pass = passes[start + i]
+        if (pass.description != "sub-band residuals " + (i + 1) || pass.save != "RES" + (i + 1) ||
+            pass.bindings != models + features[i]) return null
+        val lines = pass.body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (lines.size != count + 7 || lines[0] != "vec4 hook()" || lines[1] != "{" ||
+            lines[count + 3] != "res += " + features[i] + "_texOff(0);" ||
+            lines[count + 5] != "return res;" || lines[count + 6] != "}") return null
+        biases += biasPattern.matchEntire(lines[2])?.groupValues?.get(1) ?: return null
+        val coefficients = ArrayList<String>(count)
+        for (tap in 0 until count) {
+            val m = tapPattern.matchEntire(lines[3 + tap]) ?: return null
+            if (m.groupValues[2] != models[tap]) return null
+            coefficients += m.groupValues[1]
+        }
+        terms += coefficients
+        activations += activationPattern.matchEntire(lines[count + 4])?.groupValues?.get(1) ?: return null
+    }
+    return count to buildString {
+        append("#version 300 es\nprecision highp float;\nin vec2 vTexSamplingCoord;\nuniform vec2 uInputSize;\n")
+        for (name in models + features) append("uniform sampler2D u").append(name).append(";\n")
+        for (i in 0 until count) append("layout(location = ").append(i)
+            .append(") out vec4 feature").append(i).append(";\n")
+        append("void main() {\nvec4 sampleFeature;\n")
+        for (i in 0 until count) append("vec4 res").append(i)
+            .append(" = vec4(").append(biases[i]).append(");\n")
+        for (tap in 0 until count) {
+            append("sampleFeature = texture(u").append(models[tap])
+                .append(", clamp(vTexSamplingCoord + vec2(0) / uInputSize, vec2(0.0), vec2(1.0)));\n")
+            for (i in 0 until count) append("res").append(i).append(" += mat4(")
+                .append(terms[i][tap]).append(") * sampleFeature;\n")
+        }
+        for (i in 0 until count) {
+            append("res").append(i).append(" += texture(u").append(features[i])
+                .append(", clamp(vTexSamplingCoord + vec2(0) / uInputSize, vec2(0.0), vec2(1.0)));\n")
+            append("res").append(i).append(" = max(res").append(i)
+                .append(", vec4(0.0)) + vec4(").append(activations[i])
+                .append(") * min(res").append(i).append(", vec4(0.0));\n")
+            append("feature").append(i).append(" = res").append(i).append(";\n")
+        }
+        append("}\n")
+    }
+}
+
 /** Candidate MRT FBO owns no textures. Only the draw binding changes, even on failure. */
 private fun media3FsrcnnxFeatureFbo(textures: IntArray): Int {
     require(textures.size in 2..4 && textures.distinct().size == textures.size)
@@ -284,6 +343,7 @@ internal class Media3FsrcnnxEffect(
     // Qualification-only until same-device pixel parity and sustained GPU gain are established.
     private val preferFusedFeatures: Boolean = false,
     private val preferFusedMapping: Boolean = false,
+    private val preferFusedResidual: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) ==
@@ -298,7 +358,7 @@ internal class Media3FsrcnnxEffect(
         val passes = media3FsrcnnxPasses(source)
             ?: throw VideoFrameProcessingException("Invalid FSRCNNX shader: " + key)
         return Media3FsrcnnxShaderProgram(passes, outputWidth, outputHeight, preferRedPrediction,
-            preferFusedFeatures, preferFusedMapping)
+            preferFusedFeatures, preferFusedMapping, preferFusedResidual)
     }
 }
 
@@ -309,38 +369,51 @@ internal class Media3FsrcnnxShaderProgram(
     private val preferRedPrediction: Boolean,
     preferFusedFeatures: Boolean = false,
     preferFusedMapping: Boolean = false,
+    preferFusedResidual: Boolean = false,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
     private val texturePasses = passes.map { Media3TexturePass(it.bindings, it.save) }
-    private val textureSlots = media3TextureSlotPlan(texturePasses)
+    private val featureCount = if (passes.size == 14) 2 else 4
+    private val residualStart = 5 * featureCount
+    private val textureSlots = media3TextureSlotPlan(texturePasses,
+        if (preferFusedResidual) residualStart until residualStart + featureCount else null)
     private val inputSlots = media3TextureInputSlots(texturePasses, textureSlots, "LUMA")
     private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
     private val shaderResources = Media3ShaderResources()
     private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
-    private class FusedGroup(val start: Int, val count: Int, val program: Media3GraphPass) {
+    private class FusedGroup(val start: Int, val count: Int, val program: Media3GraphPass, val inputs: IntArray) {
         var fbo = 0
     }
 
     private val fusedGroups: Map<Int, FusedGroup> = shaderResources.build {
-        if (preferFusedFeatures || preferFusedMapping) {
+        if (preferFusedFeatures || preferFusedMapping || preferFusedResidual) {
             check(media3CurrentGlCapabilities().es3) { "FSRCNNX MRT needs GLES3" }
         }
         val groups = linkedMapOf<Int, FusedGroup>()
         fun add(start: Int, candidate: Pair<Int, String>) {
             val (count, fragment) = candidate
-            val inputs = inputSlots[start]
+            val bindings = linkedMapOf<String, Int>()
+            for (index in start until start + count) {
+                for (unit in samplerNames[index].indices) {
+                    val name = samplerNames[index][unit]
+                    val slot = inputSlots[index][unit]
+                    val old = bindings.putIfAbsent(name, slot)
+                    check(old == null || old == slot)
+                }
+            }
+            val inputs = bindings.values.toIntArray()
             val outputs = IntArray(count) { textureSlots.slotByPass[start + it] }
             check(outputs.distinct().size == count && outputs.all { it >= 0 && it !in inputs })
-            check((start until start + count).all { inputSlots[it].contentEquals(inputs) })
-            val program = Media3GraphPass.create(this, vertices, fragment, samplerNames[start],
+            val program = Media3GraphPass.create(this, vertices, fragment, bindings.keys.toList(),
                 BooleanArray(inputs.size) { inputs[it] < 0 }, vertex = NNEDI3_VERTEX_ES3,
                 sizeName = "uInputSize")
-            groups[start] = FusedGroup(start, count, program)
+            groups[start] = FusedGroup(start, count, program, inputs)
         }
         if (preferFusedFeatures) add(0, requireNotNull(media3FsrcnnxFusedFeatures(passes)))
         if (preferFusedMapping) {
             val count = if (passes.size == 14) 2 else 4
             for (layer in 1..4) add(layer * count, requireNotNull(media3FsrcnnxFusedMapping(passes, layer)))
         }
+        if (preferFusedResidual) add(residualStart, requireNotNull(media3FsrcnnxFusedResidual(passes)))
         groups
     }
     // Resolve group starts once; no boxed map lookup in the per-frame pass loop.
@@ -353,7 +426,8 @@ internal class Media3FsrcnnxShaderProgram(
         }
     }
     internal val usesFusedFeatures: Boolean get() = fusedGroups[0]?.fbo?.let { it != 0 } == true
-    internal val fusedMappingLayers: Int get() = fusedGroups.values.count { it.start != 0 && it.fbo != 0 }
+    internal val fusedMappingLayers: Int get() = fusedGroups.values.count { it.start in 1 until residualStart && it.fbo != 0 }
+    internal val usesFusedResidual: Boolean get() = fusedGroups[residualStart]?.fbo?.let { it != 0 } == true
     private val programs: List<Media3GraphPass?> = shaderResources.build {
         passes.mapIndexed { index, pass ->
             if (groupedPasses[index]) null else Media3GraphPass.create(this, vertices, media3FsrcnnxFragment(pass), samplerNames[index],
@@ -438,7 +512,13 @@ void main() {
                     if (slot >= 0) program.setTexture(unit, targets[slot].texture)
                 }
             }
-            for (group in fusedGroups.values) configurePass(group.start, group.program)
+            for (group in fusedGroups.values) {
+                group.program.configure(width, height)
+                for (unit in group.inputs.indices) {
+                    val slot = group.inputs[unit]
+                    if (slot >= 0) group.program.setTexture(unit, targets[slot].texture)
+                }
+            }
             for (index in programs.indices) programs[index]?.let { configurePass(index, it) }
             compose.configure(width, height)
             compose.setTexture(1, checkNotNull(prediction).texture)
