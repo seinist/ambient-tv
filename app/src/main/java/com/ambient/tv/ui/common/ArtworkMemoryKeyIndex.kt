@@ -22,7 +22,18 @@ internal class ArtworkMemoryKeyIndex(
     fun remember(model: Any, key: MemoryCache.Key) {
         val known = keys[model].orEmpty()
         if (known.firstOrNull() == key) return
-        keys[model] = (listOf(key) + known.filter { it != key }).take(keysPerModel)
+        // One bounded snapshot, without filter/concatenation/truncation intermediates.
+        // Never mutate an already published list (diagnostics may still hold it).
+        require(keysPerModel >= 0)
+        val updated = ArrayList<MemoryCache.Key>(minOf(keysPerModel, known.size + 1))
+        if (keysPerModel > 0) {
+            updated.add(key)
+            for (previous in known) {
+                if (updated.size == keysPerModel) break
+                if (previous != key) updated.add(previous)
+            }
+        }
+        keys[model] = updated
     }
 
     /** Every remembered key for [model], newest first (diagnostics). */
