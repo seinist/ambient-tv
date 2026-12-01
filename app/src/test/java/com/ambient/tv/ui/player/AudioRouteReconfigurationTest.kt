@@ -162,6 +162,45 @@ class AudioRouteReconfigurationTest {
         assertEquals(AudioOutputMode.PCM to AudioOutputMode.PASSTHROUGH, change)
     }
 
+    @Test fun codecRejectionAndStereoFallbackDoNotPoisonOtherTracksOrOwners() {
+        val prefs = AppPreferences(memoryPreferences())
+        val route = AudioRouteCapabilities(setOf("ac3", "dts"), 8, true, outputDeviceIds = setOf(1))
+        val session = AudioSession(prefs, "media3", true)
+        session.updateRoute(route)
+        session.selectAudioStream("old")
+        session.sourceCodec = "ac3"
+        session.sourceChannels = 6
+        session.codecRejects.reject("ac3")
+        session.forceStereoPcm = true
+        assertEquals(AudioOutputMode.PCM, session.outputPlan().mode)
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlanFor("ac3", 6, streamKey = "new").mode)
+        val unrelated = AudioSession(prefs, "media3", true)
+        unrelated.updateRoute(route)
+        assertEquals(AudioOutputMode.PASSTHROUGH, unrelated.outputPlanFor("ac3", 6).mode)
+        session.selectAudioStream("new")
+        assertFalse(session.forceStereoPcm)
+        assertTrue(session.codecRejects.snapshot().isEmpty())
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlan().mode)
+    }
+
+    @Test fun newPhysicalOutputRetriesTransportWithoutLosingDtsSourceFact() {
+        val prefs = AppPreferences(memoryPreferences())
+        val route = AudioRouteCapabilities(setOf("dts"), 2, true, outputDeviceIds = setOf(1))
+        val session = AudioSession(prefs, "media3", true)
+        session.updateRoute(route)
+        session.selectAudioStream("lossless")
+        session.sourceCodec = "dts-hd"
+        val token = session.codecRejects.beginDecoder("lossless")
+        session.codecRejects.markDtsCoreMissing("lossless", token)
+        session.codecRejects.reject("dts")
+        session.forceStereoPcm = true
+        session.updateRoute(route.copy(outputDeviceIds = setOf(2)))
+        assertFalse(session.forceStereoPcm)
+        assertTrue(session.codecRejects.snapshot().isEmpty())
+        assertTrue(session.codecRejects.dtsCoreMissing)
+        assertEquals(AudioOutputMode.PCM, session.outputPlan().mode)
+    }
+
     @Test fun aFreshPlaybackCanRedirectAgainButOnePlaybackCannotLoop() {
         AudioEngineRedirectGuard.reset()
         assertTrue(AudioEngineRedirectGuard.once("same-channel"))
