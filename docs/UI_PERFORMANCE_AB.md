@@ -11,6 +11,10 @@ Do not substitute this for the full acceptance matrix in UI_PERFORMANCE_PROGRAMM
 - Use a dedicated test device, unlocked, with stable firmware, power, temperature, refresh rate,
   resolution, density and network conditions. Keep the same device boot from the first A/A
   capture through the last A/B capture; VSYNC timestamps use the device's monotonic clock.
+  The automatic capture runner records the kernel boot UUID, falling back to Android's global
+  boot counter if the UUID is unavailable. It refuses to run if neither value is readable/valid,
+  or if the boot identity changes. Recalibrate after reboot or after upgrading from an automatic
+  capture without this configuration field. The boot counter is not cryptographic attestation.
   Record the actual display refresh rate, not just its configured preference. Review
   thermal/display/battery dumps before accepting a run.
 - Pin exact baseline and candidate commits and the **same** toolchain, ABI, audit scenario,
@@ -97,8 +101,9 @@ Exit codes: 0 = freeze succeeded or **partial** pass, 1 = regression/inconclusiv
 missing or unknown evidence. Output files are create-only to avoid accidental overwrite.
 Retain all raw artifacts and their hashes; report exact commit/fixture/configuration. Manual
 manifest import is supported for existing CSVs with VSYNC timestamps, but timestamps alone
-cannot attest device boot identity, authenticity or APK provenance. Use the paired capture
-runner for new data.
+cannot attest device boot identity, authenticity or APK provenance. The automatic runner checks
+boot identity before package resets and around each measured run; manually imported manifests
+still require independent evidence of the same boot. Use the paired capture runner for new data.
 
 Remaining U10 gates: real release-like builds, physical device runs, actual input-to-present
 via frame timeline/Perfetto, GPU/RenderThread, process CPU/PSS/RSS/Java/native/graphics memory,
