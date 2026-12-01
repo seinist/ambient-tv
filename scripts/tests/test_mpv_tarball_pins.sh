@@ -45,11 +45,15 @@ for i in "${!files[@]}"; do
   printf 'MPV_DEP_SHA256_%s=%s\n' "$f" "$(sha256sum "$TEST_ARCHIVES/$f" | cut -d ' ' -f1)" >> "$pins"
 done
 run() { bash "$tmp/project/scripts/pin_mpv_deps.sh" prefetch "$tmp/build"; }
+verify() { bash "$tmp/project/scripts/pin_mpv_deps.sh" verify "$tmp/build"; }
 expect_failure() { if run > "$tmp/error" 2>&1; then echo 'Unexpected success' >&2; exit 1; fi; }
 target="$tmp/build/deps/mbedtls"
 mkdir -p "$target"
 printf 'stale unmarked\n' > "$target/source.txt"
+if verify > "$tmp/error" 2>&1; then echo 'Unexpected offline acceptance' >&2; exit 1; fi
+[[ ! -s "$TEST_DOWNLOADS" && "$(<"$target/source.txt")" == 'stale unmarked' ]]
 run
+verify
 [[ "$(wc -l < "$TEST_DOWNLOADS")" == 8 ]]
 for i in "${!files[@]}"; do
   d="$tmp/build/deps/${dirs[i]}"
@@ -69,6 +73,7 @@ for mode in missing malformed duplicate lookalike; do
     lookalike) sed '1s/1\.2\.3/1x2x3/' "$tmp/pins.good" > "$pins" ;;
   esac
   expect_failure
+  if verify > "$tmp/error" 2>&1; then echo 'Invalid offline pin accepted' >&2; exit 1; fi
   [[ "$(<"$target/source.txt")" == 'intentional build edit' ]]
 done
 cp "$tmp/pins.good" "$pins"
@@ -77,10 +82,16 @@ cp "$tmp/pins.good" "$pins"
 old_receipt="$(<"$target/.ambient-archive-sha256")"
 { printf 'MPV_DEP_SHA256_%s=%064d\n' "${files[0]}" 0; tail -n +2 "$tmp/pins.good"; } > "$pins"
 expect_failure
+before="$(wc -l < "$TEST_DOWNLOADS")"
+if verify > "$tmp/error" 2>&1; then echo 'Stale offline pin accepted' >&2; exit 1; fi
+[[ "$(wc -l < "$TEST_DOWNLOADS")" == "$before" ]]
 [[ "$(<"$target/source.txt")" == 'intentional build edit' && "$(<"$target/.ambient-archive-sha256")" == "$old_receipt" ]]
 printf 'not a tar archive\n' > "$TEST_ARCHIVES/${files[0]}"
 { printf 'MPV_DEP_SHA256_%s=%s\n' "${files[0]}" "$(sha256sum "$TEST_ARCHIVES/${files[0]}" | cut -d ' ' -f1)"; tail -n +2 "$tmp/pins.good"; } > "$pins"
 expect_failure
+before="$(wc -l < "$TEST_DOWNLOADS")"
+if verify > "$tmp/error" 2>&1; then echo 'Stale offline pin accepted' >&2; exit 1; fi
+[[ "$(wc -l < "$TEST_DOWNLOADS")" == "$before" ]]
 [[ "$(<"$target/source.txt")" == 'intentional build edit' && "$(<"$target/.ambient-archive-sha256")" == "$old_receipt" ]]
 printf 'updated source\n' > "$tmp/payload/src/source.txt"
 tar -cf "$TEST_ARCHIVES/${files[0]}" -C "$tmp/payload" src
@@ -106,4 +117,5 @@ expect_failure
 rm "$tmp/bin/mv"
 run
 [[ "$(<"$target/source.txt")" == 'third source' ]]
+verify
 echo 'MPV tarball provenance: eight dependencies, cache reuse, four invalid pins, failed verification/extraction/publication and successful replacement passed'

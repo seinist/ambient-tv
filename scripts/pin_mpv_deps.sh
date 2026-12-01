@@ -4,6 +4,8 @@
 #   pin_mpv_deps.sh prefetch <buildscripts>
 #       Before download-deps.sh: downloads the source tarballs its depinfo.sh names and checks
 #       their SHA-256 (MPV_DEP_SHA256_<file>). download-deps.sh skips directories that exist.
+#   pin_mpv_deps.sh verify <buildscripts>
+#       Verify all cached archive receipts without downloading (standalone/offline builds).
 #   pin_mpv_deps.sh pin <buildscripts>
 #       After download-deps.sh: moves the git dependencies it cloned from their default branch
 #       (mpv, libplacebo, dav1d, libass) and the freetype2 tag to the pinned commits
@@ -22,7 +24,7 @@ external_version() {
 }
 fail() { echo "pin_mpv_deps: $*" >&2; exit 4; }
 
-usage="usage: pin_mpv_deps.sh prefetch|pin <mpv-android buildscripts dir>"
+usage="usage: pin_mpv_deps.sh prefetch|verify|pin <mpv-android buildscripts dir>"
 MODE="${1:?$usage}"
 BUILDSCRIPTS="${2:?$usage}"
 DEPS="$BUILDSCRIPTS/deps"
@@ -44,6 +46,7 @@ fetch_tarball() (
         "$(<"$target/.ambient-archive-sha256")" == "$expected" ]]; then
     return 0
   fi
+  [[ "$MODE" != verify ]] || fail "unverified cached archive for $dir; run prefetch first"
   mkdir -p "$DEPS"
   stage="$(mktemp -d "$DEPS/.${dir}.prefetch.XXXXXX")"
   trap 'status=$?; if [[ -d "$stage/previous" && "$installed" == 0 ]]; then
@@ -103,11 +106,14 @@ pin_git() {
 }
 
 pin() {
+  # The ordinary build calls pin even when downloads are explicitly skipped.
+  local MODE=verify
+  prefetch
   for dir in mpv libplacebo dav1d libass freetype2; do pin_git "$dir"; done
 }
 
 case "$MODE" in
-  prefetch) prefetch ;;
+  prefetch|verify) prefetch ;;
   pin) pin ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
