@@ -203,7 +203,7 @@ private class Media3KernelShaderProgram(
     private val packedLut = kernel.packedLut
     /** r = high byte, g = low byte; LINEAR stays exact because the decode is linear in both. */
     private val resources = media3LutGlResources(
-        listOf(media3KernelShader(kernel, downscaling)),
+        listOf(media3KernelShader(kernel, downscaling, antiring)),
         listOf(Media3LutUpload(packedLut.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR)),
     )
     private val program = resources.programs[0]
@@ -399,7 +399,7 @@ vec3 finishColor(vec3 c) { return uSigmoid.y > 0.5 ? fromSigmoid(c) : clamp(c, 0
 """
 
 /** Shader for [kernel], with its radius and tap loop baked in like MPV's generated code. */
-internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false): String {
+internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false, antiring: Int = 0): String {
     // A 2x reduction needs twice the kernel radius. Beyond 2x the plan uses native Lanczos.
     val taps = kernel.taps * if (downscaling) 2 else 1
     val radius = String.format(java.util.Locale.ROOT, "%.9f", kernel.support)
@@ -428,6 +428,34 @@ vec3 antiRing(vec3 color, vec2 base) {
   return mix(color, clamp(color, lo, hi), uAntiRing);
 }
 """
+    // Only the separable upscale with anti-ringing benefits from retaining both
+    // central taps. Preserve the original shaders for polar/downscale/disabled.
+    val reuseCenter = !kernel.polar && !downscaling && antiring > 0
+    val center = if (reuseCenter) "\n  vec3 center = vec3(0.0), nextCenter = vec3(0.0);" else ""
+    val accumulation = if (reuseCenter) """
+    vec3 sampleColor = texel(across + uDir * (base + float(i)));
+    sum += sampleColor * w;
+    wsum += w;
+    if (i == 0) center = sampleColor;
+    if (i == 1) nextCenter = sampleColor;
+""".trim('\n') else """
+    sum += texel(across + uDir * (base + float(i))) * w;
+    wsum += w;
+""".trim('\n')
+    val output = if (reuseCenter) """
+  if (uAntiRing > 0.0) {
+    vec2 p = across + uDir * base;
+    vec3 a = center;
+    vec3 b = uDir.x > 0.5 ? nextCenter : texel(p + vec2(1.0, 0.0));
+    vec3 c = uDir.y > 0.5 ? nextCenter : texel(p + vec2(0.0, 1.0));
+    vec3 d = texel(p + vec2(1.0, 1.0));
+    vec3 lo = min(min(a, b), min(c, d));
+    vec3 hi = max(max(a, b), max(c, d));
+    color = mix(color, clamp(color, lo, hi), uAntiRing);
+  }
+  gl_FragColor = vec4(finishColor(color), 1.0);
+""".trim('\n') else
+        "  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, across + uDir * base) : color), 1.0);"
     val main = if (kernel.polar) """
 void main() {
   vec2 src = vTexSamplingCoord * uInputSize - 0.5;
@@ -457,14 +485,13 @@ void main() {
   // The other axis is not scaled in this pass: its texel row or column.
   vec2 across = (1.0 - uDir) * floor(vTexSamplingCoord * uInputSize);
   vec3 sum = vec3(0.0);
-  float wsum = 0.0;
+  float wsum = 0.0;$center
   for (int i = ${1 - taps}; i <= $taps; i++) {
     float w = weight(abs(float(i) - f));
-    sum += texel(across + uDir * (base + float(i))) * w;
-    wsum += w;
+$accumulation
   }
   vec3 color = abs(wsum) > 1e-6 ? sum / wsum : texel(across + uDir * floor(along + 0.5));
-  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, across + uDir * base) : color), 1.0);
+$output
 }
 """
     return KERNEL_HEADER + weight + main
