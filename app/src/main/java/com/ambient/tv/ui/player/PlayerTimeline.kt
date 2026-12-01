@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.domain.model.VideoChapter
 import com.ambient.tv.ui.theme.LocalAccentStyle
 import com.ambient.tv.ui.theme.LocalPlaybackAccent
 import com.ambient.tv.ui.theme.accentBrush
@@ -113,6 +114,23 @@ internal fun rememberSeekPlayheadVisual(fraction: Float?): SeekPlayheadVisual {
         hasAlpha,
     )
 }
+
+/** Precompute the original chapter gap fractions once for the current media and duration. */
+internal fun seekChapterGapFractions(chapters: List<VideoChapter>, durationMs: Long): FloatArray {
+    if (durationMs <= 0L || chapters.isEmpty()) return FloatArray(0)
+    val fractions = FloatArray(chapters.size)
+    var count = 0
+    for (chapter in chapters) {
+        // Preserve the rounded ends, list order and the original Double -> Float rounding.
+        if (chapter.startMs <= 0L || chapter.startMs >= durationMs) continue
+        fractions[count++] = (chapter.startMs.toDouble() / durationMs).toFloat().coerceIn(0f, 1f)
+    }
+    return if (count == fractions.size) fractions else fractions.copyOf(count)
+}
+
+@Composable
+internal fun rememberSeekChapterGapFractions(chapters: List<VideoChapter>, durationMs: Long): FloatArray =
+    remember(chapters, durationMs) { seekChapterGapFractions(chapters, durationMs) }
 
 /** Passive live/radio OSD timeline: same accent material and track geometry as the seekbar. */
 internal fun playerOsdProgressFraction(value: Float): Float =
