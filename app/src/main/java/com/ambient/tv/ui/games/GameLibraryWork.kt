@@ -255,6 +255,22 @@ class GameLibraryWork @Inject constructor(
         fun hasPending(context: Context): Boolean =
             decode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)).isNotEmpty()
 
+        /** SharedPreferences may still be loading from disk at cold start. Keep the
+         * durable queue probe off Main; the singleton and its mutations remain Main-owned.
+         * A newly enqueued request resumes itself, so a false probe cannot strand new work. */
+        suspend fun resumePersistedAtEntry(
+            context: Context,
+            work: () -> GameLibraryWork,
+            ensureForeground: Boolean = false,
+        ) {
+            if (!withContext(Dispatchers.IO) { hasPending(context.applicationContext) }) return
+            withContext(Dispatchers.Main.immediate) {
+                val owner = work()
+                owner.resumePending()
+                if (ensureForeground) owner.ensureForeground()
+            }
+        }
+
         internal fun retryDelay(error: Exception, attempt: Int): Long? {
             if (attempt >= 2 || error !is IOException) return null
             return when {
