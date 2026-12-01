@@ -41,7 +41,7 @@ fun AudioControls(session: AudioSession, section: String? = null, onOpenSection:
         delayScopeHint = if (session.titleScoped) stringResource(R.string.audio_delay_title_scope) else null,
         forcedChannelsFailed = session.forcedChannelsFailed,
         forceStereoPcm = session.forceStereoPcm,
-        rejectedCodecs = AudioCodecRejects.snapshot(),
+        rejectedCodecs = session.codecRejects.snapshot(),
     )
     session.warning?.let { ImageHint(stringResource(R.string.audio_rejected, it)) }
     if (session.outputPlan().pcmLimitFallback) ImageHint(stringResource(R.string.audio_vlc_pcm_limit_fallback))
