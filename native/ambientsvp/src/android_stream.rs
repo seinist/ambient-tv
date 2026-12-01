@@ -90,8 +90,17 @@ impl RecycledBuffer{
     }
 }
 #[derive(Default)]
-struct OutputPool{closed:bool,buffers:Vec<RecycledBuffer>}
+struct OutputPool{closed:bool,buffers:Vec<RecycledBuffer>,byte_target:u64}
 impl OutputPool{
+    fn cache_returned(&mut self,buffer:RecycledBuffer){
+        if self.closed||self.buffers.len()>=MAX_RECYCLED_BUFFERS{return;}
+        // This is a soft pressure target for optional references, not an
+        // admission limit for active compositor outputs. A late release
+        // callback must not cause VLC's permanent SVP fallback.
+        let Some(charge)=buffer.charge.as_ref()else{return;};
+        let used=charge.budget.lock().unwrap_or_else(|e|e.into_inner()).used();
+        if used<=self.byte_target{self.buffers.push(buffer);}
+    }
     fn take_ready(&mut self,needed:usize,busy:impl Fn(&RecycledBuffer)->bool,
         state:impl Fn(&RecycledBuffer)->FenceState)->Vec<RecycledBuffer>{
         let mut ready=Vec::with_capacity(needed.min(MAX_RECYCLED_BUFFERS));
@@ -204,15 +213,16 @@ impl DisplayImage{
             !fmt.format_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE){
             return Err("compositor AHB is not a storage image".into());
         }
-        // AHB allocationSize is authoritative. The Android allocation has
-        // already occurred, but the Vulkan import must not exceed the ledger.
+        // AHB allocationSize is authoritative. Count the library-owned
+        // reference before Vulkan import, but do not deny an active output
+        // merely because independent compositor callbacks are delayed.
         if let Some(charge)=s.charge.as_ref(){
             if charge.bytes!=size || !Arc::ptr_eq(&charge.budget,&s.owner.output_budget){
                 return Err("compositor recycled allocation contract changed".into());
             }
         }else{
             s.charge=Some(OutputCharge::new(&s.owner.output_budget,size)
-                .ok_or("compositor output byte budget")?);
+                .ok_or("compositor output byte accounting overflow")?);
         }
         let mut ext=vk::ExternalMemoryImageCreateInfo::default().handle_types(MEMORY);
         let mut ext_in=vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEMORY);
@@ -486,8 +496,10 @@ impl Stream{
                 let Some(limit)=output_limit(s.owner.adaptive_output_limit,s.output_bytes_hint)else{
                     drop(img);s.dispose();return Err("compositor output capacity overflow".into());
                 };
-                let configured=s.owner.output_budget.lock().unwrap_or_else(|e|e.into_inner()).set_limit(limit);
-                if !configured{drop(img);s.dispose();return Err("compositor output budget configuration".into());}
+                // Active batch/phase admission is unchanged. The ledger
+                // is checked against u64 overflow; the adaptive pressure
+                // target applies only to optional returned-buffer refs.
+                s.output_pool.lock().unwrap_or_else(|e|e.into_inner()).byte_target=limit;
                 s.preflight=Some(img);
             },
             Err(e)=>{s.dispose();return Err(e);}
@@ -540,9 +552,9 @@ impl Stream{
             // Never hold the byte-ledger lock while dropping a cache token.
             // Dropping optional refs is safe even if a separate consumer
             // still owns the allocation; it does not assert fence completion.
-            while !pool.buffers.is_empty(){
-                let available=self.owner.output_budget.lock().unwrap_or_else(|e|e.into_inner()).remaining();
-                if available>=wanted{break;}
+            while wanted!=0&&!pool.buffers.is_empty(){
+                let used=self.owner.output_budget.lock().unwrap_or_else(|e|e.into_inner()).used();
+                if pool.byte_target.saturating_sub(used)>=wanted{break;}
                 drop(pool.buffers.pop());
             }
             ready
@@ -657,9 +669,7 @@ pub unsafe extern "C" fn ambient_svp_android_output_release(lease:*mut OutputLea
     buffer.consumer=consumer;
     if consumer<0{return;}
     let mut pool=pool.lock().unwrap_or_else(|e|e.into_inner());
-    if !pool.closed&&pool.buffers.len()<MAX_RECYCLED_BUFFERS{
-        pool.buffers.push(buffer);
-    }
+    pool.cache_returned(buffer);
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_android_stream_drain(stream:*mut Stream,phases:*const f32,count:u32,out:*mut DisplayOutput)->i32{
@@ -738,7 +748,7 @@ mod tests{
             assert_eq!(missing.state_with(fence_state),FenceState::Failed);
             assert_eq!(fence_state(-1),FenceState::Ready);
             assert_eq!(fence_state(-2),FenceState::Failed);
-            let pool=Arc::new(Mutex::new(OutputPool{closed:true,buffers:Vec::new()}));
+            let pool=Arc::new(Mutex::new(OutputPool{closed:true,buffers:Vec::new(),byte_target:0}));
             let fd=libc::eventfd(1,libc::EFD_CLOEXEC);
             assert!(fd>=0);
             let lease=Box::into_raw(Box::new(OutputLease{pool:pool.clone(),
@@ -764,11 +774,24 @@ mod tests{
         assert_eq!(budget.lock().unwrap().remaining(),40);
         drop(charge);
         assert_eq!(budget.lock().unwrap().remaining(),100);
-        assert!(budget.lock().unwrap().set_limit(20));
-        let active=OutputCharge::new(&budget,20).unwrap();
-        assert!(!budget.lock().unwrap().set_limit(19));
+        // Active outputs remain admissible above the cache target.
+        let budget=Arc::new(Mutex::new(ByteBudget::new(u64::MAX)));
+        let mut pool=OutputPool{byte_target:20,..Default::default()};
+        let active=OutputCharge::new(&budget,25).unwrap();
+        let late=RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:Some(active.clone())};
+        pool.cache_returned(late);
+        assert!(pool.buffers.is_empty(),"cache pressure must discard only the optional ref");
+        assert_eq!(budget.lock().unwrap().used(),25);
+        let fresh=OutputCharge::new(&budget,10).unwrap();
+        assert_eq!(budget.lock().unwrap().used(),35,"fresh output must remain admissible");
         drop(active);
-        assert_eq!(budget.lock().unwrap().remaining(),20);
+        let returned=RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:Some(fresh.clone())};
+        pool.cache_returned(returned);
+        assert_eq!(pool.buffers.len(),1);
+        drop(fresh);
+        assert_eq!(budget.lock().unwrap().used(),10);
+        pool.buffers.clear();
+        assert_eq!(budget.lock().unwrap().used(),0);
         assert_eq!(output_limit(100,10),Some(240));
         assert_eq!(output_limit(1000,10),Some(1000));
         assert_eq!(output_limit(100,u64::MAX),None);

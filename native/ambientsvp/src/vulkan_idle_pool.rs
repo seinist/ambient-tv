@@ -96,12 +96,8 @@ impl ByteBudget {
         self.bytes = self.bytes.checked_sub(bytes).expect("image budget released twice");
     }
     pub(crate) fn remaining(&self) -> u64 { self.limit - self.bytes }
-    #[cfg(target_os = "android")]
-    pub(crate) fn set_limit(&mut self, limit: u64) -> bool {
-        if limit < self.bytes { return false; }
-        self.limit = limit;
-        true
-    }
+    #[cfg(any(test,target_os = "android"))]
+    pub(crate) fn used(&self) -> u64 { self.bytes }
 }
 
 /// Per-importer active accounting. Reserve before allocating Vulkan memory;
