@@ -219,6 +219,7 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
             }
         }
         check(!GLES20.glIsTexture(image))
+        auditMedia3NeuralLuma(log)
         execute("ArtCNN C4F16", Media3NeuralComputeEffect("artcnn16", 32, 32), 16, 32)
         execute("CuNNy Veryfast SOFT", Media3NeuralComputeEffect("cunny_veryfast_soft", 32, 32), 16, 32)
         if (full) {
