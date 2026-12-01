@@ -23,6 +23,7 @@ import com.ambient.tv.ui.player.PlaybackHandle
 import com.ambient.tv.ui.player.hdrDiagnosticDemand
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flowOf
 import timber.log.Timber
 
 /** Requested UI mode only. This is not a measurement of the TV's HDMI output. */
@@ -254,13 +255,16 @@ internal fun rememberUiHdrState(
     sdrToHdrReferenceWhiteNits: Int = 0,
     canvasHdrSupported: Boolean = true,
     handheld: Boolean = com.ambient.tv.ui.mobile.LocalHandheldUi.current,
+    observeBackgroundVideo: Boolean = true,
 ): UiHdrState {
     val state = remember(activity, canvasHdrSupported) { UiHdrState(activity.window, canvasHdrSupported) }
-    com.ambient.tv.ui.player.ObservePlayerHdrEnvironment(activity, state.conversionExperiment)
+    if (observeBackgroundVideo) {
+        com.ambient.tv.ui.player.ObservePlayerHdrEnvironment(activity, state.conversionExperiment)
+    }
     // Not a restart key: the renderers apply a new SDR white live, without leaving HDR.
     val referenceWhite by androidx.compose.runtime.rememberUpdatedState(sdrToHdrReferenceWhiteNits)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(state, mode, sdrToHdrEnabled, sdrToHdrPeakNits, lifecycle) {
+    LaunchedEffect(state, mode, sdrToHdrEnabled, sdrToHdrPeakNits, lifecycle, observeBackgroundVideo) {
         // Mode changes, recreation and background transitions always start from the SDR baseline.
         val modeKey = normalizedUiHdrMode(mode)
         state.configureMode(modeKey)
@@ -269,10 +273,11 @@ internal fun rememberUiHdrState(
                 // SDR never enters the request loop. Force does, even with no HDR video playing.
                 if (Build.VERSION.SDK_INT < 34 || modeKey == "sdr" || state.failed) awaitCancellation()
                 val force = modeKey == "force"
-                fun conversionEnabled() = sdrToHdrEnabled && !force &&
+                fun conversionEnabled() = observeBackgroundVideo && sdrToHdrEnabled && !force &&
                     !com.ambient.tv.ui.player.performanceProfile(activity).gateSdrToHdr
                 observeUiHdrWorkDemand(
-                    BackgroundPlaybackSession.snapshot,
+                    if (observeBackgroundVideo) BackgroundPlaybackSession.snapshot
+                    else flowOf(BackgroundPlaybackSession.Snapshot()),
                     snapshotFlow { state.ambientOwner ?: state.nativeOwner },
                     force,
                     onIdle = {
@@ -311,9 +316,9 @@ internal fun rememberUiHdrState(
                                     state.updateNative(facts, listOf(nativeOwner, display?.displayId,
                                         display?.mode?.modeId, transfer))
                                 } else {
-                                    val snapshot = BackgroundPlaybackSession.snapshot.value
+                                    val snapshot = if (observeBackgroundVideo) BackgroundPlaybackSession.snapshot.value else null
                                     // A queued collector can race a newer playback owner.
-                                    if (snapshot.hdrDiagnosticDemand() == null) {
+                                    if (snapshot == null || snapshot.hdrDiagnosticDemand() == null) {
                                         state.reset()
                                         if (!state.failed) state.updateVideoConversion(null, null, conversionEnabled())
                                         return@sample !state.failed
