@@ -399,6 +399,49 @@ vec3 fromSigmoid(vec3 c) {
 vec3 finishColor(vec3 c) { return uSigmoid.y > 0.5 ? fromSigmoid(c) : clamp(c, 0.0, 1.0); }
 """
 
+/** Conservative phase-independent support bounds for wide polar upscaling.
+ * A texel's closest possible distance to any f in [0,1]^2 is the distance
+ * to that unit square. Keep a quarter-pixel safety margin for shader arithmetic.
+ * No dynamic radius test, surviving weight, or accumulation order is changed.
+ */
+internal data class Media3PolarRow(val y: Int, val firstX: Int, val lastX: Int)
+
+internal fun media3PolarSupportRows(kernel: Media3Kernel): List<Media3PolarRow> {
+    require(kernel.polar)
+    val offsets = 1 - kernel.taps..kernel.taps
+    val safeRadius = kernel.support + 0.25
+    fun minDistance(o: Int): Int = maxOf(0, -o, o - 1)
+    return offsets.mapNotNull { y ->
+        val dy = minDistance(y)
+        val xs = offsets.filter { x ->
+            val dx = minDistance(x)
+            dx.toDouble() * dx + dy.toDouble() * dy <= safeRadius * safeRadius
+        }
+        if (xs.isEmpty()) null else Media3PolarRow(y, xs.first(), xs.last())
+    }
+}
+
+/** Candidate only: generated row bands keep static GLES2 loop bounds. */
+internal fun media3PolarPrunedLoop(kernel: Media3Kernel, accumulation: String): String = buildString {
+    val rows = media3PolarSupportRows(kernel)
+    var i = 0
+    while (i < rows.size) {
+        val first = rows[i]
+        var last = first
+        i++
+        while (i < rows.size && rows[i].y == last.y + 1 &&
+            rows[i].firstX == first.firstX && rows[i].lastX == first.lastX) {
+            last = rows[i++]
+        }
+        append("  for (int y = ").append(first.y).append("; y <= ").append(last.y).append("; y++) {\n")
+        append("    for (int x = ").append(first.firstX).append("; x <= ").append(first.lastX).append("; x++) {\n")
+        append("      vec2 o = vec2(float(x), float(y));\n")
+        append("      float w = weight(length(o - f));\n")
+        append("      if (w != 0.0) {\n").append(accumulation).append('\n')
+        append("        wsum += w;\n      }\n    }\n  }\n")
+    }
+}
+
 /** Shader for [kernel], with its radius and tap loop baked in like MPV's generated code. */
 internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false, antiring: Int = 0,
                                referencePolar: Boolean = false): String =
@@ -425,7 +468,8 @@ internal fun <T> media3KernelProgramWithFallback(useOptimizedPolar: Boolean, cre
 }
 
 internal fun generateMedia3KernelShader(kernel: Media3Kernel, downscaling: Boolean, antiring: Int,
-                                       referencePolar: Boolean = false): String {
+                                       referencePolar: Boolean = false,
+                                       prunePolarSupport: Boolean = false): String {
     // A 2x reduction needs twice the kernel radius. Beyond 2x the plan uses native Lanczos.
     val taps = kernel.taps * if (downscaling) 2 else 1
     val radius = String.format(java.util.Locale.ROOT, "%.9f", kernel.support)
@@ -507,13 +551,9 @@ vec3 antiRing(vec3 color, vec2 base) {
   }
   gl_FragColor = vec4(finishColor(color), 1.0);""".trim('\n') else
         "  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, base) : color), 1.0);"
-    val main = if (kernel.polar) """
-void main() {
-  vec2 src = vTexSamplingCoord * uInputSize - 0.5;
-  vec2 base = floor(src);
-  vec2 f = src - base;
-  vec3 sum = vec3(0.0);
-  float wsum = 0.0;$polarCenter
+    val polarLoop = if (prunePolarSupport && kernel.polar && !downscaling && kernel.taps >= 3)
+        media3PolarPrunedLoop(kernel, polarAccumulation).trimEnd()
+    else """
   for (int y = ${1 - taps}; y <= $taps; y++) {
     for (int x = ${1 - taps}; x <= $taps; x++) {
       vec2 o = vec2(float(x), float(y));
@@ -524,6 +564,15 @@ $polarAccumulation
       }
     }
   }
+""".trim('\n')
+    val main = if (kernel.polar) """
+void main() {
+  vec2 src = vTexSamplingCoord * uInputSize - 0.5;
+  vec2 base = floor(src);
+  vec2 f = src - base;
+  vec3 sum = vec3(0.0);
+  float wsum = 0.0;$polarCenter
+$polarLoop
   vec3 color = wsum > 1e-6 ? sum / wsum : texel(floor(src + 0.5));
 $polarOutput
 }

@@ -66,6 +66,37 @@ class Media3KernelAntiRingHotpathTest {
         }
     }
 
+    @Test fun widePolarSupportPruningSkipsOnlyGuaranteedZeroWeightsInOriginalOrder() {
+        for ((key, kernel) in MEDIA3_KERNELS.filterValues { it.polar && it.taps >= 3 }) {
+            val rows = media3PolarSupportRows(kernel)
+            val actual = rows.flatMap { row -> (row.firstX..row.lastX).map { x -> x to row.y } }
+            val original = (1 - kernel.taps..kernel.taps).flatMap { y ->
+                (1 - kernel.taps..kernel.taps).map { x -> x to y }
+            }
+            assertTrue(key, actual.size < original.size)
+            assertEquals(key, original.filter { it in actual }, actual)
+            val skipped = original.filterNot { it in actual }
+            for ((x, y) in skipped) {
+                val dx = maxOf(0, -x, x - 1)
+                val dy = maxOf(0, -y, y - 1)
+                assertTrue(key, kotlin.math.sqrt((dx * dx + dy * dy).toDouble()) > kernel.support + 0.25)
+                for (fx in 0..64) for (fy in 0..64) {
+                    val distance = kotlin.math.hypot(x - fx / 64.0, y - fy / 64.0)
+                    assertEquals(key, 0.0, kernel.value(distance), 0.0)
+                }
+            }
+            val ref = generateMedia3KernelShader(kernel, false, 100, referencePolar = true)
+            val candidate = generateMedia3KernelShader(kernel, false, 100,
+                referencePolar = true, prunePolarSupport = true)
+            assertEquals(key, ref.substringBefore("void main()"), candidate.substringBefore("void main()"))
+            assertTrue(key, candidate.contains("float w = weight(length(o - f));"))
+            assertTrue(key, candidate.contains("sum += texel(base + o) * w;"))
+            assertEquals(key, ref.substringAfter("vec3 color ="), candidate.substringAfter("vec3 color ="))
+            assertEquals(key, generateMedia3KernelShader(kernel, true, 0),
+                generateMedia3KernelShader(kernel, true, 0, prunePolarSupport = true))
+        }
+    }
+
     @Test fun smallPolarSetupFallsBackOnlyAfterRecoverableFailure() {
         val calls = mutableListOf<Boolean>()
         val failed = androidx.media3.common.VideoFrameProcessingException("compile")

@@ -17,11 +17,13 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
     var comparisons = 0
     var polarComparisons = 0
     for ((key, kernel) in MEDIA3_KERNELS) {
-        if (kernel.polar && kernel.taps != 2) continue
+        val widePolar = kernel.polar && kernel.taps >= 3
         val packed = kernel.packedLut
         val resources = media3LutGlResources(
             listOf(media3KernelShader(kernel, antiring = 100.takeIf { kernel.polar } ?: 0, referencePolar = true),
-                media3KernelShader(kernel, antiring = 100)),
+                if (widePolar) generateMedia3KernelShader(kernel, false, 100,
+                    referencePolar = true, prunePolarSupport = true)
+                else media3KernelShader(kernel, antiring = 100)),
             listOf(Media3LutUpload(packed.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, GLES20.GL_LINEAR)),
         )
         try {
@@ -88,7 +90,7 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
                             GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, w, h,
                                 GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, inputBytes)
                             GlUtil.checkGlError()
-                            for (sigmoid in listOf(false, true)) for (antiring in listOf(0.5f, 1f)) {
+                            for (sigmoid in listOf(false, true)) for (antiring in listOf(0f, 0.5f, 1f)) {
                                 val expected = render(resources.programs[0], sigmoid, antiring)
                                 val actual = render(resources.programs[1], sigmoid, antiring)
                                 check(expected.contentEquals(actual)) {
@@ -105,9 +107,10 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
         } finally {
             resources.release()
         }
-        if (kernel.polar) log("PASS $key full-frame polar anti-ringing candidate parity")
+        if (widePolar) log("PASS $key full-frame pruned polar support candidate parity")
+        else if (kernel.polar) log("PASS $key full-frame polar anti-ringing candidate parity")
         else log("PASS $key full-frame two-pass kernel anti-ringing parity")
     }
     log("PASS kernel anti-ringing: $comparisons exact RGBA8 output comparisons (FP16 intermediate when supported)")
-    log("PASS small polar anti-ringing candidate: $polarComparisons exact RGBA8 output comparisons")
+    log("PASS polar anti-ringing/support candidates: $polarComparisons exact RGBA8 output comparisons")
 }
