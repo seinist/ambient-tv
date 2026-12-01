@@ -102,6 +102,8 @@ def freeze(path):
 def compare(path, frozen_path):
     frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
     data, hashes, deltas = manifest(path, "ab")
+    if "frozen_sha256" in data:
+        need(data["frozen_sha256"] == digest(frozen_path), "Frozen calibration differs from capture")
     need(frozen.get("schema") == SCHEMA and frozen.get("pairs", 0) >= MIN_PAIRS, "Invalid calibration")
     need(frozen["baseline_sha"] == data["baseline_sha"] and frozen["configuration"] == data["configuration"],
          "Calibration baseline or configuration differs")
