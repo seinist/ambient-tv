@@ -27,6 +27,7 @@
 #include "svp_avframe_reuse.h"
 #include "svp_vk_job_views.h"
 #include "svp_mc_acquire_match.h"
+#include "svp_mc_submit_retry.h"
 #include <libavutil/sha.h>
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersrc.h>
@@ -111,6 +112,63 @@ static void svp_mc_sleep(void)
 {
     struct timespec delay={.tv_nsec=1000000};
     nanosleep(&delay,NULL);
+}
+/* Keep the exact decoder image lease through transient importer admission
+ * failures. Each attempt snapshots and publishes FFmpeg state under its
+ * frame lock; no retirement poll or sleep runs under either Vulkan lock. */
+struct svp_mc_submit_context {
+    struct svp_mc_state *s;
+    AVHWFramesContext *fc;
+    AVVulkanFramesContext *v;
+    AVVkFrame *vkf;
+    VkImageView view,uv_view;
+    AmbientSvpMediaFrame **frame;
+    AmbientSvpAhbJob **job;
+    unsigned depth,siting;
+    bool high,full_range;
+};
+static int svp_mc_submit_attempt(void *opaque)
+{
+    struct svp_mc_submit_context *c=opaque;
+    struct svp_mc_state *s=c->s;
+    AVVkFrame *vkf=c->vkf;
+    c->v->lock_frame(c->fc,vkf);
+    AmbientSvpAhbDestination dest={vkf->img[0],c->view,vkf->sem[0],vkf->sem_value[0],vkf->layout[0],
+        vkf->queue_family[0],s->width,s->height};
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    s->vkdev->lock_queue(s->avdev,s->family,0);
+    int rc;
+    if (s->raw_planes) {
+        AmbientSvpAhbDestination uv={vkf->img[1],c->uv_view,vkf->sem[1],vkf->sem_value[1],vkf->layout[1],
+            vkf->queue_family[1],s->width/2,s->height/2};
+        rc=s->submit_planes(s->importer,c->frame,c->depth,c->siting,&dest,&uv,c->job);
+    } else rc=c->high?s->submit_format(s->importer,c->frame,c->full_range?6:4,&dest,c->job):
+        s->submit(s->importer,c->frame,1,&dest,c->job);
+    s->vkdev->unlock_queue(s->avdev,s->family,0);
+#pragma GCC diagnostic pop
+    if (!rc) {
+        vkf->layout[0]=VK_IMAGE_LAYOUT_GENERAL;
+        vkf->access[0]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+        vkf->sem_value[0]++;
+        if (s->raw_planes) {
+            vkf->layout[1]=VK_IMAGE_LAYOUT_GENERAL;
+            vkf->access[1]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            vkf->sem_value[1]++;
+        }
+    }
+    c->v->unlock_frame(c->fc,vkf);
+    return rc;
+}
+static void svp_mc_submit_reap(void *opaque)
+{
+    struct svp_mc_submit_context *c=opaque;
+    svp_mc_reap(c->s);
+}
+static void svp_mc_submit_wait(void *opaque)
+{
+    (void)opaque;
+    svp_mc_sleep();
 }
 static void svp_mc_device_free(AVHWDeviceContext *ctx);
 static void svp_mc_weave_reset(struct svp_mc_state *s)
@@ -733,32 +791,14 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     frame=svp_mc_acquire_match(s->reader,s->acquire,s->frame_info,s->discard,
         svp_mc_backpressure,s,svp_mc_sleep,200,expected,tolerance,s->width,s->height,s->certified_fields);
     if (!frame) goto fail;
-    v->lock_frame(fc,vkf);
-    AmbientSvpAhbDestination dest={vkf->img[0],view,vkf->sem[0],vkf->sem_value[0],vkf->layout[0],
-        vkf->queue_family[0],s->width,s->height};
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-    s->vkdev->lock_queue(s->avdev,s->family,0);
-    int rc;
-    if (s->raw_planes) {
-        AmbientSvpAhbDestination uv={vkf->img[1],uv_view,vkf->sem[1],vkf->sem_value[1],vkf->layout[1],
-            vkf->queue_family[1],s->width/2,s->height/2};
-        rc=s->submit_planes(s->importer,&frame,depth,siting,&dest,&uv,&job);
-    } else rc=high?s->submit_format(s->importer,&frame,src->color_range==AVCOL_RANGE_JPEG?6:4,&dest,&job):
-        s->submit(s->importer,&frame,1,&dest,&job);
-    s->vkdev->unlock_queue(s->avdev,s->family,0);
-#pragma GCC diagnostic pop
-    if (!rc) {
-        vkf->layout[0]=VK_IMAGE_LAYOUT_GENERAL;
-        vkf->access[0]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-        vkf->sem_value[0]++;
-        if (s->raw_planes) {
-            vkf->layout[1]=VK_IMAGE_LAYOUT_GENERAL;
-            vkf->access[1]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-            vkf->sem_value[1]++;
-        }
-    }
-    v->unlock_frame(fc,vkf);
+    struct svp_mc_submit_context submission={
+        .s=s,.fc=fc,.v=v,.vkf=vkf,.view=view,.uv_view=uv_view,
+        .frame=&frame,.job=&job,.depth=depth,.siting=siting,.high=high,
+        .full_range=src->color_range==AVCOL_RANGE_JPEG,
+    };
+    // Only -2 preserves ownership of the same unsubmitted AImage and permits
+    // retry. Bound extra backpressure to 16 attempts (15 one-ms sleeps).
+    int rc=svp_mc_submit_retry(&submission,svp_mc_submit_attempt,svp_mc_submit_reap,svp_mc_submit_wait,16);
     if (rc) goto fail;
     pending->job=job;pending->view=view;pending->uv_view=uv_view;
     if(field && !svp_mc_check_fields(out,field)){
