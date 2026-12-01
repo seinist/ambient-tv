@@ -228,9 +228,20 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         renderSample.reset()
     }
 
-    /** Re-evaluate only on workload/acceptance changes or an active sample. */
+    /** Even a short pause, seek or buffer event between two polls breaks the sample. */
+    private fun onRenderDiscontinuity() {
+        if (released) return
+        resetRenderSample()
+        // Restart the timer, not just its counters, so a pre-transition tick
+        // cannot count toward the new steady-playback warm-up.
+        renderWatchdog.update(false)
+        refreshRenderWatchdog()
+    }
+
+    /** Re-evaluate on workload, playback or acceptance changes, or an active sample. */
     private fun refreshRenderWatchdog() {
-        if (released || playerRef.get() == null) {
+        val player = playerRef.get()
+        if (released || player == null) {
             renderWatchdog.close()
             return
         }
@@ -240,7 +251,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             resetRenderSample()
         }
         val sample = media3ShouldSampleRender(signature, settledSignature,
-            overloadContinueSignature, renderOverloaded)
+            overloadContinueSignature, renderOverloaded) && player.isPlaying
         if (!sample) resetRenderSample()
         renderWatchdog.update(sample)
     }
@@ -283,6 +294,16 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     }
 
     private val analyticsListener = object : AnalyticsListener {
+        override fun onIsPlayingChanged(eventTime: AnalyticsListener.EventTime, isPlaying: Boolean) {
+            onRenderDiscontinuity()
+        }
+        override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
+            onRenderDiscontinuity()
+        }
+        override fun onPositionDiscontinuity(eventTime: AnalyticsListener.EventTime,
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            onRenderDiscontinuity()
+        }
         override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, inputFormat: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
             if (released) return
             format = inputFormat

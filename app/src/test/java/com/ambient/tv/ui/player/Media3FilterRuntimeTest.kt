@@ -102,6 +102,27 @@ class Media3FilterRuntimeTest {
             }
         } as ExoPlayer
 
+        fun playing(value: Boolean) {
+            playWhenReady = value
+            analyticsListeners.toList().forEach { it.onIsPlayingChanged(eventTime, value) }
+        }
+
+        fun state(value: Int) {
+            playbackState = value
+            analyticsListeners.toList().forEach { it.onPlaybackStateChanged(eventTime, value) }
+        }
+
+        fun seek() {
+            val old = Player.PositionInfo(null, 0, MediaItem.EMPTY, null, 0,
+                positionMs, positionMs, C.INDEX_UNSET, C.INDEX_UNSET)
+            positionMs += 30_000L
+            val next = Player.PositionInfo(null, 0, MediaItem.EMPTY, null, 0,
+                positionMs, positionMs, C.INDEX_UNSET, C.INDEX_UNSET)
+            analyticsListeners.toList().forEach {
+                it.onPositionDiscontinuity(eventTime, old, next, Player.DISCONTINUITY_REASON_SEEK)
+            }
+        }
+
         fun surface(width: Int, height: Int) {
             analyticsListeners.toList().forEach { it.onSurfaceSizeChanged(eventTime, width, height) }
         }
@@ -375,6 +396,58 @@ class Media3FilterRuntimeTest {
         val reads = fixture.counterReads
         looper.idleFor(5, TimeUnit.SECONDS)
         assertEquals(reads, fixture.counterReads)
+    }
+
+
+    @Test fun shortPlaybackTransitionsRestartTheEntireWatchdogWindow() {
+        for (transition in listOf<(PlayerFixture) -> Unit>(
+            { it.playing(false); it.playing(true) },
+            { it.state(Player.STATE_BUFFERING); it.state(Player.STATE_READY) },
+            { it.seek() },
+        )) {
+            val fixture = start(sdr(), Media3ImageOptions(enabled = true, sharpening = "cas"))
+            val context = RuntimeEnvironment.getApplication() as PreferencesApplication
+            context.testPreferences.frameDropTestSeconds = 6
+            val looper = shadowOf(Looper.getMainLooper())
+            PlaybackOutputTransition.clear()
+            fixture.counters = DecoderCounters()
+            fun tick() {
+                checkNotNull(fixture.counters).apply {
+                    droppedBufferCount += 12
+                    renderedOutputBufferCount += 48
+                }
+                looper.idleFor(1, TimeUnit.SECONDS)
+            }
+            repeat(8) { tick() }
+            assertFalse(fixture.processing.renderOverloaded)
+            transition(fixture) // All events are between ticks; counter identity stays unchanged.
+            repeat(8) { tick() }
+            assertFalse(fixture.processing.renderOverloaded)
+            tick()
+            assertTrue(fixture.processing.renderOverloaded)
+            assertEquals(20.0, fixture.processing.overloadDropPercent!!, 0.001)
+            Media3ImageProcessing.release(fixture.player)
+        }
+    }
+
+    @Test fun pausedOrBufferingWatchdogDoesNotPollAndResumeRearmsIt() {
+        val fixture = start(sdr(), Media3ImageOptions(enabled = true, sharpening = "cas"))
+        val looper = shadowOf(Looper.getMainLooper())
+        PlaybackOutputTransition.clear()
+        looper.idleFor(1, TimeUnit.SECONDS)
+        assertEquals(1, fixture.counterReads)
+        fixture.playing(false)
+        looper.idleFor(10, TimeUnit.SECONDS)
+        assertEquals(1, fixture.counterReads)
+        fixture.playing(true)
+        looper.idleFor(1, TimeUnit.SECONDS)
+        assertEquals(2, fixture.counterReads)
+        fixture.state(Player.STATE_BUFFERING)
+        looper.idleFor(10, TimeUnit.SECONDS)
+        assertEquals(2, fixture.counterReads)
+        fixture.state(Player.STATE_READY)
+        looper.idleFor(1, TimeUnit.SECONDS)
+        assertEquals(3, fixture.counterReads)
     }
 
 }
