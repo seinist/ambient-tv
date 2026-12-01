@@ -286,22 +286,31 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
                                             properties = androidx.compose.ui.window.PopupProperties(focusable = true),
                                             content = content,
                                         )
+                                        else -> Unit
                                     }
                                 }
                             }
                         }
                     }
                 }
+                fun awaitPopupState(label: String, ready: () -> Boolean) {
+                    repeat(100) {
+                        instrumentation.waitForIdleSync()
+                        if (main(ready)) return
+                        Thread.sleep(20)
+                    }
+                    error("Timed out waiting for $label")
+                }
                 for (mode in 1..2) {
                     main { popupMode.intValue = mode }
-                    instrumentation.waitForIdleSync()
+                    awaitPopupState("popup $mode composition") { mode in popupSeen }
                     main {
                         check(mode in popupSeen && !isolatedHdr.suspended)
                         check(isolatedRequests.size == 1 && isolatedRequests.last() != null)
                         check(isolatedHdr.sdrToHdrStatus == SdrToHdrStatus.ACTIVE)
                         popupMode.intValue = 0
                     }
-                    instrumentation.waitForIdleSync()
+                    awaitPopupState("popup $mode disposal") { mode in popupDisposed }
                     main {
                         check(mode in popupDisposed)
                         check(!isolatedHdr.suspended && isolatedRequests.size == 1)
