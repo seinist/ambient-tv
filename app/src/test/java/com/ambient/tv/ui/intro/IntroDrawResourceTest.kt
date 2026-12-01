@@ -4,12 +4,13 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -79,6 +80,7 @@ class IntroDrawResourceTest {
     }
 
     @Test fun cachedLightAndBrandPathMatchOriginalPixelsAcrossFrames() {
+        val referenceVisible = mutableStateOf(true)
         val opacity = mutableFloatStateOf(.1f)
         val color = mutableStateOf(Color(0xFFBD87F1))
         val offset = mutableFloatStateOf(0f)
@@ -87,8 +89,8 @@ class IntroDrawResourceTest {
         rule.setContent {
             val w = width.value
             val resources = remember { IntroDrawResources() }
-            Row {
-                Canvas(Modifier.size(w, 120.dp).background(Color.Black).testTag("reference")) {
+            Box {
+                Canvas(Modifier.size(w, 120.dp).drawWithContent { if (referenceVisible.value) drawContent() }.background(Color.Black).testTag("reference")) {
                     val point = Offset(size.width * .45f + offset.floatValue, size.height * .5f)
                     val radius = size.maxDimension * .5f
                     val alpha = opacity.floatValue
@@ -108,7 +110,7 @@ class IntroDrawResourceTest {
                     }
                     drawPath(path, Color.White, style = Stroke(3f))
                 }
-                Canvas(Modifier.size(w, 120.dp).background(Color.Black).testTag("candidate")) {
+                Canvas(Modifier.size(w, 120.dp).drawWithContent { if (!referenceVisible.value) drawContent() }.background(Color.Black).testTag("candidate")) {
                     resources.beginFrame()
                     val point = Offset(size.width * .45f + offset.floatValue, size.height * .5f)
                     val radius = size.maxDimension * .5f
@@ -130,7 +132,10 @@ class IntroDrawResourceTest {
                     if (i == 4) width.value = 140.dp
                 }
             }
+            // Draw both at the same screen origin without recreating the cached resources.
+            rule.runOnIdle { referenceVisible.value = true }
             val a = rule.onNodeWithTag("reference").captureToImage().toPixelMap()
+            rule.runOnIdle { referenceVisible.value = false }
             val b = rule.onNodeWithTag("candidate").captureToImage().toPixelMap()
             assertEquals(a.width, b.width)
             assertEquals(a.height, b.height)
