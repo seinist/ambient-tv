@@ -429,7 +429,7 @@ internal class MpvPlaybackEngine(
     private var loadedShaderKeys = emptyList<String>()
     private var loadedShaderTransferKey: String? = null
     private val imageShaderCache by lazy {
-        MpvImageShaderCache(File(context.noBackupFilesDir, "mpv-shaders")) { resourceId, resourceName ->
+        MpvImageShaderCache(File(context.noBackupFilesDir, "mpv-shaders"), immutableResources = true) { resourceId, resourceName ->
             val resolvedResourceId = resourceId ?: resourceName
                 ?.let { name -> context.resources.getIdentifier(name, "raw", context.packageName) }
                 ?.takeIf { it != 0 }
