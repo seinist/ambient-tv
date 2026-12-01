@@ -108,9 +108,13 @@ fun libraryFilterFacets(items: List<MediaItem>): LibraryFilterFacets {
         item.contentRating?.trim()?.takeIf { it.isNotEmpty() }?.let { rating ->
             ratings.putIfAbsent(rating.lowercase(), rating)
         }
-        for (version in item.mediaVersions) {
-            version.qualityTier()?.let(qualityTiers::add)
-            if (version.hasHdrMetadata()) qualityTiers.add(SectionQualityFilter.HDR)
+        // Once all four possible qualities exist, no later version can add a facet.
+        if (qualityTiers.size < 4) {
+            for (version in item.mediaVersions) {
+                version.qualityTier()?.let(qualityTiers::add)
+                if (SectionQualityFilter.HDR !in qualityTiers && version.hasHdrMetadata()) qualityTiers.add(SectionQualityFilter.HDR)
+                if (qualityTiers.size == 4) break
+            }
         }
     }
 
