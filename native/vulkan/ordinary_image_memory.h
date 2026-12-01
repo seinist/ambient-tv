@@ -10,6 +10,32 @@ namespace ambient::vulkan {
 // for gaming imports, and require locality only for GPU-only allocations.
 enum class MemoryPreference { FirstCompatible, PreferDeviceLocal, RequireDeviceLocal };
 
+// Owner-thread-only cache, scoped to a renderer's physical-device generation.
+// Per-resource memoryTypeBits and allocation sizes must still be queried.
+// An empty driver result is not cached; a new generation must reset even
+// when the driver has reused the numerical physical-device handle.
+class DeviceMemoryPropertiesCache {
+public:
+    const VkPhysicalDeviceMemoryProperties &get(VkPhysicalDevice physical,
+            PFN_vkGetPhysicalDeviceMemoryProperties query) noexcept {
+        if (physical_ != physical || !properties_.memoryTypeCount) {
+            reset();
+            if (physical && query) {
+                physical_ = physical;
+                query(physical, &properties_);
+            }
+        }
+        return properties_;
+    }
+    void reset() noexcept {
+        physical_ = {};
+        properties_ = {};
+    }
+private:
+    VkPhysicalDevice physical_{};
+    VkPhysicalDeviceMemoryProperties properties_{};
+};
+
 inline uint32_t ordinary_image_memory_type(
     const VkPhysicalDeviceMemoryProperties &memory, uint32_t compatible_bits,
     MemoryPreference preference, VkMemoryPropertyFlags required = 0) noexcept {

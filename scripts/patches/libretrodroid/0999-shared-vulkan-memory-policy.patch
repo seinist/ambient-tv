@@ -1,17 +1,9 @@
 diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulkancolorcopy.cpp
 --- a/src/main/cpp/vulkan/vulkancolorcopy.cpp
 +++ b/src/main/cpp/vulkan/vulkancolorcopy.cpp
-@@ -3,6 +3,7 @@
- #include "vulkancolorcopy.h"
-+#include "ordinary_image_memory.h"
- 
- #include <limits>
- #include <utility>
- 
- namespace libretrodroid {
-@@ -250,14 +251,8 @@
-             VkPhysicalDeviceMemoryProperties memoryProperties {};
-             vk.memoryProperties(gpu, &memoryProperties);
+@@ -250,14 +250,7 @@
+-            VkPhysicalDeviceMemoryProperties memoryProperties {};
+-            vk.memoryProperties(gpu, &memoryProperties);
 -            uint32_t memoryIndex = memoryProperties.memoryTypeCount;
 -            for (uint32_t i = 0; i < memoryProperties.memoryTypeCount; ++i) {
 -                if ((requirements.memoryTypeBits & (1u << i)) == 0) continue;
@@ -22,9 +14,36 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulka
 -                }
 -            }
 -            if (memoryIndex == memoryProperties.memoryTypeCount) {
++            const auto& memoryProperties = memoryPropertiesCache.get(gpu, vk.memoryProperties);
 +            const uint32_t memoryIndex = ambient::vulkan::ordinary_image_memory_type(
 +                memoryProperties, requirements.memoryTypeBits,
 +                ambient::vulkan::MemoryPreference::PreferDeviceLocal);
 +            if (memoryIndex == VK_MAX_MEMORY_TYPES) {
                  destroyCache();
                  return fail("normalized image memory allocation failed");
+@@ -383,6 +376,7 @@
+ void VulkanColorCopy::release() {
+     destroyCache();
+     destroyAlternate();
+     allocationBudget = nullptr;
+     formatFeatures.reset();
++    memoryPropertiesCache.reset();
+     device = VK_NULL_HANDLE;
+diff --git a/src/main/cpp/vulkan/vulkancolorcopy.h b/src/main/cpp/vulkan/vulkancolorcopy.h
+--- a/src/main/cpp/vulkan/vulkancolorcopy.h
++++ b/src/main/cpp/vulkan/vulkancolorcopy.h
+@@ -8,6 +8,7 @@
+ #include "vulkancolorcachepolicy.h"
+ #include "vulkanformatfeaturecache.h"
+ #include "vulkancoloralternatepolicy.h"
+ #include "vulkancolorallocationbudget.h"
++#include "ordinary_image_memory.h"
+ 
+ namespace libretrodroid {
+@@ -109,5 +110,6 @@
+     VkDevice device = VK_NULL_HANDLE;
+     VkPhysicalDevice gpu = VK_NULL_HANDLE;
++    ambient::vulkan::DeviceMemoryPropertiesCache memoryPropertiesCache;
+     CachedImage active, alternate;
+     VulkanColorAllocationBudget* allocationBudget = nullptr;
+     VkFormat cacheBridgeFormat = VK_FORMAT_UNDEFINED;

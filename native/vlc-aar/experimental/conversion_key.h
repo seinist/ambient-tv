@@ -9,24 +9,9 @@
 
 namespace ambient::vlc_ahb {
 
-// Physical memory properties are invariant for a physical device. This cache
-// is owned by the display generation and accessed on its serialized owner
-// thread. Image-specific compatibility masks/requirements are never cached.
-class DeviceMemoryPropertiesCache {
-public:
-    const VkPhysicalDeviceMemoryProperties &get(VkPhysicalDevice physical,
-            PFN_vkGetPhysicalDeviceMemoryProperties query) {
-        if (physical_ != physical || !properties_.memoryTypeCount) {
-            properties_ = {};
-            physical_ = physical;
-            query(physical, &properties_);
-        }
-        return properties_;
-    }
-private:
-    VkPhysicalDevice physical_{};
-    VkPhysicalDeviceMemoryProperties properties_{};
-};
+// Alias the common renderer-generation cache; callers retain their existing
+// owner/thread and device lifetime contracts.
+using DeviceMemoryPropertiesCache = ambient::vulkan::DeviceMemoryPropertiesCache;
 
 // Replacement of a fully retired import. Only a proven distinct allocation
 // may coexist temporarily with the old import. For unknown AHB identity,

@@ -71,7 +71,53 @@ static void test_required_flags() {
     std::puts("600000 required-flag comparisons + 6 boundary cases passed");
 }
 
+static unsigned property_queries;
+static bool empty_properties;
+static VKAPI_ATTR void VKAPI_CALL query_properties(VkPhysicalDevice physical,
+        VkPhysicalDeviceMemoryProperties *properties) {
+    ++property_queries;
+    *properties = {};
+    if (empty_properties) return;
+    properties->memoryTypeCount = 2;
+    properties->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    properties->memoryTypes[1].propertyFlags = physical == reinterpret_cast<VkPhysicalDevice>(uintptr_t{1})
+        ? VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT : VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+}
+
+static void test_generation_cache() {
+    ambient::vulkan::DeviceMemoryPropertiesCache cache;
+    const auto a = reinterpret_cast<VkPhysicalDevice>(uintptr_t{1});
+    const auto b = reinterpret_cast<VkPhysicalDevice>(uintptr_t{2});
+    property_queries = 0;
+    empty_properties = false;
+    assert(cache.get(nullptr, query_properties).memoryTypeCount == 0);
+    assert(cache.get(a, nullptr).memoryTypeCount == 0);
+    assert(property_queries == 0);
+    for (unsigned i = 0; i < 10000; ++i) {
+        const auto& properties = cache.get(a, query_properties);
+        assert(ordinary_image_memory_type(properties, 3, MemoryPreference::PreferDeviceLocal) == 1);
+        assert(ordinary_image_memory_type(properties, 1, MemoryPreference::PreferDeviceLocal) == 0);
+    }
+    assert(property_queries == 1);
+    assert(ordinary_image_memory_type(cache.get(b, query_properties), 3,
+        MemoryPreference::RequireDeviceLocal) == VK_MAX_MEMORY_TYPES);
+    assert(property_queries == 2);
+    cache.reset();
+    empty_properties = true;
+    assert(cache.get(b, query_properties).memoryTypeCount == 0);
+    assert(cache.get(b, query_properties).memoryTypeCount == 0);
+    assert(property_queries == 4);
+    empty_properties = false;
+    assert(cache.get(b, query_properties).memoryTypeCount == 2);
+    assert(property_queries == 5);
+    cache.reset();
+    assert(cache.get(b, query_properties).memoryTypeCount == 2);
+    assert(property_queries == 6);
+    std::puts("10000 generation cache requests + reset/failure cases passed");
+}
+
 int main() {
+    test_generation_cache();
     test_required_flags();
     std::mt19937 rng(613);
     for(unsigned t=0;t<200000;++t) {
