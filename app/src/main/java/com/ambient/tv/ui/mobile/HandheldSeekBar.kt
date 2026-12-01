@@ -8,6 +8,7 @@ import com.ambient.tv.ui.player.LocalPlayerChromeState
 import com.ambient.tv.ui.player.LocalPlayerOsdStow
 import androidx.compose.foundation.Canvas
 import com.ambient.tv.ui.player.drawBookmarkTicks
+import com.ambient.tv.ui.player.rememberBookmarkTickFractions
 import com.ambient.tv.ui.theme.LocalAccentStyle
 import com.ambient.tv.ui.theme.accentBrush
 import com.ambient.tv.ui.theme.drawAccentProgress
@@ -225,6 +226,7 @@ fun HandheldSeekBar(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 val bookmarks = com.ambient.tv.ui.player.rememberPlayingBookmarks()
+                val bookmarkFractions = rememberBookmarkTickFractions(bookmarks, durationMs)
                 Canvas(Modifier.fillMaxSize()) {
                     val centerY = size.height / 2f
                     val trackWidth = 6.dp.toPx()
@@ -276,7 +278,7 @@ fun HandheldSeekBar(
                             val x = gap * endX
                             drawLine(Color.Black.copy(alpha = 0.76f), Offset(x, centerY - trackWidth / 2), Offset(x, centerY + trackWidth / 2), 2.dp.toPx())
                         }
-                        drawBookmarkTicks(bookmarks, durationMs, centerY - trackWidth / 2, centerY + trackWidth / 2)
+                        drawBookmarkTicks(bookmarkFractions, centerY - trackWidth / 2, centerY + trackWidth / 2)
                         // Keep the last playback position while fading out, rather than
                         // removing the line as soon as scrubbing finishes.
                         if (playheadVisual.alpha > 0f) {
