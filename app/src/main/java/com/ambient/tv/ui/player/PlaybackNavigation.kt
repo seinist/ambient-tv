@@ -93,6 +93,25 @@ class PlaybackNavigationState {
 }
 val LocalPlaybackNavigation = staticCompositionLocalOf<PlaybackNavigationState?> { null }
 
+/** Only ownership/generation and the timeline length drive chapter-provider composition. */
+internal data class PlaybackNavigationSnapshot(val generation: Long, val durationMs: Long)
+
+internal fun playbackNavigationSnapshot(
+    snapshot: BackgroundPlaybackSession.Snapshot,
+    route: String,
+): PlaybackNavigationSnapshot = PlaybackNavigationSnapshot(
+    generation = snapshot.generation,
+    durationMs = if (snapshot.metadata?.route == route) snapshot.status.durationMs else 0L,
+)
+
+@Composable
+internal fun rememberPlaybackNavigationSnapshot(
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+    route: String,
+): State<PlaybackNavigationSnapshot> = remember(transport, route) {
+    derivedStateOf(structuralEqualityPolicy()) { playbackNavigationSnapshot(transport.value, route) }
+}
+
 @Composable
 fun PlaybackNavigationProvider(
     metadata: PlaybackMetadata,
@@ -108,9 +127,9 @@ fun PlaybackNavigationProvider(
     content: @Composable () -> Unit,
 ) {
     val state = navigationState ?: remember(key) { PlaybackNavigationState() }
-    val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
-    val rendererDurationMs = snapshot.takeIf { it.metadata?.route == metadata.route }?.status?.durationMs
-        ?.takeIf { it > 0L }?.plus(metadata.timelineOffsetMs)
+    val transport = BackgroundPlaybackSession.snapshot.collectAsState()
+    val snapshot by rememberPlaybackNavigationSnapshot(transport, metadata.route)
+    val rendererDurationMs = snapshot.durationMs.takeIf { it > 0L }?.plus(metadata.timelineOffsetMs)
     // YouTube's initial metadata is rounded to whole seconds; use the same precise duration as
     // its seek handlers once the renderer knows it. Library metadata owns transcode timelines.
     state.durationMs = if (metadata.source == "youtube") rendererDurationMs ?: metadata.durationMs
@@ -158,7 +177,8 @@ fun PlaybackNavigationProvider(
         SegmentSkipOverlay(metadata, key, state, onSeek, nextUpVisible, onPlayNext, canAutoAdvance, creditsHandledByNextUp, content)
         state.chapterNotice?.takeIf { enabled }?.let { ChapterNotice(state.timeline, it) { state.chapterNotice = null } }
         if (state.chaptersOpen && enabled && handheld) {
-            val position = snapshot.status.positionMs + metadata.timelineOffsetMs
+            // The dialog uses the playing chapter only for its initial focus/scroll.
+            val position = remember(key) { BackgroundPlaybackSession.snapshot.value.status.positionMs + metadata.timelineOffsetMs }
             ChapterDialog(state.timeline, position,
                 onDismiss = { state.chaptersOpen = false },
                 onChoose = { target ->
@@ -243,9 +263,8 @@ internal fun ChapterStrip() {
         exit = androidx.compose.animation.shrinkVertically(tween(350, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + fadeOut(tween(200)),
     ) {
         val timeline = navigation.timeline
-        val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
         val offset = LocalPlaybackMetadata.current?.timelineOffsetMs ?: 0L
-        val positionMs = remember { snapshot.status.positionMs + offset }
+        val positionMs = remember { BackgroundPlaybackSession.snapshot.value.status.positionMs + offset }
         val selected = shownChapters.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
         val initialFocus = remember { FocusRequester() }
