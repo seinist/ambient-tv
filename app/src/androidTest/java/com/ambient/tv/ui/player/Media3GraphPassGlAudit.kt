@@ -42,7 +42,10 @@ void main() {
         val c = gray(208)
         val output = owner.acquire({ GlUtil.createTexture(8, 8, false) }, GlUtil::deleteTexture)
         val fbo = owner.acquire({ GlUtil.createFboForTexture(output) }, GlUtil::deleteFbo)
-        GlUtil.focusFramebufferUsingCurrentContext(fbo, 8, 8)
+        // Bind both read and draw in the isolated fixture, independent of prior ES3 audits.
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
+        GLES20.glViewport(0, 0, 8, 8)
+        GlUtil.checkGlError()
         val legacy = owner.acquire({ media3GlProgram(fragment) }, { it.delete() })
         val graph = Media3GraphPass.create(owner,
             GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds()), fragment,
@@ -55,6 +58,12 @@ void main() {
             GlUtil.checkGlError()
             return ByteArray(pixels.capacity()).also { pixels.position(0); pixels.get(it) }
         }
+        val sentinel = byteArrayOf(255.toByte(), 0, 255.toByte(), 255.toByte())
+        fun clear() {
+            GLES20.glClearColor(1f, 0f, 1f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            GlUtil.checkGlError()
+        }
         for (geometry in 0..3) {
             val width = 4 + geometry
             val height = 8
@@ -64,6 +73,7 @@ void main() {
                 val input = if (frame % 2 == 0) a else c
                 val fixed = if (frame % 3 == 0) b else a
                 graph.setTexture(1, fixed)
+                clear()
                 legacy.use()
                 legacy.setFloatsUniformIfPresent("uInputSize", floatArrayOf(width.toFloat(), height.toFloat()))
                 legacy.setFloatsUniformIfPresent("uEncodedRgb", floatArrayOf(blend))
@@ -71,6 +81,8 @@ void main() {
                 legacy.setSamplerTexIdUniform("uB", fixed, 1)
                 media3DrawQuad(legacy)
                 val expected = read()
+                check(!expected.copyOfRange(0, 4).contentEquals(sentinel)) { "Legacy graph did not draw" }
+                clear()
                 for (unit in 0..1) {
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
