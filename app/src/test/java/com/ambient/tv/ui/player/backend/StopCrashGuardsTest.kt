@@ -58,7 +58,7 @@ class StopCrashGuardsTest {
             assertTrue("missing ownership guard: $it", guard.contains(it))
         }
         val playing = vlc.substringAfter("MediaPlayer.Event.Playing -> {").substringBefore("private fun fourCc")
-        val codec = playing.indexOf("refreshSelectedAudioCodec()")
+        val codec = playing.indexOf("if (pendingAudioTrackId == null) refreshSelectedAudioCodec()")
         val recheck = playing.indexOf("if (nativeCommandsBlocked() || player !== eventPlayer)", codec)
         // Restore the intended track before discovering the codec; otherwise the default
         // track can provoke an incorrect restart. Recheck ownership after codec discovery.
