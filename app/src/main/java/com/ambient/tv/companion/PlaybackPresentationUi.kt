@@ -65,14 +65,23 @@ internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: Com
 @Composable
 internal fun playbackIndicator(item: MediaItem): PlaybackIndicator? {
     val sources = LocalPlaybackBrowseSources.current
-    return LocalPlaybackIndicators.current.firstOrNull { it.matches(item, sources) }
+    val indicators = LocalPlaybackIndicators.current
+    // A card may recompose on focus, artwork or progress updates. Badge identity only
+    // depends on the current provider scopes, playback indicators and these media keys.
+    return remember(item.ratingKey, item.linkedRatingKeys, item.type, sources, indicators) {
+        indicators.firstOrNull { it.matches(item, sources) }
+    }
 }
 
 @Composable
-internal fun playbackIndicator(media: CompanionMedia): PlaybackIndicator? =
-    LocalPlaybackIndicators.current.firstOrNull { samePlaybackMedia(it.media, media) ||
-        (media.kind == "youtube" && it.media.kind == "youtube" && media.id == it.media.id) ||
-        (media.kind in setOf("spotify:album", "spotify:artist") && it.media.kind == "spotify:track" && media.id in it.parentIds) }
+internal fun playbackIndicator(media: CompanionMedia): PlaybackIndicator? {
+    val indicators = LocalPlaybackIndicators.current
+    return remember(media, indicators) {
+        indicators.firstOrNull { samePlaybackMedia(it.media, media) ||
+            (media.kind == "youtube" && it.media.kind == "youtube" && media.id == it.media.id) ||
+            ((media.kind == "spotify:album" || media.kind == "spotify:artist") && it.media.kind == "spotify:track" && media.id in it.parentIds) }
+    }
+}
 
 @Composable
 internal fun playbackPhaseLabel(phase: String): String = stringResource(when (phase) {
