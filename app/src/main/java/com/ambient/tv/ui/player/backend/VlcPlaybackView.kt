@@ -1092,6 +1092,7 @@ class VlcPlaybackController(
             if (before.encoded != after.encoded || before.spdifCodecs != after.spdifCodecs) restartAudio()
             else applyAudioLiveOptions()
         }
+        audioSession.routeDeviceChanged = { _, _ -> restartAudio() }
         audioSession.startRouteMonitoring(context)
         player.setVideoTrackEnabled(false)
         // Creating a Vulkan surface temporarily connects its native window. Probe
