@@ -43,3 +43,15 @@ data class MonogramNextUpSettings(
         stillWatchingEvery = if (stillWatchingEvery != baseline.stillWatchingEvery) stillWatchingEvery else stored.stillWatchingEvery,
     )
 }
+
+/**
+ * The Next Up options offered in the player panel for the source that is playing. They are the
+ * same stored values as in Settings; [creditsDelaySeconds] exists for library playback only.
+ */
+data class NextUpPanelSettings(
+    val overlayEnabled: Boolean,
+    val minimalEnabled: Boolean,
+    val leadSeconds: Int,
+    val creditsDelaySeconds: Int? = null,
+)
+

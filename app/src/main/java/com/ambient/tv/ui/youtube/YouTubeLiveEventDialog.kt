@@ -48,7 +48,10 @@ internal fun YouTubeLiveEventDialog(
                     modifier = Modifier.focusRequester(firstFocus),
                 )
                 TvActionButton(text = stringResource(R.string.youtube_live_check), onClick = onRetry)
-                TvActionButton(text = stringResource(R.string.common_back), onClick = onBack)
+                // The remote's Back key closes the dialog; handhelds have no such key.
+                if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                    TvActionButton(text = stringResource(R.string.common_back), onClick = onBack)
+                }
             },
         ) {
             if (event.title.isNotBlank()) Text(event.title)

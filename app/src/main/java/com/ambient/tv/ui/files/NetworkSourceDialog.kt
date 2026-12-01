@@ -99,6 +99,8 @@ internal fun NetworkSourceDialog(
     // What the last test ran against: its result is only shown while the form still matches.
     var tested by remember(source.id) { mutableStateOf<Triple<FileSource, String, String?>?>(null) }
     val current = Triple(form, password, keyForForm)
+    var showWake by remember(source.id) { mutableStateOf(source.wolMac.isNotBlank()) }
+    var showAdvanced by remember(source.id) { mutableStateOf(source.host.isNotBlank()) }
     AppDialog(
         onDismiss = onDismiss,
         title = if (networkOnly) source.name + " · " + source.host else stringResource(R.string.files_network_source),
@@ -163,27 +165,37 @@ internal fun NetworkSourceDialog(
             FileKinds.WEBDAV -> SourceField(R.string.files_webdav_path, share, { share = it }, !busy)
             FileKinds.SFTP -> SourceField(R.string.files_sftp_path, share, { share = it }, !busy)
         }
+        // Options most sources never need (protocol version, sub-folder, domain, IDs) open on
+        // request; a source that already uses one of them shows them at once.
+        if (kind == FileKinds.SMB || kind == FileKinds.NFS) {
+            TvActionButton(stringResource(R.string.detail_more_actions), { showAdvanced = !showAdvanced },
+                selected = showAdvanced, enabled = !busy)
+        }
         when (kind) {
             FileKinds.SMB -> {
-                TvSettingRow(stringResource(R.string.files_smb1), stringResource(R.string.files_smb1_hint), smbVersion == 1,
-                    { if (!busy) smbVersion = if (it) 1 else 2 })
-                SourceField(R.string.files_subfolder, root, { root = it }, !busy)
+                if (showAdvanced) {
+                    TvSettingRow(stringResource(R.string.files_smb1), stringResource(R.string.files_smb1_hint), smbVersion == 1,
+                        { if (!busy) smbVersion = if (it) 1 else 2 })
+                    SourceField(R.string.files_subfolder, root, { root = it }, !busy)
+                }
                 TvSettingRow(stringResource(R.string.files_guest), stringResource(R.string.files_guest_hint), guest, { if (!busy) guest = it })
                 if (!guest) {
                     SourceField(R.string.files_username, username, { username = it }, !busy)
                     SourceField(R.string.files_password, password, { password = it; passwordEdited = true }, !busy, secret = true)
                     if (source.host.isNotBlank()) Text(stringResource(R.string.files_password_keep), style = MaterialTheme.typography.bodySmall)
-                    SourceField(R.string.files_domain, domain, { domain = it }, !busy)
+                    if (showAdvanced) SourceField(R.string.files_domain, domain, { domain = it }, !busy)
                 }
-                if (smbVersion != 1) TvSettingRow(stringResource(R.string.files_encrypt), stringResource(R.string.files_encrypt_hint), encrypt, { if (!busy) encrypt = it })
+                if (showAdvanced && smbVersion != 1) TvSettingRow(stringResource(R.string.files_encrypt), stringResource(R.string.files_encrypt_hint), encrypt, { if (!busy) encrypt = it })
             }
             FileKinds.NFS -> {
                 TvSettingRow(stringResource(R.string.files_nfs4), stringResource(R.string.files_nfs4_hint), nfsVersion == 4,
                     { if (!busy) nfsVersion = if (it) 4 else 3 })
                 if (nfsVersion != 4) Text(stringResource(R.string.files_nfs_hint), style = MaterialTheme.typography.bodySmall)
-                SourceField(R.string.files_uid, uid, { uid = it }, !busy)
-                SourceField(R.string.files_gid, gid, { gid = it }, !busy)
-                if (nfsVersion != 4) SourceField(R.string.files_mount_port, mountPort, { mountPort = it }, !busy)
+                if (showAdvanced) {
+                    SourceField(R.string.files_uid, uid, { uid = it }, !busy)
+                    SourceField(R.string.files_gid, gid, { gid = it }, !busy)
+                    if (nfsVersion != 4) SourceField(R.string.files_mount_port, mountPort, { mountPort = it }, !busy)
+                }
             }
             FileKinds.WEBDAV -> {
                 // A typed https:// or http:// address already decides it.
@@ -216,21 +228,25 @@ internal fun NetworkSourceDialog(
             TvSettingRow(stringResource(R.string.files_wireguard), stringResource(R.string.files_wireguard_hint), wireGuard,
                 { if (!busy) wireGuard = it })
         }
-        Text(stringResource(R.string.files_wol_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.files_wol_hint), style = MaterialTheme.typography.bodySmall)
-        SourceField(R.string.files_mac, mac, { mac = it }, !busy)
-        if (mac.isNotBlank() && !isUsableWakeMac(mac)) {
-            Text(stringResource(R.string.settings_status_mac_invalid), color = MaterialTheme.colorScheme.error)
+        // Wake-on-LAN is rarely needed when adding a source: it opens on request and stays
+        // open for a source that already has a MAC address.
+        TvActionButton(stringResource(R.string.files_wol_title), { showWake = !showWake }, selected = showWake, enabled = !busy)
+        if (showWake) {
+            Text(stringResource(R.string.files_wol_hint), style = MaterialTheme.typography.bodySmall)
+            SourceField(R.string.files_mac, mac, { mac = it }, !busy)
+            if (mac.isNotBlank() && !isUsableWakeMac(mac)) {
+                Text(stringResource(R.string.settings_status_mac_invalid), color = MaterialTheme.colorScheme.error)
+            }
+            if (mac.isNotBlank()) {
+                SourceField(R.string.files_broadcast, broadcast, { broadcast = it }, !busy)
+                SourceField(R.string.files_wol_port, wolPort, { wolPort = it }, !busy)
+                SourceField(R.string.files_wait_seconds, waitSeconds, { waitSeconds = it }, !busy)
+            }
+            val macValid = isUsableWakeMac(mac)
+            TvSettingRow(stringResource(R.string.files_auto_wake),
+                stringResource(if (macValid) R.string.files_auto_wake_hint else R.string.settings_auto_wake_needs_mac),
+                autoWake && macValid, { if (!busy) autoWake = it }, enabled = macValid)
         }
-        if (mac.isNotBlank()) {
-            SourceField(R.string.files_broadcast, broadcast, { broadcast = it }, !busy)
-            SourceField(R.string.files_wol_port, wolPort, { wolPort = it }, !busy)
-            SourceField(R.string.files_wait_seconds, waitSeconds, { waitSeconds = it }, !busy)
-        }
-        val macValid = isUsableWakeMac(mac)
-        TvSettingRow(stringResource(R.string.files_auto_wake),
-            stringResource(if (macValid) R.string.files_auto_wake_hint else R.string.settings_auto_wake_needs_mac),
-            autoWake && macValid, { if (!busy) autoWake = it }, enabled = macValid)
     }
     val acceptKey: (String?) -> Unit = { loaded -> if (loaded != null) { sshKey = loaded; keyRejected = false } else keyRejected = true }
     if (keyBrowser && sshKeys != null) {

@@ -142,6 +142,16 @@ data class SegmentSkipControls(
 
 val LocalSegmentSkipControls = staticCompositionLocalOf<SegmentSkipControls?> { null }
 
+/** Next Up options of the playing source for the player panel; changes apply to this playback at once. */
+data class NextUpControls(
+    val autoplay: Boolean,
+    val onAutoplayChanged: ((Boolean) -> Unit)?,
+    val settings: com.ambient.tv.data.local.NextUpPanelSettings,
+    val onSettingsChanged: (com.ambient.tv.data.local.NextUpPanelSettings) -> Unit,
+)
+
+val LocalNextUpControls = staticCompositionLocalOf<NextUpControls?> { null }
+
 data class PlaybackStatus(
     val positionMs: Long = 0,
     val durationMs: Long = 0,

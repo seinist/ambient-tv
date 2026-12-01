@@ -2026,6 +2026,28 @@ class AppPreferences @Inject constructor(
         )
     }
 
+    fun nextUpPanelSettings(source: String): NextUpPanelSettings = when (source) {
+        "youtube" -> smartTubeNextUp.let { NextUpPanelSettings(it.overlayEnabled, it.minimalEnabled, it.leadSeconds) }
+        "telegram" -> monogramNextUp.presentation.let { NextUpPanelSettings(it.overlayEnabled, it.minimalEnabled, it.leadSeconds) }
+        else -> NextUpPanelSettings(nextUpOverlayEnabled, nextUpMinimalEnabled, nextUpLeadSeconds, nextUpCreditsDelaySeconds)
+    }
+
+    /** Writes only the panel's fields; every other option of that source keeps its value. */
+    fun setNextUpPanelSettings(source: String, value: NextUpPanelSettings) {
+        fun SourceNextUpSettings.edited() = copy(overlayEnabled = value.overlayEnabled,
+            minimalEnabled = value.minimalEnabled, leadSeconds = value.leadSeconds)
+        when (source) {
+            "youtube" -> smartTubeNextUp = smartTubeNextUp.edited()
+            "telegram" -> monogramNextUp = monogramNextUp.let { it.copy(presentation = it.presentation.edited()) }
+            else -> {
+                nextUpOverlayEnabled = value.overlayEnabled
+                nextUpMinimalEnabled = value.minimalEnabled
+                nextUpLeadSeconds = value.leadSeconds
+                value.creditsDelaySeconds?.let { nextUpCreditsDelaySeconds = it }
+            }
+        }
+    }
+
     fun nextUpMinimalForSource(source: String): Boolean = when (source) {
         "youtube" -> smartTubeNextUp.minimalEnabled
         "telegram" -> monogramNextUp.presentation.minimalEnabled
