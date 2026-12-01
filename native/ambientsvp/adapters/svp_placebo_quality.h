@@ -26,7 +26,43 @@ struct svp_placebo_pending {
     pl_tex textures[5];
     VkSemaphore holds[5];
 };
+struct svp_placebo_owner_cache {
+    pl_gpu gpu;
+    pl_fmt formats[2];
+    VkDevice device;
+    uint32_t family;
+    VkQueue queue;
+};
+// A quality owner is tied to one live renderer GPU. Destroy/reset it before
+// changing GPUs; neither format pointers nor queues may cross that boundary.
+static inline bool svp_placebo_owner_bind(struct svp_placebo_owner_cache *c,pl_gpu gpu)
+{
+    if(!gpu || (c->gpu && c->gpu!=gpu))return false;
+    c->gpu=gpu;
+    return true;
+}
+static inline pl_fmt svp_placebo_owner_format(struct svp_placebo_owner_cache *c,pl_gpu gpu,bool storage)
+{
+    if(!svp_placebo_owner_bind(c,gpu))return NULL;
+    unsigned slot=storage?1:0;
+    if(!c->formats[slot])c->formats[slot]=pl_find_fmt(gpu,PL_FMT_FLOAT,4,16,0,
+        PL_FMT_CAP_SAMPLEABLE|PL_FMT_CAP_RENDERABLE|(storage?PL_FMT_CAP_STORABLE:0));
+    return c->formats[slot];
+}
+static inline VkQueue svp_placebo_owner_queue(struct svp_placebo_owner_cache *c,pl_gpu gpu,pl_vulkan vk)
+{
+    if(!vk || !vk->device || !vk->get_proc_addr || !svp_placebo_owner_bind(c,gpu))return VK_NULL_HANDLE;
+    uint32_t family=vk->queue_compute.index;
+    if(c->queue)return c->device==vk->device && c->family==family?c->queue:VK_NULL_HANDLE;
+    PFN_vkGetDeviceProcAddr gdpa=(PFN_vkGetDeviceProcAddr)vk->get_proc_addr(vk->instance,"vkGetDeviceProcAddr");
+    PFN_vkGetDeviceQueue get_queue=gdpa?(PFN_vkGetDeviceQueue)gdpa(vk->device,"vkGetDeviceQueue"):NULL;
+    VkQueue queue=VK_NULL_HANDLE;
+    if(get_queue)get_queue(vk->device,family,0,&queue);
+    if(queue){c->device=vk->device;c->family=family;c->queue=queue;}
+    return queue;
+}
 struct svp_placebo_quality {
+    struct svp_placebo_owner_cache owner;
     void *lib;
     AmbientSvpVk *engine;
     void (*destroy)(AmbientSvpVk *);
@@ -181,9 +217,9 @@ static inline bool svp_placebo_quality_destroy(pl_gpu gpu,struct svp_placebo_qua
 }
 static inline bool svp_placebo_quality_target(pl_gpu gpu,struct svp_placebo_quality *s,pl_tex *tex,int w,int h,bool storage)
 {
-    pl_fmt fmt=pl_find_fmt(gpu,PL_FMT_FLOAT,4,16,0,PL_FMT_CAP_SAMPLEABLE|PL_FMT_CAP_RENDERABLE|
-        (storage?PL_FMT_CAP_STORABLE:0));
-    if(w<=0||h<=0||!fmt)return false;
+    if(w<=0||h<=0)return false;
+    pl_fmt fmt=svp_placebo_owner_format(&s->owner,gpu,storage);
+    if(!fmt)return false;
     if(*tex&&(*tex)->params.w==w&&(*tex)->params.h==h&&(*tex)->params.format==fmt&&
         (*tex)->params.sampleable&&(*tex)->params.renderable&&(!storage||(*tex)->params.storable))return true;
     if(*tex&&!svp_placebo_quality_try_retire_texture(gpu,s,*tex))return false;
@@ -194,7 +230,7 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
     pl_tex a,pl_tex b,pl_tex previous,pl_tex next,pl_tex *out,float phase,const AmbientSvpQuality *options,struct svp_placebo_hdr *hdr,AmbientSvpHdrPass *pass,uint64_t index,bool capture,uint64_t *deferred_token)
 {
     if(deferred_token)*deferred_token=0;
-    if(s->terminal_uncertain)return false;
+    if(s->terminal_uncertain||!svp_placebo_owner_bind(&s->owner,gpu))return false;
     // Do not pay a fresh blocking timeout for every output on a stuck
     // driver. Recover only after nonblocking polling proves retirement.
     if(s->stalled){
@@ -219,6 +255,11 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
         vk->queue_compute.flags||vk->queue_graphics.flags||
 #endif
         vk->queue_compute.index!=vk->queue_graphics.index)return false;
+    // Queue lookup is immutable within this renderer owner. Fail before
+    // acquiring texture holds if the queue cannot be resolved.
+    VkQueue queue=svp_placebo_owner_queue(&s->owner,gpu,vk);
+    if(!queue)return false;
+    uint32_t family=vk->queue_compute.index;
     if(!s->lib){
         s->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
         if(!s->lib)return false;
@@ -295,12 +336,6 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
             .layout=VK_IMAGE_LAYOUT_GENERAL,.qf=VK_QUEUE_FAMILY_IGNORED,.semaphore={holds[i],0})))goto cleanup;
         held++;
     }
-    PFN_vkGetDeviceProcAddr gdpa=(PFN_vkGetDeviceProcAddr)vk->get_proc_addr(vk->instance,"vkGetDeviceProcAddr");
-    PFN_vkGetDeviceQueue get_queue=gdpa?(PFN_vkGetDeviceQueue)gdpa(vk->device,"vkGetDeviceQueue"):NULL;
-    VkQueue queue=VK_NULL_HANDLE;uint32_t family=vk->queue_compute.index;
-    if(!get_queue)goto cleanup;
-    get_queue(vk->device,family,0,&queue);
-    if(!queue)goto cleanup;
     vk->lock_queue(vk,family,0);
     if(s->set_source_ids)s->set_source_ids(s->engine,count==5?&s->source_ids:NULL);
     int rc=split_stats?s->submit_stats(s->engine,queue,family,images,count,holds,s->done,s->value+1,phase,
