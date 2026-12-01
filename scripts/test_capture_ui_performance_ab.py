@@ -1,0 +1,131 @@
+import argparse
+import csv
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from capture_ui_performance_ab import PACKAGE, TEST, RUNNER, artifacts, capture
+from ui_performance_ab import FIELDS, digest, freeze, compare
+
+
+class CaptureTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.phases = self.root / "phases.json"
+        self.phases.write_text('["home-depth/down"]')
+        for name in ("a-app", "a-test", "b-app", "b-test"):
+            (self.root / name).write_text(name)
+        self.args = argparse.Namespace(mode="ab", serial="fixture", aapt="aapt", baseline_sha="a"*40,
+            baseline_app=self.root/"a-app", baseline_test=self.root/"a-test", candidate_sha="b"*40,
+            candidate_app=self.root/"b-app", candidate_test=self.root/"b-test", scenario="home-depth",
+            profile="balanced", refresh_rate="60", fixture="v1", build="debug", phases=self.phases,
+            pairs=5, cooldown=0, confirm_reset_audit_app=True, frozen=None)
+        self.calls = []
+        self.installed = {"com.ambient.tv"}
+        self.current = None
+        self.run_id = 0
+        self.failed = False
+        calibration = argparse.Namespace(**vars(self.args))
+        calibration.mode = "aa"
+        calibration.candidate_sha = calibration.candidate_app = calibration.candidate_test = None
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            aa = capture(calibration, self.root/"aa", run=self.fake_adb, sleep=lambda _: None)
+        self.args.frozen = self.root/"frozen.json"
+        self.args.frozen.write_text(json.dumps(freeze(aa)))
+        self.calls.clear()
+
+    def fake_aapt(self, args, timeout=180):
+        name = Path(args[-1]).name
+        package = TEST if name.endswith("test") else PACKAGE
+        return f"package: name='{package}' versionCode='1'\n".encode()
+
+    def fake_adb(self, args, timeout=180):
+        self.calls.append(args[3:])
+        parts = args[3:]
+        if parts[:3] == ["shell", "pm", "list"]:
+            if parts[3] == "packages":
+                return "\n".join("package:" + p for p in self.installed).encode()
+            return f"instrumentation:{RUNNER} (target={PACKAGE})".encode()
+        if parts[0] == "uninstall":
+            self.assertIn(parts[1], (TEST, PACKAGE))
+            self.installed.remove(parts[1])
+            return b"Success"
+        if parts[0] == "install":
+            name = Path(parts[1]).name
+            if name.endswith("app"):
+                self.current = name[0]
+                self.installed.add(PACKAGE)
+            else:
+                self.installed.add(TEST)
+            return b"Success"
+        if parts[:3] == ["shell", "am", "instrument"]:
+            self.run_id += 1
+            return b"FAIL: fixture" if self.failed else b"UI PERFORMANCE AUDIT PASSED"
+        if parts[0] == "exec-out":
+            text = io.StringIO()
+            writer = csv.DictWriter(text, fieldnames=["phase", "budget_ns", "dropped_reports", "vsync", *FIELDS])
+            writer.writeheader()
+            for i in range(25):
+                row = dict.fromkeys(FIELDS, 1000+i-(50 if self.current == "b" else 0))
+                writer.writerow(dict(row, phase="home-depth/down", budget_ns=2000, dropped_reports=0, vsync=self.run_id))
+            return text.getvalue().encode()
+        return b"fixture"
+
+    def test_interleaving_and_isolated_package_reset(self):
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            path = capture(self.args, self.root/"runs", run=self.fake_adb, sleep=lambda _: None)
+        apps = [Path(p[1]).name for p in self.calls if p[0] == "install" and p[1].endswith("app")]
+        self.assertEqual(["a-app", "b-app", "b-app", "a-app", "a-app", "b-app", "b-app", "a-app", "a-app", "b-app"], apps)
+        self.assertIn("com.ambient.tv", self.installed)
+        data = json.loads(path.read_text())
+        self.assertEqual(digest(self.args.baseline_app), data["configuration"]["baseline_app_sha256"])
+        self.assertEqual(5, len(data["pairs"]))
+        self.assertTrue((path.parent/"pair-01-a"/"before-thermalservice.txt").is_file())
+
+    def test_capture_to_gate(self):
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            ab = capture(self.args, self.root/"ab", run=self.fake_adb, sleep=lambda _: None)
+        self.assertEqual("partial_pass", compare(ab, self.args.frozen)["verdict"])
+        self.args.frozen.write_text(self.args.frozen.read_text() + "\n")
+        with self.assertRaises(ValueError):
+            compare(ab, self.args.frozen)
+
+    def test_no_reset_without_consent_or_with_wrong_package(self):
+        self.args.confirm_reset_audit_app = False
+        with self.assertRaises(ValueError):
+            capture(self.args, self.root/"no", run=self.fake_adb)
+        self.args.confirm_reset_audit_app = True
+        with patch("capture_ui_performance_ab.command", return_value=b"package: name='com.ambient.tv'\n"):
+            with self.assertRaises(ValueError):
+                capture(self.args, self.root/"wrong", run=self.fake_adb)
+        self.assertEqual([], self.calls)
+
+    def test_requires_frozen_calibration_before_install(self):
+        self.args.frozen = None
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            with self.assertRaises(ValueError):
+                capture(self.args, self.root/"no-frozen", run=self.fake_adb)
+        self.assertFalse(any(c[0] in ("install", "uninstall") for c in self.calls))
+
+    def test_baseline_apk_rebuild_invalidates_calibration(self):
+        self.args.baseline_app.write_text("different APK")
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            with self.assertRaises(ValueError):
+                capture(self.args, self.root/"changed", run=self.fake_adb)
+        self.assertFalse(any(c[0] in ("install", "uninstall") for c in self.calls))
+
+    def test_failure_retains_log_but_not_completed_manifest(self):
+        self.failed = True
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            with self.assertRaises(ValueError):
+                capture(self.args, self.root/"failed", run=self.fake_adb, sleep=lambda _: None)
+        self.assertTrue((self.root/"failed"/"pair-01-a"/"instrumentation.txt").is_file())
+        self.assertFalse((self.root/"failed"/"manifest.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
