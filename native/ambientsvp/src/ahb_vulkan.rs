@@ -178,8 +178,8 @@ impl Converter{
 }
 // AHardwareBuffer_getId (API 31) identifies the allocation across wrappers.
 // Resolve it dynamically so the native library still loads on API 29/30.
-// If unavailable, never retain a decoder image in the idle pool; only a
-// live wrapper can be checked for duplicate submission on older systems.
+// If unavailable, never retain a decoder image in the idle pool and
+// serialize source conversions (not output consumers) on older systems.
 type GetBufferId=unsafe extern "C" fn(*const c_void,*mut u64)->i32;
 #[derive(Clone,Copy,PartialEq,Eq)]
 enum SourceIdentity{Stable(u64),Wrapper(usize)}
@@ -254,7 +254,8 @@ impl Core{
     fn claim_source(&self,identity:SourceIdentity)->Result<()>{
         let mut resources=self.resources.lock().unwrap_or_else(|e|e.into_inner());
         if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
-        if !resources.active.claim(identity){return Err(ERR_SOURCE_BUSY.into());}
+        let exclusive=matches!(identity,SourceIdentity::Wrapper(_));
+        if !resources.active.claim(identity,exclusive){return Err(ERR_SOURCE_BUSY.into());}
         Ok(())
     }
     fn take_image(&self,key:&ImageKey)->Option<CachedImage>{
@@ -463,7 +464,7 @@ pub struct Job{
     destination:Option<Destination>,chroma:Option<Destination>,
     pool:vk::DescriptorPool,commands:vk::CommandPool,cmd:vk::CommandBuffer,fence:vk::Fence,
     wait:vk::Semaphore,signal:vk::Semaphore,
-    frame:Option<Box<Frame>>,completed:bool,recyclable:bool,
+    frame:Option<Box<Frame>>,completed:bool,recyclable:bool,commands_reset:bool,
     consumers:AtomicU32,
 }
 impl Drop for Job{
@@ -475,17 +476,9 @@ impl Drop for Job{
         }
         // If a device is lost before its acquire wait completes, Frame's
         // Drop returns the original producer fence rather than -1.
-        let d=&self.core.device;
-        // Only release() after all positive fence/consumer checks authorizes
-        // reuse. Producer handoff alone is insufficient; loss never pools.
-        let can_cache=self.recyclable && !self.core.lost.load(Ordering::Acquire) &&
-            self.commands!=vk::CommandPool::null() && self.fence!=vk::Fence::null() &&
-            unsafe{d.reset_command_pool(self.commands,vk::CommandPoolResetFlags::empty())}
-                .map_err(|e|self.core.vk_error(e)).is_ok() &&
-            (self.pool==vk::DescriptorPool::null() || unsafe{d.reset_descriptor_pool(self.pool,vk::DescriptorPoolResetFlags::empty())}
-                .map_err(|e|self.core.vk_error(e)).is_ok());
+        let can_cache=self.recyclable && self.reset_conversion_commands();
         if can_cache{
-            // Release descriptor-set references to the immutable sampler before cache eviction.
+            let d=&self.core.device;
             let mut idle=self.core.idle_commands.lock().unwrap_or_else(|e|e.into_inner());
             if idle.len()<self.core.max_jobs.load(Ordering::Acquire) as usize{
                 idle.push(ImportCommands{device:d.clone(),pool:std::mem::replace(&mut self.commands,vk::CommandPool::null()),
@@ -493,31 +486,25 @@ impl Drop for Job{
                     descriptors:std::mem::replace(&mut self.pool,vk::DescriptorPool::null())});
             }
         }
-        if can_cache{
-            if let Some(key)=self.source_key.take().filter(|key|matches!(key.identity,SourceIdentity::Stable(_))){
-                let image=CachedImage{device:d.clone(),buffer:std::mem::replace(&mut self.buffer,ptr::null_mut()) as usize,
-                    image:std::mem::replace(&mut self.source,vk::Image::null()),
-                    memory:std::mem::replace(&mut self.source_memory,vk::DeviceMemory::null()),
-                    view:std::mem::replace(&mut self.source_view,vk::ImageView::null()),
-                    converter:self.converter.take(),bytes:std::mem::take(&mut self.source_bytes)};
-                self.core.cache_image(ImageKey::Source(key),image);
-            }
-            if self.destination.is_none() && self.output_bytes!=0{
-                let key=ImageKey::Output{width:self.info.width,height:self.info.height,format:self.output_format().as_raw()};
-                let image=CachedImage{device:d.clone(),buffer:0,
-                    image:std::mem::replace(&mut self.output,vk::Image::null()),
-                    memory:std::mem::replace(&mut self.output_memory,vk::DeviceMemory::null()),
-                    view:std::mem::replace(&mut self.output_view,vk::ImageView::null()),
-                    converter:None,bytes:std::mem::take(&mut self.output_bytes)};
-                self.core.cache_image(key,image);
-            }
-        }
+        // Dispose of any remaining descriptor/command references before
+        // destroying the source view and its immutable sampler.
         unsafe{
+            let d=&self.core.device;
             d.destroy_command_pool(self.commands,None);
             d.destroy_descriptor_pool(self.pool,None);
-            d.destroy_image_view(self.source_view,None);
-            d.destroy_image(self.source,None);
-            d.free_memory(self.source_memory,None);
+        }
+        self.retire_source_resources(can_cache);
+        let d=&self.core.device;
+        if can_cache && self.destination.is_none() && self.output_bytes!=0{
+            let key=ImageKey::Output{width:self.info.width,height:self.info.height,format:self.output_format().as_raw()};
+            let image=CachedImage{device:d.clone(),buffer:0,
+                image:std::mem::replace(&mut self.output,vk::Image::null()),
+                memory:std::mem::replace(&mut self.output_memory,vk::DeviceMemory::null()),
+                view:std::mem::replace(&mut self.output_view,vk::ImageView::null()),
+                converter:None,bytes:std::mem::take(&mut self.output_bytes)};
+            self.core.cache_image(key,image);
+        }
+        unsafe{
             if self.destination.is_none(){
                 d.destroy_image_view(self.output_view,None);
                 d.destroy_image(self.output,None);
@@ -525,15 +512,77 @@ impl Drop for Job{
             }
             d.destroy_semaphore(self.wait,None);d.destroy_semaphore(self.signal,None);
             d.destroy_fence(self.fence,None);
-            if !self.buffer.is_null(){AHardwareBuffer_release(self.buffer);}
         }
-        // No active charge or source claim is released before its Vulkan
-        // objects have been destroyed or transferred to the retired cache.
-        self.core.release_images(self.source_bytes,self.output_bytes,self.source_identity.take());
+        self.core.release_images(0,self.output_bytes,None);
         self.core.in_flight.fetch_sub(1,Ordering::AcqRel);
     }
 }
 impl Job{
+    // Reset only the conversion's own command and descriptor pools, never
+    // the fence. Output consumers use independent submissions and resources.
+    // Once done, the same bundle can be cached without another pool reset.
+    fn reset_conversion_commands(&mut self)->bool{
+        if self.core.lost.load(Ordering::Acquire){return false;}
+        if self.commands_reset{return true;}
+        if self.commands==vk::CommandPool::null()||self.fence==vk::Fence::null(){return false;}
+        let d=&self.core.device;
+        if let Err(e)=unsafe{d.reset_command_pool(self.commands,vk::CommandPoolResetFlags::empty())}{
+            self.core.vk_error(e);return false;
+        }
+        if self.pool!=vk::DescriptorPool::null(){
+            if let Err(e)=unsafe{d.reset_descriptor_pool(self.pool,vk::DescriptorPoolResetFlags::empty())}{
+                self.core.vk_error(e);return false;
+            }
+        }
+        self.commands_reset=true;
+        true
+    }
+    // Called after descriptor references are reset/destroyed, and either
+    // producer completion is proven or the job is being safely discarded.
+    // The source is not sampled by resident pairs: only the owned output
+    // remains live for those consumers.
+    fn retire_source_resources(&mut self,recycle:bool){
+        let key=self.source_key.take();
+        let identity=self.source_identity.take();
+        let d=&self.core.device;
+        if recycle && !self.core.lost.load(Ordering::Acquire){
+            if let Some(key)=key.filter(|key|matches!(key.identity,SourceIdentity::Stable(_))){
+                let image=CachedImage{device:d.clone(),buffer:std::mem::replace(&mut self.buffer,ptr::null_mut()) as usize,
+                    image:std::mem::replace(&mut self.source,vk::Image::null()),
+                    memory:std::mem::replace(&mut self.source_memory,vk::DeviceMemory::null()),
+                    view:std::mem::replace(&mut self.source_view,vk::ImageView::null()),
+                    converter:self.converter.take(),bytes:std::mem::take(&mut self.source_bytes)};
+                self.core.cache_image(ImageKey::Source(key),image);
+            }
+        }
+        unsafe{
+            d.destroy_image_view(std::mem::replace(&mut self.source_view,vk::ImageView::null()),None);
+            d.destroy_image(std::mem::replace(&mut self.source,vk::Image::null()),None);
+            d.free_memory(std::mem::replace(&mut self.source_memory,vk::DeviceMemory::null()),None);
+            if !self.buffer.is_null(){AHardwareBuffer_release(std::mem::replace(&mut self.buffer,ptr::null_mut()));}
+        }
+        // The source view no longer depends on the converter.
+        self.converter.take();
+        self.core.release_images(std::mem::take(&mut self.source_bytes),0,identity);
+    }
+    /// Nonblocking producer retirement. A signaled conversion fence is
+    /// sufficient to release the decoder import, not the RGB output.
+    /// Keep the fence and output alive until every consumer has retired.
+    pub(crate) fn reap_source(&mut self)->i32{
+        if self.core.lost.load(Ordering::Acquire){return -1;}
+        if !self.completed{
+            match unsafe{self.core.device.get_fence_status(self.fence)}{
+                Ok(true)=>self.completed=true,
+                Ok(false)=>return 0,
+                Err(e)=>{self.core.vk_error(e);return -1;},
+            }
+        }
+        if self.source_identity.is_some(){
+            if let Some(frame)=self.frame.as_mut(){frame.return_after_gpu(-1);}
+            if self.reset_conversion_commands(){self.retire_source_resources(true);}
+        }
+        1
+    }
     fn new(core:Arc<Core>,frame:&Frame,destination:Option<Destination>,chroma:Option<Destination>,mode:u32,chroma_siting:u32)->Result<Self>{
         if core.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         let info=frame.info;
@@ -558,7 +607,7 @@ impl Job{
             source_view:vk::ImageView::null(),converter:None,source_key:None,source_identity:None,source_bytes:0,
             output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),output_bytes:0,destination,chroma,
             pool:vk::DescriptorPool::null(),commands:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),fence:vk::Fence::null(),
-            wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),frame:None,completed:false,recyclable:false,consumers:AtomicU32::new(0)};
+            wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0)};
         unsafe{AHardwareBuffer_acquire(j.buffer)};
         let identity=j.core.source_identity(j.buffer)?;
         j.core.claim_source(identity)?;
@@ -823,6 +872,7 @@ impl Job{
         }
         self.completed=true;
         if let Some(frame)=self.frame.as_mut(){frame.return_after_gpu(-1);}
+        let _=self.reap_source();
         true
     }
     fn finish_producer(&mut self){
@@ -938,13 +988,16 @@ pub unsafe extern "C" fn ambient_svp_ahb_output(job:*const Job,out:*mut Output)-
 pub unsafe extern "C" fn ambient_svp_ahb_release(job:*mut Job,consumer:vk::Fence)->i32{
     if job.is_null(){return -1;}
     let j=unsafe{&mut *job};
+    // Source retirement and output-consumer retirement are independent.
+    // Even a pinned output can release its decoder import after conversion.
+    let producer=j.reap_source();
     if j.consumers.load(Ordering::Acquire)!=0{return 0;}
     if !j.core.lost.load(Ordering::Acquire){
-        for fence in [j.fence,consumer]{
-            if fence==vk::Fence::null(){continue;}
-            match unsafe{j.core.device.get_fence_status(fence)}{
-                Ok(true)=>{if fence==j.fence{j.completed=true;}},Ok(false)=>return 0,
-                Err(vk::Result::ERROR_DEVICE_LOST)=>{j.core.lost.store(true,Ordering::Release);break;},
+        if producer!=1{return producer;}
+        if consumer!=vk::Fence::null() && consumer!=j.fence{
+            match unsafe{j.core.device.get_fence_status(consumer)}{
+                Ok(true)=>{},Ok(false)=>return 0,
+                Err(vk::Result::ERROR_DEVICE_LOST)=>{j.core.lost.store(true,Ordering::Release);},
                 Err(_)=>return -1,
             }
         }
@@ -1046,15 +1099,19 @@ mod device_tests{
                 assert!(!pool.contains_key(&ImageKey::Source(source_key)));
                 assert!(!pool.contains_key(&output_key));
             }
-            // A consumer lease prevents pool admission even with a signaled
-            // producer fence. The main test additionally uses a real pair.
+            // A consumer lease prevents OUTPUT pool admission, but the
+            // positively retired decoder source is now independently reusable.
+            // The main test additionally uses a real resident pair.
             j.retain_consumer();
             unsafe{core.device.wait_for_fences(&[j.fence],true,20_000_000_000)}.unwrap();
             assert_eq!(unsafe{ambient_svp_ahb_release(job,vk::Fence::null())},0);
             {
+                let j=unsafe{&*job};
+                assert!(j.source_identity.is_none()&&j.source.is_null()&&j.source_bytes==0);
+                assert_eq!(j.output,handles.3,"retirement must preserve the consumer output");
                 let resources=core.resources.lock().unwrap_or_else(|e|e.into_inner());
                 let pool=&resources.idle;
-                assert!(!pool.contains_key(&ImageKey::Source(source_key)));
+                assert_eq!(pool.contains_key(&ImageKey::Source(source_key)),stable);
                 assert!(!pool.contains_key(&output_key));
             }
             // Do not keep a shared Job reference across the mutable release.

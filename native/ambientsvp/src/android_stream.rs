@@ -375,6 +375,11 @@ impl Stream{
             }
         }
         self.retired.retain(|&p|unsafe{ambient_svp_ahb_release(p,vk::Fence::null())}!=1);
+        // Current history/lookahead outputs remain needed for interpolation,
+        // but their decoder imports need not occupy active slots/bytes.
+        for job in [self.previous,self.older,self.lookahead]{
+            if !job.is_null(){let _=unsafe{(&mut *job).reap_source()};}
+        }
     }
     fn reset(&mut self){
         for slot in [&mut self.previous,&mut self.older,&mut self.lookahead]{

@@ -91,8 +91,10 @@ impl<K: PartialEq> ActiveBudget<K> {
         Self { sources: Vec::with_capacity(max_sources), max_sources, bytes: 0, limit }
     }
 
-    pub(crate) fn claim(&mut self, key: K) -> bool {
-        if self.sources.len() >= self.max_sources || self.sources.contains(&key) { return false; }
+    pub(crate) fn claim(&mut self, key: K, exclusive: bool) -> bool {
+        if (exclusive && !self.sources.is_empty()) || self.sources.len() >= self.max_sources || self.sources.contains(&key) {
+            return false;
+        }
         self.sources.push(key);
         true
     }
@@ -144,10 +146,13 @@ mod tests {
     fn active_claims_and_combined_budget_preserve_retirement_boundaries() {
         let mut active = ActiveBudget::new(2, 20);
         let mut idle = IdlePool::new(4, 20);
-        assert!(active.claim(42u64));
-        assert!(!active.claim(42));
-        assert!(active.claim(43));
-        assert!(!active.claim(44));
+        assert!(active.claim(42u64, true));
+        assert!(!active.claim(43, true));
+        active.unclaim(&42);
+        assert!(active.claim(42, false));
+        assert!(!active.claim(42, false));
+        assert!(active.claim(43, false));
+        assert!(!active.claim(44, false));
         assert!(active.reserve(8));
         assert!(!active.reserve(u64::MAX));
         assert!(!active.reserve(0));
@@ -160,7 +165,7 @@ mod tests {
         assert!(!active.reserve(8));
         active.release(8);
         active.unclaim(&42);
-        assert!(active.claim(42));
+        assert!(active.claim(42, false));
         assert_eq!(active.remaining(), 15);
         active.release(5);
         assert_eq!(active.remaining(), 20);
