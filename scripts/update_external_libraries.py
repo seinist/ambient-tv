@@ -107,24 +107,62 @@ def resolve_tag_commit(repo: str, tag: str) -> str:
     return obj["sha"]
 
 
-def smarttube_latest() -> dict[str, str]:
-    rel = latest_release("yuliskov/SmartTube", lambda r: "stable" in (r.get("name") or "").lower())
-    tag = rel["tag_name"]
-    commit = resolve_tag_commit("yuliskov/SmartTube", tag)
-    tree = github(f"/repos/yuliskov/SmartTube/git/trees/{commit}").get("tree", [])
+SMARTTUBE_REPO = "yuliskov/SmartTube"
+MEDIA_SERVICE_REPO = "yuliskov/MediaServiceCore"
+SMARTTUBE_ENGINE_KEYS = ("SMARTTUBE_MEDIA_SERVICE_REF", "SMARTTUBE_SHARED_MODULES_REF")
+
+
+def smarttube_submodules(commit: str) -> tuple[str, str]:
+    tree = github(f"/repos/{SMARTTUBE_REPO}/git/trees/{commit}").get("tree", [])
     entries = {e.get("path"): e.get("sha") for e in tree}
     msc = entries.get("MediaServiceCore")
     shared = entries.get("SharedModules")
     if not msc or not shared:
         raise RuntimeError("SmartTube release does not expose MediaServiceCore/SharedModules submodule pins")
+    return msc, shared
+
+
+def smarttube_latest() -> dict[str, str]:
+    """Release baseline shown in About: the newest SmartTube Stable."""
+    rel = latest_release(SMARTTUBE_REPO, lambda r: "stable" in (r.get("name") or "").lower())
+    tag = rel["tag_name"]
+    commit = resolve_tag_commit(SMARTTUBE_REPO, tag)
     name = (rel.get("name") or tag).strip()
     return {
         "SMARTTUBE_VERSION": name,
         "SMARTTUBE_TAG": tag,
         "SMARTTUBE_REF": commit,
-        "SMARTTUBE_MEDIA_SERVICE_REF": msc,
-        "SMARTTUBE_SHARED_MODULES_REF": shared,
     }
+
+
+def smarttube_engine_latest(current: dict[str, str]) -> dict[str, str]:
+    """
+    YouTube engine pair (MediaServiceCore + SharedModules) from the newest SmartTube release,
+    Beta included: YouTube player changes are fixed in Betas weeks before the next Stable, and a
+    Stable-only engine stops resolving streams (HTTP 403). Taken as the pair upstream shipped,
+    and only when MediaServiceCore moves forward, so a hand-picked newer pin is never undone.
+    """
+    keep = {key: current[key] for key in SMARTTUBE_ENGINE_KEYS if current.get(key)}
+    releases = github(f"/repos/{SMARTTUBE_REPO}/releases?per_page=30")
+    for rel in releases:
+        if rel.get("draft"):
+            continue
+        msc, shared = smarttube_submodules(resolve_tag_commit(SMARTTUBE_REPO, rel["tag_name"]))
+        break
+    else:
+        raise RuntimeError(f"No published release found for {SMARTTUBE_REPO}")
+    old = keep.get("SMARTTUBE_MEDIA_SERVICE_REF", "")
+    if len(keep) == len(SMARTTUBE_ENGINE_KEYS):
+        if same_pin(old, msc, "SMARTTUBE_MEDIA_SERVICE_REF"):
+            return keep
+        if github(f"/repos/{MEDIA_SERVICE_REPO}/compare/{old}...{msc}").get("status") != "ahead":
+            return keep
+    return {"SMARTTUBE_MEDIA_SERVICE_REF": msc, "SMARTTUBE_SHARED_MODULES_REF": shared}
+
+
+def prepare_smarttube() -> bool:
+    """Fetch the pinned engine pair and apply our live patches; False when a patch no longer applies."""
+    return subprocess.run([str(ROOT / "scripts" / "fetch_smarttube_engine.sh")]).returncode == 0
 
 
 def mpv_latest() -> dict[str, str]:
@@ -342,6 +380,7 @@ def main() -> int:
     current_libvlc = latest_libvlc = None
     if include_rest:
         latest.update(smarttube_latest())
+        latest.update(smarttube_engine_latest(current))
         latest.update(mpv_latest())
         latest.update(ffmpeg_latest())
         latest.update(projectm_latest())
@@ -407,6 +446,8 @@ def main() -> int:
         marker = "UPDATE" if current_libvlc != latest_libvlc else "ok"
         changed |= current_libvlc != latest_libvlc
         print(f"  {'libVLC':22} {current_libvlc:44} -> {latest_libvlc:44} [{marker}]")
+    smarttube_engine_changed = any(
+        key in latest and not same_pin(current.get(key, ""), latest[key], key) for key in SMARTTUBE_ENGINE_KEYS)
     libretrodroid_changed = ("LIBRETRODROID_COMMIT" in latest
                              and current.get("LIBRETRODROID_COMMIT") != latest["LIBRETRODROID_COMMIT"])
 
@@ -428,6 +469,7 @@ def main() -> int:
         old_libretrodroid = current.get("LIBRETRODROID_COMMIT", "")
         old_libretrodroid_pins = {key: current.get(key, "") for key in LIBRETRODROID_KEYS}
         old_moonlight = {key: current.get(key, "") for key in ("MOONLIGHT_ANDROID_TAG", "MOONLIGHT_ANDROID_REF")}
+        old_smarttube_engine = {key: current.get(key, "") for key in SMARTTUBE_ENGINE_KEYS}
         updates = {}
         if "SVPFLOW_REF" in latest and current["SVPFLOW_REF"] != latest["SVPFLOW_REF"]:
             print("Preparing matching SVP Rust pins, Cargo.lock, Vulkan shader and notices...")
@@ -471,6 +513,18 @@ def main() -> int:
             else:
                 print(f"Moonlight Android updated to {latest['MOONLIGHT_ANDROID_TAG']}. Build with "
                       "MOONLIGHT_NATIVE=1 and test pairing, streaming and input before committing.")
+        if smarttube_engine_changed:
+            # scripts/patch_smarttube_compat.py edits exact upstream sources: keep the new engine
+            # only when the patchset still applies and checks, otherwise the build would stop.
+            print("\nPreparing the SmartTube engine at the new pins to check scripts/patch_smarttube_compat.py...")
+            if not prepare_smarttube():
+                current.update(old_smarttube_engine)
+                svp.apply_files({PROPS: render_props(current).encode()})
+                prepare_smarttube()
+                print(f"WARNING: SmartTube engine kept at MediaServiceCore {old_smarttube_engine['SMARTTUBE_MEDIA_SERVICE_REF']}: "
+                      f"the compat patchset does not apply to {latest['SMARTTUBE_MEDIA_SERVICE_REF']}. Update "
+                      "scripts/patch_smarttube_compat.py, then set SMARTTUBE_MEDIA_SERVICE_REF and "
+                      "SMARTTUBE_SHARED_MODULES_REF by hand.")
         if include_svp:
             print("\nUpdated managed pins and matching SVP source assets (no native build).")
             print("The next normal build detects changed native inputs and rebuilds affected runtimes automatically.")
