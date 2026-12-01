@@ -42,13 +42,32 @@ internal val LocalBrowseRightIndexFocus = staticCompositionLocalOf<FocusRequeste
 internal class ScrollListActions {
     private class Target(val view: View, val actions: FocusRequester, val up: (() -> FocusRequester)?)
     private val targets = linkedMapOf<Any, Target>()
-    fun register(owner: Any, view: View, requester: FocusRequester, up: (() -> FocusRequester)? = null) { targets[owner] = Target(view, requester, up) }
-    fun unregister(owner: Any) { targets.remove(owner) }
+    private var requestOrder: List<Target>? = null
+
+    fun register(owner: Any, view: View, requester: FocusRequester, up: (() -> FocusRequester)? = null) {
+        targets[owner] = Target(view, requester, up)
+        requestOrder = null
+    }
+
+    fun unregister(owner: Any) {
+        if (targets.remove(owner) != null) requestOrder = null
+    }
+
     fun requestFocus(view: View): Boolean = request(view) { it.actions }
     /** Up out of the top of a page list: the page's next stage up (filter, chips), else its actions. */
     fun requestUpFocus(view: View): Boolean = request(view) { it.up?.invoke() } || requestFocus(view)
-    private fun request(view: View, pick: (Target) -> FocusRequester?): Boolean = targets.values.toList().asReversed().any { target ->
-        target.view === view && pick(target)?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true
+
+    private fun request(view: View, pick: (Target) -> FocusRequester?): Boolean {
+        // Focus callbacks may register/dispose targets synchronously. Keep the existing
+        // per-request snapshot semantics, but rebuild only after actual registration changes.
+        val ordered = requestOrder ?: targets.values.toList().also { requestOrder = it }
+        for (index in ordered.lastIndex downTo 0) {
+            val target = ordered[index]
+            if (target.view === view &&
+                pick(target)?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true
+            ) return true
+        }
+        return false
     }
 }
 
