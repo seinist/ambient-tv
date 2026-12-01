@@ -29,6 +29,32 @@ static bool reference_spatial_supported(const struct ambient_hdrplus *m,
     return true;
 }
 
+static bool reference_curve_key_equal(const struct ambient_hdrplus *a,
+    const struct ambient_hdrplus *b)
+{
+    if (!a || !b || a->window_count<1 || a->window_count>3 ||
+        a->window_count != b->window_count || a->target_nits != b->target_nits)
+        return false;
+    for (unsigned i=0; i<a->window_count; ++i) {
+        const struct ambient_hdrplus_window *x=&a->windows[i], *y=&b->windows[i];
+        float xp=ambient_hdrplus_normalization_nits(a,x);
+        float yp=ambient_hdrplus_normalization_nits(b,y);
+        float am,at,bm,bt;
+        if (!ambient_hdrplus_grid_factor(&a->mastering_grid,x,&am) ||
+            !ambient_hdrplus_grid_factor(&a->targeted_grid,x,&at) ||
+            !ambient_hdrplus_grid_factor(&b->mastering_grid,y,&bm) ||
+            !ambient_hdrplus_grid_factor(&b->targeted_grid,y,&bt) || am!=bm || at!=bt)
+            return false;
+        if (xp!=yp || x->tone_mapping!=y->tone_mapping || x->average!=y->average || x->knee_x!=y->knee_x ||
+            x->knee_y!=y->knee_y || x->anchor_count!=y->anchor_count ||
+            x->anchor_count>15)
+            return false;
+        for (unsigned j=0; j<x->anchor_count; ++j)
+            if (x->anchors[j]!=y->anchors[j]) return false;
+    }
+    return true;
+}
+
 static uint32_t grid_rng=613;
 static uint32_t grid_random(void)
 {
@@ -62,6 +88,32 @@ static void test_shared_grid_admission(void)
             if(trial%37==0)w->fraction=INFINITY;
             if(trial%41==0)w->maxscl[0]=0;
             if(trial%43==0)w->saturation_weight=64,w->saturation_mapping=true;
+        }
+        struct ambient_hdrplus changed=m;
+        unsigned wi=grid_random()%m.window_count;
+        switch(trial%8){
+        case 0: changed.windows[wi].average=0.25f;break;
+        case 1: changed.windows[wi].fraction=0.f;break;
+        case 2: changed.mastering_grid.values[0][0]=16;break;
+        case 3: changed.windows[wi].maxscl[0]=0.2f;break;
+        case 4: changed.target_nits=2000;break;
+        case 5: changed.windows[wi].knee_x=0.5f;break;
+        default: break;
+        }
+        assert(reference_curve_key_equal(&m,&changed)==ambient_hdrplus_curve_key_equal(&m,&changed));
+        struct ambient_hdrplus_factors prepared;
+        if(ambient_hdrplus_prepare_factors(&m,&prepared)){
+            for(unsigned i=0;i<m.window_count;i++){
+                float sm,tm,ss,ts,ps,pt;
+                const struct ambient_hdrplus_window *w=&m.windows[i];
+                assert(ambient_hdrplus_grid_factor(&m.mastering_grid,w,&sm));
+                assert(ambient_hdrplus_grid_factor(&m.targeted_grid,w,&tm));
+                assert(sm==prepared.mastering[i] && tm==prepared.targeted[i]);
+                assert(ambient_hdrplus_normalization_nits(&m,w)==prepared.normalization[i]);
+                assert(ambient_hdrplus_saturation_scales(&m,w,1000,203,&ss,&ts));
+                assert(ambient_hdrplus_saturation_scales_prepared(&m,w,1000,203,sm,tm,&ps,&pt));
+                assert(ss==ps && ts==pt);
+            }
         }
         struct ambient_hdrplus_mask a[2],b[2];bool la,lb;
         bool old=reference_spatial_supported(&m,200,200,a,&la);

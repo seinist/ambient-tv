@@ -25,6 +25,7 @@ struct ambient_hdrplus_spatial {
     // x/y knee, normalized output peak and direct-authored mode flag.
     float authored[3][4];
     struct ambient_hdrplus previous;
+    struct ambient_hdrplus_factors previous_factors;
     float output_min, output_max;
 };
 static inline void ambient_hdrplus_spatial_destroy(pl_gpu gpu, struct ambient_hdrplus_spatial *s)
@@ -34,53 +35,24 @@ static inline void ambient_hdrplus_spatial_destroy(pl_gpu gpu, struct ambient_hd
     pl_tex_destroy(gpu,&s->output);
     s->valid=false;
 }
-/* Only parameters consumed by the LUT generator belong to its cache key.
- * Moving windows and updated distributions must not trigger GPU LUT uploads.
- * Compare fields, not struct bytes (which include padding and unused slots). */
-static inline bool ambient_hdrplus_curve_key_equal(const struct ambient_hdrplus *a,
-    const struct ambient_hdrplus *b)
+static inline bool ambient_hdrplus_spatial_curves_prepared(pl_gpu gpu, struct ambient_hdrplus_spatial *s,
+    const struct ambient_hdrplus *m, const struct ambient_hdrplus_factors *factors,
+    float out_min, float out_max)
 {
-    if (!a || !b || a->window_count<1 || a->window_count>3 ||
-        a->window_count != b->window_count || a->target_nits != b->target_nits)
-        return false;
-    for (unsigned i=0; i<a->window_count; ++i) {
-        const struct ambient_hdrplus_window *x=&a->windows[i], *y=&b->windows[i];
-        float xp=ambient_hdrplus_normalization_nits(a,x);
-        float yp=ambient_hdrplus_normalization_nits(b,y);
-        float am,at,bm,bt;
-        if (!ambient_hdrplus_grid_factor(&a->mastering_grid,x,&am) ||
-            !ambient_hdrplus_grid_factor(&a->targeted_grid,x,&at) ||
-            !ambient_hdrplus_grid_factor(&b->mastering_grid,y,&bm) ||
-            !ambient_hdrplus_grid_factor(&b->targeted_grid,y,&bt) || am!=bm || at!=bt)
-            return false;
-        if (xp!=yp || x->tone_mapping!=y->tone_mapping || x->average!=y->average || x->knee_x!=y->knee_x ||
-            x->knee_y!=y->knee_y || x->anchor_count!=y->anchor_count ||
-            x->anchor_count>15)
-            return false;
-        for (unsigned j=0; j<x->anchor_count; ++j)
-            if (x->anchors[j]!=y->anchors[j]) return false;
-    }
-    return true;
-}
-static inline bool ambient_hdrplus_spatial_curves(pl_gpu gpu, struct ambient_hdrplus_spatial *s,
-    const struct ambient_hdrplus *m, float out_min, float out_max)
-{
-    if (!gpu || !s || !m || m->window_count<1 || m->window_count>3 ||
+    if (!gpu || !s || !m || !factors || m->window_count<1 || m->window_count>3 ||
         !isfinite(out_min) || !isfinite(out_max) || out_min<0.f || out_max<=out_min)
         return false;
     if (s->valid && s->output_min==out_min && s->output_max==out_max &&
-        ambient_hdrplus_curve_key_equal(&s->previous,m)) return true;
+        ambient_hdrplus_curve_key_equal_prepared(&s->previous,&s->previous_factors,m,factors)) return true;
     s->valid=false;
     for (unsigned i=0;i<m->window_count;++i) {
         const struct ambient_hdrplus_window *w=&m->windows[i];
-        float peak=ambient_hdrplus_normalization_nits(m,w);
+        float peak=factors->normalization[i];
         if (!isfinite(peak) || peak<=out_min || peak>10000.f ||
             !isfinite(w->average) || w->average<0.f || w->average>1.f ||
             w->anchor_count>15 ||
             (w->tone_mapping && !ambient_hdrplus_usable_curve(w,m->target_nits))) return false;
-        float source_factor,target_factor;
-        if (!ambient_hdrplus_grid_factor(&m->mastering_grid,w,&source_factor) ||
-            !ambient_hdrplus_grid_factor(&m->targeted_grid,w,&target_factor)) return false;
+        float target_factor=factors->targeted[i];
         float target_peak=out_max*target_factor;
         if (peak<=out_min || target_peak<=out_min) return false;
         float dst=fminf(peak,target_peak);
@@ -145,8 +117,23 @@ static inline bool ambient_hdrplus_spatial_curves(pl_gpu gpu, struct ambient_hdr
         .w=AMBIENT_HDRPLUS_LUT_SIZE,.h=3,.format=fmt,.sampleable=true,.host_writable=true)))
         return false;
     if (!pl_tex_upload(gpu,pl_tex_transfer_params(.tex=s->lut,.ptr=s->curves))) return false;
-    s->previous=*m;s->output_min=out_min;s->output_max=out_max;s->valid=true;
+    s->previous=*m;s->previous_factors=*factors;
+    s->output_min=out_min;s->output_max=out_max;s->valid=true;
     return true;
+}
+/* Standalone callers still validate the complete scene factors. */
+static inline bool ambient_hdrplus_spatial_curves(pl_gpu gpu, struct ambient_hdrplus_spatial *s,
+    const struct ambient_hdrplus *m, float out_min, float out_max)
+{
+    if (!gpu || !s || !m || m->window_count<1 || m->window_count>3 ||
+        !isfinite(out_min) || !isfinite(out_max) || out_min<0.f || out_max<=out_min)
+        return false;
+    struct ambient_hdrplus_factors factors;
+    if (!ambient_hdrplus_prepare_factors(m,&factors)) {
+        s->valid=false;
+        return false;
+    }
+    return ambient_hdrplus_spatial_curves_prepared(gpu,s,m,&factors,out_min,out_max);
 }
 static const char ambient_hdrplus_mask_glsl[] =
     "float ahp_weight(int i, vec2 p) {\n"
@@ -295,7 +282,8 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
         !full_x || !full_y) return false;
     struct ambient_hdrplus_mask masks[2];
     bool layering;
-    if (!ambient_hdrplus_spatial_supported(m,w,h,masks,&layering)) return false;
+    struct ambient_hdrplus_factors factors;
+    if (!ambient_hdrplus_spatial_prepare(m,w,h,masks,&layering,&factors)) return false;
     struct pl_color_space src=img->color,dst=target->color;
     // Do not mistake an inferred nominal peak for a characterized target.
     // Pinned libplacebo ignores static peak metadata below 100 nits.
@@ -309,7 +297,7 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
         .color=&dst,.metadata=PL_HDR_METADATA_HDR10,.scaling=PL_HDR_NITS,
         .out_min=&out_min,.out_max=&out_max));
     if (!(out_min>=0.f && out_max>out_min && out_max<=(hdr_target?10000.f:1000.f))) return false;
-    if (!ambient_hdrplus_spatial_curves(gpu,s,m,out_min,out_max)) return false;
+    if (!ambient_hdrplus_spatial_curves_prepared(gpu,s,m,&factors,out_min,out_max)) return false;
     pl_fmt fmt=pl_find_fmt(gpu,PL_FMT_FLOAT,4,16,0,PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_RENDERABLE | PL_FMT_CAP_LINEAR);
     if (!fmt || !pl_tex_recreate(gpu,&s->output,pl_tex_params(
         .w=w,.h=h,.format=fmt,.sampleable=true,.renderable=true))) return false;
@@ -330,9 +318,9 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
     float chroma_shift[2]={planar?uv_plane->shift_x:0.f,planar?uv_plane->shift_y:0.f};
     float sat[3]={0},sat_peak[3]={0},sat_source_scale[3]={0},sat_target_scale[3]={0};
     for(unsigned i=0;i<3;++i) {
-        const struct ambient_hdrplus_window *window=&m->windows[i<m->window_count?i:0];
-        float factor;
-        if (!ambient_hdrplus_grid_factor(&m->targeted_grid,window,&factor)) return false;
+        unsigned window_index=i<m->window_count?i:0;
+        const struct ambient_hdrplus_window *window=&m->windows[window_index];
+        float factor=factors.targeted[window_index];
         sat[i]=window->saturation_mapping?window->saturation_weight/8.f:0.f;
         sat_peak[i]=pl_hdr_rescale(PL_HDR_NITS,PL_HDR_NORM,out_max*factor);
         if(sat[i]>0.f){
@@ -342,7 +330,8 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
             if(!(mastering>0.f && mastering<=10000.f))
                 mastering=10000.f*ambient_hdrplus_source_peak(window,m->version);
             float authored=m->target_nits>0.f?m->target_nits:out_max;
-            if(!ambient_hdrplus_saturation_scales(m,window,mastering,authored,
+            if(!ambient_hdrplus_saturation_scales_prepared(m,window,mastering,authored,
+                factors.mastering[window_index],factor,
                 &sat_source_scale[i],&sat_target_scale[i])) sat[i]=0.f;
         }
     }

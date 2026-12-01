@@ -145,9 +145,75 @@ static inline float ambient_hdrplus_normalization_nits(const struct ambient_hdrp
     return ambient_hdrplus_normalization_from_factor(m,w,factor);
 }
 
+/* Frame-local validated factors; never reuse these for a different scene.
+ * Cache keys compare only parameters consumed by the LUT generator,
+ * not moving geometry, distributions, padding or inactive slots. */
+struct ambient_hdrplus_factors {
+    float mastering[3], targeted[3], normalization[3];
+};
+static inline bool ambient_hdrplus_prepare_factors(const struct ambient_hdrplus *m,
+    struct ambient_hdrplus_factors *out)
+{
+    if (!m || !out || m->window_count<1 || m->window_count>3 ||
+        !ambient_hdrplus_grid_valid(&m->mastering_grid) ||
+        !ambient_hdrplus_grid_valid(&m->targeted_grid)) return false;
+    struct ambient_hdrplus_factors f={0};
+    for(unsigned i=0;i<m->window_count;i++) {
+        const struct ambient_hdrplus_window *w=&m->windows[i];
+        if (!ambient_hdrplus_grid_factor_validated(&m->mastering_grid,w,&f.mastering[i]) ||
+            !ambient_hdrplus_grid_factor_validated(&m->targeted_grid,w,&f.targeted[i])) return false;
+        f.normalization[i]=ambient_hdrplus_normalization_from_factor(m,w,f.mastering[i]);
+    }
+    *out=f;
+    return true;
+}
+static inline bool ambient_hdrplus_curve_key_equal_prepared(const struct ambient_hdrplus *a,
+    const struct ambient_hdrplus_factors *af,const struct ambient_hdrplus *b,
+    const struct ambient_hdrplus_factors *bf)
+{
+    if (!a || !b || !af || !bf || a->window_count<1 || a->window_count>3 ||
+        a->window_count != b->window_count || a->target_nits != b->target_nits)
+        return false;
+    for (unsigned i=0; i<a->window_count; ++i) {
+        const struct ambient_hdrplus_window *x=&a->windows[i], *y=&b->windows[i];
+        if (af->mastering[i]!=bf->mastering[i] || af->targeted[i]!=bf->targeted[i] ||
+            af->normalization[i]!=bf->normalization[i] || x->tone_mapping!=y->tone_mapping ||
+            x->average!=y->average || x->knee_x!=y->knee_x || x->knee_y!=y->knee_y ||
+            x->anchor_count!=y->anchor_count || x->anchor_count>15)
+            return false;
+        for (unsigned j=0; j<x->anchor_count; ++j)
+            if (x->anchors[j]!=y->anchors[j]) return false;
+    }
+    return true;
+}
+static inline bool ambient_hdrplus_curve_key_equal(const struct ambient_hdrplus *a,
+    const struct ambient_hdrplus *b)
+{
+    if (!a || !b || a->window_count!=b->window_count || a->target_nits!=b->target_nits)
+        return false;
+    struct ambient_hdrplus_factors af,bf;
+    return ambient_hdrplus_prepare_factors(a,&af) && ambient_hdrplus_prepare_factors(b,&bf) &&
+        ambient_hdrplus_curve_key_equal_prepared(a,&af,b,&bf);
+}
+
 /* Annex B.11 luminance scales for saturation: both actual-peak factors
  * participate or neither. Separate these scales from display adaptation.
  * Fallback mastering peak is supplied by the caller if ST2086 is absent. */
+static inline bool ambient_hdrplus_saturation_scales_prepared(const struct ambient_hdrplus *m,
+    const struct ambient_hdrplus_window *w,float mastering_nits,float target_nits,
+    float sm,float tm,float *source_scale,float *target_scale)
+{
+    if(!m||!w||!source_scale||!target_scale||
+        !(mastering_nits>0.f&&mastering_nits<=10000.f)||
+        !(target_nits>0.f&&target_nits<=10000.f))return false;
+    float peak=10000.f*fmaxf(w->maxscl[0],fmaxf(w->maxscl[1],w->maxscl[2]));
+    if(m->mastering_grid.rows&&m->targeted_grid.rows&&w->fraction>0.f&&peak>0.f){
+        *source_scale=sm*peak;*target_scale=tm*peak;
+    }else{
+        *source_scale=mastering_nits;*target_scale=target_nits;
+    }
+    return true;
+}
 static inline bool ambient_hdrplus_saturation_scales(const struct ambient_hdrplus *m,
     const struct ambient_hdrplus_window *w,float mastering_nits,float target_nits,
     float *source_scale,float *target_scale)
@@ -158,13 +224,8 @@ static inline bool ambient_hdrplus_saturation_scales(const struct ambient_hdrplu
     float sm,tm;
     if(!ambient_hdrplus_grid_factor(&m->mastering_grid,w,&sm)||
        !ambient_hdrplus_grid_factor(&m->targeted_grid,w,&tm))return false;
-    float peak=10000.f*fmaxf(w->maxscl[0],fmaxf(w->maxscl[1],w->maxscl[2]));
-    if(m->mastering_grid.rows&&m->targeted_grid.rows&&w->fraction>0.f&&peak>0.f){
-        *source_scale=sm*peak;*target_scale=tm*peak;
-    }else{
-        *source_scale=mastering_nits;*target_scale=target_nits;
-    }
-    return true;
+    return ambient_hdrplus_saturation_scales_prepared(m,w,mastering_nits,target_nits,
+        sm,tm,source_scale,target_scale);
 }
 /* Sections 6.1 and 6.7 define overlap in terms of selected pixel
  * centers, not the axis-aligned bounding boxes of selectors. At each
@@ -217,25 +278,20 @@ static inline bool ambient_hdrplus_masks_disjoint(const struct ambient_hdrplus_m
     return true;
 }
 
-static inline bool ambient_hdrplus_spatial_supported(const struct ambient_hdrplus *m,
-    unsigned width, unsigned height, struct ambient_hdrplus_mask masks[2], bool *layering)
+static inline bool ambient_hdrplus_spatial_prepare(const struct ambient_hdrplus *m,
+    unsigned width, unsigned height, struct ambient_hdrplus_mask masks[2], bool *layering,
+    struct ambient_hdrplus_factors *factors)
 {
     if (!m || !masks || !layering || m->window_count<1 || m->window_count>3 ||
         !isfinite(m->target_nits) || m->target_nits<0.f || m->target_nits>10000.f) return false;
     memset(masks,0,2*sizeof(*masks));
     *layering=m->window_count>1 && m->windows[1].geometry.overlap==1;
-    // Each grid belongs to the scene, not an individual processing window.
-    // Validate its authored samples once, then interpolate for each window.
-    if (!ambient_hdrplus_grid_valid(&m->mastering_grid) ||
-        !ambient_hdrplus_grid_valid(&m->targeted_grid)) return false;
+    if (!ambient_hdrplus_prepare_factors(m,factors)) return false;
     for (unsigned i=0;i<m->window_count;++i) {
         const struct ambient_hdrplus_window *w=&m->windows[i];
         // A missing authored OOTF uses scene-statistics-based mapping.
-        float source_factor,target_factor;
-        if (!ambient_hdrplus_grid_factor_validated(&m->mastering_grid,w,&source_factor) ||
-            !ambient_hdrplus_grid_factor_validated(&m->targeted_grid,w,&target_factor) ||
-            (w->saturation_mapping && w->saturation_weight>63) ||
-            ambient_hdrplus_normalization_from_factor(m,w,source_factor)<=0.f) return false;
+        if ((w->saturation_mapping && w->saturation_weight>63) ||
+            factors->normalization[i]<=0.f) return false;
         if(w->tone_mapping && !ambient_hdrplus_usable_curve(w,m->target_nits))return false;
         if (i && !ambient_hdrplus_mask_init(&masks[i-1],&w->geometry,width,height))
             return false;
@@ -246,4 +302,11 @@ static inline bool ambient_hdrplus_spatial_supported(const struct ambient_hdrplu
     if(m->window_count==3 && m->windows[1].geometry.overlap!=m->windows[2].geometry.overlap &&
         !ambient_hdrplus_masks_disjoint(masks))return false;
     return true;
+}
+
+static inline bool ambient_hdrplus_spatial_supported(const struct ambient_hdrplus *m,
+    unsigned width, unsigned height, struct ambient_hdrplus_mask masks[2], bool *layering)
+{
+    struct ambient_hdrplus_factors factors;
+    return ambient_hdrplus_spatial_prepare(m,width,height,masks,layering,&factors);
 }
