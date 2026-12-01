@@ -34,6 +34,7 @@ struct Slot {
     std::optional<Submission> submission;
     Pool::Ticket ticket{};
     VkCommandBuffer cmd{};
+    RetiredCommandRecording recording;
     VkSemaphore reclaimed{};
     VkFence reclaim_fence{};
     void *texture{};
@@ -161,6 +162,7 @@ struct ambient_ahb_owner {
     }
 
     void init_cache(Slot &s) {
+        s.recording.invalidate();
         s.cache.emplace(c.physical, c.device, images, targets, samples,
                         ShaderCode{c.vert_words, c.vert_bytes},
                         ShaderCode{c.frag_words, c.frag_bytes}, pipeline_cache);
@@ -174,6 +176,7 @@ struct ambient_ahb_owner {
     }
     bool clear_texture(Slot &s) {
         if (s.texture && !c.destroy_texture(c.opaque, s.texture)) return false;
+        s.recording.invalidate();
         s.texture = nullptr;
         return true;
     }
@@ -335,15 +338,24 @@ struct ambient_ahb_owner {
         // Only fully retired slots are touched; keep their reusable targets.
         for (size_t i = 0; i < slot_count; ++i) {
             if (i != ticket.index && pool.state(i) == State::Free &&
-                slots[i].cache->may_alias(in.buffer, in.buffer_id, in.buffer_id_valid))
+                slots[i].cache->may_alias(in.buffer, in.buffer_id, in.buffer_id_valid)) {
+                slots[i].recording.invalidate();
                 slots[i].cache->evict_import_retired();
+            }
         }
+        // Cache matches implies prepare_retired cannot change any VkImage,
+        // descriptor set, pipeline or framebuffer referenced by the command.
+        // On every other path invalidate before the first possible mutation.
+        bool exact_cache_hit = s.cache->matches(in.buffer, in.width, in.height, format,
+            c.descriptor_count, in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+        if (!exact_cache_hit) s.recording.invalidate();
         VkResult result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
                                                     in.buffer_id, in.buffer_id_valid, in.raw_yuv);
         // Retry exactly once after retiring cached resources. Never wait for
         // or evict an active slot; the existing renderer fallback remains.
         if ((result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) &&
             evict_for_memory_pressure(ticket.index)) {
+            exact_cache_hit = false;
             result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
                                                in.buffer_id, in.buffer_id_valid, in.raw_yuv);
         }
@@ -359,17 +371,26 @@ struct ambient_ahb_owner {
             if (!s.texture) { cancel(s); return VK_ERROR_FORMAT_NOT_SUPPORTED; }
             s.width = in.width; s.height = in.height; s.format = format;
         }
-        if ((result = commands.reset(s.cmd, 0)) != VK_SUCCESS) return cancel_before_submit(s, result);
-        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        if ((result = commands.begin(s.cmd, &begin)) != VK_SUCCESS) return cancel_before_submit(s, result);
-        auto image = s.cache->imported()->image();
-        if (!record_foreign_acquire(commands.barrier, s.cmd, image, c.family) ||
-            !s.cache->pass()->record(s.cmd, in.crop) ||
-            !record_foreign_release(commands.barrier, s.cmd, image, c.family)) {
-            cancel(s); return VK_ERROR_INITIALIZATION_FAILED;
+        // All previous conversion and consumer work has retired before this
+        // slot is acquired. Reuse an executable recording only for an exact
+        // cache/crop match. Fresh decoder fences still gate every submission.
+        if (!exact_cache_hit || !s.recording.matches(in.crop)) {
+            s.recording.invalidate();
+            if ((result = commands.reset(s.cmd, 0)) != VK_SUCCESS) return cancel_before_submit(s, result);
+            VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            // Preserve the driver's one-time recording hint for new resources.
+            // A repeat hit warrants a reusable (not simultaneous-use) recording.
+            begin.flags = exact_cache_hit ? 0 : VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            if ((result = commands.begin(s.cmd, &begin)) != VK_SUCCESS) return cancel_before_submit(s, result);
+            auto image = s.cache->imported()->image();
+            if (!record_foreign_acquire(commands.barrier, s.cmd, image, c.family) ||
+                !s.cache->pass()->record(s.cmd, in.crop) ||
+                !record_foreign_release(commands.barrier, s.cmd, image, c.family)) {
+                cancel(s); return VK_ERROR_INITIALIZATION_FAILED;
+            }
+            if ((result = commands.end(s.cmd)) != VK_SUCCESS) return cancel_before_submit(s, result);
+            s.recording.publish(exact_cache_hit, in.crop);
         }
-        if ((result = commands.end(s.cmd)) != VK_SUCCESS) return cancel_before_submit(s, result);
         if (!s.submission) s.submission.emplace(c.device, sync, true);
         {
             QueueLock lock(c);

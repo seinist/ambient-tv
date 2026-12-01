@@ -3,6 +3,26 @@
 
 using namespace ambient::vlc_ahb;
 int main() {
+    {
+        RetiredCommandRecording recording;
+        const float full[4] = {0, 0, 1, 1};
+        const float cropped[4] = {0.1f, 0.1f, 0.8f, 0.8f};
+        const float signed_zero[4] = {-0.0f, 0, 1, 1};
+        assert(!recording.matches(full));
+        recording.publish(false, full); // one-time recording
+        assert(!recording.matches(full));
+        recording.publish(true, full);  // repeat cache hit
+        assert(recording.matches(full) && !recording.matches(cropped));
+        assert(!recording.matches(signed_zero)); // exact push constant bits
+        recording.invalidate(); // resource mutation or failed recording
+        assert(!recording.matches(full));
+        recording.publish(true, cropped);
+        assert(recording.matches(cropped) && !recording.matches(full));
+        recording.invalidate();
+        assert(!recording.matches(cropped));
+        recording.publish(false, cropped);
+        assert(!recording.matches(cropped));
+    }
     using Pool = SlotPool<2>;
     using State = Pool::State;
     {

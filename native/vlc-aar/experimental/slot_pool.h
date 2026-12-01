@@ -2,9 +2,28 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 
 namespace ambient::vlc_ahb {
+
+// Owner-thread-only executable command cache. The caller must establish full
+// slot retirement and invalidate before mutating ANY recorded resource.
+// A one-time recording or a failed recording must never be resubmitted.
+class RetiredCommandRecording {
+public:
+    void invalidate() { reusable_ = false; }
+    bool matches(const float (&crop)[4]) const {
+        return reusable_ && std::memcmp(crop_, crop, sizeof(crop_)) == 0;
+    }
+    void publish(bool reusable, const float (&crop)[4]) {
+        reusable_ = reusable;
+        if (reusable) std::memcpy(crop_, crop, sizeof(crop_));
+    }
+private:
+    float crop_[4]{};
+    bool reusable_{};
+};
 
 // Owner-thread-only bounded slot scheduler. No frame may overwrite a target
 // still used by either Vulkan conversion or libplacebo. Tickets prevent stale
