@@ -2971,6 +2971,21 @@ mod gpu_tests{
                         assert_eq!(ambient_svp_hdr_scene_push(scene,pair,0,frame),1);
                         let f=(&*pair).hdr_jobs[0].as_ref().unwrap().scene_frame().unwrap();
                         assert_eq!(f.maxscl,if frame==0{[100000,100000,0]}else{[0,100000,0]});
+                        // Independent 70-digit Decimal PQ reference for
+                        // half-float 0x3bfc, before metadata quantization.
+                        // 66x34 also exercises inactive workgroup edge lanes.
+                        let low_pixels=if frame==0{0}else{23*u64::from(h)};
+                        let full_pixels=u64::from(w)*u64::from(h)-low_pixels;
+                        assert_eq!(f.linear_sum,full_pixels*1_000_000_000+low_pixels*981_519_298);
+                        assert_eq!(f.bins[98152],low_pixels as u32);
+                        assert_eq!(f.bins[100000],full_pixels as u32);
+                        let mut stats=HdrResult::default();
+                        assert_eq!(ambient_svp_vk_hdr_read(pair,0,&mut stats,1),1);
+                        let n=low_pixels+full_pixels;
+                        for (j,pct) in schema.into_iter().enumerate(){
+                            let rank=if pct==99{n-n/5000}else{(n*u64::from(pct)).div_ceil(100).max(1)};
+                            assert_eq!(stats.percentiles[j],if rank<=low_pixels{98152}else{100000});
+                        }
                         assert_eq!((f.fraction*1000.0).round() as u32,if frame==0{643}else{811});
                         assert_eq!(ambient_svp_vk_release(pair),1);
                     }
