@@ -11,6 +11,8 @@ data class AudioRouteCapabilities(
     val profile: String = "tv",
     /** AudioDeviceInfo types behind this route, routed device first; display and logs only. */
     val outputTypes: List<Int> = emptyList(),
+    /** Runtime port IDs of the selected devices, not persisted and not logged. */
+    val outputDeviceIds: Set<Int> = emptySet(),
 )
 
 /** Bitstream formats "Passthrough erzwingen" may try without the output confirming them. Lossless
