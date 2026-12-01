@@ -71,6 +71,7 @@ internal class DtsHdDecoder(
     @Volatile var delegate: Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException>? = null
         private set
     private var staging: DecoderInputBuffer? = null
+    private var delegateChosenByEos = false
     private var startTimeUs = 0L
     private var callback: Pair<Decoder.Callback, Executor>? = null
 
@@ -109,6 +110,7 @@ internal class DtsHdDecoder(
         } else DtsCoreDecoder(inputFormat)
         next.setOutputStartTimeUs(startTimeUs)
         callback?.let { (cb, executor) -> next.setCallback(cb, executor) }
+        delegateChosenByEos = inputBuffer.isEndOfStream
         delegate = next
         staging = null
         val target = next.dequeueInputBuffer() ?: throw DecoderException("DTS-HD decoder has no input buffer")
@@ -119,9 +121,18 @@ internal class DtsHdDecoder(
     override fun dequeueOutputBuffer(): SimpleDecoderOutputBuffer? = delegate?.dequeueOutputBuffer()
 
     override fun flush() {
-        // Core presence is a property of the stream; keep the chosen path across seeks.
         staging = null
-        delegate?.flush()
+        if (delegateChosenByEos) {
+            // EOS before any audio needed a delegate only to forward EOS. After
+            // a seek, inspect the first real packet instead of retaining a guess.
+            val retired = delegate
+            delegate = null
+            delegateChosenByEos = false
+            retired?.release()
+        } else {
+            // Core presence established by audio data is stable across seeks.
+            delegate?.flush()
+        }
     }
 
     override fun release() { delegate?.release() }
