@@ -1209,6 +1209,9 @@ class VlcPlaybackController(
 
     private fun applyAudioLiveOptions() {
         if (nativeCommandsBlocked()) return
+        // The current codec may still describe the outgoing/default track. Reapply
+        // the latest options when the pending native selection is acknowledged.
+        if (nativeMediaOpened && (pendingAudioTrackId != null || audioSelectionIntent.deferred != null)) return
         // A transport change needs a fresh AudioTrack, including PCM width changes.
         // Leave the actual selection and clock intact until the stop/reopen path owns them.
         if (nativeMediaOpened && appliedAudioDevice != requestedAudioDevice()) {
@@ -2677,6 +2680,10 @@ class VlcPlaybackController(
                     }
                     if (id < 0 && selected < 0) updateSourceCodec(null, null, selected)
                     else refreshSelectedAudioCodec(selected)
+                    // Codec discovery can retire this player. If it did not, also
+                    // apply options that arrived while selection was pending.
+                    if (!nativeCommandsBlocked() && player === selectedPlayer && !openingOrRestarting)
+                        applyAudioLiveOptions()
                     return
                 }
                 if (!accepted && id >= 0 && trackAccess.getAudioTracks().any { it.id == id })
