@@ -1332,10 +1332,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun requestAudioFallback(positionMs: Long, cause: String) {
-        if (changingItem) return
+        if (changingItem || serverAudioFallbackInFlight) return
         val current = _uiState.value as? PlayerUiState.Ready ?: return
-        if (activeAudioOptions().conversionLocation == "server" && supportsServerAudioConversion(current.sourceRatingKey) &&
-            serverAudioFallbackCodec == null && !serverAudioConversionRejected && !serverAudioFallbackInFlight) {
+        if (shouldAttemptServerAudioRecovery(activeAudioOptions(), supportsServerAudioConversion(current.sourceRatingKey),
+                serverAudioFallbackCodec != null, serverAudioConversionRejected)) {
             val track = com.ambient.tv.data.local.audioTrackForConversion(current.audioTracks,
                 current.preferredAudioLanguage, appPreferences.audioSettings.tracks)
             startServerAudioFallback(current, positionMs,
@@ -1457,6 +1457,14 @@ class PlayerViewModel @Inject constructor(
                         Timber.w(error, "Server audio conversion to %s failed", codec)
                         if (onComplete != null) {
                             notifyResult("playback:seek", success = false, kind = NoticeKind.PLAYBACK, failureMessage = R.string.player_seek_failed)
+                        } else if (current.playbackMode == PlaybackMode.DIRECT_PLAY && serverAudioFallbackCodec == null) {
+                            // Return to the original source and use the bounded local recovery
+                            // policy. Do not retry the same rejected server conversion.
+                            serverAudioConversionRejected = true
+                            serverAudioFallbackInFlight = false
+                            _uiState.value = current
+                            postAudioRecoveryNotice(R.string.notice_audio_conversion_failed, failed = true)
+                            requestAudioFallback(positionMs, "server audio conversion rejected")
                         } else {
                             serverAudioFallbackCodec = codec
                             _uiState.value = PlayerUiState.Error(context.getString(R.string.player_audio_conversion_failed))
