@@ -189,7 +189,7 @@ private fun InteractiveScrollbar(
                     input.horizontalPress = event.key
                     scrolling.stop()
                 }
-                if (event.type == KeyEventType.KeyUp && input.input.horizontalPress == event.key) {
+                if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
                     input.horizontalPress = null
                     if (contentFocus == null || !runCatching {
                             contentFocus.requestFocus(FocusDirection.Left)
@@ -204,7 +204,7 @@ private fun InteractiveScrollbar(
                     input.horizontalPress = event.key
                     scrolling.stop()
                 }
-                if (event.type == KeyEventType.KeyUp && input.input.horizontalPress == event.key) {
+                if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
                     input.horizontalPress = null
                     // Prefer adjacent controls, then the owning modal footer/page header.
                     // An explicit modal target must never fall through to the page behind it.
