@@ -125,7 +125,47 @@ static void test_grid_reader(void)
     }
 }
 
+static bool reference_padding(struct ambient_hdrplus_bits r,bool *canonical)
+{
+    const size_t remaining = r.bits - r.pos;
+    const unsigned align = (8u - (unsigned)(r.pos & 7u)) & 7u;
+    *canonical = remaining == align;
+    uint32_t v;
+    if (remaining && align) { if(!ambient_hdrplus_read(&r,1,&v))return false; }
+    while (r.pos < r.bits) { if(!ambient_hdrplus_read(&r,1,&v)||v)return false; }
+    return true;
+}
+static void test_padding_reader(void)
+{
+    uint8_t bytes[2];
+    for(unsigned pattern=0;pattern<65536;pattern++){
+        bytes[0]=(uint8_t)pattern;bytes[1]=(uint8_t)(pattern>>8);
+        for(size_t pos=0;pos<=16;pos++){
+            const struct ambient_hdrplus_bits r={bytes,16,pos};
+            bool a=false,b=false;
+            bool expected=reference_padding(r,&a);
+            bool actual=ambient_hdrplus_padding(&r,&b);
+            assert(expected==actual && a==b && r.pos==pos);
+        }
+    }
+    uint8_t legacy[1024]={0};
+    for(unsigned pos=0;pos<8;pos++){
+        legacy[0]=(uint8_t)(1u<<(7-pos));
+        struct ambient_hdrplus_bits r={legacy,sizeof(legacy)*8,pos};
+        bool a=false,b=false;
+        assert(reference_padding(r,&a)==ambient_hdrplus_padding(&r,&b));
+        assert(a==b && !b);
+        legacy[sizeof(legacy)-1]=1;
+        assert(!ambient_hdrplus_padding(&r,&b));
+        legacy[sizeof(legacy)-1]=0;
+    }
+    const struct ambient_hdrplus_bits empty={NULL,0,0};
+    bool canonical=false;
+    assert(ambient_hdrplus_padding(&empty,&canonical) && canonical);
+}
+
 int main(void) {
+    test_padding_reader();
     test_grid_reader();
     test_bit_reader();
     struct ambient_hdrplus m;

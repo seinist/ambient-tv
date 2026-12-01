@@ -168,6 +168,21 @@ static inline bool ambient_hdrplus_read(struct ambient_hdrplus_bits *r, unsigned
     *value = v;
     return true;
 }
+/* T.35 payloads end at a byte boundary. The first unused bit in a
+ * partial byte may be the SEI stop bit; every later bit must be zero.
+ * Do not change the reader: padding is the final syntax element. */
+static inline bool ambient_hdrplus_padding(const struct ambient_hdrplus_bits *r,
+    bool *canonical)
+{
+    if (r->pos > r->bits || (r->bits & 7u)) return false;
+    const unsigned align = (8u - (unsigned)(r->pos & 7u)) & 7u;
+    *canonical = r->bits - r->pos == align;
+    size_t byte = r->pos / 8, end = r->bits / 8;
+    if (align && (r->data[byte++] & ((1u << (align - 1)) - 1u))) return false;
+    for (; byte < end; ++byte)
+        if (r->data[byte]) return false;
+    return true;
+}
 static inline bool ambient_hdrplus_grid(struct ambient_hdrplus_bits *r,
                                         struct ambient_hdrplus_grid *g)
 {
@@ -294,11 +309,8 @@ static inline bool ambient_hdrplus_parse(const uint8_t *data, size_t size, struc
      * append whole zero bytes; preserve their metadata for playback
      * but do not describe the oversized payload as conforming.
      * Arbitrary extensions/nonzero padding remain unsupported. */
-    const size_t remaining = r.bits - r.pos;
-    const unsigned align = (8u - (unsigned)(r.pos & 7u)) & 7u;
-    bool canonical_padding = remaining == align;
-    if (remaining && align) { READ(1); /* zero fill or one stop bit */ }
-    while (r.pos < r.bits) { READ(1); if (v) return false; }
+    bool canonical_padding;
+    if (!ambient_hdrplus_padding(&r,&canonical_padding)) return false;
 #undef READ
     // Syntax compatibility is independent of checkable metadata validity.
     // Statistics derived from the source pixels cannot be verified here.
