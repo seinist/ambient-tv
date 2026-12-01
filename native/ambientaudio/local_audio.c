@@ -20,7 +20,7 @@ typedef struct {
     AVChannelLayout layout, input_layout;
     enum AVSampleFormat input_format;
     int input_rate, channels, ac3, queued_bytes;
-    int64_t base_us, samples, read_pts;
+    int64_t base_us, samples, read_pts, last_packet_pts;
     /* Input clock is independent of queued/encoded output and resampler delay. */
     int64_t input_clock_base, input_clock_samples;
     int input_clock_rate;
@@ -73,17 +73,26 @@ static int drain_encoder(Audio *a) {
 }
 static int encode_fifo(Audio *a, int final) {
     int r=0, count=a->encoder->frame_size;
+    if (count<=0) return AVERROR(EINVAL);
     while (av_audio_fifo_size(a->fifo)>=count || (final && av_audio_fifo_size(a->fifo)>0)) {
         AVFrame *f=av_frame_alloc(); if (!f) return AVERROR(ENOMEM);
         f->format=a->encoder->sample_fmt; f->sample_rate=48000; f->nb_samples=count;
-        av_channel_layout_copy(&f->ch_layout,&a->layout);
-        r=av_frame_get_buffer(f,0);
+        r=av_channel_layout_copy(&f->ch_layout,&a->layout);
+        if (r>=0) r=av_frame_get_buffer(f,0);
+        if (r>=0) r=av_samples_set_silence(f->extended_data,0,count,a->channels,f->format);
         if (r>=0) {
-            av_samples_set_silence(f->data,0,count,a->channels,f->format);
             int n=FFMIN(count,av_audio_fifo_size(a->fifo));
-            r=av_audio_fifo_read(a->fifo,(void **)f->data,n);
-            f->pts=a->samples; a->samples+=count;
-            if (r>=0) r=avcodec_send_frame(a->encoder,f);
+            r=av_audio_fifo_read(a->fifo,(void **)f->extended_data,n);
+            if (r>=0 && r!=n) r=AVERROR(EIO);
+            f->pts=a->samples;
+            if (r>=0) {
+                r=avcodec_send_frame(a->encoder,f);
+                if (r==AVERROR(EAGAIN)) {
+                    r=drain_encoder(a);
+                    if (r>=0) r=avcodec_send_frame(a->encoder,f);
+                }
+                if (r>=0) a->samples+=count;
+            }
         }
         av_frame_free(&f);
         if (r<0) return r;
@@ -120,6 +129,7 @@ static int convert(Audio *a, AVFrame *input) {
     if (n>0) {
         if (a->ac3) {
             r=av_audio_fifo_write(a->fifo,(void **)data,n);
+            if (r>=0 && r!=n) r=AVERROR(EIO);
             if (r>=0) r=encode_fifo(a,0);
         } else {
             r=enqueue(a,data[0],n*a->channels*2,a->base_us+av_rescale(a->samples,1000000,48000));
@@ -138,7 +148,12 @@ static int finish_segment(Audio *a) {
     do { r=convert(a,NULL); } while (r>0);
     if (r<0 || !a->ac3) return r;
     if ((r=encode_fifo(a,1))<0) return r;
-    if ((r=avcodec_send_frame(a->encoder,NULL))<0) return r;
+    r=avcodec_send_frame(a->encoder,NULL);
+    if (r==AVERROR(EAGAIN)) {
+        r=drain_encoder(a);
+        if (r>=0) r=avcodec_send_frame(a->encoder,NULL);
+    }
+    if (r<0 && r!=AVERROR_EOF) return r;
     return drain_encoder(a);
 }
 
@@ -176,7 +191,22 @@ static int convert_timed(Audio *a, AVFrame *f, int64_t fallback) {
     if (r>=0) a->input_clock_samples+=f->nb_samples;
     return r;
 }
+/* Keep decoder backpressure distinct from errors returned by the resampler,
+ * FIFO or encoder; a conversion failure must never be treated as decoder EAGAIN. */
+static int drain_decoder(Audio *a, int64_t fallback) {
+    AVFrame *f=av_frame_alloc();
+    if (!f) return AVERROR(ENOMEM);
+    int r;
+    while ((r=avcodec_receive_frame(a->decoder,f))>=0) {
+        int converted=convert_timed(a,f,fallback);
+        av_frame_unref(f);
+        if (converted<0) { av_frame_free(&f); return converted; }
+    }
+    av_frame_free(&f);
+    return r==AVERROR(EAGAIN)||r==AVERROR_EOF ? 0:r;
+}
 JNIEXPORT jboolean JNICALL JNI(supports)(JNIEnv *env,jclass cls,jstring name) {
+    if (!name) return JNI_FALSE;
     const char *s=(*env)->GetStringUTFChars(env,name,NULL);
     if (!s) return JNI_FALSE;
     int ok=avcodec_find_decoder_by_name(s)!=NULL;
@@ -186,22 +216,25 @@ JNIEXPORT jboolean JNICALL JNI(supportsAc3Encoder)(JNIEnv *env,jclass cls) {
     return avcodec_find_encoder_by_name("ac3")!=NULL;
 }
 JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env,jclass cls,jstring name,jbyteArray extra,jint channels,jboolean ac3) {
-    if (channels!=2 && channels!=6 && channels!=8) return 0;
+    if (!name || (channels!=2 && channels!=6 && channels!=8) || (ac3 && channels==8)) return 0;
     const char *s=(*env)->GetStringUTFChars(env,name,NULL); if (!s) return 0;
     const AVCodec *codec=avcodec_find_decoder_by_name(s);
     (*env)->ReleaseStringUTFChars(env,name,s); if (!codec) return 0;
     Audio *a=av_mallocz(sizeof(*a)); if (!a) return 0;
     a->channels=channels; a->ac3=ac3; a->base_us=AV_NOPTS_VALUE;
+    a->last_packet_pts=AV_NOPTS_VALUE;
     av_channel_layout_default(&a->layout,channels);
     a->decoder=avcodec_alloc_context3(codec); if (!a->decoder) goto fail;
     a->decoder->pkt_timebase=(AVRational){1,1000000};
     a->decoder->thread_count=1;
     int size=extra?(*env)->GetArrayLength(env,extra):0;
+    if (size>16*1024*1024) goto fail;
     if (size>0) {
         a->decoder->extradata=av_mallocz(size+AV_INPUT_BUFFER_PADDING_SIZE);
         if (!a->decoder->extradata) goto fail;
         a->decoder->extradata_size=size;
         (*env)->GetByteArrayRegion(env,extra,0,size,(jbyte *)a->decoder->extradata);
+        if ((*env)->ExceptionCheck(env)) goto fail;
     }
     if (avcodec_open2(a->decoder,codec,NULL)<0) goto fail;
     if (ac3) {
@@ -224,13 +257,16 @@ JNIEXPORT jint JNICALL JNI(send)(JNIEnv *env,jclass cls,jlong handle,jobject buf
         if ((r=av_new_packet(p,size))<0) { av_packet_free(&p); return r; }
         memcpy(p->data,data,size); p->pts=time;
     }
-    r=avcodec_send_packet(a->decoder,p); av_packet_free(&p); if (r<0) return r;
-    AVFrame *f=av_frame_alloc(); if (!f) return AVERROR(ENOMEM);
-    while ((r=avcodec_receive_frame(a->decoder,f))>=0) {
-        r=convert_timed(a,f,time); av_frame_unref(f); if (r<0) break;
+    r=avcodec_send_packet(a->decoder,p);
+    if (r==AVERROR(EAGAIN)) {
+        r=drain_decoder(a,a->last_packet_pts);
+        if (r>=0) r=avcodec_send_packet(a->decoder,p);
     }
-    av_frame_free(&f);
-    if (r!=AVERROR(EAGAIN) && r!=AVERROR_EOF && r<0) return r;
+    av_packet_free(&p);
+    if (r<0) return r;
+    if (buffer) a->last_packet_pts=time;
+    r=drain_decoder(a,a->last_packet_pts);
+    if (r<0) return r;
     if (!buffer) return finish_segment(a);
     return 0;
 }
