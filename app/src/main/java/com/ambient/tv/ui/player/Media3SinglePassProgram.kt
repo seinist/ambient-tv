@@ -63,7 +63,12 @@ internal class Media3SinglePassProgram private constructor(
     fun drawWithAuxiliary(inputTexId: Int, auxiliaryTexId: Int, frameSeed: Float, uniforms: () -> Unit) =
         drawInternal(inputTexId, auxiliaryTexId, frameSeed, uniforms)
 
-    private fun drawInternal(inputTexId: Int, auxiliaryTexId: Int, frameSeed: Float, uniforms: () -> Unit) {
+    /** Reuse one linked program for multiple axes, retaining static uniforms and LUT sampling. */
+    fun drawWithPassUniforms(inputTexId: Int, uniforms: () -> Unit, passUniforms: () -> Unit) =
+        drawInternal(inputTexId, 0, 0f, uniforms, passUniforms)
+
+    private fun drawInternal(inputTexId: Int, auxiliaryTexId: Int, frameSeed: Float, uniforms: () -> Unit,
+                             passUniforms: (() -> Unit)? = null) {
         check(configured) { "Single-pass shader is not configured" }
         check(inputTexId != 0) { "Single-pass shader requires a texture" }
         check((auxiliary >= 0) == (auxiliaryTexId != 0)) { "Invalid auxiliary texture" }
@@ -77,6 +82,7 @@ internal class Media3SinglePassProgram private constructor(
             GlUtil.checkGlError()
             uniformsDirty = false
         }
+        passUniforms?.invoke()
         // Vertex arrays and input textures can be changed by any other Media3 effect.
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         GLES20.glVertexAttribPointer(position, GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE,

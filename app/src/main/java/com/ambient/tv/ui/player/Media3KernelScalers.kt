@@ -192,15 +192,6 @@ internal class Media3KernelEffect(
     }
 }
 
-/** Parameters for one configured pass; the two separable axes share one GL program. */
-private class Media3KernelPassUniforms(
-    val inputSize: FloatArray,
-    val direction: FloatArray,
-    val sigmoid: FloatArray,
-    val filterScale: FloatArray,
-    val antiRing: FloatArray,
-)
-
 private class Media3KernelShaderProgram(
     useHighPrecision: Boolean,
     private val kernel: Media3Kernel,
@@ -217,9 +208,8 @@ private class Media3KernelShaderProgram(
         listOf(media3KernelShader(kernel, downscaling, antiring)),
         listOf(Media3LutUpload(packedLut.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR)),
     )
-    private val program = resources.programs[0]
-    private val lut = resources.textures[0]
-    private val polarProgram = if (kernel.polar) Media3SinglePassProgram.forLuts(resources, listOf("uLut")) else null
+    private val binder = Media3SinglePassProgram.forLuts(resources, listOf("uLut"))
+    private val passState = Media3KernelUniformState()
     private var inputWidth = 1
     private var inputHeight = 1
     private var fitWidth = 1
@@ -228,17 +218,28 @@ private class Media3KernelShaderProgram(
     private lateinit var firstPass: Media3KernelPassUniforms
     private var secondPass: Media3KernelPassUniforms? = null
     private var configured = false
-    private var lutConfigured = false
     private val frameTargets = Media3FrameTargets()
     private var es3 = false
-    private val configurePolarUniforms: () -> Unit = {
-        val binder = checkNotNull(polarProgram)
-        val uniforms = firstPass
+    private val configureUniforms: () -> Unit = {
         binder.setVec2("uLutValue", packedLut.min, packedLut.range)
-        binder.setVec2("uDir", uniforms.direction[0], uniforms.direction[1])
-        binder.setVec2("uSigmoid", uniforms.sigmoid[0], uniforms.sigmoid[1])
-        binder.setFloat("uFilterScale", uniforms.filterScale[0])
-        binder.setFloat("uAntiRing", uniforms.antiRing[0])
+        if (kernel.polar) {
+            val uniforms = firstPass
+            binder.setVec2("uDir", uniforms.direction[0], uniforms.direction[1])
+            binder.setVec2("uSigmoid", uniforms.sigmoid[0], uniforms.sigmoid[1])
+            binder.setFloat("uFilterScale", uniforms.filterScale[0])
+            binder.setFloat("uAntiRing", uniforms.antiRing[0])
+        }
+    }
+    private val uploadPassUniform: (String, FloatArray) -> Unit = { name, values ->
+        if (values.size == 2) binder.setVec2(name, values[0], values[1])
+        else binder.setFloat(name, values[0])
+    }
+    private val verifyPassUniforms: () -> Unit = { GlUtil.checkGlError() }
+    private val firstPassUniforms: () -> Unit = {
+        passState.apply(firstPass, uploadPassUniform, verifyPassUniforms)
+    }
+    private val secondPassUniforms: () -> Unit = {
+        passState.apply(checkNotNull(secondPass), uploadPassUniform, verifyPassUniforms)
     }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -258,19 +259,13 @@ private class Media3KernelShaderProgram(
                 mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision, capabilities)
                 es3 = capabilities.es3
             }
-            if (!kernel.polar && !lutConfigured) {
-                program.setSamplerTexIdUniform("uLut", lut, 1)
-                program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(packedLut.min, packedLut.range))
-                lutConfigured = true
-            }
             firstPass = passUniforms(inputWidth, inputHeight,
                 if (kernel.polar) floatArrayOf(1f, 1f) else floatArrayOf(1f, 0f),
                 pre = true, post = kernel.polar)
             secondPass = if (kernel.polar) null else
                 passUniforms(fitWidth, inputHeight, floatArrayOf(0f, 1f), pre = false, post = true)
-            // Polar uniforms remain resident until the source geometry changes.
-            // Separable filters still switch the shared program between the two passes.
-            polarProgram?.configure(inputWidth, inputHeight, 1f)
+            // Keep static uniforms resident, with exact per-axis updates on the shared program.
+            binder.configure(inputWidth, inputHeight, 1f)
             configured = true
             return Size(width, height)
         } catch (t: Throwable) {
@@ -282,17 +277,16 @@ private class Media3KernelShaderProgram(
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         check(configured)
         try {
-            val polar = polarProgram
-            if (polar != null) {
-                polar.draw(inputTexId, 0f, configurePolarUniforms)
+            if (kernel.polar) {
+                binder.draw(inputTexId, 0f, configureUniforms)
                 return
             }
             val mid = checkNotNull(mid)
             frameTargets.render(es3) {
                 focus(mid.fbo, fitWidth, inputHeight)
-                pass(inputTexId, firstPass)
+                binder.drawWithPassUniforms(inputTexId, configureUniforms, firstPassUniforms)
                 output()
-                pass(mid.texture, checkNotNull(secondPass))
+                binder.drawWithPassUniforms(mid.texture, configureUniforms, secondPassUniforms)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
@@ -315,26 +309,10 @@ private class Media3KernelShaderProgram(
         )
     }
 
-    private fun pass(texture: Int, uniforms: Media3KernelPassUniforms?) {
-        // Taps sit on texel centers, so the image's own filtering does not change them.
-        program.use()
-        program.setSamplerTexIdUniform("uTexSampler", texture, 0)
-        if (uniforms != null) applyPassUniforms(uniforms)
-        media3DrawQuad(program)
-    }
-
-    private fun applyPassUniforms(uniforms: Media3KernelPassUniforms) {
-        program.setFloatsUniformIfPresent("uInputSize", uniforms.inputSize)
-        program.setFloatsUniformIfPresent("uDir", uniforms.direction)
-        program.setFloatsUniformIfPresent("uSigmoid", uniforms.sigmoid)
-        program.setFloatsUniformIfPresent("uFilterScale", uniforms.filterScale)
-        program.setFloatsUniformIfPresent("uAntiRing", uniforms.antiRing)
-    }
-
     override fun release() {
         try {
             media3ReleaseShaderResources({ super.release() }, { releaseIntermediate() },
-                { polarProgram?.release() }, { resources.release() })
+                { binder.release() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
@@ -343,6 +321,7 @@ private class Media3KernelShaderProgram(
     private fun releaseIntermediate() {
         configured = false
         secondPass = null
+        passState.invalidate()
         val old = mid
         mid = null
         old?.release()
