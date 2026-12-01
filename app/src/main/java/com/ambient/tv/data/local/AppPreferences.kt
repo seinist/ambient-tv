@@ -1214,6 +1214,20 @@ class AppPreferences @Inject constructor(
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
 
+    /** Subscribe before the first read so enable/import cannot race the startup guide gate. */
+    internal fun tvheadendConfigurationChanges(): kotlinx.coroutines.flow.Flow<Unit> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                when (key) {
+                    null, KEY_TVH_ENABLED, KEY_TVH_HOST, KEY_TVH_LOGIN_STATE, KEY_TVH_LOGIN_VERIFIED -> trySend(Unit)
+                    else -> Unit
+                }
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(Unit)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
     fun observeHomeBackground(): kotlinx.coroutines.flow.Flow<HomeBackgroundSettings> =
         kotlinx.coroutines.flow.callbackFlow {
             fun snapshot() = HomeBackgroundSettings(homeBackgroundEverywhere, focusArtworkBackdrop, homeHeroStyleKey,
