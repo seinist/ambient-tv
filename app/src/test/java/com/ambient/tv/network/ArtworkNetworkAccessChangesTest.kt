@@ -2,6 +2,19 @@ package com.ambient.tv.network
 
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -41,4 +54,38 @@ class ArtworkNetworkAccessChangesTest {
         }
         assertEquals(listOf(false, true, false), received)
     }
+    @Test fun manyVisibleImagesShareOneUpstreamAndResubscribeWithCurrentValue() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val state = MutableStateFlow(false)
+        val starts = AtomicInteger()
+        val stops = AtomicInteger()
+        val source = flow {
+            starts.incrementAndGet()
+            try { emitAll(state) } finally { stops.incrementAndGet() }
+        }
+        val shared = shareArtworkNetworkChanges(source, scope)
+        try {
+            withTimeout(5_000) {
+                val channels = List(24) { Channel<Boolean>(Channel.UNLIMITED) }
+                val observers = channels.map { channel ->
+                    launch { artworkNetworkAccessChanges(shared) { state.value }.collect { channel.send(it) } }
+                }
+                try {
+                    channels.forEach { assertEquals(false, it.receive()) }
+                    assertEquals(1, starts.get())
+                    state.value = true
+                    channels.forEach { assertEquals(true, it.receive()) }
+                    state.value = false
+                    channels.forEach { assertEquals(false, it.receive()) }
+                } finally {
+                    observers.forEach { it.cancelAndJoin() }
+                }
+                while (stops.get() != 1 || shared.replayCache.isNotEmpty()) delay(1)
+                state.value = true
+                assertEquals(true, artworkNetworkAccessChanges(shared) { state.value }.first())
+                assertEquals(2, starts.get())
+            }
+        } finally { scope.cancel() }
+    }
+
 }
