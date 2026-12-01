@@ -156,9 +156,12 @@ private class Media3Anime4kProgram(
     private val targetWidth: Int,
     private val targetHeight: Int,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
-    private val textureSlots = media3TextureSlotPlan(passes.map {
+    private val texturePasses = passes.map {
         Media3TexturePass(it.bindings, it.save.takeUnless { name -> name == "MAIN" })
-    })
+    }
+    private val textureSlots = media3TextureSlotPlan(texturePasses)
+    private val inputSlots = media3TextureInputSlots(texturePasses, textureSlots, "MAIN")
+    private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
     private val programs: List<GlProgram> = passes.map { media3GlProgram(media3Anime4kFragment(it)) }
     private val finish = media3GlProgram(
         """#version 100
@@ -169,12 +172,20 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
 """
     )
     private val featureTargets = mutableListOf<Media3Intermediate>()
-    private val saved = linkedMapOf<String, Media3Intermediate>()
     private var fitTarget: Media3Intermediate? = null
     private var inputWidth = 1
     private var inputHeight = 1
+    private val framebufferState = IntArray(1)
+    private val viewportState = IntArray(4)
+    private var configured = false
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        // No temporal history is stored in these targets; the next frame
+        // overwrites them all. Retain the successful configuration in this context.
+        if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight) {
+            val (w, h) = media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight)
+            return Size(w, h)
+        }
         releaseTextures()
         val maxTexture = media3MaxTextureSize()
         if (inputWidth * 2L > maxTexture || inputHeight * 2L > maxTexture)
@@ -190,14 +201,22 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
             repeat(textureSlots.slotCount) {
                 featureTargets += media3SsimIntermediate(inputWidth, inputHeight)
             }
-            passes.dropLast(1).forEachIndexed { index, pass ->
-                saved[pass.save] = featureTargets[textureSlots.slotByPass[index]]
+            val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
+            for (index in programs.indices) {
+                val program = programs[index]
+                program.setFloatsUniformIfPresent("uInputSize", inputSize)
+                for (unit in inputSlots[index].indices) {
+                    val slot = inputSlots[index][unit]
+                    if (slot >= 0) program.setSamplerTexIdUniform(
+                        samplerNames[index][unit], featureTargets[slot].texture, unit)
+                }
             }
             if (w != inputWidth * 2 || h != inputHeight * 2) {
                 // The model always predicts a 2x feature grid. Its result is fitted to the
                 // actual panel with linear RGB; this never forces the display past its mode.
                 fitTarget = media3Intermediate(inputWidth * 2, inputHeight * 2, false)
             }
+            configured = true
         } catch (t: Throwable) {
             releaseTextures()
             throw t
@@ -206,34 +225,30 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val fbo = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0)
-        }[0]
-        val viewport = IntArray(4).also {
-            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0)
-        }
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
+        val fbo = framebufferState[0]
+        val viewport = viewportState
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewport, 0)
         try {
             // The final depth-to-space pass samples MAIN at 2x pixel centers: interpolate
             // the decoded input rather than using the driver's previous NEAREST state.
             media3LinearFilter(inputTexId)
-            passes.forEachIndexed { index, pass ->
+            for (index in programs.indices) {
                 val last = index == passes.lastIndex
                 if (last) {
                     fitTarget?.let {
                         GlUtil.focusFramebufferUsingCurrentContext(it.fbo, inputWidth * 2, inputHeight * 2)
                     } ?: GlUtil.focusFramebufferUsingCurrentContext(fbo, viewport[2], viewport[3])
                 } else {
-                    val t = checkNotNull(saved[pass.save])
+                    val t = featureTargets[textureSlots.slotByPass[index]]
                     GlUtil.focusFramebufferUsingCurrentContext(t.fbo, inputWidth, inputHeight)
                 }
                 val program = programs[index]
                 program.use()
-                pass.bindings.forEachIndexed { sampler, name ->
-                    val texture = if (name == "MAIN") inputTexId else checkNotNull(saved[name]).texture
-                    program.setSamplerTexIdUniform("u" + name, texture, sampler)
+                for (unit in inputSlots[index].indices) {
+                    if (inputSlots[index][unit] < 0) program.setSamplerTexIdUniform(
+                        samplerNames[index][unit], inputTexId, unit)
                 }
-                program.setFloatsUniformIfPresent("uInputSize",
-                    floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
                 media3DrawQuad(program)
             }
             fitTarget?.let { target ->
@@ -251,7 +266,7 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
     }
 
     private fun releaseTextures() {
-        saved.clear()
+        configured = false
         featureTargets.forEach(Media3Intermediate::release)
         featureTargets.clear()
         fitTarget?.release()

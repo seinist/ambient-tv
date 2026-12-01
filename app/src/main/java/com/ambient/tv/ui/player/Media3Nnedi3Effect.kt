@@ -170,8 +170,16 @@ void main() {
     private val targets = mutableListOf<Media3Intermediate>()
     private var width = 1
     private var height = 1
+    private val framebufferState = IntArray(1)
+    private val viewportState = IntArray(4)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        // The GL program owns its targets for this context. Same-geometry
+        // configure calls do not invalidate them; every pass rewrites its output.
+        if (targets.size == 4 && width == inputWidth && height == inputHeight) {
+            val (outW, outH) = media3FitSize(width, height, targetWidth, targetHeight)
+            return Size(outW, outH)
+        }
         clearTargets()
         width = inputWidth
         height = inputHeight
@@ -202,12 +210,10 @@ void main() {
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val originalFbo = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0)
-        }[0]
-        val viewport = IntArray(4).also {
-            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0)
-        }
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
+        val originalFbo = framebufferState[0]
+        val viewport = viewportState
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewport, 0)
         try {
             media3LinearFilter(inputTexId)
             targets.forEachIndexed { i, out ->

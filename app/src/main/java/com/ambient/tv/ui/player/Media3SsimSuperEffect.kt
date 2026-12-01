@@ -3,6 +3,7 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
+import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
@@ -50,48 +51,80 @@ private class Media3SsimSuperShaderProgram(
     private lateinit var low: Media3Intermediate
     private lateinit var localVariance: Media3Intermediate
 
+    private var configured = false
+    private var commands = emptyArray<SsimResizeCommand>()
+    private val framebufferState = IntArray(1)
+    private val viewportState = IntArray(4)
+
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        clearTargets()
-        this.inputWidth = inputWidth
-        this.inputHeight = inputHeight
-        val result = upscale.configure(inputWidth, inputHeight)
-        outWidth = result.width
-        outHeight = result.height
-        if (outWidth <= inputWidth || outHeight <= inputHeight) {
-            throw VideoFrameProcessingException("SSimSuperRes requires enlargement on both axes")
+        // Drop incompatible scratch before configuring the wrapped scaler so
+        // a resize does not retain both generations' peak GPU allocation.
+        if (configured && (this.inputWidth != inputWidth || this.inputHeight != inputHeight)) {
+            configured = false
+            commands = emptyArray()
+            clearTargets()
         }
-        enlarged = newTarget(outWidth, outHeight)
-        lowHorizontal = newTarget(outWidth, inputHeight)
-        low = newTarget(inputWidth, inputHeight)
-        localVariance = newTarget(inputWidth, inputHeight)
-        return result
+        // Always respect the wrapped scaler's configuration and actual output size.
+        try {
+            val result = upscale.configure(inputWidth, inputHeight)
+            if (result.width <= inputWidth || result.height <= inputHeight)
+                throw VideoFrameProcessingException("SSimSuperRes requires enlargement on both axes")
+            if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight &&
+                outWidth == result.width && outHeight == result.height) return result
+            configured = false
+            commands = emptyArray()
+            clearTargets()
+            this.inputWidth = inputWidth
+            this.inputHeight = inputHeight
+            outWidth = result.width
+            outHeight = result.height
+            enlarged = newTarget(outWidth, outHeight)
+            lowHorizontal = newTarget(outWidth, inputHeight)
+            low = newTarget(inputWidth, inputHeight)
+            localVariance = newTarget(inputWidth, inputHeight)
+            commands = arrayOf(
+                SsimResizeCommand(enlarged, lowHorizontal, outWidth, outHeight,
+                    outWidth, inputHeight, false, 0.334f, 0.333f, 0f, 1f),
+                SsimResizeCommand(lowHorizontal, low, outWidth, inputHeight,
+                    inputWidth, inputHeight, true, 0.334f, 0.333f, 0f, 2f),
+            )
+            variance.setSamplerTexIdUniform("uLow", low.texture, 1)
+            variance.setFloatsUniformIfPresent("uTextureSize", dimensions(inputWidth, inputHeight))
+            correct.setSamplerTexIdUniform("uEnlarged", enlarged.texture, 0)
+            correct.setSamplerTexIdUniform("uLow", low.texture, 2)
+            correct.setSamplerTexIdUniform("uVariance", localVariance.texture, 3)
+            correct.setFloatsUniformIfPresent("uSourceSize", dimensions(inputWidth, inputHeight))
+            configured = true
+            return result
+        } catch (t: Throwable) {
+            configured = false
+            commands = emptyArray()
+            clearTargets()
+            throw t
+        }
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val finalFbo = currentFramebuffer()
-        val (finalWidth, finalHeight) = currentViewport()
+        check(configured)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
+        val finalFbo = framebufferState[0]
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewportState, 0)
+        val finalWidth = viewportState[2]
+        val finalHeight = viewportState[3]
         try {
-            // The selected Media3 scaler (not a replacement bicubic) renders the baseline.
+            // The selected Media3 scaler renders the baseline.
             focus(enlarged, outWidth, outHeight)
             upscale.drawFrame(inputTexId, presentationTimeUs)
-
-            // LOWRES moments: Mitchell-like B=0.334 / C=0.333, vertical then horizontal.
-            resizePass(enlarged.texture, outWidth, outHeight,
-                lowHorizontal, outWidth, inputHeight, horizontalAxis = false, varianceMode = 1f)
-            resizePass(lowHorizontal.texture, outWidth, inputHeight,
-                low, inputWidth, inputHeight, horizontalAxis = true, varianceMode = 2f)
-
+            // LOWRES moments, vertical then horizontal.
+            for (command in commands) command.draw(resize, inputTexId)
             focus(localVariance, inputWidth, inputHeight)
-            draw(variance, listOf("uOriginal" to inputTexId, "uLow" to low.texture),
-                listOf("uTextureSize" to dimensions(inputWidth, inputHeight)))
-
+            variance.use()
+            variance.setSamplerTexIdUniform("uOriginal", inputTexId, 0)
+            media3DrawQuad(variance)
             GlUtil.focusFramebufferUsingCurrentContext(finalFbo, finalWidth, finalHeight)
-            draw(correct, listOf(
-                "uEnlarged" to enlarged.texture,
-                "uOriginal" to inputTexId,
-                "uLow" to low.texture,
-                "uVariance" to localVariance.texture,
-            ), listOf("uSourceSize" to dimensions(inputWidth, inputHeight)))
+            correct.use()
+            correct.setSamplerTexIdUniform("uOriginal", inputTexId, 1)
+            media3DrawQuad(correct)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         } finally {
@@ -99,23 +132,9 @@ private class Media3SsimSuperShaderProgram(
         }
     }
 
-    private fun resizePass(
-        input: Int, srcWidth: Int, srcHeight: Int,
-        dst: Media3Intermediate, width: Int, height: Int,
-        horizontalAxis: Boolean, varianceMode: Float,
-    ) {
-        focus(dst, width, height)
-        draw(resize, listOf("uSource" to input), listOf(
-            "uInputSize" to dimensions(srcWidth, srcHeight),
-            "uOutputSize" to dimensions(width, height),
-            "uDirection" to if (horizontalAxis) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f),
-            "uBC" to floatArrayOf(0.334f, 0.333f),
-            "uSquare" to floatArrayOf(0f),
-            "uVariance" to floatArrayOf(varianceMode),
-        ))
-    }
-
     override fun release() {
+        configured = false
+        commands = emptyArray()
         super.release()
         upscale.release()
         try {

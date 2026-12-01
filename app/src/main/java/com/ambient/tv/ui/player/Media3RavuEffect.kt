@@ -200,37 +200,52 @@ private class Media3RavuShaderProgram(
     private var ravuActive = false
     private var intermediate: Media3Intermediate? = null
     private var luma: Media3Intermediate? = null
+    private var configured = false
+    private val framebufferState = IntArray(1)
+    private val viewportState = IntArray(4)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        val (width, height) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
+        // Both the active two-target path and the no-intermediate fallback
+        // retain their configuration while geometry and the GL program agree.
+        if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
+            return Size(width, height)
         releaseIntermediates()
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
-        val (width, height) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
         ravuActive = minOf(width.toDouble() / inputWidth, height.toDouble() / inputHeight) >= MEDIA3_RAVU_MIN_SCALE
-        if (ravuActive) {
-            intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision)
-            luma = media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision)
-            step2.setSamplerTexIdUniform("uTexSampler", checkNotNull(intermediate).texture, 0)
+        try {
+            if (ravuActive) {
+                intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision)
+                luma = media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision)
+                step2.setSamplerTexIdUniform("uTexSampler", checkNotNull(intermediate).texture, 0)
+            }
+            val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
+            step1.setSamplerTexIdUniform("uLutHigh", lutHigh, 1)
+            step1.setSamplerTexIdUniform("uLutLow", lutLow, 2)
+            step1.setFloatsUniformIfPresent("uInputSize", inputSize)
+            step1.setFloatsUniformIfPresent("uLutMin", floatArrayOf(planes.min))
+            step1.setFloatsUniformIfPresent("uLutRange", floatArrayOf(planes.range))
+            step2.setFloatsUniformIfPresent("uInputSize", inputSize)
+            fit.setFloatsUniformIfPresent("uInputSize", inputSize)
+            fit.setFloatsUniformIfPresent("uRavu", floatArrayOf(if (ravuActive) 1f else 0f))
+            fit.setFloatsUniformIfPresent("uLumaSize", floatArrayOf(inputWidth * 2f, inputHeight * 2f))
+            // 2x grid texels per output pixel: above 1 the 2x luma is downscaled (MPV: dscale).
+            fit.setFloatsUniformIfPresent("uDownscale", floatArrayOf(maxOf(1f, inputWidth * 2f / width)))
+            configured = true
+        } catch (t: Throwable) {
+            releaseIntermediates()
+            throw t
         }
-        val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
-        step1.setSamplerTexIdUniform("uLutHigh", lutHigh, 1)
-        step1.setSamplerTexIdUniform("uLutLow", lutLow, 2)
-        step1.setFloatsUniformIfPresent("uInputSize", inputSize)
-        step1.setFloatsUniformIfPresent("uLutMin", floatArrayOf(planes.min))
-        step1.setFloatsUniformIfPresent("uLutRange", floatArrayOf(planes.range))
-        step2.setFloatsUniformIfPresent("uInputSize", inputSize)
-        fit.setFloatsUniformIfPresent("uInputSize", inputSize)
-        fit.setFloatsUniformIfPresent("uRavu", floatArrayOf(if (ravuActive) 1f else 0f))
-        fit.setFloatsUniformIfPresent("uLumaSize", floatArrayOf(inputWidth * 2f, inputHeight * 2f))
-        // 2x grid texels per output pixel: above 1 the 2x luma is downscaled (MPV: dscale).
-        fit.setFloatsUniformIfPresent("uDownscale", floatArrayOf(maxOf(1f, inputWidth * 2f / width)))
         return Size(width, height)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
+        val outputFbo = framebufferState[0]
+        val viewport = viewportState
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewport, 0)
         try {
-            val outputFbo = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0) }[0]
-            val viewport = IntArray(4).also { GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0) }
             media3LinearFilter(inputTexId)
             val intermediate = intermediate
             val luma = luma
@@ -253,6 +268,11 @@ private class Media3RavuShaderProgram(
             fit.setSamplerTexIdUniform("uLuma", luma?.texture?.takeIf { ravuActive } ?: inputTexId, 1)
             media3DrawQuad(fit)
         } catch (e: GlUtil.GlException) {
+            try {
+                GlUtil.focusFramebufferUsingCurrentContext(outputFbo, viewport[2], viewport[3])
+            } catch (restore: GlUtil.GlException) {
+                e.addSuppressed(restore)
+            }
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
     }
@@ -272,6 +292,7 @@ private class Media3RavuShaderProgram(
     }
 
     private fun releaseIntermediates() {
+        configured = false
         intermediate?.release()
         luma?.release()
         intermediate = null
@@ -335,14 +356,34 @@ private class Media3RavuZoomShaderProgram(
         media3LutTexture(planesB.high, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
         media3LutTexture(planesB.low, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
     )
+    private var lutConfigured = false
+    private var configuredWidth = 0
+    private var configuredHeight = 0
+    private var configuredSize: Size? = null
+
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        listOf("uLutAHigh", "uLutALow", "uLutBHigh", "uLutBLow").forEachIndexed { i, name ->
-            zoom.setSamplerTexIdUniform(name, textures[i], i + 1)
+        if (configuredWidth == inputWidth && configuredHeight == inputHeight) {
+            configuredSize?.let { return it }
+        }
+        // GlProgram keeps these values for this GL program's entire lifetime.
+        // A resize changes only the source geometry, not the four LUTs.
+        // Invalidate before setting any uniforms so a failed update is retried.
+        configuredSize = null
+        if (!lutConfigured) {
+            listOf("uLutAHigh", "uLutALow", "uLutBHigh", "uLutBLow").forEachIndexed { i, name ->
+                zoom.setSamplerTexIdUniform(name, textures[i], i + 1)
+            }
+            zoom.setFloatsUniformIfPresent("uLutA", floatArrayOf(planesA.min, planesA.range))
+            zoom.setFloatsUniformIfPresent("uLutB", floatArrayOf(planesB.min, planesB.range))
+            lutConfigured = true
         }
         zoom.setFloatsUniformIfPresent("uInputSize", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
-        zoom.setFloatsUniformIfPresent("uLutA", floatArrayOf(planesA.min, planesA.range))
-        zoom.setFloatsUniformIfPresent("uLutB", floatArrayOf(planesB.min, planesB.range))
-        return media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight).let { Size(it.first, it.second) }
+        val (w, h) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
+        val result = Size(w, h)
+        configuredWidth = inputWidth
+        configuredHeight = inputHeight
+        configuredSize = result
+        return result
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
@@ -357,6 +398,8 @@ private class Media3RavuZoomShaderProgram(
     }
 
     override fun release() {
+        configuredSize = null
+        lutConfigured = false
         super.release()
         try {
             textures.forEach(GlUtil::deleteTexture)

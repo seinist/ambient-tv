@@ -35,3 +35,30 @@ internal fun media3TextureSlotPlan(passes: List<Media3TexturePass>): Media3Textu
     }
     return Media3TextureSlotPlan(slotByPass, occupiedUntil.size)
 }
+
+/** Resolve each logical sampler to its physical slot before the frame loop.
+ * -1 denotes the caller's external input, never a render-target slot.
+ * Resolve reads before writes: a pass may replace an existing logical name.
+ */
+internal fun media3TextureInputSlots(
+    passes: List<Media3TexturePass>, plan: Media3TextureSlotPlan, externalInput: String,
+): Array<IntArray> {
+    require(passes.size == plan.slotByPass.size)
+    val producers = mutableMapOf<String, Int>()
+    return Array(passes.size) { index ->
+        val pass = passes[index]
+        val outputSlot = plan.slotByPass[index]
+        val inputs = IntArray(pass.inputs.size) { sampler ->
+            val name = pass.inputs[sampler]
+            val slot = producers[name] ?: if (name == externalInput) -1
+                else error("Unresolved texture input: $name")
+            check(slot < 0 || slot != outputSlot) { "Pass samples its own output" }
+            slot
+        }
+        pass.output?.let {
+            check(outputSlot in 0 until plan.slotCount)
+            producers[it] = outputSlot
+        }
+        inputs
+    }
+}

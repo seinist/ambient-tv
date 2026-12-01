@@ -138,9 +138,10 @@ private class Media3FsrcnnxShaderProgram(
     private val targetWidth: Int,
     private val targetHeight: Int,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
-    private val textureSlots = media3TextureSlotPlan(passes.map {
-        Media3TexturePass(it.bindings, it.save)
-    })
+    private val texturePasses = passes.map { Media3TexturePass(it.bindings, it.save) }
+    private val textureSlots = media3TextureSlotPlan(texturePasses)
+    private val inputSlots = media3TextureInputSlots(texturePasses, textureSlots, "LUMA")
+    private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
     private val programs: List<GlProgram> = passes.map { media3GlProgram(media3FsrcnnxFragment(it)) }
     private val compose = media3GlProgram(
         """#version 100
@@ -165,8 +166,16 @@ void main() {
     private var height = 1
     private var fittedWidth = 1
     private var fittedHeight = 1
+    private val framebufferState = IntArray(1)
+    private val viewportState = IntArray(4)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        // The entire graph overwrites its scratch targets on every frame.
+        // A successful same-size configuration already owns all needed targets.
+        if (width == inputWidth && height == inputHeight &&
+            prediction != null && targets.size == textureSlots.slotCount) {
+            return Size(fittedWidth, fittedHeight)
+        }
         releaseTargets()
         width = inputWidth
         height = inputHeight
@@ -183,6 +192,16 @@ void main() {
             // SUBCONV1 predicts a true 2x luma plane; interpolation to the display happens
             // only after the learned subpixel shuffle, never inside its feature maps.
             prediction = media3Intermediate(width * 2, height * 2, false)
+            val inputSize = floatArrayOf(width.toFloat(), height.toFloat())
+            for (index in programs.indices) {
+                val program = programs[index]
+                program.setFloatsUniformIfPresent("uInputSize", inputSize)
+                for (unit in inputSlots[index].indices) {
+                    val slot = inputSlots[index][unit]
+                    if (slot >= 0) program.setSamplerTexIdUniform(
+                        samplerNames[index][unit], targets[slot].texture, unit)
+                }
+            }
         } catch (t: Throwable) {
             releaseTargets()
             throw t
@@ -191,29 +210,24 @@ void main() {
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val originalFbo = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0)
-        }[0]
-        val viewport = IntArray(4).also {
-            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0)
-        }
-        val bindings = mutableMapOf<String, Int>("LUMA" to inputTexId)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
+        val originalFbo = framebufferState[0]
+        val viewport = viewportState
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewport, 0)
         try {
             media3LinearFilter(inputTexId)
-            passes.forEachIndexed { index, pass ->
+            for (index in programs.indices) {
                 val last = index == passes.lastIndex
                 val out = if (last) checkNotNull(prediction) else targets[textureSlots.slotByPass[index]]
                 GlUtil.focusFramebufferUsingCurrentContext(out.fbo,
                     if (last) width * 2 else width, if (last) height * 2 else height)
                 val program = programs[index]
                 program.use()
-                pass.bindings.forEachIndexed { textureUnit, name ->
-                    program.setSamplerTexIdUniform("u" + name, checkNotNull(bindings[name]), textureUnit)
+                for (unit in inputSlots[index].indices) {
+                    if (inputSlots[index][unit] < 0) program.setSamplerTexIdUniform(
+                        samplerNames[index][unit], inputTexId, unit)
                 }
-                program.setFloatsUniformIfPresent("uInputSize",
-                    floatArrayOf(width.toFloat(), height.toFloat()))
                 media3DrawQuad(program)
-                pass.save?.let { bindings[it] = out.texture }
             }
             GlUtil.focusFramebufferUsingCurrentContext(originalFbo, viewport[2], viewport[3])
             media3LinearFilter(checkNotNull(prediction).texture)
