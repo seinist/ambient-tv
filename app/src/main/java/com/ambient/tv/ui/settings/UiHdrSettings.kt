@@ -148,8 +148,13 @@ internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean
                 // A detach callback can run before View clears its internal attach info.
                 var attached = view.isAttachedToWindow
                 var ratioDisplay: Display? = null
-                val ratioListener = Consumer<Display> {
-                    if (listening && attached) value = hdrControlDisplayFacts(view, value, attached)
+                val ratioListener = Consumer<Display> { changed ->
+                    // Brightness-only events need neither renderer nor capability queries.
+                    val current = ratioDisplay
+                    if (listening && attached && current != null && changed.displayId == current.displayId &&
+                        view.display?.displayId == current.displayId) {
+                        value = value.copy(ratio = hdrControlDisplayRatio(current))
+                    }
                 }
                 fun removeRatioListener() {
                     if (Build.VERSION.SDK_INT >= 34) {
@@ -234,18 +239,20 @@ private fun hdrControlDisplayFacts(
     view: View, facts: SdrToHdrSwitchFacts, attached: Boolean = view.isAttachedToWindow,
 ): SdrToHdrSwitchFacts {
     val display = view.display?.takeIf { it.isValid && attached }
-    val ratio = if (Build.VERSION.SDK_INT >= 34)
-        runCatching { display?.takeIf { it.isHdrSdrRatioAvailable }?.hdrSdrRatio }.getOrNull()
-    else null
     return facts.copy(
         displayHdr = display?.isHdr == true,
         wideColor = display?.isWideColorGamut == true,
-        ratio = ratio,
+        ratio = hdrControlDisplayRatio(display),
         peakNits = display?.hdrCapabilities?.desiredMaxLuminance,
         hdr10Supported = display != null && android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 in
             com.ambient.tv.ui.player.HdrSupport.enabledHdrTypes(display),
     )
 }
+
+private fun hdrControlDisplayRatio(display: Display?): Float? =
+    if (Build.VERSION.SDK_INT >= 34)
+        runCatching { display?.takeIf { it.isValid && it.isHdrSdrRatioAvailable }?.hdrSdrRatio }.getOrNull()
+    else null
 
 /** Reset stale renderer facts together, and never query an absent/non-video owner. */
 internal fun hdrControlPlaybackFacts(
