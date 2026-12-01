@@ -60,14 +60,15 @@ class TvhLiveClockCompositionTest {
             source.value = "second"
             anchor.value = 18_000L
         }
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
+        // Allow snapshot notifications and the recomposer to settle naturally for
+        // source/anchor changes, independent of fixed frame-count assumptions.
+        rule.mainClock.autoAdvance = true
         rule.runOnIdle {
             assertEquals(TvhLiveClock(18_000L, 18_000L, true), latest)
             anchor.value = null
         }
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
         var initialBufferReads = 0
         rule.runOnIdle {
             assertEquals(TvhLiveClock(18_000L, null, false), latest)
@@ -80,8 +81,9 @@ class TvhLiveClockCompositionTest {
             assertEquals(initialBufferReads, bufferReads)
             visible.value = false
         }
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
         var hiddenReads = 0
         rule.runOnIdle { hiddenReads = timeReads; now = 20_000L }
         rule.mainClock.advanceTimeBy(3_100L)
