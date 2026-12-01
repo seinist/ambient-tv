@@ -3,6 +3,9 @@ package com.ambient.tv.ui.player
 import com.ambient.tv.domain.model.*
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.random.Random
+import com.ambient.tv.youtube.YouTubeSponsorSegment
+import com.ambient.tv.youtube.SponsorBlockCategories
 
 class SegmentSkipPolicyTest {
     private val intro = PlaybackSegment("intro", 10_000, 40_000)
@@ -223,5 +226,123 @@ class SegmentSkipPolicyTest {
         val open = credits.copy(endMs = -1)
         assertEquals(open, SegmentSkipPolicy().active(listOf(open), 99_000))
         assertEquals(-1L, normalizePlaybackSegments(listOf(open), 100_000).single().endMs)
+    }
+    @Test fun preparedRangesPreserveFullCapAndObserveInPlaceUpdates() {
+        val prepared = PreparedAutomaticSponsorRanges()
+        val ranges = MutableList(100) { YouTubeSponsorSegment(it * 100L, it * 100L + 50L, "intro") }
+        ranges += YouTubeSponsorSegment(15_000L, 20_000L, "sponsor")
+        val modes = SponsorBlockCategories.DEFAULTS.toMutableMap()
+        val initial = prepared.get(ranges, 30_000L, modes)
+        assertTrue(initial.isEmpty()) // The button segments count toward the normalization cap.
+        assertSame(initial, prepared.get(ranges.toList(), 30_000L, modes.toMap()))
+        modes["intro"] = "off"
+        val enabled = prepared.get(ranges, 30_000L, modes)
+        assertEquals(listOf(PlaybackSegment("sponsor:sponsor", 15_000L, 20_000L)), enabled)
+        assertSame(enabled, prepared.get(ranges, 30_000L, modes))
+        ranges[ranges.lastIndex] = ranges.last().copy(endMs = 25_000L)
+        assertEquals(25_000L, prepared.get(ranges, 30_000L, modes).single().endMs)
+        assertEquals(20_000L, enabled.single().endMs)
+        assertEquals(18_000L, prepared.get(ranges, 18_000L, modes).single().endMs)
+        modes["sponsor"] = "button"
+        assertTrue(prepared.get(ranges, 30_000L, modes).isEmpty())
+        modes["sponsor"] = "auto"
+        val beforeClear = prepared.get(ranges, 30_000L, modes)
+        prepared.clear()
+        assertEquals(beforeClear, prepared.get(ranges, 30_000L, modes))
+        assertNotSame(beforeClear, prepared.get(ranges, 30_000L, modes))
+    }
+
+    @Test fun cachedBackgroundPolicyMatchesOriginalAcrossRangeModeDurationAndGenerationChanges() {
+        val random = Random(642)
+        repeat(150) {
+            val original = OriginalBackgroundSponsorSkipPolicy()
+            val candidate = BackgroundSponsorSkipPolicy()
+            val categories = SponsorBlockCategories.ALL
+            val modes = SponsorBlockCategories.DEFAULTS.toMutableMap()
+            val ranges = mutableListOf<YouTubeSponsorSegment>()
+            var generation = 1L
+            var duration = 100_000L
+            var position = 0L
+            repeat(400) { tick ->
+                if (tick % 37 == 0) {
+                    ranges.clear()
+                    repeat(random.nextInt(0, 130)) {
+                        val start = random.nextLong(-1_000L, 100_001L)
+                        ranges += YouTubeSponsorSegment(start, start + random.nextLong(-500L, 20_001L), categories.random(random))
+                        if (random.nextInt(10) == 0) ranges += ranges.last()
+                    }
+                }
+                if (tick % 23 == 0) modes[categories.random(random)] = SponsorBlockCategories.MODES.random(random)
+                if (tick % 71 == 0) duration = listOf(0L, 70_000L, 100_000L, 120_000L, Long.MAX_VALUE).random(random)
+                if (tick % 113 == 0) generation++
+                if (tick % 13 == 0) position = random.nextLong(-500L, 120_001L)
+                else position += random.nextLong(0L, 2_000L)
+                val playing = random.nextBoolean()
+                assertEquals(original.nextSeek(generation, ranges, position, duration, playing, modes),
+                    candidate.nextSeek(generation, ranges, position, duration, playing, modes))
+            }
+        }
+    }
+
+}
+
+
+private class OriginalBackgroundSponsorSkipPolicy {
+    private var generation: Long? = null
+    private val handledStarts = mutableSetOf<Long>()
+    /** Terminal skips stay handled for the whole item, even after optimistic outside samples. */
+    private val terminalHandledStarts = mutableSetOf<Long>()
+    // A decoder may briefly report a seek target outside a range before falling back to its
+    // preceding keyframe. Require two outside polls to re-arm, not a single optimistic sample.
+    private val outsideSamples = mutableMapOf<Long, Int>()
+
+    fun nextSeek(
+        playbackGeneration: Long,
+        ranges: List<com.ambient.tv.youtube.YouTubeSponsorSegment>,
+        positionMs: Long,
+        durationMs: Long,
+        playing: Boolean,
+        /** Only categories set to "auto" are skipped here; "button" belongs to the overlay. */
+        modes: Map<String, String> = com.ambient.tv.youtube.SponsorBlockCategories.DEFAULTS,
+    ): Long? {
+        if (generation != playbackGeneration) {
+            generation = playbackGeneration
+            handledStarts.clear()
+            terminalHandledStarts.clear()
+            outsideSamples.clear()
+        }
+        // Without a known EOF, a segment's end may be the decoder's final timestamp.
+        // Wait for playback duration rather than risking an exact-end seek.
+        if (ranges.isEmpty() || durationMs <= 0L) return null
+        val segments = com.ambient.tv.youtube.youtubeSponsorTimeline(
+            com.ambient.tv.domain.model.PlaybackTimeline(), ranges, durationMs, modes,
+        ).segments.filter { com.ambient.tv.youtube.sponsorCategoryOf(it.type)?.let(modes::get) == "auto" }
+        // Previously skipped ranges must become actionable again after playback actually
+        // leaves them. Otherwise a later user seek back into the same sponsor is never skipped.
+        for (start in handledStarts.toList()) {
+            // Near EOF, a seek may land on an older keyframe or temporarily report a
+            // position past the segment; re-arming would skip the same final seconds forever.
+            // Manual seeks are redirected separately by sponsorBlockSeekTarget.
+            if (start in terminalHandledStarts) continue
+            val stillInside = segments.any { it.startMs == start && positionMs >= it.startMs && positionMs < it.endMs }
+            if (stillInside) {
+                outsideSamples.remove(start)
+            } else {
+                val samples = (outsideSamples[start] ?: 0) + 1
+                if (samples >= 2) {
+                    handledStarts.remove(start)
+                    outsideSamples.remove(start)
+                } else outsideSamples[start] = samples
+            }
+        }
+        if (!playing) return null
+        val active = segments.firstOrNull {
+            positionMs >= it.startMs && positionMs < it.endMs && it.startMs !in handledStarts
+        } ?: return null
+        handledStarts.add(active.startMs)
+        if (active.endMs >= durationMs - 5_000L) {
+            terminalHandledStarts.add(active.startMs)
+        }
+        return safeSegmentSkipTarget(active.endMs, positionMs, durationMs)
     }
 }
