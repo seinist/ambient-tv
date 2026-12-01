@@ -354,15 +354,14 @@ internal class MpvZeroCopyFailureCache(
 internal val mpvZeroCopyFailures = MpvZeroCopyFailureCache()
 
 /**
- * Failure scope for the opaque MediaCodec path. Library titles keep a per-media/variant scope.
- * SmartTube videos all come through the same stream policy and decoder family, so one failure
- * applies to the next videos too: a per-video scope made every new YouTube video try zero-copy
- * again, fail and reopen on copy-back, which delayed each start. HDR stays a separate scope.
+ * Failure scope for the opaque MediaCodec path: one media item and variant (YouTube included).
+ * A source-wide YouTube scope sent every following video to copy-back for the cache lifetime
+ * after a single failure, which made playback visibly less smooth. A video whose zero-copy
+ * start fails still reopens on copy-back within its own scope.
  */
 internal fun mpvZeroCopyScope(metadata: com.ambient.tv.ui.player.PlaybackMetadata?, resolutionKey: String?): String? =
     metadata?.let {
-        if (it.source == "youtube") listOf("youtube", it.handheldHdrStandard?.name.orEmpty()).joinToString("|")
-        else listOf(it.source, it.mediaId, it.route.substringBefore('?'), it.liveTvSourceId.orEmpty(),
+        listOf(it.source, it.mediaId, it.route.substringBefore('?'), it.liveTvSourceId.orEmpty(),
             resolutionKey.orEmpty(), it.handheldHdrStandard?.name.orEmpty()).joinToString("|")
     }
 

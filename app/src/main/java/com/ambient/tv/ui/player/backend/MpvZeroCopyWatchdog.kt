@@ -8,23 +8,44 @@ internal sealed interface ZeroCopyNoFrames {
 }
 
 /**
- * Zero-copy black-plane detection. Only time in which playback really runs (not paused for cache and the
- * clock advancing) counts as evidence: after [EVIDENCE_NS] of that without VO output parameters the failure
- * is real and remembered. A start that never gets going (slow network, endless buffering) is reopened on
- * copy-back after [SAFETY_NS] without locking zero-copy.
+ * Zero-copy black-plane detection. Only uninterrupted intervals with advancing playback count
+ * as evidence. Buffering and missing clocks retain the unconfirmed safety timeout.
  */
 internal class ZeroCopyFrameWatch {
+    private var started = false
     private var startNs = 0L
     private var lastPollNs = 0L
     private var lastPositionMs = -1L
+    private var previousPlaying = false
     private var playingNs = 0L
 
-    fun reset() { startNs = 0L; lastPollNs = 0L; lastPositionMs = -1L; playingNs = 0L }
+    fun reset() {
+        started = false
+        startNs = 0L
+        lastPollNs = 0L
+        lastPositionMs = -1L
+        breakEvidence()
+    }
+
+    /** Retain the safety deadline, but never bridge an interrupted playback interval. */
+    fun breakEvidence() {
+        previousPlaying = false
+        playingNs = 0L
+    }
 
     /** One poll while the zero-copy decoder is engaged and the VO still has no output parameters. */
     fun poll(nowNs: Long, buffering: Boolean, positionMs: Long): ZeroCopyNoFrames {
-        if (startNs == 0L) { startNs = nowNs; lastPollNs = nowNs; lastPositionMs = positionMs; return ZeroCopyNoFrames.Wait }
-        if (!buffering && positionMs > lastPositionMs && lastPositionMs >= 0L) playingNs += nowNs - lastPollNs
+        if (started && nowNs - lastPollNs < 0L) reset()
+        if (!started) {
+            started = true
+            startNs = nowNs
+        } else if (previousPlaying && !buffering && positionMs >= 0L && positionMs > lastPositionMs) {
+            val elapsed = nowNs - lastPollNs
+            playingNs += elapsed.coerceAtMost(EVIDENCE_NS - playingNs)
+        } else {
+            playingNs = 0L
+        }
+        previousPlaying = !buffering && positionMs >= 0L
         lastPollNs = nowNs
         lastPositionMs = positionMs
         return when {
