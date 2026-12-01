@@ -165,7 +165,8 @@ object AudioPassthroughPolicy {
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
         val devices = manager?.let { candidateDevices(it, attrs, isTelevisionDevice(context)) }.orEmpty()
         return AudioRouteCapabilities(passthrough = passthrough, pcmChannels = routedPcmChannels(devices),
-            profile = routedAudioProfile(devices), outputTypes = devices.map { it.type })
+            profile = routedAudioProfile(devices), outputTypes = devices.map { it.type },
+            outputDeviceIds = devices.mapNotNull { it.deviceId }.toSet())
             .also { routeCache.store(started, generation, it) }
             .also { logRoute(it, devices) }
     }
@@ -228,7 +229,7 @@ object AudioPassthroughPolicy {
             ).joinToString(" ")
             AudioRouteDevice(device.type, device.encodings.toSet(),
                 routePcmChannels(profiled = profiled, legacy = legacy),
-                device.productName?.toString(), detail)
+                device.productName?.toString(), detail, device.id)
         }, known, television)
     }
 
@@ -320,6 +321,7 @@ internal data class AudioRouteDevice(
     val type: Int, val encodings: Set<Int>, val pcmChannels: Int, val name: String? = null,
     /** Diagnostics only: the profile and legacy fields behind [pcmChannels]. */
     val detail: String = "",
+    val deviceId: Int? = null,
 )
 
 internal fun digitalAudioDevice(type: Int): Boolean = type in setOf(
