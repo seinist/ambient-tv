@@ -859,18 +859,24 @@ fun CrossfadeBackdropImage(
     Box(if (focusCrop) modifier.onSizeChanged { containerSize = it } else modifier) {
         layers.filter { it.scope == scope }.forEach { layer ->
             androidx.compose.runtime.key(layer.id) {
-                val layerNetwork = rememberArtworkNetworkAccess(layer.model, artworkHeadersForModel(layer.model, headers))
+                val layerHeaders = remember(layer.model, headers) { artworkHeadersForModel(layer.model, headers) }
                 var successfulNetwork by remember { mutableStateOf<com.ambient.tv.network.ArtworkNetworkState?>(null) }
-                val requestNetwork = successfulNetwork ?: layerNetwork
-                val request = remember(layer.model, context, headers, constrainDecode, decodeSize, requestNetwork) {
+                val requestNetwork = backdropArtworkNetworkState(
+                    successfulNetwork, network, layer.model == normalized && layerHeaders == effectiveHeaders,
+                ) {
+                    rememberArtworkNetworkAccess(layer.model, layerHeaders)
+                }
+                val decodeScale = if (decodeSize == null) null else
+                    if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) coil3.size.Scale.FIT else coil3.size.Scale.FILL
+                val request = remember(layer.model, context, headers, constrainDecode, decodeSize, decodeScale, requestNetwork) {
                     ImageRequest.Builder(context).data(layer.model).crossfade(false)
                         .artworkRefreshRevision(layer.refreshRevision)
                         .artworkNetworkAccess(requestNetwork)
                         .apply {
-                            requestHeaders(artworkHeadersForModel(layer.model, headers))
+                            requestHeaders(layerHeaders)
                             if (decodeSize != null) {
                                 size(decodeSize.width, decodeSize.height)
-                                scale(if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) coil3.size.Scale.FIT else coil3.size.Scale.FILL)
+                                scale(checkNotNull(decodeScale))
                             }
                             if (constrainDecode) {
                                 bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
@@ -881,7 +887,7 @@ fun CrossfadeBackdropImage(
                 var visibleFraction by remember(headers) { mutableStateOf<Float?>(null) }
                 var focusRevision by remember(headers) { mutableStateOf<String?>(null) }
                 val focusModel = (layer.model as? String)?.takeIf { focusCrop && contentScale == ContentScale.Crop }
-                val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, artworkHeadersForModel(focusModel, headers), visibleFraction, focusRevision) else null
+                val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, layerHeaders, visibleFraction, focusRevision) else null
                 var loaded by remember { mutableStateOf(false) }
                 LaunchedEffect(loaded, focus?.ready) {
                     // With focusCrop, fade in only once the crop is final so it never shifts on screen.
