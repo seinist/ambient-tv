@@ -3,6 +3,9 @@ package com.ambient.tv.ui.player.teletext
 import com.ambient.tv.livetv.teletext.HbbtvApplication
 import com.ambient.tv.livetv.teletext.LiveTeletext
 import com.ambient.tv.livetv.teletext.TeletextAnnouncedPage
+import com.ambient.tv.ui.player.BackgroundPlaybackSession
+import com.ambient.tv.ui.player.PlaybackMetadata
+import com.ambient.tv.ui.player.PlaybackStatus
 import kotlin.random.Random
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.toList
@@ -40,6 +43,23 @@ class TeletextServiceProjectionTest {
         }
         assertEquals(expectedServices, samples.asFlow().teletextServiceChanges().toList().map { it.hasTeletext to it.hbbtv })
         assertEquals(expectedAvailability, samples.asFlow().teletextAvailabilityChanges().toList())
+    }
+
+    @Test fun sameLiveRendererHandoffInvalidatesOwnerWithoutProgressTicks() = runBlocking {
+        val live = PlaybackMetadata(route = "live", title = "Live", source = "tvheadend",
+            mediaId = "test", isLive = true)
+        val first = BackgroundPlaybackSession.Snapshot(metadata = live, generation = 10L, backend = "media3")
+        val replacing = first.copy(generation = 11L, replacingSource = true)
+        val second = first.copy(generation = 12L, backend = "vlc")
+        val sameBackendReplacement = second.copy(generation = 13L)
+        val vod = sameBackendReplacement.copy(metadata = live.copy(isLive = false))
+        val idle = BackgroundPlaybackSession.Snapshot(generation = 14L)
+        val states = listOf(first, first.copy(status = PlaybackStatus(positionMs = 1000)),
+            replacing, replacing.copy(status = PlaybackStatus(error = "retry")), second,
+            second.copy(status = PlaybackStatus(positionMs = 2000, playing = true)),
+            sameBackendReplacement, vod, idle)
+        assertEquals(listOf(first, replacing, second, sameBackendReplacement, vod, idle)
+            .map { it.teletextPlaybackOwner() }, states.asFlow().teletextPlaybackOwnerChanges().toList())
     }
 
     @Test fun nativeSubtitlePolicyAndOverlayDemandPreserveEveryCombination() {
