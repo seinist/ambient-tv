@@ -71,6 +71,42 @@ class PlaybackSessionProjectionTest {
         }
     }
 
+    @Test fun outgoingTransportDoesNotInvalidateSegmentPolicyUntilItsRouteReturns() {
+        val metadata = PlaybackMetadata(route = "plex/item", title = "Item", source = "plex", mediaId = "item")
+        val raw = mutableStateOf(BackgroundPlaybackSession.Snapshot(metadata = metadata.copy(route = "plex/other"),
+            status = PlaybackStatus(playing = true, durationMs = 60_000L), generation = 7L))
+        var passes = 0
+        var latest: SegmentSkipSnapshot? = null
+        rule.setContent {
+            val value = rememberSegmentSkipSnapshot(raw, "plex/item").value
+            SideEffect { passes++; latest = value }
+        }
+        var initial = 0
+        rule.runOnIdle {
+            assertSame(SegmentSkipSnapshot.INACTIVE, latest)
+            initial = passes
+            raw.value = raw.value.copy(status = raw.value.status.copy(positionMs = 250L))
+        }
+        rule.runOnIdle {
+            assertEquals(initial, passes)
+            raw.value = raw.value.copy(metadata = metadata, generation = 8L)
+        }
+        rule.runOnIdle {
+            assertEquals(SegmentSkipSnapshot(true, 250L, 60_000L, true), latest)
+            assertTrue(passes > initial)
+            initial = passes
+            raw.value = raw.value.copy(metadata = metadata.copy(title = "Updated title"))
+        }
+        rule.runOnIdle {
+            assertEquals(initial, passes)
+            raw.value = raw.value.copy(status = raw.value.status.copy(positionMs = 500L))
+        }
+        rule.runOnIdle {
+            assertEquals(SegmentSkipSnapshot(true, 500L, 60_000L, true), latest)
+            assertTrue(passes > initial)
+        }
+    }
+
     @Test fun stableItemActionsReadLatestCallbacksWithoutRetargetingOldGeneration() {
         val generation = mutableStateOf(1L)
         val candidate = mutableStateOf("next-a")
