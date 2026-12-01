@@ -1456,7 +1456,7 @@ mod device_tests{
             assert_eq!(unsafe{ambient_svp_ahb_release(job,vk::Fence::null())},0);
             {
                 let j=unsafe{&*job};
-                assert!(j.source_identity.is_none()&&j.source.is_null()&&j.source_bytes==0);
+                assert!(j.source_identity.is_none()&&j.source==vk::Image::null()&&j.source_bytes==0);
                 assert_eq!(j.output,handles.3,"retirement must preserve the consumer output");
                 assert_eq!(j.set,descriptor.0);
                 assert!(Arc::ptr_eq(j.descriptor_owner.as_ref().unwrap(),&descriptor.1));

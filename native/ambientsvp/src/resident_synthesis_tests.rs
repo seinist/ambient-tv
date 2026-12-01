@@ -208,8 +208,8 @@ fn code_reference(p:vec2i,plane:u32,second:bool)->i32{
 }
 @compute @workgroup_size(64)
 fn cache_probe(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32){
-    let origin=vec2i(select(0u,geometry.x-2u,g.x!=0u),
-        select(0u,geometry.y-2u,g.y!=0u));
+    let origin=vec2i(vec2u(select(0u,geometry.x-2u,g.x!=0u),
+        select(0u,geometry.y-2u,g.y!=0u)));
     let reverse=g.z!=0u;
     cache_source(origin,reverse,lane);
     let samples=BLOCK*BLOCK+select(0,2*(BLOCK/2)*(BLOCK/2),CHROMA);
