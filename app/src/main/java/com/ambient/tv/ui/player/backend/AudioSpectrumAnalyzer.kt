@@ -6,7 +6,6 @@ import androidx.media3.common.C
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -34,33 +33,22 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
     companion object {
         const val BAND_COUNT = 32
         private const val FFT_SIZE = 1024
-        private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "audio-spectrum").apply { isDaemon = true } }
+        private val executor = com.ambient.tv.util.idleSerialExecutor("audio-spectrum")
     }
 
     private val pending = AtomicBoolean(false)
     private data class SpectrumFrame(val generation: Long, val values: FloatArray)
     private val generation = AtomicLong()
     private val latest = AtomicReference(SpectrumFrame(0L, FloatArray(BAND_COUNT)))
-    private var analysedGeneration = -1L
-    private var bandRate = 0
-    private val bandStarts = IntArray(BAND_COUNT)
-    private val bandEnds = IntArray(BAND_COUNT)
-    private val accumulator = FloatArray(FFT_SIZE)
-    private val fftInput = FloatArray(FFT_SIZE)
+    // Video playback and PCM-only projectM sessions must not allocate FFT buffers.
+    // Initialize before publishing the first spectrum consumer, not in the audio callback.
+    private val spectrumWorkspace = lazy { SpectrumWorkspace() }
+    internal val spectrumWorkspaceAllocated: Boolean get() = spectrumWorkspace.isInitialized()
     private val lock = Any()
     private var accumulatorSize = 0
     private var sampleRate = 48_000
     private var channelCount = 2
     private var encoding = C.ENCODING_PCM_16BIT
-    private val smoothed = FloatArray(BAND_COUNT)
-    // Accessed only by the single analysis executor.
-    private val real = DoubleArray(FFT_SIZE)
-    private val imag = DoubleArray(FFT_SIZE)
-    private val magnitudes = DoubleArray(FFT_SIZE / 2)
-    private val window = DoubleArray(FFT_SIZE) { i -> 0.5 - 0.5 * cos(2.0 * PI * i / (FFT_SIZE - 1)) }
-    private val bitReverse = IntArray(FFT_SIZE) { Integer.reverse(it) ushr (32 - Integer.numberOfTrailingZeros(FFT_SIZE)) }
-    private val twiddleReal = DoubleArray(FFT_SIZE / 2) { cos(-2.0 * PI * it / FFT_SIZE) }
-    private val twiddleImag = DoubleArray(FFT_SIZE / 2) { sin(-2.0 * PI * it / FFT_SIZE) }
     private val pcmSinks = CopyOnWriteArraySet<AudioPcmSink>()
     private val pcmTap = FloatArray(512)
     private var pcmTapSize = 0
@@ -75,7 +63,10 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
     }
 
     /** Spectrum UI acquires while visible so FFT/tap work is skipped when hidden. */
-    fun addSpectrumConsumer() { spectrumConsumers.incrementAndGet() }
+    fun addSpectrumConsumer() {
+        spectrumWorkspace.value
+        spectrumConsumers.incrementAndGet()
+    }
     fun removeSpectrumConsumer() {
         if (spectrumConsumers.updateAndGet { (it - 1).coerceAtLeast(0) } == 0) {
             resetSpectrum.set(true)
@@ -100,8 +91,8 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
             channelCount = 1
             encoding = C.ENCODING_PCM_FLOAT
             val tap = pcmSinks.isNotEmpty()
-            val spectrum = spectrumConsumers.get() > 0
-            prepareConsumers(tap, spectrum)
+            val spectrum = if (spectrumConsumers.get() > 0) spectrumWorkspace.value else null
+            prepareConsumers(tap, spectrum != null)
             for (mono in samples) pushMonoSample(sanitize(mono), tap, spectrum)
         }
     }
@@ -111,7 +102,7 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
         if (resetSpectrum.getAndSet(false) || !spectrum) accumulatorSize = 0
     }
 
-    private fun pushMonoSample(mono: Float, tap: Boolean, spectrum: Boolean) {
+    private fun pushMonoSample(mono: Float, tap: Boolean, spectrum: SpectrumWorkspace?) {
         if (tap) {
             pcmTap[pcmTapSize++] = mono
             if (pcmTapSize == pcmTap.size) {
@@ -122,11 +113,11 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
             pcmTapSize = 0
         }
         // projectM computes its own FFT; PCM-only sinks must not trigger ours.
-        if (spectrum) {
-            accumulator[accumulatorSize++] = mono
+        if (spectrum != null) {
+            spectrum.accumulator[accumulatorSize++] = mono
             if (accumulatorSize == FFT_SIZE) {
                 accumulatorSize = 0
-                submit(sampleRate)
+                submit(sampleRate, spectrum)
             }
         } else {
             accumulatorSize = 0
@@ -157,8 +148,8 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
             }
             val frameBytes = bytesPerSample.toLong() * channelCount
             val tap = pcmSinks.isNotEmpty()
-            val spectrum = spectrumConsumers.get() > 0
-            prepareConsumers(tap, spectrum)
+            val spectrum = if (spectrumConsumers.get() > 0) spectrumWorkspace.value else null
+            prepareConsumers(tap, spectrum != null)
             while (copy.remaining() >= frameBytes) {
                 pushMonoSample(readFrame(copy), tap, spectrum)
             }
@@ -200,18 +191,14 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
         return sum / channelCount
     }
 
-    private fun submit(rate: Int) {
+    private fun submit(rate: Int, workspace: SpectrumWorkspace) {
         if (!pending.compareAndSet(false, true)) return
-        accumulator.copyInto(fftInput)
+        workspace.accumulator.copyInto(workspace.fftInput)
         val submittedGeneration = generation.get()
         executor.execute {
             try {
                 if (spectrumConsumers.get() > 0 && generation.get() == submittedGeneration) {
-                    if (analysedGeneration != submittedGeneration) {
-                        smoothed.fill(0f)
-                        analysedGeneration = submittedGeneration
-                    }
-                    val result = analyse(fftInput, rate)
+                    val result = workspace.analyse(submittedGeneration, rate)
                     if (generation.get() == submittedGeneration) latest.set(SpectrumFrame(submittedGeneration, result))
                 }
             } finally {
@@ -220,78 +207,110 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
         }
     }
 
-    private fun analyse(samples: FloatArray, rate: Int): FloatArray {
-        imag.fill(0.0)
-        for (i in samples.indices) {
-            real[i] = samples[i] * window[i]
-        }
-        fft(real, imag)
-
-        for (i in 1 until magnitudes.size) {
-            magnitudes[i] = hypot(real[i], imag[i]) / FFT_SIZE
-        }
-
-        val output = FloatArray(BAND_COUNT)
-        if (bandRate != rate) {
-            val logMin = ln(55.0)
-            val logMax = ln(minOf(18_000.0, rate / 2.0))
-            for (band in 0 until BAND_COUNT) {
-                val f0 = kotlin.math.exp(logMin + (logMax - logMin) * band / BAND_COUNT)
-                val f1 = kotlin.math.exp(logMin + (logMax - logMin) * (band + 1) / BAND_COUNT)
-                val start = max(1, (f0 * FFT_SIZE / rate).toInt())
-                bandStarts[band] = start
-                bandEnds[band] = max(start + 1, (f1 * FFT_SIZE / rate).toInt()).coerceAtMost(magnitudes.size)
-            }
-            bandRate = rate
-        }
-        for (band in 0 until BAND_COUNT) {
-            val start = bandStarts[band]
-            val end = bandEnds[band]
-            var peak = 0.0
-            for (bin in start until end) peak = max(peak, magnitudes[bin])
-            // Convert to a display-friendly logarithmic magnitude. Around -60 dB is floor,
-            // 0 dB is full scale. The clamp also makes quiet radio speech readable.
-            val db = 20.0 * kotlin.math.log10(max(peak, 1e-6))
-            val normalized = ((db + 58.0) / 58.0).coerceIn(0.0, 1.0).toFloat()
-            val previous = smoothed[band]
-            smoothed[band] = if (normalized > previous) {
-                previous * 0.38f + normalized * 0.62f
-            } else {
-                previous * 0.82f + normalized * 0.18f
-            }
-            output[band] = smoothed[band]
-        }
-        return output
+    /** Read-only tables are shared by all analyzers and initialized off the PCM path. */
+    private object FftTables {
+        val window = DoubleArray(FFT_SIZE) { i -> 0.5 - 0.5 * cos(2.0 * PI * i / (FFT_SIZE - 1)) }
+        val bitReverse = IntArray(FFT_SIZE) { Integer.reverse(it) ushr (32 - Integer.numberOfTrailingZeros(FFT_SIZE)) }
+        val twiddleReal = DoubleArray(FFT_SIZE / 2) { cos(-2.0 * PI * it / FFT_SIZE) }
+        val twiddleImag = DoubleArray(FFT_SIZE / 2) { sin(-2.0 * PI * it / FFT_SIZE) }
     }
 
-    private fun fft(real: DoubleArray, imag: DoubleArray) {
-        for (i in 1 until FFT_SIZE) {
-            val j = bitReverse[i]
-            if (i < j) {
-                val tr = real[i]; real[i] = real[j]; real[j] = tr
-                val ti = imag[i]; imag[i] = imag[j]; imag[j] = ti
+    private class SpectrumWorkspace {
+        init { FftTables.window } // Force table initialization before the consumer is visible.
+        val accumulator = FloatArray(FFT_SIZE)
+        val fftInput = FloatArray(FFT_SIZE)
+        private var analysedGeneration = -1L
+        private var bandRate = 0
+        private val bandStarts = IntArray(BAND_COUNT)
+        private val bandEnds = IntArray(BAND_COUNT)
+        private val smoothed = FloatArray(BAND_COUNT)
+        // Analysis buffers are private to this analyzer's serialized worker.
+        private val real = DoubleArray(FFT_SIZE)
+        private val imag = DoubleArray(FFT_SIZE)
+        private val magnitudes = DoubleArray(FFT_SIZE / 2)
+
+        fun analyse(generation: Long, rate: Int): FloatArray {
+            if (analysedGeneration != generation) {
+                smoothed.fill(0f)
+                analysedGeneration = generation
             }
-        }
-        var len = 2
-        while (len <= FFT_SIZE) {
-            val stride = FFT_SIZE / len
-            var i = 0
-            while (i < FFT_SIZE) {
-                for (k in 0 until len / 2) {
-                    val wr = twiddleReal[k * stride]
-                    val wi = twiddleImag[k * stride]
-                    val uR = real[i + k]
-                    val uI = imag[i + k]
-                    val vR = real[i + k + len / 2] * wr - imag[i + k + len / 2] * wi
-                    val vI = real[i + k + len / 2] * wi + imag[i + k + len / 2] * wr
-                    real[i + k] = uR + vR
-                    imag[i + k] = uI + vI
-                    real[i + k + len / 2] = uR - vR
-                    imag[i + k + len / 2] = uI - vI
+            val samples = fftInput
+            val window = FftTables.window
+            imag.fill(0.0)
+            for (i in samples.indices) {
+                real[i] = samples[i] * window[i]
+            }
+            fft(real, imag)
+
+            for (i in 1 until magnitudes.size) {
+                magnitudes[i] = hypot(real[i], imag[i]) / FFT_SIZE
+            }
+
+            val output = FloatArray(BAND_COUNT)
+            if (bandRate != rate) {
+                val logMin = ln(55.0)
+                val logMax = ln(minOf(18_000.0, rate / 2.0))
+                for (band in 0 until BAND_COUNT) {
+                    val f0 = kotlin.math.exp(logMin + (logMax - logMin) * band / BAND_COUNT)
+                    val f1 = kotlin.math.exp(logMin + (logMax - logMin) * (band + 1) / BAND_COUNT)
+                    val start = max(1, (f0 * FFT_SIZE / rate).toInt())
+                    bandStarts[band] = start
+                    bandEnds[band] = max(start + 1, (f1 * FFT_SIZE / rate).toInt()).coerceAtMost(magnitudes.size)
                 }
-                i += len
+                bandRate = rate
             }
-            len = len shl 1
+            for (band in 0 until BAND_COUNT) {
+                val start = bandStarts[band]
+                val end = bandEnds[band]
+                var peak = 0.0
+                for (bin in start until end) peak = max(peak, magnitudes[bin])
+                // Convert to a display-friendly logarithmic magnitude. Around -60 dB is floor,
+                // 0 dB is full scale. The clamp also makes quiet radio speech readable.
+                val db = 20.0 * kotlin.math.log10(max(peak, 1e-6))
+                val normalized = ((db + 58.0) / 58.0).coerceIn(0.0, 1.0).toFloat()
+                val previous = smoothed[band]
+                smoothed[band] = if (normalized > previous) {
+                    previous * 0.38f + normalized * 0.62f
+                } else {
+                    previous * 0.82f + normalized * 0.18f
+                }
+                output[band] = smoothed[band]
+            }
+            return output
+        }
+
+        private fun fft(real: DoubleArray, imag: DoubleArray) {
+            val bitReverse = FftTables.bitReverse
+            val twiddleReal = FftTables.twiddleReal
+            val twiddleImag = FftTables.twiddleImag
+            for (i in 1 until FFT_SIZE) {
+                val j = bitReverse[i]
+                if (i < j) {
+                    val tr = real[i]; real[i] = real[j]; real[j] = tr
+                    val ti = imag[i]; imag[i] = imag[j]; imag[j] = ti
+                }
+            }
+            var len = 2
+            while (len <= FFT_SIZE) {
+                val stride = FFT_SIZE / len
+                var i = 0
+                while (i < FFT_SIZE) {
+                    for (k in 0 until len / 2) {
+                        val wr = twiddleReal[k * stride]
+                        val wi = twiddleImag[k * stride]
+                        val uR = real[i + k]
+                        val uI = imag[i + k]
+                        val vR = real[i + k + len / 2] * wr - imag[i + k + len / 2] * wi
+                        val vI = real[i + k + len / 2] * wi + imag[i + k + len / 2] * wr
+                        real[i + k] = uR + vR
+                        imag[i + k] = uI + vI
+                        real[i + k + len / 2] = uR - vR
+                        imag[i + k + len / 2] = uI - vI
+                    }
+                    i += len
+                }
+                len = len shl 1
+            }
         }
     }
 }
