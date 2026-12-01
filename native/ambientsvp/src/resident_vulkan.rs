@@ -3000,6 +3000,72 @@ mod gpu_tests{
                 ambient_svp_vk_destroy(engine);
                 for img in high{d.destroy_image_view(img.view,None);d.destroy_image(img.image,None);d.free_memory(img.memory,None);}
             }
+            // Exact 5x5 proxy path on divisible geometry, including mixed
+            // cells and a recycled statistics buffer whose previous proxy
+            // suffix was nonzero. The 66x34 fixture above covers the generic
+            // rational path; keep both on the real Vulkan command path.
+            {
+                let (pw,ph)=(70u32,40u32);
+                let engine=ambient_svp_vk_create_format(instance.handle(),physical,d.handle(),
+                    Some(entry.static_fn().get_instance_proc_addr),pw,ph,3);
+                assert!(!engine.is_null());
+                let input=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,src);
+                let output=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out);
+                let picture=rgb(input.view);
+                let size=u64::from(pw)*u64::from(ph)*8;
+                assert!(size<=bytes*3);
+                let copy_region=[vk::BufferImageCopy::default().image_subresource(vk::ImageSubresourceLayers::default()
+                    .aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
+                    .image_extent(vk::Extent3D{width:pw,height:ph,depth:1})];
+                let window=HdrWindow{rect:[0,0,pw,ph],count:3,percentages:[1,50,99,0,0,0,0,0,0,0,0,0,0,0,0]};
+                for cycle in 0..2 {
+                    let mapped=d.map_memory(readback_memory,0,size,vk::MemoryMapFlags::empty()).unwrap();
+                    let pixels=std::slice::from_raw_parts_mut(mapped.cast::<u16>(),(size/2) as usize);
+                    for y in 0..ph{for x in 0..pw{
+                        let c=if cycle==0&&x<23{0x3c00}else{0};
+                        let i=((y*pw+x)*4) as usize;
+                        pixels[i..i+4].copy_from_slice(&[c,c,c,0x3c00]);
+                    }}
+                    d.unmap_memory(readback_memory);
+                    d.reset_fences(&[fence]).unwrap();
+                    d.reset_command_buffer(cmd,vk::CommandBufferResetFlags::empty()).unwrap();
+                    d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).unwrap();
+                    transition(&d,cmd,input.image,if cycle==0{vk::ImageLayout::UNDEFINED}else{vk::ImageLayout::GENERAL},
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,if cycle==0{vk::AccessFlags::empty()}else{vk::AccessFlags::SHADER_READ},
+                        vk::AccessFlags::TRANSFER_WRITE,if cycle==0{vk::PipelineStageFlags::TOP_OF_PIPE}else{vk::PipelineStageFlags::COMPUTE_SHADER},
+                        vk::PipelineStageFlags::TRANSFER);
+                    d.cmd_copy_buffer_to_image(cmd,readback,input.image,vk::ImageLayout::TRANSFER_DST_OPTIMAL,&copy_region);
+                    transition(&d,cmd,input.image,vk::ImageLayout::TRANSFER_DST_OPTIMAL,vk::ImageLayout::GENERAL,
+                        vk::AccessFlags::TRANSFER_WRITE,vk::AccessFlags::SHADER_READ,
+                        vk::PipelineStageFlags::TRANSFER,vk::PipelineStageFlags::COMPUTE_SHADER);
+                    transition(&d,cmd,output.image,if cycle==0{vk::ImageLayout::UNDEFINED}else{vk::ImageLayout::GENERAL},
+                        vk::ImageLayout::GENERAL,if cycle==0{vk::AccessFlags::empty()}else{vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE},
+                        vk::AccessFlags::SHADER_WRITE,if cycle==0{vk::PipelineStageFlags::TOP_OF_PIPE}else{vk::PipelineStageFlags::COMPUTE_SHADER},
+                        vk::PipelineStageFlags::COMPUTE_SHADER);
+                    let pair=ambient_svp_vk_begin(engine,cmd,&picture,&picture);
+                    assert!(!pair.is_null());
+                    assert_eq!(ambient_svp_vk_render(pair,0.0,4,output.view),0);
+                    assert_eq!(ambient_svp_vk_hdr_stats_scene(pair,0,&window,1),0);
+                    d.end_command_buffer(cmd).unwrap();
+                    d.queue_submit(queue,&[vk::SubmitInfo::default().command_buffers(&[cmd])],fence).unwrap();
+                    assert_eq!(ambient_svp_vk_seal(pair,fence),0);
+                    d.wait_for_fences(&[fence],true,fixture_wait).unwrap();
+                    let f=(&*pair).hdr_jobs[0].as_ref().unwrap().scene_frame().unwrap();
+                    let bright=if cycle==0{23*ph}else{0};
+                    assert_eq!(f.bins[100000],bright);
+                    assert_eq!(f.bins[0],pw*ph-bright);
+                    assert_eq!(f.linear_sum,u64::from(bright)*1_000_000_000);
+                    assert_eq!(f.maxscl,if cycle==0{[100000;3]}else{[0;3]});
+                    let expected_average=if cycle==0{23.0/70.0}else{0.0};
+                    let expected_fraction=if cycle==0{4.0/14.0}else{1.0};
+                    assert!((f.average-expected_average).abs()<1e-9);
+                    assert!((f.fraction-expected_fraction).abs()<1e-9);
+                    assert_eq!(ambient_svp_vk_release(pair),1);
+                    assert_eq!((&*engine).0.stats_idle.lock().unwrap().len(),1);
+                }
+                ambient_svp_vk_destroy(engine);
+                for img in [input,output]{d.destroy_image_view(img.view,None);d.destroy_image(img.image,None);d.free_memory(img.memory,None);}
+            }
             // Raw YUV transport for a downstream Dolby Vision reshaper:
             // verify exact endpoint packing and a fractional chroma/luma
             // midpoint without applying any RGB matrix.
