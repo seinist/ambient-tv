@@ -55,6 +55,11 @@ on:
       - 'scripts/benchmark_svp_resident_android.sh'
       - 'scripts/verify_mpv_runtime_elf.py'
       - 'scripts/tests/test_mpv_runtime_elf.py'
+      - 'scripts/test_frame_transport_device.sh'
+      - 'scripts/verify_ahb_field_qualification.py'
+      - 'scripts/tests/test_ahb_field_qualification.py'
+      - 'scripts/verify_frame_transport_apk.py'
+      - 'scripts/tests/test_frame_transport_apk.py'
       - '.github/workflows/svp-native.yml'
   push:
     branches: [main]
@@ -111,6 +116,11 @@ on:
       - 'scripts/prepare_ahb_field_reference.py'
       - 'scripts/verify_mpv_runtime_elf.py'
       - 'scripts/tests/test_mpv_runtime_elf.py'
+      - 'scripts/test_frame_transport_device.sh'
+      - 'scripts/verify_ahb_field_qualification.py'
+      - 'scripts/tests/test_ahb_field_qualification.py'
+      - 'scripts/verify_frame_transport_apk.py'
+      - 'scripts/tests/test_frame_transport_apk.py'
       - '.github/workflows/svp-native.yml'
   workflow_dispatch:
 
