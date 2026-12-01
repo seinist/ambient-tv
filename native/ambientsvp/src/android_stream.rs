@@ -2,6 +2,7 @@
 //! for players whose Android output is a compositor surface, not a
 //! renderer-owned Vulkan device (VLC). No CPU pixel copies.
 use ash::vk;
+use crate::vulkan_memory::OrdinaryMemoryTypes;
 use crate::{ahb_vulkan::*,mediacodec_reader::{Frame,Crop,Desc,AHardwareBuffer_acquire,AHardwareBuffer_release},
     resident_vulkan::*};
 use std::{ffi::c_void,ptr,panic::{catch_unwind,AssertUnwindSafe},sync::{Arc,Mutex},time::{Duration,Instant}};
@@ -61,6 +62,7 @@ fn range()->vk::ImageSubresourceRange{
 struct DeviceOwner{
     _entry:ash::Entry,instance:ash::Instance,device:Option<ash::Device>,
     physical:vk::PhysicalDevice,queue:vk::Queue,family:u32,
+    memory:OrdinaryMemoryTypes,
 }
 impl Drop for DeviceOwner{
     fn drop(&mut self){unsafe{
@@ -74,7 +76,7 @@ impl DeviceOwner{
         let entry=unsafe{ash::Entry::load()}.map_err(|e|e.to_string())?;
         let app=vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_1);
         let instance=unsafe{entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app),None)}.map_err(err)?;
-        let mut owner=Self{_entry:entry,instance,device:None,physical:vk::PhysicalDevice::null(),queue:vk::Queue::null(),family:0};
+        let mut owner=Self{_entry:entry,instance,device:None,physical:vk::PhysicalDevice::null(),queue:vk::Queue::null(),family:0,memory:OrdinaryMemoryTypes::new(&vk::PhysicalDeviceMemoryProperties::default())};
         let names=[c"VK_ANDROID_external_memory_android_hardware_buffer",c"VK_EXT_queue_family_foreign",c"VK_KHR_external_semaphore_fd"];
         let (p,family)=unsafe{owner.instance.enumerate_physical_devices()}.map_err(err)?.into_iter().find_map(|p|unsafe{
             let props=owner.instance.get_physical_device_properties(p);
@@ -96,6 +98,8 @@ impl DeviceOwner{
             .enabled_extension_names(&pointers).push_next(&mut y),None)}.map_err(err)?;
         owner.queue=unsafe{device.get_device_queue(family,0)};
         owner.physical=p;owner.family=family;owner.device=Some(device);
+        // Memory types are immutable for this physical-device generation.
+        owner.memory=OrdinaryMemoryTypes::new(&unsafe{owner.instance.get_physical_device_memory_properties(p)});
         Ok(Arc::new(owner))
     }
 }
@@ -147,9 +151,7 @@ impl DisplayImage{
                 .extent(vk::Extent3D{width,height,depth:1}).mip_levels(1).array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1).tiling(vk::ImageTiling::OPTIMAL)
                 .usage(usage).sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(err)?;
-            let mem=s.owner.instance.get_physical_device_memory_properties(s.owner.physical);
-            let index=(0..mem.memory_type_count).find(|&i|bits&(1u32<<i)!=0 &&
-                !mem.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::PROTECTED))
+            let index=s.owner.memory.prefer_device_local(bits)
                 .ok_or("no compositor AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(s.image);
             let mut import=vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(s.buffer);
@@ -202,27 +204,45 @@ impl BatchCommands{
         Ok(())
     }
 }
+// Submission and output publication are different ownership milestones.
+// In particular, a failed seal cannot undo a successful queue submission.
+#[derive(Clone,Copy,PartialEq,Eq)]
+enum BatchState{Recording,SubmittedUnsealed,Sealed,Published}
+impl BatchState{
+    fn retire_with(self,pair:*mut VulkanPair,fence:vk::Fence,
+        sealed:impl FnOnce(*mut VulkanPair)->i32,
+        unsealed:impl FnOnce(*mut VulkanPair,vk::Fence)->i32)->i32{
+        match self{
+            Self::Recording=>-1,
+            Self::SubmittedUnsealed=>unsealed(pair,fence),
+            Self::Sealed|Self::Published=>sealed(pair),
+        }
+    }
+    fn can_recycle_commands(self)->bool{matches!(self,Self::Sealed|Self::Published)}
+}
 struct Batch{
     owner:Arc<DeviceOwner>,commands:Option<BatchCommands>,
-    pair:*mut VulkanPair,images:Vec<DisplayImage>,submitted:bool,
+    pair:*mut VulkanPair,images:Vec<DisplayImage>,state:BatchState,
 }
 impl Drop for Batch{
     fn drop(&mut self){unsafe{
         // Discard the unsubmitted command buffer before canceling its
         // pair. Submitted batches only reach Drop after retirement.
         drop(self.commands.take());
-        if !self.pair.is_null()&&!self.submitted{ambient_svp_vk_cancel(self.pair);}
+        if !self.pair.is_null()&&self.state==BatchState::Recording{ambient_svp_vk_cancel(self.pair);}
     }}
 }
 impl Batch{
     fn record(owner:Arc<DeviceOwner>,resident:*mut VulkanResident,a:*mut Job,b:*mut Job,
         past:*mut Job,next:*mut Job,width:u32,height:u32,phases:&[f32],cached:Option<BatchCommands>,
         preflight:Option<DisplayImage>,mut recycled:Vec<RecycledBuffer>,high:bool)->Result<Self>{
+        // The fixed submission scratch below is bounded by the existing phase ABI.
+        if phases.is_empty() || phases.len()>MAX_PHASES{return Err("invalid compositor phase count".into());}
         let commands=if let Some(cached)=cached{cached.reset()?;cached}
             else{BatchCommands::new(owner.clone())?};
         let cmd=commands.command;let fence=commands.fence;
         let mut s=Self{owner,commands:Some(commands),
-            pair:ptr::null_mut(),images:Vec::with_capacity(phases.len()),submitted:false};
+            pair:ptr::null_mut(),images:Vec::with_capacity(phases.len()),state:BatchState::Recording};
         // The preflight image has never been submitted or exposed to
         // any consumer. Subsequent output images remain fresh.
         if let Some(img)=preflight{s.images.push(img);}
@@ -230,35 +250,44 @@ impl Batch{
         let d=s.owner.d();
         unsafe{
             d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(err)?;
-            let barriers=s.images.iter().map(|img|vk::ImageMemoryBarrier::default().image(img.image)
-                .subresource_range(range()).old_layout(vk::ImageLayout::UNDEFINED).new_layout(vk::ImageLayout::GENERAL)
-                .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT).dst_queue_family_index(s.owner.family)
-                .dst_access_mask(vk::AccessFlags::SHADER_WRITE)).collect::<Vec<_>>();
+            let mut barriers=[vk::ImageMemoryBarrier::default();MAX_PHASES];
+            let count=s.images.len();
+            for (barrier,img) in barriers.iter_mut().zip(&s.images){
+                *barrier=vk::ImageMemoryBarrier::default().image(img.image)
+                    .subresource_range(range()).old_layout(vk::ImageLayout::UNDEFINED).new_layout(vk::ImageLayout::GENERAL)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT).dst_queue_family_index(s.owner.family)
+                    .dst_access_mask(vk::AccessFlags::SHADER_WRITE);
+            }
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::TOP_OF_PIPE,vk::PipelineStageFlags::COMPUTE_SHADER,
-                vk::DependencyFlags::empty(),&[],&[],&barriers);
+                vk::DependencyFlags::empty(),&[],&[],&barriers[..count]);
             if !past.is_null()&&!next.is_null(){s.pair=begin_ahb_extended(resident,cmd,s.owner.queue,past,a,b,next);}
             if s.pair.is_null(){s.pair=ambient_svp_vk_begin_ahb(resident,cmd,s.owner.queue,a,b);}
             if s.pair.is_null(){return Err("resident pair rejected".into());}
             for (&phase,img) in phases.iter().zip(&s.images){
                 if ambient_svp_vk_render(s.pair,phase,3,img.view)!=0{return Err("resident synthesis rejected".into());}
             }
-            let barriers=s.images.iter().map(|img|vk::ImageMemoryBarrier::default().image(img.image)
-                .subresource_range(range()).old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
-                .src_queue_family_index(s.owner.family).dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
-                .src_access_mask(vk::AccessFlags::SHADER_WRITE)).collect::<Vec<_>>();
+            let mut signals=[vk::Semaphore::null();MAX_PHASES];
+            for ((barrier,signal),img) in barriers.iter_mut().zip(signals.iter_mut()).zip(&s.images){
+                *barrier=vk::ImageMemoryBarrier::default().image(img.image)
+                    .subresource_range(range()).old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
+                    .src_queue_family_index(s.owner.family).dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE);
+                *signal=img.signal;
+            }
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::BOTTOM_OF_PIPE,
-                vk::DependencyFlags::empty(),&[],&[],&barriers);
+                vk::DependencyFlags::empty(),&[],&[],&barriers[..count]);
             d.end_command_buffer(cmd).map_err(err)?;
-            let signals=s.images.iter().map(|i|i.signal).collect::<Vec<_>>();
-            d.queue_submit(s.owner.queue,&[vk::SubmitInfo::default().command_buffers(&[cmd]).signal_semaphores(&signals)],fence).map_err(err)?;
-            s.submitted=true;
-            // A non-null pair with at least one render and a valid fence
-            // necessarily seals. Keep the batch in flight even on error.
-            let _=ambient_svp_vk_seal(s.pair,fence);
+            d.queue_submit(s.owner.queue,&[vk::SubmitInfo::default().command_buffers(&[cmd]).signal_semaphores(&signals[..count])],fence).map_err(err)?;
+            s.state=BatchState::SubmittedUnsealed;
+            // The exact submit fence remains authoritative on failed seal.
+            // Do not cancel or discard a submitted pair on a seal failure.
+            if ambient_svp_vk_seal(s.pair,fence)==0{s.state=BatchState::Sealed;}
         }
         Ok(s)
     }
-    fn outputs(&self,out:&mut[DisplayOutput])->Result<()>{
+    fn outputs(&mut self,out:&mut[DisplayOutput])->Result<()>{
+        if self.state!=BatchState::Sealed{return Err("compositor pair was not sealed".into());}
+        if out.len()!=self.images.len(){return Err("invalid compositor output count".into());}
         let fd=ash::khr::external_semaphore_fd::Device::new(&self.owner.instance,self.owner.d());
         for (i,img) in self.images.iter().enumerate(){
             let result=unsafe{fd.get_semaphore_fd(&vk::SemaphoreGetFdInfoKHR::default().semaphore(img.signal).handle_type(HANDLE))};
@@ -275,14 +304,19 @@ impl Batch{
                 }
             }
         }
+        self.state=BatchState::Published;
         Ok(())
     }
     fn reap(&mut self)->bool{
         if self.pair.is_null(){return true;}
-        if unsafe{ambient_svp_vk_release(self.pair)}==1{self.pair=ptr::null_mut();true}else{false}
+        let Some(commands)=self.commands.as_ref()else{return false;};
+        let result=self.state.retire_with(self.pair,commands.fence,
+            |pair|unsafe{ambient_svp_vk_release(pair)},
+            |pair,fence|unsafe{ambient_svp_vk_release_unsealed(pair,fence)});
+        if result==1{self.pair=ptr::null_mut();true}else{false}
     }
     fn take_retired_commands(&mut self)->Option<BatchCommands>{
-        if !self.submitted || !self.pair.is_null(){return None;}
+        if !self.state.can_recycle_commands() || !self.pair.is_null(){return None;}
         let commands=self.commands.as_ref()?;
         // Release also accepts confirmed device loss. Only a genuinely
         // signaled fence may enter the cache; never recycle on errors.
@@ -341,6 +375,11 @@ impl Stream{
             }
         }
         self.retired.retain(|&p|unsafe{ambient_svp_ahb_release(p,vk::Fence::null())}!=1);
+        // Current history/lookahead outputs remain needed for interpolation,
+        // but their decoder imports need not occupy active slots/bytes.
+        for job in [self.previous,self.older,self.lookahead]{
+            if !job.is_null(){let _=unsafe{(&mut *job).reap_source()};}
+        }
     }
     fn reset(&mut self){
         for slot in [&mut self.previous,&mut self.older,&mut self.lookahead]{
@@ -373,8 +412,11 @@ impl Stream{
         }
         let batch=Batch::record(self.owner.clone(),self.resident,a,b,past,next,self.width,self.height,phases,
             self.idle_commands.pop(),self.preflight.take(),recycled,self.mode!=0)?;
-        let result=batch.outputs(out);
+        // Capacity is reserved at stream creation and bounded above. Record
+        // ownership before FD export; a publication failure must not drop
+        // the successfully submitted GPU work or its retained picture leases.
         self.batches.push(batch);
+        let result=self.batches.last_mut().unwrap().outputs(out);
         if result.is_ok(){
             crate::ANDROID_RESIDENT_OUTPUTS.fetch_add(phases.len() as u64,std::sync::atomic::Ordering::Relaxed);
         }
@@ -457,7 +499,8 @@ pub unsafe extern "C" fn ambient_svp_android_stream_lease_output(stream:*mut Str
     if stream.is_null()||buffer.is_null()||producer< -1{return ptr::null_mut();}
     catch_unwind(AssertUnwindSafe(||{
         let s=unsafe{&mut *stream};
-        let Some(img)=s.batches.iter_mut().flat_map(|b|b.images.iter_mut()).find(|img|img.buffer==buffer&&!img.leased)
+        let Some(img)=s.batches.iter_mut().filter(|b|b.state==BatchState::Published)
+            .flat_map(|b|b.images.iter_mut()).find(|img|img.buffer==buffer&&!img.leased)
             else{return ptr::null_mut();};
         let fd=if producer>=0{unsafe{libc::fcntl(producer,libc::F_DUPFD_CLOEXEC,0)}}else{-1};
         if producer>=0&&fd<0{return ptr::null_mut();}
@@ -516,6 +559,27 @@ pub unsafe extern "C" fn ambient_svp_android_stream_destroy(stream:*mut Stream)-
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn submitted_unsealed_batch_retires_using_exact_submit_fence(){
+        use ash::vk::Handle;
+        let pair=std::ptr::dangling_mut::<VulkanPair>();
+        let fence=vk::Fence::from_raw(17);
+        for rc in [-1,0,1]{
+            assert_eq!(BatchState::SubmittedUnsealed.retire_with(pair,fence,
+                |_|panic!("unsealed batch has no resident fence"),
+                |p,f|{assert_eq!(p,pair);assert_eq!(f,fence);rc}),rc);
+            for state in [BatchState::Sealed,BatchState::Published]{
+                assert_eq!(state.retire_with(pair,fence,|p|{assert_eq!(p,pair);rc},
+                    |_,_|panic!("sealed batch uses normal retirement")),rc);
+                assert!(state.can_recycle_commands());
+            }
+        }
+        assert_eq!(BatchState::Recording.retire_with(pair,fence,
+            |_|panic!("unsubmitted work must be canceled, not retired"),
+            |_,_|panic!("unsubmitted work has no submit fence")),-1);
+        assert!(!BatchState::Recording.can_recycle_commands());
+        assert!(!BatchState::SubmittedUnsealed.can_recycle_commands());
+    }
     #[test]
     fn recycled_buffer_requires_both_explicit_ready_fences(){
         // eventfd acts as a pollable readiness fixture; actual sync_file
