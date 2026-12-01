@@ -103,6 +103,13 @@ class GameLibraryWork @Inject constructor(
         persist()
     }
 
+    /** A foreground entry is specifically for durable scans, not unrelated management jobs. */
+    private fun resumeEntry(ensureForeground: Boolean) {
+        if (requests.isEmpty()) return
+        resumePending()
+        if (ensureForeground) ensureForeground()
+    }
+
     /** Called at application start and after every scan/management job, including cancellation. */
     fun resumePending() {
         if (job?.isCompleted == false || active != null) return
@@ -265,15 +272,10 @@ class GameLibraryWork @Inject constructor(
         suspend fun resumePersistedAtEntry(
             context: Context,
             work: () -> GameLibraryWork,
-            ensureForeground: Boolean = false,
         ) {
             resumePersistedGameWorkIfPending(
                 probe = { entryAdmission.shouldAcquire { hasPending(context.applicationContext) } },
-                resume = {
-                    val owner = work()
-                    owner.resumePending()
-                    if (ensureForeground) owner.ensureForeground()
-                },
+                resume = { work().resumeEntry(ensureForeground = false) },
             )
         }
 
@@ -282,9 +284,7 @@ class GameLibraryWork @Inject constructor(
          * Once the sole queue writer exists, consult its current state, not cached disk data. */
         fun resumePersistedAtForegroundEntry(context: Context, work: () -> GameLibraryWork) {
             if (!entryAdmission.shouldAcquire { hasPending(context.applicationContext) }) return
-            val owner = work()
-            owner.resumePending()
-            owner.ensureForeground()
+            work().resumeEntry(ensureForeground = true)
         }
 
         internal fun retryDelay(error: Exception, attempt: Int): Long? {
@@ -322,7 +322,7 @@ class GameLibraryWork @Inject constructor(
     }
 }
 
-/** A cancelled Activity entry must not acquire the queue owner after its probe completes. */
+/** A cancelled asynchronous preflight must not acquire the queue owner after its probe completes. */
 internal suspend fun resumePersistedGameWorkIfPending(
     probe: () -> Boolean,
     resume: () -> Unit,
