@@ -58,6 +58,7 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
     var profilesOmitted by remember { mutableStateOf(false) }
     var fromFile by remember { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
+    var showAccounts by rememberSaveable { mutableStateOf(false) }
     var changeTarget by rememberSaveable { mutableStateOf(false) }
     var attemptedTarget by remember { mutableStateOf<String?>(null) }
     fun reload() {
@@ -195,19 +196,27 @@ internal fun CompanionSyncDialog(vm: CompanionViewModel, navSnapshot: SettingsBa
                 }
                 Text(stringResource(if (mode == "preferences") R.string.sync_preferences_hint else if (mode == "nav_sounds") R.string.nav_sync_hint else R.string.sync_accounts_hint))
                 if (includeAccounts) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TvActionButton(stringResource(R.string.sync_select_all), { selected = defaultSyncAccounts(choices).toList() }, enabled = !locked)
-                        TvActionButton(stringResource(R.string.sync_select_none), { selected = emptyList() }, enabled = !locked)
-                    }
-                    choices.forEach { choice ->
-                        TvSettingRow(title = choice.label, checked = choice.key in accountIds, enabled = !locked,
-                            onCheckedChange = { checked -> selected = (if (checked) accountIds + choice.key else accountIds - choice.key).toList() })
+                    // The account list opens on request; its button shows how many are included.
+                    TvActionButton(stringResource(R.string.sync_accounts_selected, accountIds.size, choices.size),
+                        { showAccounts = !showAccounts }, selected = showAccounts, enabled = !locked, fillWidth = true)
+                    if (showAccounts) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TvActionButton(stringResource(R.string.sync_select_all), { selected = defaultSyncAccounts(choices).toList() }, enabled = !locked)
+                            TvActionButton(stringResource(R.string.sync_select_none), { selected = emptyList() }, enabled = !locked)
+                        }
+                        choices.forEach { choice ->
+                            TvSettingRow(title = choice.label, checked = choice.key in accountIds, enabled = !locked,
+                                onCheckedChange = { checked -> selected = (if (checked) accountIds + choice.key else accountIds - choice.key).toList() })
+                        }
                     }
                     if (WIREGUARD_CHOICE in accountIds) Text(stringResource(R.string.sync_wireguard_hint))
-                    TvSettingRow(title = stringResource(R.string.companion_include_sessions), checked = sessions, enabled = !locked, onCheckedChange = { sessions = it })
-                    Text(stringResource(if (sessions) R.string.sync_sessions_on else R.string.sync_sessions_off))
-                    TvSettingRow(title = stringResource(R.string.companion_include_credentials), checked = credentials, enabled = !locked, onCheckedChange = { credentials = it })
-                    Text(stringResource(if (credentials) R.string.sync_credentials_on else R.string.sync_credentials_off))
+                    // What is sent stays visible; each explanation belongs to its switch.
+                    TvSettingRow(title = stringResource(R.string.companion_include_sessions),
+                        body = stringResource(if (sessions) R.string.sync_sessions_on else R.string.sync_sessions_off),
+                        checked = sessions, enabled = !locked, onCheckedChange = { sessions = it })
+                    TvSettingRow(title = stringResource(R.string.companion_include_credentials),
+                        body = stringResource(if (credentials) R.string.sync_credentials_on else R.string.sync_credentials_off),
+                        checked = credentials, enabled = !locked, onCheckedChange = { credentials = it })
                 }
                 if (navSnapshot == null) {
                     TvActionButton(stringResource(R.string.sync_more_options), { advanced = !advanced }, selected = advanced, enabled = !locked, fillWidth = true)

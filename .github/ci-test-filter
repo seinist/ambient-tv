@@ -1,8 +1,0 @@
-com.ambient.tv.ui.player.NextUp*
-com.ambient.tv.ui.player.MinimalNextUpOverlayTest
-com.ambient.tv.ui.player.PlaybackItemControlsTest
-com.ambient.tv.ui.player.PlaybackSession*
-com.ambient.tv.ui.tvheadend.*
-com.ambient.tv.update.*
-com.ambient.tv.livetv.*
-com.ambient.tv.ui.files.*
