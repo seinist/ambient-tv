@@ -3,7 +3,6 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
-import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.GlProgram
@@ -55,8 +54,8 @@ private class Media3SsimDownShaderProgram(
 
     private var configured = false
     private var commands = emptyArray<SsimResizeCommand>()
-    private val framebufferState = IntArray(1)
-    private val viewportState = IntArray(4)
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         checkOpen()
@@ -72,6 +71,7 @@ private class Media3SsimDownShaderProgram(
         outHeight = height
         try {
             val capabilities = media3CurrentGlCapabilities()
+            es3 = capabilities.es3
             horizontal = newTarget(outWidth, inputHeight, capabilities)
             baseline = newTarget(outWidth, outHeight, capabilities)
             moment = newTarget(outWidth, outHeight, capabilities)
@@ -103,24 +103,19 @@ private class Media3SsimDownShaderProgram(
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         check(configured)
-        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
-        val finalFbo = framebufferState[0]
-        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewportState, 0)
-        val finalWidth = viewportState[2]
-        val finalHeight = viewportState[3]
         try {
-            // Catmull-Rom moment then Mitchell baseline; preserve pass order.
-            for (command in commands) command.draw(resize, inputTexId)
-            focus(localStats, outWidth, outHeight)
-            local.use()
-            media3DrawQuad(local)
-            GlUtil.focusFramebufferUsingCurrentContext(finalFbo, finalWidth, finalHeight)
-            correct.use()
-            media3DrawQuad(correct)
+            frameTargets.render(es3) {
+                // Catmull-Rom moment then Mitchell baseline; preserve pass order.
+                for (command in commands) command.draw(this, resize, inputTexId)
+                focus(localStats.fbo, outWidth, outHeight)
+                local.use()
+                media3DrawQuad(local)
+                output()
+                correct.use()
+                media3DrawQuad(correct)
+            }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
-        } finally {
-            GlUtil.focusFramebufferUsingCurrentContext(finalFbo, finalWidth, finalHeight)
         }
     }
 

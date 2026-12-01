@@ -42,8 +42,6 @@ internal abstract class Media3SsimProgram(
         old.release()
     }
 
-    protected fun focus(target: Media3Intermediate, width: Int, height: Int) =
-        GlUtil.focusFramebufferUsingCurrentContext(target.fbo, width, height)
 
     protected fun dimensions(width: Int, height: Int) = floatArrayOf(width.toFloat(), height.toFloat())
 
@@ -77,8 +75,8 @@ internal class SsimResizeCommand(
     private val squareInput = floatArrayOf(square)
     private val varianceMode = floatArrayOf(variance)
 
-    fun draw(program: GlProgram, external: Int) {
-        GlUtil.focusFramebufferUsingCurrentContext(output.fbo, width, height)
+    fun draw(frame: Media3FrameTargets, program: GlProgram, external: Int) {
+        frame.focus(output.fbo, width, height)
         program.use()
         program.setSamplerTexIdUniform("uSource", source?.texture ?: external, 0)
         program.setFloatsUniformIfPresent("uInputSize", inputSize)

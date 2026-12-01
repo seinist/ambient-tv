@@ -5,6 +5,7 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.opengl.EGL14
 import android.opengl.GLES20
+import android.opengl.GLES30
 import androidx.media3.common.util.GlUtil
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
@@ -61,6 +62,8 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
 
     fun execute(label: String, effect: GlEffect, sizes: List<IntArray>) {
         val program = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
+        val es3 = GLES20.glGetString(GLES20.GL_VERSION).orEmpty().contains("OpenGL ES 3")
+        val state = IntArray(4)
         val samples = listOf(
             "dark gray" to intArrayOf(32, 32, 32),
             "gray" to intArrayOf(128, 128, 128),
@@ -85,15 +88,28 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                 var fbo = 0
                 try {
                     input = GlUtil.createTexture(width, height, false)
-                    output = GlUtil.createTexture(expectedWidth, expectedHeight, false)
+                    output = GlUtil.createTexture(expectedWidth + 2, expectedHeight + 4, false)
                     fbo = GlUtil.createFboForTexture(output)
                     var firstEdges: ByteArray? = null
                     samples.forEachIndexed { frame, (name, rgb) ->
                         uploadFrame(input, width, height, rgb)
-                        GlUtil.focusFramebufferUsingCurrentContext(fbo, expectedWidth, expectedHeight)
+                        GlUtil.focusFramebufferUsingCurrentContext(fbo, expectedWidth + 2, expectedHeight + 4)
+                        GLES20.glViewport(1, 2, expectedWidth, expectedHeight)
+                        if (es3) GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
                         program.drawFrame(input, frame * 33_333L)
+                        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, state, 0)
+                        check(state[0] == fbo) { "$label changed the output framebuffer" }
+                        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, state, 0)
+                        check(state.contentEquals(intArrayOf(1, 2, expectedWidth, expectedHeight))) {
+                            "$label changed the output viewport"
+                        }
+                        if (es3) {
+                            GLES20.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, state, 0)
+                            check(state[0] == 0) { "$label changed the independent read framebuffer" }
+                            GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
+                        }
                         val actual = ByteBuffer.allocateDirect(expectedWidth * expectedHeight * 4)
-                        GLES20.glReadPixels(0, 0, expectedWidth, expectedHeight,
+                        GLES20.glReadPixels(1, 2, expectedWidth, expectedHeight,
                             GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, actual)
                         GlUtil.checkGlError()
                         val pixels = ByteArray(actual.capacity())
