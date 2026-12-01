@@ -112,6 +112,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     /** Scaler key the chain really upscales with; null while the display path scales. */
     private var scalerInChain: String? = null
     private var applied: Media3EffectiveChainKey? = null
+    private val chainPlanning = Media3ChainPlanningCache()
     private var updatePosted = false
     private var released = false
     /** Set by a settings change (user or Sparsam); format and surface changes leave it false. */
@@ -303,6 +304,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         if (released) return
         released = true
         renderWatchdog.close()
+        chainPlanning.clear()
         handler.removeCallbacksAndMessages(null)
         updatePosted = false
         player.removeAnalyticsListener(analyticsListener)
@@ -415,77 +417,27 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         rendererScalingRequested = enabled
         // Player release clears the playlist. Never revive a stopped/released session.
         if (player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE) return
-        val effective = if (enabled) gated else Media3ImageOptions()
-        // Scalers only run while the fitted picture is larger than the source: never past the display.
-        val upscaling = enabled && format?.let { source ->
-            media3NeedsUpscaling(source.width, source.height, outputWidth, outputHeight,
-                source.pixelWidthHeightRatio, source.rotationDegrees)
-        } == true
-        val downscaling = enabled && format?.let { source ->
-            media3NeedsDownscaling(source.width, source.height, outputWidth, outputHeight,
-                source.pixelWidthHeightRatio, source.rotationDegrees)
-        } == true
-        val configuredStages = if (enabled) media3EffectPlan(effective, upscaling, downscaling = downscaling) else emptyList()
-        val fps = format?.frameRate ?: 0f
-        // Media3 rotates and expands non-square pixels before custom effects run. The raw
-        // format is conservative for decoder crops, but must include that expansion for budgets.
-        val processingInputSize = format?.let {
-            media3ProcessingInputSize(it.width, it.height, it.pixelWidthHeightRatio, it.rotationDegrees)
-        } ?: (0 to 0)
-        // NIS, RAVU and the EWA/wide kernels at most 4K30 output; above that they run as Catmull-Rom.
-        val heavyScaleAllowed = !upscaling || media3HeavyScalerBudgetAllows(outputWidth, outputHeight, fps)
-        val heavyDownscaleAllowed = !downscaling || media3HeavyDownscaleBudgetAllows(
-            processingInputSize.first, processingInputSize.second, outputWidth, outputHeight, fps)
-        val ssimDownAllowed = !downscaling || media3SsimDownBudgetAllows(
-            processingInputSize.first, processingInputSize.second, outputWidth, outputHeight, fps)
-        val ssimSuperAllowed = !upscaling || media3SsimSuperBudgetAllows(
-            processingInputSize.first, processingInputSize.second, outputWidth, outputHeight, fps)
-        val anime4kAllowed = !upscaling || format?.let { source ->
-            // The CNN's 2x feature grid assumes square pixels and an unrotated source.
-            // Keep Media3's normal geometry path for anamorphic or rotated tracks.
-            source.rotationDegrees % 180 == 0 && source.pixelWidthHeightRatio == 1f &&
-                media3Anime4kBudgetAllows(effective.scaler, source.width, source.height,
-                    outputWidth, outputHeight, fps)
-        } == true
-        val fsrcnnxAllowed = !upscaling || format?.let { source ->
-            source.rotationDegrees % 180 == 0 && source.pixelWidthHeightRatio == 1f &&
-                media3FsrcnnxBudgetAllows(effective.scaler, source.width, source.height,
-                    outputWidth, outputHeight, fps)
-        } == true
-        val nnedi3Allowed = !upscaling || format?.let { source ->
-            source.rotationDegrees % 180 == 0 && source.pixelWidthHeightRatio == 1f &&
-                media3Nnedi3BudgetAllows(effective.scaler, source.width, source.height,
-                    outputWidth, outputHeight, fps)
-        } == true
-        val computeAllowed = !upscaling || format?.let { source ->
-            source.rotationDegrees % 180 == 0 && source.pixelWidthHeightRatio == 1f &&
-                media3NeuralComputeBudgetAllows(effective.scaler, source.width, source.height,
-                    outputWidth, outputHeight, fps)
-        } == true
-        val candidateStages = if (enabled) media3EffectPlan(effective, upscaling,
-            heavyScaleAllowed = heavyScaleAllowed, downscaling = downscaling,
-            heavyDownscaleAllowed = heavyDownscaleAllowed, ssimDownAllowed = ssimDownAllowed,
-            ssimSuperAllowed = ssimSuperAllowed, anime4kAllowed = anime4kAllowed,
-            fsrcnnxAllowed = fsrcnnxAllowed, nnedi3Allowed = nnedi3Allowed,
-            computeAllowed = computeAllowed) else emptyList()
-        // Budget the real stage order after scaler fallbacks. Cleanup reads source pixels;
-        // sharpening/grain read the fitted GPU output, or the source with display-only scaling.
-        val budget = media3ApplyFilterBudget(candidateStages,
-            sourceWidth = processingInputSize.first, sourceHeight = processingInputSize.second,
-            outputWidth = outputWidth, outputHeight = outputHeight, fps = fps)
-        val stages = budget.stages
-        filterBudgetExclusions = budget.excluded
-        effectReductions = media3EffectReductions(configuredStages, stages)
+        // Admission is deliberately evaluated above, even on a cache hit: the same
+        // geometry can move between SDR, protected playback and Dolby Vision.
+        val plan = if (enabled) chainPlanning.get(Media3ChainPlanningInput(
+            options = gated,
+            source = format?.let {
+                Media3PlanningSource(it.width, it.height, it.pixelWidthHeightRatio,
+                    it.rotationDegrees, it.frameRate, it.colorInfo?.colorTransfer)
+            },
+            outputWidth = outputWidth,
+            outputHeight = outputHeight,
+        )) else Media3ChainPlan.EMPTY
+        val stages = plan.stages
+        filterBudgetExclusions = plan.exclusions
+        effectReductions = plan.reductions
         filtersOverBudget = enabled && (filterBudgetExclusions.isNotEmpty() || effectReductions.isNotEmpty())
-        // A source can move from 1080p24 to UHD60 without changing the shader list. That is
-        // a new workload and must not inherit the successful/accepted sample of the old one.
-        appliedWorkloadSignature = media3RenderWorkloadSignature(stages,
-            sourceWidth = processingInputSize.first, sourceHeight = processingInputSize.second,
-            outputWidth = outputWidth, outputHeight = outputHeight, fps = fps,
-            colorTransfer = format?.colorInfo?.colorTransfer)
+        // New workload geometry/fps/transfer still re-arms the watchdog even if
+        // the GPU chain key itself is unchanged.
+        appliedWorkloadSignature = plan.workloadSignature
         val userChange = userChangePending
         userChangePending = false
-        val fused = media3FusedStages(stages)
+        val fused = plan.fused
         val profile = performanceProfile(appContext)
         val halfFloat = media3HalfFloatPasses(fused.size, profile.lowEndDevice, profile.reducedPlayback)
         val signature = media3EffectiveChainKey(stages, outputWidth, outputHeight, halfFloat)

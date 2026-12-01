@@ -309,4 +309,30 @@ class Media3FilterRuntimeTest {
         assertEquals(updates, fixture.effects.size)
     }
 
+
+    @Test fun sameGeometryStillRechecksProtectedTrackAdmission() {
+        val fixture = start(sdr(), Media3ImageOptions(enabled = true, sharpening = "cas"))
+        val looper = shadowOf(Looper.getMainLooper())
+        assertEquals(1, fixture.effects.size)
+        val original = fixture.effects.single().single()
+        repeat(5) {
+            fixture.inputFormat(sdr().buildUpon().setCodecs("avc1.640028").build())
+            looper.idle()
+        }
+        assertEquals(1, fixture.effects.size)
+        assertSame(original, fixture.effects.single().single())
+        fixture.inputFormat(sdr().buildUpon().setCryptoType(C.CRYPTO_TYPE_FRAMEWORK).build())
+        looper.idle()
+        assertFalse(fixture.processing.effectsActive)
+        assertEquals(Media3ImageSourceRestriction.DRM, fixture.processing.sourceRestriction)
+        assertTrue(fixture.effects.last().isEmpty())
+        fixture.inputFormat(sdr())
+        looper.idle()
+        assertTrue(fixture.processing.effectsActive)
+        assertNull(fixture.processing.sourceRestriction)
+        assertEquals(3, fixture.effects.size)
+        // The initialized video sink still follows its existing live-update policy.
+        assertEquals(1, fixture.prepareCount)
+    }
+
 }
