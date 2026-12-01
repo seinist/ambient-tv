@@ -132,6 +132,7 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
     }
     private void run() {
         long nativeHandle=0, nativeGeneration=-1;
+        boolean retirementUncertain=false;
         try {
             for (;;) {
                 DecoderInputBuffer input; long epoch;
@@ -146,7 +147,13 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                         long retired=nativeHandle;
                         nativeHandle=0;
                         nativeGeneration=-1;
-                        if(retired!=0) LocalAudioBridge.destroy(retired);
+                        if(retired!=0) {
+                            // If native retirement unexpectedly throws, keep the slot
+                            // quarantined. Never recreate over uncertain ownership.
+                            retirementUncertain=true;
+                            LocalAudioBridge.destroy(retired);
+                            retirementUncertain=false;
+                        }
                         nativeHandle=LocalAudioBridge.create(codec,extra,channels,ac3);
                         if(nativeHandle==0) throw new DecoderException("Local audio codec initialization failed");
                         nativeGeneration=epoch;
@@ -155,6 +162,8 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                     // JNI sees the base address, not ByteBuffer.position().
                     // Slice only when necessary; no packet copy is introduced.
                     java.nio.ByteBuffer data=eos?null:input.data;
+                    // Only an explicit EOS flag may drain the native decoder.
+                    if(!eos && (data==null || !data.hasRemaining())) continue;
                     if(data!=null && data.position()!=0) data=data.slice();
                     int status=LocalAudioBridge.send(nativeHandle,data,
                         data==null?0:data.remaining(),input.timeUs);
@@ -166,7 +175,7 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                 } catch(Exception | LinkageError e) {
                     synchronized(this) {
                         if(released) return;
-                        if(generation==epoch) {
+                        if(generation==epoch || retirementUncertain) {
                             failure=e instanceof DecoderException?(DecoderException)e:new DecoderException("Local audio worker failed",e);
                             return;
                         }
@@ -184,8 +193,19 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
             }
         } finally {
             // Permit is returned only after native retirement really finishes.
-            try { if(nativeHandle!=0) LocalAudioBridge.destroy(nativeHandle); }
-            finally { WORKER_SLOTS.release(); }
+            try {
+                if(nativeHandle!=0) {
+                    retirementUncertain=true;
+                    LocalAudioBridge.destroy(nativeHandle);
+                    retirementUncertain=false;
+                }
+            } catch(RuntimeException | LinkageError e) {
+                synchronized(this) {
+                    if(!released) failure=new DecoderException("Local audio retirement failed",e);
+                }
+            } finally {
+                if(!retirementUncertain) WORKER_SLOTS.release();
+            }
         }
     }
 }
