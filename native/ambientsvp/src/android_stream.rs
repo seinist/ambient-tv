@@ -148,8 +148,8 @@ impl DisplayImage{
                 .samples(vk::SampleCountFlags::TYPE_1).tiling(vk::ImageTiling::OPTIMAL)
                 .usage(usage).sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(err)?;
             let mem=s.owner.instance.get_physical_device_memory_properties(s.owner.physical);
-            let index=(0..mem.memory_type_count).find(|&i|bits&(1u32<<i)!=0 &&
-                !mem.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::PROTECTED))
+            let index=crate::image_memory::select(&mem,bits,true)
+                .or_else(||crate::image_memory::select(&mem,bits,false))
                 .ok_or("no compositor AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(s.image);
             let mut import=vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(s.buffer);
