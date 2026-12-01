@@ -61,6 +61,34 @@ static inline void svp_placebo_source_swaps(const uint64_t cached[4],const uint6
         }
     }
 }
+#define SVP_PLACEBO_IDLE_HOLDS 5
+struct svp_placebo_hold_pool {
+    VkSemaphore idle[SVP_PLACEBO_IDLE_HOLDS];
+    unsigned count;
+};
+static inline VkSemaphore svp_placebo_hold_acquire(pl_gpu gpu,struct svp_placebo_hold_pool *p)
+{
+    if(p->count){
+        VkSemaphore sem=p->idle[--p->count];
+        p->idle[p->count]=VK_NULL_HANDLE;
+        return sem;
+    }
+    return pl_vulkan_sem_create(gpu,pl_vulkan_sem_params(.type=VK_SEMAPHORE_TYPE_BINARY));
+}
+// Only native fence retirement proves that the binary wait was consumed.
+// A failed submission or lost device never returns a semaphore to this pool.
+static inline void svp_placebo_hold_release(pl_gpu gpu,struct svp_placebo_hold_pool *p,VkSemaphore *sem,bool consumed)
+{
+    if(!*sem)return;
+    if(consumed&&p->count<SVP_PLACEBO_IDLE_HOLDS){
+        p->idle[p->count++]=*sem;
+        *sem=VK_NULL_HANDLE;
+    }else pl_vulkan_sem_destroy(gpu,sem);
+}
+static inline void svp_placebo_hold_clear(pl_gpu gpu,struct svp_placebo_hold_pool *p)
+{
+    while(p->count)pl_vulkan_sem_destroy(gpu,&p->idle[--p->count]);
+}
 struct svp_placebo_owner_cache {
     pl_gpu gpu;
     pl_fmt formats[2];
@@ -98,6 +126,7 @@ static inline VkQueue svp_placebo_owner_queue(struct svp_placebo_owner_cache *c,
 }
 struct svp_placebo_quality {
     struct svp_placebo_owner_cache owner;
+    struct svp_placebo_hold_pool hold_pool;
     void *lib;
     AmbientSvpVk *engine;
     void (*destroy)(AmbientSvpVk *);
@@ -145,10 +174,11 @@ struct svp_placebo_quality {
 };
 // Retire native image views before a renderer-owned texture can be
 // destroyed or recreated. No queue mutex is held during fence waits.
-static inline void svp_placebo_remove_pending(pl_gpu gpu,struct svp_placebo_quality *s,unsigned i)
+static inline void svp_placebo_remove_pending(pl_gpu gpu,struct svp_placebo_quality *s,unsigned i,bool consumed)
 {
     struct svp_placebo_pending *p=&s->pending[i];
-    for(unsigned j=0;j<p->count;j++)pl_vulkan_sem_destroy(gpu,&p->holds[j]);
+    for(unsigned j=0;j<p->count;j++)
+        svp_placebo_hold_release(gpu,&s->hold_pool,&p->holds[j],consumed&&!s->device_lost);
     --s->pending_count;
     memmove(p,p+1,(s->pending_count-i)*sizeof(*p));
     s->pending[s->pending_count]=(struct svp_placebo_pending){0};
@@ -175,7 +205,7 @@ static inline bool svp_placebo_collect_stats(pl_gpu gpu,struct svp_placebo_quali
         if(p->index!=index)return false;
         int rc=s->collect_stats(p->job,s->retire_status?2:1,hdr->results,hdr->rects,hdr->ellipses,hdr->shifts,hdr->count,pass,index);
         if(rc==3)s->device_lost=true;
-        if(rc==1||rc==2||rc==3)svp_placebo_remove_pending(gpu,s,i);
+        if(rc==1||rc==2||rc==3)svp_placebo_remove_pending(gpu,s,i,rc!=3);
         else {p->stats_token=0;s->stalled=true;} // keep GPU ownership, abandon metadata
         return rc==1;
     }
@@ -195,7 +225,7 @@ static inline bool svp_placebo_retire_one(pl_gpu gpu,struct svp_placebo_quality 
     if(rc!=1&&rc!=2&&rc!=3){if(wait==2)s->stalled=true;return false;}
     if(rc==3)s->device_lost=true;
     if(rc!=1&&p->capture)s->capture_failed=true;
-    svp_placebo_remove_pending(gpu,s,i);
+    svp_placebo_remove_pending(gpu,s,i,rc!=3);
     return true;
 }
 // A texture can only be retired after the FIFO prefix ending at its last
@@ -245,6 +275,7 @@ static inline bool svp_placebo_quality_destroy(pl_gpu gpu,struct svp_placebo_qua
     if(!svp_placebo_quality_try_retire_texture(gpu,s,NULL))return false;
     // Renderer dependencies on the shared timeline may outlive native jobs.
     if(s->done){pl_gpu_finish(gpu);pl_vulkan_sem_destroy(gpu,&s->done);}
+    svp_placebo_hold_clear(gpu,&s->hold_pool);
     if(s->engine)s->destroy(s->engine);
     if(s->lib)dlclose(s->lib);
     *s=(struct svp_placebo_quality){0};
@@ -366,7 +397,7 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
     AmbientSvpVkHeld *job=NULL;
     bool split_stats=!capture&&hdr&&s->submit_stats;
     for(unsigned i=0;i<count;i++){
-        holds[i]=pl_vulkan_sem_create(gpu,pl_vulkan_sem_params(.type=VK_SEMAPHORE_TYPE_BINARY));
+        holds[i]=svp_placebo_hold_acquire(gpu,&s->hold_pool);
         if(!holds[i]||!pl_vulkan_hold_ex(gpu,pl_vulkan_hold_params(.tex=tex[i],
             .layout=VK_IMAGE_LAYOUT_GENERAL,.qf=VK_QUEUE_FAMILY_IGNORED,.semaphore={holds[i],0})))goto cleanup;
         held++;
