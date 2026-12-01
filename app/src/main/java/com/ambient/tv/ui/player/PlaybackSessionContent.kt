@@ -163,10 +163,14 @@ fun PlaybackSessionContent(
     // Keep the last known length so the pending Next Up choice survives that event.
     SideEffect { if (durationMs > 0) knownDurationMs = durationMs }
     val positionMs = snapshot.status.positionMs + metadata.timelineOffsetMs
-    val timing = nextUpTiming(positionMs, durationMs, navigation.timeline.segments,
-        activeMetadata.creditsSkipMode != "off", config.leadSeconds)
+    val useCredits = activeMetadata.creditsSkipMode != "off"
+    val credits = remember(segments, useCredits) {
+        if (useCredits) segments.filter { it.type == "credits" } else emptyList()
+    }
+    val timing = nextUpTimingForCredits(positionMs, durationMs, credits, config.leadSeconds)
     val creditsCountdown = remember(metadata.route) { CreditsCountdown() }
-    val finalCredits = finalCreditsAt(positionMs, durationMs, segments)
+    val finalMarker = remember(durationMs, segments) { finalCreditsMarker(durationMs, segments) }
+    val finalCredits = activeFinalCreditsAt(positionMs, durationMs, finalMarker)
     val earlyCreditsEnabled = acquired && snapshot.metadata?.route == metadata.route &&
         !snapshot.replacingSource && !LocalPlayerChangingItem.current &&
         !com.ambient.tv.companion.CompanionQueuePlayback.pending && config.enabled && config.showOverlay && config.autoplay &&
