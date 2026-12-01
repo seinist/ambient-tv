@@ -470,7 +470,7 @@ private val BackdropArtworkKeys = ArtworkMemoryKeyIndex(maxModels = 64)
  * account's cache identity); equal addresses suppress unrelated source invalidation.
  */
 @Composable
-private fun rememberArtworkAddress(
+internal fun rememberArtworkAddress(
     model: Any?,
     headers: Map<String, String>,
     refresh: com.ambient.tv.network.MediaArtworkRefresh?,
@@ -492,10 +492,11 @@ internal fun rememberArtworkRefresh(
     model: Any?, refresh: com.ambient.tv.network.MediaArtworkRefresh?, address: com.ambient.tv.network.MediaArtworkAddress?,
 ): Long {
     val url = remember(model) { (model as? String)?.let { com.ambient.tv.network.mediaArtworkResourceUrl(it) } }
+        ?: return 0L
     val revision by androidx.compose.runtime.produceState(0L, url, address?.imageKey) {
         value = 0L
         var previous = address?.let { refresh?.cachedIdentity(it)?.revision }
-        if (url != null) com.ambient.tv.network.MediaArtworkRefreshEvents.changes.collect { event ->
+        com.ambient.tv.network.MediaArtworkRefreshEvents.changes.collect { event ->
             val current = address?.let { refresh?.cachedIdentity(it)?.revision }
             // StateFlow may conflate two edits; compare this image's retained revision as well.
             if (com.ambient.tv.network.mediaArtworkRefreshChanged(previous, current, url in event.urls)) value = event.sequence
