@@ -869,8 +869,11 @@ impl Job{
         j.fences(frame.acquire_fd)?;
         Ok(j)
     }
-    pub(crate) fn picture(&self)->(vk::Device,vk::Queue,u32,u32,vk::ImageView){
-        (self.core.device.handle(),self.core.queue,self.info.width,self.info.height,self.output_view)
+    pub(crate) fn picture(&self)->Option<(vk::Device,vk::Queue,u32,u32,vk::ImageView)>{
+        // Both internal resident entry points must enforce the same RGB
+        // output contract as the public AHB output accessor.
+        if self.raw_planes()||self.core.lost.load(Ordering::Acquire)||self.output_view==vk::ImageView::null(){return None;}
+        Some((self.core.device.handle(),self.core.queue,self.info.width,self.info.height,self.output_view))
     }
     pub(crate) fn high_depth(&self)->bool{matches!(self.mode,4|6|10)}
     fn raw_planes(&self)->bool{matches!(self.mode,8|10)}
@@ -1632,7 +1635,17 @@ mod device_tests{
             // consumer completion. Never fake retirement of live GPU work.
             assert!((&*job).completed);
             assert_eq!((&*job).consumers.load(Ordering::Acquire),0);
+            assert!((&*job).picture().is_some());
+            // The test queue is idle at this point. Use a valid recording
+            // command buffer to ensure the resident rejection is caused by
+            // the lost source, not a null handle or invalid command state.
+            d.reset_command_pool(pool,vk::CommandPoolResetFlags::empty()).unwrap();
+            d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default()).unwrap();
             (*importer).mark_device_lost();
+            assert!((&*job).picture().is_none());
+            assert!(ambient_svp_vk_begin_ahb(resident,cmd,queue,job,job).is_null());
+            assert_eq!((&*job).consumers.load(Ordering::Acquire),0);
+            d.end_command_buffer(cmd).unwrap();
             assert!(!(&mut *job).ensure_external_handoff());
             let mut invalid:Output=std::mem::zeroed();
             assert_eq!(ambient_svp_ahb_output(job,&mut invalid),-1);

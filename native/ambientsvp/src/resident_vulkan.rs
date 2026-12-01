@@ -1642,7 +1642,7 @@ pub unsafe extern "C" fn ambient_svp_vk_begin_ahb(s:*const VulkanResident,comman
     catch_unwind(AssertUnwindSafe(||{
         let core=unsafe{(*s).0.clone()};
         let convert=|p:*const crate::ahb_vulkan::Job|{
-            let (device,q,w,h,view)=unsafe{(&*p).picture()};
+            let (device,q,w,h,view)=unsafe{(&*p).picture()}?;
             if unsafe{(&*p).high_depth()}!=(core.mode==3){return None;}
             if device!=core.device.handle() || q!=queue || (w,h)!=(core.width,core.height){return None;}
             Some(VulkanPicture{y:view,u:vk::ImageView::null(),v:vk::ImageView::null(),nv12:2,chroma_location:0})
@@ -1662,7 +1662,7 @@ pub(crate) unsafe fn begin_ahb_extended(s:*const VulkanResident,command:vk::Comm
     if s.is_null()||queue==vk::Queue::null()||[past,a,b,next].iter().any(|p|p.is_null()){return ptr::null_mut();}
     let core=unsafe{&(*s).0};
     let convert=|p:*const crate::ahb_vulkan::Job|{
-        let (device,q,w,h,view)=unsafe{(&*p).picture()};
+        let (device,q,w,h,view)=unsafe{(&*p).picture()}?;
         if unsafe{(&*p).high_depth()}!=(core.mode==3)||device!=core.device.handle()||
             q!=queue||(w,h)!=(core.width,core.height){return None;}
         Some(VulkanPicture{y:view,u:vk::ImageView::null(),v:vk::ImageView::null(),nv12:2,chroma_location:0})
