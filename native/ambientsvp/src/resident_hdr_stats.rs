@@ -5,6 +5,8 @@ use ash::vk;
 use std::sync::Arc;
 const BINS:u64=100001;
 const STRIDE:usize=76;
+const MAX_WINDOWS:usize=3;
+type SummaryRows=[u32;STRIDE*MAX_WINDOWS];
 const SHADER:&str=include_str!("resident_hdr_stats.wgsl");
 const UNIFORM:&str="@group(0) @binding(3) var<uniform> params:vec4u;";
 #[repr(C)]
@@ -147,6 +149,36 @@ fn ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32)->Vec<u32>{
     }
     spans
 }
+// The active histogram vectors are allocated before the Vulkan mapping.
+fn scene_histogram_storage(count:usize)->[Vec<u32>;MAX_WINDOWS]{
+    std::array::from_fn(|i|if i<count{vec![0;BINS as usize]}else{Vec::new()})
+}
+// Caller guarantees that mapped points to BINS*windows.len() readable u32s
+// and that each destination has BINS entries. The GPU fence has retired.
+unsafe fn copy_scene_histograms(mapped:*const u32,windows:&mut[Vec<u32>]){
+    for (i,bins) in windows.iter_mut().enumerate(){
+        unsafe{std::ptr::copy_nonoverlapping(mapped.add(i*BINS as usize),bins.as_mut_ptr(),BINS as usize);}
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn scene_histograms_copy_directly_into_independent_window_storage(){
+    for count in 1..=MAX_WINDOWS{
+        let source:Vec<u32>=(0..BINS as usize*count).map(|i|i as u32).collect();
+        let mut bins=scene_histogram_storage(count);
+        let pointers:[*const u32;MAX_WINDOWS]=std::array::from_fn(|i|bins[i].as_ptr());
+        unsafe{copy_scene_histograms(source.as_ptr(),&mut bins[..count]);}
+        for (i,bin) in bins.iter_mut().enumerate(){
+            if i>=count{assert!(bin.is_empty());continue;}
+            let owned=std::mem::take(bin);
+            assert_eq!(owned.as_ptr(),pointers[i]);
+            assert_eq!(owned.as_slice(),&source[i*BINS as usize..(i+1)*BINS as usize]);
+            assert!(bin.is_empty());
+        }
+    }
+}
+
 pub(super) struct StatsJob{
     device:ash::Device,pool:vk::DescriptorPool,
     hist:Buffer,summary:Buffer,scene_hist:Option<Buffer>,windows:Vec<HdrWindow>,
@@ -160,7 +192,7 @@ impl Drop for StatsJob{
 impl StatsJob{
     pub(super) fn new(core:&Core,view:vk::ImageView,field:vk::Buffer,windows:&[HdrWindow],
         tracking:Option<(&[HdrTrack],f32,bool)>, ellipses:Option<&[[u32;3]]>, scene:bool)->Result<Self>{
-        if !core.stats_supported || !(1..=3).contains(&windows.len()) ||
+        if !core.stats_supported || !(1..=MAX_WINDOWS).contains(&windows.len()) ||
             windows[0].rect!=[0,0,core.width,core.height] ||
             windows.iter().any(|w|w.rect[0]>=w.rect[2]||w.rect[1]>=w.rect[3]||
                 w.rect[2]>core.width||w.rect[3]>core.height||w.count>15||
@@ -396,22 +428,39 @@ impl StatsJob{
         }
         Ok(hash)
     }
-    pub(super) fn scene_frames(&self)->Result<Vec<SceneWindowFrame>>{
-        let hist=self.scene_hist.as_ref().ok_or("scene capture not recorded")?;
-        let mut rows=vec![0u32;STRIDE*self.windows.len()];
-        let mut bins=vec![0u32;BINS as usize*self.windows.len()];
+    // Every statistics job has at most three windows. Copy only their
+    // fixed-size rows, not optional scanline data, and keep them on the stack.
+    fn summary_rows(&self)->Result<SummaryRows>{
+        let count=self.windows.len();
+        if !(1..=MAX_WINDOWS).contains(&count){return Err("invalid HDR summary count".into());}
+        let len=STRIDE*count;
+        if self.summary.size<(len*4) as u64{return Err("short HDR summary".into());}
+        let mut rows=[0u32;STRIDE*MAX_WINDOWS];
         unsafe{
             let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,rows.as_mut_ptr(),rows.len());
+            std::ptr::copy_nonoverlapping(mapped,rows.as_mut_ptr(),len);
             self.device.unmap_memory(self.summary.memory);
+        }
+        Ok(rows)
+    }
+    pub(super) fn scene_frames(&self)->Result<Vec<SceneWindowFrame>>{
+        let hist=self.scene_hist.as_ref().ok_or("scene capture not recorded")?;
+        let rows=self.summary_rows()?;
+        let count=self.windows.len();
+        if hist.size!=BINS*4*count as u64{return Err("invalid scene histogram size".into());}
+        // Allocate final owned window histograms before mapping. Transfer each
+        // window once, rather than copying all bins into a staging Vec and
+        // cloning its individual slices. No allocation while memory is mapped.
+        let mut bins=scene_histogram_storage(count);
+        let mut output=Vec::with_capacity(count);
+        unsafe{
             let mapped=hist.map()?;
-            std::ptr::copy_nonoverlapping(mapped,bins.as_mut_ptr(),bins.len());
+            copy_scene_histograms(mapped,&mut bins[..count]);
             self.device.unmap_memory(hist.memory);
         }
-        let mut output=Vec::with_capacity(self.windows.len());
         for (i,w) in self.windows.iter().enumerate(){
         let row=&rows[i*STRIDE..(i+1)*STRIDE];
-        let bins=bins[i*BINS as usize..(i+1)*BINS as usize].to_vec();
+        let bins=std::mem::take(&mut bins[i]);
         let proxy_count=u64::from(row[63]);
         let proxy_sum=u64::from(row[58])|(u64::from(row[59])<<32);
         let weight_sum=u64::from(row[61])|(u64::from(row[62])<<32);
@@ -434,12 +483,7 @@ impl StatsJob{
     }
     pub(super) fn ellipses(&self,out:&mut[[u32;3]])->Result<()>{
         if !self.affine||out.len()!=self.windows.len(){return Err("HDR ellipse read contract".into());}
-        let mut data=vec![0u32;STRIDE*out.len()];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,data.as_mut_ptr(),data.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
+        let data=self.summary_rows()?;
         for (i,e) in out.iter_mut().enumerate(){
             let row=&data[i*STRIDE..(i+1)*STRIDE];
             *e=[0;3];
@@ -451,12 +495,7 @@ impl StatsJob{
     }
     pub(super) fn rectangles(&self,out:&mut[[u32;4]])->Result<()>{
         if !self.affine||out.len()!=self.windows.len(){return Err("HDR affine rectangle contract".into());}
-        let mut data=vec![0u32;STRIDE*out.len()];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,data.as_mut_ptr(),data.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
+        let data=self.summary_rows()?;
         for (i,r) in out.iter_mut().enumerate(){
             let row=&data[i*STRIDE..(i+1)*STRIDE];
             r.copy_from_slice(&row[..4]);
@@ -468,12 +507,7 @@ impl StatsJob{
     }
     pub(super) fn gradients(&self,out:&mut[[f32;4]])->Result<()>{
         if !self.tracking||out.len()!=self.windows.len(){return Err("HDR affine read contract".into());}
-        let mut data=vec![0u32;STRIDE*out.len()];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,data.as_mut_ptr(),data.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
+        let data=self.summary_rows()?;
         for (i,g) in out.iter_mut().enumerate(){
             let row=&data[i*STRIDE..(i+1)*STRIDE];
             *g=[0.0;4];
@@ -488,12 +522,7 @@ impl StatsJob{
     pub(super) fn read(&self,out:&mut[HdrResult],mut shifts:Option<&mut[[i32;2]]>)->Result<()>{
         if shifts.as_ref().is_some_and(|s|s.len()!=out.len())||self.tracking!=shifts.is_some(){return Err("HDR tracking read contract".into());}
         if out.len()!=self.windows.len(){return Err("HDR statistics count mismatch".into());}
-        let mut data=vec![0u32;STRIDE*out.len()];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,data.as_mut_ptr(),data.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
+        let data=self.summary_rows()?;
         for (i,result) in out.iter_mut().enumerate(){
             let row=&data[i*STRIDE..(i+1)*STRIDE];let w=&self.windows[i];
             let shift=[row[41] as i32,row[42] as i32];
