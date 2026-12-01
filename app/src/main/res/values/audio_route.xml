@@ -9,10 +9,13 @@
     <string name="audio_output_kind_usb">USB</string>
     <string name="audio_output_kind_optical">Digital (optical)</string>
     <string name="audio_output_kind_other">Output</string>
-    <string name="audio_route_bitstream_on">Bitstream on</string>
+    <string name="audio_route_bitstream_on">Bitstream permitted</string>
+    <string name="audio_route_bitstream_planned">Bitstream planned</string>
+    <string name="audio_route_pcm_planned">PCM planned</string>
+    <string name="audio_route_pcm_capacity">PCM up to %1$d channels</string>
     <string name="audio_route_bitstream_off">Bitstream off</string>
     <string name="audio_route_forced">(%1$s forced)</string>
-    <string name="audio_route_output">Current output</string>
-    <string name="audio_route_stereo_mix_hint">Passthrough off – multichannel is mixed down to stereo</string>
+    <string name="audio_route_output">Output route and plan</string>
+    <string name="audio_route_stereo_mix_hint">The PCM output plan limits multichannel audio to stereo.</string>
     <string name="notice_audio_eac3_conversion">The media server converts the selected audio track to E-AC3 5.1. The video is not re-encoded.</string>
 </resources>
