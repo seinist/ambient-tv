@@ -164,6 +164,22 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
             programs.remove(reused)
             reused.release()
         }
+        check(runCatching { reused.configure(16, 16) }.exceptionOrNull() is IllegalStateException)
+        check(runCatching { reused.drawFrame(0, 0L) }.exceptionOrNull() is IllegalStateException)
+        val successor = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
+        try {
+            val before = patternedFrame(successor, 16, 16, 5, 0L)
+            // A driver may recycle the old GL names. Releasing the retired owner
+            // again must not delete any resource belonging to its successor.
+            reused.release()
+            val after = patternedFrame(successor, 16, 16, 5, 0L)
+            check(before.first == after.first && before.second.contentEquals(after.second)) {
+                "$key repeated release corrupted a successor program"
+            }
+        } finally {
+            successor.release()
+        }
+        log("PASS $key terminal release and successor isolation")
     }
 
     try {
