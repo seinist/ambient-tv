@@ -46,6 +46,8 @@ internal class UiHdrState(
     private var popupCount = 0
     private var ambientAutomatic = true
     private val ambient = mutableStateListOf<AmbientHdrLease>()
+    private val nativeOutputs = mutableStateListOf<NativeUiHdrLease>()
+    internal val nativeOwner: NativeUiHdrLease? get() = nativeOutputs.lastOrNull()
     private val ambientFailures = mutableSetOf<AmbientHdrLease>()
     private var ambientWindowSince = 0L
     internal val ambientOwner: AmbientHdrLease? get() {
@@ -71,6 +73,25 @@ internal class UiHdrState(
         if (!ambient.remove(lease)) return
         ambientFailures.remove(lease)
         try { lease.update(null) } finally { if (ambientAutomatic && wasOwner) reset() }
+    }
+
+    internal fun attachNative(lease: NativeUiHdrLease) {
+        if (lease in nativeOutputs) return
+        if (ambientAutomatic && ambientOwner == null) reset()
+        nativeOutputs.add(lease)
+    }
+
+    internal fun detachNative(lease: NativeUiHdrLease) {
+        val wasOwner = nativeOwner === lease
+        if (!nativeOutputs.remove(lease)) return
+        if (ambientAutomatic && ambientOwner == null && wasOwner) reset()
+    }
+
+    internal fun updateNative(facts: UiHdrEligibility, identity: Any?) {
+        // Native game output is independent. Never request a video conversion or
+        // change its swapchain, shader, resolution or core because UI HDR changes.
+        stopVideoConversion()
+        update(facts, identity)
     }
 
     internal fun updateAmbient(facts: UiHdrEligibility, request: SdrToHdrRequest?, identity: Any?) {
@@ -115,8 +136,9 @@ internal class UiHdrState(
     internal fun updateVideoConversion(handle: PlaybackHandle?, request: SdrToHdrRequest?, enabled: Boolean) {
         // Revoke any previously owned request once, but never poll a renderer's
         // conversion/restore code merely because a normal SDR/HDR video is playing.
-        if (!enabled) {
+        if (!enabled || nativeOwner != null) {
             stopVideoConversion()
+            if (enabled) sdrToHdrStatus = SdrToHdrStatus.UNAVAILABLE
             return
         }
         if (conversionHandle !== handle) stopVideoConversion()
@@ -251,7 +273,7 @@ internal fun rememberUiHdrState(
                     !com.ambient.tv.ui.player.performanceProfile(activity).gateSdrToHdr
                 observeUiHdrWorkDemand(
                     BackgroundPlaybackSession.snapshot,
-                    snapshotFlow { state.ambientOwner },
+                    snapshotFlow { state.ambientOwner ?: state.nativeOwner },
                     force,
                     onIdle = {
                         // End/error/audio-only/lease disposal revoke the old request immediately.
@@ -268,6 +290,7 @@ internal fun rememberUiHdrState(
                                     listOf("force", display?.displayId, display?.mode?.modeId))
                             } else {
                                 val ambientOwner = state.ambientOwner
+                                val nativeOwner = state.nativeOwner
                                 if (ambientOwner != null) {
                                     val facts = uiHdrEligibility(activity.window, display, mode, HdrStandard.HDR10)
                                     val request = if (display != null && !state.suspended) sdrToHdrRequest(
@@ -276,6 +299,17 @@ internal fun rememberUiHdrState(
                                     ) else null
                                     state.updateAmbient(facts, request,
                                         listOf(ambientOwner, display?.displayId, display?.mode?.modeId))
+                                } else if (nativeOwner != null) {
+                                    val transfer = nativeOwner.output()
+                                    val source = when (transfer) {
+                                        NativeUiHdrTransfer.PQ -> HdrStandard.HDR10
+                                        NativeUiHdrTransfer.HLG -> HdrStandard.HLG
+                                        else -> null
+                                    }
+                                    val facts = uiHdrEligibility(activity.window, display, mode, source,
+                                        linearHdrOutput = transfer == NativeUiHdrTransfer.SCRGB)
+                                    state.updateNative(facts, listOf(nativeOwner, display?.displayId,
+                                        display?.mode?.modeId, transfer))
                                 } else {
                                     val snapshot = BackgroundPlaybackSession.snapshot.value
                                     // A queued collector can race a newer playback owner.
@@ -317,7 +351,9 @@ internal fun rememberUiHdrState(
     return state
 }
 
-internal fun uiHdrEligibility(window: Window, display: Display?, mode: String, source: HdrStandard?): UiHdrEligibility {
+internal fun uiHdrEligibility(
+    window: Window, display: Display?, mode: String, source: HdrStandard?, linearHdrOutput: Boolean = false,
+): UiHdrEligibility {
     val sdk = Build.VERSION.SDK_INT
     val normalized = normalizedUiHdrMode(mode)
     val automatic = normalized == "auto"
@@ -337,7 +373,8 @@ internal fun uiHdrEligibility(window: Window, display: Display?, mode: String, s
         null -> null
     }
     return UiHdrEligibility(sdk, automatic, true, display.isHdr && types.isNotEmpty(), display.isWideColorGamut,
-        sourceType != null && sourceType in types,
+        (sourceType != null && sourceType in types) || (linearHdrOutput &&
+            (Display.HdrCapabilities.HDR_TYPE_HDR10 in types || Display.HdrCapabilities.HDR_TYPE_HLG in types)),
         if (display.isHdrSdrRatioAvailable) display.hdrSdrRatio else null,
         forced)
 }

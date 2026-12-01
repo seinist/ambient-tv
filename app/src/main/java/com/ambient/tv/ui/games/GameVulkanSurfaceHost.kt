@@ -162,6 +162,19 @@ internal class GameVulkanSurfaceHost(
     /** Sample the actual presentation for handheld ambient fill, including native Vulkan WSI. */
     fun presentationSurface(): SurfaceView = presentation
 
+    /**
+     * UI eligibility uses the confirmed full-size surface only. A 16px diagnostic,
+     * a requested swapchain or a stale result from a previous preset is not output.
+     * Reuse the game's existing status sample rather than issue a second JNI query.
+     */
+    fun confirmedUiHdrTransfer(status: GameVulkanSdrStatus): GameVulkanTransferMode? =
+        outputTransfer.takeIf {
+            !disposed && isAttachedToWindow && isShown && fullscreenRequested &&
+                fullscreenVisible && fullscreenSurfaceReady && presentation === probeSurface &&
+                activeSurface?.isValid == true && confirmedCoreTransfer == outputTransfer &&
+                outputTransfer != GameVulkanTransferMode.SDR && confirmed(status)
+        }
+
     fun updateDisplayHdr(info: GameHdrDisplayCapabilities) {
         if (disposed || displayHdr == info) return
         displayHdr = info

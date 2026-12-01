@@ -768,6 +768,18 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     DisposableEffect(vulkanSurfaceHost) {
         onDispose { vulkanSurfaceHost?.dispose() }
     }
+    com.ambient.tv.ui.display.RegisterNativeUiHdrOutput(
+        active = loaded && activityResumed && !destroyed && !exiting && !videoOwnsDisplay &&
+            (sdrToHdrSession || (nativeSdrFullscreenRequested && nativeTransfer != GameVulkanTransferMode.SDR)),
+    ) {
+        // The small WSI diagnostic never counts. The host checks full-size
+        // surface generation, actual presentation and core transfer evidence.
+        val wsi = vulkanSurfaceHost?.confirmedUiHdrTransfer(nativeSdrStatus)
+        val glesPq = sdrToHdrSession && retroView.isAttachedToWindow && retroView.isShown &&
+            retroView.holder.surface?.isValid == true && retroView.sdrToHdrActive &&
+            (vulkanSurfaceHost == null || vulkanSurfaceHost.presentationSurface() === retroView)
+        gameUiHdrTransfer(wsi, glesPq)
+    }
     LaunchedEffect(displayHdr, vulkanSurfaceHost) {
         vulkanSurfaceHost?.updateDisplayHdr(displayHdr)
     }

@@ -71,6 +71,32 @@ class UiRenderHdrIndependenceTest {
         }
     }
 
+    @Test fun nativeOutputOwnsUiWithoutStartingVideoConversion() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val window = activity.get().window
+            val state = UiHdrState(window)
+            val player = RecordingPlayer()
+            val lease = NativeUiHdrLease { NativeUiHdrTransfer.PQ }
+            try {
+                state.updateVideoConversion(player, request, enabled = true)
+                state.attachNative(lease)
+                assertEquals(listOf(request, null), player.requests)
+                assertEquals(lease, state.nativeOwner)
+                state.updateVideoConversion(player, request, enabled = true)
+                assertEquals(listOf(request, null), player.requests)
+                state.updateNative(eligible, lease)
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                state.updateNative(eligible, lease)
+                assertEquals(ActivityInfo.COLOR_MODE_HDR, window.colorMode)
+                assertEquals(2f, state.headroom, 0f)
+                state.detachNative(lease)
+                assertEquals(null, state.nativeOwner)
+                assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, window.colorMode)
+                assertEquals(listOf(request, null), player.requests)
+            } finally { state.reset() }
+        }
+    }
+
     @Test fun forcedHdrIsNotResetByAmbientLeaseChanges() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val window = activity.get().window

@@ -13,18 +13,18 @@ import kotlinx.coroutines.flow.map
 
 private sealed interface UiHdrDemand {
     data class Video(val owner: HdrDiagnosticDemand) : UiHdrDemand
-    data class Ambient(val owner: Any) : UiHdrDemand
+    data class Presentation(val owner: Any) : UiHdrDemand
 }
 
 /**
  * Auto mode has no ticker while idle. Renderer status and display negotiation
  * still need a bounded fallback while a video/ambient owner is active.
- * Ambient owners mask hidden video changes. Force does not subscribe to media.
+ * Ambient/native presentation owners mask hidden video changes. Force does not subscribe to media.
  * Cancellation belongs to the caller's resumed lifecycle.
  */
 internal suspend fun observeUiHdrWorkDemand(
     snapshots: Flow<BackgroundPlaybackSession.Snapshot>,
-    ambientOwners: Flow<Any?>,
+    presentationOwners: Flow<Any?>,
     force: Boolean,
     onIdle: () -> Unit,
     onSample: () -> Boolean,
@@ -36,8 +36,8 @@ internal suspend fun observeUiHdrWorkDemand(
         sample()
         awaitCancellation()
     }
-    combine(snapshots.map { it.hdrDiagnosticDemand() }.distinctUntilChanged(), ambientOwners) { video, ambient ->
-        if (ambient != null) UiHdrDemand.Ambient(ambient)
+    combine(snapshots.map { it.hdrDiagnosticDemand() }.distinctUntilChanged(), presentationOwners) { video, ambient ->
+        if (ambient != null) UiHdrDemand.Presentation(ambient)
         else video?.let { UiHdrDemand.Video(it) }
     }.distinctUntilChanged().collectLatest { demand ->
         if (demand == null) onIdle() else sample()
