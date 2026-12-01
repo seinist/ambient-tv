@@ -5,7 +5,44 @@
 #include <stdlib.h>
 static unsigned freed;
 static void release(void *m) { free(m); ++freed; }
+static void test_payload_start_codes(void)
+{
+    // Exercise every word-boundary position, prefix width and starting
+    // offset, including a zero preceding a three-byte prefix.
+    uint8_t b[256];
+    for (size_t n=64; n<=sizeof b; n+=16) {
+        for (size_t end=2; end<n; ++end) {
+            for (unsigned zeros=2; zeros<=5; ++zeros) {
+                memset(b,0x55,n);
+                const size_t first=end<zeros?0:end-zeros;
+                memset(b+first,0,end-first);
+                b[end]=1;
+                for (size_t from=0; from<=n; ++from) {
+                    size_t a,c;
+                    assert(ambient_rpu_start_code(b,n,from,&a)==
+                           ambient_rpu_payload_start_code(b,n,from,&c));
+                    assert(a==c);
+                }
+            }
+        }
+    }
+    uint32_t rng=12345;
+    for (unsigned round=0; round<100000; ++round) {
+        rng^=rng<<13; rng^=rng>>17; rng^=rng<<5;
+        size_t n=rng%(sizeof b+1), from=(rng>>16)%(n+2);
+        unsigned alphabet=(round&3)==0?2:(round&3)==1?4:(round&3)==2?16:256;
+        for (size_t i=0; i<n; ++i) {
+            rng^=rng<<13; rng^=rng>>17; rng^=rng<<5;
+            b[i]=(uint8_t)(rng%alphabet);
+        }
+        size_t a,c;
+        assert(ambient_rpu_start_code(b,n,from,&a)==
+               ambient_rpu_payload_start_code(b,n,from,&c));
+        assert(a==c);
+    }
+}
 int main(void) {
+    test_payload_start_codes();
     // Ordinary slice, RPU, suffix SEI; both 3- and 4-byte start codes.
     const uint8_t annexb[]={0,0,1,0x26,1,0x80,0,0,0,1,0x7c,1,25,8,0,0,3,1,0x80,0,0,1,0x50,1,0x80};
     struct ambient_rpu_au au;
