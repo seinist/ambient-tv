@@ -36,12 +36,49 @@ class CoreCIContract(unittest.TestCase):
                         workflow.index('gh release delete-asset "$LEGACY_TAG"'))
         self.assertIn('["shader-pack.zip","shader-pack.zip.manifest.json","shader-pack.zip.manifest.sig"]', workflow)
         self.assertIn('cmp -s "$archive.manifest.json"', workflow)
-        self.assertIn('release_tag="shader-packs-$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', workflow)
+        self.assertIn('release_date="$(date -u +%F)"', workflow)
+        self.assertIn('release_tag="shader-packs-${release_date//-/}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', workflow)
+        self.assertIn('scripts/release_titles.sh "$release_tag" "$release_date"', workflow)
+        self.assertIn("- 'scripts/release_titles.sh'", workflow)
+        self.assertIn('test("^shader-pack-v[234][.]zip([.]manifest[.](json|sig))?$")', workflow)
+        self.assertLess(workflow.index("Never remove historical assets"),
+                        workflow.index('gh release delete-asset "$LEGACY_TAG"'))
+        for filename in ("game-shaders.yml", "game-shader-pack-check.yml"):
+            content = (WORKFLOWS / filename).read_text()
+            with self.subTest(workflow=filename):
+                self.assertIn("shader_packs/advanced-catalog.json", content)
+                self.assertIn("ref: ${{ steps.shader_upstream.outputs.revision }}", content)
+                self.assertRegex(content, r"test\(\"\^\[0-9a-f\]\{40\}\$\"\)")
+        shell = textwrap.dedent(workflow.split("      - name: Sign bounded pack and publish", 1)[1]
+                                .split("        run: |\n", 1)[1])
+        subprocess.run(["bash", "-n"], input=shell, text=True, check=True)
         self.assertIn('--draft --latest=false', workflow)
         self.assertLess(workflow.index('verify_assets "$release_tag"'),
                         workflow.index('gh release edit "$release_tag" --draft=false'))
         self.assertLess(workflow.index("openssl dgst -sha256 -verify"),
                         workflow.index('gh release create "$release_tag"'))
+
+    def test_shader_legacy_migration_only_when_obsolete_assets_exist(self):
+        import json
+        workflow = (WORKFLOWS / "game-shaders.yml").read_text()
+        predicate = next(line.split("'")[1] for line in workflow.splitlines()
+                         if "jq -e 'any(.assets[]; .name | test(" in line)
+        replacement = next(line.split("'")[1] for line in workflow.splitlines()
+                           if "as $names | all(" in line)
+        canonical = ["shader-pack.zip", "shader-pack.zip.manifest.json",
+                     "shader-pack.zip.manifest.sig"]
+        for names, obsolete, complete in (
+            (canonical, False, True),
+            (canonical + ["shader-pack-v4.zip"], True, True),
+            (["shader-pack-v4.zip"], True, False),
+            (canonical[:2] + ["shader-pack-v3.zip.manifest.sig"], True, False),
+        ):
+            with self.subTest(names=names):
+                payload = json.dumps({"assets": [{"name": name} for name in names]})
+                for expression, expected in ((predicate, obsolete), (replacement, complete)):
+                    result = subprocess.run(["jq", "-e", expression], input=payload, text=True,
+                                            capture_output=True)
+                    self.assertEqual(result.returncode, 0 if expected else 1, result.stderr)
 
     def workflow_block(self, label):
         content = (WORKFLOWS / "cores-build-shard.yml").read_text()

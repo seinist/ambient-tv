@@ -8,6 +8,7 @@ on:
       - 'scripts/build_advanced_game_shader_pack.py'
       - 'scripts/game_shader_hdr_graphs.py'
       - 'scripts/import_game_upscalers.py'
+      - 'scripts/release_titles.sh'
       - 'third_party_assets/game_shaders/**'
       - 'app/src/main/assets/games/slang/**'
       - 'cores/signing-public.pem'
@@ -30,10 +31,15 @@ jobs:
         with:
           # Concurrent/queued runs always build the current main, not an older trigger.
           ref: main
+      - name: Read pinned upstream shader revision
+        id: shader_upstream
+        run: |
+          revision="$(jq -er '.upstream | select(type == "string" and test("^[0-9a-f]{40}$"))' shader_packs/advanced-catalog.json)"
+          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
           repository: libretro/slang-shaders
-          ref: 02bf134555c4595bd6b69be89feaff923da83754
+          ref: ${{ steps.shader_upstream.outputs.revision }}
           path: .shader-upstream
           persist-credentials: false
       - name: Install GLSL validator
@@ -78,7 +84,8 @@ jobs:
               '([.assets[].name] | sort) == ["shader-pack.zip","shader-pack.zip.manifest.json","shader-pack.zip.manifest.sig"]'
           }
           # Normalize the original mixed release without losing its historical V4 content.
-          if gh release view "$LEGACY_TAG" --json isDraft,isPrerelease,assets > "$RUNNER_TEMP/legacy-release.json"; then
+          if gh release view "$LEGACY_TAG" --json isDraft,isPrerelease,assets > "$RUNNER_TEMP/legacy-release.json" &&
+             jq -e 'any(.assets[]; .name | test("^shader-pack-v[234][.]zip([.]manifest[.](json|sig))?$"))' "$RUNNER_TEMP/legacy-release.json" >/dev/null; then
             jq -e '(.isDraft == false) and (.isPrerelease == false)' "$RUNNER_TEMP/legacy-release.json" >/dev/null
             if jq -e 'any(.assets[]; .name == "shader-pack-v4.zip")' "$RUNNER_TEMP/legacy-release.json" >/dev/null; then
               legacy_dir="$RUNNER_TEMP/legacy-shaders"
@@ -94,6 +101,9 @@ jobs:
               jq -e '.version == 4 and .id == "ambient-extras"' "$legacy_archive.manifest.json" >/dev/null
               gh release upload "$LEGACY_TAG" "$legacy_archive" "$legacy_archive.manifest.json" "$legacy_archive.manifest.sig" --clobber
             fi
+            # Never remove historical assets until the complete replacement exists.
+            gh release view "$LEGACY_TAG" --json assets | jq -e \
+              '[.assets[].name] as $names | all(["shader-pack.zip","shader-pack.zip.manifest.json","shader-pack.zip.manifest.sig"][]; . as $name | $names | index($name) != null)' >/dev/null
             # Delete V4 ZIP last so a partially interrupted cleanup can resume.
             for version in 2 3 4; do
               for suffix in .manifest.json .manifest.sig ''; do
@@ -124,8 +134,9 @@ jobs:
               exit 0
             fi
           fi
-          release_tag="shader-packs-$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          title="$(bash scripts/release_titles.sh "$release_tag" "$(date -u +%F)")"
+          release_date="$(date -u +%F)"
+          release_tag="shader-packs-${release_date//-/}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          title="$(bash scripts/release_titles.sh "$release_tag" "$release_date")"
           # Upload to a draft before making the complete version visible to clients.
           gh release create "$release_tag" "${assets[@]}" --target "$build_sha" --draft --latest=false \
             --title "$title" --notes "$notes"
