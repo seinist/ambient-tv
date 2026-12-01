@@ -314,7 +314,7 @@ fn ellipse_scanlines(@builtin(global_invocation_id) id:vec3u){
 // Accumulate the quantized histogram and exact 1e-9 linear MaxRGB
 // from the same image load, LUT fetches and window selection.
 // Out-of-image lanes participate in the barriers with zero contribution.
-var<workgroup> linear_values:array<u32,64>;
+var<workgroup> selected_values:array<vec4u,64>;
 @compute @workgroup_size(8,8)
 fn collect(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_index) lane:u32){
     let valid=all(id.xy<params.xy);
@@ -331,7 +331,7 @@ fn collect(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_ind
     let bin=max(c.x,max(c.y,c.z));
     for(var w=0u;w<params.z;w++){
         let o=w*STRIDE;
-        var value=0u;
+        var value=vec4u(0u);
         if valid{
             let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
             let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
@@ -345,27 +345,33 @@ fn collect(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_ind
                 inside=false;
             }
             if inside&&all(id.xy>=lo)&&all(id.xy<hi){
-                atomicMax(&words[o+20u],c.x);
-                atomicMax(&words[o+21u],c.y);
-                atomicMax(&words[o+22u],c.z);
                 atomicAdd(&hist[w*BINS+bin],1u);
-                value=linear;
+                value=vec4u(c,linear);
             }
         }
-        linear_values[lane]=value;
+        selected_values[lane]=value;
         workgroupBarrier();
         if lane==0u{
             var low=0u;var high=0u;
+            var peak=vec3u(0u);
             for(var i=0u;i<64u;i++){
-                let v=linear_values[i];
-                if low>0xffffffffu-v{high+=1u;}
-                low+=v;
+                let v=selected_values[i];
+                peak=max(peak,v.xyz);
+                if low>0xffffffffu-v.w{high+=1u;}
+                low+=v.w;
             }
+            // Combine MaxSCL with the same reduction. Empty/black groups
+            // need no global maximum update; zero is the initialized value.
+            if peak.x!=0u{atomicMax(&words[o+20u],peak.x);}
+            if peak.y!=0u{atomicMax(&words[o+21u],peak.y);}
+            if peak.z!=0u{atomicMax(&words[o+22u],peak.z);}
             // Preserve the previous two-word unsigned accumulation,
             // including carries between independently scheduled groups.
-            let old=atomicAdd(&words[o+72u],low);
-            let carry=select(0u,1u,old>0xffffffffu-low);
-            atomicAdd(&words[o+73u],high+carry);
+            if low!=0u||high!=0u{
+                let old=atomicAdd(&words[o+72u],low);
+                let carry=select(0u,1u,old>0xffffffffu-low);
+                atomicAdd(&words[o+73u],high+carry);
+            }
         }
         workgroupBarrier();
     }
