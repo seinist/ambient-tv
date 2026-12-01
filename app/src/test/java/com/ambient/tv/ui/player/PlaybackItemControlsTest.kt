@@ -49,9 +49,10 @@ class PlaybackItemControlsTest {
         var playing = true
         var ended = false
         var acknowledgeSeeks = true
+        var seekabilityReads = 0
         val seeks = mutableListOf<Long>()
         override fun status() = PlaybackStatus(positionMs = position, durationMs = 120_000, playing = playing, ended = ended)
-        override fun canSeekNow() = seekable
+        override fun canSeekNow(): Boolean { seekabilityReads++; return seekable }
         override fun play() { playing = true }
         override fun pause() { playing = false }
         override fun seekTo(positionMs: Long) {
@@ -229,6 +230,47 @@ class PlaybackItemControlsTest {
             requireNotNull(fixture.controls?.restart).invoke()
             assertEquals(listOf(0L), timelineSeeks)
             assertTrue(fixture.clock.seeks.isEmpty())
+        }
+    }
+
+    @Test fun sourceOwnedRestartDoesNotSampleNativeSeekabilityOnTransportTicks() {
+        val fixture = mount(clock = Clock(seekable = false), onTimelineSeek = {})
+        var initial = 0
+        rule.runOnIdle {
+            assertNotNull(fixture.controls?.restart)
+            initial = fixture.clock.seekabilityReads
+        }
+        repeat(5) {
+            rule.runOnIdle {
+                fixture.clock.position += 250L
+                BackgroundPlaybackSession.tick()
+            }
+            rule.runOnIdle {
+                assertNotNull(fixture.controls?.restart)
+                assertEquals(initial, fixture.clock.seekabilityReads)
+            }
+        }
+    }
+
+    @Test fun sourceHandoverSuspendsNativeRestartCapabilityObservation() {
+        val fixture = mount()
+        rule.runOnIdle { fixture.changing.value = true }
+        var initial = 0
+        rule.runOnIdle {
+            assertNull(fixture.controls?.restart)
+            initial = fixture.clock.seekabilityReads
+        }
+        repeat(5) {
+            rule.runOnIdle {
+                fixture.clock.position += 250L
+                BackgroundPlaybackSession.tick()
+            }
+            rule.runOnIdle { assertEquals(initial, fixture.clock.seekabilityReads) }
+        }
+        rule.runOnIdle { fixture.clock.seekable = false; fixture.changing.value = false }
+        rule.runOnIdle {
+            assertNull(fixture.controls?.restart)
+            assertTrue(fixture.clock.seekabilityReads > initial)
         }
     }
 
