@@ -149,6 +149,42 @@ class FilteredBrowseRefreshTest {
         } finally { store.clear(); drain(); Dispatchers.resetMain() }
     }
 
+    @Test fun accountChangeDuringRefreshPreparationPreventsOldNetworkRead() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val preparation = CompletableDeferred<Unit>()
+        var account = "first"
+        var reads = 0
+        val cache = object : FilteredBrowseCache {
+            override var scopeKey = account
+            override fun refreshScope(): Boolean = (scopeKey != account).also { if (it) scopeKey = account }
+            override fun isCurrent(scope: String) = scope == account && scope == scopeKey
+            override suspend fun read() = listOf(item("$account-cached"))
+            override fun write(items: List<MediaItem>) = Unit
+        }
+        val model = FilteredBrowseViewModel(saved(), AppPreferences(memoryPreferences()),
+            { _, _ -> reads++; Result.failure(java.io.IOException("Offline")) },
+            { preparation.await() }, cache, StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore().apply { put("browse", model) }
+        try {
+            model.load(); runCurrent()
+            assertEquals(1, reads)
+            model.refresh(); runCurrent()
+            assertTrue(model.refreshing.value)
+            account = "second"
+            preparation.complete(Unit)
+            runCurrent()
+            assertEquals("Stale preparation must not start a network request", 1, reads)
+            assertFalse(model.refreshing.value)
+            model.enter(null); runCurrent()
+            assertEquals(2, reads)
+            assertEquals("second-cached", (model.uiState.value as FilteredBrowseUiState.Loaded).items.single().ratingKey)
+        } finally {
+            preparation.complete(Unit)
+            store.clear()
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun layoutChangeReconcilesSortImportedOutsideTheControls() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val preferences = AppPreferences(memoryPreferences())
