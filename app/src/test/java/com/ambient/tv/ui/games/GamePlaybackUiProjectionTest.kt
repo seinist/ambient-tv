@@ -50,8 +50,8 @@ class GamePlaybackUiProjectionTest {
         var chromeFrames = 0L
         var reportedSeconds = 0f
         rule.setContent {
-            val owned by rememberGameDisplayOwnership(snapshots)
-            val canRewind by rememberGameRewindAvailable(history)
+            val owned = rememberGameDisplayOwnership(snapshots).value
+            val canRewind = rememberGameRewindAvailable(history).value
             val frames = gameRewindFramesForChrome(history, menu)
             SideEffect {
                 hostPasses++
@@ -111,7 +111,7 @@ class GamePlaybackUiProjectionTest {
 
     @Composable
     private fun RewindReporter(history: State<GameRewindHistory>, report: (Float) -> Unit) {
-        val seconds by rememberGameRewindSeconds(history)
+        val seconds = rememberGameRewindSeconds(history).value
         SideEffect { report(seconds) }
     }
 }
