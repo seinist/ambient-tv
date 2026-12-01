@@ -45,6 +45,19 @@ data class UiHdrEligibility(
 
 private fun Float?.isMeasuredAboveSdr(): Boolean = this != null && isFinite() && this > 1f
 
+/**
+ * Canvas color gain is not the Window's requested headroom, nor proof of HDR output.
+ * Limit drawing to finite observed headroom when available. A settled Force request
+ * or generated-HDR bootstrap may have no above-SDR observation yet; retain its
+ * requested budget so the first HDR frame can trigger the display transition.
+ */
+internal fun uiHdrDrawHeadroom(requested: Float, available: Float?): Float {
+    if (!requested.isFinite() || requested <= 1f) return 1f
+    val cappedRequest = requested.coerceAtMost(UI_HDR_HEADROOM_CAP)
+    return if (available.isMeasuredAboveSdr()) minOf(cappedRequest, checkNotNull(available))
+    else cappedRequest
+}
+
 /** Canvas gain follows available headroom without changing the Window request each sample.
  * Explicit Force may bootstrap with the requested budget while actual headroom is unknown;
  * this is an unverified request, not measured output. Ambient callers pass their separately
