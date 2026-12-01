@@ -68,6 +68,8 @@ import com.ambient.tv.ui.theme.LocalPlaybackAccent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -213,8 +215,9 @@ fun IntroAnimationOverlay(styleKey: String, onFinished: () -> Unit, modifier: Mo
     val exit = remember { Animatable(1f) }
     val statusAlpha = remember { Animatable(0f) }
     var statusReady by remember { mutableStateOf(false) }
-    val snapshot by AppNotifications.store.state.collectAsState()
-    val status = snapshot.connectivity
+    val notices = AppNotifications.store.state
+    val connectivity = remember(notices) { notices.map { it.connectivity }.distinctUntilChanged() }
+    val status by connectivity.collectAsState(initial = notices.value.connectivity)
     DisposableEffect(Unit) {
         IntroPresentation.setActive(true)
         IntroPresentation.setCovering(style != IntroAnimation.OFF)
@@ -352,7 +355,7 @@ internal class IntroDrawMemo<T : Any> {
     private var alphaBits = 0
     private var value: T? = null
 
-    fun get(color: Color, point: Offset, radius: Float, alpha: Float, create: () -> T): T {
+    inline fun get(color: Color, point: Offset, radius: Float, alpha: Float, create: () -> T): T {
         val existing = value
         if (existing != null && this.color == color && this.point == point &&
             radiusBits == radius.toRawBits() && alphaBits == alpha.toRawBits()) return existing
@@ -377,7 +380,13 @@ private class IntroDrawResources {
 
     fun light(color: Color, at: Offset, radius: Float, alpha: Float): Brush {
         val slot = nextPool++
-        fun create(): Brush = Brush.radialGradient(
+        return if (slot < pools.size) {
+            pools[slot].get(color, at, radius, alpha) { buildLight(color, at, radius, alpha) }
+        } else buildLight(color, at, radius, alpha)
+    }
+
+    private fun buildLight(color: Color, at: Offset, radius: Float, alpha: Float): Brush =
+        Brush.radialGradient(
             *Array(GAUSSIAN_FALLOFF.size) { i ->
                 val (stop, k) = GAUSSIAN_FALLOFF[i]
                 stop to color.copy(alpha = alpha * k)
@@ -385,8 +394,6 @@ private class IntroDrawResources {
             center = at,
             radius = radius,
         )
-        return if (slot < pools.size) pools[slot].get(color, at, radius, alpha, ::create) else create()
-    }
 }
 
 /** Fine monochrome noise, tiled and overlaid: it dithers the gradients so dark screens show no banding. */
@@ -656,7 +663,7 @@ private fun DrawScope.drawLightField(frame: IntroFrame) {
     )
     if (!frame.lite) {
         lightPool(
-        frame,
+            frame,
             lerp(frame.accent, frame.second, 0.5f),
             Offset(size.width * (0.5f + 0.12f * drift(t, 29f, 3f)), size.height * (0.2f + 0.06f * drift(t, 31f))),
             span * 0.4f, 0.10f * gather,
@@ -722,7 +729,7 @@ private fun DrawScope.drawSignatureBackdrop(frame: IntroFrame) {
     if (!reduced) {
         // A slightly warmer pocket of light gives the first glyph a gentle visual anchor.
         lightPool(
-        frame,
+            frame,
             frame.accent,
             at = Offset(stage.x - width * 0.33f, stage.y),
             radius = width * 0.48f,
@@ -850,7 +857,7 @@ private fun DrawScope.drawPrismBackdrop(frame: IntroFrame) {
         )
         // A low, blurred reflection adds depth without touching the bottom status area.
         lightPool(
-        frame,
+            frame,
             lerp(frame.accent, frame.second, 0.48f),
             at = Offset(stage.x, stage.y + width * 0.17f),
             radius = width * 0.77f,
