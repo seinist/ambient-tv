@@ -38,9 +38,11 @@ int main(void)
         int ds = w + (random_word() % 3 == 0 ? random_word() % 65 : 0);
         int ss = w + (random_word() % 3 == 0 ? random_word() % 65 : 0);
         int nd = random_word() % 2, ns = random_word() % 2;
-        int doff = 11 + (nd ? (h - 1) * ds : 0);
-        int soff = 17 + (ns ? (h - 1) * ss : 0);
-        size_t used = 32 + (size_t)ds * h;
+        // Leave enough leading guard for the original final decrement
+        // on negative strides to stay within the allocated object.
+        int doff = 2048 + 11 + (nd ? (h - 1) * ds : 0);
+        int soff = 2048 + 17 + (ns ? (h - 1) * ss : 0);
+        size_t used = 4096 + (size_t)ds * h;
         memset(a, 0xa5, used);
         memset(b, 0xa5, used);
         oracle(a + doff, nd ? -ds : ds, src + soff, ns ? -ss : ss, w, h);
