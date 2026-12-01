@@ -49,16 +49,28 @@ def build(worktree, sha, abi, output):
                                          cwd=worktree, text=True).strip(), f"Dirty worktree: {worktree}")
     output.mkdir()
     verify()
+    paths = [worktree / f"app/build/outputs/apk/debug/app-{abi}-debug.apk",
+             worktree / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"]
+    # A clean Git status does not cover ignored Gradle output. Never archive an APK
+    # left behind by a previous build if an expected task silently produces no file.
+    need(all(path.resolve() == path for path in paths), "Audit APK output path uses a symlink")
+    relative_paths = [str(path.relative_to(worktree)) for path in paths]
+    need(not subprocess.check_output(["git", "ls-files", "--", *relative_paths],
+                                     cwd=worktree, text=True).strip(), "Audit APK output is tracked by Git")
+    for path in paths:
+        path.unlink(missing_ok=True)
     args = ["./gradlew", ":app:assembleDebug", ":app:assembleDebugAndroidTest", f"-PAPK_ABI={abi}",
-            "-PAUDIT_APP_SUFFIX=.uiperfaudit", "-PtestBuildType=debug", "--no-daemon", "--console=plain"]
+            "-PAUDIT_APP_SUFFIX=.uiperfaudit", "-PtestBuildType=debug", "--no-daemon", "--console=plain",
+            "--rerun-tasks", "--no-build-cache"]
     with (output / "build.log").open("w") as log:
         subprocess.run(args, cwd=worktree, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=7200)
     verify()
-    paths = [worktree / f"app/build/outputs/apk/debug/app-{abi}-debug.apk",
-             worktree / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"]
+    need(all(path.resolve() == path and path.is_file() and path.stat().st_size > 0 for path in paths),
+         "Build did not produce both fresh audit APKs")
     saved = [output / "app.apk", output / "test.apk"]
     for source, target in zip(paths, saved):
         shutil.copyfile(source, target)
+    verify()
     write_json(output / "build.json", {"sha": sha, "worktree": str(worktree), "args": args,
                "artifacts": [{"path": str(path), "sha256": digest(path)} for path in saved]})
     return saved
