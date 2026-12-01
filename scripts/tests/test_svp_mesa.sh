@@ -54,6 +54,26 @@ esac
 # Exact names must exist: cargo otherwise succeeds with zero tests.
 inventory="$(cargo "${cargo_args[@]}" -- --ignored --list)"
 failed=()
+# A software-Vulkan test that dies from a signal reports nothing but the signal.
+# Re-run it once under gdb, when available, so the log names the crashing frame.
+crash_backtrace() {
+    local name="$1" binary
+    command -v gdb >/dev/null || return 0
+    binary="$(cargo "${cargo_args[@]}" --no-run 2>&1 | sed -n 's/^ *Executable unittests src\/lib.rs (\(.*\))$/\1/p' | tail -n 1)"
+    [[ -n "$binary" && -x "$binary" ]] || binary="native/ambientsvp/$binary"
+    [[ -x "$binary" ]] || { echo "No test binary for a crash backtrace"; return 0; }
+    echo "Stack limit: $(ulimit -s) KiB; re-running $name under gdb"
+    gdb -q -batch -ex 'set pagination off' -ex 'handle SIGPIPE nostop noprint pass' -ex run \
+        -ex 'info threads' -ex 'bt 48' -ex 'info registers rip rsp' -ex 'info frame' \
+        --args "$binary" "$name" --ignored --exact --nocapture 2>&1 | tail -n 140 || true
+}
+run_test() {
+    local status=0
+    "$@" || status=$?
+    # 128+signal from the shell, or cargo's own failure after a signalled test binary.
+    if ((status != 0)); then crash_backtrace "$name"; fi
+    return "$status"
+}
 for spec in "${tests[@]}"; do
     name="${spec%%|*}"
     if ! grep -Fxq "$name: test" <<<"$inventory"; then
@@ -66,7 +86,7 @@ for spec in "${tests[@]}"; do
         if ! AMBIENT_SVP_BENCH_ALGORITHM="${spec#*|}" cargo "${cargo_args[@]}" "$name" -- --ignored --exact --nocapture; then
             failed+=("$spec")
         fi
-    elif ! cargo "${cargo_args[@]}" "$name" -- --ignored --exact --nocapture; then
+    elif ! run_test cargo "${cargo_args[@]}" "$name" -- --ignored --exact --nocapture; then
         failed+=("$spec")
     fi
     echo "::endgroup::"

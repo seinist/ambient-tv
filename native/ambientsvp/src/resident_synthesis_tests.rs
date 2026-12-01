@@ -187,6 +187,8 @@ fn quality_source_cache_matches_direct_samples_and_differences(){
                 let t=ResidentTuning{block,overlap:0,pel,radius:4,satd:1,chroma,
                     lambda:64,pnew:50,scene:50,artifacts:2};
                 let mut weights=ResidentSearchWeights::legacy(t);weights.filter=filter;
+                // Each case compiles a fully inlined probe; name it before a driver can fail.
+                eprintln!("cache probe mode={mode} flags={flags:#x} block={block} pel={pel} filter={filter} chroma={chroma}");
                 let mut source=quality_source(mode,t,weights).unwrap();
                 source.push_str(r#"
 fn rgb_reference(t:texture_2d<f32>,p:vec2i,hi:vec2i,plane:u32)->i32{

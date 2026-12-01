@@ -131,6 +131,12 @@ on:
       - 'scripts/tests/test_frame_transport_apk.py'
       - '.github/workflows/svp-native.yml'
   workflow_dispatch:
+    inputs:
+      gpu_group:
+        description: 'Run only this software-Vulkan shard: math_motion, held_benchmark, shared_device, streaming or uploads (empty: the complete workflow)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -141,6 +147,7 @@ concurrency:
 
 jobs:
   native-portable:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.gpu_group == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -296,7 +303,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [math_motion, held_benchmark, shared_device, streaming, uploads]
+        # A manual run may select one shard; every other trigger runs all of them.
+        group: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.gpu_group != '' && format('["{0}"]', inputs.gpu_group) || '["math_motion","held_benchmark","shared_device","streaming","uploads"]') }}
     env:
       RUSTFLAGS: "-C target-feature=+ssse3"
     steps:
@@ -307,6 +315,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan-dev
+          # Optional: test_svp_mesa.sh prints a backtrace for a crashing test when gdb exists.
+          sudo apt-get install -y --no-install-recommends gdb || true
       - name: Run Vulkan test shard
         env:
           XDG_RUNTIME_DIR: ${{ runner.temp }}
@@ -317,6 +327,7 @@ jobs:
           bash scripts/tests/test_svp_mesa.sh "${{ matrix.group }}"
 
   native-adapters:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.gpu_group == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -562,7 +573,7 @@ jobs:
   # Preserve the existing required check. Every independent group must pass.
   linked-mpv-android:
     name: Linked MPV Android integration
-    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport' || github.head_ref == 'plan/video-renderer-vulkan-gles-performance') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: (github.event_name == 'workflow_dispatch' && inputs.gpu_group == '') || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport' || github.head_ref == 'plan/video-renderer-vulkan-gles-performance') && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [native-portable, native-adapters]
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -606,6 +617,7 @@ jobs:
 
   dovi-tpb-integrated-gpu:
     name: MPV Type-3 integrated Vulkan reference
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.gpu_group == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -654,13 +666,17 @@ jobs:
           LINKED_RESULT: ${{ needs.linked-mpv-android.result }}
           REFERENCE_RESULT: ${{ needs.hdr10plus-external-reference.result }}
           TPB_RESULT: ${{ needs.dovi-tpb-integrated-gpu.result }}
-          REQUIRE_LINK: ${{ github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport' || github.head_ref == 'plan/video-renderer-vulkan-gles-performance') && github.event.pull_request.head.repo.full_name == github.repository) }}
+          GPU_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.gpu_group != '' }}
+          REQUIRE_LINK: ${{ (github.event_name == 'workflow_dispatch' && inputs.gpu_group == '') || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport' || github.head_ref == 'plan/video-renderer-vulkan-gles-performance') && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'Portable: %s\nGPU: %s\nAdapters: %s\nLinked: %s\nHDR reference: %s\n' "$PORTABLE_RESULT" "$GPU_RESULT" "$ADAPTERS_RESULT" "$LINKED_RESULT" "$REFERENCE_RESULT"
+          # A manually selected shard is evidence for that shard only, never for the whole workflow.
+          if [[ "$GPU_ONLY" == true ]]; then echo "Single GPU shard run"; [[ "$GPU_RESULT" == success ]]; exit; fi
           [[ "$PORTABLE_RESULT" == success && "$GPU_RESULT" == success && "$ADAPTERS_RESULT" == success && "$REFERENCE_RESULT" == success && "$TPB_RESULT" == success ]]
           if [[ "$REQUIRE_LINK" == true ]]; then [[ "$LINKED_RESULT" == success ]]; else [[ "$LINKED_RESULT" == success || "$LINKED_RESULT" == skipped ]]; fi
 
   hdr10plus-external-reference:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.gpu_group == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
