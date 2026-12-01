@@ -202,19 +202,21 @@ fun LiveTeletextHost(
     }
     val choice = TeletextUi.subtitleChoice
     val hasTeletext = choice != "off" && rememberTeletextAvailability()
-    val isLive = if (hasTeletext) {
+    val owner = if (hasTeletext) {
         val playback = BackgroundPlaybackSession.snapshot
-        remember(playback) {
-            playback.map { it.metadata?.isLive == true }.distinctUntilChanged()
-        }.collectAsState(initial = playback.value.metadata?.isLive == true).value
-    } else false
+        remember(playback) { playback.teletextPlaybackOwnerChanges() }
+            .collectAsState(initial = playback.value.teletextPlaybackOwner()).value
+    } else null
     val handle = BackgroundPlaybackSession.activeHandle()
-    val subtitlesActive = teletextNeedsNativeSubtitleDisable(hasTeletext, choice, isLive)
-    LaunchedEffect(handle, subtitlesActive) {
-        // Restoring a choice or replacing the renderer must also disable its native subtitles.
-        // Recheck after start(): composition may still have seen the previous channel's status.
-        if (subtitlesActive && handle === BackgroundPlaybackSession.activeHandle() &&
-            BackgroundPlaybackSession.snapshot.value.metadata?.isLive == true && TeletextUi.subtitlesActive) {
+    val subtitlesActive = teletextNeedsNativeSubtitleDisable(hasTeletext, choice, owner?.isLive == true)
+    LaunchedEffect(handle, owner, subtitlesActive, channelKey, activeChannelKey) {
+        // Same-live renderer replacement must reapply the suppression even when isLive is unchanged.
+        // Recheck the session and decoder after start(): the old channel's status can still be queued.
+        val current = BackgroundPlaybackSession.snapshot.value
+        if (subtitlesActive && owner != null && !owner.replacingSource &&
+            current.teletextPlaybackOwner() == owner &&
+            activeChannelKey == channelKey && current.metadata?.route == channelKey &&
+            handle === BackgroundPlaybackSession.activeHandle() && TeletextUi.subtitlesActive) {
             handle?.applySubtitle(null)
         }
     }
