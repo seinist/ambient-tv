@@ -1253,14 +1253,16 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (!mpvAudioAllowed(current)) return
         if (current.playbackBackendKey == "mpv" || "mpv" in audioFallbackBackends) return
-        if (!AudioEngineRedirectGuard.once(current.streamUrl)) return
-        val plan = when (val handle = BackgroundPlaybackSession.activeHandle()) {
+        val handle = BackgroundPlaybackSession.activeHandle()
+        if (BackgroundPlaybackSession.snapshot.value.metadata?.route != (current.playbackRoute ?: reopenRoute)) return
+        val plan = when (handle) {
             is Media3PlaybackHandle -> Media3AudioProcessing.session(handle.player)?.outputPlan()
             is com.ambient.tv.ui.player.backend.VlcPlaybackController -> handle.audioSession.outputPlan()
             else -> null
         }
+        if (plan?.needsMpv != true || !BackgroundPlaybackSession.tryAudioRedirect(handle, current.streamUrl)) return
         switchPlaybackBackend("mpv", positionMs, makeGlobal = false, persistForTitle = false)
-        if (plan?.mode == AudioOutputMode.LOCAL_AC3) postAudioRecoveryNotice(R.string.notice_audio_local_ac3_conversion)
+        if (plan.mode == AudioOutputMode.LOCAL_AC3) postAudioRecoveryNotice(R.string.notice_audio_local_ac3_conversion)
     }
 
     private fun plexStreamHeaders(): Map<String, String> = buildMap {
