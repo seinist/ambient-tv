@@ -27,5 +27,4 @@
     <string name="companion_wake_failed">Weckpaket an %1$s konnte nicht gesendet werden</string>
     <string name="companion_connection_saved">Verbindungseinstellungen für %1$s gespeichert</string>
     <string name="companion_connection_failed">Verbindungseinstellungen oder Test für %1$s fehlgeschlagen</string>
-    <string name="companion_connection_availability">Die TV-App muss geöffnet oder ihr Hintergrundempfänger aktiviert sein. Verbindungsoptionen findest du unter Einstellungen → App &amp; Daten → Handy und TV.</string>
 </resources>

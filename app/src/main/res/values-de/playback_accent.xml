@@ -12,7 +12,6 @@
     <string name="settings_dual_accent">Eigene Wiedergabefarbe</string>
     <string name="settings_dual_accent_hint">Nutzt eine zweite Farbe für Wiedergabestatus und Fortschritt. Aus: Alles nutzt die Hauptfarbe.</string>
     <string name="settings_accent_style">Accent-Darstellung</string>
-    <string name="settings_accent_style_hint">Gestaltet Fokus, Buttons, Card-Badges, Poster-Overlays, Wiedergabefortschritt und Scrollbars.</string>
     <string name="settings_accent_style_satin">Satin</string>
     <string name="settings_accent_style_glass">Glas</string>
     <string name="settings_accent_style_glow">Glow</string>

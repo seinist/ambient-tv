@@ -78,33 +78,6 @@ internal fun GameCoreSource.titleRes(): Int = when (this) {
     else -> error("Expected a regular core source")
 }
 
-/** Null means inherit; AUTO is an explicit choice and must not be conflated with inheritance. */
-@Composable
-internal fun GameCoreSourceOverrideSelect(
-    own: GameCoreSource?,
-    inherited: GameCoreSource,
-    onSelect: (GameCoreSource?) -> Unit,
-) {
-    val entry = gamesEntryPoint()
-    val channelAvailable = entry.channel().available
-    SettingsSelect(
-        label = stringResource(R.string.games_core_source_default),
-        options = listOf(SettingsSelectOption(
-            text = stringResource(R.string.games_core_source_inherit, stringResource(inherited.titleRes())),
-            selected = own == null,
-            onClick = { onSelect(null) },
-        )) + GameCoreSource.regular.map { source ->
-            SettingsSelectOption(
-                text = stringResource(source.titleRes()),
-                selected = own == source,
-                enabled = source.supportsSelectionAbi(entry.cores().abi) &&
-                    (source == GameCoreSource.AUTO || source == GameCoreSource.BUILDBOT || channelAvailable),
-                onClick = { onSelect(source) },
-            )
-        },
-    )
-}
-
 /** Removing a file or core always asks first, like save states and shader packs. */
 @Composable
 private fun GamesRemoveDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {

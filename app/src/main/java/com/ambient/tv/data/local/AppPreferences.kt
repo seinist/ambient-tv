@@ -699,8 +699,6 @@ class AppPreferences @Inject constructor(
         prefs.edit { putString(KEY_RADIO_RECENT, json.encodeToString(next)) }
     }
 
-    fun clearRecentRadioStations() = prefs.edit { remove(KEY_RADIO_RECENT) }
-
     var spotifyClientId: String
         get() = BuiltInKeys.spotifyClientId ?: prefs.getString(KEY_SPOTIFY_CLIENT_ID, "") ?: ""
         set(value) = prefs.edit { putString(KEY_SPOTIFY_CLIENT_ID, value.trim()) }

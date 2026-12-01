@@ -1585,10 +1585,6 @@ class SmartTubeEngine @Inject constructor(
         loungeService()?.let { YouTubeLoungeBridge.postState(it, positionMs, durationMs, state) }
     }
 
-    fun postLoungeVolume(volume: Int) {
-        loungeService()?.let { YouTubeLoungeBridge.postVolume(it, volume) }
-    }
-
     /** Forgets this screen's lounge identity: linked phones must link again with a new code. */
     suspend fun resetLounge() = io { loungeService()?.let(YouTubeLoungeBridge::reset) }
 
@@ -1725,8 +1721,6 @@ class SmartTubeEngine @Inject constructor(
             }
         }
     }
-
-    private fun blockingObservable(value: Any?): Any? = unwrapReactive(value)
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         YouTubeLocalProgress.awaitReady()

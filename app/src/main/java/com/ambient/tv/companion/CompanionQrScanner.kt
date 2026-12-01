@@ -43,30 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.ambient.tv.R
-import com.ambient.tv.ui.common.AppDialog
-import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.input.PointerIconFrameLayout
 import java.io.Closeable
-
-/**
- * Phone-side pairing scanner: points the camera at the TV's pairing QR code and hands the link to
- * [CompanionManager.pair], which validates it exactly as a scanned deep link.
- *
- * Deliberately built on the platform's Camera2 API and nothing else, so it adds no dependency
- * beyond the QR decoder. The camera is only opened while this dialog is on screen, frames are
- * decoded in process and never stored, and nothing is sent anywhere: a QR code that is not a
- * pairing invitation is rejected by the parser.
- */
-@Composable
-internal fun CompanionQrScannerDialog(manager: CompanionManager, onClose: () -> Unit) {
-    AppDialog(
-        onDismiss = onClose,
-        title = stringResource(R.string.companion_scan_qr),
-        footer = { TvActionButton(stringResource(R.string.companion_close), onClick = onClose) },
-    ) {
-        CompanionQrScanner(onDecoded = { text -> manager.pair(text); onClose() })
-    }
-}
 
 /**
  * Camera permission, preview and decoding, embeddable in a dialog or a page. [onDecoded] fires

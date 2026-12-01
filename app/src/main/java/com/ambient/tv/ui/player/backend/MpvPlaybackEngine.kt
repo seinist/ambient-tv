@@ -2187,8 +2187,6 @@ internal class MpvPlaybackEngine(
         return mpvFittedScale(geometryReader.width, geometryReader.height, surfaceWidth, surfaceHeight)
     }
 
-    private fun currentMpvUpscaling(): Boolean = currentMpvFittedScale() > MPV_ANY_UPSCALE_SCALE
-
     private fun cancelHdrScenePass() {
         hdrTransitions.retire(hdrSceneJob)
         hdrSceneJob = null

@@ -38,7 +38,6 @@
     <string name="weather_unavailable">Weather is currently unavailable</string>
     <string name="weather_unavailable_hint">Try again later or choose another location in weather settings.</string>
     <string name="weather_stale">Showing saved weather</string>
-    <string name="weather_cached">Saved</string>
     <string name="weather_updated">Updated: %1$s</string>
     <string name="weather_loading">Loading weather for %1$s…</string>
     <string name="weather_next_hours">Next 24 hours</string>
@@ -65,7 +64,6 @@
     <string name="weather_map_providers">Map providers</string>
     <string name="weather_radar_provider">Radar providers</string>
     <string name="weather_satellite_provider">Satellite providers</string>
-    <string name="weather_provider_none">No selection</string>
     <string name="weather_maps_manual_hint">Enable any combination of radar and satellite sources, or leave all unchecked. When multiple sources are enabled, switch between them in the map tab. Only the active source loads; an outage never switches sources automatically.</string>
     <string name="weather_clear">Clear</string>
     <string name="weather_mostly_clear">Mainly clear</string>

@@ -5,7 +5,6 @@
     <string name="game_progress">%1$d %%</string>
     <string name="game_core_needed">%1$s is needed</string>
     <string name="game_core_needed_body">%1$s games run with this libretro core (%2$s). It is loaded once from the libretro build server (buildbot.libretro.com) and stays on this device.</string>
-    <string name="game_core_needed_body_noncommercial">%1$s games run with this libretro core. Its license (%2$s) allows non-commercial use only. It is loaded once from the libretro build server (buildbot.libretro.com) and stays on this device.</string>
     <string name="game_core_load">Load core</string>
     <string name="game_core_loading">Loading %1$s …</string>
     <string name="game_retry">Try again</string>
@@ -19,7 +18,6 @@
     <string name="game_message_continued">Continued where you left off</string>
     <string name="game_paused">Paused</string>
     <string name="game_continue">Continue</string>
-    <string name="game_quick_save">Quick save</string>
     <string name="game_message_saved">%1$s saved</string>
     <string name="game_message_save_failed">Saving failed</string>
     <string name="game_quick_load">Load quick save</string>
@@ -79,7 +77,6 @@
     <string name="game_save_state">Save state</string>
     <string name="game_states">Save states</string>
     <string name="game_message_load_other_core">This save state belongs to another emulator and cannot be loaded.</string>
-    <string name="game_state_delete_confirm">Hold again to delete</string>
     <string name="game_state_other_core">Other emulator</string>
     <string name="game_state_load_unsupported">The current core cannot load save states right now.</string>
     <string name="game_state_recovery_failed">The previous game state could not be restored. Reset the game or load another save state before continuing.</string>
@@ -107,7 +104,6 @@
     <string name="games_bios_required_for">required for %1$s</string>
     <string name="games_cores">Loaded cores</string>
     <string name="games_cores_hint">Load or reload cores here from the libretro build server, or take one over from a file in the file browser (&lt;core&gt;_libretro_android.so, zipped too). They are checked and kept read-only in app storage.</string>
-    <string name="games_cores_none">No core loaded yet.</string>
     <string name="games_core_summary">%1$s · %2$s</string>
     <string name="games_cache">Game cache</string>
     <string name="games_cache_hint">Games are copied here before they start (up to 4 GB, oldest first out). Now: %1$s. Saves and save states are kept separately.</string>
@@ -179,7 +175,6 @@
     <string name="game_achievements_summary">%1$d of %2$d achievements · %3$d of %4$d points</string>
     <string name="game_achievements_summary_hardcore">Hardcore · %1$d of %2$d achievements · %3$d of %4$d points</string>
     <string name="game_cheats_hint">Select a cheat to switch it on or off. Save states keep cheats.</string>
-    <string name="game_cheats_netplay">Cheats are off while playing together.</string>
     <string name="game_cheats_database">Load from the libretro cheat database</string>
     <string name="game_cheats_database_hint">Looks up the game file’s name (No-Intro/Redump).</string>
     <string name="game_cheats_database_loading">Loading …</string>
@@ -239,20 +234,14 @@
     <string name="games_core_archived_variant">Archived: %1$s</string>
     <string name="games_core_local_import_slot">Locally imported core</string>
     <string name="games_core_public_profiles_hint">Three Ambient TV core types: Default, Optimized and A57. Automatic is a selection policy; Libretro Original is an external source.</string>
-    <string name="games_core_source_unavailable">Signed Ambient TV cores are unavailable in this app version.</string>
-    <string name="games_core_source_optimized_hint">Prefers optimized cores, then signed standard cores. The libretro build server requires confirmation.</string>
-    <string name="games_core_source_a57_hint">Prefers Cortex-A57, then optimized and signed standard cores. The libretro build server requires confirmation.</string>
     <string name="games_core_source_fallback">Installed fallback variant: %1$s</string>
-    <string name="games_core_source_default">Preferred core variant</string>
     <string name="games_core_source_inherit">Inherit default (%1$s)</string>
     <string name="games_core_source_auto_hint">Uses an installed core or looks for a signed Ambient TV build. Downloads from the libretro build server require confirmation.</string>
-    <string name="games_core_source_ambient_hint">Uses signed Ambient TV builds with pinned versions and 16 KB page support.</string>
     <string name="games_core_source_mismatch">Select Load to download this core from %1$s.</string>
     <string name="games_core_from_unknown">Installed · source unknown</string>
     <string name="games_core_wrong_source">Installed from another source</string>
     <string name="games_core_from_ambient">Ambient TV version %1$s · %2$s</string>
     <string name="games_system_cores">Core per system</string>
-    <string name="games_system_cores_hint">The core each system plays with. Single games can choose their own core in the game\'s Core options panel; missing cores are loaded at start.</string>
     <string name="game_info_core_choice">Core for this game (restarts the game)</string>
     <string name="game_info_core_system_default">System default</string>
     <string name="game_info_core_needs_bios">needs BIOS</string>
@@ -298,7 +287,6 @@
     <string name="game_shader_group_handheld">Handheld displays</string>
     <string name="game_shader_group_signal">Analog TV signal</string>
     <string name="game_shader_group_effects">Finishing effects</string>
-    <string name="game_shader_scope_system">Apply to the whole system</string>
     <string name="game_shader_scope_game">Only this game</string>
     <string name="game_shader_strength">Effect strength</string>
     <string name="game_shader_strength_value">%1$d%%</string>
@@ -349,7 +337,6 @@
     <string name="games_shader_packs_fetch_failed">Could not load the shader pack from GitHub. Please try again later.</string>
     <string name="games_shader_packs_no_downgrade">The available package format is older than the installed one.</string>
     <string name="games_shader_packs_remove">Remove</string>
-    <string name="games_shader_packs_confirm">Tap again to remove</string>
     <string name="games_shader_packs_empty">No shader packs installed</string>
     <string name="games_shader_packs_unavailable">Downloads are unavailable in this app version.</string>
     <string name="games_shader_packs_installed">Installed: %1$s</string>
@@ -374,7 +361,6 @@
     <string name="games_settings_play_heading">Playing &amp; achievements</string>
     <string name="games_settings_play_summary">Rewind and RetroAchievements</string>
     <string name="games_settings_storage_heading">Downloads &amp; storage</string>
-    <string name="games_settings_storage_summary">Picture filters, system files and game cache</string>
     <string name="games_settings_my_systems">My systems</string>
     <string name="games_settings_no_assigned">No game folders assigned yet. Choose another system below.</string>
     <string name="games_settings_more_systems">Show other systems</string>
@@ -387,7 +373,6 @@
     <string name="games_settings_achievements_hint">Configure account and achievements</string>
     <string name="games_settings_control_mapping">Game controller configuration</string>
     <string name="games_settings_control_mapping_hint">Button mapping, players, keyboard and touch controls</string>
-    <string name="games_settings_storage_cache">Temporary ROM copies; save files are not affected</string>
     <string name="game_library_folders_heading">Game folders</string>
     <string name="game_library_add_options">Add game folder</string>
     <string name="game_library_choose_source">Choose an existing source</string>
@@ -395,7 +380,6 @@
     <string name="game_library_folder_details">Folder options</string>
     <string name="game_library_folder_scan_only">Scan this folder</string>
     <string name="game_library_folder_enrich_only">Complete game data and artwork</string>
-    <string name="game_library_source_status">%1$s · %2$s</string>
     <string name="game_library_recognition_heading">Game identification</string>
     <string name="game_library_sources_hint">Choose a connection to browse folders, or edit an unused connection.</string>
 
@@ -410,11 +394,6 @@
     <string name="game_performance_low_overhead_hint">Turns off rewind and the handheld ambient background while active. Switching back restores your choices; rewind history starts fresh.</string>
     <string name="game_performance_rewind_suspended">Suspended by the Low overhead profile. Your saved rewind setting is preserved.</string>
     <string name="games_core_tests_enable">Show core test versions</string>
-    <string name="games_core_tests_enable_hint">Shows available test versions under Advanced in game details.</string>
-    <string name="games_core_tests_advanced">Launch core variant directly</string>
-    <string name="games_core_tests_empty">No suitable test versions for this core and device.</string>
-    <string name="games_core_tests_load_failed">Could not check additional signed test versions.</string>
-    <string name="games_core_test_option">%1$s · %2$s</string>
     <string name="games_core_test_play">Start test version</string>
     <string name="games_core_test_play_regular">Start saved core selection</string>
     <string name="games_core_test_hotpaths">Core-specific optimizations</string>
@@ -424,8 +403,6 @@
     <string name="games_core_test_a57">Cortex-A57 tuning</string>
     <string name="games_core_test_sh2">Sega 32X SH2 dynarec</string>
     <string name="games_core_test_threaded">Threaded SNES renderer</string>
-    <string name="games_core_test_threaded_hint">Enable the renderer in Core options and restart the test.</string>
-    <string name="games_core_experimental_hint">Save data and RomM sync are shared. Loading a saved state may require the original core version.</string>
     <string name="games_core_from_experiment">Build %1$s · %2$s</string>
     <string name="games_core_selector">Emulator / Core</string>
     <string name="games_core_global_default">Global default</string>

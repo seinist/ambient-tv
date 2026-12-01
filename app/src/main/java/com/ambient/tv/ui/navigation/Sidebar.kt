@@ -103,14 +103,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 // inset (32 dp) leaves 16 dp to the pill. Scrolled rows end at the opaque strip.
 private val SIDEBAR_BRAND_SLOT_HEIGHT = 36.dp
 private val SIDEBAR_BRAND_HEIGHT = 28.dp
-private val SIDEBAR_SUBMENU_WORDMARK_HEIGHT = 26.dp
-private val SIDEBAR_SUBMENU_WORDMARK_Y_OFFSET = 2.dp
-private val SIDEBAR_SUBMENU_SEPARATOR_GAP = 19.dp
-// Submenu rows (2dp outer padding + this) put their icon 17dp in from the row edge, like the main rail.
-private val SUBMENU_ICON_INSET = 15.dp
 private const val PAGE_BACK_ID = "page-back"
-// A group unfolds with the rail's own timing, so opening the rail and opening a group feel alike.
-private const val SIDEBAR_GROUP_MS = 220
 private const val SIDEBAR_OPEN_MS = 260
 private val SIDEBAR_ROW_MIN_HEIGHT = 36.dp
 private val SIDEBAR_ROW_PAD_H = 14.dp

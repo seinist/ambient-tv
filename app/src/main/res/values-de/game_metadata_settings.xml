@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game_metadata_settings_title">Spieldaten und Bilder</string>
-    <string name="game_metadata_settings_hint">Wähle, woher Spielinformationen und Bilder stammen.</string>
     <string name="game_metadata_settings_provider">Anbieter</string>
     <string name="game_metadata_settings_off">Aus</string>
     <string name="game_metadata_settings_libretro">Libretro</string>

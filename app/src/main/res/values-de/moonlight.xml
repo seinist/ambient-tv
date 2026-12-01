@@ -21,7 +21,6 @@
     <string name="moonlight_probe_failed">Keine gültige Antwort von Sunshine/GameStream. Netzwerk und PC prüfen.</string>
     <string name="moonlight_discovery_failed">PC-Suche fehlgeschlagen. Bitte PC-Adresse manuell eingeben.</string>
     <string name="moonlight_pair">Mit Sunshine koppeln</string>
-    <string name="moonlight_pairing_local">Kopplung läuft</string>
     <string name="moonlight_paired_local">Auf diesem Gerät gekoppelt</string>
     <string name="moonlight_not_paired">Nicht gekoppelt</string>
     <string name="moonlight_fetch_apps">Anwendungen laden</string>
@@ -36,7 +35,6 @@
     <string name="moonlight_identity_changed">Das gespeicherte PC-Zertifikat oder die Identität stimmt nicht mehr überein. PC nur dann entfernen und erneut koppeln, wenn du der neuen Identität vertraust.</string>
     <string name="moonlight_apps_failed">Die Anwendungsliste des gekoppelten PCs konnte nicht geladen werden.</string>
     <string name="moonlight_catalog_preview">Anwendungen können über die Moonlight-Spielebibliothek gestartet werden.</string>
-    <string name="moonlight_stream_test">Stream testen: %1$s</string>
     <string name="moonlight_stream_running">Remote-Sitzung aktiv. Zurück öffnet die Steuerung.</string>
     <string name="moonlight_stream_connecting">Verbindung zum Gaming-PC wird hergestellt…</string>
     <string name="moonlight_stream_ended">Stream getrennt. Das Spiel läuft auf dem PC weiter.</string>
@@ -55,14 +53,10 @@
     <string name="moonlight_quality_bitrate_hint">PC und Gerät müssen Auflösung, FPS und Codec unterstützen. Nicht unterstützte Formate werden nicht gestartet.</string>
     <string name="moonlight_profile_invalid">Ungültige Streaming-Einstellungen.</string>
 
-    <string name="moonlight_library_title">Moonlight-Spiele</string>
     <string name="moonlight_refresh">Aktualisieren</string>
-    <string name="moonlight_view_toggle">Ansicht wechseln</string>
     <string name="moonlight_open_settings">Moonlight-Einstellungen</string>
     <string name="moonlight_library_unconfigured">Sunshine-PC in den Moonlight-Einstellungen hinzufügen und koppeln, um die Anwendungen zu durchsuchen.</string>
     <string name="moonlight_library_empty">Keine Anwendungen gefunden. Verbindung prüfen oder anderen Filter auswählen.</string>
-    <string name="moonlight_details">Details</string>
-    <string name="moonlight_no_artwork">Kein Bild</string>
     <string name="moonlight_offline_detail">Der PC ist nicht erreichbar. Gespeicherte Titel bleiben sichtbar, können aber bis zur Wiederherstellung der Verbindung nicht gestartet werden.</string>
     <string name="moonlight_stream_play">Auf PC spielen</string>
     <string name="moonlight_add_favorite">Favorit hinzufügen</string>

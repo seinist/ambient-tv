@@ -65,12 +65,6 @@ internal fun companionDefaultTouchMode(systemId: String?): GameTouchMode =
 private val COMPANION_DPAD_BUTTONS = setOf(
     RetroPadButton.UP, RetroPadButton.DOWN, RetroPadButton.LEFT, RetroPadButton.RIGHT,
 )
-private val COMPANION_DPAD_MASK = COMPANION_DPAD_BUTTONS.fold(0) { mask, button -> mask or button.mask }
-
-/** Replace only direction bits; ABXY/shoulder holds are preserved across DPAD drags. */
-internal fun companionDpadMask(previous: Int, pressed: Set<RetroPadButton>): Int =
-    (previous and COMPANION_DPAD_MASK.inv()) or
-        pressed.filter { it in COMPANION_DPAD_BUTTONS }.fold(0) { mask, button -> mask or button.mask }
 
 /** Dedicated phone page, never a dialog: navigation, MiniPlayer and playback bars are absent. */
 @Composable

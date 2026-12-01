@@ -442,10 +442,5 @@ internal class CarAudioCatalog @Inject constructor(
         return unique
     }
 
-    suspend fun firstForVoiceSearch(query: String): CarAudioSelection? {
-        val safeQuery = query.trim().take(120)
-        if (safeQuery.isEmpty()) return null
-        return search(safeQuery).firstNotNullOfOrNull { resolve(it.id) }
-    }
     private companion object { const val PAGE_SIZE = 40; const val MAX_CURSOR = 1_000_000 }
 }

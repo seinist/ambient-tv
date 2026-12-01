@@ -12,7 +12,6 @@
     <string name="settings_network_link">Network settings</string>
     <string name="settings_network_routes">Use WireGuard for these systems</string>
     <string name="settings_network_wake_now">Wake now</string>
-    <string name="settings_network_wake_sent">Wake request sent</string>
     <string name="settings_network_receiver_name">Name visible on the network</string>
     <string name="settings_network_receiver_running">Media reception is active. Apps on your network can find this device.</string>
     <string name="settings_network_receiver_stopped">Media reception is inactive. Enable it and allow local network access.</string>
