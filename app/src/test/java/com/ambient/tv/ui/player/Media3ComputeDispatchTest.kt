@@ -47,6 +47,20 @@ class Media3ComputeDispatchTest {
                 val finalTexture = requireNotNull(final)
                 val dispatches = media3ComputeDispatches(passes, textures, finalTexture)
                 assertEquals(file.name, passes.size, dispatches.size)
+                // Replay the production bind plan from unknown GL state for
+                // two frames, including a fresh texture generation after resize.
+                repeat(2) {
+                    val bound = mutableMapOf<Int, Int>()
+                    dispatches.forEach { dispatch ->
+                        dispatch.bindUnits.forEach { unit ->
+                            assertTrue(file.name, bound[unit] != dispatch.inputs[unit].texture)
+                            bound[unit] = dispatch.inputs[unit].texture
+                        }
+                        dispatch.inputs.forEachIndexed { unit, texture ->
+                            assertEquals(file.name, texture.texture, bound[unit])
+                        }
+                    }
+                }
                 dispatches.forEachIndexed { index, dispatch ->
                     val pass = passes[index]
                     assertEquals(file.name, pass.bindings.map(textures::getValue), dispatch.inputs.toList())
@@ -69,6 +83,25 @@ class Media3ComputeDispatchTest {
                 snapshots.forEach { (plan, ids) -> assertEquals(ids, textureIds(plan)) }
             }
         }
+    }
+
+    @Test fun bindPlanRetainsUnusedUnitsAndRebindsOnlyChangedInputs() {
+        fun pass(bindings: List<String>, save: String?) =
+            Media3ComputePass("fixture", bindings, save, 8, 8, 8, 8, 1, 1, "")
+        val passes = listOf(
+            pass(listOf("LUMA", "A", "B"), "C"),
+            pass(listOf("LUMA"), "D"),
+            pass(listOf("LUMA", "A", "C"), "E"),
+            pass(listOf("D", "A", "C"), null),
+        )
+        val textures = listOf("LUMA", "A", "B", "C", "D", "E")
+            .mapIndexed { index, name -> name to Media3ComputeTexture(index + 1, 16, 16) }
+            .toMap()
+        val dispatches = media3ComputeDispatches(passes, textures, Media3ComputeTexture(7, 16, 16))
+        assertArrayEquals(intArrayOf(0, 1, 2), dispatches[0].bindUnits)
+        assertArrayEquals(intArrayOf(), dispatches[1].bindUnits)
+        assertArrayEquals(intArrayOf(2), dispatches[2].bindUnits)
+        assertArrayEquals(intArrayOf(0), dispatches[3].bindUnits)
     }
 
     private fun textureIds(dispatches: Array<Media3ComputeDispatch>): List<List<Int>> =
