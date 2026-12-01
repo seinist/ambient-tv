@@ -17,6 +17,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -263,12 +264,14 @@ class GameLibraryWork @Inject constructor(
             work: () -> GameLibraryWork,
             ensureForeground: Boolean = false,
         ) {
-            if (!withContext(Dispatchers.IO) { hasPending(context.applicationContext) }) return
-            withContext(Dispatchers.Main.immediate) {
-                val owner = work()
-                owner.resumePending()
-                if (ensureForeground) owner.ensureForeground()
-            }
+            resumePersistedGameWorkIfPending(
+                probe = { hasPending(context.applicationContext) },
+                resume = {
+                    val owner = work()
+                    owner.resumePending()
+                    if (ensureForeground) owner.ensureForeground()
+                },
+            )
         }
 
         internal fun retryDelay(error: Exception, attempt: Int): Long? {
@@ -304,4 +307,15 @@ class GameLibraryWork @Inject constructor(
             }.distinct()
         }.getOrDefault(emptyList())
     }
+}
+
+/** A cancelled Activity entry must not acquire the queue owner after its probe completes. */
+internal suspend fun resumePersistedGameWorkIfPending(
+    probe: () -> Boolean,
+    resume: () -> Unit,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+) {
+    if (!withContext(ioDispatcher) { probe() }) return
+    withContext(mainDispatcher) { resume() }
 }
