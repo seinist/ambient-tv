@@ -117,5 +117,36 @@ class VlcCachedAarTest(unittest.TestCase):
                         self.assertEqual(before, self.receipt.read_bytes())
 
 
+    def test_exact_native_abi_set_before_receipt_update(self):
+        for abi in ABIS:
+            for extra in (*[a for a in ABIS if a != abi], "unknown", abi + "/nested"):
+                for name in ("libvlc.so", "libvlcjni.so"):
+                    with self.subTest(abi=abi, extra=extra, name=name):
+                        self.fixture(abi)
+                        self.append_member(f"jni/{extra}/{name}", b"not a validated ELF")
+                        before = self.receipt.read_bytes()
+                        result = self.verify(abi)
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertIn("AAR native ABI set mismatch", result.stderr)
+                        self.assertEqual(before, self.receipt.read_bytes())
+
+    def append_member(self, path, data):
+        with zipfile.ZipFile(self.aar, "a") as archive:
+            archive.writestr(path, data)
+        lines = self.receipt.read_text().splitlines()
+        lines = [line for line in lines if not line.startswith("aar_sha256=")]
+        lines.append("aar_sha256=" + hashlib.sha256(self.aar.read_bytes()).hexdigest())
+        self.receipt.write_text("\n".join(lines) + "\n")
+
+    def test_unrelated_archive_members_are_preserved(self):
+        for abi in ABIS:
+            with self.subTest(abi=abi):
+                self.fixture(abi)
+                self.append_member("assets/libvlc.so", b"not a JNI payload")
+                self.append_member(f"jni/{abi}/other.so", b"unrelated payload")
+                result = self.verify(abi)
+                self.assertEqual(0, result.returncode, result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
