@@ -8,10 +8,15 @@ import com.ambient.tv.data.local.memoryPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.After
 import org.junit.Test
 
 /** Multichannel/passthrough fixes: TV routes, forced channels, summaries and server targets. */
 class AudioMultichannelTest {
+    @Before fun clearCodecRejections() { AudioCodecRejects.clear() }
+    @After fun resetCodecRejections() { AudioCodecRejects.clear() }
+
     private val ac3 = AudioFormat.ENCODING_AC3
     private val eac3 = AudioFormat.ENCODING_E_AC3
     private fun speaker() = AudioRouteDevice(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, emptySet(), 2)
