@@ -919,9 +919,10 @@ class VlcPlaybackController(
             if (nativeCommandsBlocked()) return {}
             Triple(trackAccess.audioTrack, trackAccess.spuTrack, player.rate)
         }
+        val intendedSelection = selection.copy(first = pendingAudioTrackId ?: selection.first)
         return { target ->
-            target.pendingImageTrackSelection = selection
-            target.restoredOutputAudioSelection = selection.first >= 0
+            target.pendingImageTrackSelection = intendedSelection
+            target.restoredOutputAudioSelection = intendedSelection.first >= 0
         }
     }
     var audioVisualizationEnabled by mutableStateOf(initialAudioVisualization && !bitstreamPermitted)
@@ -935,6 +936,7 @@ class VlcPlaybackController(
     private var appliedAudioDevice: String? = null
 
     private fun configurePlayer() {
+        cancelAudioTrackCheck()
         appliedAudioDevice = null
         // Android's AudioTrack backend has an explicit encoded-output gate. --spdif alone
         // does not control this Java-side route/encoding detection, especially when OFF.
@@ -1108,10 +1110,9 @@ class VlcPlaybackController(
     private fun refreshSelectedAudioCodec(trackId: Int? = null) {
         if (nativeCommandsBlocked() || pendingAudioTrackId != null) return
         val selected = trackId ?: currentAudioTrackId()
-        if (selected < 0) {
-            updateSourceCodec(null, null)
-            return
-        }
+        // During opening VLC may not have selected any audio track yet. Only an
+        // acknowledged explicit disable (below) can clear the retained codec facts.
+        if (selected < 0) return
         trackAccess.mediaTracks(0).firstOrNull { it.id == selected }?.let { updateSourceCodec(it.codec, it.channels) }
     }
 
@@ -1448,6 +1449,7 @@ class VlcPlaybackController(
     /** Coalesce reopens while a native stop is outstanding; never stop twice concurrently. */
     private fun restartAfterStop(position: Long, playing: Boolean) {
         if (released || restartStopFailed) return
+        if (pendingAudioTrackId != null) rememberTrackSelection()
         pendingRestorePositionMs = position.takeUnless { liveStream }
         desiredPlayWhenReady = playing
         openingOrRestarting = true
@@ -2640,12 +2642,13 @@ class VlcPlaybackController(
                 if (epoch != audioTrackRequestEpoch || player !== selectedPlayer || released) return
                 if (nativeCommandsBlocked()) return
                 val selected = currentAudioTrackId()
-                if (selected == id || ++attempts >= 20 || !accepted) {
+                if (vlcAudioTrackSelectionSettled(id, selected, ++attempts)) {
                     cancelAudioTrackCheck()
                     if (selected != id) {
-                        Timber.w("VLC audio track selection refused or timed out: requested=%d actual=%d", id, selected)
+                        Timber.w("VLC audio track selection refused or timed out: requested=%d actual=%d accepted=%s", id, selected, accepted)
                     }
-                    refreshSelectedAudioCodec(selected)
+                    if (id < 0 && selected < 0) updateSourceCodec(null, null)
+                    else refreshSelectedAudioCodec(selected)
                     return
                 }
                 pendingSeekHandler.postDelayed(this, 100L)
