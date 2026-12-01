@@ -763,20 +763,14 @@ ensure_vlc_vulkan() {
     [[ "${SKIP_VLC_VULKAN:-0}" == 1 ]] && return 0
     local artifact="$ROOT_DIR/app/libs/libvlc-vulkan.aar"
     if [[ "${REBUILD_VLC_VULKAN:-0}" != 1 && -s "$artifact" ]]; then
-        local abi complete=1
-        local vlc_source_hash vlc_toolchain_hash
-        vlc_source_hash="$(VLC_EXPERIMENTAL_AHB=1 bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --hash)"
-        vlc_toolchain_hash="$(VLC_EXPERIMENTAL_AHB=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --toolchain-hash)"
-        unzip -l "$artifact" "assets/ambient-vlc-extended-v1" | grep -q "assets/ambient-vlc-extended-v1" || complete=0
-        for abi in "${SUPPORTED_ABIS[@]}"; do
-            [[ -f "$ROOT_DIR/app/libs/.vlc-source-$abi" && "$(<"$ROOT_DIR/app/libs/.vlc-source-$abi")" == "$vlc_source_hash" ]] || complete=0
-            [[ -f "$ROOT_DIR/app/libs/.vlc-toolchain-$abi" && "$(<"$ROOT_DIR/app/libs/.vlc-toolchain-$abi")" == "$vlc_toolchain_hash" ]] || complete=0
-            unzip -l "$artifact" "jni/$abi/libvlcjni.so" | grep -q "jni/$abi/libvlcjni.so" || complete=0
-            unzip -l "$artifact" "jni/$abi/libvlc.so" | grep -q "jni/$abi/libvlc.so" || complete=0
-            [[ -f "$ROOT_DIR/app/libs/.projectm-pcm-vlc-$abi" ]] || complete=0
-            [[ -f "$ROOT_DIR/app/libs/.svp-vlc-$abi" && "$(<"$ROOT_DIR/app/libs/.svp-vlc-$abi")" == "$(svp_adapter_hash vlc)" ]] || complete=0
-        done
-        [[ "$complete" == 1 ]] && return 0
+        local vlc_source_hash vlc_toolchain_hash vlc_svp_hash
+        if vlc_source_hash="$(VLC_EXPERIMENTAL_AHB=1 bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --hash)" &&
+           vlc_toolchain_hash="$(VLC_EXPERIMENTAL_AHB=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --toolchain-hash)" &&
+           vlc_svp_hash="$(svp_adapter_hash vlc)" &&
+           python3 "$ROOT_DIR/scripts/vlc_runtime_receipt.py" check "$ROOT_DIR/app/libs" \
+               "$vlc_source_hash" "$vlc_toolchain_hash" "$vlc_svp_hash" 1 "${SUPPORTED_ABIS[@]}"; then
+            return 0
+        fi
     fi
     log "Building Vulkan-enabled LibVLC for ${SUPPORTED_ABIS[*]}"
     VLC_EXPERIMENTAL_AHB=1 VLC_INSTALL_APP=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh"

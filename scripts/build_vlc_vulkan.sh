@@ -17,6 +17,7 @@ if [[ "${1:-}" == "--hash" ]]; then
     (cd "$ROOT"; sha256sum gradle/external-versions.properties scripts/build_vlc_vulkan.sh scripts/vlc_ccache_compiler.sh native/vlc-aar/patches/*.patch native/vlc-aar/jni-patches/*.patch
         sha256sum native/ambientmpv/patches/ffmpeg-image-copy-packed.patch
         sha256sum scripts/prepare_mpv_fel_libplacebo.py
+        sha256sum scripts/vlc_runtime_receipt.py scripts/check_elf_page_alignment.py
         bash scripts/prepare_svp_sources.sh --hash vlc
         sha256sum native/vlc-aar/build.gradle.kts native/vlc-aar/settings.gradle.kts native/vlc-aar/consumer-rules.pro gradle/libs.versions.toml gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar gradle.properties
         if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
@@ -324,16 +325,12 @@ PY
     fi
 fi
 if [[ "$INSTALL_APP" == 1 ]]; then
-    mkdir -p "$ROOT/app/libs"
-    # Publish successful package before updating cache receipts.
-    cp "$aar" "$ROOT/app/libs/libvlc-vulkan.aar.tmp"
-    mv "$ROOT/app/libs/libvlc-vulkan.aar.tmp" "$ROOT/app/libs/libvlc-vulkan.aar"
-    for abi in ${VLC_VULKAN_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
-        bash "$ROOT/scripts/prepare_svp_sources.sh" --hash vlc > "$ROOT/app/libs/.svp-vlc-$abi"
-        touch "$ROOT/app/libs/.projectm-pcm-vlc-$abi"
-        printf '%s\n' "$SOURCE_HASH" > "$ROOT/app/libs/.vlc-source-$abi"
-        printf '%s\n' "$TOOLCHAIN_HASH" > "$ROOT/app/libs/.vlc-toolchain-$abi"
-    done
+    # Verify exact linked ELF payloads and publish the digest receipt last.
+    svp_hash="$(bash "$ROOT/scripts/prepare_svp_sources.sh" --hash vlc)"
+    read -r -a requested_abis <<< "${VLC_VULKAN_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
+    python3 "$ROOT/scripts/vlc_runtime_receipt.py" publish "$ROOT/app/libs" \
+        "$SOURCE_HASH" "$TOOLCHAIN_HASH" "$svp_hash" "$EXPERIMENTAL_AHB" "${requested_abis[@]}" \
+        --aar "$aar" --linked "$JNI/libvlc/jni/libs"
     echo "Installed Vulkan-enabled LibVLC AAR (extended=$EXPERIMENTAL_AHB)"
 else
     echo "Built isolated experimental AHB AAR; app/libs unchanged"
