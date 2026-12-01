@@ -134,8 +134,8 @@ class YouTubeContentCacheTest {
     fun mergeBoundsRowsAndItems() {
         val cache = YouTubeContentCache()
         // Memory retains appended Home sections, while disk stores only MAX_ROWS.
-        val rows = (0 until YouTubeContentCache.MAX_MEMORY_ROWS + 4).map { row ->
-            YouTubeRow("Row $row", (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW + 4).map { item("$row-$it") })
+        val rows = (0 until YouTubeContentCache.MAX_MEMORY_ROWS + 6).map { row ->
+            YouTubeRow("Row $row", (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW + 20).map { item("$row-$it") })
         }
 
         val cached = cache.merge("large", rows)

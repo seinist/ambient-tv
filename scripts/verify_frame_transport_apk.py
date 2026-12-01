@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Verify the actual packaged native libraries, including stripped ELF build IDs."""
 import argparse
+import glob
+import hashlib
+import os
 import pathlib
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -40,16 +44,42 @@ def elf_identity(data):
             start = nxt
     return cls, machine, None
 
+def find_strip_tool():
+    """Locate llvm-strip like the Gradle release build: NDK first, then PATH."""
+    roots = [os.environ.get("ANDROID_NDK_HOME"), os.environ.get("ANDROID_NDK_ROOT")]
+    for sdk in (os.environ.get("ANDROID_HOME"), os.environ.get("ANDROID_SDK_ROOT")):
+        if sdk:
+            roots.extend(sorted(glob.glob(os.path.join(sdk, "ndk", "*")), reverse=True))
+    for root in filter(None, roots):
+        found = sorted(glob.glob(os.path.join(root, "toolchains", "llvm", "prebuilt", "*", "bin", "llvm-strip")))
+        if found:
+            return found[0]
+    return shutil.which("llvm-strip")
+
+def _strip(strip_tool, source, target):
+    result = subprocess.run(
+        [strip_tool, "--strip-unneeded", "-o", str(target), str(source)],
+        capture_output=True, text=True,
+    )
+    return result.returncode == 0
+
 def matches_stripped_library(packaged, original, strip_tool):
     if not strip_tool:
         return False
     with tempfile.TemporaryDirectory() as directory:
-        stripped = pathlib.Path(directory) / original.name
-        result = subprocess.run(
-            [strip_tool, "--strip-unneeded", "-o", str(stripped), str(original)],
-            capture_output=True, text=True,
-        )
-        return result.returncode == 0 and stripped.read_bytes() == packaged
+        root = pathlib.Path(directory)
+        stripped = root / original.name
+        if not _strip(strip_tool, original, stripped):
+            return False
+        if stripped.read_bytes() == packaged:
+            return True
+        # The release build may strip with a different llvm-strip (AGP plus the NDK pinned by
+        # the app). Normalize the packaged copy with the same tool: --strip-unneeded is
+        # idempotent, so identical sources converge to identical bytes.
+        packaged_copy = root / ("packaged-" + original.name)
+        packaged_copy.write_bytes(packaged)
+        normalized = root / ("normalized-" + original.name)
+        return _strip(strip_tool, packaged_copy, normalized) and normalized.read_bytes() == stripped.read_bytes()
 
 
 def verify(apk, source, expected_abis=None, strip_tool=None):
@@ -75,7 +105,11 @@ def verify(apk, source, expected_abis=None, strip_tool=None):
                     if actual[2] != expected[2]:
                         raise ValueError(f"stale build ID: {name}")
                 elif packaged != original and not matches_stripped_library(packaged, original_path, strip_tool):
-                    raise ValueError(f"cannot prove build identity (missing build ID): {name}")
+                    raise ValueError(
+                        f"cannot prove build identity (missing build ID): {name} "
+                        f"(packaged {len(packaged)} B sha256 {hashlib.sha256(packaged).hexdigest()[:16]}, "
+                        f"source {original_path} {len(original)} B sha256 {hashlib.sha256(original).hexdigest()[:16]}, "
+                        f"strip tool {strip_tool or 'none'})")
             print(f"Verified APK native MPV/SVP build identities: {abi}")
 
 if __name__ == "__main__":
@@ -86,6 +120,7 @@ if __name__ == "__main__":
     parser.add_argument("--strip-tool")
     args = parser.parse_args()
     try:
-        verify(args.apk, args.source, set(args.abis.split(",")) if args.abis else None, args.strip_tool)
+        verify(args.apk, args.source, set(args.abis.split(",")) if args.abis else None,
+               args.strip_tool or find_strip_tool())
     except (OSError, ValueError, struct.error, zipfile.BadZipFile) as exc:
         raise SystemExit(f"APK native verification failed: {exc}")

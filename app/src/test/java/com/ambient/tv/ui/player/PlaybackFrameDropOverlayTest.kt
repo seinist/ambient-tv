@@ -13,11 +13,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDisplayed
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -131,22 +132,33 @@ class PlaybackFrameDropOverlayTest {
 
     private fun clickPanelRow(title: String) {
         val row = rule.onNodeWithText(title)
-        row.assertExists()
-        // The visible statistics sampler keeps scheduling frames. Enabling automatic
-        // advancement inside performScrollTo can spin until Robolectric exhausts its
-        // trace queue. Keep the fixture clock manual and bound actual touch scrolling.
-        settle()
         if (!row.isDisplayed()) {
-            val scroll = rule.onNode(hasScrollAction())
-            repeat(6) {
-                if (row.isDisplayed()) return@repeat
-                scroll.performTouchInput { swipeUp() }
+            // Keep the frame clock manual even while the live overlay is sampling.
+            // performScrollTo can retry without a bound when focus restoration or a
+            // popup layout changes the viewport during a scroll.
+            // Fully clipped rows may be omitted from the semantics tree. Select
+            // the fixture's single vertical scroll body independently of its children.
+            val viewport = rule.onNode(
+                hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+                useUnmergedTree = true,
+            )
+            fun scrollBy(pixels: Float) {
+                viewport.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+                    action(0f, pixels)
+                }
                 settle()
             }
-            repeat(6) {
-                if (row.isDisplayed()) return@repeat
-                scroll.performTouchInput { swipeDown() }
-                settle()
+            val range = viewport.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+            val initial = range.value()
+            if (initial > 0f) scrollBy(-initial)
+            repeat(24) {
+                if (row.isDisplayed()) {
+                    row.performClick()
+                    return
+                }
+                val height = viewport.fetchSemanticsNode().boundsInRoot.height
+                check(height > 0f) { "Panel has no scroll viewport: $title" }
+                scrollBy(height * 0.75f)
             }
         }
         row.assertIsDisplayed().performClick()

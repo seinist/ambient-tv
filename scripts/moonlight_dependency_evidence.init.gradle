@@ -1,0 +1,63 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+
+// Verification-only task. Never interprets POM metadata as a license grant.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    app.tasks.register('moonlightReleaseDependencyEvidence') {
+        doLast {
+            def output = new File(gradle.rootProject.projectDir, 'dist/dependency-evidence')
+            def poms = new File(output, 'poms')
+            poms.mkdirs()
+            def runtime = app.configurations.getByName('releaseRuntimeClasspath')
+            def graph = runtime.incoming.resolutionResult
+            def unresolved = graph.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
+            if (!unresolved.empty) {
+                throw new GradleException("Unresolved release dependencies: " + unresolved.collect { it.attempted.displayName })
+            }
+            def hash = { File f ->
+                def digest = MessageDigest.getInstance('SHA-256')
+                f.withInputStream { input ->
+                    byte[] bytes = new byte[65536]
+                    int n
+                    while ((n = input.read(bytes)) != -1) digest.update(bytes, 0, n)
+                }
+                digest.digest().encodeHex().toString()
+            }
+            // Only external component artifacts are resolved here. Project artifacts
+            // are represented in the graph and final APK inventory; do not rebuild them.
+            def external = runtime.incoming.artifactView {
+                componentFilter { it instanceof ModuleComponentIdentifier }
+            }.artifacts.artifacts
+            def artifacts = external.collect { a ->
+                [component: a.id.componentIdentifier.displayName, name: a.file.name,
+                 size: a.file.length(), sha256: hash(a.file)]
+            }.sort { a, b -> (a.component + ':' + a.name) <=> (b.component + ':' + b.name) }
+            def ids = graph.allComponents.collect { it.id }.findAll { it instanceof ModuleComponentIdentifier }
+            def query = app.dependencies.createArtifactResolutionQuery()
+                .forComponents(ids).withArtifacts(MavenModule, MavenPomArtifact).execute()
+            def available = []
+            query.resolvedComponents.each { component ->
+                component.getArtifacts(MavenPomArtifact).findAll { it instanceof ResolvedArtifactResult }.each { artifact ->
+                    def id = component.id
+                    // Hash the full coordinate for a stable, traversal-safe filename.
+                    def name = MessageDigest.getInstance('SHA-256').digest(id.displayName.getBytes('UTF-8')).encodeHex().toString() + '.pom'
+                    def dest = new File(poms, name)
+                    dest.bytes = artifact.file.bytes
+                    available << [component: id.displayName, file: 'poms/' + name, sha256: hash(dest)]
+                }
+            }
+            def missing = ids.collect { it.displayName }.toSet() - available.collect { it.component }.toSet()
+            def data = [scope: 'releaseRuntimeClasspath; metadata evidence, not license clearance',
+                        components: graph.allComponents.collect { it.id.displayName }.sort(),
+                        externalArtifacts: artifacts, poms: available.sort { it.component },
+                        missingPoms: missing.toList().sort()]
+            new File(output, 'resolved-dependencies.json').text = JsonOutput.prettyPrint(JsonOutput.toJson(data)) + '\n'
+        }
+    }
+}
