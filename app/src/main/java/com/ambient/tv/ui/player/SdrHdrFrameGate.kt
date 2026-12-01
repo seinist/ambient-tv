@@ -4,7 +4,8 @@ package com.ambient.tv.ui.player
 internal class SdrHdrFrameGate {
     private var pending = false
     private var scheduled = false
-    private var lastTimestampNs: Long? = null
+    // Only positive timestamps are remembered; zero is an unambiguous empty sentinel.
+    private var lastTimestampNs = 0L
 
     fun available(): Boolean {
         pending = true
@@ -28,5 +29,5 @@ internal class SdrHdrFrameGate {
         return true
     }
 
-    fun discontinuity() { lastTimestampNs = null }
+    fun discontinuity() { lastTimestampNs = 0L }
 }
