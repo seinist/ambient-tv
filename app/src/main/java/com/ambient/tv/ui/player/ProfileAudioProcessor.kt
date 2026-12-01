@@ -29,7 +29,12 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
     fun setInputLayout(format: Format, mapping: IntArray?) {
         pendingInputLayout = if (format.sampleMimeType == androidx.media3.common.MimeTypes.AUDIO_RAW) {
             val layout = pcmSpeakerLayout(format.channelCount, format.channelMask)
-            mapping?.map { layout[it] } ?: layout
+            mapping?.let { indices ->
+                require(indices.isNotEmpty() && indices.all { it in layout.indices }) {
+                    "Invalid PCM output channel mapping for ${layout.size} input channels"
+                }
+                indices.map { layout[it] }
+            } ?: layout
         } else null
     }
 
@@ -42,13 +47,16 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
         val channelMode = pendingChannelMode
         val upmix = effective.upmix && !session.forceStereoPcm
         // Match MPV: upmix only on auto expands a stereo input to fake 5.1; stereo stays stereo.
-        val upmixStereo = upmix && input.channelCount == 2 && channelMode == "auto"
+        val upmixStereo = upmix && input.channelCount == 2 && channelMode == "auto" && session.outputPcmChannels >= 6
         val channels = when {
             upmixStereo -> 6
             // Closest layout to the source: 3.0-5.0 go into 5.1 and 6.1 into 7.1, never to stereo.
             channelMode == "5.1" -> if (input.channelCount > 2 || upmix) 6 else 2
             channelMode == "7.1" -> if (input.channelCount >= 7) 8 else if (input.channelCount > 2 || upmix) 6 else 2
-            channelMode == "auto" -> input.channelCount
+            // Auto must not negotiate an eight-channel sink on a six-channel route.
+            channelMode == "auto" -> if (input.channelCount > session.outputPcmChannels) {
+                if (session.outputPcmChannels >= 6) 6 else 2
+            } else input.channelCount
             else -> 2
         }
         return AudioProcessor.AudioFormat(input.sampleRate, channels, input.encoding)
