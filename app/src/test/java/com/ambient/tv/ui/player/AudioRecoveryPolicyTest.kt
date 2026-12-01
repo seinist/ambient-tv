@@ -36,6 +36,35 @@ class AudioRecoveryPolicyTest {
         assertFalse(shouldConvertAudioOnServer(options, "truehd", 8, arc.copy(passthrough = emptySet()), true))
     }
 
+    @Test fun retiredServerConversionCannotPublishOrClearReplacement() {
+        val owner = ServerAudioRequestOwner()
+        val first = requireNotNull(owner.begin())
+        assertTrue(owner.inFlight)
+        assertNull(owner.begin())
+        owner.invalidate()
+        assertFalse(owner.current(first))
+        val next = requireNotNull(owner.begin())
+        assertNotEquals(first, next)
+        assertFalse(owner.finish(first))
+        assertTrue(owner.current(next))
+        assertTrue(owner.finish(next))
+        assertFalse(owner.inFlight)
+        assertFalse(owner.finish(next))
+    }
+
+    @Test fun serverConversionRequestOwnershipSurvivesRepeatedCancellation() {
+        val owner = ServerAudioRequestOwner()
+        repeat(1000) {
+            val old = requireNotNull(owner.begin())
+            owner.invalidate()
+            val active = requireNotNull(owner.begin())
+            assertFalse(owner.current(old))
+            assertFalse(owner.finish(old))
+            assertTrue(owner.current(active))
+            assertTrue(owner.finish(active))
+        }
+    }
+
     @Test fun runtimeServerRecoveryIsBoundedAndRespectsFallbackOff() {
         val options = AudioOptions(conversionLocation = "server")
         assertTrue(shouldAttemptServerAudioRecovery(options, true, false, false))
