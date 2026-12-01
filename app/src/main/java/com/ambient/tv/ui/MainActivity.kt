@@ -1046,8 +1046,10 @@ open class MainActivity : ComponentActivity() {
                     storedWhite = white
                 }
             }
+            val handheldUi = !com.ambient.tv.ui.mobile.isTelevision(this@MainActivity) && this@MainActivity is com.ambient.tv.ui.mobile.HandheldActivity
             val uiHdrState = com.ambient.tv.ui.display.rememberUiHdrState(this, uiHdrModeKey, sdrToHdrEnabled, sdrToHdrPeakNits, sdrToHdrReferenceWhiteNits,
-                canvasHdrSupported = !com.ambient.tv.ui.display.LocalUiRenderEnvironment.current.embedded)
+                canvasHdrSupported = !com.ambient.tv.ui.display.LocalUiRenderEnvironment.current.embedded,
+                handheld = handheldUi)
             var uiPerformanceModeKey by remember { mutableStateOf(appPreferences.effectiveUiPerformanceModeKey()) }
             var playbackPerformanceModeKey by remember { mutableStateOf(appPreferences.effectivePlaybackPerformanceModeKey()) }
             var backgroundVideoDimPercent by remember { mutableStateOf(appPreferences.backgroundVideoDimPercent) }
@@ -1075,7 +1077,7 @@ open class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(
                 com.ambient.tv.ui.display.LocalUiHdrState provides uiHdrState,
-                com.ambient.tv.ui.mobile.LocalHandheldUi provides (!com.ambient.tv.ui.mobile.isTelevision(this@MainActivity) && this@MainActivity is com.ambient.tv.ui.mobile.HandheldActivity),
+                com.ambient.tv.ui.mobile.LocalHandheldUi provides handheldUi,
                 com.ambient.tv.ui.performance.LocalPerformanceProfile provides performanceProfile,
                 com.ambient.tv.ui.theme.LocalAccentMotionAllowed provides
                     (!screensaverOverlayPresent.value && !com.ambient.tv.ui.intro.IntroPresentation.coversContent),
