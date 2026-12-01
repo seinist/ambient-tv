@@ -69,6 +69,7 @@ class MoonlightStreamEngine @Inject constructor(
         var stopIssued: Boolean = false,
         var preparation: Job? = null,
         var audioFocus: AudioFocusRequest? = null,
+        val audioFocusIntent: MoonlightAudioFocusIntent = MoonlightAudioFocusIntent(),
         var metricsJob: Job? = null,
         var trustJob: Job? = null,
         val inputMailbox: MoonlightInputMailbox = MoonlightInputMailbox(),
@@ -163,7 +164,7 @@ class MoonlightStreamEngine @Inject constructor(
                         rejectedVideoFormat = if (!conservativeRetry && remaining != 0) rejected else 0,
                         safeDecoderRetry = conservativeRetry)
                 }
-                val audio = MoonlightAudioTrackRenderer(valid.pacing) { text -> fail(session, text, retryable = true) }
+                val audio = MoonlightAudioTrackRenderer(valid.pacing, session.audioFocusIntent) { text -> fail(session, text, retryable = true) }
                 val audioConfig = when (valid.audioChannels) {
                     6 -> MoonBridge.AUDIO_CONFIGURATION_51_SURROUND
                     8 -> MoonBridge.AUDIO_CONFIGURATION_71_SURROUND
@@ -262,6 +263,7 @@ class MoonlightStreamEngine @Inject constructor(
         synchronized(lock) {
             if (active !== session || session.stopIssued) return
             session.cancelled = true
+            session.audioFocusIntent.retire()
             session.clipboardConsent.request(false)
             session.inputMailbox.close()
             session.stopIssued = true
@@ -283,6 +285,8 @@ class MoonlightStreamEngine @Inject constructor(
                 }
             }
             try {
+            // Gate packets immediately on retirement; pause/flush on the teardown worker.
+            synchronized(lock) { session.audio }?.applyFocusIntent()
             preparation?.join()
             val connection = synchronized(lock) { session.connection }
             // No more input can enter after cancellation; drain the previous JNI call.
@@ -1010,23 +1014,42 @@ class MoonlightStreamEngine @Inject constructor(
             .build()
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(attributes)
-            .setOnAudioFocusChangeListener { focus ->
-                if (!isOwned(session)) return@setOnAudioFocusChangeListener
-                when (focus) {
-                    AudioManager.AUDIOFOCUS_LOSS -> stopSession(session)
-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
-                        session.audio?.setMuted(true)
-                    AudioManager.AUDIOFOCUS_GAIN -> session.audio?.setMuted(false)
+            // Unchanged baseline: the system ducks short interruptions; the sink is
+            // only muted and flushed for a real transient loss.
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener({ focus ->
+                if (isOwned(session)) {
+                    when (focus) {
+                        AudioManager.AUDIOFOCUS_LOSS -> stopSession(session)
+                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                            session.audioFocusIntent.suspendAudio()
+                            reconcileAudioFocusAsync(session)
+                        }
+                        AudioManager.AUDIOFOCUS_GAIN -> {
+                            session.audioFocusIntent.grant()
+                            reconcileAudioFocusAsync(session)
+                        }
+                    }
                 }
-            }.build()
+            }, android.os.Handler(android.os.Looper.getMainLooper())).build()
         val granted = audioManager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         if (!granted) return false
         val keep = synchronized(lock) {
             if (active !== session || session.cancelled) false
-            else { session.audioFocus = request; true }
+            else { session.audioFocus = request; session.audioFocusIntent.grantInitial(); true }
         }
         if (!keep) audioManager.abandonAudioFocusRequest(request)
         return keep
+    }
+
+    /** AudioTrack pause/flush/play can block in the device service. Never do this on Main.
+     * Each worker reads the latest session-owned snapshot under the sink lock, so reordered
+     * workers cannot resurrect an older focus epoch.
+     */
+    private fun reconcileAudioFocusAsync(session: Active) {
+        scope.launch(Dispatchers.IO) {
+            synchronized(lock) { session.audio }?.applyFocusIntent()
+        }
     }
 
     private fun releaseAudioFocus(session: Active) {
@@ -1049,9 +1072,9 @@ class MoonlightStreamEngine @Inject constructor(
     }
 
     private fun finishStopped(session: Active) {
-        runCatching { releaseAudioFocus(session) }
         val videoReleased = runCatching { session.video?.finishCleanup() != false }.getOrDefault(false)
         val audioReleased = runCatching { session.audio?.finishCleanup() != false }.getOrDefault(false)
+        if (audioReleased) runCatching { releaseAudioFocus(session) }
         if (!videoReleased || !audioReleased) {
             synchronized(lock) { if (active === session) {
                 session.stopIssued = false

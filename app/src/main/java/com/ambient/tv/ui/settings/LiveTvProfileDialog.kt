@@ -56,6 +56,11 @@ internal fun LiveTvProfileDialog(
     val checking by VideoAccelerationRuntime.checking.collectAsState()
     val scope = rememberCoroutineScope()
     val route = rememberAudioRoute()
+    // Same capability probe as the global audio editor: VLC offers night mode
+    // wherever Android DynamicsProcessing exists. Queried off the main thread.
+    val vlcNightAvailable by produceState(initialValue = false) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VlcNightProcessing.deviceSupported }
+    }
     LaunchedEffect(Unit) { VideoAccelerationRuntime.refresh(context) }
     val renderers = listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV")
     AppDialog(onDismiss = onDismiss, title = stringResource(R.string.live_profiles_title),
@@ -85,7 +90,8 @@ internal fun LiveTvProfileDialog(
         key(resolution, editorBackend, section) {
             if (section == "audio") {
                 val audio = draft.audio ?: initial.audio
-                AudioProfileEditor(audio, editorBackend, initial.audioPassthrough, supportsNight = editorBackend != "vlc",
+                AudioProfileEditor(audio, editorBackend, initial.audioPassthrough,
+                    supportsNight = audioEditorSupportsNight(editorBackend, vlcNightAvailable),
                     selectProfile = { draft = draft.copy(audio = audio.copy(selectedProfile = it)) },
                     change = { draft = draft.copy(audio = audio.copy(profiles = audio.profiles +
                         (audio.effectiveProfile(route.profile) to it))) },

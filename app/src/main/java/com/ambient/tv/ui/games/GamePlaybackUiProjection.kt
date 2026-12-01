@@ -24,6 +24,15 @@ internal fun rememberGameDisplayOwnership(
     return ownership.collectAsState(initial = snapshots.value.let { it.active || it.replacingSource })
 }
 
+/** Media ownership generation for game audio focus: changes on a takeover, not on progress ticks. */
+@Composable
+internal fun rememberGameMediaOwnerGeneration(
+    snapshots: StateFlow<BackgroundPlaybackSession.Snapshot>,
+): State<Long> {
+    val generations = remember(snapshots) { snapshots.map { it.generation }.distinctUntilChanged() }
+    return generations.collectAsState(initial = snapshots.value.generation)
+}
+
 @Composable
 internal fun rememberGameRewindAvailable(history: State<GameRewindHistory>): State<Boolean> =
     remember(history) { derivedStateOf(structuralEqualityPolicy()) { history.value.available } }

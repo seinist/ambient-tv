@@ -45,7 +45,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename')
+            # Compare the checked-out synthetic merge to its base parent. Avoid
+            # the PR files endpoint, which may be unavailable or truncate large PRs.
+            if git rev-parse --verify "$GITHUB_SHA^1" >/dev/null 2>&1 &&
+               git rev-parse --verify "$GITHUB_SHA^2" >/dev/null 2>&1 &&
+               files=$(git diff --name-only --no-renames "$GITHUB_SHA^1" "$GITHUB_SHA"); then
+              :
+            else
+              echo "::warning::PR merge diff unavailable; running all game checks"
+              printf 'native=true\nslang=true\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
             files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" || git ls-files)
           else
@@ -80,6 +90,24 @@ jobs:
           python3 -m py_compile scripts/update_cores.py scripts/update_external_libraries.py scripts/update_maven_dependencies.py
           python3 -m unittest discover -s scripts/tests -p 'test_*updates.py'
 
+  # The app JVM job deliberately skips Android MPV/FFmpeg builds. Exercise
+  # the real C/JNI packet path with a host FFmpeg independently of that job.
+  local-audio-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install host FFmpeg development libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config
+      - name: Compile and exercise native local audio JNI
+        run: bash scripts/check_local_audio_host.sh
+
   # Run independently: a policy failure must not hide JVM failures.
   unit-tests:
     runs-on: ubuntu-latest
@@ -90,6 +118,8 @@ jobs:
       ROBOLECTRIC_MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-java@v5
         with:
@@ -132,7 +162,15 @@ jobs:
           set -euo pipefail
           changed=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename')
+            if git rev-parse --verify "$GITHUB_SHA^1" >/dev/null 2>&1 &&
+               git rev-parse --verify "$GITHUB_SHA^2" >/dev/null 2>&1 &&
+               files=$(git diff --name-only --no-renames "$GITHUB_SHA^1" "$GITHUB_SHA"); then
+              :
+            else
+              echo "::warning::PR merge diff unavailable; running core audit"
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             if ! grep -Eq '^(app/(build.gradle.kts|src/androidTest/.*/CoreDeviceAudit.kt)|libretrodroid_wrapper/|native/vulkan/(ordinary_image_memory|sync_file_semaphore)\.h|scripts/(prepare_core_app_audit.py|fetch_libretrodroid.sh|native_core_candidates/core_app_replay.h|native_core_candidates/core_benchmark_input.h|patches/libretrodroid/)|.github/workflows/pr-checks.yml)' <<< "$files"; then changed=false; fi
           fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"

@@ -570,6 +570,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var displayTimingArmed by remember { mutableStateOf(gameDisplayProfile.active) }
     // Background video position/metadata ticks do not affect the game's display ownership.
     val videoOwnsDisplay by rememberGameDisplayOwnership(BackgroundPlaybackSession.snapshot)
+    val mediaOwnerGeneration by rememberGameMediaOwnerGeneration(BackgroundPlaybackSession.snapshot)
     /** The native Vulkan image format, not merely the user's requested graphics mode. */
     var vulkanFrameStatus by remember(session) { mutableStateOf(GameVulkanFrameStatus()) }
     var softwareFramebufferStatus by remember(session) { mutableIntStateOf(0) }
@@ -770,6 +771,31 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
 
+    var gameAudioFocusState by remember(session) { mutableStateOf(GameAudioFocusState.IDLE) }
+    val gameAudioFocus = remember(session, retroView) {
+        GameAudioFocusOwner(AndroidGameAudioFocusTransport(context)) { next ->
+            gameAudioFocusState = next
+            if (next != GameAudioFocusState.GRANTED) {
+                retroView.suppressAutoResume = true
+                retroView.pauseEmulation()
+                if (next != GameAudioFocusState.IDLE)
+                    GameInputRouting.update(session, GameInputMode.BLOCKED)
+            }
+            if (next == GameAudioFocusState.UNAVAILABLE && !destroyed && !exiting) {
+                // A permanent loss or denied request is a user-visible pause, not an
+                // automatic resume when another app later abandons focus.
+                menuOpen = true
+                osd.expand()
+                message = context.getString(R.string.game_audio_focus_unavailable)
+                rewinding = false
+                companionRewinding = false
+            }
+        }
+    }
+    DisposableEffect(gameAudioFocus) {
+        onDispose { gameAudioFocus.setWanted(false) }
+    }
+
     // Snapshot the exact source before the system file picker pauses emulation.
     var pendingFp16Export by remember(session) { mutableStateOf<ByteArray?>(null) }
     var fp16ExportBusy by remember(session) { mutableStateOf(false) }
@@ -935,6 +961,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     nativeOwner.cleanup = {
         gameNativeTeardown(
             beforeDestroy = listOf(
+                { gameAudioFocus.setWanted(false) },
                 { cheatUpdates.close() },
                 { netplay.release() },
                 { achievements.stop(retroView) },
@@ -967,12 +994,29 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val resume: () -> Unit = resume@ {
         if (stateBusy || rewindSeekPending || rewindSeekInFlight || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
         gamePanels.dismissForResume()
+        if (message == context.getString(R.string.game_audio_focus_unavailable)) message = null
+        // Explicit Continue owns playback, just like launching a game. Acknowledge the
+        // resulting generation only after stopping the competing media owner.
+        if (BackgroundPlaybackSession.snapshot.value.active) BackgroundPlaybackSession.stop()
+        gameAudioFocus.allowExplicitResume(BackgroundPlaybackSession.snapshot.value.generation)
         menuOpen = false
         osd.hideImmediately()
+    }
+    val resumeAutomatically: () -> Unit = {
+        val media = BackgroundPlaybackSession.snapshot.value
+        if (gameAudioFocus.canResumeAutomatically(media.generation, media.active)) {
+            resume()
+        } else if (!destroyed && !exiting) {
+            // A conflated takeover can be detected before the media observer opened
+            // the menu. Leave a visible explicit Continue action, not a frozen game.
+            menuOpen = true
+            osd.expand()
+        }
     }
     val openMenu: () -> Unit = {
         if (!menuOpen && !destroyed && !exiting) {
             // Pause at once; the preview is the frame the player saw last.
+            gameAudioFocus.setWanted(false)
             retroView.pauseEmulation()
             rewinding = false
             companionRewinding = false
@@ -1049,7 +1093,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         GameStateRestoreResult.RESTORED -> {
                             stateRecoveryRequired = false
                             if (entry.kind == GameStateKind.UNDO && !wasRecoveryRequired) model.saveState(session, GameStateKind.UNDO, previous, preview)
-                            message = null; stateBusy = false; resume()
+                            if (!gameAudioFocus.requiresExplicitResume) message = null
+                            stateBusy = false
+                            resumeAutomatically()
                         }
                         GameStateRestoreResult.REJECTED -> message = context.getString(R.string.game_message_load_failed)
                         GameStateRestoreResult.RECOVERY_FAILED -> {
@@ -1112,7 +1158,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             } catch (_: Exception) {
                 message = context.getString(R.string.game_reset_failed)
             } finally { stateBusy = false }
-            if (reset) resume()
+            if (reset) resumeAutomatically()
         }
     }
 
@@ -1179,8 +1225,24 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         val strict = gameDisplayProfile.active
         retroView.queueEvent { LibretroDroid.setGameDisplayTiming(actual.refreshRate, strict) }
     }
-    val running = coreReady && activityResumed && !menuOpen && panel == null &&
-        !exiting && !destroyed && !stateBusy && !stateRecoveryRequired && !netplay.synchronizing && !displayHold
+    // Keep focus through internal display/state pauses, but never through an
+    // explicit menu pause, backgrounding, another playback owner or destruction.
+    val wantsGameFocus = coreReady && activityResumed && !menuOpen && panel == null &&
+        !exiting && !destroyed && !videoOwnsDisplay
+    LaunchedEffect(gameAudioFocus, wantsGameFocus, gameAudioFocusState, coreReady,
+        mediaOwnerGeneration, videoOwnsDisplay) {
+        // A media takeover also invalidates automatic continuation while the game
+        // is already in its menu. Before core readiness the initial launch itself
+        // stops the previous media owner in GamePlayerScreen.
+        val media = BackgroundPlaybackSession.snapshot.value
+        if (coreReady && !destroyed && !exiting) {
+            gameAudioFocus.observeMediaOwner(media.generation, media.active)
+            if (gameAudioFocus.requiresExplicitResume && !menuOpen) openMenu()
+        }
+        gameAudioFocus.setWanted(wantsGameFocus && !menuOpen && !media.active)
+    }
+    val running = wantsGameFocus && gameAudioFocusState == GameAudioFocusState.GRANTED &&
+        !stateBusy && !stateRecoveryRequired && !netplay.synchronizing && !displayHold
     val activeRewinding = rewindPermitted && running && rewindHistoryAvailable && (rewinding || companionRewinding)
     val emulating = running
     LaunchedEffect(emulating, activeRewinding, fastForward, availability.accelerate, netplay.synchronizing) {
@@ -1341,6 +1403,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     activityResumed = false
+                    gameAudioFocus.requireExplicitResume()
                     GameInputRouting.update(session, GameInputMode.BLOCKED)
                     // Gate frames immediately. Capture, native pause and resume then run FIFO
                     // on GL, with disk writes on IO; this callback performs no latch or IO wait.
@@ -1692,14 +1755,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         !coreReady || !loaded -> CompanionGamepadInteraction.LOADING
         gameDialogOpen -> CompanionGamepadInteraction.DIALOG
         menuOpen || panel != null -> CompanionGamepadInteraction.MENU
-        netplay.synchronizing -> CompanionGamepadInteraction.BUSY
+        netplay.synchronizing || !running -> CompanionGamepadInteraction.BUSY
         else -> CompanionGamepadInteraction.PLAYING
     }
     val gameInputMode = when {
         !activityResumed || exiting || destroyed || stateBusy || !coreReady || !loaded || (displayHold && !menuOpen) || (stateRecoveryRequired && !menuOpen) -> GameInputMode.BLOCKED
         gameDialogOpen -> GameInputMode.DIALOG
         menuOpen || panel != null -> GameInputMode.MENU
-        netplay.synchronizing -> GameInputMode.BLOCKED
+        netplay.synchronizing || !running -> GameInputMode.BLOCKED
         else -> GameInputMode.RUNNING
     }
     val showGamePointer = gamePointerVisible(
@@ -1785,7 +1848,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (netplay.state is NetplayState.Connected) {
             rewinding = false
             applyCheats(cheats)
-            resume()
+            resumeAutomatically()
         } else if (loaded && !destroyed) {
             // A netplay session temporarily disables rewind and cheats. Restore both on
             // disconnect, rejected connection, timeout or cancel, without restarting a game.
@@ -1851,7 +1914,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     LaunchedEffect(osd.visible.value, stateRecoveryRequired, panel) {
         if (!osd.visible.value && panel == null) {
-            if (stateRecoveryRequired) osd.expand() else menuOpen = false
+            if (stateRecoveryRequired || menuOpen && gameAudioFocus.requiresExplicitResume) osd.expand()
+            else menuOpen = false
         }
     }
     RequestGameOsdFocus(menuOpen && activityResumed, gamePanels, playRequester, settingsRequester)

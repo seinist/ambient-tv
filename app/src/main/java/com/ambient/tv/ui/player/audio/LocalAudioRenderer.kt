@@ -30,14 +30,17 @@ internal class LocalAudioRenderer(
 
     /** DTS-HD whose plan is DTS core: strip the extension instead of decoding. */
     private fun dtsCore(format: Format): Boolean = format.sampleMimeType == MimeTypes.AUDIO_DTS_HD &&
-        session.outputPlanFor("dts-hd", format.channelCount.takeIf { it > 0 }).mode == AudioOutputMode.DTS_CORE
+        session.outputPlanFor("dts-hd", format.channelCount.takeIf { it > 0 }, streamKey = media3AudioStreamKey(format)).mode == AudioOutputMode.DTS_CORE
 
     private fun encode(format: Format): Boolean = session.outputPlanFor(
         com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType),
-        format.channelCount.takeIf { it > 0 },
+        format.channelCount.takeIf { it > 0 }, streamKey = media3AudioStreamKey(format),
     ).let { it.mode == AudioOutputMode.LOCAL_AC3 && !it.needsMpv }
 
-    private fun output(format: Format): Format = output(encode(format), if (encode(format)) 6 else pcmChannels(format))
+    private fun output(format: Format): Format {
+        val ac3 = encode(format)
+        return output(ac3, if (ac3) 6 else pcmChannels(format))
+    }
 
     private fun output(ac3: Boolean, channels: Int): Format = Format.Builder()
         .setSampleMimeType(if (ac3) "audio/ac3" else "audio/raw")
@@ -46,7 +49,10 @@ internal class LocalAudioRenderer(
 
     /** Planned PCM channel count; the native decoder accepts 2, 6 or 8. */
     private fun pcmChannels(format: Format): Int {
-        val plan = session.pcmOptionsForAudioThread()
+        val plan = session.pcmPlanForFormat(
+            com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType) ?: format.sampleMimeType,
+            format.channelCount.takeIf { it > 0 }, streamKey = media3AudioStreamKey(format),
+        )
         // Keep center/surround samples until ProfileAudioProcessor applies the selected
         // downmix and limiter. The native bridge remaps named FFmpeg positions to this
         // canonical layout; decoding straight to S16 stereo would lose peak headroom.
@@ -67,23 +73,23 @@ internal class LocalAudioRenderer(
             if (format.drmInitData != null) return C.FORMAT_UNSUPPORTED_DRM
             return if (sinkSupportsFormat(dtsCoreOutputFormat(format))) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_SUBTYPE
         }
-        if (!LocalAudioBridge.AVAILABLE || !LocalAudioBridge.supports(codec) || session.options.localFallback == "off")
+        if (!LocalAudioBridge.canDecode(codec) || session.options.localFallback == "off")
             return C.FORMAT_UNSUPPORTED_TYPE
         if (format.drmInitData != null) return C.FORMAT_UNSUPPORTED_DRM
         // Leave confirmed original bitstream to MediaCodecAudioRenderer.
         val key = com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType)
-        if (session.outputPlanFor(key, format.channelCount.takeIf { it > 0 }).mode == AudioOutputMode.PASSTHROUGH)
+        if (session.outputPlanFor(key, format.channelCount.takeIf { it > 0 }, streamKey = media3AudioStreamKey(format)).mode == AudioOutputMode.PASSTHROUGH)
             return C.FORMAT_UNSUPPORTED_TYPE
         return if (sinkSupportsFormat(output(format))) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_SUBTYPE
     }
 
     override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException> {
         if (dtsCore(format)) {
-            val local = LocalAudioBridge.AVAILABLE && session.options.localFallback != "off" && LocalAudioBridge.supports("dca")
+            val local = session.options.localFallback != "off" && LocalAudioBridge.canDecode("dca")
+            val token = session.codecRejects.beginDecoder(media3AudioStreamKey(format))
             return DtsHdDecoder(format, if (local) ({ localDecoder(format) }) else null) {
-                // The plan follows on the playback thread at once; Compose state stays on main.
-                com.ambient.tv.ui.player.AudioCodecRejects.markDtsCoreMissing()
-            }
+                session.codecRejects.markDtsCoreMissing(media3AudioStreamKey(format), token)
+            }.also { decoder -> decoder.onReleased = { session.codecRejects.finishDecoder(token) } }
         }
         return localDecoder(format)
     }
@@ -143,10 +149,32 @@ internal fun localDecoderName(mime: String?): String? = when (mime) {
     else -> null
 }
 
+/**
+ * Identity of one audio stream for rejection/DTS-core scoping. Format.equals also compares
+ * bitrate, labels, metadata and initialization data, which can differ between the selected
+ * track group, the decoder input and the sink query of the same stream. A mismatch would
+ * drop that stream's own failure state and retry a rejected transport.
+ */
+internal fun media3AudioStreamKey(format: Format): Any = listOf(
+    format.id, format.sampleMimeType, format.codecs, format.channelCount, format.sampleRate, format.language)
+
 /** Server/container codec names the local renderer can take over from Media3. */
-internal fun localDecodableSourceCodec(codec: String?): Boolean =
-    com.ambient.tv.ui.player.normalizeSourceCodec(codec) != null ||
-        codec?.trim()?.lowercase() in setOf("mp2", "mp1", "mpeg-l2", "mpeg-l1", "audio/mpeg-l2", "audio/mpeg-l1")
+internal fun localSourceDecoderName(codec: String?): String? =
+    when (com.ambient.tv.ui.player.normalizeSourceCodec(codec)) {
+        "dts", "dts-hd" -> "dca"
+        "ac3" -> "ac3"
+        "eac3" -> "eac3"
+        "truehd" -> "truehd"
+        else -> when (codec?.trim()?.lowercase()) {
+            "mp2", "mpeg-l2", "audio/mpeg-l2" -> "mp2"
+            "mp1", "mpeg-l1", "audio/mpeg-l1" -> "mp1"
+            "audio/ac3" -> "ac3"
+            "audio/vnd.dts", "audio/vnd.dts.hd" -> "dca"
+            else -> null
+        }
+    }
+
+internal fun localDecodableSourceCodec(codec: String?): Boolean = localSourceDecoderName(codec) != null
 
 /** "DTS-HD 7.1 → DTS 6.1": the target names the core layout from its header, not the AudioTrack's 5.1 cap. */
 internal fun dtsCoreConversionText(input: Format, header: DtsCoreHeader?): String {

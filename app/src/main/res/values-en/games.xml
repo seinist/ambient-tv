@@ -24,6 +24,7 @@
     <string name="game_message_save_failed">Saving failed</string>
     <string name="game_quick_load">Load quick save</string>
     <string name="game_message_load_failed">The quick save could not be loaded</string>
+    <string name="game_audio_focus_unavailable">Audio focus unavailable. Resume to try again.</string>
     <string name="game_reset">Start over</string>
     <string name="game_panel_picture">Picture</string>
     <string name="game_osd_buttons_hint">Show or hide game actions.</string>

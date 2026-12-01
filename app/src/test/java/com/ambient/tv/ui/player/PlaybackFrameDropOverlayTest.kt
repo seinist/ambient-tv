@@ -73,7 +73,7 @@ class PlaybackFrameDropOverlayTest {
             "addAnalyticsListener" -> { check(analytics.add(args!![0] as AnalyticsListener)); null }
             "removeAnalyticsListener" -> { check(analytics.remove(args!![0] as AnalyticsListener)); null }
             "getVideoDecoderCounters" -> { counterReads++; null }
-            "getVideoFormat", "getAudioFormat", "getPlayerError" -> null
+            "getVideoFormat", "getAudioFormat", "getPlayerError", "getCurrentMediaItem" -> null
             "getCurrentTracks" -> Tracks.EMPTY
             "getCurrentTimeline" -> Timeline.EMPTY
             "getCurrentPosition" -> 1_000L

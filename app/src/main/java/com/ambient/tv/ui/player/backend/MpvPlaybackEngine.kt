@@ -174,8 +174,10 @@ internal class MpvPlaybackEngine(
     private val networkCacheEnabled = mpvUsesNetworkCache(url, networkCache)
     private var appliedAudioGraph = ""
     private var appliedAc3Filter = false
-    /** True after the first non-empty audio-codec-name has been planned. */
-    private var observedAudioCodecApplied = false
+    /** Audio events are coalesced on the native worker; only a new source format replans. */
+    private var appliedAudioSource: List<String?>? = null
+    private var audioReplanPending = false
+    private var audioReplanIdlePolls = 0
     val bitstreamPermitted: Boolean get() = audioSession.bitstreamPermitted
     private val displayHdrStandards = com.ambient.tv.ui.player.HdrSupport.displayStandards(context)
     // Software DV cannot drive a vendor DV surface; output a deliberately tone-mapped picture.
@@ -842,7 +844,7 @@ internal class MpvPlaybackEngine(
     fun applyAudioOptions() {
         if (released) return
         audioSession.sourceChannels = getPropertyDouble("audio-params/channel-count", 0.0).toInt().takeIf { it > 0 }
-        audioSession.refreshRoute(context, audioCodec())
+        audioSession.refreshRoute(context, getPropertyString("audio-codec-name") ?: audioCodec())
         val plan = audioSession.outputPlan()
         val raw = audioSession.options
         val dsp = audioSession.optionsForPcm()
@@ -874,28 +876,50 @@ internal class MpvPlaybackEngine(
     }
 
     private fun syncAudioFilters(graph: String, encodeAc3: Boolean, rejected: MutableList<String>) {
-        val signature = graph + "|" + encodeAc3
-        if (signature == appliedAudioGraph) return
+        if (graph == appliedAudioGraph && encodeAc3 == appliedAc3Filter) return
+        val previousGraph = appliedAudioGraph
+        val previousEncoder = appliedAc3Filter
+        fun publish() {
+            audioSession.activeLocalConversion = if (appliedAc3Filter) com.ambient.tv.ui.player.audioConversionFormats(
+                audioSession.sourceCodec, audioSession.sourceChannels, "ac3", 6) else null
+        }
+        // Remove in reverse order. A rejected operation must not erase the last
+        // confirmed state or allow a duplicate label to be installed.
         if (appliedAc3Filter) {
-            if (!optionalCommand("af", "remove", "@plex-ac3")) rejected.add("af remove")
-            else appliedAc3Filter = false
+            if (!optionalCommand("af", "remove", "@plex-ac3")) {
+                rejected.add("af remove @plex-ac3")
+                publish()
+                return
+            }
+            appliedAc3Filter = false
         }
-        if (appliedAudioGraph.substringBefore("|").isNotEmpty()) {
-            if (!optionalCommand("af", "remove", "@plex-audio")) rejected.add("af remove")
+        if (appliedAudioGraph.isNotEmpty()) {
+            if (!optionalCommand("af", "remove", "@plex-audio")) {
+                rejected.add("af remove @plex-audio")
+                if (previousEncoder && optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
+                publish()
+                return
+            }
+            appliedAudioGraph = ""
         }
-        var appliedGraph = ""
         if (graph.isNotEmpty()) {
-            if (optionalCommand("af", "add", "@plex-audio:lavfi=[$graph]")) appliedGraph = graph
-            else rejected.add("af")
+            if (optionalCommand("af", "add", "@plex-audio:lavfi=[$graph]")) {
+                appliedAudioGraph = graph
+            } else {
+                rejected.add("af")
+                if (previousGraph.isNotEmpty() &&
+                    optionalCommand("af", "add", "@plex-audio:lavfi=[$previousGraph]")) appliedAudioGraph = previousGraph
+                if (encodeAc3 && previousEncoder &&
+                    optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
+                publish()
+                return
+            }
         }
         if (encodeAc3) {
             if (optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
             else rejected.add("lavcac3enc")
         }
-        val encoded = encodeAc3 && appliedAc3Filter
-        audioSession.activeLocalConversion = if (encoded) com.ambient.tv.ui.player.audioConversionFormats(
-            audioSession.sourceCodec, audioSession.sourceChannels, "ac3", 6) else null
-        appliedAudioGraph = if (appliedGraph == graph && encoded == encodeAc3) signature else appliedGraph + "|" + encoded
+        publish()
     }
 
     private fun setOption(name: String, value: String) {
@@ -2494,15 +2518,14 @@ internal class MpvPlaybackEngine(
         setProperty("vid", id?.toString() ?: "auto")
     }
     fun selectAudio(id: Int?) {
-        setProperty("aid", id?.toString() ?: "auto")
-        // A new track gets its own passthrough retry.
+        val selection = id?.toString() ?: "auto"
+        if (!trySetProperty("aid", selection)) return
+        fallbackTrackSelection = fallbackTrackSelection?.mapIndexed { index, value -> if (index == 0) selection else value }
+        // The actual decoder format is asynchronous. Wait for native acknowledgement,
+        // never re-plan against the outgoing track or a fixed timer.
         audioAoInitRetried = false
-        // aid changes audio-codec-name asynchronously. Re-plan once immediately and once after
-        // mpv has switched the decoder so passthrough/DSP/speed reflect the selected track.
-        applyAudioOptions()
-        workerHandler.postDelayed({
-            if (!released) applyAudioOptions()
-        }, 120L)
+        audioDroppedSinceNs = 0L
+        audioReplanPending = true
     }
     fun selectSubtitle(id: Int?) {
         val selection = id?.toString() ?: "no"
@@ -2711,10 +2734,34 @@ internal class MpvPlaybackEngine(
     fun audioCodec(): String? = if (isObserved("audio-codec-name")) (observed["audio-codec-name"] as? String)?.takeIf(String::isNotEmpty)
         else getPropertyString("audio-codec-name")
 
-    /** Re-plan once when mpv first reports a codec. Init often runs before that name exists. */
+    /** Called by both the native event pump and the existing codec discovery path. */
     fun noteAudioCodecName(codec: String?) {
-        if (observedAudioCodecApplied || codec.isNullOrBlank()) return
-        observedAudioCodecApplied = true
+        if (codec.isNullOrBlank()) return
+        audioReplanPending = true
+        replanObservedAudio()
+    }
+
+    private fun replanObservedAudio() {
+        if (!audioReplanPending || !fileReady || nativeCommandsBlocked()) return
+        val id = getPropertyString("current-tracks/audio/id")?.takeIf { it.isNotBlank() } ?: run {
+            // No audio track is selected (disabled, video-only or still opening). A later
+            // aid/codec/AUDIO_RECONFIG event raises the flag again, so stop reading native
+            // properties on every idle pump once the absence is explicit or has persisted.
+            if (getPropertyString("aid") == "no" || ++audioReplanIdlePolls >= 50) {
+                audioReplanPending = false
+                audioReplanIdlePolls = 0
+            }
+            return
+        }
+        audioReplanIdlePolls = 0
+        val codec = getPropertyString("audio-codec-name")?.takeIf { it.isNotBlank() } ?: return
+        val channels = getPropertyString("audio-params/channel-count") ?: return
+        val rate = getPropertyString("audio-params/samplerate") ?: return
+        val signature = listOf(id, codec, channels, rate, getPropertyString("audio-params/format"))
+        audioReplanPending = false
+        if (signature == appliedAudioSource) return
+        appliedAudioSource = signature
+        audioSession.selectAudioStream(id)
         applyAudioOptions()
     }
     fun videoSize(): String? {
@@ -2950,6 +2997,7 @@ internal class MpvPlaybackEngine(
         }
         observed[name] = value
         if (name == "audio-codec-name" || name == "video-codec" || name == "hwdec-current") mediaInfoGeneration++
+        if (name == "audio-codec-name" || name == "aid") audioReplanPending = true
         // Observe even a short seek/cache pause which starts and ends between HDR polls.
         if (value == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
             invalidateRenderMeasurements()
@@ -3012,7 +3060,7 @@ internal class MpvPlaybackEngine(
                 "(${audioSession.options.forceChannels}ch, ${audioSession.options.output}; $cause); using the reported output for this playback")
         } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
             audioAoInitRetried = true
-            com.ambient.tv.ui.player.AudioCodecRejects.reject(codec)
+            audioSession.codecRejects.reject(codec)
         } else {
             audioSession.forceStereoPcm = true
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); stereo PCM for this playback")
@@ -3038,7 +3086,10 @@ internal class MpvPlaybackEngine(
                 else MpvNativeBridge.nativePollEvent(handle)
             if (event == MPV_EVENT_FILE_LOADED || event == MPV_EVENT_END_FILE ||
                 event == MPV_EVENT_VIDEO_RECONFIG || event == MPV_EVENT_AUDIO_RECONFIG) mediaInfoGeneration++
-            if (event == MPV_EVENT_AUDIO_RECONFIG) logAudioOutput()
+            if (event == MPV_EVENT_AUDIO_RECONFIG) {
+                logAudioOutput()
+                audioReplanPending = true
+            }
             if (event != 0) _stateChanges.value++
             if (event == MPV_EVENT_PROPERTY_CHANGE) {
                 recordPropertyChange(packed)
@@ -3046,6 +3097,7 @@ internal class MpvPlaybackEngine(
             }
             when (event) {
                 0 -> {
+                    replanObservedAudio()
                     refreshImageSource()
                     maybeStartHdrScenePass()
                     // mediacodec_embed cannot present software frames. MPV can drop an
@@ -3148,6 +3200,8 @@ internal class MpvPlaybackEngine(
                         return
                     }
                     fileReady = true
+                    appliedAudioSource = null
+                    audioReplanPending = true
                     deferredSeek.takePendingPosition()?.let(::seekTo)
                     if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore) {
                         pendingCpuDeinterlaceRestore = false

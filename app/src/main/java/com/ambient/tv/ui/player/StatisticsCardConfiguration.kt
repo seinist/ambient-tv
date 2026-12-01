@@ -112,6 +112,10 @@ private fun buildStatisticsMetrics(kind: StatisticsCardKind): List<StatisticsMet
         StatisticsMetric("interval", R.string.statistics_frame_interval, 2),
         StatisticsMetric("low", R.string.statistics_low_fps, 2),
         StatisticsMetric("p99", R.string.statistics_p99, 3),
+        StatisticsMetric("audioFormat", R.string.game_audio_format_metric, 2),
+        StatisticsMetric("audioQueue", R.string.game_audio_queue_metric, 2),
+        StatisticsMetric("audioDrops", R.string.game_audio_drops_metric, 3),
+        StatisticsMetric("audioTiming", R.string.game_audio_timing_metric, 3),
     )
     StatisticsCardKind.PACING -> listOf(
         StatisticsMetric("accepted", R.string.statistics_wsi_accepted, 1),

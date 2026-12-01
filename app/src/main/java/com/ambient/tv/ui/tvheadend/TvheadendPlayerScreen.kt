@@ -695,7 +695,7 @@ private fun TvheadendPlaybackSurface(
                     val failure = com.ambient.tv.ui.player.playbackFailureKind(
                         renderer, (error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType, reason)
                     if (failure == com.ambient.tv.ui.player.PlaybackFailureKind.AUDIO) {
-                        com.ambient.tv.ui.player.AudioCodecRejects.reject(tvhAudio?.sourceCodec)
+                        tvhAudio?.let { it.codecRejects.reject(it.sourceCodec) }
                         onAudioFallback(reason)
                     } else if (failure == com.ambient.tv.ui.player.PlaybackFailureKind.VIDEO) {
                         onVideoFallback(reason)
@@ -885,7 +885,7 @@ private fun TvheadendPlaybackSurface(
 
         val tvhPlan = tvhAudio?.outputPlan()
         LaunchedEffect(tvhPlan?.needsMpv, tvhPlan?.mode) {
-            if (tvhPlan?.needsMpv == true && com.ambient.tv.ui.player.AudioEngineRedirectGuard.once(source.url)) {
+            if (tvhPlan?.needsMpv == true && BackgroundPlaybackSession.tryAudioRedirect(Media3PlaybackHandle.forPlayer(player), source.url)) {
                 onRendererSelected("mpv", player.currentPosition.coerceAtLeast(0L), false)
             }
         }
