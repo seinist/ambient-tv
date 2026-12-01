@@ -235,9 +235,8 @@ float calcLti(float p0, float p1, float p2, float p3, float p4, float p5, float 
 }
 
 // EvalPoly6: scaler taps plus luma-ramped, limited and LTI-damped USM taps.
-float evalPoly6(vec4 a, vec2 b, float phase) {
-  vec4 s0 = coef(0.0, phase);
-  vec4 s1 = coef(1.0, phase);
+float evalPoly6WithScaler(vec4 a, vec2 b, float phase, vec4 s0, vec4 s1) {
+  // The axis-aligned filters reuse the normal filter's already decoded scaler taps.
   vec4 u0 = coef(2.0, phase);
   vec4 u1 = coef(3.0, phase);
   float y = dot(s0, a) + s1.x * b.x + s1.y * b.y;
@@ -248,6 +247,11 @@ float evalPoly6(vec4 a, vec2 b, float phase) {
   yUsm = min(limit, max(-limit, yUsm));
   yUsm *= calcLti(a.x, a.y, a.z, a.w, b.x, b.y, phase);
   return y + yUsm;
+}
+
+// Diagonal phases differ from the normal filter's phases; fetch their own scaler taps.
+float evalPoly6(vec4 a, vec2 b, float phase) {
+  return evalPoly6WithScaler(a, b, phase, coef(0.0, phase), coef(1.0, phase));
 }
 
 void main() {
@@ -287,16 +291,16 @@ void main() {
 
   // AddDirFilters
   if (w.x > 0.0) {
-    // 0 deg
-    opY += evalPoly6(
+    // 0 deg: same vertical scaler phase as FilterNormal.
+    opY += evalPoly6WithScaler(
       vec4(mix(p[2], p[3], fx), mix(p[8], p[9], fx), mix(p[14], p[15], fx), mix(p[20], p[21], fx)),
-      vec2(mix(p[26], p[27], fx), mix(p[32], p[33], fx)), phY) * w.x;
+      vec2(mix(p[26], p[27], fx), mix(p[32], p[33], fx)), phY, cy0, cy1) * w.x;
   }
   if (w.y > 0.0) {
-    // 90 deg
-    opY += evalPoly6(
+    // 90 deg: same horizontal scaler phase as FilterNormal.
+    opY += evalPoly6WithScaler(
       vec4(mix(p[12], p[18], fy), mix(p[13], p[19], fy), mix(p[14], p[20], fy), mix(p[15], p[21], fy)),
-      vec2(mix(p[16], p[22], fy), mix(p[17], p[23], fy)), phX) * w.y;
+      vec2(mix(p[16], p[22], fy), mix(p[17], p[23], fy)), phX, cx0, cx1) * w.y;
   }
   if (w.z > 0.0) {
     // 45 deg
