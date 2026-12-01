@@ -16,6 +16,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import java.util.function.Consumer
 
 /** Display capabilities for controls, not evidence that the video or UI is physically HDR. */
@@ -32,39 +34,51 @@ internal fun readHdrControlDisplayFacts(display: Display?): HdrControlDisplayFac
     if (display == null || !display.isValid) return HdrControlDisplayFacts()
     // Some vendor display implementations can fail between hotplug and the next callback.
     val caps = runCatching { display.hdrCapabilities }.getOrNull()
-    val ratio = if (Build.VERSION.SDK_INT >= 34) runCatching {
-        if (display.isHdrSdrRatioAvailable) display.hdrSdrRatio.takeIf { it.isFinite() && it >= 1f } else null
-    }.getOrNull() else null
     return HdrControlDisplayFacts(
         displayHdr = runCatching { display.isHdr }.getOrDefault(false),
         wideColor = runCatching { display.isWideColorGamut }.getOrDefault(false),
-        ratio = ratio,
+        ratio = readHdrControlRatio(display),
         peakNits = caps?.desiredMaxLuminance,
         // HdrCapabilities reflects the enabled types rather than just the physical mode.
         hdr10Supported = caps?.supportedHdrTypes?.contains(Display.HdrCapabilities.HDR_TYPE_HDR10) == true,
     )
 }
 
+internal fun readHdrControlRatio(display: Display?): Float? =
+    if (Build.VERSION.SDK_INT >= 34) runCatching {
+        display?.takeIf { it.isValid && it.isHdrSdrRatioAvailable }
+            ?.hdrSdrRatio?.takeIf { it.isFinite() && it >= 1f }
+    }.getOrNull() else null
+
 /** Main-thread, view-scoped observer. Detaching or stopping must release both listener types. */
 internal class HdrControlDisplayObserver(
     private val view: View,
     private val publish: (HdrControlDisplayFacts) -> Unit,
+    private val readRatio: (Display?) -> Float? = ::readHdrControlRatio,
     private val read: (Display?) -> HdrControlDisplayFacts = ::readHdrControlDisplayFacts,
 ) : AutoCloseable, View.OnAttachStateChangeListener, DisplayManager.DisplayListener {
     private val manager = view.context.getSystemService(DisplayManager::class.java)
     private var running = false
+    private var attached = false
+    private var removedDisplayId: Int? = null
     private var observingDisplay = false
     private var ratioDisplay: Display? = null
     private var last: HdrControlDisplayFacts? = null
     private val ratioListener = Consumer<Display> { changed ->
-        if (running && ratioDisplay?.displayId == changed.displayId) refresh()
+        val current = ratioDisplay
+        if (running && attached && current != null && changed.displayId == current.displayId &&
+            view.display?.displayId == current.displayId) {
+            // A brightness-only callback must not re-read HDR capabilities.
+            last?.let { emit(it.copy(ratio = readRatio(current))) }
+        }
     }
 
     fun start() {
         if (running) return
         running = true
         view.addOnAttachStateChangeListener(this)
-        if (view.isAttachedToWindow) observeAttached()
+        attached = view.isAttachedToWindow
+        if (attached) observeAttached()
         else emit(read(null))
     }
 
@@ -78,9 +92,9 @@ internal class HdrControlDisplayObserver(
         refresh()
     }
 
-    private fun refresh(excludedDisplay: Int? = null) {
-        if (!running || !view.isAttachedToWindow) return
-        val display = view.display?.takeIf { it.isValid && it.displayId != excludedDisplay }
+    fun refresh() {
+        if (!running || !attached) return
+        val display = view.display?.takeIf { it.isValid && it.displayId != removedDisplayId }
         if (Build.VERSION.SDK_INT >= 34) {
             val canObserve = display != null && runCatching { display.isHdrSdrRatioAvailable }.getOrDefault(false)
             if (!canObserve || ratioDisplay?.displayId != display?.displayId) {
@@ -118,25 +132,36 @@ internal class HdrControlDisplayObserver(
     }
 
     override fun onViewAttachedToWindow(v: View) {
+        attached = true
+        removedDisplayId = null
         if (running) observeAttached()
     }
 
     override fun onViewDetachedFromWindow(v: View) {
+        attached = false
         stopObserving()
         if (running) emit(read(null))
     }
 
-    override fun onDisplayAdded(displayId: Int) { refresh() }
+    override fun onDisplayAdded(displayId: Int) {
+        if (removedDisplayId == displayId) removedDisplayId = null
+        refresh()
+    }
     override fun onDisplayChanged(displayId: Int) {
         if (view.display?.displayId == displayId || ratioDisplay?.displayId == displayId) refresh()
     }
     override fun onDisplayRemoved(displayId: Int) {
-        refresh(excludedDisplay = displayId)
+        if (view.display?.displayId == displayId || ratioDisplay?.displayId == displayId) {
+            removedDisplayId = displayId
+            refresh()
+        }
     }
 
     override fun close() {
         if (!running) return
         running = false
+        attached = false
+        removedDisplayId = null
         view.removeOnAttachStateChangeListener(this)
         stopObserving()
         last = null
@@ -144,14 +169,16 @@ internal class HdrControlDisplayObserver(
 }
 
 @Composable
-internal fun rememberHdrControlDisplayFacts(view: View): HdrControlDisplayFacts {
+internal fun rememberHdrControlDisplayFacts(view: View, refreshRequests: Flow<Unit>? = null): HdrControlDisplayFacts {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var facts by remember(view) { mutableStateOf(readHdrControlDisplayFacts(view.display)) }
-    LaunchedEffect(view, lifecycle) {
+    var facts by remember(view) { mutableStateOf(readHdrControlDisplayFacts(view.display.takeIf { view.isAttachedToWindow })) }
+    LaunchedEffect(view, lifecycle, refreshRequests) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val observer = HdrControlDisplayObserver(view, { facts = it })
             try {
                 observer.start()
+                // Only an active video owner requests the bounded vendor-callback fallback.
+                if (refreshRequests != null) launch { refreshRequests.collect { observer.refresh() } }
                 awaitCancellation()
             } finally { observer.close() }
         }
