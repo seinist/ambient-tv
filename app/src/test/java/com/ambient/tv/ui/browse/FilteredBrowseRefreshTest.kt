@@ -106,6 +106,69 @@ class FilteredBrowseRefreshTest {
         } finally { store.clear(); drain(); Dispatchers.resetMain() }
     }
 
+    @Test fun accountChangeDuringCachedSortPreventsOldNetworkReadAndPublication() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val queued = java.util.ArrayDeque<Runnable>()
+        val worker = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queued.addLast(block) }
+        }
+        var account = "first"
+        var reads = 0
+        val cache = object : FilteredBrowseCache {
+            override var scopeKey = account
+            override fun refreshScope(): Boolean = (scopeKey != account).also { if (it) scopeKey = account }
+            override fun isCurrent(scope: String) = scope == account && scope == scopeKey
+            override suspend fun read() = listOf(item("$account-z"), item("$account-a"))
+            override fun write(items: List<MediaItem>) = Unit
+        }
+        val model = FilteredBrowseViewModel(saved(), AppPreferences(memoryPreferences()),
+            { _, _ -> reads++; Result.failure(java.io.IOException("Offline")) }, {}, cache, worker)
+        val store = ViewModelStore().apply { put("browse", model) }
+        fun drain() {
+            repeat(20) {
+                runCurrent()
+                if (queued.isEmpty()) return
+                queued.removeFirst().run()
+            }
+            error("Sort worker failed to drain")
+        }
+        try {
+            model.load()
+            runCurrent()
+            assertEquals(1, queued.size)
+            account = "second"
+            drain()
+            assertEquals(0, reads)
+            assertTrue(model.uiState.value is FilteredBrowseUiState.Loading)
+            model.load()
+            drain()
+            assertEquals(1, reads)
+            val state = model.uiState.value as FilteredBrowseUiState.Loaded
+            assertEquals(listOf("second-a", "second-z"), state.items.map { it.ratingKey })
+            assertFalse(model.refreshing.value)
+        } finally { store.clear(); drain(); Dispatchers.resetMain() }
+    }
+
+    @Test fun layoutChangeReconcilesSortImportedOutsideTheControls() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val preferences = AppPreferences(memoryPreferences())
+        val items = listOf(item("z", 2000), item("a", 2026))
+        val model = FilteredBrowseViewModel(saved(), preferences, { _, _ -> Result.success(items) }, {},
+            sortDispatcher = StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore().apply { put("browse", model) }
+        try {
+            model.load(); runCurrent()
+            preferences.setSectionSort("browse:collection:44", "YEAR")
+            preferences.setSectionSortOrder("browse:collection:44", "ASCENDING")
+            model.setViewMode(BrowseViewMode.LIST)
+            runCurrent()
+            val state = model.uiState.value as FilteredBrowseUiState.Loaded
+            assertEquals(BrowseViewMode.LIST, state.viewMode)
+            assertEquals(BrowseSort.YEAR, state.sort)
+            assertEquals(listOf("z", "a"), state.items.map { it.ratingKey })
+        } finally { store.clear(); Dispatchers.resetMain() }
+    }
+
     @Test fun aPendingRefreshUsesTheLatestBufferedFocus() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val first = item("first")
