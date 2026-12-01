@@ -131,15 +131,15 @@ fun WatchedBadge(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Extracts an explicit minimum age from common media rating strings. We deliberately do not
- * invent ages for classifications such as PG or R where the label itself isn't a strict age.
- */
 // Pattern compilation is independent of the media item. Keep the same Unicode case
 // and whitespace behavior, while bare labels bypass the matcher altogether.
 private val GermanFskPattern = Regex("(?i)^(?:de|fsk(?:\\s*ab)?)[\\/ _-]*(0|6|12|16|18)(?:\\s*(?:jahre?)?\\+?)?$")
 private val InternationalAgePattern = Regex("(?i)^(?:DE[\\/_ -]*|FSK(?:\\s*AB)?[\\/_ -]*|PEGI[\\/_ -]*|USK[\\/_ -]*)(0|3|6|7|12|16|18)(?:\\s*(?:JAHRE?)?\\+?)?$")
 
+/**
+ * Extracts an explicit minimum age from common media rating strings. We deliberately do not
+ * invent ages for classifications such as PG or R where the label itself isn't a strict age.
+ */
 internal fun parseGermanFskAge(rating: String): Int? {
     val value = rating.trim()
     return when (value) {
@@ -256,7 +256,12 @@ fun MetaBadgeRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (index in 0 until minOf(badges.size, 6)) MetaBadge(badges[index])
+        var shown = 0
+        for (badge in badges) {
+            if (shown == 6) break
+            MetaBadge(badge)
+            shown++
+        }
         contentRating?.takeIf { it.isNotBlank() }?.let { ContentRatingBadge(it) }
         rating?.let { RatingScoreBadge(it) }
         audienceRating?.let {
