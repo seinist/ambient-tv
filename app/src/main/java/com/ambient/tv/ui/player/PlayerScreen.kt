@@ -923,20 +923,17 @@ internal fun rememberMedia3UiRuntime(player: ExoPlayer): Media3UiRuntime {
             }
         }
         val analytics = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
-            override fun onVideoInputFormatChanged(
-                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                inputFormat: androidx.media3.common.Format,
-                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
-            ) {
-                state.value = read().copy(videoFormat = inputFormat)
-            }
-
-            override fun onAudioInputFormatChanged(
-                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
-                inputFormat: androidx.media3.common.Format,
-                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
-            ) {
-                state.value = read().copy(audioFormat = inputFormat)
+            override fun onEvents(player: Player, events: androidx.media3.exoplayer.analytics.AnalyticsListener.Events) {
+                // Renderer callbacks can arrive separately from Player.Listener events.
+                // Read the complete getter state after their batch, including removal of
+                // a format when its renderer is disabled. Never mix a callback's old
+                // format with the current getters from a different event.
+                if (events.contains(androidx.media3.exoplayer.analytics.AnalyticsListener.EVENT_VIDEO_INPUT_FORMAT_CHANGED) ||
+                    events.contains(androidx.media3.exoplayer.analytics.AnalyticsListener.EVENT_AUDIO_INPUT_FORMAT_CHANGED) ||
+                    events.contains(androidx.media3.exoplayer.analytics.AnalyticsListener.EVENT_VIDEO_DISABLED) ||
+                    events.contains(androidx.media3.exoplayer.analytics.AnalyticsListener.EVENT_AUDIO_DISABLED)) {
+                    state.value = read()
+                }
             }
         }
         player.addListener(listener)
