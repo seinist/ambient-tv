@@ -29,7 +29,16 @@ fun PlaybackStatusBar(
     modifier: Modifier = Modifier,
     trackColor: Color = Color.Black.copy(alpha = 0.58f),
 ) {
-    val fraction = rememberUpdatedState(if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f)
+    PlaybackStatusBar(rememberUpdatedState(progress), modifier, trackColor)
+}
+
+/** A continuously updated transport value invalidates drawing, not browse composition. */
+@Composable
+internal fun PlaybackStatusBar(
+    progress: androidx.compose.runtime.State<Float?>,
+    modifier: Modifier = Modifier,
+    trackColor: Color = Color.Black.copy(alpha = 0.58f),
+) {
     val accent = LocalPlaybackAccent.current.indicator
     val style = LocalAccentStyle.current
     val motion = LocalAccentMotionState.current
@@ -44,10 +53,13 @@ fun PlaybackStatusBar(
                 val motionPaints = if (motion != null) AccentMotionPaints(accent, style) else null
                 onDrawBehind {
                     drawRect(trackColor)
-                    drawAccentProgress(progressBrush, fraction.value,
-                        fromRight = layoutDirection == LayoutDirection.Rtl, radius = 1.dp.toPx())
-                    if (motionPaints != null) drawAccentProgressMotion(motionPaints, motion?.value, fraction.value,
-                        fromRight = layoutDirection == LayoutDirection.Rtl, radius = 1.dp.toPx())
+                    val value = progress.value ?: 0f
+                    val fraction = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
+                    val fromRight = layoutDirection == LayoutDirection.Rtl
+                    val radius = 1.dp.toPx()
+                    drawAccentProgress(progressBrush, fraction, fromRight = fromRight, radius = radius)
+                    if (motionPaints != null) drawAccentProgressMotion(motionPaints, motion?.value, fraction,
+                        fromRight = fromRight, radius = radius)
                 }
             },
     )
