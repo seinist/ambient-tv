@@ -243,6 +243,8 @@ int main() {
         }
         for(unsigned x=512;x<518;++x) assert(out[1+y*518+x]==0x5a);
     }
+    // Exercise runtime overlap rejection without folding the invalid pointers into memcpy.
+    auto* volatile copyWithOverlap = &Copy::copy;
     for (int format : {RETRO_PIXEL_FORMAT_RGB565,RETRO_PIXEL_FORMAT_XRGB8888,
                       RETRO_PIXEL_FORMAT_HDR10_2101010,RETRO_PIXEL_FORMAT_SCRGB_RGBA16F}) {
         const unsigned n=Format::bytesPerPixel(format);
@@ -254,7 +256,7 @@ int main() {
         assert(!std::memcmp(src+2+2*n,dst+4+2*n,2*n));
         assert(dst[1+2*n]==0xcc && dst[2+2*n]==0xcc && dst[3+2*n]==0xcc);
         assert(!Copy::copy(src,2,2,n,format,dst,2*n));
-        assert(!Copy::copy(src,2,2,2*n,format,src+1,2*n));
+        assert(!copyWithOverlap(src,2,2,2*n,format,src+1,2*n));
     }
     assert(!Copy::sourceSpan(4097,1,8194,RETRO_PIXEL_FORMAT_RGB565));
     assert(!Copy::sourceSpan(1,2,SIZE_MAX,RETRO_PIXEL_FORMAT_RGB565));
