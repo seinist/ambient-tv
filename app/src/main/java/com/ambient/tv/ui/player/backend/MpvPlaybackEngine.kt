@@ -296,6 +296,13 @@ internal class MpvPlaybackEngine(
         conversionSampleStarted = 0L
         conversionCounterContinuity.reset()
         resetResidentVideoWatch()
+        zeroCopyFrameWatch.breakEvidence()
+    }
+
+    private fun resetUnconfirmedZeroCopyWatch() {
+        if (zeroCopyFrameCheckSinceNs == ZERO_COPY_CONFIRMED) return
+        zeroCopyFrameCheckSinceNs = 0L
+        zeroCopyFrameWatch.reset()
     }
 
     private fun noteOutputTransition() {
@@ -900,6 +907,7 @@ internal class MpvPlaybackEngine(
         if (audioOnly || nativeCommandsBlocked() || filterRetirementFailed || conversionOutputUnsafe || !surface.isValid) return
         if (attachedSurface === surface) return
         invalidateRenderMeasurements()
+        resetUnconfirmedZeroCopyWatch()
         detachSurface()
         if (sdrToHdr.rollbackFailed) {
             stopUnsafeConversionOutput()
@@ -1005,6 +1013,7 @@ internal class MpvPlaybackEngine(
         if (surface != null && attachedSurface !== surface) return
         if (!attached || released) return
         invalidateRenderMeasurements()
+        resetUnconfirmedZeroCopyWatch()
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePassAndRetireFilter()
         restoreSdrSurface()
         sdrSurfaceFailed = false
@@ -1081,6 +1090,7 @@ internal class MpvPlaybackEngine(
 
     override fun pause() {
         invalidateRenderMeasurements()
+        resetUnconfirmedZeroCopyWatch()
         desiredPlayWhenReady = false
         if (dvPrimeTarget == null) setProperty("pause", "yes")
     }
@@ -2943,7 +2953,7 @@ internal class MpvPlaybackEngine(
         // Observe even a short seek/cache pause which starts and ends between HDR polls.
         if (value == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
             invalidateRenderMeasurements()
-            resetResidentVideoWatch()
+            if (name != "paused-for-cache") resetUnconfirmedZeroCopyWatch()
         }
     }
 
@@ -3165,7 +3175,10 @@ internal class MpvPlaybackEngine(
                         refreshImageSource()
                     }
                 }
-                MPV_EVENT_SEEK -> invalidateRenderMeasurements()
+                MPV_EVENT_SEEK -> {
+                    invalidateRenderMeasurements()
+                    resetUnconfirmedZeroCopyWatch()
+                }
                 MPV_EVENT_PLAYBACK_RESTART -> {
                     invalidateRenderMeasurements()
                     // Native playback restart is not a display-present callback, but separates
@@ -3314,6 +3327,7 @@ internal class MpvPlaybackEngine(
         val dynamicHdr = acceleration.residentDynamicHdr
         if (getPropertyString("hwdec") != (if (dynamicHdr) acceleration.hwdec else MPV_ZERO_COPY_HWDEC)) {
             resetResidentVideoWatch()
+            resetUnconfirmedZeroCopyWatch()
             return false
         }
         val current = getPropertyString("hwdec-current")
@@ -3365,16 +3379,18 @@ internal class MpvPlaybackEngine(
             return true
         }
         if (zeroCopyFrameCheckSinceNs == ZERO_COPY_CONFIRMED) return false
-        if (current?.trim() != "mediacodec" || !desiredPlayWhenReady || videoTracks().isEmpty()) {
-            zeroCopyFrameCheckSinceNs = 0L
-            zeroCopyFrameWatch.reset()
+        if (current?.trim() != "mediacodec" || !attached || !nativePlayWanted ||
+            dvPrimeTarget != null || getPropertyString("pause") == "yes" ||
+            getPropertyString("seeking") == "yes" || videoTracks().isEmpty()) {
+            resetUnconfirmedZeroCopyWatch()
             return false
         }
         val now = System.nanoTime()
         if (zeroCopyFrameCheckSinceNs == 0L) zeroCopyFrameCheckSinceNs = now
         if (getPropertyString("video-out-params/w").isNullOrBlank()) {
             val buffering = getPropertyString("paused-for-cache") == "yes"
-            val position = (getPropertyDouble("time-pos", -1.0) * 1000.0).toLong()
+            val clock = getPropertyDouble("time-pos", Double.NaN)
+            val position = if (clock.isFinite() && clock >= 0.0) (clock * 1000.0).toLong() else -1L
             val verdict = zeroCopyFrameWatch.poll(now, buffering, position)
             if (verdict is ZeroCopyNoFrames.Fail && !zeroCopyRetried) {
                 failZeroCopy(if (verdict.remember) "no_video_frames" else "no_video_frames_unconfirmed", remember = verdict.remember)
