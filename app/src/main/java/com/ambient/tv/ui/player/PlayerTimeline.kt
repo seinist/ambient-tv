@@ -71,10 +71,12 @@ private fun playerTimelineMotionMs(): Int =
 internal class SeekPlayheadVisual(
     val fraction: Float,
     private val opacity: State<Float>,
-    val hasAlpha: Boolean,
+    private val positiveOpacity: State<Boolean>,
 ) {
     // Read only in Canvas; intermediate animation frames never invalidate composition.
     val alpha: Float get() = opacity.value
+    // TV needs a composition change only at the two visibility boundaries.
+    val hasAlpha: Boolean get() = positiveOpacity.value
 }
 
 /**
@@ -108,7 +110,7 @@ internal fun rememberSeekPlayheadVisual(fraction: Float?): SeekPlayheadVisual {
     return SeekPlayheadVisual(
         seekBarPlayheadDrawFraction(fraction, lastPosition.floatValue),
         opacity.asState(),
-        hasAlpha.value,
+        hasAlpha,
     )
 }
 
@@ -118,15 +120,7 @@ internal fun playerOsdProgressFraction(value: Float): Float =
 
 @Composable
 internal fun PlayerOsdProgressTrack(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.dp) {
-    val accent = LocalPlaybackAccent.current.indicator
-    val style = LocalAccentStyle.current
-    val fill = remember(accent, style) { accentBrush(accent, style) }
-    val shape = RoundedCornerShape(50)
-    Box(modifier.fillMaxWidth().height(height)
-        .clip(shape).background(Color.White.copy(alpha = .24f), shape)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(playerOsdProgressFraction(progress))
-            .background(fill, shape))
-    }
+    PlayerOsdProgressTrackContent(Modifier.fillMaxWidth(playerOsdProgressFraction(progress)), modifier, height)
 }
 
 /** Width calculation matches fillMaxWidth(fraction), including minimum constraints and rounding. */
@@ -136,10 +130,6 @@ internal fun playerOsdProgressWidth(minWidth: Int, maxWidth: Int, progress: Floa
 /** Animation frames invalidate only the inner fill's measurement, not the NextUp card. */
 @Composable
 internal fun PlayerOsdProgressTrack(progress: State<Float>, modifier: Modifier = Modifier, height: Dp = 4.dp) {
-    val accent = LocalPlaybackAccent.current.indicator
-    val style = LocalAccentStyle.current
-    val fill = remember(accent, style) { accentBrush(accent, style) }
-    val shape = remember { RoundedCornerShape(50) }
     val progressLayout = remember(progress) {
         Modifier.layout { measurable, constraints ->
             val fillConstraints = if (constraints.hasBoundedWidth) {
@@ -150,9 +140,19 @@ internal fun PlayerOsdProgressTrack(progress: State<Float>, modifier: Modifier =
             layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
         }
     }
+    PlayerOsdProgressTrackContent(progressLayout, modifier, height)
+}
+
+/** Both paths retain the exact same rounded shapes, material and child alignment. */
+@Composable
+private fun PlayerOsdProgressTrackContent(fillWidth: Modifier, modifier: Modifier, height: Dp) {
+    val accent = LocalPlaybackAccent.current.indicator
+    val style = LocalAccentStyle.current
+    val fill = remember(accent, style) { accentBrush(accent, style) }
+    val shape = remember { RoundedCornerShape(50) }
     Box(modifier.fillMaxWidth().height(height)
         .clip(shape).background(Color.White.copy(alpha = .24f), shape)) {
-        Box(Modifier.fillMaxHeight().then(progressLayout).background(fill, shape))
+        Box(Modifier.fillMaxHeight().then(fillWidth).background(fill, shape))
     }
 }
 
