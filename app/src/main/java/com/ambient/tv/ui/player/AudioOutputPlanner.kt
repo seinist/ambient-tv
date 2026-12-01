@@ -325,7 +325,7 @@ internal class AudioCodecRejects {
 }
 
 /** One automatic MPV hand-off per stream, so a failed MPV init cannot bounce forever. */
-object AudioEngineRedirectGuard {
+internal class AudioEngineRedirectGuard {
     private var consumedKey: Any? = null
 
     fun reset() { consumedKey = null }
