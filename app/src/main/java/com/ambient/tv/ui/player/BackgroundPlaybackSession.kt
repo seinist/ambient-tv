@@ -233,6 +233,15 @@ object BackgroundPlaybackSession {
     private val mutableVideoPresentation = MutableStateFlow(VideoPresentation())
     val videoPresentation = mutableVideoPresentation.asStateFlow()
     private var handle by mutableStateOf<PlaybackHandle?>(null)
+    private val audioRedirects = AudioEngineRedirectGuard()
+
+    /** Keep a single handoff budget across same-title renderer rebuilds, but never
+     * consume the current title's budget from a retired player callback. */
+    internal fun tryAudioRedirect(candidate: PlaybackHandle?, streamKey: Any): Boolean {
+        checkThread()
+        return candidate != null && handle === candidate && !snapshot.value.replacingSource &&
+            audioRedirects.once(streamKey)
+    }
     private var subtitlePolicy = SubtitleSessionPolicy()
     private var subtitleReplacementIdentity: Triple<String, String, String>? = null
     private var subtitlePreferences: com.ambient.tv.data.local.AppPreferences? = null
@@ -422,7 +431,7 @@ object BackgroundPlaybackSession {
         }
         lastTitleSettingsSave = SystemClock.elapsedRealtime()
         if (!samePlayback) {
-            AudioEngineRedirectGuard.reset()
+            audioRedirects.reset()
             videoSettingsOverride = null
         }
         // Duration and inactivity timers belong to the listening session, including zapping,
@@ -570,7 +579,7 @@ object BackgroundPlaybackSession {
         }
         lastTitleSettingsSave = SystemClock.elapsedRealtime()
         clearPauseRewind()
-        AudioEngineRedirectGuard.reset()
+        audioRedirects.reset()
         videoSettingsOverride = null
         AbRepeat.clear()
         setVideoPresentation(nextVideoPresentation(appContext, current.metadata, metadata))
@@ -632,7 +641,7 @@ object BackgroundPlaybackSession {
             // Preserve the established TV replacement behaviour.
             mutableVideoPresentation.value = VideoPresentation()
         }
-        AudioEngineRedirectGuard.reset()
+        audioRedirects.reset()
         SleepSession.itemChanged(sleepTarget)
         mutableSnapshot.value = current.copy(
             metadata = replacementMetadata ?: current.metadata,
@@ -1164,7 +1173,7 @@ object BackgroundPlaybackSession {
      * a new start; the user's sleep timer survives it for [KEEP_TIMER_WINDOW_MS].
      */
     fun stop(preserveNextUpChain: Boolean = false, keepSleepTimer: Boolean = false) {
-        AudioEngineRedirectGuard.reset()
+        audioRedirects.reset()
         checkThread()
         clearPauseRewind()
         com.ambient.tv.diagnostics.CrashBreadcrumbs.add("session",
