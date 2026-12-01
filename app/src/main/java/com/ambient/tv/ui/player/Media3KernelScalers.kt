@@ -413,6 +413,7 @@ internal fun <T> media3KernelProgramWithFallback(useOptimizedPolar: Boolean, cre
         return create(false)
     } catch (failure: Exception) {
         if (!useOptimizedPolar || failure.suppressed.isNotEmpty() ||
+            failure.cause?.suppressed?.isNotEmpty() == true ||
             (failure !is VideoFrameProcessingException && failure !is IllegalStateException)) throw failure
         try {
             return create(true)

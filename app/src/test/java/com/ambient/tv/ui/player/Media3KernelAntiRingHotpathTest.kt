@@ -71,6 +71,7 @@ class Media3KernelAntiRingHotpathTest {
         val failed = androidx.media3.common.VideoFrameProcessingException("compile")
         val second = androidx.media3.common.VideoFrameProcessingException("reference failed")
         val cleanup = IllegalStateException("rollback").apply { addSuppressed(Exception("cleanup failed")) }
+        val wrapped = androidx.media3.common.VideoFrameProcessingException(cleanup)
         val unexpected = IllegalArgumentException("unexpected")
         val fatal = AssertionError("fatal")
         fun expectFailure(expected: Throwable, block: () -> Unit) {
@@ -92,7 +93,7 @@ class Media3KernelAntiRingHotpathTest {
         calls.clear()
         expectFailure(failed) { media3KernelProgramWithFallback(false) { calls.add(it); throw failed } }
         assertEquals(listOf(false), calls)
-        for (error in listOf(unexpected, cleanup, fatal)) {
+        for (error in listOf(unexpected, cleanup, wrapped, fatal)) {
             calls.clear()
             expectFailure(error) { media3KernelProgramWithFallback(true) { calls.add(it); throw error } }
             assertEquals(listOf(false), calls)
