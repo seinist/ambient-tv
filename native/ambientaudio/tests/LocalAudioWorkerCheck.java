@@ -15,6 +15,11 @@ public final class LocalAudioWorkerCheck {
         try {
             long base=5000000L;
             decoder.setOutputStartTimeUs(base+10001);
+            // Empty non-EOS access units are not a drain request.
+            DecoderInputBuffer empty=decoder.dequeueInputBuffer();
+            if(empty==null) throw new AssertionError("Missing initial input buffer");
+            empty.timeUs=base;
+            decoder.queueInputBuffer(empty);
             int sent=0, received=0;
             boolean ended=false;
             long deadline=System.nanoTime()+10000000000L;
@@ -52,9 +57,30 @@ public final class LocalAudioWorkerCheck {
         System.out.println("PASS: sample-aligned PCM seek suffix and idempotent decoder release");
     }
 
+    private static void workerCapacity(Format format) throws Exception {
+        LocalAudioDecoder[] decoders=new LocalAudioDecoder[4];
+        try {
+            for(int i=0;i<decoders.length;i++)
+                decoders[i]=new LocalAudioDecoder("eac3",format,2,false);
+            LocalAudioDecoder excess=null;
+            try {
+                excess=new LocalAudioDecoder("eac3",format,2,false);
+                throw new AssertionError("Unbounded worker allocation");
+            } catch(androidx.media3.decoder.DecoderException expected) {
+                if(!expected.getMessage().contains("capacity")) throw expected;
+            } finally { if(excess!=null) excess.release(); }
+            decoders[0].release();
+            decoders[0]=new LocalAudioDecoder("eac3",format,2,false);
+        } finally {
+            for(LocalAudioDecoder decoder:decoders) if(decoder!=null) decoder.release();
+        }
+        System.out.println("PASS: bounded local decoder worker slots and successful reuse");
+    }
+
     public static void main(String[] args) throws Exception {
         byte[] input=Files.readAllBytes(Paths.get(args[0]));
         Format format=new Format.Builder().setSampleMimeType("audio/eac3").setChannelCount(6).setSampleRate(48000).build();
+        workerCapacity(format);
         pcmSeekSuffix(input,format);
         LocalAudioDecoder decoder=new LocalAudioDecoder("eac3",format,6,true);
         try {
