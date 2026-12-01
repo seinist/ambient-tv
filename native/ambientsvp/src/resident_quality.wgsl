@@ -27,12 +27,14 @@ const PNBOUR:i32=SVP_PNBOUR;
 const PREVERSE:i32=SVP_PREVERSE;
 const SAD_GATE:bool=SVP_SAD_GATE;
 var<workgroup> scene_bad:array<u32,64>;
-// At most 17x17 candidates. Each lane computes an independent metric;
-// lane zero consumes the results in reference raster order.
-const MAX_CANDIDATES:u32=289u;
-var<workgroup> metrics:array<vec4u,289>;
+// Both validated search radii (RADIUS and PEL) are at most four.
+// At most 9x9 candidates; lane zero consumes metrics in raster order.
+// Keep enough space for every candidate, without unused shared memory.
+const MAX_CANDIDATES:u32=81u;
+var<workgroup> metrics:array<vec4u,MAX_CANDIDATES>;
 var<workgroup> candidates:array<vec2i,8>;
 var<workgroup> enabled:array<u32,8>;
+var<workgroup> metric_owner:array<u32,8>;
 var<workgroup> predictor:vec2i;
 var<workgroup> best_vec:vec2i;
 var<workgroup> best_sad:u32;
@@ -349,8 +351,21 @@ fn pick_predictors(origin:vec2i,cell:vec2u,index:u32,reverse:bool,lane:u32){
     }
     workgroupBarrier();
     if lane<8u{
+        // Share raw metrics for equal clamped predictors, but preserve
+        // all enabled candidate positions and their independent penalties.
+        var owner=lane;
+        if enabled[lane]!=0u{
+            for(var j=0u;j<lane;j++){
+                if enabled[j]!=0u&&all(candidates[j]==candidates[lane]){
+                    owner=j;break;
+                }
+            }
+        }
+        metric_owner[lane]=owner;
         metrics[lane]=vec4u(0,0,0,0);
-        if enabled[lane]!=0u{metrics[lane]=costs(origin,candidates[lane],reverse,SATD);}
+        if enabled[lane]!=0u&&owner==lane{
+            metrics[lane]=costs(origin,candidates[lane],reverse,SATD);
+        }
     }
     workgroupBarrier();
     if lane==0u{
@@ -358,7 +373,8 @@ fn pick_predictors(origin:vec2i,cell:vec2u,index:u32,reverse:bool,lane:u32){
         block_lambda=adapt_lambda(initial.x+initial.y);
         best_vec=predictor;best_sad=initial.x+initial.y;best_raw=initial.z;best_cost=best_sad;
         for(var j=1u;j<8u;j++){
-            let m=metrics[j];
+            if enabled[j]==0u{continue;}
+            let m=metrics[metric_owner[j]];
             if m.w==0u{continue;}
             var penalty=PNBOUR;
             if j==1u{penalty=PREVERSE;}else if j==2u{penalty=PGLOBAL;}else if j==3u{penalty=PZERO;}
@@ -374,11 +390,17 @@ fn pick_predictors(origin:vec2i,cell:vec2u,index:u32,reverse:bool,lane:u32){
     }
     workgroupBarrier();
 }
-fn search(origin:vec2i,reverse:bool,lane:u32,radius:i32,step:i32,satd:bool){
+fn search(origin:vec2i,reverse:bool,lane:u32,radius:i32,step:i32,satd:bool,remeasure:bool){
     let center=best_vec;
     if lane==0u{
-        let m=costs(origin,center,reverse,satd);
-        best_sad=m.x+m.y;best_raw=m.z;best_cost=best_sad;
+        // Predictor selection and the previous search retain the exact
+        // winning raw metric. Only a SATD -> SAD transition needs a new
+        // block evaluation. Reset the weighted search bound in either case.
+        if remeasure{
+            let m=costs(origin,center,reverse,satd);
+            best_sad=m.x+m.y;best_raw=m.z;
+        }
+        best_cost=best_sad;
     }
     workgroupBarrier();
     let side=2*radius+1;
@@ -426,9 +448,9 @@ fn analyse(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:
     let index=gx+gy*geometry.z+select(0u,geometry.z*gh,reverse);
     let origin=vec2i(i32(gx),i32(gy))*STEP;
     pick_predictors(origin,vec2u(gx,gy),index,reverse,lane);
-    search(origin,reverse,lane,RADIUS,PEL,SATD);
+    search(origin,reverse,lane,RADIUS,PEL,SATD,false);
     // Fine SAD search uses the exact rounded subpixel phase samples.
-    search(origin,reverse,lane,PEL,1,false);
+    search(origin,reverse,lane,PEL,1,false,SATD);
     if lane==0u{
         let size=min(vec2i(BLOCK),vec2i(geometry.xy)-origin);
         let n=u32(max(size.x*size.y,1));
