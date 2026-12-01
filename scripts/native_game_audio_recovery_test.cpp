@@ -121,6 +121,12 @@ static void testStalledStartWatchdog() {
     assert(!recovery.startTimedOut(now + 30s));
     assert(!recovery.startTimedOut(now + 34999ms));
     assert(recovery.startTimedOut(now + 35s));
+    recovery.retired();
+    assert(!recovery.startTimedOut(now + 35s)); // fresh stream, fresh deadline
+    recovery.retryLater(now + 36s);
+    recovery.retired();
+    assert(!recovery.shouldProbe(true, now + 36999ms));
+    assert(recovery.shouldProbe(true, now + 37s));
 }
 
 int main() {
