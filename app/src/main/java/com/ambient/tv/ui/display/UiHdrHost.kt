@@ -30,6 +30,8 @@ internal class UiHdrState(
     private val canvasHdrSupported: Boolean = true,
 ) : UiHdrOutput {
     internal val conversionExperiment = com.ambient.tv.ui.player.PlayerHdrWindowExperiment(mainWindow)
+    /** Requested window budget is not proof of HDR pixels or HDMI output. */
+    val requestedWindowHeadroom: Float get() = controller.headroom
     var headroom by mutableFloatStateOf(1f)
         private set
     var failed by mutableStateOf(false)
@@ -154,7 +156,8 @@ internal class UiHdrState(
         val requestedHeadroom = controller.update(
             eligibility.copy(windowReady = eligibility.windowReady && popupCount == 0),
             identity, SystemClock.elapsedRealtime())
-        headroom = if (canvasHdrSupported) requestedHeadroom else 1f
+        headroom = uiHdrRenderHeadroom(canvasHdrSupported, requestedHeadroom, eligibility.headroom,
+            bootstrap = eligibility.forced)
         failed = failed || controller.failed
     }
 
@@ -180,12 +183,16 @@ internal class UiHdrState(
 
     internal fun attach(window: Window) {
         if (!windows.add(window)) return
-        if (headroom > 1f) try { request(window, headroom) } catch (e: Exception) { fail(e) }
+        if (canvasHdrSupported && requestedWindowHeadroom > 1f) try {
+            request(window, requestedWindowHeadroom)
+        } catch (e: Exception) { fail(e) }
     }
 
     internal fun detach(window: Window) {
         if (window === mainWindow) return
-        if (headroom > 1f) try { request(window, 1f) } catch (e: Exception) { fail(e) }
+        if (window.colorMode == ActivityInfo.COLOR_MODE_HDR && requestedWindowHeadroom > 1f) try {
+            request(window, 1f)
+        } catch (e: Exception) { fail(e) }
         windows.remove(window)
     }
 

@@ -140,6 +140,18 @@ class UiHdrPolicyTest {
         assertNull(uiHdrBitmapColorFilter(0.8f))
     }
 
+    @Test fun renderGainIsIndependentOfFixedWindowRequest() {
+        assertEquals(1.1f, uiHdrRenderHeadroom(true, 2f, 1.1f), 0f)
+        assertEquals(2f, uiHdrRenderHeadroom(true, 2f, 4f), 0f)
+        assertEquals(1f, uiHdrRenderHeadroom(false, 2f, 2f), 0f)
+        assertEquals(1f, uiHdrRenderHeadroom(true, 1f, 4f), 0f)
+        for (unknown in listOf(null, 1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertEquals(1f, uiHdrRenderHeadroom(true, 2f, unknown), 0f)
+            assertEquals(2f, uiHdrRenderHeadroom(true, 2f, unknown, bootstrap = true), 0f)
+        }
+        assertEquals(1.25f, uiHdrRenderHeadroom(true, 2f, 1.25f, bootstrap = true), 0f)
+    }
+
     @Test fun unknownPreferencesNeverEnableHdr() {
         assertEquals("auto", normalizedUiHdrMode("auto"))
         assertEquals("force", normalizedUiHdrMode("force"))

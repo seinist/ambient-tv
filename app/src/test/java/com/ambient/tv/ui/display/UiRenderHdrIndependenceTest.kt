@@ -50,6 +50,28 @@ class UiRenderHdrIndependenceTest {
         }
     }
 
+    @Test fun nativeCanvasUsesMeasuredGainButKeepsStableWindowRequest() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val window = activity.get().window
+            val state = UiHdrState(window)
+            try {
+                state.update(eligible.copy(headroom = 1.25f), "video")
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                state.update(eligible.copy(headroom = 1.25f), "video")
+                assertEquals(ActivityInfo.COLOR_MODE_HDR, window.colorMode)
+                assertEquals(2f, state.requestedWindowHeadroom, 0f)
+                assertEquals(1.25f, state.headroom, 0f)
+                state.update(eligible.copy(headroom = 1.5f), "video")
+                assertEquals(2f, state.requestedWindowHeadroom, 0f)
+                assertEquals(1.5f, state.headroom, 0f)
+                state.reset()
+                assertEquals(1f, state.headroom, 0f)
+                assertEquals(1f, state.requestedWindowHeadroom, 0f)
+                assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, window.colorMode)
+            } finally { state.reset() }
+        }
+    }
+
     @Test fun onlyCanvasAmbientOutputIsBlockedWhileNativeAmbientSurfaceRemainsEligible() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val window = activity.get().window

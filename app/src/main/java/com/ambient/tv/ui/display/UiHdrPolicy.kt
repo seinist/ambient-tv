@@ -45,6 +45,19 @@ data class UiHdrEligibility(
 
 private fun Float?.isMeasuredAboveSdr(): Boolean = this != null && isFinite() && this > 1f
 
+/** Canvas gain follows available headroom without changing the Window request each sample.
+ * Explicit Force may bootstrap with the requested budget while actual headroom is unknown;
+ * this is an unverified request, not measured output. Ambient callers pass their separately
+ * negotiated bootstrap budget. An embedded SDR Canvas must never be boosted.
+ */
+internal fun uiHdrRenderHeadroom(canvasSupported: Boolean, requested: Float, observed: Float?,
+    bootstrap: Boolean = false): Float {
+    if (!canvasSupported || !requested.isFinite() || requested <= 1f) return 1f
+    val cap = minOf(requested, UI_HDR_HEADROOM_CAP)
+    return if (observed != null && observed.isFinite() && observed > 1f) minOf(cap, observed)
+    else if (bootstrap) cap else 1f
+}
+
 /** Small interface lets failure/rollback be tested without pretending an emulator is an HDR TV. */
 internal interface UiHdrOutput {
     fun hdr(headroom: Float)

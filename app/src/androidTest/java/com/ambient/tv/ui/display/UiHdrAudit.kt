@@ -293,7 +293,7 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
             Thread.sleep(1_100)
             main {
                 state.update(facts, "handset:$source:${display.mode.modeId}")
-                check(!state.failed && state.headroom == UI_HDR_HEADROOM_CAP) {
+                check(!state.failed && state.headroom == minOf(checkNotNull(facts.headroom), UI_HDR_HEADROOM_CAP) && state.requestedWindowHeadroom == UI_HDR_HEADROOM_CAP) {
                     "HDR controller did not activate: failed=${state.failed} headroom=${state.headroom} " +
                         "windowColorMode=${activity.window.colorMode} facts=$facts"
                 }
@@ -324,7 +324,7 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
             Thread.sleep(1_100)
             main {
                 state.update(facts, "handset:$source:${display.mode.modeId}")
-                check(state.headroom == UI_HDR_HEADROOM_CAP && activity.window.colorMode == ActivityInfo.COLOR_MODE_HDR)
+                check(state.headroom == minOf(checkNotNull(facts.headroom), UI_HDR_HEADROOM_CAP) && state.requestedWindowHeadroom == UI_HDR_HEADROOM_CAP && activity.window.colorMode == ActivityInfo.COLOR_MODE_HDR)
                 state.update(facts.copy(automatic = false), null)
                 check(state.headroom == 1f && activity.window.colorMode == ActivityInfo.COLOR_MODE_DEFAULT)
             }
