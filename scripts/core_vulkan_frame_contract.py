@@ -420,9 +420,9 @@ public:
                 (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&
             reinterpret_cast<uintptr_t>(frame.data) % alignof(uint32_t) == 0 &&
             frame.pitch % sizeof(uint32_t) == 0 &&
-            size.x <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
-            frame.pitch >= size_t(size.x) * sizeof(uint32_t) &&
-            frame.pitch <= std::numeric_limits<size_t>::max() / size.y) {
+            frame.pitch / sizeof(uint32_t) >= size_t(size.x) &&
+            frame.pitch <= std::numeric_limits<size_t>::max() / size.y &&
+            frame.pitch <= size_t(PTRDIFF_MAX) / size.y) {
             data = static_cast<uint32_t*>(frame.data);
             pitch = frame.pitch;
         }
@@ -474,7 +474,7 @@ def prepare_melonds_software_frame(root):
     h = replace(h, "        void CombineScreens(\n",
         "        void CombineScreens(\n            OutputFrame& buffer,\n", "melonDS composition target")
     c = replace(c, '#include "software.hpp"\n',
-        '#include "software.hpp"\n#include "../environment.hpp"\n#include <cstring>\n#include <limits>\n', "melonDS framebuffer headers")
+        '#include "software.hpp"\n#include "../environment.hpp"\n#include <cstring>\n#include <cstdint>\n#include <limits>\n', "melonDS framebuffer headers")
     c = replace(c, "// TODO: Consider using RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER\n",
         MELONDS_OUTPUT_FRAME + "\n", "melonDS frame-local target")
     anchor = "    PrepareBuffers(config, screenLayout);\n"
@@ -502,7 +502,7 @@ def prepare_noods_software_frame(root):
     path = root / "libretro.cpp"
     source = path.read_text()
     source = replace(source, '#include <cstring>\n',
-        '#include <cstring>\n#include <limits>\n', "NooDS software frame headers")
+        '#include <cstring>\n#include <cstdint>\n#include <limits>\n', "NooDS software frame headers")
     start = "static void renderVideo()\n{"
     end = "static void renderAudio()\n{"
     require(source, (start, end), "NooDS video composition")
@@ -527,9 +527,9 @@ def prepare_noods_software_frame(root):
           (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&
       reinterpret_cast<uintptr_t>(frame.data) % alignof(uint32_t) == 0 &&
       frame.pitch % sizeof(uint32_t) == 0 &&
-      size_t(width) <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
-      frame.pitch >= size_t(width) * sizeof(uint32_t) &&
-      frame.pitch / sizeof(uint32_t) <= size_t(std::numeric_limits<int>::max()) / size_t(height))
+      frame.pitch / sizeof(uint32_t) >= size_t(width) &&
+      frame.pitch / sizeof(uint32_t) <= size_t(std::numeric_limits<int>::max()) / size_t(height) &&
+      frame.pitch <= size_t(PTRDIFF_MAX) / size_t(height))
   {
     output = static_cast<uint32_t*>(frame.data);
     stride = int(frame.pitch / sizeof(uint32_t));
@@ -553,7 +553,262 @@ def prepare_noods_software_frame(root):
     path.write_text(source[:begin] + render + source[finish:])
 
 
+# Framebuffer leases are applied in every profile, before optional hotpath patches.
+SOFTWARE_CORE_PATCHES = {
+    "fceumm": [["#include <stdint.h>\n","#include <stdint.h>\n#include <limits.h>\n"],["static void retro_run_blit(uint8_t *gfx)\n{","#if !defined(PSP) && !defined(RENDER_GSKIT_PS2)\n/* A software target is valid for this video callback only. In particular,\n * do not retain the pointer or accept a smaller or read-only surface. */\nstatic bpp_t *ambient_fceumm_target(bpp_t *fallback, unsigned width,\n      unsigned height, unsigned *pitch)\n{\n   struct retro_framebuffer fb = {0};\n   if (!width || !height || !environ_cb ||\n       (sizeof(bpp_t) == 2 && active_pixformat != RETRO_PIXEL_FORMAT_RGB565 &&\n          active_pixformat != RETRO_PIXEL_FORMAT_0RGB1555) ||\n       (sizeof(bpp_t) == 4 && active_pixformat != RETRO_PIXEL_FORMAT_XRGB8888))\n      return fallback;\n\n   fb.width = width;\n   fb.height = height;\n   fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n   if (!environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) ||\n       !fb.data || fb.format != active_pixformat ||\n       fb.width != width || fb.height != height ||\n       !(fb.access_flags & RETRO_MEMORY_ACCESS_WRITE) ||\n       (uintptr_t)fb.data % sizeof(bpp_t) ||\n       fb.pitch % sizeof(bpp_t) || fb.pitch / sizeof(bpp_t) < width ||\n       fb.pitch > (unsigned)-1 || fb.pitch > (size_t)LONG_MAX ||\n       fb.pitch > (size_t)PTRDIFF_MAX / height)\n      return fallback;\n   *pitch = (unsigned)fb.pitch;\n   return (bpp_t*)fb.data;\n}\n#endif\n\nstatic void retro_run_blit(uint8_t *gfx)\n{"],["         struct retro_framebuffer fb = {0};\n         bpp_t *target = fceu_video_out;\n         size_t target_stride = (size_t)width;  /* in pixels */\n\n         fb.width  = width;\n         fb.height = height;\n         fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n         if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb)\n               && fb.format == active_pixformat\n               && fb.data\n               && (fb.pitch % sizeof(bpp_t)) == 0)\n         {\n            target        = (bpp_t *)fb.data;\n            target_stride = fb.pitch / sizeof(bpp_t);\n            pitch         = fb.pitch;\n         }","         bpp_t *target = ambient_fceumm_target(fceu_video_out, width, height, &pitch);\n         size_t target_stride = pitch / sizeof(bpp_t);  /* in pixels */"],["      nes_ntsc_blit(&nes_ntsc, (NES_NTSC_IN_T const*)gfx, (NES_NTSC_IN_T *)XDBuf,\n          NES_WIDTH, burst_phase, NES_WIDTH, NES_HEIGHT,\n          ntsc_video_out, NES_NTSC_WIDTH * sizeof(bpp_t));\n\n      width    = NES_WIDTH - crop_overscan_h_left - crop_overscan_h_right;\n      width    = NES_NTSC_OUT_WIDTH(width);\n      height   = NES_HEIGHT - crop_overscan_v_top - crop_overscan_v_bottom;\n      pitch    = NES_NTSC_WIDTH * sizeof(bpp_t);\n\n      /* Pass ntsc_video_out directly to the frontend with the wider\n       * source pitch instead of memcpy'ing into a tightly-packed\n       * fceu_video_out. video_cb's pitch parameter already lets the\n       * frontend skip past the unused right margin per scanline; the\n       * memcpy was redundant. Saves ~580 KB per frame at 32 bpp full\n       * NES_NTSC_OUT_WIDTH * NES_HEIGHT - i.e. ~35 MB/s of bandwidth\n       * at 60 fps. */\n      {\n         int32_t h_offset = (crop_overscan_h_left ? NES_NTSC_OUT_WIDTH(crop_overscan_h_left) : 0);\n         int32_t v_offset = crop_overscan_v_top;\n         const bpp_t *in = ntsc_video_out + h_offset + NES_NTSC_WIDTH * v_offset;\n         video_cb(in, width, height, pitch);\n      }\n","      /* The NTSC filter writes the entire uncropped image. Negotiate a\n       * target only for that geometry, so cropped output never overruns a\n       * smaller frontend surface or changes the existing filter phase. */\n      bpp_t *ntsc_target = ntsc_video_out;\n      pitch = NES_NTSC_WIDTH * sizeof(bpp_t);\n      if (!crop_overscan_h_left && !crop_overscan_h_right &&\n          !crop_overscan_v_top && !crop_overscan_v_bottom)\n         ntsc_target = ambient_fceumm_target(ntsc_video_out, NES_NTSC_OUT_WIDTH(NES_WIDTH),\n               NES_HEIGHT, &pitch);\n\n      nes_ntsc_blit(&nes_ntsc, (NES_NTSC_IN_T const*)gfx, (NES_NTSC_IN_T *)XDBuf,\n          NES_WIDTH, burst_phase, NES_WIDTH, NES_HEIGHT, ntsc_target, pitch);\n\n      width    = NES_WIDTH - crop_overscan_h_left - crop_overscan_h_right;\n      width    = NES_NTSC_OUT_WIDTH(width);\n      height   = NES_HEIGHT - crop_overscan_v_top - crop_overscan_v_bottom;\n\n      {\n         int32_t h_offset = (crop_overscan_h_left ? NES_NTSC_OUT_WIDTH(crop_overscan_h_left) : 0);\n         int32_t v_offset = crop_overscan_v_top;\n         const bpp_t *in = ntsc_target + h_offset + (pitch / sizeof(bpp_t)) * v_offset;\n         video_cb(in, width, height, pitch);\n      }\n"],["   /* Attempt to fetch extended game info */\n","   /* A previous game's pixel format is not evidence for this load. */\n   active_pixformat = RETRO_PIXEL_FORMAT_UNKNOWN;\n\n   /* Attempt to fetch extended game info */\n"],["void retro_unload_game(void)\n{\n","void retro_unload_game(void)\n{\n   active_pixformat = RETRO_PIXEL_FORMAT_UNKNOWN;\n"]],
+    "prosystem": [["#include <stddef.h>\n","#include <stddef.h>\n#include <stdint.h>\n"],["   if (videoPixelBytes == 2)\n   {\n      BLIT_VIDEO_BUFFER(uint16_t, buffer, display_palette16, videoWidth, videoHeight, video_pitch, videoBuffer);\n   }\n   else\n   {\n      BLIT_VIDEO_BUFFER(uint32_t, buffer, display_palette32, videoWidth, videoHeight, video_pitch, videoBuffer);\n   }\n\n   video_cb(videoBuffer, videoWidth, videoHeight, videoWidth * videoPixelBytes);","   /* Palette conversion overwrites the complete visible frame. A loan is\n    * used only for this callback; Maria's persistent indexed surface stays owned\n    * by the core. The heap remains available if negotiation fails. */\n   uint8_t *ambient_target = videoBuffer;\n   struct retro_framebuffer ambient_frame = {0};\n   video_pitch = (uint32_t)videoWidth;\n   ambient_frame.width = (unsigned)videoWidth;\n   ambient_frame.height = (unsigned)videoHeight;\n   ambient_frame.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n   if (videoWidth > 0 && videoWidth <= 320 && videoHeight > 0 && videoHeight <= 292 &&\n       (videoPixelBytes == 2 || videoPixelBytes == 4) &&\n       environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &ambient_frame) &&\n       ambient_frame.data &&\n       ambient_frame.format == (videoPixelBytes == 2 ? RETRO_PIXEL_FORMAT_RGB565 : RETRO_PIXEL_FORMAT_XRGB8888) &&\n       ambient_frame.width == (unsigned)videoWidth && ambient_frame.height == (unsigned)videoHeight &&\n       (ambient_frame.access_flags & RETRO_MEMORY_ACCESS_WRITE) &&\n       (uintptr_t)ambient_frame.data % videoPixelBytes == 0 &&\n       ambient_frame.pitch % videoPixelBytes == 0 &&\n       ambient_frame.pitch >= (size_t)videoWidth * videoPixelBytes &&\n       ambient_frame.pitch / videoPixelBytes <= UINT32_MAX / (unsigned)videoHeight &&\n       ambient_frame.pitch <= (size_t)PTRDIFF_MAX / (unsigned)videoHeight)\n   {\n      ambient_target = (uint8_t*)ambient_frame.data;\n      video_pitch = (uint32_t)(ambient_frame.pitch / videoPixelBytes);\n   }\n\n   if (videoPixelBytes == 2)\n   {\n      BLIT_VIDEO_BUFFER(uint16_t, buffer, display_palette16, videoWidth, videoHeight, video_pitch, ambient_target);\n   }\n   else\n   {\n      BLIT_VIDEO_BUFFER(uint32_t, buffer, display_palette32, videoWidth, videoHeight, video_pitch, ambient_target);\n   }\n\n   video_cb(ambient_target, videoWidth, videoHeight, (size_t)video_pitch * videoPixelBytes);"]],
+    "prboom": [["            && fb.format == want_fmt\n            && fb.pitch  == (size_t)SCREENPITCH)","            && fb.format == want_fmt\n            && fb.width == (unsigned)SCREENWIDTH\n            && fb.height == (unsigned)SCREENHEIGHT\n            && SCREENWIDTH > 0 && SCREENHEIGHT > 0\n            && (fb.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==\n               (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)\n            && (uintptr_t)fb.data % (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) == 0\n            && SCREENPITCH > 0\n            && fb.pitch  == (size_t)SCREENPITCH\n            && fb.pitch % (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) == 0\n            && fb.pitch / (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) >= (size_t)SCREENWIDTH\n            && fb.pitch <= SIZE_MAX / (size_t)SCREENHEIGHT\n            && fb.pitch <= (size_t)PTRDIFF_MAX / (size_t)SCREENHEIGHT)"]],
+    "pokemini": [
+        [
+            "#include <stdint.h>\n",
+            "#include <stdint.h>\n#include <limits.h>\n"
+        ],
+        [
+            "\t// Fetch, process and output video\n\tPokeMini_VideoBlit((uint16_t *)video_buffer, pix_pitch);",
+            "\t// The normal LCD blit overwrites every pixel; use frontend memory for this frame only.\n\t// Screen rumble rotates a tightly packed persistent buffer, so keep its exact legacy path.\n\tuint16_t *ambient_output = video_buffer;\n\tint ambient_pitch = pix_pitch;\n\tstruct retro_framebuffer ambient_frame = {0};\n\tambient_frame.width = video_width;\n\tambient_frame.height = video_height;\n\tambient_frame.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n\tif ((!PokeMini_Rumbling || !CommandLine.rumblelvl) && video_width && video_height &&\n\t    environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &ambient_frame) &&\n\t    ambient_frame.data && ambient_frame.format == RETRO_PIXEL_FORMAT_RGB565 &&\n\t    ambient_frame.width == video_width && ambient_frame.height == video_height &&\n\t    (ambient_frame.access_flags & RETRO_MEMORY_ACCESS_WRITE) &&\n\t    (uintptr_t)ambient_frame.data % sizeof(uint16_t) == 0 &&\n\t    ambient_frame.pitch % sizeof(uint16_t) == 0 &&\n\t    ambient_frame.pitch / sizeof(uint16_t) >= video_width &&\n\t    ambient_frame.pitch / sizeof(uint16_t) <= (size_t)INT_MAX / video_height &&\n\t    ambient_frame.pitch <= (size_t)PTRDIFF_MAX / video_height)\n\t{\n\t\tambient_output = (uint16_t*)ambient_frame.data;\n\t\tambient_pitch = (int)(ambient_frame.pitch / sizeof(uint16_t));\n\t}\n\tPokeMini_VideoBlit(ambient_output, ambient_pitch);"
+        ],
+        [
+            "\tvideo_cb(video_buffer, video_width, video_height, video_width * 2/*Pitch*/);",
+            "\tvideo_cb(ambient_output, video_width, video_height, (size_t)ambient_pitch * sizeof(uint16_t));"
+        ]
+    ],
+    "tyrquake": [
+        [
+            "         && fb.pitch >= pitch)\n",
+            "         && (fb.access_flags & RETRO_MEMORY_ACCESS_WRITE)\n         && (uintptr_t)fb.data % sizeof(uint16_t) == 0\n         && fb.pitch % sizeof(uint16_t) == 0\n         && fb.pitch >= pitch && height > 0\n         && fb.pitch <= SIZE_MAX / (size_t)height &&\n         fb.pitch <= (size_t)PTRDIFF_MAX / (size_t)height)\n"
+        ]
+    ]
+}
+
+def prepare_direct_software_core(root, core):
+    relative = {"fceumm": "src/drivers/libretro/libretro.c", "prosystem": "core/libretro.c", "prboom": "libretro/libretro.c", "pokemini": "libretro/libretro.c", "tyrquake": "common/libretro.c"}[core]
+    path = root / relative
+    source = path.read_bytes().decode("utf-8")
+    for old, new in SOFTWARE_CORE_PATCHES[core]:
+        source = replace(source, old, new, f"{core} frame-local software target")
+    path.write_bytes(source.encode("utf-8"))
+
+
+VITAQUAKE2_FRAME_PATCHES = {
+    "libretro/libretro.c": [
+        [
+            "#include <ctype.h>\n",
+            "#include <ctype.h>\n#include <limits.h>\n#include <stdint.h>\n"
+        ],
+        [
+            "unsigned sw_present_pitch  = 0;\n",
+            "unsigned sw_present_pitch  = 0;\nint sw_present_width = 0, sw_present_height = 0;\nint sw_heap_valid = 0;\n"
+        ],
+        [
+            "static void sw_acquire_framebuffer(void)\n{",
+            "static bool ambient_valid_sw_frame(const struct retro_framebuffer *fb)\n{\n   return scr_width > 0 && scr_height > 0 && fb->data &&\n          fb->format == RETRO_PIXEL_FORMAT_RGB565 &&\n          fb->width == (unsigned)scr_width && fb->height == (unsigned)scr_height &&\n          (fb->access_flags & RETRO_MEMORY_ACCESS_WRITE) &&\n          (uintptr_t)fb->data % sizeof(uint16_t) == 0 &&\n          fb->pitch % sizeof(uint16_t) == 0 &&\n          (size_t)scr_width <= SIZE_MAX / sizeof(uint16_t) &&\n          fb->pitch >= (size_t)scr_width * sizeof(uint16_t) &&\n          fb->pitch <= UINT_MAX && fb->pitch <= SIZE_MAX / (size_t)scr_height;\n}\n\nstatic void sw_acquire_framebuffer(void)\n{"
+        ],
+        [
+            "   if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb))\n   {\n      if (sw_fb_status == SW_FB_UNKNOWN)",
+            "   if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) && ambient_valid_sw_frame(&fb))\n   {\n      if (sw_fb_status == SW_FB_UNKNOWN)"
+        ],
+        [
+            "      sw_present_pitch  = fb.pitch;\n",
+            "      sw_present_pitch  = (unsigned)fb.pitch;\n      sw_present_width = scr_width;\n      sw_present_height = scr_height;\n"
+        ],
+        [
+            "   if (shutdown_core)\n      return;\n   retro_run_video();\n   audio_callback();",
+            "   if (shutdown_core)\n   {\n      sw_present_target = NULL;\n      sw_present_active = 0;\n      return;\n   }\n   retro_run_video();\n   sw_present_target = NULL;\n   sw_present_active = 0;\n   audio_callback();"
+        ],
+        [
+            "static bool sw_have_presented = false;",
+            "static bool sw_have_presented = false;\nstatic int sw_last_width = 0, sw_last_height = 0;\nstatic size_t sw_last_pitch = 0;"
+        ],
+        [
+            "   sw_have_presented = false;\n}\n\nunsigned retro_api_version",
+            "   sw_have_presented = false;\n   sw_heap_valid = 0;\n   sw_last_width = sw_last_height = 0;\n   sw_last_pitch = 0;\n}\n\nunsigned retro_api_version"
+        ],
+        [
+            "         || sw_fb_status == SW_FB_UNSUPPORTED\n",
+            ""
+        ],
+        [
+            "   else if (sw_fb_status == SW_FB_UNKNOWN)\n      sw_fb_status = SW_FB_UNSUPPORTED;\n",
+            ""
+        ],
+        [
+            "void retro_unload_game(void)\n{\n   sw_fb_status = SW_FB_UNKNOWN;",
+            "void retro_unload_game(void)\n{\n   sw_fb_status = SW_FB_UNKNOWN;\n   sw_present_target = NULL;\n   sw_present_active = 0;\n   sw_heap_valid = 0;\n   sw_have_presented = false;\n   sw_last_width = sw_last_height = 0;\n   sw_last_pitch = 0;"
+        ],
+        [
+            "static void retro_run_video(void)\n{\n   if (is_soft_render)\n   {\n      if (sw_present_target)\n      {\n         /* SWimp_EndFrame rendered straight into the frontend buffer. If the\n          * frame was skipped (renderer not run) duplicate the previous one. */\n         if (sw_present_active)\n         {\n            video_cb(sw_present_target, scr_width, scr_height, sw_present_pitch);\n            sw_have_presented = true;\n         }\n         else if (sw_have_presented)\n            video_cb(NULL, scr_width, scr_height, sw_present_pitch);\n         else\n            video_cb(tex_buffer, scr_width, scr_height, scr_width << 1);\n         return;\n      }\n\n      /* No direct target this frame (duplication unavailable, or probe\n       * pending): keep the original copy-into-frontend-FB fast path. */\n      if (sw_fb_status != SW_FB_UNSUPPORTED)\n      {\n         struct retro_framebuffer fb = {0};\n         fb.width         = scr_width;\n         fb.height        = scr_height;\n         fb.access_flags  = RETRO_MEMORY_ACCESS_WRITE;\n\n         if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb)\n               && fmt == RETRO_PIXEL_FORMAT_RGB565)\n         {\n            if (sw_fb_status == SW_FB_UNKNOWN)\n            {\n               sw_fb_status = SW_FB_SUPPORTED;\n               LOG_FILE(\n                     \"vitaQuakeII: software framebuffer acquired from frontend.\\n\");\n            }\n\n            memcpy(fb.data, tex_buffer, (size_t)scr_height * fb.pitch);\n            video_cb(fb.data, scr_width, scr_height, fb.pitch);\n            return;\n         }\n\n         /* First probe failed - stop asking */\n         if (sw_fb_status == SW_FB_UNKNOWN)\n            sw_fb_status = SW_FB_UNSUPPORTED;\n      }\n\n      video_cb(tex_buffer, scr_width, scr_height, scr_width << 1);\n   }\n   else\n   {\n#ifdef HAVE_OPENGL\n      if (!libretro_shared_context)\n         glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);\n      video_cb(RETRO_HW_FRAME_BUFFER_VALID, scr_width, scr_height, 0);\n#endif\n   }\n}",
+            "static void ambient_present_sw_frame(const void *data, size_t pitch)\n{\n   sw_have_presented = true;\n   sw_last_width = scr_width;\n   sw_last_height = scr_height;\n   sw_last_pitch = pitch;\n   video_cb(data, scr_width, scr_height, pitch);\n}\n\nstatic void retro_run_video(void)\n{\n   if (is_soft_render)\n   {\n      /* A failed loan is transient. Do not present an uninitialised loan or\n       * stale tex_buffer from before the last direct frame. */\n      if (!sw_present_active)\n      {\n         if (libretro_can_dupe && sw_have_presented &&\n             sw_last_width == scr_width && sw_last_height == scr_height)\n            video_cb(NULL, scr_width, scr_height, sw_last_pitch);\n         else if (!libretro_can_dupe && sw_heap_valid && tex_buffer &&\n                  sw_last_width == scr_width && sw_last_height == scr_height)\n            ambient_present_sw_frame(tex_buffer, (size_t)scr_width * sizeof(uint16_t));\n         return;\n      }\n\n      if (sw_present_target && sw_present_width == scr_width && sw_present_height == scr_height)\n      {\n         ambient_present_sw_frame(sw_present_target, sw_present_pitch);\n         return;\n      }\n\n      if (!sw_heap_valid || !tex_buffer)\n         return;\n\n      /* Without duplication support, keep the completed heap frame. Do not\n       * request a second loan after acquisition already failed in this run. */\n      if (!libretro_can_dupe)\n      {\n         struct retro_framebuffer fb = {0};\n         fb.width = scr_width;\n         fb.height = scr_height;\n         fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n         if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb)\n               && fmt == RETRO_PIXEL_FORMAT_RGB565 && ambient_valid_sw_frame(&fb))\n         {\n            size_t row = (size_t)scr_width * sizeof(uint16_t);\n            int y;\n            if (fb.pitch == row)\n               memcpy(fb.data, tex_buffer, (size_t)scr_height * row);\n            else for (y = 0; y < scr_height; ++y)\n               memcpy((uint8_t*)fb.data + (size_t)y * fb.pitch,\n                      (const uint8_t*)tex_buffer + (size_t)y * row, row);\n            ambient_present_sw_frame(fb.data, fb.pitch);\n            return;\n         }\n      }\n\n      ambient_present_sw_frame(tex_buffer, (size_t)scr_width * sizeof(uint16_t));\n   }\n   else\n   {\n#ifdef HAVE_OPENGL\n      if (!libretro_shared_context)\n         glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);\n      video_cb(RETRO_HW_FRAME_BUFFER_VALID, scr_width, scr_height, 0);\n#endif\n   }\n}"
+        ],
+        [
+            "bool initial_resolution_set = false;\n",
+            "static bool ambient_vitaquake2_resolution(const char *value, int *width, int *height)\n{\n   const struct retro_core_option_v2_definition *def = option_defs_us;\n   const char *p;\n   size_t i;\n   unsigned w = 0, h = 0;\n   if (!value || !width || !height)\n      return false;\n   while (def->key && strcmp(def->key, \"vitaquakeii_resolution\"))\n      ++def;\n   if (!def->key)\n      return false;\n   for (i = 0; i < sizeof(def->values) / sizeof(def->values[0]) && def->values[i].value; ++i)\n      if (!strcmp(value, def->values[i].value))\n         break;\n   if (i == sizeof(def->values) / sizeof(def->values[0]) || !def->values[i].value)\n      return false;\n\n   /* Even an advertised future value must be bounded and decimal. */\n   p = value;\n   while (*p >= '0' && *p <= '9')\n   {\n      unsigned digit = (unsigned)(*p++ - '0');\n      if (w > (16384u - digit) / 10u)\n         return false;\n      w = w * 10u + digit;\n   }\n   if (*p++ != 'x')\n      return false;\n   while (*p >= '0' && *p <= '9')\n   {\n      unsigned digit = (unsigned)(*p++ - '0');\n      if (h > (16384u - digit) / 10u)\n         return false;\n      h = h * 10u + digit;\n   }\n   if (*p || !w || !h || w > (unsigned)INT_MAX / h ||\n       (size_t)w * h > SIZE_MAX / sizeof(uint32_t))\n      return false;\n   *width = (int)w;\n   *height = (int)h;\n   return true;\n}\n\nbool initial_resolution_set = false;\n"
+        ],
+        [
+            "         char *pch;\n         char str[100];\n         snprintf(str, sizeof(str), \"%s\", var.value);\n\n         pch = strtok(str, \"x\");\n         if (pch)\n            scr_width = strtoul(pch, NULL, 0);\n         pch = strtok(NULL, \"x\");\n         if (pch)\n            scr_height = strtoul(pch, NULL, 0);\n",
+            "         if (!ambient_vitaquake2_resolution(var.value, &scr_width, &scr_height) && log_cb)\n            log_cb(RETRO_LOG_WARN, \"Invalid resolution option; retaining current dimensions.\\n\");\n"
+        ]
+    ],
+    "libretro/swimpl.c": [
+        [
+            "extern unsigned sw_present_pitch;\n",
+            "extern unsigned sw_present_pitch;\nextern int sw_present_width, sw_present_height;\n"
+        ],
+        [
+            "\tif (sw_present_target)\n\t{\n\t\t/* Convert straight",
+            "\tif (sw_present_target && (sw_present_width != scr_width || sw_present_height != scr_height))\n\t{\n\t\tsw_present_target = NULL;\n\t\tsw_present_active = 0;\n\t}\n\tif (sw_present_target)\n\t{\n\t\t/* Convert straight"
+        ],
+        [
+            "extern int      sw_present_active;\n",
+            "extern int      sw_present_active;\nextern int sw_heap_valid;\n"
+        ],
+        [
+            "\tconst pixel_t *src = vid.buffer;\n\tunsigned short *ovl = sw_sky_overlay;\n",
+            "\tconst pixel_t *src = vid.buffer;\n\tunsigned short *ovl = sw_sky_overlay;\n\tif (!src || !tex_buffer || scr_width != vid.width || scr_height != vid.height)\n\t\treturn;\n"
+        ],
+        [
+            "\t\tsw_present_active = 1;\n\t}\n\telse",
+            "\t\tsw_present_active = 1;\n\t\tsw_heap_valid = 0;\n\t}\n\telse"
+        ],
+        [
+            "\t\t\tdst[i] = palette_tbl[src[i]];\n\t\t}\n\t}\n}",
+            "\t\t\tdst[i] = palette_tbl[src[i]];\n\t\t}\n\t\tsw_present_active = 1;\n\t\tsw_heap_valid = 1;\n\t}\n}"
+        ],
+        [
+            "void\t\tSWimp_Shutdown( void )\n{",
+            "void\t\tSWimp_Shutdown( void )\n{\n\tsw_present_target = NULL;\n\tsw_present_active = 0;\n\tsw_heap_valid = 0;"
+        ]
+    ]
+}
+
+def prepare_vitaquake2_software_frame(root):
+    pending = {}
+    for relative, changes in VITAQUAKE2_FRAME_PATCHES.items():
+        path = root / relative
+        source = path.read_bytes().decode("utf-8")
+        for old, new in changes:
+            source = replace(source, old, new, f"vitaquake2 {relative} framebuffer")
+        pending[path] = source
+    for path, source in pending.items():
+        path.write_bytes(source.encode("utf-8"))
+
+# FreeIntv source uses CRLF. Preserve it; only the final compositor accepts
+# a frame-local target, while the STIC/OSD retains its original persistent frame.
+FREEINTV_CLEAR_OLD = "    if (!multi_screen_enabled) return;\r\n    \r\n    if (!multi_screen_buffer) {\r\n        multi_screen_buffer = malloc(WORKSPACE_WIDTH * WORKSPACE_HEIGHT * sizeof(unsigned int));\r\n    }\r\n    if (!multi_screen_buffer) return;\r\n    \r\n    multi_buffer = (unsigned int*)multi_screen_buffer;\r\n    \r\n    /* Clear entire workspace with black */\r\n    for (i = 0; i < WORKSPACE_WIDTH * WORKSPACE_HEIGHT; i++) {\r\n        multi_buffer[i] = 0xFF000000;\r\n    }\r\n    \r\n"
+FREEINTV_CLEAR_NEW = "    /* A fresh loan contains no previous frame. Clear only visible pixels. */\r\n    for (y = 0; y < WORKSPACE_HEIGHT; ++y)\r\n        for (x = 0; x < WORKSPACE_WIDTH; ++x)\r\n            multi_buffer[(size_t)y * stride + x] = 0xFF000000;\r\n\r\n"
+FREEINTV_PRESENT_OLD = "\t// Render multi-screen display (game + keypad)\r\n\trender_multi_screen();\r\n\t\r\n\t// Send frame to libretro\r\n\tif (multi_screen_enabled && multi_screen_buffer) {\r\n\t\tVideo(multi_screen_buffer, WORKSPACE_WIDTH, WORKSPACE_HEIGHT, sizeof(unsigned int) * WORKSPACE_WIDTH);\r\n\t} else {\r\n\t\tVideo(frame, frameWidth, frameHeight, sizeof(unsigned int) * frameWidth);\r\n\t}"
+FREEINTV_PRESENT_NEW = "\t/* The multi-screen compositor writes the whole workspace, then presents\r\n\t * the exact loaned pointer and stride. Never retain the loan across runs. */\r\n\tif (multi_screen_enabled) {\r\n\t\tstruct retro_framebuffer fb = {0};\r\n\t\tunsigned int *output = NULL;\r\n\t\tsize_t pitch = sizeof(unsigned int) * WORKSPACE_WIDTH;\r\n\t\tfb.width = WORKSPACE_WIDTH;\r\n\t\tfb.height = WORKSPACE_HEIGHT;\r\n\t\tfb.access_flags = RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE;\r\n\t\tif (Environ && Environ(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) &&\r\n\t\t    fb.data && fb.format == RETRO_PIXEL_FORMAT_XRGB8888 &&\r\n\t\t    fb.width == WORKSPACE_WIDTH && fb.height == WORKSPACE_HEIGHT &&\r\n\t\t    (fb.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==\r\n\t\t        (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&\r\n\t\t    (uintptr_t)fb.data % sizeof(unsigned int) == 0 &&\r\n\t\t    fb.pitch % sizeof(unsigned int) == 0 && fb.pitch >= pitch &&\r\n\t\t    fb.pitch <= SIZE_MAX / WORKSPACE_HEIGHT &&\r\n\t\t    fb.pitch <= (size_t)PTRDIFF_MAX / WORKSPACE_HEIGHT) {\r\n\t\t\toutput = (unsigned int *)fb.data;\r\n\t\t\tpitch = fb.pitch;\r\n\t\t} else {\r\n\t\t\tif (!multi_screen_buffer)\r\n\t\t\t\tmulti_screen_buffer = malloc(pitch * WORKSPACE_HEIGHT);\r\n\t\t\toutput = (unsigned int *)multi_screen_buffer;\r\n\t\t}\r\n\t\tif (output) {\r\n\t\t\trender_multi_screen(output, pitch / sizeof(unsigned int));\r\n\t\t\tVideo(output, WORKSPACE_WIDTH, WORKSPACE_HEIGHT, pitch);\r\n\t\t\treturn;\r\n\t\t}\r\n\t}\r\n\tVideo(frame, frameWidth, frameHeight, sizeof(unsigned int) * frameWidth);"
+
+def prepare_freeintv_software_frame(root):
+    import re
+    path = root / "src/libretro.c"
+    source = path.read_bytes().decode("utf-8")
+    start = "static void render_multi_screen(void)"
+    require(source, (start, FREEINTV_PRESENT_OLD), "FreeIntv compositor")
+    begin = source.index(start)
+    end = source.index("\r\n}\r\n", begin) + 5
+    body = source[begin:end]
+    body = replace(body, start, "static void render_multi_screen(unsigned int *multi_buffer, size_t stride)", "FreeIntv target")
+    body = replace(body, "    unsigned int* multi_buffer;\r\n", "", "FreeIntv local")
+    body = replace(body, FREEINTV_CLEAR_OLD, FREEINTV_CLEAR_NEW, "FreeIntv clear")
+    # Optimized/A57 install the row-doubling helper before the shared
+    # framebuffer contract. Its destination must use the current loan pitch,
+    # not the original tightly packed workspace width.
+    if "ambient_freeintv_scale2x" in source:
+        body = replace(body,
+            "ambient_freeintv_scale2x(frame, multi_buffer + game_x_offset,\r\n"
+            "                                GAME_WIDTH, GAME_HEIGHT, WORKSPACE_WIDTH);",
+            "ambient_freeintv_scale2x(frame, multi_buffer + game_x_offset,\r\n"
+            "                                GAME_WIDTH, GAME_HEIGHT, stride);",
+            "FreeIntv scaled target stride")
+    body, count = re.subn(r"multi_buffer\[(y|workspace_y) \* WORKSPACE_WIDTH \+", r"multi_buffer[(size_t)\1 * stride +", body)
+    if count != 19 or re.search(r"multi_buffer\[[^\]]*WORKSPACE_WIDTH", body):
+        raise ValueError("FreeIntv workspace indexing changed")
+    body = replace(body, "if (y >= WORKSPACE_HEIGHT) continue;\r\n                for (x = h->x",
+        "if (y < 0 || y >= WORKSPACE_HEIGHT) continue;\r\n                for (x = h->x", "FreeIntv hotspot bounds")
+    source = source[:begin] + body + source[end:]
+    source = replace(source, FREEINTV_PRESENT_OLD, FREEINTV_PRESENT_NEW, "FreeIntv presentation")
+    path.write_bytes(source.encode("utf-8"))
+
+
+
+MGBA_POSTPROCESS_TARGET = """static mColor* ppOutputBuffer = NULL;
+
+static void (*videoPostProcess)(unsigned width, unsigned height, mColor* dst, size_t dstStride) = NULL;
+
+/* Only the completed postprocessing result is loaned. The emulator's
+ * render buffer and all temporal history remain owned by mGBA. */
+static void ambient_present_postprocessed_frame(unsigned width, unsigned height) {
+    mColor* target = ppOutputBuffer;
+    size_t pitch = VIDEO_WIDTH_MAX * sizeof(mColor);
+    struct retro_framebuffer fb = {0};
+    fb.width = width;
+    fb.height = height;
+    fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;
+    if (width > 0 && width <= VIDEO_WIDTH_MAX && height > 0 && height <= VIDEO_HEIGHT_MAX &&
+        environCallback && environCallback(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) &&
+        fb.data && fb.data != outputBuffer && fb.format == RETRO_PIXEL_FORMAT_RGB565 &&
+        fb.width == width && fb.height == height && (fb.access_flags & RETRO_MEMORY_ACCESS_WRITE) &&
+        (uintptr_t)fb.data % sizeof(mColor) == 0 && fb.pitch % sizeof(mColor) == 0 &&
+        fb.pitch >= (size_t)width * sizeof(mColor) && fb.pitch <= (size_t)PTRDIFF_MAX / height) {
+        target = (mColor*)fb.data;
+        pitch = fb.pitch;
+    }
+    videoPostProcess(width, height, target, pitch / sizeof(mColor));
+    videoCallback(target, width, height, pitch);
+}
+"""
+
+
+def prepare_mgba_software_frame(root):
+    path = root / "src/platform/libretro/libretro.c"
+    source = path.read_bytes().decode("utf-8")
+    source = replace(source, '#include "libretro.h"\n',
+                     '#include "libretro.h"\n#include <stdint.h>\n', "mGBA framebuffer integer bounds")
+    source = replace(source, "static mColor* ppOutputBuffer = NULL;\n\n"
+                     "static void (*videoPostProcess)(unsigned width, unsigned height) = NULL;\n",
+                     MGBA_POSTPROCESS_TARGET, "mGBA postprocessing target")
+    # All five postprocessors overwrite every destination pixel. Keep the
+    # fixed source/history strides and give only their output a dynamic pitch.
+    for name, declaration, advance in (
+            ("Cc", "\tmColor *dst = ppOutputBuffer;\n", "\t\tdst += VIDEO_WIDTH_MAX;"),
+            ("Mix", "\tmColor *dst     = ppOutputBuffer;\n", "\t\tdst     += VIDEO_WIDTH_MAX;"),
+            ("MixSmart", "\tmColor *dst      = ppOutputBuffer;\n", "\t\tdst      += VIDEO_WIDTH_MAX;"),
+            ("LcdGhost", "\tmColor *dst      = ppOutputBuffer;\n", "\t\tdst      += VIDEO_WIDTH_MAX;"),
+            ("LcdGhostFast", "\tmColor *dst     = ppOutputBuffer;\n", "\t\tdst      += VIDEO_WIDTH_MAX;")):
+        signature = f"static void videoPostProcess{name}(unsigned width, unsigned height) {{"
+        if source.count(signature) != 1:
+            raise ValueError(f"mGBA postprocessing function {name} changed")
+        begin = source.index(signature)
+        end = source.index("\nstatic void ", begin + len(signature))
+        body = source[begin:end]
+        body = replace(body, signature, signature[:-3] + ", mColor* dst, size_t dstStride) {",
+                       f"mGBA {name} destination signature")
+        body = replace(body, declaration, "", f"mGBA {name} destination")
+        body = replace(body, advance, "\t\tdst += dstStride;", f"mGBA {name} row pitch")
+        # The optimized no-LUT path has its own destination row increment;
+        # it was applied by prepare-hotpaths before this CMake source recipe.
+        if name == "Mix" and "Separate the invariant no-colour-correction" in body:
+            body = replace(body, "\t\t\tdst += VIDEO_WIDTH_MAX;", "\t\t\tdst += dstStride;",
+                           "mGBA optimized Mix row pitch")
+        if "dst += VIDEO_WIDTH_MAX" in body or "ppOutputBuffer" in body:
+            raise ValueError(f"mGBA {name} still uses the fixed destination")
+        source = source[:begin] + body + source[end:]
+    source = replace(source, "\t\t\tvideoPostProcess(width, height);\n"
+                     "\t\t\tvideoCallback(ppOutputBuffer, width, height, VIDEO_WIDTH_MAX * sizeof(mColor));",
+                     "\t\t\tambient_present_postprocessed_frame(width, height);",
+                     "mGBA video callback")
+    path.write_bytes(source.encode("utf-8"))
+
+
 CORE_SOURCES = {
+    "fceumm": {"src/drivers/libretro/libretro.c"},
+    "prosystem": {"core/libretro.c"},
+    "mgba": {"src/platform/libretro/libretro.c"},
+    "prboom": {"libretro/libretro.c"},
+    "freeintv": {"src/libretro.c"},
+    "vitaquake2": set(VITAQUAKE2_FRAME_PATCHES),
+    "pokemini": {"libretro/libretro.c"},
+    "tyrquake": {"common/libretro.c"},
     "noods": {"src/libretro/libretro.cpp"},
     "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
@@ -564,7 +819,15 @@ CORE_SOURCES = {
 }
 
 def prepare_vulkan_frame_contract(root, core):
-    if core == "noods":
+    if core == "mgba":
+        prepare_mgba_software_frame(root)
+    elif core == "freeintv":
+        prepare_freeintv_software_frame(root)
+    elif core == "vitaquake2":
+        prepare_vitaquake2_software_frame(root)
+    elif core in SOFTWARE_CORE_PATCHES:
+        prepare_direct_software_core(root, core)
+    elif core == "noods":
         prepare_noods_software_frame(root)
     elif core == "melondsds":
         prepare_melonds_software_frame(root)

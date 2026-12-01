@@ -6,8 +6,13 @@ import android.media.ExifInterface
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.security.MessageDigest
+import java.io.OutputStream
 import java.util.UUID
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardOpenOption
 
 /** A validated app-owned temporary image, not an arbitrary source path. */
 class GameArtworkFile internal constructor(
@@ -17,7 +22,11 @@ class GameArtworkFile internal constructor(
     /** Bounds-only decode performed once while staging, never while drawing a cover. */
     val width: Int,
     val height: Int,
-)
+    internal val stamp: ArtworkStageStamp,
+    private val digest: ByteArray,
+) {
+    internal fun matchesDigest(candidate: ByteArray): Boolean = MessageDigest.isEqual(digest, candidate)
+}
 
 internal enum class GameArtworkFailure { FORMAT, BYTES, DIMENSIONS }
 
@@ -38,22 +47,17 @@ class GameArtworkFiles(context: Context) {
     private val staging = File(context.cacheDir, "game_artwork_staging")
 
     fun stage(input: InputStream): GameArtworkFile {
-        if (!staging.isDirectory && !staging.mkdirs() && !staging.isDirectory) throw IOException("Cannot create artwork staging directory")
-        val file = File(staging, UUID.randomUUID().toString() + ".part")
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        ensureArtworkDirectory(staging)
+        val file = Files.createTempFile(staging.toPath(), "artwork-", ".part").toFile()
         try {
-            var count = 0L
-            file.outputStream().buffered().use { output ->
-                val buffer = ByteArray(32 * 1024)
-                while (true) {
-                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    if (read == 0) continue
-                    count += read
-                    if (count > MAX_IMAGE_BYTES) throw GameArtworkValidationException(GameArtworkFailure.BYTES)
-                    output.write(buffer, 0, read)
-                }
-            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            val count = Files.newOutputStream(file.toPath(), StandardOpenOption.WRITE, NOFOLLOW_LINKS)
+                .buffered().use { copyGameArtwork(input, DigestOutputStream(it, digest)) }
+            val expectedDigest = digest.digest()
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            val stamp = artworkStageStamp(staging, file)
+            if (stamp.bytes != count) throw IOException("Artwork stage changed during copy")
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, options)
             val extension = when (options.outMimeType) {
@@ -66,23 +70,52 @@ class GameArtworkFiles(context: Context) {
                 throw GameArtworkValidationException(GameArtworkFailure.DIMENSIONS)
             }
             val (width, height) = displayedDimensions(file, options)
-            return GameArtworkFile(file, count, extension, width, height)
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            if (!MessageDigest.isEqual(expectedDigest, artworkStageDigest(staging, file, stamp, MAX_IMAGE_BYTES)))
+                throw IOException("Artwork stage changed during decode")
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            return GameArtworkFile(file, count, extension, width, height, stamp, expectedDigest)
         } catch (failure: Throwable) {
-            file.delete()
+            try { discardStage(file) } catch (cleanup: IOException) { failure.addSuppressed(cleanup) }
             throw failure
         }
     }
 
     fun discard(staged: GameArtworkFile) {
-        if (staged.file.parentFile?.canonicalFile == staging.canonicalFile) staged.file.delete()
+        // A stale handle must not unlink a replacement at the same staging path.
+        val current = try { artworkStageStamp(staging, staged.file) } catch (_: IOException) { return }
+        val originalKey = staged.stamp.key
+        if (if (originalKey != null) current.key == originalKey else current == staged.stamp)
+            discardStage(staged.file)
+    }
+
+    private fun discardStage(file: File) {
+        if (artworkOwnedFile(staging, file)) file.delete()
+    }
+
+    private fun ownedRomDirectory(directory: File): Boolean =
+        directory.name.matches(directoryKeyPattern) && artworkOwnedDirectory(root, directory)
+
+    private fun ownedImage(file: File): Boolean {
+        val directory = file.parentFile ?: return false
+        return ownedRomDirectory(directory) && artworkOwnedFile(directory, file)
     }
 
     internal fun commit(fileId: String, kind: GameArtworkKind, staged: GameArtworkFile): String {
-        require(staged.file.parentFile?.canonicalFile == staging.canonicalFile && staged.file.isFile)
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        require(staged.extension in setOf("png", "jpg", "webp"))
+        ensureArtworkDirectory(root)
         val directory = File(root, directoryKey(fileId))
-        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) throw IOException("Cannot create artwork directory")
-        require(directory.canonicalFile.parentFile == root.canonicalFile)
+        ensureArtworkDirectory(directory)
+        if (!ownedRomDirectory(directory) || !artworkOwnedFile(staging, staged.file) ||
+            staged.bytes !in 1..MAX_IMAGE_BYTES || staged.bytes != staged.stamp.bytes ||
+            !staged.matchesDigest(artworkStageDigest(staging, staged.file, staged.stamp, MAX_IMAGE_BYTES)))
+            throw IOException("Unsafe or changed artwork stage")
+        // The digest read can take time; recheck both boundaries immediately before rename.
+        if (!ownedRomDirectory(directory) || artworkStageStamp(staging, staged.file) != staged.stamp)
+            throw IOException("Artwork location changed before commit")
         val target = File(directory, "${kind.key}-${UUID.randomUUID()}.${staged.extension}")
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
         if (!staged.file.renameTo(target)) throw IOException("Cannot commit artwork")
         return target.absolutePath
     }
@@ -94,16 +127,20 @@ class GameArtworkFiles(context: Context) {
     internal fun dimensions(path: String): Pair<Int, Int>? {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
         val file = File(path)
+        if (!ownedImage(file)) return null
         val directory = file.parentFile ?: return null
-        if (!directory.name.matches(Regex("[0-9a-f]{64}")) ||
-            directory.parentFile?.canonicalFile != root.canonicalFile ||
-            directory.canonicalFile.parentFile != root.canonicalFile ||
-            file.canonicalFile.parentFile != directory.canonicalFile ||
-            !file.isFile || file.length() !in 1..MAX_IMAGE_BYTES) return null
+        val stamp = try { artworkStageStamp(directory, file) } catch (_: IOException) { return null }
+        if (stamp.bytes !in 1..MAX_IMAGE_BYTES) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
-        return if (bounds.outMimeType in setOf("image/png", "image/jpeg", "image/webp") &&
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        val result = if (bounds.outMimeType in setOf("image/png", "image/jpeg", "image/webp") &&
             validDimensions(bounds.outWidth, bounds.outHeight)) displayedDimensions(file, bounds) else null
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        val unchanged = try { artworkStageStamp(directory, file) == stamp && ownedImage(file) }
+            catch (_: IOException) { false }
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        return result.takeIf { unchanged }
     }
 
     private fun displayedDimensions(file: File, bounds: BitmapFactory.Options): Pair<Int, Int> {
@@ -120,19 +157,16 @@ class GameArtworkFiles(context: Context) {
         val file = File(path)
         // Only an image directly within an app-owned, digest-named ROM directory is eligible.
         val directory = file.parentFile ?: return
-        if (directory.parentFile?.canonicalFile != root.canonicalFile ||
-            !directory.name.matches(Regex("[0-9a-f]{64}")) ||
-            directory.canonicalFile.parentFile != root.canonicalFile ||
-            file.canonicalFile.parentFile != directory.canonicalFile) return
+        if (!ownedImage(file)) return
         file.delete()
         if (directory.list()?.isEmpty() == true) directory.delete()
     }
 
     internal fun remove(fileId: String) {
         val directory = File(root, directoryKey(fileId))
-        if (directory.canonicalFile.parentFile != root.canonicalFile) return
+        if (!ownedRomDirectory(directory)) return
         directory.listFiles()?.forEach { file ->
-            if (file.isFile && file.canonicalFile.parentFile == directory.canonicalFile) file.delete()
+            if (artworkOwnedFile(directory, file)) file.delete()
         }
         directory.delete()
     }
@@ -141,21 +175,29 @@ class GameArtworkFiles(context: Context) {
     internal fun reconcile(paths: Set<String>) {
         // Android can expose the same app storage through different path aliases across
         // process starts. Compare file identities before treating a stored cover as orphaned.
-        val retained = paths.mapTo(hashSetOf()) { File(it).canonicalPath }
-        root.listFiles()?.forEach { directory ->
-            if (!directory.name.matches(Regex("[0-9a-f]{64}")) ||
-                directory.canonicalFile.parentFile != root.canonicalFile) return@forEach
-            directory.listFiles()?.forEach { image ->
-                if (image.canonicalPath !in retained) removePath(image.absolutePath)
+        if (Files.isDirectory(root.toPath(), NOFOLLOW_LINKS)) {
+            val retained = paths.asSequence().map(::File).filter(::ownedImage)
+                .mapTo(hashSetOf()) { it.canonicalPath }
+            root.listFiles()?.forEach { directory ->
+                if (!ownedRomDirectory(directory)) return@forEach
+                directory.listFiles()?.forEach { image ->
+                    if (artworkOwnedFile(directory, image) && image.canonicalPath !in retained)
+                        removePath(image.absolutePath)
+                }
+                if (directory.list()?.isEmpty() == true) directory.delete()
             }
-            if (directory.list()?.isEmpty() == true) directory.delete()
         }
         // Live stages are short-lived; don't disturb another request while reconciling.
         val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
-        staging.listFiles()?.forEach { if (it.isFile && it.lastModified() < cutoff) it.delete() }
+        if (Files.isDirectory(staging.toPath(), NOFOLLOW_LINKS)) {
+            staging.listFiles()?.forEach {
+                if (artworkOwnedFile(staging, it) && it.lastModified() < cutoff) it.delete()
+            }
+        }
     }
 
     companion object {
+        private val directoryKeyPattern = Regex("[0-9a-f]{64}")
         const val MAX_IMAGE_BYTES = 8L * 1024 * 1024
         const val MAX_IMAGE_PIXELS = 16_777_216L
         const val CACHE_BYTES = 128L * 1024 * 1024
@@ -164,7 +206,26 @@ class GameArtworkFiles(context: Context) {
             width != null && height != null && width in 1..8192 && height in 1..8192 &&
                 width.toLong() * height <= MAX_IMAGE_PIXELS
 
-        internal fun directoryKey(fileId: String): String = MessageDigest.getInstance("SHA-256")
-            .digest(fileId.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
+        internal fun directoryKey(fileId: String): String = gameMetadataDigest(fileId)
+    }
+}
+
+/** A nonempty read request must make progress or report EOF; do not spin on broken sources. */
+internal fun copyGameArtwork(input: InputStream, output: OutputStream): Long {
+    val buffer = ByteArray(32 * 1024)
+    var count = 0L
+    while (true) {
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        // Probe at most one byte beyond the limit; never fetch a full extra NAS/HTTP block.
+        val requested = minOf(buffer.size.toLong(), GameArtworkFiles.MAX_IMAGE_BYTES - count + 1).toInt()
+        val read = input.read(buffer, 0, requested)
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        if (read == -1) return count
+        if (read !in 1..requested) throw IOException("Artwork input returned an invalid read length")
+        count += read
+        if (count > GameArtworkFiles.MAX_IMAGE_BYTES)
+            throw GameArtworkValidationException(GameArtworkFailure.BYTES)
+        output.write(buffer, 0, read)
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
     }
 }

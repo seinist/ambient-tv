@@ -178,7 +178,19 @@ For multiple representative runs repeat with different output directories.
 Merge with the matching NDK's llvm-profdata:
 
     python3 scripts/core_pgo.py merge --llvm-profdata /path/to/llvm-profdata \
-      --directory trained --report build.json training/*.profraw
+      --directory trained --report build.json \
+      --training-receipt training/metadata.json training/*.profraw
+
+The training runner records the complete regular-file inventory (SHA-256 and
+size), verifies the pulled bytes against the device before and after transfer,
+and publishes its receipt only after successful capture and cleanup. The
+protected workflow requires this receipt and binds it to the exact build
+report bytes. The merger stages bounded, verified private copies before LLVM
+reads them and publishes the profile and metadata together. Use a new or empty
+output directory; a failed merge never replaces an existing trained pair.
+Limits: 1024 raw profiles, 256 MiB each, 4 GiB total. For manual combined
+multi-run merges without a single receipt, the CLI still accepts explicit
+local inputs, but they are not device-receipt-bound.
 
 Local profiles can be evaluated locally. For CI pgo-use, use the protected,
 manually dispatched Core PGO training workflow on a configured self-hosted

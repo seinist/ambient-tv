@@ -140,7 +140,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
                 add(com.ambient.tv.data.telegram.MonogramSharpCacheInterceptor { telegramRepository.get() })
                 add(com.ambient.tv.data.telegram.MonogramThumbFetcher.Factory { telegramRepository.get() })
                 // Game covers on cards: a small disk-cached copy instead of the stored original.
-                add(com.ambient.tv.games.metadata.GameArtworkThumbInterceptor())
+                add(com.ambient.tv.games.metadata.GameArtworkThumbInterceptor(java.io.File(filesDir, "game_artwork")))
                 add(com.ambient.tv.games.metadata.GameArtworkThumbKeyer())
                 add(com.ambient.tv.games.metadata.GameArtworkThumbFetcher.Factory())
             }

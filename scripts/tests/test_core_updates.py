@@ -35,7 +35,8 @@ class CoreUpdateTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(updater, "core_candidate_compatible", side_effect=compatible))
             stack.enter_context(mock.patch.object(updater, "preflight_melonds_pair", side_effect=pair_preflight))
             stack.enter_context(mock.patch.object(sys, "argv", ["updater", mode] + ([selected] if selected else [])))
-            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            self.output = io.StringIO()
+            stack.enter_context(contextlib.redirect_stdout(self.output))
             return updater.main()
 
     @staticmethod
@@ -53,6 +54,10 @@ class CoreUpdateTest(unittest.TestCase):
                 "import json, sys; from pathlib import Path; print(json.dumps([Path(__file__).name, *sys.argv[1:]]))\n")
         cases = [
             (["cores-check"], ["update_cores.py", "--check"]),
+            (["cores-audit"], ["update_cores.py", "--audit-pins"]),
+            (["cores-audit", "melondsds,freeintv"], ["update_cores.py", "--audit-pins", "melondsds,freeintv"]),
+            (["cores-update"], ["update_cores.py", "--apply"]),
+            (["cores-update", "dolphin,prboom,freeintv"], ["update_cores.py", "--apply", "dolphin,prboom,freeintv"]),
             (["cores-update", "ppsspp,citra2018"], ["update_cores.py", "--apply", "ppsspp,citra2018"]),
             (["libs-check"], ["update_external_libraries.py", "--check"]),
             (["libs-update", "libretro"], ["update_external_libraries.py", "--apply", "--only", "libretro"]),
@@ -147,6 +152,11 @@ class CoreUpdateTest(unittest.TestCase):
         next(c for c in expected["cores"] if c["core"] == "melondsds")["melonds_engine"]["commit"] = NEW
         self.assertEqual(json.loads(self.cores.read_text()), expected)
         self.cores.write_text(json.dumps(original))
+        self.assertEqual(self.run_updater("--apply", engine_only, selected="melondsds",
+                                         pair_preflight=ValueError("engine drift")), 0)
+        self.assertEqual(json.loads(self.cores.read_text()), original)
+        self.assertIn("0 compatible core updates, 1 blocked, 0 unavailable, 0 current", self.output.getvalue())
+        self.assertIn("Manual review required (pins retained): melondsds", self.output.getvalue())
         self.assertEqual(self.run_updater("--apply", self.new_head, selected="melondsds",
                                          pair_preflight=ValueError("drift")), 0)
         self.assertEqual(json.loads(self.cores.read_text()), original)
@@ -297,17 +307,262 @@ class CoreUpdateTest(unittest.TestCase):
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
                 fetch.assert_not_called()
 
+    def test_new_core_updates_validate_real_patch_and_android_recipe(self):
+        from core_hotpath_remaining import PATCHES
+        from core_vulkan_frame_contract import (CORE_SOURCES, SOFTWARE_CORE_PATCHES,
+                                                VITAQUAKE2_FRAME_PATCHES, FREEINTV_CLEAR_OLD,
+                                                FREEINTV_PRESENT_OLD)
+        catalog = json.loads(self.cores.read_text())
+        for name in ("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera"):
+            core = next(c for c in catalog["cores"] if c["core"] == name)
+            sources = {"jni/Android.mk": b"include $(BUILD_SHARED_LIBRARY)",
+                       "jni/Application.mk": b"APP_ABI := all"}
+            for path, old, _ in PATCHES[name]:
+                sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+            # Probe an actual replacement anchor in every hotpath source TU,
+            # including Opera's separately appended NEON scanline recipe.
+            drift = list({path: old for path, old, new in PATCHES[name] if old != new}.items())
+            if name in SOFTWARE_CORE_PATCHES:
+                path, = CORE_SOURCES[name]
+                for old, _ in SOFTWARE_CORE_PATCHES[name]:
+                    sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+                drift.append((path, SOFTWARE_CORE_PATCHES[name][-1][0]))
+            elif name == "vitaquake2":
+                for path, changes in VITAQUAKE2_FRAME_PATCHES.items():
+                    sources[path] = sources.get(path, b"") + "\n".join(old for old, _ in changes).encode()
+                    drift.append((path, changes[-1][0]))
+            elif name == "freeintv":
+                path = "src/libretro.c"
+                scale = [(old, new) for relative, old, new in PATCHES[name]
+                         if relative == path and "ambient_freeintv_scale2x" in new]
+                self.assertEqual(len(scale), 2)
+                header, game_screen = [old for old, _ in scale]
+                # Compose the real header and game-screen loop in the same
+                # function. The loop accounts for two of 19 workspace writes.
+                fixture = (header + "\r\n{\r\n    unsigned int* multi_buffer;\r\n" +
+                           FREEINTV_CLEAR_OLD + game_screen +
+                           "    multi_buffer[y * WORKSPACE_WIDTH + x] = 0;\r\n" * 17 +
+                           "if (y >= WORKSPACE_HEIGHT) continue;\r\n"
+                           "                for (x = h->x\r\n}\r\n" + FREEINTV_PRESENT_OLD)
+                self.assertEqual(sources[path].count(header.encode()), 1)
+                self.assertEqual(sources[path].count(game_screen.encode()), 1)
+                sources[path] = sources[path].replace(game_screen.encode(), b"", 1)
+                sources[path] = sources[path].replace(header.encode(), fixture.encode(), 1)
+                drift.extend((path, anchor) for anchor in (header, game_screen, FREEINTV_PRESENT_OLD))
+            # The real build-policy and framebuffer patchers run sequentially
+            # on these fixtures, just like the optimized Android build.
+            self.assertTrue(CORE_SOURCES.get(name, set()) <= sources.keys())
+            def fetch(url):
+                return sources[url.split(NEW + "/", 1)[1]]
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
+                                 set(sources))
+                for path, old in drift:
+                    original = sources[path]
+                    sources[path] = original.replace(old.encode(), b"changed renderer anchor")
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                    sources[path] = original
+                sources["jni/Android.mk"] = b""
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                with mock.patch.object(updater, "get_bytes", side_effect=OSError("missing Android recipe")):
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW))
+
+    def test_vulkan_update_preflight_uses_production_contract_files(self):
+        from core_vulkan_frame_contract import CORE_SOURCES
+        catalog = json.loads(self.cores.read_text())
+        for name, paths in CORE_SOURCES.items():
+            core = next(c for c in catalog["cores"] if c["core"] == name)
+            helper = "prepare_ndk" if core["build"] == "ndk" else "prepare_cmake"
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", return_value=b"source") as get, \
+                    mock.patch("core_hotpath_patches.prepare_hotpaths"), \
+                    mock.patch("core_build_policy." + helper, side_effect=ValueError("Vulkan anchor drift")) as prepare:
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                self.assertTrue(paths <= {call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list})
+                prepare.assert_called_once()
+
+    def test_second_cohort_requires_complete_android_recipe_at_catalog_root(self):
+        from core_hotpath_remaining import PATCHES
+        from core_vulkan_frame_contract import CORE_SOURCES
+        catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
+        for name, jni, repo in (("vecx", ".", "libretro/libretro-vecx"),
+                                ("o2em", ".", "libretro/libretro-o2em"),
+                                ("gearcoleco", "platforms/libretro", "drhelius/Gearcoleco")):
+            core = catalog[name]
+            self.assertEqual(core["jni"], jni)
+            self.assertEqual(core["repo"], "https://github.com/" + repo)
+            root = Path(jni)
+            build_paths = {(root / "jni/Android.mk").as_posix(),
+                           (root / "jni/Application.mk").as_posix(),
+                           (root / "Makefile.common").as_posix()}
+            sources = dict.fromkeys(build_paths | CORE_SOURCES.get(name, set()), b"source")
+            changes = PATCHES[name]
+            drift = []
+            for index, (path, old, new) in enumerate(changes):
+                # Gearcoleco's palette prefix is part of the longer overscan
+                # anchor; its IsReady() call is produced by a preceding patch.
+                # Neither is a second independent upstream fragment.
+                if name == "gearcoleco" and (
+                        any(other_path == path and old != other_old and old in other_old
+                            for other_path, other_old, _ in changes)
+                        or any(previous_path == path and old in previous_new
+                               for previous_path, _, previous_new in changes[:index])):
+                    continue
+                sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+                if old != new:
+                    drift.append((path, old))
+            # Every independent source anchor matters; several mandatory
+            # O2EM compatibility fixes share one translation unit.
+            self.assertTrue(drift)
+            def fetch(url):
+                path = url.split(NEW + "/", 1)[1]
+                if path not in sources:
+                    raise OSError("missing " + path)
+                return sources[path]
+            # Real hotpath and NDK policy; future frame contracts have
+            # their own standalone fixtures and registry coverage.
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get, \
+                    mock.patch("core_build_policy.prepare_vulkan_frame_contract") as prepare:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
+                                 set(sources))
+                self.assertEqual(prepare.call_args.args[1], name)
+                if jni != ".":
+                    self.assertEqual(prepare.call_args.args[0].parts[-len(root.parts):], root.parts)
+                for path, old in drift:
+                    original = sources[path]
+                    sources[path] = original.replace(old.encode(), b"changed hotpath anchor")
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                    sources[path] = original
+                for missing in build_paths:
+                    old = sources.pop(missing)
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                    sources[missing] = old
+
+    def test_future_catalog_core_runs_production_build_preflight(self):
+        from core_vulkan_frame_contract import CORE_SOURCES
+        for kind, jni, entrypoint, helper in (
+                ("ndk", "port", "port/jni/Android.mk", "prepare_ndk"),
+                ("cmake", ".", "CMakeLists.txt", "prepare_cmake")):
+            core = {"core": "future_core", "build": kind, "jni": jni,
+                    "repo": "https://github.com/a/b", "commit": "a"*40}
+            with self.subTest(kind=kind), mock.patch.dict(CORE_SOURCES, {"future_core": {"renderer.cpp"}}), \
+                    mock.patch.object(updater, "get_bytes", return_value=b"source") as get, \
+                    mock.patch("core_build_policy." + helper, side_effect=ValueError("new renderer anchor drift")) as prepare:
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
+                                 {entrypoint, "renderer.cpp"})
+                prepare.assert_called_once()
+                self.assertEqual(prepare.call_args.args[1:], ("future_core", "optimized"))
+                prepare.side_effect = None
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+
+    def test_non_table_graphics_preflight_uses_link_evidence(self):
+        from core_hotpath_patches import patched_sources
+        catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
+        for name, graphics in (("mednafen_ngp", "mednafen/ngp/gfx.c"),
+                               ("mednafen_vb", "mednafen/vb/vip.c"),
+                               ("mednafen_wswan", "mednafen/wswan/tcache.c"),
+                               ("mednafen_wswan", "mednafen/wswan/gfx.c"),
+                               ("mednafen_lynx", "mednafen/lynx/mikie.cpp"),
+                               ("mednafen_lynx", "mednafen/lynx/susie.cpp"),
+                               ("mednafen_supergrafx", "mednafen/pce_fast/vdc.cpp"),
+                               ("mednafen_supergrafx", "mednafen/pce_fast/vpc_mix_inner.inc"),
+                               ("mednafen_pce_fast", "mednafen/pce_fast/vdc.c"),
+                               ("mesen", "Core/DefaultVideoFilter.cpp")):
+            core = catalog[name]
+            required = patched_sources(name, "arm64-v8a", "optimized")
+            self.assertIn(graphics, required)
+            entrypoint = (Path(core["jni"]) / "jni/Android.mk").as_posix()
+            sources = dict.fromkeys(required | {entrypoint}, b"fixture")
+            def fetch(url):
+                path = url.split(NEW + "/", 1)[1]
+                if path not in sources:
+                    raise OSError("missing source: " + path)
+                return sources[path]
+            def patch_sources(root, candidate):
+                self.assertEqual(candidate, name)
+                self.assertTrue(all((root / path).is_file() for path in required))
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get, \
+                    mock.patch("core_hotpath_patches.prepare_hotpaths", side_effect=patch_sources) as hotpaths, \
+                    mock.patch("core_build_policy.prepare_ndk") as prepare:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list}, set(sources))
+                profiles = ["optimized", "baseline", "optimized-a57"] if "arm64-v8a" in core.get("abis", ["arm64-v8a"]) else ["optimized", "baseline"]
+                self.assertEqual(hotpaths.call_count, len(profiles) - 1)
+                self.assertEqual([call.args[2] for call in prepare.call_args_list], profiles)
+                del sources[graphics]
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual(hotpaths.call_count, len(profiles) - 1)
+                self.assertEqual(prepare.call_count, len(profiles))
+
+    def test_public_default_frame_preflight_uses_pristine_sources(self):
+        catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
+        for name, helper, relative in (
+                ("mgba", "prepare_cmake", "src/platform/libretro/libretro.c"),
+                ("pokemini", "prepare_ndk", "libretro/libretro.c")):
+            core = catalog[name]
+            for baseline_drift in (False, True):
+                with self.subTest(core=name, baseline_drift=baseline_drift):
+                    profiles = []
+
+                    def optional_hotpaths(root, candidate):
+                        self.assertEqual(candidate, name)
+                        path = root / relative
+                        self.assertEqual(path.read_bytes(), b"original")
+                        path.write_bytes(b"optimized")
+
+                    def compatibility(root, candidate, replace, *, compatibility_only):
+                        self.assertEqual(candidate, name)
+                        self.assertTrue(compatibility_only)
+                        path = root / relative
+                        self.assertEqual(path.read_bytes(), b"original")
+                        path.write_bytes(b"compatible")
+
+                    def build(root, candidate, profile):
+                        self.assertEqual(candidate, name)
+                        profiles.append(profile)
+                        path = root / relative
+                        expected = (b"optimized" if profile != "baseline" else
+                                    b"compatible" if name == "pokemini" else b"original")
+                        self.assertEqual(path.read_bytes(), expected)
+                        if profile == "baseline" and baseline_drift:
+                            raise ValueError("Default-only frame contract drift")
+
+                    with mock.patch.object(updater, "get_bytes", return_value=b"original") as fetch, \
+                            mock.patch("core_hotpath_patches.prepare_hotpaths", side_effect=optional_hotpaths), \
+                            mock.patch("core_build_policy.prepare_remaining", side_effect=compatibility) as compat, \
+                            mock.patch("core_build_policy." + helper, side_effect=build):
+                        self.assertEqual(updater.core_candidate_compatible(core, NEW), not baseline_drift)
+                        self.assertEqual(profiles, ["optimized", "baseline"] +
+                                         ([] if baseline_drift else ["optimized-a57"]))
+                        self.assertEqual(compat.call_count, int(name == "pokemini"))
+                        urls = [call.args[0] for call in fetch.call_args_list]
+                        self.assertEqual(len(urls), len(set(urls)))
+
     def test_candidate_anchor_preflight(self):
         from core_hotpath_remaining import PATCHES
-        # Use a currently shipped, single-anchor source recipe.
-        path, old, _ = PATCHES["pcsx_rearmed"][0]
-        self.assertEqual(len(PATCHES["pcsx_rearmed"]), 1)
+        # Exercise every current PCSX source anchor, not a historic
+        # single-patch recipe.
+        sources = {}
+        for path, old, _ in PATCHES["pcsx_rearmed"]:
+            sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+        self.assertTrue(sources)
         core = {"core": "pcsx_rearmed", "repo": "https://github.com/a/b", "commit": "a"*40}
-        with mock.patch.object(updater, "get_bytes", return_value=old.encode()) as fetch:
+        def fetch_source(url):
+            return sources[url.split(NEW + "/", 1)[1]]
+        with mock.patch.object(updater, "get_bytes", side_effect=fetch_source) as fetch:
             self.assertTrue(updater.core_candidate_compatible(core, NEW))
-            fetch.assert_called_once_with(f"https://raw.githubusercontent.com/a/b/{NEW}/{path}")
-        with mock.patch.object(updater, "get_bytes", return_value=b"incompatible"):
-            self.assertFalse(updater.core_candidate_compatible(core, NEW))
+            self.assertCountEqual([call.args[0] for call in fetch.call_args_list],
+                                  [f"https://raw.githubusercontent.com/a/b/{NEW}/{path}"
+                                   for path in sources])
+            for path, old, new in PATCHES["pcsx_rearmed"]:
+                if old == new:
+                    continue
+                original = sources[path]
+                sources[path] = original.replace(old.encode(), b"incompatible")
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                sources[path] = original
 
     def test_unresolvable_core_retains_pin_and_updates_independent_sources(self):
         before = json.loads(self.cores.read_text())
@@ -321,6 +576,37 @@ class CoreUpdateTest(unittest.TestCase):
         after = json.loads(self.cores.read_text())
         for old, new in zip(before["cores"], after["cores"]):
             self.assertEqual(new["commit"], old["commit"] if old["repo"].endswith("/snes9x") else NEW)
+
+    def test_paired_preflight_executes_both_native_and_gles_recipes(self):
+        from core_melonds_gles import ENGINE_SOURCES, WRAPPER_SOURCES
+        from core_melonds_vulkan_wrapper import NATIVE_ENGINE_SOURCES, NATIVE_WRAPPER_SOURCES
+        core = next(c for c in json.loads(self.cores.read_text())["cores"] if c["core"] == "melondsds")
+        wrapper = "c"*40
+        engine = "d"*40
+        seen = []
+        def check(label, sources):
+            def validate(root):
+                self.assertTrue(all((root / path).read_bytes() == b"source" for path in sources))
+                seen.append(label)
+            return validate
+        with mock.patch.object(updater, "get_bytes", return_value=b"source") as get, \
+                mock.patch("core_melonds_gles.prepare_core_wrapper_sources",
+                           side_effect=check("gles-wrapper", WRAPPER_SOURCES)), \
+                mock.patch("core_melonds_vulkan_wrapper.prepare_native_wrapper",
+                           side_effect=check("native-wrapper", NATIVE_WRAPPER_SOURCES)), \
+                mock.patch("core_melonds_gles.prepare_engine_sources",
+                           side_effect=check("gles-engine", ENGINE_SOURCES)), \
+                mock.patch("core_melonds_vulkan_wrapper.prepare_native_engine",
+                           side_effect=check("native-engine", NATIVE_ENGINE_SOURCES)) as native:
+            updater.preflight_melonds_pair(core, wrapper, engine)
+            self.assertEqual(seen, ["gles-wrapper", "native-wrapper", "gles-engine", "native-engine"])
+            for rev, paths in ((wrapper, set(WRAPPER_SOURCES) | set(NATIVE_WRAPPER_SOURCES)),
+                               (engine, set(ENGINE_SOURCES) | set(NATIVE_ENGINE_SOURCES))):
+                self.assertEqual({call.args[0].split(rev + "/", 1)[1] for call in get.call_args_list
+                                  if rev + "/" in call.args[0]}, paths)
+            native.side_effect = ValueError("native engine anchor drift")
+            with self.assertRaisesRegex(ValueError, "native engine anchor drift"):
+                updater.preflight_melonds_pair(core, wrapper, engine)
 
     def test_melonds_preflight_covers_engine_source_reads(self):
         import ast

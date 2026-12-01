@@ -21,12 +21,15 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import okio.Buffer
 import okio.Path.Companion.toOkioPath
 
 /** A stored game cover drawn at card size; see [GameArtworkThumbInterceptor]. */
-data class GameArtworkThumb(val file: File)
+@ConsistentCopyVisibility
+data class GameArtworkThumb internal constructor(val file: File, internal val root: File)
 
 /**
  * Card-sized requests for stored game artwork read a small cached copy instead of the original.
@@ -35,22 +38,24 @@ data class GameArtworkThumb(val file: File)
  * memory-cache miss (opening the library again, scrolling back, a cache trimmed by a game)
  * decoded each full original again and the grid filled in card by card. The first card-sized
  * load now stores a downscaled copy in the shared image disk cache, like Files thumbnails.
- * Stored covers are written once under a new name, so the path alone identifies the picture.
+ * Stored covers are written once under a new name; the canonical owned path identifies the picture.
+ * Equal identities share a flight and recheck disk after waiting; unrelated images retain two decode slots.
  * Detail pages and other large requests keep the original.
  */
-class GameArtworkThumbInterceptor : Interceptor {
+class GameArtworkThumbInterceptor(private val root: File) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-        val file = gameArtworkLocalFile(chain.request.data) ?: return chain.proceed()
+        val candidate = gameArtworkLocalFile(chain.request.data) ?: return chain.proceed()
         val edge = maxOf(chain.size.width.pxOrElse { 0 }, chain.size.height.pxOrElse { 0 })
         if (edge !in 1..GAME_ARTWORK_THUMB_MAX_REQUEST) return chain.proceed()
-        return chain.withRequest(chain.request.newBuilder().data(GameArtworkThumb(file)).build()).proceed()
+        val file = runInterruptible(Dispatchers.IO) { ownedArtworkThumbFile(root, candidate) }
+            ?: return chain.proceed()
+        return chain.withRequest(chain.request.newBuilder().data(GameArtworkThumb(file, root)).build()).proceed()
     }
 }
 
 /**
- * A cover stored by [GameArtworkFiles] (File, absolute path or file URI), or null. Matched by
- * its app-owned layout rather than one absolute root: Android can name the same app storage
- * through different aliases (/data/user/0, /data/data) across process starts.
+ * Candidate artwork path (File, absolute path or file URI), or null. This is a lexical filter
+ * only; the interceptor validates actual ownership on IO before constructing a thumbnail request.
  */
 internal fun gameArtworkLocalFile(data: Any?): File? {
     val path = when (data) {
@@ -63,7 +68,7 @@ internal fun gameArtworkLocalFile(data: Any?): File? {
         is android.net.Uri -> data.takeIf { it.scheme == "file" }?.path
         else -> null
     } ?: return null
-    return if (storedArtworkPath.matches(path)) File(path) else null
+    return if (storedArtworkPath.matches(path) && path.split('/').none { it == "." || it == ".." }) File(path) else null
 }
 
 class GameArtworkThumbKeyer : Keyer<GameArtworkThumb> {
@@ -78,26 +83,58 @@ class GameArtworkThumbFetcher(
     override suspend fun fetch(): FetchResult {
         val key = thumbKey(data.file)
         val diskCache = imageLoader.diskCache
-        if (diskCache != null && options.diskCachePolicy.readEnabled) {
-            diskCache.openSnapshot(key)?.let { snapshot ->
-                return SourceFetchResult(
-                    source = ImageSource(snapshot.data, diskCache.fileSystem, key, snapshot),
-                    mimeType = null,
-                    dataSource = DataSource.DISK,
-                )
-            }
+        fun cached(): FetchResult? {
+            if (diskCache == null || !options.diskCachePolicy.readEnabled) return null
+            val snapshot = diskCache.openSnapshot(key) ?: return null
+            return SourceFetchResult(
+                source = ImageSource(snapshot.data, diskCache.fileSystem, key, snapshot),
+                mimeType = null,
+                dataSource = DataSource.DISK,
+            )
         }
-        val thumb = generation.withPermit { withContext(Dispatchers.IO) { makeGameArtworkThumb(data.file) } }
-            ?: return original()
-        if (diskCache != null && options.diskCachePolicy.writeEnabled) {
-            diskCache.openEditor(key)?.let { editor ->
-                runCatching {
-                    diskCache.fileSystem.write(editor.data) { write(thumb) }
-                    editor.commit()
-                }.onFailure { editor.abort() }
-            }
+        suspend fun requireOwned() {
+            if (runInterruptible(Dispatchers.IO) { ownedArtworkThumbFile(data.root, data.file) } != data.file)
+                throw IOException("Game artwork is missing or no longer owned")
         }
-        return SourceFetchResult(ImageSource(Buffer().write(thumb), options.fileSystem), null, DataSource.DISK)
+
+        requireOwned()
+        cached()?.let { return it }
+        return flights.withFlight(key) {
+            requireOwned()
+            // Another card or image loader may have filled the shared disk cache while
+            // this request waited. Do not consume a decoder permit on a cache hit.
+            cached()?.let { return@withFlight it }
+            val thumb = generation.withPermit {
+                runInterruptible(Dispatchers.IO) {
+                    if (ownedArtworkThumbFile(data.root, data.file) != data.file)
+                        throw IOException("Game artwork is missing or no longer owned")
+                    makeGameArtworkThumb(data.file)
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            requireOwned()
+            if (thumb == null) return@withFlight original()
+            if (diskCache != null && options.diskCachePolicy.writeEnabled) {
+                diskCache.openEditor(key)?.let { editor ->
+                    var committed = false
+                    try {
+                        diskCache.fileSystem.write(editor.data) { write(thumb) }
+                        currentCoroutineContext().ensureActive()
+                        editor.commit()
+                        committed = true
+                    } catch (_: IOException) {
+                        // A disk-cache write failure must not discard a valid decoded thumb.
+                    } finally {
+                        if (!committed) {
+                            // Preserve cancellation or the original write failure even if cleanup fails.
+                            try { editor.abort() } catch (_: IOException) {}
+                        }
+                    }
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            SourceFetchResult(ImageSource(Buffer().write(thumb), options.fileSystem), null, DataSource.DISK)
+        }
     }
 
     /** Already small, unreadable here or not decodable: the original, as before. */
@@ -114,6 +151,7 @@ class GameArtworkThumbFetcher(
     private companion object {
         /** A whole grid entering at once must not decode every original in parallel. */
         val generation = Semaphore(2)
+        val flights = GameArtworkThumbFlights()
     }
 }
 
@@ -125,38 +163,62 @@ internal const val GAME_ARTWORK_THUMB_MAX_REQUEST = 720
 /** Longest edge of the stored copy: never below a served request, so cards are not upscaled. */
 internal const val GAME_ARTWORK_THUMB_EDGE = 720
 
-private fun thumbKey(file: File) = "game-artwork-thumb:v1:${file.path}"
+private fun thumbKey(file: File) = "game-artwork-thumb:v2:${file.path}"
 
 /** Downscaled, upright JPEG (PNG when transparent); null when the original is small enough already. */
 internal fun makeGameArtworkThumb(file: File): ByteArray? {
+    checkThumbnailInterrupt()
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, bounds)
+    checkThumbnailInterrupt()
     val longEdge = maxOf(bounds.outWidth, bounds.outHeight)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || longEdge <= GAME_ARTWORK_THUMB_EDGE) return null
+    if (!GameArtworkFiles.validDimensions(bounds.outWidth, bounds.outHeight) || longEdge <= GAME_ARTWORK_THUMB_EDGE) return null
     var sample = 1
     while (longEdge / (sample * 2) >= GAME_ARTWORK_THUMB_EDGE) sample *= 2
-    val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
-    val scale = GAME_ARTWORK_THUMB_EDGE.toFloat() / maxOf(decoded.width, decoded.height)
-    val scaled = if (scale < 1f) Bitmap.createScaledBitmap(decoded,
-        (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true)
-        else decoded
-    if (scaled !== decoded) decoded.recycle()
-    val orientation = try {
-        ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-    } catch (_: IOException) { ExifInterface.ORIENTATION_NORMAL }
-    val upright = applyOrientation(scaled, orientation)
-    if (upright !== scaled) scaled.recycle()
-    return ByteArrayOutputStream().use { out ->
-        val transparent = upright.hasAlpha() && hasTransparentPixel(upright)
-        upright.compress(if (transparent) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, out)
-        upright.recycle()
-        out.toByteArray()
+    var bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    try {
+        checkThumbnailInterrupt()
+        val scale = GAME_ARTWORK_THUMB_EDGE.toFloat() / maxOf(bitmap.width, bitmap.height)
+        if (scale < 1f) {
+            val scaled = Bitmap.createScaledBitmap(bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+            if (scaled !== bitmap) {
+                val previous = bitmap
+                bitmap = scaled
+                previous.recycle()
+            }
+        }
+        checkThumbnailInterrupt()
+        val orientation = try {
+            ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } catch (_: IOException) { ExifInterface.ORIENTATION_NORMAL }
+        val upright = applyOrientation(bitmap, orientation)
+        if (upright !== bitmap) {
+            val previous = bitmap
+            bitmap = upright
+            previous.recycle()
+        }
+        checkThumbnailInterrupt()
+        return ByteArrayOutputStream().use { out ->
+            val transparent = bitmap.hasAlpha() && hasTransparentPixel(bitmap)
+            checkThumbnailInterrupt()
+            val compressed = bitmap.compress(if (transparent) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 88, out)
+            checkThumbnailInterrupt()
+            if (compressed && out.size() > 0) out.toByteArray() else null
+        }
+    } finally {
+        bitmap.recycle()
     }
+}
+
+private fun checkThumbnailInterrupt() {
+    if (Thread.currentThread().isInterrupted) throw InterruptedException()
 }
 
 private fun hasTransparentPixel(bitmap: Bitmap): Boolean {
     val row = IntArray(bitmap.width)
     for (y in 0 until bitmap.height) {
+        checkThumbnailInterrupt()
         bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
         if (row.any { (it ushr 24) != 0xFF }) return true
     }

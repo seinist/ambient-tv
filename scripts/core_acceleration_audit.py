@@ -1,5 +1,8 @@
 """Inspect emitted compiler commands for architecture-specific core acceleration."""
 from pathlib import Path
+import hashlib
+import os
+import stat
 import posixpath
 import re
 import shlex
@@ -15,27 +18,115 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
            "melondsds", "noods", "citra2018", "panda3ds", "dolphin", "cemu", "ppsspp",
            "flycast", "mednafen_saturn", "yabause", "yabasanshiro", "ymir", "armsx2",
            "vice_x64sc", "vice_x64", "vice_xscpu64", "vice_x128", "vice_xvic", "vice_xplus4",
-           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200"}
+           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco"}
+
+
+RESPONSE_FILE_LIMIT = 8 * 1024 * 1024
+RESPONSE_TOTAL_LIMIT = 32 * 1024 * 1024
+RESPONSE_TOKEN_LIMIT = 1_000_000
+RESPONSE_REFERENCE_LIMIT = 4096
+
+
+def response_identity(attrs):
+    return (attrs.st_dev, attrs.st_ino, attrs.st_mode, attrs.st_size,
+            attrs.st_mtime_ns, attrs.st_ctime_ns)
+
+
+def resolve_response(alias, root):
+    try:
+        path = alias.resolve(strict=True)
+        if not path.is_relative_to(root):
+            raise ValueError(f"Cannot audit compiler response file: {alias}")
+        attrs = path.lstat()
+        if not stat.S_ISREG(attrs.st_mode):
+            raise ValueError(f"Cannot audit compiler response file: {alias}")
+        return path, response_identity(attrs)
+    except (OSError, RuntimeError) as error:
+        raise ValueError(f"Cannot audit compiler response file: {alias}") from error
+
+
+def read_response_snapshot(path, identity, limit):
+    if identity[3] > limit:
+        raise ValueError("Compiler response file exceeds audit byte budget")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if response_identity(os.fstat(stream.fileno())) != identity:
+            raise ValueError("Compiler response file changed before read")
+        data = stream.read(identity[3] + 1)
+        if len(data) != identity[3] or response_identity(os.fstat(stream.fileno())) != identity:
+            raise ValueError("Compiler response file changed during read")
+    if response_identity(path.lstat()) != identity:
+        raise ValueError("Compiler response file changed during read")
+    return data
 
 
 def expand_response(tokens, cwd, root, depth=0):
-    if depth > 4:
-        raise ValueError("Compiler response-file nesting exceeds limit")
+    # Bound cumulative work, not just individual files: repeated references
+    # can otherwise amplify a small nested response file exponentially.
     result = []
-    for token in tokens:
-        if not token.startswith("@"):
-            result.append(token)
-            continue
-        path = (cwd / token[1:]).resolve()
-        if not path.is_relative_to(root) or not path.is_file():
-            raise ValueError(f"Cannot audit compiler response file: {path}")
-        if path.stat().st_size > 8 * 1024 * 1024:
-            raise ValueError("Compiler response file exceeds audit limit")
-        result.extend(expand_response(shlex.split(path.read_text()), cwd, root, depth + 1))
+    active = set()
+    observed = {}
+    aliases = {}
+    remaining_bytes = RESPONSE_TOTAL_LIMIT
+    remaining_tokens = RESPONSE_TOKEN_LIMIT
+    remaining_references = RESPONSE_REFERENCE_LIMIT
+    # Most compiler commands have no response files; keep their fast path
+    # free of additional filesystem resolution.
+    canonical_root = None
+
+    def expand(items, level):
+        nonlocal remaining_bytes, remaining_tokens, remaining_references, canonical_root
+        if level > 4:
+            raise ValueError("Compiler response-file nesting exceeds limit")
+        for token in items:
+            remaining_tokens -= 1
+            if remaining_tokens < 0:
+                raise ValueError("Compiler response argument count exceeds audit limit")
+            if not token.startswith("@"):
+                result.append(token)
+                continue
+            remaining_references -= 1
+            if remaining_references < 0:
+                raise ValueError("Compiler response reference count exceeds audit limit")
+            if canonical_root is None:
+                canonical_root = root.resolve()
+            alias = cwd / token[1:]
+            path, identity = resolve_response(alias, canonical_root)
+            inode = identity[:2]
+            if inode in active:
+                raise ValueError("Compiler response-file cycle")
+            previous = aliases.get(alias)
+            if previous is not None and previous != (path, identity):
+                raise ValueError("Compiler response alias changed during expansion")
+            aliases[alias] = (path, identity)
+            limit = min(RESPONSE_FILE_LIMIT, remaining_bytes)
+            data = read_response_snapshot(path, identity, limit)
+            if resolve_response(alias, canonical_root) != (path, identity):
+                raise ValueError("Compiler response alias changed during read")
+            proof = (identity, hashlib.sha256(data).digest())
+            if inode in observed and observed[inode] != proof:
+                raise ValueError("Compiler response file changed during expansion")
+            observed[inode] = proof
+            remaining_bytes -= len(data)
+            # Preserve the universal-newline behavior of Path.read_text().
+            decoded = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+            lexer = shlex.shlex(decoded, posix=True)
+            lexer.whitespace_split = True
+            lexer.commenters = ""
+            active.add(inode)
+            try:
+                expand(lexer, level + 1)
+            finally:
+                active.remove(inode)
+
+    expand(tokens, depth)
+    for alias, expected in aliases.items():
+        if resolve_response(alias, canonical_root) != expected:
+            raise ValueError("Compiler response file changed during expansion")
     return result
 
 
-def build_commands(log, cwd=None, root=None, strict=False):
+def build_commands(log, cwd=None, root=None, strict=False, archive_events=False):
     cwd = Path(cwd or Path.cwd()).resolve()
     root = Path(root or Path.cwd()).resolve()
     link_cwd = None
@@ -65,7 +156,8 @@ def build_commands(log, cwd=None, root=None, strict=False):
         archive_start = re.match(r"^(?:\S*/)?(?:[\w.-]+-)?llvm-ar(?:-\d+)?(?:\s|$)", line)
         quoted_driver = re.match(r'^"[^"]*/(?:[\w.-]+-)?(?:clang(?:\+\+)?|llvm-ar)(?:-\d+)?"(?:\s|$)', line)
         assembler_start = re.match(r'^(?:"[^"]*/|(?:\S*/)?)' + ASSEMBLER.pattern + r'"?(?:\s|$)', line)
-        if not COMPILER_COMMAND.match(line) and not wrapped and not archive_start and not quoted_driver and not assembler_start:
+        reset_start = re.match(r"^(?:\S*/)?(?:cmake\s+-E\s+rm|rm)\s+-f\s+", line)
+        if not COMPILER_COMMAND.match(line) and not wrapped and not archive_start and not quoted_driver and not assembler_start and not reset_start:
             continue
         try:
             tokens = shlex.split(line)
@@ -81,13 +173,35 @@ def build_commands(log, cwd=None, root=None, strict=False):
             tokens = tokens[3:]
         while tokens[:2] == [":", "&&"]:
             tokens = tokens[2:]
-        # Ninja's CMake archive rule removes the old archive before llvm-ar.
-        # Only skip this known prefix, never search arbitrary diagnostics.
+        # CMake/Ninja can remove build outputs in a standalone command or
+        # as a prefix to another command. A deleted object, shared library
+        # or dependency file is just as stale as a deleted archive.
         if tokens and ((Path(tokens[0]).name == "cmake" and tokens[1:4] == ["-E", "rm", "-f"])
                        or (Path(tokens[0]).name == "rm" and tokens[1:2] == ["-f"])):
-            if "&&" not in tokens:
+            boundary = next((i for i, part in enumerate(tokens)
+                             if part in {"&&", ";", "||"}), len(tokens))
+            first = 4 if Path(tokens[0]).name == "cmake" else 2
+            operands = tokens[first:boundary]
+            # The existing explicit rm -f contract is retained. Include
+            # literal output paths of any suffix (depfiles need not be .d).
+            # '--' permits a literal operand beginning with '-'.
+            reset = []
+            literal = False
+            for part in operands:
+                if not literal and part == "--":
+                    literal = True
+                elif literal or not part.startswith("-"):
+                    reset.append(part)
+            if archive_events and reset:
+                archives = [part for part in reset if Path(part).suffix == ".a"]
+                outputs = [part for part in reset if Path(part).suffix != ".a"]
+                if archives:
+                    yield "archive-reset", archives, command_cwd
+                if outputs:
+                    yield "output-reset", outputs, command_cwd
+            if boundary == len(tokens) or tokens[boundary] != "&&":
                 continue
-            tokens = tokens[tokens.index("&&") + 1:]
+            tokens = tokens[boundary + 1:]
         # Upstream and CMake may both install the same launcher.
         while tokens and Path(tokens[0]).name == "ccache":
             tokens = tokens[1:]
@@ -129,28 +243,72 @@ def compiler_commands(log, cwd=None, root=None, strict=False):
             yield ["-c", source, *args]
 
 
+DRIVER_VALUE_OPTIONS = {"-o", "-x", "-I", "-isystem", "-iquote", "-idirafter",
+                        "-include", "-imacros", "-include-pch", "-isysroot",
+                        "--sysroot", "-resource-dir", "-MF", "-MT", "-MQ", "-MJ",
+                        "-D", "-U", "-Xclang", "-Xassembler", "-Xlinker",
+                        "-Xpreprocessor", "-Xanalyzer", "-mllvm", "-arch",
+                        "-target", "--target", "-B", "-L", "-l", "-f"}
+
+
 def compile_source(args):
-    if "-c" not in args:
-        return None
-    # Do not accidentally treat a dependency path or include directory as a source.
-    index = args.index("-c")
-    if index + 1 < len(args) and SOURCE.search(args[index + 1]):
-        return args[index + 1].replace("\\", "/")
-    sources = [token for token in args if SOURCE.search(token) and not token.startswith("-")]
-    return sources[0].replace("\\", "/") if len(sources) == 1 else None
+    # Clang accepts -c before or after the input. Skip operands of options
+    # that can themselves name C/C++/assembly files (forced includes,
+    # dependency targets, output names, include paths, and driver forwarding).
+    # These actions do not emit a compiled object, even alongside -c.
+    non_object_actions = {"-E", "-S", "-M", "-MM", "-fsyntax-only", "-###",
+                          "--analyze", "-analyze", "-emit-ast", "-rewrite-objc",
+                          "-extract-api", "--help", "--version"}
+    compile_only = False
+    sources = set()
+    operands_only = False
+    tokens = iter(args)
+    for token in tokens:
+        if not operands_only:
+            if token == "--":
+                operands_only = True
+                continue
+            if token in DRIVER_VALUE_OPTIONS:
+                if next(tokens, None) is None:
+                    return None
+                continue
+            if token in non_object_actions:
+                return None
+            if token == "-c":
+                compile_only = True
+            if token.startswith("-"):
+                continue
+        if SOURCE.search(token):
+            sources.add(token.replace("\\", "/"))
+    # The assembler adapter prepends -c and the already present source.
+    # Deduplicate that identical operand, but never credit two distinct inputs.
+    return next(iter(sources)) if compile_only and len(sources) == 1 else None
 
 
 def defines(args):
+    """Read direct driver macro flags, not filenames or forwarded operands."""
     result = {}
-    index = 0
-    while index < len(args):
-        token = args[index]
-        index += 1
+    tokens = iter(args)
+    for token in tokens:
+        if token == "--":
+            break
         if token in {"-D", "-U"}:
-            if index >= len(args):
+            value = next(tokens, None)
+            if value is None:
                 break
-            token += args[index]
-            index += 1
+            token += value
+        elif token in DRIVER_VALUE_OPTIONS:
+            value = next(tokens, None)
+            if value is None:
+                break
+            # Forwarded macro switches can override direct flags in a
+            # driver-dependent order. Do not credit ambiguous evidence.
+            if token in {"-Xclang", "-Xpreprocessor"} and value.startswith(("-D", "-U")):
+                return {}
+            continue
+        elif token.startswith("-Wp,") and any(
+                value.startswith(("-D", "-U")) for value in token[4:].split(",")):
+            return {}
         if token.startswith("-D"):
             key, _, value = token[2:].partition("=")
             result[key] = value if _ else "1"
@@ -180,6 +338,19 @@ def requirements(core, abi, profile):
     arm64 = abi == "arm64-v8a"
     # These are build-path contracts, not claims that a given runtime option
     # is enabled or a particular function has become faster.
+    if core in {"vecx", "o2em"}:
+        return {"frontend_hotpath": ("libretro.c", ())}
+    if core == "gearcoleco":
+        return {"tms9918a_palette": ("src/TMS9918A.cpp", ()),
+                "f18a_palette": ("src/F18A.cpp", ())}
+    if core == "virtualjaguar":
+        return {"input_hotpath": ("libretro.c", ())}
+    if core == "opera":
+        return {"input_hotpath": ("lr_input.c", ()),
+                "vdlp_scanline": ("libopera/opera_vdlp.c", ())}
+    if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"}:
+        source = {"tyrquake": "common/libretro.c", "freeintv": "src/libretro.c"}.get(core, "libretro/libretro.c")
+        return {"engine_frontend_hotpath": (source, ())}
     if core == "melondsds":
         result = {"software_compositor": ("src/libretro/render/software.cpp", ()),
                   "input": ("src/libretro/input/joypad.cpp", ()),
@@ -292,6 +463,7 @@ def requirements(core, abi, profile):
         return {"arm_cpu": ("src/arm/arm.c", (("__LIBRETRO__", "1"),)),
                 "gba_software_renderer": ("src/gba/renderers/video-software.c", ()),
                 "gb_software_renderer": ("src/gb/renderers/software.c", ()),
+                "libretro_audio_converter": ("src/platform/libretro/libretro-audio.c", ()),
                 "libretro_vfs": ("src/platform/libretro/libretro.c", (("ENABLE_VFS", "1"),))}
     if core == "handy":
         return {"blip_audio": ("blip/Blip_Buffer.cpp", ()),

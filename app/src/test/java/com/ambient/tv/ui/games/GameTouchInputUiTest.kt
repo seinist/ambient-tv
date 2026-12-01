@@ -308,6 +308,61 @@ class GameTouchInputUiTest {
         root.performTouchInput { up(1); up(0) }
     }
 
+    @Test fun wholeTouchFrameRetainsStickDuringButtonTransitionsAndClearsOnDispose() {
+        var showing by mutableStateOf(true)
+        val frames = mutableListOf<com.ambient.tv.ui.gamepad.retro.RetroTouchFrame>()
+        var legacyCallbacks = 0
+        rule.setContent {
+            AmbientTvTheme {
+                Box(Modifier.fillMaxSize().testTag("frame-touch-root")) {
+                    if (showing) GameTouchControls(
+                        mode = GameTouchMode.HYBRID,
+                        onButton = { _, _ -> legacyCallbacks++ },
+                        onDpadDirections = { legacyCallbacks++ },
+                        onButtonsChanged = { legacyCallbacks++ },
+                        onStick = { _, _, _ -> legacyCallbacks++ },
+                        onFrame = { frames += it },
+                        portrait = true,
+                        applySafeInsets = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val root = rule.onNodeWithTag("frame-touch-root")
+        val origin = root.fetchSemanticsNode().boundsInRoot.topLeft
+        val stick = rule.onNodeWithTag("game-touch-stick-0", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val a = rule.onNodeWithTag("game-touch-a", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.center - origin
+        val b = rule.onNodeWithTag("game-touch-b", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.center - origin
+        root.performTouchInput {
+            down(0, stick.center - origin)
+            moveTo(0, Offset(stick.right - 8f, stick.center.y) - origin)
+            down(1, a)
+        }
+        rule.runOnIdle {
+            assertEquals(RetroPadButton.A.mask, frames.last().buttons)
+            assertTrue(frames.last().leftX > 0f)
+            frames.clear()
+        }
+        root.performTouchInput { moveTo(1, b) }
+        rule.runOnIdle {
+            assertEquals(1, frames.size)
+            assertEquals(RetroPadButton.B.mask, frames.single().buttons)
+            assertTrue(frames.single().leftX > 0f)
+            frames.clear()
+            showing = false
+        }
+        rule.runOnIdle {
+            assertEquals(listOf(com.ambient.tv.ui.gamepad.retro.RetroTouchFrame()), frames)
+            assertEquals(0, legacyCallbacks)
+        }
+        root.performTouchInput { up(1); up(0) }
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h720dp-port-mdpi")
     fun portraitDualPadUsesFullPictureWidthEvenWithLargeControls() {

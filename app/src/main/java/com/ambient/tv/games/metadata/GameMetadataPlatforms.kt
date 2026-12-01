@@ -26,6 +26,8 @@ internal object GameMetadataPlatforms {
     private val nds = platform("Nintendo - Nintendo DS", 15, "Nintendo DS")
     // DSiWare has a separate Libretro thumbnail namespace, not a separate confirmed API ID.
     private val dsi = platform("Nintendo - Nintendo DSi", null, "Nintendo DSi")
+    // Jaguar CD has a distinct provider identity; no confirmed Libretro artwork mirror.
+    private val jaguarCd = platform(null, 171, "Atari Jaguar CD", "Jaguar CD")
     private val systems = mapOf(
         "snes" to platform("Nintendo - Super Nintendo Entertainment System", 4, "Super Nintendo (SNES)", "Super Nintendo Entertainment System", "Super Nintendo"),
         "gba" to platform("Nintendo - Game Boy Advance", 12, "Nintendo Game Boy Advance", "Game Boy Advance"),
@@ -51,6 +53,18 @@ internal object GameMetadataPlatforms {
         "plus4" to platform("Commodore - Plus-4", 99, "Commodore Plus/4", "Commodore Plus 4"),
         "pet" to platform("Commodore - PET", 240, "Commodore PET"),
         "cbm2" to platform(null, null, "Commodore CBM-II"),
+        "doom" to platform("DOOM", 290, "PC", "PC (Microsoft Windows)"),
+        "quake" to platform("Quake", null, "PC", "PC (Microsoft Windows)"),
+        "quake2" to platform("Quake II", null, "PC", "PC (Microsoft Windows)"),
+        "pokemini" to platform("Nintendo - Pokemon Mini", 211, "Pokemon Mini", "Nintendo Pokemon Mini"),
+        "jaguar" to platform("Atari - Jaguar", 27, "Atari Jaguar"),
+        "3do" to platform("The 3DO Company - 3DO", 29, "3DO", "3DO Interactive Multiplayer"),
+        "intellivision" to platform("Mattel - Intellivision", 115, "Intellivision", "Mattel Intellivision"),
+        "vectrex" to platform("GCE - Vectrex", 102, "Vectrex", "GCE Vectrex"),
+        // Both models share the ScreenScraper platform; only Odyssey2 has a verified thumbnail mirror.
+        "odyssey2" to platform("Magnavox - Odyssey2", 104, "Magnavox Odyssey2", "Magnavox Odyssey 2",
+            "Philips Videopac", "Philips Videopac+", "Videopac G7000", "Videopac G7400"),
+        "colecovision" to platform("Coleco - ColecoVision", 48, "ColecoVision", "Coleco ColecoVision"),
         "sega32x" to platform("Sega - 32X", 19, "Sega 32X"),
     )
 
@@ -77,12 +91,36 @@ internal object GameMetadataPlatforms {
                 else -> listOf(pcEngine, superGrafx)
             }
             "ngp" -> if (extension == "ngc") listOf(ngpc) else if (extension == "ngp") listOf(ngp) else listOf(ngp, ngpc)
+            "jaguar" -> {
+                // A named inner suffix (Game.chd.zip) is stronger evidence than an opaque ZIP.
+                // Keep both namespaces for archives whose content cannot be inferred.
+                var filename = query.filename
+                var suffix = extension
+                repeat(2) {
+                    if (suffix in setOf("zip", "7z", "rar", "gz")) {
+                        val inner = filename.substringBeforeLast('.')
+                        val next = inner.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        if (next in setOf("cue", "cdi", "chd", "j64", "jag", "abs", "cof", "prg", "rom", "bin",
+                                "zip", "7z", "rar", "gz")) {
+                            filename = inner
+                            suffix = next
+                        }
+                    }
+                }
+                when (suffix) {
+                    "cue", "cdi", "chd" -> listOf(jaguarCd)
+                    "zip", "7z", "rar", "gz" -> listOfNotNull(systems["jaguar"], jaguarCd)
+                    else -> listOfNotNull(systems["jaguar"])
+                }
+            }
             "wswan" -> if (extension == "wsc") listOf(wonderSwanColor) else if (extension == "ws") listOf(wonderSwan) else listOf(wonderSwan, wonderSwanColor)
             else -> listOfNotNull(systems[query.systemId])
         }
     }
 
-    fun supports(query: GameMetadataQuery, provider: String): Boolean = forQuery(query).any { platform ->
+    fun supports(query: GameMetadataQuery, provider: String): Boolean = supports(forQuery(query), provider)
+
+    private fun supports(platforms: List<GameMetadataPlatform>, provider: String): Boolean = platforms.any { platform ->
         when (provider) {
             GameMetadataProviderIds.LIBRETRO -> platform.libretro != null
             GameMetadataProviderIds.SCREENSCRAPER -> platform.screenScraper != null
@@ -92,9 +130,12 @@ internal object GameMetadataPlatforms {
     }
 
     /** Ordered candidates for automatic refresh. Never query an unconfigured service or an unrelated platform. */
-    fun automaticProviders(query: GameMetadataQuery, preferred: String, available: List<String>): List<String> =
-        if (preferred == "none") emptyList() else (listOf(preferred) + available).distinct()
-            .filter { it in available && supports(query, it) }
+    fun automaticProviders(query: GameMetadataQuery, preferred: String, available: List<String>): List<String> {
+        if (preferred == "none" || available.isEmpty()) return emptyList()
+        val platforms = forQuery(query)
+        return (listOf(preferred) + available).distinct()
+            .filter { it in available && supports(platforms, it) }
+    }
 
     /** Legacy single-provider selection for callers that only need platform compatibility. */
     fun automaticProvider(query: GameMetadataQuery, preferred: String, available: List<String>): String =
@@ -104,16 +145,27 @@ internal object GameMetadataPlatforms {
         val systems = forQuery(query).mapNotNull { it.libretro }
         if (systems.isEmpty()) return emptyList()
         val pinned = query.providerGameId?.split('|', limit = 2)?.takeIf { it.size == 2 && it[0] in systems }
+        // A PAK root may carry a meaningful engine/mission title even though every
+        // physical primary file is named pak0.pak. Never reintroduce the old generic
+        // artwork candidate after a meaningful lookup fails.
+        val enginePrimary = isEnginePrimaryPack(query.systemId, query.filename)
+        fun meaningful(name: String): Boolean = !enginePrimary ||
+            name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) !in setOf("pak0", "pak0pak")
         val catalog = catalogTitles.asSequence().map { it.trim().take(256) }
-            .filter(String::isNotBlank).distinct().take(30).toSet()
-        val names = if (pinned != null) listOf(pinned[1]) else (catalog + listOfNotNull(
-            query.canonicalTitle?.takeIf(String::isNotBlank), query.title.takeIf(String::isNotBlank),
-            query.filename.substringAfterLast('/').substringBeforeLast('.').takeIf(String::isNotBlank),
-            gameCatalogFilename(query.systemId, query.filename).takeIf(String::isNotBlank),
-            gameMetadataSearchName(query.title).takeIf(String::isNotBlank),
-            gameMetadataSearchName(gameCatalogFilename(query.systemId, query.filename)).takeIf(String::isNotBlank),
-        )).map { it.trim().take(256) }.distinct().take(if (catalog.isEmpty()) 6 else 30)
-        return names.flatMap { name -> (pinned?.let { listOf(it[0]) } ?: systems).map { system ->
+            .filter { it.isNotBlank() && meaningful(it) }.distinct().take(30).toSet()
+        val names = if (pinned != null) listOf(pinned[1]) else {
+            val catalogFilename = gameCatalogFilename(query.systemId, query.filename)
+            (catalog + listOfNotNull(
+                query.canonicalTitle?.takeIf(String::isNotBlank), query.title.takeIf(String::isNotBlank),
+                query.filename.substringAfterLast('/').substringBeforeLast('.').takeIf(String::isNotBlank),
+                catalogFilename.takeIf(String::isNotBlank),
+                gameMetadataSearchName(query.title).takeIf(String::isNotBlank),
+                gameMetadataSearchName(catalogFilename).takeIf(String::isNotBlank),
+            )).map { it.trim().take(256) }.filter { it.isNotBlank() && meaningful(it) }
+                .distinct().take(if (catalog.isEmpty()) 6 else 30)
+        }
+        val selectedSystems = pinned?.let { listOf(it[0]) } ?: systems
+        return boundedGameMetadataCandidates(names, selectedSystems, if (catalog.isEmpty()) 12 else 30) { name, system ->
             val imageName = name.map { if (it in "&*/:`<>?\\|\"" || it.isISOControl()) '_' else it }.joinToString("") + ".png"
             fun image(type: String) = HttpUrl.Builder().scheme("https").host("thumbnails.libretro.com")
                 .addPathSegment(system).addPathSegment(type).addPathSegment(imageName).build().toUri().toASCIIString()
@@ -126,7 +178,7 @@ internal object GameMetadataPlatforms {
                 sourceUrl = "https://github.com/libretro-thumbnails/libretro-thumbnails",
                 region = query.region, language = query.language,
             ), exactMatch = pinned != null || query.canonicalTitle == name, catalogMatch = name in catalog)
-        } }.take(if (catalog.isEmpty()) 12 else 30)
+        }
     }
 }
 

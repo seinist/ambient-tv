@@ -323,7 +323,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val handheld = LocalHandheldUi.current
     val scope = rememberCoroutineScope()
     val activityLifecycle = LocalLifecycleOwner.current.lifecycle
-    val nativeOwner = remember(session) { GameNativeSessionOwner() }
+    val nativeOwner = remember(session) { GameNativeSessionOwner(cacheLease = session.game.cacheLease) }
     val nativeClosed = nativeOwner.closed
     if (nativeClosed == null) {
         LaunchedEffect(session) { model.previousSessionUnavailable() }
@@ -739,15 +739,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             // Install before native creation, so even an abandoned first composition has
             // a cleanup path. The complete player cleanup replaces this once constructed.
             nativeOwner.cleanup = {
-                view.pauseEmulation()
-                runCatching {
-                    view.destroyNative { error ->
-                        if (error == null) nativeClosed.complete(Unit)
-                        else nativeClosed.completeExceptionally(error)
-                    }
-                }.onFailure(nativeClosed::completeExceptionally)
-                owner.move(Lifecycle.State.DESTROYED)
-                game.close()
+                gameNativeTeardown(
+                    beforeDestroy = listOf({ view.pauseEmulation() }, { destroyed = true }),
+                    requestDestroy = { done -> view.destroyNative { error -> done(error) } },
+                    afterDestroy = listOf({ owner.move(Lifecycle.State.DESTROYED) }),
+                    closeContent = { game.close() },
+                    complete = nativeOwner::complete,
+                    reportFailure = { error -> android.util.Log.e("GamePlayer", "Game teardown step failed", error) },
+                )
             }
             view.beforeDetach = nativeOwner::release
             view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -903,35 +902,34 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 // This task precedes destroyNative() in the same FIFO. Call native capture here:
                 // the view's synchronous wrappers can reject work once destruction is requested.
                 if (!ticket.pending) return@queueEvent
-                val sram = runCatching { LibretroDroid.serializeSRAM() }
-                val state = if (captureState) runCatching { LibretroDroid.serializeState() } else null
-                if (sram.isFailure && (state == null || state.isFailure)) {
-                    ticket.fail(checkNotNull(sram.exceptionOrNull()))
-                } else {
-                    ticket.complete(sram.getOrNull() to state?.getOrNull())
-                }
+                ticket.complete(captureGameCheckpoint(
+                    maxSramBytes = com.ambient.tv.games.GameSaveFileIO.MAX_BYTES,
+                    maxStateBytes = GameStateStore.MAX_STATE_BYTES,
+                    captureSram = { LibretroDroid.serializeSRAM() },
+                    captureAuto = if (captureState) ({ LibretroDroid.serializeState() }) else null,
+                ))
             }
         }.onFailure(ticket::fail)
     }
 
-    /** Ends the core while its thread still runs; nothing reaches it afterwards. */
-    fun destroy() {
-        if (destroyed) return
-        cheatUpdates.close()
-        netplay.release()
-        achievements.stop(retroView)
-        retroView.pauseEmulation()
-        persist()
-        destroyed = true
-        runCatching {
-            retroView.destroyNative { error ->
-                if (error == null) nativeClosed.complete(Unit)
-                else nativeClosed.completeExceptionally(error)
-            }
-        }.onFailure(nativeClosed::completeExceptionally)
-        game.close()
+    /** Explicit stops and view detach share one native teardown, even if an ancillary step fails. */
+    fun destroy() = nativeOwner.releaseForExit()
+    nativeOwner.cleanup = {
+        gameNativeTeardown(
+            beforeDestroy = listOf(
+                { cheatUpdates.close() },
+                { netplay.release() },
+                { achievements.stop(retroView) },
+                { retroView.pauseEmulation() },
+                { persist() },
+                { destroyed = true },
+            ),
+            requestDestroy = { done -> retroView.destroyNative { error -> done(error) } },
+            closeContent = { game.close() },
+            complete = nativeOwner::complete,
+            reportFailure = { error -> android.util.Log.e("GamePlayer", "Game teardown step failed", error) },
+        )
     }
-    nativeOwner.cleanup = { destroy() }
 
     fun stateTitle(entry: GameStateEntry): String = entry.label?.takeIf { it.isNotBlank() } ?: when (entry.kind) {
         GameStateKind.AUTO -> context.getString(R.string.game_state_auto)
@@ -1491,7 +1489,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     coreOptionsSnapshot = parsed
                 }
                 (0 until RetroPorts.COUNT).forEach { port ->
-                    GameSettings.state.controllerType(core, port)?.let { type -> runCatching { retroView.setControllerType(port, type) } }
+                    GameSettings.state.controllerType(core, port, system.id)?.let { type ->
+                        runCatching {
+                            if (core.id != "dolphin" || retroView.getControllers().getOrNull(port).orEmpty().any { it.id == type })
+                                retroView.setControllerType(port, type)
+                        }
+                    }
                 }
                 applyCheats(cheats)
                 achievements.start(retroView, game, !game.direct && core.achievements && GameSettings.state.achievements, hardcoreRequested)
@@ -1548,7 +1551,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val coreInputActions = remember(coreInputDescriptions) {
         List(RetroPorts.COUNT) { com.ambient.tv.games.GameInputDescriptions.forPort(coreInputDescriptions, it) }
     }
-    val effectiveTouchVariant = gameTouchVariant(system.id, touchVariant, game.entry.name, coreInputActions[0])
+    val effectiveTouchVariant = remember(system.id, touchVariant, game.entry.name, coreInputActions[0]) {
+        gameTouchVariant(system.id, touchVariant, game.entry.name, coreInputActions[0])
+    }
     val touchPresentation = remember(system.id, effectiveTouchVariant) { gameTouchPresentation(system.id, effectiveTouchVariant) }
     val touchMode = settings.touchModeOverride(system) ?: touchPresentation.preferredMode ?: settings.touchMode(system)
     var contentAspectRatio by remember(retroView) { mutableFloatStateOf(aspect.ratio ?: (4f / 3f)) }
@@ -1613,6 +1618,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     DisposableEffect(input, handheld, system.id, core.id, game.saveKey) {
         if (!handheld) com.ambient.tv.companion.CompanionGamepadSession.attach(
             input, system.id, core.id, game.file.nameWithoutExtension, system.pointerInput,
+            touchRomExtension = game.entry.name.substringAfterLast('.', ""),
+            touchGameKey = game.saveKey,
+            touchGameVariant = RetroInputSettings.config.touchGameVariants[game.saveKey],
             onMenu = { latestCompanionMenu() },
             onRewind = { held -> companionRewinding = held && latestAvailability.rewind },
             onPointer = { port, pointer ->
@@ -1627,8 +1635,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     val types = runCatching { retroView.getControllers().getOrNull(port).orEmpty() }
                         .getOrDefault(emptyArray())
                     val requested = com.ambient.tv.companion.companionCoreDeviceType(kind)
-                    val selection = if (kind == null) {
-                        GameSettings.state.controllerType(core, port)
+                    // Dolphin accepts pointer/IR alongside its JOYPAD extension. Closing a
+                    // companion pointer must not reset Nunchuk, Classic or MotionPlus.
+                    val selection = if (core.id == "dolphin") null else if (kind == null) {
+                        GameSettings.state.controllerType(core, port, system.id)
                             ?.let { wanted -> types.firstOrNull { it.id == wanted } }
                             ?: types.firstOrNull { it.id >= 0 && (it.id and 255) == requested }
                     } else types.firstOrNull { it.id >= 0 && (it.id and 255) == requested }
@@ -1677,7 +1687,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val showGamePointer = gamePointerVisible(
         menuVisible = gameInputMode == GameInputMode.MENU || gameInputMode == GameInputMode.DIALOG,
         directPointer = system.pointerInput,
-        controllerTypes = List(RetroPorts.COUNT) { settings.controllerType(core, it) },
+        controllerTypes = List(RetroPorts.COUNT) { settings.controllerType(core, it, system.id) },
     )
     val hiddenPointer = remember(context) {
         android.view.PointerIcon.getSystemIcon(context, android.view.PointerIcon.TYPE_NULL)
@@ -1723,6 +1733,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             CompanionGamepadSession.setInteraction(input, companionInteraction, gameInputPage,
                 canResume = !stateRecoveryRequired && !stateBusy && !netplay.synchronizing)
             CompanionGamepadSession.setRewind(input, availability.rewind, rewindHistory.seconds)
+            CompanionGamepadSession.setTouchGameVariant(input, RetroInputSettings.config.touchGameVariants[game.saveKey])
         }
     }
     LaunchedEffect(input, handheld, coreInputDescriptions) {
@@ -1769,10 +1780,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         input.onPortChanged = changed@{ port ->
             if (destroyed) return@changed
             val range = RetroPadInput.ANALOG_MAX.toFloat()
-            LibretroDroid.onInputSnapshot(port, input.buttons(port),
-                input.analog(port, 0, 0) / range, input.analog(port, 0, 1) / range,
-                input.analog(port, 1, 0) / range, input.analog(port, 1, 1) / range,
-                input.trigger(port, 0) / range, input.trigger(port, 1) / range)
+            val sample = input.snapshot(port)
+            LibretroDroid.onInputSnapshot(port, sample.buttons,
+                sample.leftX / range, sample.leftY / range,
+                sample.rightX / range, sample.rightY / range,
+                sample.leftTrigger / range, sample.rightTrigger / range)
         }
         val onRemoved: (Int) -> Unit = { id ->
             input.deviceRemoved(id)
@@ -1881,6 +1893,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 onMenu = openMenu,
                 onButton = { button, pressed -> input.touchButton(button, pressed) },
                 onStick = { index, x, y -> input.touchStick(index, x, y) },
+                onFrame = input::touchState,
                 surface = { surfaceModifier ->
                     AndroidView(factory = { vulkanSurfaceHost ?: retroView }, modifier = surfaceModifier)
                 },
@@ -2737,11 +2750,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             GameControlsPanel()
                             GameDeviceTypesPanel(
                                 controllers = remember(open) { runCatching { retroView.getControllers() }.getOrDefault(emptyArray()) },
-                                current = { port -> settings.controllerType(core, port) },
+                                current = { port -> settings.controllerType(core, port, system.id) },
                                 enabled = !netplay.busy,
                                 onChoose = { port, type ->
                                     runCatching { retroView.setControllerType(port, type) }
-                                    GameSettings.update { it.withControllerType(core, port, type) }
+                                    GameSettings.update { it.withControllerType(core, port, type, system.id) }
                                 },
                             )
                             coreInputActions.forEachIndexed { port, actions ->

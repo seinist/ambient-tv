@@ -11,6 +11,8 @@ import com.ambient.tv.games.UnknownGameException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -168,7 +170,8 @@ class RommGameData @Inject constructor(
             acceptCached = !answered) { target, maxBytes, progress ->
             client.downloadRom(account, rom, target, maxBytes, progress)
         }
-        val chosen = GameSystems.forPreparedFile(file, rom.fsName, system.id) ?: system
+        val chosen = RommPlatforms.preparedSystem(file, rom.fsName, system)
+            ?: throw UnknownGameException(file.name)
         return PreparedGame(
             fileId = fileId,
             title = rom.displayTitle,
@@ -225,14 +228,16 @@ class RommGameData @Inject constructor(
             return false
         }
         setState(game, RommSyncState.CHECKING)
+        var coreDataReached = false
         val reached = lock(game).withLock {
             try {
                 val saves = client.saves(account, ref.romId)
                 pullSram(account, game, coreId, saves)
-                pullStates(account, game, coreStamp)
+                val statesComplete = pullStates(account, game, coreStamp)
                 pullCoreData(account, game, coreId, saves)
-                setState(game, RommSyncState.SYNCED)
-                true
+                coreDataReached = true
+                setState(game, if (statesComplete) RommSyncState.SYNCED else RommSyncState.PENDING)
+                statesComplete
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: RommAuthException) {
@@ -245,7 +250,8 @@ class RommGameData @Inject constructor(
             }
         }
         coreLock.withLock { beginCoreSession(game, coreId) }
-        if (reached && earlier != null && earlier != game.saveKey) scope.launch {
+        // An incomplete state inventory must not suppress a successful independent core-data transfer.
+        if (coreDataReached && earlier != null && earlier != game.saveKey) scope.launch {
             try {
                 pushCoreData(account, ref.serverKey, earlier)
             } catch (cancelled: CancellationException) {
@@ -299,49 +305,110 @@ class RommGameData @Inject constructor(
 
     // Firmware ---------------------------------------------------------------------------------
 
-    private suspend fun syncFirmware(account: RommAccount, game: PreparedGame) {
-        val ref = game.remote ?: return
+    private suspend fun syncFirmware(account: RommAccount, game: PreparedGame) = withContext(Dispatchers.IO) {
+        val ref = game.remote ?: return@withContext
+        val context = currentCoroutineContext()
+        fun readDigest(file: File): String? {
+            context.ensureActive()
+            val digest = try { GameBiosManager.md5(file) } catch (_: IOException) { null }
+            context.ensureActive()
+            return digest
+        }
         val directory = storage.systemDirectory(game)
+        val transaction = RommFirmwareDirectory(directory)
         val manifestFile = File(directory, FIRMWARE_MANIFEST)
-        val manifest = read(manifestFile, RommFirmwareManifest.serializer()) ?: RommFirmwareManifest()
+        val originalManifest = transaction.snapshot(manifestFile)
+        fun checkManifest() {
+            context.ensureActive()
+            transaction.checkFile(manifestFile, originalManifest)
+        }
+        // A corrupt or inaccessible ownership inventory is not an empty one.
+        val text = readRommCoreRecord(manifestFile, check = ::checkManifest)
+        checkManifest()
+        val manifest = if (text == null) RommFirmwareManifest()
+            else RommFirmwareManifestReader.decode(text) { context.ensureActive() }
+        checkManifest()
         val platformKey = ref.platformId.toString()
         val previous = manifest.platforms[platformKey].orEmpty()
         val kept = mutableMapOf<String, String>()
-        client.firmware(account, ref.platformId).forEach { firmware ->
-            val serverName = RommFiles.safeName(firmware.fileName) ?: return@forEach
-            // A known dump goes where the cores look for it, whatever RomM calls the file.
-            val known = game.system.bios.firstOrNull { bios ->
-                bios.file.equals(serverName, ignoreCase = true) ||
-                    (firmware.md5 != null && bios.md5.equals(firmware.md5, ignoreCase = true))
-            }
-            val name = known?.file ?: serverName
+        val verifiedFiles = mutableMapOf<File, java.nio.file.attribute.BasicFileAttributes>()
+        val snapshot = client.firmware(account, ref.platformId)
+        checkManifest()
+        val planned = snapshot.files.map { firmware ->
+            val serverName = RommFiles.safeName(firmware.fileName)
+                ?: throw IOException("Invalid firmware file name")
+            rommFirmwareName(serverName, firmware.md5, game.system.bios) to firmware
+        }
+        RommFirmwarePaths.validateTargets(directory, planned.map { it.first })
+        val others = manifest.platforms - platformKey
+        // Reject a prospective oversized inventory before mutating any local
+        // firmware. Each newly generated size:mtime:md5 record is at most 62
+        // ASCII characters; the conservative placeholder also bounds JSON bytes.
+        val projectedRecords = planned.associate { it.first to "0".repeat(64) }
+        val projected = RommFirmwareManifest(platforms = others + (platformKey to
+            if (snapshot.complete) projectedRecords else previous + projectedRecords))
+        RommFirmwareManifestReader.validate(projected) { context.ensureActive() }
+        if (client.json.encodeToString(RommFirmwareManifest.serializer(), projected).toByteArray().size >
+            MAX_ROMM_CORE_RECORD_BYTES) throw IOException("Prospective firmware manifest exceeds budget")
+        checkManifest()
+        val sharedHashes = RommFirmwareOwnership.constraints(
+            planned.map { (name, firmware) -> name to firmware.md5 }, others.values,
+        )
+        planned.forEach { (name, firmware) ->
             val target = File(directory, name)
-            val recorded = previous[name]
-            val current = if (target.isFile) "${target.length()}:${target.lastModified()}" else null
-            val sizeMatches = firmware.sizeBytes <= 0L || target.length() == firmware.sizeBytes
-            val upToDate = target.isFile && sizeMatches && recorded != null &&
-                recorded.substringBeforeLast(':') == current &&
-                (firmware.md5 == null || recorded.substringAfterLast(':').equals(firmware.md5, ignoreCase = true))
-            if (!upToDate) {
-                val partial = File(directory, "$name.partial")
-                try {
+            checkManifest()
+            val original = transaction.snapshot(target)
+            val sharedHash = sharedHashes[name]
+            val existing = RommFirmwareRecord.matchingDigest(
+                target, previous[name], firmware.sizeBytes, firmware.md5, ::readDigest,
+            )?.takeIf { sharedHash == null || it.equals(sharedHash, ignoreCase = true) }
+            transaction.checkFile(target, original)
+            val digest: String
+            val verified: java.nio.file.attribute.BasicFileAttributes
+            if (existing != null) {
+                digest = existing
+                verified = checkNotNull(original)
+            } else {
+                digest = RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5 ?: sharedHash,
+                    beforePublish = {
+                        checkManifest()
+                        transaction.checkFile(target, original)
+                    }) { partial ->
                     client.downloadFirmware(account, firmware, partial)
-                    val digest = GameBiosManager.md5(partial)
-                    if (firmware.md5 != null && !digest.equals(firmware.md5, ignoreCase = true)) {
-                        throw IOException("Firmware $serverName does not match its checksum on the server")
-                    }
-                    target.delete()
-                    if (!partial.renameTo(target)) throw IOException("Cannot store firmware $name")
-                } finally { partial.delete() }
+                }
+                checkManifest()
+                verified = transaction.snapshot(target) ?: throw IOException("Published firmware disappeared")
+                if (RommFirmwareRecord.matchingDigest(target, null, firmware.sizeBytes, digest, ::readDigest) == null)
+                    throw IOException("Published firmware changed")
+                transaction.checkFile(target, verified)
             }
-            kept[name] = "${target.length()}:${target.lastModified()}:${firmware.md5 ?: GameBiosManager.md5(target)}"
+            kept[name] = "${verified.size()}:${verified.lastModifiedTime().toMillis()}:$digest"
+            verifiedFiles[target] = verified
         }
         // Firmware removed on the server leaves this device's copy of it, too, unless another
         // platform of the server still uses a file of that name.
-        val others = manifest.platforms - platformKey
         val usedElsewhere = others.values.flatMapTo(hashSetOf()) { it.keys }
-        (previous.keys - kept.keys - usedElsewhere).forEach { File(directory, it).delete() }
-        write(manifestFile, RommFirmwareManifest.serializer(), RommFirmwareManifest(platforms = others + (platformKey to kept)))
+        fun checkVerifiedFiles() {
+            checkManifest()
+            for ((file, verified) in verifiedFiles) {
+                context.ensureActive()
+                transaction.checkFile(file, verified)
+            }
+        }
+        checkVerifiedFiles()
+        val currentPlatform = if (snapshot.complete) {
+            RommFirmwarePaths.removeStale(directory, previous, kept.keys, usedElsewhere, ::readDigest, ::checkManifest)
+            kept
+        } else {
+            // A wrapper without a total can contain valid new files, but cannot prove removals.
+            previous + kept
+        }
+        checkVerifiedFiles()
+        val updated = RommFirmwareManifest(platforms = others + (platformKey to currentPlatform))
+        RommFirmwareManifestReader.validate(updated) { context.ensureActive() }
+        transaction.writeManifest(manifestFile, originalManifest,
+            client.json.encodeToString(RommFirmwareManifest.serializer(), updated).toByteArray(),
+            ::checkManifest, ::checkVerifiedFiles)
     }
 
     /**
@@ -362,76 +429,146 @@ class RommGameData @Inject constructor(
 
     private suspend fun pullSram(account: RommAccount, game: PreparedGame, coreId: String, saves: List<RommAsset>) {
         if (game.remote == null) return
+        val context = currentCoroutineContext()
+        fun check() = context.ensureActive()
         val candidates = saves.filter { RommFiles.isSram(it.fileName) }
         val remote = candidates.filter { it.emulator == coreId }.maxByOrNull { RommLibrary.parseInstant(it.updatedAt) ?: 0L }
             ?: candidates.maxByOrNull { RommLibrary.parseInstant(it.updatedAt) ?: 0L }
             ?: return
-        val mirror = readMirror(game)
-        val known = mirror.sram
-        if (known != null && known.serverId == remote.id && known.updatedAt == remote.updatedAt) return
+        val known = readMirror(game).sram
         val local = storage.sramFile(game)
-        val localChanged = local.isFile && (known == null || known.local != stamp(local))
-        if (localChanged && local.lastModified() > (RommLibrary.parseInstant(remote.updatedAt) ?: 0L)) return
+        storage.preflightWrite(local)
+        // Do not mistake a missing local copy for an already mirrored save.
+        if (known != null && known.serverId == remote.id && known.updatedAt == remote.updatedAt &&
+            storage.statStrict(local)?.size()?.let { it in 1..MAX_SRAM_BYTES } == true) return
+        val original = RommSramSnapshot.capture({ storage.statStrict(local) },
+            { storage.read(local, MAX_SRAM_BYTES) }, ::check)
+        val localChanged = original.bytes.isNotEmpty() && !original.matchesMirror(known?.local)
+        if (localChanged && original.modified > (RommLibrary.parseInstant(remote.updatedAt) ?: 0L)) return
+        if (remote.sizeBytes !in 0L..MAX_SRAM_BYTES) throw IOException("Invalid SRAM download size")
         val bytes = client.assetBytes(account, remote.downloadPath ?: "/api/saves/${remote.id}/content", MAX_SRAM_BYTES)
-        if (localChanged) runCatching { local.copyTo(File(local.parentFile, local.name + ".before-server"), overwrite = true) }
-        storage.write(local, bytes)
-        writeMirror(game, readMirror(game).copy(sram = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, stamp(local))))
+        check()
+        if (bytes.isEmpty() || remote.sizeBytes > 0 && bytes.size.toLong() != remote.sizeBytes)
+            throw IOException("SRAM download size changed")
+        // Record the received bytes, not whatever a later checkpoint may write.
+        val receivedStamp = RommSramSnapshot.stampFor(bytes, 0L, ::check)
+        fun unchanged() = storage.matches(local, original.attributes, original.bytes, ::check)
+        if (localChanged) {
+            if (!unchanged()) throw IOException("SRAM changed during download")
+            val backup = File(local.parentFile, local.name + ".before-server")
+            storage.preflightWrite(backup)
+            storage.write(backup, original.bytes)
+        }
+        check()
+        if (!storage.writeIfUnchanged(local, bytes, ::unchanged))
+            throw IOException("SRAM changed during download")
+        check()
+        writeMirror(game, readMirror(game).copy(sram =
+            RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, receivedStamp)))
     }
 
     private suspend fun pushSram(account: RommAccount, game: PreparedGame, coreId: String) {
         val ref = game.remote ?: return
+        val context = currentCoroutineContext()
+        fun check() = context.ensureActive()
         val local = storage.sramFile(game)
-        if (!local.isFile || local.length() <= 0) return
-        val current = stamp(local)
+        storage.preflightWrite(local)
         val known = readMirror(game).sram
-        if (known != null && known.local == current) return
-        val bytes = storage.read(local) ?: return
+        val snapshot = RommSramSnapshot.capture({ storage.statStrict(local) },
+            { storage.read(local, MAX_SRAM_BYTES) }, ::check)
+        if (snapshot.bytes.isEmpty() || snapshot.matchesMirror(known?.local)) return
+        if (!storage.matches(local, snapshot.attributes, snapshot.bytes, ::check))
+            throw IOException("SRAM changed before upload")
         val name = RommFiles.safeName("${ref.baseName}.srm") ?: "game.srm"
-        val uploaded = client.uploadSave(account, ref.romId, coreId, name, bytes)
-        writeMirror(game, readMirror(game).copy(sram = RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, current)))
+        check()
+        val uploaded = client.uploadSave(account, ref.romId, coreId, name, snapshot.bytes)
+        check()
+        if (uploaded.id <= 0 || uploaded.romId != 0L && uploaded.romId != ref.romId ||
+            uploaded.sizeBytes < 0 || uploaded.sizeBytes > 0 && uploaded.sizeBytes != snapshot.bytes.size.toLong())
+            throw IOException("Invalid SRAM upload receipt")
+        // A concurrent checkpoint is left dirty, even if it has the same size and mtime.
+        writeMirror(game, readMirror(game).copy(sram = RommMirrorEntry(uploaded.id,
+            uploaded.fileName.ifBlank { name }, uploaded.updatedAt, snapshot.stamp)))
     }
 
     // Save states -----------------------------------------------------------------------------
 
-    private suspend fun pullStates(account: RommAccount, game: PreparedGame, coreStamp: String) {
-        val ref = game.remote ?: return
-        val copies = client.states(account, ref.romId)
+    private suspend fun pullStates(account: RommAccount, game: PreparedGame, coreStamp: String): Boolean {
+        val ref = game.remote ?: return true
+        val context = currentCoroutineContext()
+        val snapshot = client.stateAssets(account, ref.romId)
+        val copies = snapshot.assets
             .mapNotNull { asset -> RommStateNames.parse(asset.fileName, coreStamp)?.let { it to asset } }
             .groupBy { it.first.id }
             .mapValues { (_, list) -> list.sortedByDescending { RommLibrary.parseInstant(it.second.updatedAt) ?: 0L } }
         val remote = copies.mapValues { (_, list) -> list.first() }
-        // Older copies of the same state (left when a device replaced it while another kept the old one).
-        val superseded = copies.values.flatMap { list -> list.drop(1).map { it.second.id } }
-        val mirror = readMirror(game)
-        val local = states.list(game).associateBy { it.id }
-        val next = mirror.states.toMutableMap()
-        remote.forEach { (id, pair) ->
+        val observedIds = snapshot.assets.mapTo(hashSetOf()) { it.id }
+        var mirror = readMirror(game)
+        var complete = snapshot.complete
+        val superseded = mutableListOf<Long>()
+        for ((id, pair) in remote) {
+            context.ensureActive()
             val (entry, asset) = pair
-            val localEntry = local[id]
-            val action = RommStateSync.action(mirror.states[id], localEntry?.let { states.stamp(game, it) },
-                localEntry?.createdAt, asset)
-            when (action) {
-                RommStateSync.Action.KEEP -> Unit
+            val local = states.syncVersion(game, id)
+            val known = mirror.states[id]
+            val action = RommStateSync.action(known, local?.stamp, local?.entry?.createdAt, asset)
+            val matched = when (action) {
+                RommStateSync.Action.KEEP ->
+                    known != null && known.serverId == asset.id &&
+                        known.fileName == asset.fileName && known.updatedAt == asset.updatedAt
                 RommStateSync.Action.DOWNLOAD -> {
                     val bytes = client.assetBytes(account, asset.downloadPath ?: "/api/states/${asset.id}/content",
                         GameStateStore.MAX_STATE_BYTES)
                     val screenshot = asset.screenshot?.downloadPath?.let { path ->
-                        runCatching { client.assetBytes(account, path, MAX_SCREENSHOT_BYTES) }.getOrNull()
+                        try {
+                            client.assetBytes(account, path, MAX_SCREENSHOT_BYTES)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: IOException) {
+                            null // Optional image is not the state itself.
+                        }
                     }
-                    states.put(game, entry, bytes, screenshot)
-                    next[id] = RommMirrorEntry(asset.id, asset.fileName, asset.updatedAt, states.stamp(game, entry))
+                    context.ensureActive()
+                    val imported = states.importIfUnchanged(game, local, entry, bytes, screenshot)
+                    if (imported == null) {
+                        // A save, rename or delete while the network was suspended wins locally.
+                        complete = false
+                        continue
+                    }
+                    mirror = mirror.copy(states = mirror.states + (id to
+                        RommMirrorEntry(asset.id, asset.fileName, asset.updatedAt, imported.stamp)))
+                    writeMirror(game, mirror)
+                    true
                 }
             }
+            // Only a positively matched newest copy in a complete listing can retire old copies.
+            if (snapshot.complete && matched) {
+                val ordered = copies.getValue(id)
+                val dates = ordered.map { RommLibrary.parseInstant(it.second.updatedAt) }
+                val newest = dates.firstOrNull()
+                // An invalid or tied timestamp cannot prove which copy was superseded.
+                if (newest != null && dates.drop(1).all { it != null && it < newest })
+                    ordered.drop(1).forEach { superseded.add(it.second.id) }
+            }
         }
-        // States that were matched before and are gone on the server were deleted elsewhere.
-        mirror.states.forEach { (id, known) ->
-            if (id in remote) return@forEach
-            val localEntry = local[id]
-            if (localEntry != null && known.local == states.stamp(game, localEntry)) states.delete(game, localEntry)
-            next.remove(id)
+        if (snapshot.complete) {
+            // Absence is authoritative only for a complete inventory. A known ID whose name
+            // cannot be parsed is still present, not proof of a server deletion.
+            for ((id, known) in mirror.states.toList()) {
+                context.ensureActive()
+                if (id in remote || known.serverId in observedIds) continue
+                val local = states.syncVersion(game, id)
+                if (local != null && known.local == local.stamp &&
+                    !states.deleteIfUnchanged(game, local)) {
+                    complete = false
+                    continue
+                }
+                mirror = mirror.copy(states = mirror.states - id)
+                writeMirror(game, mirror)
+            }
         }
-        writeMirror(game, readMirror(game).copy(states = next))
-        superseded.forEach { id ->
+        for (id in superseded) {
+            context.ensureActive()
             try {
                 client.deleteStates(account, listOf(id))
             } catch (cancelled: CancellationException) {
@@ -440,61 +577,116 @@ class RommGameData @Inject constructor(
                 com.ambient.tv.diagnostics.DiagnosticLog.warn("romm", "old state copy not removed: ${error.message}")
             }
         }
+        return complete
     }
 
     private suspend fun pushStates(account: RommAccount, game: PreparedGame) {
         val ref = game.remote ?: return
+        val context = currentCoroutineContext()
         val local = states.list(game)
         var mirror = readMirror(game)
-        for (entry in local) {
-            val current = states.stamp(game, entry)
+        var changed = false
+        // Lazily obtain one complete remote inventory before deleting an old known asset.
+        // Another client may already have replaced that ID since the last mirror match.
+        var retirementInventory: Pair<Boolean, Map<Long, RommAsset>>? = null
+        suspend fun retire(known: RommMirrorEntry, stillAllowed: () -> Boolean = { true }): Boolean {
+            val inventory = retirementInventory ?: client.stateAssets(account, ref.romId).let {
+                (it.complete to it.assets.associateBy { asset -> asset.id }).also { indexed -> retirementInventory = indexed }
+            }
+            context.ensureActive()
+            if (!stillAllowed()) return false
+            return when (RommSaveAssetListing.retirement(inventory.first, inventory.second, known)) {
+                RommSaveAssetListing.Retirement.UNCONFIRMED -> false
+                RommSaveAssetListing.Retirement.ABSENT -> true
+                RommSaveAssetListing.Retirement.MATCHED -> {
+                    client.deleteStates(account, listOf(known.serverId))
+                    true
+                }
+            }
+        }
+        for (listed in local) {
+            context.ensureActive()
+            val current = states.syncVersion(game, listed.id)
+            if (current == null) {
+                changed = true
+                continue
+            }
+            val entry = current.entry
             val known = mirror.states[entry.id]
-            if (known != null && known.local == current) continue
-            val bytes = states.read(game, entry) ?: continue
-            val screenshot = states.screenshot(game, entry)?.let(storage::read)
-            val uploaded = client.uploadState(account, ref.romId, entry.coreId, RommStateNames.fileName(entry), bytes, screenshot)
-            // An automatic state or a renamed one gets a new file; the old one goes.
-            if (known != null && known.serverId != uploaded.id) client.deleteStates(account, listOf(known.serverId))
+            if (known != null && known.local == current.stamp) continue
+            val payload = states.syncPayload(game, current)
+            if (payload == null) {
+                changed = true
+                continue
+            }
+            val name = RommStateNames.fileName(payload.version.entry)
+            val uploaded = client.uploadState(account, ref.romId, entry.coreId, name, payload.bytes, payload.preview)
+            context.ensureActive()
+            if (uploaded.id <= 0 || uploaded.romId !in setOf(0L, ref.romId) || uploaded.fileName != name)
+                throw IOException("Invalid state upload receipt")
+            // Persist the successful receipt before attempting optional old-copy cleanup.
+            // A retry must not lose the identity of the state that was already uploaded.
             mirror = mirror.copy(states = mirror.states + (entry.id to
-                RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, current)))
+                RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, payload.version.stamp)))
             writeMirror(game, mirror)
+            if (known != null && known.serverId != uploaded.id && !retire(known))
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("romm", "Unconfirmed previous state copy retained")
+            if (states.syncVersion(game, entry.id) != payload.version) changed = true
         }
         val present = local.mapTo(hashSetOf()) { it.id }
-        mirror.states.filterKeys { it !in present }.forEach { (id, known) ->
-            client.deleteStates(account, listOf(known.serverId))
+        for ((id, known) in mirror.states.toList()) {
+            context.ensureActive()
+            if (id in present) continue
+            // A stale local enumeration must not authorize deletion of a newly created slot.
+            if (states.syncVersion(game, id) != null) {
+                changed = true
+                continue
+            }
+            if (!retire(known) { states.syncVersion(game, id) == null }) {
+                changed = true
+                continue
+            }
             mirror = mirror.copy(states = mirror.states - id)
             writeMirror(game, mirror)
+            if (states.syncVersion(game, id) != null) changed = true
         }
+        if (changed) throw IOException("Local save states changed during synchronization")
     }
 
     // Core data (memory cards, NAND, PSP SAVEDATA) --------------------------------------------
 
     /** Ends the recorded session: what changed in the save folder since it began is that game's. */
     private suspend fun finishCoreSession(serverKey: String): String? = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
+        val check = { context.ensureActive(); checkRommDataInterrupted() }
+        check()
         val sessionFile = coreSessionFile(serverKey)
-        val session = read(sessionFile, RommCoreSession.serializer()) ?: return@withContext null
+        val session = readCoreSession(serverKey, check) ?: return@withContext null
         val root = storage.remoteSavesDirectory(serverKey)
-        val mirror = readCore(serverKey, session.saveKey)
-        if (mirror != null) {
-            val changed = RommCoreData.changed(session.files, RommCoreData.scan(root))
-            val next = mirror.copy(files = mirror.files + changed)
-            if (next != mirror) writeCore(serverKey, session.saveKey, next)
-        }
-        sessionFile.delete()
-        session.saveKey.takeIf { mirror != null }
+        val mirror = readCore(serverKey, session.saveKey, check)
+            ?: throw IOException("Missing core data ownership for previous session")
+        val changed = RommCoreData.changed(session.files, RommCoreData.scan(root, check))
+        val next = mirror.copy(files = mirror.files + changed)
+        if (next != mirror) writeCore(serverKey, session.saveKey, next, check)
+        check()
+        if (!sessionFile.delete()) throw IOException("Cannot finalize core data session")
+        session.saveKey
     }
 
     /** Records the save folder as [game] starts. */
     private suspend fun beginCoreSession(game: PreparedGame, coreId: String) = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
+        val check = { context.ensureActive(); checkRommDataInterrupted() }
+        check()
         val ref = game.remote ?: return@withContext
-        val mirror = readCore(ref.serverKey, game.saveKey) ?: RommCoreMirror(ref.romId, coreId)
-        if (mirror.coreId != coreId || mirror.romId != ref.romId) {
-            writeCore(ref.serverKey, game.saveKey, mirror.copy(romId = ref.romId, coreId = coreId))
-        } else if (!coreMirrorFile(ref.serverKey, game.saveKey).isFile) {
-            writeCore(ref.serverKey, game.saveKey, mirror)
+        val files = RommCoreData.scan(storage.remoteSavesDirectory(ref.serverKey), check)
+        val existing = readCore(ref.serverKey, game.saveKey, check)
+        val mirror = existing ?: RommCoreMirror(ref.romId, coreId)
+        if (existing == null || mirror.coreId != coreId || mirror.romId != ref.romId) {
+            writeCore(ref.serverKey, game.saveKey, mirror.copy(romId = ref.romId, coreId = coreId), check)
         }
-        val files = RommCoreData.scan(storage.remoteSavesDirectory(ref.serverKey))
-        write(coreSessionFile(ref.serverKey), RommCoreSession.serializer(), RommCoreSession(game.saveKey, files))
+        writeCoreRecord(coreSessionFile(ref.serverKey), RommCoreSession.serializer(),
+            RommCoreSession(game.saveKey, files), check)
     }
 
     /** Before the core starts: files from the game's archive on the server where they are newer. */
@@ -502,21 +694,29 @@ class RommGameData @Inject constructor(
         val ref = game.remote ?: return
         val remote = saves.filter { RommCoreData.isBundle(it.fileName) }
             .maxByOrNull { RommLibrary.parseInstant(it.updatedAt) ?: 0L } ?: return
-        val known = coreLock.withLock { withContext(Dispatchers.IO) { readCore(ref.serverKey, game.saveKey) } }?.entry
+        val known = coreLock.withLock {
+            withContext(Dispatchers.IO) {
+                val context = currentCoroutineContext()
+                readCore(ref.serverKey, game.saveKey) { context.ensureActive(); checkRommDataInterrupted() }
+            }
+        }?.entry
         if (known != null && known.serverId == remote.id && known.updatedAt == remote.updatedAt) return
         val bytes = client.assetBytes(account, remote.downloadPath ?: "/api/saves/${remote.id}/content",
             RommCoreData.MAX_BUNDLE_BYTES)
         coreLock.withLock {
             withContext(Dispatchers.IO) {
+                val context = currentCoroutineContext()
+                val check = { context.ensureActive(); checkRommDataInterrupted() }
+                check()
                 val root = storage.remoteSavesDirectory(ref.serverKey)
-                val unpacked = RommCoreData.unpack(bytes, root, client.json)
-                val mirror = readCore(ref.serverKey, game.saveKey) ?: RommCoreMirror(ref.romId, coreId)
+                val mirror = readCore(ref.serverKey, game.saveKey, check) ?: RommCoreMirror(ref.romId, coreId)
+                val unpacked = RommCoreData.unpack(bytes, root, client.json, mirror.files, check)
                 val files = mirror.files + unpacked.paths
                 // Files only this device has, or has newer, still have to go up.
-                val localOnly = (files - unpacked.paths).any { File(root, it).isFile }
-                val local = if (unpacked.keptNewer || localOnly) "" else RommCoreData.digest(root, files)
+                val localOnly = RommCoreData.present(root, files - unpacked.paths, check).isNotEmpty()
+                val local = if (unpacked.keptNewer || localOnly) "" else RommCoreData.digest(root, files, check)
                 writeCore(ref.serverKey, game.saveKey, mirror.copy(files = files,
-                    entry = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, local)))
+                    entry = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, local)), check)
             }
         }
     }
@@ -526,22 +726,25 @@ class RommGameData @Inject constructor(
         class Packed(val romId: Long, val coreId: String, val bytes: ByteArray, val digest: String)
         val packed = coreLock.withLock {
             withContext(Dispatchers.IO) {
-                var mirror = readCore(serverKey, saveKey) ?: return@withContext null
+                val context = currentCoroutineContext()
+                val check = { context.ensureActive(); checkRommDataInterrupted() }
+                check()
+                var mirror = readCore(serverKey, saveKey, check) ?: return@withContext null
                 val root = storage.remoteSavesDirectory(serverKey)
-                val session = read(coreSessionFile(serverKey), RommCoreSession.serializer())
+                val session = readCoreSession(serverKey, check)
                 if (session?.saveKey == saveKey) {
-                    mirror = mirror.copy(files = mirror.files + RommCoreData.changed(session.files, RommCoreData.scan(root)))
+                    mirror = mirror.copy(files = mirror.files + RommCoreData.changed(session.files, RommCoreData.scan(root, check)))
                 }
-                val present = mirror.files.filterTo(linkedSetOf()) { File(root, it).isFile }
+                val present = RommCoreData.present(root, mirror.files, check)
                 mirror = mirror.copy(files = present)
-                writeCore(serverKey, saveKey, mirror)
+                writeCore(serverKey, saveKey, mirror, check)
                 if (present.isEmpty()) return@withContext null
-                val digest = RommCoreData.digest(root, present)
+                val digest = RommCoreData.digest(root, present, check)
                 if (mirror.entry?.local == digest) return@withContext null
-                val bytes = RommCoreData.pack(root, present, client.json) ?: run {
-                    com.ambient.tv.diagnostics.DiagnosticLog.warn("romm", "core data of $saveKey is too large to send")
-                    return@withContext null
-                }
+                val bytes = RommCoreData.pack(root, present, client.json, check)
+                    ?: throw IOException("Core data exceeds the upload budget")
+                if (RommCoreData.digest(root, present, check) != digest)
+                    throw IOException("Core data changed during upload preparation")
                 Packed(mirror.romId, mirror.coreId, bytes, digest)
             }
         } ?: return
@@ -549,23 +752,62 @@ class RommGameData @Inject constructor(
         val uploaded = client.uploadSave(account, packed.romId, emulator, RommCoreData.FILE_NAME, packed.bytes)
         coreLock.withLock {
             withContext(Dispatchers.IO) {
-                val mirror = readCore(serverKey, saveKey) ?: return@withContext
+                val context = currentCoroutineContext()
+                val check = { context.ensureActive(); checkRommDataInterrupted() }
+                check()
+                val mirror = readCore(serverKey, saveKey, check) ?: return@withContext
+                if (mirror.romId != packed.romId || mirror.coreId != packed.coreId) return@withContext
                 writeCore(serverKey, saveKey, mirror.copy(
-                    entry = RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, packed.digest)))
+                    entry = RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, packed.digest)), check)
             }
         }
     }
 
+    private fun coreRecordFile(serverKey: String, name: String): File {
+        val root = storage.remoteRoot(serverKey)
+        java.nio.file.Files.createDirectories(root.toPath())
+        return rommDataPath(rommDataRoot(root), "mirror/$name").toFile()
+    }
+
     private fun coreMirrorFile(serverKey: String, saveKey: String) =
-        File(storage.remoteRoot(serverKey), "mirror/$saveKey.core.json")
+        coreRecordFile(serverKey, "${rommCoreSaveKey(saveKey)}.core.json")
 
-    private fun coreSessionFile(serverKey: String) = File(storage.remoteRoot(serverKey), "mirror/session.json")
+    private fun coreSessionFile(serverKey: String) = coreRecordFile(serverKey, "session.json")
 
-    private fun readCore(serverKey: String, saveKey: String): RommCoreMirror? =
-        read(coreMirrorFile(serverKey, saveKey), RommCoreMirror.serializer())
+    private fun validateCorePaths(paths: Collection<String>) {
+        if (paths.size > RommCoreData.MAX_FILES || paths.any { !RommCoreData.tracked(it) })
+            throw IOException("Invalid core data ownership paths")
+    }
 
-    private fun writeCore(serverKey: String, saveKey: String, mirror: RommCoreMirror) =
-        write(coreMirrorFile(serverKey, saveKey), RommCoreMirror.serializer(), mirror)
+    private fun readCoreSession(serverKey: String, check: () -> Unit): RommCoreSession? =
+        readCoreRecord(coreSessionFile(serverKey), RommCoreSession.serializer(), check)?.also {
+            rommCoreSaveKey(it.saveKey)
+            validateCorePaths(it.files.keys)
+        }
+
+    private fun readCore(serverKey: String, saveKey: String, check: () -> Unit = ::checkRommDataInterrupted): RommCoreMirror? =
+        readCoreRecord(coreMirrorFile(serverKey, saveKey), RommCoreMirror.serializer(), check)?.also {
+            validateCorePaths(it.files)
+        }
+
+    private fun writeCore(serverKey: String, saveKey: String, mirror: RommCoreMirror, check: () -> Unit) {
+        validateCorePaths(mirror.files)
+        writeCoreRecord(coreMirrorFile(serverKey, saveKey), RommCoreMirror.serializer(), mirror, check)
+    }
+
+    private fun <T> readCoreRecord(file: File, serializer: kotlinx.serialization.KSerializer<T>, check: () -> Unit): T? {
+        val text = readRommCoreRecord(file, check = check) ?: return null
+        return try {
+            client.json.decodeFromString(serializer, text).also { check() }
+        } catch (error: kotlinx.serialization.SerializationException) {
+            throw IOException("Invalid core data ownership record", error)
+        }
+    }
+
+    private fun <T> writeCoreRecord(file: File, serializer: kotlinx.serialization.KSerializer<T>, value: T, check: () -> Unit) {
+        check()
+        writeRommCoreRecord(file, client.json.encodeToString(serializer, value).toByteArray(), check)
+    }
 
     // Files -------------------------------------------------------------------------------------
 
@@ -578,26 +820,40 @@ class RommGameData @Inject constructor(
 
     private fun mirrorFile(game: PreparedGame): File {
         val ref = requireNotNull(game.remote)
-        return File(storage.remoteRoot(ref.serverKey), "mirror/${game.saveKey}.json")
+        val directory = File(storage.remoteRoot(ref.serverKey), "mirror")
+        val path = directory.toPath()
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        if (!java.nio.file.Files.notExists(path, noFollow) &&
+            !java.nio.file.Files.isDirectory(path, noFollow))
+            throw IOException("Unsafe save mirror directory")
+        return File(directory, "${rommCoreSaveKey(game.saveKey)}.json")
     }
 
+    private val mirrorJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
     private suspend fun readMirror(game: PreparedGame): RommMirror = withContext(Dispatchers.IO) {
-        read(mirrorFile(game), RommMirror.serializer()) ?: RommMirror()
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        val file = mirrorFile(game)
+        if (java.nio.file.Files.notExists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            return@withContext RommMirror()
+        val bytes = storage.read(file, MAX_ROMM_SAVE_MIRROR_BYTES.toLong())
+            ?: throw IOException("Unreadable save mirror")
+        val text = bytes.decodeToString(throwOnInvalidSequence = true)
+        validateRommSaveJson(text) { context.ensureActive() }
+        val mirror = mirrorJson.decodeFromString(RommMirror.serializer(), text)
+        validateRommSaveMirror(mirror) { context.ensureActive() }
+        mirror
     }
 
     private suspend fun writeMirror(game: PreparedGame, mirror: RommMirror) = withContext(Dispatchers.IO) {
-        write(mirrorFile(game), RommMirror.serializer(), mirror)
+        val context = currentCoroutineContext()
+        validateRommSaveMirror(mirror) { context.ensureActive() }
+        val bytes = mirrorJson.encodeToString(RommMirror.serializer(), mirror).toByteArray()
+        if (bytes.size > MAX_ROMM_SAVE_MIRROR_BYTES) throw IOException("Save mirror exceeds size limit")
+        context.ensureActive()
+        storage.write(mirrorFile(game), bytes)
     }
-
-    private fun <T> read(file: File, serializer: kotlinx.serialization.KSerializer<T>): T? = runCatching {
-        if (!file.isFile) null else client.json.decodeFromString(serializer, file.readText())
-    }.getOrNull()
-
-    private fun <T> write(file: File, serializer: kotlinx.serialization.KSerializer<T>, value: T) {
-        storage.write(file, client.json.encodeToString(serializer, value).toByteArray())
-    }
-
-    private fun stamp(file: File) = "${file.length()}:${file.lastModified()}"
 
     companion object {
         const val SOURCE_NAME = "RomM"
@@ -606,7 +862,7 @@ class RommGameData @Inject constructor(
         /** One failed answer covers the rest of a game start, not later attempts. */
         private const val UNREACHABLE_SKIP_MS = 60_000L
         private val RETRY_DELAYS_MS = longArrayOf(30_000L, 120_000L, 600_000L)
-        private const val MAX_SRAM_BYTES = 32L * 1024 * 1024
+        private const val MAX_SRAM_BYTES = RommSramSnapshot.MAX_BYTES
         private const val MAX_SCREENSHOT_BYTES = 8L * 1024 * 1024
     }
 }

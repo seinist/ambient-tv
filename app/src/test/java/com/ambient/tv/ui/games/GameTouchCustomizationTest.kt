@@ -254,6 +254,97 @@ class GameTouchCustomizationTest {
         assertFalse(gameTouchPresentation("gamecube", "retropad").dualDpad)
     }
 
+    @Test fun vectrexOdysseyAndColecoProfilesUseNativeInputSlots() {
+        val vecx = gameTouchPresentation("vectrex")
+        assertEquals(GameTouchMode.ANALOG, vecx.preferredMode)
+        assertEquals("1", vecx.labels[RetroPadButton.A])
+        assertEquals("4", vecx.labels[RetroPadButton.Y])
+        val o2 = gameTouchPresentation("odyssey2")
+        assertEquals(GameTouchMode.DPAD, o2.preferredMode)
+        assertEquals("Action", o2.labels[RetroPadButton.B])
+        assertEquals("Keyboard", o2.labels[RetroPadButton.SELECT])
+        assertEquals("6", o2.labels[RetroPadButton.R3])
+        val coleco = gameTouchPresentation("colecovision")
+        assertEquals(GameTouchMode.DUAL, coleco.preferredMode)
+        assertTrue(coleco.dualDpad)
+        assertEquals("Red", coleco.labels[RetroPadButton.A])
+        assertEquals("Yellow", coleco.labels[RetroPadButton.B])
+        assertEquals("*", coleco.labels[RetroPadButton.START])
+        assertEquals("#", coleco.labels[RetroPadButton.SELECT])
+        assertEquals("9", coleco.stickActions[0][RetroPadButton.UP])
+        assertEquals("0", coleco.stickActions[0][RetroPadButton.RIGHT])
+        assertEquals("Blue", coleco.stickActions[1][RetroPadButton.RIGHT])
+    }
+
+    @Test fun newCoreProfilesExposeTheirActualInputsAndAutomaticVariants() {
+        val doom = gameTouchPresentation("doom")
+        assertEquals(GameTouchMode.DUAL, doom.preferredMode)
+        assertEquals("Fire", doom.labels[RetroPadButton.R2])
+        assertEquals("Use", doom.labels[RetroPadButton.Y])
+        assertEquals("classic", gameTouchVariant("doom", "auto", actions = mapOf(RetroPadButton.X to "Fire")))
+        assertEquals(GameTouchMode.DPAD, gameTouchPresentation("doom", "classic").preferredMode)
+        assertEquals("heretic-modern", gameTouchVariant("doom", "auto",
+            actions = mapOf(RetroPadButton.L2 to "Use Inventory Item")))
+        assertEquals("hexen-modern", gameTouchVariant("doom", "auto",
+            actions = mapOf(RetroPadButton.UP to "Fly Up")))
+        assertEquals("Fly ↑", gameTouchPresentation("doom", "hexen-modern").dpadActions[RetroPadButton.UP])
+        val quake = gameTouchPresentation("quake")
+        assertEquals("Swim ↑", quake.labels[RetroPadButton.Y])
+        assertEquals("classic-alt", gameTouchVariant("quake", "auto",
+            actions = mapOf(RetroPadButton.B to "Look Down")))
+        assertEquals("Jump", gameTouchPresentation("quake", "classic").labels[RetroPadButton.B])
+        val quake2 = gameTouchPresentation("quake2")
+        assertEquals("Inv", quake2.dpadActions[RetroPadButton.LEFT])
+        assertEquals("Use", quake2.dpadActions[RetroPadButton.RIGHT])
+        assertFalse(RetroPadButton.X in quake2.labels)
+        val mini = gameTouchPresentation("pokemini")
+        assertEquals(GameTouchMode.DPAD, mini.preferredMode)
+        assertEquals("Shake", mini.labels[RetroPadButton.L])
+        assertEquals("Power", mini.labels[RetroPadButton.SELECT])
+        assertEquals(setOf(RetroPadButton.A, RetroPadButton.B), mini.faces.toSet())
+        val intv = gameTouchPresentation("intellivision")
+        assertEquals(listOf("Disc", "1–9"), intv.stickLabels)
+        assertEquals("Left", intv.labels[RetroPadButton.A])
+        assertEquals("Right", intv.labels[RetroPadButton.B])
+        assertEquals("Keypad", intv.labels[RetroPadButton.L])
+        assertEquals("Enter", intv.labels[RetroPadButton.R2])
+        for (system in listOf("doom", "quake", "quake2", "pokemini", "intellivision")) {
+            for (variant in listOf("") + gameTouchVariants(system).map { it.first }) {
+                val p = gameTouchPresentation(system, variant)
+                assertNotEquals(GameTouchPresentation.Generic, p)
+                val mode = p.preferredMode ?: GameTouchMode.DPAD
+                val layout = gameTouchLayout(mode, 393f, 520f, true, presentation = p)
+                assertEquals(p.labels.keys - setOf(RetroPadButton.UP, RetroPadButton.DOWN,
+                    RetroPadButton.LEFT, RetroPadButton.RIGHT), layout.buttons.keys)
+            }
+        }
+    }
+
+    @Test fun wiiExtensionsUseTheActualDolphinButtonSlotsOnBothTouchSurfaces() {
+        assertEquals("classic", gameTouchVariant("wii", "auto", actions = mapOf(
+            RetroPadButton.L to "ZL", RetroPadButton.R to "ZR")))
+        assertEquals("classicpro", gameTouchVariant("wii", "auto", actions = mapOf(
+            RetroPadButton.L2 to "ZL", RetroPadButton.R2 to "ZR")))
+        assertEquals("gamecube", gameTouchVariant("wii", "auto", actions = mapOf(
+            RetroPadButton.L3 to "L-Analog", RetroPadButton.R3 to "R-Analog")))
+        assertEquals(gameTouchPresentation("gamecube"), gameTouchPresentation("wii", "gamecube"))
+        assertEquals(GameTouchMode.DPAD, gameTouchPresentation("wii", "sideways").preferredMode)
+        assertEquals(GameTouchMode.HYBRID, gameTouchPresentation("wii", "nunchuk").preferredMode)
+        for (variant in listOf("remote", "sideways", "nunchuk", "classic", "classicpro")) {
+            val artwork = com.ambient.tv.ui.settings.consoleArtwork("wii", variant)
+            val touch = gameTouchPresentation("wii", variant)
+            for (key in artwork.keys.filter { it.target != null && it.target !in setOf(
+                    RetroPadButton.UP, RetroPadButton.DOWN, RetroPadButton.LEFT, RetroPadButton.RIGHT) }) {
+                // Both paths describe the same input slot, including triggers and extension keys.
+                val expected = when (key.label) {
+                    "Shake W" -> if (variant == "remote") "Shake" else "Shake W"
+                    else -> key.label
+                }
+                assertEquals("$variant/${key.id}", expected, touch.labels[key.target!!])
+            }
+        }
+    }
+
     @Test fun variantDefaultsAndSpecialControllerButtonsFollowTheCoreContract() {
         assertEquals("sms", gameTouchVariant("megadrive", "auto", "game.sms"))
         assertEquals("gg", gameTouchVariant("megadrive", "auto", "game.gg"))

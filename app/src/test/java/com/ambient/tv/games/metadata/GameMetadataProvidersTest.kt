@@ -13,6 +13,18 @@ class GameMetadataProvidersTest {
         GameMetadataQuery(system, "Tetris", filename, language = "de", region = "eu")
     private fun payload(raw: String): JsonObject = Json.parseToJsonElement(raw).jsonObject
 
+    @Test fun quakePrimaryDoesNotFallBackToGenericPakArtwork() {
+        val primary = query("quake", "pak0.pak.zip").copy(title = "Quake Mission Pack 1: Scourge of Armagon")
+        val candidates = GameMetadataPlatforms.libretroCandidates(primary, listOf("pak0", "pak0.pak"))
+        assertTrue(candidates.isNotEmpty())
+        assertTrue(candidates.all { it.metadata.canonicalTitle.contains("Armagon") })
+        assertTrue(GameMetadataPlatforms.libretroCandidates(primary.copy(title = "pak0")).isEmpty())
+        val pinned = GameMetadataPlatforms.libretroCandidates(primary.copy(providerGameId = "Quake|pak0"))
+        assertEquals("Quake|pak0", pinned.single().metadata.providerGameId)
+        val ordinary = GameMetadataPlatforms.libretroCandidates(query("snes", "pak0.sfc").copy(title = "pak0"))
+        assertTrue(ordinary.isNotEmpty())
+    }
+
     @Test fun dsAndDsiUseOfficialThumbnailNamespacesAndPspUsesCanonicalCatalogNames() {
         val ds = GameMetadataPlatforms.forQuery(query("nds", "Game.nds"))
         assertEquals(listOf("Nintendo - Nintendo DS", "Nintendo - Nintendo DSi"), ds.map { it.libretro })
@@ -49,6 +61,32 @@ class GameMetadataProvidersTest {
             GameMetadataPlatforms.automaticProviders(query("psp"), gamesDb, listOf(libretro)))
         assertTrue(GameMetadataPlatforms.automaticProviders(query("unknown-system"), libretro, available).isEmpty())
         assertTrue(GameMetadataPlatforms.automaticProviders(query("psp"), "none", available).isEmpty())
+    }
+
+    @Test fun extendedSystemsUseVerifiedProviderNamespaces() {
+        val expected = mapOf("doom" to ("DOOM" to 290), "quake" to ("Quake" to null),
+            "quake2" to ("Quake II" to null), "pokemini" to ("Nintendo - Pokemon Mini" to 211),
+            "intellivision" to ("Mattel - Intellivision" to 115), "3do" to ("The 3DO Company - 3DO" to 29),
+            "vectrex" to ("GCE - Vectrex" to 102), "odyssey2" to ("Magnavox - Odyssey2" to 104),
+            "colecovision" to ("Coleco - ColecoVision" to 48))
+        for ((system, identity) in expected) {
+            val platform = GameMetadataPlatforms.forQuery(query(system)).single()
+            assertEquals(system, identity.first, platform.libretro)
+            assertEquals(system, identity.second, platform.screenScraper)
+            assertEquals(identity.first.replace(' ', '_'), GameMetadataPlatforms.libretroThumbnailRepositories[identity.first])
+        }
+        val cart = GameMetadataPlatforms.forQuery(query("jaguar", "Game.j64")).single()
+        assertEquals("Atari - Jaguar", cart.libretro)
+        assertEquals(27, cart.screenScraper)
+        for (suffix in listOf("cue", "chd", "cdi")) {
+            val cd = GameMetadataPlatforms.forQuery(query("jaguar", "Game.$suffix")).single()
+            assertNull(cd.libretro)
+            assertEquals(171, cd.screenScraper)
+        }
+        assertEquals(listOf(27, 171), GameMetadataPlatforms.forQuery(query("jaguar", "Game.zip")).map { it.screenScraper })
+        assertEquals(listOf(171), GameMetadataPlatforms.forQuery(query("jaguar", "Game.CHD.ZIP")).map { it.screenScraper })
+        assertEquals(listOf(27), GameMetadataPlatforms.forQuery(query("jaguar", "Game.J64.7Z")).map { it.screenScraper })
+        assertEquals(listOf(27, 171), GameMetadataPlatforms.forQuery(query("jaguar", "Game.v1.zip")).map { it.screenScraper })
     }
 
     @Test fun combinedSystemsUseTheRomExtensionAndNeverDefaultToUnrelatedPlatforms() {
@@ -145,7 +183,10 @@ class GameMetadataProvidersTest {
         assertTrue(choices.drop(1).none { it.catalogMatch })
         val many = GameMetadataPlatforms.libretroCandidates(query("megadrive", "Sonic.zip"),
             (1..1000).map { "Sonic $it (Europe)" })
-        assertTrue(many.size <= 30)
+        assertEquals(30, many.size)
+        val platforms = GameMetadataPlatforms.forQuery(query("megadrive", "Sonic.zip")).mapNotNull { it.libretro }
+        val expectedIds = (1..1000).flatMap { number -> platforms.map { "$it|Sonic $number (Europe)" } }.take(30)
+        assertEquals(expectedIds, many.map { it.metadata.providerGameId })
     }
 
     @Test fun screenScraperPreservesLocalizedMetadataButStripsAllCredentialsFromMedia() {
@@ -160,6 +201,29 @@ class GameMetadataProvidersTest {
         assertEquals("box-2D(eu)", artwork.queryParameter("media"))
         assertEquals(setOf("jeuid", "media"), artwork.queryParameterNames)
         assertFalse(result.metadata.toString().contains("secret"))
+    }
+
+    @Test fun screenScraperSkipsBlankPreferredRecordsBeforeRegionalFallback() {
+        val raw = payload("""{"response":{"jeu":{"id":"123","systeme":{"id":"9"},
+            "noms":[{"region":"eu","text":" "},{"region":"wor","text":"World"},{"region":"eu","text":"Europe"}],
+            "synopsis":{"de":" ","en":"English","synopsis_de":"Deutsch"},
+            "dates":[{"region":"eu","text":""},{"region":"us","text":"1990"},{"region":"eu","text":"1989"}]}}}""")
+        val metadata = parseScreenScraper(raw, query(), setOf(9), true).single().metadata
+        assertEquals("Europe", metadata.title)
+        assertEquals("Deutsch", metadata.summary)
+        assertEquals(1989, metadata.year)
+    }
+
+    @Test fun providerObjectTextSkipsBlankAliasesButPreservesNonblankValues() {
+        for (raw in listOf(
+            """{"text":"","name":"Title"}""",
+            """{"text":"  ","name":null,"nom":"Title"}""",
+            """{"text":[],"name":{},"nom":" ","value":"Title"}""",
+        )) assertEquals("Title", payload(raw).scalarText())
+        assertEquals(" First ", payload("""{"text":" First ","name":"Second"}""").scalarText())
+        assertEquals("0", payload("""{"text":0,"name":"Second"}""").scalarText())
+        assertEquals("", payload("""{"text":" ","name":null,"nom":{},"value":""}""").scalarText())
+        assertEquals(" ", Json.parseToJsonElement("\" \"").scalarText())
     }
 
     @Test fun screenScraperArtworkChoicesRetainAllRegionsWithinTheMatchedGame() {

@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import struct
 import unittest
-from core_acceleration_audit import AUDITED, audit_acceleration, compiler_commands, defines, requirements
+from core_acceleration_audit import AUDITED, audit_acceleration, compiler_commands, compile_source, defines, requirements
 from unittest.mock import patch
 from core_link_evidence import target_commands
 
@@ -204,12 +204,12 @@ class CoreBuildPolicyTest(unittest.TestCase):
             self.assertTrue(patched_sources(core["core"], "arm64-v8a", "optimized"))
         self.assertIn("Common/Thread/ThreadManager.cpp", patched_sources("ppsspp", "arm64-v8a", "optimized"))
         self.assertIn("src/memfile.h", patched_sources("noods", "arm64-v8a", "baseline"))
-        self.assertFalse(patched_sources("picodrive", "x86", "optimized"))
+        self.assertEqual(patched_sources("picodrive", "x86", "optimized"), {"pico/sound/mix.c"})
         self.assertNotIn("libco/arm.c", patched_sources("bsnes", "arm64-v8a", "optimized"))
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root/"a.d").write_text("a.o: src/a.cpp \\\n src/b.h\nsrc/b.h:\n")
-            self.assertEqual(source_dependencies(["-c", "src/a.cpp", "-MF", "a.d"], root),
+            self.assertEqual(source_dependencies(["-MMD", "-c", "src/a.cpp", "-MF", "a.d"], root),
                              {root/"src/a.cpp", root/"src/b.h"})
 
     def test_pgo_acceleration_matches_optimized(self):
@@ -246,6 +246,47 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(all(item["profile"] == "baseline" for item in matrix))
         self.assertEqual(len({item["artifact"] for item in matrix}), len(matrix))
 
+    def test_catalog_rejects_malformed_field_types(self):
+        from copy import deepcopy
+        from core_build_policy import validate_catalog
+        validate_catalog(self.catalog)
+        fixture = {"abis": ["arm64-v8a"], "cores": [
+            {"core": "fixture", "repo": "https://github.com/example/core",
+             "commit": "a" * 40, "build": "ndk", "jni": "."}]}
+        validate_catalog(fixture)
+        malformed = (None, True, 17, [], {}, ["arm64-v8a"], {"arm64-v8a": True})
+        for field in ("core", "repo", "commit", "build", "jni", "extended"):
+            for value in malformed:
+                if field == "extended" and isinstance(value, bool):
+                    continue
+                broken = deepcopy(fixture)
+                broken["cores"][0][field] = value
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    validate_catalog(broken)
+        for value in (None, True, 17, "arm64-v8a", [], {}, {"arm64-v8a": True},
+                      [None], [[]], [{}], ["arm64-v8a", "arm64-v8a"]):
+            broken = deepcopy(fixture)
+            broken["cores"][0]["abis"] = value
+            with self.subTest(core_abis=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+            broken = deepcopy(fixture)
+            broken["abis"] = value
+            with self.subTest(catalog_abis=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+        for value in ("", " ", "../outside", "/absolute", "foo/../bar"):
+            broken = deepcopy(fixture)
+            broken["cores"][0]["jni"] = value
+            with self.subTest(jni=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+        broken = deepcopy(fixture)
+        del broken["cores"][0]["jni"]
+        with self.assertRaises(ValueError):
+            validate_catalog(broken)
+        for flag in (True, False):
+            valid = deepcopy(fixture)
+            valid["cores"][0].update(extended=flag, abis=["arm64-v8a"])
+            self.assertEqual(validate_catalog(valid)[2], ["fixture"])
+
     def test_catalog_matches_app_and_abi_restrictions(self):
         import re
         app = (Path(__file__).resolve().parents[1] / "app/src/main/java/com/ambient/tv/games/GameSystems.kt").read_text()
@@ -271,21 +312,28 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(all(item["artifact"].startswith("candidate-") for item in matrix))
 
     def test_pr_comparison(self):
-        matrix = plan(self.catalog, "pull_request", "refs/pull/1/merge", False)["include"]
+        matrix = plan(self.catalog, "pull_request", "refs/pull/1/merge", False,
+                      pr_diagnostics_only=True)["include"]
         self.assertLessEqual(len(matrix), 256)
         self.assertEqual({item["core"] for item in matrix if item["profile"] == "core-hotpaths"},
                          {core["core"] for core in self.catalog["cores"] if not core.get("extended")} - {"picodrive", "snes9x2010"})
         self.assertIn(("picodrive", "picodrive-sh2"), {(j["core"], j["profile"]) for j in matrix})
         self.assertIn(("snes9x2010", "snes9x2010-threaded"), {(j["core"], j["profile"]) for j in matrix})
+        # The reusable PR workflow builds each public profile in ABI shards.
+        public = []
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            for abi in (["arm64-v8a"] if profile == "optimized-a57" else self.catalog["abis"]):
+                public += plan(self.catalog, "workflow_dispatch", "refs/heads/feature", False,
+                               abis=abi, profile=profile)["include"]
         for core in self.catalog["cores"]:
-            if core.get("extended"):
-                actual = {(item["abi"], item["profile"]) for item in matrix if item["core"] == core["core"]}
-                expected = {(abi, profile) for abi in core.get("abis", self.catalog["abis"])
-                            for profile in ("baseline", "optimized")}
+            actual = {(item["abi"], item["profile"]) for item in public if item["core"] == core["core"]}
+            supported = core.get("abis", self.catalog["abis"])
+            expected = {(abi, profile) for abi in supported for profile in ("baseline", "optimized")}
+            if "arm64-v8a" in supported:
                 expected.add(("arm64-v8a", "optimized-a57"))
-                self.assertEqual(actual, expected)
+            self.assertEqual(actual, expected)
         self.assertEqual({item["profile"] for item in matrix},
-                         {"baseline", "thinlto", "picodrive-sh2", "tune-a57", "o3", "o3-thinlto", "snes9x2010-threaded", "core-hotpaths", "optimized", "optimized-a57"})
+                         {"thinlto", "picodrive-sh2", "tune-a57", "o3", "o3-thinlto", "snes9x2010-threaded", "core-hotpaths"})
         self.assertEqual(len({item["artifact"] for item in matrix}), len(matrix))
         self.assertEqual([item["makevars"] for item in matrix if item["profile"] == "picodrive-sh2"], ["use_sh2drc=1"])
 
@@ -504,6 +552,64 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(audit_acceleration(pico+[["-DDRC_SH2", "-c", "src/cpu/sh2/compiler.c"]],
                                           "picodrive", "arm64-v8a", "picodrive-sh2")["sh2_dynarec"])
 
+    def test_compile_source_ignores_non_source_operands(self):
+        cases = [
+            (["-c", "-include", "forced.c", "src/core.cpp", "-o", "out.o"], "src/core.cpp"),
+            (["-include", "forced.c", "src/core.cpp", "-c", "-MF", "deps.c", "-MT", "target.c"], "src/core.cpp"),
+            (["-c", "-I", "include.c", "-imacros", "macros.c", "-Xclang", "forwarded.c", "actual.S"], "actual.S"),
+            (["-c", "-include", "forced.c", "actual.txt"], None),
+            (["-c", "a.c", "b.c"], None),
+            (["-c", "foo.c", "-o"], None),
+            (["-c", "--", "-name.c"], "-name.c"),
+            (["-c", "asm.asm", "-f", "elf64", "-o", "asm.o", "asm.asm"], "asm.asm"),
+            (["-c", "src\\cpu.c"], "src/cpu.c"),
+            (["-shared", "a.c"], None),
+            (["-c", "src/a.c", "-D", "NAME=other.c", "-o", "output.c"], "src/a.c"),
+        ]
+        for args, expected in cases:
+            with self.subTest(args=args):
+                self.assertEqual(compile_source(args), expected)
+
+    def test_compile_source_requires_real_object_action(self):
+        for action in ("-E", "-S", "-M", "-MM", "-fsyntax-only", "-###",
+                       "--analyze", "-analyze", "-emit-ast", "-rewrite-objc",
+                       "-extract-api", "--help", "--version"):
+            for args in ([action, "-c", "core.c"], ["-c", "core.c", action]):
+                with self.subTest(args=args):
+                    self.assertIsNone(compile_source(args))
+        for option in ("-o", "-include", "-Xclang", "-Xassembler", "-Xlinker",
+                       "-Xpreprocessor", "-Xanalyzer", "-mllvm", "-D", "-U"):
+            with self.subTest(option=option):
+                self.assertIsNone(compile_source([option, "-c", "core.c"]))
+        self.assertIsNone(compile_source(["--", "-c", "core.c"]))
+        for args in (["-c", "core.c", "-MD", "-MF", "core.d"],
+                     ["-c", "core.c", "-MMD", "-MP"],
+                     ["-c", "core.c", "-o", "-S"],
+                     ["-c", "core.c", "-D", "-E"],
+                     ["-c", "--", "-S", "core.c"]):
+            with self.subTest(args=args):
+                self.assertEqual(compile_source(args), "core.c")
+        log = ("clang -DHAVE_DYNAREC -DMMAP_JIT_CACHE -E -c cpu_threaded.c\n"
+               "clang -c arm/arm64_stub.S -o b.o\n")
+        with self.assertRaisesRegex(ValueError, "missing compiled acceleration evidence"):
+            audit_acceleration(list(compiler_commands(log)), "gpsp", "arm64-v8a", "baseline")
+
+    def test_acceleration_macros_ignore_driver_operands(self):
+        for option in ("-o", "-include", "-imacros", "-MF", "-MT", "-Xlinker",
+                       "-Xassembler", "-mllvm"):
+            with self.subTest(option=option):
+                self.assertEqual(defines([option, "-DFAKE=1"]), {})
+                self.assertEqual(defines(["-DREAL=1", option, "-UREAL"]), {"REAL": "1"})
+        self.assertEqual(defines(["-DREAL=1", "--", "-UREAL", "-DFAKE"]), {"REAL": "1"})
+        self.assertEqual(defines(["-DREAL=1", "-Xclang", "-UREAL"]), {})
+        self.assertEqual(defines(["-DREAL=1", "-Xpreprocessor", "-U", "-Xpreprocessor", "REAL"]), {})
+        self.assertEqual(defines(["-DREAL=1", "-Wp,-UREAL"]), {})
+        self.assertEqual(defines(["-D", "REAL=1", "-U", "REAL", "-DREAL=2"]), {"REAL": "2"})
+        log = ("clang -c cpu_threaded.c -DHAVE_DYNAREC -o -DMMAP_JIT_CACHE\n"
+               "clang -c arm/arm64_stub.S -o b.o\n")
+        with self.assertRaisesRegex(ValueError, "missing compiled acceleration evidence"):
+            audit_acceleration(list(compiler_commands(log)), "gpsp", "arm64-v8a", "baseline")
+
     def test_response_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -513,6 +619,43 @@ class CoreBuildPolicyTest(unittest.TestCase):
             self.assertTrue(audit_acceleration(commands, "gpsp", "arm64-v8a", "baseline")["dynarec"])
             with self.assertRaises(ValueError):
                 list(compiler_commands("clang @../outside.rsp", root, root, strict=True))
+
+    def test_response_file_aggregate_limits_and_cycles(self):
+        import core_acceleration_audit as audit
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "leaf.rsp").write_text("x 'two words' #literal")
+            (root / "nested.rsp").write_text("@leaf.rsp -c @leaf.rsp")
+            expected = ["x", "two words", "#literal", "-c", "x", "two words", "#literal"]
+            self.assertEqual(audit.expand_response(["@nested.rsp"], root, root), expected)
+            with patch.object(audit, "RESPONSE_TOTAL_LIMIT", 44):
+                self.assertEqual(audit.expand_response(["@leaf.rsp"] * 2, root, root),
+                                 expected[:3] * 2)
+                with self.assertRaisesRegex(ValueError, "byte budget"):
+                    audit.expand_response(["@leaf.rsp"] * 3, root, root)
+            with patch.object(audit, "RESPONSE_FILE_LIMIT", 20):
+                with self.assertRaisesRegex(ValueError, "byte budget"):
+                    audit.expand_response(["@leaf.rsp"], root, root)
+            with patch.object(audit, "RESPONSE_TOKEN_LIMIT", 8):
+                self.assertEqual(audit.expand_response(["@leaf.rsp"] * 2, root, root),
+                                 expected[:3] * 2)
+                with self.assertRaisesRegex(ValueError, "argument count"):
+                    audit.expand_response(["@leaf.rsp"] * 3, root, root)
+            (root / "a.rsp").write_text("@b.rsp")
+            (root / "b.rsp").write_text("@a.rsp")
+            with self.assertRaisesRegex(ValueError, "cycle"):
+                audit.expand_response(["@a.rsp"], root, root)
+            (root / "empty.rsp").write_text("")
+            with patch.object(audit, "RESPONSE_TOKEN_LIMIT", 4):
+                self.assertEqual(audit.expand_response(["@empty.rsp"] * 4, root, root), [])
+                with self.assertRaisesRegex(ValueError, "argument count"):
+                    audit.expand_response(["@empty.rsp"] * 5, root, root)
+            with patch.object(audit, "RESPONSE_REFERENCE_LIMIT", 4):
+                self.assertEqual(audit.expand_response(["@empty.rsp"] * 4, root, root), [])
+                with self.assertRaisesRegex(ValueError, "reference count"):
+                    audit.expand_response(["@empty.rsp"] * 5, root, root)
+            (root / "crlf.rsp").write_bytes(b"'a\r\nb'\r\n-c")
+            self.assertEqual(audit.expand_response(["@crlf.rsp"], root, root), ["a\nb", "-c"])
 
     def test_compiler_log_diagnostics_do_not_trip_strict_parser(self):
         # Clang diagnostics can quote source text containing a tool path. That is

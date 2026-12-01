@@ -5,13 +5,14 @@ package com.ambient.tv.games.metadata
  * ROM checksum, nothing else. Libretro's box art uses the same names, so a game named from them
  * gets its cover automatically. Combined Ambient systems take the DATs of every console they
  * play. Disc-system catalogs are title-search only: the library never hashes a disc image.
+ * Engine DATs describe individual WAD/PAK files, not complete installation directories.
  */
 internal object GameNameDatabases {
     private const val NO_INTRO = "metadat/no-intro/"
     // Lynx and 7800 dumps usually keep their header; No-Intro lists them without it.
     private const val HEADERED = "metadat/headered/"
     private const val REDUMP = "metadat/redump/"
-    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu")
+    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "3do")
     fun usesChecksums(systemId: String): Boolean = systemId !in titleOnly
 
     private val files: Map<String, List<String>> = mapOf(
@@ -41,6 +42,16 @@ internal object GameNameDatabases {
         "lynx" to listOf(HEADERED + "Atari - Lynx", NO_INTRO + "Atari - Lynx"),
         "a2600" to listOf(NO_INTRO + "Atari - 2600"),
         "a5200" to listOf(NO_INTRO + "Atari - 5200"),
+        "doom" to listOf("dat/DOOM"),
+        "quake" to listOf("dat/Quake"),
+        "quake2" to listOf("dat/Quake II"),
+        "pokemini" to listOf(NO_INTRO + "Nintendo - Pokemon Mini"),
+        "jaguar" to listOf(NO_INTRO + "Atari - Jaguar", REDUMP + "Atari - Jaguar CD"),
+        "3do" to listOf(REDUMP + "The 3DO Company - 3DO"),
+        "intellivision" to listOf(NO_INTRO + "Mattel - Intellivision"),
+        "vectrex" to listOf(NO_INTRO + "GCE - Vectrex"),
+        "odyssey2" to listOf(NO_INTRO + "Magnavox - Odyssey2", NO_INTRO + "Philips - Videopac+"),
+        "colecovision" to listOf(NO_INTRO + "Coleco - ColecoVision"),
         "a7800" to listOf(HEADERED + "Atari - 7800", NO_INTRO + "Atari - 7800"),
         "c64" to listOf(NO_INTRO + "Commodore - 64"),
         "vic20" to listOf(NO_INTRO + "Commodore - VIC-20"),
@@ -49,6 +60,10 @@ internal object GameNameDatabases {
 
     /** Paths below libretro-database's root; empty for a system without one. */
     fun files(systemId: String): List<String> = files[systemId].orEmpty()
+
+    // The upstream root dat/ directory is not a general download endpoint. Permit only
+    // the exact registered catalogs, including the engine title catalogs.
+    val rootDatFiles: Set<String> = files.values.flatten().filter { it.startsWith("dat/") }.toSet()
 
     val systems: Set<String> get() = files.keys
 }
