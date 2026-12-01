@@ -343,6 +343,10 @@ internal class Media3FsrcnnxShaderProgram(
         }
         groups
     }
+    // Resolve group starts once; no boxed map lookup in the per-frame pass loop.
+    private val fusedByPass = arrayOfNulls<FusedGroup>(passes.size).also { lookup ->
+        for (group in fusedGroups.values) lookup[group.start] = group
+    }
     private val groupedPasses = BooleanArray(passes.size).also { covered ->
         for (group in fusedGroups.values) for (index in group.start until group.start + group.count) {
             covered[index] = true
@@ -450,7 +454,7 @@ void main() {
             frameTargets.render(es3) {
                 media3LinearFilter(inputTexId)
                 for (index in programs.indices) {
-                    val group = fusedGroups[index]
+                    val group = fusedByPass[index]
                     if (group != null) {
                         focus(group.fbo, width, height)
                         group.program.draw(inputTexId)
