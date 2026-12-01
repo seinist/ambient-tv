@@ -103,8 +103,7 @@ impl Buffer{
             b.buffer=d.create_buffer(&vk::BufferCreateInfo::default().size(size).usage(usage)
                 .sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
             let req=d.get_buffer_memory_requirements(b.buffer);
-            let index=(0..core.memory.memory_type_count).find(|&i|req.memory_type_bits&(1<<i)!=0 &&
-                core.memory.memory_types[i as usize].property_flags.contains(flags)).ok_or("HDR statistics memory type")?;
+            let index=core.memory.required(req.memory_type_bits,flags).ok_or("HDR statistics memory type")?;
             b.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(index),None).map_err(err)?;
             d.bind_buffer_memory(b.buffer,b.memory,0).map_err(err)?;
         }

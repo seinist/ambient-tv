@@ -16,6 +16,8 @@ mod gpu;
 pub mod resident;
 #[cfg(feature = "vulkan")]
 mod resident_vulkan;
+#[cfg(feature = "vulkan")]
+mod vulkan_memory;
 #[cfg(all(target_os="android",feature="vulkan"))]
 mod mediacodec_reader;
 #[cfg(all(target_os="android",feature="vulkan"))]

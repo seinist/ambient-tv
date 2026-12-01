@@ -4,6 +4,7 @@
 //! a GPU-local RGB texture for resident motion/synthesis. There is no
 //! AHardwareBuffer_lock, host image upload or pixel readback.
 use ash::vk;
+use crate::vulkan_memory::OrdinaryMemoryTypes;
 use crate::mediacodec_reader::{Frame,FrameInfo,Desc,AHardwareBuffer_describe,AHardwareBuffer_acquire,AHardwareBuffer_release};
 use std::{ffi::{c_void,CStr,c_char},ptr,sync::{Arc,Mutex,atomic::{AtomicU32,Ordering}},
     panic::{catch_unwind,AssertUnwindSafe}};
@@ -161,7 +162,7 @@ struct Core{
     device:ash::Device,
     ahb:ash::android::external_memory_android_hardware_buffer::Device,
     fd:ash::khr::external_semaphore_fd::Device,
-    memory:vk::PhysicalDeviceMemoryProperties,
+    memory:OrdinaryMemoryTypes,
     limits:vk::PhysicalDeviceLimits,high_supported:bool,raw8_supported:bool,raw10_supported:bool,
     queue:vk::Queue,family:u32,
     in_flight:AtomicU32,max_jobs:AtomicU32,idle_commands:Mutex<Vec<ImportCommands>>,
@@ -222,14 +223,6 @@ fn explicit_p010_requires_matching_storage_matrix_and_range(){
     assert!(!valid_source_format(10,0x22,p,m,n));
 }
 
-fn memory_type(core:&Core,bits:u32,local:bool)->Option<u32>{
-    (0..core.memory.memory_type_count).find(|&i|{
-        let flags=core.memory.memory_types[i as usize].property_flags;
-        bits&(1u32<<i)!=0 && !flags.contains(vk::MemoryPropertyFlags::PROTECTED)
-            && (!local || flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
-    })
-}
-
 /// The extension list and feature flag are the ACTUALLY ENABLED device
 /// configuration supplied by the device owner, not merely advertised caps.
 unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device:vk::Device,
@@ -286,7 +279,7 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
     let d=unsafe{ash::Device::load(instance.fp_v1_0(),device)};
     let ahb=ash::android::external_memory_android_hardware_buffer::Device::new(&instance,&d);
     let fd=ash::khr::external_semaphore_fd::Device::new(&instance,&d);
-    let memory=unsafe{instance.get_physical_device_memory_properties(physical)};
+    let memory=OrdinaryMemoryTypes::new(&unsafe{instance.get_physical_device_memory_properties(physical)});
     Ok(Importer(Arc::new(Core{device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
         converters:Mutex::new(Vec::new())})))
 }
@@ -442,7 +435,7 @@ impl Job{
             // AHB allocation size and memory type bits come directly from
             // vkGetAndroidHardwareBufferPropertiesANDROID; no pre-bind
             // vkGetImageMemoryRequirements call on an external image.
-            let index=memory_type(&self.core,bits,true).or_else(||memory_type(&self.core,bits,false))
+            let index=self.core.memory.prefer_device_local(bits)
                 .ok_or("no compatible AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(self.source);
             let mut import=vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(self.buffer);
@@ -478,7 +471,7 @@ impl Job{
                 .tiling(vk::ImageTiling::OPTIMAL).usage(vk::ImageUsageFlags::STORAGE|vk::ImageUsageFlags::SAMPLED)
                 .sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(err)?;
             let req=d.get_image_memory_requirements(self.output);
-            let index=memory_type(&self.core,req.memory_type_bits,true).ok_or("no device-local RGB memory")?;
+            let index=self.core.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL).ok_or("no device-local RGB memory")?;
             self.output_memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
                 .memory_type_index(index),None).map_err(err)?;
             d.bind_image_memory(self.output,self.output_memory,0).map_err(err)?;
@@ -869,7 +862,7 @@ mod device_tests{
             let core=&(*importer).0;
             let req=d.get_image_memory_requirements(dst);
             let memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
-                .memory_type_index(memory_type(core,req.memory_type_bits,true).unwrap()),None).unwrap();
+                .memory_type_index(core.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap()),None).unwrap();
             d.bind_image_memory(dst,memory,0).unwrap();
             let view=d.create_image_view(&vk::ImageViewCreateInfo::default().image(dst)
                 .view_type(vk::ImageViewType::TYPE_2D).format(vk::Format::R8G8B8A8_UNORM).subresource_range(range()),None).unwrap();
@@ -877,9 +870,8 @@ mod device_tests{
             let read=d.create_buffer(&vk::BufferCreateInfo::default().size(bytes)
                 .usage(vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).unwrap();
             let req=d.get_buffer_memory_requirements(read);
-            let mem_type=(0..core.memory.memory_type_count).find(|&i|req.memory_type_bits&(1<<i)!=0
-                &&core.memory.memory_types[i as usize].property_flags.contains(
-                    vk::MemoryPropertyFlags::HOST_VISIBLE|vk::MemoryPropertyFlags::HOST_COHERENT)).unwrap();
+            let mem_type=core.memory.required(req.memory_type_bits,
+                    vk::MemoryPropertyFlags::HOST_VISIBLE|vk::MemoryPropertyFlags::HOST_COHERENT).unwrap();
             let read_mem=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(mem_type),None).unwrap();
             d.bind_buffer_memory(read,read_mem,0).unwrap();
             let fence=d.create_fence(&Default::default(),None).unwrap();

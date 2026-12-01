@@ -4,6 +4,7 @@
 //! All command submission, image transitions and external-memory acquire/
 //! release remain the caller's responsibility. See ambientsvp_vulkan.h.
 use ash::vk;
+use crate::vulkan_memory::OrdinaryMemoryTypes;
 use std::{sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU32,Ordering}},panic::{catch_unwind,AssertUnwindSafe},ptr};
 use crate::resident::{MOTION,SYNTHESIS};
 #[path="resident_hdr_stats.rs"]
@@ -506,8 +507,7 @@ impl HeldField{
             s.buffer=s.device.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
                 .usage(vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
             let req=s.device.get_buffer_memory_requirements(s.buffer);
-            let ty=(0..c.memory.memory_type_count).find(|&i|req.memory_type_bits&(1<<i)!=0&&
-                c.memory.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+            let ty=c.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL)
                 .ok_or("held field memory")?;
             s.memory=s.device.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty),None).map_err(err)?;
             s.device.bind_buffer_memory(s.buffer,s.memory,0).map_err(err)?;
@@ -548,7 +548,7 @@ struct AdjacentEntry{field:HeldField,key:Option<[u64;2]>}
 struct AdjacentCache{entries:Vec<AdjacentEntry>,recording:bool}
 struct Core{
     device:ash::Device,
-    memory:vk::PhysicalDeviceMemoryProperties,
+    memory:OrdinaryMemoryTypes,
     motion:Pipeline,synthesis:Pipeline,
     quality:Option<(Pipeline,Pipeline,Pipeline)>,tuning:Option<ResidentTuning>,
     masks:Option<[Pipeline;3]>,algorithm:AtomicU32,
@@ -654,9 +654,7 @@ impl VulkanPair{
             p.field=d.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
                 .usage(vk::BufferUsageFlags::STORAGE_BUFFER|vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
             let req=d.get_buffer_memory_requirements(p.field);
-            let memory_type=(0..c.memory.memory_type_count).find(|&i|
-                req.memory_type_bits&(1u32<<i)!=0 &&
-                c.memory.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+            let memory_type=c.memory.required(req.memory_type_bits,vk::MemoryPropertyFlags::DEVICE_LOCAL)
                 .ok_or("no device-local motion field memory")?;
             p.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
                 .memory_type_index(memory_type),None).map_err(err)?;
@@ -842,7 +840,7 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
         return Err("unsupported resident dimensions".into());
     }
     let properties=unsafe{instance.get_physical_device_properties(physical)};
-    let memory=unsafe{instance.get_physical_device_memory_properties(physical)};
+    let memory=OrdinaryMemoryTypes::new(&unsafe{instance.get_physical_device_memory_properties(physical)});
     let limits=properties.limits;
     let step=tuning.map_or(16,ResidentTuning::step);
     let (gw,gh)=(width.div_ceil(step),height.div_ceil(step));
