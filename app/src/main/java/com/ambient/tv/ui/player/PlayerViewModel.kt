@@ -658,8 +658,13 @@ class PlayerViewModel @Inject constructor(
                         appPreferences.playbackBackendKey)).also { requestedBackendKey = it }
                 val sourceVideoProfile = version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }?.profile
                 val audioOnly = audioOnlyPlaybackHint(ratingKey, item.type, version.videoCodec)
-                val originalBackend = resolvedPlaybackBackend(audioOnly, requestedRenderer, assessment.audioCodec,
-                    version.selectedAudioTrack?.channels, assessment.audioSupported, version.videoCodec,
+                val selectedAudioCodec = preferredAudio?.codec ?: assessment.audioCodec
+                val selectedAudioChannels = preferredAudio?.channels ?: version.selectedAudioTrack?.channels
+                val selectedAudioSupported = if (selectedAudioCodec == assessment.audioCodec &&
+                    selectedAudioChannels == version.selectedAudioTrack?.channels) assessment.audioSupported
+                else codecCapabilities.audioSupported(selectedAudioCodec, selectedAudioChannels)
+                val originalBackend = resolvedPlaybackBackend(audioOnly, requestedRenderer, selectedAudioCodec,
+                    selectedAudioChannels, selectedAudioSupported, version.videoCodec,
                     version.videoDynamicRange, sourceVideoProfile, videoTranscoded = false)
                 val av1Dv = RendererCapabilityPolicy.nativeDolbyVisionAllowed(version.videoCodec, version.videoDynamicRange, sourceVideoProfile)
                 val directBackend = if (av1Dv && MpvBackendAvailability.isAvailable &&
@@ -689,13 +694,16 @@ class PlayerViewModel @Inject constructor(
                 }
 
                 val conversionRoute = rendererAudioRoute(route, directBackend, conversionOptions.normalized())
+                val conversionSourceSupported = serverAudioPreflightSupported(directBackend, selectedAudioSupported,
+                    com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
+                        com.ambient.tv.ui.player.audio.localDecodableSourceCodec(selectedAudioCodec))
                 var convertedStreamId: Long? = null
                 if (plan?.mode == PlaybackMode.DIRECT_PLAY && supportsServerAudioConversion(playbackRatingKey) &&
                     ((conversionRestart?.wasServerConverted == true && conversionOptions.conversionLocation == "server" && conversionOptions.localFallback != "off") ||
-                    shouldConvertAudioOnServer(conversionOptions, preferredAudio?.codec ?: assessment.audioCodec,
-                        preferredAudio?.channels, conversionRoute, assessment.audioSupported, appPreferences.mediaAudioPassthroughEnabled))) {
-                    val codec = serverAudioTarget(conversionOptions, conversionRoute, preferredAudio?.channels, appPreferences.mediaAudioPassthroughEnabled)
-                    val channels = serverAudioChannels(conversionOptions, route, preferredAudio?.channels, codec)
+                    shouldConvertAudioOnServer(conversionOptions, selectedAudioCodec,
+                        selectedAudioChannels, conversionRoute, conversionSourceSupported, appPreferences.mediaAudioPassthroughEnabled))) {
+                    val codec = serverAudioTarget(conversionOptions, conversionRoute, selectedAudioChannels, appPreferences.mediaAudioPassthroughEnabled)
+                    val channels = serverAudioChannels(conversionOptions, conversionRoute, selectedAudioChannels, codec)
                     Timber.i("Server audio conversion target=%s channels=%d", codec, channels)
                     val result = mediaRepository.getAudioCompatibleStreamUrl(playbackRatingKey, playbackMediaIndex,
                         startPositionMs, codec, preferredAudio?.id, channels)
@@ -707,7 +715,7 @@ class PlayerViewModel @Inject constructor(
                         Timber.w(result.exceptionOrNull(), "Server audio conversion refused; keeping Direct Play")
                         postAudioRecoveryNotice(R.string.notice_audio_conversion_failed, failed = true)
                     } else {
-                        plan = PlaybackPlanner.audioFallback(result.getOrThrow(), assessment.audioCodec, codec)
+                        plan = PlaybackPlanner.audioFallback(result.getOrThrow(), selectedAudioCodec, codec)
                         serverAudioFallbackCodec = codec
                         convertedStreamId = preferredAudio?.id
                     }
