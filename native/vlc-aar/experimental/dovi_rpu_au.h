@@ -23,6 +23,49 @@ static inline size_t ambient_rpu_start_code(const uint8_t *p, size_t n, size_t f
     *prefix = 0;
     return n;
 }
+/* Scan payloads rather than the leading framing prefix. The scalar scanner
+ * remains the reference and the short-input path. */
+static inline size_t ambient_rpu_payload_start_code(const uint8_t *p, size_t n, size_t from, size_t *prefix)
+{
+    if (from >= n || n-from < 64)
+        return ambient_rpu_start_code(p,n,from,prefix);
+    if (from < n && n-from >= 3) {
+        size_t i = from + 2;
+        // Short NALs and the common leading prefix need no word loads.
+        const size_t head = n-i < 8 ? n : i+8;
+        for (; i < head; ++i) {
+            if (p[i]!=1 || p[i-1] || p[i-2]) continue;
+            *prefix = i-from >= 3 && !p[i-3] ? 4 : 3;
+            return i+1-*prefix;
+        }
+        // Each candidate ends in 00 00 01. Overlapping native-word loads
+        // test every possible end byte, independent of host byte order.
+        // memcpy permits unaligned input without aliasing or overreads.
+        const uintptr_t ones = UINTPTR_MAX / 255u;
+        const uintptr_t low = ones * 127u, high = ones * 128u;
+        for (; n-i >= sizeof(uintptr_t); i += sizeof(uintptr_t)) {
+            uintptr_t a,b,c;
+            memcpy(&a,p+i-2,sizeof a);
+            memcpy(&b,p+i-1,sizeof b);
+            memcpy(&c,p+i,sizeof c);
+            c ^= ones;
+            // High bit set exactly in matching lanes, without carry between bytes.
+            if (!(~(((a&low)+low)|a|((b&low)+low)|b|((c&low)+low)|c) & high)) continue;
+            for (size_t j=i; j<i+sizeof(uintptr_t); ++j) {
+                if (p[j]!=1 || p[j-1] || p[j-2]) continue;
+                *prefix = j-from >= 3 && !p[j-3] ? 4 : 3;
+                return j+1-*prefix;
+            }
+        }
+        for (; i<n; ++i) {
+            if (p[i]!=1 || p[i-1] || p[i-2]) continue;
+            *prefix = i-from >= 3 && !p[i-3] ? 4 : 3;
+            return i+1-*prefix;
+        }
+    }
+    *prefix = 0;
+    return n;
+}
 static inline enum ambient_rpu_status
 ambient_rpu_find(const uint8_t *p, size_t size, unsigned length_size, struct ambient_rpu_au *out)
 {
@@ -50,7 +93,7 @@ ambient_rpu_find(const uint8_t *p, size_t size, unsigned length_size, struct amb
                 if (p[i]) return AMBIENT_RPU_INVALID;
             data = start + prefix;
             size_t next_prefix;
-            end = ambient_rpu_start_code(p, size, data, &next_prefix);
+            end = ambient_rpu_payload_start_code(p, size, data, &next_prefix);
             if (end-data < 2) return AMBIENT_RPU_INVALID;
         }
         const unsigned type = (p[data] >> 1) & 63;
@@ -160,7 +203,7 @@ static inline bool ambient_fel_nal_bounds(const uint8_t *p,size_t n,size_t curso
         if(!prefix)return false;
         for(size_t j=cursor;j<start;j++)if(p[j])return false;
         *data=start+prefix;
-        *end=ambient_rpu_start_code(p,n,*data,&next);
+        *end=ambient_rpu_payload_start_code(p,n,*data,&next);
     }
     if(*end-*data<2||(p[*data]&0x81)||!(p[*data+1]&7)||(p[*data+1]>>3))
         return false;
@@ -188,7 +231,7 @@ static inline bool ambient_fel_to_annexb(const uint8_t *p,size_t n,unsigned leng
         // A length-prefixed EBSP must not contain an unescaped start code.
         // Otherwise re-framing would split one malformed NAL into several.
         size_t embedded;
-        if(ambient_rpu_start_code(p,end,data,&embedded)!=end)return false;
+        if(ambient_rpu_payload_start_code(p,end,data,&embedded)!=end)return false;
         total+=end-data+4;cur=end;
     }
     if(dst){
