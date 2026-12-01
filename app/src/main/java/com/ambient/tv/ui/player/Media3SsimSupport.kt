@@ -19,6 +19,7 @@ import java.nio.FloatBuffer
  */
 internal abstract class Media3SsimProgram(
     private val programs: Media3ShaderResources,
+    internal val resizeMode: SsimResizeMode,
 ) : BaseGlShaderProgram(
     /* useHighPrecisionColorComponents= */ false, /* texturePoolCapacity= */ 1,
 ) {
@@ -59,12 +60,49 @@ internal fun Media3ShaderResources.ssimGraphShader(
 ): Media3GraphPass = Media3GraphPass.create(this, vertices, SSIM_FRAGMENT_COMMON + body, names, inputUnits,
     sizeName = sizeName)
 
-internal fun Media3ShaderResources.ssimResizeGraphShader(vertices: FloatBuffer): Media3GraphPass =
-    Media3GraphPass.create(this, vertices, SSIM_FRAGMENT_COMMON + SSIM_RESIZE_SHADER,
-        listOf("uSource"), booleanArrayOf(true), extraUniforms = listOf(
-            "uInputSize" to 2, "uOutputSize" to 2, "uDirection" to 2, "uBC" to 2,
-            "uSquare" to 1, "uVariance" to 1,
-        )).also { it.configure(0, 0) }
+internal enum class SsimResizeMode { REFERENCE, DOWN, SUPER }
+
+internal fun media3SsimResizeSource(mode: SsimResizeMode): String = when (mode) {
+    SsimResizeMode.REFERENCE -> SSIM_RESIZE_SHADER
+    SsimResizeMode.DOWN -> SSIM_RESIZE_SHADER.replace("uniform float uVariance;", "const float uVariance = 0.0;")
+    SsimResizeMode.SUPER -> SSIM_RESIZE_SHADER.replace("uniform float uSquare;", "const float uSquare = 0.0;")
+}
+
+/** Try the specialized program first; only retry the original on a clean GL construction failure. */
+internal fun <T> ssimResizeWithFallback(mode: SsimResizeMode, create: (SsimResizeMode) -> T): T =
+    try {
+        create(mode)
+    } catch (failure: VideoFrameProcessingException) {
+        if (mode == SsimResizeMode.REFERENCE || failure.suppressed.isNotEmpty()) throw failure
+        try {
+            create(SsimResizeMode.REFERENCE)
+        } catch (fallback: Throwable) {
+            if (fallback !== failure) fallback.addSuppressed(failure)
+            throw fallback
+        }
+    }
+
+internal class SsimResizeGraph(
+    val resources: Media3ShaderResources,
+    val program: Media3GraphPass,
+    val mode: SsimResizeMode,
+)
+
+internal fun Media3ShaderResources.ssimResizeGraphShader(
+    vertices: FloatBuffer, mode: SsimResizeMode,
+): SsimResizeGraph = acquire({
+    // A failed specialized compile must not close the parent graph (or its nested scaler).
+    ssimResizeWithFallback(mode) { selected ->
+        Media3ShaderResources().build {
+            val pass = Media3GraphPass.create(this, vertices, SSIM_FRAGMENT_COMMON + media3SsimResizeSource(selected),
+                listOf("uSource"), booleanArrayOf(true), extraUniforms = listOf(
+                    "uInputSize" to 2, "uOutputSize" to 2, "uDirection" to 2, "uBC" to 2,
+                    "uSquare" to 1, "uVariance" to 1,
+                )).also { it.configure(0, 0) }
+            SsimResizeGraph(this, pass, selected)
+        }
+    }
+}, { it.resources.release() })
 
 /** Configuration-owned resize command; null source means the current external frame. */
 internal class SsimResizeCommand(

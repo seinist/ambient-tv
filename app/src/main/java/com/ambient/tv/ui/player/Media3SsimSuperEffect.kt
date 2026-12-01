@@ -17,7 +17,10 @@ import androidx.media3.effect.BaseGlShaderProgram
  * the SSim correction finishes. This avoids a race-prone global PREKERNEL frame cache and
  * retains the chosen scaler (including its internal multiple passes).
  */
-internal class Media3SsimSuperEffect(private val upscale: GlEffect) : GlEffect {
+internal class Media3SsimSuperEffect(
+    private val upscale: GlEffect,
+    private val forceReferenceResize: Boolean = false,
+) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         upscale.isNoOp(inputWidth, inputHeight)
 
@@ -31,7 +34,7 @@ internal class Media3SsimSuperEffect(private val upscale: GlEffect) : GlEffect {
             if (program !is BaseGlShaderProgram)
                 throw VideoFrameProcessingException("SSimSuperRes needs a synchronous scaler shader")
             val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
-            Media3SsimSuperShaderProgram(program, this, ssimResizeGraphShader(vertices),
+            Media3SsimSuperShaderProgram(program, this, ssimResizeGraphShader(vertices, if (forceReferenceResize) SsimResizeMode.REFERENCE else SsimResizeMode.SUPER),
                 ssimGraphShader(vertices, SSIM_SUPER_VARIANCE, listOf("uOriginal", "uLow"),
                     booleanArrayOf(true, false), "uTextureSize"),
                 ssimGraphShader(vertices, SSIM_SUPER_CORRECT, listOf("uEnlarged", "uOriginal", "uLow", "uVariance"),
@@ -43,10 +46,10 @@ internal class Media3SsimSuperEffect(private val upscale: GlEffect) : GlEffect {
 private class Media3SsimSuperShaderProgram(
     private val upscale: BaseGlShaderProgram,
     resources: Media3ShaderResources,
-    private val resize: Media3GraphPass,
+    private val resize: SsimResizeGraph,
     private val variance: Media3GraphPass,
     private val correct: Media3GraphPass,
-) : Media3SsimProgram(resources) {
+) : Media3SsimProgram(resources, resize.mode) {
     private var inputWidth = 1
     private var inputHeight = 1
     private var outWidth = 1
@@ -120,7 +123,7 @@ private class Media3SsimSuperShaderProgram(
                 focus(enlarged.fbo, outWidth, outHeight)
                 externalDraw { upscale.drawFrame(inputTexId, presentationTimeUs) }
                 // LOWRES moments, vertical then horizontal.
-                for (command in commands) command.draw(this, resize, inputTexId)
+                for (command in commands) command.draw(this, resize.program, inputTexId)
                 focus(localVariance.fbo, inputWidth, inputHeight)
                 variance.draw(inputTexId)
                 output()

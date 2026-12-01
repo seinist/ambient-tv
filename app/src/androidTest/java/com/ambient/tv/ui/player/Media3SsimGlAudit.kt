@@ -38,8 +38,9 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
             GlUtil.checkGlError()
         }
 
-        fun execute(label: String, effect: GlEffect, sizes: List<IntArray>) {
-            val program = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
+        fun execute(label: String, effect: GlEffect, sizes: List<IntArray>, referenceEffect: GlEffect) {
+            val program = effect.toGlShaderProgram(context, false) as Media3SsimProgram
+            var referenceProgram: Media3SsimProgram? = null
             val es3 = GLES20.glGetString(GLES20.GL_VERSION).orEmpty().contains("OpenGL ES 3")
             val state = IntArray(4)
             val samples = listOf(
@@ -53,6 +54,9 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                 "edges again" to null,
             )
             try {
+                val reference = referenceEffect.toGlShaderProgram(context, false) as Media3SsimProgram
+                referenceProgram = reference
+                check(reference.resizeMode == SsimResizeMode.REFERENCE)
                 for ((width, height, expectedWidth, expectedHeight) in sizes) {
                     val size = program.configure(width, height)
                     check(size.width == expectedWidth && size.height == expectedHeight) {
@@ -61,6 +65,10 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                     // A compatible configure must keep the same resource generation.
                     val repeated = program.configure(width, height)
                     check(repeated.width == size.width && repeated.height == size.height)
+                    repeat(2) {
+                        val referenceSize = reference.configure(width, height)
+                        check(referenceSize.width == size.width && referenceSize.height == size.height)
+                    }
                     var input = 0
                     var output = 0
                     var fbo = 0
@@ -71,28 +79,36 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                         var firstEdges: ByteArray? = null
                         samples.forEachIndexed { frame, (name, rgb) ->
                             uploadFrame(input, width, height, rgb)
-                            GlUtil.focusFramebufferUsingCurrentContext(fbo, expectedWidth + 2, expectedHeight + 4)
-                            GLES20.glViewport(1, 2, expectedWidth, expectedHeight)
-                            if (es3) GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
-                            program.drawFrame(input, frame * 33_333L)
-                            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, state, 0)
-                            check(state[0] == fbo) { "$label changed the output framebuffer" }
-                            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, state, 0)
-                            check(state.contentEquals(intArrayOf(1, 2, expectedWidth, expectedHeight))) {
-                                "$label changed the output viewport"
+                            fun render(selected: BaseGlShaderProgram): ByteArray {
+                                GlUtil.focusFramebufferUsingCurrentContext(fbo, expectedWidth + 2, expectedHeight + 4)
+                                GLES20.glClearColor(0f, 0f, 0f, 0f)
+                                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                                GLES20.glViewport(1, 2, expectedWidth, expectedHeight)
+                                if (es3) GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
+                                selected.drawFrame(input, frame * 33_333L)
+                                GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, state, 0)
+                                check(state[0] == fbo) { "$label changed the output framebuffer" }
+                                GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, state, 0)
+                                check(state.contentEquals(intArrayOf(1, 2, expectedWidth, expectedHeight))) {
+                                    "$label changed the output viewport"
+                                }
+                                if (es3) {
+                                    GLES20.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, state, 0)
+                                    check(state[0] == 0) { "$label changed the independent read framebuffer" }
+                                    GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
+                                }
+                                val actual = ByteBuffer.allocateDirect(expectedWidth * expectedHeight * 4)
+                                GLES20.glReadPixels(1, 2, expectedWidth, expectedHeight,
+                                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, actual)
+                                GlUtil.checkGlError()
+                                val pixels = ByteArray(actual.capacity())
+                                actual.position(0)
+                                actual.get(pixels)
+                                return pixels
                             }
-                            if (es3) {
-                                GLES20.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, state, 0)
-                                check(state[0] == 0) { "$label changed the independent read framebuffer" }
-                                GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
-                            }
-                            val actual = ByteBuffer.allocateDirect(expectedWidth * expectedHeight * 4)
-                            GLES20.glReadPixels(1, 2, expectedWidth, expectedHeight,
-                                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, actual)
-                            GlUtil.checkGlError()
-                            val pixels = ByteArray(actual.capacity())
-                            actual.position(0)
-                            actual.get(pixels)
+                            val expectedPixels = render(reference)
+                            val pixels = render(program)
+                            check(expectedPixels.contentEquals(pixels)) { "$label specialized resize parity failed at ${width}x$height $name" }
                             for (pixel in 0 until expectedWidth * expectedHeight) {
                                 check((pixels[pixel * 4 + 3].toInt() and 255) == 255) { "$label $name alpha" }
                                 if (rgb != null) {
@@ -121,12 +137,17 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                     }
                 }
             } finally {
-                program.release()
+                media3ReleaseShaderResources({ program.release() }, { referenceProgram?.release() })
                 program.release() // terminal teardown is idempotent
             }
             check(runCatching { program.configure(sizes.first()[0], sizes.first()[1]) }
                 .exceptionOrNull() is IllegalStateException) { "$label accepted configure after release" }
             log("PASS $label compatible configure and terminal release lifecycle")
+            if (program.resizeMode == SsimResizeMode.REFERENCE) {
+                log("SKIP $label specialized resize qualification: compile fallback")
+            } else {
+                log("PASS $label specialized resize: ${sizes.size * samples.size} exact full-frame comparisons")
+            }
         }
         val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
         val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
@@ -204,13 +225,15 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
         }
         execute("SSimDown", Media3SsimDownEffect(16, 12), listOf(
             intArrayOf(32, 24, 16, 12), intArrayOf(29, 21, 16, 11), intArrayOf(32, 24, 16, 12),
-        ))
+        ), Media3SsimDownEffect(16, 12, forceReferenceResize = true))
         val superSizes = listOf(
             intArrayOf(16, 12, 32, 24), intArrayOf(19, 13, 32, 22), intArrayOf(16, 12, 32, 24),
         )
         execute("SSimSuper Cubic", Media3SsimSuperEffect(
-            Media3CubicScaleEffect(32, 24, b = 0f, c = 0.5f)), superSizes)
+            Media3CubicScaleEffect(32, 24, b = 0f, c = 0.5f)), superSizes,
+            Media3SsimSuperEffect(Media3CubicScaleEffect(32, 24, b = 0f, c = 0.5f), forceReferenceResize = true))
         execute("SSimSuper Lanczos3", Media3SsimSuperEffect(
-            Media3KernelEffect("ssim_lanczos3", 32, 24, sigmoid = false)), superSizes)
+            Media3KernelEffect("ssim_lanczos3", 32, 24, sigmoid = false)), superSizes,
+            Media3SsimSuperEffect(Media3KernelEffect("ssim_lanczos3", 32, 24, sigmoid = false), forceReferenceResize = true))
     }
 }

@@ -18,6 +18,7 @@ import androidx.media3.effect.GlShaderProgram
 internal class Media3SsimDownEffect(
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val forceReferenceResize: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3DownscaleSize(inputWidth, inputHeight, targetWidth, targetHeight) ==
@@ -29,7 +30,7 @@ internal class Media3SsimDownEffect(
         return Media3ShaderResources().build {
             val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
             Media3SsimDownShaderProgram(targetWidth, targetHeight, this,
-                ssimResizeGraphShader(vertices),
+                ssimResizeGraphShader(vertices, if (forceReferenceResize) SsimResizeMode.REFERENCE else SsimResizeMode.DOWN),
                 ssimGraphShader(vertices, SSIM_DOWN_LOCAL, listOf("uBase", "uMoment"),
                     booleanArrayOf(false, false), "uTextureSize"),
                 ssimGraphShader(vertices, SSIM_DOWN_CORRECT, listOf("uBase", "uLocal"),
@@ -42,10 +43,10 @@ private class Media3SsimDownShaderProgram(
     private val targetWidth: Int,
     private val targetHeight: Int,
     resources: Media3ShaderResources,
-    private val resize: Media3GraphPass,
+    private val resize: SsimResizeGraph,
     private val local: Media3GraphPass,
     private val correct: Media3GraphPass,
-) : Media3SsimProgram(resources) {
+) : Media3SsimProgram(resources, resize.mode) {
     private var inputWidth = 1
     private var inputHeight = 1
     private var outWidth = 1
@@ -109,7 +110,7 @@ private class Media3SsimDownShaderProgram(
         try {
             frameTargets.render(es3) {
                 // Catmull-Rom moment then Mitchell baseline; preserve pass order.
-                for (command in commands) command.draw(this, resize, inputTexId)
+                for (command in commands) command.draw(this, resize.program, inputTexId)
                 focus(localStats.fbo, outWidth, outHeight)
                 local.draw(inputTexId)
                 output()
