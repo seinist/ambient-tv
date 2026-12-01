@@ -129,6 +129,27 @@ class AudioMultichannelTest {
         assertEquals(8, session.outputPcmChannels)
     }
 
+    @Test fun encodedDeviceRejectionKeepsMultichannelPcmAndIsRendererScoped() {
+        val prefs = AppPreferences(memoryPreferences())
+        val route = AudioRouteCapabilities(setOf("ac3"), 8, true)
+        val session = AudioSession(prefs, "vlc", true).apply {
+            updateRoute(route)
+            sourceCodec = "ac3"
+            sourceChannels = 6
+        }
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlan().mode)
+        session.encodedOutputRejected = true
+        assertEquals(AudioOutputMode.PCM, session.outputPlan().mode)
+        assertEquals(8, session.outputPcmChannels)
+        val rebuilt = AudioSession(prefs, "vlc", true).apply { restoreFromSession(session) }
+        assertTrue(rebuilt.encodedOutputRejected)
+        val mpv = AudioSession(prefs, "mpv", true).apply { restoreFromSession(session) }
+        assertFalse(mpv.encodedOutputRejected)
+        session.routeDevicesChanged(route)
+        assertFalse(session.encodedOutputRejected)
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlan().mode)
+    }
+
     @Test fun outputFailuresDoNotFollowToAnotherRenderer() {
         val preferences = AppPreferences(memoryPreferences())
         val failed = AudioSession(preferences, "mpv", sourcePassthrough = false).apply {
