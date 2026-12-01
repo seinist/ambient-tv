@@ -249,6 +249,7 @@ class PlayerViewModel @Inject constructor(
         val state = _uiState.value as? PlayerUiState.Ready ?: return
         val index = key.toIntOrNull() ?: return
         if (state.companionVersions.none { it.first == key } || index == state.selectedVersionIndex) return
+        cancelServerAudioFallback()
         cancelRecovery()
         resetVideoRecovery()
         BackgroundPlaybackSession.cancelResumeRewind()
@@ -370,6 +371,7 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (nextId != current.nextAudioTrack?.ratingKey && nextId != current.nextVideoItem?.ratingKey) return
         if (current.sourceAccessIdentity != playbackAvailability.mediaIdentity(ratingKey)) return
+        cancelServerAudioFallback()
         cancelRecovery()
         changingItem = true
         clearGaplessNext()
@@ -412,7 +414,16 @@ class PlayerViewModel @Inject constructor(
     private var serverAudioFallbackCodec: String? = null
     /** Server refused the conversion URL for this load; try the original/local paths instead. */
     private var serverAudioConversionRejected = false
-    private var serverAudioFallbackInFlight = false
+    private val serverAudioRequests = ServerAudioRequestOwner()
+    private val serverAudioFallbackInFlight: Boolean get() = serverAudioRequests.inFlight
+    private var serverAudioJob: Job? = null
+
+    private fun cancelServerAudioFallback() {
+        serverAudioRequests.invalidate()
+        val previous = serverAudioJob
+        serverAudioJob = null
+        previous?.cancel()
+    }
     private var lastReadyForAudioRecovery: PlayerUiState.Ready? = null
     private var lastAudioRecoveryPositionMs = 0L
     private var serverUnreachableRetryAttempted = false
@@ -466,6 +477,7 @@ class PlayerViewModel @Inject constructor(
 
     private suspend fun loadPlayback(mayPublish: () -> Boolean = { true }, reuseActive: Boolean = true) {
         if (!mayPublish()) return
+        cancelServerAudioFallback()
         val ratingKey = ratingKey
         val reopenRoute = reopenRoute
         val transitionToken = itemTransitionToken
@@ -513,7 +525,6 @@ class PlayerViewModel @Inject constructor(
         }
         serverAudioFallbackCodec = null
         serverAudioConversionRejected = false
-        serverAudioFallbackInFlight = false
         mediaRepository.getMetadata(ratingKey).fold(
             onSuccess = { item ->
                 currentCoroutineContext().ensureActive()
@@ -1041,6 +1052,7 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return false
         if (changingItem) return false
         val fromRoute = current.playbackRoute ?: reopenRoute
+        cancelServerAudioFallback()
         cancelRecovery()
         clearGaplessNext()
         successorsJob?.cancel()
@@ -1135,6 +1147,7 @@ class PlayerViewModel @Inject constructor(
     fun audioConversionLocationChanged(session: AudioSession, positionMs: Long): Boolean {
         val current = _uiState.value as? PlayerUiState.Ready ?: return false
         if (changingItem || !supportsServerAudioConversion(current.sourceRatingKey)) return false
+        cancelServerAudioFallback()
         cancelRecovery()
         val restart = session.conversionRestart(current.serverAudioStreamId ?: conversionRestart?.streamId,
             positionMs, current.timelineOffsetMs, current.serverAudioConversionCodec != null)
@@ -1280,6 +1293,7 @@ class PlayerViewModel @Inject constructor(
         if (changingItem || !stillCurrent()) { onComplete?.invoke(false); return }
         val current = _uiState.value as? PlayerUiState.Ready ?: run { onComplete?.invoke(false); return }
         val target = positionMs.coerceIn(0L, current.durationMs?.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        if (timelineSeekJob != null && timelineSeekJob === serverAudioJob) cancelServerAudioFallback()
         timelineSeekJob?.cancel()
         val vlcCannotSeekTranscode = current.playbackMode == PlaybackMode.TRANSCODE &&
             (BackgroundPlaybackSession.activeHandle() as? com.ambient.tv.ui.player.backend.VlcPlaybackController)
@@ -1301,7 +1315,9 @@ class PlayerViewModel @Inject constructor(
         }
         if (current.playbackMode == PlaybackMode.DIRECT_STREAM && serverAudioFallbackCodec != null) {
             timelineSeekJob = startServerAudioFallback(current, target - current.timelineOffsetMs,
-                serverAudioFallbackCodec!!, onComplete = onComplete, stillCurrent = stillCurrent)
+                serverAudioFallbackCodec!!,
+                sourceChannels = current.audioTracks.firstOrNull { it.id == current.serverAudioStreamId }?.channels,
+                onComplete = onComplete, stillCurrent = stillCurrent)
             return
         }
         if (current.playbackMode != PlaybackMode.TRANSCODE) { onComplete?.invoke(false); return }
@@ -1404,7 +1420,12 @@ class PlayerViewModel @Inject constructor(
             onComplete?.invoke(false)
             return null
         }
-        serverAudioFallbackInFlight = true
+        val ticket = serverAudioRequests.begin() ?: run { onComplete?.invoke(false); return null }
+        val accessIdentity = requestSourceIdentity
+        fun ownsRequest(): Boolean = serverAudioRequests.current(ticket) && stillCurrent() &&
+            ratingKey == current.requestedRatingKey && !changingItem &&
+            accessIdentity == requestSourceIdentity &&
+            accessIdentity == playbackAvailability.mediaIdentity(current.requestedRatingKey)
         lastReadyForAudioRecovery = current.copy(serverAudioStreamId = streamId)
         lastAudioRecoveryPositionMs = positionMs
         val absolutePosition = (positionMs + current.timelineOffsetMs).coerceAtLeast(0L)
@@ -1418,7 +1439,7 @@ class PlayerViewModel @Inject constructor(
         })
         val channels = serverAudioChannels(activeConversionOptions(), AudioPassthroughPolicy.probeCached(context), sourceChannels, codec)
         Timber.i("Server audio conversion target=%s channels=%d", codec, channels)
-        return viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var applied = false
             try {
                 suspendResult {
@@ -1427,7 +1448,8 @@ class PlayerViewModel @Inject constructor(
                 }.fold(
                     onSuccess = { url ->
                         currentCoroutineContext().ensureActive()
-                        if (!stillCurrent() || ratingKey != current.requestedRatingKey || changingItem) return@fold
+                        if (!ownsRequest()) return@fold
+                        if (onComplete == null && _uiState.value !is PlayerUiState.Loading) return@fold
                         val latest = if (onComplete != null) {
                             (_uiState.value as? PlayerUiState.Ready)?.takeIf {
                                 it.streamUrl == current.streamUrl && it.playbackBackendKey == current.playbackBackendKey
@@ -1441,7 +1463,8 @@ class PlayerViewModel @Inject constructor(
                             runtimeHdrStandard = null, runtimeHdrKnown = false,
                             playbackMode = PlaybackMode.DIRECT_STREAM,
                             playbackReason = PlaybackPlanner.audioFallback(url, current.audioCodec, codec).reason,
-                            playbackBackendKey = if (onComplete != null) latest.playbackBackendKey else "media3",
+                            // Audio-only conversion does not change the video codec or its HDR requirements.
+                            playbackBackendKey = latest.playbackBackendKey,
                             audioCodec = codec,
                             serverAudioStreamId = streamId,
                             serverAudioConversionCodec = codec,
@@ -1453,7 +1476,8 @@ class PlayerViewModel @Inject constructor(
                     },
                     onFailure = { error ->
                         currentCoroutineContext().ensureActive()
-                        if (!stillCurrent() || ratingKey != current.requestedRatingKey || changingItem) return@fold
+                        if (!ownsRequest()) return@fold
+                        if (onComplete == null && _uiState.value !is PlayerUiState.Loading) return@fold
                         Timber.w(error, "Server audio conversion to %s failed", codec)
                         if (onComplete != null) {
                             notifyResult("playback:seek", success = false, kind = NoticeKind.PLAYBACK, failureMessage = R.string.player_seek_failed)
@@ -1461,7 +1485,8 @@ class PlayerViewModel @Inject constructor(
                             // Return to the original source and use the bounded local recovery
                             // policy. Do not retry the same rejected server conversion.
                             serverAudioConversionRejected = true
-                            serverAudioFallbackInFlight = false
+                            serverAudioRequests.finish(ticket)
+                            serverAudioJob = null
                             _uiState.value = current
                             postAudioRecoveryNotice(R.string.notice_audio_conversion_failed, failed = true)
                             requestAudioFallback(positionMs, "server audio conversion rejected")
@@ -1473,10 +1498,13 @@ class PlayerViewModel @Inject constructor(
                     },
                 )
             } finally {
-                serverAudioFallbackInFlight = false
+                if (serverAudioRequests.finish(ticket)) serverAudioJob = null
                 onComplete?.invoke(applied)
             }
         }
+        serverAudioJob = job
+        job.start()
+        return job
     }
 
     fun requestVideoFallback(positionMs: Long, cause: String) {
@@ -1843,7 +1871,9 @@ class PlayerViewModel @Inject constructor(
 
     fun onPlaybackScreenDisposed() {
         cancelVideoFallback()
-        val interrupted = recoveryTicket != null || playbackLoadJob?.isActive == true
+        val interrupted = recoveryTicket != null || playbackLoadJob?.isActive == true ||
+            (serverAudioFallbackInFlight && _uiState.value is PlayerUiState.Loading)
+        cancelServerAudioFallback()
         playbackLoadJob?.cancel()
         cancelRecovery()
         if (interrupted) _uiState.value = PlayerUiState.Error(context.getString(R.string.player_server_unreachable))
@@ -1854,6 +1884,7 @@ class PlayerViewModel @Inject constructor(
         else context.getString(R.string.offline_playback_unavailable, result.name)
 
     private fun recoverServerPlayback(manual: Boolean) {
+        cancelServerAudioFallback()
         cancelVideoFallback()
         cancelRecovery()
         playbackLoadJob?.cancel()
@@ -1997,6 +2028,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        cancelServerAudioFallback()
         videoFallbackJob?.cancel()
         cancelRecovery()
         itemTransitionToken?.let(BackgroundPlaybackSession::cancelSourceReplacement)
