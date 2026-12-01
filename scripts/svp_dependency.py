@@ -71,6 +71,8 @@ def fingerprint(root: Path) -> str:
     paths = [crate / name for name in UPDATE_FILES]
     paths += [crate / "build.rs", crate / "shaders/ahb_convert.comp"]
     paths += sorted((crate / "src").rglob("*.rs"))
+    # Embedded WGSL is compiled into the canonical engine via include_str!.
+    paths += sorted((crate / "src").rglob("*.wgsl"))
     paths += sorted((crate / "include").glob("*.h"))
     paths += [root / "scripts" / name for name in (
         "build_svp_android.sh", "vendor_svp_licenses.sh", "svp_dependency.py",
