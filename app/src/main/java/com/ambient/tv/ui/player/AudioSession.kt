@@ -123,11 +123,13 @@ class AudioSession(
         // Output failures belong to the renderer that hit them: a rebuild of the same renderer
         // keeps them, a switch to another renderer starts clean (it re-sets them if it fails too).
         val sameRenderer = previous.backend == backend
-        if (sameRenderer) codecRejects.restore(previous.codecRejects, retainOutput =
-            !audioRouteDeviceChanged(previous.route, route))
-        forceStereoPcm = previous.forceStereoPcm && sameRenderer
-        forcedChannelsFailed = previous.forcedChannelsFailed && sameRenderer
-        encodedOutputRejected = previous.encodedOutputRejected && sameRenderer
+        val sameOutput = sameRenderer && !audioRouteDeviceChanged(previous.route, route)
+        if (sameRenderer) codecRejects.restore(previous.codecRejects, retainOutput = sameOutput)
+        forceStereoPcm = previous.forceStereoPcm && sameOutput
+        forcedChannelsFailed = previous.forcedChannelsFailed && sameOutput
+        encodedOutputRejected = previous.encodedOutputRejected && sameOutput
+        // Preserve the bounded retry budget for a rebuild of the same output.
+        outputFallbackResets = if (sameOutput) previous.outputFallbackResets else 0
         // The native MPV encoder and Media3 FFmpeg encoder fail independently.
         localEncoderFailed = previous.localEncoderFailed && sameRenderer
         audioOnly = audioOnly || previous.audioOnly
