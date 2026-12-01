@@ -206,40 +206,44 @@ fun visibleBitstreamCodecs(route: AudioRouteCapabilities): List<String> =
 @Suppress("UNUSED_PARAMETER")
 fun visibleChannelModes(route: AudioRouteCapabilities): List<String> = listOf("auto", "stereo", "mono", "left", "right")
 
-/** Codecs the current playback already saw rejected. Cleared when a new item starts. */
+/** Immutable snapshot: codec rejection and source facts must be read together. */
+internal data class AudioCodecRejectSnapshot(
+    val rejected: Set<String> = emptySet(),
+    val dtsCoreMissing: Boolean = false,
+    val version: Int = 0,
+)
+
+/** Compatibility owner for the current playback. All mutations publish one atomic snapshot. */
 object AudioCodecRejects {
-    private val rejected = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val state = java.util.concurrent.atomic.AtomicReference(AudioCodecRejectSnapshot())
 
-    /** Bumped on every change so per-buffer callers can skip re-planning cheaply. */
-    @Volatile var version = 0
-        private set
+    val version: Int get() = state.get().version
+    val dtsCoreMissing: Boolean get() = state.get().dtsCoreMissing
 
-    /** Set when a DTS-HD stream of the current item turned out to carry no DTS core. */
-    @Volatile var dtsCoreMissing = false
-        private set
+    internal fun current(): AudioCodecRejectSnapshot = state.get()
 
-    fun clear() {
-        rejected.clear()
-        dtsCoreMissing = false
-        version++
+    private inline fun change(transform: (AudioCodecRejectSnapshot) -> AudioCodecRejectSnapshot) {
+        while (true) {
+            val old = state.get()
+            val next = transform(old)
+            if (next == old) return
+            if (state.compareAndSet(old, next.copy(version = old.version + 1))) return
+        }
     }
 
-    /** The output is back: codecs it rejected may be tried again. A missing DTS core is a source fact and stays. */
-    fun clearOutputRejects() {
-        if (rejected.isEmpty()) return
-        rejected.clear()
-        version++
-    }
+    fun clear() = change { it.copy(rejected = emptySet(), dtsCoreMissing = false) }
 
-    fun markDtsCoreMissing() {
-        if (!dtsCoreMissing) { dtsCoreMissing = true; version++ }
-    }
+    /** The output is back; missing DTS core remains a source fact. */
+    fun clearOutputRejects() = change { it.copy(rejected = emptySet()) }
+
+    fun markDtsCoreMissing() = change { it.copy(dtsCoreMissing = true) }
 
     fun reject(codec: String?) {
-        normalizeSourceCodec(codec)?.let { if (rejected.add(it)) version++ }
+        val key = normalizeSourceCodec(codec) ?: return
+        change { it.copy(rejected = it.rejected + key) }
     }
 
-    fun snapshot(): Set<String> = rejected.toSet()
+    fun snapshot(): Set<String> = state.get().rejected.toSet()
 }
 
 /** One automatic MPV hand-off per stream, so a failed MPV init cannot bounce forever. */
