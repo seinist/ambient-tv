@@ -202,6 +202,31 @@ class AccentMotionRenderingTest {
         }
     }
 
+    @Test fun pearlCachedSweepMatchesFreshPaintAcrossPassesPhaseAndSizeChanges() {
+        for (accent in listOf(gold, uiHdrHighlight(Color(0xFF5DA9FF), 2f))) {
+            val shared = AccentMotionPaints(accent, AccentStyle.PEARL)
+            fun drawPasses(paints: AccentMotionPaints, phase: Float, width: Int, height: Int): Bitmap =
+                renderSized(width, height) {
+                    val bounds = Outline.Rectangle(Rect(4f, 4f, size.width - 4f, size.height - 4f))
+                    val frame = AccentMotionFrame(phase, .8f)
+                    paints.drawOutline(this, bounds, frame, emphasis = .3f, drawStyle = Stroke(5f))
+                    paints.drawOutline(this, bounds, frame, emphasis = .9f, drawStyle = Stroke(2f))
+                }
+            for ((width, height) in listOf(80 to 24, 120 to 36, 80 to 24)) {
+                for (phase in listOf(.2f, .7f, .2f)) {
+                    val actual = drawPasses(shared, phase, width, height)
+                    val expected = drawPasses(AccentMotionPaints(accent, AccentStyle.PEARL), phase, width, height)
+                    try {
+                        assertTrue("Pearl cache must preserve phase, size and both stroke passes", actual.sameAs(expected))
+                    } finally {
+                        actual.recycle()
+                        expected.recycle()
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun lightMotionChangesBrightnessWhileRemainingUniform() {
         val paints = AccentMotionPaints(gold, AccentStyle.LIGHT)
         val baseline = progress(gold, AccentStyle.LIGHT, paints, AccentMotionFrame.Rest, 1f)
@@ -304,11 +329,13 @@ class AccentMotionRenderingTest {
         if (paints != null) drawAccentProgressMotion(paints, frame, fraction, fromRight)
     }
 
-    private fun render(draw: DrawScope.() -> Unit): Bitmap {
-        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.RGBA_F16, true,
+    private fun render(draw: DrawScope.() -> Unit): Bitmap = renderSized(WIDTH, HEIGHT, draw)
+
+    private fun renderSized(width: Int, height: Int, draw: DrawScope.() -> Unit): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGBA_F16, true,
             ColorSpace.get(ColorSpace.Named.LINEAR_EXTENDED_SRGB))
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap.asImageBitmap()),
-            Size(WIDTH.toFloat(), HEIGHT.toFloat()), draw)
+            Size(width.toFloat(), height.toFloat()), draw)
         return bitmap
     }
 
