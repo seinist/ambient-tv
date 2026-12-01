@@ -36,6 +36,10 @@ public final class LocalAudioBridge {
     public static native long create(String codec, byte[] extra, int channels, boolean ac3);
     public static native int send(long handle, ByteBuffer data, int size, long timeUs);
     public static native byte[] receive(long handle);
+    /** Size of next access unit, zero if empty, negative on failure. Worker-owned context only. */
+    public static native int pendingOutputSize(long handle);
+    /** Write at the direct buffer base (pass a slice for a nonzero offset). Does not change position. */
+    public static native int receiveInto(long handle, ByteBuffer destination, int size);
     public static native long timestamp(long handle);
     public static native void destroy(long handle);
     private LocalAudioBridge() {}
