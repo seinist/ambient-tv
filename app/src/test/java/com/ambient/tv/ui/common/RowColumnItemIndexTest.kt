@@ -62,6 +62,40 @@ class RowColumnItemIndexTest {
         assertNull(index.wrapLeftIndex(items, "b"))
     }
 
+    @Test fun allEnabledEndpointsAndDefaultEntryDoNotBuildAFullIndex() {
+        val items = CountingKeys(List(10_000) { "item-$it" })
+        val index = RowColumnItemIndex()
+        assertEquals(0, index.entryIndex(items, null, null))
+        assertEquals(0, items.reads)
+        repeat(200) {
+            assertEquals(9_999, index.wrapLeftIndex(items, "item-0"))
+            assertEquals(0, index.wrapRightIndex(items, "item-9999"))
+            assertNull(index.wrapLeftIndex(items, "item-1"))
+            assertNull(index.wrapRightIndex(items, "item-1"))
+        }
+        assertEquals(800, items.reads)
+        assertEquals(9_999, index.entryIndex(items, "item-9999", null))
+        val reads = items.reads
+        repeat(200) { assertEquals(9_999, index.entryIndex(items, "item-9999", null)) }
+        assertEquals(reads, items.reads)
+    }
+
+    @Test fun allEnabledFastPathRetainsEmptyDuplicateAndChangedFilterSemantics() {
+        val index = RowColumnItemIndex()
+        val items = listOf("a", "b", "a")
+        assertEquals(0, index.entryIndex(items, "a", "b"))
+        assertEquals(2, index.wrapLeftIndex(items, "a"))
+        assertEquals(0, index.wrapRightIndex(items, "a"))
+        assertEquals(1, index.wrapRightIndex(items, "b", listOf("b")))
+        assertEquals(0, index.entryIndex(items, null, null))
+        val replacement = listOf("b", "a")
+        assertEquals(0, index.wrapRightIndex(replacement, "a"))
+        assertEquals(1, index.entryIndex(replacement, "a", null))
+        assertNull(index.entryIndex(emptyList(), null, null))
+        assertNull(index.wrapLeftIndex(emptyList(), "a"))
+        assertNull(index.wrapRightIndex(emptyList(), "a"))
+    }
+
     private class CountingKeys(private val values: List<String>) : AbstractList<Any>() {
         var reads = 0
             private set
