@@ -64,11 +64,12 @@ data class AudioOutputPlan(
 fun normalizeSourceCodec(codec: String?): String? {
     val raw = codec?.trim()?.lowercase()?.replace('_', '-') ?: return null
     val value = vlcCodecAlias(raw) ?: raw
+    // Atmos alone identifies immersive metadata, not its TrueHD or E-AC3 carrier.
     return when {
         value in setOf("truehd", "mlp") || value.contains("truehd") -> "truehd"
         value in setOf("dts-hd", "dtshd", "dca-ma", "dts-hra") || value.startsWith("dts-hd") -> "dts-hd"
         value in setOf("dts", "dca") -> "dts"
-        value.contains("eac3") || value.contains("e-ac3") || value.contains("e-ac-3") || value in setOf("ec3", "ec-3", "atmos") || value.contains("joc") -> "eac3"
+        value.contains("eac3") || value.contains("e-ac3") || value.contains("e-ac-3") || value in setOf("ec3", "ec-3") || value.contains("joc") -> "eac3"
         value in setOf("ac3", "ac-3") -> "ac3"
         else -> null
     }
