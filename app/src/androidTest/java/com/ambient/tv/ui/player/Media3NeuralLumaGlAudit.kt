@@ -80,8 +80,15 @@ void main() { gl_FragColor = texture2D(uRgb, vTexSamplingCoord); }
         val floatReadback = " GL_EXT_color_buffer_float " in
             " ${GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()} "
         for ((w, h) in listOf(width to height, (width * 2 + 1) to (height * 2 + 1), 8 to 6)) {
-            val output = owner.acquire({ media3SsimIntermediate(w, h) }, Media3Intermediate::release)
-            val byteCount = w * h * 4 * if (floatReadback) 4 else 1
+            val output = if (floatReadback) {
+                owner.acquire({ media3SsimIntermediate(w, h) }, Media3Intermediate::release)
+            } else {
+                // A fixed-point output guarantees portable RGBA/UNSIGNED_BYTE readback.
+                val texture = owner.acquire({ GlUtil.createTexture(w, h, false) }, GlUtil::deleteTexture)
+                val fbo = owner.acquire({ GlUtil.createFboForTexture(texture) }, GlUtil::deleteFbo)
+                Media3Intermediate(texture, fbo)
+            }
+            val byteCount = w * h * 4 * (if (floatReadback) 4 else 1)
             val pixels = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
             fun sampled(target: Media3Intermediate): ByteArray {
                 focus(output, w, h)
