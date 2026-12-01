@@ -10,6 +10,27 @@ NDK="${ANDROID_NDK_HOME:-$HOME/Android/Sdk/ndk/30.0.16248370}"
 # may not support the pinned FFmpeg's Vulkan 1.4 target.
 JOBS="${NATIVE_JOBS:-8}"
 ABIS="${MPV_VULKAN_ABIS:-arm64 armv7l x86 x86_64}"
+# Refuse to label a stale prepared checkout with the current source fingerprint.
+. "$ROOT/scripts/mpv_runtime_stamp.sh"
+external_version() { sed -n "s/^$1=//p" "$ROOT/gradle/external-versions.properties" | head -n 1; }
+mpv_ref="${MPV_ANDROID_REF:-$(external_version MPV_ANDROID_REF)}"
+ffmpeg_ref="${FFMPEG_REF:-$(external_version FFMPEG_REF)}"
+ffmpeg_commit="$(git -C "$BUILD/deps/ffmpeg" rev-parse HEAD)"
+if [[ "$ffmpeg_ref" == "$(external_version FFMPEG_REF)" ]]; then
+    expected_ffmpeg="$(external_version FFMPEG_COMMIT)"
+else
+    expected_ffmpeg="${MPV_FFMPEG_BUILD_COMMIT:-$(git -C "$BUILD/deps/ffmpeg" rev-parse "$ffmpeg_ref^{commit}")}"
+fi
+[[ "$expected_ffmpeg" =~ ^[0-9a-f]{40}$ && "$ffmpeg_commit" == "$expected_ffmpeg" ]] || { echo 'FFmpeg checkout does not match the requested source; run build_mpv_android.sh first' >&2; exit 1; }
+actual_mpv_android="$(git -C "$BUILD/.." rev-parse HEAD)"
+expected_mpv_android="$(git -C "$BUILD/.." rev-parse "$mpv_ref^{commit}")"
+[[ "$actual_mpv_android" =~ ^[0-9a-f]{40}$ && "$actual_mpv_android" == "$expected_mpv_android" ]] || { echo 'MPV Android checkout does not match the requested source' >&2; exit 1; }
+for dep in mpv libplacebo dav1d libass freetype2; do
+    pin="MPV_DEP_$(printf '%s' "$dep" | tr 'a-z' 'A-Z')_COMMIT"
+    expected_dep="$(external_version "$pin")"
+    actual_dep="$(git -C "$BUILD/deps/$dep" rev-parse HEAD)"
+    [[ "$expected_dep" =~ ^[0-9a-f]{40}$ && "$actual_dep" == "$expected_dep" ]] || { echo "$dep checkout is stale; run build_mpv_android.sh first" >&2; exit 1; }
+done
 bash "$ROOT/scripts/enable_mpv_audio_encoder.sh" "$BUILD"
 bash "$ROOT/scripts/prepare_mpv_ffmpeg.sh" "$BUILD"
 bash "$ROOT/scripts/prepare_svp_sources.sh" mpv "$BUILD/deps/mpv"
@@ -111,6 +132,7 @@ for arch in $ABIS; do
     (cd "$BUILD"; cores="$JOBS" ./buildall.sh --arch "$arch" -n mpv)
     dest="$ROOT/app/src/main/jniLibs/$abi"
     mkdir -p "$dest"
+    mpv_runtime_invalidate "$dest"
     # Install only after the whole architecture built successfully.
     while IFS= read -r library; do cp -L "$library" "$dest/$(basename "$library")"; done < <(find -L "$prefix/lib" -maxdepth 1 -type f -name '*.so')
     # Meson's default /usr/local prefix is nested inside DESTDIR. Prefer this
@@ -122,12 +144,10 @@ for arch in $ABIS; do
         -shared -fPIC -O2 -I"$prefix/include" "$ROOT/native/ambientmpv/ambientmpv.c" \
         -L"$prefix/lib" -lmpv -lavcodec -lavutil -ldl -llog -Wl,-z,defs,-z,max-page-size=16384 \
         -Wl,-soname,libambientmpv.so -o "$dest/libambientmpv.so"
-    bash "$ROOT/scripts/prepare_svp_sources.sh" --hash mpv > "$dest/.svp-mpv"
-    sha256sum "$ROOT/native/ambientmpv/ambientmpv.c" | cut -d ' ' -f1 > "$dest/.ambientmpv-src"
-    touch "$dest/.projectm-pcm"
+    mpv_runtime_publish "$ROOT" "$dest" 1 "$mpv_ref" "$ffmpeg_ref" "$ffmpeg_commit"
 done
 if [[ "$ABIS" == 'arm64 armv7l x86 x86_64' ]]; then
     marker="$ROOT/app/src/main/jniLibs/.mpv-version"
-    sed -i '/^vulkan_pipeline=/d' "$marker"
-    printf 'vulkan_pipeline=1\n' >> "$marker"
+    printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\nvulkan_pipeline=1\n' \
+        "$mpv_ref" "$ffmpeg_ref" "$ffmpeg_commit" > "$marker"
 fi

@@ -437,22 +437,25 @@ require_project() {
 
 mpv_libs_ready() {
     bash "$ROOT_DIR/scripts/prepare_local_audio.sh" --check "${SUPPORTED_ABIS[@]}" || return 1
-    local abi marker expected_ref
+    . "$ROOT_DIR/scripts/mpv_runtime_stamp.sh" || return 1
+    local abi marker expected_ref ffmpeg_ref ffmpeg_commit pipeline=0 svp_hash shim_hash patch_hash
     marker="$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
     expected_ref="${MPV_ANDROID_REF:-$(external_version MPV_ANDROID_REF)}"
+    ffmpeg_ref="${FFMPEG_REF:-$(external_version FFMPEG_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "mpv_android_ref=${expected_ref}" "$marker" >/dev/null || return 1
+    ffmpeg_commit="$(sed -n 's/^ffmpeg_commit=//p' "$marker")"
+    [[ "$ffmpeg_commit" =~ ^[0-9a-f]{40}$ ]] || return 1
     if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
+        pipeline=1
         grep -Fx 'vulkan_pipeline=1' "$marker" >/dev/null || return 1
     fi
+    svp_hash="$(svp_adapter_hash mpv)" || return 1
+    shim_hash="$(mpv_shim_hash)" || return 1
+    patch_hash="$(bash "$ROOT_DIR/scripts/mpv_patch_hash.sh")" || return 1
     for abi in "${SUPPORTED_ABIS[@]}"; do
-        local dir="$ROOT_DIR/app/src/main/jniLibs/$abi"
-        [[ -s "$dir/libmpv.so" && -s "$dir/libambientmpv.so" ]] || return 1
-        [[ -f "$dir/.svp-mpv" && "$(<"$dir/.svp-mpv")" == "$(svp_adapter_hash mpv)" ]] || return 1
-        # The JNI shim is compiled with the runtime; a changed shim source needs a rebuild.
-        [[ -f "$dir/.projectm-pcm" ]] || return 1
-        [[ -f "$dir/.ambientmpv-src" && "$(<"$dir/.ambientmpv-src")" == "$(mpv_shim_hash)" ]] || return 1
-        [[ -f "$dir/.mpv-patches" && "$(<"$dir/.mpv-patches")" == "$(bash "$ROOT_DIR/scripts/mpv_patch_hash.sh")" ]] || return 1
+        mpv_runtime_ready "$ROOT_DIR/app/src/main/jniLibs/$abi" "$pipeline" "$expected_ref" \
+            "$ffmpeg_ref" "$ffmpeg_commit" "$svp_hash" "$shim_hash" "$patch_hash" || return 1
     done
     return 0
 }
@@ -489,6 +492,7 @@ build_mpv() {
     else
         "$MPV_SCRIPT"
     fi
+    mpv_libs_ready || fail "MPV build finished without matching per-ABI runtime markers"
     verify_mpv_libs
 }
 

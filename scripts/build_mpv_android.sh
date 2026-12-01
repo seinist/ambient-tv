@@ -22,6 +22,7 @@ set -euo pipefail
 #   ./scripts/build_mpv_android.sh --clean
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$ROOT_DIR/scripts/mpv_runtime_stamp.sh"
 EXTERNAL_VERSIONS="$ROOT_DIR/gradle/external-versions.properties"
 external_version() { local key="$1"; sed -n "s/^${key}=//p" "$EXTERNAL_VERSIONS" | head -n 1; }
 [[ -f "$EXTERNAL_VERSIONS" ]] || { echo "Missing $EXTERNAL_VERSIONS" >&2; exit 1; }
@@ -278,6 +279,7 @@ install_arch() {
   [[ -f "$prefix/include/mpv/client.h" ]] || { echo "libmpv headers missing: $prefix/include/mpv/client.h" >&2; exit 1; }
 
   mkdir -p "$dest"
+  mpv_runtime_invalidate "$dest"
   # Replace previous MPV/FFmpeg payloads only — leave projectM/Spotify libs intact.
   rm -f "$dest"/libmpv.so "$dest"/libambientmpv.so     "$dest"/libavcodec.so "$dest"/libavdevice.so "$dest"/libavfilter.so     "$dest"/libavformat.so "$dest"/libavutil.so     "$dest"/libswresample.so "$dest"/libswscale.so "$dest"/libpostproc.so
 
@@ -301,11 +303,7 @@ install_arch() {
   }
 
   echo "Installed $android_abi native runtime:"
-  bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" --hash mpv > "$dest/.svp-mpv"
-  # build.sh rebuilds the shim when its source changes (see mpv_libs_ready).
-  sha256sum "$ROOT_DIR/native/ambientmpv/ambientmpv.c" | cut -d ' ' -f1 > "$dest/.ambientmpv-src"
-  bash "$ROOT_DIR/scripts/mpv_patch_hash.sh" > "$dest/.mpv-patches"
-    touch "$dest/.projectm-pcm"
+  mpv_runtime_publish "$ROOT_DIR" "$dest" 0 "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT"
   find "$dest" -maxdepth 1 -type f -name '*.so' -printf '  %f\n' 2>/dev/null || ls -1 "$dest"/*.so
 }
 
@@ -323,7 +321,9 @@ fi
 
 # Rendering and decoding support must survive the next normal native rebuild.
 if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
-  ANDROID_NDK_HOME="$NDK_DIR" MPV_BUILD_ROOT="$MPV_BUILD_ROOT" MPV_VULKAN_ABIS="${MPV_VULKAN_ABIS:-$MPV_ANDROID_ABIS}" bash "$ROOT_DIR/scripts/build_mpv_vulkan.sh"
+  ANDROID_NDK_HOME="$NDK_DIR" MPV_BUILD_ROOT="$MPV_BUILD_ROOT" MPV_ANDROID_REF="$MPV_ANDROID_REF" \
+    FFMPEG_REF="$FFMPEG_REF" MPV_FFMPEG_BUILD_COMMIT="$FFMPEG_COMMIT" \
+    MPV_VULKAN_ABIS="${MPV_VULKAN_ABIS:-$MPV_ANDROID_ABIS}" bash "$ROOT_DIR/scripts/build_mpv_vulkan.sh"
 fi
 
 echo
