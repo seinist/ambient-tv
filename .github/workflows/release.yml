@@ -8,6 +8,10 @@ on:
       version_name:
         description: 'Version name (empty = version.properties, e.g. 1.0-beta)'
         type: string
+      moonlight_native:
+        description: 'Include experimental Moonlight (requires source and license package)'
+        type: boolean
+        default: false
       version_code:
         description: 'Android versionCode (empty = version.properties; increase for updates)'
         type: string
@@ -31,6 +35,7 @@ jobs:
       MPV_SKIP_HOST_DEPS: '1'
       NATIVE_JOBS: '2'
       CARGO_BUILD_JOBS: '2'
+      MOONLIGHT_NATIVE: ${{ inputs.moonlight_native && '1' || '0' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -124,6 +129,14 @@ jobs:
           bash build.sh release
           test -s dist/update.json
 
+      - name: Validate and package Moonlight corresponding sources
+        if: env.MOONLIGHT_NATIVE == '1'
+        run: |
+          python3 scripts/package_moonlight_sources.py
+          test -s dist/moonlight-sources/manifest.json
+          tar -C dist -czf dist/moonlight-sources.tar.gz moonlight-sources
+          test -s dist/moonlight-sources.tar.gz
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v5
         with:
@@ -131,6 +144,7 @@ jobs:
           path: |
             dist/*.apk
             dist/update.json
+            dist/moonlight-sources.tar.gz
           if-no-files-found: error
           compression-level: 0
 
@@ -154,4 +168,9 @@ jobs:
           else
             args+=(--target "$GITHUB_SHA")
           fi
-          gh release create "$tag" dist/*.apk dist/update.json "${args[@]}"
+          assets=(dist/*.apk dist/update.json)
+          if [[ "$MOONLIGHT_NATIVE" == 1 ]]; then
+            test -s dist/moonlight-sources.tar.gz
+            assets+=(dist/moonlight-sources.tar.gz)
+          fi
+          gh release create "$tag" "${assets[@]}" "${args[@]}"
