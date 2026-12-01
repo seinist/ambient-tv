@@ -1916,6 +1916,7 @@ class VlcPlaybackController(
             vulkanOutputWatch.suspendObservation()
             return
         }
+        vulkanOutputWatch.onPlaybackGeneration(frameDropSampleGeneration())
         if (!vulkanOutputWatch.shouldSample(now)) return
         val counters = readRuntimeCounters {
             VlcMediaCounterReader.int(it, "decodedVideo") to VlcMediaCounterReader.int(it, "displayedPictures")
