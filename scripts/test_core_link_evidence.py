@@ -44,6 +44,47 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             self.assertEqual(evidence["linked_source_files"], ["dep.c", "main.c"])
             self.assertEqual(evidence["linked_archives"], 1)
 
+    def test_clang_pch_dependency_prefix_and_generation(self):
+        compiler = shutil.which("clang++")
+        if compiler is None:
+            self.skipTest("clang++ unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "src/inner.h").write_text("#define VALUE 7\n")
+            (root / "pch.h").write_text('#include "src/inner.h"\n')
+            (root / "pch.cxx").write_text("// CMake-style generated PCH source\n")
+            (root / "src/live.cpp").write_text("int live() { return VALUE; }\n")
+            (root / "src/foreign.cpp").write_text('#include "live.cpp"\n')
+            log = []
+            def run(*args):
+                command = [compiler, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+            producer = ("-fPIC", "-Xclang", "-emit-pch", "-Xclang", "-include",
+                        "-Xclang", "pch.h", "-x", "c++-header", "-MD", "-MF",
+                        "pch.pch.d", "-o", "pch.pch", "-c", "pch.cxx")
+            use = ("-fPIC", "-Xclang", "-include-pch", "-Xclang", "pch.pch",
+                   "-Xclang", "-include", "-Xclang", "pch.h", "-MD", "-MF", "live.d")
+            run(*producer)
+            run(*use, "-c", "src/live.cpp", "-o", "live.o")
+            run("-shared", "live.o", "-o", "core.so")
+            original = log[:]
+            _, evidence = target_commands("\n".join(log), root, root, root / "core.so", ("inner.h", "live.cpp"))
+            self.assertIn("src/inner.h", evidence["linked_source_files"])
+            self.assertEqual(evidence["linked_compile_commands"], 1)
+            # Merely naming the expected TU inside a foreign depfile is not
+            # enough, even when the prefix is a valid PCH dependency rule.
+            run(*use, "-c", "src/foreign.cpp", "-o", "foreign.o")
+            with self.assertRaisesRegex(ValueError, "primary source"):
+                target_commands("\n".join(original), root, root, root / "core.so")
+            log[:] = original[:1]
+            run(*use, "-c", "src/live.cpp", "-o", "live.o")
+            run(*producer)
+            run("-shared", "live.o", "-o", "core.so")
+            with self.assertRaisesRegex(ValueError, "precompiled header producer"):
+                target_commands("\n".join(log), root, root, root / "core.so")
+
     def test_make_filename_escaping(self):
         rule = ("target\\ with\\ space.o: src/a.c src/a\\ b.h src/a\\#b.h "
                 "src/a$$b.h src/a'b.h src/a\\b.h src/a:b.h \\\n"

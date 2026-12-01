@@ -348,27 +348,51 @@ def custom_dependency_target(args):
     return False
 
 
-def source_dependencies(args, cwd):
+def precompiled_header(args, cwd):
+    """Recognize Clang's driver and CMake's forwarded cc1 PCH operands."""
+    paths, forwarded = [], []
+    for token, operand in driver_options(args):
+        if token == "-include-pch":
+            paths.append(operand)
+        elif token == "-Xclang":
+            forwarded.append(operand)
+    tokens = iter(forwarded)
+    for token in tokens:
+        if token == "-include-pch":
+            paths.append(next(tokens, None))
+    if not paths:
+        return None
+    if len(paths) != 1 or not paths[0] or paths[0].startswith("-"):
+        raise ValueError("Ambiguous precompiled header input")
+    return (cwd / paths[0]).resolve()
+
+
+def source_dependencies(args, cwd, *, pch_prefix=(), ordered=False):
     """Read the compiler-generated Make depfile for this exact linked object."""
     source = compile_source(args)
     primary = (cwd / source).resolve() if source else None
-    found = {primary} if primary is not None else set()
+    found = [primary] if primary is not None else []
     file = dependency_file(args, cwd)
     if file is not None and file.exists():
         targets, prerequisites = depfile_rule(read_depfile(file), file)
-        # Clang/GCC emit the translation unit first, even with forced
-        # includes. A different unit can include the expected .c/.cpp file;
-        # mere membership would incorrectly authenticate that foreign rule.
-        if (primary is None or not prerequisites
-                or (cwd / prerequisites[0]).resolve() != primary):
+        dependencies = [(cwd / value).resolve() for value in prerequisites]
+        # Clang normally emits the translation unit first. When a PCH is
+        # loaded it prepends the dependencies of the PCH producer, before
+        # the translation unit. Admit only the exact independently verified
+        # producer prefix; mere membership of the source is insufficient.
+        index = len(pch_prefix)
+        if (primary is None or len(dependencies) <= index
+                or tuple(dependencies[:index]) != tuple(pch_prefix)
+                or dependencies[index] != primary):
             raise ValueError(f"Compiler dependency rule does not name its primary source: {file}")
-        dependencies = {(cwd / value).resolve() for value in prerequisites}
         output = output_file(args, cwd)
         if (output is not None and not custom_dependency_target(args)
                 and output not in {(cwd / value).resolve() for value in targets}):
             raise ValueError(f"Compiler dependency rule does not name its object output: {file}")
-        found.update(dependencies)
-    return found
+        found = dependencies
+    elif pch_prefix:
+        raise ValueError(f"Missing dependency rule for precompiled header consumer: {file}")
+    return found if ordered else set(found)
 
 
 def update_archive(archives, objects, args, directory):
@@ -452,6 +476,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
     library = Path(library).resolve()
     objects, archives, links = {}, {}, {}
     object_dirs = {}
+    pch_edges = {}
     depfile_writers = {}
     snapshots = {}
     written_outputs = set()
@@ -462,6 +487,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
         # inheriting an unrelated object at the same path.
         objects.pop(path, None)
         object_dirs.pop(path, None)
+        pch_edges.pop(path, None)
         archives.pop(path, None)
         links.pop(path, None)
         snapshots.pop(path, None)
@@ -490,6 +516,11 @@ def target_commands(log, cwd, root, library, required_sources=()):
             forget_output(output)
             written_outputs.add(output)
             if compile_source(args):
+                pch = precompiled_header(args, directory)
+                if pch is not None:
+                    # Capture the generation actually visible at compilation,
+                    # not a later PCH rebuilt before the selected link.
+                    pch_edges[output] = (pch, objects.get(pch))
                 objects[output] = args
                 object_dirs[output] = directory
             elif "-shared" in flags and not flags & {
@@ -500,7 +531,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
                     # Only snapshot candidate links. Archive member maps are
                     # replaced, never mutated, so later rebuilds cannot change this graph.
                     snapshots[output] = (objects.copy(), object_dirs.copy(),
-                                         archives.copy(), links.copy())
+                                         archives.copy(), links.copy(), pch_edges.copy())
         elif ASSEMBLER.fullmatch(driver):
             output = output_file(args, directory)
             source = assembler_source(args)
@@ -523,7 +554,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
     target = candidates[0]
     link, directory = links[target]
     final_objects = objects
-    objects, object_dirs, archives, links = snapshots[target]
+    objects, object_dirs, archives, links, pch_edges = snapshots[target]
     pending = list(inputs(link, directory))
     pending.extend(library_inputs(link, directory, archives, links))
     visited = set()
@@ -548,6 +579,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
     # Each reachable object's dependency file is read once. The same snapshot
     # supplies both the source inventory and required patched-source evidence.
     dependencies = set()
+    pch_prefixes = {}
     for obj in visited & objects.keys():
         if final_objects.get(obj) is not objects[obj]:
             raise ValueError(f"Linked object was recompiled after selected link: {obj}")
@@ -555,7 +587,21 @@ def target_commands(log, cwd, root, library, required_sources=()):
         if (depfile is not None and depfile.is_file()
                 and depfile_writers.get(depfile) is not objects[obj]):
             raise ValueError(f"Linked object's dependency file was overwritten: {depfile}")
-        dependencies.update(source_dependencies(objects[obj], object_dirs[obj]))
+        prefix = ()
+        if obj in pch_edges:
+            pch, generation = pch_edges[obj]
+            if (generation is None or objects.get(pch) is not generation
+                    or final_objects.get(pch) is not generation or pch in pch_edges):
+                raise ValueError(f"Missing, changed or nested precompiled header producer: {pch}")
+            if pch not in pch_prefixes:
+                producer_dir = object_dirs[pch]
+                producer_depfile = dependency_file(generation, producer_dir)
+                if (producer_depfile is None or not producer_depfile.is_file()
+                        or depfile_writers.get(producer_depfile) is not generation):
+                    raise ValueError(f"Missing or changed precompiled header dependency rule: {pch}")
+                pch_prefixes[pch] = tuple(source_dependencies(generation, producer_dir, ordered=True))
+            prefix = pch_prefixes[pch]
+        dependencies.update(source_dependencies(objects[obj], object_dirs[obj], pch_prefix=prefix))
     linked_sources = {str(dep.relative_to(root)) for dep in dependencies
                       if dep.is_relative_to(root)}
     required = {str(relative): (root / "src" / relative).resolve()
