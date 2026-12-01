@@ -23,6 +23,7 @@ struct svp_fel_vo_cache {
 #if defined(PL_HAVE_VULKAN)
     struct svp_placebo_quality quality;
     pl_tex deferred[SVP_PLACEBO_PENDING];
+    pl_tex uploads[4],el_uploads[4];
 #endif
 };
 // A failed GPU ownership proof must never return into upstream VO teardown.
@@ -38,6 +39,13 @@ static inline void svp_fel_vo_quarantine(void)
 }
 #endif
 #if defined(PL_HAVE_VULKAN)
+static inline void svp_fel_vo_trim_uploads(pl_gpu gpu,struct svp_fel_vo_cache *s,unsigned bl,unsigned el)
+{
+    // Only private software-upload textures belong to this cache. Hardware
+    // mapper planes are borrowed and are never stored here.
+    for(unsigned i=bl;i<4;i++)pl_tex_destroy(gpu,&s->uploads[i]);
+    for(unsigned i=el;i<4;i++)pl_tex_destroy(gpu,&s->el_uploads[i]);
+}
 static inline void svp_fel_vo_reap_outputs(struct priv *p)
 {
     struct svp_fel_vo_cache *s=p->svp_fel;
@@ -68,6 +76,7 @@ static inline void svp_fel_vo_destroy(struct priv *p)
     // Queue teardown may defer additional output textures after preflight.
     // All native tickets have now retired, so release every remaining owner.
     for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++)pl_tex_destroy(p->gpu,&s->deferred[i]);
+    svp_fel_vo_trim_uploads(p->gpu,s,0,0);
 #endif
     for(unsigned i=0;i<4;i++){
         pl_tex_destroy(p->gpu,&s->sources[i]);
@@ -122,20 +131,30 @@ static inline struct pl_frame svp_fel_rgb(pl_tex tex)
 static inline bool svp_fel_vo_source(struct priv *p,struct vo *vo,struct svp_fel_vo_cache *s,
     struct mp_image *source,uint64_t id,unsigned slot)
 {
+    if(s->quality.terminal_uncertain)svp_fel_vo_quarantine();
+    if(s->quality.device_lost)return false;
     if(s->ids[slot]==id&&s->sources[slot])return true;
     s->ids[slot]=0;
     svp_placebo_quality_source_changed(p->gpu,&s->quality,s->sources[slot]);
     if(!svp_fel_eligible(source)||!svp_fel_target(p->gpu,&s->quality,&s->sources[slot],source->w,source->h))return false;
     struct mp_image *mpi=mp_image_new_ref(source);
     if(!mpi)return false;
-    struct frame_priv *fp=talloc_zero(mpi,struct frame_priv);
+    struct frame_priv *fp=ta_znew(mpi,struct frame_priv);
+    if(!fp){mp_image_unrefp(&mpi);return false;}
     mpi->priv=fp;fp->vo=vo;
+    fp->svp_fel_el_uploads=s->el_uploads;
     struct pl_source_frame src={.frame_data=mpi,.pts=mpi->pts};
     struct pl_frame image={0};
-    pl_tex uploads[4]={0};
-    bool mapped=map_frame(p->gpu,uploads,&src,&image);
+    // The pinned mapper uses pl_upload_plane, which recreates incompatible
+    // textures and synchronizes libplacebo accesses internally. These arrays
+    // are private to synchronous reconstruction, not queue-frame ownership.
+    bool mapped=map_frame(p->gpu,s->uploads,&src,&image);
     bool ok=false;
+    unsigned bl=0,el=0;
     if(mapped){
+        if(!fp->hwdec&&image.num_planes>0)bl=image.num_planes;
+        if(!fp->el_hwdec&&image.enhancement_layer&&image.enhancement_layer->num_planes>0)
+            el=image.enhancement_layer->num_planes;
         // No base-layer-only success: the pinned renderer sets a sampling
         // error if FEL reconstruction cannot be performed.
         if(image.enhancement_layer&&image.repr.sys==PL_COLOR_SYSTEM_DOLBYVISION&&
@@ -155,7 +174,9 @@ static inline bool svp_fel_vo_source(struct priv *p,struct vo *vo,struct svp_fel
         }
         unmap_frame(p->gpu,&image,&src);
     }
-    for(unsigned i=0;i<4;i++)pl_tex_destroy(p->gpu,&uploads[i]);
+    // map_frame consumes mpi on failure; never inspect fp in that case.
+    // Drop partial uploads on failure, and unused planes on format changes.
+    svp_fel_vo_trim_uploads(p->gpu,s,ok?bl:0,ok?el:0);
     if(ok)s->ids[slot]=id;
     return ok;
 }
@@ -163,6 +184,10 @@ static inline bool svp_fel_vo_source(struct priv *p,struct vo *vo,struct svp_fel
 static inline bool svp_fel_vo_map(struct priv *p,struct vo *vo,struct mp_image *mpi,struct pl_frame *out)
 {
 #if PL_API_VER >= 367 && defined(PL_HAVE_DOVI) && defined(PL_HAVE_VULKAN)
+    if(p->svp_fel){
+        if(p->svp_fel->quality.terminal_uncertain)svp_fel_vo_quarantine();
+        if(p->svp_fel->quality.device_lost)return false;
+    }
     const struct svp_fel_pair *pair=svp_fel_get(mpi);
     const struct svp_fel_sources *sources=svp_fel_sources_get(pair);
     if(!sources||!pl_vulkan_get(p->gpu)||!sources->source[0]||!sources->source[1]||
@@ -176,6 +201,7 @@ static inline bool svp_fel_vo_map(struct priv *p,struct vo *vo,struct mp_image *
     struct svp_fel_vo_cache *s=p->svp_fel;
     if(!s)return false;
     svp_fel_vo_reap_outputs(p);
+    if(s->quality.device_lost)return false;
     if(!s->reconstruct)s->reconstruct=pl_renderer_create(p->pllog,p->gpu);
     if(!s->reconstruct)return false;
     bool extended=ambient_svp_quality_extended(&sources->quality)&&sources->source[2]&&sources->source[3]&&

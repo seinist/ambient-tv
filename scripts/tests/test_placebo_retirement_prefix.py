@@ -50,7 +50,7 @@ MAIN = r'''
 static unsigned destroyed[16],destroy_count,renderer_destroyed;
 static void pl_tex_destroy(pl_gpu gpu,pl_tex *t){(void)gpu;if(*t){assert(*t<16);assert(!destroyed[*t]++);destroy_count++;*t=0;}}
 static void pl_renderer_destroy(int *r){assert(*r==1);*r=0;renderer_destroyed++;}
-struct svp_fel_vo_cache {struct svp_placebo_quality quality; pl_tex deferred[4],sources[4]; int reconstruct;};
+struct svp_fel_vo_cache {struct svp_placebo_quality quality; pl_tex deferred[4],sources[4],uploads[4],el_uploads[4]; int reconstruct;};
 struct priv {pl_gpu gpu; struct svp_fel_vo_cache *svp_fel;};
 static jmp_buf quarantine;
 static void svp_fel_vo_quarantine(void){longjmp(quarantine,1);}
@@ -79,14 +79,14 @@ static void parity(void){
 static void teardown(void){
     struct priv p={0};p.svp_fel=calloc(1,sizeof(*p.svp_fel));assert(p.svp_fel);
     struct svp_fel_vo_cache *s=p.svp_fel;
-    s->reconstruct=1;s->sources[0]=1;s->sources[3]=2;s->deferred[0]=3;s->deferred[2]=4;
+    s->reconstruct=1;s->sources[0]=1;s->sources[3]=2;s->deferred[0]=3;s->deferred[2]=4;s->uploads[0]=5;s->el_uploads[3]=6;
     s->quality.pending_count=1;s->quality.pending[0]=(struct pending){.count=1,.textures={3},.ready=false,.id=1};
     calls=0;
     if(!setjmp(quarantine)){svp_fel_vo_destroy(&p);assert(0);}
-    assert(p.svp_fel==s&&!destroy_count&&!renderer_destroyed&&s->deferred[0]==3);
+    assert(p.svp_fel==s&&!destroy_count&&!renderer_destroyed&&s->deferred[0]==3&&s->uploads[0]==5&&s->el_uploads[3]==6);
     s->quality.pending[0].ready=true;calls=0;
-    svp_fel_vo_destroy(&p);assert(!p.svp_fel&&destroy_count==4&&renderer_destroyed==1);
-    svp_fel_vo_destroy(&p);assert(destroy_count==4);
+    svp_fel_vo_destroy(&p);assert(!p.svp_fel&&destroy_count==6&&renderer_destroyed==1);
+    svp_fel_vo_destroy(&p);assert(destroy_count==6);
 }
 int main(void){parity();teardown();return 0;}
 '''
@@ -99,9 +99,11 @@ class PlaceboRetirementTest(unittest.TestCase):
         q = quality[quality.index('static inline unsigned svp_placebo_retirement_prefix('):]
         q = q.split('static inline void svp_placebo_quality_source_changed(', 1)[0]
         d = fel[fel.index('static inline void svp_fel_vo_destroy('):fel.index('static inline void svp_fel_vo_retire_output(')]
+        start = fel.index('static inline void svp_fel_vo_trim_uploads(')
+        trim = fel[start:fel.index("\n}", start)+2]
         with tempfile.TemporaryDirectory() as directory:
             p = pathlib.Path(directory)
-            (p / 'test.c').write_text(STUB + q + MAIN + d + CASES)
+            (p / 'test.c').write_text(STUB + q + MAIN + trim + "\n" + d + CASES)
             subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined', str(p / 'test.c'), '-o', str(p / 'test')], check=True)
             subprocess.run([str(p / 'test')], check=True, timeout=10)
 
