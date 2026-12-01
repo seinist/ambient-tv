@@ -3094,10 +3094,18 @@ private class VlcSurfaceHost(context: Context) : VideoSurfaceLayout(context)
 fun rememberVlcPlaybackSnapshot(
     controller: VlcPlaybackController,
     nerdStatsEnabled: Boolean = false,
-): VlcPlaybackSnapshot {
-    var snapshot by remember(controller) { mutableStateOf(
+): VlcPlaybackSnapshot = rememberVlcPlaybackSnapshotState(controller, nerdStatsEnabled).value
+
+/** Exposes the existing sampler without forcing its caller to read the entire snapshot. */
+@Composable
+internal fun rememberVlcPlaybackSnapshotState(
+    controller: VlcPlaybackController,
+    nerdStatsEnabled: Boolean = false,
+): androidx.compose.runtime.State<VlcPlaybackSnapshot> {
+    val snapshotState = remember(controller) { mutableStateOf(
         VlcPlaybackSnapshot(isPlaying = controller.isPlayingNow(), wantsToPlay = controller.wantsToPlay()),
     ) }
+    var snapshot by snapshotState
     val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
     val changingItem = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
     LaunchedEffect(controller, nerdStatsEnabled, changingItem) {
@@ -3141,7 +3149,7 @@ fun rememberVlcPlaybackSnapshot(
             delay(com.ambient.tv.ui.player.playbackPollInterval(if (warmup) VLC_WARMUP_POLL_MS else 500L, appVisible))
         }
     }
-    return snapshot
+    return snapshotState
 }
 
 /** Faster stream-info polling for this long after the engine appeared, until VLC reports stats. */
