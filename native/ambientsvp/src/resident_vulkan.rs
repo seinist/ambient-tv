@@ -22,11 +22,21 @@ const HD_PIXELS:u64=1920*1080;
 fn uses_coverage_masks(algorithm:u32)->bool{
     matches!(algorithm,21|22|23)
 }
+// SAD values depend only on the immutable analysed pair. Coverage
+// additionally depends on the exact quantized interpolation phase.
+fn mask_key(coverage:bool,phase:u32)->(bool,u32){
+    (coverage,if coverage{phase}else{0})
+}
 #[cfg(test)]
 #[test]
 fn coverage_mask_requirements_follow_synthesis_family(){
     for algorithm in [0,1,2,11,13]{assert!(!uses_coverage_masks(algorithm));}
     for algorithm in [21,22,23]{assert!(uses_coverage_masks(algorithm));}
+    for phase in 1..256{
+        assert_eq!(mask_key(false,phase),mask_key(false,1));
+        assert_ne!(mask_key(true,phase),mask_key(false,phase));
+        if phase>1{assert_ne!(mask_key(true,phase),mask_key(true,phase-1));}
+    }
 }
 // A causal wave contains precisely the cells x+2*y == wave. The
 // shader derives the same first row from the unchanged push constants.
@@ -666,6 +676,8 @@ pub struct VulkanPair{
     command:vk::CommandBuffer,
     a:VulkanPicture,b:VulkanPicture,
     phases:usize,
+    // This cache is local to the current pair/recording, never pooled.
+    prepared_mask:Option<(bool,u32)>,
     extended:Vec<VulkanPair>,auxiliary:bool,cached_extended:bool,
     adjacent_publish:Option<[(usize,[u64;2]);3]>,
     dynamic_scene:bool,
@@ -709,7 +721,7 @@ impl VulkanPair{
         counter.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|
             (n<max).then_some(n+1)).map_err(|_|"resident in-flight budget")?;
         let mut p=Self{core,pool:vk::DescriptorPool::null(),field:vk::Buffer::null(),
-            memory:vk::DeviceMemory::null(),sets:Vec::new(),command,a,b,phases:0,extended:Vec::new(),auxiliary,cached_extended:false,adjacent_publish:None,dynamic_scene:false,
+            memory:vk::DeviceMemory::null(),sets:Vec::new(),command,a,b,phases:0,prepared_mask:None,extended:Vec::new(),auxiliary,cached_extended:false,adjacent_publish:None,dynamic_scene:false,
             rgb_outputs:[vk::ImageView::null();MAX_PHASES],hdr_jobs:std::array::from_fn(|_|None),fence:vk::Fence::null(),
             #[cfg(target_os="android")]
             ahb_inputs:None};
@@ -840,7 +852,7 @@ impl VulkanPair{
             }
         }
     }
-    unsafe fn prepare_masks(&self,phase:f32)->u32{
+    unsafe fn prepare_masks(&mut self,phase:f32)->u32{
         let c=&self.core;
         let algo=c.algorithm.load(Ordering::Acquire);
         if algo==0||phase==0.0||phase==1.0{return 0;}
@@ -850,7 +862,14 @@ impl VulkanPair{
         // Only the coverage-dependent family members consume the two
         // spatial masks. All other algorithms still require their SAD masks.
         let coverage=uses_coverage_masks(algo);
-        let words=[c.gw,c.gh,(phase*256.0).round() as u32,u32::from(coverage)];
+        let tick=(phase*256.0).round() as u32;
+        let key=mask_key(coverage,tick);
+        let selected=(if algo==23&&self.extended.len()!=2&&!self.cached_extended{21}else{algo})<<8;
+        // A previous mask pass already established visibility to later
+        // compute reads. Neither synthesis nor HDR statistics changes
+        // these masks. Endpoints also leave the field untouched.
+        if self.prepared_mask==Some(key){return selected;}
+        let words=[c.gw,c.gh,tick,u32::from(coverage)];
         let barrier=[vk::BufferMemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE)
             .dst_access_mask(vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE)
@@ -868,9 +887,8 @@ impl VulkanPair{
             c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                 vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
         }
-        // Algorithm 23 requires adjacent source-pair fields; the
-        // reference selects 21 when extended vectors are unavailable.
-        (if algo==23&&self.extended.len()!=2&&!self.cached_extended{21}else{algo})<<8
+        self.prepared_mask=Some(key);
+        selected
     }
     unsafe fn render(&mut self,phase:f32,matrix:u32,output:vk::ImageView)->Result<()>{
         if self.core.mode>=4 || self.fence!=vk::Fence::null() || self.phases>=MAX_PHASES || !phase.is_finite()
@@ -883,10 +901,10 @@ impl VulkanPair{
         let sampled=vk::DescriptorType::SAMPLED_IMAGE;
         self.descriptors(set,&[(0,ay,sampled),(1,au,sampled),(2,av,sampled),
             (3,by,sampled),(4,bu,sampled),(5,bv,sampled),(7,output,vk::DescriptorType::STORAGE_IMAGE)],6);
-        let c=&self.core;
-        let phase=if c.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
+        let phase=if self.core.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
         let flags=if self.a.rgb(){64}else{self.a.nv12|(self.b.nv12<<1)|(self.a.chroma_location<<2)|(self.b.chroma_location<<4)};
         let algo=unsafe{self.prepare_masks(phase)};
+        let c=&self.core;
         let scene=if self.dynamic_scene{8192}else{0};
         unsafe{c.synthesis.dispatch(self.command,set,[phase.to_bits(),flags|algo|scene,matrix,c.width|(c.height<<16)],
             c.width.div_ceil(8),c.height.div_ceil(8));}
@@ -908,9 +926,9 @@ impl VulkanPair{
         let images=[(0,ay,sampled),(1,au,sampled),(2,av,sampled),(3,by,sampled),(4,bu,sampled),(5,bv,sampled),
             (7,outputs[0],storage),(8,outputs[1],storage),(9,outputs.get(2).copied().unwrap_or(vk::ImageView::null()),storage)];
         self.descriptors(set,&images[..6+outputs.len()],6);
-        let c=&self.core;
-        let phase=if c.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
+        let phase=if self.core.algorithm.load(Ordering::Acquire)!=0{(phase*256.0).round()/256.0}else{phase};
         let algo=unsafe{self.prepare_masks(phase)};
+        let c=&self.core;
         unsafe{c.synthesis.dispatch(self.command,set,[phase.to_bits(),algo,0,c.width|(c.height<<16)],
             c.width.div_ceil(8),c.height.div_ceil(8));}
         self.phases+=1;
