@@ -75,12 +75,16 @@ impl OutputPool{
         let mut ready=Vec::with_capacity(needed.min(MAX_RECYCLED_BUFFERS));
         if self.closed{return ready;}
         let mut i=0;
-        while i<self.buffers.len()&&ready.len()<needed{
+        // Continue pruning failed entries even after satisfying this batch.
+        // Otherwise a steady one-output workload can leave errors behind
+        // the first ready entry and permanently lose most of its cache.
+        while i<self.buffers.len(){
             match state(&self.buffers[i]){
                 // Only discard the optional cache ref and descriptors.
                 // The batch/compositor retain their independent references.
                 FenceState::Failed=>drop(self.buffers.swap_remove(i)),
-                FenceState::Ready if !busy(&self.buffers[i])=>ready.push(self.buffers.swap_remove(i)),
+                FenceState::Ready if ready.len()<needed&&!busy(&self.buffers[i])=>
+                    ready.push(self.buffers.swap_remove(i)),
                 _=>i+=1,
             }
         }
@@ -713,6 +717,22 @@ mod tests{
             assert!(pool.buffers.is_empty());
             drop(selected);
             for fd in [pending,busy]{assert_eq!(libc::fcntl(fd,libc::F_GETFD),-1);}
+            // A successful first hit must not stop failure pruning, including
+            // on a preflight frame that needs no recycled output.
+            let good=make_fd();let bad=make_fd();let also_bad=make_fd();
+            for consumer in [good,bad,also_bad]{
+                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer});
+            }
+            let selected=pool.take_ready(1,|_|false,|b|if b.consumer==good{Ready}else{Failed});
+            assert_eq!(selected.len(),1);
+            assert!(pool.buffers.is_empty());
+            for fd in [bad,also_bad]{assert_eq!(libc::fcntl(fd,libc::F_GETFD),-1);}
+            drop(selected);
+            let bad=make_fd();
+            pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer:bad});
+            assert!(pool.take_ready(0,|_|panic!("no output requested"),|_|Failed).is_empty());
+            assert!(pool.buffers.is_empty());
+            assert_eq!(libc::fcntl(bad,libc::F_GETFD),-1);
         }
     }
     #[test]
