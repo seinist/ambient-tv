@@ -33,22 +33,20 @@ internal fun media3FsrcnnxPasses(source: String): List<Media3FsrcnnxPass>? {
     val markers = Regex("(?m)^//!HOOK LUMA\\s*$").findAll(source).map { it.range.first }.toList()
     if (markers.size !in setOf(14, 26)) return null
     val known = mutableSetOf("LUMA")
+    val symbol = Regex("[A-Z][A-Z0-9]*")
     val passes = mutableListOf<Media3FsrcnnxPass>()
     markers.forEachIndexed { i, start ->
-        val lines = source.substring(start, markers.getOrNull(i + 1) ?: source.length).lines()
-        val desc = lines.firstOrNull { it.startsWith("//!DESC ") }
-            ?.removePrefix("//!DESC ")?.trim() ?: return null
-        val bindings = lines.filter { it.startsWith("//!BIND ") }
-            .map { it.removePrefix("//!BIND ").trim() }
-        val saves = lines.filter { it.startsWith("//!SAVE ") }
-            .map { it.removePrefix("//!SAVE ").trim() }
-        val body = lines.filterNot { it.startsWith("//!") }.joinToString("\n").trim()
+        val block = media3HookBlock(source, start, markers.getOrNull(i + 1) ?: source.length)
+        val desc = block.description ?: return null
+        val bindings = block.bindings
+        val saves = block.saves
+        val body = block.body
         if (bindings.isEmpty() || bindings.distinct().size != bindings.size ||
-            bindings.any { it !in known || !it.matches(Regex("[A-Z][A-Z0-9]*")) } ||
+            bindings.any { it !in known || !it.matches(symbol) } ||
             saves.size != (if (i == markers.lastIndex) 0 else 1) ||
-            saves.any { it == "LUMA" || !it.matches(Regex("[A-Z][A-Z0-9]*")) } ||
+            saves.any { it == "LUMA" || !it.matches(symbol) } ||
             !body.contains("vec4 hook()") ||
-            body.contains("#version") || "#extension" in body || "//!COMPUTE" in lines) return null
+            body.contains("#version") || "#extension" in body || block.hasCompute) return null
         // No output may be sampled while rendering to itself.
         if (saves.any { it in bindings }) return null
         val pass = Media3FsrcnnxPass(desc, bindings, saves.singleOrNull(), body)
