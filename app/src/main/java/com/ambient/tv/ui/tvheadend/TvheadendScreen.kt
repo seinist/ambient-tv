@@ -1222,24 +1222,57 @@ private fun EventDialog(
             }
         },
         footer = {
+            // One main action for the moment; the rarer ones sit behind "More" once there are
+            // several, so the footer no longer shows up to seven buttons side by side.
+            val handheld = LocalHandheldUi.current
+            val canStartRecording = timer == null && canRecord
+            val canStopRecording = timer != null && canRecord && timer.canDelete
+            val recordActionFocusable = !busy && (canStartRecording || canStopRecording)
+            val record: @Composable (Modifier) -> Unit = { modifier ->
+                TvActionButton(text = stringResource(R.string.tvh_record), onClick = { pending = R.string.tvh_record; onRecord() },
+                    enabled = !busy, loading = busy && pending == R.string.tvh_record, modifier = modifier)
+            }
+            val stopRecording: @Composable (Modifier) -> Unit = { modifier ->
+                TvActionButton(text = stringResource(if (timer?.isActivelyRecording() == true) R.string.player_record_stop else R.string.tvh_cancel_recording),
+                    onClick = onCancel, loading = busy, modifier = modifier)
+            }
+            val secondary = buildList<@Composable () -> Unit> {
+                if (watchAvailable && canStartRecording) add { record(Modifier) }
+                if (watchAvailable && canStopRecording) add { stopRecording(Modifier) }
+                if (canStartRecording && canRecordSeries && !event.seriesLink.isNullOrBlank()) add {
+                    TvActionButton(text = stringResource(R.string.tvh_record_series), onClick = { pending = R.string.tvh_record_series; onRecordSeries() },
+                        enabled = !busy, loading = busy && pending == R.string.tvh_record_series)
+                }
+                if (canRemind || reminded) add {
+                    TvActionButton(text = stringResource(if (reminded) R.string.reminder_remove else R.string.reminder_add),
+                        onClick = onToggleReminder, selected = reminded)
+                }
+                if ((canWait && future) || waiting) add {
+                    TvActionButton(text = stringResource(if (waiting) R.string.youtube_live_stop_waiting else R.string.youtube_live_wait),
+                        onClick = { waiting = !waiting }, selected = waiting)
+                }
+            }
+            // An active reminder or wait stays visible instead of hiding behind "More".
+            var more by remember(event.eventId) { mutableStateOf(reminded || waiting) }
             if (connectionRequired) TvActionButton(text = stringResource(R.string.home_retry), onClick = onRetry,
                 loading = retrying, enabled = !retrying, modifier = Modifier.focusRequester(initialFocus))
-            if (watchAvailable) TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch), onClick = { if (playing != null) openCurrent(playing) else onWatch() }, selected = true, modifier = Modifier.focusRequester(initialFocus))
-            if (timer == null && canRecord) {
-                TvActionButton(text = stringResource(R.string.tvh_record), onClick = { pending = R.string.tvh_record; onRecord() }, enabled = !busy, loading = busy && pending == R.string.tvh_record, modifier = if (!watchAvailable && !busy) Modifier.focusRequester(initialFocus) else Modifier)
-                if (canRecordSeries && !event.seriesLink.isNullOrBlank()) TvActionButton(text = stringResource(R.string.tvh_record_series), onClick = { pending = R.string.tvh_record_series; onRecordSeries() }, enabled = !busy, loading = busy && pending == R.string.tvh_record_series)
-            } else if (timer != null && canRecord && timer.canDelete) {
-                TvActionButton(text = stringResource(if (timer.isActivelyRecording()) R.string.player_record_stop else R.string.tvh_cancel_recording), onClick = onCancel, loading = busy, modifier = if (!watchAvailable && !busy) Modifier.focusRequester(initialFocus) else Modifier)
+            if (watchAvailable) {
+                TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch),
+                    onClick = { if (playing != null) openCurrent(playing) else onWatch() }, selected = true,
+                    modifier = Modifier.focusRequester(initialFocus))
+            } else {
+                val focus = if (!busy) Modifier.focusRequester(initialFocus) else Modifier
+                if (canStartRecording) record(focus) else if (canStopRecording) stopRecording(focus)
             }
-            if (canRemind || reminded) TvActionButton(text = stringResource(if (reminded) R.string.reminder_remove else R.string.reminder_add), onClick = onToggleReminder,
-                selected = reminded)
-            if ((canWait && future) || waiting) TvActionButton(
-                text = stringResource(if (waiting) R.string.youtube_live_stop_waiting else R.string.youtube_live_wait),
-                onClick = { waiting = !waiting }, selected = waiting,
-            )
-            // Back takes the first focus whenever no record/cancel button above can (also for a timer that cannot be deleted).
-            val recordActionFocusable = !busy && canRecord && (timer == null || timer.canDelete)
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = if (!connectionRequired && !watchAvailable && !recordActionFocusable) Modifier.focusRequester(initialFocus) else Modifier)
+            if (secondary.size <= 1) secondary.forEach { it() } else {
+                TvActionButton(text = stringResource(R.string.detail_more_actions), onClick = { more = !more }, selected = more)
+                if (more) secondary.forEach { it() }
+            }
+            // The remote's Back key closes the dialog. Keep a button where there is no key
+            // (handheld) or nothing else could take the focus.
+            val nothingElseFocusable = !connectionRequired && !watchAvailable && !recordActionFocusable
+            if (handheld || nothingElseFocusable) TvActionButton(text = stringResource(R.string.back), onClick = onDismiss,
+                modifier = if (nothingElseFocusable) Modifier.focusRequester(initialFocus) else Modifier)
         },
     ) {
         if (connectionRequired) Text(stringResource(R.string.offline_browse_saved_body), style = MaterialTheme.typography.bodyMedium)

@@ -2,5 +2,5 @@ com.ambient.tv.ui.player.NextUp*
 com.ambient.tv.ui.player.MinimalNextUpOverlayTest
 com.ambient.tv.ui.player.PlaybackItemControlsTest
 com.ambient.tv.ui.player.PlaybackSession*
-com.ambient.tv.data.local.*NextUp*
-com.ambient.tv.ui.common.SharedPlaybackPanel*
+com.ambient.tv.ui.tvheadend.*
+com.ambient.tv.update.*

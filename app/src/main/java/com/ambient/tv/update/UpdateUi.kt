@@ -82,45 +82,56 @@ private fun UpdateDialog(updater: AppUpdater, dismiss: () -> Unit) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (context.packageManager.canRequestPackageInstalls()) install() else updater.reportInstallError()
     }
-    AppDialog(onDismiss = dismiss, title = stringResource(R.string.update_title), content = {
+    val offer = state.offer
+    // Information above, the one next step below. Checking again is only offered while there
+    // is nothing to download; with an offer the footer holds the main action and "skip".
+    AppDialog(onDismiss = dismiss, title = stringResource(R.string.update_title),
+        footer = {
+            if (offer == null) {
+                TvActionButton(text = stringResource(R.string.update_check), onClick = { updater.check() },
+                    enabled = !state.checking && !state.downloading && !state.preparingInstall, loading = state.checking,
+                    selected = true)
+            } else {
+                when {
+                    state.downloading ->
+                        TvActionButton(text = stringResource(R.string.update_cancel), onClick = updater::cancelDownload)
+                    state.ready -> TvActionButton(
+                        text = stringResource(R.string.update_install), loading = state.preparingInstall,
+                        enabled = !state.preparingInstall && !state.checking, selected = true,
+                        onClick = {
+                            if (context.packageManager.canRequestPackageInstalls()) install()
+                            else runCatching {
+                                permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:${context.packageName}")))
+                            }.onFailure { updater.reportInstallError() }
+                        },
+                    )
+                    else -> TvActionButton(text = stringResource(R.string.update_download), onClick = updater::download,
+                        enabled = !state.checking, selected = true)
+                }
+                if (!state.downloading && !state.preparingInstall) {
+                    TvActionButton(text = stringResource(R.string.update_skip), onClick = { updater.skip(); dismiss() })
+                }
+            }
+            // The remote's Back key closes the dialog. Keep a button where there is no such key
+            // (handheld) or the only other action can be disabled while it works.
+            if (com.ambient.tv.ui.mobile.LocalHandheldUi.current || offer == null || state.preparingInstall) {
+                TvActionButton(text = stringResource(R.string.back), onClick = dismiss)
+            }
+        },
+        content = {
         Text(stringResource(R.string.update_installed, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
             style = MaterialTheme.typography.bodyMedium)
         if (state.checking) Text(stringResource(R.string.update_checking))
-        if (state.checked && state.offer == null && state.error == null) Text(stringResource(R.string.update_current))
+        if (state.checked && offer == null && state.error == null) Text(stringResource(R.string.update_current))
         state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        val offer = state.offer
         if (offer != null) {
             Text(stringResource(R.string.update_details, offer.displayVersion,
                 android.text.format.Formatter.formatShortFileSize(context, offer.apk.size)),
                 style = MaterialTheme.typography.titleMedium)
-        }
-        TvActionButton(text = stringResource(R.string.update_check), onClick = { updater.check() },
-            enabled = !state.checking && !state.downloading && !state.preparingInstall, loading = state.checking)
-        if (offer != null) {
-            when {
-                state.downloading -> {
-                    Text(stringResource(R.string.update_progress, state.progress))
-                    TvActionButton(text = stringResource(R.string.update_cancel), onClick = updater::cancelDownload)
-                }
-                state.ready -> TvActionButton(
-                    text = stringResource(R.string.update_install), loading = state.preparingInstall,
-                    enabled = !state.preparingInstall && !state.checking,
-                    onClick = {
-                        if (context.packageManager.canRequestPackageInstalls()) install()
-                        else runCatching {
-                            permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:${context.packageName}")))
-                        }.onFailure { updater.reportInstallError() }
-                    },
-                )
-                else -> TvActionButton(text = stringResource(R.string.update_download), onClick = updater::download,
-                    enabled = !state.checking)
-            }
-            if (!state.downloading && !state.preparingInstall) {
-                TvActionButton(text = stringResource(R.string.update_skip), onClick = { updater.skip(); dismiss() })
-            }
+            if (state.downloading) Text(stringResource(R.string.update_progress, state.progress))
+            if (offer.notes.isNotBlank()) Text(offer.notes, style = MaterialTheme.typography.bodySmall)
         }
         Text(stringResource(R.string.update_install_hint), style = MaterialTheme.typography.bodySmall)
-        if (offer != null && offer.notes.isNotBlank()) Text(offer.notes, style = MaterialTheme.typography.bodySmall)
     })
 }
