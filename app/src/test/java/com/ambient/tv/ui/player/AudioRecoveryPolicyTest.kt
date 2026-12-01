@@ -139,6 +139,36 @@ class AudioRecoveryPolicyTest {
         assertEquals("ac3", serverAudioTarget(forced, rendererAudioRoute(speaker, "mpv", forced), 6))
     }
 
+    @Test fun nativeRendererAndLocalDecoderAreNotRejectedByMediaCodecPreflight() {
+        val options = AudioOptions(conversionLocation = "server", output = "pcm")
+        val route = AudioRouteCapabilities(pcmChannels = 8)
+        for (backend in listOf("mpv", "vlc")) {
+            val supported = serverAudioPreflightSupported(backend, false, false)
+            assertTrue(supported)
+            assertFalse(shouldConvertAudioOnServer(options, "truehd", 8, route, supported))
+        }
+        for (backend in listOf("auto", "media3")) {
+            assertFalse(serverAudioPreflightSupported(backend, false, false))
+            assertTrue(serverAudioPreflightSupported(backend, true, false))
+            assertTrue(serverAudioPreflightSupported(backend, false, true))
+            assertTrue(shouldConvertAudioOnServer(options, "truehd", 8, route,
+                serverAudioPreflightSupported(backend, false, false)))
+            assertFalse(shouldConvertAudioOnServer(options, "truehd", 8, route,
+                serverAudioPreflightSupported(backend, false, true)))
+        }
+    }
+
+    @Test fun confirmedBitstreamDoesNotRequireAPlatformPcmDecoder() {
+        val options = AudioOptions(conversionLocation = "server", output = "auto")
+        for (channels in listOf(null, 2, 6)) {
+            assertFalse(shouldConvertAudioOnServer(options, "ac3", channels, arc, false))
+        }
+        assertTrue(shouldConvertAudioOnServer(options.copy(output = "pcm"), "ac3", 6, arc, false))
+        assertTrue(shouldConvertAudioOnServer(options.copy(allowedCodecs = emptyList()), "ac3", 6, arc, false))
+        AudioCodecRejects.reject("ac3")
+        assertTrue(shouldConvertAudioOnServer(options, "ac3", 6, arc, false))
+    }
+
     @Test fun runtimeServerRecoveryIsBoundedAndRespectsFallbackOff() {
         val options = AudioOptions(conversionLocation = "server")
         assertTrue(shouldAttemptServerAudioRecovery(options, true, false, false))
