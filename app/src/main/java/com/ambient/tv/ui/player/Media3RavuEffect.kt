@@ -243,6 +243,7 @@ internal class Media3RavuEffect(
     private val scaler: String,
     private val outputWidth: Int,
     private val outputHeight: Int,
+    private val preferSingleChannelLuma: Boolean = true,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) == (inputWidth to inputHeight)
@@ -253,11 +254,16 @@ internal class Media3RavuEffect(
         // network family with a 288-row LUT.
         val key = if (scaler.startsWith("ravu_zoom") && media3MaxTextureSize() < MEDIA3_RAVU_ZOOM_LUT_ROWS) "ravu_lite_r3" else scaler
         return when (val source = ravuSource(context, key)) {
-            is Media3RavuPackedLite -> Media3RavuShaderProgram(useHdr, source, outputWidth, outputHeight)
+            is Media3RavuPackedLite -> Media3RavuShaderProgram(useHdr, source, outputWidth, outputHeight, preferSingleChannelLuma)
             is Media3RavuPackedZoom -> Media3RavuZoomShaderProgram(useHdr, source, outputWidth, outputHeight)
             null -> throw VideoFrameProcessingException("RAVU shader $scaler unavailable")
         }
     }
+}
+
+/** Configuration-time audit only; no GL queries or per-frame bookkeeping. */
+internal interface Media3RavuLumaFormat {
+    val lumaFormat: Media3IntermediateFormat?
 }
 
 private class Media3RavuShaderProgram(
@@ -265,7 +271,8 @@ private class Media3RavuShaderProgram(
     source: Media3RavuPackedLite,
     private val outputWidth: Int,
     private val outputHeight: Int,
-) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
+    private val preferSingleChannelLuma: Boolean,
+) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1), Media3RavuLumaFormat {
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
     private val planes = source.lut.planes
     private val resources = media3LutGlResources(
@@ -299,6 +306,7 @@ private class Media3RavuShaderProgram(
     private var ravuActive = false
     private var intermediate: Media3Intermediate? = null
     private var luma: Media3Intermediate? = null
+    override val lumaFormat: Media3IntermediateFormat? get() = luma?.format
     private var configured = false
     private val frameTargets = Media3FrameTargets()
     private var es3 = false
@@ -317,7 +325,11 @@ private class Media3RavuShaderProgram(
             if (ravuActive) {
                 val capabilities = media3CurrentGlCapabilities()
                 intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision, capabilities)
-                luma = media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision, capabilities)
+                // Step 2 stores replicated luminance; fit observes only .r.
+                // Keep the original high-precision path and compatible fallback.
+                luma = if (preferSingleChannelLuma && !useHighPrecision) {
+                    media3NeuralLumaIntermediate(inputWidth * 2, inputHeight * 2, allowCompatibleFallback = true)
+                } else media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision, capabilities)
                 es3 = capabilities.es3
             }
             // 2x grid texels per output pixel: above 1 the 2x luma is downscaled (MPV: dscale).

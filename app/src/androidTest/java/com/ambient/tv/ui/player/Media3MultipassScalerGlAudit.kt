@@ -28,6 +28,8 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
     var comparisons = 0
     var rebindComparisons = 0
     for ((label, effect) in effects) {
+        var lumaComparisons = 0
+        var lumaBlocked = false
         val program = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
         try {
             for ((w, h) in listOf(11 to 9, 25 to 25, 16 to 16, 11 to 9)) {
@@ -93,6 +95,33 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
                         }
                         comparisons++
                         if (label.startsWith("ravu_lite_")) {
+                            val active = minOf(ow.toDouble() / w, oh.toDouble() / h) >= MEDIA3_RAVU_MIN_SCALE
+                            val candidateFormat = (program as Media3RavuLumaFormat).lumaFormat
+                            if (active) {
+                                checkNotNull(candidateFormat)
+                                val original = Media3RavuEffect(label, 32, 32, preferSingleChannelLuma = false)
+                                    .toGlShaderProgram(context, false) as BaseGlShaderProgram
+                                try {
+                                    val originalSize = original.configure(w, h)
+                                    check(originalSize.width == ow && originalSize.height == oh)
+                                    val originalFormat = checkNotNull((original as Media3RavuLumaFormat).lumaFormat)
+                                    check(originalFormat != Media3IntermediateFormat.R16F)
+                                    val optimized = originalFormat == Media3IntermediateFormat.RGBA16F &&
+                                        candidateFormat == Media3IntermediateFormat.R16F
+                                    if (optimized || originalFormat == candidateFormat) {
+                                        check(reference.contentEquals(render(0, 0, original))) {
+                                            "$label luma storage changed output pixels ($w x $h)"
+                                        }
+                                    }
+                                    if (optimized) lumaComparisons++
+                                    else {
+                                        lumaBlocked = true
+                                        log("SKIP $label R16F luma qualification: reference=$originalFormat candidate=$candidateFormat")
+                                    }
+                                } finally {
+                                    original.release()
+                                }
+                            } else check(candidateFormat == null) { "$label inactive path allocated luma" }
                             // New texture, same geometry: the borrowed passes must rebind the
                             // dynamic image/auxiliary inputs without losing static LUT uniforms.
                             val alternate = acquire({ GlUtil.createTexture(w, h, false) }, GlUtil::deleteTexture)
@@ -124,6 +153,10 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
             }
         } finally {
             program.release()
+        }
+        if (label.startsWith("ravu_lite_") && !lumaBlocked) {
+            check(lumaComparisons == 3)
+            log("PASS $label luma R16F parity: $lumaComparisons exact full-frame comparisons")
         }
         log("PASS $label production viewport and resize parity")
     }
