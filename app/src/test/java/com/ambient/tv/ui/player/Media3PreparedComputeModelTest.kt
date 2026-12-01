@@ -65,8 +65,30 @@ class Media3PreparedComputeModelTest {
         for (file in files) {
             val key = file.nameWithoutExtension.removePrefix("quality_").substringBeforeLast("_")
             val original = requireNotNull(media3ComputePasses(key, file.readText()))
-            val prepared = media3PrepareComputeModel(original)
-            assertEquals(original.map { it.copy(source = "") }, prepared.passes)
+            val prepared = requireNotNull(media3PrepareComputeModel(original))
+            val expectedShared = if (key in MEDIA3_ARTCNN_SCALERS) {
+                listOf(1008L) + List(6) { if (key.startsWith("artcnn32")) 32256L else 16128L } + listOf(0L)
+            } else {
+                val planes = if (key.startsWith("cunny_fast_")) 3L else 2L
+                val featureBytes = planes * 100 * if (key in MEDIA3_CUNNY_QUANTIZED_SCALERS) 4 else 16
+                listOf(400L, featureBytes, featureBytes, if (key.contains("veryfast")) 1600L else 3200L)
+            }
+            assertEquals(expectedShared, prepared.passes.map { it.sharedMemoryBytes })
+            assertEquals(original.mapIndexed { index, pass ->
+                pass.copy(source = "", sharedMemoryBytes = expectedShared[index])
+            }, prepared.passes)
+            if (key in MEDIA3_ARTCNN_SCALERS) {
+                val compact = requireNotNull(media3PrepareComputeModel(
+                    requireNotNull(media3ArtCnnCompactPasses(original))))
+                assertEquals(listOf(400L) + List(6) {
+                    if (key.startsWith("artcnn32")) 12800L else 6400L
+                } + listOf(0L), compact.passes.map { it.sharedMemoryBytes })
+                val limits = Media3NeuralLimits(4096, 8, 1, 128, 128, 1, 192, 65535, 65535, 1, 16384)
+                assertEquals(!key.startsWith("artcnn32"), media3NeuralModelFits(prepared.passes, limits))
+                assertTrue(media3NeuralModelFits(compact.passes, limits))
+                // The unchanged depth-to-space stage still needs 192 invocations.
+                assertTrue(!media3NeuralModelFits(compact.passes, limits.copy(invocations = 128)))
+            }
             assertEquals(original.map(::media3ComputeShader), prepared.sources)
             assertEquals(prepared.sources.sumOf { it.length.toLong() }, prepared.sourceChars)
             val expectedPlan = media3NeuralTargetPlan(original)

@@ -10,7 +10,7 @@ class Media3NeuralAdmissionTest {
         Media3ComputePass("third", listOf("B"), "C", 8, 8, 4, 4, 2, 1, ""),
         Media3ComputePass("final", listOf("C", "LUMA"), null, 8, 8, 4, 4, 2, 2, ""),
     )
-    private val limits = Media3NeuralLimits(4096, 2, 1, 4, 4, 1, 16, 5, 5, 1)
+    private val limits = Media3NeuralLimits(4096, 2, 1, 4, 4, 1, 16, 5, 5, 1, 32768)
     private val plan = media3NeuralTargetPlan(passes)
 
     @Test fun physicalSlotsAndFinalImageDeterminePeakPayload() {
@@ -26,7 +26,7 @@ class Media3NeuralAdmissionTest {
         assertTrue(media3NeuralModelFits(passes, limits))
         for (invalid in listOf(limits.copy(samplerUnits = 1), limits.copy(imageUniforms = 0),
             limits.copy(localX = 3), limits.copy(localY = 3), limits.copy(localZ = 0),
-            limits.copy(invocations = 15), limits.copy(groupsZ = 0))) {
+            limits.copy(invocations = 15), limits.copy(groupsZ = 0), limits.copy(sharedMemoryBytes = 0))) {
             assertFalse(media3NeuralModelFits(passes, invalid))
             assertNull(media3NeuralAllocation(passes, plan, 17, 19, invalid))
         }
@@ -37,6 +37,17 @@ class Media3NeuralAdmissionTest {
         assertNotNull(media3NeuralAllocation(passes, plan, 20, 20, limits))
         assertNull(media3NeuralAllocation(passes, plan, 21, 20, limits))
         assertNull(media3NeuralAllocation(passes, plan, 20, 21, limits))
+    }
+
+    @Test fun sharedWorkgroupStorageIsAnIndependentAdmissionLimit() {
+        val heavy = passes.mapIndexed { index, pass ->
+            pass.copy(sharedMemoryBytes = if (index == 1) 32256L else 400L)
+        }
+        assertTrue(media3NeuralModelFits(heavy, limits.copy(sharedMemoryBytes = 32256)))
+        assertFalse(media3NeuralModelFits(heavy, limits.copy(sharedMemoryBytes = 32255)))
+        assertNull(media3NeuralAllocation(heavy, plan, 17, 19, limits.copy(sharedMemoryBytes = 16384)))
+        assertNotNull(media3NeuralAllocation(heavy, plan, 17, 19, limits.copy(sharedMemoryBytes = 32256)))
+        assertFalse(media3NeuralModelFits(listOf(passes.first().copy(sharedMemoryBytes = -1)), limits))
     }
 
     @Test fun rejectsInvalidGeometryAndOverflowBeforeAllocation() {

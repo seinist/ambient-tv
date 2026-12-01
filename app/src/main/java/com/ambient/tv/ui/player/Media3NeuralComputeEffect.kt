@@ -52,6 +52,7 @@ internal data class Media3ComputePass(
     val widthMultiplier: Int,
     val heightMultiplier: Int,
     val source: String,
+    val sharedMemoryBytes: Long = 0L,
 )
 
 private val MEDIA3_COMPUTE_WIDTH = Regex("""LUMA\.w(?:\s+(\d+(?:\.0+)?)\s+\*)?""")
@@ -298,6 +299,7 @@ private fun media3CurrentNeuralLimits(): Media3NeuralLimits {
         groupsX = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 0),
         groupsY = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 1),
         groupsZ = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 2),
+        sharedMemoryBytes = integer(GLES31.GL_MAX_COMPUTE_SHARED_MEMORY_SIZE),
     ).also { GlUtil.checkGlError() }
 }
 

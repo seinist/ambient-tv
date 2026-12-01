@@ -12,15 +12,18 @@ internal data class Media3NeuralLimits(
     val groupsX: Int,
     val groupsY: Int,
     val groupsZ: Int,
+    val sharedMemoryBytes: Int,
 )
 
 internal fun media3NeuralModelFits(passes: List<Media3ComputePass>, limits: Media3NeuralLimits): Boolean =
     passes.isNotEmpty() && limits.textureSize > 0 && limits.imageUniforms >= 1 &&
         limits.localZ >= 1 && limits.groupsX >= 1 && limits.groupsY >= 1 && limits.groupsZ >= 1 &&
+        limits.sharedMemoryBytes > 0 &&
         passes.all { pass ->
             pass.bindings.isNotEmpty() && pass.bindings.size <= limits.samplerUnits &&
                 pass.localWidth in 1..limits.localX && pass.localHeight in 1..limits.localY &&
                 pass.localWidth.toLong() * pass.localHeight <= limits.invocations &&
+                pass.sharedMemoryBytes in 0L..limits.sharedMemoryBytes.toLong() &&
                 pass.tileWidth > 0 && pass.tileHeight > 0 &&
                 pass.widthMultiplier > 0 && pass.heightMultiplier > 0
         }
