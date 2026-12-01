@@ -89,12 +89,39 @@ def main():
                 assert set(v4[ident]["nativeGraphs"]) == {"sdr", "pq", "hlg", "scrgb"}
             for ident in ("mmpx","ddt","jinc2","sharp-shimmerless","cleanedge","omniscale-legacy","scale2x","scale3x","bandlimit-pixel","fsr-easu","fsr1","nis","vectorscale","vectorscale-single-aa"):
                 assert all(v4[ident]["nativeGraphs"][x]["method"] == "direct" for x in ("pq","hlg","scrgb"))
+            # Jinc2 keeps the original distance, reconstruction, parameters
+            # and anti-ringing; only the four-lane weight calculation changes.
+            from build_advanced_game_shader_pack import optimize_jinc2, optimize_scale3x, expand
+            from game_shader_hdr_graphs import add_direct
+            root = args.upstream
+            jinc_original = expand(root, root / "interpolation/shaders/jinc2.slang")
+            jinc = optimize_jinc2(jinc_original)
+            assert hashlib.sha256(jinc.encode()).hexdigest() == "3434913e1a55f169c5b9d8d4d9346fefe15408886c16a0e5e6e1ddd9c58a2373"
+            assert jinc.split("#pragma stage vertex", 1)[1] == jinc_original.split("#pragma stage vertex", 1)[1]
+            assert jinc.count("texture(Source,") == 16
+            for changed in (jinc, jinc_original + "\n", jinc_original.replace("vec4 resampler", "vec4 resampler2"),
+                            jinc_original.replace("0.44", "0.45")):
+                try:
+                    optimize_jinc2(changed)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("Unexpected Jinc2 pin accepted")
+            with zipfile.ZipFile(tmp / "v4.zip") as archive:
+                sdr = archive.read("graph/jinc2-sdr-0.slang").decode("utf-8")
+                assert sdr == jinc + "\n\n"
+                for transfer in ("sdr", "pq", "hlg", "scrgb"):
+                    stages = v4["jinc2"]["nativeGraphs"][transfer]["passes"]
+                    assert len(stages) == 1
+                    stage = stages[0]
+                    assert (stage["typeX"], stage["typeY"], stage["scaleX"],
+                            stage["scaleY"], stage["linear"], stage["wrap"]) == (
+                                "viewport", "viewport", 1.0, 1.0, False, "clamp_to_edge")
+                    if transfer != "sdr":
+                        assert archive.read(f"graph/jinc2-{transfer}-0.slang") == add_direct(sdr, transfer, "jinc2").encode()
             # The optimized native Scale3x first pass is generated only from
             # the exact pin. All transfer variants retain its seven selected
             # taps, and the original bicubic viewport pass remains unchanged.
-            from build_advanced_game_shader_pack import optimize_scale3x, expand
-            from game_shader_hdr_graphs import add_direct
-            root = args.upstream
             original = expand(root, root / "edge-smoothing/scalenx/shaders/scale3x.slang")
             optimized = optimize_scale3x(original)
             assert hashlib.sha256(optimized.encode()).hexdigest() == "c3dda818cc8098e51bb852399d1ad8223e4a149b599bee0d47e6b3163dc19c3e"

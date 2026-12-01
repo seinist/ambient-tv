@@ -139,6 +139,23 @@ def optimize_scale3x(source):
     return head + sep + body
 
 
+def optimize_jinc2(source):
+    """Use vector weights without changing the pinned Jinc2 reconstruction."""
+    if hashlib.sha256(source.encode("utf-8")).hexdigest() != (
+            "67208feaad75026c2229e6be7c804282a2921d97dd7b676043b4f526d51a1a5c"):
+        raise ValueError("Jinc2 source differs from the audited pin")
+    # GLSL componentwise arithmetic retains all four original weights. Guard
+    # zero lanes before division; the analytic zero-distance limit is wa*wb.
+    source, count = re.subn(r"vec4 resampler\(vec4 x\)\n\{[^}]*\n\}", """vec4 resampler(vec4 x) {
+ bvec4 zero=equal(x,vec4(0.0));
+ vec4 denom=mix(x*x,vec4(1.0),zero);
+ return mix(sin(x*wa)*sin(x*wb)/denom,vec4(wa*wb),zero);
+}""", source)
+    if count != 1:
+        raise ValueError("Unexpected Jinc2 resampler source")
+    return source
+
+
 def graph(root, preset, ident, transfer, entries, work, notices=()):
     preset = inside(root, preset)
     v = preset_values(preset)
@@ -159,6 +176,10 @@ def graph(root, preset, ident, transfer, entries, work, notices=()):
             if transfer != "sdr" or path != root.resolve() / "edge-smoothing/scalenx/shaders/scale3x.slang":
                 raise ValueError("Unexpected Scale3x source route")
             source = optimize_scale3x(source)
+        if ident == "jinc2" and i == 0:
+            if transfer != "sdr" or path != root.resolve() / "interpolation/shaders/jinc2.slang":
+                raise ValueError("Unexpected Jinc2 source route")
+            source = optimize_jinc2(source)
         if i == 0:
             source += "\n" + "\n".join("// " + line for notice in notices for line in notice.splitlines()) + "\n"
         data = source.encode("utf-8")
@@ -178,6 +199,10 @@ def graph(root, preset, ident, transfer, entries, work, notices=()):
             if (n != 2 or p["linear"] or p["wrap"] != "clamp_to_edge" or
                     (p["typeX"], p["typeY"], p["scaleX"], p["scaleY"]) != ("source", "source", 3, 3)):
                 raise ValueError("Unexpected Scale3x sampling or pass geometry")
+        if ident == "jinc2" and i == 0:
+            if (n != 1 or p["linear"] or p["wrap"] != "clamp_to_edge" or
+                    (p["typeX"], p["typeY"], p["scaleX"], p["scaleY"]) != ("viewport", "viewport", 1, 1)):
+                raise ValueError("Unexpected Jinc2 sampling or pass geometry")
         for axis in ("X", "Y"):
             t, s = p["type"+axis], p["scale"+axis]
             if not ((t in ("source", "viewport") and 0.125 <= s <= 4.0) or
