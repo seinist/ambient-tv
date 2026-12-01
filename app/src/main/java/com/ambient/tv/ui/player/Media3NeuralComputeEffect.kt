@@ -406,7 +406,7 @@ private class Media3NeuralComputeProgram(
         targetResources = owner
         try {
             val textures = mutableMapOf<String, Media3ComputeTexture>()
-            val lumaTarget = owner.acquire({ media3SsimIntermediate(width, height) }) { target ->
+            val lumaTarget = owner.acquire({ media3NeuralLumaIntermediate(width, height) }) { target ->
                 media3ReleaseShaderResources(
                     { GlUtil.deleteFbo(target.fbo) },
                     { GlUtil.deleteTexture(target.texture) },
