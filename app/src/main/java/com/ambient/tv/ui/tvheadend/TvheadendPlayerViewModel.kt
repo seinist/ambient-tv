@@ -488,7 +488,6 @@ class TvheadendPlayerViewModel @Inject constructor(
         fallbackAttempted = false
         localFallbackBackends.clear()
         videoFailureConfirmed = false
-        com.ambient.tv.ui.player.AudioCodecRejects.clear()
         try {
             when (kind) {
                 "recording" -> {
@@ -1190,7 +1189,6 @@ class TvheadendPlayerViewModel @Inject constructor(
                 fallbackAttempted = false
                 localFallbackBackends.clear()
                 videoFailureConfirmed = false
-                com.ambient.tv.ui.player.AudioCodecRejects.clear()
                 // Replace global metadata *before* acquiring the new stream. Otherwise
                 // mini-player, external controls and notifications still show the old channel.
                 val pendingArt = nowEvent?.let { liveTvProgrammeArt(it, listOf(channel), artwork.titleArt.value) }
