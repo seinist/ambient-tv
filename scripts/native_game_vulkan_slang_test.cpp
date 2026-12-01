@@ -464,9 +464,53 @@ static void allocationFailures(Device& device, const char* preset) {
     std::cout << "PASS 2 real Slang constructor allocation failures / 1 unsubmitted frame failure\n";
 }
 
+static void testPresetTransferSelection() {
+    VulkanSlangPipeline pipeline;
+    const auto expect = [&](uint32_t expected) {
+        for (uint32_t transfer = 0; transfer < 5; ++transfer) {
+            require(pipeline.supportsTransfer(transfer) == (transfer == expected),
+                    "preset transfer classification changed");
+        }
+        require(!pipeline.supportsTransfer(UINT32_MAX), "invalid transfer accepted");
+    };
+    expect(0);
+    const char* const names[] = {"external-graph", "sharp-bilinear", "color-boost",
+        "crt-light", "crt-geometry", "crt-aperture", "crt-glow", "ntsc", "sabr",
+        "xbr-lv2", "xbrz-freescale", "super-eagle", "xsal-2x", "super-2xsai",
+        "scalehq-2x", "scalefx", "gb-dmg", "gbc-grid"};
+    const char* const suffixes[] = {"pq", "hlg", "scrgb"};
+    for (const char* name : names) {
+        for (uint32_t i = 0; i < 3; ++i) {
+            const std::string file = std::string(name) + "-" + suffixes[i] + ".slangp";
+            const std::string path = "/nonexistent/transfer-test/" + file;
+            pipeline.setPresetPath(path);
+            expect(i + 1);
+            pipeline.setPresetPath(path);
+            expect(i + 1);
+            pipeline.releaseGpu();
+            expect(i + 1);
+            pipeline.setPresetPath(file); // original whitelist requires the slash
+            expect(0);
+            pipeline.setPresetPath(path + ".bak");
+            expect(0);
+            pipeline.setPresetPath("/nonexistent/transfer-test/other-" + file);
+            expect(0);
+        }
+    }
+    pipeline.setPresetPath("/nonexistent/transfer-test/gb-dmg-pq.slangp");
+    expect(1);
+    pipeline.setPresetPath("/nonexistent/transfer-test/unknown-pq.slangp");
+    expect(0);
+    pipeline.setPresetPath("/nonexistent/transfer-test/gb-dmg-scrgb.slangp");
+    expect(3);
+    pipeline.setPresetPath("");
+    expect(0);
+}
+
 int main(int argc, char** argv) {
     try {
         require(argc > 1, "usage: vulkan-slang-test ABSOLUTE_PRESET_PATH ...");
+        testPresetTransferSelection();
         Device device;
         for (int i = 1; i < argc; ++i) {
             std::cout << "Slang GPU: " << argv[i] << std::endl;
