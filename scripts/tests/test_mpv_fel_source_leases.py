@@ -15,10 +15,12 @@ STUB = r'''
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-static int remaining=-1, live_buffers, live_images, image_refs;
+#include <stdio.h>
+static int remaining=-1, live_buffers, live_images, image_refs, allocations;
 static void *alloc(size_t n,size_t size) {
     if(remaining==0)return NULL;
     if(remaining>0)remaining--;
+    allocations++;
     return calloc(n,size);
 }
 #define calloc alloc
@@ -60,15 +62,19 @@ static void check_batch(struct svp_fel_schedule *s,unsigned expected,bool extend
     assert(s->count==expected);
     const struct svp_fel_pair *first=svp_fel_get(s->outputs[0]);
     const struct svp_fel_sources *sources=svp_fel_sources_get(first);
+    backing *shared=s->outputs[0]->ambient_svp_pair->b;
     assert(sources && sources->quality.marker==99 && sources->quality.extended==extended);
+    assert(shared->size==sizeof(struct svp_fel_batch)+expected*sizeof(struct svp_fel_pair));
+    assert((const void *)sources==(const void *)shared->data);
     for(unsigned i=0;i<expected;i++) {
         const struct svp_fel_pair *p=svp_fel_get(s->outputs[i]);
-        assert(svp_fel_sources_get(p)==sources);
+        assert(p==first+i && svp_fel_sources_get(p)==sources);
+        assert(s->outputs[i]->ambient_svp_pair->b==shared);
         assert(fabs(p->phase-(double)i/expected)<1e-6);
         assert(fabs(s->outputs[i]->pts-(sources->source[0]->pts+i/192.0))<1e-8);
         assert(s->outputs[i]->pkt_duration==1.0/192 && s->outputs[i]->nominal_fps==192);
     }
-    assert(!first->sources_ref && s->outputs[0]->ambient_svp_pair->b->refs==expected);
+    assert(shared->refs==expected);
 }
 static void normal(bool extended) {
     struct svp_fel_schedule s={0};AmbientSvpQuality q={extended,99};
@@ -77,7 +83,7 @@ static void normal(bool extended) {
     image_refs=0;
     assert(svp_fel_push(&s,b,24,192,&q));
     if(extended)assert(svp_fel_push(&s,image_new(2.0/24),24,192,&q));
-    check_batch(&s,8,extended);assert(image_refs==10);
+    check_batch(&s,8,extended);assert(image_refs==10 && live_buffers==1);
     struct mp_image *first=svp_fel_take(&s);
     struct mp_image *saved=svp_fel_take(&s),*o;
     mp_image_unrefp(&first);
@@ -113,12 +119,11 @@ static void failures(bool extended){
             failed++;assert(s.count==before&&s.tick==tick&&s.previous==prev&&s.older==older&&s.lookahead==lookahead);
             assert(live_images==images&&live_buffers==buffers);
             for(unsigned i=0;i<SVP_FEL_PHASES;i++)assert(!s.outputs[i]);
-            // Retry the same input without changing the schedule's previous state.
             assert(svp_fel_push(&s,img,24,192,&q));
         }else succeeded++;
         check_batch(&s,8,extended);svp_fel_reset(&s);assert(!live_images&&!live_buffers);
     }
-    assert(failed>40&&succeeded>0);
+    assert(failed==(extended?22u:20u)&&succeeded==100-failed);
 }
 static void single_phase(void){
     struct svp_fel_schedule s={0};AmbientSvpQuality q={false,99};
@@ -129,11 +134,35 @@ static void single_phase(void){
     assert(svp_fel_push(&s,image_new(2.0/24),24,25,&q));
     assert(s.count==1&&image_refs==3);
     const struct svp_fel_pair *p=svp_fel_get(s.outputs[0]);
-    assert(!p->sources_ref&&s.outputs[0]->ambient_svp_pair->b->refs==1);
-    assert(svp_fel_sources_get(p)==&p->local&&live_buffers==1);
+    backing *shared=s.outputs[0]->ambient_svp_pair->b;
+    assert(shared->refs==1 && shared->size==sizeof(struct svp_fel_batch)+sizeof(*p));
+    assert((const void *)svp_fel_sources_get(p)==(const void *)shared->data&&live_buffers==1);
     svp_fel_reset(&s);assert(!live_images&&!live_buffers);
 }
-int main(void){normal(false);normal(true);failures(false);failures(true);single_phase();return 0;}
+static void release_orders(void){
+    for(unsigned count=2;count<=8;count++)for(unsigned round=0;round<1000;round++){
+        struct svp_fel_schedule s={0};AmbientSvpQuality q={false,99};
+        assert(svp_fel_push(&s,image_new(0),24,24.0*count,&q));
+        struct mp_image *next=image_new(1.0/24);
+        allocations=0;
+        assert(svp_fel_push(&s,next,24,24.0*count,&q));
+        assert(s.count==count && (unsigned)allocations==2*count+4 && live_buffers==1);
+        struct mp_image *outputs[SVP_FEL_PHASES];
+        for(unsigned i=0;i<count;i++)outputs[i]=svp_fel_take(&s);
+        unsigned last=round%count;
+        const struct svp_fel_pair *pair=svp_fel_get(outputs[last]);
+        AVBufferRef *copy=av_buffer_ref(outputs[last]->ambient_svp_pair);
+        assert(copy&&copy->data==(uint8_t *)pair);
+        svp_fel_reset(&s);
+        for(unsigned i=1;i<=count;i++)mp_image_unrefp(&outputs[(last+i)%count]);
+        assert(live_images==2&&live_buffers==1&&copy->b->refs==1);
+        const struct svp_fel_pair *p=(const struct svp_fel_pair *)copy->data;
+        assert(fabs(p->phase-(double)last/count)<1e-6);
+        assert(p->sources->source[0]->pts==0&&p->sources->source[1]->pts==1.0/24);
+        av_buffer_unref(&copy);assert(!live_images&&!live_buffers);
+    }
+}
+int main(void){normal(false);normal(true);failures(false);failures(true);single_phase();release_orders();puts("FEL batch: 7000 release orders, 200 allocation schedules, exact phase references passed");return 0;}
 '''
 
 
