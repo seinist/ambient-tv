@@ -8,12 +8,6 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.TvSettingRow
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.hardware.display.DisplayManager
-import android.view.Display
-import android.view.View
-import java.util.function.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -35,7 +29,7 @@ import com.ambient.tv.ui.player.HdrDiagnosticDemand
 import com.ambient.tv.ui.player.PlaybackHandle
 import com.ambient.tv.ui.player.hdrDiagnosticDemand
 import com.ambient.tv.ui.player.observeHdrDiagnosticDemand
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 // Preserve existing positional calls with (mode, onModeChanged).
 @Composable
@@ -57,7 +51,7 @@ internal fun UiHdrSettings(
     showConversion: Boolean = true,
 ) {
     val state = LocalUiHdrState.current
-    val facts = rememberHdrControlFacts(mode)
+    val facts = rememberHdrControlFacts(mode, inspectVideoPlayback = showConversion)
     val showChoice = showInterface && hdrInterfaceChoiceVisible(facts.sdk, facts.displayHdr, facts.wideColor)
     val showSwitch = showConversion && sdrToHdrSwitchVisible(facts)
     if (!showChoice && !showConversion) return
@@ -131,128 +125,43 @@ internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean
     val view = LocalView.current
     val reduced = LocalPerformanceProfile.current.gateSdrToHdr
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val facts = key(view, lifecycle, inspectVideoPlayback) {
+    val refreshRequests = remember(view, lifecycle, inspectVideoPlayback) {
+        if (inspectVideoPlayback) MutableSharedFlow<Unit>(extraBufferCapacity = 1) else null
+    }
+    val display = rememberHdrControlDisplayFacts(view, refreshRequests)
+    val empty = remember {
+        SdrToHdrSwitchFacts(Build.VERSION.SDK_INT, false, false, "auto", false, null, null,
+            hdr10Supported = false)
+    }
+    val playback = if (inspectVideoPlayback) key(view, lifecycle) {
         val initial = remember {
-            val displayFacts = hdrControlDisplayFacts(view, SdrToHdrSwitchFacts(
-                sdk = Build.VERSION.SDK_INT, displayHdr = false, wideColor = false,
-                mode = "auto", reducedEffects = false, ratio = null, peakNits = null,
-            ))
-            hdrControlPlaybackFacts(displayFacts,
-                if (inspectVideoPlayback) BackgroundPlaybackSession.snapshot.value.hdrDiagnosticDemand() else null,
+            hdrControlPlaybackFacts(empty, BackgroundPlaybackSession.snapshot.value.hdrDiagnosticDemand(),
                 BackgroundPlaybackSession::activeHandle)
         }
         val observed by produceState(initial) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                val manager = view.context.getSystemService(DisplayManager::class.java)
-                var listening = true
-                // A detach callback can run before View clears its internal attach info.
-                var attached = view.isAttachedToWindow
-                var ratioDisplay: Display? = null
-                val ratioListener = Consumer<Display> { changed ->
-                    // Brightness-only events need neither renderer nor capability queries.
-                    val current = ratioDisplay
-                    if (listening && attached && current != null && changed.displayId == current.displayId &&
-                        view.display?.displayId == current.displayId) {
-                        value = value.copy(ratio = hdrControlDisplayRatio(current))
-                    }
-                }
-                fun removeRatioListener() {
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        ratioDisplay?.let { display ->
-                            runCatching { display.unregisterHdrSdrRatioChangedListener(ratioListener) }
+                observeHdrDiagnosticDemand(BackgroundPlaybackSession.snapshot,
+                    onInactive = { value = empty },
+                    onSample = { demand ->
+                        if (BackgroundPlaybackSession.snapshot.value.hdrDiagnosticDemand() == demand) {
+                            value = hdrControlPlaybackFacts(empty, demand, BackgroundPlaybackSession::activeHandle)
+                            refreshRequests?.tryEmit(Unit)
                         }
-                    }
-                    ratioDisplay = null
-                }
-                fun refreshDisplay() {
-                    if (!listening) return
-                    val display = view.display?.takeIf { it.isValid && attached }
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        val target = display?.takeIf { it.isHdrSdrRatioAvailable }
-                        if (ratioDisplay !== target) {
-                            removeRatioListener()
-                            if (target != null) {
-                                // Availability can change between the check and registration.
-                                if (runCatching {
-                                    target.registerHdrSdrRatioChangedListener(view.context.mainExecutor, ratioListener)
-                                }.isSuccess) ratioDisplay = target
-                            }
-                        }
-                    }
-                    value = hdrControlDisplayFacts(view, value, attached)
-                }
-                val displayListener = object : DisplayManager.DisplayListener {
-                    override fun onDisplayAdded(displayId: Int) = refreshDisplay()
-                    override fun onDisplayRemoved(displayId: Int) = refreshDisplay()
-                    override fun onDisplayChanged(displayId: Int) {
-                        if (displayId == view.display?.displayId || displayId == ratioDisplay?.displayId)
-                            refreshDisplay()
-                    }
-                }
-                val attachListener = object : View.OnAttachStateChangeListener {
-                    override fun onViewAttachedToWindow(v: View) {
-                        attached = true
-                        refreshDisplay()
-                    }
-                    override fun onViewDetachedFromWindow(v: View) {
-                        attached = false
-                        refreshDisplay()
-                    }
-                }
-                var registered = false
-                try {
-                    manager?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
-                    registered = manager != null
-                    view.addOnAttachStateChangeListener(attachListener)
-                    refreshDisplay()
-                    if (inspectVideoPlayback) {
-                        // Shared demand projection: immediate handoff/stop, bounded active polling.
-                        observeHdrDiagnosticDemand(BackgroundPlaybackSession.snapshot,
-                            onInactive = {
-                                value = hdrControlPlaybackFacts(value, null, BackgroundPlaybackSession::activeHandle)
-                            },
-                            onSample = { demand ->
-                                if (BackgroundPlaybackSession.snapshot.value.hdrDiagnosticDemand() == demand) {
-                                    value = hdrControlPlaybackFacts(value, demand, BackgroundPlaybackSession::activeHandle)
-                                    // Active fallback for vendor displays which miss change callbacks.
-                                    refreshDisplay()
-                                }
-                            })
-                    } else {
-                        // Display-only settings never subscribe to the playback clock.
-                        awaitCancellation()
-                    }
-                } finally {
-                    listening = false
-                    removeRatioListener()
-                    view.removeOnAttachStateChangeListener(attachListener)
-                    if (registered) manager?.unregisterDisplayListener(displayListener)
-                }
+                    })
             }
         }
         observed
-    }
-    return facts.copy(mode = mode, reducedEffects = reduced)
+    } else empty
+    return playback.withHdrControlDisplay(display, mode, reduced)
 }
 
-private fun hdrControlDisplayFacts(
-    view: View, facts: SdrToHdrSwitchFacts, attached: Boolean = view.isAttachedToWindow,
-): SdrToHdrSwitchFacts {
-    val display = view.display?.takeIf { it.isValid && attached }
-    return facts.copy(
-        displayHdr = display?.isHdr == true,
-        wideColor = display?.isWideColorGamut == true,
-        ratio = hdrControlDisplayRatio(display),
-        peakNits = display?.hdrCapabilities?.desiredMaxLuminance,
-        hdr10Supported = display != null && android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 in
-            com.ambient.tv.ui.player.HdrSupport.enabledHdrTypes(display),
-    )
-}
-
-private fun hdrControlDisplayRatio(display: Display?): Float? =
-    if (Build.VERSION.SDK_INT >= 34)
-        runCatching { display?.takeIf { it.isValid && it.isHdrSdrRatioAvailable }?.hdrSdrRatio }.getOrNull()
-    else null
+internal fun SdrToHdrSwitchFacts.withHdrControlDisplay(
+    display: HdrControlDisplayFacts, mode: String, reduced: Boolean,
+): SdrToHdrSwitchFacts = copy(
+    mode = mode, reducedEffects = reduced,
+    displayHdr = display.displayHdr, wideColor = display.wideColor,
+    ratio = display.ratio, peakNits = display.peakNits, hdr10Supported = display.hdr10Supported,
+)
 
 /** Reset stale renderer facts together, and never query an absent/non-video owner. */
 internal fun hdrControlPlaybackFacts(
