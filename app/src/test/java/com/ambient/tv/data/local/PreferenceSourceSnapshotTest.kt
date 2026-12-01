@@ -1,5 +1,11 @@
 package com.ambient.tv.data.local
 
+import com.ambient.tv.companion.CompanionBackupPolicy
+import com.ambient.tv.data.files.FileSource
+import com.ambient.tv.domain.model.EmbyServerProfile
+import com.ambient.tv.domain.model.JellyfinServerProfile
+import com.ambient.tv.domain.model.ServerProfile
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -64,6 +70,122 @@ class PreferenceSourceSnapshotTest {
         assertEquals("nas.local", first.single().host)
         raw.edit().remove("file_sources").commit()
         assertTrue(preferences.fileSources.isEmpty())
+    }
+
+    private class BackupFixture(hostPrefix: String) {
+        val prefs = AppPreferences(memoryPreferences())
+        val tokens = TokenStore(memoryPreferences(), prefs)
+        val manager = SettingsBackupManager(prefs, tokens)
+        init {
+            prefs.replaceServerProfiles(listOf(ServerProfile("plex", "Plex", "$hostPrefix-plex.local")), "plex")
+            prefs.replaceJellyfinServerProfiles(listOf(JellyfinServerProfile("jf", "Jellyfin",
+                "$hostPrefix-jf.local", userId = "user", username = "account", authenticated = true)), "jf")
+            prefs.replaceEmbyServerProfiles(listOf(EmbyServerProfile("emby", "Emby",
+                "$hostPrefix-emby.local", userId = "user", username = "account", authenticated = true)), "emby")
+            prefs.fileSources = listOf(FileSource(id = "nas", name = "NAS", kind = "smb",
+                host = "$hostPrefix-nas.local", share = "media", username = "account"))
+            tokens.setTokenForServer("plex", "$hostPrefix-plex-token")
+            tokens.setJellyfinTokenForServer("jf", "$hostPrefix-jf-token")
+            tokens.setEmbyTokenForServer("emby", "$hostPrefix-emby-token")
+            tokens.setSmbPassword("nas", "$hostPrefix-nas-password")
+        }
+    }
+
+    @Test fun warmedSourceSnapshotsFollowRealBackupImportWithoutRetargetingCredentials() {
+        val target = BackupFixture("receiver")
+        val source = BackupFixture("sender")
+        val prefs = target.prefs
+        val oldPlex = prefs.serverProfiles
+        val oldJf = prefs.jellyfinServerProfiles
+        val oldEmby = prefs.embyServerProfiles
+        val oldFiles = prefs.fileSources
+        val oldScope = prefs.filePlaybackScopes.getValue("nas")
+        target.manager.importJson(target.manager.exportJson(includeCredentials = false))
+        assertEquals(oldScope, prefs.filePlaybackScopes.getValue("nas"))
+        assertEquals("receiver-plex-token", target.tokens.tokenForServer("plex"))
+        assertEquals("receiver-jf-token", target.tokens.jellyfinTokenForServer("jf"))
+        assertEquals("receiver-emby-token", target.tokens.embyTokenForServer("emby"))
+        assertEquals("receiver-nas-password", target.tokens.smbPasswordForSource("nas"))
+        val exported = source.manager.exportJson(includeCredentials = false)
+        assertFalse(exported.contains(source.prefs.filePlaybackScopes.getValue("nas")))
+        target.manager.importJson(exported)
+        assertEquals("sender-plex.local", prefs.serverProfiles.single().host)
+        assertEquals("sender-jf.local", prefs.jellyfinServerProfiles.single().host)
+        assertEquals("sender-emby.local", prefs.embyServerProfiles.single().host)
+        assertEquals("sender-nas.local", prefs.fileSources.single().host)
+        assertFalse(prefs.jellyfinServerProfiles.single().authenticated)
+        assertFalse(prefs.embyServerProfiles.single().authenticated)
+        assertNotEquals(oldScope, prefs.filePlaybackScopes.getValue("nas"))
+        assertNotEquals(source.prefs.filePlaybackScopes.getValue("nas"), prefs.filePlaybackScopes.getValue("nas"))
+        assertNull(target.tokens.tokenForServer("plex"))
+        assertNull(target.tokens.jellyfinTokenForServer("jf"))
+        assertNull(target.tokens.embyTokenForServer("emby"))
+        assertNull(target.tokens.smbPasswordForSource("nas"))
+        assertEquals("receiver-plex.local", oldPlex.single().host)
+        assertEquals("receiver-jf.local", oldJf.single().host)
+        assertEquals("receiver-emby.local", oldEmby.single().host)
+        assertEquals("receiver-nas.local", oldFiles.single().host)
+        assertSame(prefs.serverProfiles, prefs.serverProfiles)
+        assertSame(prefs.jellyfinServerProfiles, prefs.jellyfinServerProfiles)
+        assertSame(prefs.embyServerProfiles, prefs.embyServerProfiles)
+        assertSame(prefs.fileSources, prefs.fileSources)
+        target.manager.importJson(source.manager.exportJson(includeCredentials = true))
+        assertEquals("sender-plex-token", target.tokens.tokenForServer("plex"))
+        assertEquals("sender-jf-token", target.tokens.jellyfinTokenForServer("jf"))
+        assertEquals("sender-emby-token", target.tokens.embyTokenForServer("emby"))
+        assertEquals("sender-nas-password", target.tokens.smbPasswordForSource("nas"))
+    }
+
+    @Test fun companionAccountsMergeKeepsWarmedLocalSourcesAndRemapsCollidingRemoteIds() {
+        val receiver = BackupFixture("receiver")
+        val sender = BackupFixture("sender")
+        val prefs = receiver.prefs
+        val oldPlex = prefs.serverProfiles
+        val oldJf = prefs.jellyfinServerProfiles
+        val oldEmby = prefs.embyServerProfiles
+        val oldFiles = prefs.fileSources
+        val oldScope = prefs.filePlaybackScopes.getValue("nas")
+        val senderScope = sender.prefs.filePlaybackScopes.getValue("nas")
+        val json = Json { ignoreUnknownKeys = true }
+        val incoming = json.decodeFromString(SettingsBackup.serializer(), sender.manager.exportJson(true))
+        val current = json.decodeFromString(SettingsBackup.serializer(), receiver.manager.exportJson(true))
+        val merged = CompanionBackupPolicy.merge(incoming, current, "accounts", overwrite = true, deviceSettings = false)
+        assertFalse(merged.contains(senderScope))
+        assertFalse(merged.contains(oldScope))
+        receiver.manager.importJson(merged)
+        assertEquals(oldPlex.single(), prefs.serverProfiles.single { it.id == "plex" })
+        assertEquals(oldJf.single(), prefs.jellyfinServerProfiles.single { it.id == "jf" })
+        assertEquals(oldEmby.single(), prefs.embyServerProfiles.single { it.id == "emby" })
+        assertEquals(oldFiles.single(), prefs.fileSources.single { it.id == "nas" })
+        val newPlex = prefs.serverProfiles.single { it.host == "sender-plex.local" }
+        val newJf = prefs.jellyfinServerProfiles.single { it.host == "sender-jf.local" }
+        val newEmby = prefs.embyServerProfiles.single { it.host == "sender-emby.local" }
+        val newNas = prefs.fileSources.single { it.host == "sender-nas.local" }
+        assertNotEquals("plex", newPlex.id)
+        assertNotEquals("jf", newJf.id)
+        assertNotEquals("emby", newEmby.id)
+        assertNotEquals("nas", newNas.id)
+        assertEquals("receiver-plex-token", receiver.tokens.tokenForServer("plex"))
+        assertEquals("receiver-jf-token", receiver.tokens.jellyfinTokenForServer("jf"))
+        assertEquals("receiver-emby-token", receiver.tokens.embyTokenForServer("emby"))
+        assertEquals("receiver-nas-password", receiver.tokens.smbPasswordForSource("nas"))
+        assertEquals("sender-plex-token", receiver.tokens.tokenForServer(newPlex.id))
+        assertEquals("sender-jf-token", receiver.tokens.jellyfinTokenForServer(newJf.id))
+        assertEquals("sender-emby-token", receiver.tokens.embyTokenForServer(newEmby.id))
+        assertEquals("sender-nas-password", receiver.tokens.smbPasswordForSource(newNas.id))
+        assertEquals(oldScope, prefs.filePlaybackScopes.getValue("nas"))
+        val newScope = prefs.filePlaybackScopes.getValue(newNas.id)
+        assertNotEquals(oldScope, newScope)
+        assertNotEquals(senderScope, newScope)
+        // Re-importing the same account payload must not allocate another source identity.
+        val next = json.decodeFromString(SettingsBackup.serializer(), receiver.manager.exportJson(true))
+        receiver.manager.importJson(CompanionBackupPolicy.merge(incoming, next, "accounts",
+            overwrite = true, deviceSettings = false))
+        assertEquals(2, prefs.serverProfiles.size)
+        assertEquals(2, prefs.jellyfinServerProfiles.size)
+        assertEquals(2, prefs.embyServerProfiles.size)
+        assertEquals(2, prefs.fileSources.size)
+        assertEquals(newScope, prefs.filePlaybackScopes.getValue(newNas.id))
     }
 
     @Test fun sharedSnapshotsCannotBeModifiedThroughMutableListCast() {
