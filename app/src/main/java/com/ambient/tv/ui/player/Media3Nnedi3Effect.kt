@@ -5,7 +5,6 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
@@ -148,13 +147,17 @@ private class Media3Nnedi3Program(
     private val targetHeight: Int,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
     private val shaderResources = Media3ShaderResources()
-    private val programs: List<GlProgram> = shaderResources.build {
-        stages.map { stage ->
-            acquire({ media3GlProgram(media3Nnedi3Fragment(stage), NNEDI3_VERTEX_ES3) }, GlProgram::delete)
+    private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+    private val programs: List<Media3GraphPass> = shaderResources.build {
+        stages.mapIndexed { i, stage ->
+            val names = if (i % 2 == 0) listOf("uHooked") else listOf("uHooked", "uPredict")
+            Media3GraphPass.create(this, vertices, media3Nnedi3Fragment(stage), names,
+                BooleanArray(names.size) { it == 0 && i < 2 }, vertex = NNEDI3_VERTEX_ES3,
+                sizeName = "uHookedSize", encodedName = "uEncodedRgb")
         }
     }
     private val composition = shaderResources.build {
-        acquire({ media3GlProgram("""#version 300 es
+        Media3GraphPass.create(this, vertices,"""#version 300 es
 precision highp float;
 in vec2 vTexSamplingCoord;
 uniform sampler2D uSource;
@@ -167,7 +170,7 @@ void main() {
     float prediction = texture(uNnedi, vTexSamplingCoord).r;
     nnColor = vec4(pow(clamp(encoded + vec3(prediction - base), 0.0, 1.0), vec3(2.2)), 1.0);
 }
-""", NNEDI3_VERTEX_ES3) }, GlProgram::delete)
+""", listOf("uSource", "uNnedi"), booleanArrayOf(true, false), vertex = NNEDI3_VERTEX_ES3)
     }
     private val targets = mutableListOf<Media3Intermediate>()
     private var width = 1
@@ -200,14 +203,14 @@ void main() {
             targets += owner.acquire({ media3Intermediate(width * 2, height * 2, false, capabilities) }, Media3Intermediate::release) // interleaved X
             programs.forEachIndexed { i, program ->
                 val sourceHeight = if (i < 2) height else height * 2
-                program.setFloatsUniformIfPresent("uHookedSize", floatArrayOf(width.toFloat(), sourceHeight.toFloat()))
-                program.setFloatsUniformIfPresent("uEncodedRgb", floatArrayOf(if (i < 2) 1f else 0f))
-                if (i >= 2) program.setSamplerTexIdUniform("uHooked", targets[1].texture, 0)
+                program.configure(width, sourceHeight, if (i < 2) 1f else 0f)
+                if (i >= 2) program.setTexture(0, targets[1].texture)
                 if (i == 1 || i == 3) {
-                    program.setSamplerTexIdUniform("uPredict", targets[if (i == 1) 0 else 2].texture, 1)
+                    program.setTexture(1, targets[if (i == 1) 0 else 2].texture)
                 }
             }
-            composition.setSamplerTexIdUniform("uNnedi", targets[3].texture, 1)
+            composition.configure(width, height)
+            composition.setTexture(1, targets[3].texture)
         } catch (t: Throwable) {
             media3ShaderRollback(t) { clearTargets() }
             throw t
@@ -224,16 +227,11 @@ void main() {
                     val outWidth = if (i == 3) width * 2 else width
                     val outHeight = if (i == 0) height else height * 2
                     focus(out.fbo, outWidth, outHeight)
-                    val p = programs[i]
-                    p.use()
-                    if (i < 2) p.setSamplerTexIdUniform("uHooked", inputTexId, 0)
-                    media3DrawQuad(p)
+                    programs[i].draw(inputTexId)
                 }
                 output()
                 media3LinearFilter(targets[3].texture)
-                composition.use()
-                composition.setSamplerTexIdUniform("uSource", inputTexId, 0)
-                media3DrawQuad(composition)
+                composition.draw(inputTexId)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
