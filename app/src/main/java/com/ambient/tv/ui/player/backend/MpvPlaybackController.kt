@@ -161,6 +161,7 @@ class MpvPlaybackController(
     init {
         audioSession.apply = { _, _ -> main.post { command("audio") { applyAudioOptions() } } }
         audioSession.routeChanged = { _, _ -> main.post { command("audio") { applyAudioOptions() } } }
+        audioSession.routeDeviceChanged = { _, _ -> main.post { command("audio-route") { reopenAudioOutput() } } }
         audioSession.startRouteMonitoring(context)
         previousAudioRelease.whenSettled(delay = { ms, block -> main.postDelayed(block, ms) }) { outcome ->
             // Construction can happen inside remember(). Cross the main queue once so that
