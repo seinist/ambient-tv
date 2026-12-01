@@ -1,4 +1,5 @@
 """Trace the selected ELF back to the compiler invocations that contributed to it."""
+from collections import Counter
 from pathlib import Path
 import os
 import re
@@ -378,11 +379,14 @@ def source_dependencies(args, cwd, *, pch_prefix=(), ordered=False):
         dependencies = [(cwd / value).resolve() for value in prerequisites]
         # Clang normally emits the translation unit first. When a PCH is
         # loaded it prepends the dependencies of the PCH producer, before
-        # the translation unit. Admit only the exact independently verified
-        # producer prefix; mere membership of the source is insufficient.
+        # the translation unit. AST deserialization can change their order
+        # (e.g. local headers before standard-library headers). Require the
+        # exact independently verified multiset, then the actual TU. Never
+        # accept an arbitrary prefix or just membership of the source.
         index = len(pch_prefix)
         if (primary is None or len(dependencies) <= index
-                or tuple(dependencies[:index]) != tuple(pch_prefix)
+                or (pch_prefix and (primary in pch_prefix or
+                    Counter(dependencies[:index]) != Counter(pch_prefix)))
                 or dependencies[index] != primary):
             raise ValueError(f"Compiler dependency rule does not name its primary source: {file}")
         output = output_file(args, cwd)

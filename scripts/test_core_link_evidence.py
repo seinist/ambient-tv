@@ -52,7 +52,9 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             root = Path(temp)
             (root / "src").mkdir()
             (root / "src/inner.h").write_text("#define VALUE 7\n")
-            (root / "pch.h").write_text('#include "src/inner.h"\n')
+            # Local and standard-library dependencies can be serialized in
+            # a different order than they were originally discovered.
+            (root / "pch.h").write_text('#include <vector>\n#include <string>\n#include "src/inner.h"\n')
             (root / "pch.cxx").write_text("// CMake-style generated PCH source\n")
             (root / "src/live.cpp").write_text("int live() { return VALUE; }\n")
             (root / "src/foreign.cpp").write_text('#include "live.cpp"\n')
@@ -84,6 +86,24 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             run("-shared", "live.o", "-o", "core.so")
             with self.assertRaisesRegex(ValueError, "precompiled header producer"):
                 target_commands("\n".join(log), root, root, root / "core.so")
+
+    def test_pch_prefix_permutation_requires_exact_multiset_and_primary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            args = ["-c", "src/live.cpp", "-MD", "-MF", "live.d", "-o", "live.o"]
+            prefix = tuple(root / name for name in ("pch.cxx", "std.h", "inner.h"))
+            depfile = root / "live.d"
+            depfile.write_text("live.o: pch.cxx inner.h std.h src/live.cpp other.h\n")
+            self.assertEqual(source_dependencies(args, root, pch_prefix=prefix),
+                             set(prefix) | {root / "src/live.cpp", root / "other.h"})
+            for invalid in ("pch.cxx inner.h inner.h src/live.cpp std.h",
+                            "pch.cxx inner.h unrelated.h src/live.cpp std.h",
+                            "pch.cxx inner.h std.h src/foreign.cpp src/live.cpp",
+                            "pch.cxx inner.h src/live.cpp std.h"):
+                with self.subTest(invalid=invalid):
+                    depfile.write_text("live.o: " + invalid + "\n")
+                    with self.assertRaisesRegex(ValueError, "primary source"):
+                        source_dependencies(args, root, pch_prefix=prefix)
 
     def test_make_filename_escaping(self):
         rule = ("target\\ with\\ space.o: src/a.c src/a\\ b.h src/a\\#b.h "
