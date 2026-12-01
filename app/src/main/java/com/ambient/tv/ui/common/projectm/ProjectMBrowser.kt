@@ -59,6 +59,13 @@ class ProjectMBrowser(
             hdr4kAllowedState = value
             preferences.projectmHdr4kAllowed = value
         }
+    private var hdrVividState by mutableStateOf(preferences.projectmHdrVivid)
+    var hdrVivid: Boolean
+        get() = hdrVividState
+        set(value) {
+            hdrVividState = value
+            preferences.projectmHdrVivid = value
+        }
     var currentPath by mutableStateOf<String?>(null)
     var locked by mutableStateOf(false)
     var pendingPath by mutableStateOf<String?>(null)
@@ -135,10 +142,29 @@ class ProjectMBrowser(
     /** Pick only when starting without an active preset; a filter change keeps the current one. */
     fun initialPreset(): ProjectMPreset? = initialProjectMPreset(presets(), currentPath, shuffle)
 
+    private data class QueuedNext(val preset: ProjectMPreset, val after: String?, val filter: String, val shuffle: Boolean)
+    private var queuedNext: QueuedNext? = null
+
+    /**
+     * The preset [nextPreset] will return, decided ahead of time so its shaders can be compiled
+     * in the background. Invalidated by a manual selection, filter or order change.
+     */
+    fun peekNextPreset(): ProjectMPreset? {
+        val list = presets()
+        queuedNext?.takeIf { queued ->
+            queued.after == currentPath && queued.filter == filter && queued.shuffle == shuffle &&
+                list.any { it.assetPath == queued.preset.assetPath }
+        }?.let { return it.preset }
+        val next = nextProjectMPreset(list, currentPath, shuffle, recent) ?: return null
+        queuedNext = QueuedNext(next, currentPath, filter, shuffle)
+        return next
+    }
+
     /** Next preset of the automatic rotation: random without recent repeats, or list order. */
     fun nextPreset(): ProjectMPreset? {
         val list = presets()
-        val next = nextProjectMPreset(list, currentPath, shuffle, recent) ?: return null
+        val next = peekNextPreset() ?: return null
+        queuedNext = null
         recent.addLast(next.assetPath)
         while (recent.size > (list.size / 2).coerceIn(1, 50)) recent.removeFirst()
         return next

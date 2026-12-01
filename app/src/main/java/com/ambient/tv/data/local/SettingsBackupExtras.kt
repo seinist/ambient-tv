@@ -96,6 +96,8 @@ data class DeviceSettingsExtras(
     /** Explicit device tuning; old/partial backups preserve the receiving device. */
     val vlcExperimentalFeaturesEnabled: Boolean? = null,
     val vlcHdrGpuEnabled: Boolean? = null,
+    /** projectM HDR wide-gamut look; old/partial backups preserve the receiving device. */
+    val projectmHdrVivid: Boolean? = null,
 )
 
 @Serializable
