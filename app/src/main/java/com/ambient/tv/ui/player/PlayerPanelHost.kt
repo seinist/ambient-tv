@@ -312,12 +312,12 @@ internal interface PlayerOsdSpec {
  */
 internal data class PlayerOsdModel(
     val state: PlayerUiState.Ready,
-    val positionMs: Long,
     val durationMs: Long,
     val clockEndPadding: androidx.compose.ui.unit.Dp,
     val isPlaying: Boolean,
     val loading: Boolean,
     val paused: Boolean = false,
+    /** The persistent OSD reads the live seek clock itself; publishers do not snapshot it. */
     val seekState: PlaybackSeekState,
     val onSeekBarSeek: (Long) -> Unit,
     val onSeekBarInteraction: () -> Unit,

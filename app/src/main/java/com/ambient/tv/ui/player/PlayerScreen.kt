@@ -389,7 +389,6 @@ private fun PlayerContent(
         pollIntervalMs = POSITION_REFRESH_INTERVAL_MS,
         pollEnabled = !performance.pollOsdPositionOnlyWhenChromeVisible || chromeVisible,
     )
-    val positionMs = seek.positionMs
     var durationMs by remember(exoPlayer) { mutableLongStateOf(state.durationMs ?: exoPlayer.duration.coerceAtLeast(0)) }
     var isPlaying by remember(exoPlayer) { mutableStateOf(exoPlayer.isPlaying) }
     var playbackState by remember(exoPlayer) { mutableIntStateOf(exoPlayer.playbackState) }
@@ -842,7 +841,6 @@ private fun PlayerContent(
             exoPlayer = exoPlayer,
             canSeek = exoPlayer.isCurrentMediaItemSeekable || viewModel.canResumeSeekViaSource(),
             currentTracks = currentTracks,
-            positionMs = positionMs,
             durationMs = durationMs,
             isPlaying = isPlaying,
             isBuffering = media3WaitingForPlaybackPicture(playbackState, playWhenReady),
@@ -911,7 +909,6 @@ private fun PlayerControlsOverlay(
     exoPlayer: ExoPlayer,
     canSeek: Boolean,
     currentTracks: Tracks,
-    positionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
     isBuffering: Boolean,
@@ -961,7 +958,6 @@ private fun PlayerControlsOverlay(
         state = state,
         hasVideo = hasVideo,
         canSeek = canSeek,
-        positionMs = positionMs,
         durationMs = durationMs,
         clockEndPadding = deviceDp(48.dp, 16.dp),
         isPlaying = isPlaying,
