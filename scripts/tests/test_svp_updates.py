@@ -167,6 +167,8 @@ class SvpUpdateTest(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             for name, prefix in (("smarttube_latest", "SMARTTUBE_"), ("mpv_latest", "MPV_"), ("ffmpeg_latest", "FFMPEG_"), ("projectm_latest", "PROJECTM_")):
                 stack.enter_context(mock.patch.object(updater, name, return_value={k: v for k, v in props.items() if k.startswith(prefix)}))
+            stack.enter_context(mock.patch.object(updater, "smarttube_engine_latest", return_value={
+                k: v for k, v in props.items() if k in updater.SMARTTUBE_ENGINE_KEYS}))
             stack.enter_context(mock.patch.object(updater, "rusty_latest", return_value={"SPOTIFY_RUSTY_REF": "new-jni"}))
             stack.enter_context(mock.patch.object(updater, "libvlc_latest_stable", return_value="3.7.6"))
             (self.root / "cores").mkdir()
