@@ -336,6 +336,27 @@ struct RawFormatCaps{
     features:vk::FormatFeatureFlags,
     max_width:u32,max_height:u32,descriptors:u32,
 }
+// Distinguish a definitive format/usage rejection from transient driver
+// errors. Only the former is stable for the physical-device generation.
+#[derive(Clone,Copy)]
+enum RawFormatProbe{Unknown,Unsupported,Supported(RawFormatCaps)}
+impl RawFormatProbe{
+    fn get(&mut self,query:impl FnOnce()->std::result::Result<Option<RawFormatCaps>,vk::Result>)
+        ->std::result::Result<Option<RawFormatCaps>,vk::Result>{
+        match *self{
+            Self::Supported(caps)=>return Ok(Some(caps)),
+            Self::Unsupported=>return Ok(None),
+            Self::Unknown=>{},
+        }
+        let result=match query(){
+            Err(vk::Result::ERROR_FORMAT_NOT_SUPPORTED)=>None,
+            Ok(caps)=>caps,
+            Err(e)=>return Err(e),
+        };
+        *self=result.map_or(Self::Unsupported,Self::Supported);
+        Ok(result)
+    }
+}
 fn combined_sampler_slots(limits:&vk::PhysicalDeviceLimits)->u32{
     limits.max_per_stage_descriptor_samplers
         .min(limits.max_per_stage_descriptor_sampled_images)
@@ -356,7 +377,7 @@ impl RawFormatCaps{
 }
 struct Core{
     instance:ash::Instance,physical:vk::PhysicalDevice,
-    raw_source_caps:Mutex<[Option<RawFormatCaps>;RAW_SOURCE_FORMATS.len()]>,
+    raw_source_caps:Mutex<[RawFormatProbe;RAW_SOURCE_FORMATS.len()]>,
     device:ash::Device,
     ahb:ash::android::external_memory_android_hardware_buffer::Device,
     fd:ash::khr::external_semaphore_fd::Device,
@@ -373,33 +394,32 @@ impl Core{
         let index=RAW_SOURCE_FORMATS.iter().position(|&f|f==format).ok_or("unsupported raw source format")?;
         let mut cache=self.raw_source_caps.lock().unwrap_or_else(|e|e.into_inner());
         if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
-        if let Some(caps)=cache[index]{return Ok(caps);}
-        let mut external_info=vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEMORY);
-        let info=vk::PhysicalDeviceImageFormatInfo2::default().format(format)
-            .ty(vk::ImageType::TYPE_2D).tiling(vk::ImageTiling::OPTIMAL)
-            .usage(vk::ImageUsageFlags::SAMPLED).push_next(&mut external_info);
-        let mut external=vk::ExternalImageFormatProperties::default();
-        let mut conversion=vk::SamplerYcbcrConversionImageFormatProperties::default();
-        let image_props={
-            let mut props=vk::ImageFormatProperties2::default().push_next(&mut external).push_next(&mut conversion);
-            unsafe{self.instance.get_physical_device_image_format_properties2(self.physical,&info,&mut props)}
-                .map_err(|e|self.vk_error(e))?;
-            props.image_format_properties
-        };
-        let memory=external.external_memory_properties;
-        if !memory.external_memory_features.contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE)||
-            !memory.compatible_handle_types.contains(MEMORY)||
-            !image_props.sample_counts.contains(vk::SampleCountFlags::TYPE_1)||
-            image_props.max_mip_levels<1||image_props.max_array_layers<1||image_props.max_extent.depth<1{
-            return Err("raw AHB image import unsupported".into());
-        }
-        let features=unsafe{self.instance.get_physical_device_format_properties(self.physical,format)}
-            .optimal_tiling_features;
-        let caps=RawFormatCaps{features,max_width:image_props.max_extent.width,
-            max_height:image_props.max_extent.height,descriptors:conversion.combined_image_sampler_descriptor_count};
-        // Cache only successful queries, never a transient failure.
-        cache[index]=Some(caps);
-        Ok(caps)
+        cache[index].get(||{
+            let mut external_info=vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEMORY);
+            let info=vk::PhysicalDeviceImageFormatInfo2::default().format(format)
+                .ty(vk::ImageType::TYPE_2D).tiling(vk::ImageTiling::OPTIMAL)
+                .usage(vk::ImageUsageFlags::SAMPLED).push_next(&mut external_info);
+            let mut external=vk::ExternalImageFormatProperties::default();
+            let mut conversion=vk::SamplerYcbcrConversionImageFormatProperties::default();
+            let image_props={
+                let mut props=vk::ImageFormatProperties2::default().push_next(&mut external).push_next(&mut conversion);
+                unsafe{self.instance.get_physical_device_image_format_properties2(self.physical,&info,&mut props)}
+                    ?;
+                props.image_format_properties
+            };
+            let memory=external.external_memory_properties;
+            if !memory.external_memory_features.contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE)||
+                !memory.compatible_handle_types.contains(MEMORY)||
+                !image_props.sample_counts.contains(vk::SampleCountFlags::TYPE_1)||
+                image_props.max_mip_levels<1||image_props.max_array_layers<1||image_props.max_extent.depth<1{
+                return Ok(None);
+            }
+            let features=unsafe{self.instance.get_physical_device_format_properties(self.physical,format)}
+                .optimal_tiling_features;
+            let caps=RawFormatCaps{features,max_width:image_props.max_extent.width,
+                max_height:image_props.max_extent.height,descriptors:conversion.combined_image_sampler_descriptor_count};
+            Ok(Some(caps))
+        }).map_err(|e|self.vk_error(e))?.ok_or_else(||"raw AHB image import unsupported".into())
     }
     fn vk_error(&self,e:vk::Result)->String{
         if e==vk::Result::ERROR_DEVICE_LOST{self.lost.store(true,Ordering::Release);}
@@ -506,6 +526,30 @@ fn valid_source_format(mode:u32,ahb:u32,format:vk::Format,model:vk::SamplerYcbcr
         8=>ahb==0x23 && matches!(format,vk::Format::G8_B8R8_2PLANE_420_UNORM|vk::Format::G8_B8_R8_3PLANE_420_UNORM),
         10=>ahb==0x36 && p010,
         _=>false,
+    }
+}
+#[cfg(test)]
+#[test]
+fn raw_format_probe_caches_only_definitive_device_results(){
+    use std::cell::Cell;
+    let calls=Cell::new(0);
+    let mut probe=RawFormatProbe::Unknown;
+    for error in [vk::Result::ERROR_OUT_OF_HOST_MEMORY,vk::Result::ERROR_OUT_OF_DEVICE_MEMORY,vk::Result::ERROR_DEVICE_LOST]{
+        assert!(matches!(probe.get(||{calls.set(calls.get()+1);Err(error)}),Err(e) if e==error));
+    }
+    assert!(matches!(probe,RawFormatProbe::Unknown));
+    assert!(probe.get(||{calls.set(calls.get()+1);Err(vk::Result::ERROR_FORMAT_NOT_SUPPORTED)}).unwrap().is_none());
+    for _ in 0..100{assert!(probe.get(||panic!("immutable rejection must be cached")).unwrap().is_none());}
+    assert_eq!(calls.get(),4);
+    let mut probe=RawFormatProbe::Unknown;
+    assert!(probe.get(||Ok(None)).unwrap().is_none());
+    assert!(probe.get(||panic!("nonimportable tuple must be cached")).unwrap().is_none());
+    let mut replacement=RawFormatProbe::Unknown;
+    let caps=RawFormatCaps{features:vk::FormatFeatureFlags::SAMPLED_IMAGE,
+        max_width:4096,max_height:2160,descriptors:3};
+    assert_eq!(replacement.get(||Ok(Some(caps))).unwrap().unwrap().descriptors,3);
+    for _ in 0..100{
+        assert_eq!(replacement.get(||panic!("supported tuple must be cached")).unwrap().unwrap().max_width,4096);
     }
 }
 #[cfg(test)]
@@ -619,7 +663,7 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
     });
     let memory=OrdinaryMemoryTypes::new(&memory_properties);
     let converters=Mutex::new(ConverterCache::new(d.clone()));
-    Ok(Importer(Arc::new(Core{instance,physical,raw_source_caps:Mutex::new([None;RAW_SOURCE_FORMATS.len()]),device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
+    Ok(Importer(Arc::new(Core{instance,physical,raw_source_caps:Mutex::new([RawFormatProbe::Unknown;RAW_SOURCE_FORMATS.len()]),device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
         converters,resources,get_buffer_id:resolve_buffer_id(),lost:AtomicBool::new(false)})))
 }
 
@@ -789,8 +833,8 @@ impl Job{
         if !supported || raw && chroma_siting>2 || raw!=chroma.is_some() || raw && destination.is_none()
             || chroma.is_some_and(|uv|!uv.valid(&core,half) ||
                 destination.is_some_and(|y|y.image==uv.image || y.view==uv.view || y.semaphore==uv.semaphore))
-            || core.limits.max_per_stage_descriptor_storage_images<if raw{2}else{1}
-            || core.limits.max_descriptor_set_storage_images<if raw{2}else{1}
+            || core.limits.max_per_stage_descriptor_storage_images<(if raw{2}else{1})
+            || core.limits.max_descriptor_set_storage_images<(if raw{2}else{1})
             || combined_sampler_slots(&core.limits)==0
             || destination.is_some_and(|dst|!dst.valid(&core,info)) || frame.buffer.is_null() || info.buffer_width>core.limits.max_image_dimension2_d
             || info.buffer_height>core.limits.max_image_dimension2_d
