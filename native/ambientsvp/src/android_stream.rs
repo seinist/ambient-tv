@@ -25,30 +25,68 @@ impl Drop for RecycledBuffer{
         if self.buffer!=0{AHardwareBuffer_release(self.buffer as *mut c_void);}
     }}
 }
-fn poll_signaled(fd:i32)->bool{
-    if fd<0{return true;}
-    let mut p=libc::pollfd{fd,events:libc::POLLIN,revents:0};
-    unsafe{libc::poll(&mut p,1,0)==1 && p.revents==libc::POLLIN}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum FenceState{Pending,Ready,Failed}
+impl FenceState{
+    fn both(self,other:Self)->Self{
+        match (self,other){
+            (Self::Failed,_)|(_,Self::Failed)=>Self::Failed,
+            (Self::Ready,Self::Ready)=>Self::Ready,
+            _=>Self::Pending,
+        }
+    }
 }
 // Linux sync_file UAPI (linux/sync_file.h): a completed error fence
 // can also be readable. Require an actual successful sync_file status.
 #[repr(C)]
 struct SyncFileInfo{name:[u8;32],status:i32,flags:u32,num_fences:u32,pad:u32,sync_fence_info:u64}
-fn fence_ready(fd:i32)->bool{
-    if fd<0{return fd== -1;}
-    if !poll_signaled(fd){return false;}
+fn fence_state(fd:i32)->FenceState{
+    if fd<0{return if fd== -1{FenceState::Ready}else{FenceState::Failed};}
+    let mut p=libc::pollfd{fd,events:libc::POLLIN,revents:0};
+    let polled=unsafe{libc::poll(&mut p,1,0)};
+    // A syscall interruption does not establish completion or fence error.
+    if polled<=0{return FenceState::Pending;}
+    // An error, invalid descriptor or hangup is never a successful fence.
+    if p.revents!=libc::POLLIN{return FenceState::Failed;}
     let mut info=SyncFileInfo{name:[0;32],status:0,flags:0,num_fences:0,pad:0,sync_fence_info:0};
     // _IOWR('>', 4, struct sync_file_info), fixed 56-byte UAPI.
     const REQUEST:u32=(3<<30)|(56<<16)|((b'>' as u32)<<8)|4;
-    unsafe{libc::ioctl(fd,REQUEST as _,&mut info)==0 && info.status==1}
+    if unsafe{libc::ioctl(fd,REQUEST as _,&mut info)}!=0{
+        // A readable non-sync_file or failed query cannot safely be reused.
+        // Discard the optional cache reference; do not claim GPU completion.
+        return FenceState::Failed;
+    }
+    match info.status{1=>FenceState::Ready,0=>FenceState::Pending,_=>FenceState::Failed}
 }
+#[cfg(test)]
+fn fence_ready(fd:i32)->bool{fence_state(fd)==FenceState::Ready}
 impl RecycledBuffer{
-    fn ready_with(&self,ready:impl Fn(i32)->bool)->bool{self.consumer>=0&&ready(self.producer)&&ready(self.consumer)}
-    fn ready(&self)->bool{self.ready_with(fence_ready)}
+    fn state_with(&self,state:impl Fn(i32)->FenceState)->FenceState{
+        if self.consumer<0{return FenceState::Failed;}
+        state(self.producer).both(state(self.consumer))
+    }
     fn take(mut self)->*mut c_void{std::mem::take(&mut self.buffer) as *mut c_void}
 }
 #[derive(Default)]
 struct OutputPool{closed:bool,buffers:Vec<RecycledBuffer>}
+impl OutputPool{
+    fn take_ready(&mut self,needed:usize,busy:impl Fn(&RecycledBuffer)->bool,
+        state:impl Fn(&RecycledBuffer)->FenceState)->Vec<RecycledBuffer>{
+        let mut ready=Vec::with_capacity(needed.min(MAX_RECYCLED_BUFFERS));
+        if self.closed{return ready;}
+        let mut i=0;
+        while i<self.buffers.len()&&ready.len()<needed{
+            match state(&self.buffers[i]){
+                // Only discard the optional cache ref and descriptors.
+                // The batch/compositor retain their independent references.
+                FenceState::Failed=>drop(self.buffers.swap_remove(i)),
+                FenceState::Ready if !busy(&self.buffers[i])=>ready.push(self.buffers.swap_remove(i)),
+                _=>i+=1,
+            }
+        }
+        ready
+    }
+}
 pub struct OutputLease{pool:Arc<Mutex<OutputPool>>,buffer:RecycledBuffer}
 
 #[link(name="android")]
@@ -437,19 +475,16 @@ impl Stream{
             return Err("invalid compositor phases".into());
         }
         if self.batches.len()>=MAX_BATCHES{return Err("compositor GPU backpressure".into());}
-        let mut recycled=Vec::new();
-        {
+        let recycled={
             let mut pool=self.output_pool.lock().unwrap_or_else(|e|e.into_inner());
-            let mut i=0;
             let needed=phases.len()-usize::from(self.preflight.is_some());
-            while i<pool.buffers.len()&&recycled.len()<needed{
-                let b=&pool.buffers[i];
-                // The old VkImage must also have retired and been
-                // destroyed before importing the same allocation again.
-                let busy=self.batches.iter().any(|batch|batch.images.iter().any(|img|img.buffer as usize==b.buffer));
-                if !busy&&b.ready(){recycled.push(pool.buffers.swap_remove(i));}else{i+=1;}
-            }
-        }
+            // Check live Vulkan images only for genuinely ready entries.
+            // Failed fences cannot permanently consume the bounded cache.
+            // A successful consumer proof still does not retire the old VkImage.
+            pool.take_ready(needed,|b|self.batches.iter().any(|batch|
+                batch.images.iter().any(|img|img.buffer as usize==b.buffer)),
+                |b|b.state_with(fence_state))
+        };
         let batch=Batch::record(self.owner.clone(),self.resident,a,b,past,next,self.width,self.height,phases,
             self.idle_commands.pop(),self.preflight.take(),recycled,self.mode!=0)?;
         // Capacity is reserved at stream creation and bounded above. Record
@@ -631,11 +666,15 @@ mod tests{
             let signal=|fd|{let v=1u64;assert_eq!(libc::write(fd,(&v as *const u64).cast(),8),8);};
             let b=RecycledBuffer{buffer:0,producer,consumer};
             assert_eq!(std::mem::size_of::<SyncFileInfo>(),56);
-            assert!(!b.ready_with(poll_signaled));signal(producer);assert!(!b.ready_with(poll_signaled));
-            signal(consumer);assert!(b.ready_with(poll_signaled));
-            assert!(!b.ready(),"eventfd is not a successful sync_file");
+            assert_eq!(b.state_with(fence_state),FenceState::Pending);
+            signal(producer);
+            assert_eq!(b.state_with(fence_state),FenceState::Failed,"eventfd is not a successful sync_file");
+            signal(consumer);
+            assert_eq!(b.state_with(fence_state),FenceState::Failed);
             let missing=RecycledBuffer{buffer:0,producer:-1,consumer:-1};
-            assert!(!missing.ready_with(poll_signaled));
+            assert_eq!(missing.state_with(fence_state),FenceState::Failed);
+            assert_eq!(fence_state(-1),FenceState::Ready);
+            assert_eq!(fence_state(-2),FenceState::Failed);
             let pool=Arc::new(Mutex::new(OutputPool{closed:true,buffers:Vec::new()}));
             let fd=libc::eventfd(1,libc::EFD_CLOEXEC);
             assert!(fd>=0);
@@ -644,6 +683,36 @@ mod tests{
             ambient_svp_android_output_release(lease,fd);
             assert!(pool.lock().unwrap().buffers.is_empty());
             assert_eq!(libc::fcntl(fd,libc::F_GETFD),-1);
+        }
+    }
+    #[test]
+    fn recycled_pool_removes_failed_entries_without_reusing_pending_or_busy(){
+        use FenceState::*;
+        for a in [Pending,Ready,Failed]{for b in [Pending,Ready,Failed]{
+            let expected=if a==Failed||b==Failed{Failed}else if a==Ready&&b==Ready{Ready}else{Pending};
+            assert_eq!(a.both(b),expected);
+        }}
+        unsafe{
+            let mut pool=OutputPool::default();
+            let make_fd=||{let fd=libc::eventfd(0,libc::EFD_CLOEXEC|libc::EFD_NONBLOCK);assert!(fd>=0);fd};
+            let failed=make_fd();let pending=make_fd();let busy=make_fd();let ready=make_fd();
+            for consumer in [failed,pending,busy,ready]{
+                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer});
+            }
+            let state=|b:&RecycledBuffer|if b.consumer==failed{Failed}else if b.consumer==pending{Pending}else{Ready};
+            let selected=pool.take_ready(2,|b|b.consumer==busy,state);
+            assert_eq!(selected.len(),1);
+            assert_eq!(selected[0].consumer,ready);
+            assert_eq!(pool.buffers.len(),2);
+            assert_eq!(libc::fcntl(failed,libc::F_GETFD),-1);
+            for fd in [pending,busy,ready]{assert!(libc::fcntl(fd,libc::F_GETFD)>=0);}
+            drop(selected);
+            assert_eq!(libc::fcntl(ready,libc::F_GETFD),-1);
+            let selected=pool.take_ready(2,|_|false,|_|Ready);
+            assert_eq!(selected.len(),2);
+            assert!(pool.buffers.is_empty());
+            drop(selected);
+            for fd in [pending,busy]{assert_eq!(libc::fcntl(fd,libc::F_GETFD),-1);}
         }
     }
     #[test]
