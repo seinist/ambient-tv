@@ -276,6 +276,7 @@ internal class MpvPlaybackEngine(
     private val drainPosted = java.util.concurrent.atomic.AtomicBoolean(false)
     private val eventHandler = workerHandler
     private var eventPump: Thread? = null
+    private var packedEventPollAvailable = true
     private val sdrToHdrProperties: MpvHdrProperties = object : MpvHdrProperties {
         override fun outputDataSpace(): Int = attachedSurface?.takeIf { it.isValid }?.let {
             if (VulkanNativeProbe.available) runCatching { VulkanNativeProbe.dataSpace(it) }.getOrDefault(0) else 0
@@ -435,7 +436,7 @@ internal class MpvPlaybackEngine(
     }
     private val activeCpuImageFilters = linkedMapOf<String, String>()
     private var lastImageTransfer: String? = null
-    private var lastSvpSignature: String? = null
+    private val lastSvpSignature = MpvSvpRefreshSignature()
     private var svpOverloaded = false
     /** The SVP filter decision was applied for the loaded file (see [mpvSvpInterpolationIntended]). */
     private var svpFilterDecided = false
@@ -463,7 +464,8 @@ internal class MpvPlaybackEngine(
      * when the saved shader keys have not changed. Reinstall exactly once on the owner thread.
      */
     private var nativeShaderRefreshRequired = false
-    private var lastShaderRoute: String? = null
+    private var lastShaderRouteVo: String? = null
+    private var lastShaderRouteApi: String? = null
     /** Avoid a tight retry/recompile loop for permanently unsupported shader sources. */
     private var shaderRetryAfterMs = 0L
     private var shaderReloadFailures = 0
@@ -2082,10 +2084,10 @@ internal class MpvPlaybackEngine(
         return mpvRuntimeHdrStandard(sourceGamma, profile.takeIf { hdrGpuPassthrough && isMpvHdrTransfer(sourceGamma) })
     }
 
-    private fun currentMpvSourceTransfer(): String? {
-        val decoded = getPropertyString("video-dec-params/gamma")?.trim()?.lowercase()
-        return decoded?.takeIf(::isMpvHdrTransfer) ?: currentMpvTransfer()
-    }
+    private fun decodedMpvHdrTransfer(): String? =
+        getPropertyString("video-dec-params/gamma")?.trim()?.lowercase()?.takeIf(::isMpvHdrTransfer)
+
+    private fun currentMpvSourceTransfer(): String? = decodedMpvHdrTransfer() ?: currentMpvTransfer()
 
     fun sourceDimensions(): Pair<Int, Int>? {
         val width = getPropertyDouble("width", 0.0).toInt()
@@ -2263,7 +2265,9 @@ internal class MpvPlaybackEngine(
     private fun refreshImageSource() {
         if (released || hdrTransitions.waiting || filterRetirementFailed) return
         val transfer = if (fileReady) currentMpvTransfer() else null
-        val sourceGamma = if (fileReady) currentMpvSourceTransfer() else null
+        // The decoded HDR transfer still wins; reuse this refresh's effective transfer
+        // rather than querying/normalizing the same live property a second time for SDR.
+        val sourceGamma = if (fileReady) decodedMpvHdrTransfer() ?: transfer else null
         val hdr = isMpvHdrTransfer(sourceGamma)
         if (hdrImageTransfer != hdr) hdrImageTransfer = hdr
         val sdrConfirmed = fileReady && isMpvSdrTransfer(sourceGamma)
@@ -2296,10 +2300,11 @@ internal class MpvPlaybackEngine(
         }
         // current-vo / gpu-api arrive after the first decoded frame on some EGL/Vulkan paths.
         // Replan once they settle; gpu-next-only shaders need the confirmed Vulkan API.
-        val shaderRoute = (getPropertyString("current-vo") ?: configuredVo) + "/" +
-            (getPropertyString("gpu-api") ?: "pending")
-        if (shaderRoute != lastShaderRoute) {
-            lastShaderRoute = shaderRoute
+        val shaderVo = getPropertyString("current-vo") ?: configuredVo
+        val shaderApi = getPropertyString("gpu-api") ?: "pending"
+        if (shaderVo != lastShaderRouteVo || shaderApi != lastShaderRouteApi) {
+            lastShaderRouteVo = shaderVo
+            lastShaderRouteApi = shaderApi
             nativeShaderRefreshRequired = true
             shaderRetryAfterMs = 0L
         }
@@ -2334,8 +2339,14 @@ internal class MpvPlaybackEngine(
                 fittedScale,
             )
         } else lastLumaShaderEligible
-        val svpSignature = if (imageOptions.svpMode == "off") "off" else
-            "${svpAllowed(context)}:${pipelineFps()}:${displayFps() ?: svpDisplayFps(context)}:${sourceDimensions()}"
+        // Capture at the same point as the previous string signature. Off mode still skips
+        // all SVP-specific queries; avoid a formatted string and source-size Pair per refresh.
+        val svpEnabled = imageOptions.svpMode != "off"
+        val svpPermitted = svpEnabled && svpAllowed(context)
+        val svpSourceFps = if (svpEnabled) pipelineFps() else null
+        val svpTargetFps = if (svpEnabled) displayFps() ?: svpDisplayFps(context) else null
+        val svpWidth = if (svpEnabled) getPropertyDouble("width", 0.0).toInt() else 0
+        val svpHeight = if (svpEnabled) getPropertyDouble("height", 0.0).toInt() else 0
         // Only a native compute overload removes SVP work; format/timing passthrough is reported, not escalated.
         val svpBypass = if ("plex-svp" in activeCpuImageFilters)
             getPropertyDouble("vf-metadata/plex-svp/bypass", 0.0).toInt() else 0
@@ -2353,8 +2364,10 @@ internal class MpvPlaybackEngine(
         // Rebuild a loaded CAS profile once it changes, respecting the normal retry backoff.
         val transferProfileChanged = mpvTransferAwareShaderLoaded(loadedShaderKeys) &&
             casTransferProfile(transfer)?.suffix != loadedShaderTransferKey
+        val svpSignatureChanged = lastSvpSignature.update(svpEnabled, svpPermitted, svpSourceFps,
+            svpTargetFps, svpWidth, svpHeight)
         if (transfer != lastImageTransfer || upscaling != lastImageUpscaling ||
-            lumaEligible != lastLumaShaderEligible || svpSignature != lastSvpSignature ||
+            lumaEligible != lastLumaShaderEligible || svpSignatureChanged ||
             geometry != lastImageGeometry ||
             ((imageApplyStale || nativeShaderRefreshRequired || transferProfileChanged) &&
                 imageUpdateJob?.isActive != true &&
@@ -2364,7 +2377,6 @@ internal class MpvPlaybackEngine(
             lastImageUpscaling = upscaling
             lastLumaShaderEligible = lumaEligible
             lastImageGeometry = geometry
-            lastSvpSignature = svpSignature
             updateImageOptions(imageOptions)
         }
     }
@@ -2810,9 +2822,9 @@ internal class MpvPlaybackEngine(
         private set
 
 
-    private fun observedFlag(name: String): Boolean? = if (name in observed) observed[name] as? Boolean else null
+    private fun observedFlag(name: String): Boolean? = observed[name] as? Boolean
     private fun observedString(name: String): String? = observed[name] as? String
-    private fun observedDouble(name: String): Double? = if (name in observed) observed[name] as? Double else null
+    private fun observedDouble(name: String): Double? = observed[name] as? Double
     private fun isObserved(name: String) = name in observed
 
     /**
@@ -2871,18 +2883,21 @@ internal class MpvPlaybackEngine(
         }
     }
 
-    private fun recordPropertyChange() {
-        val index = MpvNativeBridge.nativeEventPropertyId(handle).toInt() - 1
+    private fun recordPropertyChange(packed: Long) {
+        val hasPacked = packed >= 0L
+        val id = if (hasPacked) mpvPackedPropertyId(packed) else MpvNativeBridge.nativeEventPropertyId(handle).toInt()
+        val index = id - 1
         val name = OBSERVED_PROPERTIES.getOrNull(index)?.first ?: return
-        observed[name] = when (MpvNativeBridge.nativeEventPropertyFormat(handle)) {
-            MpvNativeBridge.FORMAT_FLAG -> MpvNativeBridge.nativeEventPropertyFlag(handle)
+        val value = when (if (hasPacked) mpvPackedPropertyFormat(packed) else MpvNativeBridge.nativeEventPropertyFormat(handle)) {
+            MpvNativeBridge.FORMAT_FLAG -> if (hasPacked) mpvPackedPropertyFlag(packed) else MpvNativeBridge.nativeEventPropertyFlag(handle)
             MpvNativeBridge.FORMAT_DOUBLE -> MpvNativeBridge.nativeEventPropertyDouble(handle)
             MpvNativeBridge.FORMAT_STRING -> MpvNativeBridge.nativeEventPropertyString(handle)
             else -> null
         }
+        observed[name] = value
         if (name == "audio-codec-name" || name == "video-codec" || name == "hwdec-current") mediaInfoGeneration++
         // Observe even a short seek/cache pause which starts and ends between HDR polls.
-        if (observed[name] == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
+        if (value == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
             conversionSampleStarted = 0L
             resetResidentVideoWatch()
         }
@@ -2955,13 +2970,24 @@ internal class MpvPlaybackEngine(
     fun pollEvents() {
         if (nativeCommandsBlocked()) return
         repeat(64) {
-            val event = MpvNativeBridge.nativePollEvent(handle)
+            // Old optional JNI builds retain the original event path. Missing symbols are
+            // detected once per engine; no event has been consumed when resolution fails.
+            val packed = if (packedEventPollAvailable) {
+                try {
+                    MpvNativeBridge.nativePollEventPacked(handle)
+                } catch (_: UnsatisfiedLinkError) {
+                    packedEventPollAvailable = false
+                    -1L
+                }
+            } else -1L
+            val event = if (packed >= 0L) mpvPackedEventType(packed)
+                else MpvNativeBridge.nativePollEvent(handle)
             if (event == MPV_EVENT_FILE_LOADED || event == MPV_EVENT_END_FILE ||
                 event == MPV_EVENT_VIDEO_RECONFIG || event == MPV_EVENT_AUDIO_RECONFIG) mediaInfoGeneration++
             if (event == MPV_EVENT_AUDIO_RECONFIG) logAudioOutput()
             if (event != 0) _stateChanges.value++
             if (event == MPV_EVENT_PROPERTY_CHANGE) {
-                recordPropertyChange()
+                recordPropertyChange(packed)
                 return@repeat
             }
             when (event) {
@@ -3159,7 +3185,7 @@ internal class MpvPlaybackEngine(
         lastImageTransfer = null
         lastImageUpscaling = true
         lastLumaShaderEligible = true
-        lastSvpSignature = null
+        lastSvpSignature.reset()
         trySetProperty("glsl-shaders", "")
         trySetProperty("deinterlace", "no")
         setProperty("vo", "null")
@@ -3435,7 +3461,7 @@ internal class MpvPlaybackEngine(
         lastImageTransfer = null
         lastImageUpscaling = true
         lastLumaShaderEligible = true
-        lastSvpSignature = null
+        lastSvpSignature.reset()
         if (!trySetProperty("glsl-shaders", "") ||
             !trySetProperty("vo", "null") ||
             !trySetProperty("gpu-api", "opengl") ||

@@ -502,6 +502,24 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEvent(JNIEnv *en
     return event ? event->event_id : MPV_EVENT_NONE;
 }
 
+/* The owner drains and consumes one event at a time. Pack the event type and
+ * property header and flag value into the poll result; leave the legacy JNI ABI intact.
+ * Observers use small positive IDs. Reject out-of-range IDs instead of aliasing.
+ */
+JNIEXPORT jlong JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEventPacked(JNIEnv *env, jobject thiz, jlong handle) {
+    jint event = Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEvent(env, thiz, handle);
+    uint64_t word = (uint32_t)event & UINT64_C(0x7fff);
+    if (event == MPV_EVENT_PROPERTY_CHANGE) {
+        ambient_mpv_context *ctx = ctx_from(handle);
+        uint64_t id = ctx->prop_id <= INT32_MAX ? ctx->prop_id : 0;
+        word |= ((uint64_t)(uint32_t)ctx->prop_format & UINT64_C(0xffff)) << 16;
+        word |= id << 32;
+        if (ctx->prop_format == MPV_FORMAT_FLAG && ctx->prop_flag) word |= UINT64_C(0x8000);
+    }
+    return (jlong)word;
+}
+
 /* --- Event-driven playback state ------------------------------------------------------------ */
 
 JNIEXPORT jint JNICALL

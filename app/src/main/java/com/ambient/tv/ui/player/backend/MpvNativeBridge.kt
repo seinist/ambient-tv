@@ -25,6 +25,9 @@ internal object MpvNativeBridge {
     external fun nativeDetachSurface(handle: Long)
     external fun nativePollEvent(handle: Long): Int
 
+    /** Bits 0–14: event, 15: flag value, 16–31: format, 32–62: observer ID. */
+    external fun nativePollEventPacked(handle: Long): Long
+
     // Event-driven state: mpv pushes changes; the waiter wakes the MPV owner thread.
     external fun nativeObserveProperty(handle: Long, id: Long, name: String, format: Int): Int
     external fun nativeWakeupFd(handle: Long): Int
@@ -42,6 +45,11 @@ internal object MpvNativeBridge {
     const val FORMAT_FLAG = 3
     const val FORMAT_DOUBLE = 5
 }
+
+internal fun mpvPackedEventType(word: Long): Int = (word and 0x7fffL).toInt()
+internal fun mpvPackedPropertyFlag(word: Long): Boolean = (word and 0x8000L) != 0L
+internal fun mpvPackedPropertyFormat(word: Long): Int = ((word ushr 16) and 0xffffL).toInt()
+internal fun mpvPackedPropertyId(word: Long): Int = (word ushr 32).toInt()
 
 object NativeArmRuntime {
     const val ARM64 = "arm64-v8a"
