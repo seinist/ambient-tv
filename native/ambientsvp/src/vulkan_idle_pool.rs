@@ -140,6 +140,20 @@ mod tests {
     use std::{cell::Cell, rc::Rc};
 
     #[test]
+    fn byte_budget_checked_boundaries_and_usage() {
+        let mut budget=ByteBudget::new(u64::MAX);
+        assert!(budget.reserve(u64::MAX-1));
+        assert_eq!(budget.used(),u64::MAX-1);
+        assert!(!budget.reserve(2));
+        assert!(!budget.reserve(0));
+        assert!(budget.reserve(1));
+        assert_eq!(budget.remaining(),0);
+        budget.release(u64::MAX);
+        assert_eq!(budget.used(),0);
+        assert_eq!(budget.remaining(),u64::MAX);
+    }
+
+    #[test]
     fn byte_and_slot_limits_evict_oldest_and_reuse_exact_keys() {
         let mut p = IdlePool::new(2, 10);
         p.insert(1, 4, "old", true);

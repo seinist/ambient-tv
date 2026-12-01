@@ -37,7 +37,7 @@ fn output_limit(adaptive:u64,preflight_bytes:u64)->Option<u64>{
 // A compositor callback can outlive the stream. Its lease owns only
 // an AHB reference, sync_file descriptors and a CPU accounting token,
 // never a Vulkan object or a pointer to the stream.
-struct RecycledBuffer{buffer:usize,producer:i32,consumer:i32,charge:Option<Arc<OutputCharge>>}
+struct RecycledBuffer{buffer:usize,producer:i32,consumer:i32,ready_proofs:u8,charge:Option<Arc<OutputCharge>>}
 impl Drop for RecycledBuffer{
     fn drop(&mut self){unsafe{
         if self.producer>=0{libc::close(self.producer);}
@@ -81,9 +81,20 @@ fn fence_state(fd:i32)->FenceState{
 #[cfg(test)]
 fn fence_ready(fd:i32)->bool{fence_state(fd)==FenceState::Ready}
 impl RecycledBuffer{
-    fn state_with(&self,state:impl Fn(i32)->FenceState)->FenceState{
+    fn state_with(&mut self,state:impl Fn(i32)->FenceState)->FenceState{
         if self.consumer<0{return FenceState::Failed;}
-        state(self.producer).both(state(self.consumer))
+        // Successful sync_file completion is immutable for this owned FD.
+        // Never memoize a pending/error result. Keep both descriptors owned
+        // until removal; no FD number can be recycled while proofs exist.
+        fn checked(proofs:&mut u8,bit:u8,fd:i32,state:&impl Fn(i32)->FenceState)->FenceState{
+            if *proofs&bit!=0{return FenceState::Ready;}
+            let result=state(fd);
+            if result==FenceState::Ready{*proofs|=bit;}
+            result
+        }
+        let producer=checked(&mut self.ready_proofs,1,self.producer,&state);
+        let consumer=checked(&mut self.ready_proofs,2,self.consumer,&state);
+        producer.both(consumer)
     }
     fn take(mut self)->(*mut c_void,Option<Arc<OutputCharge>>){
         (std::mem::take(&mut self.buffer) as *mut c_void,self.charge.take())
@@ -102,7 +113,7 @@ impl OutputPool{
         if used<=self.byte_target{self.buffers.push(buffer);}
     }
     fn take_ready(&mut self,needed:usize,busy:impl Fn(&RecycledBuffer)->bool,
-        state:impl Fn(&RecycledBuffer)->FenceState)->Vec<RecycledBuffer>{
+        state:impl Fn(&mut RecycledBuffer)->FenceState)->Vec<RecycledBuffer>{
         let mut ready=Vec::with_capacity(needed.min(MAX_RECYCLED_BUFFERS));
         if self.closed{return ready;}
         let mut i=0;
@@ -110,7 +121,7 @@ impl OutputPool{
         // Otherwise a steady one-output workload can leave errors behind
         // the first ready entry and permanently lose most of its cache.
         while i<self.buffers.len(){
-            match state(&self.buffers[i]){
+            match state(&mut self.buffers[i]){
                 // Only discard the optional cache ref and descriptors.
                 // The batch/compositor retain their independent references.
                 FenceState::Failed=>drop(self.buffers.swap_remove(i)),
@@ -657,7 +668,7 @@ pub unsafe extern "C" fn ambient_svp_android_stream_lease_output(stream:*mut Str
         unsafe{AHardwareBuffer_acquire(buffer);}
         img.leased=true;
         Box::into_raw(Box::new(OutputLease{pool:s.output_pool.clone(),
-            buffer:RecycledBuffer{buffer:buffer as usize,producer:fd,consumer:-1,charge:Some(charge)}}))
+            buffer:RecycledBuffer{buffer:buffer as usize,producer:fd,consumer:-1,ready_proofs:0,charge:Some(charge)}}))
     })).unwrap_or(ptr::null_mut())
 }
 // Takes the lease and the explicit previous-buffer release sync_file.
@@ -667,6 +678,7 @@ pub unsafe extern "C" fn ambient_svp_android_output_release(lease:*mut OutputLea
     if lease.is_null(){if consumer>=0{unsafe{libc::close(consumer);}}return;}
     let OutputLease{pool,mut buffer}=*unsafe{Box::from_raw(lease)};
     buffer.consumer=consumer;
+    buffer.ready_proofs=0;
     if consumer<0{return;}
     let mut pool=pool.lock().unwrap_or_else(|e|e.into_inner());
     pool.cache_returned(buffer);
@@ -737,14 +749,14 @@ mod tests{
             let consumer=libc::eventfd(0,libc::EFD_CLOEXEC|libc::EFD_NONBLOCK);
             assert!(producer>=0&&consumer>=0);
             let signal=|fd|{let v=1u64;assert_eq!(libc::write(fd,(&v as *const u64).cast(),8),8);};
-            let b=RecycledBuffer{buffer:0,producer,consumer,charge:None};
+            let mut b=RecycledBuffer{buffer:0,producer,consumer,ready_proofs:0,charge:None};
             assert_eq!(std::mem::size_of::<SyncFileInfo>(),56);
             assert_eq!(b.state_with(fence_state),FenceState::Pending);
             signal(producer);
             assert_eq!(b.state_with(fence_state),FenceState::Failed,"eventfd is not a successful sync_file");
             signal(consumer);
             assert_eq!(b.state_with(fence_state),FenceState::Failed);
-            let missing=RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:None};
+            let mut missing=RecycledBuffer{buffer:0,producer:-1,consumer:-1,ready_proofs:0,charge:None};
             assert_eq!(missing.state_with(fence_state),FenceState::Failed);
             assert_eq!(fence_state(-1),FenceState::Ready);
             assert_eq!(fence_state(-2),FenceState::Failed);
@@ -752,10 +764,49 @@ mod tests{
             let fd=libc::eventfd(1,libc::EFD_CLOEXEC);
             assert!(fd>=0);
             let lease=Box::into_raw(Box::new(OutputLease{pool:pool.clone(),
-                buffer:RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:None}}));
+                buffer:RecycledBuffer{buffer:0,producer:-1,consumer:-1,ready_proofs:0,charge:None}}));
             ambient_svp_android_output_release(lease,fd);
             assert!(pool.lock().unwrap().buffers.is_empty());
             assert_eq!(libc::fcntl(fd,libc::F_GETFD),-1);
+        }
+    }
+    #[test]
+    fn positive_sync_file_proofs_are_cached_only_for_the_owned_descriptor(){
+        use FenceState::*;
+        use std::cell::Cell;
+        unsafe{
+            let producer=libc::eventfd(0,libc::EFD_CLOEXEC);
+            let consumer=libc::eventfd(0,libc::EFD_CLOEXEC);
+            assert!(producer>=0&&consumer>=0);
+            let mut buffer=RecycledBuffer{buffer:0,producer,consumer,ready_proofs:0,charge:None};
+            let producer_calls=Cell::new(0);
+            let consumer_calls=Cell::new(0);
+            let consumer_state=Cell::new(Pending);
+            let query=|fd|if fd==producer{
+                producer_calls.set(producer_calls.get()+1);Ready
+            }else{
+                assert_eq!(fd,consumer);
+                consumer_calls.set(consumer_calls.get()+1);consumer_state.get()
+            };
+            for _ in 0..10{assert_eq!(buffer.state_with(query),Pending);}
+            assert_eq!(producer_calls.get(),1);
+            assert_eq!(consumer_calls.get(),10);
+            consumer_state.set(Ready);
+            for _ in 0..100{assert_eq!(buffer.state_with(query),Ready);}
+            assert_eq!(producer_calls.get(),1);
+            assert_eq!(consumer_calls.get(),11);
+            assert_eq!(buffer.ready_proofs,3);
+            // Recycle proof belongs to this lease, not to an FD number.
+            // Resetting proofs must force a fresh query and reject errors.
+            buffer.ready_proofs=0;
+            consumer_state.set(Failed);
+            assert_eq!(buffer.state_with(query),Failed);
+            assert_eq!(buffer.state_with(query),Failed);
+            assert_eq!(consumer_calls.get(),13);
+            assert_eq!(buffer.ready_proofs,1);
+            drop(buffer);
+            assert_eq!(libc::fcntl(producer,libc::F_GETFD),-1);
+            assert_eq!(libc::fcntl(consumer,libc::F_GETFD),-1);
         }
     }
     #[test]
@@ -769,7 +820,7 @@ mod tests{
         assert!(OutputCharge::new(&budget,0).is_none());
         drop(image);drop(callback);
         assert_eq!(budget.lock().unwrap().remaining(),40);
-        let returned=RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:Some(cache)};
+        let returned=RecycledBuffer{buffer:0,producer:-1,consumer:-1,ready_proofs:0,charge:Some(cache)};
         let (_,charge)=returned.take();
         assert_eq!(budget.lock().unwrap().remaining(),40);
         drop(charge);
@@ -778,14 +829,14 @@ mod tests{
         let budget=Arc::new(Mutex::new(ByteBudget::new(u64::MAX)));
         let mut pool=OutputPool{byte_target:20,..Default::default()};
         let active=OutputCharge::new(&budget,25).unwrap();
-        let late=RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:Some(active.clone())};
+        let late=RecycledBuffer{buffer:0,producer:-1,consumer:-1,ready_proofs:0,charge:Some(active.clone())};
         pool.cache_returned(late);
         assert!(pool.buffers.is_empty(),"cache pressure must discard only the optional ref");
         assert_eq!(budget.lock().unwrap().used(),25);
         let fresh=OutputCharge::new(&budget,10).unwrap();
         assert_eq!(budget.lock().unwrap().used(),35,"fresh output must remain admissible");
         drop(active);
-        let returned=RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:Some(fresh.clone())};
+        let returned=RecycledBuffer{buffer:0,producer:-1,consumer:-1,ready_proofs:0,charge:Some(fresh.clone())};
         pool.cache_returned(returned);
         assert_eq!(pool.buffers.len(),1);
         drop(fresh);
@@ -808,9 +859,9 @@ mod tests{
             let make_fd=||{let fd=libc::eventfd(0,libc::EFD_CLOEXEC|libc::EFD_NONBLOCK);assert!(fd>=0);fd};
             let failed=make_fd();let pending=make_fd();let busy=make_fd();let ready=make_fd();
             for consumer in [failed,pending,busy,ready]{
-                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer,charge:None});
+                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer,ready_proofs:0,charge:None});
             }
-            let state=|b:&RecycledBuffer|if b.consumer==failed{Failed}else if b.consumer==pending{Pending}else{Ready};
+            let state=|b:&mut RecycledBuffer|if b.consumer==failed{Failed}else if b.consumer==pending{Pending}else{Ready};
             let selected=pool.take_ready(2,|b|b.consumer==busy,state);
             assert_eq!(selected.len(),1);
             assert_eq!(selected[0].consumer,ready);
@@ -828,7 +879,7 @@ mod tests{
             // on a preflight frame that needs no recycled output.
             let good=make_fd();let bad=make_fd();let also_bad=make_fd();
             for consumer in [good,bad,also_bad]{
-                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer,charge:None});
+                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer,ready_proofs:0,charge:None});
             }
             let selected=pool.take_ready(1,|_|false,|b|if b.consumer==good{Ready}else{Failed});
             assert_eq!(selected.len(),1);
@@ -836,7 +887,7 @@ mod tests{
             for fd in [bad,also_bad]{assert_eq!(libc::fcntl(fd,libc::F_GETFD),-1);}
             drop(selected);
             let bad=make_fd();
-            pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer:bad,charge:None});
+            pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer:bad,ready_proofs:0,charge:None});
             assert!(pool.take_ready(0,|_|panic!("no output requested"),|_|Failed).is_empty());
             assert!(pool.buffers.is_empty());
             assert_eq!(libc::fcntl(bad,libc::F_GETFD),-1);
@@ -903,7 +954,7 @@ mod tests{
         drop(image);
         commands.reset().unwrap();
         let mut new=DisplayImage::new(owner.clone(),64,64,Some(RecycledBuffer{
-            buffer:buffer as usize,producer:-1,consumer:-1,charge:Some(charge.clone())}),false,commands.take_signal()).unwrap();
+            buffer:buffer as usize,producer:-1,consumer:-1,ready_proofs:0,charge:Some(charge.clone())}),false,commands.take_signal()).unwrap();
         assert!(Arc::ptr_eq(new.charge.as_ref().unwrap(),&charge));
         assert_eq!(owner.output_budget.lock().unwrap().remaining(),available,"reimport must not double charge");
         assert_eq!(new.buffer,buffer);
