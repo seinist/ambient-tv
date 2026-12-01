@@ -25,6 +25,21 @@ internal class GameAudioFocusOwner(
         private set
     private var epoch = 0L
     private var wanted = false
+    var requiresExplicitResume = false
+        private set
+
+    /** Backgrounding, media takeover or permanent focus loss cannot be undone by
+     * an asynchronous savestate/netplay completion. */
+    fun requireExplicitResume() {
+        requiresExplicitResume = true
+        setWanted(false)
+    }
+
+    fun allowExplicitResume() {
+        requiresExplicitResume = false
+        // A denied/lost request is still latched until a new explicit intent.
+        if (state == GameAudioFocusState.UNAVAILABLE) setWanted(false)
+    }
 
     private fun publish(next: GameAudioFocusState) {
         if (state == next) return
@@ -33,7 +48,7 @@ internal class GameAudioFocusOwner(
     }
 
     fun setWanted(value: Boolean) {
-        if (wanted == value) return
+        if (value && requiresExplicitResume || wanted == value) return
         wanted = value
         val owner = ++epoch
         if (!value) {
@@ -58,6 +73,7 @@ internal class GameAudioFocusOwner(
     private fun unavailable() {
         // Keep the failed intent latched until the caller explicitly clears it.
         // Recomposition may not automatically start a new focus request.
+        requiresExplicitResume = true
         ++epoch
         transport.abandon()
         publish(GameAudioFocusState.UNAVAILABLE)
