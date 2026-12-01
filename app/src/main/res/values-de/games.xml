@@ -24,6 +24,7 @@
     <string name="game_message_save_failed">Speichern fehlgeschlagen</string>
     <string name="game_quick_load">Schnellspeicherstand laden</string>
     <string name="game_message_load_failed">Der Schnellspeicherstand konnte nicht geladen werden</string>
+    <string name="game_audio_focus_unavailable">Audiofokus nicht verfügbar. Zum erneuten Versuch das Spiel fortsetzen.</string>
     <string name="game_reset">Neu starten</string>
     <string name="game_panel_picture">Bild</string>
     <string name="game_osd_buttons_hint">Spielaktionen ein- oder ausblenden.</string>
