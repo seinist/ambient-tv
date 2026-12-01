@@ -404,7 +404,7 @@ internal fun VlcTvheadendPlaybackSurface(
         )
         val tvhVlcPlan = controller.audioSession.outputPlan()
         LaunchedEffect(tvhVlcPlan.needsMpv, tvhVlcPlan.mode) {
-            if (tvhVlcPlan.needsMpv && com.ambient.tv.ui.player.AudioEngineRedirectGuard.once(source.url)) {
+            if (tvhVlcPlan.needsMpv && BackgroundPlaybackSession.tryAudioRedirect(controller, source.url)) {
                 onRendererSelected("mpv", if (source.isLive) snapshot.positionMs else seek.positionMs, false)
             }
         }
