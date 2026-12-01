@@ -142,12 +142,14 @@ internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean
                 BackgroundPlaybackSession::activeHandle)
         }
         val observed by produceState(initial) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 val manager = view.context.getSystemService(DisplayManager::class.java)
                 var listening = true
+                // A detach callback can run before View clears its internal attach info.
+                var attached = view.isAttachedToWindow
                 var ratioDisplay: Display? = null
                 val ratioListener = Consumer<Display> {
-                    if (listening) value = hdrControlDisplayFacts(view, value)
+                    if (listening && attached) value = hdrControlDisplayFacts(view, value, attached)
                 }
                 fun removeRatioListener() {
                     if (Build.VERSION.SDK_INT >= 34) {
@@ -159,7 +161,7 @@ internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean
                 }
                 fun refreshDisplay() {
                     if (!listening) return
-                    val display = view.display?.takeIf { it.isValid && view.isAttachedToWindow }
+                    val display = view.display?.takeIf { it.isValid && attached }
                     if (Build.VERSION.SDK_INT >= 34) {
                         val target = display?.takeIf { it.isHdrSdrRatioAvailable }
                         if (ratioDisplay !== target) {
@@ -172,7 +174,7 @@ internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean
                             }
                         }
                     }
-                    value = hdrControlDisplayFacts(view, value)
+                    value = hdrControlDisplayFacts(view, value, attached)
                 }
                 val displayListener = object : DisplayManager.DisplayListener {
                     override fun onDisplayAdded(displayId: Int) = refreshDisplay()
@@ -183,8 +185,14 @@ internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean
                     }
                 }
                 val attachListener = object : View.OnAttachStateChangeListener {
-                    override fun onViewAttachedToWindow(v: View) = refreshDisplay()
-                    override fun onViewDetachedFromWindow(v: View) = refreshDisplay()
+                    override fun onViewAttachedToWindow(v: View) {
+                        attached = true
+                        refreshDisplay()
+                    }
+                    override fun onViewDetachedFromWindow(v: View) {
+                        attached = false
+                        refreshDisplay()
+                    }
                 }
                 var registered = false
                 try {
@@ -222,8 +230,10 @@ internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean
     return facts.copy(mode = mode, reducedEffects = reduced)
 }
 
-private fun hdrControlDisplayFacts(view: View, facts: SdrToHdrSwitchFacts): SdrToHdrSwitchFacts {
-    val display = view.display?.takeIf { it.isValid && view.isAttachedToWindow }
+private fun hdrControlDisplayFacts(
+    view: View, facts: SdrToHdrSwitchFacts, attached: Boolean = view.isAttachedToWindow,
+): SdrToHdrSwitchFacts {
+    val display = view.display?.takeIf { it.isValid && attached }
     val ratio = if (Build.VERSION.SDK_INT >= 34)
         runCatching { display?.takeIf { it.isHdrSdrRatioAvailable }?.hdrSdrRatio }.getOrNull()
     else null
