@@ -100,6 +100,15 @@ class AudioRouteReconfigurationTest {
         session.update(AudioOptions(output = "pcm", channels = "7.1"))
         assertEquals("stereo", session.optionsForPcm().channels)
     }
+    @Test fun ambiguousLegacyCandidatesAreNotPhysicalRouteEvidence() {
+        val first = hdmi.copy(deviceId = 11)
+        val second = hdmi.copy(deviceId = 12)
+        assertEquals(emptySet<Int>(), audioRouteDeviceIds(listOf(first, second), false))
+        assertEquals(setOf(11), audioRouteDeviceIds(listOf(first), false))
+        assertEquals(setOf(11, 12), audioRouteDeviceIds(listOf(first, second), true))
+        assertEquals(emptySet<Int>(), audioRouteDeviceIds(emptyList(), true))
+    }
+
     @Test fun physicalDeviceReplacementReopensIdenticalPlanExactlyOnce() {
         val session = AudioSession(AppPreferences(memoryPreferences()), "mpv", false)
         val first = AudioRouteCapabilities(pcmChannels = 2, outputDeviceIds = setOf(11, 12))
