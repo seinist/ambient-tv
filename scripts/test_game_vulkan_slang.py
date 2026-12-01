@@ -60,13 +60,14 @@ def main() -> None:
             raise SystemExit("Missing production-materialized external shader fixture")
         # Constructor failure injection needs a simple non-external first preset.
         presets = [(SHADERS / "sharp-bilinear.slangp").resolve(strict=True)] + expected
-        for transfer in transfers:
-            name = f"external-graph-{transfer}.slangp"
-            candidate = snapshots / "scale3x" / transfer / name
-            reference = snapshots / "scale3x-reference" / transfer / name
-            if not reference.is_file():
-                raise SystemExit("Missing test-only Scale3x native reference")
-            parity_pairs.append((candidate, reference))
+        if not args.compile_only:
+            for transfer in transfers:
+                name = f"external-graph-{transfer}.slangp"
+                candidate = snapshots / "scale3x" / transfer / name
+                reference = snapshots / "scale3x-reference" / transfer / name
+                if not reference.is_file():
+                    raise SystemExit("Missing test-only Scale3x native reference")
+                parity_pairs.append((candidate, reference))
     environment = os.environ.copy()
     if not args.compile_only and not environment.get("VK_ICD_FILENAMES") and not environment.get("VK_DRIVER_FILES"):
         candidates = sorted(Path("/usr/share/vulkan/icd.d").glob("*lvp*.json"))
