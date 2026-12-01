@@ -46,6 +46,9 @@ def capture(args, output, run=command, sleep=time.sleep):
     def save(path, data):
         path.write_bytes(data)
 
+    cache = getattr(args, "cache", "cold")
+    need(cache in ("cold", "warm-disk"), "Unsupported cache mode")
+
     def configuration():
         return {"device": args.serial, "firmware": shell("getprop", "ro.build.fingerprint"),
                 "abi": shell("getprop", "ro.product.cpu.abi"), "sdk": shell("getprop", "ro.build.version.sdk"),
@@ -53,7 +56,7 @@ def capture(args, output, run=command, sleep=time.sleep):
                 "density": shell("wm", "density"), "refresh_rate": args.refresh_rate,
                 "peak_refresh_setting": shell("settings", "get", "system", "peak_refresh_rate"),
                 "min_refresh_setting": shell("settings", "get", "system", "min_refresh_rate"),
-                "cache": "fresh-isolated-install/internal-scenario-warmup", "fixture": args.fixture,
+                "cache": cache + "/internal-scenario-warmup", "fixture": args.fixture,
                 "build": args.build, "cooldown_seconds": str(args.cooldown),
                 "baseline_app_sha256": baseline["app"]["sha256"], "baseline_test_sha256": baseline["test"]["sha256"]}
 
@@ -103,6 +106,13 @@ def capture(args, output, run=command, sleep=time.sleep):
                 need("Success" in adb("install", build[kind]["file"]).decode(), f"Cannot install {kind}")
             need(RUNNER in shell("pm", "list", "instrumentation", PACKAGE), "Expected instrumentation not installed")
             adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+            if cache == "warm-disk":
+                warmup = adb("shell", "am", "instrument", "-w", "-e", "uiPerformance", "true",
+                             "-e", "uiProfile", args.profile, "-e", "uiScenario", args.scenario, RUNNER, timeout=1800)
+                save(folder / "warmup.txt", warmup)
+                need(b"UI PERFORMANCE AUDIT PASSED" in warmup and b"FAIL:" not in warmup, "Warmup did not pass")
+                adb("shell", "am", "force-stop", PACKAGE)
+                adb("shell", "run-as", PACKAGE, "rm", "-f", "files/ui-frames.csv")
             sleep(args.cooldown)
             need(configuration() == config, "Device configuration changed during capture")
             for service in ("display", "thermalservice", "battery"):
@@ -151,7 +161,8 @@ def main():
     parser.add_argument("--phases", type=Path, required=True, help="JSON array of expected frame phase names")
     parser.add_argument("--frozen", type=Path, help="Required frozen A/A calibration for ab")
     parser.add_argument("--pairs", type=int, default=5)
-    parser.add_argument("--cooldown", type=int, default=30)
+    parser.add_argument("--cache", choices=("cold", "warm-disk"), default="cold")
+    parser.add_argument("--cooldown", type=float, default=30)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--confirm-reset-audit-app", action="store_true")
     args = parser.parse_args()
