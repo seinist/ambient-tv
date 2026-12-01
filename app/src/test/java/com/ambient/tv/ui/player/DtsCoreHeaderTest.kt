@@ -165,6 +165,37 @@ class DtsCoreHeaderTest {
         decoder.queueInputBuffer(first)
     }
 
+    @Test fun emptyAccessUnitsDoNotSelectCoreBeforeLosslessAudio() {
+        val local = FakeLocal()
+        var missing = 0
+        val decoder = DtsHdDecoder(ma71, { local }) { missing++ }
+        decoder.setOutputStartTimeUs(1234)
+        decoder.setCallback(callback) { it.run() }
+        try {
+            // Both a missing buffer and a zero-length buffer can precede data.
+            decoder.queueInputBuffer(decoder.dequeueInputBuffer()!!)
+            queueFirst(decoder, byteArrayOf())
+            assertNull(decoder.delegate)
+            assertEquals(0, missing)
+            queueFirst(decoder, extensionOnly)
+            assertSame(local, decoder.delegate)
+            assertEquals(1, missing)
+            assertArrayEquals(extensionOnly, local.queued)
+            assertEquals(1234L, local.startTimeUs)
+            assertTrue(local.callbackSet)
+        } finally { decoder.release() }
+    }
+
+    @Test fun emptyAccessUnitDoesNotPreventCoreSelection() {
+        val decoder = DtsHdDecoder(ma71, { FakeLocal() }) { error("core is present") }
+        try {
+            decoder.queueInputBuffer(decoder.dequeueInputBuffer()!!)
+            assertNull(decoder.delegate)
+            queueFirst(decoder, frame() + extensionOnly)
+            assertTrue(decoder.delegate is DtsCoreDecoder)
+        } finally { decoder.release() }
+    }
+
     @Test fun streamWithCoreUsesTheCorePath() {
         val decoder = DtsHdDecoder(ma71, { FakeLocal() }) { error("core is present") }
         queueFirst(decoder, frame() + extensionOnly)
