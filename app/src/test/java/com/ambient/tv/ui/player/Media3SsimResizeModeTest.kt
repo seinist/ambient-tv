@@ -43,6 +43,17 @@ class Media3SsimResizeModeTest {
         }
         assertSame(failure, result.exceptionOrNull())
         assertEquals(1, calls)
+        for (mode in SsimResizeMode.entries) {
+            val cause = IllegalStateException("GL construction failure")
+            cause.addSuppressed(IllegalStateException("cleanup failed"))
+            val wrapped = VideoFrameProcessingException(cause)
+            var attempts = 0
+            val wrappedResult = runCatching {
+                ssimResizeWithFallback(mode) { attempts++; throw wrapped }
+            }
+            assertSame(wrapped, wrappedResult.exceptionOrNull())
+            assertEquals(1, attempts)
+        }
         val first = VideoFrameProcessingException("specialized compile failure")
         val second = VideoFrameProcessingException("reference compile failure")
         val both = runCatching {

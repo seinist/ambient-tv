@@ -81,7 +81,8 @@ internal fun <T> ssimResizeWithFallback(mode: SsimResizeMode, create: (SsimResiz
     try {
         create(mode)
     } catch (failure: VideoFrameProcessingException) {
-        if (mode == SsimResizeMode.REFERENCE || failure.suppressed.isNotEmpty()) throw failure
+        if (mode == SsimResizeMode.REFERENCE || failure.suppressed.isNotEmpty() ||
+            failure.cause?.suppressed?.isNotEmpty() == true) throw failure
         try {
             create(SsimResizeMode.REFERENCE)
         } catch (fallback: Throwable) {
