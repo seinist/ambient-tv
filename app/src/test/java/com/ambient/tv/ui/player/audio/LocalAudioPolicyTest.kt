@@ -23,6 +23,16 @@ class LocalAudioPolicyTest {
         assertFalse(ac3.copy(channels = "stereo").transcodesAc3(true, 8, 2, true))
         assertFalse(ac3.copy(output = "source").transcodesAc3(false, 8, 2, true))
     }
+    @Test fun sourceCodecAliasesResolveToSupportedNativeDecoderNames() {
+        assertEquals("dca", localSourceDecoderName("dts-hd"))
+        assertEquals("dca", localSourceDecoderName("audio/vnd.dts"))
+        assertEquals("eac3", localSourceDecoderName("audio/eac3-joc"))
+        assertEquals("ac3", localSourceDecoderName("audio/ac3"))
+        assertEquals("mp2", localSourceDecoderName("audio/mpeg-l2"))
+        assertNull(localSourceDecoderName("aac"))
+        assertNull(localSourceDecoderName(null))
+    }
+
     @Test fun mainAudioWinsEvenWhenCommentaryIsListedFirst() {
         val tracks = listOf(AudioTrackMetadata("de", "Kommentar", 2),
             AudioTrackMetadata("de", "Hauptton EAC3", 8), AudioTrackMetadata("de", "Audiokommentar 2", 2))
