@@ -8,7 +8,7 @@ import org.junit.Test
 class Media3KernelAntiRingHotpathTest {
     @Test fun separableUpscalingAndReferencePolarPreserveTheirCentralTapContracts() {
         for ((key, kernel) in MEDIA3_KERNELS) {
-            val baseline = media3KernelShader(kernel)
+            val baseline = media3KernelShader(kernel, referencePolar = true)
             val downscale = media3KernelShader(kernel, downscaling = true)
             for (antiring in listOf(Int.MIN_VALUE, -1, 0, 1, 25, 100, Int.MAX_VALUE)) {
                 val shader = media3KernelShader(kernel, antiring = antiring, referencePolar = true)
@@ -45,7 +45,8 @@ class Media3KernelAntiRingHotpathTest {
                 assertEquals(key, reference, media3KernelShader(kernel, downscaling, antiring, referencePolar = true))
                 assertEquals(key, candidate, media3KernelShader(kernel, downscaling, antiring))
                 if (!eligible || downscaling || antiring <= 0) {
-                    assertEquals(key, reference, candidate)
+                    if (media3UsePrunedPolarSupport(kernel, downscaling)) assertTrue(key, reference != candidate)
+                    else assertEquals(key, reference, candidate)
                     continue
                 }
                 assertEquals(key, reference.substringBefore("void main()"), candidate.substringBefore("void main()"))
@@ -86,18 +87,22 @@ class Media3KernelAntiRingHotpathTest {
                 }
             }
             val ref = generateMedia3KernelShader(kernel, false, 100, referencePolar = true)
-            val candidate = generateMedia3KernelShader(kernel, false, 100,
-                referencePolar = true, prunePolarSupport = true)
+            val candidate = media3KernelShader(kernel, antiring = 100)
+            val optimized = key != "ewa_lanczos4sharpest"
+            assertEquals(key, optimized, media3UsePrunedPolarSupport(kernel, false))
+            assertEquals(key, optimized, ref != candidate)
+            assertEquals(key, if (optimized) 52 else 60, actual.size)
+            assertEquals(key, candidate, generateMedia3KernelShader(kernel, false, 100))
             assertEquals(key, ref.substringBefore("void main()"), candidate.substringBefore("void main()"))
             assertTrue(key, candidate.contains("float w = weight(length(o - f));"))
             assertTrue(key, candidate.contains("sum += texel(base + o) * w;"))
             assertEquals(key, ref.substringAfter("vec3 color ="), candidate.substringAfter("vec3 color ="))
             assertEquals(key, generateMedia3KernelShader(kernel, true, 0),
-                generateMedia3KernelShader(kernel, true, 0, prunePolarSupport = true))
+                generateMedia3KernelShader(kernel, true, 0, referencePolar = true))
         }
     }
 
-    @Test fun smallPolarSetupFallsBackOnlyAfterRecoverableFailure() {
+    @Test fun optimizedPolarSetupFallsBackOnlyAfterRecoverableFailure() {
         val calls = mutableListOf<Boolean>()
         val failed = androidx.media3.common.VideoFrameProcessingException("compile")
         val second = androidx.media3.common.VideoFrameProcessingException("reference failed")

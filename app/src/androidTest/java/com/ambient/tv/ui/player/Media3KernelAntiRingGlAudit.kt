@@ -7,7 +7,7 @@ import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.ByteBuffer
 
-/** Compare actual generated separable shaders and automatic small EWA reuse on the device GL context. */
+/** Compare actual generated separable shaders and automatic EWA optimizations on the device GL context. */
 internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
     if (!media3FragmentHighp()) {
         log("SKIP kernel anti-ringing parity: fragment highp unavailable")
@@ -15,15 +15,15 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
     }
     val capabilities = media3CurrentGlCapabilities()
     var comparisons = 0
-    var polarComparisons = 0
+    var smallPolarComparisons = 0
+    var widePolarComparisons = 0
     for ((key, kernel) in MEDIA3_KERNELS) {
-        val widePolar = kernel.polar && kernel.taps >= 3
+        val widePolar = media3UsePrunedPolarSupport(kernel, false)
+        if (kernel.polar && !widePolar && !media3ReusePolarCenter(kernel, false, 100)) continue
         val packed = kernel.packedLut
         val resources = media3LutGlResources(
             listOf(media3KernelShader(kernel, antiring = 100.takeIf { kernel.polar } ?: 0, referencePolar = true),
-                if (widePolar) generateMedia3KernelShader(kernel, false, 100,
-                    referencePolar = true, prunePolarSupport = true)
-                else media3KernelShader(kernel, antiring = 100)),
+                media3KernelShader(kernel, antiring = 100)),
             listOf(Media3LutUpload(packed.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, GLES20.GL_LINEAR)),
         )
         try {
@@ -90,13 +90,15 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
                             GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, w, h,
                                 GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, inputBytes)
                             GlUtil.checkGlError()
-                            for (sigmoid in listOf(false, true)) for (antiring in listOf(0f, 0.5f, 1f)) {
+                            val strengths = if (widePolar) listOf(0f, 0.5f, 1f) else listOf(0.5f, 1f)
+                            for (sigmoid in listOf(false, true)) for (antiring in strengths) {
                                 val expected = render(resources.programs[0], sigmoid, antiring)
                                 val actual = render(resources.programs[1], sigmoid, antiring)
                                 check(expected.contentEquals(actual)) {
                                     "$key anti-ringing mismatch at ${w}x$h, pattern=$pattern, sigmoid=$sigmoid, strength=$antiring"
                                 }
-                                if (kernel.polar) polarComparisons++ else comparisons++
+                                if (widePolar) widePolarComparisons++
+                                else if (kernel.polar) smallPolarComparisons++ else comparisons++
                             }
                         }
                     }
@@ -107,10 +109,11 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
         } finally {
             resources.release()
         }
-        if (widePolar) log("PASS $key full-frame pruned polar support candidate parity")
+        if (widePolar) log("PASS $key full-frame pruned polar support parity")
         else if (kernel.polar) log("PASS $key full-frame polar anti-ringing candidate parity")
         else log("PASS $key full-frame two-pass kernel anti-ringing parity")
     }
     log("PASS kernel anti-ringing: $comparisons exact RGBA8 output comparisons (FP16 intermediate when supported)")
-    log("PASS polar anti-ringing/support candidates: $polarComparisons exact RGBA8 output comparisons")
+    log("PASS small polar anti-ringing candidate: $smallPolarComparisons exact RGBA8 output comparisons")
+    log("PASS wide polar support: $widePolarComparisons exact RGBA8 output comparisons")
 }

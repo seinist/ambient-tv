@@ -60,13 +60,15 @@ internal class Media3Kernel(
     /** The fixed catalog kernel has one context-independent packed table. */
     val packedLut: Media3PackedRgLut by lazy { media3PackRgLut(media3KernelLut(this)) }
 
-    // Exactly three source variants at most; no geometry, driver or GL handle is cached.
-    private val upscaleShader by lazy { generateMedia3KernelShader(this, false, 0) }
+    // At most three populated variants per kernel; no geometry, driver or GL handle is cached.
+    private val upscaleShader by lazy { generateMedia3KernelShader(this, false, 0, referencePolar = true) }
     private val upscaleAntiRingShader by lazy { generateMedia3KernelShader(this, false, 1) }
+    private val prunedPolarShader by lazy { generateMedia3KernelShader(this, false, 0) }
     private val downscaleShader by lazy { generateMedia3KernelShader(this, true, 0) }
 
     fun shaderSource(downscaling: Boolean, antiring: Int, referencePolar: Boolean = false): String = when {
         downscaling -> downscaleShader
+        !referencePolar && media3UsePrunedPolarSupport(this, downscaling) -> prunedPolarShader
         antiring > 0 && (!polar || (!referencePolar && media3ReusePolarCenter(this, downscaling, antiring))) -> upscaleAntiRingShader
         else -> upscaleShader
     }
@@ -204,7 +206,9 @@ private class Media3KernelShaderProgram(
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
     private val packedLut = kernel.packedLut
     /** r = high byte, g = low byte; LINEAR stays exact because the decode is linear in both. */
-    private val shaderSetup = media3KernelProgramWithFallback(media3ReusePolarCenter(kernel, downscaling, antiring)) { referencePolar ->
+    private val shaderSetup = media3KernelProgramWithFallback(
+        media3ReusePolarCenter(kernel, downscaling, antiring) || media3UsePrunedPolarSupport(kernel, downscaling),
+    ) { referencePolar ->
         val resources = media3LutGlResources(
             listOf(media3KernelShader(kernel, downscaling, antiring, referencePolar)),
             listOf(Media3LutUpload(packedLut.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR)),
@@ -399,6 +403,11 @@ vec3 fromSigmoid(vec3 c) {
 vec3 finishColor(vec3 c) { return uSigmoid.y > 0.5 ? fromSigmoid(c) : clamp(c, 0.0, 1.0); }
 """
 
+// Only the measured 52-of-64 tap row-band family. Lanczos4Sharpest retains
+// its original loop: dropping four zero-weight positions did not pay off.
+internal fun media3UsePrunedPolarSupport(kernel: Media3Kernel, downscaling: Boolean): Boolean =
+    kernel.polar && !downscaling && kernel.taps == 4 && kernel.support + 0.25 < sqrt(13.0)
+
 /** Conservative phase-independent support bounds for wide polar upscaling.
  * A texel's closest possible distance to any f in [0,1]^2 is the distance
  * to that unit square. Keep a quarter-pixel safety margin for shader arithmetic.
@@ -421,7 +430,7 @@ internal fun media3PolarSupportRows(kernel: Media3Kernel): List<Media3PolarRow> 
     }
 }
 
-/** Candidate only: generated row bands keep static GLES2 loop bounds. */
+/** Generated row bands keep static GLES2 loop bounds. */
 internal fun media3PolarPrunedLoop(kernel: Media3Kernel, accumulation: String): String = buildString {
     val rows = media3PolarSupportRows(kernel)
     var i = 0
@@ -468,8 +477,7 @@ internal fun <T> media3KernelProgramWithFallback(useOptimizedPolar: Boolean, cre
 }
 
 internal fun generateMedia3KernelShader(kernel: Media3Kernel, downscaling: Boolean, antiring: Int,
-                                       referencePolar: Boolean = false,
-                                       prunePolarSupport: Boolean = false): String {
+                                       referencePolar: Boolean = false): String {
     // A 2x reduction needs twice the kernel radius. Beyond 2x the plan uses native Lanczos.
     val taps = kernel.taps * if (downscaling) 2 else 1
     val radius = String.format(java.util.Locale.ROOT, "%.9f", kernel.support)
@@ -551,7 +559,7 @@ vec3 antiRing(vec3 color, vec2 base) {
   }
   gl_FragColor = vec4(finishColor(color), 1.0);""".trim('\n') else
         "  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, base) : color), 1.0);"
-    val polarLoop = if (prunePolarSupport && kernel.polar && !downscaling && kernel.taps >= 3)
+    val polarLoop = if (!referencePolar && media3UsePrunedPolarSupport(kernel, downscaling))
         media3PolarPrunedLoop(kernel, polarAccumulation).trimEnd()
     else """
   for (int y = ${1 - taps}; y <= $taps; y++) {
