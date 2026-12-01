@@ -186,19 +186,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     // restores its preceding samples. Only graph consumers need independent list copies.
     val historyPoints = if (graphRequested) remember(history, historyVersion) { history.points } else emptyList()
     val deficitPoints = if (graphRequested) remember(history, historyVersion) { history.deficitPoints } else emptyList()
-    val fill by animateFloatAsState(frameDropBarFill(smoothed?.deficitPercent), tween(900, easing = FastOutSlowInEasing), label = "frameDropFill")
-    val color by animateColorAsState(frameDropBarColor(smoothed?.deficitPercent), tween(900), label = "frameDropColor")
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    val label = if (targetFps == null && handle !is MpvPlaybackController) {
-        stringResource(
-            R.string.player_frame_drop_measured_fps,
-            formatFrameOutputFps(smoothed?.actualFps, locale),
-            formatFramePercent(smoothed?.counterDropPercent, locale),
-        )
-    } else {
-        val deviation = (if (smoothed?.estimated == true) "≈" else "") + formatFrameFpsDeviation(smoothed?.deviationFps, locale)
-        stringResource(R.string.player_frame_drop_fps_deviation, deviation, formatFrameTargetFps(targetFps, locale))
-    }
     // An explicitly selected graph remains visible during warm-up or missing decoder counters,
     // showing gaps rather than zero. Automatic/issue modes still use measured availability.
     val graphs = if (!graphRequested) emptyList() else {
@@ -237,6 +225,19 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
             ) {
                 StatisticsCardTitle(StatisticsCardKind.DROPS)
                 if (selection.shows("summary")) Row(verticalAlignment = Alignment.CenterVertically) {
+                    // A graph-only/other-metrics card has no animated summary bar.
+                    val fill by animateFloatAsState(frameDropBarFill(smoothed?.deficitPercent), tween(900, easing = FastOutSlowInEasing), label = "frameDropFill")
+                    val color by animateColorAsState(frameDropBarColor(smoothed?.deficitPercent), tween(900), label = "frameDropColor")
+                    val label = if (targetFps == null && handle !is MpvPlaybackController) {
+                        stringResource(
+                            R.string.player_frame_drop_measured_fps,
+                            formatFrameOutputFps(smoothed?.actualFps, locale),
+                            formatFramePercent(smoothed?.counterDropPercent, locale),
+                        )
+                    } else {
+                        val deviation = (if (smoothed?.estimated == true) "≈" else "") + formatFrameFpsDeviation(smoothed?.deviationFps, locale)
+                        stringResource(R.string.player_frame_drop_fps_deviation, deviation, formatFrameTargetFps(targetFps, locale))
+                    }
                     Canvas(Modifier.size(width = 96.dp, height = 4.dp)) {
                         val radius = CornerRadius(size.height / 2)
                         drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = radius)
