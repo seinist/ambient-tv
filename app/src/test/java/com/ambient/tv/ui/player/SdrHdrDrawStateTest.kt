@@ -62,6 +62,23 @@ class SdrHdrDrawStateTest {
         }
     }
 
+    @Test fun primariesCacheTracksSourceChangesAndWindowReset() {
+        val state = SdrHdrDrawState()
+        for (first in SdrHdrPrimaries.entries) for (next in SdrHdrPrimaries.entries) {
+            state.reset()
+            assertTrue(state.primariesChanged(first))
+            repeat(120) { assertFalse(state.primariesChanged(first)) }
+            state.transferChanged(2)
+            state.viewportChanged(1920, 1080)
+            state.whiteChanged(203f)
+            assertFalse(state.primariesChanged(first))
+            assertTrue(state.primariesChanged(next) == (first != next))
+            assertFalse(state.primariesChanged(next))
+            state.reset()
+            assertTrue(state.primariesChanged(next))
+        }
+    }
+
     @Test fun changesRemainIndependentAndResetForNewWindow() {
         val state = SdrHdrDrawState()
         state.viewportChanged(1920, 1080)

@@ -255,7 +255,7 @@ internal class SdrHdrGlSession(
         }
         // updateTexImage binds the session's external texture to the active unit.
         if (drawState.transferChanged(transfer)) glUniform1i(transferLocation, transfer)
-        glUniformMatrix3fv(primariesLocation, 1, false, primaries.toBt2020, 0)
+        if (drawState.primariesChanged(primaries)) glUniformMatrix3fv(primariesLocation, 1, false, primaries.toBt2020, 0)
         val white = referenceWhiteNits
         if (drawState.whiteChanged(white)) glUniform1f(referenceWhiteLocation, white)
         if (drawState.matrixChanged(matrix)) glUniformMatrix4fv(matrixLocation, 1, false, matrix, 0)
@@ -322,6 +322,7 @@ internal class SdrHdrDrawState {
     private var width = -1
     private var height = -1
     private var transfer = Int.MIN_VALUE
+    private var primaries: SdrHdrPrimaries? = null
     private var white = Float.NaN
     private val lastMatrixBits = IntArray(16)
     private var matrixValid = false
@@ -330,6 +331,7 @@ internal class SdrHdrDrawState {
         width = -1
         height = -1
         transfer = Int.MIN_VALUE
+        primaries = null
         white = Float.NaN
         matrixValid = false
     }
@@ -344,6 +346,12 @@ internal class SdrHdrDrawState {
     fun transferChanged(transfer: Int): Boolean {
         if (this.transfer == transfer) return false
         this.transfer = transfer
+        return true
+    }
+
+    fun primariesChanged(primaries: SdrHdrPrimaries): Boolean {
+        if (this.primaries == primaries) return false
+        this.primaries = primaries
         return true
     }
 
