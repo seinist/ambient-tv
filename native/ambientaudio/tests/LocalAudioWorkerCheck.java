@@ -8,9 +8,54 @@ import java.nio.file.Paths;
 
 /** Exercises bounded queues, EOS drain, seek generation, and worker teardown. */
 public final class LocalAudioWorkerCheck {
+    private static void pcmSeekSuffix(byte[] input, Format format) throws Exception {
+        LocalAudioDecoder decoder=new LocalAudioDecoder("eac3",format,2,false);
+        final int[] releases={0};
+        decoder.onReleased=() -> releases[0]++;
+        try {
+            long base=5000000L;
+            decoder.setOutputStartTimeUs(base+10001);
+            int sent=0, received=0;
+            boolean ended=false;
+            long deadline=System.nanoTime()+10000000000L;
+            while(!ended && System.nanoTime()<deadline) {
+                DecoderInputBuffer buffer=sent<=2?decoder.dequeueInputBuffer():null;
+                if(buffer!=null) {
+                    if(sent==2) buffer.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
+                    else {
+                        buffer.ensureSpaceForWrite(2560);
+                        buffer.data.put(input,sent*2560,2560); buffer.flip();
+                    }
+                    buffer.timeUs=base+sent*32000L;
+                    decoder.queueInputBuffer(buffer); sent++;
+                }
+                SimpleDecoderOutputBuffer out=decoder.dequeueOutputBuffer();
+                if(out==null) { Thread.sleep(1); continue; }
+                if(out.isEndOfStream()) ended=true;
+                else {
+                    // ceil(10001 * 48000 / 1e6) = 481 frames.
+                    long expected=received==0?base+10021:base+32000;
+                    int bytes=(received==0?1536-481:1536)*4;
+                    if(received>=2 || out.timeUs!=expected || out.data.remaining()!=bytes)
+                        throw new AssertionError("Wrong PCM seek suffix: "+out.timeUs+" bytes="+out.data.remaining());
+                    received++;
+                }
+                out.release();
+            }
+            if(!ended || received!=2) throw new AssertionError("PCM seek suffix/EOS lost");
+        } finally { decoder.release(); decoder.release(); }
+        if(releases[0]!=1) throw new AssertionError("Release callback fired more than once");
+        try {
+            decoder.dequeueInputBuffer();
+            throw new AssertionError("Released decoder accepted input");
+        } catch(androidx.media3.decoder.DecoderException expected) {}
+        System.out.println("PASS: sample-aligned PCM seek suffix and idempotent decoder release");
+    }
+
     public static void main(String[] args) throws Exception {
         byte[] input=Files.readAllBytes(Paths.get(args[0]));
         Format format=new Format.Builder().setSampleMimeType("audio/eac3").setChannelCount(6).setSampleRate(48000).build();
+        pcmSeekSuffix(input,format);
         LocalAudioDecoder decoder=new LocalAudioDecoder("eac3",format,6,true);
         try {
             for(int round=0;round<3;round++) {
