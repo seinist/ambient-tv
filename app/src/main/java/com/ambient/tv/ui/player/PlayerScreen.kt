@@ -904,7 +904,7 @@ private fun PlayerContent(
 
 /** Non-clock engine data used by the OSD, panels and diagnostics. Decoder format changes
  * are independent of position, including adaptive switches, paused tracks and gapless items. */
-private data class Media3UiRuntime(
+internal data class Media3UiRuntime(
     val videoFormat: androidx.media3.common.Format?,
     val audioFormat: androidx.media3.common.Format?,
     val canSeek: Boolean,
@@ -912,7 +912,7 @@ private data class Media3UiRuntime(
 )
 
 @Composable
-private fun rememberMedia3UiRuntime(player: ExoPlayer): Media3UiRuntime {
+internal fun rememberMedia3UiRuntime(player: ExoPlayer): Media3UiRuntime {
     fun read() = Media3UiRuntime(player.videoFormat, player.audioFormat,
         player.isCurrentMediaItemSeekable, player.playbackParameters.speed)
     val state = remember(player) { mutableStateOf(read()) }
