@@ -85,6 +85,9 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -171,6 +174,8 @@ import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.Variable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /**
@@ -526,8 +531,13 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var displayFailed by remember { mutableStateOf(false) }
     // Once armed, continue refreshing the native clock even when the user disables matching.
     var displayTimingArmed by remember { mutableStateOf(gameDisplayProfile.active) }
-    val backgroundVideo by BackgroundPlaybackSession.snapshot.collectAsState()
-    val videoOwnsDisplay = backgroundVideo.active || backgroundVideo.replacingSource
+    // Background video position/metadata ticks do not affect the game's display ownership.
+    val displayOwnership = remember {
+        BackgroundPlaybackSession.snapshot.map { it.active || it.replacingSource }.distinctUntilChanged()
+    }
+    val videoOwnsDisplay by displayOwnership.collectAsState(
+        initial = BackgroundPlaybackSession.snapshot.value.let { it.active || it.replacingSource },
+    )
     /** The native Vulkan image format, not merely the user's requested graphics mode. */
     var vulkanFrameStatus by remember(session) { mutableStateOf(GameVulkanFrameStatus()) }
     var softwareFramebufferStatus by remember(session) { mutableIntStateOf(0) }
@@ -562,7 +572,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var fastForward by remember { mutableStateOf(false) }
     var rewinding by remember { mutableStateOf(false) }
     var companionRewinding by remember { mutableStateOf(false) }
-    var rewindHistory by remember { mutableStateOf(GameRewindHistory()) }
+    val rewindHistoryState = remember { mutableStateOf(GameRewindHistory()) }
+    var rewindHistory by rewindHistoryState
+    // Native history grows at 4 Hz, but the running core only needs its availability.
+    val rewindHistoryAvailable by remember(rewindHistoryState) {
+        derivedStateOf(structuralEqualityPolicy()) { rewindHistoryState.value.available }
+    }
     var rewindFps by remember { mutableStateOf(60.0) }
     /** Paused timeline seek: requested and natively shown distance before live (0 = live). */
     var rewindSeekTargetMs by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
@@ -620,9 +635,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         supportsCoreOptions = true,
         achievements = achievements.state != GameAchievementState.Off, discCount = discCount,
         states = saveStates, coreId = core.id,
-        rewindAvailable = rewindPermitted && rewindHistory.available,
+        rewindAvailable = rewindPermitted && rewindHistoryAvailable,
         rewindShownFrames = rewindSeekShownFrames,
-        rewindHistoryFrames = rewindHistory.historyFrames,
+        // Exact endpoint eligibility matters in the paused menu and its panels.
+        // During gameplay only the Boolean rewind gate is consumed.
+        rewindHistoryFrames = if (menuOpen || panel != null || statesOpen) rewindHistory.historyFrames else 0L,
         previewPending = previewPending,
     )
     val latestAvailability by rememberUpdatedState(availability)
@@ -1091,7 +1108,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     val running = coreReady && activityResumed && !menuOpen && panel == null &&
         !exiting && !destroyed && !stateBusy && !stateRecoveryRequired && !netplay.synchronizing && !displayHold
-    val activeRewinding = rewindPermitted && running && rewindHistory.available && (rewinding || companionRewinding)
+    val activeRewinding = rewindPermitted && running && rewindHistoryAvailable && (rewinding || companionRewinding)
     val emulating = running
     LaunchedEffect(emulating, activeRewinding, fastForward, availability.accelerate, netplay.synchronizing) {
         // Set rewind before releasing the frame gate; held controller rewind never advances play.
@@ -1146,15 +1163,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Paused timeline seek like a timeshift: native shows the chosen stored state without
     // consuming history; continuing play keeps that point and drops the newer history.
     // Requests are conflated, so fast scrubbing renders only the latest target.
-    val rewindPreviewValid by rememberUpdatedState(menuOpen && rewindPermitted && rewindHistory.available &&
+    val rewindPreviewValid by rememberUpdatedState(menuOpen && rewindPermitted && rewindHistoryAvailable &&
         activityResumed && !destroyed && !exiting)
     val rewindSeekAllowed by rememberUpdatedState(
         menuOpen && panel == null && !statesOpen && !stateBusy && !running &&
             availability.rewind && !destroyed && !exiting,
     )
-    val historyMs = (rewindHistory.historyFrames.coerceAtLeast(0L) * 1000.0 / rewindFps)
-        .roundToInt().toLong()
     val requestRewindSeek: (Long) -> Unit = { delta ->
+        // Read the latest history at input time rather than capture a stale duration.
+        val historyMs = gameRewindHistoryMillis(rewindHistory.historyFrames, rewindFps)
         if (rewindSeekAllowed && historyMs > 0L) {
             val target = gameRewindSeekTarget(rewindSeekTargetMs, delta, historyMs)
             if (target != rewindSeekTargetMs) {
@@ -1202,8 +1219,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
     // Continuing commits the preview and discards newer history in the native core.
-    LaunchedEffect(menuOpen, rewindPermitted, rewindHistory.available) {
-        if (!menuOpen || !rewindPermitted || !rewindHistory.available) {
+    LaunchedEffect(menuOpen, rewindPermitted, rewindHistoryAvailable) {
+        if (!menuOpen || !rewindPermitted || !rewindHistoryAvailable) {
             rewindSeekRequestId++
             rewindSeekPending = false
             rewindSeekTargetMs = 0L
@@ -1637,8 +1654,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (!handheld) {
             CompanionGamepadSession.setInteraction(input, companionInteraction, gameInputPage,
                 canResume = !stateRecoveryRequired && !stateBusy && !netplay.synchronizing)
-            CompanionGamepadSession.setRewind(input, availability.rewind, rewindHistory.seconds)
         }
+    }
+    if (!handheld) key(input, system.id, core.id, game.saveKey) {
+        // Keep the companion duration current without invalidating the native game host.
+        PublishCompanionRewind(input, availability.rewind, rewindHistoryState)
     }
     LaunchedEffect(input, handheld, coreInputDescriptions) {
         if (!handheld) com.ambient.tv.companion.CompanionGamepadSession.setInputDescriptions(input, coreInputDescriptions)
@@ -1876,6 +1896,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         subtitle = message ?: stringResource(if (running) R.string.game_running else R.string.game_paused),
                         showPaused = !running,
                     )
+                    val historyMs = gameRewindHistoryMillis(rewindHistory.historyFrames, rewindFps)
                     if (availability.rewind && historyMs > 0L) {
                         // The rewind history as a timeline: oldest stored moment on the left, now
                         // on the right. Seeking shows that moment; Continue plays on from there.
@@ -2834,6 +2855,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             }
         }
     }
+}
+
+@Composable
+private fun PublishCompanionRewind(input: RetroPadInput, available: Boolean, history: State<GameRewindHistory>) {
+    val seconds by remember(history) {
+        derivedStateOf(structuralEqualityPolicy()) { history.value.seconds }
+    }
+    SideEffect { CompanionGamepadSession.setRewind(input, available, seconds) }
 }
 
 internal fun GameBiosState.titleRes(): Int = when (this) {
