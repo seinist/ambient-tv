@@ -498,10 +498,10 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        lifecycleScope.launch {
-            com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtEntry(
-                this@MainActivity, { gameLibraryWork.get() }, ensureForeground = true)
-        }
+        // Keep the foreground-service admission on this lifecycle callback, using
+        // the process's cold IO preflight when it is already available.
+        com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtForegroundEntry(
+            this, { gameLibraryWork.get() })
         // Back via Recents (no launcher intent) continues the previous session.
         leftFromRoot = false
         if (!isInPictureInPictureMode) {
