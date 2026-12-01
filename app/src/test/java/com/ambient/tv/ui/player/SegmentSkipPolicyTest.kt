@@ -252,6 +252,19 @@ class SegmentSkipPolicyTest {
         assertNotSame(beforeClear, prepared.get(ranges, 30_000L, modes))
     }
 
+    @Test fun releasingPreparationDoesNotRearmPreviouslySkippedRanges() {
+        val policy = BackgroundSponsorSkipPolicy()
+        val ranges = listOf(YouTubeSponsorSegment(95_000L, 100_000L, "sponsor"))
+        assertEquals(98_500L, policy.nextSeek(1L, ranges, 95_000L, 100_000L, true))
+        policy.releasePreparedRanges()
+        assertNull(policy.nextSeek(1L, ranges, 96_000L, 100_000L, true))
+        policy.releasePreparedRanges()
+        assertNull(policy.nextSeek(1L, ranges, 100_000L, 100_000L, true))
+        assertNull(policy.nextSeek(1L, ranges, 100_000L, 100_000L, true))
+        assertNull(policy.nextSeek(1L, ranges, 95_000L, 100_000L, true))
+        assertEquals(98_500L, policy.nextSeek(2L, ranges, 95_000L, 100_000L, true))
+    }
+
     @Test fun cachedBackgroundPolicyMatchesOriginalAcrossRangeModeDurationAndGenerationChanges() {
         val random = Random(642)
         repeat(150) {
@@ -278,6 +291,7 @@ class SegmentSkipPolicyTest {
                 if (tick % 13 == 0) position = random.nextLong(-500L, 120_001L)
                 else position += random.nextLong(0L, 2_000L)
                 val playing = random.nextBoolean()
+                if (tick % 17 == 0) candidate.releasePreparedRanges()
                 assertEquals(original.nextSeek(generation, ranges, position, duration, playing, modes),
                     candidate.nextSeek(generation, ranges, position, duration, playing, modes))
             }
