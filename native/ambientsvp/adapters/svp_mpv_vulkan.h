@@ -1113,8 +1113,7 @@ static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     return true;
 }
 
-/* Keep one frame lease and one set of read-only views when the two
- * source arguments are the exact same MPV image (e.g. the EOF hold). */
+/* Acquire a distinct source image for this job. */
 static bool svp_vk_input_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     struct mp_image *img,struct svp_vk_ref *refs,AmbientSvpVkPicture *picture)
 {
@@ -1123,15 +1122,17 @@ static bool svp_vk_input_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     return svp_vk_ref(j->frames[k],false,&refs[k]) &&
         svp_vk_picture(s,j,&refs[k],svp_vk_chroma(img),picture);
 }
-static bool svp_vk_input_pair(struct svp_vk_mpv *s,struct svp_vk_job *j,
-    struct mp_image *a,struct mp_image *b,struct svp_vk_ref *refs,AmbientSvpVkPicture *src)
+/* Source slots are admitted in temporal-call order (a, b, past, future).
+ * Equal MPV image instances share the same retained frame and read-only
+ * picture, while their temporal slot and caller-provided IDs stay distinct. */
+static bool svp_vk_input_slot(struct svp_vk_mpv *s,struct svp_vk_job *j,
+    struct mp_image *const inputs[4],struct svp_vk_ref *refs,AmbientSvpVkPicture src[4],unsigned slot)
 {
-    if (!svp_vk_input_picture(s,j,a,refs,&src[0])) return false;
-    if (a==b) {
-        src[1]=src[0];
-        return true;
+    if(slot>=4||!inputs[slot])return false;
+    for(unsigned i=0;i<slot;i++){
+        if(inputs[i]==inputs[slot]){src[slot]=src[i];return true;}
     }
-    return svp_vk_input_picture(s,j,b,refs,&src[1]);
+    return svp_vk_input_picture(s,j,inputs[slot],refs,&src[slot]);
 }
 
 /* Record and submit actual hardware frames. All descriptors and frame refs
@@ -1234,7 +1235,8 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     unsigned semaphore_index[SVP_VK_IMAGES];
     unsigned nsem=0,nbar=0;
 
-    if (!svp_vk_input_pair(s,j,a,b,refs,src)) goto fail;
+    struct mp_image *inputs[4]={a,b,past,future};
+    if (!svp_vk_input_slot(s,j,inputs,refs,src,0)||!svp_vk_input_slot(s,j,inputs,refs,src,1)) goto fail;
     bool extended=s->algorithm==23&&s->begin_extended&&past&&future&&
         svp_vk_matches(s,past)&&svp_vk_matches(s,future)&&
         svp_vk_matrix(past)==svp_vk_matrix(a)&&svp_vk_matrix(future)==svp_vk_matrix(b)&&
@@ -1242,9 +1244,8 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
         past->params.color.primaries==a->params.color.primaries&&future->params.color.primaries==b->params.color.primaries&&
         svp_vk_chroma(past)==svp_vk_chroma(a)&&svp_vk_chroma(future)==svp_vk_chroma(b);
     if(extended){
-        struct mp_image *adjacent[]={past,future};
-        for(unsigned i=0;i<2;i++){
-            if(!svp_vk_input_picture(s,j,adjacent[i],refs,&src[2+i]))goto fail;
+        for(unsigned i=2;i<4;i++){
+            if(!svp_vk_input_slot(s,j,inputs,refs,src,i))goto fail;
         }
     }
     unsigned input_count=j->input_count=j->nframes;

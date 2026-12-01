@@ -145,14 +145,19 @@ static void test_input_pair(void)
     struct svp_vk_job j={0};
     struct svp_vk_ref refs[SVP_VK_FRAMES];
     AmbientSvpVkPicture src[4];
-    assert(svp_vk_input_pair(&s,&j,&a,&a,refs,src));
+    struct mp_image *inputs[4]={&a,&a,&b,&a};
+    assert(svp_vk_input_slot(&s,&j,inputs,refs,src,0));
+    assert(svp_vk_input_slot(&s,&j,inputs,refs,src,1));
     assert(j.nframes==1&&j.nviews==1&&fixture_conversions==1&&fixture_views==1);
     assert(src[0].y==src[1].y);
     av_frame_free(&j.frames[0]);
     j=(struct svp_vk_job){0};
-    assert(svp_vk_input_pair(&s,&j,&a,&b,refs,src));
+    inputs[1]=&b;inputs[2]=&a;inputs[3]=&b;
+    for(unsigned i=0;i<4;i++)assert(svp_vk_input_slot(&s,&j,inputs,refs,src,i));
     assert(j.nframes==2&&j.nviews==2&&fixture_conversions==3&&fixture_views==3);
     assert(src[0].y!=src[1].y&&refs[0].frame!=refs[1].frame);
+    assert(src[2].y==src[0].y&&src[3].y==src[1].y);
+    assert(!svp_vk_input_slot(&s,&j,inputs,refs,src,4));
     for(unsigned i=0;i<j.nframes;i++)av_frame_free(&j.frames[i]);
     fixture_images[0]=fixture_images[1]=NULL;
 }
