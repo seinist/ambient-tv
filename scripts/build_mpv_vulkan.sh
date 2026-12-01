@@ -30,6 +30,8 @@ for dep in mpv libplacebo dav1d libass freetype2; do
     actual_dep="$(git -C "$BUILD/deps/$dep" rev-parse HEAD)"
     [[ "$expected_dep" =~ ^[0-9a-f]{40}$ && "$actual_dep" == "$expected_dep" ]] || { echo "$dep checkout is stale; run build_mpv_android.sh first" >&2; exit 1; }
 done
+# Verify archive pins even when reusing an existing offline checkout.
+bash "$ROOT/scripts/pin_mpv_deps.sh" verify "$BUILD"
 bash "$ROOT/scripts/enable_mpv_audio_encoder.sh" "$BUILD"
 bash "$ROOT/scripts/prepare_mpv_ffmpeg.sh" "$BUILD"
 bash "$ROOT/scripts/prepare_svp_sources.sh" mpv "$BUILD/deps/mpv"

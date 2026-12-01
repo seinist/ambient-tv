@@ -18,6 +18,12 @@ on:
       - 'scripts/prepare_mpv_fel_libplacebo.py'
       - 'scripts/prepare_ahb_field_reference.py'
       - 'scripts/mpv_patch_hash.sh'
+      - 'scripts/tests/test_mpv_runtime_stamp.py'
+      - 'scripts/mpv_runtime_stamp.sh'
+      - 'scripts/tests/test_mpv_build_mode.py'
+      - 'scripts/prepare_mpv_build_mode.py'
+      - 'scripts/tests/test_mpv_tarball_pins.sh'
+      - 'scripts/pin_mpv_deps.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_vlc*.py'
@@ -55,6 +61,12 @@ on:
       - 'scripts/tests/stage_woven_hevc_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
       - 'scripts/mpv_patch_hash.sh'
+      - 'scripts/tests/test_mpv_runtime_stamp.py'
+      - 'scripts/mpv_runtime_stamp.sh'
+      - 'scripts/tests/test_mpv_build_mode.py'
+      - 'scripts/prepare_mpv_build_mode.py'
+      - 'scripts/tests/test_mpv_tarball_pins.sh'
+      - 'scripts/pin_mpv_deps.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_vlc*.py'
@@ -98,6 +110,9 @@ jobs:
         run: |
           python3 scripts/svp_dependency.py
           bash scripts/tests/test_svp_pgo_metadata.sh
+          python3 -m unittest discover -s scripts/tests -p test_mpv_runtime_stamp.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_build_mode.py
+          bash scripts/tests/test_mpv_tarball_pins.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
           python3 -m unittest discover -s scripts/tests -p 'test_mpv_fel_*.py'
           python3 -m unittest discover -s scripts/tests -p 'test_placebo_*.py'

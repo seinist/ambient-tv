@@ -74,6 +74,7 @@ rm "$a/libambientmpv.so"; reject check "$a" 1 "$other"
             (root / 'scripts').mkdir(parents=True)
             (root / 'gradle').mkdir()
             shutil.copyfile(HELPER, root / 'scripts' / HELPER.name)
+            shutil.copyfile(ROOT / 'scripts/pin_mpv_deps.sh', root / 'scripts/pin_mpv_deps.sh')
             checkout = pathlib.Path(td) / 'mpv-android'
             build = checkout / 'buildscripts'
             deps = build / 'deps'
@@ -98,6 +99,21 @@ rm "$a/libambientmpv.so"; reject check "$a" 1 "$other"
             pins = [f'MPV_ANDROID_REF={mpv}', 'FFMPEG_REF=pinned', f'FFMPEG_COMMIT={ff}']
             for dep in ('mpv', 'libplacebo', 'dav1d', 'libass', 'freetype2'):
                 pins.append(f'MPV_DEP_{dep.upper()}_COMMIT={init(deps / dep)}')
+            # Model verified archive receipts; actual extraction/checksum
+            # and rollback are exercised by test_mpv_tarball_pins.sh.
+            archive_names = {
+                'mbedtls': 'mbedtls-1.2.3.tar.bz2', 'fribidi': 'fribidi-1.2.3.tar.xz',
+                'harfbuzz': 'harfbuzz-1.2.3.tar.xz', 'unibreak': 'libunibreak-1.2.3.tar.gz',
+                'libxml2': 'libxml2-v1.2.3.tar.gz', 'fontconfig': 'fontconfig-1.2.3.tar.gz',
+                'lua': 'lua-1.2.3.tar.gz', 'curl': 'curl-1.2.3.tar.gz',
+            }
+            (build / 'include').mkdir()
+            (build / 'include/depinfo.sh').write_text(''.join(f'v_{d}=1.2.3\n' for d in archive_names))
+            archive_digest = 'a' * 64
+            for dep, archive in archive_names.items():
+                (deps / dep).mkdir()
+                (deps / dep / '.ambient-archive-sha256').write_text(archive_digest + '\n')
+                pins.append(f'MPV_DEP_SHA256_{archive}={archive_digest}')
             props = root / 'gradle/external-versions.properties'
             props.write_text('\n'.join(pins) + '\n')
             script = 'set -euo pipefail\nROOT=$1; BUILD=$2\n' + preflight
@@ -124,6 +140,13 @@ rm "$a/libambientmpv.so"; reject check "$a" 1 "$other"
             run(False)
             props.write_text('\n'.join(pins) + '\n')
             run(False, MPV_ANDROID_REF='unknown-ref')
+            run(True)
+            receipt = deps / 'mbedtls/.ambient-archive-sha256'
+            receipt.unlink()
+            run(False)
+            receipt.write_text('b' * 64 + '\n')
+            run(False)
+            receipt.write_text(archive_digest + '\n')
             run(True)
 
 if __name__ == '__main__':
