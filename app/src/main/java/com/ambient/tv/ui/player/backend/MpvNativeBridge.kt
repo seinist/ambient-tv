@@ -20,6 +20,8 @@ internal object MpvNativeBridge {
     external fun nativeSetPropertyDouble(handle: Long, name: String, value: Double): Int
     external fun nativeGetPropertyString(handle: Long, name: String): String?
     external fun nativeGetPropertyDouble(handle: Long, name: String, fallback: Double): Double
+    /** Writes live display or source geometry into the caller's two-element scratch. */
+    external fun nativeReadGeometry(handle: Long, display: Boolean, out: DoubleArray): Boolean
     external fun nativeCommand(handle: Long, args: Array<out String>): Int
     external fun nativeAttachSurface(handle: Long, surface: Surface)
     external fun nativeDetachSurface(handle: Long)

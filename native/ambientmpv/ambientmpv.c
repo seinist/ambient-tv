@@ -363,6 +363,22 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeGetPropertyDouble(JN
     return value;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadGeometry(JNIEnv *env, jobject thiz, jlong handle, jboolean display, jdoubleArray out) {
+    (void) thiz;
+    if (!out || (*env)->GetArrayLength(env, out) < 2) return JNI_FALSE;
+    ambient_mpv_context *ctx = ctx_from(handle);
+    jdouble values[2] = {0.0, 0.0};
+    if (ctx && ctx->mpv) {
+        const char *width = display ? "video-params/dw" : "width";
+        const char *height = display ? "video-params/dh" : "height";
+        if (mpv_get_property(ctx->mpv, width, MPV_FORMAT_DOUBLE, &values[0]) < 0) values[0] = 0.0;
+        if (mpv_get_property(ctx->mpv, height, MPV_FORMAT_DOUBLE, &values[1]) < 0) values[1] = 0.0;
+    }
+    (*env)->SetDoubleArrayRegion(env, out, 0, 2, values);
+    return JNI_TRUE;
+}
+
 JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCommand(JNIEnv *env, jobject thiz, jlong handle, jobjectArray args) {
     (void) thiz;

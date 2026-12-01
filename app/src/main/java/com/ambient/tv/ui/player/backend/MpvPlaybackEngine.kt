@@ -277,6 +277,7 @@ internal class MpvPlaybackEngine(
     private val eventHandler = workerHandler
     private var eventPump: Thread? = null
     private var packedEventPollAvailable = true
+    private val geometryReader = MpvGeometryReader(::readNativeMpvGeometry, { name -> getPropertyDouble(name, 0.0) })
     private val sdrToHdrProperties: MpvHdrProperties = object : MpvHdrProperties {
         override fun outputDataSpace(): Int = attachedSurface?.takeIf { it.isValid }?.let {
             if (VulkanNativeProbe.available) runCatching { VulkanNativeProbe.dataSpace(it) }.getOrDefault(0) else 0
@@ -450,7 +451,7 @@ internal class MpvPlaybackEngine(
     private var svpCopyBackSession = false
     private var lastImageUpscaling = true
     /** Geometry changes even when both sizes are above the same scaler //!WHEN threshold. */
-    private var lastImageGeometry: String? = null
+    private val lastImageGeometry = MpvGeometryRefreshState()
     /** Separate from [lastImageUpscaling]: NNEDI/RAVU need ~1.41×, not 1.01×. */
     private var lastLumaShaderEligible = true
     /**
@@ -2089,15 +2090,25 @@ internal class MpvPlaybackEngine(
 
     private fun currentMpvSourceTransfer(): String? = decodedMpvHdrTransfer() ?: currentMpvTransfer()
 
+    private fun readNativeMpvGeometry(display: Boolean, values: DoubleArray): Boolean =
+        MpvNativeBridge.nativeReadGeometry(handle, display, values)
+
+    private fun readMpvGeometry(display: Boolean) {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        if (nativeCommandsBlocked()) geometryReader.clear() else geometryReader.read(display)
+    }
+
     fun sourceDimensions(): Pair<Int, Int>? {
-        val width = getPropertyDouble("width", 0.0).toInt()
-        val height = getPropertyDouble("height", 0.0).toInt()
+        readMpvGeometry(display = false)
+        val width = geometryReader.width.toInt()
+        val height = geometryReader.height.toInt()
         return if (width > 0 && height > 0) width to height else null
     }
 
-    private fun currentMpvFittedScale(): Double = mpvFittedScale(
-        getPropertyDouble("video-params/dw", 0.0), getPropertyDouble("video-params/dh", 0.0), surfaceWidth, surfaceHeight,
-    )
+    private fun currentMpvFittedScale(): Double {
+        readMpvGeometry(display = true)
+        return mpvFittedScale(geometryReader.width, geometryReader.height, surfaceWidth, surfaceHeight)
+    }
 
     private fun currentMpvUpscaling(): Boolean = currentMpvFittedScale() > MPV_ANY_UPSCALE_SCALE
 
@@ -2326,9 +2337,10 @@ internal class MpvPlaybackEngine(
         }
         // Geometry only matters once SDR (or HDR-safe) shaders can load; skip the reads otherwise.
         val sdrTransfer = transfer != null && (isMpvSdrTransfer(transfer) || isMpvHdrTransfer(transfer))
-        // Reuse one geometry snapshot for all three decisions instead of six JNI reads.
-        val decodedWidth = if (sdrTransfer) getPropertyDouble("video-params/dw", 0.0) else 0.0
-        val decodedHeight = if (sdrTransfer) getPropertyDouble("video-params/dh", 0.0) else 0.0
+        // One JNI transition for the two live display dimensions, reused by all decisions.
+        if (sdrTransfer) readMpvGeometry(display = true)
+        val decodedWidth = if (sdrTransfer) geometryReader.width else 0.0
+        val decodedHeight = if (sdrTransfer) geometryReader.height else 0.0
         val fittedScale = if (sdrTransfer) {
             mpvFittedScale(decodedWidth, decodedHeight, surfaceWidth, surfaceHeight)
         } else 0.0
@@ -2345,8 +2357,9 @@ internal class MpvPlaybackEngine(
         val svpPermitted = svpEnabled && svpAllowed(context)
         val svpSourceFps = if (svpEnabled) pipelineFps() else null
         val svpTargetFps = if (svpEnabled) displayFps() ?: svpDisplayFps(context) else null
-        val svpWidth = if (svpEnabled) getPropertyDouble("width", 0.0).toInt() else 0
-        val svpHeight = if (svpEnabled) getPropertyDouble("height", 0.0).toInt() else 0
+        if (svpEnabled) readMpvGeometry(display = false)
+        val svpWidth = if (svpEnabled) geometryReader.width.toInt() else 0
+        val svpHeight = if (svpEnabled) geometryReader.height.toInt() else 0
         // Only a native compute overload removes SVP work; format/timing passthrough is reported, not escalated.
         val svpBypass = if ("plex-svp" in activeCpuImageFilters)
             getPropertyDouble("vf-metadata/plex-svp/bypass", 0.0).toInt() else 0
@@ -2357,18 +2370,19 @@ internal class MpvPlaybackEngine(
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
             engageRenderOverload("plex-svp-bypass", 0L, 0.0, svpBypass, 0L, 0.0)
         }
-        val geometry = if (sdrTransfer) {
-            mpvUpscalerGeometrySignature(decodedWidth, decodedHeight, surfaceWidth, surfaceHeight)
-        } else null
+        val geometrySurfaceWidth = surfaceWidth
+        val geometrySurfaceHeight = surfaceHeight
         // Range metadata can settle after the first frame without changing gamma or geometry.
         // Rebuild a loaded CAS profile once it changes, respecting the normal retry backoff.
         val transferProfileChanged = mpvTransferAwareShaderLoaded(loadedShaderKeys) &&
             casTransferProfile(transfer)?.suffix != loadedShaderTransferKey
         val svpSignatureChanged = lastSvpSignature.update(svpEnabled, svpPermitted, svpSourceFps,
             svpTargetFps, svpWidth, svpHeight)
+        val geometryChanged = lastImageGeometry.update(sdrTransfer, decodedWidth, decodedHeight,
+            geometrySurfaceWidth, geometrySurfaceHeight)
         if (transfer != lastImageTransfer || upscaling != lastImageUpscaling ||
             lumaEligible != lastLumaShaderEligible || svpSignatureChanged ||
-            geometry != lastImageGeometry ||
+            geometryChanged ||
             ((imageApplyStale || nativeShaderRefreshRequired || transferProfileChanged) &&
                 imageUpdateJob?.isActive != true &&
                 SystemClock.elapsedRealtime() >= shaderRetryAfterMs)
@@ -2376,7 +2390,6 @@ internal class MpvPlaybackEngine(
             lastImageTransfer = transfer
             lastImageUpscaling = upscaling
             lastLumaShaderEligible = lumaEligible
-            lastImageGeometry = geometry
             updateImageOptions(imageOptions)
         }
     }
@@ -3402,7 +3415,7 @@ internal class MpvPlaybackEngine(
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
         lastImageTransfer = null
-        lastImageGeometry = null
+        lastImageGeometry.reset()
         accelerationFallback = if (preserveDynamicHdr) "Dynamic HDR → ${acceleration.decoder}: $reason"
             else "MediaCodec zero-copy → copy-back: $reason"
         if (!trySetProperty("vo", "null") ||
