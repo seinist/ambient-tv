@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import textwrap
 
-from import_game_upscalers import presets, stage_sources
+from import_game_upscalers import adapt_glsl, originals, presets, stage_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 GAMES = ROOT / "app/src/main/java/com/ambient/tv/ui/games"
@@ -63,6 +63,19 @@ def scalar_pq_reference(body):
         assert body.count(vector) == 1, "Update the scalar PQ reference for changed production source"
         body = body.replace(vector, scalar)
     return body
+
+
+def xsal_reference_pass(upstream, stages):
+    """Use the verified, unoptimized xSaL source in the otherwise identical chain."""
+    chain = upstream["XSAL_2X"]
+    assert chain == [("STOCK", 1.0, False, False),
+                     ("XSAL_2X", 2.0, True, False),
+                     ("STOCK", 1.0, False, False)], "Update xSaL chain parity for changed pass geometry"
+    source = adapt_glsl(originals()["XSAL_2X"])
+    vertex = "#version 100\n#define VERTEX\n" + source
+    fragment = "#version 100\n#define FRAGMENT\n" + source
+    assert (vertex, fragment) != stages["XSAL_2X"], "xSaL optimization missing from production"
+    return shader_pass(vertex, fragment, True, 2.0, False)
 
 
 def write_audit_header(destination):
@@ -154,4 +167,6 @@ def write_audit_header(destination):
               ','.join('"' + name + '"' for name in effect_names) + "}; }",
               "inline std::vector<float> gameAuditIntensities() { return {" +
               ','.join(str(value) + 'f' for value in intensities) + "}; }"]
+    lines.append("inline libretrodroid::ShaderManager::Pass gameAuditXsalReferencePass() { return " +
+                 xsal_reference_pass(upstream, stages) + "; }")
     destination.write_text('\n'.join(lines) + '\n')

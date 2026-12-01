@@ -223,6 +223,42 @@ void auditOutput(Audit& audit) {
             require(ambientShaderFallbacks==before,"Bicubic optimization changed the requested filter");
         });
     }
+    // xSaL is a real three-pass chain: stock normalization, original 2x kernel,
+    // and linear viewport resolve. Compare the entire composed frame, not
+    // just the optimized intermediate or a successful fallback.
+    const auto xsal=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="XSAL_2X";});
+    require(xsal!=filters.end() && xsal->config.customPasses.size()==3,"missing production xSaL chain");
+    auto xsalReference=xsal->config;
+    xsalReference.customPasses.at(1)=gameAuditXsalReferencePass();
+    auto xsalSamples=samples;
+    for(int pattern=0;pattern<3;++pattern) {
+        Pattern sample{"xsal-detail/"+std::to_string(pattern),Image(SOURCE*SOURCE)};
+        for(int y=0;y<SOURCE;++y) for(int x=0;x<SOURCE;++x) {
+            unsigned char v=static_cast<unsigned char>(pattern==0 ? ((x+y)%2 ? 31 : 224) :
+                pattern==1 ? (x>=y ? 224 : 31) : (x*31+y*79+x*y*17)%256);
+            sample.pixels[y*SOURCE+x]={v,static_cast<unsigned char>(255-v),
+                static_cast<unsigned char>((x*53+y*17)%256),255};
+        }
+        xsalSamples.push_back(std::move(sample));
+    }
+    for(int white:{0,100,203,400}) {
+        audit.run("xsal-reciprocal",std::to_string(white),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),xsalReference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),xsal->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:xsalSamples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                expectBorders("xSaL reference / "+sample.name);
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);
+                const auto actual=readImage();
+                expectBorders("xSaL optimized / "+sample.name);
+                require(expected==actual,"xSaL reciprocal full-frame parity / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"xSaL optimization changed the requested filter");
+        });
+    }
     std::printf("AUDIT: GLES%d SDR/HDR parity complete for 36 filters and %zu intensity variants\n",
         audit.version,variants().size()-36);
 }
