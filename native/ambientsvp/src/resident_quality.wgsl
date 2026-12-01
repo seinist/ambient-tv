@@ -122,10 +122,75 @@ fn sample_plane(t:texture_2d<f32>,p:vec2i,hi:vec2i,channel:u32)->i32{
     if f.x==0{return a;}
     return avg(a,vertical_quarter(t,h+vec2i(1,0),f.y!=0,hi,channel));
 }
+// RGB fallback transport: load all three channels from each texel once.
+// Component-wise integer rounding/clipping at each half/quarter-pel stage
+// deliberately matches sample_plane, including the first-row convention.
+// Native planar YUV/NV12/P010 still use the original scalar path.
+fn rgb_texel(t:texture_2d<f32>,p:vec2i,hi:vec2i)->vec3i{
+    let v=textureLoad(t,clamp(p,vec2i(0),hi),0).rgb*SCALE;
+    return vec3i(round(clamp(v,vec3f(0.0),vec3f(f32(CODE_MAX)))));
+}
+fn rgb_avg(a:vec3i,b:vec3i)->vec3i{return (a+b+vec3i(1))>>vec3u(1);}
+fn rgb_half_axis(t:texture_2d<f32>,p:vec2i,hi:vec2i,axis:vec2i)->vec3i{
+    let a=rgb_texel(t,p,hi);let b=rgb_texel(t,p+axis,hi);
+    let at=p.x*axis.x+p.y*axis.y;
+    let last=hi.x*axis.x+hi.y*axis.y;
+    if FILTER==1&&at>=1&&at<last-2{
+        let m=rgb_texel(t,p-axis,hi);let n=rgb_texel(t,p+2*axis,hi);
+        return clamp((-m+9*a+9*b-n+vec3i(8))>>vec3u(4),vec3i(0),vec3i(CODE_MAX));
+    }
+    if FILTER==2&&at>=2&&at<last-3{
+        let m2=rgb_texel(t,p-2*axis,hi);let m1=rgb_texel(t,p-axis,hi);
+        let p2=rgb_texel(t,p+2*axis,hi);let p3=rgb_texel(t,p+3*axis,hi);
+        return clamp((m2-5*m1+20*a+20*b-5*p2+p3+vec3i(16))>>vec3u(5),vec3i(0),vec3i(CODE_MAX));
+    }
+    return rgb_avg(a,b);
+}
+fn rgb_vertical(t:texture_2d<f32>,p:vec2i,hi:vec2i)->vec3i{
+    if FILTER==0&&p.y==0{return rgb_texel(t,p,hi);}
+    return rgb_half_axis(t,p,hi,vec2i(0,1));
+}
+fn rgb_diagonal(t:texture_2d<f32>,p:vec2i,hi:vec2i)->vec3i{
+    if FILTER==0{
+        if p.y==0{return rgb_texel(t,p+vec2i(1,0),hi);}
+        return rgb_avg(rgb_texel(t,p,hi),rgb_texel(t,p+vec2i(1),hi));
+    }
+    let x=vec2i(1,0);
+    let a=rgb_vertical(t,p,hi);let b=rgb_vertical(t,p+x,hi);
+    if FILTER==1&&p.x>=1&&p.x<hi.x-2{
+        return clamp((-rgb_vertical(t,p-x,hi)+9*a+9*b-rgb_vertical(t,p+2*x,hi)+vec3i(8))>>vec3u(4),vec3i(0),vec3i(CODE_MAX));
+    }
+    if FILTER==2&&p.x>=2&&p.x<hi.x-3{
+        return clamp((rgb_vertical(t,p-2*x,hi)-5*rgb_vertical(t,p-x,hi)+20*a+20*b-
+            5*rgb_vertical(t,p+2*x,hi)+rgb_vertical(t,p+3*x,hi)+vec3i(16))>>vec3u(5),vec3i(0),vec3i(CODE_MAX));
+    }
+    return rgb_avg(a,b);
+}
+fn rgb_half_sample(t:texture_2d<f32>,q:vec2i,hi:vec2i)->vec3i{
+    let p=q>>vec2u(1);
+    let f=q&vec2i(1);
+    if all(f==vec2i(0)){return rgb_texel(t,p,hi);}
+    if f.y==0{return rgb_half_axis(t,p,hi,vec2i(1,0));}
+    if f.x==0{return rgb_vertical(t,p,hi);}
+    return rgb_diagonal(t,p,hi);
+}
+fn rgb_vertical_quarter(t:texture_2d<f32>,q:vec2i,yodd:bool,hi:vec2i)->vec3i{
+    let a=rgb_half_sample(t,q,hi);
+    if !yodd{return a;}
+    return rgb_avg(a,rgb_half_sample(t,q+vec2i(0,1),hi));
+}
+fn rgb_sample(t:texture_2d<f32>,p:vec2i,hi:vec2i)->vec3i{
+    let q=clamp(p,vec2i(0),hi*PEL);
+    if PEL==1{return rgb_texel(t,q,hi);}
+    if PEL==2{return rgb_half_sample(t,q,hi);}
+    let h=q>>vec2u(1);let f=q&vec2i(1);
+    let a=rgb_vertical_quarter(t,h,f.y!=0,hi);
+    if f.x==0{return a;}
+    return rgb_avg(a,rgb_vertical_quarter(t,h+vec2i(1,0),f.y!=0,hi));
+}
 fn rgb_code(t:texture_2d<f32>,p:vec2i,hi:vec2i,plane:u32)->i32{
-    let r=sample_plane(t,p,hi,0u);
-    let g=sample_plane(t,p,hi,1u);
-    let b=sample_plane(t,p,hi,2u);
+    let rgb=rgb_sample(t,p,hi);
+    let r=rgb.r;let g=rgb.g;let b=rgb.b;
     let y=(54*r+183*g+19*b+128)/256;
     // Signed color differences, not independent RGB luminance weights.
     if plane==1u{return (b-y)/2;}

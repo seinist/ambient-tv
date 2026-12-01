@@ -161,6 +161,23 @@ fn quality_source_cache_matches_direct_samples_and_differences(){
                 let mut weights=ResidentSearchWeights::legacy(t);weights.filter=filter;
                 let mut source=quality_source(mode,t,weights).unwrap();
                 source.push_str(r#"
+fn rgb_reference(t:texture_2d<f32>,p:vec2i,hi:vec2i,plane:u32)->i32{
+    let r=sample_plane(t,p,hi,0u);
+    let g=sample_plane(t,p,hi,1u);
+    let b=sample_plane(t,p,hi,2u);
+    let y=(54*r+183*g+19*b+128)/256;
+    // Signed color differences, not independent RGB luminance weights.
+    if plane==1u{return (b-y)/2;}
+    if plane==2u{return (r-y)/2;}
+    return y;
+}
+fn code_reference(p:vec2i,plane:u32,second:bool)->i32{
+    if (geometry.w&0x40000u)==0u{return code(p,plane,second);}
+    let hi=vec2i(geometry.xy)-vec2i(1);
+    let full_p=p*select(1,2,plane!=0u);
+    if second{return rgb_reference(by,full_p,hi,plane);}
+    return rgb_reference(ay,full_p,hi,plane);
+}
 @compute @workgroup_size(64)
 fn cache_probe(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32){
     let origin=vec2i(select(0u,geometry.x-2u,g.x!=0u),
@@ -188,11 +205,11 @@ fn cache_probe(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) l
         let size=vec2i(geometry.xy)/select(1,2,plane!=0u);
         var reference=0;
         var delta=0;
-        let mv=vec2i(-3,5);
+        let mv=vec2i(i32(i%9u)-4,i32((i/9u)%9u)-4);
         if all(point<size){
-            reference=code(point*PEL,plane,reverse);
+            reference=code_reference(point*PEL,plane,reverse);
             let v=select(mv,mv>>vec2u(1u),plane!=0u);
-            delta=reference-code(point*PEL+v,plane,!reverse);
+            delta=reference-code_reference(point*PEL+v,plane,!reverse);
         }
         fields[group*u32(samples)+i]=vec4i(cached_source(offset,plane),reference,
             diff(start,offset,mv,plane,reverse),delta);
