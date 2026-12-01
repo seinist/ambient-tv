@@ -37,6 +37,7 @@ class MoonlightAudioTrackRenderer internal constructor(
     private var pendingSince = 0L
     private var writtenFrames = 0L
     private var muted = focusIntent.muted
+    private var appliedFocusLossEpoch = -1L
     private var recoveryAttempts = 0
     private var sinkFailed = false
     @Volatile private var recovering = false
@@ -147,10 +148,12 @@ class MoonlightAudioTrackRenderer internal constructor(
     override fun start() {
         lock.withLock {
             if (closing || focusIntent.retired || sinkFailed) return
-            muted = focusIntent.muted
+            val focus = focusIntent.snapshot()
+            muted = focus.muted
             val t = track ?: return
             try {
                 if (!muted) t.play()
+                appliedFocusLossEpoch = focus.lossEpoch
                 playing = true
             } catch (_: Exception) {
                 onError("Moonlight audio output could not start")
@@ -176,8 +179,9 @@ class MoonlightAudioTrackRenderer internal constructor(
             if (samples in 1..(8192 * 8) && !focusIntent.muted) lostSamples.addAndGet(samples.toLong())
         }) {
             val t = track ?: return
-            if (closing || recovering || sinkFailed || !playing || muted || focusIntent.muted ||
-                !moonlightValidPcmPacket(samples, frameSamples, outputChannels) ||
+            val focus = focusIntent.snapshot()
+            if (closing || recovering || sinkFailed || !playing || muted || focus.muted ||
+                focus.lossEpoch != appliedFocusLossEpoch || !moonlightValidPcmPacket(samples, frameSamples, outputChannels) ||
                 !pcm.isDirect || samples > pcm.capacity() / 2) return
             pcm.clear()
             pcm.limit(samples * 2)
@@ -196,7 +200,9 @@ class MoonlightAudioTrackRenderer internal constructor(
             if (audioData.size in 1..(8192 * 8) && !focusIntent.muted) lostSamples.addAndGet(audioData.size.toLong())
         }) {
             val t = track ?: return
-            if (closing || recovering || sinkFailed || !playing || muted || focusIntent.muted || audioData.isEmpty()) return
+            val focus = focusIntent.snapshot()
+            if (closing || recovering || sinkFailed || !playing || muted || focus.muted ||
+                focus.lossEpoch != appliedFocusLossEpoch || audioData.isEmpty()) return
             val nativeStereo = inputChannels != outputChannels && outputChannels == 2 && audioData.size == frameSamples * 2
             if (!moonlightValidPcmPacket(audioData.size, frameSamples,
                     if (nativeStereo) 2 else inputChannels)) return
@@ -417,8 +423,10 @@ class MoonlightAudioTrackRenderer internal constructor(
                                 lastUnderruns = 0
                                 stableIntervals = 0
                                 failures = 0
-                                muted = focusIntent.muted
+                                val focus = focusIntent.snapshot()
+                                muted = focus.muted
                                 if (playing && !muted) rebuilt.play()
+                                appliedFocusLossEpoch = focus.lossEpoch
                             }
                         } else failed = true
                     } catch (_: Exception) {
@@ -456,25 +464,24 @@ class MoonlightAudioTrackRenderer internal constructor(
     /** A transient focus loss mutes the local sink; the remote game and video continue. */
     internal fun applyFocusIntent() = lock.withLock {
         if (closing) return@withLock
-        val value = focusIntent.muted
-        if (muted == value) return@withLock
-        muted = value
+        val focus = focusIntent.snapshot()
+        val lossChanged = focus.lossEpoch != appliedFocusLossEpoch
+        if (muted == focus.muted && !lossChanged) return@withLock
+        muted = focus.muted
         val t = track ?: return@withLock
         if (!playing || sinkFailed) return@withLock
         try {
-            if (value) {
+            // Even if loss and gain arrived before this worker ran, retire old queued PCM.
+            if (lossChanged || muted) {
                 discardPending()
                 t.pause()
                 t.flush()
                 resetQueue()
-                publishSnapshot(t)
-            } else {
-                // Do not reuse the previous focus epoch's queue estimate or timestamp.
-                resetQueue()
-                t.play()
-                publishSnapshot(t)
             }
-        } catch (_: Exception) { onError("Moonlight audio focus recovery failed") }
+            if (!muted && !focusIntent.muted) t.play()
+            appliedFocusLossEpoch = focus.lossEpoch
+            publishSnapshot(t)
+        } catch (_: Exception) { handleWriteError(AudioTrack.ERROR_DEAD_OBJECT) }
     }
 
     private var audioGeneration = 0L
