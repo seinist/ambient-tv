@@ -28,6 +28,8 @@ CASES = {
             "EWA Lanczos polar", "Oversample direct", "RAVU Lite active", "RAVU Lite direct",
         )],
         "PASS graph binder 48 legacy-vs-retained/delta full-frame comparisons",
+        "PASS fsrcnnx8 full-frame prediction format parity R16F",
+        "PASS fsrcnnx16 full-frame prediction format parity R16F",
         "PASS multipass framebuffer and viewport restoration",
     ]),
     "nnedi3": ("media3Nnedi3Shaders", "NNEDI3", [
@@ -103,6 +105,9 @@ case "$*" in
         case "$MOCK_SCENARIO:$name" in
             missing-anime4k:anime4k) unset 'markers[5]';;
             missing-graph:fsrcnnx) unset 'markers[8]';;
+            missing-fsrcnnx8:fsrcnnx) unset 'markers[9]';;
+            missing-fsrcnnx16:fsrcnnx) unset 'markers[10]';;
+            fsrcnnx-fallback:fsrcnnx) markers[9]='SKIP fsrcnnx8 R16F prediction qualification: reference=RGBA16F candidate=RGBA16F';;
             missing-nis:lut) unset 'markers[3]';;
             missing-neural-model:neural-compute) unset 'markers[15]';;
             missing-neural-lifecycle:neural-compute) unset 'markers[16]';;
@@ -185,7 +190,8 @@ class Media3ShaderQualificationTest(unittest.TestCase):
         for scenario, case in (("missing-anime4k", "anime4k"), ("missing-graph", "fsrcnnx"),
                                ("missing-neural-model", "neural-compute"),
                                ("missing-neural-lifecycle", "neural-compute"), ("wrong-read-binding", "lut"),
-                               ("missing-nis", "lut")):
+                               ("missing-nis", "lut"), ("missing-fsrcnnx8", "fsrcnnx"),
+                               ("missing-fsrcnnx16", "fsrcnnx")):
             with self.subTest(scenario=scenario):
                 run, statuses, trace = self.run_suite(scenario)
                 self.assertNotEqual(run.returncode, 0)
@@ -198,6 +204,14 @@ class Media3ShaderQualificationTest(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0)
         self.assertEqual(statuses["neural-compute"], "BLOCKED")
         self.assertEqual(statuses["suite"], "BLOCKED")
+        self.assert_all_dispatched(trace)
+
+    def test_fsrcnnx_fallback_does_not_qualify_r16f(self):
+        run, statuses, trace = self.run_suite("fsrcnnx-fallback")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(statuses["fsrcnnx"], "BLOCKED")
+        self.assertEqual(statuses["suite"], "BLOCKED")
+        self.assertEqual(statuses["nnedi3"], "PASS")
         self.assert_all_dispatched(trace)
 
     def test_preflight_invalidates_stale_pass_without_dispatch(self):
