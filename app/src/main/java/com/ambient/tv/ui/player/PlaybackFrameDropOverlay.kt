@@ -124,8 +124,12 @@ private val frameDropColorStops = listOf(
 /** Green while (almost) every frame is shown, through amber to red at the watchdog threshold. */
 internal fun frameDropBarColor(dropPercent: Double?): Color {
     val value = dropPercent ?: return Color(0xFF90A4AE)
-    frameDropColorStops.zipWithNext().forEach { (from, to) ->
-        if (value <= to.first) return lerp(from.second, to.second, ((value - from.first) / (to.first - from.first)).coerceIn(0.0, 1.0).toFloat())
+    for (index in 1 until frameDropColorStops.size) {
+        val to = frameDropColorStops[index]
+        if (value <= to.first) {
+            val from = frameDropColorStops[index - 1]
+            return lerp(from.second, to.second, ((value - from.first) / (to.first - from.first)).coerceIn(0.0, 1.0).toFloat())
+        }
     }
     return frameDropColorStops.last().second
 }
@@ -164,24 +168,24 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     var targetFps by remember(handle) { mutableStateOf<Double?>(null) }
     var lastReading by remember(handle) { mutableStateOf<FrameDropReading?>(null) }
     var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
-    var historyPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
-    var deficitPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     val interval = prefs.statisticsCardInterval("drops", 1000L)
-    LaunchedEffect(handle, frameSource, interval) {
+    val history = remember(handle, frameSource, interval) { FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval) }
+    var historyVersion by remember(history) { mutableIntStateOf(0) }
+    LaunchedEffect(history) {
         smoothed = null
-        historyPoints = emptyList()
-        deficitPoints = emptyList()
-        val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval)
         while (isActive) {
             val current = frameSource.read(handle)
             lastReading = current
             smoothed = smoothFrameDrop(smoothed, history.record(current))
-            historyPoints = history.points
-            deficitPoints = history.deficitPoints
+            historyVersion++
             targetFps = current.targetFps
             delay(interval)
         }
     }
+    // Retain the same raw bounded history even with graphs off, so enabling a graph
+    // restores its preceding samples. Only graph consumers need independent list copies.
+    val historyPoints = if (graphRequested) remember(history, historyVersion) { history.points } else emptyList()
+    val deficitPoints = if (graphRequested) remember(history, historyVersion) { history.deficitPoints } else emptyList()
     val fill by animateFloatAsState(frameDropBarFill(smoothed?.deficitPercent), tween(900, easing = FastOutSlowInEasing), label = "frameDropFill")
     val color by animateColorAsState(frameDropBarColor(smoothed?.deficitPercent), tween(900), label = "frameDropColor")
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
@@ -197,13 +201,15 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     }
     // An explicitly selected graph remains visible during warm-up or missing decoder counters,
     // showing gaps rather than zero. Automatic/issue modes still use measured availability.
-    val availableGraphs = if (graphMode == 1 || graphMode == 2) listOf("drops", "deficit")
-        else listOfNotNull("drops".takeIf { historyPoints.any { it.percent != null } },
-            "deficit".takeIf { deficitPoints.any { it.percent != null } })
-    val graphs = selectedStatisticsGraphs(graphMode, availableGraphs,
-        availableGraphs.filter { prefs.statisticsGraphSelected("drops", it, it == "drops") }.toSet(),
-        availableGraphs.toSet(), setOfNotNull("drops".takeIf { (smoothed?.counterDropPercent ?: 0.0) >= 1.0 },
-            "deficit".takeIf { (smoothed?.deficitPercent ?: 0.0) >= 5.0 }))
+    val graphs = if (!graphRequested) emptyList() else {
+        val availableGraphs = if (graphMode == 1 || graphMode == 2) listOf("drops", "deficit")
+            else listOfNotNull("drops".takeIf { historyPoints.any { it.percent != null } },
+                "deficit".takeIf { deficitPoints.any { it.percent != null } })
+        selectedStatisticsGraphs(graphMode, availableGraphs,
+            availableGraphs.filter { prefs.statisticsGraphSelected("drops", it, it == "drops") }.toSet(),
+            availableGraphs.toSet(), setOfNotNull("drops".takeIf { (smoothed?.counterDropPercent ?: 0.0) >= 1.0 },
+                "deficit".takeIf { (smoothed?.deficitPercent ?: 0.0) >= 5.0 }))
+    }
     val showHistory = graphs.isNotEmpty()
     if (!selection.hasMetrics && !showHistory) return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.DROPS, prefs.statisticsCardPosition("drops"))
@@ -275,8 +281,20 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val windowMs = prefs.statisticsGraphWindow(graphCard.key) * 1000L
     val profile = com.ambient.tv.ui.performance.LocalPerformanceProfile.current
     val smoothScroll = LocalStatisticsGraphsVisible.current && prefs.statisticsGraphSmooth(graphCard.key) && !profile.reducedEffects && !profile.reducedPlayback
+    val estimated = latest?.estimated == true
+    val value = if (numericUnit != null) latest?.percent?.let { (if (estimated) "≈" else "") + String.format(locale, "%.2f %s", it, numericUnit) } ?: "—"
+        else if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
+        else (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
+    BoxWithConstraints {
+    if (maxHeight < 72.dp || maxWidth < 120.dp) {
+        Text((heading ?: stringResource(R.string.player_frame_drop_history_title, (windowMs / 1000).toInt())) + " · " + value,
+            color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)
+        return@BoxWithConstraints
+    }
     val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
-    val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
+    val peak = remember(points, cutoff) {
+        points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
+    }
     val ceiling = if (numericUnit != null) {
         val maximum = maxOf(1.0, peak)
         val step = if (prefs.statisticsGraphAutoScale(graphCard.key)) Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(maximum))) / 2.0 else Math.pow(10.0, kotlin.math.ceil(kotlin.math.log10(maximum)))
@@ -287,12 +305,15 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
         (kotlin.math.ceil(maxOf(peakForScale, minimum) / 10.0) * 10.0).coerceAtLeast(10.0)
     } else performanceGraphCeiling(peak, utilization, prefs.statisticsGraphAutoScale(graphCard.key))
     val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-    val hasSamples = points.any { it.percent != null }
-    LaunchedEffect(smoothScroll, lifecycleState, hasSamples) {
-        if (smoothScroll && hasSamples && lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) while (isActive) {
-            withFrameNanos { graphNow.longValue = android.os.SystemClock.elapsedRealtime() }
+    val hasSamples = remember(points) { points.any { it.percent != null } }
+    // No lifecycle subscription/frame clock for static graphs or compact text-only cards.
+    if (smoothScroll && hasSamples) {
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+        LaunchedEffect(lifecycle, lifecycleState) {
+            if (lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) while (isActive) {
+                withFrameNanos { graphNow.longValue = android.os.SystemClock.elapsedRealtime() }
+            }
         }
     }
     val density = LocalDensity.current
@@ -300,19 +321,9 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val colors = remember(points, utilization, milliseconds, targetMs, numericUnit) {
         points.map { point -> point.percent?.let { if (numericUnit != null) Color(0xFF81C995) else if (milliseconds) frameDropBarColor(((it - (targetMs ?: it)) / (targetMs ?: 1.0) * 100).coerceAtLeast(0.0)) else if (utilization) Color(0xFF81C995) else frameDropBarColor(it) } }
     }
-    val estimated = latest?.estimated == true
-    val value = if (numericUnit != null) latest?.percent?.let { (if (estimated) "≈" else "") + String.format(locale, "%.2f %s", it, numericUnit) } ?: "—"
-        else if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
-        else (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale, numericUnit) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = if (numericUnit != null) 2 else 0; isGroupingUsed = false } }
     val axisWidth = if (numericUnit != null) 58.dp else 42.dp
-    BoxWithConstraints {
-    if (maxHeight < 72.dp || maxWidth < 120.dp) {
-        Text((heading ?: stringResource(R.string.player_frame_drop_history_title, (windowMs / 1000).toInt())) + " · " + value,
-            color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)
-        return@BoxWithConstraints
-    }
     val plotHeight = minOf(graphHeight, prefs.statisticsGraphHeight(graphCard.key).dp, (maxHeight - 52.dp).coerceAtLeast(12.dp))
     Column {
     val seconds = (windowMs / 1_000).toInt()
@@ -347,13 +358,14 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
             val latestTime = points.lastOrNull()?.realtimeMs ?: return@Canvas
             val now = if (smoothScroll) maxOf(latestTime, graphNow.longValue) else latestTime
             val start = now - windowMs
-            var previous: Offset? = null
+            var previous = Offset.Zero
+            var hasPrevious = false
             var previousEstimated = false
             clipRect {
             for ((index, point) in points.withIndex()) {
                 val percent = point.percent
                 if (percent == null) {
-                    previous = null
+                    hasPrevious = false
                     continue
                 }
                 val x = ((point.realtimeMs - start).toFloat() / windowMs) * size.width
@@ -362,11 +374,12 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
                 val pointColor = colors[index] ?: continue
                 if (x < 0f) {
                     previous = position
+                    hasPrevious = true
                     previousEstimated = point.estimated
                     continue
                 }
                 if (x > size.width) break
-                if (previous != null && previousEstimated == point.estimated) {
+                if (hasPrevious && previousEstimated == point.estimated) {
                     drawLine(pointColor, previous, position, 1.75.dp.toPx(), cap = StrokeCap.Round,
                         pathEffect = if (point.estimated) dashed else null)
                 } else drawCircle(pointColor, 1.5.dp.toPx(), position)
@@ -378,6 +391,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
                     drawLine(pointColor, Offset(center, top), Offset(center + marker, top + marker), 1.5.dp.toPx())
                 }
                 previous = position
+                hasPrevious = true
                 previousEstimated = point.estimated
             }
             }
