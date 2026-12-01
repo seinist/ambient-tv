@@ -94,7 +94,11 @@ fun SpotifyPlayerScreen(onBack: (String?) -> Unit, viewModel: SpotifyPlayerViewM
 private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerViewModel) {
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val state by viewModel.state.collectAsState()
+    val playback = viewModel.state.collectAsState()
+    // Transport position ticks belong to the seekbar, not to the full visualizer/OSD tree.
+    val state by remember(playback) {
+        derivedStateOf(structuralEqualityPolicy()) { spotifyPlayerChromeState(playback.value) }
+    }
     val operationFeedback by viewModel.operationFeedback.collectAsState()
     val track = state.current
     val timelineDurationMs = rememberPlayerTimelineDuration(
@@ -182,7 +186,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
         handlePlayerOsdKey(
             event.key, event.type == KeyEventType.KeyDown,
             OsdKeyState(OsdContent.MUSIC, controlsVisible && !osd.seekFeedback && !osd.closing, panel != UnifiedPlayerPanel.NONE, osd.seekFeedback, closing = osd.closing, seekBarFocused = osd.seekBarFocused),
-            com.ambient.tv.ui.player.progressiveOsdSeekSteps(viewModel.seekJumpMs, state.positionMs, timelineDurationMs, osd,
+            com.ambient.tv.ui.player.progressiveOsdSeekSteps(viewModel.seekJumpMs, playback.value.positionMs, timelineDurationMs, osd,
                 backMs = 10_000L, forwardMs = 30_000L),
             object : OsdKeyTarget {
                 override fun isPlaying() = state.playing
@@ -267,7 +271,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 )
                 PlayerTimelineSlot {
                     TvPlayerSeekBar(
-                        state.positionMs,
+                        playback.value.positionMs,
                         timelineDurationMs,
                         onSeekBy = ::seekBy,
                         onInteraction = osd::interact,
@@ -366,3 +370,34 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
     }
 }
 private fun formatMs(ms: Long): String = com.ambient.tv.ui.common.formatPlaybackClock(ms)
+
+/** Only the fields consumed by player chrome. Queue contents and transport ticks are not UI
+ * dependencies here; the derived next/previous capability remains authoritative. */
+internal data class SpotifyPlayerChromeState(
+    val current: com.ambient.tv.spotify.SpotifyTrack?,
+    val durationMs: Long,
+    val connected: Boolean,
+    val playing: Boolean,
+    val deviceName: String,
+    val canSkipPrevious: Boolean,
+    val canSkipNext: Boolean,
+    val shuffle: Boolean,
+    val repeatMode: Int,
+    val volume: Int,
+    val error: String?,
+)
+
+internal fun spotifyPlayerChromeState(state: com.ambient.tv.spotify.SpotifyPlaybackState): SpotifyPlayerChromeState =
+    SpotifyPlayerChromeState(
+        current = state.current,
+        durationMs = state.durationMs,
+        connected = state.connected,
+        playing = state.playing,
+        deviceName = state.deviceName,
+        canSkipPrevious = state.canSkipPrevious,
+        canSkipNext = state.canSkipNext,
+        shuffle = state.shuffle,
+        repeatMode = state.repeatMode,
+        volume = state.volume,
+        error = state.error,
+    )
