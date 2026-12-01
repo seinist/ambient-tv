@@ -162,21 +162,27 @@ private class Media3Anime4kProgram(
     private val textureSlots = media3TextureSlotPlan(texturePasses)
     private val inputSlots = media3TextureInputSlots(texturePasses, textureSlots, "MAIN")
     private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
-    private val programs: List<GlProgram> = passes.map { media3GlProgram(media3Anime4kFragment(it)) }
-    private val finish = media3GlProgram(
-        """#version 100
+    private val shaderResources = Media3ShaderResources()
+    private val programs: List<GlProgram> = shaderResources.build {
+        passes.map { acquire({ media3GlProgram(media3Anime4kFragment(it)) }, GlProgram::delete) }
+    }
+    private val finish = shaderResources.build {
+        acquire({ media3GlProgram(
+            """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
 uniform highp sampler2D uImage;
 void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
 """
-    )
+        ) }, GlProgram::delete)
+    }
     private val featureTargets = mutableListOf<Media3Intermediate>()
     private var fitTarget: Media3Intermediate? = null
     private var inputWidth = 1
     private var inputHeight = 1
-    private val framebufferState = IntArray(1)
-    private val viewportState = IntArray(4)
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
+    private var targetResources: Media3ShaderResources? = null
     private var configured = false
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -197,10 +203,13 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
         val (w, h) = media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight)
+        val owner = Media3ShaderResources()
+        targetResources = owner
         try {
             val capabilities = media3CurrentGlCapabilities()
+            es3 = capabilities.es3
             repeat(textureSlots.slotCount) {
-                featureTargets += media3SsimIntermediate(inputWidth, inputHeight, capabilities)
+                featureTargets += owner.acquire({ media3SsimIntermediate(inputWidth, inputHeight, capabilities) }, Media3Intermediate::release)
             }
             val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
             for (index in programs.indices) {
@@ -215,71 +224,65 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
             if (w != inputWidth * 2 || h != inputHeight * 2) {
                 // The model always predicts a 2x feature grid. Its result is fitted to the
                 // actual panel with linear RGB; this never forces the display past its mode.
-                fitTarget = media3Intermediate(inputWidth * 2, inputHeight * 2, false, capabilities)
+                fitTarget = owner.acquire({ media3Intermediate(inputWidth * 2, inputHeight * 2, false, capabilities) }, Media3Intermediate::release)
             }
             configured = true
         } catch (t: Throwable) {
-            releaseTextures()
+            media3ShaderRollback(t) { releaseTextures() }
             throw t
         }
         return Size(w, h)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
-        val fbo = framebufferState[0]
-        val viewport = viewportState
-        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewport, 0)
         try {
-            // The final depth-to-space pass samples MAIN at 2x pixel centers: interpolate
-            // the decoded input rather than using the driver's previous NEAREST state.
-            media3LinearFilter(inputTexId)
-            for (index in programs.indices) {
-                val last = index == passes.lastIndex
-                if (last) {
-                    fitTarget?.let {
-                        GlUtil.focusFramebufferUsingCurrentContext(it.fbo, inputWidth * 2, inputHeight * 2)
-                    } ?: GlUtil.focusFramebufferUsingCurrentContext(fbo, viewport[2], viewport[3])
-                } else {
-                    val t = featureTargets[textureSlots.slotByPass[index]]
-                    GlUtil.focusFramebufferUsingCurrentContext(t.fbo, inputWidth, inputHeight)
+            frameTargets.render(es3) {
+                // The final depth-to-space pass samples MAIN at 2x pixel centers: interpolate
+                // the decoded input rather than using the driver's previous NEAREST state.
+                media3LinearFilter(inputTexId)
+                for (index in programs.indices) {
+                    val last = index == passes.lastIndex
+                    if (last) {
+                        fitTarget?.let {
+                            focus(it.fbo, inputWidth * 2, inputHeight * 2)
+                        } ?: output()
+                    } else {
+                        val t = featureTargets[textureSlots.slotByPass[index]]
+                        focus(t.fbo, inputWidth, inputHeight)
+                    }
+                    val program = programs[index]
+                    program.use()
+                    for (unit in inputSlots[index].indices) {
+                        if (inputSlots[index][unit] < 0) program.setSamplerTexIdUniform(
+                            samplerNames[index][unit], inputTexId, unit)
+                    }
+                    media3DrawQuad(program)
                 }
-                val program = programs[index]
-                program.use()
-                for (unit in inputSlots[index].indices) {
-                    if (inputSlots[index][unit] < 0) program.setSamplerTexIdUniform(
-                        samplerNames[index][unit], inputTexId, unit)
+                fitTarget?.let { target ->
+                    output()
+                    media3LinearFilter(target.texture)
+                    finish.use()
+                    finish.setSamplerTexIdUniform("uImage", target.texture, 0)
+                    media3DrawQuad(finish)
                 }
-                media3DrawQuad(program)
-            }
-            fitTarget?.let { target ->
-                GlUtil.focusFramebufferUsingCurrentContext(fbo, viewport[2], viewport[3])
-                media3LinearFilter(target.texture)
-                finish.use()
-                finish.setSamplerTexIdUniform("uImage", target.texture, 0)
-                media3DrawQuad(finish)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
-        } finally {
-            GlUtil.focusFramebufferUsingCurrentContext(fbo, viewport[2], viewport[3])
         }
     }
 
     private fun releaseTextures() {
         configured = false
-        featureTargets.forEach(Media3Intermediate::release)
+        val old = targetResources
+        targetResources = null
         featureTargets.clear()
-        fitTarget?.release()
         fitTarget = null
+        old?.release()
     }
 
     override fun release() {
-        super.release()
         try {
-            releaseTextures()
-            programs.forEach(GlProgram::delete)
-            finish.delete()
+            media3ReleaseShaderResources({ super.release() }, { releaseTextures() }, { shaderResources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }

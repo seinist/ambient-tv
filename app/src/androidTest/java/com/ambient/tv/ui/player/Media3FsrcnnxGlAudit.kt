@@ -5,6 +5,7 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.opengl.EGL14
 import android.opengl.GLES20
+import android.opengl.GLES30
 import androidx.media3.common.util.GlUtil
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
@@ -38,6 +39,7 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         intArrayOf(EGL14.EGL_WIDTH, 64, EGL14.EGL_HEIGHT, 64, EGL14.EGL_NONE), 0)
     check(glContext != EGL14.EGL_NO_CONTEXT && surface != EGL14.EGL_NO_SURFACE)
     check(EGL14.eglMakeCurrent(egl, surface, surface, glContext))
+    val es3 = media3CurrentGlCapabilities().es3
     val textures = mutableListOf<Int>()
     val fbos = mutableListOf<Int>()
     val programs = mutableListOf<BaseGlShaderProgram>()
@@ -65,14 +67,29 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             label + " output " + size.width + "x" + size.height + ", expected " + expected
         }
         val input = grayTexture(width, width)
-        val output = GlUtil.createTexture(expected, expected, false)
+        // Exercise an offset output viewport as well as a separate ES3 read binding.
+        val output = GlUtil.createTexture(expected + 2, expected + 2, false)
         textures += output
         val fbo = GlUtil.createFboForTexture(output)
         fbos += fbo
         GlUtil.focusFramebufferUsingCurrentContext(fbo, expected, expected)
+        GLES20.glViewport(1, 1, expected, expected)
+        if (es3) GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
+        GlUtil.checkGlError()
         program.drawFrame(input, 0L)
+        val state = IntArray(4)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, state, 0)
+        check(state[0] == fbo)
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, state, 0)
+        check(state.contentEquals(intArrayOf(1, 1, expected, expected)))
+        if (es3) {
+            GLES30.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, state, 0)
+            check(state[0] == 0) { "FSRCNNX changed the independent read framebuffer" }
+            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
+        }
+        GlUtil.checkGlError()
         val actual = ByteBuffer.allocateDirect(4)
-        GLES20.glReadPixels(expected / 2, expected / 2, 1, 1,
+        GLES20.glReadPixels(1 + expected / 2, 1 + expected / 2, 1, 1,
             GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, actual)
         GlUtil.checkGlError()
         for (channel in 0..2) {
@@ -92,6 +109,32 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         }
         execute("FSRCNNX 8", Media3FsrcnnxEffect("fsrcnnx8", 32, 32), 16, 32)
         execute("FSRCNNX 16", Media3FsrcnnxEffect("fsrcnnx16", 32, 32), 16, 32)
+        val original = fbos[0]
+        val scratch = fbos[1]
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, original)
+        if (es3) GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
+        GLES20.glViewport(2, 3, 16, 16)
+        GlUtil.checkGlError()
+        val failure = IllegalStateException("injected pass failure")
+        val tracker = Media3FrameTargets()
+        val actualFailure = runCatching {
+            tracker.render(es3) {
+                focus(scratch, 16, 16)
+                throw failure
+            }
+        }.exceptionOrNull()
+        check(actualFailure === failure)
+        val restored = IntArray(4)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, restored, 0)
+        check(restored[0] == original)
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, restored, 0)
+        check(restored.contentEquals(intArrayOf(2, 3, 16, 16)))
+        if (es3) {
+            GLES30.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, restored, 0)
+            check(restored[0] == 0)
+        }
+        GlUtil.checkGlError()
+        log("PASS multipass framebuffer and viewport restoration")
     } finally {
         programs.forEach { runCatching { it.release() } }
         fbos.forEach { runCatching { GlUtil.deleteFbo(it) } }
