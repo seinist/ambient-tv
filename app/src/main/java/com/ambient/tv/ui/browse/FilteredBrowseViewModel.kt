@@ -138,7 +138,7 @@ class FilteredBrowseViewModel internal constructor(
             try {
                 if (_uiState.value !is FilteredBrowseUiState.Loaded) {
                     com.ambient.tv.util.suspendResult { savedItems?.read() }.getOrNull()?.let { cached ->
-                        if (revision != loadRevision || (requestScope != null && !savedItems.isCurrent(requestScope))) return@launch
+                        if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
                         publishFetchedItems(cached, revision, requestScope)
                     }
                 }
@@ -146,10 +146,13 @@ class FilteredBrowseViewModel internal constructor(
                 if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
                 val result = com.ambient.tv.util.suspendResult {
                     if (refreshCaches) prepareRefresh(reconnectSources)
+                    // Preparation can suspend across a server/account switch or a newer load.
+                    currentCoroutineContext().ensureActive()
+                    if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
                     readItems(kind, id).getOrThrow()
                 }
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                if (revision != loadRevision || (requestScope != null && !savedItems.isCurrent(requestScope))) return@launch
+                if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
                 result.fold(
                     onSuccess = { savedItems?.write(it); publishFetchedItems(it, revision, requestScope) },
                     onFailure = {
