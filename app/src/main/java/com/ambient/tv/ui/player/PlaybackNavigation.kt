@@ -177,9 +177,9 @@ fun PlaybackNavigationProvider(
         SegmentSkipOverlay(metadata, key, state, onSeek, nextUpVisible, onPlayNext, canAutoAdvance, creditsHandledByNextUp, content)
         state.chapterNotice?.takeIf { enabled }?.let { ChapterNotice(state.timeline, it) { state.chapterNotice = null } }
         if (state.chaptersOpen && enabled && handheld) {
-            // The dialog uses the playing chapter only for its initial focus/scroll.
-            val position = remember(key) { BackgroundPlaybackSession.snapshot.value.status.positionMs + metadata.timelineOffsetMs }
-            ChapterDialog(state.timeline, position,
+            // The dialog also highlights the currently playing chapter. Observe only
+            // chapter-index changes inside it, not every transport-position update.
+            ChapterDialog(state.timeline, transport, metadata.timelineOffsetMs,
                 onDismiss = { state.chaptersOpen = false },
                 onChoose = { target ->
                     state.interact()
@@ -371,9 +371,27 @@ internal fun ChapterStrip() {
 }
 
 @Composable
-private fun ChapterDialog(timeline: PlaybackTimeline, positionMs: Long, onDismiss: () -> Unit, onChoose: (Long) -> Unit) {
+internal fun rememberPlayingChapterIndex(
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+    chapters: List<VideoChapter>,
+    timelineOffsetMs: Long,
+): State<Int> = remember(transport, chapters, timelineOffsetMs) {
+    derivedStateOf(structuralEqualityPolicy()) {
+        val position = transport.value.status.positionMs + timelineOffsetMs
+        chapters.indexOfLast { it.startMs <= position }.coerceAtLeast(0)
+    }
+}
+
+@Composable
+private fun ChapterDialog(
+    timeline: PlaybackTimeline,
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+    timelineOffsetMs: Long,
+    onDismiss: () -> Unit,
+    onChoose: (Long) -> Unit,
+) {
     val chapters = timeline.chapters
-    val selected = chapters.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
+    val selected by rememberPlayingChapterIndex(transport, chapters, timelineOffsetMs)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selected)
     val initialFocus = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
