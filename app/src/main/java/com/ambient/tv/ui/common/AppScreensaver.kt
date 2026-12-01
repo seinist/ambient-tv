@@ -291,8 +291,11 @@ private fun PhotoBackground(intervalSeconds: Int, brightness: Float, hdrHeadroom
         val zoom = remember(entry.id) { androidx.compose.animation.core.Animatable(1f) }
         LaunchedEffect(entry.id) { zoom.animateTo(1.12f, tween((holdMs + 2000).toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
         val drift = if (entry.id.hashCode() and 1 == 0) 1f else -1f
-        val request = remember(context, entry, widthPx, heightPx) {
-            coil3.request.ImageRequest.Builder(context).data(entry.imageModel(widthPx, heightPx)).size(widthPx, heightPx).build()
+        // URL builders can observe renewed credentials even for the same photo ID.
+        // Resolve the current model first; reuse only an actually identical request.
+        val model = entry.imageModel(widthPx, heightPx)
+        val request = remember(context, model, widthPx, heightPx) {
+            coil3.request.ImageRequest.Builder(context).data(model).size(widthPx, heightPx).build()
         }
         AsyncImage(
             model = request,
