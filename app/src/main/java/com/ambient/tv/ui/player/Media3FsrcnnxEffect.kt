@@ -4,7 +4,6 @@ package com.ambient.tv.ui.player
 
 import android.content.Context
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
@@ -140,11 +139,15 @@ private class Media3FsrcnnxShaderProgram(
     private val inputSlots = media3TextureInputSlots(texturePasses, textureSlots, "LUMA")
     private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
     private val shaderResources = Media3ShaderResources()
-    private val programs: List<GlProgram> = shaderResources.build {
-        passes.map { acquire({ media3GlProgram(media3FsrcnnxFragment(it)) }, GlProgram::delete) }
+    private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+    private val programs: List<Media3GraphPass> = shaderResources.build {
+        passes.mapIndexed { index, pass ->
+            Media3GraphPass.create(this, vertices, media3FsrcnnxFragment(pass), samplerNames[index],
+                BooleanArray(inputSlots[index].size) { inputSlots[index][it] < 0 }, sizeName = "uInputSize")
+        }
     }
     private val compose = shaderResources.build {
-        acquire({ media3GlProgram(
+        Media3GraphPass.create(this, vertices,
             """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
@@ -159,8 +162,7 @@ void main() {
   vec3 corrected = clamp(encoded + vec3(predicted - oldLuma), 0.0, 1.0);
   gl_FragColor = vec4(pow(corrected, vec3(2.2)), 1.0);
 }
-"""
-        ) }, GlProgram::delete)
+""", listOf("uOriginal", "uPrediction"), booleanArrayOf(true, false))
     }
     private val targets = mutableListOf<Media3Intermediate>()
     private var prediction: Media3Intermediate? = null
@@ -199,16 +201,16 @@ void main() {
             // SUBCONV1 predicts a true 2x luma plane; interpolation to the display happens
             // only after the learned subpixel shuffle, never inside its feature maps.
             prediction = owner.acquire({ media3Intermediate(width * 2, height * 2, false, capabilities) }, Media3Intermediate::release)
-            val inputSize = floatArrayOf(width.toFloat(), height.toFloat())
             for (index in programs.indices) {
                 val program = programs[index]
-                program.setFloatsUniformIfPresent("uInputSize", inputSize)
+                program.configure(width, height)
                 for (unit in inputSlots[index].indices) {
                     val slot = inputSlots[index][unit]
-                    if (slot >= 0) program.setSamplerTexIdUniform(
-                        samplerNames[index][unit], targets[slot].texture, unit)
+                    if (slot >= 0) program.setTexture(unit, targets[slot].texture)
                 }
             }
+            compose.configure(width, height)
+            compose.setTexture(1, checkNotNull(prediction).texture)
         } catch (t: Throwable) {
             media3ShaderRollback(t) { releaseTargets() }
             throw t
@@ -225,20 +227,11 @@ void main() {
                     val out = if (last) checkNotNull(prediction) else targets[textureSlots.slotByPass[index]]
                     focus(out.fbo,
                         if (last) width * 2 else width, if (last) height * 2 else height)
-                    val program = programs[index]
-                    program.use()
-                    for (unit in inputSlots[index].indices) {
-                        if (inputSlots[index][unit] < 0) program.setSamplerTexIdUniform(
-                            samplerNames[index][unit], inputTexId, unit)
-                    }
-                    media3DrawQuad(program)
+                    programs[index].draw(inputTexId)
                 }
                 output()
                 media3LinearFilter(checkNotNull(prediction).texture)
-                compose.use()
-                compose.setSamplerTexIdUniform("uOriginal", inputTexId, 0)
-                compose.setSamplerTexIdUniform("uPrediction", checkNotNull(prediction).texture, 1)
-                media3DrawQuad(compose)
+                compose.draw(inputTexId)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
