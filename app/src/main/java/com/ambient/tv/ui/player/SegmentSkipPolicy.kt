@@ -108,6 +108,9 @@ internal class BackgroundSponsorSkipPolicy {
     // preceding keyframe. Require two outside polls to re-arm, not a single optimistic sample.
     private val outsideSamples = mutableMapOf<Long, Int>()
 
+    /** Release the prepared data when service eligibility changes; retain skip history. */
+    fun releasePreparedRanges() = preparedRanges.clear()
+
     fun nextSeek(
         playbackGeneration: Long,
         ranges: List<com.ambient.tv.youtube.YouTubeSponsorSegment>,
