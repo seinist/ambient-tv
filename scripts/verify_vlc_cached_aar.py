@@ -2,9 +2,13 @@
 """Verify an exact native source/toolchain cache hit before issuing current-run provenance."""
 import hashlib
 import pathlib
+import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
+
+from check_elf_page_alignment import validate as valid_load_alignment
 
 def require(condition, message):
     if not condition:
@@ -24,7 +28,9 @@ expected = dict((line.split("  ", 1)[1], line.split("  ", 1)[0])
 aar_path = root / "libvlc-vulkan-ahb-experimental.aar"
 with aar_path.open("rb") as stream:
     require("aar_sha256=" + hashlib.file_digest(stream, "sha256").hexdigest() in lines, "AAR digest mismatch")
-with zipfile.ZipFile(aar_path) as aar:
+readelf = shutil.which("llvm-readelf") or shutil.which("readelf")
+require(readelf is not None, "readelf required for native LOAD alignment verification")
+with zipfile.ZipFile(aar_path) as aar, tempfile.TemporaryDirectory(prefix="vlc-aar-elf-") as temp:
     require(aar.testzip() is None, "corrupt ZIP member")
     require(len(aar.namelist()) == len(set(aar.namelist())), "duplicate ZIP members")
     require(aar.read("assets/ambient-vlc-extended-v1") == b"AHB DOVI FEL HDR10PLUS\n", "capability mismatch")
@@ -44,6 +50,14 @@ with zipfile.ZipFile(aar_path) as aar:
                 and int.from_bytes(data[16:18], "little") == 3
                 and int.from_bytes(data[18:20], "little") == elf_machine,
                 name + " ELF ABI mismatch")
+        # A matching hash and ELF header do not establish Android 16 KiB
+        # compatibility. Reuse the canonical LOAD alignment validator before
+        # issuing any current-run receipt, including cache restores.
+        library = pathlib.Path(temp) / name
+        library.write_bytes(data)
+        headers = subprocess.run([readelf, "--program-headers", "--wide", str(library)],
+                                 check=True, capture_output=True, text=True)
+        require(valid_load_alignment(headers.stdout), name + " ELF LOAD alignment mismatch")
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 origin = next(x.split("=", 1)[1] for x in lines if x.startswith("ambient_head="))
 lines = [x for x in lines if not x.startswith(("ambient_head=", "cached_from_head="))]
