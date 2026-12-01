@@ -10,6 +10,7 @@ import android.view.Display
 import android.view.Window
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeColorFilter
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
@@ -356,13 +357,13 @@ fun SuspendUiHdrForPopup() {
 /**
  * Scale an sRGB design color into linear extended-sRGB. Near-white reaches the headroom cap.
  * Dark colors keep the same gain, so a dim focus frame does not flash up to the cap.
- * Channels are never left above the cap.
+ * The cap bounds newly generated highlights, not pre-existing extended/HDR colors.
  */
 fun uiHdrHighlight(color: Color, headroom: Float): Color {
-    if (!headroom.isFinite() || headroom <= 1f) return color
+    if (color == Color.Unspecified || !headroom.isFinite() || headroom <= 1f) return color
     val linear = color.convert(ColorSpaces.LinearExtendedSrgb)
     val peak = maxOf(linear.red, linear.green, linear.blue)
-    if (peak <= 0f) return color
+    if (peak <= 0f || peak > 1f) return color
     val cap = minOf(headroom, UI_HDR_HEADROOM_CAP)
     val scale = minOf(cap / peak, cap)
     return Color(
@@ -395,8 +396,46 @@ fun rememberUiHdrBitmapColorFilter(): androidx.compose.ui.graphics.ColorFilter? 
     return androidx.compose.runtime.remember(headroom) { uiHdrBitmapColorFilter(headroom) }
 }
 
-private fun newHdrFilter(gain: Float): androidx.compose.ui.graphics.ColorFilter =
-    androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+/**
+ * API 36 can apply the color-managed gain directly in the image Paint, without
+ * an offscreen RenderEffect layer per poster. Operate on straight linear RGB,
+ * preserve alpha and already-extended pixels, then return premultiplied color.
+ * See https://developer.android.com/reference/android/graphics/RuntimeColorFilter
+ */
+internal const val UI_HDR_ARTWORK_FILTER_AGSL = """
+    uniform float headroom;
+    half4 main(half4 c) {
+        if (c.a <= 0.0) return c;
+        float3 rgb = toLinearSrgb(float3(c.rgb) / float(c.a));
+        float peak = max(rgb.r, max(rgb.g, rgb.b));
+        if (peak <= 0.0 || peak > 1.0) return c;
+        return half4(fromLinearSrgb(rgb * headroom) * c.a, c.a);
+    }
+"""
+
+@Volatile private var runtimeArtworkFilterFailed = false
+
+@androidx.annotation.RequiresApi(36)
+private fun linearHdrArtworkFilter(gain: Float): androidx.compose.ui.graphics.ColorFilter =
+    android.graphics.RuntimeColorFilter(UI_HDR_ARTWORK_FILTER_AGSL).apply {
+        setFloatUniform("headroom", gain)
+    }.asComposeColorFilter()
+
+private fun newHdrFilter(gain: Float): androidx.compose.ui.graphics.ColorFilter {
+    if (Build.VERSION.SDK_INT >= 36 && !runtimeArtworkFilterFailed) {
+        try {
+            return linearHdrArtworkFilter(gain)
+        } catch (error: Exception) {
+            runtimeArtworkFilterFailed = true
+            Timber.w(error, "Linear artwork HDR filter unavailable; retaining legacy filter")
+        } catch (error: LinkageError) {
+            runtimeArtworkFilterFailed = true
+            Timber.w(error, "Linear artwork HDR filter unavailable; retaining legacy filter")
+        }
+    }
+    // API 35 has no public RuntimeColorFilter. Retain the existing rendering
+    // path until a color-correct alternative is qualified without extra layers.
+    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(
         androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
             gain, 0f, 0f, 0f, 0f,
             0f, gain, 0f, 0f, 0f,
@@ -404,3 +443,4 @@ private fun newHdrFilter(gain: Float): androidx.compose.ui.graphics.ColorFilter 
             0f, 0f, 0f, 1f, 0f,
         )),
     )
+}

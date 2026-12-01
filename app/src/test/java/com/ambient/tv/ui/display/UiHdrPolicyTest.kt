@@ -133,6 +133,14 @@ class UiHdrPolicyTest {
         assertTrue("Dim animation frames must remain dim", dark.red < .02f)
     }
 
+    @Test fun alreadyExtendedColorsAndUnspecifiedAreNotBoostedAgain() {
+        val native = Color(1.25f, .4f, .1f, .5f, ColorSpaces.LinearExtendedSrgb)
+        assertEquals(native, uiHdrHighlight(native, 2f))
+        val white = uiHdrHighlight(Color.White, 1.5f)
+        assertEquals(white, uiHdrHighlight(white, 2f))
+        assertEquals(Color.Unspecified, uiHdrHighlight(Color.Unspecified, 2f))
+    }
+
     @Test fun bitmapFilterIsStableForEqualHeadroom() {
         val first = uiHdrBitmapColorFilter(1.5f)
         assertSame("Equal headroom must not invalidate image painters", first, uiHdrBitmapColorFilter(1.5f))

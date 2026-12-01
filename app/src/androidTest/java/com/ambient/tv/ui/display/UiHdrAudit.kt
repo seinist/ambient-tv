@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -31,6 +32,35 @@ import java.io.File
 
 /** Exercises the production HDR UI on either an SDR TV emulator or a physical handset. */
 class UiHdrAudit(private val instrumentation: Instrumentation, private val log: (String) -> Unit) {
+    @androidx.annotation.RequiresApi(36)
+    private fun auditLinearArtworkFilter() {
+        val space = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.LINEAR_EXTENDED_SRGB)
+        val bitmap = android.graphics.Bitmap.createBitmap(3, 1, android.graphics.Bitmap.Config.RGBA_F16, true, space)
+        try {
+            val filter = checkNotNull(uiHdrBitmapColorFilter(2f)).asAndroidColorFilter()
+            check(filter is android.graphics.RuntimeColorFilter) { "Linear artwork filter not available" }
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint().apply { colorFilter = filter }
+            fun patch(x: Int, r: Float, g: Float, b: Float, alpha: Float) {
+                paint.setColor(android.graphics.Color.pack(r, g, b, alpha, space))
+                canvas.drawRect(x.toFloat(), 0f, x + 1f, 1f, paint)
+            }
+            patch(0, .25f, .125f, .0625f, 1f)
+            patch(1, .6f, .4f, .2f, .5f)
+            patch(2, 1.25f, .6f, .2f, 1f)
+            fun near(actual: Float, expected: Float) = check(kotlin.math.abs(actual - expected) < .025f) {
+                "RGBA_F16 artwork patch expected $expected, got $actual"
+            }
+            val mid = bitmap.getColor(0, 0)
+            near(mid.red(), .5f); near(mid.green(), .25f); near(mid.blue(), .125f); near(mid.alpha(), 1f)
+            val alpha = bitmap.getColor(1, 0)
+            near(alpha.red(), 1.2f); near(alpha.green(), .8f); near(alpha.blue(), .4f); near(alpha.alpha(), .5f)
+            val hdr = bitmap.getColor(2, 0)
+            near(hdr.red(), 1.25f); near(hdr.green(), .6f); near(hdr.blue(), .2f); near(hdr.alpha(), 1f)
+            log("PASS linear RGBA_F16 artwork filter: midtone gain, alpha and existing HDR preservation (not HDMI proof)")
+        } finally { bitmap.recycle() }
+    }
+
     private fun <T> main(action: () -> T): T {
         var result: Result<T>? = null
         instrumentation.runOnMainSync { result = runCatching(action) }
@@ -178,6 +208,7 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
                 check(requests.last() == null && hdr.sdrToHdrStatus == SdrToHdrStatus.OFF)
             }
             log("PASS root suspension, renderer handoff and disposal revoke the video conversion request")
+            if (android.os.Build.VERSION.SDK_INT >= 36) main { auditLinearArtworkFilter() }
             checkNativeConversionOptions()
             com.ambient.tv.ui.player.SdrHdrOutputAudit(instrumentation, log).run(activity)
             com.ambient.tv.ui.player.auditSdrHdrShader(log)
