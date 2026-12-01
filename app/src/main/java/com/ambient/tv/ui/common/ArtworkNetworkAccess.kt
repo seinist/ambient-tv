@@ -34,6 +34,14 @@ internal fun rememberArtworkNetworkAccess(model: Any?, headers: Map<String, Stri
     return state.value
 }
 
+/** Keep the primary subscription alive for recovery; compose a second one only for a fallback. */
+@Composable
+internal inline fun activeArtworkNetworkState(
+    candidateIndex: Int,
+    primary: ArtworkNetworkState,
+    fallback: @Composable () -> ArtworkNetworkState,
+): ArtworkNetworkState = if (candidateIndex == 0) primary else fallback()
+
 /** A revision of another post does not invalidate this tile's composition. */
 @Composable
 internal fun rememberMonogramArtworkKey(model: String?): String? {
