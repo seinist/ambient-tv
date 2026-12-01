@@ -154,7 +154,14 @@ fn quality_source_cache_matches_direct_samples_and_differences(){
     });
     let views=textures.each_ref().map(|t|t.create_view(&Default::default()));
     for (mode,flags) in [(0,0),(0,0x30000),(0,0x40000),(3,0x40000)]{
-        for (block,pel,filter) in [(8,1,0),(16,2,1),(32,4,2)]{
+        // Preserve the planar matrix; RGB exercises every distinct sub-pel FIR.
+        // PEL=1 never evaluates FILTER, so one full-pel case is sufficient.
+        let cases = if flags & 0x40000 != 0 {
+            &[(8,1,0),(16,2,0),(16,2,1),(16,2,2),(32,4,0),(32,4,1),(32,4,2)][..]
+        } else {
+            &[(8,1,0),(16,2,1),(32,4,2)][..]
+        };
+        for &(block,pel,filter) in cases{
             for chroma in [0,1]{
                 let t=ResidentTuning{block,overlap:0,pel,radius:4,satd:1,chroma,
                     lambda:64,pnew:50,scene:50,artifacts:2};
