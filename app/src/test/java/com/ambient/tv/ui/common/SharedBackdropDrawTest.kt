@@ -4,12 +4,13 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,8 +41,18 @@ import org.robolectric.annotation.GraphicsMode
 class SharedBackdropDrawTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+    private val referenceVisible = mutableStateOf(true)
+
+    // Keep both renderers mounted at the same physical origin. Skia dithering can
+    // depend on absolute coordinates; adjacent canvases are not an exact reference.
+    private fun Modifier.referenceFrame(reference: Boolean) = drawWithContent {
+        if (referenceVisible.value == reference) drawContent()
+    }
+
     private fun assertSamePixels() {
+        rule.runOnIdle { referenceVisible.value = true }
         val reference = rule.onNodeWithTag("reference").captureToImage().toPixelMap()
+        rule.runOnIdle { referenceVisible.value = false }
         val candidate = rule.onNodeWithTag("candidate").captureToImage().toPixelMap()
         assertEquals(reference.width, candidate.width)
         assertEquals(reference.height, candidate.height)
@@ -60,8 +71,8 @@ class SharedBackdropDrawTest {
             val bg = background.value
             val primary = accent.value
             val (w, h) = dimensions.value
-            Row {
-                Canvas(Modifier.size(w, h).testTag("reference")) {
+            Box {
+                Canvas(Modifier.size(w, h).referenceFrame(true).testTag("reference")) {
                     drawRect(bg)
                     if (bg != Color.Black) {
                         val edge = maxOf(size.width, size.height)
@@ -79,7 +90,7 @@ class SharedBackdropDrawTest {
                             center = Offset(size.width * 0.52f, size.height * 0.43f), radius = edge * 0.78f))
                     }
                 }
-                Spacer(Modifier.size(w, h).testTag("candidate").appBackgroundDrawing(bg, surface, raised, primary))
+                Spacer(Modifier.size(w, h).referenceFrame(false).testTag("candidate").appBackgroundDrawing(bg, surface, raised, primary))
             }
         }
         assertSamePixels()
@@ -96,8 +107,8 @@ class SharedBackdropDrawTest {
         val dim = mutableFloatStateOf(.6f)
         val backing = Color(0xFFDD8643)
         rule.setContent {
-            Row {
-                Canvas(Modifier.size(180.dp, 100.dp).background(backing).testTag("reference")) {
+            Box {
+                Canvas(Modifier.size(180.dp, 100.dp).referenceFrame(true).background(backing).testTag("reference")) {
                     val alpha = opacity.floatValue
                     val darkness = dim.floatValue
                     if (alpha > 0f) {
@@ -109,7 +120,7 @@ class SharedBackdropDrawTest {
                             Color.Transparent, Color.Black.copy(alpha = .35f * alpha))))
                     }
                 }
-                Spacer(Modifier.size(180.dp, 100.dp).background(backing).testTag("candidate")
+                Spacer(Modifier.size(180.dp, 100.dp).referenceFrame(false).background(backing).testTag("candidate")
                     .backgroundVideoScrimDrawing({ opacity.floatValue }, { dim.floatValue }))
             }
         }
@@ -124,8 +135,8 @@ class SharedBackdropDrawTest {
         val dimensions = mutableStateOf(180.dp to 100.dp)
         rule.setContent {
             val (w, h) = dimensions.value
-            Row {
-                Canvas(Modifier.size(w, h).testTag("reference")) {
+            Box {
+                Canvas(Modifier.size(w, h).referenceFrame(true).testTag("reference")) {
                     drawRect(Brush.verticalGradient(listOf(Color(0xFF090B10), Color.Black)))
                     val values = bands.value
                     val count = values.size.coerceAtLeast(1)
@@ -143,7 +154,7 @@ class SharedBackdropDrawTest {
                             size = Size(barW, height), cornerRadius = CornerRadius(barW * .28f, barW * .28f))
                     }
                 }
-                Spacer(Modifier.size(w, h).testTag("candidate").audioSpectrumDrawing { bands.value })
+                Spacer(Modifier.size(w, h).referenceFrame(false).testTag("candidate").audioSpectrumDrawing { bands.value })
             }
         }
         assertSamePixels()
