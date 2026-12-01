@@ -1965,20 +1965,27 @@ private fun AmbientTvApp(
         }
         onDispose { companionVm.manager.detach() }
     }
-    val liveGameSectionKey = com.ambient.tv.ui.common.GameSectionSelection.displayed.collectAsState().value?.second
-        ?.takeIf { currentRoute in com.ambient.tv.ui.common.GAME_SECTION_ROUTES }
-    val liveRommSectionKey = com.ambient.tv.ui.common.RommSectionSelection.displayed.collectAsState().value?.second
-        ?.takeIf { currentRoute in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES }
+    // Only the active provider can influence the sidebar. StateFlow supplies its current
+    // value synchronously on route entry; outgoing providers no longer invalidate this shell.
+    val liveGameSectionKey = if (currentRoute in com.ambient.tv.ui.common.GAME_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.GameSectionSelection.displayed.collectAsState().value?.second
+    } else null
+    val liveRommSectionKey = if (currentRoute in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.RommSectionSelection.displayed.collectAsState().value?.second
+    } else null
     val currentSectionKey = liveGameSectionKey ?: liveRommSectionKey ?: currentBackStackEntry?.arguments?.getString("sectionKey")
     // SmartTube categories switch inside the live screen (YouTubeFeedSelection): the sidebar
     // highlight and the remembered route follow the shown feed, not the route it was opened with.
-    val liveYouTubeFeedKey = com.ambient.tv.ui.youtube.YouTubeFeedSelection.displayed.collectAsState().value?.second
-        ?.takeIf { currentRoute == Destinations.YOUTUBE || currentRoute == Destinations.YOUTUBE_FEED }
+    val liveYouTubeFeedKey = if (currentRoute == Destinations.YOUTUBE || currentRoute == Destinations.YOUTUBE_FEED) {
+        com.ambient.tv.ui.youtube.YouTubeFeedSelection.displayed.collectAsState().value?.second
+    } else null
     val currentFeedKey = liveYouTubeFeedKey ?: currentBackStackEntry?.arguments?.getString("feedKey")
-    val liveTelegramSectionKey = com.ambient.tv.ui.common.TelegramSectionSelection.displayed.collectAsState().value?.second
-        ?.takeIf { currentRoute in com.ambient.tv.ui.common.TELEGRAM_SECTION_ROUTES }
-    val liveRadioSectionKey = com.ambient.tv.ui.common.RadioSectionSelection.displayed.collectAsState().value?.second
-        ?.takeIf { currentRoute in com.ambient.tv.ui.common.RADIO_SECTION_ROUTES }
+    val liveTelegramSectionKey = if (currentRoute in com.ambient.tv.ui.common.TELEGRAM_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.TelegramSectionSelection.displayed.collectAsState().value?.second
+    } else null
+    val liveRadioSectionKey = if (currentRoute in com.ambient.tv.ui.common.RADIO_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.RadioSectionSelection.displayed.collectAsState().value?.second
+    } else null
     val sidebarRoute = when {
         liveGameSectionKey != null -> if (liveGameSectionKey == "all") Destinations.GAME_LIBRARY else Destinations.GAME_LIBRARY_SECTION
         liveRommSectionKey != null -> if (liveRommSectionKey == "all") Destinations.ROMM else Destinations.ROMM_SECTION
