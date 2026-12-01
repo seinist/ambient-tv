@@ -118,6 +118,45 @@ class Media3NeuralComputeTest {
         }
     }
 
+    @Test fun compactArtCnnKeepsSourceWeightsAndExactTileCoverage() {
+        val files = requireNotNull(File("src/main/res/raw").listFiles())
+            .filter { it.name.startsWith("quality_artcnn") && it.name.endsWith(".glsl") }
+        assertEquals(6, files.size)
+        for (file in files) {
+            val key = file.name.substringBeforeLast('_').removePrefix("quality_")
+            val original = requireNotNull(media3ComputePasses(key, file.readText()))
+            val compact = requireNotNull(media3ArtCnnCompactPasses(original))
+            assertEquals(original.last(), compact.last())
+            for (index in 0 until 7) {
+                val old = original[index]
+                val next = compact[index]
+                assertEquals(old.source, next.source)
+                assertEquals(8, next.localWidth)
+                assertEquals(8, next.localHeight)
+                assertEquals(old.tileWidth / old.localWidth, next.tileWidth / next.localWidth)
+                assertEquals(old.tileHeight / old.localHeight, next.tileHeight / next.localHeight)
+                assertEquals(old, next.copy(localWidth = old.localWidth, localHeight = old.localHeight,
+                    tileWidth = old.tileWidth, tileHeight = old.tileHeight))
+                for (width in listOf(1, 7, 8, 9, 17, 33)) {
+                    for (height in listOf(1, 7, 8, 9, 13, 35)) {
+                        val visited = IntArray(width * height)
+                        for (gy in 0 until (height - 1) / 8 + 1)
+                            for (gx in 0 until (width - 1) / 8 + 1)
+                                for (ly in 0 until 8) for (lx in 0 until 8) {
+                                    val x = gx * 8 + lx
+                                    val y = gy * 8 + ly
+                                    if (x < width && y < height) visited[y * width + x]++
+                                }
+                        assertTrue(visited.all { it == 1 })
+                    }
+                }
+            }
+            val malformed = original.toMutableList()
+            malformed[0] = malformed[0].copy(tileWidth = 13)
+            assertNull(media3ArtCnnCompactPasses(malformed))
+        }
+    }
+
     @Test fun malformedWorkgroupOrDependenciesFailClosed() {
         val shader = syntheticModel("artcnn16")
         assertNull(media3ComputePasses("artcnn16", shader.replace("//!BIND conv2d0", "//!BIND MISSING")))

@@ -155,6 +155,38 @@ ivec4 cunnySharedDot(int packedValue, ivec4 a, ivec4 b, ivec4 c, ivec4 d) {
     }
 }
 
+/** The pinned ArtCNN convolution derives its tile from gl_WorkGroupSize and uses a
+ * cooperative 3x3 halo. Shrink that tile without touching any convolution expression.
+ * Keep the depth-to-space dispatch unchanged. Qualification must compare exact pixels
+ * and sustained GPU time: smaller groups load relatively more halo texels.
+ */
+internal fun media3ArtCnnCompactPasses(passes: List<Media3ComputePass>): List<Media3ComputePass>? {
+    if (passes.size != 8 || !passes.last().description.endsWith("(Depth-To-Space)")) return null
+    val model = passes.first().description.substringBefore(" (")
+    val planes = when (model) { "ArtCNN C4F16" -> 4; "ArtCNN C4F32" -> 8; else -> return null }
+    return passes.mapIndexed { index, pass ->
+        if (index == passes.lastIndex) return@mapIndexed pass
+        val body = pass.source
+        val scaleX = if (index == 6) 1 else if (planes == 4) 2 else 4
+        val scaleY = if (index == 6) 1 else 2
+        val shared = if (index == 0) "shared F inp[1][isize.y][isize.x];"
+            else "shared V4 inp[$planes][isize.y][isize.x];"
+        if (!pass.description.startsWith("$model (Conv2D") ||
+            pass.localWidth != 12 || pass.localHeight != 16 ||
+            pass.tileWidth != 12 * scaleX || pass.tileHeight != 16 * scaleY ||
+            "const ivec2 ksize = ivec2(3, 3);" !in body ||
+            "const ivec2 wg_size = ivec2(gl_WorkGroupSize);" !in body ||
+            "const ivec2 isize = wg_size + ksize - 1;" !in body ||
+            shared !in body ||
+            "ivec2 base = ivec2(gl_WorkGroupID) * wg_size;" !in body ||
+            "for (uint y = local_xy.y; y < isize.y; y += wg_size.y)" !in body ||
+            "for (uint x = local_xy.x; x < isize.x; x += wg_size.x)" !in body ||
+            "const ivec2 output_base = ivec2(gl_GlobalInvocationID) * ivec2($scaleX, $scaleY);" !in body ||
+            "barrier();" !in body) return null
+        pass.copy(localWidth = 8, localHeight = 8, tileWidth = 8 * scaleX, tileHeight = 8 * scaleY)
+    }
+}
+
 /** Original source body is preserved, except for the float16 extension's fp32 fallback. */
 internal fun media3ComputeShader(pass: Media3ComputePass, preferSharedDot: Boolean = false): String = buildString {
     append("#version 310 es\nprecision highp float;\nprecision highp int;\n")
@@ -274,6 +306,7 @@ internal class Media3NeuralComputeEffect(
     private val targetWidth: Int,
     private val targetHeight: Int,
     private val preferSharedDot: Boolean = false,
+    private val preferCompactArtCnn: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight) ==
@@ -290,12 +323,24 @@ internal class Media3NeuralComputeEffect(
         // Keep the CPU-only cache variant-specific; reference and candidate may
         // be linked back-to-back on the same device during qualification.
         val sharedDot = preferSharedDot && key in MEDIA3_CUNNY_QUANTIZED_SCALERS
-        val cacheKey = if (sharedDot) "$key:shared-dot" else key
+        val compact = preferCompactArtCnn && key in MEDIA3_ARTCNN_SCALERS
+        val cacheKey = when {
+            sharedDot -> "$key:shared-dot"
+            compact -> "$key:compact-workgroup"
+            else -> key
+        }
         val model = preparedNeuralModels.getOrLoad(cacheKey, res) {
             val source = context.resources.openRawResource(res)
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
-            media3ComputePasses(key, source)?.let { media3PrepareComputeModel(it, sharedDot) }
+            val original = media3ComputePasses(key, source) ?: return@getOrLoad null
+            val passes = if (compact) media3ArtCnnCompactPasses(original) ?: return@getOrLoad null else original
+            media3PrepareComputeModel(passes, sharedDot)
         } ?: throw VideoFrameProcessingException("Unsupported MPV compute model " + key)
+        // A qualification request must never silently compare the reference to itself.
+        if (sharedDot && model.sources.count { "ivec4 cunnySharedDot(" in it } != 2)
+            throw VideoFrameProcessingException("CuNNy shared-dot candidate was not generated")
+        if (compact && model.passes.take(7).any { it.localWidth != 8 || it.localHeight != 8 })
+            throw VideoFrameProcessingException("ArtCNN compact workgroups were not selected")
         val limits = media3CurrentNeuralLimits()
         if (!media3NeuralModelFits(model.passes, limits))
             throw VideoFrameProcessingException("Insufficient neural compute GPU limits")
