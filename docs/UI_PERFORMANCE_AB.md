@@ -9,8 +9,10 @@ Do not substitute this for the full acceptance matrix in UI_PERFORMANCE_PROGRAMM
 ## Preparation
 
 - Use a dedicated test device, unlocked, with stable firmware, power, temperature, refresh rate,
-  resolution, density and network conditions. Record the actual display refresh rate, not just
-  its configured preference. Review thermal/display/battery dumps before accepting a run.
+  resolution, density and network conditions. Keep the same device boot from the first A/A
+  capture through the last A/B capture; VSYNC timestamps use the device's monotonic clock.
+  Record the actual display refresh rate, not just its configured preference. Review
+  thermal/display/battery dumps before accepting a run.
 - Pin exact baseline and candidate commits and the **same** toolchain, ABI, audit scenario,
   instrumentation workload and fixture. Build from separate clean checkouts; do not rebuild the
   baseline APK after calibration. Preserve both app and instrumentation APKs and build logs.
@@ -64,7 +66,9 @@ python3 -m unittest discover -s scripts -p 'test_ui_benchmark_matrix.py' -v
 
 Capture executes at least five independent pairs in alternating AB/BA order. It retains raw CSVs,
 instrumentation output, before/after display/thermal/battery dumps, APK identities/hashes and
-a manifest. Failed/incomplete captures are not a pass. Review device dumps for actual mode,
+a manifest. The completed manifest is published only after validation; an invalid capture may
+leave a manifest.pending.json and raw logs for investigation, not a completed manifest.
+Failed/incomplete captures are not a pass. Review device dumps for actual mode,
 thermal and power stability; the script checks static configuration and refresh settings, but
 does not independently certify thermal equivalence or actual present cadence. Raw device dumps
 can contain device-specific information; review/redact before publishing them.
@@ -73,12 +77,16 @@ can contain device-specific information; review/redact before publishing them.
 
 For every declared phase and metric (total, layout, draw, main delay, sync, command issue,
 swap p50/p95/p99 and over-budget fraction), freeze the full range of the independent A/A
-measurements before A/B, plus the median baseline and frame budget. Schema 2 rejects unstable
+measurements before A/B, plus the median baseline and frame budget. Schema 3 rejects unstable
 calibration (over-budget spread > 3 percentage points; duration spread > max(0.5 ms, 15% of
 baseline median)). Frame budgets differing by more than 5% within/across runs or from calibration
 are invalid; baseline drift beyond frozen noise or excessive baseline spread is inconclusive.
 Compare candidate minus baseline per pair, never average across unrelated phases.
-Old schema-1 frozen files must be recalibrated; do not convert them after seeing candidate data.
+Schema 3 also binds the positive intended/actual VSYNC timestamp intervals from the raw CSV to
+the frozen calibration. Duplicate raw content, overlapping/out-of-order captures, and A/B
+captures preceding or overlapping calibration are invalid. Schema-1/2 frozen files must be
+recalibrated; do not convert them after seeing candidate data. Devices without valid VSYNC
+timestamps cannot pass this partial gate.
 Median degradation beyond frozen noise is a regression. Any individual degradation beyond
 noise without a median regression is inconclusive; repeat with the same frozen bounds.
 All metrics within noise but no demonstrated improvement is also inconclusive.
@@ -88,8 +96,9 @@ regression/inconclusive metric. Calibration and comparison raw samples must be i
 Exit codes: 0 = freeze succeeded or **partial** pass, 1 = regression/inconclusive, 2 = invalid,
 missing or unknown evidence. Output files are create-only to avoid accidental overwrite.
 Retain all raw artifacts and their hashes; report exact commit/fixture/configuration. Manual
-manifest import is supported for existing CSVs but cannot prove capture chronology or APK
-provenance by itself. Use the paired capture runner for new data.
+manifest import is supported for existing CSVs with VSYNC timestamps, but timestamps alone
+cannot attest device boot identity, authenticity or APK provenance. Use the paired capture
+runner for new data.
 
 Remaining U10 gates: real release-like builds, physical device runs, actual input-to-present
 via frame timeline/Perfetto, GPU/RenderThread, process CPU/PSS/RSS/Java/native/graphics memory,

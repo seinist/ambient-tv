@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from ui_performance_ab import MIN_PAIRS, SCHEMA, digest, manifest, metrics, need
+from ui_performance_ab import MIN_PAIRS, SCHEMA, compare, digest, manifest, metrics, need, validate_intervals
 
 PACKAGE = "com.ambient.tv.uiperfaudit"
 TEST = PACKAGE + ".test"
@@ -83,6 +83,10 @@ def capture(args, output, run=command, sleep=time.sleep):
         need(frozen.get("schema") == SCHEMA and frozen.get("pairs", 0) >= MIN_PAIRS
              and frozen.get("baseline_sha") == baseline["commit"] and frozen.get("configuration") == config
              and set(frozen.get("noise", {})) == set(phases), "Frozen calibration does not match this capture")
+        intervals = frozen.get("calibration_vsync_intervals")
+        need(isinstance(intervals, list) and len(intervals) == 2 * frozen["pairs"],
+             "Missing calibration capture intervals")
+        validate_intervals(intervals)
         frozen_sha = digest(args.frozen)
     else:
         need(args.frozen is None, "A/A calibration must not consume a frozen gate")
@@ -140,7 +144,11 @@ def capture(args, output, run=command, sleep=time.sleep):
     # Do not publish a completed manifest until the complete capture validates.
     pending = output / "manifest.pending.json"
     pending.write_text(json.dumps(result, indent=2) + "\n")
-    manifest(pending, args.mode)
+    if args.mode == "ab":
+        # Regression/inconclusive is a valid completed measurement; invalid provenance is not.
+        compare(pending, args.frozen)
+    else:
+        manifest(pending, args.mode)
     pending.replace(target)
     return target
 

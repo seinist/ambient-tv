@@ -35,11 +35,14 @@ class PairedGateTest(unittest.TestCase):
                                          intended_vsync_ns=vsync, actual_vsync_ns=vsync + 1))
         return path.name
 
-    def make_manifest(self, mode, deltas, **kwargs):
+    def make_manifest(self, mode, deltas, *, baseline_delta=0, **kwargs):
         pairs = []
         for i, delta in enumerate(deltas):
-            pairs.append({"a": self.make_csv(0), "b": self.make_csv(delta, **kwargs),
-                          "order": "ab" if i % 2 == 0 else "ba"})
+            order = "ab" if i % 2 == 0 else "ba"
+            pair = {"order": order}
+            for side in order:
+                pair[side] = self.make_csv(baseline_delta) if side == "a" else self.make_csv(delta, **kwargs)
+            pairs.append(pair)
         path = self.root / f"{mode}-{self.seq}.json"
         path.write_text(json.dumps(dict(mode=mode, baseline_sha="a" * 40,
             other_sha=("a" if mode == "aa" else "b") * 40, configuration=self.config,
@@ -89,6 +92,15 @@ class PairedGateTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Overlapping VSYNC"):
             manifest(path, "ab")
 
+    def test_declared_order_must_match_capture_clock(self):
+        path = self.make_manifest("ab", [-20] * 5)
+        data = json.loads(path.read_text())
+        pair = data["pairs"][1]
+        pair["a"], pair["b"] = pair["b"], pair["a"]
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "out-of-order"):
+            manifest(path, "ab")
+
     def test_edited_calibration_capture_cannot_be_reused(self):
         path = self.make_manifest("ab", [-20] * 5)
         data = json.loads(path.read_text())
@@ -115,11 +127,7 @@ class PairedGateTest(unittest.TestCase):
     def test_unstable_calibration_and_baseline_drift(self):
         with self.assertRaisesRegex(ValueError, "Unstable baseline"):
             freeze(self.make_manifest("aa", [1_000_000]*5))
-        path = self.make_manifest("ab", [-20]*5)
-        data = json.loads(path.read_text())
-        for pair in data["pairs"]:
-            pair["a"] = self.make_csv(100)
-        path.write_text(json.dumps(data))
+        path = self.make_manifest("ab", [-20]*5, baseline_delta=100)
         result = compare(path, self.frozen)
         self.assertEqual("inconclusive", result["verdict"])
         self.assertTrue(any(row["status"] == "unstable_baseline" for row in result["results"]))

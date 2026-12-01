@@ -83,9 +83,8 @@ def validate_intervals(intervals):
         need(isinstance(interval, list) and len(interval) == 2
              and all(type(value) is int and value > 0 for value in interval)
              and interval[0] <= interval[1], "Invalid capture interval")
-    ordered = sorted(intervals)
-    need(all(previous[1] < current[0] for previous, current in zip(ordered, ordered[1:])),
-         "Overlapping VSYNC capture intervals")
+    need(all(previous[1] < current[0] for previous, current in zip(intervals, intervals[1:])),
+         "Overlapping VSYNC capture intervals or out-of-order capture")
 
 
 def manifest(path, mode):
@@ -121,7 +120,8 @@ def manifest(path, mode):
              "Reused raw capture content")
         seen_hashes.update(pair_hashes)
         hashes.append(pair_hashes)
-        intervals.extend(item[1] for item in captured)
+        # A/B metric arrays always use a,b order; timestamps use actual capture order.
+        intervals.extend(captured[0 if side == "a" else 1][1] for side in pair["order"])
         if "raw_sha256" in pair:
             need(pair["raw_sha256"] == hashes[-1], "Captured raw CSV changed")
         a, b = (item[0] for item in captured)

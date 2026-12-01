@@ -30,6 +30,7 @@ class CaptureTest(unittest.TestCase):
         self.run_id = 0
         self.failed = False
         self.replay_frames = False
+        self.replay_calibration = False
         calibration = argparse.Namespace(**vars(self.args))
         calibration.mode = "aa"
         calibration.candidate_sha = calibration.candidate_app = calibration.candidate_test = None
@@ -72,7 +73,8 @@ class CaptureTest(unittest.TestCase):
             writer.writeheader()
             for i in range(25):
                 row = dict.fromkeys(FIELDS, 1000+i-(50 if self.current == "b" else 0))
-                vsync = (1 if self.replay_frames else self.run_id) * 1_000_000 + i * 10
+                run = 1 if self.replay_frames else self.run_id - (10 if self.replay_calibration else 0)
+                vsync = run * 1_000_000 + i * 10
                 writer.writerow(dict(row, phase="home-depth/down", budget_ns=2000, dropped_reports=0,
                                      intended_vsync_ns=vsync, actual_vsync_ns=vsync + 1))
             return text.getvalue().encode()
@@ -159,6 +161,14 @@ class CaptureTest(unittest.TestCase):
                 capture(self.args, self.root/"replayed", run=self.fake_adb, sleep=lambda _: None)
         self.assertTrue((self.root/"replayed"/"manifest.pending.json").is_file())
         self.assertFalse((self.root/"replayed"/"manifest.json").exists())
+
+    def test_calibration_replay_does_not_publish_completed_manifest(self):
+        self.replay_calibration = True
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            with self.assertRaisesRegex(ValueError, "samples must be independent|Overlapping VSYNC"):
+                capture(self.args, self.root/"calibration-replay", run=self.fake_adb, sleep=lambda _: None)
+        self.assertTrue((self.root/"calibration-replay"/"manifest.pending.json").is_file())
+        self.assertFalse((self.root/"calibration-replay"/"manifest.json").exists())
 
     def test_failure_retains_log_but_not_completed_manifest(self):
         self.failed = True
