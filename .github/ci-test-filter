@@ -2,3 +2,4 @@
 com.ambient.tv.ui.player.PlaybackFrameDropOverlayTest
 com.ambient.tv.ui.player.backend.StopCrashGuardsTest
 com.ambient.tv.moonlight.MoonlightPcmDownmixTest
+com.ambient.tv.moonlight.MoonlightAvQueuePolicyTest
