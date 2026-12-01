@@ -17,31 +17,30 @@ struct svp_fel_sources {
     AmbientSvpQuality quality;
 };
 struct svp_fel_pair {
+    // The first output owns local sources; later phases reference that output attachment.
+    struct svp_fel_sources local;
     AVBufferRef *sources_ref;
     float phase;
 };
 static inline const struct svp_fel_sources *svp_fel_sources_get(const struct svp_fel_pair *pair)
 {
-    if(!pair||!pair->sources_ref||pair->sources_ref->size!=sizeof(struct svp_fel_sources))return NULL;
-    return (const struct svp_fel_sources *)pair->sources_ref->data;
+    if(!pair)return NULL;
+    if(!pair->sources_ref)return &pair->local;
+    if(pair->sources_ref->size!=sizeof(struct svp_fel_pair))return NULL;
+    const struct svp_fel_pair *owner=(const struct svp_fel_pair *)pair->sources_ref->data;
+    return owner&&!owner->sources_ref?&owner->local:NULL;
 }
 static inline const struct svp_fel_pair *svp_fel_get(const struct mp_image *img)
 {
     if(!img||!img->ambient_svp_pair||img->ambient_svp_pair->size!=sizeof(struct svp_fel_pair))return NULL;
     return (const struct svp_fel_pair *)img->ambient_svp_pair->data;
 }
-static inline void svp_fel_sources_free(void *opaque,uint8_t *data)
-{
-    (void)opaque;
-    struct svp_fel_sources *p=(struct svp_fel_sources *)data;
-    for(unsigned i=0;i<4;i++)mp_image_unrefp(&p->source[i]);
-    free(p);
-}
 static inline void svp_fel_pair_free(void *opaque,uint8_t *data)
 {
     (void)opaque;
     struct svp_fel_pair *p=(struct svp_fel_pair *)data;
-    av_buffer_unref(&p->sources_ref);
+    if(p->sources_ref)av_buffer_unref(&p->sources_ref);
+    else for(unsigned i=0;i<4;i++)mp_image_unrefp(&p->local.source[i]);
     free(p);
 }
 static inline bool svp_fel_eligible(const struct mp_image *a)
@@ -133,17 +132,24 @@ static inline bool svp_fel_push(struct svp_fel_schedule *s,struct mp_image *img,
     delta=next->pts-prev->pts;
     uint64_t tick=s->tick;
     unsigned count=0;
-    AVBufferRef *sources_ref=NULL;
     while(tick<UINT64_C(1000000000)){
         double pts=s->origin+(double)tick/target;
         if(pts>=next->pts-1e-8)break;
         double phase=(pts-prev->pts)/delta;
         if(count==SVP_FEL_PHASES||phase<-.25||phase>1)goto fail;
-        // Every output has a unique phase/PTS but shares the same immutable
-        // BL/EL source leases. Build them once, only for a valid batch.
-        if(!sources_ref){
-            struct svp_fel_sources *sources=calloc(1,sizeof(*sources));
-            if(!sources)goto fail;
+        struct mp_image *out=mp_image_new_ref(prev);
+        if(!out)goto fail;
+        struct svp_fel_pair *p=calloc(1,sizeof(*p));
+        if(!p){mp_image_unrefp(&out);goto fail;}
+        p->phase=(float)fmax(0,phase);
+        // The first attachment owns the immutable BL/EL references. Later
+        // phases retain it, never each other. A one-phase batch needs no
+        // extra allocation, and releasing the first output is safe.
+        if(count){
+            p->sources_ref=av_buffer_ref(s->outputs[0]->ambient_svp_pair);
+            if(!p->sources_ref){svp_fel_pair_free(NULL,(uint8_t *)p);mp_image_unrefp(&out);goto fail;}
+        }else{
+            struct svp_fel_sources *sources=&p->local;
             sources->source[0]=mp_image_new_ref(prev);sources->source[1]=mp_image_new_ref(next);
             sources->ids[0]=s->previous_id;sources->ids[1]=next_id;sources->quality=*quality;
             if(extended&&s->older){
@@ -152,17 +158,9 @@ static inline bool svp_fel_push(struct svp_fel_schedule *s,struct mp_image *img,
             }
             if(!sources->source[0]||!sources->source[1]||
                 (extended&&s->older&&(!sources->source[2]||!sources->source[3]))){
-                svp_fel_sources_free(NULL,(uint8_t *)sources);goto fail;
+                svp_fel_pair_free(NULL,(uint8_t *)p);mp_image_unrefp(&out);goto fail;
             }
-            sources_ref=av_buffer_create((uint8_t *)sources,sizeof(*sources),svp_fel_sources_free,NULL,AV_BUFFER_FLAG_READONLY);
-            if(!sources_ref){svp_fel_sources_free(NULL,(uint8_t *)sources);goto fail;}
         }
-        struct mp_image *out=mp_image_new_ref(prev);
-        if(!out)goto fail;
-        struct svp_fel_pair *p=calloc(1,sizeof(*p));
-        if(!p){mp_image_unrefp(&out);goto fail;}
-        p->sources_ref=av_buffer_ref(sources_ref);p->phase=(float)fmax(0,phase);
-        if(!p->sources_ref){svp_fel_pair_free(NULL,(uint8_t *)p);mp_image_unrefp(&out);goto fail;}
         out->ambient_svp_pair=av_buffer_create((uint8_t *)p,sizeof(*p),svp_fel_pair_free,NULL,AV_BUFFER_FLAG_READONLY);
         if(!out->ambient_svp_pair){
             svp_fel_pair_free(NULL,(uint8_t *)p);mp_image_unrefp(&out);goto fail;
@@ -171,7 +169,6 @@ static inline bool svp_fel_push(struct svp_fel_schedule *s,struct mp_image *img,
         s->outputs[count++]=out;tick++;
     }
     if(!count)goto fail;
-    av_buffer_unref(&sources_ref);
     if(extended){
         mp_image_unrefp(&s->older);s->older=prev;s->older_id=s->previous_id;
         s->previous=next;s->previous_id=next_id;s->lookahead=img;s->lookahead_id=id;
@@ -180,7 +177,6 @@ static inline bool svp_fel_push(struct svp_fel_schedule *s,struct mp_image *img,
     return true;
 fail:
     for(unsigned i=0;i<count;i++)mp_image_unrefp(&s->outputs[i]);
-    av_buffer_unref(&sources_ref);
     return false;
 }
 #endif

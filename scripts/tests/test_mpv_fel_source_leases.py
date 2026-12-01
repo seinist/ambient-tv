@@ -68,7 +68,7 @@ static void check_batch(struct svp_fel_schedule *s,unsigned expected,bool extend
         assert(fabs(s->outputs[i]->pts-(sources->source[0]->pts+i/192.0))<1e-8);
         assert(s->outputs[i]->pkt_duration==1.0/192 && s->outputs[i]->nominal_fps==192);
     }
-    assert(first->sources_ref->b->refs==expected);
+    assert(!first->sources_ref && s->outputs[0]->ambient_svp_pair->b->refs==expected);
 }
 static void normal(bool extended) {
     struct svp_fel_schedule s={0};AmbientSvpQuality q={extended,99};
@@ -78,7 +78,9 @@ static void normal(bool extended) {
     assert(svp_fel_push(&s,b,24,192,&q));
     if(extended)assert(svp_fel_push(&s,image_new(2.0/24),24,192,&q));
     check_batch(&s,8,extended);assert(image_refs==10);
+    struct mp_image *first=svp_fel_take(&s);
     struct mp_image *saved=svp_fel_take(&s),*o;
+    mp_image_unrefp(&first);
     while((o=svp_fel_take(&s)))mp_image_unrefp(&o);
     if(extended){
         image_refs=0;
@@ -118,7 +120,20 @@ static void failures(bool extended){
     }
     assert(failed>40&&succeeded>0);
 }
-int main(void){normal(false);normal(true);failures(false);failures(true);return 0;}
+static void single_phase(void){
+    struct svp_fel_schedule s={0};AmbientSvpQuality q={false,99};
+    assert(svp_fel_push(&s,image_new(0),24,25,&q));
+    assert(svp_fel_push(&s,image_new(1.0/24),24,25,&q));
+    struct mp_image *o;while((o=svp_fel_take(&s)))mp_image_unrefp(&o);
+    image_refs=0;
+    assert(svp_fel_push(&s,image_new(2.0/24),24,25,&q));
+    assert(s.count==1&&image_refs==3);
+    const struct svp_fel_pair *p=svp_fel_get(s.outputs[0]);
+    assert(!p->sources_ref&&s.outputs[0]->ambient_svp_pair->b->refs==1);
+    assert(svp_fel_sources_get(p)==&p->local&&live_buffers==1);
+    svp_fel_reset(&s);assert(!live_images&&!live_buffers);
+}
+int main(void){normal(false);normal(true);failures(false);failures(true);single_phase();return 0;}
 '''
 
 
