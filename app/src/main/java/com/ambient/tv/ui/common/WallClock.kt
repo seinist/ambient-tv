@@ -21,12 +21,14 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -120,9 +122,14 @@ fun AmbientClock(
     /** An integrated second-line accessory shares the date baseline without moving the time. */
     dateTrailing: (@Composable () -> Unit)? = null,
 ) {
-    val now by rememberWallClock(settings.seconds)
+    val clock = rememberWallClock(settings.seconds)
     val timeFormatter = rememberTimeFormatter(rememberUse24Hour(settings), settings.seconds)
     val dateFormatter = rememberDateFormatter(settings.date)
+    // The date label must not recompose at the seconds/minutes cadence of the clock.
+    // The date-only projection still changes immediately on midnight and time-zone broadcasts.
+    val calendarDate by remember(clock) {
+        derivedStateOf(structuralEqualityPolicy()) { clock.value.toLocalDate() }
+    }
     val (timeSize, dateSize) = when (settings.size) {
         ClockSettings.SIZE_SMALL -> 18.sp to 11.sp
         ClockSettings.SIZE_LARGE -> 30.sp to 14.sp
@@ -149,7 +156,7 @@ fun AmbientClock(
     val time: @Composable () -> Unit = {
         // Text can shrink before a crowded TV header steals space from the action buttons.
         BasicText(
-            text = now.format(timeFormatter),
+            text = clock.value.format(timeFormatter),
             style = LocalTextStyle.current.merge(style).merge(TextStyle(
                 color = timeColor, fontSize = timeSize, fontWeight = weight, fontFamily = family,
             )),
@@ -161,7 +168,7 @@ fun AmbientClock(
         )
     }
     val date: @Composable (Modifier) -> Unit = { dateModifier ->
-        if (dateFormatter != null) Text(now.format(dateFormatter), modifier = dateModifier, color = dateColor, fontSize = dateSize,
+        if (dateFormatter != null) Text(remember(calendarDate, dateFormatter) { calendarDate.format(dateFormatter) }, modifier = dateModifier, color = dateColor, fontSize = dateSize,
             fontWeight = FontWeight.Medium, fontFamily = family, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
     }
     if (settings.dateBeside) {
