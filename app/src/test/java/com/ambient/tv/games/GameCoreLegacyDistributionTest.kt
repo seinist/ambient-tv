@@ -28,10 +28,11 @@ class GameCoreLegacyDistributionTest {
             putShort(16, 3); putShort(18, machine.toShort())
             if (is64) {
                 putLong(32, 64); putShort(54, 56); putShort(56, 1)
-                putInt(64, 1); putLong(112, 16384)
+                // Nonempty PT_LOAD covering the file (p_filesz/p_memsz), 16 KiB aligned.
+                putInt(64, 1); putLong(96, 160); putLong(104, 160); putLong(112, 16384)
             } else {
                 putInt(28, 52); putShort(42, 32); putShort(44, 1)
-                putInt(52, 1); putInt(80, 16384)
+                putInt(52, 1); putInt(68, 160); putInt(72, 160); putInt(80, 16384)
             }
             put(150, marker.toByte())
             array()
