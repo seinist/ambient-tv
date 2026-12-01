@@ -56,7 +56,7 @@ class ThemeProjectionTest {
                     }
                 }
             }
-            lateinit var original: Color
+            var original = Color.Unspecified
             rule.runOnIdle {
                 original = parentPrimary
                 val eligible = com.ambient.tv.ui.display.UiHdrEligibility(
