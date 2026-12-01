@@ -42,6 +42,18 @@ internal inline fun activeArtworkNetworkState(
     fallback: @Composable () -> ArtworkNetworkState,
 ): ArtworkNetworkState = if (candidateIndex == 0) primary else fallback()
 
+/**
+ * Successful backdrops freeze their request's network state. The incoming image shares
+ * its already-observed state; only an unresolved outgoing layer needs a separate observer.
+ */
+@Composable
+internal inline fun backdropArtworkNetworkState(
+    successful: ArtworkNetworkState?,
+    current: ArtworkNetworkState,
+    matchesCurrent: Boolean,
+    observeOutgoing: @Composable () -> ArtworkNetworkState,
+): ArtworkNetworkState = successful ?: if (matchesCurrent) current else observeOutgoing()
+
 /** A revision of another post does not invalidate this tile's composition. */
 @Composable
 internal fun rememberMonogramArtworkKey(model: String?): String? {
