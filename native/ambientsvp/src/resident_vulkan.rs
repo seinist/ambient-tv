@@ -12,6 +12,7 @@ mod hdr_stats;
 use hdr_stats::{HdrWindow,HdrResult,HdrTrack,StatsJob,StatsPipelines,HdrScene,SceneResult,TwoPass,LegacySceneResult};
 
 const MAX_PHASES:usize=8;
+const MAX_HELD_IMAGES:usize=5;
 const MAX_IN_FLIGHT:u32=4;
 const MAX_PIXELS:u64=3840*2160;
 const HD_PIXELS:u64=1920*1080;
@@ -605,7 +606,7 @@ pub struct VulkanPair{
     hdr_jobs:[Option<StatsJob>;MAX_PHASES],
     fence:vk::Fence,
     #[cfg(target_os="android")]
-    ahb_inputs:Option<Vec<*const crate::ahb_vulkan::Job>>,
+    ahb_inputs:Option<[*const crate::ahb_vulkan::Job;4]>,
 }
 impl Drop for VulkanPair{
     fn drop(&mut self){unsafe{
@@ -619,7 +620,7 @@ impl Drop for VulkanPair{
         #[cfg(target_os="android")]
         if let Some(inputs)=self.ahb_inputs.take(){
             let lost=self.core.lost.load(Ordering::Acquire);
-            for p in inputs{(&*p).release_consumer(lost);}
+            for p in inputs.into_iter().filter(|p|!p.is_null()){(&*p).release_consumer(lost);}
         }
         let counter=if self.auxiliary{&self.core.aux_in_flight}else{&self.core.in_flight};
         counter.fetch_sub(1,Ordering::AcqRel);
@@ -670,10 +671,10 @@ impl VulkanPair{
             ];
             p.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1+MAX_PHASES as u32+extra)
                 .pool_sizes(&pool_sizes),None).map_err(err)?;
-            let mut layouts=vec![c.synthesis.set;MAX_PHASES+1];layouts[0]=c.motion.set;
-            if let Some((q,_,_))=&c.quality{layouts.push(q.set);}
+            let mut layouts=[c.synthesis.set;MAX_PHASES+2];layouts[0]=c.motion.set;
+            if let Some((q,_,_))=&c.quality{layouts[MAX_PHASES+1]=q.set;}
             p.sets=d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(p.pool)
-                .set_layouts(&layouts)).map_err(err)?;
+                .set_layouts(&layouts[..MAX_PHASES+1+extra as usize])).map_err(err)?;
         }
         Ok(p)
     }
@@ -1023,11 +1024,35 @@ pub unsafe extern "C" fn ambient_svp_vk_create_quality(instance:vk::Instance,phy
         p
     })).unwrap_or(ptr::null_mut())
 }
+// Null entries are padding, or views not reached before a driver failure.
+// Cleanup stays explicit: submitted views must survive until fence retirement.
+fn live_held_views(views:[vk::ImageView;MAX_HELD_IMAGES])->impl Iterator<Item=vk::ImageView>{
+    views.into_iter().filter(|view|*view!=vk::ImageView::null())
+}
+
+#[cfg(test)]
+#[test]
+fn held_view_storage_preserves_partial_creation_and_ticket_transfer(){
+    use ash::vk::Handle;
+    for count in [2usize,3,MAX_HELD_IMAGES]{
+        for created in 0..=count{
+            let mut views=[vk::ImageView::null();MAX_HELD_IMAGES];
+            for (i,view) in views[..created].iter_mut().enumerate(){
+                *view=vk::ImageView::from_raw(i as u64+1);
+            }
+            let expected:Vec<_>=(1..=created as u64).collect();
+            let ticket=std::mem::replace(&mut views,[vk::ImageView::null();MAX_HELD_IMAGES]);
+            assert_eq!(live_held_views(ticket).map(|view|view.as_raw()).collect::<Vec<_>>(),expected);
+            assert_eq!(live_held_views(views).count(),0);
+        }
+    }
+}
+
 /// A submitted held-image job owns the native command resources until its
 /// actual fence retires. The caller retains the images and semaphores.
 pub struct HeldSubmission {
     core:Arc<Core>,commands:Option<HeldCommands>,
-    views:Vec<vk::ImageView>,pair:*mut VulkanPair,
+    views:[vk::ImageView;MAX_HELD_IMAGES],pair:*mut VulkanPair,
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_vk_retire_held(job:*mut HeldSubmission,wait:u32)->i32{
@@ -1077,7 +1102,7 @@ unsafe fn retire_held_with(job:*mut HeldSubmission,wait:u32,consume:impl FnOnce(
     if lost{j.core.lost.store(true,Ordering::Release);}
     unsafe{
         if lost||ambient_svp_vk_release(j.pair)!=1{drop(Box::from_raw(j.pair));}
-        for view in j.views{j.core.device.destroy_image_view(view,None);}
+        for view in live_held_views(j.views){j.core.device.destroy_image_view(view,None);}
         if let Some(commands)=j.commands{commands.recycle(&j.core);}
     }
     if lost{3}else if captured{1}else{2}
@@ -1193,7 +1218,9 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
         let mut commands=match HeldCommands::acquire(core,family){Ok(x)=>Some(x),Err(_)=>return -1};
         let cmd=commands.as_ref().unwrap().cmd;
         let fence=commands.as_ref().unwrap().fence;
-        let mut views=Vec::with_capacity(count as usize);
+        // count is validated above; unused entries are null, including after a
+        // partial creation failure. No heap storage is needed for held views.
+        let mut views=[vk::ImageView::null();MAX_HELD_IMAGES];
         let mut pair=ptr::null_mut();
         let mut submitted=false;
         let mut fence_retired=false;
@@ -1202,7 +1229,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
         // async submission must not need any fallible allocation.
         let mut ticket=(!async_job.is_null()).then(||Box::new(HeldSubmission{
             core:core.clone(),commands:None,
-            views:Vec::new(),pair:ptr::null_mut(),
+            views:[vk::ImageView::null();MAX_HELD_IMAGES],pair:ptr::null_mut(),
         }));
         let mut deferred=false;
         let source_ids=core.held_source_ids.lock().unwrap_or_else(|e|e.into_inner()).take();
@@ -1224,11 +1251,11 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
         }
         let mut publish_cache=false;
         let result=catch_unwind(AssertUnwindSafe(||->Result<()>{
-            for &image in images{
-                views.push(d.create_image_view(&vk::ImageViewCreateInfo::default().image(image)
+            for (slot,&image) in views.iter_mut().zip(images){
+                *slot=d.create_image_view(&vk::ImageViewCreateInfo::default().image(image)
                     .view_type(vk::ImageViewType::TYPE_2D).format(vk::Format::R16G16B16A16_SFLOAT)
                     .subresource_range(vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR)
-                        .level_count(1).layer_count(1)),None).map_err(err)?);
+                        .level_count(1).layer_count(1)),None).map_err(err)?;
             }
             d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default()
                 .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(err)?;
@@ -1273,12 +1300,12 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
                 if rc!=0{return Err("held HDR stats rejected".into());}
             }
             d.end_command_buffer(cmd).map_err(err)?;
-            let stages=vec![vk::PipelineStageFlags::ALL_COMMANDS;count as usize];
-            let wait_values=vec![0u64;count as usize];let signals=[signal];let values=[value];let submit_commands=[cmd];
+            let stages=[vk::PipelineStageFlags::ALL_COMMANDS;MAX_HELD_IMAGES];
+            let wait_values=[0u64;MAX_HELD_IMAGES];let signals=[signal];let values=[value];let submit_commands=[cmd];
             let mut timeline=vk::TimelineSemaphoreSubmitInfo::default()
-                .wait_semaphore_values(&wait_values).signal_semaphore_values(&values);
+                .wait_semaphore_values(&wait_values[..waits.len()]).signal_semaphore_values(&values);
             let submit=vk::SubmitInfo::default().push_next(&mut timeline).wait_semaphores(waits)
-                .wait_dst_stage_mask(&stages).command_buffers(&submit_commands).signal_semaphores(&signals);
+                .wait_dst_stage_mask(&stages[..waits.len()]).command_buffers(&submit_commands).signal_semaphores(&signals);
             #[cfg(test)]
             core.held_test_stage.store(1,Ordering::SeqCst); // inside vkQueueSubmit
             let submit_result=d.queue_submit(queue,&[submit],fence);
@@ -1298,7 +1325,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
             if let Some(mut job)=ticket.take(){
                 // Even a rejected seal cannot revoke a successful queue
                 // submit. Publish ownership; the fence is authoritative.
-                job.commands=commands.take();job.views=std::mem::take(&mut views);job.pair=pair;
+                job.commands=commands.take();job.views=std::mem::replace(&mut views,[vk::ImageView::null();MAX_HELD_IMAGES]);job.pair=pair;
                 *async_job=Box::into_raw(job);
                 deferred=true;
                 return if sealed{Ok(())}else{Err("submitted pair seal failed".into())};
@@ -1326,7 +1353,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
             // A panic after queue_submit must not force a live renderer to
             // wait for queue idle. Preserve all ownership in its ticket.
             if let Some(mut job)=ticket.take(){
-                job.commands=commands.take();job.views=std::mem::take(&mut views);job.pair=pair;
+                job.commands=commands.take();job.views=std::mem::replace(&mut views,[vk::ImageView::null();MAX_HELD_IMAGES]);job.pair=pair;
                 *async_job=Box::into_raw(job);
                 return 1;
             }
@@ -1351,7 +1378,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
                 // query fails. Discard rather than reuse the bundle.
                 drop(Box::from_raw(pair));
             }
-            for view in views{d.destroy_image_view(view,None);}
+            for view in live_held_views(views){d.destroy_image_view(view,None);}
             if let Some(commands)=commands.take(){commands.recycle(core);}
             return if lost{-1}else if result.is_err(){1}else{0};
         }
@@ -1359,7 +1386,7 @@ unsafe fn render_held_impl(s:*const VulkanResident,queue:vk::Queue,family:u32,
         // Destroy the unsubmitted command buffer before releasing descriptors.
         drop(commands.take());
         if !submitted&&!pair.is_null(){ambient_svp_vk_cancel(pair);}
-        for view in views{d.destroy_image_view(view,None);}
+        for view in live_held_views(views){d.destroy_image_view(view,None);}
         if result.is_ok(){0}else{-1}
     })).unwrap_or(-2)
 }
@@ -1496,7 +1523,7 @@ pub unsafe extern "C" fn ambient_svp_vk_begin_ahb(s:*const VulkanResident,comman
         let (Some(pa),Some(pb))=(convert(a),convert(b))else{return ptr::null_mut();};
         let Ok(mut pair)=VulkanPair::new(core,command,pa,pb)else{return ptr::null_mut();};
         unsafe{(&*a).retain_consumer();(&*b).retain_consumer();}
-        pair.ahb_inputs=Some(vec![a,b]);
+        pair.ahb_inputs=Some([a,b,ptr::null(),ptr::null()]);
         unsafe{pair.analyse();}
         Box::into_raw(Box::new(pair))
     })).unwrap_or(ptr::null_mut())
@@ -1517,7 +1544,7 @@ pub(crate) unsafe fn begin_ahb_extended(s:*const VulkanResident,command:vk::Comm
         else{return ptr::null_mut();};
     let pair=unsafe{ambient_svp_vk_begin_extended(s,command,&pp,&pa,&pb,&pn)};
     if !pair.is_null(){
-        let inputs=vec![past,a,b,next];
+        let inputs=[past,a,b,next];
         for &p in &inputs{unsafe{(&*p).retain_consumer();}}
         unsafe{(*pair).ahb_inputs=Some(inputs);}
     }
