@@ -59,6 +59,13 @@ class QualificationTest(unittest.TestCase):
         marker="RENDERER MATRIX CASE PASSED\n"
         ok="INSTRUMENTATION_CODE: -1\n"
         cases=[(marker+ok,True), (marker+ok.replace("\n"," \r\n"),True),
+               ("INSTRUMENTATION_RESULT: stream="+marker+ok,True),
+               ("INSTRUMENTATION_RESULT: stream="+marker.replace("\n"," \t\r\n")+ok,True),
+               ("NOT "+marker+ok,False),
+               (marker.rstrip()+" but invalid\n"+ok,False),
+               ("INSTRUMENTATION_STATUS: stream="+marker+ok,False),
+               ("INSTRUMENTATION_RESULT: stream=NOT "+marker+ok,False),
+               (marker+marker+ok,False),
                (marker,False), (marker+"INSTRUMENTATION_CODE: 0\n",False),
                (marker+ok+ok,False), (marker+ok+"INSTRUMENTATION_CODE: 0\n",False),
                (ok,False), (marker+ok+"FAIL: late error\n",False),

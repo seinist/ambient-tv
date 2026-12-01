@@ -8,7 +8,8 @@ import re
 
 def renderer_matrix_passed(run: str) -> bool:
     codes = re.findall(r"^INSTRUMENTATION_CODE:[^\r\n]*", run, re.MULTILINE)
-    return ("RENDERER MATRIX CASE PASSED" in run and
+    markers = re.findall(r"^(?:INSTRUMENTATION_RESULT: stream=)?RENDERER MATRIX CASE PASSED[ \t]*\r?$", run, re.MULTILINE)
+    return (len(markers) == 1 and
             not re.search(r"FAIL:|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=", run) and
             len(codes) == 1 and re.fullmatch(r"INSTRUMENTATION_CODE: -1[ \t]*", codes[0]) is not None)
 
