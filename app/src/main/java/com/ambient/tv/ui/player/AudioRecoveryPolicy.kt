@@ -74,12 +74,13 @@ internal fun shouldConvertAudioOnServer(
     if (source <= 2 || requested.channels in STEREO_MIXES) return false
     val codec = normalizeSourceCodec(sourceCodec)
     val forced = route.forcedBy(requested)
+    val rejects = AudioCodecRejects.snapshot()
     if (requested.permitsBitstream(sourcePassthrough) && codec != null &&
-        codec in forced.passthrough && codec in requested.allowedCodecs && codec !in AudioCodecRejects.snapshot()) return false
+        codec in forced.passthrough && codec in requested.allowedCodecs && codec !in rejects) return false
     // A supported decoder can mix to PCM locally; a lossy server AAC encode cannot improve
     // that. Only convert a supported source when encoded output preserves additional channels.
     val pcm = requested.pcmChannels(route.pcmChannels)
-    val target = serverAudioTarget(requested, route, source, sourcePassthrough)
+    val target = serverAudioTargetForSnapshot(requested, route, source, sourcePassthrough, rejects)
     return pcm < minOf(source, 6) && serverAudioTargetIsEncoded(target) && target != codec
 }
 
@@ -104,9 +105,15 @@ internal fun serverConversionOptions(options: AudioOptions, forceStereoPcm: Bool
     }
 
 internal fun serverAudioTarget(options: AudioOptions, route: AudioRouteCapabilities, sourceChannels: Int?, sourcePassthrough: Boolean = false): String {
-    val requested = options.normalized()
+    return serverAudioTargetForSnapshot(options.normalized(), route, sourceChannels, sourcePassthrough, AudioCodecRejects.snapshot())
+}
+
+/** A single immutable rejection snapshot governs both source and replacement decisions. */
+private fun serverAudioTargetForSnapshot(
+    requested: AudioOptions, route: AudioRouteCapabilities, sourceChannels: Int?,
+    sourcePassthrough: Boolean, rejects: Set<String>,
+): String {
     val forced = route.forcedBy(requested)
-    val rejects = AudioCodecRejects.snapshot()
     fun confirmed(codec: String) = codec in forced.passthrough && codec in requested.allowedCodecs && codec !in rejects
     val source = sourceChannels ?: 0
     val pcm = requested.pcmChannels(route.pcmChannels)
