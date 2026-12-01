@@ -85,7 +85,7 @@ jobs:
           }
           # Normalize the original mixed release without losing its historical V4 content.
           if gh release view "$LEGACY_TAG" --json isDraft,isPrerelease,assets > "$RUNNER_TEMP/legacy-release.json" &&
-             jq -e 'any(.assets[]; .name | test("^shader-pack-v[234]\\\.zip(\\\.manifest\\\.(json|sig))?$"))' "$RUNNER_TEMP/legacy-release.json" >/dev/null; then
+             jq -e 'any(.assets[]; .name | test("^shader-pack-v[234][.]zip([.]manifest[.](json|sig))?$"))' "$RUNNER_TEMP/legacy-release.json" >/dev/null; then
             jq -e '(.isDraft == false) and (.isPrerelease == false)' "$RUNNER_TEMP/legacy-release.json" >/dev/null
             if jq -e 'any(.assets[]; .name == "shader-pack-v4.zip")' "$RUNNER_TEMP/legacy-release.json" >/dev/null; then
               legacy_dir="$RUNNER_TEMP/legacy-shaders"
