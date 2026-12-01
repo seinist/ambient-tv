@@ -173,17 +173,17 @@ internal class StereoDownmixMatrix(layout: List<PcmSpeaker>, centerBoostDb: Int 
     }
 }
 
-/** Instant attack and a smooth release; both channels share gain to preserve stereo balance. */
+/** Instant attack and a smooth release; all channels share gain to preserve the sound image. */
 internal class StereoPeakLimiter(sampleRate: Int) {
     private val release = 1.0 - exp(-1.0 / (sampleRate * 0.05))
     private var gain = 1.0
 
     fun process(frame: FloatArray) {
-        val peak = max(abs(frame[0]), abs(frame[1])).toDouble()
+        var peak = 0.0
+        for (sample in frame) peak = max(peak, abs(sample.toDouble()))
         val target = if (peak > 0.95) 0.95 / peak else 1.0
         gain = if (target < gain) target else gain + release * (target - gain)
-        frame[0] = (frame[0] * gain).toFloat()
-        frame[1] = (frame[1] * gain).toFloat()
+        for (i in frame.indices) frame[i] = (frame[i] * gain).toFloat()
     }
 }
 
