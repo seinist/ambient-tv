@@ -54,10 +54,14 @@ internal data class Media3ComputePass(
     val source: String,
 )
 
-private fun media3ComputeDimension(meta: String?, axis: String): Int? {
+private val MEDIA3_COMPUTE_WIDTH = Regex("""LUMA\.w(?:\s+(\d+(?:\.0+)?)\s+\*)?""")
+private val MEDIA3_COMPUTE_HEIGHT = Regex("""LUMA\.h(?:\s+(\d+(?:\.0+)?)\s+\*)?""")
+private val MEDIA3_COMPUTE_MARKER = Regex("(?m)^//!DESC ")
+private val MEDIA3_COMPUTE_WHITESPACE = Regex("\\s+")
+
+private fun media3ComputeDimension(meta: String?, pattern: Regex): Int? {
     if (meta == null) return 1
-    val m = Regex("""LUMA\.""" + axis + """(?:\s+(\d+(?:\.0+)?)\s+\*)?""")
-        .matchEntire(meta.trim()) ?: return null
+    val m = pattern.matchEntire(meta.trim()) ?: return null
     return m.groupValues[1].takeIf(String::isNotBlank)?.toDoubleOrNull()?.toInt() ?: 1
 }
 
@@ -69,36 +73,31 @@ internal fun media3ComputePasses(key: String, text: String): List<Media3ComputeP
     if (key in MEDIA3_CUNNY_QUANTIZED_SCALERS &&
         ("GL_EXT_spirv_intrinsics" !in text || "spirv_instruction" !in text)) return null
     val expectedCount = if (key in MEDIA3_ARTCNN_SCALERS) 8 else 4
-    val marks = Regex("(?m)^//!DESC ").findAll(text).map { it.range.first }.toList()
+    val marks = MEDIA3_COMPUTE_MARKER.findAll(text).map { it.range.first }.toList()
     if (marks.size != expectedCount) return null
     val known = mutableSetOf("LUMA")
     val parsed = mutableListOf<Media3ComputePass>()
     marks.forEachIndexed { index, at ->
-        val lines = text.substring(at, marks.getOrNull(index + 1) ?: text.length).lines()
-        val description = lines.firstOrNull()?.removePrefix("//!DESC ")?.trim() ?: return null
-        val compute = lines.firstOrNull { it.startsWith("//!COMPUTE ") }
-            ?.removePrefix("//!COMPUTE ")?.trim()?.split(Regex("\\s+"))
+        val block = media3HookBlock(text, at, marks.getOrNull(index + 1) ?: text.length,
+            readComputeMetadata = true)
+        val metadata = checkNotNull(block.computeMetadata)
+        val description = block.firstLine.removePrefix("//!DESC ").trim()
+        val compute = metadata.compute?.trim()?.split(MEDIA3_COMPUTE_WHITESPACE)
             ?.mapNotNull(String::toIntOrNull) ?: return null
         if (compute.size != 4 || compute.any { it <= 0 } ||
             compute[2].toLong() * compute[3] > 1024) return null
-        val binds = lines.filter { it.startsWith("//!BIND ") }
-            .map { it.removePrefix("//!BIND ").trim() }
-        val saves = lines.filter { it.startsWith("//!SAVE ") }
-            .map { it.removePrefix("//!SAVE ").trim() }
+        val binds = block.bindings
+        val saves = block.saves
         val out = saves.singleOrNull()
         val last = index == marks.lastIndex
-        if (!lines.any { it == "//!HOOK LUMA" } || binds.isEmpty() ||
+        if (!metadata.hasLumaHook || binds.isEmpty() ||
             binds.distinct().size != binds.size || binds.any { it !in known } ||
             (last && out != null) || (!last && out == null) ||
             (out != null && (out in known || out in binds))) return null
-        val w = media3ComputeDimension(
-            lines.firstOrNull { it.startsWith("//!WIDTH ") }?.removePrefix("//!WIDTH "),
-            "w") ?: return null
-        val h = media3ComputeDimension(
-            lines.firstOrNull { it.startsWith("//!HEIGHT ") }?.removePrefix("//!HEIGHT "),
-            "h") ?: return null
+        val w = media3ComputeDimension(metadata.width, MEDIA3_COMPUTE_WIDTH) ?: return null
+        val h = media3ComputeDimension(metadata.height, MEDIA3_COMPUTE_HEIGHT) ?: return null
         if (w !in 1..4 || h !in 1..2) return null
-        val body = lines.filterNot { it.startsWith("//!") }.joinToString("\n").trim()
+        val body = block.body
         if (!body.contains("void hook()") || "#version" in body) return null
         parsed += Media3ComputePass(description, binds, out,
             compute[0], compute[1], compute[2], compute[3], w, h, body)
