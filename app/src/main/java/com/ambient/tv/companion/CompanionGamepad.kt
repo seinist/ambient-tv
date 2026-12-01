@@ -42,6 +42,9 @@ internal val COMPANION_GAMEPAD_CONFIRM = setOf("ok_down", "ok_up", "ok_cancel", 
 private val COMPANION_GAMEPAD_ACTIONS = COMPANION_GAMEPAD_NAVIGATION + COMPANION_GAMEPAD_CONFIRM +
     setOf("menu", "resume", "rewind")
 
+@Serializable
+data class CompanionRumble(val low: Int, val high: Int, val pulse: Long)
+
 /** The layout selection is advisory; the TV remains the authority for the active core. */
 @Serializable
 data class CompanionGamepadInfo(
@@ -67,6 +70,7 @@ data class CompanionGamepadInfo(
     val touchGameKey: String? = null,
     /** Optional game-scoped visual override from the TV, not a controller device selection. */
     val touchGameVariant: String? = null,
+    val rumble: CompanionRumble? = null,
 )
 
 internal val CompanionGamepadInfo.interactionMode: CompanionGamepadInteraction?
@@ -203,11 +207,13 @@ internal fun companionGamepadCriticalEdge(
 /**
  * Main-thread bridge between authenticated Companion TLS sessions and the active Libretro core.
  * Independent of TV remote-control leases: up to four paired phones can play together.
- * All entry points run on the main dispatcher (including release on socket teardown).
+ * Control-plane entry points remain on Main. A current Moonlight ticket can deliver continuous
+ * gameplay snapshots on the authenticated socket worker under the same session monitor.
  */
 object CompanionGamepadSession {
     private class Active(
-        val input: RetroPadInput,
+        val owner: Any,
+        val input: CompanionGamepadSink,
         var info: CompanionGamepadInfo,
         val onMenu: () -> Unit,
         val onPointer: (Int, CompanionPointerState?) -> Unit,
@@ -219,6 +225,7 @@ object CompanionGamepadSession {
         val claimRevisions: CompanionClaimRevisions = CompanionClaimRevisions(),
         var interactionContext: Any? = null,
         var confirm: Confirm? = null,
+        val rumble: MutableMap<Int, Pair<Int, Int>> = mutableMapOf(),
     )
 
     private class Confirm(val session: String, val revision: Long, val release: (Boolean) -> Unit) {
@@ -245,8 +252,9 @@ object CompanionGamepadSession {
     private val previousPointer = mutableMapOf<Int, CompanionPointerState>()
     private val previousMotion = mutableMapOf<Int, CompanionMotionState>()
     /** One owner for all retained pad edges and their latest ordinary analog sample. */
-    private class PadEdges {
-        val buttons = CompanionButtonEdgeGate()
+    private class PadEdges(moonlight: Boolean) {
+        val buttons = if (moonlight) CompanionButtonEdgeGate(minPressMs = 17L, minGapMs = 4L)
+            else CompanionButtonEdgeGate()
         val sticks = CompanionDiscreteStickGate()
         val triggers = CompanionTriggerEdges()
         var latest = CompanionGamepadState()
@@ -268,7 +276,7 @@ object CompanionGamepadSession {
                 else minOf(buttonDelay, stickDelay)
         }
 
-        fun publish(input: RetroPadInput, port: Int, mask: Int) {
+        fun publish(input: CompanionGamepadSink, port: Int, mask: Int) {
             val packet = latest
             input.remoteState(port, mask,
                 sticks.axis(0, packet.leftX), sticks.axis(1, packet.leftY),
@@ -279,6 +287,7 @@ object CompanionGamepadSession {
     }
 
     private val padEdges = mutableMapOf<String, PadEdges>()
+    private val acceptedConfig = mutableMapOf<String, com.ambient.tv.ui.gamepad.retro.RetroInputConfig>()
     private var rewindDeadline = 0L
     private var rewindDeadman: Runnable? = null
 
@@ -298,13 +307,15 @@ object CompanionGamepadSession {
         if (confirm.watchdog != null) return
         lateinit var task: Runnable
         task = Runnable {
-            if (confirm.watchdog !== task || game.confirm !== confirm) return@Runnable
-            if (active !== game || confirm.session !in ports ||
-                game.claimRevisions.revision(confirm.session) != confirm.revision) {
-                if (game.confirm === confirm) releaseConfirm(game)
-            } else {
-                val remaining = confirm.deadline - android.os.SystemClock.uptimeMillis()
-                if (remaining > 0L) handler.postDelayed(task, remaining) else releaseConfirm(game)
+            synchronized(CompanionGamepadSession) {
+                if (confirm.watchdog !== task || game.confirm !== confirm) return@Runnable
+                if (active !== game || confirm.session !in ports ||
+                    game.claimRevisions.revision(confirm.session) != confirm.revision) {
+                    if (game.confirm === confirm) releaseConfirm(game)
+                } else {
+                    val remaining = confirm.deadline - android.os.SystemClock.uptimeMillis()
+                    if (remaining > 0L) handler.postDelayed(task, remaining) else releaseConfirm(game)
+                }
             }
         }
         confirm.watchdog = task
@@ -336,13 +347,15 @@ object CompanionGamepadSession {
         if (rewindDeadman != null) return
         lateinit var task: Runnable
         task = Runnable {
-            if (rewindDeadman !== task) return@Runnable
-            if (!ownsInput(game, session, 0, revision) ||
-                game.rewindSession != session || game.rewindRevision != revision) {
-                stopRewind(game)
-            } else {
-                val remaining = rewindDeadline - android.os.SystemClock.uptimeMillis()
-                if (remaining > 0L) handler.postDelayed(task, remaining) else stopRewind(game)
+            synchronized(CompanionGamepadSession) {
+                if (rewindDeadman !== task) return@Runnable
+                if (!ownsInput(game, session, 0, revision) ||
+                    game.rewindSession != session || game.rewindRevision != revision) {
+                    stopRewind(game)
+                } else {
+                    val remaining = rewindDeadline - android.os.SystemClock.uptimeMillis()
+                    if (remaining > 0L) handler.postDelayed(task, remaining) else stopRewind(game)
+                }
             }
         }
         rewindDeadman = task
@@ -357,6 +370,7 @@ object CompanionGamepadSession {
                 it.releaseTask?.let(handler::removeCallbacks)
                 it.releaseTask = null
             }
+            acceptedConfig.remove(session)
         }
     }
 
@@ -377,14 +391,16 @@ object CompanionGamepadSession {
         edges.releaseTask?.let(handler::removeCallbacks)
         lateinit var task: Runnable
         task = Runnable {
-            if (padEdges[session] !== edges || edges.releaseTask !== task) return@Runnable
-            edges.releaseTask = null
-            if (ownsInput(game, session, port, revision)) {
-                val at = android.os.SystemClock.uptimeMillis()
-                val mask = edges.buttons.settle(at)
-                edges.sticks.settle(at)
-                edges.publish(game.input, port, mask)
-                if (padEdges[session] === edges) schedulePadRelease(session, game, port, revision)
+            synchronized(CompanionGamepadSession) {
+                if (padEdges[session] !== edges || edges.releaseTask !== task) return@Runnable
+                edges.releaseTask = null
+                if (ownsInput(game, session, port, revision)) {
+                    val at = android.os.SystemClock.uptimeMillis()
+                    val mask = edges.buttons.settle(at)
+                    edges.sticks.settle(at)
+                    edges.publish(game.input, port, mask)
+                    if (padEdges[session] === edges) schedulePadRelease(session, game, port, revision)
+                }
             }
         }
         edges.releaseTask = task
@@ -397,6 +413,7 @@ object CompanionGamepadSession {
         if (game.rewindSession?.let { ports[it] == port } == true) stopRewind(game)
         ports.entries.firstOrNull { it.value == port }?.key?.let(::cancelDeadman)
         clearPadEdges(port)
+        game.rumble.remove(port)
         game.input.clearRemotePort(port, suppressHeld = suppressHeld)
         game.onPointer(port, null)
         game.onMotion(port, null)
@@ -427,16 +444,18 @@ object CompanionGamepadSession {
         if (deadman.containsKey(session)) return
         lateinit var task: Runnable
         task = Runnable {
-            if (deadman[session] !== task) return@Runnable
-            if (!ownsInput(game, session, slot, revision)) {
-                cancelDeadman(session)
-            } else {
-                val remaining = (deadlines[session] ?: 0L) - android.os.SystemClock.uptimeMillis()
-                if (remaining > 0L) handler.postDelayed(task, remaining)
-                else {
-                    deadlines.remove(session)
-                    deadman.remove(session)
-                    releaseInputs(game, slot)
+            synchronized(CompanionGamepadSession) {
+                if (deadman[session] !== task) return@Runnable
+                if (!ownsInput(game, session, slot, revision)) {
+                    cancelDeadman(session)
+                } else {
+                    val remaining = (deadlines[session] ?: 0L) - android.os.SystemClock.uptimeMillis()
+                    if (remaining > 0L) handler.postDelayed(task, remaining)
+                    else {
+                        deadlines.remove(session)
+                        deadman.remove(session)
+                        releaseInputs(game, slot)
+                    }
                 }
             }
         }
@@ -444,6 +463,7 @@ object CompanionGamepadSession {
         handler.postDelayed(task, 1_500L)
     }
 
+    @Synchronized
     fun attach(input: RetroPadInput, systemId: String, coreId: String, title: String,
                pointerInput: Boolean,
                onPointer: (Int, CompanionPointerState?) -> Unit = { _, _ -> },
@@ -457,7 +477,7 @@ object CompanionGamepadSession {
             ?.takeIf { systemId == "megadrive" && it in setOf("sms", "sg", "gg") }
         val profileKey = companionTouchGameKey(touchGameKey)
         val profileVariant = profileKey?.let { companionTouchVariantHint(touchGameVariant) }
-        if (active?.input === input && active?.info?.systemId == systemId &&
+        if (active?.owner === input && active?.info?.systemId == systemId &&
             active?.info?.coreId == coreId && active?.info?.title == title.take(120) &&
             active?.info?.touchRomExtension == formatHint &&
             active?.info?.touchGameKey == profileKey) {
@@ -465,7 +485,7 @@ object CompanionGamepadSession {
             return
         }
         detachCurrent()
-        active = Active(input, CompanionGamepadInfo(
+        active = Active(input, LibretroCompanionGamepadSink(input), CompanionGamepadInfo(
             sessionId = UUID.randomUUID().toString(),
             systemId = systemId.take(40), coreId = coreId.take(80),
             title = title.take(120), pointerInput = pointerInput,
@@ -476,13 +496,58 @@ object CompanionGamepadSession {
         ), onMenu, onPointer, onMotion, onRewind)
     }
 
+    /**
+     * A Sunshine desktop/game can claim the same authenticated phone controller as Libretro.
+     * Source and destination switching release all held inputs before changing ownership.
+     */
+    @Synchronized
+    internal fun attachMoonlight(
+        sink: CompanionGamepadSink, title: String,
+        onPointer: (Int, CompanionPointerState?) -> Unit = { _, _ -> },
+        onMotion: (Int, CompanionMotionState?) -> Unit = { _, _ -> },
+        onMenu: () -> Unit,
+    ) {
+        if (active?.owner === sink && active?.info?.systemId == "moonlight") return
+        detachCurrent()
+        active = Active(sink, sink, CompanionGamepadInfo(
+            sessionId = UUID.randomUUID().toString(), systemId = "moonlight",
+            coreId = "gamestream", title = title.take(120), pointerInput = true,
+            interaction = CompanionGamepadInteraction.LOADING.key,
+        ), onMenu, onPointer, onMotion, onRewind = {})
+    }
+
+    @Synchronized
+    internal fun setMoonlightInteraction(sink: CompanionGamepadSink, interaction: CompanionGamepadInteraction) {
+        setInteractionForOwner(sink, interaction)
+    }
+
+    @Synchronized
+    internal fun setMoonlightRumble(sink: CompanionGamepadSink, port: Int, low: Int, high: Int) {
+        val game = active?.takeIf { it.owner === sink && it.ready } ?: return
+        if (port !in ports.values) return
+        if (low == 0 && high == 0) game.rumble.remove(port)
+        else game.rumble[port] = low.coerceIn(0, 65535) to high.coerceIn(0, 65535)
+    }
+
+    @Synchronized
+    internal fun detachMoonlight(sink: CompanionGamepadSink) {
+        if (active?.owner === sink) detachCurrent()
+    }
+
+    @Synchronized
     fun setReady(input: RetroPadInput, ready: Boolean) {
         setInteraction(input, if (ready) CompanionGamepadInteraction.PLAYING else CompanionGamepadInteraction.BUSY)
     }
 
+    @Synchronized
     fun setInteraction(input: RetroPadInput, interaction: CompanionGamepadInteraction, context: Any? = null,
                        canResume: Boolean = true) {
-        val game = active?.takeIf { it.input === input } ?: return
+        setInteractionForOwner(input, interaction, context, canResume)
+    }
+
+    private fun setInteractionForOwner(owner: Any, interaction: CompanionGamepadInteraction,
+                                       context: Any? = null, canResume: Boolean = true) {
+        val game = active?.takeIf { it.owner === owner } ?: return
         if (game.info.interaction == interaction.key && game.interactionContext == context &&
             game.info.canResume == canResume) return
         releaseConfirm(game)
@@ -499,8 +564,9 @@ object CompanionGamepadSession {
     }
 
     /** Cheap status only; the player obtains the actual buffered duration outside this bridge. */
+    @Synchronized
     fun setRewind(input: RetroPadInput, available: Boolean, seconds: Float) {
-        val game = active?.takeIf { it.input === input } ?: return
+        val game = active?.takeIf { it.owner === input } ?: return
         val bounded = seconds.takeIf { it.isFinite() }?.coerceIn(0f, 60f) ?: 0f
         val enabled = available && bounded > 0f
         if (game.info.rewindAvailable != enabled || game.info.rewindSeconds != bounded) {
@@ -509,34 +575,41 @@ object CompanionGamepadSession {
         if (!enabled) stopRewind(game)
     }
 
+    @Synchronized
     fun setTouchGameVariant(input: RetroPadInput, variant: String?) {
-        val game = active?.takeIf { it.input === input } ?: return
+        val game = active?.takeIf { it.owner === input } ?: return
         val bounded = game.info.touchGameKey?.let { companionTouchVariantHint(variant) }
         if (game.info.touchGameVariant != bounded) game.info = game.info.copy(touchGameVariant = bounded)
     }
 
+    @Synchronized
     fun setInputDescriptions(input: RetroPadInput, descriptions: Map<String, String>) {
-        val game = active?.takeIf { it.input === input } ?: return
+        val game = active?.takeIf { it.owner === input } ?: return
         val bounded = GameInputDescriptions.normalized(descriptions)
         if (game.info.inputDescriptions != bounded) game.info = game.info.copy(inputDescriptions = bounded)
     }
 
+    @Synchronized
     fun info(session: String? = null, includeDescriptions: Boolean = true): CompanionGamepadInfo? = active?.let { game ->
         val descriptions = when {
             !includeDescriptions -> null
             session == null -> game.info.inputDescriptions
             else -> game.input.remoteInputDescriptions(ports[session] ?: -1, game.info.inputDescriptions.orEmpty())
         }
+        val rumble = if (game.ready && session != null) ports[session]?.let(game.rumble::get)?.let {
+            CompanionRumble(it.first, it.second, android.os.SystemClock.elapsedRealtime() / 100L)
+        } else null
         // Game-specific identity is only needed by a controller with a current port claim.
         // Do not include it in general remote status or unclaimed companion replies.
         val claimed = session != null && session in ports
-        game.info.copy(ready = game.ready, inputDescriptions = descriptions,
+        game.info.copy(ready = game.ready, inputDescriptions = descriptions, rumble = rumble,
             contextRevision = session?.let(game.claimRevisions::revision) ?: game.info.contextRevision,
             rewindAvailable = game.ready && game.info.rewindAvailable &&
                 (session == null || ports[session] == 0),
             touchGameKey = game.info.touchGameKey.takeIf { claimed },
             touchGameVariant = game.info.touchGameVariant.takeIf { claimed })
     }
+    @Synchronized
     fun port(session: String): Int = ports[session] ?: -1
 
     /**
@@ -545,6 +618,7 @@ object CompanionGamepadSession {
      * Explicit fixed ports may intentionally share a local physical player's port; two phones
      * never silently share one port. An OFF setting disables this handset completely.
      */
+    @Synchronized
     fun claim(session: String, fingerprint: String = session): Int {
         val game = active ?: return -1
         // The TLS owner cannot change its pinned identity in place.
@@ -557,17 +631,19 @@ object CompanionGamepadSession {
             return -1
         }
         ports[session]?.let { existing ->
-            if (configured in 0 until RetroPorts.COUNT && configured == existing) {
+            val collision = !game.input.allowSharedLocalPort && existing in game.input.localUsedPorts()
+            if (!collision && configured in 0 until RetroPorts.COUNT && configured == existing) {
                 // AUTO -> fixed at the same port does not replace the input owner.
                 lastPortSetting[session] = configured
                 return existing
             }
-            if (configured == RetroPorts.AUTO && lastPortSetting[session] == RetroPorts.AUTO) return existing
+            if (!collision && configured == RetroPorts.AUTO && lastPortSetting[session] == RetroPorts.AUTO) return existing
             release(session) // Changed fixed/automatic assignment takes effect on this claim.
         }
         val occupiedPhones = ports.values.toSet()
         val port = if (configured in 0 until RetroPorts.COUNT) {
-            configured.takeUnless { it in occupiedPhones } ?: return -1
+            configured.takeUnless { it in occupiedPhones ||
+                (!game.input.allowSharedLocalPort && it in game.input.localUsedPorts()) } ?: return -1
         } else {
             val reserved = com.ambient.tv.ui.gamepad.retro.RetroInputSettings.config.ports.values
                 .filter { it in 0 until RetroPorts.COUNT }.toSet()
@@ -583,6 +659,7 @@ object CompanionGamepadSession {
         return port
     }
 
+    @Synchronized
     fun input(session: String, packet: CompanionGamepadState): Boolean {
         packet.validate()
         val game = active ?: return false
@@ -598,7 +675,43 @@ object CompanionGamepadSession {
             releaseInputs(game, port, suppressHeld = true, releaseMenu = false)
             return false
         }
-        val edges = padEdges.getOrPut(session) { PadEdges() }
+        acceptedConfig[session] = com.ambient.tv.ui.gamepad.retro.RetroInputSettings.config
+        return deliverInput(session, game, port, revision, packet)
+    }
+
+    internal data class MoonlightRealtimeReply(val accepted: Boolean, val info: CompanionGamepadInfo?, val port: Int)
+
+    /**
+     * Fast data plane: do not dispatch steady axis/pointer/motion samples through Compose's
+     * Main looper. A new context, button/contact edge, port/config change, or pending menu
+     * pulse falls back to the existing authenticated Main control plane.
+     */
+    @Synchronized
+    internal fun tryMoonlightContinuousInput(session: String, packet: CompanionGamepadState,
+                                            authorized: () -> Boolean): MoonlightRealtimeReply? {
+        val game = active ?: return null
+        val revision = game.claimRevisions.revision(session) ?: return null
+        if (game.info.systemId != "moonlight" || !game.ready ||
+            packet.contextRevision != revision ||
+            packet.sessionId != game.info.sessionId) return null
+        val port = ports[session] ?: return null
+        val edges = padEdges[session] ?: return null
+        if (companionGamepadCriticalEdge(edges.latest, packet) || edges.releaseTask != null) return null
+        val config = com.ambient.tv.ui.gamepad.retro.RetroInputSettings.config
+        if (acceptedConfig[session] !== config ||
+            (!game.input.allowSharedLocalPort && port in game.input.localUsedPorts())) return null
+        val fingerprint = deviceFingerprints[session] ?: return null
+        val configured = config.ports[com.ambient.tv.ui.gamepad.retro.companionControllerDescriptor(fingerprint)]
+            ?: RetroPorts.AUTO
+        if (configured == RetroPorts.OFF || configured != lastPortSetting[session]) return null
+        if (!authorized()) return null
+        if (runCatching { packet.validate() }.isFailure) return null
+        val accepted = deliverInput(session, game, port, revision, packet)
+        return MoonlightRealtimeReply(accepted, info(session, includeDescriptions = false), ports[session] ?: -1)
+    }
+
+    private fun deliverInput(session: String, game: Active, port: Int, revision: Long, packet: CompanionGamepadState): Boolean {
+        val edges = padEdges.getOrPut(session) { PadEdges(game.info.systemId == "moonlight") }
         val visibleButtons = runCatching {
             edges.update(packet, android.os.SystemClock.uptimeMillis())
         }.getOrElse {
@@ -622,7 +735,9 @@ object CompanionGamepadSession {
             if (packet.pointer == null) previousPointer.remove(port)
             else previousPointer[port] = packet.pointer
         }
-        if (packet.motion != previousMotion[port]) {
+        // GameStream requests sampled motion; repeat unchanged values so a late host request
+        // can receive the current state. Libretro retains the existing deduplication.
+        if (packet.motion != previousMotion[port] || game.info.systemId == "moonlight" && packet.motion != null) {
             game.onMotion(port, packet.motion)
             if (!ownsInput(game, session, port, revision)) return true
             if (packet.motion == null) previousMotion.remove(port)
@@ -632,17 +747,19 @@ object CompanionGamepadSession {
         return true
     }
 
+    @Synchronized
     fun menu(session: String): Boolean {
         val game = active ?: return false
         if (!refreshClaim(session) || active !== game || (!game.ready &&
                 (game.info.interactionMode?.navigation != true || !game.info.canResume))) return false
-        setInteraction(game.input, if (game.ready) CompanionGamepadInteraction.MENU else CompanionGamepadInteraction.BUSY,
+        setInteractionForOwner(game.owner, if (game.ready) CompanionGamepadInteraction.MENU else CompanionGamepadInteraction.BUSY,
             context = game.interactionContext, canResume = game.info.canResume)
         game.onMenu()
         return true
     }
 
     /** Game-controller claims authorize only this game, never the app-wide remote lease. */
+    @Synchronized
     fun command(session: String, command: CompanionGamepadCommand): Boolean = command(session, command,
         navigate = { menuInputReady() && CompanionRemoteInput.dispatch(it) },
         beginConfirm = { port -> if (menuInputReady()) CompanionRemoteInput.beginGameConfirm(-64 - port) else null })
@@ -653,9 +770,11 @@ object CompanionGamepadSession {
         return mode == com.ambient.tv.ui.gamepad.GameInputMode.MENU || mode == com.ambient.tv.ui.gamepad.GameInputMode.DIALOG
     }
 
+    @Synchronized
     internal fun command(session: String, command: CompanionGamepadCommand,
                          navigate: (CompanionInput) -> Boolean): Boolean = command(session, command, { null }, navigate)
 
+    @Synchronized
     internal fun command(session: String, command: CompanionGamepadCommand,
                          beginConfirm: (Int) -> ((Boolean) -> Unit)?,
                          navigate: (CompanionInput) -> Boolean): Boolean {
@@ -711,10 +830,16 @@ object CompanionGamepadSession {
         val fingerprint = deviceFingerprints[session] ?: return false
         val configured = com.ambient.tv.ui.gamepad.retro.RetroInputSettings.config.ports[
             com.ambient.tv.ui.gamepad.retro.companionControllerDescriptor(fingerprint)] ?: RetroPorts.AUTO
-        if (configured != lastPortSetting[session]) return claim(session, fingerprint) >= 0
+        val game = active ?: return false
+        val existing = ports[session] ?: return false
+        if (configured != lastPortSetting[session] ||
+            (!game.input.allowSharedLocalPort && existing in game.input.localUsedPorts())) {
+            return claim(session, fingerprint) >= 0
+        }
         return session in ports
     }
 
+    @Synchronized
     fun release(session: String) {
         cancelDeadman(session)
         deviceFingerprints.remove(session)
@@ -728,8 +853,9 @@ object CompanionGamepadSession {
         publishPlayerPorts()
     }
 
+    @Synchronized
     fun detach(input: RetroPadInput) {
-        if (active?.input === input) detachCurrent()
+        if (active?.owner === input) detachCurrent()
     }
 
     private fun detachCurrent() {

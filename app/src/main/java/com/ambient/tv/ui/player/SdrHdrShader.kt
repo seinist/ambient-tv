@@ -1,11 +1,38 @@
 package com.ambient.tv.ui.player
 
-/** Only BT.709 primaries with an explicit SDR transfer. Unknown/BT.601/HDR never guessed. */
+/** Android dataspace STANDARD_* values whose primaries the PQ pass can convert to BT.2020. */
+internal enum class SdrHdrPrimaries(
+    /** BT.xxx -> BT.2020 in linear light, column-major for glUniformMatrix3fv (D65 throughout). */
+    val toBt2020: FloatArray,
+) {
+    BT709(floatArrayOf(0.627404f, 0.069097f, 0.016391f, 0.329283f, 0.919540f, 0.088013f, 0.043313f, 0.011362f, 0.895595f)),
+    /** BT.601 625-line (EBU/PAL) primaries. */
+    BT601_625(floatArrayOf(0.655037f, 0.072141f, 0.017113f, 0.302161f, 0.916631f, 0.097853f, 0.042802f, 0.011228f, 0.885033f)),
+    /** BT.601 525-line (SMPTE C/NTSC) primaries. */
+    BT601_525(floatArrayOf(0.595254f, 0.081244f, 0.015512f, 0.349314f, 0.891503f, 0.081912f, 0.055432f, 0.027253f, 0.902576f)),
+}
+
+/**
+ * Primaries of an SDR frame, matching MPV's accepted set (BT.709, BT.601-625, BT.601-525).
+ * The *_UNADJUSTED variants only change the YUV matrix, which the external sampler applies.
+ * Unknown/BT.2020/DCI and anything without an SDR transfer is never guessed.
+ */
+internal fun sdrHdrPrimaries(dataSpace: Int): SdrHdrPrimaries? {
+    if (sdrHdrTransfer(dataSpace) == null) return null
+    return when ((dataSpace and (63 shl 16)) ushr 16) {
+        1 -> SdrHdrPrimaries.BT709
+        2, 3 -> SdrHdrPrimaries.BT601_625
+        4, 5 -> SdrHdrPrimaries.BT601_525
+        else -> null
+    }
+}
+
+/** Explicit SDR transfer with BT.709/BT.601 primaries. Unknown/HDR/wide gamut never guessed. */
 internal fun sdrHdrTransfer(dataSpace: Int): Int? {
-    val standard = dataSpace and (63 shl 16)
+    val standard = (dataSpace and (63 shl 16)) ushr 16
     val transfer = dataSpace and (31 shl 22)
     val range = dataSpace and (7 shl 27)
-    if (standard != 1 shl 16 || range !in setOf(1 shl 27, 2 shl 27)) return null
+    if (standard !in 1..5 || range !in setOf(1 shl 27, 2 shl 27)) return null
     return when (transfer) {
         2 shl 22 -> 1 // sRGB
         3 shl 22 -> 2 // SMPTE 170M / BT.709
@@ -36,6 +63,25 @@ internal fun sdrHdrSizeAllowed(width: Int, height: Int, fps: Float, budget: SdrH
     budget.allows(width, height, fps)
 
 /**
+ * The window the PQ pass draws into is the SurfaceView's buffer, not the decoded frame: a phone in
+ * landscape (2400x1080), a tablet or a 4K UI window is larger than [SdrHdrSizeBudget.FULL_HD] even
+ * for a 1080p video. The input budget ([sdrHdrSizeAllowed]) limits decode-side work; the output
+ * only has to stay within a UHD window. Sustained overload is still caught per frame.
+ */
+internal fun sdrHdrOutputSizeAllowed(width: Int, height: Int, fps: Float): Boolean =
+    SdrHdrSizeBudget.UHD.allows(width, height, fps)
+
+/**
+ * A converted frame counts as slow above this time. The measured span includes eglSwapBuffers,
+ * which with swap interval 1 and a requested present time legitimately waits for a free buffer
+ * (up to one 50/60 Hz refresh). Without that allowance 50/60 fps video (1.5 x 16.7 ms = 25 ms)
+ * would lose the conversion to ordinary pacing rather than real GPU overload.
+ */
+internal fun sdrHdrSlowFrameMs(fps: Float): Float = 1000f / fps * 1.5f + SDR_HDR_SWAP_PACING_MS
+
+internal const val SDR_HDR_SWAP_PACING_MS = 20f
+
+/**
  * Present time to request for a converted frame. The producer's buffer timestamp is its intended
  * display time (MediaCodec render time) in the `System.nanoTime` base; honouring it keeps the
  * extra GL pass from moving the picture against the audio. A timestamp outside a plausible
@@ -49,10 +95,16 @@ internal fun sdrHdrPresentationTimeNs(bufferTimestampNs: Long, nowNs: Long): Lon
  * EGL_METADATA_SCALING_EXT (50000). The converted picture is BT.709 content inside the BT.2020 PQ
  * container, so the mastering primaries are BT.709 with D65 and its peak is [peakNits].
  */
-internal fun sdrHdrStaticMetadata(peakNits: Float, extensions: Set<String>): List<Pair<Int, Int>> {
+internal fun sdrHdrStaticMetadata(
+    peakNits: Float,
+    extensions: Set<String>,
+    /** Frame-average light level bound; defaults to the conservative full-white frame (= peak). */
+    maxFallNits: Float = peakNits,
+): List<Pair<Int, Int>> {
     if (!peakNits.isFinite() || peakNits <= 0f) return emptyList()
     fun scaled(value: Double) = (value * 50_000).toInt()
     val peak = peakNits.toDouble()
+    val fall = (if (maxFallNits.isFinite() && maxFallNits > 0f) minOf(maxFallNits, peakNits) else peakNits).toDouble()
     return buildList {
         if ("EGL_EXT_surface_SMPTE2086_metadata" in extensions) {
             add(0x3341 to scaled(0.640)); add(0x3342 to scaled(0.330)) // red x, y
@@ -64,7 +116,7 @@ internal fun sdrHdrStaticMetadata(peakNits: Float, extensions: Set<String>): Lis
         }
         if ("EGL_EXT_surface_CTA861_3_metadata" in extensions) {
             add(0x3360 to scaled(peak)) // MaxCLL
-            add(0x3361 to scaled(peak)) // Conservative MaxFALL bound: a full-white frame reaches peak.
+            add(0x3361 to scaled(fall)) // MaxFALL (default: conservative full-white frame at peak).
         }
     }
 }
@@ -85,6 +137,7 @@ internal object SdrHdrShader {
         precision highp float;
         uniform highp samplerExternalOES video;
         uniform int transfer;
+        uniform mat3 toBt2020;
         uniform float peakNits;
         uniform float referenceWhite;
         varying vec2 uv;
@@ -103,13 +156,12 @@ internal object SdrHdrShader {
         void main() {
             vec3 s = clamp(texture2D(video, uv).rgb, 0.0, 1.0);
             vec3 linear = vec3(linearize(s.r), linearize(s.g), linearize(s.b));
-            // BT.709 -> BT.2020 in linear light (GLSL matrices are column-major).
-            vec3 wide = mat3(0.627404, 0.069097, 0.016391,
-                             0.329283, 0.919540, 0.088013,
-                             0.043313, 0.011362, 0.895595) * linear;
+            // Source primaries (BT.709 or BT.601) -> BT.2020 in linear light.
+            vec3 wide = toBt2020 * linear;
             // Keep darks/midtones at the SDR reference white (default 203 nits); expand only
-            // highlights up to the output peak, preserving hue.
-            float luma = dot(linear, vec3(0.2126, 0.7152, 0.0722));
+            // highlights up to the output peak, preserving hue. BT.2020 luminance of the
+            // converted pixel equals the source luminance for every supported primary set.
+            float luma = dot(wide, vec3(0.2627, 0.6780, 0.0593));
             float highlight = smoothstep(0.5, 1.0, luma);
             float scale = referenceWhite + max(peakNits - referenceWhite, 0.0) * highlight * highlight;
             gl_FragColor = vec4(pq(wide * scale), 1.0);

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -209,6 +210,40 @@ class CoreUpdateTest(unittest.TestCase):
                 preflight.assert_called_once_with(candidate, NEW)
             with mock.patch.object(updater, "preflight_jit_core", side_effect=ValueError("changed anchor")):
                 self.assertFalse(updater.core_candidate_compatible(candidate, NEW))
+
+    def test_missing_native_jit_patcher_retains_pin_without_blocking_others(self):
+        for name, module in (("citra2018", "core_citra_arm64"), ("yabause", "core_yabause_arm64")):
+            core = {"core": name, "repo": "https://github.com/a/b", "commit": "a"*40}
+            with self.subTest(core=name), mock.patch.dict(sys.modules, {module: None}), mock.patch(
+                    "subprocess.check_output") as checkout:
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                checkout.assert_not_called()
+
+    def test_jit_preflight_loads_only_requested_patcher_and_skips_unavailable_hotpaths(self):
+        for name, module, other in (("citra2018", "core_citra_arm64", "core_yabause_arm64"),
+                                    ("yabause", "core_yabause_arm64", "core_citra_arm64")):
+            core = {"core": name, "repo": "https://github.com/a/b", "commit": "a"*40, "jni": "."}
+            fake = types.ModuleType(module)
+            fake.prepare = mock.Mock()
+            with self.subTest(core=name), mock.patch.dict(sys.modules, {module: fake, other: None}), mock.patch(
+                    "subprocess.check_output", side_effect=["", "", "", "", NEW, "", "", ""]), mock.patch(
+                    "core_hotpath_patches.SUPPORTED", set()), mock.patch(
+                    "core_hotpath_patches.prepare_hotpaths") as hotpaths, mock.patch(
+                    "core_build_policy.prepare_cmake") as cmake, mock.patch(
+                    "core_build_policy.prepare_ndk") as ndk, mock.patch(
+                    "core_build_policy.ndk_flags") as ndk_flags, mock.patch.object(
+                    updater, "public_profiles", return_value=["baseline"]), mock.patch.object(
+                    updater, "prepare_public_source") as public_source:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                public_source.assert_called_once_with(mock.ANY, core, "baseline")
+                fake.prepare.assert_called_once()
+                hotpaths.assert_not_called()
+                if name == "citra2018":
+                    cmake.assert_called_once_with(mock.ANY, name, "citra-arm64-jit")
+                else:
+                    cmake.assert_not_called()
+                    ndk.assert_called_once_with(mock.ANY, name, "yabause-arm64-jit")
+                    ndk_flags.assert_called_once_with(mock.ANY, "yabause-arm64-jit", "")
 
     def test_selected_core_updates_only_its_source_group(self):
         before = json.loads(self.cores.read_text())
