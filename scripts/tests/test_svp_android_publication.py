@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -8,6 +9,24 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "build_svp_android.sh"
 ABIS = ("arm64-v8a", "armeabi-v7a")
+ELF_ABIS = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40), "x86": (1, 3), "x86_64": (2, 62)}
+
+
+def elf_fixture(abi, alignment):
+    """Minimal ET_DYN with one LOAD, parsed by real readelf; not an Android binary."""
+    elf_class, machine = ELF_ABIS[abi]
+    ident = b"\x7fELF" + bytes((elf_class, 1, 1)) + bytes(9)
+    if elf_class == 2:
+        size = 64 + 56
+        header = struct.pack("<16sHHIQQQIHHHHHH", ident, 3, machine, 1, 0, 64, 0,
+                             0, 64, 56, 1, 0, 0, 0)
+        segment = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, size, size, alignment)
+    else:
+        size = 52 + 32
+        header = struct.pack("<16sHHIIIIIHHHHHH", ident, 3, machine, 1, 0, 52, 0,
+                             0, 52, 32, 1, 0, 0, 0)
+        segment = struct.pack("<IIIIIIII", 1, 0, 0, 0, size, size, 5, alignment)
+    return header + segment
 
 
 class SvpAndroidPublicationTest(unittest.TestCase):
@@ -18,6 +37,19 @@ class SvpAndroidPublicationTest(unittest.TestCase):
         for path in ("scripts", "native/ambientsvp", "app/src/main/jniLibs", "bin", "ndk", "home"):
             (self.root / path).mkdir(parents=True)
         shutil.copyfile(SCRIPT, self.root / "scripts/build_svp_android.sh")
+        shutil.copyfile(SCRIPT.with_name("check_elf_page_alignment.py"),
+                        self.root / "scripts/check_elf_page_alignment.py")
+        readelf = shutil.which("llvm-readelf") or shutil.which("readelf")
+        if readelf is None:
+            self.skipTest("Host llvm-readelf or readelf required for ELF admission tests")
+        reader = self.root / "ndk/toolchains/llvm/prebuilt/fixture/bin/llvm-readelf"
+        reader.parent.mkdir(parents=True)
+        reader.symlink_to(readelf)
+        fixtures = self.root / "elf"
+        fixtures.mkdir()
+        for abi in ELF_ABIS:
+            for alignment in (4096, 16384):
+                (fixtures / f"{abi}-{alignment}.so").write_bytes(elf_fixture(abi, alignment))
         self.write("scripts/svp_dependency.py", 'print("source-fixture")\n')
         self.write("scripts/svp_pgo_metadata.sh", "")
         self.write("ndk/source.properties", "Pkg.Revision = fixture\n")
@@ -40,7 +72,12 @@ done
 echo "$abi" >> "$BUILD_LOG"
 mkdir -p "$out/$abi"
 if [[ "${EMPTY_ABI:-}" != "$abi" ]]; then
-    printf '%s:%s' "$PAYLOAD" "$abi" > "$out/$abi/libambientsvp.so"
+    fixture_abi="$abi"
+    alignment=16384
+    if [[ "${WRONG_ABI:-}" == "$abi" ]]; then fixture_abi=x86; fi
+    if [[ "${LOW_ALIGNMENT_ABI:-}" == "$abi" ]]; then alignment=4096; fi
+    cp "$ELF_FIXTURES/$fixture_abi-$alignment.so" "$out/$abi/libambientsvp.so"
+    printf '%s:%s' "$PAYLOAD" "$abi" >> "$out/$abi/libambientsvp.so"
 fi
 touch "$out/$abi/libsvpflow-fixture.so"
 [[ "${FAIL_ABI:-}" != "$abi" ]]
@@ -57,7 +94,8 @@ echo fixture > "$out/dependencies.tsv"
         self.log = self.root / "build.log"
         self.env = {"PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
                     "HOME": str(self.root / "home"), "ANDROID_NDK_HOME": str(self.root / "ndk"),
-                    "SVP_ABIS": " ".join(ABIS), "BUILD_LOG": str(self.log), "PAYLOAD": "original"}
+                    "SVP_ABIS": " ".join(ABIS), "BUILD_LOG": str(self.log), "PAYLOAD": "original",
+                    "ELF_FIXTURES": str(fixtures)}
         self.run_build()
         self.original = {abi: (self.libs / abi / ".svp-engine").read_bytes() for abi in ABIS}
         self.log.unlink()
@@ -74,9 +112,13 @@ echo fixture > "$out/dependencies.tsv"
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         self.assertEqual([], list((self.root / "app/src/main").glob(".svp-build-*")))
 
+    def assert_payload(self, abi, payload):
+        self.assertEqual(elf_fixture(abi, 16384) + f"{payload}:{abi}".encode(),
+                         (self.libs / abi / "libambientsvp.so").read_bytes())
+
     def assert_old_payloads(self):
         for abi in ABIS:
-            self.assertEqual(f"original:{abi}", (self.libs / abi / "libambientsvp.so").read_text())
+            self.assert_payload(abi, "original")
 
     def assert_unmarked(self):
         for abi in ABIS:
@@ -88,7 +130,7 @@ echo fixture > "$out/dependencies.tsv"
         self.assert_unmarked()
         self.run_build(PAYLOAD="retry")
         for abi in ABIS:
-            self.assertEqual(f"retry:{abi}", (self.libs / abi / "libambientsvp.so").read_text())
+            self.assert_payload(abi, "retry")
             self.assertEqual(self.original[abi], (self.libs / abi / ".svp-engine").read_bytes())
 
     def test_notice_failure_preserves_payload_and_invalidates_markers(self):
@@ -103,12 +145,43 @@ echo fixture > "$out/dependencies.tsv"
 
     def test_successful_subset_preserves_other_abi_and_prunes_dependencies(self):
         self.run_build(REBUILD_SVP="1", PAYLOAD="new", SVP_ABIS=ABIS[0])
-        self.assertEqual(f"new:{ABIS[0]}", (self.libs / ABIS[0] / "libambientsvp.so").read_text())
-        self.assertEqual(f"original:{ABIS[1]}", (self.libs / ABIS[1] / "libambientsvp.so").read_text())
+        self.assert_payload(ABIS[0], "new")
+        self.assert_payload(ABIS[1], "original")
         for abi in ABIS:
             self.assertEqual(self.original[abi], (self.libs / abi / ".svp-engine").read_bytes())
             self.assertEqual([], list((self.libs / abi).glob("libsvpflow*.so")))
         self.assertEqual(["test", ABIS[0], "notices"], self.log.read_text().splitlines())
+
+    def test_invalid_fresh_elf_cannot_publish(self):
+        for setting in ("WRONG_ABI", "LOW_ALIGNMENT_ABI"):
+            with self.subTest(setting=setting):
+                self.run_build(False, REBUILD_SVP="1", PAYLOAD="new", **{setting: ABIS[1]})
+                self.assert_old_payloads()
+                self.assert_unmarked()
+
+    def test_matching_stamp_does_not_admit_wrong_or_misaligned_cached_elf(self):
+        for invalid in (elf_fixture("x86", 16384), elf_fixture(ABIS[0], 4096), b"not an ELF"):
+            with self.subTest(invalid=invalid[:20]):
+                self.log.unlink(missing_ok=True)
+                (self.libs / ABIS[0] / "libambientsvp.so").write_bytes(invalid)
+                self.run_build(PAYLOAD="repaired")
+                self.assert_payload(ABIS[0], "repaired")
+                self.assert_payload(ABIS[1], "original")
+                self.assertEqual(["test", ABIS[0], "notices"], self.log.read_text().splitlines())
+
+    def test_all_supported_elf_architectures(self):
+        self.run_build(REBUILD_SVP="1", PAYLOAD="all", SVP_ABIS=" ".join(ELF_ABIS))
+        for abi in ELF_ABIS:
+            self.assert_payload(abi, "all")
+            self.assertTrue((self.libs / abi / ".svp-engine").is_file())
+
+    def test_encoded_flags_even_empty_cannot_bypass_canonical_flags(self):
+        for encoded in ("", "-C\x1ftarget-cpu=native"):
+            self.run_build(False, CARGO_ENCODED_RUSTFLAGS=encoded, REBUILD_SVP="1")
+            self.assertFalse(self.log.exists())
+            self.assert_old_payloads()
+            for abi in ABIS:
+                self.assertEqual(self.original[abi], (self.libs / abi / ".svp-engine").read_bytes())
 
     def test_cache_hit_skips_all_builds(self):
         self.run_build(PAYLOAD="unused")
