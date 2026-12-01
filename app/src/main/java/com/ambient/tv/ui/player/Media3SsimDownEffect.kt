@@ -5,7 +5,6 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.Size
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
@@ -28,9 +27,13 @@ internal class Media3SsimDownEffect(
         media3RequireFragmentHighp("SSimDownscaler")
         if (useHdr) throw VideoFrameProcessingException("SSimDownscaler is SDR only")
         return Media3ShaderResources().build {
+            val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
             Media3SsimDownShaderProgram(targetWidth, targetHeight, this,
-                ssimShader(SSIM_RESIZE_SHADER), ssimShader(SSIM_DOWN_LOCAL),
-                ssimShader(SSIM_DOWN_CORRECT))
+                ssimResizeGraphShader(vertices),
+                ssimGraphShader(vertices, SSIM_DOWN_LOCAL, listOf("uBase", "uMoment"),
+                    booleanArrayOf(false, false), "uTextureSize"),
+                ssimGraphShader(vertices, SSIM_DOWN_CORRECT, listOf("uBase", "uLocal"),
+                    booleanArrayOf(false, false), "uTextureSize"))
         }
     }
 }
@@ -39,9 +42,9 @@ private class Media3SsimDownShaderProgram(
     private val targetWidth: Int,
     private val targetHeight: Int,
     resources: Media3ShaderResources,
-    private val resize: GlProgram,
-    private val local: GlProgram,
-    private val correct: GlProgram,
+    private val resize: Media3GraphPass,
+    private val local: Media3GraphPass,
+    private val correct: Media3GraphPass,
 ) : Media3SsimProgram(resources) {
     private var inputWidth = 1
     private var inputHeight = 1
@@ -86,12 +89,12 @@ private class Media3SsimDownShaderProgram(
                 SsimResizeCommand(horizontal, baseline, outWidth, inputHeight,
                     outWidth, outHeight, false, 1f / 3f, 1f / 3f, 0f, 0f),
             )
-            local.setSamplerTexIdUniform("uBase", baseline.texture, 0)
-            local.setSamplerTexIdUniform("uMoment", moment.texture, 1)
-            local.setFloatsUniformIfPresent("uTextureSize", dimensions(outWidth, outHeight))
-            correct.setSamplerTexIdUniform("uBase", baseline.texture, 0)
-            correct.setSamplerTexIdUniform("uLocal", localStats.texture, 1)
-            correct.setFloatsUniformIfPresent("uTextureSize", dimensions(outWidth, outHeight))
+            local.setTexture(0, baseline.texture)
+            local.setTexture(1, moment.texture)
+            local.configure(outWidth, outHeight)
+            correct.setTexture(0, baseline.texture)
+            correct.setTexture(1, localStats.texture)
+            correct.configure(outWidth, outHeight)
             configured = true
         } catch (t: Throwable) {
             commands = emptyArray()
@@ -108,11 +111,9 @@ private class Media3SsimDownShaderProgram(
                 // Catmull-Rom moment then Mitchell baseline; preserve pass order.
                 for (command in commands) command.draw(this, resize, inputTexId)
                 focus(localStats.fbo, outWidth, outHeight)
-                local.use()
-                media3DrawQuad(local)
+                local.draw(inputTexId)
                 output()
-                correct.use()
-                media3DrawQuad(correct)
+                correct.draw(inputTexId)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
