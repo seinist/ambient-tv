@@ -117,6 +117,7 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         execute("Oversample direct", Media3KernelEffect("oversample", 32, 32), 16, 32)
         execute("RAVU Lite active", Media3RavuEffect("ravu_lite_r3", 32, 32), 16, 32)
         execute("RAVU Lite direct", Media3RavuEffect("ravu_lite_r3", 32, 32), 32, 32)
+        auditMedia3GraphPass(log)
         val original = fbos[0]
         val scratch = fbos[1]
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, original)
