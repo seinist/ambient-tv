@@ -46,17 +46,22 @@ fn family_motion(p:vec2f,grid:vec2u,phase:f32)->FamilyMotion{
         return FamilyMotion(vec2f(0),vec2f(0),vec2f(0),vec2f(0),vec4f(0),time,true,false);
     }
     let g=family_grid(p,grid);
-    let a=family_field(g,0u,false);
-    let b=family_field(g,n,false);
+    let algo=(params.y>>8u)&31u;
     // Reference samples A along B->A and B along A->B, not the
     // negated vectors from the other source (different at occlusions).
-    let f=b.xy*time;
-    let r=a.xy*(1.0-time);
+    // Algorithms 1 and 2 use only one of these two directions.
+    var f=vec2f(0);var r=vec2f(0);
+    if algo!=1u&&(algo!=2u||time<=0.5-1.0/256.0){
+        f=family_field(g,n,false).xy*time;
+    }
+    if algo!=2u||time>0.5-1.0/256.0{
+        r=family_field(g,0u,false).xy*(1.0-time);
+    }
     let mask=clamp(family_field(g,7u*n+3u,true),vec4f(0),vec4f(1));
     // Extended fields occupy a separate optional region. No substitute
     // motion vectors are interpreted as neighbouring pair observations.
     var ff=f;var bb=r;var extended_ok=false;
-    if ((params.y>>8u)&31u)==23u{
+    if algo==23u{
         extended_ok=fields[10u*n+3u].x==0&&fields[10u*n+4u].x==0;
         if extended_ok{
             let ea=family_field(g,8u*n+3u,false);
@@ -143,6 +148,16 @@ fn family_plane(a:texture_2d<f32>,b:texture_2d<f32>,p:vec2f,m:FamilyMotion,
     if m.cut{
         if m.time>=0.5{return family_sample(b,p,visible,false);}
         return family_sample(a,p,visible,false);
+    }
+    // The single-direction algorithms use exactly the same samples and
+    // mix expression as family_blend, without evaluating the other source.
+    if algo==1u||(algo==2u&&m.time>0.5-1.0/256.0){
+        return mix(family_sample(b,p+m.b*scale,visible,false),
+            family_sample(b,p,visible,false),m.mask.x);
+    }
+    if algo==2u{
+        return mix(family_sample(a,p+m.a*scale,visible,false),
+            family_sample(a,p,visible,false),m.mask.w);
     }
     let f=family_sample(a,p+m.a*scale,visible,false);
     let r=family_sample(b,p+m.b*scale,visible,false);

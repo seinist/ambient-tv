@@ -319,10 +319,11 @@ fn overlap_grid(p:vec2u,grid:vec2u)->BlendGrid{{
         vec4f((1.0-x)*(1.0-y),x*(1.0-y),(1.0-x)*y,x*y));
 }}
 fn warp_block(p:vec2f,grid:vec2u,index:u32,phase:f32)->Warp{{
-    let n=grid.x*grid.y;
-    let f=decode_mv(fields[index]);let r=decode_mv(fields[index+n]);
     if phase==0.0||phase==1.0{{return Warp(p,p,phase);}}
-    if fields[2u*n].x!=0||f.z>64*{threshold}||r.z>64*{threshold}||
+    let n=grid.x*grid.y;
+    if fields[2u*n].x!=0{{return Warp(p,p,select(0.0,1.0,phase>=0.5));}}
+    let f=decode_mv(fields[index]);let r=decode_mv(fields[index+n]);
+    if f.z>64*{threshold}||r.z>64*{threshold}||
         abs(f.x+r.x)+abs(f.y+r.y)>{mismatch}{{
         return Warp(p,p,select(0.0,1.0,phase>=0.5));
     }}
@@ -410,13 +411,27 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
         var pixel:vec3f;
         if (params.y&64u)!=0u{
             pixel=family_plane(ay,by,p,m,1.0,visible,algo).rgb;
-        }else if m.cut{
-            // Preserve the family sampler and SDR luma encode on cuts.
+        }else if m.cut||algo==1u||algo==2u{
+            // Use the identical family sampler, SAD mix and SDR luma
+            // encode; never sample the unused source or motion direction.
             var value:vec3f;
-            if m.time>=0.5{
-                value=family_yuv(by,bu,bv,p,(params.y&2u)!=0u,(params.y>>4u)&3u,visible);
+            let use_b=select(algo==1u||m.time>0.5-1.0/256.0,m.time>=0.5,m.cut);
+            if use_b{
+                let nv=(params.y&2u)!=0u;let location=(params.y>>4u)&3u;
+                let original=family_yuv(by,bu,bv,p,nv,location,visible);
+                value=original;
+                if !m.cut{
+                    let warped=family_yuv(by,bu,bv,p+m.b,nv,location,visible);
+                    value=mix(warped,original,m.mask.x);
+                }
             }else{
-                value=family_yuv(ay,au,av,p,(params.y&1u)!=0u,(params.y>>2u)&3u,visible);
+                let nv=(params.y&1u)!=0u;let location=(params.y>>2u)&3u;
+                let original=family_yuv(ay,au,av,p,nv,location,visible);
+                value=original;
+                if !m.cut{
+                    let warped=family_yuv(ay,au,av,p+m.a,nv,location,visible);
+                    value=mix(warped,original,m.mask.w);
+                }
             }
             if FAMILY_SDR8{value.x=family_encode(value.x);}
             pixel=rgb(value);
