@@ -25,6 +25,21 @@ internal fun moonlightProjectAudioHead(framePosition: Long, timestampNanos: Long
 }
 
 /**
+ * AudioTrack's unsigned 32-bit playback head normally advances monotonically.
+ * A backwards jump that is not a wrap is a clock discontinuity, not queued PCM.
+ * A forward value beyond the frames submitted by this owner is likewise invalid.
+ */
+internal fun moonlightUnwrapAudioHead(raw: Long, previousRaw: Long, epoch: Long, written: Long): Long? {
+    if (raw !in 0L..0xffffffffL || previousRaw !in 0L..0xffffffffL || epoch < 0L || written < 0L) return null
+    val wrap = if (raw < previousRaw) {
+        if (previousRaw - raw <= 0x80000000L) return null
+        0x100000000L
+    } else 0L
+    if (epoch > Long.MAX_VALUE - wrap - raw) return null
+    return (epoch + wrap + raw).takeIf { it <= written }
+}
+
+/**
  * GameStream's PCM callback does not expose a shared host A/V PTS. This controller measures
  * only local queue imbalance. It never delays video to match audio, changes audio pitch,
  * or claims a content-level lip-sync measurement. Native/AudioTrack hardware floors remain
