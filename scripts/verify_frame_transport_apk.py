@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Verify the actual packaged native libraries, including stripped ELF build IDs."""
 import argparse
+import glob
 import hashlib
+import os
 import pathlib
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -40,6 +43,18 @@ def elf_identity(data):
                 return cls, machine, data[desc:desc+descsz]
             start = nxt
     return cls, machine, None
+
+def find_strip_tool():
+    """Locate llvm-strip like the Gradle release build: NDK first, then PATH."""
+    roots = [os.environ.get("ANDROID_NDK_HOME"), os.environ.get("ANDROID_NDK_ROOT")]
+    for sdk in (os.environ.get("ANDROID_HOME"), os.environ.get("ANDROID_SDK_ROOT")):
+        if sdk:
+            roots.extend(sorted(glob.glob(os.path.join(sdk, "ndk", "*")), reverse=True))
+    for root in filter(None, roots):
+        found = sorted(glob.glob(os.path.join(root, "toolchains", "llvm", "prebuilt", "*", "bin", "llvm-strip")))
+        if found:
+            return found[0]
+    return shutil.which("llvm-strip")
 
 def _strip(strip_tool, source, target):
     result = subprocess.run(
@@ -105,6 +120,7 @@ if __name__ == "__main__":
     parser.add_argument("--strip-tool")
     args = parser.parse_args()
     try:
-        verify(args.apk, args.source, set(args.abis.split(",")) if args.abis else None, args.strip_tool)
+        verify(args.apk, args.source, set(args.abis.split(",")) if args.abis else None,
+               args.strip_tool or find_strip_tool())
     except (OSError, ValueError, struct.error, zipfile.BadZipFile) as exc:
         raise SystemExit(f"APK native verification failed: {exc}")
