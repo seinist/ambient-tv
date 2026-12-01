@@ -23,11 +23,12 @@ internal object GamePictureShaders {
         ShaderConfig.Custom.ShaderPass(vertex = VERTEX, fragment = ADAPTIVE, linear = false),
     ))
 
-    /** Separable Catmull-Rom cubic with 16 texel reads. Keep the existing path by
-     * default until the axis-weight candidate has passed physical GPU qualification. */
-    fun bicubic(precomputeWeights: Boolean = false): ShaderConfig = ShaderConfig.Custom(listOf(
+    /** Reuse the four axis weights by default. The explicit reference is for audits;
+     * the native compiler retries that same filter if the optimized program fails. */
+    fun bicubic(precomputeWeights: Boolean = true): ShaderConfig = ShaderConfig.Custom(listOf(
         ShaderConfig.Custom.ShaderPass(vertex = VERTEX,
-            fragment = if (precomputeWeights) "#define AMBIENT_GAME_BICUBIC_WEIGHTS 1\n" + BICUBIC else BICUBIC,
+            fragment = if (precomputeWeights) BICUBIC else BICUBIC.replace(
+                "#define AMBIENT_GAME_BICUBIC_WEIGHTS 1", "#define AMBIENT_GAME_BICUBIC_WEIGHTS 0"),
             linear = false),
     ))
 
@@ -59,6 +60,7 @@ internal object GamePictureShaders {
     """
 
     internal const val BICUBIC = """
+        #define AMBIENT_GAME_BICUBIC_WEIGHTS 1
         #ifdef GL_FRAGMENT_PRECISION_HIGH
         precision highp float;
         #else
@@ -78,18 +80,18 @@ internal object GamePictureShaders {
             vec2 origin = floor(texel);
             vec2 fraction = texel - origin;
             vec4 sum = vec4(0.0);
-            #ifdef AMBIENT_GAME_BICUBIC_WEIGHTS
+            #if AMBIENT_GAME_BICUBIC_WEIGHTS
             vec4 wx = vec4(cubic(-1.0 - fraction.x), cubic(0.0 - fraction.x),
                            cubic(1.0 - fraction.x), cubic(2.0 - fraction.x));
             #endif
             for (int j = -1; j <= 2; ++j) {
-                #ifdef AMBIENT_GAME_BICUBIC_WEIGHTS
+                #if AMBIENT_GAME_BICUBIC_WEIGHTS
                 float wy = cubic(float(j) - fraction.y);
                 #endif
                 for (int i = -1; i <= 2; ++i) {
                     vec2 offset = vec2(float(i), float(j));
                     vec2 uv = (origin + offset + 0.5) / max(textureSize, vec2(1.0));
-                    #ifdef AMBIENT_GAME_BICUBIC_WEIGHTS
+                    #if AMBIENT_GAME_BICUBIC_WEIGHTS
                     float weight = wx[i + 1] * wy;
                     #else
                     float weight = cubic(float(i) - fraction.x) * cubic(float(j) - fraction.y);

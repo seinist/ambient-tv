@@ -192,6 +192,37 @@ void auditOutput(Audit& audit) {
                 "unexpected filter fallback count="+std::to_string(fallbackDelta));
         });
     }
+    // Exercise the real chain compiler, including the opaque/PQ window wrapper.
+    // A deliberately rejected optimized shader must retry the original weights,
+    // not silently replace the requested filter by the default renderer.
+    const auto filters=gameAuditFilters();
+    const auto bicubic=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="BICUBIC";});
+    require(bicubic!=filters.end(),"missing production Bicubic shader");
+    const std::string marker="#define AMBIENT_GAME_BICUBIC_WEIGHTS 1\n";
+    auto reference=bicubic->config;
+    auto& fragment=reference.customPasses.at(0).fragment;
+    const auto offset=fragment.find(marker);
+    require(offset!=std::string::npos && fragment.find(marker,offset+marker.size())==std::string::npos,
+        "Bicubic weight reuse must be the production default");
+    fragment.replace(offset,marker.size(),"#define AMBIENT_GAME_BICUBIC_WEIGHTS 0\n");
+    auto rejected=bicubic->config;
+    rejected.customPasses.at(0).fragment +=
+        "\n#if AMBIENT_GAME_BICUBIC_WEIGHTS\n#error deliberate_optimized_shader_failure\n#endif\n";
+    for(int white:{0,203}) for(bool failOptimized:{false,true}) {
+        audit.run("bicubic-weights",std::to_string(white)+(failOptimized?"/retry":"/auto"),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),reference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),failOptimized?rejected:bicubic->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:samples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);
+                compareImages(expected,readImage(),0,"Bicubic weight reuse / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"Bicubic optimization changed the requested filter");
+        });
+    }
     std::printf("AUDIT: GLES%d SDR/HDR parity complete for 36 filters and %zu intensity variants\n",
         audit.version,variants().size()-36);
 }

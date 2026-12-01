@@ -1,0 +1,22 @@
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -3,4 +3,18 @@
+             : wrapFragmentForOpaqueOutput(item.fragment);
+         shader.gProgram = createProgram(item.vertex.data(), fragment.data());
+         if (!shader.gProgram) {
++            // Retry the same Bicubic filter, not the default filter, on drivers
++            // that reject its weight-reuse program. The already wrapped source
++            // preserves intermediate/opaque/PQ output and all other pass state.
++            constexpr char marker[] = "#define AMBIENT_GAME_BICUBIC_WEIGHTS 1\n";
++            const auto offset = fragment.find(marker);
++            if (offset != std::string::npos &&
++                fragment.find(marker, offset + sizeof(marker) - 1) == std::string::npos) {
++                auto reference = fragment;
++                reference.replace(offset, sizeof(marker) - 1, "#define AMBIENT_GAME_BICUBIC_WEIGHTS 0\n");
++                LOGW("Optimized Bicubic program rejected; retrying original weights");
++                shader.gProgram = createProgram(item.vertex.data(), reference.data());
++            }
++        }
++        if (!shader.gProgram) {
+             LOGE("Shader pass failed to compile, will fall back to default shader");

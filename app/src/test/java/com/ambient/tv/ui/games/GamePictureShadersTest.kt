@@ -25,12 +25,16 @@ class GamePictureShadersTest {
         assertTrue(sharpen.fragment.contains("smoothstep"))
     }
 
-    @Test fun bicubicWeightReuseIsQualificationOnly() {
+    @Test fun bicubicWeightReuseIsTheProductionDefault() {
         val normal = (GameShader.BICUBIC.config() as ShaderConfig.Custom).passes.single()
         val reference = (GamePictureShaders.bicubic(precomputeWeights = false) as ShaderConfig.Custom).passes.single()
         val candidate = (GamePictureShaders.bicubic(precomputeWeights = true) as ShaderConfig.Custom).passes.single()
-        assertEquals(reference.fragment, normal.fragment)
-        assertEquals("#define AMBIENT_GAME_BICUBIC_WEIGHTS 1\n" + reference.fragment, candidate.fragment)
+        assertEquals(candidate.fragment, normal.fragment)
+        assertEquals(GamePictureShaders.BICUBIC, normal.fragment)
+        assertEquals(candidate.fragment.replace("#define AMBIENT_GAME_BICUBIC_WEIGHTS 1",
+            "#define AMBIENT_GAME_BICUBIC_WEIGHTS 0"), reference.fragment)
+        assertTrue(candidate.fragment.contains("#define AMBIENT_GAME_BICUBIC_WEIGHTS 1"))
+        assertTrue(reference.fragment.contains("#define AMBIENT_GAME_BICUBIC_WEIGHTS 0"))
         assertEquals(reference.vertex, candidate.vertex)
         assertEquals(false, candidate.linear)
         assertTrue(reference.fragment.contains("float weight = cubic(float(i) - fraction.x) * cubic(float(j) - fraction.y);"))
