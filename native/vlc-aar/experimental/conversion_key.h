@@ -141,18 +141,22 @@ public:
             if (!raw_p010_features(format_props.optimalTilingFeatures,
                     format.suggestedXChromaOffset, format.suggestedYChromaOffset))
                 return false;
-            VkPhysicalDeviceExternalImageFormatInfo external{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
+            VkPhysicalDeviceExternalImageFormatInfo external{};
+            external.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO;
             external.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
-            VkPhysicalDeviceImageFormatInfo2 query_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+            VkPhysicalDeviceImageFormatInfo2 query_info{};
+            query_info.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2;
             query_info.pNext = &external;
             query_info.format = format.format;
             query_info.type = VK_IMAGE_TYPE_2D;
             query_info.tiling = VK_IMAGE_TILING_OPTIMAL;
             query_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-            VkExternalImageFormatProperties external_props{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
-            VkSamplerYcbcrConversionImageFormatProperties conversion_props{
-                VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_IMAGE_FORMAT_PROPERTIES};
-            VkImageFormatProperties2 props{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+            VkExternalImageFormatProperties external_props{};
+            external_props.sType = VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES;
+            VkSamplerYcbcrConversionImageFormatProperties conversion_props{};
+            conversion_props.sType = VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_IMAGE_FORMAT_PROPERTIES;
+            VkImageFormatProperties2 props{};
+            props.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2;
             props.pNext = &external_props;
             external_props.pNext = &conversion_props;
             if (query_image(physical, &query_info, &props) != VK_SUCCESS) return false;
