@@ -94,16 +94,14 @@ public:
 
     // Only on a fully retired slot. Keep the immutable sampler and conversion
     // object alive across different buffers of identical external format.
-    // Incompatible formats leave the old entry untouched. On an allocation
-    // failure the old image and descriptor remain valid, allowing a safe retry.
-    VkResult try_rebind(AHardwareBuffer *buffer, bool &reused) {
+    // Incompatible formats leave the old entry untouched. A proven distinct
+    // allocation may replace transactionally; otherwise release the old
+    // import first. The caller owns a fresh picture lease throughout.
+    // On destructive replacement failure the caller must invalidate its pass.
+    VkResult try_rebind(AHardwareBuffer *buffer, bool &reused, bool allow_overlap) {
         reused = false;
         if (!buffer || !allocation_.buffer || !conversion_ || !sampler_)
             return VK_ERROR_INITIALIZATION_FAILED;
-        if (buffer == allocation_.buffer) {
-            reused = true;
-            return VK_SUCCESS;
-        }
         AHardwareBuffer_Desc desc{};
         VkAndroidHardwareBufferFormatPropertiesANDROID format{
             VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID};
@@ -119,16 +117,11 @@ public:
         // A changed descriptor count requires rebuilding the sampler layout
         // and pool, not rebinding into the old immutable descriptor set.
         if (raw_yuv_ && candidate_descriptors != native_descriptors_) return VK_SUCCESS;
-        Allocation candidate{};
-        result = allocate_image(buffer, desc, format, properties, candidate);
-        if (result != VK_SUCCESS) {
-            destroy_image(candidate);
-            return result;
-        }
-        destroy_image(allocation_);
-        allocation_ = candidate;
-        reused = true;
-        return VK_SUCCESS;
+        result = replace_retired_allocation(allocation_, allow_overlap,
+            [&](Allocation &candidate) { return allocate_image(buffer, desc, format, properties, candidate); },
+            [&](Allocation &allocation) { destroy_image(allocation); });
+        reused = result == VK_SUCCESS;
+        return result;
     }
 
     bool color_matches(VkSamplerYcbcrModelConversion model, VkSamplerYcbcrRange range, bool high_precision = false) const {

@@ -53,6 +53,41 @@ VKAPI_ATTR VkResult VKAPI_CALL create_view(VkDevice, const VkImageViewCreateInfo
     assert(create_success); *out = (VkImageView)uintptr_t(memory_allocations); return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL destroy_view(VkDevice, VkImageView, const VkAllocationCallbacks *) {}
+void test_retired_allocation_replacement() {
+    struct Allocation { int handle{}; };
+    for (bool overlap : {false, true}) {
+        for (int failure_stage = 0; failure_stage < 3; ++failure_stage) {
+            Allocation current{1};
+            int live = 1, old_destroyed = 0, candidate_destroyed = 0;
+            auto destroy = [&](Allocation &a) {
+                if (a.handle == 1) ++old_destroyed;
+                if (a.handle == 2) ++candidate_destroyed;
+                if (a.handle) --live;
+                a = {};
+            };
+            auto allocate = [&](Allocation &a) -> VkResult {
+                assert(live == (overlap ? 1 : 0));
+                if (failure_stage == 1) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+                a.handle = 2;
+                ++live;
+                if (failure_stage == 2) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+                return VK_SUCCESS;
+            };
+            const auto result = replace_retired_allocation(current, overlap, allocate, destroy);
+            if (failure_stage == 0) {
+                assert(result == VK_SUCCESS && current.handle == 2 && live == 1);
+                assert(old_destroyed == 1 && candidate_destroyed == 0);
+            } else {
+                assert(result == VK_ERROR_OUT_OF_DEVICE_MEMORY);
+                assert(current.handle == (overlap ? 1 : 0) && live == (overlap ? 1 : 0));
+                assert(old_destroyed == (overlap ? 0 : 1));
+                assert(candidate_destroyed == (failure_stage == 2 ? 1 : 0));
+            }
+            destroy(current);
+            assert(live == 0 && old_destroyed == 1);
+        }
+    }
+}
 void test_target_extent() {
     TargetDispatch d{format_properties,memory_properties,create_image,destroy_image,memory_requirements,
         allocate_memory,free_memory,bind_image,create_view,destroy_view,image_format_properties};
@@ -127,6 +162,7 @@ void test_shared_device_memory_cache() {
 }
 }
 int main() {
+    test_retired_allocation_replacement();
     test_target_extent();
     test_target_memory_reuse();
     test_shared_device_memory_cache();

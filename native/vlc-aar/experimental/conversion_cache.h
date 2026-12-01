@@ -62,8 +62,15 @@ public:
         if (raw_yuv_ == raw_yuv && pass_ && imported_ && !same_buffer(buffer, id, id_valid) && width_ == width &&
             height_ == height && format_ == format && descriptors_ == descriptors) {
             bool reused = false;
-            VkResult result = imported_->try_rebind(buffer, reused);
-            if (result != VK_SUCCESS) return result;
+            // A different wrapper is not necessarily a different allocation.
+            // Keep the immutable sampler and pipeline even on old Android,
+            // but never overlap imports whose distinctness is unproven.
+            const bool allow_overlap = !may_alias(buffer, id, id_valid);
+            VkResult result = imported_->try_rebind(buffer, reused, allow_overlap);
+            if (result != VK_SUCCESS) {
+                if (!allow_overlap) evict_import_retired();
+                return result;
+            }
             if (reused) {
                 buffer_ = buffer;
                 buffer_id_ = id; buffer_id_valid_ = id_valid;

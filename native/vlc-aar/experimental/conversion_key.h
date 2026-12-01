@@ -28,6 +28,25 @@ private:
     VkPhysicalDeviceMemoryProperties properties_{};
 };
 
+// Replacement of a fully retired import. Only a proven distinct allocation
+// may coexist temporarily with the old import. For unknown AHB identity,
+// retire the old import first while the caller still owns the new picture.
+// destroy() must clear its argument, including any partially built candidate.
+template<class Allocation, class Allocate, class Destroy>
+VkResult replace_retired_allocation(Allocation &current, bool allow_overlap,
+                                    Allocate allocate, Destroy destroy) {
+    Allocation candidate{};
+    if (!allow_overlap) destroy(current);
+    const VkResult result = allocate(candidate);
+    if (result != VK_SUCCESS) {
+        destroy(candidate);
+        return result;
+    }
+    if (allow_overlap) destroy(current);
+    current = candidate;
+    return VK_SUCCESS;
+}
+
 // Common policy for ordinary (not protected, not transient) GPU images.
 // Required flags are explicit: imported AHBs may be host-visible, while a
 // renderer-owned conversion target requires device-local backing.
