@@ -65,7 +65,7 @@ fun BackgroundPlaybackBar(
     onFocusOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     val session = BackgroundPlaybackSession.snapshot.collectAsState()
-    val metadata by rememberMiniPlayerMetadata(session)
+    val metadata = rememberMiniPlayerMetadata(session).value
     var barHasFocus by remember { mutableStateOf(false) }
     var compactHadFocus by remember { mutableStateOf(false) }
     var barHadFocus by remember { mutableStateOf(false) }
@@ -227,13 +227,13 @@ internal fun miniPlayerDurationMs(session: BackgroundPlaybackSession.Snapshot): 
 }
 
 /** 0…1 through the item (or the live programme), null when unknown. */
-internal fun miniPlayerProgress(session: BackgroundPlaybackSession.Snapshot, nowMs: Long = System.currentTimeMillis()): Float? {
+internal fun miniPlayerProgress(session: BackgroundPlaybackSession.Snapshot, nowMs: () -> Long = System::currentTimeMillis): Float? {
     val metadata = session.metadata ?: return null
     val durationMs = miniPlayerDurationMs(session)
     return when {
         metadata.isLive && metadata.liveProgramStartMs != null && metadata.liveProgramEndMs != null -> {
             val span = metadata.liveProgramEndMs - metadata.liveProgramStartMs
-            if (span > 0L) ((nowMs - metadata.liveProgramStartMs).toFloat() / span.toFloat()).coerceIn(0f, 1f) else null
+            if (span > 0L) ((nowMs() - metadata.liveProgramStartMs).toFloat() / span.toFloat()).coerceIn(0f, 1f) else null
         }
         !metadata.isLive && durationMs > 0L ->
             (session.status.positionMs.coerceAtLeast(0L).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -296,8 +296,7 @@ private fun MiniPlayerProgressTrack(session: State<BackgroundPlaybackSession.Sna
 @Composable
 fun BackgroundPlaybackIndicator(modifier: Modifier = Modifier) {
     val session = BackgroundPlaybackSession.snapshot.collectAsState()
-    val observedMetadata by rememberMiniPlayerMetadata(session)
-    val metadata = observedMetadata ?: return
+    val metadata = rememberMiniPlayerMetadata(session).value ?: return
     val playing by rememberMiniPlayerPlaying(session)
     val progressState = rememberMiniPlayerProgress(session)
     val track = Color.White.copy(alpha = 0.18f)
