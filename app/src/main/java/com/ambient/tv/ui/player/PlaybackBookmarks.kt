@@ -86,6 +86,9 @@ internal fun rememberPlayingBookmarks(): List<Long> {
     return remember(context, key, revision) { key?.let { PlaybackBookmarks.list(context, it) }.orEmpty() }
 }
 
+/** Only whole seconds are visible in the add-mark row; actions still read raw milliseconds. */
+internal fun bookmarkClockSecond(positionMs: Long): Long = positionMs.coerceAtLeast(0L) / 1000L
+
 /** Keep the same clamped positions, including marks at either endpoint. */
 internal fun bookmarkTickFractions(marks: List<Long>, durationMs: Long): FloatArray {
     if (durationMs <= 0L || marks.isEmpty()) return FloatArray(0)
