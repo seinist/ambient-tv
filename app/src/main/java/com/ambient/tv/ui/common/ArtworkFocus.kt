@@ -215,15 +215,20 @@ internal fun <T> withArtworkFaceBitmap(source: Bitmap, analyze: (Bitmap) -> T): 
     if (source.config == Bitmap.Config.RGB_565 && evenWidth == source.width) return analyze(source)
 
     val cropped = Bitmap.createBitmap(source, 0, 0, evenWidth, source.height)
-    try {
-        if (cropped.config == Bitmap.Config.RGB_565) return analyze(cropped)
-        val converted = checkNotNull(cropped.copy(Bitmap.Config.RGB_565, false))
+    val bitmap = if (cropped.config == Bitmap.Config.RGB_565) {
+        cropped
+    } else {
+        // copy() with a different config returns a new bitmap. The intermediate
+        // crop is no longer needed during the native detector's allocation/work.
         try {
-            return analyze(converted)
+            checkNotNull(cropped.copy(Bitmap.Config.RGB_565, false))
         } finally {
-            if (converted !== source && converted !== cropped) converted.recycle()
+            if (cropped !== source) cropped.recycle()
         }
+    }
+    try {
+        return analyze(bitmap)
     } finally {
-        if (cropped !== source) cropped.recycle()
+        if (bitmap !== source) bitmap.recycle()
     }
 }
