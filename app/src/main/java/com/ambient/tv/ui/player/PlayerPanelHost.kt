@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -398,10 +399,10 @@ private fun PlayerOsdContent(model: PlayerOsdModel, visible: Boolean, panel: Uni
             // only endpoint changes; ordinary progress must not rebuild its button content.
             val seekState = model.seekState
             val afterStart by remember(seekState) {
-                derivedStateOf { seekState.positionMs > 0L }
+                derivedStateOf(structuralEqualityPolicy()) { seekState.positionMs > 0L }
             }
             val beforeEnd by remember(seekState, durationMs) {
-                derivedStateOf { seekState.positionMs < durationMs }
+                derivedStateOf(structuralEqualityPolicy()) { seekState.positionMs < durationMs }
             }
             val canSeekNow = seekState.isActive && model.canSeek
             val canSeekBack = canSeekNow && afterStart
