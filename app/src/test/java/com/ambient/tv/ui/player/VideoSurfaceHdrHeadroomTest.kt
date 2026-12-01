@@ -51,9 +51,12 @@ class VideoSurfaceHdrHeadroomTest {
         view.applyUiHdrHeadroom(0f)
         view.failNext = true
         assertTrue(runCatching { view.applyUiHdrHeadroom(2f) }.isFailure)
+        // A failed setter may already have modified the native state. Returning
+        // to the previously successful request must therefore perform a write.
+        view.applyUiHdrHeadroom(0f)
         view.applyUiHdrHeadroom(2f)
         view.applyUiHdrHeadroom(2f)
-        assertEquals(listOf(0f, 2f, 2f), view.writes)
+        assertEquals(listOf(0f, 2f, 0f, 2f), view.writes)
     }
 
     @Test fun ratioOnlyChangesPreserveExistingVideoPlanePolicy() {
