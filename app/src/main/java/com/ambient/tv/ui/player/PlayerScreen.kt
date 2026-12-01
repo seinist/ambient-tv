@@ -328,6 +328,7 @@ private fun PlayerContent(
     val exoPlayer = initializedPlayer.getOrThrow()
 
     ObserveMedia3DisplayFormat(exoPlayer, requestDisplayMode, viewModel::applySourceHdrFromRuntime)
+    val runtime = rememberMedia3UiRuntime(exoPlayer)
 
     val audioDecoderErrorMessage = stringResource(R.string.player_error_audio_decoder)
     val videoDecoderErrorMessage = stringResource(R.string.player_error_video_decoder)
@@ -812,9 +813,9 @@ private fun PlayerContent(
         val showNerdOverlay = videoDiagnosticsAllowed && audioSession?.performanceHint == true
         val showFpsOverlay = videoDiagnosticsAllowed && audioSession?.showFpsOverlay == true
         PlaybackNerdStatsOverlay(
-            audioConversion = audioConversionDiagnostic(context, state, audioSession, exoPlayer.audioFormat?.sampleMimeType, exoPlayer.audioFormat?.channelCount),
+            audioConversion = audioConversionDiagnostic(context, state, audioSession, runtime.audioFormat?.sampleMimeType, runtime.audioFormat?.channelCount),
             audioRoute = audioSession?.let { audioRouteSummaryText(it) },
-            settingRows = if (showNerdOverlay) rememberNerdSettingRows(state, audioSession, exoPlayer.playbackParameters.speed) else emptyList<NerdStatsOverlayRow>() to emptyList(),
+            settingRows = if (showNerdOverlay) rememberNerdSettingRows(state, audioSession, runtime.speed) else emptyList<NerdStatsOverlayRow>() to emptyList(),
             enabled = showNerdOverlay,
             model = rememberMedia3NerdOverlayModel(
                 player = exoPlayer,
@@ -826,7 +827,7 @@ private fun PlayerContent(
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
             fps = rememberMedia3PlaybackFps(exoPlayer, showFpsOverlay),
-            cadenceFps = exoPlayer.videoFormat?.frameRate?.toDouble(),
+            cadenceFps = runtime.videoFormat?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -839,7 +840,8 @@ private fun PlayerContent(
             hasVideo = !audioOnlyHint,
             showVisualizer = audioOnlyHint,
             exoPlayer = exoPlayer,
-            canSeek = exoPlayer.isCurrentMediaItemSeekable || viewModel.canResumeSeekViaSource(),
+            canSeek = runtime.canSeek || viewModel.canResumeSeekViaSource(),
+            runtime = runtime,
             currentTracks = currentTracks,
             durationMs = durationMs,
             isPlaying = isPlaying,
@@ -900,6 +902,54 @@ private fun PlayerContent(
     }
 }
 
+/** Non-clock engine data used by the OSD, panels and diagnostics. Decoder format changes
+ * are independent of position, including adaptive switches, paused tracks and gapless items. */
+private data class Media3UiRuntime(
+    val videoFormat: androidx.media3.common.Format?,
+    val audioFormat: androidx.media3.common.Format?,
+    val canSeek: Boolean,
+    val speed: Float,
+)
+
+@Composable
+private fun rememberMedia3UiRuntime(player: ExoPlayer): Media3UiRuntime {
+    fun read() = Media3UiRuntime(player.videoFormat, player.audioFormat,
+        player.isCurrentMediaItemSeekable, player.playbackParameters.speed)
+    val state = remember(player) { mutableStateOf(read()) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                state.value = read()
+            }
+        }
+        val analytics = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onVideoInputFormatChanged(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                inputFormat: androidx.media3.common.Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) {
+                state.value = read().copy(videoFormat = inputFormat)
+            }
+
+            override fun onAudioInputFormatChanged(
+                eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                inputFormat: androidx.media3.common.Format,
+                decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?,
+            ) {
+                state.value = read().copy(audioFormat = inputFormat)
+            }
+        }
+        player.addListener(listener)
+        player.addAnalyticsListener(analytics)
+        state.value = read()
+        onDispose {
+            player.removeAnalyticsListener(analytics)
+            player.removeListener(listener)
+        }
+    }
+    return state.value
+}
+
 @Composable
 private fun PlayerControlsOverlay(
     controlsVisible: Boolean,
@@ -908,6 +958,7 @@ private fun PlayerControlsOverlay(
     showVisualizer: Boolean = false,
     exoPlayer: ExoPlayer,
     canSeek: Boolean,
+    runtime: Media3UiRuntime,
     currentTracks: Tracks,
     durationMs: Long,
     isPlaying: Boolean,
@@ -974,10 +1025,13 @@ private fun PlayerControlsOverlay(
         onBack = onBack,
         onPanelChange = onPanelChange,
         visualizerButton = showVisualizer,
-        badges = { if (playerTechBadgesVisible()) PlaybackMediaFlags(state, exoPlayer) },
+        badges = { if (playerTechBadgesVisible()) PlaybackMediaFlags(state, exoPlayer, runtime) },
     ), visible = controlsVisible)
     // The panel content used to be composed only with the OSD on screen; keep that cost.
     if (controlsVisible || panel != UnifiedPlayerPanel.NONE) {
+        // The details panel includes live processing diagnostics which are not all decoder
+        // events. Keep its former clock-driven refresh while it is actually on screen.
+        if (panel == UnifiedPlayerPanel.DETAILS) seekState.positionMs
         val serverTracks = state.audioTracks.takeIf { state.serverAudioStreamId != null || sourceAudioSelectionEnabled }
         val audioPairs = serverTracks?.mapNotNull { track -> track.id?.let {
             it.toString() to audioTrackLabel(track.title, track.language, track.channels, track.codec)
@@ -1050,11 +1104,11 @@ private fun PlayerControlsOverlay(
                 state.sourceBitrateKbps?.takeIf { it > 0 }?.let { kbps ->
                     formatNerdBitrate(kbps.toLong() * 1000L)?.let { add(stringResource(R.string.player_nerd_source_bitrate) to it) }
                 }
-                add(stringResource(R.string.player_info_video_output) to DirectAvDiagnostics.video(context, exoPlayer.videoFormat, "Media3"))
+                add(stringResource(R.string.player_info_video_output) to DirectAvDiagnostics.video(context, runtime.videoFormat, "Media3"))
                 audioSession?.let { add(stringResource(R.string.audio_route_output) to audioRouteSummaryText(it)) }
                 add(stringResource(R.string.player_info_audio_output) to DirectAvDiagnostics.audio(context, (audioSession?.bitstreamPermitted ?: state.audioPassthroughEnabled), state.audioCodec, planMode = audioSession?.outputPlan()?.mode))
-                audioConversionDiagnostic(context, state, audioSession, exoPlayer.audioFormat?.sampleMimeType, exoPlayer.audioFormat?.channelCount)?.let { add(stringResource(R.string.audio_conversion_location) to it) }
-                exoPlayer.videoFormat?.let { format ->
+                audioConversionDiagnostic(context, state, audioSession, runtime.audioFormat?.sampleMimeType, runtime.audioFormat?.channelCount)?.let { add(stringResource(R.string.audio_conversion_location) to it) }
+                runtime.videoFormat?.let { format ->
                     listOfNotNull(
                         if (format.width > 0 && format.height > 0) "${format.width}×${format.height}" else null,
                         format.frameRate.takeIf { it > 0f }?.let { "%.3f fps".format(java.util.Locale.US, it) },
@@ -1064,7 +1118,7 @@ private fun PlayerControlsOverlay(
                     formatNerdBitrate(format.bitrate.takeIf { it > 0 }?.toLong())?.let { add(stringResource(R.string.player_nerd_video_bitrate) to it) }
                 }
                 val hdrLabel = formatHdrMetadata(state.videoDynamicRange, state.videoProfile)
-                    ?: HdrSupport.sourceStandard(exoPlayer.videoFormat)?.label?.uppercase()
+                    ?: HdrSupport.sourceStandard(runtime.videoFormat)?.label?.uppercase()
                 hdrLabel?.let { add(stringResource(R.string.player_nerd_hdr) to it) }
                 nerdStats.videoDecoderName?.let { add(stringResource(R.string.player_nerd_video_decoder) to it) }
                 nerdStats.surfaceSize?.let { add(stringResource(R.string.player_nerd_surface) to it) }
@@ -1074,7 +1128,7 @@ private fun PlayerControlsOverlay(
                 nerdStats.skippedVideoFrames?.takeIf { it > 0 }?.let { add(stringResource(R.string.player_nerd_skipped_frames) to it.toString()) }
                 nerdStats.maxConsecutiveDroppedFrames?.takeIf { it > 0 }?.let { add(stringResource(R.string.player_nerd_max_consecutive_drops) to it.toString()) }
                 nerdStats.averageVideoProcessingOffsetUs?.let { add(stringResource(R.string.player_nerd_frame_processing_offset) to "%.2f ms".format(java.util.Locale.US, it / 1000.0)) }
-                exoPlayer.audioFormat?.let { format ->
+                runtime.audioFormat?.let { format ->
                     listOfNotNull(
                         state.audioCodec?.takeIf { it.isNotBlank() }?.let(::friendlyCodec),
                         format.channelCount.takeIf { it > 0 }?.let(::formatChannelCount),
@@ -1939,7 +1993,7 @@ private fun OsdSettingsRow(
 }
 
 @Composable
-private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer) {
+private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer, runtime: Media3UiRuntime) {
     val badges: @Composable RowScope.() -> Unit = {
         val modeLabel = when (state.playbackMode) {
             PlaybackMode.DIRECT_PLAY -> "DIRECT"
@@ -1947,7 +2001,7 @@ private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer) {
             PlaybackMode.TRANSCODE -> "TRANSCODE"
         }
         PlayerMediaFlag(Icons.Filled.Movie, modeLabel, emphasized = state.playbackMode != PlaybackMode.DIRECT_PLAY)
-        val format = player.videoFormat
+        val format = runtime.videoFormat
         PlayerVideoBadges(
             width = format?.width,
             height = format?.height,
@@ -1958,7 +2012,7 @@ private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer) {
         formatNerdFps(format?.frameRate?.toDouble())?.let { PlayerMediaFlag(Icons.Filled.Movie, it) }
         state.videoCodec?.takeIf { it.isNotBlank() }?.let { PlayerMediaFlag(Icons.Filled.Movie, playerCodecLabel(it)) }
         state.audioCodec?.takeIf { it.isNotBlank() }?.let { codec ->
-            val channels = player.audioFormat?.channelCount?.takeIf { it > 0 }?.let(::formatChannelCount)
+            val channels = runtime.audioFormat?.channelCount?.takeIf { it > 0 }?.let(::formatChannelCount)
             PlayerMediaFlag(Icons.AutoMirrored.Filled.VolumeUp, listOfNotNull(playerCodecLabel(codec), channels).joinToString(" "))
         }
         audioOutputBadge(Media3AudioProcessing.session(player), state.serverAudioConversionCodec)
