@@ -202,22 +202,31 @@ class AccentMotionRenderingTest {
         }
     }
 
-    @Test fun pearlCachedSweepMatchesFreshPaintAcrossPassesPhaseAndSizeChanges() {
-        for (accent in listOf(gold, uiHdrHighlight(Color(0xFF5DA9FF), 2f))) {
-            val shared = AccentMotionPaints(accent, AccentStyle.PEARL)
-            fun drawPasses(paints: AccentMotionPaints, phase: Float, width: Int, height: Int): Bitmap =
-                renderSized(width, height) {
+    @Test fun cachedStrokeGradientsMatchFreshPaintAcrossPassesPhaseSizeAndDensityChanges() {
+        for (accent in listOf(gold, uiHdrHighlight(Color(0xFF5DA9FF), 2f))) for (style in AccentStyle.entries) {
+            val shared = AccentMotionPaints(accent, style)
+            fun drawPasses(paints: AccentMotionPaints?, phase: Float, width: Int, height: Int, density: Float): Bitmap =
+                renderSized(width, height, density) {
                     val bounds = Outline.Rectangle(Rect(4f, 4f, size.width - 4f, size.height - 4f))
                     val frame = AccentMotionFrame(phase, .8f)
-                    paints.drawOutline(this, bounds, frame, emphasis = .3f, drawStyle = Stroke(5f))
-                    paints.drawOutline(this, bounds, frame, emphasis = .9f, drawStyle = Stroke(2f))
+                    fun pass(emphasis: Float, drawStyle: DrawStyle) {
+                        (paints ?: AccentMotionPaints(accent, style)).drawOutline(
+                            this, bounds, frame, emphasis = emphasis, drawStyle = drawStyle,
+                        )
+                    }
+                    pass(.3f, Stroke(5f))
+                    pass(.4f, Fill) // Fill geometry must neither reuse nor replace the cached stroke.
+                    pass(.9f, Stroke(2f))
                 }
-            for ((width, height) in listOf(80 to 24, 120 to 36, 80 to 24)) {
+            for ((width, height, density) in listOf(
+                Triple(80, 24, 1f), Triple(80, 24, 2f),
+                Triple(120, 36, 2f), Triple(80, 24, 1f),
+            )) {
                 for (phase in listOf(.2f, .7f, .2f)) {
-                    val actual = drawPasses(shared, phase, width, height)
-                    val expected = drawPasses(AccentMotionPaints(accent, AccentStyle.PEARL), phase, width, height)
+                    val actual = drawPasses(shared, phase, width, height, density)
+                    val expected = drawPasses(null, phase, width, height, density)
                     try {
-                        assertTrue("Pearl cache must preserve phase, size and both stroke passes", actual.sameAs(expected))
+                        assertTrue("$style cache must preserve phase, size, density and pass type", actual.sameAs(expected))
                     } finally {
                         actual.recycle()
                         expected.recycle()
@@ -329,12 +338,12 @@ class AccentMotionRenderingTest {
         if (paints != null) drawAccentProgressMotion(paints, frame, fraction, fromRight)
     }
 
-    private fun render(draw: DrawScope.() -> Unit): Bitmap = renderSized(WIDTH, HEIGHT, draw)
+    private fun render(draw: DrawScope.() -> Unit): Bitmap = renderSized(WIDTH, HEIGHT, 1f, draw)
 
-    private fun renderSized(width: Int, height: Int, draw: DrawScope.() -> Unit): Bitmap {
+    private fun renderSized(width: Int, height: Int, density: Float, draw: DrawScope.() -> Unit): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGBA_F16, true,
             ColorSpace.get(ColorSpace.Named.LINEAR_EXTENDED_SRGB))
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap.asImageBitmap()),
+        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(bitmap.asImageBitmap()),
             Size(width.toFloat(), height.toFloat()), draw)
         return bitmap
     }
