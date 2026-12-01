@@ -26,6 +26,8 @@ import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.ambient.tv.network.ArtworkNetworkState
+import com.ambient.tv.network.artworkNetworkAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,19 +71,22 @@ data class ArtworkFocusCrop(val alignment: Alignment, val ready: Boolean)
  * revisited artwork is ready as soon as it has loaded.
  */
 @Composable
-fun rememberArtworkFocusCrop(model: String?, headers: Map<String, String>, visibleFraction: Float?, imageRevision: String? = null): ArtworkFocusCrop {
+fun rememberArtworkFocusCrop(
+    model: String?, headers: Map<String, String>, visibleFraction: Float?, imageRevision: String? = null,
+    cacheOnly: Boolean = false,
+): ArtworkFocusCrop {
     val context = LocalContext.current.applicationContext
     val identity = remember(model, headers, imageRevision) { model?.let { artworkFocusKey(it, headers, imageRevision) } }
     var focus by remember(identity) { mutableStateOf(identity?.let { ArtworkFocusStore.cachedMemory(it) }) }
     var detectionDone by remember(identity) { mutableStateOf(false) }
     val worthDetecting = model != null && visibleFraction != null && visibleFraction < 0.85f
-    LaunchedEffect(identity, worthDetecting) {
+    LaunchedEffect(identity, worthDetecting, cacheOnly) {
         if (!worthDetecting || focus != null) return@LaunchedEffect
         val imageKey = identity ?: return@LaunchedEffect
         // Database open/read and selective pruning must not block TV focus.
         focus = withContext(Dispatchers.IO) { ArtworkFocusStore.cached(context, imageKey) }
         // A slow device shows the default crop rather than holding the image back.
-        if (focus == null) focus = withTimeoutOrNull(1_500) { ArtworkFocusStore.detect(context, model, headers, imageKey) }
+        if (focus == null) focus = withTimeoutOrNull(1_500) { ArtworkFocusStore.detect(context, model, headers, imageKey, cacheOnly) }
         detectionDone = true
     }
     val target = focus?.takeIf { it.isSpecified } ?: DefaultArtworkFocus
@@ -100,7 +105,6 @@ fun cropVisibleFraction(image: Size, container: IntSize): Float? {
 /** Per-image focus points. [Offset.Unspecified] records "analyzed, no faces". Keys are hashes,
  * so the image URLs (which can carry access tokens) never reach disk. */
 private object ArtworkFocusStore {
-    private const val ANALYSIS_SIZE = 640
     private val memory = LruCache<String, Offset>(256)
     private val analysisGate = Mutex()
     @Volatile private var disk: ArtworkFocusCache? = null
@@ -122,12 +126,13 @@ private object ArtworkFocusStore {
         return focus
     }
 
-    suspend fun detect(context: Context, url: String, headers: Map<String, String>, key: String): Offset? = analysisGate.withLock {
+    suspend fun detect(context: Context, url: String, headers: Map<String, String>, key: String,
+        cacheOnly: Boolean): Offset? = analysisGate.withLock {
         // Several visible layers can request one image. Do not decode/analyze it twice, and keep
         // face detection from competing with the two visible-artwork decoder slots.
         memory.get(key)?.let { return@withLock it }
         val focus = try {
-            val bitmap = loadAnalysisBitmap(context, url, headers) ?: return@withLock null
+            val bitmap = loadAnalysisBitmap(context, url, headers, cacheOnly) ?: return@withLock null
             withContext(Dispatchers.Default) { faceFocus(bitmap) }
         } catch (e: CancellationException) {
             throw e
@@ -146,16 +151,12 @@ private object ArtworkFocusStore {
         focus
     }
 
-    private suspend fun loadAnalysisBitmap(context: Context, url: String, headers: Map<String, String>): Bitmap? {
-        // Runs after the banner itself loaded, so this is served from Coil's disk cache.
-        val request = ImageRequest.Builder(context)
-            .data(url)
-            .size(ANALYSIS_SIZE)
-            .allowHardware(false)
-            .bitmapConfig(Bitmap.Config.RGB_565)
-            .memoryCachePolicy(CachePolicy.DISABLED)
-            .requestHeaders(headers)
-            .build()
+    private suspend fun loadAnalysisBitmap(context: Context, url: String, headers: Map<String, String>,
+        cacheOnly: Boolean): Bitmap? {
+        // The visible banner normally populated Coil's disk cache, but it may
+        // have been served from memory or evicted. A locked preview must never
+        // turn that miss into a remote fetch through the analysis path.
+        val request = artworkFocusAnalysisRequest(context, url, headers, cacheOnly)
         val result = context.imageLoader.execute(request) as? SuccessResult ?: return null
         return (result.image as? coil3.BitmapImage)?.bitmap
     }
@@ -203,6 +204,18 @@ private object ArtworkFocusStore {
             )
         } ?: Offset.Unspecified
 }
+
+/** Same bounded software decode as the visible-art analysis, with the caller's network policy. */
+internal fun artworkFocusAnalysisRequest(context: Context, url: String, headers: Map<String, String>,
+    cacheOnly: Boolean): ImageRequest = ImageRequest.Builder(context)
+    .data(url)
+    .size(640)
+    .allowHardware(false)
+    .bitmapConfig(Bitmap.Config.RGB_565)
+    .memoryCachePolicy(CachePolicy.DISABLED)
+    .requestHeaders(headers)
+    .artworkNetworkAccess(ArtworkNetworkState(), cacheOnly)
+    .build()
 
 /**
  * FaceDetector requires RGB_565 and even width. Reuse an already suitable input or crop;
