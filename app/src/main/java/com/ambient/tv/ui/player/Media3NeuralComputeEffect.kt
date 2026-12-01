@@ -192,6 +192,33 @@ internal fun media3NeuralComputeBudgetAllows(
 
 private val preparedNeuralModels = Media3PreparedComputeCache()
 
+/** Snapshot once per linked program's current GL context, using compute-stage limits. */
+private fun media3CurrentNeuralLimits(): Media3NeuralLimits {
+    val value = IntArray(1)
+    fun integer(name: Int): Int {
+        GLES20.glGetIntegerv(name, value, 0)
+        return value[0]
+    }
+    fun axis(name: Int, index: Int): Int {
+        GLES30.glGetIntegeri_v(name, index, value, 0)
+        return value[0]
+    }
+    return Media3NeuralLimits(
+        textureSize = integer(GLES20.GL_MAX_TEXTURE_SIZE),
+        samplerUnits = minOf(integer(GLES31.GL_MAX_COMPUTE_TEXTURE_IMAGE_UNITS),
+            integer(GLES20.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS)),
+        imageUniforms = minOf(integer(GLES31.GL_MAX_COMPUTE_IMAGE_UNIFORMS),
+            integer(GLES31.GL_MAX_IMAGE_UNITS)),
+        localX = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_SIZE, 0),
+        localY = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_SIZE, 1),
+        localZ = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_SIZE, 2),
+        invocations = integer(GLES31.GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS),
+        groupsX = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 0),
+        groupsY = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 1),
+        groupsZ = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 2),
+    ).also { GlUtil.checkGlError() }
+}
+
 internal class Media3NeuralComputeEffect(
     private val key: String,
     private val targetWidth: Int,
@@ -214,8 +241,11 @@ internal class Media3NeuralComputeEffect(
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
             media3ComputePasses(key, source)?.let(::media3PrepareComputeModel)
         } ?: throw VideoFrameProcessingException("Unsupported MPV compute model " + key)
+        val limits = media3CurrentNeuralLimits()
+        if (!media3NeuralModelFits(model.passes, limits))
+            throw VideoFrameProcessingException("Insufficient neural compute GPU limits")
         return Media3ShaderResources().build {
-            Media3NeuralComputeProgram(model.passes, targetWidth, targetHeight, this, createNeuralPrograms(model))
+            Media3NeuralComputeProgram(model.passes, targetWidth, targetHeight, limits, this, createNeuralPrograms(model))
         }
     }
 }
@@ -364,6 +394,7 @@ private class Media3NeuralComputeProgram(
     private val passes: List<Media3ComputePass>,
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val limits: Media3NeuralLimits,
     private val shaderResources: Media3ShaderResources,
     programs: Media3NeuralPrograms,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
@@ -391,17 +422,10 @@ private class Media3NeuralComputeProgram(
             return Size(outW, outH)
         }
         clearBuffers()
+        val allocation = media3NeuralAllocation(passes, targetPlan, inputWidth, inputHeight, limits)
+            ?: throw VideoFrameProcessingException("Insufficient neural compute geometry or GPU limits")
         width = inputWidth
         height = inputHeight
-        val maxSize = media3MaxTextureSize()
-        val units = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_IMAGE_UNITS, it, 0) }[0]
-        val invocations = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES31.GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS, it, 0)
-        }[0]
-        if (passes.any { it.localWidth * it.localHeight > invocations || it.bindings.size > units } ||
-            passes.any { width.toLong() * it.widthMultiplier > maxSize ||
-                height.toLong() * it.heightMultiplier > maxSize })
-            throw VideoFrameProcessingException("Insufficient neural compute GPU limits")
         val owner = Media3ShaderResources()
         targetResources = owner
         try {
@@ -417,8 +441,8 @@ private class Media3NeuralComputeProgram(
             // The existing image-access + texture-fetch barrier after each
             // dispatch orders all previous readers/writers before the next
             // dispatch overwrites a dead slot. No pass aliases its own inputs.
-            val targets = targetPlan.slotSizes.map { (w, h) ->
-                owner.acquire({ Media3NeuralStorage.create(width * w, height * h) }, Media3NeuralStorage::release)
+            val targets = allocation.slots.map { (w, h) ->
+                owner.acquire({ Media3NeuralStorage.create(w, h) }, Media3NeuralStorage::release)
             }
             passes.forEachIndexed { index, pass ->
                 pass.save?.let { name ->
@@ -427,9 +451,8 @@ private class Media3NeuralComputeProgram(
                         width * pass.widthMultiplier, height * pass.heightMultiplier)
                 }
             }
-            val last = passes.last()
-            val finalWidth = width * last.widthMultiplier
-            val finalHeight = height * last.heightMultiplier
+            val finalWidth = allocation.finalWidth
+            val finalHeight = allocation.finalHeight
             val prediction = owner.acquire({ Media3NeuralStorage.create(finalWidth, finalHeight) },
                 Media3NeuralStorage::release)
             finalImage = prediction
@@ -437,7 +460,13 @@ private class Media3NeuralComputeProgram(
                 Media3ComputeTexture(prediction.texture, finalWidth, finalHeight))
             configureUniforms(configured)
             dispatches = configured
-        } catch (t: Throwable) { media3ShaderRollback(t) { clearBuffers() }; throw t }
+        } catch (t: Throwable) {
+            media3ShaderRollback(t) { clearBuffers() }
+            if (t is GlUtil.GlException || t is VideoFrameProcessingException)
+                throw VideoFrameProcessingException(
+                    "Neural compute configuration failed (RGBA16F payload upper bound ${allocation.rgba16fPayloadBytes} bytes)", t)
+            throw t
+        }
         val (outW, outH) = media3FitSize(width, height, targetWidth, targetHeight)
         return Size(outW, outH)
     }
