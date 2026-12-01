@@ -29,6 +29,19 @@ Do not substitute this for the full acceptance matrix in UI_PERFORMANCE_PROGRAMM
 
 ## Run order
 
+`python3 scripts/benchmark_ui_matrix.py --help` is the canonical all-in-one worktree driver.
+It checks exact clean baseline/candidate SHAs, builds both app and test APKs, archives them,
+checks declared scenario coverage, runs baseline-only calibration and freezes the gate before
+any candidate installation, then runs the paired comparison. It delegates to the same capture
+and comparison functions as the staged commands below; there is no second regression policy.
+Use `--allow-reset-isolated-audit`, explicit `--phases`, `--refresh-rate`, `--fixture` and
+`--build-id`. Baseline defaults to the initial programme SHA; `--baseline-sha` permits a
+new explicitly pinned baseline after integration. `--cache warm-disk` performs an independent
+warmup, stops the app and removes its warmup CSV before each measured run. Both cache modes
+still include the audit's internal warmup, so neither measures cold first-content latency.
+
+### Staged workflow (prebuilt APKs)
+
 Use `python3 scripts/capture_ui_performance_ab.py --help` for the common arguments.
 Supply the baseline app/test APK paths, full baseline SHA, device serial, aapt path if necessary,
 scenario, profile, actual refresh rate, pinned fixture/build identity, expected phase JSON,
@@ -45,7 +58,8 @@ APK hashes/configuration and binds the captured manifest to the exact frozen fil
 
 ```sh
 python3 scripts/ui_performance_ab.py compare ab/manifest.json frozen.json comparison.json
-python3 -m unittest discover -s scripts -p 'test*ui_performance_ab.py' -v
+python3 -m unittest discover -s scripts -p 'test*ui*ab.py' -v
+python3 -m unittest discover -s scripts -p 'test_ui_benchmark_matrix.py' -v
 ```
 
 Capture executes at least five independent pairs in alternating AB/BA order. It retains raw CSVs,
@@ -58,8 +72,13 @@ can contain device-specific information; review/redact before publishing them.
 ## Comparison
 
 For every declared phase and metric (total, layout, draw, main delay, sync, command issue,
-swap p50/p95/p99 and over-budget fraction), freeze the maximum absolute paired A/A difference
-before A/B. Compare candidate minus baseline per pair, never average across unrelated phases.
+swap p50/p95/p99 and over-budget fraction), freeze the full range of the independent A/A
+measurements before A/B, plus the median baseline and frame budget. Schema 2 rejects unstable
+calibration (over-budget spread > 3 percentage points; duration spread > max(0.5 ms, 15% of
+baseline median)). Frame budgets differing by more than 5% within/across runs or from calibration
+are invalid; baseline drift beyond frozen noise or excessive baseline spread is inconclusive.
+Compare candidate minus baseline per pair, never average across unrelated phases.
+Old schema-1 frozen files must be recalibrated; do not convert them after seeing candidate data.
 Median degradation beyond frozen noise is a regression. Any individual degradation beyond
 noise without a median regression is inconclusive; repeat with the same frozen bounds.
 All metrics within noise but no demonstrated improvement is also inconclusive.
