@@ -8,10 +8,20 @@ import androidx.media3.decoder.DecoderException;
 import androidx.media3.decoder.DecoderInputBuffer;
 import androidx.media3.decoder.SimpleDecoderOutputBuffer;
 import java.util.ArrayDeque;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 /** Bounded worker queues; one encoded access unit per output for AudioSink accounting. */
 @UnstableApi
 public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException> {
+    // Each native context is packet-only and has no AudioTrack ownership. A
+    // blocked JNI call must not hang renderer teardown or permit an unbounded
+    // number of replacement workers. Four slots allow normal overlap and
+    // bounded recovery; a stuck worker keeps its slot until it really exits.
+    private static final Semaphore WORKER_SLOTS = new Semaphore(4);
+    private static final long RELEASE_WAIT_MS = 2000;
+    private static final int PCM_RATE = 48000;
+
     private final ArrayDeque<DecoderInputBuffer> free = new ArrayDeque<>();
     private final ArrayDeque<DecoderInputBuffer> pending = new ArrayDeque<>();
     private final ArrayDeque<SimpleDecoderOutputBuffer> ready = new ArrayDeque<>();
@@ -20,7 +30,7 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
     private final byte[] extra;
     public final Format outputFormat;
     public final Format inputFormat;
-    public Runnable onReleased = () -> {};
+    public volatile Runnable onReleased = () -> {};
     private final int channels;
     private final boolean ac3;
     private boolean released;
@@ -28,51 +38,96 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
     private DecoderInputBuffer dequeued;
     private DecoderException failure;
 
-    public LocalAudioDecoder(String codec, Format input, int channels, boolean ac3) {
+    public LocalAudioDecoder(String codec, Format input, int channels, boolean ac3) throws DecoderException {
         this.inputFormat=input;
         this.codec=codec; this.channels=channels; this.ac3=ac3;
-        extra=input.initializationData.isEmpty()?new byte[0]:input.initializationData.get(0);
+        extra=input.initializationData.isEmpty()?new byte[0]:input.initializationData.get(0).clone();
         outputFormat=new Format.Builder().setSampleMimeType(ac3?"audio/ac3":"audio/raw")
-            .setSampleRate(48000).setChannelCount(channels).setPcmEncoding(C.ENCODING_PCM_16BIT).build();
+            .setSampleRate(PCM_RATE).setChannelCount(channels).setPcmEncoding(C.ENCODING_PCM_16BIT).build();
         // TrueHD packets can contain only 40 samples. Keep more than one renderer tick
         // queued even for those packets; eight buffers cover less than 7 ms at 48 kHz.
         for (int i=0;i<32;i++) free.add(new DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_DIRECT));
-        worker=new Thread(this::run,"LocalAudioCodec"); worker.start();
+        if (!WORKER_SLOTS.tryAcquire()) throw new DecoderException("Local audio worker capacity exhausted");
+        try {
+            worker=new Thread(this::run,"LocalAudioCodec");
+            worker.start();
+        } catch (RuntimeException | Error failure) {
+            WORKER_SLOTS.release();
+            throw failure;
+        }
     }
     @Override public String getName() { return ac3?"Local FFmpeg AC3":"Local FFmpeg PCM"; }
     @Override public synchronized void setOutputStartTimeUs(long time) { startTimeUs=time; }
-    private void check() throws DecoderException { if(failure!=null) throw failure; }
+    private void check() throws DecoderException {
+        if(released) throw new DecoderException("Local audio decoder released");
+        if(failure!=null) throw failure;
+    }
     @Override public synchronized DecoderInputBuffer dequeueInputBuffer() throws DecoderException {
         check(); if (dequeued!=null) throw new IllegalStateException("Input already dequeued");
         dequeued=free.poll(); return dequeued;
     }
     @Override public synchronized void queueInputBuffer(DecoderInputBuffer input) throws DecoderException {
-        check(); if(input!=dequeued) throw new IllegalStateException("Foreign input");
+        check(); if(input==null || input!=dequeued) throw new IllegalStateException("Foreign input");
         dequeued=null; pending.add(input); notifyAll();
     }
     @Override public synchronized SimpleDecoderOutputBuffer dequeueOutputBuffer() throws DecoderException {
         check(); SimpleDecoderOutputBuffer output=ready.poll(); notifyAll(); return output;
     }
     @Override public synchronized void flush() {
+        if(released) return;
         generation++; startTimeUs=Long.MIN_VALUE;
         if(dequeued!=null) { dequeued.clear(); free.add(dequeued); dequeued=null; }
         while(!pending.isEmpty()) { DecoderInputBuffer input=pending.remove(); input.clear(); free.add(input); }
         ready.clear(); notifyAll();
     }
     @Override public void release() {
-        synchronized(this) { released=true; notifyAll(); }
+        final Runnable callback;
+        synchronized(this) {
+            if(released) return;
+            released=true; generation++;
+            dequeued=null; pending.clear(); ready.clear(); free.clear();
+            callback=onReleased;
+            onReleased=() -> {};
+            notifyAll();
+        }
+        // Wake a queue wait. Interrupt cannot cancel a JNI call, so native
+        // destruction remains exclusively with the worker even after timeout.
+        worker.interrupt();
         boolean interrupted=false;
-        for (;;) { try { worker.join(); break; } catch(InterruptedException e) { interrupted=true; } }
+        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(RELEASE_WAIT_MS);
+        while(worker.isAlive()) {
+            long remaining=deadline-System.nanoTime();
+            if(remaining<=0) break;
+            try { TimeUnit.NANOSECONDS.timedJoin(worker,remaining); }
+            catch(InterruptedException e) { interrupted=true; }
+        }
         if(interrupted) Thread.currentThread().interrupt();
-        onReleased.run();
+        callback.run();
     }
     private synchronized void emit(byte[] bytes,long time,boolean eos,long epoch) throws InterruptedException {
         while(!released && generation==epoch && ready.size()>=16) wait();
         if(released || generation!=epoch) return;
-        if(!eos && time<startTimeUs) return;
+        int offset=0;
+        if(!eos && time<startTimeUs) {
+            // AC3 is an indivisible encoded access unit. PCM can retain the
+            // suffix at/after the seek target instead of dropping a full frame.
+            if(ac3) return;
+            int frameBytes=channels*2;
+            if(bytes.length%frameBytes!=0) throw new IllegalStateException("Unaligned local PCM output");
+            long delta;
+            try { delta=Math.subtractExact(startTimeUs,time); }
+            catch(ArithmeticException overflow) { return; }
+            long frames=bytes.length/frameBytes;
+            // Bound before multiplication (native output packets are bounded).
+            if(delta>(frames*1000000L)/PCM_RATE) return;
+            long skip=(delta*PCM_RATE+999999L)/1000000L;
+            if(skip>=frames) return;
+            offset=(int)(skip*frameBytes);
+            time+=(skip*1000000L+PCM_RATE/2)/PCM_RATE;
+        }
         SimpleDecoderOutputBuffer output=new SimpleDecoderOutputBuffer(buffer -> {});
         if(eos) output.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
-        else { output.init(time,bytes.length).put(bytes); output.data.flip(); }
+        else { output.init(time,bytes.length-offset).put(bytes,offset,bytes.length-offset); output.data.flip(); }
         ready.add(output);
     }
     private void run() {
@@ -108,7 +163,7 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                     while((packet=LocalAudioBridge.receive(nativeHandle))!=null)
                         emit(packet,LocalAudioBridge.timestamp(nativeHandle),false,epoch);
                     if(eos) emit(null,0,true,epoch);
-                } catch(Exception e) {
+                } catch(Exception | LinkageError e) {
                     synchronized(this) {
                         if(released) return;
                         if(generation==epoch) {
@@ -120,11 +175,17 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                         nativeGeneration=-1;
                     }
                 } finally {
-                    synchronized(this) { input.clear(); free.add(input); }
+                    synchronized(this) { if(!released) { input.clear(); free.add(input); } }
                 }
             }
-        } catch(Exception e) {
-            synchronized(this) { failure=e instanceof DecoderException?(DecoderException)e:new DecoderException("Local audio worker failed",e); }
-        } finally { if(nativeHandle!=0) LocalAudioBridge.destroy(nativeHandle); }
+        } catch(Exception | LinkageError e) {
+            synchronized(this) {
+                if(!released) failure=e instanceof DecoderException?(DecoderException)e:new DecoderException("Local audio worker failed",e);
+            }
+        } finally {
+            // Permit is returned only after native retirement really finishes.
+            try { if(nativeHandle!=0) LocalAudioBridge.destroy(nativeHandle); }
+            finally { WORKER_SLOTS.release(); }
+        }
     }
 }
