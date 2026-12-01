@@ -3,6 +3,7 @@ package com.ambient.tv.ui.games
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
@@ -13,17 +14,21 @@ import org.junit.Test
 
 class GameLibraryEntryResumeTest {
     @Test fun onlyPositiveProbeAcquiresOwnerAndRunsOnMainDispatcher() = runBlocking {
-        Executors.newSingleThreadExecutor { Thread(it, "entry-probe") }.asCoroutineDispatcher().use { io ->
-            Executors.newSingleThreadExecutor { Thread(it, "entry-owner") }.asCoroutineDispatcher().use { main ->
+        // Coroutine debug mode appends its own suffix to thread names. Assert actual
+        // executor-thread identity, not a mutable debugging label.
+        val probeThread = AtomicReference<Thread>()
+        val ownerThread = AtomicReference<Thread>()
+        Executors.newSingleThreadExecutor { Thread(it, "entry-probe").also(probeThread::set) }.asCoroutineDispatcher().use { io ->
+            Executors.newSingleThreadExecutor { Thread(it, "entry-owner").also(ownerThread::set) }.asCoroutineDispatcher().use { main ->
                 var acquisitions = 0
                 repeat(100) { index ->
                     resumePersistedGameWorkIfPending(
                         probe = {
-                            assertEquals("entry-probe", Thread.currentThread().name)
+                            assertSame(probeThread.get(), Thread.currentThread())
                             index % 2 == 0
                         },
                         resume = {
-                            assertEquals("entry-owner", Thread.currentThread().name)
+                            assertSame(ownerThread.get(), Thread.currentThread())
                             acquisitions++
                         },
                         ioDispatcher = io,
