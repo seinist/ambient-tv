@@ -19,6 +19,22 @@ class GameCorePerformanceTest {
         assertNull(gameAudioSample(raw.clone().apply { this[2]=0 }))
         assertNull(gameAudioSample(raw.clone().apply { this[9]=this[8]+1 }))
     }
+    @Test fun gamingAudioTimingUsesHistogramBoundsAndUnknownDelay() {
+        val raw = longArrayOf(3, 1, 44100, 48000, 2, 192, 1, 7, 4410, 441, 480, 2, 31, 17, 192,
+            2500, 918750, 0, 0, 0, 95, 4, 0, 0, 0, 0, 0, 0, 1)
+        val audio = gameAudioSample(raw)!!
+        assertEquals(2.5, audio.estimatedSinkDelayMs!!, 0.0001)
+        assertEquals(0.91875, audio.resampleRatio!!, 0.0001)
+        val timing = audio.callbackTiming!!
+        assertEquals(100L, timing.count)
+        assertEquals(1.0, timing.upperBoundMs(timing.p95Bucket)!!, 0.0001)
+        assertEquals(2.0, timing.upperBoundMs(timing.p99Bucket)!!, 0.0001)
+        val overflow = gameAudioCallbackTiming(LongArray(12).apply { this[11] = 100 })!!
+        assertNull(overflow.upperBoundMs(overflow.p99Bucket))
+        assertNull(gameAudioCallbackTiming(LongArray(12)))
+        assertNull(gameAudioCallbackTiming(LongArray(12).apply { this[0] = -1 }))
+        assertNull(gameAudioSample(raw.clone().apply { this[15] = -1 })!!.estimatedSinkDelayMs)
+    }
     @Test fun measuredCoreRateAndWork() {
         val p = GameCoreCounter(1000, 10, 10000000, 60.0)
         val c = GameCoreCounter(2000, 64, 118000000, 60.0)
