@@ -913,8 +913,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     val resumeAutomatically: () -> Unit = {
         val media = BackgroundPlaybackSession.snapshot.value
-        if (gameAudioFocus.canResumeAutomatically(media.generation, media.active))
+        if (gameAudioFocus.canResumeAutomatically(media.generation, media.active)) {
             resume()
+        } else if (!destroyed && !exiting) {
+            // A conflated takeover can be detected before the media observer opened
+            // the menu. Leave a visible explicit Continue action, not a frozen game.
+            menuOpen = true
+            osd.expand()
+        }
     }
     val openMenu: () -> Unit = {
         if (!menuOpen && !destroyed && !exiting) {
