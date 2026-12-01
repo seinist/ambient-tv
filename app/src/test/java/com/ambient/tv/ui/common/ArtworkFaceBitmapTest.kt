@@ -17,6 +17,23 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [33], manifest = Config.NONE, application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ArtworkFaceBitmapTest {
+    @Test fun analysisHonorsLockedPreviewNetworkPolicyWithoutChangingDecodeOrDiskAccess() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val url = "https://artwork.test/banner.jpg"
+        val headers = mapOf("Authorization" to "test-credential")
+        val online = artworkFocusAnalysisRequest(context, url, headers, cacheOnly = false)
+        val locked = artworkFocusAnalysisRequest(context, url, headers, cacheOnly = true)
+        assertEquals(url, online.data)
+        assertEquals(url, locked.data)
+        assertEquals(coil3.request.CachePolicy.DISABLED, locked.networkCachePolicy)
+        assertTrue(online.networkCachePolicy.readEnabled)
+        for (request in listOf(online, locked)) {
+            assertEquals(coil3.request.CachePolicy.DISABLED, request.memoryCachePolicy)
+            assertTrue(request.diskCachePolicy.readEnabled)
+        }
+        assertEquals(online.sizeResolver, locked.sizeResolver)
+    }
+
     @Test fun analysisPixelsMatchPreviousConversionAndOnlyOwnedBitmapsAreRecycled() {
         for (config in listOf(Bitmap.Config.RGB_565, Bitmap.Config.ARGB_8888)) {
             for (width in listOf(6, 7)) {
