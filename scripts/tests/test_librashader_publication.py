@@ -1,5 +1,6 @@
 """Exercise the actual publication helper with controlled strip/readelf tools."""
 import importlib.util
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -54,6 +55,37 @@ class LibrashaderPublicationTest(unittest.TestCase):
 
     def assert_clean(self):
         self.assertFalse(list(self.dest.parent.glob(".librashader-stage-*")))
+
+    def test_build_abi_preflight_is_literal_and_deduplicated(self):
+        script = Path(__file__).resolve().parents[1] / "build_librashader_android.sh"
+        prefix = script.read_text().split("\nROOT=", 1)[0]
+        env = dict(os.environ)
+        env.pop("CARGO_ENCODED_RUSTFLAGS", None)
+        abis = list(publication.ABI_HEADERS)
+        for abi in abis:
+            (self.root / abi).touch()  # A wildcard must not expand to these filenames.
+        for value, expected in (
+            ("", abis),
+            ("x86 x86_64 x86", ["x86", "x86_64"]),
+            ("arm64-v8a\n\tarmeabi-v7a arm64-v8a", abis[:2]),
+            ("arm64-v8a bad", None),
+            ("bad arm64-v8a", None),
+            ("*", None),
+            ("x86*", None),
+            (" \t\n", None),
+        ):
+            with self.subTest(value=value):
+                env["LIBRASHADER_ABIS"] = value
+                result = subprocess.run(
+                    ["bash", "-c", prefix + '\nprintf "%s\\n" "${abis[@]}"'],
+                    cwd=self.root, env=env, text=True, capture_output=True,
+                )
+                if expected is None:
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_digest_bound_cache(self):
         self.assertTrue(self.cached())
