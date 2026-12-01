@@ -245,11 +245,11 @@ internal class AudioCodecRejects {
     internal fun current(sourceKey: Any? = null): AudioCodecRejectSnapshot {
         val snapshot = state.get()
         val key = sourceKey ?: snapshot.sourceKey
-        return snapshot.copy(
-            rejected = if (sourceKey == null || snapshot.sourceKey == null || snapshot.sourceKey == key)
-                snapshot.rejected else emptySet(),
-            dtsCoreMissing = snapshot.dtsCoreMissing && snapshot.dtsKey == key,
-        )
+        val rejected = if (sourceKey == null || snapshot.sourceKey == null || snapshot.sourceKey == key)
+            snapshot.rejected else emptySet()
+        val missing = snapshot.dtsCoreMissing && snapshot.dtsKey == key
+        return if (rejected == snapshot.rejected && missing == snapshot.dtsCoreMissing) snapshot
+        else snapshot.copy(rejected = rejected, dtsCoreMissing = missing)
     }
 
     private inline fun change(transform: (AudioCodecRejectSnapshot) -> AudioCodecRejectSnapshot): Boolean {
