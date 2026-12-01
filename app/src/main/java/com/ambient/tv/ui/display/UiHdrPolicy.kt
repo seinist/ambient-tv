@@ -58,6 +58,27 @@ internal fun uiHdrRenderHeadroom(canvasSupported: Boolean, requested: Float, obs
     else if (bootstrap) cap else 1f
 }
 
+internal enum class UiHdrWindowStatus {
+    SDR, EMBEDDED_SDR, REQUESTED_REPORTED_RATIO, REQUESTED_UNKNOWN_RATIO, FAILED,
+}
+
+/** The display ratio is a report, never a measurement of the UI pixels or HDMI output. */
+internal fun uiHdrWindowStatus(
+    mode: String,
+    canvasSupported: Boolean,
+    failed: Boolean,
+    requestedHeadroom: Float,
+    reportedRatio: Float?,
+): UiHdrWindowStatus = when {
+    failed -> UiHdrWindowStatus.FAILED
+    normalizedUiHdrMode(mode) == "sdr" -> UiHdrWindowStatus.SDR
+    !canvasSupported -> UiHdrWindowStatus.EMBEDDED_SDR
+    !requestedHeadroom.isFinite() || requestedHeadroom <= 1f -> UiHdrWindowStatus.SDR
+    reportedRatio != null && reportedRatio.isFinite() && reportedRatio >= 1f ->
+        UiHdrWindowStatus.REQUESTED_REPORTED_RATIO
+    else -> UiHdrWindowStatus.REQUESTED_UNKNOWN_RATIO
+}
+
 /** Small interface lets failure/rollback be tested without pretending an emulator is an HDR TV. */
 internal interface UiHdrOutput {
     fun hdr(headroom: Float)

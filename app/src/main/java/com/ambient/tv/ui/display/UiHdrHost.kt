@@ -32,7 +32,8 @@ internal class UiHdrState(
 ) : UiHdrOutput {
     internal val conversionExperiment = com.ambient.tv.ui.player.PlayerHdrWindowExperiment(mainWindow)
     /** Requested window budget is not proof of HDR pixels or HDMI output. */
-    val requestedWindowHeadroom: Float get() = controller.headroom
+    var requestedWindowHeadroom by mutableFloatStateOf(1f)
+        private set
     var headroom by mutableFloatStateOf(1f)
         private set
     var failed by mutableStateOf(false)
@@ -141,6 +142,7 @@ internal class UiHdrState(
 
     override fun hdr(headroom: Float) {
         windows.forEach { request(it, headroom) }
+        requestedWindowHeadroom = headroom
         Timber.d("UI HDR requested; headroom=%s (HDMI output unverified)", headroom)
     }
 
@@ -150,6 +152,9 @@ internal class UiHdrState(
         windows.forEach { window ->
             try { request(window, 1f) } catch (e: Exception) { failure = e }
         }
+        // A failed rollback is reported separately; never advertise successful HDR
+        // after starting restoration even when one vendor window could not restore.
+        requestedWindowHeadroom = 1f
         failure?.let { throw it }
     }
 

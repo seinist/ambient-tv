@@ -27,6 +27,27 @@ class UiHdrPolicyTest {
         }
     }
 
+    @Test fun uiStatusNeverConfusesWindowRequestWithReportedDisplayRatio() {
+        for (mode in listOf("auto", "force")) {
+            for (ratio in listOf(null, Float.NaN, Float.POSITIVE_INFINITY, .5f)) {
+                assertEquals(UiHdrWindowStatus.REQUESTED_UNKNOWN_RATIO,
+                    uiHdrWindowStatus(mode, true, false, 2f, ratio))
+            }
+            for (ratio in listOf(1f, 1.1f, 2f, 8f)) {
+                assertEquals(UiHdrWindowStatus.REQUESTED_REPORTED_RATIO,
+                    uiHdrWindowStatus(mode, true, false, 2f, ratio))
+                assertEquals(UiHdrWindowStatus.SDR,
+                    uiHdrWindowStatus(mode, true, false, 1f, ratio))
+                assertEquals(UiHdrWindowStatus.EMBEDDED_SDR,
+                    uiHdrWindowStatus(mode, false, false, 2f, ratio))
+                assertEquals(UiHdrWindowStatus.FAILED,
+                    uiHdrWindowStatus(mode, true, true, 2f, ratio))
+            }
+        }
+        assertEquals(UiHdrWindowStatus.SDR, uiHdrWindowStatus("sdr", false, false, 2f, 2f))
+        assertEquals(UiHdrWindowStatus.SDR, uiHdrWindowStatus("unknown", false, false, 2f, 2f))
+    }
+
     @Test fun everyMissingCapabilityKeepsTheOriginalOutputUntouched() {
         val unsupported = listOf(
             supported.copy(sdk = 33), supported.copy(sdk = 34), supported.copy(automatic = false),

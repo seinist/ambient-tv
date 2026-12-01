@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalView
 import com.ambient.tv.ui.display.LocalUiHdrState
+import com.ambient.tv.ui.display.UiHdrWindowStatus
+import com.ambient.tv.ui.display.uiHdrWindowStatus
 import com.ambient.tv.ui.display.SdrToHdrPlayerKind
 import com.ambient.tv.ui.display.SdrToHdrStatus
 import com.ambient.tv.ui.display.SdrToHdrSwitchFacts
@@ -68,12 +70,20 @@ internal fun UiHdrSettings(
                 SettingsSelectOption(stringResource(R.string.settings_ui_hdr_force), mode == "force", { onModeChanged("force") }),
                 SettingsSelectOption(stringResource(R.string.settings_ui_hdr_sdr), mode == "sdr", { onModeChanged("sdr") }),
             ))
-            Text(stringResource(when {
-                state?.failed == true -> R.string.settings_ui_hdr_failed
-                mode != "sdr" && state?.canvasHdrSupported == false -> R.string.settings_ui_hdr_embedded_sdr
-                state != null && state.headroom > 1f -> R.string.settings_ui_hdr_requested
-                else -> R.string.settings_ui_hdr_default
-            }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val windowStatus = uiHdrWindowStatus(
+                mode, state?.canvasHdrSupported != false, state?.failed == true,
+                state?.requestedWindowHeadroom ?: 1f, facts.ratio,
+            )
+            val statusText = when (windowStatus) {
+                UiHdrWindowStatus.FAILED -> stringResource(R.string.settings_ui_hdr_failed)
+                UiHdrWindowStatus.EMBEDDED_SDR -> stringResource(R.string.settings_ui_hdr_embedded_sdr)
+                UiHdrWindowStatus.REQUESTED_REPORTED_RATIO -> stringResource(
+                    R.string.settings_ui_hdr_requested_reported, checkNotNull(facts.ratio), state?.headroom ?: 1f)
+                UiHdrWindowStatus.REQUESTED_UNKNOWN_RATIO -> stringResource(R.string.settings_ui_hdr_requested_unknown)
+                UiHdrWindowStatus.SDR -> stringResource(R.string.settings_ui_hdr_default)
+            }
+            Text(statusText, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (showConversion) {
             com.ambient.tv.ui.display.sdrToHdrUnavailableReason(facts)?.let { reason ->

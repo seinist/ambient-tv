@@ -6,6 +6,8 @@
     <string name="settings_ui_hdr_force">Immer HDR</string>
     <string name="settings_ui_hdr_sdr">Immer SDR</string>
     <string name="settings_ui_hdr_requested">Oberfläche: HDR angefordert</string>
+    <string name="settings_ui_hdr_requested_reported">Oberfläche: HDR angefordert · gemeldete Display-Reserve %1$.2f× · UI-Verstärkung %2$.2f× (HDMI unbestätigt)</string>
+    <string name="settings_ui_hdr_requested_unknown">Oberfläche: HDR angefordert · Display-Reserve unbekannt</string>
     <string name="settings_ui_hdr_default">Oberfläche: SDR</string>
     <string name="settings_ui_hdr_embedded_sdr">Oberfläche: SDR. HDR für die gewählte UI-Renderauflösung wird derzeit nicht unterstützt. Die Videoausgabe bleibt unabhängig.</string>
     <string name="settings_ui_hdr_failed">Oberfläche: HDR nach einem Fehler deaktiviert</string>
