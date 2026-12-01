@@ -301,24 +301,11 @@ private class Media3NeuralStorage private constructor(val texture: Int) {
 
     companion object {
         fun create(width: Int, height: Int): Media3NeuralStorage {
-            val names = IntArray(1)
-            GLES20.glGenTextures(1, names, 0)
-            val texture = names[0]
+            val texture = media3CreateHalfFloatStorage(width, height)
             try {
-                GlUtil.checkGlError()
-                if (texture == 0) throw VideoFrameProcessingException("Neural storage texture allocation failed")
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-                GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, width, height)
-                GlUtil.checkGlError()
                 return Media3NeuralStorage(texture)
             } catch (failure: Throwable) {
-                if (texture != 0) {
-                    media3ShaderRollback(failure) { GlUtil.deleteTexture(texture) }
-                }
+                media3ShaderRollback(failure) { GlUtil.deleteTexture(texture) }
                 throw failure
             }
         }

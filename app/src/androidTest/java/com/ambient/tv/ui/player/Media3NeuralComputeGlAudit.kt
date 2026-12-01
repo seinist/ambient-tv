@@ -192,18 +192,33 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
             log("SKIP neural compute GL: requires GLES3.1, FP16 and highp")
             return
         }
+        // Exercise the production storage-only allocator, not a render target.
         // Compile-only checks miss mutable textures, which GLES rejects as writable images.
-        val image = media3SsimIntermediate(4, 4)
+        val drawBinding = IntArray(1)
+        val readBinding = IntArray(1)
+        val currentBinding = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, drawBinding, 0)
+        GLES20.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, readBinding, 0)
+        GlUtil.checkGlError()
+        val image = media3CreateHalfFloatStorage(4, 4)
         try {
-            GLES31.glBindImageTexture(0, image.texture, 0, false, 0,
+            GLES31.glBindImageTexture(0, image, 0, false, 0,
                 GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
+            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, currentBinding, 0)
+            check(currentBinding[0] == drawBinding[0])
+            GLES20.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, currentBinding, 0)
+            check(currentBinding[0] == readBinding[0])
             GlUtil.checkGlError()
-            log("PASS neural compute FP16 image binding")
+            log("PASS neural compute FP16 storage-only image binding")
         } finally {
-            GLES31.glBindImageTexture(0, 0, 0, false, 0,
-                GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
-            image.release()
+            try {
+                GLES31.glBindImageTexture(0, 0, 0, false, 0,
+                    GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
+            } finally {
+                GlUtil.deleteTexture(image)
+            }
         }
+        check(!GLES20.glIsTexture(image))
         execute("ArtCNN C4F16", Media3NeuralComputeEffect("artcnn16", 32, 32), 16, 32)
         execute("CuNNy Veryfast SOFT", Media3NeuralComputeEffect("cunny_veryfast_soft", 32, 32), 16, 32)
         if (full) {
