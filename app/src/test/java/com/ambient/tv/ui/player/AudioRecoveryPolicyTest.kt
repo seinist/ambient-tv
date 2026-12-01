@@ -20,10 +20,12 @@ class AudioRecoveryPolicyTest {
     }
 
     @Test fun serverConversionOfPlayableAudioMustPreserveMoreChannelsThanPcm() {
-        val options = AudioOptions(conversionLocation = "server")
+        val options = AudioOptions(conversionLocation = "server", output = "auto")
         assertTrue(shouldConvertAudioOnServer(options, "truehd", 8, arc, true))
         assertTrue(shouldConvertAudioOnServer(options, "aac", 6, arc, true))
         assertFalse(shouldConvertAudioOnServer(options, "ac3", 6, arc, true))
+        assertFalse(shouldConvertAudioOnServer(options.copy(output = "source"), "truehd", 8, arc, true))
+        assertTrue(shouldConvertAudioOnServer(options.copy(output = "source"), "truehd", 8, arc, true, sourcePassthrough = true))
         assertFalse(shouldConvertAudioOnServer(options.copy(output = "pcm"), "truehd", 8, arc, true))
         assertFalse(shouldConvertAudioOnServer(options.copy(channels = "stereo"), "truehd", 8, arc, true))
         assertFalse(shouldConvertAudioOnServer(options, "truehd", 8, arc.copy(passthrough = emptySet()), true))
