@@ -1853,6 +1853,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 onRename = renameGameState, onClose = { gamePanels.closeStates() },
                 onDialogVisibilityChanged = { stateDialogOpen = it },
                 loadBlockedReason = availability::loadBlockedReason,
+                screenshot = { model.screenshot(game, it) },
+                compatible = availability::compatible,
             )
 
             val avoidTouchArea = handheld && touchControls &&
