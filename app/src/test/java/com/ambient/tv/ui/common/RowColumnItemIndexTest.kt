@@ -66,14 +66,14 @@ class RowColumnItemIndexTest {
         val items = CountingKeys(List(10_000) { "item-$it" })
         val index = RowColumnItemIndex()
         assertEquals(0, index.entryIndex(items, null, null))
-        assertEquals(0, items.reads)
+        assertEquals(2, items.reads)
         repeat(200) {
             assertEquals(9_999, index.wrapLeftIndex(items, "item-0"))
             assertEquals(0, index.wrapRightIndex(items, "item-9999"))
             assertNull(index.wrapLeftIndex(items, "item-1"))
             assertNull(index.wrapRightIndex(items, "item-1"))
         }
-        assertEquals(800, items.reads)
+        assertEquals(2, items.reads)
         assertEquals(9_999, index.entryIndex(items, "item-9999", null))
         val reads = items.reads
         repeat(200) { assertEquals(9_999, index.entryIndex(items, "item-9999", null)) }
