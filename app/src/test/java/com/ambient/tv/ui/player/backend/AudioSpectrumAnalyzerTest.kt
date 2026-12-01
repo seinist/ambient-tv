@@ -165,10 +165,10 @@ class AudioSpectrumAnalyzerTest {
                     val limit = prefix + 1024 * frameBytes + tail
                     val buffer = (if (direct) ByteBuffer.allocateDirect(limit + 7) else ByteBuffer.allocate(limit + 7))
                         .order(ByteOrder.nativeOrder())
-                    val expected = FloatArray(1024)
+                    val expected = FloatArray(1024 * 2)
                     buffer.position(prefix)
-                    for (frame in expected.indices) {
-                        var sum = 0f
+                    for (frame in 0 until 1024) {
+                        val samples = FloatArray(channels)
                         for (channel in 0 until channels) {
                             // Exactly representable signed quarter-scale samples.
                             val quarter = ((frame / 12 + channel) % 8) - 4
@@ -183,9 +183,12 @@ class AudioSpectrumAnalyzerTest {
                                 C.ENCODING_PCM_32BIT -> buffer.putInt(quarter * 536_870_912)
                                 C.ENCODING_PCM_FLOAT -> buffer.putFloat(sample)
                             }
-                            sum += sample
+                            samples[channel] = sample
                         }
-                        expected[frame] = sum / channels
+                        val shared = if (channels > 2) samples.drop(2).average().toFloat() else 0f
+                        expected[frame * 2] = if (channels > 2) (samples[0] + shared) * 0.5f else samples[0]
+                        val right = samples[if (channels == 1) 0 else 1]
+                        expected[frame * 2 + 1] = if (channels > 2) (right + shared) * 0.5f else right
                     }
                     buffer.position(prefix).limit(limit)
                     analyzer.handleBuffer(buffer)
