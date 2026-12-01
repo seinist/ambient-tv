@@ -75,4 +75,55 @@ class ArtworkCandidateNetworkTest {
             assertEquals(2, fallbackStarts)
         }
     }
+
+    @Test fun backdropOnlyObservesUnresolvedOutgoingLayersAndResumesAfterFailure() {
+        var current by mutableStateOf(ArtworkNetworkState())
+        var outgoing by mutableStateOf(ArtworkNetworkState(blocked = true))
+        var matches by mutableStateOf(true)
+        var successful by mutableStateOf<ArtworkNetworkState?>(null)
+        var starts = 0
+        var stops = 0
+        var active: ArtworkNetworkState? = null
+        rule.setContent {
+            val state = backdropArtworkNetworkState(successful, current, matches) {
+                DisposableEffect(Unit) {
+                    starts++
+                    onDispose { stops++ }
+                }
+                outgoing
+            }
+            SideEffect { active = state }
+        }
+        rule.runOnIdle {
+            assertSame(current, active)
+            assertEquals(0, starts)
+            matches = false
+        }
+        rule.runOnIdle {
+            assertSame(outgoing, active)
+            assertEquals(1, starts)
+            successful = outgoing
+        }
+        rule.runOnIdle {
+            assertSame(successful, active)
+            assertEquals(1, stops)
+            outgoing = outgoing.update(false)
+            current = current.update(true)
+        }
+        rule.runOnIdle {
+            assertSame(successful, active)
+            assertEquals(1, starts)
+            successful = null
+        }
+        rule.runOnIdle {
+            assertSame(outgoing, active)
+            assertEquals(1L, active?.recovery)
+            assertEquals(2, starts)
+            matches = true
+        }
+        rule.runOnIdle {
+            assertSame(current, active)
+            assertEquals(2, stops)
+        }
+    }
 }
