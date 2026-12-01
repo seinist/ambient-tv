@@ -4,7 +4,7 @@
 #include "svp_vk_pool_views.h"
 
 static unsigned created,destroyed;
-static bool live[50000],fail;
+static bool live[100000],fail;
 static VKAPI_ATTR VkResult VKAPI_CALL create(VkDevice device,const VkImageViewCreateInfo *info,
     const VkAllocationCallbacks *allocator,VkImageView *out)
 {
@@ -55,6 +55,27 @@ int main(void)
         for(unsigned i=0;i<SVP_VK_POOL_VIEWS+1;i++) {
             assert(live[(uintptr_t)leases[i].view]);release(&leases[i]);release(&leases[i]);
         }
+        invalidate(&cache);assert(created==destroyed);
+    }
+    // With no busy entries, sequential misses must replace every slot,
+    // not repeatedly evict the same slot and leave old images stranded.
+    for(unsigned round=0;round<1000;round++) {
+        SvpVkPoolViews cache={0};
+        VkImageView first[SVP_VK_POOL_VIEWS];
+        for(unsigned i=0;i<SVP_VK_POOL_VIEWS;i++) {
+            SvpVkViewLease lease=get(&cache,i+1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+            first[i]=lease.view;release(&lease);
+        }
+        for(unsigned i=0;i<SVP_VK_POOL_VIEWS;i++) {
+            SvpVkViewLease lease=get(&cache,i+1+SVP_VK_POOL_VIEWS,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+            assert(!live[(uintptr_t)first[i]]);release(&lease);
+        }
+        unsigned before=created;
+        for(unsigned i=0;i<SVP_VK_POOL_VIEWS;i++) {
+            SvpVkViewLease lease=get(&cache,i+1+SVP_VK_POOL_VIEWS,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+            release(&lease);
+        }
+        assert(created==before);
         invalidate(&cache);assert(created==destroyed);
     }
     return 0;

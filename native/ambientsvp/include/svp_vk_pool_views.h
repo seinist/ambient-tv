@@ -13,7 +13,7 @@ typedef struct {
     unsigned users;
     bool current;
 } SvpVkPoolView;
-typedef struct { SvpVkPoolView entries[SVP_VK_POOL_VIEWS]; } SvpVkPoolViews;
+typedef struct { SvpVkPoolView entries[SVP_VK_POOL_VIEWS]; unsigned next; } SvpVkPoolViews;
 typedef struct { VkImageView view; SvpVkPoolView *entry; } SvpVkViewLease;
 
 static inline void svp_vk_pool_view_drop(VkDevice device,PFN_vkDestroyImageView destroy,SvpVkPoolView *e)
@@ -26,7 +26,7 @@ static inline SvpVkViewLease svp_vk_pool_view_get(SvpVkPoolViews *cache,VkDevice
 {
     SvpVkPoolView *empty=NULL,*idle=NULL;
     for(unsigned i=0;i<SVP_VK_POOL_VIEWS;i++) {
-        SvpVkPoolView *e=&cache->entries[i];
+        SvpVkPoolView *e=&cache->entries[(cache->next+i)%SVP_VK_POOL_VIEWS];
         if(e->current && e->key.image==image && e->key.format==format && e->key.aspect==aspect) {
             e->users++;
             return (SvpVkViewLease){e->key.view,e};
@@ -40,6 +40,7 @@ static inline SvpVkViewLease svp_vk_pool_view_get(SvpVkPoolViews *cache,VkDevice
     if(e) {
         svp_vk_pool_view_drop(device,destroy,e);
         *e=(SvpVkPoolView){.key={image,format,aspect,view},.users=1,.current=true};
+        cache->next=((unsigned)(e-cache->entries)+1)%SVP_VK_POOL_VIEWS;
     }
     // Saturation is not an import failure: the lease owns an uncached view.
     return (SvpVkViewLease){view,e};
@@ -54,6 +55,7 @@ static inline void svp_vk_pool_view_release(VkDevice device,PFN_vkDestroyImageVi
 }
 static inline void svp_vk_pool_views_invalidate(SvpVkPoolViews *cache,VkDevice device,PFN_vkDestroyImageView destroy)
 {
+    cache->next=0;
     for(unsigned i=0;i<SVP_VK_POOL_VIEWS;i++) {
         SvpVkPoolView *e=&cache->entries[i];
         e->current=false;

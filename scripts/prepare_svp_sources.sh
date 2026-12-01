@@ -30,7 +30,7 @@ mpv)
         echo "Migrated generated MPV staging; previous diff: $backup" >&2
     fi
     cp "$SVP/adapters/vf_ambientsvp.c" "$SOURCE/video/filter/vf_ambientsvp.c"
-    cp "$SVP/adapters/svp_mpv_vulkan.h" "$SVP/include/svp_vk_job_views.h" "$SVP/include/ambientsvp_vulkan.h" "$SVP/include/svp_hdr_curve.h" "$SVP/include/ambientsvp_quality.h" "$SOURCE/video/filter/"
+    cp "$SVP/adapters/svp_mpv_vulkan.h" "$SVP/include/svp_vk_job_views.h" "$SVP/include/svp_vk_pool_views.h" "$SVP/include/ambientsvp_vulkan.h" "$SVP/include/svp_hdr_curve.h" "$SVP/include/ambientsvp_quality.h" "$SOURCE/video/filter/"
     cp "$SVP/include/ambientsvp.h" "$SVP/include/ambientsvp_loader.h" "$SVP/include/svp_retry.h" "$SVP/include/svp_planes.h" "$SOURCE/video/filter/"
     if ! grep -q 'vf_ambientsvp.c' "$SOURCE/meson.build"; then
         sed -i "/'video\/filter\/vf_sub.c',/a\    'video/filter/vf_ambientsvp.c'," "$SOURCE/meson.build"

@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include "svp_hdr_curve.h"
 #include "svp_vk_job_views.h"
+#include "svp_vk_pool_views.h"
 
 #define SVP_VK_PHASES 8
 #define SVP_VK_JOBS 4
@@ -34,6 +35,8 @@ struct svp_vk_job {
     AmbientSvpVkPair *pair;
     AVFrame *frames[SVP_VK_FRAMES];
     SvpVkJobView views[SVP_VK_IMAGES];
+    SvpVkViewLease output_views[3*SVP_VK_PHASES];
+    unsigned noutput_views;
     unsigned nframes, input_count, nviews, capture_count;
     uint64_t capture_tick;
     bool submitted, sealed, metadata_pending, metadata_scene;
@@ -89,6 +92,7 @@ struct svp_vk_mpv {
     int (*release_unsealed)(AmbientSvpVkPair *,VkFence);
     int (*cancel)(AmbientSvpVkPair *);
     AVBufferRef *device_ref, *output_hwframes;
+    SvpVkPoolViews output_views;
     AVHWDeviceContext *avdev;
     AVVulkanDeviceContext *vkdev;
     VkDevice device;
@@ -803,12 +807,18 @@ static void svp_vk_output_headers_clear(struct svp_vk_mpv *s)
         av_frame_free(&s->output_headers[--s->output_header_count]);
 }
 
+static void svp_vk_job_clear_views(struct svp_vk_mpv *s,struct svp_vk_job *j)
+{
+    svp_vk_job_views_clear(s->device,s->destroy_view,j->views,&j->nviews);
+    while(j->noutput_views)
+        svp_vk_pool_view_release(s->device,s->destroy_view,&j->output_views[--j->noutput_views]);
+}
 static void svp_vk_job_free(struct svp_vk_mpv *s,struct svp_vk_job *j)
 {
     // Only after completion/device loss, or before any successful submit.
     if (j->pool) s->destroy_pool(s->device,j->pool,NULL);
     if (j->pair && !j->submitted) s->cancel(j->pair);
-    svp_vk_job_views_clear(s->device,s->destroy_view,j->views,&j->nviews);
+    svp_vk_job_clear_views(s,j);
     for (unsigned i=0;i<j->nframes;i++) av_frame_free(&j->frames[i]);
     mp_image_unrefp(&j->fallback);
     if (j->fence) s->destroy_fence(s->device,j->fence,NULL);
@@ -853,9 +863,12 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
             s->jobs[i]=NULL;
             // Never pool after device loss or failed fence status.
             VkResult status=s->wait_fences(s->device,1,&j->fence,VK_TRUE,0);
-            if(status==VK_ERROR_DEVICE_LOST)s->gpu_stalled=true;
+            if(status==VK_ERROR_DEVICE_LOST){
+                s->gpu_stalled=true;
+                svp_vk_pool_views_invalidate(&s->output_views,s->device,s->destroy_view);
+            }
             if(j->sealed&&s->idle_count<SVP_VK_JOBS&&status==VK_SUCCESS){
-                svp_vk_job_views_clear(s->device,s->destroy_view,j->views,&j->nviews);
+                svp_vk_job_clear_views(s,j);
                 for(unsigned k=0;k<j->input_count;k++)av_frame_free(&j->frames[k]);
                 for(unsigned k=j->input_count;k<j->nframes;k++)
                     svp_vk_output_header_put(s,&j->frames[k]);
@@ -922,6 +935,7 @@ static bool svp_vk_destroy_state(struct svp_vk_mpv *s)
     while(s->idle_count)svp_vk_job_free(s,s->idle_commands[--s->idle_count]);
     svp_vk_output_headers_clear(s);
     if (s->engine) s->destroy(s->engine);
+    svp_vk_pool_views_invalidate(&s->output_views,s->device,s->destroy_view);
     av_buffer_unref(&s->output_hwframes);
     av_buffer_unref(&s->device_ref);
     free(s);return true;
@@ -1102,9 +1116,19 @@ static bool svp_vk_ref(AVFrame *frame,bool write,struct svp_vk_ref *out)
     *out=(struct svp_vk_ref){fc,vfc,vkf,write,count};
     return true;
 }
-static VkImageView svp_vk_view(struct svp_vk_mpv *s,struct svp_vk_job *j,VkImage img,VkFormat format,VkImageAspectFlags aspect)
+static VkImageView svp_vk_view(struct svp_vk_mpv *s,struct svp_vk_job *j,const struct svp_vk_ref *r,
+    VkImage img,VkFormat format,VkImageAspectFlags aspect)
 {
-    return svp_vk_job_view(s->device,s->create_view,j->views,&j->nviews,SVP_VK_IMAGES,img,format,aspect);
+    // Foreign decoder pools are never cached across jobs. Only this state's
+    // immutable, internally allocated output pool guarantees image lifetime.
+    if(!r->write)
+        return svp_vk_job_view(s->device,s->create_view,j->views,&j->nviews,SVP_VK_IMAGES,img,format,aspect);
+    if(!s->output_hwframes || r->fc!=(AVHWFramesContext *)s->output_hwframes->data ||
+       j->noutput_views>=3*SVP_VK_PHASES || s->gpu_stalled) return VK_NULL_HANDLE;
+    SvpVkViewLease lease=svp_vk_pool_view_get(&s->output_views,s->device,s->create_view,
+        s->destroy_view,img,format,aspect);
+    if(lease.view) j->output_views[j->noutput_views++]=lease;
+    return lease.view;
 }
 static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     struct svp_vk_ref *r,int chroma,AmbientSvpVkPicture *p)
@@ -1112,7 +1136,7 @@ static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     if (r->fc->sw_format==AV_PIX_FMT_RGBA || r->fc->sw_format==AV_PIX_FMT_RGBAF16) {
         VkFormat format=r->fc->sw_format==AV_PIX_FMT_RGBAF16?VK_FORMAT_R16G16B16A16_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM;
         if (r->count!=1 || r->vfc->format[0]!=format) return false;
-        VkImageView view=svp_vk_view(s,j,r->frame->img[0],format,VK_IMAGE_ASPECT_COLOR_BIT);
+        VkImageView view=svp_vk_view(s,j,r,r->frame->img[0],format,VK_IMAGE_ASPECT_COLOR_BIT);
         if (!view) return false;
         *p=(AmbientSvpVkPicture){view,VK_NULL_HANDLE,VK_NULL_HANDLE,2,0};
         return true;
@@ -1129,7 +1153,7 @@ static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
         unsigned index=r->count==1?0:i;
         VkImageAspectFlags aspect=r->count==1?(VK_IMAGE_ASPECT_PLANE_0_BIT<<i):VK_IMAGE_ASPECT_COLOR_BIT;
         if (r->count!=1 && r->vfc->format[index]!=format) return false;
-        views[i]=svp_vk_view(s,j,r->frame->img[index],format,aspect);
+        views[i]=svp_vk_view(s,j,r,r->frame->img[index],format,aspect);
         if (!views[i]) return false;
     }
     *p=(AmbientSvpVkPicture){views[0],views[1],views[2],planes==2,(uint32_t)chroma};
@@ -1283,7 +1307,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
             dst[i][0]=target.y;dst[i][1]=target.u;dst[i][2]=target.v;
         } else {
             if (refs[input_count+i].count!=1 || refs[input_count+i].vfc->format[0]!=s->output_format) goto fail;
-            dst[i][0]=svp_vk_view(s,j,refs[input_count+i].frame->img[0],s->output_format,VK_IMAGE_ASPECT_COLOR_BIT);
+            dst[i][0]=svp_vk_view(s,j,&refs[input_count+i],refs[input_count+i].frame->img[0],s->output_format,VK_IMAGE_ASPECT_COLOR_BIT);
             if (!dst[i][0]) goto fail;
         }
         outputs[i]=mp_image_from_av_frame(frame);
