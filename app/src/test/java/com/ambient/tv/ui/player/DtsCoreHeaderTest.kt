@@ -27,7 +27,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DtsCoreHeaderTest {
-    @After fun reset() = AudioCodecRejects.clear()
+    private val rejects = AudioCodecRejects()
+    @After fun reset() = rejects.clear()
 
     /** A core frame of [size] bytes; bit positions follow ETSI TS 102 114. */
     private fun frame(size: Int = 1006, amode: Int = 9, sfreq: Int = 13, lff: Int = 1, extAudio: Boolean = false, extId: Int = 0): ByteArray {
@@ -142,7 +143,7 @@ class DtsCoreHeaderTest {
     @Test fun losslessOnlyStreamGoesStraightToTheLocalDecoder() {
         val local = FakeLocal()
         var missing = 0
-        val decoder = DtsHdDecoder(ma71, { local }) { missing++; AudioCodecRejects.markDtsCoreMissing() }
+        val decoder = DtsHdDecoder(ma71, { local }) { missing++; rejects.markDtsCoreMissing() }
         decoder.setOutputStartTimeUs(1234)
         decoder.setCallback(callback) { it.run() }
         val first = decoder.dequeueInputBuffer()!!
@@ -156,7 +157,7 @@ class DtsCoreHeaderTest {
         assertEquals(1234, local.startTimeUs)
         assertTrue(local.callbackSet)
         assertSame(local.buffer, decoder.dequeueInputBuffer())
-        assertTrue(AudioCodecRejects.dtsCoreMissing)
+        assertTrue(rejects.dtsCoreMissing)
     }
 
     private fun queueFirst(decoder: DtsHdDecoder, packet: ByteArray) {
@@ -224,7 +225,7 @@ class DtsCoreHeaderTest {
         val decoder = DtsHdDecoder(ma71, { FakeLocal() }) { error("core is present") }
         queueFirst(decoder, frame() + extensionOnly)
         assertTrue(decoder.delegate is DtsCoreDecoder)
-        assertFalse(AudioCodecRejects.dtsCoreMissing)
+        assertFalse(rejects.dtsCoreMissing)
         decoder.release()
     }
 
@@ -240,11 +241,11 @@ class DtsCoreHeaderTest {
         val options = AudioOptions(output = "bitstream")
         assertEquals(AudioOutputMode.DTS_CORE, planAudioOutput(options, "dts-hd", route, "media3", true).mode)
         assertEquals(AudioOutputMode.PCM, planAudioOutput(options, "dts-hd", route, "media3", true, dtsCoreMissing = true).mode)
-        val before = AudioCodecRejects.version
-        AudioCodecRejects.markDtsCoreMissing()
-        assertTrue(AudioCodecRejects.dtsCoreMissing)
-        assertTrue(AudioCodecRejects.version > before)
-        AudioCodecRejects.clear()
-        assertFalse(AudioCodecRejects.dtsCoreMissing)
+        val before = rejects.version
+        rejects.markDtsCoreMissing()
+        assertTrue(rejects.dtsCoreMissing)
+        assertTrue(rejects.version > before)
+        rejects.clear()
+        assertFalse(rejects.dtsCoreMissing)
     }
 }
