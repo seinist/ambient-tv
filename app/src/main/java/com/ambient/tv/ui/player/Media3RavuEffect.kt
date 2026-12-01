@@ -173,10 +173,17 @@ internal fun media3RavuZoomSource(mpvShader: String): Media3RavuZoomSource? {
 }
 
 private sealed interface Media3RavuPackedSource
-private class Media3RavuPackedLite(val step1: String, val lut: Media3PackedLut) : Media3RavuPackedSource
+private class Media3RavuPackedLite(step1: String, val lut: Media3PackedLut) : Media3RavuPackedSource {
+    val fragments = listOf(
+        RAVU_HEADER + RAVU_LUT_HEADER + step1 + RAVU_STEP1_MAIN,
+        RAVU_HEADER + RAVU_STEP2, RAVU_HEADER + RAVU_FIT,
+    )
+}
 private class Media3RavuPackedZoom(
-    val glsl: String, val lut: Media3PackedLut, val lutAr: Media3PackedLut,
-) : Media3RavuPackedSource
+    glsl: String, val lut: Media3PackedLut, val lutAr: Media3PackedLut,
+) : Media3RavuPackedSource {
+    val fragments = listOf(RAVU_HEADER + RAVU_ZOOM_LUT_HEADER + glsl + RAVU_ZOOM_MAIN)
+}
 
 private fun Media3RavuLut.pack() = Media3PackedLut(width, height, media3RavuLutPlanes(values))
 
@@ -230,8 +237,7 @@ private class Media3RavuShaderProgram(
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
     private val planes = source.lut.planes
     private val resources = media3LutGlResources(
-        listOf(RAVU_HEADER + RAVU_LUT_HEADER + source.step1 + RAVU_STEP1_MAIN,
-            RAVU_HEADER + RAVU_STEP2, RAVU_HEADER + RAVU_FIT),
+        source.fragments,
         listOf(
             Media3LutUpload(planes.high, source.lut.width, source.lut.height),
             Media3LutUpload(planes.low, source.lut.width, source.lut.height),
@@ -380,7 +386,7 @@ private class Media3RavuZoomShaderProgram(
     private val planesA = source.lut.planes
     private val planesB = source.lutAr.planes
     private val resources = media3LutGlResources(
-        listOf(RAVU_HEADER + RAVU_ZOOM_LUT_HEADER + source.glsl + RAVU_ZOOM_MAIN),
+        source.fragments,
         listOf(
             Media3LutUpload(planesA.high, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
             Media3LutUpload(planesA.low, source.lut.width, source.lut.height, GLES20.GL_LINEAR),

@@ -59,6 +59,17 @@ internal class Media3Kernel(
 
     /** The fixed catalog kernel has one context-independent packed table. */
     val packedLut: Media3PackedRgLut by lazy { media3PackRgLut(media3KernelLut(this)) }
+
+    // Exactly three source variants at most; no geometry, driver or GL handle is cached.
+    private val upscaleShader by lazy { generateMedia3KernelShader(this, false, 0) }
+    private val upscaleAntiRingShader by lazy { generateMedia3KernelShader(this, false, 1) }
+    private val downscaleShader by lazy { generateMedia3KernelShader(this, true, 0) }
+
+    fun shaderSource(downscaling: Boolean, antiring: Int): String = when {
+        downscaling -> downscaleShader
+        !polar && antiring > 0 -> upscaleAntiRingShader
+        else -> upscaleShader
+    }
 }
 
 internal const val JINC_R3 = 3.2383154841662362
@@ -399,7 +410,10 @@ vec3 finishColor(vec3 c) { return uSigmoid.y > 0.5 ? fromSigmoid(c) : clamp(c, 0
 """
 
 /** Shader for [kernel], with its radius and tap loop baked in like MPV's generated code. */
-internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false, antiring: Int = 0): String {
+internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false, antiring: Int = 0): String =
+    kernel.shaderSource(downscaling, antiring)
+
+internal fun generateMedia3KernelShader(kernel: Media3Kernel, downscaling: Boolean, antiring: Int): String {
     // A 2x reduction needs twice the kernel radius. Beyond 2x the plan uses native Lanczos.
     val taps = kernel.taps * if (downscaling) 2 else 1
     val radius = String.format(java.util.Locale.ROOT, "%.9f", kernel.support)

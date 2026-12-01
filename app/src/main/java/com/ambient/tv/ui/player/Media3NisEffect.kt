@@ -91,6 +91,9 @@ internal fun media3NisCoefficients(mpvShader: String): Media3NisCoefficients? {
     return Media3NisCoefficients(values)
 }
 
+// The production sharpness is fixed. Keep the unlinked source, not a context-owned program.
+internal val media3NisDefaultShader: String by lazy { media3NisFragmentShader(media3NisConstants()) }
+
 private val nisPackedCache = Media3ShaderResourceCache<Int, Media3PackedLut>()
 
 private fun nisCoefficients(context: Context): Media3PackedLut? {
@@ -123,7 +126,7 @@ private class Media3NisShaderProgram(
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
     private val planes = coefficients.planes
     private val resources = media3LutGlResources(
-        listOf(media3NisFragmentShader(media3NisConstants())),
+        listOf(media3NisDefaultShader),
         listOf(
             Media3LutUpload(planes.high, coefficients.width, coefficients.height),
             Media3LutUpload(planes.low, coefficients.width, coefficients.height),
