@@ -3,6 +3,7 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
+import android.opengl.EGL14
 import android.opengl.GLES20
 import android.opengl.GLES30
 import androidx.media3.common.VideoFrameProcessingException
@@ -308,8 +309,12 @@ private fun media3FsrcnnxFeatureFbo(textures: IntArray): Int {
             }
             throw failure
         }
-        GLES20.glBindFramebuffer(target, previous[0])
-        GlUtil.checkGlError()
+        try {
+            GLES20.glBindFramebuffer(target, previous[0])
+            GlUtil.checkGlError()
+        } catch (failure: Exception) {
+            throw Media3FsrcnnxUnsafeGlState(failure)
+        }
         return name[0]
     } catch (failure: Throwable) {
         if (name[0] != 0) media3ShaderRollback(failure) { GlUtil.deleteFbo(name[0]) }
@@ -344,6 +349,7 @@ internal class Media3FsrcnnxEffect(
     private val preferFusedFeatures: Boolean = false,
     private val preferFusedMapping: Boolean = false,
     private val preferFusedResidual: Boolean = false,
+    private val auditFault: ((Media3FsrcnnxFaultPoint) -> Unit)? = null,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) ==
@@ -358,19 +364,182 @@ internal class Media3FsrcnnxEffect(
         val passes = media3FsrcnnxPasses(source)
             ?: throw VideoFrameProcessingException("Invalid FSRCNNX shader: " + key)
         return Media3FsrcnnxShaderProgram(passes, outputWidth, outputHeight, preferRedPrediction,
-            preferFusedFeatures, preferFusedMapping, preferFusedResidual)
+            preferFusedFeatures, preferFusedMapping, preferFusedResidual, auditFault)
     }
 }
 
+/** Own one graph at a time; a failed candidate never shares a program or target with its reference. */
+internal class Media3FsrcnnxRoute<G : Any>(
+    private var candidate: Boolean,
+    private val create: (Boolean) -> G,
+    private val destroy: (G) -> Unit,
+    private val canRetry: (Exception) -> Boolean,
+) {
+    private var graph: G? = null
+    private var closed = false
+    val current: G get() = checkNotNull(graph)
+
+    private fun get(): G {
+        check(!closed)
+        return graph ?: create(candidate).also { graph = it }
+    }
+
+    fun <R> setup(action: (G) -> R): R = try {
+        action(get())
+    } catch (failure: Exception) {
+        recover(failure, action)
+    }
+
+    fun <R> recover(failure: Exception, action: (G) -> R): R {
+        if (closed || !candidate || !canRetry(failure)) throw failure
+        candidate = false
+        try {
+            clear()
+        } catch (cleanup: Throwable) {
+            closed = true
+            if (cleanup !== failure) failure.addSuppressed(cleanup)
+            throw failure
+        }
+        return try {
+            action(get())
+        } catch (referenceFailure: Throwable) {
+            if (referenceFailure !== failure) referenceFailure.addSuppressed(failure)
+            try {
+                clear()
+            } catch (cleanup: Throwable) {
+                closed = true
+                if (cleanup !== referenceFailure) referenceFailure.addSuppressed(cleanup)
+            }
+            throw referenceFailure
+        }
+    }
+
+    private fun clear() {
+        val old = graph
+        graph = null
+        if (old != null) destroy(old)
+    }
+
+    fun release() {
+        if (closed) return
+        closed = true
+        clear()
+    }
+}
+
+/** MRT also needs enough fragment samplers for the union of a fused group's inputs. */
+internal fun media3FsrcnnxMrtLimitsAllow(
+    outputs: Int, samplers: Int, drawBuffers: Int, colorAttachments: Int, textureUnits: Int,
+): Boolean = outputs in 2..4 && samplers > 0 && drawBuffers >= outputs &&
+    colorAttachments >= outputs && textureUnits >= samplers
+
+internal enum class Media3FsrcnnxFaultPoint { PROGRAM, TARGET, DRAW }
+
+private class Media3FsrcnnxCandidateDrawFailure(cause: Exception) : Exception(cause)
+private class Media3FsrcnnxUnsafeGlState(cause: Exception) : Exception(cause)
+
+/** Keep the Media3 output pool outside the replaceable scratch/program graph. */
 internal class Media3FsrcnnxShaderProgram(
+    passes: List<Media3FsrcnnxPass>,
+    targetWidth: Int,
+    targetHeight: Int,
+    preferRedPrediction: Boolean,
+    preferFusedFeatures: Boolean = false,
+    preferFusedMapping: Boolean = false,
+    preferFusedResidual: Boolean = false,
+    auditFault: ((Media3FsrcnnxFaultPoint) -> Unit)? = null,
+) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
+    private val context = EGL14.eglGetCurrentContext()
+    private val route = Media3FsrcnnxRoute(
+        preferFusedFeatures || preferFusedMapping || preferFusedResidual,
+        { fused -> Media3FsrcnnxGraph(passes, targetWidth, targetHeight, preferRedPrediction,
+            fused && preferFusedFeatures, fused && preferFusedMapping, fused && preferFusedResidual,
+            if (fused) auditFault else null) },
+        Media3FsrcnnxGraph::release,
+        ::canRetry,
+    )
+    private var inputWidth = 0
+    private var inputHeight = 0
+    private var outputSize: Size? = null
+    private val fallbackTargets = Media3FrameTargets()
+
+    // Preserve the original effect contract: shader compilation occurs at construction.
+    init { route.setup { Unit } }
+
+    internal val predictionFormat get() = route.current.predictionFormat
+    internal val usesFusedFeatures get() = route.current.usesFusedFeatures
+    internal val fusedMappingLayers get() = route.current.fusedMappingLayers
+    internal val usesFusedResidual get() = route.current.usesFusedResidual
+
+    private fun canRetry(failure: Exception): Boolean {
+        if (context == EGL14.EGL_NO_CONTEXT || EGL14.eglGetCurrentContext() != context) return false
+        var cause: Throwable? = failure
+        repeat(16) {
+            val error = cause ?: return true
+            if (error.suppressed.isNotEmpty()) return false
+            if (error !is IllegalStateException && error !is IllegalArgumentException &&
+                error !is VideoFrameProcessingException && error !is GlUtil.GlException &&
+                error !is Media3FsrcnnxCandidateDrawFailure) return false
+            val message = error.message.orEmpty().lowercase()
+            if ("context lost" in message || "context_lost" in message || "0x507" in message ||
+                "0x0507" in message || "1287" in message || "0x300e" in message) return false
+            cause = error.cause
+        }
+        return false
+    }
+
+    override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        val size = route.setup { it.configure(inputWidth, inputHeight) }
+        this.inputWidth = inputWidth
+        this.inputHeight = inputHeight
+        outputSize = size
+        return size
+    }
+
+    override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        try {
+            route.current.drawFrame(inputTexId, presentationTimeUs)
+        } catch (failure: Media3FsrcnnxCandidateDrawFailure) {
+            // Only a failed fused scratch pass can enter here. No output has been composed.
+            // Rebuilding may change GL bindings: restore both read and draw state before retrying.
+            try {
+                if (!canRetry(failure)) throw failure
+                val expected = checkNotNull(outputSize)
+                fallbackTargets.render(true) {
+                    externalDraw {
+                        route.recover(failure) { reference ->
+                            val size = reference.configure(inputWidth, inputHeight)
+                            check(size.width == expected.width && size.height == expected.height)
+                        }
+                    }
+                    output()
+                }
+                route.current.drawFrame(inputTexId, presentationTimeUs)
+            } catch (error: Exception) {
+                throw VideoFrameProcessingException(error, presentationTimeUs)
+            }
+        }
+    }
+
+    override fun release() {
+        try {
+            media3ReleaseShaderResources({ super.release() }, { route.release() })
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
+    }
+}
+
+private class Media3FsrcnnxGraph(
     private val passes: List<Media3FsrcnnxPass>,
     private val targetWidth: Int,
     private val targetHeight: Int,
     private val preferRedPrediction: Boolean,
-    preferFusedFeatures: Boolean = false,
-    preferFusedMapping: Boolean = false,
-    preferFusedResidual: Boolean = false,
-) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
+    preferFusedFeatures: Boolean,
+    preferFusedMapping: Boolean,
+    preferFusedResidual: Boolean,
+    private val auditFault: ((Media3FsrcnnxFaultPoint) -> Unit)?,
+) {
     private val texturePasses = passes.map { Media3TexturePass(it.bindings, it.save) }
     private val featureCount = if (passes.size == 14) 2 else 4
     private val residualStart = 5 * featureCount
@@ -385,8 +554,13 @@ internal class Media3FsrcnnxShaderProgram(
     }
 
     private val fusedGroups: Map<Int, FusedGroup> = shaderResources.build {
+        val limits = IntArray(3)
         if (preferFusedFeatures || preferFusedMapping || preferFusedResidual) {
             check(media3CurrentGlCapabilities().es3) { "FSRCNNX MRT needs GLES3" }
+            GLES20.glGetIntegerv(GLES30.GL_MAX_DRAW_BUFFERS, limits, 0)
+            GLES20.glGetIntegerv(GLES30.GL_MAX_COLOR_ATTACHMENTS, limits, 1)
+            GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_IMAGE_UNITS, limits, 2)
+            GlUtil.checkGlError()
         }
         val groups = linkedMapOf<Int, FusedGroup>()
         fun add(start: Int, candidate: Pair<Int, String>) {
@@ -401,12 +575,16 @@ internal class Media3FsrcnnxShaderProgram(
                 }
             }
             val inputs = bindings.values.toIntArray()
+            check(media3FsrcnnxMrtLimitsAllow(count, inputs.size, limits[0], limits[1], limits[2])) {
+                "FSRCNNX MRT exceeds draw-buffer, attachment or fragment-sampler limits"
+            }
             val outputs = IntArray(count) { textureSlots.slotByPass[start + it] }
             check(outputs.distinct().size == count && outputs.all { it >= 0 && it !in inputs })
             val program = Media3GraphPass.create(this, vertices, fragment, bindings.keys.toList(),
                 BooleanArray(inputs.size) { inputs[it] < 0 }, vertex = NNEDI3_VERTEX_ES3,
                 sizeName = "uInputSize")
             groups[start] = FusedGroup(start, count, program, inputs)
+            auditFault?.invoke(Media3FsrcnnxFaultPoint.PROGRAM)
         }
         if (preferFusedFeatures) add(0, requireNotNull(media3FsrcnnxFusedFeatures(passes)))
         if (preferFusedMapping) {
@@ -465,14 +643,19 @@ void main() {
     private var es3 = false
     private var targetResources: Media3ShaderResources? = null
 
-    override fun configure(inputWidth: Int, inputHeight: Int): Size {
+    fun configure(inputWidth: Int, inputHeight: Int): Size {
         // The entire graph overwrites its scratch targets on every frame.
         // A successful same-size configuration already owns all needed targets.
         if (width == inputWidth && height == inputHeight &&
             prediction != null && targets.size == textureSlots.slotCount) {
             return Size(fittedWidth, fittedHeight)
         }
-        releaseTargets()
+        try {
+            releaseTargets()
+        } catch (failure: Exception) {
+            // A failed retirement is not a safe condition for rebuilding the graph.
+            throw Media3FsrcnnxUnsafeGlState(failure)
+        }
         width = inputWidth
         height = inputHeight
         val fitted = media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight)
@@ -504,6 +687,7 @@ void main() {
                 group.fbo = owner.acquire({
                     media3FsrcnnxFeatureFbo(IntArray(group.count) { targets[slots[it]].texture })
                 }, GlUtil::deleteFbo)
+                auditFault?.invoke(Media3FsrcnnxFaultPoint.TARGET)
             }
             fun configurePass(index: Int, program: Media3GraphPass) {
                 program.configure(width, height)
@@ -529,15 +713,20 @@ void main() {
         return Size(fittedWidth, fittedHeight)
     }
 
-    override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+    fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
             frameTargets.render(es3) {
                 media3LinearFilter(inputTexId)
                 for (index in programs.indices) {
                     val group = fusedByPass[index]
                     if (group != null) {
-                        focus(group.fbo, width, height)
-                        group.program.draw(inputTexId)
+                        try {
+                            focus(group.fbo, width, height)
+                            group.program.draw(inputTexId)
+                            auditFault?.invoke(Media3FsrcnnxFaultPoint.DRAW)
+                        } catch (failure: Exception) {
+                            throw Media3FsrcnnxCandidateDrawFailure(failure)
+                        }
                         continue
                     }
                     val program = programs[index] ?: continue
@@ -564,9 +753,9 @@ void main() {
         old?.release()
     }
 
-    override fun release() {
+    fun release() {
         try {
-            media3ReleaseShaderResources({ super.release() }, { releaseTargets() }, { shaderResources.release() })
+            media3ReleaseShaderResources({ releaseTargets() }, { shaderResources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }

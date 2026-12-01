@@ -158,6 +158,73 @@ class Media3FsrcnnxTest {
         }
     }
 
+    @Test fun mrtLimitsCoverAttachmentsAndTheCombinedSamplerSet() {
+        for (outputs in 0..6) for (samplers in 0..9) {
+            for (draw in 0..6) for (color in 0..6) for (units in 0..9) {
+                assertEquals(outputs in 2..4 && samplers in 1..units && outputs <= minOf(draw, color),
+                    media3FsrcnnxMrtLimitsAllow(outputs, samplers, draw, color, units))
+            }
+        }
+    }
+
+    @Test fun candidateGraphIsRetiredBeforeReferenceAndNeverReentered() {
+        for (stage in 0..3) for (cleanupFails in listOf(false, true)) for (retryFails in listOf(false, true)) {
+            val failure = IllegalStateException("candidate")
+            val cleanup = IllegalStateException("cleanup")
+            val reference = IllegalArgumentException("reference")
+            val live = mutableSetOf<Int>()
+            val created = mutableListOf<Boolean>()
+            var serial = 0
+            val route = Media3FsrcnnxRoute(true, { candidate ->
+                created += candidate
+                if (candidate && stage == 0) throw failure
+                if (!candidate && retryFails) throw reference
+                Pair(candidate, ++serial).also { assertTrue(live.add(it.second)) }
+            }, { graph ->
+                assertTrue(live.remove(graph.second))
+                if (graph.first && cleanupFails) throw cleanup
+            }, { it === failure })
+            val result = runCatching {
+                route.setup { if (it.first && stage == 1) throw failure }
+                if (stage == 2) route.setup { if (it.first) throw failure }
+                if (stage == 3) route.recover(failure) { assertFalse(it.first) }
+            }
+            when {
+                stage != 0 && cleanupFails -> {
+                    assertTrue(result.exceptionOrNull() === failure)
+                    assertTrue(failure.suppressed.single() === cleanup)
+                    assertTrue(runCatching { route.setup {} }.isFailure)
+                    assertEquals(listOf(true), created)
+                }
+                retryFails -> {
+                    assertTrue(result.exceptionOrNull() === reference)
+                    assertTrue(reference.suppressed.single() === failure)
+                    assertEquals(listOf(true, false), created)
+                }
+                else -> {
+                    assertTrue(result.isSuccess)
+                    assertFalse(route.current.first)
+                    assertEquals(listOf(true, false), created)
+                    assertTrue(runCatching { route.recover(failure) {} }.exceptionOrNull() === failure)
+                }
+            }
+            route.release()
+            route.release()
+            assertTrue(live.isEmpty())
+            assertTrue(runCatching { route.setup {} }.isFailure)
+        }
+    }
+
+    @Test fun fatalOrUnrecoverableCandidateErrorDoesNotBuildReference() {
+        for (failure in listOf(AssertionError("fatal"), IllegalStateException("unsafe"))) {
+            var creates = 0
+            val route = Media3FsrcnnxRoute<Any>(true, { creates++; throw failure }, {}, { false })
+            assertTrue(runCatching { route.setup {} }.exceptionOrNull() === failure)
+            assertEquals(1, creates)
+            route.release()
+        }
+    }
+
     @Test fun invalidBindOrderOrMalformedShaderFailsClosed() {
         val valid = model(14)
         assertNull(media3FsrcnnxPasses(valid.replace("//!BIND MODEL1", "//!BIND UNKNOWN")))

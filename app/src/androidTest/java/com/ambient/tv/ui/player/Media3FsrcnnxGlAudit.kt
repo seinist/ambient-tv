@@ -41,17 +41,12 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         }
 
         fun execute(label: String, effect: GlEffect, width: Int, expected: Int,
-            patterned: Boolean = false): Pair<ByteArray, Media3IntermediateFormat?> {
+            patterned: Boolean = false, referenceGraph: Boolean = false,
+            resizeFrom: Int? = null): Pair<ByteArray, Media3IntermediateFormat?> {
             val program = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
             programs += program
+            if (resizeFrom != null) program.configure(resizeFrom, resizeFrom)
             val size = program.configure(width, width)
-            val predictionFormat = (program as? Media3FsrcnnxShaderProgram)?.predictionFormat
-            if (label.endsWith("MRT candidate")) {
-                val graph = program as Media3FsrcnnxShaderProgram
-                check(graph.usesFusedFeatures)
-                check(graph.fusedMappingLayers == if ("mapping" in label) 4 else 0)
-                check(graph.usesFusedResidual == ("residual" in label))
-            }
             check(size.width == expected && size.height == expected) {
                 label + " output " + size.width + "x" + size.height + ", expected " + expected
             }
@@ -66,6 +61,18 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             if (es3) GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
             GlUtil.checkGlError()
             program.drawFrame(input, 0L)
+            val graph = program as? Media3FsrcnnxShaderProgram
+            if (label.endsWith("MRT candidate")) {
+                checkNotNull(graph)
+                check(graph.usesFusedFeatures)
+                check(graph.fusedMappingLayers == if ("mapping" in label) 4 else 0)
+                check(graph.usesFusedResidual == ("residual" in label))
+            }
+            if (referenceGraph) {
+                checkNotNull(graph)
+                check(!graph.usesFusedFeatures && graph.fusedMappingLayers == 0 && !graph.usesFusedResidual)
+            }
+            val predictionFormat = graph?.predictionFormat
             val state = IntArray(4)
             GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, state, 0)
             check(state[0] == fbo)
@@ -108,9 +115,13 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             // nonconstant RGB and an odd input extent, including final bilinear scaling.
             for (key in listOf("fsrcnnx8", "fsrcnnx16")) {
                 val reference = execute("$key RGBA prediction reference",
-                    Media3FsrcnnxEffect(key, 31, 31, preferRedPrediction = false), 17, 31, patterned = true)
+                    Media3FsrcnnxEffect(key, 31, 31, preferRedPrediction = false,
+                        preferFusedFeatures = false, preferFusedMapping = false, preferFusedResidual = false),
+                    17, 31, patterned = true, referenceGraph = true)
                 val candidate = execute("$key preferred luma prediction",
-                    Media3FsrcnnxEffect(key, 31, 31), 17, 31, patterned = true)
+                    Media3FsrcnnxEffect(key, 31, 31, preferFusedFeatures = false,
+                        preferFusedMapping = false, preferFusedResidual = false),
+                    17, 31, patterned = true, referenceGraph = true)
                 val referenceFormat = checkNotNull(reference.second)
                 val candidateFormat = checkNotNull(candidate.second)
                 check(referenceFormat != Media3IntermediateFormat.R16F)
@@ -134,18 +145,20 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                 for (key in listOf("fsrcnnx8", "fsrcnnx16")) {
                     for ((sourceSize, outputSize) in listOf(17 to 31, 16 to 32)) {
                         val reference = execute("$key separate feature reference",
-                            Media3FsrcnnxEffect(key, outputSize, outputSize, preferRedPrediction = false),
-                            sourceSize, outputSize, patterned = true)
+                            Media3FsrcnnxEffect(key, outputSize, outputSize, preferRedPrediction = false,
+                                preferFusedFeatures = false, preferFusedMapping = false, preferFusedResidual = false),
+                            sourceSize, outputSize, patterned = true, referenceGraph = true)
                         val candidate = execute("$key MRT candidate",
                             Media3FsrcnnxEffect(key, outputSize, outputSize, preferRedPrediction = false,
-                                preferFusedFeatures = true), sourceSize, outputSize, patterned = true)
+                                preferFusedFeatures = true, preferFusedMapping = false, preferFusedResidual = false),
+                            sourceSize, outputSize, patterned = true)
                         check(reference.second == candidate.second && reference.first.contentEquals(candidate.first)) {
                             "$key feature MRT changed output pixels"
                         }
                         log("PASS $key feature MRT parity: $sourceSize to $outputSize")
                         val full = execute("$key feature and mapping MRT candidate",
                             Media3FsrcnnxEffect(key, outputSize, outputSize, preferRedPrediction = false,
-                                preferFusedFeatures = true, preferFusedMapping = true),
+                                preferFusedFeatures = true, preferFusedMapping = true, preferFusedResidual = false),
                             sourceSize, outputSize, patterned = true)
                         check(reference.second == full.second && reference.first.contentEquals(full.first)) {
                             "$key mapping MRT changed output pixels"
@@ -160,6 +173,41 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                         }
                         log("PASS $key residual MRT parity: $sourceSize to $outputSize")
                     }
+                }
+                for (key in listOf("fsrcnnx8", "fsrcnnx16")) {
+                    val fallbackReference = execute("$key transactional reference",
+                        Media3FsrcnnxEffect(key, 31, 31, preferRedPrediction = false,
+                            preferFusedFeatures = false, preferFusedMapping = false, preferFusedResidual = false),
+                        17, 31, patterned = true, referenceGraph = true)
+                    for (point in Media3FsrcnnxFaultPoint.entries) {
+                        var injected = false
+                        val recovered = execute("$key fallback " + point,
+                            Media3FsrcnnxEffect(key, 31, 31, preferRedPrediction = false,
+                                preferFusedFeatures = true, preferFusedMapping = true, preferFusedResidual = true,
+                                auditFault = { actual ->
+                                    if (actual == point && !injected) {
+                                        injected = true
+                                        error("injected FSRCNNX " + point)
+                                    }
+                                }), 17, 31, patterned = true, referenceGraph = true)
+                        check(injected && fallbackReference.second == recovered.second &&
+                            fallbackReference.first.contentEquals(recovered.first)) {
+                            "FSRCNNX fallback failed at " + point
+                        }
+                        log("PASS $key transactional same-model fallback " + point)
+                    }
+                    var targets = 0
+                    val resized = execute("$key resize fallback",
+                        Media3FsrcnnxEffect(key, 31, 31, preferRedPrediction = false,
+                            preferFusedFeatures = true, preferFusedMapping = true, preferFusedResidual = true,
+                            auditFault = { point ->
+                                if (point == Media3FsrcnnxFaultPoint.TARGET && ++targets == 7) {
+                                    error("injected FSRCNNX resize target failure")
+                                }
+                            }), 17, 31, patterned = true, referenceGraph = true, resizeFrom = 16)
+                    check(targets == 7 && fallbackReference.second == resized.second &&
+                        fallbackReference.first.contentEquals(resized.first))
+                    log("PASS $key transactional resize fallback")
                 }
             } else log("SKIP FSRCNNX feature MRT: needs GLES3")
             // Use the same offset viewport and independent read-FBO checks for the
