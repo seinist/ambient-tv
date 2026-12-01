@@ -19,6 +19,26 @@ int main() {
         assert(cached.cancel(reused) && cached.cancel(second) && cached.drained());
     }
     {
+        SlotPool<3> ranked;
+        int ranks[] = {4, 2, 0};
+        auto choose = [&] { return ranked.select_free([&](size_t i) { return ranks[i]; }); };
+        assert(choose() == 2);
+        auto a = ranked.acquire(ranked.epoch(), choose());
+        assert(a && a.index == 2);
+        assert(choose() == 1); // active exact hit is never eligible
+        ranks[0] = -1; // incompatible held target during active GPU work
+        auto b = ranked.acquire(ranked.epoch(), choose());
+        assert(b && b.index == 1 && choose() == 3);
+        assert(ranked.cancel(a) && ranked.cancel(b));
+        ranks[0] = ranks[1] = ranks[2] = 2;
+        assert(choose() == 2); // round-robin tie after last acquisition
+        auto c = ranked.acquire(ranked.epoch(), choose());
+        assert(c && c.index == 2 && choose() == 0);
+        assert(ranked.cancel(c));
+        ranks[0] = ranks[1] = ranks[2] = -1;
+        assert(choose() == 3);
+    }
+    {
         Pool async;
         auto t = async.acquire(async.epoch());
         assert(async.submitted(t));

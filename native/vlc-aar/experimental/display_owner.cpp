@@ -243,20 +243,32 @@ struct ambient_ahb_owner {
             // the same allocation. On API 29/30, or when ID lookup fails,
             // serialize conversion rather than relying on pointer identity.
             if (pool.state(i) != State::Free && (!in.buffer_id_valid ||
-                !slots[i].buffer_id_valid || slots[i].cache->same_buffer(
+                !slots[i].buffer_id_valid || slots[i].cache->may_alias(
                 in.buffer, in.buffer_id, in.buffer_id_valid))) {
                 in.release_picture(in.picture, in.acquire_fd);
                 return VK_NOT_READY;
             }
         }
-        size_t preferred = slot_count;
-        for (size_t i = 0; i < slot_count; ++i) {
-            if (pool.state(i) == State::Free && slots[i].cache->matches(
-                in.buffer, in.width, in.height, format, c.descriptor_count,
-                in.buffer_id, in.buffer_id_valid, in.raw_yuv)) {
-                preferred = i;
-                break;
-            }
+        // A held target with incompatible geometry cannot be destroyed while
+        // another slot is active. Select an actually usable slot instead of
+        // reserving the round-robin slot and immediately returning NOT_READY.
+        const bool all_free = pool.drained();
+        const size_t preferred = pool.select_free([&](size_t i) {
+            const Slot &candidate = slots[i];
+            const bool compatible_target = candidate.texture &&
+                candidate.width == in.width && candidate.height == in.height &&
+                candidate.format == format;
+            if (candidate.texture && !compatible_target && !all_free) return -1;
+            if (candidate.cache->matches(in.buffer, in.width, in.height, format,
+                c.descriptor_count, in.buffer_id, in.buffer_id_valid, in.raw_yuv)) return 0;
+            if (candidate.cache->same_buffer(in.buffer, in.buffer_id, in.buffer_id_valid)) return 1;
+            if (compatible_target) return 2;
+            if (!candidate.texture) return 3;
+            return 4;
+        });
+        if (preferred == slot_count) {
+            in.release_picture(in.picture, in.acquire_fd);
+            return VK_NOT_READY;
         }
         auto ticket = pool.acquire(pool.epoch(), preferred);
         if (!ticket) {
@@ -283,6 +295,15 @@ struct ambient_ahb_owner {
                 cancel(s);
                 return VK_NOT_READY;
             }
+        }
+        // A resize or format change can move an allocation to another slot.
+        // Do not retain duplicate retired imports of that allocation, or
+        // potentially aliased imports when Android cannot supply a stable ID.
+        // Only fully retired slots are touched; keep their reusable targets.
+        for (size_t i = 0; i < slot_count; ++i) {
+            if (i != ticket.index && pool.state(i) == State::Free &&
+                slots[i].cache->may_alias(in.buffer, in.buffer_id, in.buffer_id_valid))
+                slots[i].cache->evict_import_retired();
         }
         VkResult result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
                                                     in.buffer_id, in.buffer_id_valid, in.raw_yuv);

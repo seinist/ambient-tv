@@ -19,6 +19,24 @@ public:
         explicit operator bool() const { return index < N && generation != 0; }
     };
 
+    // Rank eligible free slots; negative ranks exclude a slot. Ties use
+    // the same round-robin order as acquire(), with no allocation or wait.
+    template <class Rank> size_t select_free(Rank rank) const {
+        size_t best = N;
+        int best_rank = std::numeric_limits<int>::max();
+        for (size_t n = 0; n < N; ++n) {
+            const size_t i = (next_ + n) % N;
+            if (slots_[i].state != State::Free) continue;
+            const int r = rank(i);
+            if (r >= 0 && (best == N || r < best_rank)) {
+                best = i;
+                best_rank = r;
+                if (r == 0) break;
+            }
+        }
+        return best;
+    }
+
     // Prefer a fully retired slot with a matching cached decoder buffer.
     // If it is busy, fall back to the normal bounded round-robin policy.
     Ticket acquire(uint64_t epoch, size_t preferred = N) {

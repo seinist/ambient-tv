@@ -29,6 +29,13 @@ public:
             id == buffer_id_ : buffer_ == buffer);
     }
 
+    // Without stable IDs, distinct wrappers may denote the same allocation.
+    // The retained AHB reference makes pointer equality safe, not inequality.
+    bool may_alias(AHardwareBuffer *buffer, uint64_t id, bool id_valid) const {
+        return buffer && buffer_ && (buffer == buffer_ || !id_valid ||
+            !buffer_id_valid_ || id == buffer_id_);
+    }
+
     bool matches(AHardwareBuffer *buffer, uint32_t width, uint32_t height,
                  VkFormat format, uint32_t descriptors, uint64_t id = 0,
                  bool id_valid = false, bool raw_yuv = false) const {
@@ -42,7 +49,12 @@ public:
                              bool id_valid = false, bool raw_yuv = false) {
         if (!buffer || !width || !height || !descriptors)
             return VK_ERROR_INITIALIZATION_FAILED;
-        if (matches(buffer, width, height, format, descriptors, id, id_valid, raw_yuv)) return VK_SUCCESS;
+        if (matches(buffer, width, height, format, descriptors, id, id_valid, raw_yuv)) {
+            // Promote a pointer-only cache entry when the stable ID becomes
+            // available. Keep buffer_ pointing at the retained import wrapper.
+            if (id_valid) { buffer_id_ = id; buffer_id_valid_ = true; }
+            return VK_SUCCESS;
+        }
 
         // Different AHB, same output geometry and exact conversion format:
         // import just the replacement image and update its descriptor, not
