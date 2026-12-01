@@ -53,6 +53,24 @@ class GameAudioFocusOwnerTest {
         assertEquals(GameAudioFocusState.GRANTED, owner.state)
     }
 
+    @Test fun backgroundOrMediaHandoffCannotBeUndoneByAutomaticContinuation() {
+        val transport = Transport()
+        val owner = GameAudioFocusOwner(transport) {}
+        owner.setWanted(true)
+        val previous = transport.listeners.single()
+        owner.requireExplicitResume()
+        assertTrue(owner.requiresExplicitResume)
+        assertEquals(GameAudioFocusState.IDLE, owner.state)
+        previous(GameAudioFocusEvent.GAIN)
+        repeat(10) { owner.setWanted(true) }
+        assertEquals(1, transport.listeners.size)
+        owner.allowExplicitResume()
+        owner.setWanted(true)
+        assertEquals(2, transport.listeners.size)
+        assertEquals(GameAudioFocusState.GRANTED, owner.state)
+        assertFalse(owner.requiresExplicitResume)
+    }
+
     @Test fun deniedOrPermanentLossRequiresExplicitNewIntent() {
         val transport = Transport().apply { result = GameAudioFocusState.UNAVAILABLE }
         val owner = GameAudioFocusOwner(transport) {}
@@ -64,6 +82,10 @@ class GameAudioFocusOwnerTest {
         assertEquals(GameAudioFocusState.UNAVAILABLE, owner.state)
         owner.setWanted(false)
         transport.result = GameAudioFocusState.GRANTED
+        owner.setWanted(true)
+        assertEquals(1, transport.listeners.size)
+        assertTrue(owner.requiresExplicitResume)
+        owner.allowExplicitResume()
         owner.setWanted(true)
         val latest = transport.listeners.last()
         latest(GameAudioFocusEvent.LOSS)
