@@ -13,7 +13,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -126,16 +129,35 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        val autoAdvance = rule.mainClock.autoAdvance
-        try {
-            // performScrollTo repeats until layout acknowledges each ScrollBy action.
-            rule.mainClock.autoAdvance = true
-            rule.onNodeWithText(title).performScrollTo()
-        } finally {
-            rule.mainClock.autoAdvance = autoAdvance
-        }
+        val row = rule.onNodeWithText(title)
         settle()
-        rule.onNodeWithText(title).assertIsDisplayed().performClick()
+        // The overlay deliberately keeps a periodic reader while visible. Do not let
+        // performScrollTo's unbounded retry loop drive that reader with autoAdvance.
+        // Use the real panel's ScrollBy action and advance the same manual clock that
+        // drives its layout/animation. A nonconvergent scroll fails at the row, not
+        // at the coroutine test runner's timeout.
+        repeat(8) {
+            if (row.isDisplayed()) {
+                row.assertIsDisplayed().performClick()
+                return
+            }
+            val target = row.fetchSemanticsNode()
+            val viewport = generateSequence(target.parent) { it.parent }
+                .firstOrNull { it.config.contains(SemanticsActions.ScrollBy) }
+                ?: error("No scrolling ancestor for panel row: $title")
+            val bounds = viewport.boundsInRoot
+            check(bounds.height > 0f) { "Empty scrolling viewport for panel row: $title" }
+            val delta = target.positionInRoot.y + target.size.height / 2f - bounds.center.y
+            val limit = bounds.height * .8f
+            val scroll = delta.coerceIn(-limit, limit)
+            check(kotlin.math.abs(scroll) >= 1f) { "Panel row is not visible despite aligned scroll position: $title" }
+            rule.onNode(SemanticsMatcher("scrolling ancestor of $title") { it.id == viewport.id })
+                .performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+                    assertTrue("ScrollBy rejected for $title", action(0f, scroll))
+                }
+            settle()
+        }
+        row.assertIsDisplayed().performClick()
     }
 
     private fun openDropCard() {
