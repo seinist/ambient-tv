@@ -64,7 +64,8 @@ for entry in \
     'src/include/libplacebo/colorspace.h|ambient_nlq_clamp' \
     'src/include/libplacebo/utils/libav_internal.h|out->ambient_tpb' \
     'src/shaders/colorspace.c|ambient_tpb_reshape' \
-    'src/opengl/gpu_pass.c|struct vertex_upload_cache'; do
+    'src/opengl/gpu_pass.c|struct vertex_upload_cache' \
+    'src/renderer.c|ambient_fbo_first_unused'; do
     file="${entry%%|*}"
     marker="${entry#*|}"
     if grep -Fq -- "$marker" "$placebo/$file"; then
@@ -79,3 +80,4 @@ if ((${#restore_placebo[@]})); then
     git -C "$placebo" checkout HEAD -- "${restore_placebo[@]}"
 fi
 python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" "$placebo"
+python3 "$ROOT/scripts/prepare_mpv_placebo_fbo.py" "$placebo"
