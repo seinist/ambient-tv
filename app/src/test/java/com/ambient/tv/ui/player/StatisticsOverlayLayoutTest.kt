@@ -5,6 +5,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.random.Random
 
 class StatisticsOverlayLayoutTest {
     private val area = IntRect(16, 16, 984, 584)
@@ -217,4 +219,116 @@ class StatisticsOverlayLayoutTest {
         assertEquals(2, selected.collectionLevel)
         assertFalse(StatisticsCardSelection(4, metrics, emptySet()).hasMetrics)
     }
+    /** Independent copy of the pre-optimization placement algorithm. */
+    private fun originalCards(
+        area: IntRect, gap: Int, requests: Map<StatisticsCardKind, StatisticsCardRequest>,
+        rightEdgeAllowed: Boolean, reserved: List<IntRect>,
+    ): Map<StatisticsCardKind, IntOffset> {
+        if (area.width <= 0 || area.height <= 0) return emptyMap()
+        val occupied = reserved.toMutableList()
+        val result = linkedMapOf<StatisticsCardKind, IntOffset>()
+        val ordered = requests.entries.sortedWith(compareBy({ it.value.anchor == -1 }, { it.value.priority }, { it.key.ordinal }))
+        for ((kind, request) in ordered) {
+            val (w, h) = request.size
+            if (w <= 0 || h <= 0 || w > area.width || h > area.height) continue
+            val anchor = request.anchor.takeIf { it in 0..5 } ?: kind.defaultAnchor
+            val preferRight = anchor % 2 == 1
+            val sides = if (!rightEdgeAllowed) listOf(false) else if (request.keepSide) listOf(preferRight) else listOf(preferRight, !preferRight)
+            val top = area.top
+            val bottom = area.bottom - h
+            val target = (when (anchor / 2) {
+                1 -> bottom
+                2 -> top + (bottom - top) / 2
+                else -> top
+            } + request.offsetPx).coerceIn(top, bottom)
+            for (right in sides) {
+                val x = if (right) area.right - w else area.left
+                val blockers = occupied.filter { x < it.right + gap && x + w + gap > it.left }
+                val candidates = (listOf(target, top, bottom) + blockers.flatMap { listOf(it.bottom + gap, it.top - gap - h) })
+                    .filter { it in top..bottom }.distinct().sortedWith(compareBy({ abs(it - target) }, { it }))
+                val y = candidates.firstOrNull { y ->
+                    blockers.none { y < it.bottom + gap && y + h + gap > it.top }
+                } ?: continue
+                occupied += IntRect(x, y, x + w, y + h)
+                result[kind] = IntOffset(x, y)
+                break
+            }
+        }
+        return result
+    }
+
+    private fun originalPages(
+        area: IntRect, gap: Int, requests: Map<StatisticsCardKind, StatisticsCardRequest>,
+        right: Boolean, reserved: List<IntRect>,
+    ): List<Map<StatisticsCardKind, IntOffset>> {
+        var remaining = requests
+        val pages = mutableListOf<Map<StatisticsCardKind, IntOffset>>()
+        while (remaining.isNotEmpty()) {
+            val page = originalCards(area, gap, remaining, right, reserved)
+            if (page.isEmpty()) break
+            pages += page
+            remaining = remaining - page.keys
+        }
+        return pages
+    }
+
+    @Test fun placementAndAlternatePopupMeasurementsMatchOriginalOrdering() {
+        val random = Random(642)
+        repeat(4_000) {
+            val left = random.nextInt(-20, 200)
+            val top = random.nextInt(-20, 200)
+            val area = IntRect(left, top, left + random.nextInt(0, 1500), top + random.nextInt(0, 1000))
+            val gap = random.nextInt(0, 50)
+            val right = random.nextBoolean()
+            val cards = StatisticsCardKind.entries.shuffled(random).take(random.nextInt(11)).associateWith {
+                StatisticsCardRequest(random.nextInt(-2, 8), IntSize(random.nextInt(-2, 600), random.nextInt(-2, 700)),
+                    random.nextInt(-4, 12), random.nextInt(-250, 250), random.nextBoolean())
+            }
+            val reserved = List(random.nextInt(4)) {
+                val x = random.nextInt(-20, 1000)
+                val y = random.nextInt(-20, 700)
+                IntRect(x, y, x + random.nextInt(0, 500), y + random.nextInt(0, 400))
+            }
+            val expected = originalPages(area, gap, cards, right, reserved)
+            assertEquals(expected.map { it.entries.toList() },
+                placeStatisticsCardPages(area, gap, cards, right, reserved).map { it.entries.toList() })
+            val kind = StatisticsCardKind.entries.random(random)
+            val request = cards[kind] ?: request(w = 0, h = 0)
+            val others = cards - kind
+            val plan = StatisticsPlacementPlan(area, gap, others, kind, request, right, reserved)
+            val base = originalPages(area, gap, others + (kind to request), right, reserved)
+            assertEquals(base, plan.pages)
+            val alternate = IntSize(random.nextInt(1, 600), random.nextInt(1, 700))
+            val alternatePages = originalPages(area, gap, others + (kind to request.copy(size = alternate)), right, reserved)
+            for (page in 0..12) {
+                assertEquals(base.getOrNull(page % base.size.coerceAtLeast(1))?.get(kind), plan.positionFor(request.size, page))
+                assertEquals(alternatePages.getOrNull(page % alternatePages.size.coerceAtLeast(1))?.get(kind), plan.positionFor(alternate, page))
+            }
+            assertEquals(base, plan.pages)
+        }
+    }
+
+    @Test fun publishedGeometrySnapshotDoesNotMutateWhenOwnersOrSizesChange() {
+        val layout = StatisticsOverlayLayout()
+        val kind = StatisticsCardKind.FPS
+        val old = Any()
+        val replacement = Any()
+        layout.publish(kind, old, request())
+        val first = layout.snapshot()
+        assertSame(first, layout.snapshot())
+        layout.publish(kind, old, request())
+        assertSame(first, layout.snapshot())
+        layout.publish(kind, replacement, request())
+        assertEquals(first, layout.snapshot())
+        layout.publish(kind, replacement, request(1, h = 200))
+        val next = layout.snapshot()
+        assertEquals(request(), first[kind])
+        assertEquals(request(1, h = 200), next[kind])
+        layout.clear(kind, old)
+        assertSame(next, layout.snapshot())
+        layout.clear(kind, replacement)
+        assertTrue(layout.snapshot().isEmpty())
+        assertEquals(request(1, h = 200), next[kind])
+    }
+
 }
