@@ -94,6 +94,7 @@ void main() { gl_FragColor = vec4(vTexSamplingCoord, 0.0, 1.0); }
         recovered.release()
         GlUtil.checkGlError()
         log("PASS LUT GL resources: 32 exact plane readbacks, filters, release, 8 failure/recovery cycles")
+        auditMedia3KernelAntiRingParity(log)
     } finally {
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
