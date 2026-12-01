@@ -195,7 +195,7 @@ bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" mpv "$BUILDSCRIPTS/deps/mpv"
 # The Vulkan pass patches these reusable upstream scripts in place. Restore the
 # bootstrap configuration before rebuilding dependencies (including after --clean),
 # when glslang/SPIRV may not yet exist in the architecture's prefix.
-sed -i 's/--enable-vulkan/--disable-vulkan/' "$BUILDSCRIPTS/scripts/ffmpeg.sh"
+python3 "$ROOT_DIR/scripts/prepare_mpv_build_mode.py" "$BUILDSCRIPTS" bootstrap
 sed -i 's/build=_vulkan\$ndk_suffix/build=_build$ndk_suffix/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
 sed -i 's/-Dvulkan=.*-Ddemos=false/-Dvulkan=disabled -Dglslang=disabled -Dshaderc=disabled -Ddemos=false/' \

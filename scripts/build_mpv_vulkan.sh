@@ -67,12 +67,7 @@ git -C "$BUILD/deps/libplacebo" submodule update --init 3rdparty/Vulkan-Headers
 sed -i 's/local apilvl=23/local apilvl=29/' "$BUILD/buildall.sh"
 # Pass the absolute host compiler explicitly; FFmpeg's configure also probes
 # PATH, but a successful executable-version probe can hide a compile failure.
-ffmpeg_script="$BUILD/scripts/ffmpeg.sh"
-sed -i 's/--disable-vulkan/--enable-vulkan/' "$ffmpeg_script"
-if ! grep -Fq -- '--glslc="$AMBIENT_HOST_GLSLC"' "$ffmpeg_script"; then
-    sed -i 's/--enable-vulkan/--enable-vulkan --glslc="$AMBIENT_HOST_GLSLC" --enable-filter=bwdif_vulkan,interlace_vulkan/' "$ffmpeg_script"
-fi
-grep -Fq -- '--glslc="$AMBIENT_HOST_GLSLC" --enable-filter=bwdif_vulkan,interlace_vulkan' "$ffmpeg_script"
+python3 "$ROOT/scripts/prepare_mpv_build_mode.py" "$BUILD" vulkan
 sed -i 's/-Dvulkan=disabled/-Dvulkan=enabled -Dglslang=enabled/' "$BUILD/scripts/libplacebo.sh"
 # Meson compiler objects retain the original API level; use distinct build directories.
 sed -i 's/build=_build\$ndk_suffix/build=_vulkan$ndk_suffix/' "$BUILD/scripts/libplacebo.sh" "$BUILD/scripts/mpv.sh"
