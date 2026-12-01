@@ -120,4 +120,14 @@ class SdrHdrShaderTest {
         assertEquals(150 * 50_000, sdrHdrStaticMetadata(150f, setOf("EGL_EXT_surface_CTA861_3_metadata")).toMap()[0x3361])
         assertTrue(sdrHdrStaticMetadata(Float.NaN, both).isEmpty())
     }
+
+    @Test
+    fun `MaxFALL can be lower than the peak but never above it`() {
+        val cta = setOf("EGL_EXT_surface_CTA861_3_metadata")
+        val metadata = sdrHdrStaticMetadata(600f, cta, maxFallNits = 203f).toMap()
+        assertEquals(600 * 50_000, metadata[0x3360])
+        assertEquals(203 * 50_000, metadata[0x3361])
+        assertEquals(300 * 50_000, sdrHdrStaticMetadata(300f, cta, maxFallNits = 1000f).toMap()[0x3361])
+        assertEquals(300 * 50_000, sdrHdrStaticMetadata(300f, cta, maxFallNits = Float.NaN).toMap()[0x3361])
+    }
 }
