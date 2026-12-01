@@ -19,6 +19,7 @@ import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.player.HdrStandard
 import com.ambient.tv.ui.player.HdrSupport
 import com.ambient.tv.ui.player.PlaybackHandle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitCancellation
 import timber.log.Timber
@@ -203,14 +204,14 @@ internal fun rememberUiHdrState(
     sdrToHdrPeakNits: Int = 0,
     sdrToHdrReferenceWhiteNits: Int = 0,
     canvasHdrSupported: Boolean = true,
+    handheld: Boolean = com.ambient.tv.ui.mobile.LocalHandheldUi.current,
 ): UiHdrState {
     val state = remember(activity, canvasHdrSupported) { UiHdrState(activity.window, canvasHdrSupported) }
     com.ambient.tv.ui.player.ObservePlayerHdrEnvironment(activity, state.conversionExperiment)
     // Not a restart key: the renderers apply a new SDR white live, without leaving HDR.
     val referenceWhite by androidx.compose.runtime.rememberUpdatedState(sdrToHdrReferenceWhiteNits)
-    val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(state, mode, sdrToHdrEnabled, sdrToHdrPeakNits, lifecycle) {
+    LaunchedEffect(state, mode, sdrToHdrEnabled, sdrToHdrPeakNits, handheld, lifecycle) {
         // Mode changes, recreation and background transitions always start from the SDR baseline.
         state.reset()
         val modeKey = normalizedUiHdrMode(mode)
@@ -258,6 +259,8 @@ internal fun rememberUiHdrState(
                         ) else runtimeSource
                         val facts = uiHdrEligibility(activity.window, display, mode, source)
                         state.update(facts, listOf(snapshot.generation, display?.displayId, display?.mode?.modeId, source))
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         state.fail(e)
                     }
