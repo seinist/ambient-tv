@@ -74,7 +74,7 @@ struct svp_vk_mpv {
     AmbientSvpHdrPass *scene_pass;
     unsigned scene_mode,scene_version;
     char scene_cache_path[4097];
-    bool capture_failed,scene_dynamic,gpu_stalled;
+    bool capture_failed,scene_dynamic,gpu_stalled,device_lost;
     int (*scene_is_dynamic)(const AmbientSvpHdrPass *);
     int (*scene_enable_dynamic)(AmbientSvpVkPair *);
     int (*scene_capture_group)(AmbientSvpHdrPass *,const AmbientSvpVkPair *,uint32_t,uint64_t,uint64_t);
@@ -812,6 +812,17 @@ static void svp_vk_job_free(struct svp_vk_mpv *s,struct svp_vk_job *j)
     free(j);
 }
 static void svp_vk_scene_abort(struct svp_vk_mpv *s);
+static VkResult svp_vk_record_result(struct svp_vk_mpv *s,VkResult result)
+{
+    if(result==VK_ERROR_DEVICE_LOST){
+        s->gpu_stalled=true;
+        if(!s->device_lost){
+            s->device_lost=true;
+            svp_vk_pool_views_invalidate(&s->output_views,s->device,s->destroy_view);
+        }
+    }
+    return result;
+}
 static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
 {
     unsigned outstanding=0;
@@ -820,7 +831,7 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
         VkFence fences[SVP_VK_JOBS];unsigned count=0;
         for (unsigned i=0;i<SVP_VK_JOBS;i++) if (s->jobs[i]) fences[count++]=s->jobs[i]->fence;
         if(count){
-            VkResult rc=s->wait_fences(s->device,count,fences,VK_TRUE,wait==2?250000000ULL:3000000000ULL);
+            VkResult rc=svp_vk_record_result(s,s->wait_fences(s->device,count,fences,VK_TRUE,wait==2?250000000ULL:3000000000ULL));
             if(rc!=VK_SUCCESS)s->gpu_stalled=true;
         }
     }
@@ -830,7 +841,7 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
         for(unsigned i=0;i<SVP_VK_JOBS;i++)if(s->jobs[i]&&s->jobs[i]->capture_count&&
             (!first||s->jobs[i]->capture_tick<first->capture_tick))first=s->jobs[i];
         if(!first)break;
-        VkResult ready=s->wait_fences(s->device,1,&first->fence,VK_TRUE,0);
+        VkResult ready=svp_vk_record_result(s,s->wait_fences(s->device,1,&first->fence,VK_TRUE,0));
         if(ready==VK_TIMEOUT)break;
         bool ok=ready==VK_SUCCESS&&first->sealed;
         for(unsigned i=0;ok&&i<first->capture_count;i++)
@@ -849,12 +860,8 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
             j->pair=NULL;
             s->jobs[i]=NULL;
             // Never pool after device loss or failed fence status.
-            VkResult status=s->wait_fences(s->device,1,&j->fence,VK_TRUE,0);
-            if(status==VK_ERROR_DEVICE_LOST){
-                s->gpu_stalled=true;
-                svp_vk_pool_views_invalidate(&s->output_views,s->device,s->destroy_view);
-            }
-            if(j->sealed&&s->idle_count<SVP_VK_JOBS&&status==VK_SUCCESS){
+            VkResult status=svp_vk_record_result(s,s->wait_fences(s->device,1,&j->fence,VK_TRUE,0));
+            if(!s->gpu_stalled&&j->sealed&&s->idle_count<SVP_VK_JOBS&&status==VK_SUCCESS){
                 svp_vk_job_clear_views(s,j);
                 for(unsigned k=0;k<j->input_count;k++)av_frame_free(&j->frames[k]);
                 for(unsigned k=j->input_count;k<j->nframes;k++)
@@ -864,7 +871,11 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
                 *j=(struct svp_vk_job){.pool=pool,.cmd=cmd,.fence=fence};
                 s->idle_commands[s->idle_count++]=j;
             }else svp_vk_job_free(s,j);
-        } else outstanding++;
+        } else {
+            // A retirement error is not proof of completion; keep ownership.
+            if(retired<0)s->gpu_stalled=true;
+            outstanding++;
+        }
     }
     return outstanding;
 }
@@ -1187,9 +1198,9 @@ static bool svp_vk_complete_metadata(struct svp_vk_mpv *s,struct svp_vk_job *j,s
 {
     unsigned count=j->metadata_count;
     {
-        if(!j->sealed||(j->metadata_scene&&!s->scene_pass))return false;
+        if(s->device_lost||!j->sealed||(j->metadata_scene&&!s->scene_pass))return false;
         if(j->metadata_pending){
-            VkResult ready=s->wait_fences(s->device,1,&j->fence,VK_TRUE,s->gpu_stalled?0:250000000ULL);
+            VkResult ready=svp_vk_record_result(s,s->wait_fences(s->device,1,&j->fence,VK_TRUE,s->gpu_stalled?0:250000000ULL));
             if(ready!=VK_SUCCESS){s->gpu_stalled=true;return false;}
         }
         if(s->scene_pass){
@@ -1237,7 +1248,7 @@ static bool svp_vk_dynamic_pair(const struct svp_vk_mpv *s,const struct mp_image
 static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp_image *b,
     struct mp_image *past,struct mp_image *future,const double *times,const float *phases,unsigned count,struct mp_image **outputs,bool dynamic)
 {
-    if (!count || count>SVP_VK_PHASES || !svp_vk_matches(s,a) || !svp_vk_matches(s,b)
+    if (s->gpu_stalled || !count || count>SVP_VK_PHASES || !svp_vk_matches(s,a) || !svp_vk_matches(s,b)
         || (a->params.repr.sys==PL_COLOR_SYSTEM_RGB)!=(b->params.repr.sys==PL_COLOR_SYSTEM_RGB)
         || svp_vk_matrix(a)!=svp_vk_matrix(b) || a->params.color.transfer!=b->params.color.transfer
         || a->params.color.primaries!=b->params.color.primaries) return false;
@@ -1253,7 +1264,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     if(s->metadata_job)return false;
     bool was_scene=s->scene_pass!=NULL;
     svp_vk_reap(s,false);
-    if(was_scene&&!s->scene_pass)return false;
+    if(s->gpu_stalled||(was_scene&&!s->scene_pass))return false;
     if(s->scene_pass&&s->scene_mode==1){
         unsigned used=0;for(unsigned i=0;i<SVP_VK_JOBS;i++)used+=s->jobs[i]!=NULL;
         if(used==SVP_VK_JOBS){svp_vk_reap(s,2);if(!s->scene_pass||s->gpu_stalled)return false;}
@@ -1262,8 +1273,8 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     if (slot==SVP_VK_JOBS) return false;
     struct svp_vk_job *j=s->idle_count?s->idle_commands[--s->idle_count]:calloc(1,sizeof(*j));
     if (!j) return false;
-    if(j->pool&&(s->reset_pool(s->device,j->pool,0)!=VK_SUCCESS||
-        s->reset_fences(s->device,1,&j->fence)!=VK_SUCCESS)){svp_vk_job_free(s,j);return false;}
+    if(j->pool&&(svp_vk_record_result(s,s->reset_pool(s->device,j->pool,0))!=VK_SUCCESS||
+        svp_vk_record_result(s,s->reset_fences(s->device,1,&j->fence))!=VK_SUCCESS)){svp_vk_job_free(s,j);return false;}
     if(dynamic&&(!s->scene_pass||s->scene_version==0)&&(!s->scene_pass||s->scene_mode!=1)){
         j->fallback=mp_image_new_ref(a);
         if(!j->fallback){svp_vk_job_free(s,j);return false;}
@@ -1335,16 +1346,16 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     VkCommandPoolCreateInfo pi={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
         .flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,.queueFamilyIndex=s->family};
     if(!j->pool){
-        if (s->create_pool(s->device,&pi,NULL,&j->pool)!=VK_SUCCESS) goto fail;
+        if (svp_vk_record_result(s,s->create_pool(s->device,&pi,NULL,&j->pool))!=VK_SUCCESS) goto fail;
         VkCommandBufferAllocateInfo ci={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,.commandPool=j->pool,
             .level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=1};
-        if (s->allocate_commands(s->device,&ci,&j->cmd)!=VK_SUCCESS) goto fail;
+        if (svp_vk_record_result(s,s->allocate_commands(s->device,&ci,&j->cmd))!=VK_SUCCESS) goto fail;
         VkFenceCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        if (s->create_fence(s->device,&fi,NULL,&j->fence)!=VK_SUCCESS) goto fail;
+        if (svp_vk_record_result(s,s->create_fence(s->device,&fi,NULL,&j->fence))!=VK_SUCCESS) goto fail;
     }
     cmd=j->cmd;
     VkCommandBufferBeginInfo bi={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    if (s->begin_commands(cmd,&bi)!=VK_SUCCESS) goto fail;
+    if (svp_vk_record_result(s,s->begin_commands(cmd,&bi))!=VK_SUCCESS) goto fail;
     // Lock distinct frames in stable address order, exactly around recording
     // barriers and submission. No waits for completion while holding locks.
     for (unsigned i=0;i<j->nframes;i++) {
@@ -1442,7 +1453,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
             }else if(s->hdr_stats(j->pair,i,windows,hdr_counts[i]))goto fail;
         }
     }
-    if (s->end_commands(cmd)!=VK_SUCCESS) goto fail;
+    if (svp_vk_record_result(s,s->end_commands(cmd))!=VK_SUCCESS) goto fail;
     VkTimelineSemaphoreSubmitInfo ti={.sType=VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
         .waitSemaphoreValueCount=nsem,.pWaitSemaphoreValues=waits,.signalSemaphoreValueCount=nsem,.pSignalSemaphoreValues=signals};
     VkSubmitInfo si={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.pNext=&ti,.waitSemaphoreCount=nsem,
@@ -1454,7 +1465,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     VkResult submitted=s->submit(s->queue,1,&si,j->fence);
     s->vkdev->unlock_queue(s->avdev,s->family,0);
 #pragma GCC diagnostic pop
-    if (submitted!=VK_SUCCESS) goto fail;
+    if (svp_vk_record_result(s,submitted)!=VK_SUCCESS) goto fail;
     j->submitted=true;
     j->sealed=s->seal(j->pair,j->fence)==0;
     // The GPU now owns these resources. Publish its exact synchronization
@@ -1632,7 +1643,7 @@ static bool svp_vk_can_prefetch(struct svp_vk_mpv *s)
         s->capture_failed||s->gpu_stalled)return false;
     // Do not enter the driver when there is no capacity to submit.
     for(unsigned i=0;i<SVP_VK_JOBS;i++)if(!s->jobs[i])
-        return s->wait_fences(s->device,1,&s->metadata_job->fence,VK_TRUE,0)==VK_TIMEOUT;
+        return svp_vk_record_result(s,s->wait_fences(s->device,1,&s->metadata_job->fence,VK_TRUE,0))==VK_TIMEOUT;
     return false;
 }
 static bool svp_vk_prefetch(struct svp_vk_mpv *s,struct mp_image *img)

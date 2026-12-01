@@ -208,8 +208,33 @@ static void test_admission(void)
     assert(!svp_vk_can_prefetch(&s)&&prefetch_waits==2);
     prefetch_status=VK_ERROR_DEVICE_LOST;
     assert(!svp_vk_can_prefetch(&s)&&prefetch_waits==3);
-    s.gpu_stalled=true;
+    assert(s.gpu_stalled&&s.device_lost);
     assert(!svp_vk_can_prefetch(&s)&&prefetch_waits==3);
+}
+static unsigned loss_destroyed;
+static VKAPI_ATTR void VKAPI_CALL fixture_loss_destroy(VkDevice device,VkImageView view,const VkAllocationCallbacks *allocator)
+{
+    (void)device;(void)allocator;
+    assert(view);loss_destroyed++;
+}
+static void test_device_loss(void)
+{
+    SvpVkPoolView entries[2]={
+        {.key={.view=(VkImageView)(uintptr_t)1},.current=true},
+        {.key={.view=(VkImageView)(uintptr_t)2},.users=1,.current=true}
+    };
+    SvpVkViewLease live={entries[1].key.view,&entries[1]};
+    struct svp_vk_mpv s={.output_views={entries,2,0},.destroy_view=fixture_loss_destroy};
+    assert(svp_vk_record_result(&s,VK_TIMEOUT)==VK_TIMEOUT&&!s.gpu_stalled);
+    assert(svp_vk_record_result(&s,VK_ERROR_OUT_OF_HOST_MEMORY)==VK_ERROR_OUT_OF_HOST_MEMORY&&!s.gpu_stalled);
+    s.gpu_stalled=true; // A prior bounded wait may have timed out.
+    assert(svp_vk_record_result(&s,VK_ERROR_DEVICE_LOST)==VK_ERROR_DEVICE_LOST);
+    assert(s.device_lost&&s.gpu_stalled&&loss_destroyed==1);
+    assert(!entries[0].key.view&&!entries[1].current&&entries[1].users==1&&entries[1].key.view);
+    assert(svp_vk_record_result(&s,VK_ERROR_DEVICE_LOST)==VK_ERROR_DEVICE_LOST&&loss_destroyed==1);
+    svp_vk_pool_view_release(s.device,s.destroy_view,&live);
+    assert(loss_destroyed==2&&!entries[1].key.view&&!live.view);
+    assert(svp_vk_record_result(&s,VK_SUCCESS)==VK_SUCCESS&&s.gpu_stalled&&s.device_lost);
 }
 static unsigned metadata_allocs,metadata_frees;
 static bool metadata_fail_alloc;
@@ -306,6 +331,7 @@ int main(void)
     test_output_headers();
     test_input_pair();
     test_admission();
+    test_device_loss();
     SvpHdrCurve low,high,bright;
     assert(svp_hdr_curve(5000,1000,4000,1000,&low)&&low.count==0);
     assert(svp_hdr_curve(40000,1000,30000,1000,&high)&&high.count==9);
