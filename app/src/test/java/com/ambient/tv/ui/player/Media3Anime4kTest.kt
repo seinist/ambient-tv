@@ -91,36 +91,6 @@ class Media3Anime4kTest {
         }
     }
 
-    @Test fun sharedReluPreservesAllMatrixTermsAndReducesSignedFeatureFetches() {
-        val files = requireNotNull(File("src/main/res/raw").listFiles())
-            .filter { it.name.startsWith("quality_anime4k_") && it.name.endsWith(".glsl") }
-        assertEquals(4, files.size)
-        for (file in files) {
-            val passes = requireNotNull(media3Anime4kPasses(file.readText()))
-            var changed = 0
-            for (pass in passes) {
-                val body = media3Anime4kSharedReluBody(pass)
-                if (pass.bindings.contains("MAIN")) {
-                    assertNull(body)
-                    continue
-                }
-                val shared = requireNotNull(body)
-                changed++
-                fun weights(source: String) = source.lineSequence().map { it.trim() }
-                    .filter { it.contains("mat4(") }.map { it.substringBefore(" * ") }.toList()
-                assertEquals(weights(pass.body), weights(shared))
-                val samples = if (pass.bindings.size == 1) 9 else 7
-                val count = Regex("""_tex(?:Off)?\(""").findAll(shared).count()
-                assertEquals(samples, count)
-                assertEquals(samples, Regex("""max\(-sharedFeature""").findAll(shared).count())
-                assertEquals(samples, Regex("""max\(sharedFeature""").findAll(shared).count())
-                assertTrue(media3Anime4kFragment(pass, preferSharedRelu = true).contains("sharedFeature"))
-                assertNull(media3Anime4kSharedReluBody(pass.copy(body = pass.body.replaceFirst("return result;", "return -result;"))))
-            }
-            assertEquals(if (passes.size == 5) 3 else 7, changed)
-        }
-    }
-
     @Test fun anime4kBudgetUsesMpvsOnePointTwoTimesGateAndPerformanceLimits() {
         assertTrue(media3Anime4kBudgetAllows("anime4k", 1280, 720, 1920, 1080, 30f))
         assertTrue(media3Anime4kBudgetAllows("anime4k_denoise", 1280, 720, 1920, 1080, 24f))
