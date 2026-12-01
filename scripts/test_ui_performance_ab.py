@@ -75,6 +75,34 @@ class PairedGateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             manifest(path, "ab")
 
+    def test_unstable_calibration_and_baseline_drift(self):
+        with self.assertRaisesRegex(ValueError, "Unstable baseline"):
+            freeze(self.make_manifest("aa", [1_000_000]*5))
+        path = self.make_manifest("ab", [-20]*5)
+        data = json.loads(path.read_text())
+        for pair in data["pairs"]:
+            pair["a"] = self.make_csv(100)
+        path.write_text(json.dumps(data))
+        result = compare(path, self.frozen)
+        self.assertEqual("inconclusive", result["verdict"])
+        self.assertTrue(any(row["status"] == "unstable_baseline" for row in result["results"]))
+
+    def test_frame_budget_changes_fail_closed(self):
+        path = self.make_manifest("ab", [-20]*5)
+        data = json.loads(path.read_text())
+        for pair in data["pairs"]:
+            for side in ("a", "b"):
+                file = self.root / pair[side]
+                file.write_text(file.read_text().replace(",2000,", ",1000,"))
+        with self.assertRaisesRegex(ValueError, "Frame budget changed since calibration"):
+            compare(path, self.frozen)
+        path = self.make_manifest("ab", [-20]*5)
+        data = json.loads(path.read_text())
+        file = self.root / data["pairs"][0]["a"]
+        file.write_text(file.read_text().replace(",2000,", ",1000,", 1))
+        with self.assertRaisesRegex(ValueError, "Variable frame budget"):
+            compare(path, self.frozen)
+
     def test_calibration_reuse_and_wrong_baseline_rejected(self):
         data = json.loads(self.calibration.read_text())
         data.update(mode="ab", other_sha="b"*40)
