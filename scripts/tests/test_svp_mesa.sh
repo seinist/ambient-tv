@@ -64,7 +64,8 @@ crash_backtrace() {
     [[ -x "$binary" ]] || { echo "No test binary for a crash backtrace"; return 0; }
     echo "Stack limit: $(ulimit -s) KiB; re-running $name under gdb"
     gdb -q -batch -ex 'set pagination off' -ex 'handle SIGPIPE nostop noprint pass' -ex run \
-        -ex 'info threads' -ex 'bt 48' -ex 'info registers rip rsp' -ex 'info frame' \
+        -ex 'info threads' -ex 'bt 48' -ex 'print $_siginfo._sifields._sigfault.si_addr' \
+        -ex 'info registers' -ex 'x/12i $rip' \
         --args "$binary" "$name" --ignored --exact --nocapture 2>&1 | tail -n 140 || true
 }
 run_test() {
