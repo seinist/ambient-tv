@@ -4,13 +4,12 @@ package com.ambient.tv.ui.player
 
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.FloatBuffer
 
 /** A linked, graph-owned fullscreen pass. Only program-local uniforms persist across draws. */
 internal class Media3GraphPass private constructor(
-    private val program: GlProgram,
+    private val program: Int,
     private val vertices: FloatBuffer,
     private val position: Int,
     private val samplers: IntArray,
@@ -48,7 +47,8 @@ internal class Media3GraphPass private constructor(
         require((extra?.size ?: 0) == lastExtra.size)
         // Validate every required texture before changing GL state.
         for (i in samplers.indices) check((if (inputUnits[i]) input else textures[i]) != 0)
-        program.use()
+        GLES20.glUseProgram(program)
+        GlUtil.checkGlError()
         if (dirty) {
             for (i in samplers.indices) GLES20.glUniform1i(samplers[i], i)
             if (sizeLocation >= 0) GLES20.glUniform2f(sizeLocation, width.toFloat(), height.toFloat())
@@ -111,18 +111,19 @@ internal class Media3GraphPass private constructor(
             val uniformNames = names + listOfNotNull(sizeName, encodedName) + extraUniforms.map { it.first }
             require(uniformNames.distinct().size == uniformNames.size)
             try {
-                val gl = acquire({ GlProgram(vertex, media3FragmentSamplerPrecision(fragment)) }, GlProgram::delete)
-                gl.use()
-                val current = IntArray(1)
-                GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
-                val position = GLES20.glGetAttribLocation(current[0], "aFramePosition")
-                val samplers = IntArray(names.size) { gl.getUniformLocation(names[it]) }
-                val size = sizeName?.let(gl::getUniformLocation) ?: -1
-                val encoded = encodedName?.let(gl::getUniformLocation) ?: -1
-                val extraLocations = IntArray(extraUniforms.size) { gl.getUniformLocation(extraUniforms[it].first) }
+                // The shared compiler owns even partially constructed program/shader names.
+                val gl = acquire({ media3CompileOwnedFullscreenProgram(vertex, media3FragmentSamplerPrecision(fragment)) },
+                    ::media3DeleteOwnedFullscreenProgram)
+                GLES20.glUseProgram(gl)
+                GlUtil.checkGlError()
+                val position = GLES20.glGetAttribLocation(gl, "aFramePosition")
+                val samplers = IntArray(names.size) { GLES20.glGetUniformLocation(gl, names[it]) }
+                val size = sizeName?.let { GLES20.glGetUniformLocation(gl, it) } ?: -1
+                val encoded = encodedName?.let { GLES20.glGetUniformLocation(gl, it) } ?: -1
+                val extraLocations = IntArray(extraUniforms.size) { GLES20.glGetUniformLocation(gl, extraUniforms[it].first) }
                 val extraWidths = IntArray(extraUniforms.size) { extraUniforms[it].second }
                 GlUtil.checkGlError()
-                check(current[0] != 0 && position >= 0 && samplers.all { it >= 0 }) { "Invalid graph shader" }
+                check(gl != 0 && position >= 0 && samplers.all { it >= 0 }) { "Invalid graph shader" }
                 Media3GraphPass(gl, vertices, position, samplers, inputUnits.copyOf(), size, encoded, extraLocations, extraWidths)
             } catch (e: GlUtil.GlException) {
                 throw VideoFrameProcessingException(e)
