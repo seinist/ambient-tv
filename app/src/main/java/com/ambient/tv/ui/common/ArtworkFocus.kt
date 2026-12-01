@@ -161,39 +161,69 @@ private object ArtworkFocusStore {
     }
 
     /** Weighted center of the dominant faces, or [Offset.Unspecified] when there are none. */
-    private fun faceFocus(source: Bitmap): Offset {
-        // FaceDetector only accepts RGB_565 bitmaps of even width.
-        val evenWidth = source.width and 1.inv()
-        val bitmap = when {
-            evenWidth < 2 || source.height < 2 -> return Offset.Unspecified
-            source.config == Bitmap.Config.RGB_565 && evenWidth == source.width -> source
-            else -> Bitmap.createBitmap(source, 0, 0, evenWidth, source.height)
-                .copy(Bitmap.Config.RGB_565, false)
-        }
-        val faces = arrayOfNulls<FaceDetector.Face>(8)
-        val count = FaceDetector(bitmap.width, bitmap.height, faces.size).findFaces(bitmap, faces)
-        val found = faces.take(count).filterNotNull()
-            .filter { it.confidence() >= FaceDetector.Face.CONFIDENCE_THRESHOLD }
-        val largest = found.maxOfOrNull { it.eyesDistance() } ?: return Offset.Unspecified
-        // Background faces would pull the crop away from the leads.
-        val dominant = found.filter { it.eyesDistance() >= largest * 0.45f }
-        val point = android.graphics.PointF()
-        var weightSum = 0f
-        var x = 0f
-        var y = 0f
-        dominant.forEach { face ->
-            face.getMidPoint(point)
-            val eyes = face.eyesDistance()
-            val weight = eyes * eyes
-            x += point.x * weight
-            // The midpoint lies between the eyes; the face's center is a bit lower.
-            y += (point.y + eyes * 0.35f) * weight
-            weightSum += weight
-        }
-        return Offset(
-            (x / weightSum / bitmap.width).coerceIn(0f, 1f),
-            (y / weightSum / bitmap.height).coerceIn(0f, 1f),
-        )
-    }
+    private fun faceFocus(source: Bitmap): Offset =
+        withArtworkFaceBitmap(source) { bitmap ->
+            val faces = arrayOfNulls<FaceDetector.Face>(8)
+            val count = FaceDetector(bitmap.width, bitmap.height, faces.size).findFaces(bitmap, faces)
+            // Compact the detector's own fixed-size array instead of allocating three lists.
+            // Keep the original enumeration order, confidence threshold and floating-point max.
+            require(count >= 0)
+            var eligible = 0
+            var largest = Float.NEGATIVE_INFINITY
+            for (index in 0 until minOf(count, faces.size)) {
+                val face = faces[index] ?: continue
+                if (face.confidence() >= FaceDetector.Face.CONFIDENCE_THRESHOLD) {
+                    val eyes = face.eyesDistance()
+                    largest = if (eligible == 0) eyes else maxOf(largest, eyes)
+                    faces[eligible++] = face
+                }
+            }
+            if (eligible == 0) return@withArtworkFaceBitmap Offset.Unspecified
+            // Background faces would pull the crop away from the leads.
+            val threshold = largest * 0.45f
+            val point = android.graphics.PointF()
+            var weightSum = 0f
+            var x = 0f
+            var y = 0f
+            for (index in 0 until eligible) {
+                val face = checkNotNull(faces[index])
+                if (face.eyesDistance() >= threshold) {
+                    face.getMidPoint(point)
+                    val eyes = face.eyesDistance()
+                    val weight = eyes * eyes
+                    x += point.x * weight
+                    // The midpoint lies between the eyes; the face's center is a bit lower.
+                    y += (point.y + eyes * 0.35f) * weight
+                    weightSum += weight
+                }
+            }
+            Offset(
+                (x / weightSum / bitmap.width).coerceIn(0f, 1f),
+                (y / weightSum / bitmap.height).coerceIn(0f, 1f),
+            )
+        } ?: Offset.Unspecified
+}
 
+/**
+ * FaceDetector requires RGB_565 and even width. Reuse an already suitable input or crop;
+ * release only temporary bitmaps created here, never Coil's decoded source (even on failure).
+ * The supplied block is synchronous and must not retain the analysis bitmap.
+ */
+internal fun <T> withArtworkFaceBitmap(source: Bitmap, analyze: (Bitmap) -> T): T? {
+    val evenWidth = source.width and 1.inv()
+    if (evenWidth < 2 || source.height < 2) return null
+    if (source.config == Bitmap.Config.RGB_565 && evenWidth == source.width) return analyze(source)
+
+    val cropped = Bitmap.createBitmap(source, 0, 0, evenWidth, source.height)
+    try {
+        if (cropped.config == Bitmap.Config.RGB_565) return analyze(cropped)
+        val converted = checkNotNull(cropped.copy(Bitmap.Config.RGB_565, false))
+        try {
+            return analyze(converted)
+        } finally {
+            if (converted !== source && converted !== cropped) converted.recycle()
+        }
+    } finally {
+        if (cropped !== source) cropped.recycle()
+    }
 }
