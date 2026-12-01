@@ -531,18 +531,18 @@ impl Job{
             let input=[vk::DescriptorImageInfo::default().image_view(self.source_view).image_layout(vk::ImageLayout::GENERAL)];
             let output=[vk::DescriptorImageInfo::default().image_view(self.output_view).image_layout(vk::ImageLayout::GENERAL)];
             let chroma_output=[vk::DescriptorImageInfo::default().image_view(self.chroma.map_or(vk::ImageView::null(),|uv|uv.view)).image_layout(vk::ImageLayout::GENERAL)];
-            let mut writes=vec![
+            let writes=[
                 vk::WriteDescriptorSet::default().dst_set(set).dst_binding(0)
                     .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER).image_info(&input),
                 vk::WriteDescriptorSet::default().dst_set(set).dst_binding(1)
                     .descriptor_type(vk::DescriptorType::STORAGE_IMAGE).image_info(&output),
+                vk::WriteDescriptorSet::default().dst_set(set).dst_binding(2)
+                    .descriptor_type(vk::DescriptorType::STORAGE_IMAGE).image_info(&chroma_output),
             ];
-            if self.raw_planes(){writes.push(vk::WriteDescriptorSet::default().dst_set(set).dst_binding(2)
-                .descriptor_type(vk::DescriptorType::STORAGE_IMAGE).image_info(&chroma_output));}
-            d.update_descriptor_sets(&writes,&[]);
+            d.update_descriptor_sets(&writes[..if self.raw_planes(){3}else{2}],&[]);
             let cmd=self.cmd;
             d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(err)?;
-            let mut acquire=vec![
+            let mut acquire=[
                 // AHB content originates outside Vulkan. GENERAL is the
                 // preserved external layout; UNDEFINED here discards it.
                 vk::ImageMemoryBarrier::default().image(self.source).subresource_range(range())
@@ -553,18 +553,24 @@ impl Job{
                     .old_layout(self.destination.map_or(vk::ImageLayout::UNDEFINED,|d|d.layout)).new_layout(vk::ImageLayout::GENERAL)
                     .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
                     .dst_access_mask(vk::AccessFlags::SHADER_WRITE),
+                vk::ImageMemoryBarrier::default(),
             ];
-            if let Some(uv)=self.chroma{acquire.push(vk::ImageMemoryBarrier::default().image(uv.image).subresource_range(range())
-                .old_layout(uv.layout).new_layout(vk::ImageLayout::GENERAL)
-                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .dst_access_mask(vk::AccessFlags::SHADER_WRITE));}
+            let acquire_count=if let Some(uv)=self.chroma{
+                acquire[2]=vk::ImageMemoryBarrier::default().image(uv.image).subresource_range(range())
+                    .old_layout(uv.layout).new_layout(vk::ImageLayout::GENERAL)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_access_mask(vk::AccessFlags::SHADER_WRITE);
+                3
+            }else{2};
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::TOP_OF_PIPE,vk::PipelineStageFlags::COMPUTE_SHADER,
-                vk::DependencyFlags::empty(),&[],&[],&acquire);
+                vk::DependencyFlags::empty(),&[],&[],&acquire[..acquire_count]);
             d.cmd_bind_pipeline(cmd,vk::PipelineBindPoint::COMPUTE,converter.pipeline);
             d.cmd_bind_descriptor_sets(cmd,vk::PipelineBindPoint::COMPUTE,converter.pipeline_layout,0,&[set],&[]);
             let f=self.info;
-            let bytes=[f.crop_left,f.crop_top,f.width,f.height,f.buffer_width,f.buffer_height]
-                .into_iter().flat_map(u32::to_ne_bytes).collect::<Vec<_>>();
+            let mut bytes=[0u8;24];
+            for (dst,value) in bytes.chunks_exact_mut(4).zip([f.crop_left,f.crop_top,f.width,f.height,f.buffer_width,f.buffer_height]){
+                dst.copy_from_slice(&value.to_ne_bytes());
+            }
             d.cmd_push_constants(cmd,converter.pipeline_layout,vk::ShaderStageFlags::COMPUTE,0,&bytes);
             d.cmd_dispatch(cmd,f.width.div_ceil(8),f.height.div_ceil(8),1);
             let release=[vk::ImageMemoryBarrier::default().image(self.source).subresource_range(range())
@@ -573,34 +579,38 @@ impl Job{
                 .src_access_mask(vk::AccessFlags::SHADER_READ)];
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::BOTTOM_OF_PIPE,
                 vk::DependencyFlags::empty(),&[],&[],&release);
-            let mut ready=vec![vk::ImageMemoryBarrier::default().image(self.output).subresource_range(range())
+            let mut ready=[vk::ImageMemoryBarrier::default().image(self.output).subresource_range(range())
                 .old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
                 .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .src_access_mask(vk::AccessFlags::SHADER_WRITE).dst_access_mask(vk::AccessFlags::SHADER_READ)];
-            if let Some(uv)=self.chroma{ready.push(vk::ImageMemoryBarrier::default().image(uv.image).subresource_range(range())
-                .old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
-                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-                .src_access_mask(vk::AccessFlags::SHADER_WRITE).dst_access_mask(vk::AccessFlags::SHADER_READ));}
+                .src_access_mask(vk::AccessFlags::SHADER_WRITE).dst_access_mask(vk::AccessFlags::SHADER_READ),
+                vk::ImageMemoryBarrier::default()];
+            let ready_count=if let Some(uv)=self.chroma{
+                ready[1]=vk::ImageMemoryBarrier::default().image(uv.image).subresource_range(range())
+                    .old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE).dst_access_mask(vk::AccessFlags::SHADER_READ);
+                2
+            }else{1};
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::ALL_COMMANDS,
-                vk::DependencyFlags::empty(),&[],&[],&ready);
+                vk::DependencyFlags::empty(),&[],&[],&ready[..ready_count]);
             d.end_command_buffer(cmd).map_err(err)?;
-            let mut waits=Vec::with_capacity(2);let mut wait_values=Vec::with_capacity(2);
-            let mut signals=vec![self.signal];let mut signal_values=vec![0];
-            if self.wait!=vk::Semaphore::null(){waits.push(self.wait);wait_values.push(0);}
-            if let Some(dst)=self.destination{
-                waits.push(dst.semaphore);wait_values.push(dst.value);
-                signals.push(dst.semaphore);signal_values.push(dst.value+1);
+            // At most one producer fence plus two borrowed plane destinations.
+            // Keep semaphore/value/stage counts identical to the actual lists.
+            let mut waits=[vk::Semaphore::null();3];let mut wait_values=[0u64;3];
+            let mut signals=[self.signal,vk::Semaphore::null(),vk::Semaphore::null()];
+            let mut signal_values=[0u64;3];
+            let mut wait_count=0;let mut signal_count=1;
+            if self.wait!=vk::Semaphore::null(){waits[0]=self.wait;wait_count=1;}
+            for dst in [self.destination,self.chroma].into_iter().flatten(){
+                waits[wait_count]=dst.semaphore;wait_values[wait_count]=dst.value;wait_count+=1;
+                signals[signal_count]=dst.semaphore;signal_values[signal_count]=dst.value+1;signal_count+=1;
             }
-            if let Some(uv)=self.chroma{
-                waits.push(uv.semaphore);wait_values.push(uv.value);
-                signals.push(uv.semaphore);signal_values.push(uv.value+1);
-            }
-            let stages=vec![vk::PipelineStageFlags::ALL_COMMANDS;waits.len()];
+            let stages=[vk::PipelineStageFlags::ALL_COMMANDS;3];
             let cmds=[cmd];
             let mut timeline=vk::TimelineSemaphoreSubmitInfo::default()
-                .wait_semaphore_values(&wait_values).signal_semaphore_values(&signal_values);
-            let mut submit=vk::SubmitInfo::default().command_buffers(&cmds).signal_semaphores(&signals);
-            if !waits.is_empty(){submit=submit.wait_semaphores(&waits).wait_dst_stage_mask(&stages);}
+                .wait_semaphore_values(&wait_values[..wait_count]).signal_semaphore_values(&signal_values[..signal_count]);
+            let mut submit=vk::SubmitInfo::default().command_buffers(&cmds).signal_semaphores(&signals[..signal_count]);
+            if wait_count!=0{submit=submit.wait_semaphores(&waits[..wait_count]).wait_dst_stage_mask(&stages[..wait_count]);}
             if self.destination.is_some(){submit=submit.push_next(&mut timeline);}
             // Caller owns external synchronization of this exact queue.
             d.queue_submit(self.core.queue,&[submit],self.fence).map_err(err)?;
