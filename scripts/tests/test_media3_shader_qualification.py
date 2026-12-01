@@ -146,6 +146,19 @@ case "$*" in
             missing-nnedi3-*:nnedi3) index=${MOCK_SCENARIO##*-}; unset "markers[$index]";;
             nnedi3-fallback:nnedi3) markers[6]='SKIP nnedi3_nns16 R16F intermediate qualification: reference=[RGBA16F, RGBA16F, RGBA16F, RGBA16F] candidate=[R16F, R16F, R16F, RGBA16F]';;
             missing-nis:lut) unset 'markers[3]';;
+            negated-evidence:lut) markers[3]="NOT ${markers[3]}";;
+            suffixed-evidence:lut) markers[3]="${markers[3]} incomplete";;
+            wrong-format-evidence:neural-compute) markers[1]="${markers[1]}0";;
+            wrong-detail-evidence:lut) markers[0]="${markers[0]}, filters, release, 7 failure/recovery cycles";;
+            real-detail-evidence:lut)
+                markers[0]="${markers[0]}, filters, release, 8 failure/recovery cycles"
+                markers[1]="${markers[1]} (FP16 intermediate when supported)";;
+            real-detail-evidence:single-pass)
+                markers[0]="${markers[0]}, 5 full-frame comparisons"
+                markers[2]="${markers[2]}, 5 full-frame comparisons";;
+            real-detail-evidence:anime4k)
+                markers[0]="${markers[0]} 16x16 to 32x32, 5 consecutive frames, max RGB error 0/255";;
+            real-detail-evidence:fsrcnnx) markers[0]="${markers[0]}, 16 to 32";;
             missing-new-marker-*:single-pass|missing-new-marker-*:ssim|missing-new-marker-*:lut)
                 if [[ "$MOCK_SCENARIO" == "missing-new-marker-$name-"* ]]; then
                     index=${MOCK_SCENARIO##*-}; unset "markers[$index]"
@@ -265,6 +278,21 @@ class Media3ShaderQualificationTest(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(statuses, dict.fromkeys([*CASES, "suite"], "PASS"))
                 self.assert_all_dispatched(trace)
+
+    def test_required_evidence_is_an_assertion_not_a_substring(self):
+        for scenario, case in (("negated-evidence", "lut"), ("suffixed-evidence", "lut"),
+                               ("wrong-format-evidence", "neural-compute"),
+                               ("wrong-detail-evidence", "lut")):
+            with self.subTest(scenario=scenario):
+                run, statuses, trace = self.run_suite(scenario)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(statuses[case], "FAIL")
+                self.assertEqual(statuses["suite"], "FAIL")
+                self.assert_all_dispatched(trace)
+        run, statuses, trace = self.run_suite("real-detail-evidence")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(statuses, dict.fromkeys([*CASES, "suite"], "PASS"))
+        self.assert_all_dispatched(trace)
 
     def test_full_catalog_and_es3_evidence_are_required(self):
         for scenario, case in (("missing-anime4k", "anime4k"), ("missing-graph", "fsrcnnx"),

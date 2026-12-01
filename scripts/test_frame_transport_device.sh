@@ -22,6 +22,23 @@ shader_completion_ok() {
     awk -v marker="$marker" '{sub(/[[:space:]]+$/, ""); if ($0 == marker || $0 == "INSTRUMENTATION_RESULT: stream=" marker) count++}
         END {exit !(count == 1)}' "$log"
 }
+# Evidence lines can be repeated in status and final result streams. Accept
+# only the literal required assertion or its known emitted detail suffix.
+shader_evidence_ok() {
+    local log="$1" marker="$2"
+    awk -v marker="$marker" '
+        {sub(/[[:space:]]+$/, ""); sub(/^INSTRUMENTATION_(STATUS|RESULT): stream=/, "")}
+        $0 == marker {found=1; next}
+        index($0, marker) == 1 {
+            suffix=substr($0, length(marker)+1)
+            if (marker ~ / real GLES shader$/ && suffix ~ /^, [0-9]+ to [0-9]+$/) found=1
+            else if (marker ~ / real GLES$/ && suffix ~ /^ [0-9]+x[0-9]+ to [0-9]+x[0-9]+, [0-9]+ consecutive frames, max RGB error [0-9]+\/255$/) found=1
+            else if (marker ~ /^PASS GLES[23] (single-pass binder|[124] private LUTs)$/ && suffix == ", 5 full-frame comparisons") found=1
+            else if (marker == "PASS LUT GL resources: 32 exact plane readbacks" && suffix == ", filters, release, 8 failure/recovery cycles") found=1
+            else if (marker == "PASS kernel anti-ringing: 432 exact RGBA8 output comparisons" && suffix == " (FP16 intermediate when supported)") found=1
+        }
+        END {exit !found}' "$log"
+}
 # Run the existing Media3 GPU fixtures as one strict, separately recorded suite.
 # Unsupported capabilities are BLOCKED, never a successful qualification.
 if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
@@ -70,7 +87,7 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
             status=BLOCKED
         else
             for marker in "$@"; do
-                if ! grep -Fq "$marker" "$log"; then
+                if ! shader_evidence_ok "$log" "$marker"; then
                     status=FAIL
                     break
                 fi
