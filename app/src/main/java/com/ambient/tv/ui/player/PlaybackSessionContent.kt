@@ -125,12 +125,13 @@ fun PlaybackSessionContent(
     val audioSuccessor = metadata.companionNext.takeIf { !metadata.hasVideo && !metadata.isLive }
     val candidate = metadata.nextUp ?: audioSuccessor
     val transport = BackgroundPlaybackSession.snapshot.collectAsState()
-    // A title that has never had a successor has no countdown to display.
-    // Once a successor has appeared, retain the raw clock even if a metadata refresh
-    // removes it: resetting the clock could falsely cancel CreditsCountdown as a rewind.
-    var hadSuccessor by remember(metadata.route) { mutableStateOf(candidate != null) }
-    SideEffect { if (candidate != null) hadSuccessor = true }
-    val needsClock = candidate != null || hadSuccessor
+    // Manual next/previous and EOF handling do not require a countdown clock.
+    // Once countdown logic may have observed a real position, keep that clock for the
+    // rest of this title, even if a settings/metadata refresh disables Next Up.
+    val countdownPossible = candidate != null && activeMetadata.nextUpConfig.enabled && !metadata.isLive
+    var hadCountdownClock by remember(metadata.route) { mutableStateOf(countdownPossible) }
+    SideEffect { if (countdownPossible) hadCountdownClock = true }
+    val needsClock = countdownPossible || hadCountdownClock
     val observedSnapshot by rememberPlaybackSessionClock(transport, needsClock)
     // acquire() updates synchronously during composition; collectAsState may still hold the old item.
     val snapshot = remember(observedSnapshot, BackgroundPlaybackSession.activeHandle(), needsClock) {
