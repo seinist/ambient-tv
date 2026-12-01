@@ -30,11 +30,11 @@ internal class LocalAudioRenderer(
 
     /** DTS-HD whose plan is DTS core: strip the extension instead of decoding. */
     private fun dtsCore(format: Format): Boolean = format.sampleMimeType == MimeTypes.AUDIO_DTS_HD &&
-        session.outputPlanFor("dts-hd", format.channelCount.takeIf { it > 0 }, streamKey = format).mode == AudioOutputMode.DTS_CORE
+        session.outputPlanFor("dts-hd", format.channelCount.takeIf { it > 0 }, streamKey = media3AudioStreamKey(format)).mode == AudioOutputMode.DTS_CORE
 
     private fun encode(format: Format): Boolean = session.outputPlanFor(
         com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType),
-        format.channelCount.takeIf { it > 0 }, streamKey = format,
+        format.channelCount.takeIf { it > 0 }, streamKey = media3AudioStreamKey(format),
     ).let { it.mode == AudioOutputMode.LOCAL_AC3 && !it.needsMpv }
 
     private fun output(format: Format): Format {
@@ -51,7 +51,7 @@ internal class LocalAudioRenderer(
     private fun pcmChannels(format: Format): Int {
         val plan = session.pcmPlanForFormat(
             com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType) ?: format.sampleMimeType,
-            format.channelCount.takeIf { it > 0 }, streamKey = format,
+            format.channelCount.takeIf { it > 0 }, streamKey = media3AudioStreamKey(format),
         )
         // Keep center/surround samples until ProfileAudioProcessor applies the selected
         // downmix and limiter. The native bridge remaps named FFmpeg positions to this
@@ -78,7 +78,7 @@ internal class LocalAudioRenderer(
         if (format.drmInitData != null) return C.FORMAT_UNSUPPORTED_DRM
         // Leave confirmed original bitstream to MediaCodecAudioRenderer.
         val key = com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType)
-        if (session.outputPlanFor(key, format.channelCount.takeIf { it > 0 }, streamKey = format).mode == AudioOutputMode.PASSTHROUGH)
+        if (session.outputPlanFor(key, format.channelCount.takeIf { it > 0 }, streamKey = media3AudioStreamKey(format)).mode == AudioOutputMode.PASSTHROUGH)
             return C.FORMAT_UNSUPPORTED_TYPE
         return if (sinkSupportsFormat(output(format))) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_SUBTYPE
     }
@@ -86,9 +86,9 @@ internal class LocalAudioRenderer(
     override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException> {
         if (dtsCore(format)) {
             val local = session.options.localFallback != "off" && LocalAudioBridge.canDecode("dca")
-            val token = session.codecRejects.beginDecoder(format)
+            val token = session.codecRejects.beginDecoder(media3AudioStreamKey(format))
             return DtsHdDecoder(format, if (local) ({ localDecoder(format) }) else null) {
-                session.codecRejects.markDtsCoreMissing(format, token)
+                session.codecRejects.markDtsCoreMissing(media3AudioStreamKey(format), token)
             }.also { decoder -> decoder.onReleased = { session.codecRejects.finishDecoder(token) } }
         }
         return localDecoder(format)
@@ -148,6 +148,15 @@ internal fun localDecoderName(mime: String?): String? = when (mime) {
     MimeTypes.AUDIO_MPEG_L1 -> "mp1"
     else -> null
 }
+
+/**
+ * Identity of one audio stream for rejection/DTS-core scoping. Format.equals also compares
+ * bitrate, labels, metadata and initialization data, which can differ between the selected
+ * track group, the decoder input and the sink query of the same stream. A mismatch would
+ * drop that stream's own failure state and retry a rejected transport.
+ */
+internal fun media3AudioStreamKey(format: Format): Any = listOf(
+    format.id, format.sampleMimeType, format.codecs, format.channelCount, format.sampleRate, format.language)
 
 /** Server/container codec names the local renderer can take over from Media3. */
 internal fun localSourceDecoderName(codec: String?): String? =

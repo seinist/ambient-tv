@@ -96,7 +96,7 @@ object Media3AudioProcessing {
                 } ?: playerRef.get()?.audioFormat ?: tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }?.getTrackFormat(0)
                 // Unsupported tracks are never selected. Keep their source codec/channels so
                 // local recovery and diagnostics can distinguish E-AC-3 from a silent file.
-                if (format != null) session.selectAudioStream(format)
+                if (format != null) session.selectAudioStream(com.ambient.tv.ui.player.audio.media3AudioStreamKey(format))
                 session.sourceCodec = format?.let { codecKey(it.sampleMimeType) ?: normalizeSourceCodec(it.codecs) ?: it.sampleMimeType }
                 session.sourceChannels = format?.channelCount?.takeIf { it > 0 }
                 if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }) {
@@ -152,7 +152,7 @@ object Media3AudioProcessing {
                             // from the main-thread callback responsible for reconfiguring the sink.
                             val route = AudioPassthroughPolicy.probeCached(context).copy(mpvAvailable = session.route.mpvAvailable)
                             val plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 },
-                                routeOverride = route, streamKey = format)
+                                routeOverride = route, streamKey = com.ambient.tv.ui.player.audio.media3AudioStreamKey(format))
                             if (plan.mode != AudioOutputMode.PASSTHROUGH || key == null || key !in plan.spdifCodecs) {
                                 return AudioSink.SINK_FORMAT_UNSUPPORTED
                             }

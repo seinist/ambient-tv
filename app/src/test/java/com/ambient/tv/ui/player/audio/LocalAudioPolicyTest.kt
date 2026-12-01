@@ -39,4 +39,16 @@ class LocalAudioPolicyTest {
         assertEquals(tracks[1], choosePreferredAudioTrack(tracks, "de", AudioTrackPreference("main")) { it })
         assertEquals(tracks[0], choosePreferredAudioTrack(tracks, "de", AudioTrackPreference("commentary")) { it })
     }
+
+    @Test fun streamKeyIgnoresDecoderOnlyMetadataButSeparatesTracks() {
+        val track = androidx.media3.common.Format.Builder().setId("2").setSampleMimeType("audio/eac3")
+            .setChannelCount(6).setSampleRate(48000).setLanguage("de").build()
+        // The decoder/sink view of the same stream may carry bitrate, label or init data.
+        val decoderView = track.buildUpon().setAverageBitrate(640_000).setLabel("Surround")
+            .setInitializationData(listOf(byteArrayOf(1, 2, 3))).build()
+        assertNotEquals(track, decoderView)
+        assertEquals(media3AudioStreamKey(track), media3AudioStreamKey(decoderView))
+        assertNotEquals(media3AudioStreamKey(track), media3AudioStreamKey(track.buildUpon().setId("3").build()))
+        assertNotEquals(media3AudioStreamKey(track), media3AudioStreamKey(track.buildUpon().setChannelCount(2).build()))
+    }
 }
