@@ -8,6 +8,12 @@ import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.FloatBuffer
 
+/** All private LUTs, or none, plus an optional dynamically bound auxiliary input. */
+internal class Media3FullscreenPassSpec(
+    val lutNames: List<String> = emptyList(),
+    val auxiliaryName: String? = null,
+)
+
 /** Fullscreen effects own their program uniforms and private LUTs, but not shared texture/vertex state. */
 internal class Media3SinglePassProgram private constructor(
     private val program: GlProgram,
@@ -20,6 +26,7 @@ internal class Media3SinglePassProgram private constructor(
     private val lutTextures: IntArray,
     private val lutLocations: IntArray,
     private val ownsProgram: Boolean,
+    private val auxiliary: Int,
 ) {
     private val uniformLocations = mutableMapOf<String, Int>()
     private var configured = false
@@ -50,14 +57,22 @@ internal class Media3SinglePassProgram private constructor(
         if (location >= 0) GLES20.glUniform2f(location, x, y)
     }
 
-    fun draw(inputTexId: Int, frameSeed: Float, uniforms: () -> Unit) {
+    fun draw(inputTexId: Int, frameSeed: Float, uniforms: () -> Unit) =
+        drawInternal(inputTexId, 0, frameSeed, uniforms)
+
+    fun drawWithAuxiliary(inputTexId: Int, auxiliaryTexId: Int, frameSeed: Float, uniforms: () -> Unit) =
+        drawInternal(inputTexId, auxiliaryTexId, frameSeed, uniforms)
+
+    private fun drawInternal(inputTexId: Int, auxiliaryTexId: Int, frameSeed: Float, uniforms: () -> Unit) {
         check(configured) { "Single-pass shader is not configured" }
         check(inputTexId != 0) { "Single-pass shader requires a texture" }
+        check((auxiliary >= 0) == (auxiliaryTexId != 0)) { "Invalid auxiliary texture" }
         program.use()
         if (uniformsDirty) {
             GLES20.glUniform1i(sampler, 0)
             if (inputSize >= 0) GLES20.glUniform2f(inputSize, width.toFloat(), height.toFloat())
             if (gamma >= 0) GLES20.glUniform1f(gamma, outGamma)
+            if (auxiliary >= 0) GLES20.glUniform1i(auxiliary, lutTextures.size + 1)
             uniforms()
             GlUtil.checkGlError()
             uniformsDirty = false
@@ -89,6 +104,13 @@ internal class Media3SinglePassProgram private constructor(
             GlUtil.checkGlError()
             lutSamplingInitialized = true
         }
+        if (auxiliary >= 0) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + lutTextures.size + 1)
+            GlUtil.checkGlError()
+            // Intermediate textures can be recreated on resize, or alias the input
+            // in the single-pass fallback. Never cache their bindings or parameters.
+            GlUtil.bindTexture(GLES20.GL_TEXTURE_2D, auxiliaryTexId, GLES20.GL_LINEAR)
+        }
         if (seed >= 0) GLES20.glUniform1f(seed, frameSeed)
         GlUtil.checkGlError()
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -107,9 +129,11 @@ internal class Media3SinglePassProgram private constructor(
             lutTextures: IntArray,
             lutNames: List<String>,
             ownsProgram: Boolean,
+            auxiliaryName: String? = null,
         ): Media3SinglePassProgram {
             require(lutTextures.size == lutNames.size && lutNames.distinct().size == lutNames.size)
             require(lutTextures.all { it != 0 })
+            require(auxiliaryName == null || (auxiliaryName != "uTexSampler" && auxiliaryName !in lutNames))
             gl.use()
             val current = IntArray(1)
             // Use public GL queries for the attribute, without changing vertex-array state.
@@ -120,12 +144,14 @@ internal class Media3SinglePassProgram private constructor(
             val gamma = gl.getUniformLocation("uOutGamma")
             val seed = gl.getUniformLocation("uSeed")
             val locations = IntArray(lutNames.size) { gl.getUniformLocation(lutNames[it]) }
+            val auxiliary = auxiliaryName?.let { gl.getUniformLocation(it) } ?: -1
             GlUtil.checkGlError()
-            check(current[0] != 0 && position >= 0 && sampler >= 0 && locations.all { it >= 0 }) {
+            check(current[0] != 0 && position >= 0 && sampler >= 0 && locations.all { it >= 0 } &&
+                (auxiliaryName == null || auxiliary >= 0)) {
                 "Invalid fullscreen shader"
             }
             return Media3SinglePassProgram(gl, vertices, position, sampler, inputSize, gamma, seed,
-                lutTextures, locations, ownsProgram)
+                lutTextures, locations, ownsProgram, auxiliary)
         }
 
         fun create(vertex: String, fragment: String): Media3SinglePassProgram {
@@ -152,6 +178,22 @@ internal class Media3SinglePassProgram private constructor(
                 return fromLinked(resources.programs.single(), vertices, resources.textures.copyOf(), samplerNames, false)
             } catch (failure: Throwable) {
                 // The caller is still constructing the effect. Do not leak its acquired resources.
+                media3ShaderRollback(failure) { resources.release() }
+                if (failure is GlUtil.GlException) throw VideoFrameProcessingException(failure)
+                throw failure
+            }
+        }
+
+        /** One vertex buffer for the borrowed fullscreen passes; their owner releases all GL objects. */
+        fun forPasses(resources: Media3LutGlResources, specs: List<Media3FullscreenPassSpec>): List<Media3SinglePassProgram> {
+            try {
+                require(resources.programs.size == specs.size)
+                val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+                return specs.mapIndexed { index, spec ->
+                    val textures = if (spec.lutNames.isEmpty()) IntArray(0) else resources.textures.copyOf()
+                    fromLinked(resources.programs[index], vertices, textures, spec.lutNames, false, spec.auxiliaryName)
+                }
+            } catch (failure: Throwable) {
                 media3ShaderRollback(failure) { resources.release() }
                 if (failure is GlUtil.GlException) throw VideoFrameProcessingException(failure)
                 throw failure

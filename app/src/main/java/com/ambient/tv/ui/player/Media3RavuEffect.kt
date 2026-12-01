@@ -243,11 +243,25 @@ private class Media3RavuShaderProgram(
             Media3LutUpload(planes.low, source.lut.width, source.lut.height),
         ),
     )
-    private val step1 = resources.programs[0]
-    private val step2 = resources.programs[1]
-    private val fit = resources.programs[2]
-    private val lutHigh = resources.textures[0]
-    private val lutLow = resources.textures[1]
+    private val passes = Media3SinglePassProgram.forPasses(resources, listOf(
+        Media3FullscreenPassSpec(listOf("uLutHigh", "uLutLow")),
+        Media3FullscreenPassSpec(),
+        Media3FullscreenPassSpec(auxiliaryName = "uLuma"),
+    ))
+    private val step1 = passes[0]
+    private val step2 = passes[1]
+    private val fit = passes[2]
+    private var downscale = 1f
+    private val step1Uniforms: () -> Unit = {
+        step1.setFloat("uLutMin", planes.min)
+        step1.setFloat("uLutRange", planes.range)
+    }
+    private val step2Uniforms: () -> Unit = {}
+    private val fitUniforms: () -> Unit = {
+        fit.setFloat("uRavu", if (ravuActive) 1f else 0f)
+        fit.setVec2("uLumaSize", inputWidth * 2f, inputHeight * 2f)
+        fit.setFloat("uDownscale", downscale)
+    }
     private var inputWidth = 1
     private var inputHeight = 1
     private var ravuActive = false
@@ -273,20 +287,12 @@ private class Media3RavuShaderProgram(
                 intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision, capabilities)
                 luma = media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision, capabilities)
                 es3 = capabilities.es3
-                step2.setSamplerTexIdUniform("uTexSampler", checkNotNull(intermediate).texture, 0)
             }
-            val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
-            step1.setSamplerTexIdUniform("uLutHigh", lutHigh, 1)
-            step1.setSamplerTexIdUniform("uLutLow", lutLow, 2)
-            step1.setFloatsUniformIfPresent("uInputSize", inputSize)
-            step1.setFloatsUniformIfPresent("uLutMin", floatArrayOf(planes.min))
-            step1.setFloatsUniformIfPresent("uLutRange", floatArrayOf(planes.range))
-            step2.setFloatsUniformIfPresent("uInputSize", inputSize)
-            fit.setFloatsUniformIfPresent("uInputSize", inputSize)
-            fit.setFloatsUniformIfPresent("uRavu", floatArrayOf(if (ravuActive) 1f else 0f))
-            fit.setFloatsUniformIfPresent("uLumaSize", floatArrayOf(inputWidth * 2f, inputHeight * 2f))
             // 2x grid texels per output pixel: above 1 the 2x luma is downscaled (MPV: dscale).
-            fit.setFloatsUniformIfPresent("uDownscale", floatArrayOf(maxOf(1f, inputWidth * 2f / width)))
+            downscale = maxOf(1f, inputWidth * 2f / width)
+            step1.configure(inputWidth, inputHeight, 1f)
+            step2.configure(inputWidth, inputHeight, 1f)
+            fit.configure(inputWidth, inputHeight, 1f)
             configured = true
         } catch (t: Throwable) {
             media3ShaderRollback(t) { releaseIntermediates() }
@@ -298,21 +304,16 @@ private class Media3RavuShaderProgram(
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         check(configured)
         try {
-            media3LinearFilter(inputTexId)
             val intermediate = intermediate
             val luma = luma
             if (ravuActive && intermediate != null && luma != null) {
                 frameTargets.render(es3) {
                     // Pass 1: four 2x luma values per source pixel.
                     focus(intermediate.fbo, inputWidth, inputHeight)
-                    step1.use()
-                    step1.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-                    media3DrawQuad(step1)
+                    step1.draw(inputTexId, 0f, step1Uniforms)
                     // Pass 2: each 2x pixel takes its quarter of the source pixel.
                     focus(luma.fbo, inputWidth * 2, inputHeight * 2)
-                    step2.use()
-                    media3DrawQuad(step2)
-                    media3LinearFilter(luma.texture)
+                    step2.draw(intermediate.texture, 0f, step2Uniforms)
                     output()
                     drawFit(inputTexId, luma.texture)
                 }
@@ -327,10 +328,7 @@ private class Media3RavuShaderProgram(
 
     private fun drawFit(inputTexId: Int, lumaTexture: Int) {
         // Bilinear RGB fitted to the output, plus the RAVU luma change.
-        fit.use()
-        fit.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-        fit.setSamplerTexIdUniform("uLuma", lumaTexture, 1)
-        media3DrawQuad(fit)
+        fit.drawWithAuxiliary(inputTexId, lumaTexture, 0f, fitUniforms)
     }
 
     override fun release() {
