@@ -161,6 +161,57 @@ struct Source {
     pts: i64,
 }
 
+// Capacity (rather than length) is the amount of retained CPU storage.
+// Only owned, retired frame allocations enter the spare pool.
+#[derive(Default)]
+struct FramePool {
+    frames: Vec<Vec<u8>>,
+    bytes: usize,
+}
+impl FramePool {
+    fn pop(&mut self) -> Option<Vec<u8>> {
+        let frame=self.frames.pop()?;
+        self.bytes-=frame.capacity();
+        Some(frame)
+    }
+    fn recycle(&mut self,frame:Vec<u8>) {
+        let bytes=frame.capacity();
+        if bytes!=0 && self.frames.len()<MAX_QUEUE
+            && bytes<=MAX_RECYCLED_FRAME_BYTES-self.bytes {
+            self.bytes+=bytes;
+            self.frames.push(frame);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn frame_pool_accounts_capacity_on_reuse_and_rejection(){
+    let mut pool=FramePool::default();
+    for _ in 0..MAX_QUEUE+2 {
+        let mut frame=Vec::with_capacity(4096);
+        frame.resize(1,0);
+        pool.recycle(frame);
+    }
+    assert_eq!(pool.frames.len(),MAX_QUEUE);
+    assert_eq!(pool.bytes,pool.frames.iter().map(Vec::capacity).sum::<usize>());
+    let mut frame=pool.pop().unwrap();
+    frame.reserve_exact(8192);
+    pool.recycle(frame);
+    assert_eq!(pool.bytes,pool.frames.iter().map(Vec::capacity).sum::<usize>());
+    while pool.pop().is_some(){}
+    assert_eq!(pool.bytes,0);
+    pool.recycle(Vec::new());
+    assert!(pool.frames.is_empty());
+    let large=Vec::with_capacity(MAX_RECYCLED_FRAME_BYTES/2+1);
+    pool.recycle(large);
+    pool.recycle(Vec::with_capacity(MAX_RECYCLED_FRAME_BYTES/2+1));
+    assert_eq!(pool.frames.len(),1);
+    assert!(pool.bytes<=MAX_RECYCLED_FRAME_BYTES);
+    pool.pop().unwrap();
+    assert_eq!(pool.bytes,0);
+}
+
 pub struct AmbientSvp {
     config: Config,
     builder: SuperBuilder,
@@ -183,7 +234,7 @@ pub struct AmbientSvp {
     #[cfg(feature = "vulkan")]
     experimental_motion_failures: u64,
     frames: BTreeMap<i32, Source>,
-    recycled_frames: Vec<Vec<u8>>,
+    recycled_frames: FramePool,
     input: i32,
     output: i32,
     origin: Option<i64>,
@@ -316,7 +367,7 @@ impl AmbientSvp {
             #[cfg(feature = "vulkan")]
             experimental_motion_failures: 0,
             frames: BTreeMap::new(),
-            recycled_frames: Vec::new(),
+            recycled_frames: FramePool::default(),
             input: 0,
             output: 0,
             origin: None,
@@ -408,11 +459,7 @@ impl AmbientSvp {
     }
 
     fn recycle_frame(&mut self, data: Vec<u8>) {
-        let bytes: usize = self.recycled_frames.iter().map(Vec::capacity).sum();
-        if self.recycled_frames.len() < MAX_QUEUE
-            && bytes.saturating_add(data.capacity()) <= MAX_RECYCLED_FRAME_BYTES {
-            self.recycled_frames.push(data);
-        }
+        self.recycled_frames.recycle(data);
     }
 
     pub fn reset(&mut self) -> Result<(), String> {

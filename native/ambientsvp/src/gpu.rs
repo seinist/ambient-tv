@@ -1163,6 +1163,77 @@ mod tests {
         assert!(gpu.sources.is_empty());
         gpu.stage_source(0, &data, false).unwrap();
         assert_eq!(gpu.sources.len(), 1);
+        gpu.stage_source(1, &data, true).unwrap();
+        assert!(Arc::ptr_eq(&gpu.sources[&0].packed,&gpu.sources[&1].packed));
+    }
+
+    #[test]
+    fn aliased_sources_are_only_recycled_after_the_last_index() {
+        let shared=Arc::new(1u32);
+        let mut active=BTreeMap::from([(0,shared.clone()),(1,shared)]);
+        let mut idle=Vec::new();
+        retire_sources(&mut active,&mut idle,Some(1),|x|Arc::strong_count(x)==1);
+        assert!(idle.is_empty());
+        assert_eq!(Arc::strong_count(&active[&1]),1);
+        retire_sources(&mut active,&mut idle,None,|x|Arc::strong_count(x)==1);
+        assert!(active.is_empty());
+        assert_eq!(idle.len(),1);
+        assert_eq!(Arc::strong_count(&idle[0]),1);
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan, including software Vulkan"]
+    fn identical_source_alias_survives_retirement_retry_and_reuse() {
+        let (w,h)=(64u32,64u32);
+        let mut gpu=Gpu::new(w,h).unwrap();
+        let data=vec![32;(w*h*3/2) as usize];
+        let changed=vec![192;data.len()];
+        let size=u64::from(w)*u64::from(h)*4;
+        let readback=gpu.device.create_buffer(&wgpu::BufferDescriptor{
+            label:Some("SVP exact alias pixel comparison"),size:size*3,
+            usage:wgpu::BufferUsages::COPY_DST|wgpu::BufferUsages::MAP_READ,mapped_at_creation:false,
+        });
+        let copy=|encoder:&mut wgpu::CommandEncoder,source:&Source,offset:u64|{
+            encoder.copy_texture_to_buffer(source.linear.as_ref().unwrap().texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo{buffer:&readback,layout:wgpu::TexelCopyBufferLayout{
+                    offset,bytes_per_row:Some(w*4),rows_per_image:Some(h)}},
+                wgpu::Extent3d{width:w,height:h,depth_or_array_layers:1});
+        };
+        let mut encoder=gpu.device.create_command_encoder(&Default::default());
+        gpu.source(0,&data,true,&mut encoder);
+        copy(&mut encoder,&gpu.sources[&0],0);
+        gpu.queue.submit([encoder.finish()]);
+        gpu.recycle_uploads();
+
+        assert!(gpu.alias_source(0,1));
+        assert!(Arc::ptr_eq(&gpu.sources[&0].packed,&gpu.sources[&1].packed));
+        assert!(Arc::ptr_eq(gpu.sources[&0].linear.as_ref().unwrap(),gpu.sources[&1].linear.as_ref().unwrap()));
+        assert!(!gpu.sources[&0].recyclable());
+        gpu.discard_source(0);
+        assert!(gpu.recycled_sources.is_empty());
+        assert!(gpu.sources[&1].recyclable());
+        // Retry the rejected index with different bytes. The live alias
+        // must not be overwritten even if the driver has not retired work.
+        let mut encoder=gpu.device.create_command_encoder(&Default::default());
+        gpu.source(0,&changed,true,&mut encoder);
+        assert!(!Arc::ptr_eq(&gpu.sources[&0].packed,&gpu.sources[&1].packed));
+        copy(&mut encoder,&gpu.sources[&1],size);
+        copy(&mut encoder,&gpu.sources[&0],size*2);
+        gpu.queue.submit([encoder.finish()]);
+        gpu.recycle_uploads();
+        let (tx,rx)=mpsc::sync_channel(1);
+        readback.slice(..).map_async(wgpu::MapMode::Read,move |r|{tx.send(r).unwrap();});
+        gpu.device.poll(wgpu::Maintain::Wait);
+        rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+        let mapped=readback.slice(..).get_mapped_range();
+        let n=size as usize;
+        assert_eq!(&mapped[..n],&mapped[n..2*n]);
+        assert_ne!(&mapped[..n],&mapped[2*n..3*n]);
+        drop(mapped);
+        readback.unmap();
+        gpu.clear_sources();
+        assert_eq!(gpu.recycled_sources.len(),2);
+        assert!(gpu.recycled_sources.iter().all(Source::recyclable));
     }
 
     #[test]
