@@ -1469,7 +1469,8 @@ class VlcPlaybackController(
     /** Coalesce reopens while a native stop is outstanding; never stop twice concurrently. */
     private fun restartAfterStop(position: Long, playing: Boolean) {
         if (released || restartStopFailed) return
-        if (pendingAudioTrackId != null) rememberTrackSelection()
+        // Also preserve acknowledged selections for error recovery and filter rebuilds.
+        rememberTrackSelection()
         pendingRestorePositionMs = position.takeUnless { liveStream }
         desiredPlayWhenReady = playing
         openingOrRestarting = true
@@ -1862,6 +1863,8 @@ class VlcPlaybackController(
             // Global network buffer; the timeshift loopback keeps its own caching from above.
             media.addOption(":network-caching=${com.ambient.tv.ui.player.vlcNetworkCachingMs(videoImagePreferences(context).networkBufferKey)}")
         }
+        // Direct replay/error recovery can replace Media without a separate stop.
+        if (nativeMediaOpened) rememberTrackSelection()
         player.media = media
         media.release()
         prepared = true
