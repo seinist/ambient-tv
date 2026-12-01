@@ -25,7 +25,8 @@ struct ambient_svp_hdr_source {
     struct ambient_hdrplus hdrplus;
 };
 struct ambient_svp_hdr_phase {
-    bool valid;
+    bool valid,extended,legacy;
+    float phase;
     unsigned slot;
     uint64_t token,index;
     pl_tex texture;
@@ -524,6 +525,7 @@ static inline struct ambient_svp_hdr_phase *ambient_svp_hdr_submit_phase(pl_gpu 
     if(!svp_placebo_quality_render_pass_ex(gpu,&s->quality,a->texture,same?a->texture:b->texture,
         !same&&extended?ambient_svp_hdr_source_at(s,2)->texture:NULL,!same&&extended?ambient_svp_hdr_source_at(s,3)->texture:NULL,
         &p->texture,same?0.f:phase,&pair->quality,&p->stats,legacy?s->scene_pass:NULL,index,false,&p->token))return NULL;
+    p->phase=same?0.f:phase;p->extended=!same&&extended;p->legacy=legacy;
     p->valid=true;p->slot=slot;p->index=index;return p;
 }
 static inline bool ambient_svp_hdr_measured_phase(pl_gpu gpu,struct ambient_svp_hdr_display *s,
@@ -542,7 +544,16 @@ static inline bool ambient_svp_hdr_measured_phase(pl_gpu gpu,struct ambient_svp_
     }
     for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++){
         struct ambient_svp_hdr_phase *p=&s->phases[i];
-        if(p->valid&&p->slot<slot){
+        if(!p->valid)continue;
+        bool match=p->slot>=slot&&p->slot<count&&p->index==first+p->slot;
+        if(match){
+            float expected=force_same||a==b?0.f:(group?pair->group_phases[p->slot]:pair->phase);
+            // A speculative phase may have been submitted with fewer source
+            // pictures if an extended source failed to import. Only consume
+            // statistics and pixels for the effective current contract.
+            match=p->phase==expected&&p->extended==(expected!=0.f&&extended)&&p->legacy==legacy;
+        }
+        if(!match){
             if(p->token)svp_placebo_discard_stats(&s->quality,p->token);
             p->token=0;p->valid=false;
         }
