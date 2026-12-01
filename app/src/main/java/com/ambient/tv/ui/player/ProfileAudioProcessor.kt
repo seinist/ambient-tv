@@ -18,12 +18,16 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
     private var downmix: StereoDownmixMatrix? = null
     private var downmixLimiter: StereoPeakLimiter? = null
     private var surroundUpmix: Array<FloatArray>? = null
+    private var surroundDownmix: Array<FloatArray>? = null
+    private var surroundLimiter: StereoPeakLimiter? = null
+    private val surroundFrame = FloatArray(6)
 
+    private var pendingInputLayout: List<PcmSpeaker>? = null
     private var inputLayout: List<PcmSpeaker>? = null
 
     /** AudioProcessor.AudioFormat drops the mask; retain it from the sink configuration. */
     fun setInputLayout(format: Format, mapping: IntArray?) {
-        inputLayout = if (format.sampleMimeType == androidx.media3.common.MimeTypes.AUDIO_RAW) {
+        pendingInputLayout = if (format.sampleMimeType == androidx.media3.common.MimeTypes.AUDIO_RAW) {
             val layout = pcmSpeakerLayout(format.channelCount, format.channelMask)
             mapping?.map { layout[it] } ?: layout
         } else null
@@ -52,6 +56,7 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
         channelMode = pendingChannelMode
+        inputLayout = pendingInputLayout
         val format = inputAudioFormat
         if (format.sampleRate > 0 && format.channelCount > 0) {
             dsp = PcmAudioDsp(format.sampleRate, format.channelCount)
@@ -62,10 +67,13 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
             surroundUpmix = if (format.channelCount > 2 && outputAudioFormat.channelCount > format.channelCount)
                 surroundPlacement(inputLayout?.takeIf { it.size == format.channelCount } ?: pcmSpeakerLayout(format.channelCount),
                     pcmSpeakerLayout(outputAudioFormat.channelCount)) else null
+            surroundDownmix = if (format.channelCount >= 7 && outputAudioFormat.channelCount == 6)
+                surroundFoldToFiveOne(inputLayout?.takeIf { it.size == format.channelCount } ?: pcmSpeakerLayout(format.channelCount)) else null
+            surroundLimiter = if (surroundDownmix != null) StereoPeakLimiter(format.sampleRate) else null
         }
     }
 
-    override fun onReset() { dsp = null; frame = FloatArray(0); downmix = null; downmixLimiter = null; surroundUpmix = null; inputLayout = null; partialFrame = ByteBuffer.allocate(0); channelMode = "auto"; pendingChannelMode = "auto" }
+    override fun onReset() { dsp = null; frame = FloatArray(0); downmix = null; downmixLimiter = null; surroundUpmix = null; surroundDownmix = null; surroundLimiter = null; inputLayout = null; pendingInputLayout = null; partialFrame = ByteBuffer.allocate(0); channelMode = "auto"; pendingChannelMode = "auto" }
 
     override fun queueInput(input: ByteBuffer) {
         // An empty input makes replaceOutputBuffer() hand back the shared EMPTY_BUFFER that is
@@ -105,12 +113,16 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
                     }
                 }
             } else if (outputAudioFormat.channelCount == 6 && channels >= 7) {
-                // Android PCM order: FL FR FC LFE [BC or BL BR] [SL SR].
-                // Fold the rear and side speakers into the two 5.1 surrounds.
-                for (c in 0..3) output.putShort(toPcm(frame[c]))
-                val left = if (channels == 7) frame[4] * 0.5f + frame[5] * 0.70710677f else (frame[4] + frame[6]) * 0.70710677f
-                val right = if (channels == 7) frame[4] * 0.5f + frame[6] * 0.70710677f else (frame[5] + frame[7]) * 0.70710677f
-                output.putShort(toPcm(left)); output.putShort(toPcm(right))
+                val map = checkNotNull(surroundDownmix)
+                for (o in surroundFrame.indices) {
+                    var sample = 0f
+                    for (c in 0 until channels) sample += frame[c] * map[o][c]
+                    surroundFrame[o] = sample
+                }
+                // Link all six channels; coherent side/rear peaks must not hard-clip
+                // or shift the surround image relative to the front speakers.
+                surroundLimiter?.process(surroundFrame)
+                for (sample in surroundFrame) output.putShort(toPcm(sample))
             } else if (outputAudioFormat.channelCount == 6) {
                 // Dialogue already ran as the 2 kHz peaking filter. Do not boost center again.
                 downmix?.mix(frame, "stereo", stereo, options.maintainDownmixVolume)
@@ -152,6 +164,26 @@ internal fun surroundPlacement(input: List<PcmSpeaker>, output: List<PcmSpeaker>
             else -> emptyList()
         }
         targets.filter { it.first >= 0 }.forEach { (o, gain) -> map[o][c] += gain }
+    }
+    return map
+}
+
+/** Fold named 6.1/7.1 speakers into the Android 5.1 back-surround layout. */
+internal fun surroundFoldToFiveOne(input: List<PcmSpeaker>): Array<FloatArray> {
+    val map = Array(6) { FloatArray(input.size) }
+    val pairedLeft = PcmSpeaker.BL in input && PcmSpeaker.SL in input
+    val pairedRight = PcmSpeaker.BR in input && PcmSpeaker.SR in input
+    val backCenter = PcmSpeaker.BC in input
+    input.forEachIndexed { c, speaker ->
+        when (speaker) {
+            PcmSpeaker.FL -> map[0][c] = 1f
+            PcmSpeaker.FR -> map[1][c] = 1f
+            PcmSpeaker.FC -> map[2][c] = 1f
+            PcmSpeaker.LFE -> map[3][c] = 1f
+            PcmSpeaker.BL, PcmSpeaker.SL -> map[4][c] = if (pairedLeft || backCenter) 0.70710677f else 1f
+            PcmSpeaker.BR, PcmSpeaker.SR -> map[5][c] = if (pairedRight || backCenter) 0.70710677f else 1f
+            PcmSpeaker.BC -> { map[4][c] = 0.5f; map[5][c] = 0.5f }
+        }
     }
     return map
 }
