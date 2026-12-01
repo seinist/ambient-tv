@@ -18,4 +18,6 @@
     <string name="audio_route_output">Output route and plan</string>
     <string name="audio_route_stereo_mix_hint">The PCM output plan limits multichannel audio to stereo.</string>
     <string name="notice_audio_eac3_conversion">The media server converts the selected audio track to E-AC3 5.1. The video is not re-encoded.</string>
+    <string name="audio_route_output_plan">Output plan</string>
+    <string name="audio_route_bitstream_unconfirmed">Planned (unconfirmed)</string>
 </resources>
