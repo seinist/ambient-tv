@@ -146,7 +146,7 @@ class MiniPlayerProjectionTest {
         val onCompose: () -> Unit = { passes++ }
         rule.setContent {
             AmbientTvTheme {
-                Box(Modifier.width(137.dp)) {
+                Box(Modifier.width(137.dp).testTag("comparison")) {
                     StateBar(progress, showScalar, onCompose)
                     ScalarBar(progress, showScalar)
                 }
@@ -156,9 +156,9 @@ class MiniPlayerProjectionTest {
         rule.runOnIdle { stable = passes }
         for (value in listOf(.1f, .5f, 1f, Float.NaN, -.1f, 0f)) {
             rule.runOnIdle { progress.floatValue = value; showScalar.value = false }
-            val state = rule.onNodeWithTag("state").captureToImage().asAndroidBitmap()
+            val state = rule.onNodeWithTag("comparison").captureToImage().asAndroidBitmap()
             rule.runOnIdle { showScalar.value = true }
-            val scalar = rule.onNodeWithTag("scalar").captureToImage().asAndroidBitmap()
+            val scalar = rule.onNodeWithTag("comparison").captureToImage().asAndroidBitmap()
             assertTrue("Visual mismatch at progress $value", state.sameAs(scalar))
             rule.runOnIdle { assertEquals(stable, passes) }
         }
