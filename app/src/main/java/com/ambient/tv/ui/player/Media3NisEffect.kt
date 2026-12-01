@@ -17,7 +17,7 @@ import java.util.Locale
  * shader, per output pixel as a GLSL ES 1.00 fragment shader. MPV's workgroup shares the luma tile,
  * edge map and filter banks; here every pixel reads its own 6x6 luma support, derives the 2x2
  * edge map from it and fetches its phases from the same coef_scaler/coef_usm tables, which come
- * from the MPV file as one 4x64 table packed into two RGBA8 textures (16 bit per coefficient).
+ * from the MPV file as one 6x64 RGBA8 texture (16 bit per used coefficient).
  *
  * MPV runs it on the luma plane; Media3 has RGB, so the scaled luma is computed from Rec.709 luma
  * and its correction against the bilinear tap is added to the bilinear RGB picture, which is what
@@ -94,14 +94,34 @@ internal fun media3NisCoefficients(mpvShader: String): Media3NisCoefficients? {
 // The production sharpness is fixed. Keep the unlinked source, not a context-owned program.
 internal val media3NisDefaultShader: String by lazy { media3NisFragmentShader(media3NisConstants()) }
 
-private val nisPackedCache = Media3ShaderResourceCache<Int, Media3PackedLut>()
+internal class Media3NisPackedLut(val rgba: ByteArray, val min: Float, val range: Float) {
+    val width = 6
+    val height = 64
+}
 
-private fun nisCoefficients(context: Context): Media3PackedLut? {
+/** Preserve original quantization and range; omit only the two unused taps per bank. */
+internal fun media3PackNisLut(planes: Media3RavuLutPlanes): Media3NisPackedLut {
+    require(planes.high.size == 1024 && planes.low.size == 1024)
+    val rgba = ByteArray(1536)
+    for (bank in 0 until 128) {
+        val src = bank * 8
+        val dst = bank * 12
+        planes.high.copyInto(rgba, dst, src, src + 4)
+        planes.low.copyInto(rgba, dst + 4, src, src + 4)
+        planes.high.copyInto(rgba, dst + 8, src + 4, src + 6)
+        planes.low.copyInto(rgba, dst + 10, src + 4, src + 6)
+    }
+    return Media3NisPackedLut(rgba, planes.min, planes.range)
+}
+
+private val nisPackedCache = Media3ShaderResourceCache<Int, Media3NisPackedLut>()
+
+private fun nisCoefficients(context: Context): Media3NisPackedLut? {
     val resource = MPV_IMAGE_SHADERS["nis"]?.resourceId ?: return null
     return nisPackedCache.getOrLoad(resource) {
         val text = runCatching { context.resources.openRawResource(resource).bufferedReader().use { it.readText() } }.getOrNull()
             ?: return@getOrLoad null
-        media3NisCoefficients(text)?.let { Media3PackedLut(it.width, it.height, media3RavuLutPlanes(it.values)) }
+        media3NisCoefficients(text)?.let { media3PackNisLut(media3RavuLutPlanes(it.values)) }
     }
 }
 
@@ -120,21 +140,17 @@ internal class Media3NisEffect(private val outputWidth: Int, private val outputH
 
 private class Media3NisShaderProgram(
     useHighPrecision: Boolean,
-    coefficients: Media3PackedLut,
+    coefficients: Media3NisPackedLut,
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
-    private val planes = coefficients.planes
     private val resources = media3LutGlResources(
         listOf(media3NisDefaultShader),
-        listOf(
-            Media3LutUpload(planes.high, coefficients.width, coefficients.height),
-            Media3LutUpload(planes.low, coefficients.width, coefficients.height),
-        ),
+        listOf(Media3LutUpload(coefficients.rgba, coefficients.width, coefficients.height)),
     )
-    private val program = Media3SinglePassProgram.forLuts(resources, listOf("uCoefHigh", "uCoefLow"))
+    private val program = Media3SinglePassProgram.forLuts(resources, listOf("uCoefPacked"))
     private val configureUniforms: () -> Unit = {
-        program.setVec2("uCoef", planes.min, planes.range)
+        program.setVec2("uCoef", coefficients.min, coefficients.range)
     }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -170,8 +186,7 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D uTexSampler;
-uniform sampler2D uCoefHigh;
-uniform sampler2D uCoefLow;
+uniform sampler2D uCoefPacked;
 uniform vec2 uInputSize;
 uniform vec2 uCoef;
 varying vec2 vTexSamplingCoord;
@@ -192,11 +207,17 @@ const float kEps = 1.0;
 float lumaOf(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float lumaAt(vec2 texel) { return lumaOf(texture2D(uTexSampler, (texel + 0.5) / uInputSize).rgb); }
 
-// One texel of the 4x64 coefficient table: columns 0-1 coef_scaler, 2-3 coef_usm.
-vec4 coef(float column, float phase) {
-  vec2 uv = vec2((column + 0.5) / 4.0, (phase + 0.5) / 64.0);
-  // 16-bit value from two bytes; factors below 1 keep mediump in range.
-  vec4 q = texture2D(uCoefHigh, uv) * (65280.0 / 65535.0) + texture2D(uCoefLow, uv) * (255.0 / 65535.0);
+// Three texels per bank (scaler=0, USM=1); same normalized-byte reconstruction.
+vec4 coefHead(float bank, float phase) {
+  float y = (phase + 0.5) / 64.0;
+  vec4 highBytes = texture2D(uCoefPacked, vec2((bank * 3.0 + 0.5) / 6.0, y));
+  vec4 lowBytes = texture2D(uCoefPacked, vec2((bank * 3.0 + 1.5) / 6.0, y));
+  vec4 q = highBytes * (65280.0 / 65535.0) + lowBytes * (255.0 / 65535.0);
+  return q * uCoef.y + uCoef.x;
+}
+vec2 coefTail(float bank, float phase) {
+  vec4 bytes = texture2D(uCoefPacked, vec2((bank * 3.0 + 2.5) / 6.0, (phase + 0.5) / 64.0));
+  vec2 q = bytes.rg * (65280.0 / 65535.0) + bytes.ba * (255.0 / 65535.0);
   return q * uCoef.y + uCoef.x;
 }
 
@@ -241,10 +262,10 @@ float calcLti(float p0, float p1, float p2, float p3, float p4, float p5, float 
 }
 
 // EvalPoly6: scaler taps plus luma-ramped, limited and LTI-damped USM taps.
-float evalPoly6WithScaler(vec4 a, vec2 b, float phase, vec4 s0, vec4 s1) {
+float evalPoly6WithScaler(vec4 a, vec2 b, float phase, vec4 s0, vec2 s1) {
   // The axis-aligned filters reuse the normal filter's already decoded scaler taps.
-  vec4 u0 = coef(2.0, phase);
-  vec4 u1 = coef(3.0, phase);
+  vec4 u0 = coefHead(1.0, phase);
+  vec2 u1 = coefTail(1.0, phase);
   float y = dot(s0, a) + s1.x * b.x + s1.y * b.y;
   float yUsm = dot(u0, a) + u1.x * b.x + u1.y * b.y;
   float yScale = 1.0 - clamp((y - kSharpStartY) * kSharpScaleY, 0.0, 1.0);
@@ -257,7 +278,7 @@ float evalPoly6WithScaler(vec4 a, vec2 b, float phase, vec4 s0, vec4 s1) {
 
 // Diagonal phases differ from the normal filter's phases; fetch their own scaler taps.
 float evalPoly6(vec4 a, vec2 b, float phase) {
-  return evalPoly6WithScaler(a, b, phase, coef(0.0, phase), coef(1.0, phase));
+  return evalPoly6WithScaler(a, b, phase, coefHead(0.0, phase), coefTail(0.0, phase));
 }
 
 void main() {
@@ -285,10 +306,10 @@ void main() {
   float baseWeight = 1.0 - w.x - w.y - w.z - w.w;
 
   // FilterNormal: separable 6-tap scaler, vertical phase first.
-  vec4 cy0 = coef(0.0, phY);
-  vec4 cy1 = coef(1.0, phY);
-  vec4 cx0 = coef(0.0, phX);
-  vec4 cx1 = coef(1.0, phX);
+  vec4 cy0 = coefHead(0.0, phY);
+  vec2 cy1 = coefTail(0.0, phY);
+  vec4 cx0 = coefHead(0.0, phX);
+  vec2 cx1 = coefTail(0.0, phX);
   float v[6];
   for (int j = 0; j < 6; j++) {
     v[j] = dot(cy0, vec4(p[j], p[6 + j], p[12 + j], p[18 + j])) + cy1.x * p[24 + j] + cy1.y * p[30 + j];
