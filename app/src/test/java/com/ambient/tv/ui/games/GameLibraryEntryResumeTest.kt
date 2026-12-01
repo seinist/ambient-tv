@@ -35,7 +35,7 @@ class GameLibraryEntryResumeTest {
         }
     }
 
-    @Test fun cancelledEntryDoesNotAcquireOwnerAfterDiskRead() = runBlocking {
+    @Test fun cancelledPreflightDoesNotAcquireOwnerAfterDiskRead() = runBlocking {
         Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { io ->
             Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { main ->
                 val entered = CompletableDeferred<Unit>()
@@ -61,6 +61,52 @@ class GameLibraryEntryResumeTest {
                 }
                 assertTrue(entry.isCancelled)
             }
+        }
+    }
+
+    @Test fun coldNegativeIsReusedUntilTheQueueOwnerExists() {
+        val admission = GameLibraryEntryAdmission()
+        var probes = 0
+        assertFalse(admission.shouldAcquire { probes++; false })
+        repeat(100) { assertFalse(admission.shouldAcquire { error("Repeated disk probe") }) }
+        admission.ownerInitialized()
+        // The owner may now enqueue work despite the original negative disk probe.
+        repeat(100) { assertTrue(admission.shouldAcquire { error("Owner already loaded") }) }
+        assertEquals(1, probes)
+    }
+
+    @Test fun positivePreflightKeepsForegroundAdmissionSynchronous() {
+        val admission = GameLibraryEntryAdmission()
+        assertTrue(admission.shouldAcquire { true })
+        assertTrue(admission.shouldAcquire { error("Foreground callback must not re-read disk") })
+        admission.ownerInitialized()
+        assertTrue(admission.shouldAcquire { error("Owner already loaded") })
+    }
+
+    @Test fun racingNegativeProbeCannotHideNewlyInitializedOwner() {
+        val admission = GameLibraryEntryAdmission()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val result = executor.submit<Boolean> {
+                admission.shouldAcquire {
+                    entered.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                    false
+                }
+            }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            // The foreground callback has not seen the unfinished preflight. It may
+            // complete its own synchronous probe and initialize the queue owner.
+            assertTrue(admission.shouldAcquire { true })
+            admission.ownerInitialized()
+            release.countDown()
+            assertTrue(result.get(5, TimeUnit.SECONDS))
+            assertTrue(admission.shouldAcquire { error("Stale negative escaped owner fence") })
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
         }
     }
 }
