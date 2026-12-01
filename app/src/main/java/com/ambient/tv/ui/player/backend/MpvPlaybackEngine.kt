@@ -279,6 +279,7 @@ internal class MpvPlaybackEngine(
     private var packedEventPollAvailable = true
     private val geometryReader = MpvGeometryReader(::readNativeMpvGeometry, { name -> getPropertyDouble(name, 0.0) })
     private val renderSampleReader = MpvRenderSampleReader(::readNativeRenderSample, ::getPropertyDouble)
+    private val textSampleReader = MpvTextSampleReader(::readNativeTextSample, ::getPropertyString)
     private val sdrToHdrProperties: MpvHdrProperties = object : MpvHdrProperties {
         override fun outputDataSpace(): Int = attachedSurface?.takeIf { it.isValid }?.let {
             if (VulkanNativeProbe.available) runCatching { VulkanNativeProbe.dataSpace(it) }.getOrDefault(0) else 0
@@ -1986,8 +1987,15 @@ internal class MpvPlaybackEngine(
         // SDR profiles do not use levels; avoid native metadata reads on every CAS refresh.
         mpvCasTransferProfile(transfer, if (isMpvHdrTransfer(transfer)) currentMpvLevels() else null)
 
-    private fun currentMpvTransfer(): String? = getPropertyString("video-params/gamma")
-        ?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    private fun normalizeMpvTransfer(value: String?): String? =
+        value?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+
+    private fun currentMpvTransfer(): String? = normalizeMpvTransfer(getPropertyString("video-params/gamma"))
+
+    private fun readNativeTextSample(mode: Int, out: Array<String?>): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return !nativeCommandsBlocked() && MpvNativeBridge.nativeReadTextSample(handle, mode, out)
+    }
 
     private var hdrPassthroughCheckedAt = 0L
     private var lastHdrSurfaceDiagnostic: String? = null
@@ -2003,14 +2011,16 @@ internal class MpvPlaybackEngine(
         // Only readings while the surface is marked PQ count as proof of the ratio signal.
         com.ambient.tv.ui.display.DisplayHdrRatioEvidence.note(display, displayRatio, hdrOutput = hdrPassthroughMonitor.confirmed)
         val openGlRoute = acceleration.output == "gpu"
+        val playing = isPlaying() && getPropertyString("seeking") != "yes" &&
+            getPropertyString("paused-for-cache") != "yes" && !com.ambient.tv.ui.player.PlaybackOutputTransition.active()
+        textSampleReader.read(MPV_TEXT_HDR_TARGET)
         val facts = MpvHdrPassthroughFacts(
             fileReady = fileReady,
-            playing = isPlaying() && getPropertyString("seeking") != "yes" &&
-                getPropertyString("paused-for-cache") != "yes" && !com.ambient.tv.ui.player.PlaybackOutputTransition.active(),
+            playing = playing,
             sourceGamma = sourceGamma,
-            targetGamma = getPropertyString("video-target-params/gamma"),
-            targetPrimaries = getPropertyString("video-target-params/primaries"),
-            targetPixelFormat = getPropertyString("video-target-params/pixelformat"),
+            targetGamma = textSampleReader.first,
+            targetPrimaries = textSampleReader.second,
+            targetPixelFormat = textSampleReader.third,
             dataSpace = if (fileReady && isMpvHdrTransfer(sourceGamma)) sdrToHdrProperties.outputDataSpace() else 0,
             openGl = openGlRoute,
             dataSpaceReadable = VulkanNativeProbe.available,
@@ -2273,10 +2283,11 @@ internal class MpvPlaybackEngine(
 
     private fun refreshImageSource() {
         if (released || hdrTransitions.waiting || filterRetirementFailed) return
-        val transfer = if (fileReady) currentMpvTransfer() else null
-        // The decoded HDR transfer still wins; reuse this refresh's effective transfer
-        // rather than querying/normalizing the same live property a second time for SDR.
-        val sourceGamma = if (fileReady) decodedMpvHdrTransfer() ?: transfer else null
+        if (fileReady) textSampleReader.read(MPV_TEXT_TRANSFER)
+        val transfer = if (fileReady) normalizeMpvTransfer(textSampleReader.first) else null
+        // Decoded HDR still takes precedence; no persistent source metadata cache.
+        val sourceGamma = if (fileReady) normalizeMpvTransfer(textSampleReader.second)
+            ?.takeIf(::isMpvHdrTransfer) ?: transfer else null
         val hdr = isMpvHdrTransfer(sourceGamma)
         if (hdrImageTransfer != hdr) hdrImageTransfer = hdr
         val sdrConfirmed = fileReady && isMpvSdrTransfer(sourceGamma)
@@ -2303,14 +2314,18 @@ internal class MpvPlaybackEngine(
             return
         }
         if (!gpuQualityMode) return
-        if (fileReady && deinterlaceGpu && !mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"), getPropertyString("video-codec-name"))) {
-            deinterlaceGpuRejected = true
-            applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)
+        if (fileReady && deinterlaceGpu) {
+            textSampleReader.read(MPV_TEXT_DECODER)
+            if (!mpvVulkanDeinterlaceDecoderEligible(acceleration, textSampleReader.first, textSampleReader.second)) {
+                deinterlaceGpuRejected = true
+                applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)
+            }
         }
         // current-vo / gpu-api arrive after the first decoded frame on some EGL/Vulkan paths.
         // Replan once they settle; gpu-next-only shaders need the confirmed Vulkan API.
-        val shaderVo = getPropertyString("current-vo") ?: configuredVo
-        val shaderApi = getPropertyString("gpu-api") ?: "pending"
+        textSampleReader.read(MPV_TEXT_ROUTE)
+        val shaderVo = textSampleReader.first ?: configuredVo
+        val shaderApi = textSampleReader.second ?: "pending"
         if (shaderVo != lastShaderRouteVo || shaderApi != lastShaderRouteApi) {
             lastShaderRouteVo = shaderVo
             lastShaderRouteApi = shaderApi

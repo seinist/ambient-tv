@@ -403,6 +403,35 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadRenderSample(JNI
     return JNI_TRUE;
 }
 
+/* Fixed live string groups: transfer, GPU route, decoder/codec, HDR target. */
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadTextSample(JNIEnv *env, jobject thiz, jlong handle, jint mode, jobjectArray out) {
+    (void) thiz;
+    if (mode < 0 || mode > 3 || !out || (*env)->GetArrayLength(env, out) < 3) return JNI_FALSE;
+    static const char *const names[4][3] = {
+        {"video-params/gamma", "video-dec-params/gamma", NULL},
+        {"current-vo", "gpu-api", NULL},
+        {"hwdec-current", "video-codec-name", NULL},
+        {"video-target-params/gamma", "video-target-params/primaries", "video-target-params/pixelformat"},
+    };
+    ambient_mpv_context *ctx = ctx_from(handle);
+    for (unsigned i = 0; i < 3; ++i) {
+        jstring value = NULL;
+        if (ctx && ctx->mpv && names[mode][i]) {
+            char *text = mpv_get_property_string(ctx->mpv, names[mode][i]);
+            if (text) {
+                value = new_utf(env, text);
+                mpv_free(text);
+                if ((*env)->ExceptionCheck(env)) return JNI_FALSE;
+            }
+        }
+        (*env)->SetObjectArrayElement(env, out, (jsize)i, value);
+        if (value) (*env)->DeleteLocalRef(env, value);
+        if ((*env)->ExceptionCheck(env)) return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+
 JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCommand(JNIEnv *env, jobject thiz, jlong handle, jobjectArray args) {
     (void) thiz;
