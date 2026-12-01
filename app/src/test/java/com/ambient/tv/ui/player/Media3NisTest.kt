@@ -56,6 +56,21 @@ class Media3NisTest {
         assertFalse(glsl.contains("$"))
     }
 
+    @Test fun directionalFiltersReuseOnlyMatchingNormalFilterScalerPhases() {
+        val glsl = media3NisFragmentShader(media3NisConstants())
+        val shared = glsl.substringAfter("float evalPoly6WithScaler(").substringBefore("// Diagonal phases")
+        assertFalse(shared.contains("coef(0.0, phase)"))
+        assertFalse(shared.contains("coef(1.0, phase)"))
+        assertTrue(shared.contains("coef(2.0, phase)"))
+        assertTrue(shared.contains("coef(3.0, phase)"))
+        assertTrue(glsl.contains("phY, cy0, cy1) * w.x;"))
+        assertTrue(glsl.contains("phX, cx0, cx1) * w.y;"))
+        assertTrue(glsl.contains("evalPoly6WithScaler(a, b, phase, coef(0.0, phase), coef(1.0, phase))"))
+        val diagonals = glsl.substringAfter("if (w.z > 0.0)")
+        assertEquals(4, Regex("opY \\+= evalPoly6\\(").findAll(diagonals).count())
+        assertFalse(diagonals.contains("evalPoly6WithScaler("))
+    }
+
     @Test fun nisIsAMedia3ScalerThatBringsItsOwnSharpening() {
         assertEquals(VideoImageCatalog.mpvShaders["nis"], VideoImageCatalog.media3Scalers["nis"])
         val nis = Media3ImageOptions(enabled = true, scaler = "nis", sharpening = "cas", gamma = 3)
