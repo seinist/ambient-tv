@@ -16,7 +16,7 @@ internal class Media3FullscreenPassSpec(
 
 /** Fullscreen effects own their program uniforms and private LUTs, but not shared texture/vertex state. */
 internal class Media3SinglePassProgram private constructor(
-    private val program: GlProgram,
+    private val program: Int,
     private val vertices: FloatBuffer,
     private val position: Int,
     private val sampler: Int,
@@ -48,12 +48,12 @@ internal class Media3SinglePassProgram private constructor(
 
     /** Only used by the static setup callback while this program is current. Missing uniforms are intentional. */
     fun setFloat(name: String, value: Float) {
-        val location = uniformLocations.getOrPut(name) { program.getUniformLocation(name) }
+        val location = uniformLocations.getOrPut(name) { GLES20.glGetUniformLocation(program, name) }
         if (location >= 0) GLES20.glUniform1f(location, value)
     }
 
     fun setVec2(name: String, x: Float, y: Float) {
-        val location = uniformLocations.getOrPut(name) { program.getUniformLocation(name) }
+        val location = uniformLocations.getOrPut(name) { GLES20.glGetUniformLocation(program, name) }
         if (location >= 0) GLES20.glUniform2f(location, x, y)
     }
 
@@ -72,7 +72,8 @@ internal class Media3SinglePassProgram private constructor(
         check(configured) { "Single-pass shader is not configured" }
         check(inputTexId != 0) { "Single-pass shader requires a texture" }
         check((auxiliary >= 0) == (auxiliaryTexId != 0)) { "Invalid auxiliary texture" }
-        program.use()
+        GLES20.glUseProgram(program)
+        GlUtil.checkGlError()
         if (uniformsDirty) {
             GLES20.glUniform1i(sampler, 0)
             if (inputSize >= 0) GLES20.glUniform2f(inputSize, width.toFloat(), height.toFloat())
@@ -125,12 +126,22 @@ internal class Media3SinglePassProgram private constructor(
 
     fun release() {
         configured = false
-        if (ownsProgram) program.delete()
+        if (ownsProgram) media3DeleteOwnedFullscreenProgram(program)
     }
 
     companion object {
+        // GlProgram remains the owner of borrowed LUT programs. Read its linked
+        // name via the existing public GL query; never delete it from this binder.
+        private fun borrowedProgramName(gl: GlProgram): Int {
+            gl.use()
+            val current = IntArray(1)
+            GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
+            GlUtil.checkGlError()
+            return current[0]
+        }
+
         private fun fromLinked(
-            gl: GlProgram,
+            program: Int,
             vertices: FloatBuffer,
             lutTextures: IntArray,
             lutNames: List<String>,
@@ -140,23 +151,22 @@ internal class Media3SinglePassProgram private constructor(
             require(lutTextures.size == lutNames.size && lutNames.distinct().size == lutNames.size)
             require(lutTextures.all { it != 0 })
             require(auxiliaryName == null || (auxiliaryName != "uTexSampler" && auxiliaryName !in lutNames))
-            gl.use()
-            val current = IntArray(1)
-            // Use public GL queries for the attribute, without changing vertex-array state.
-            GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
-            val position = GLES20.glGetAttribLocation(current[0], "aFramePosition")
-            val sampler = gl.getUniformLocation("uTexSampler")
-            val inputSize = gl.getUniformLocation("uInputSize")
-            val gamma = gl.getUniformLocation("uOutGamma")
-            val seed = gl.getUniformLocation("uSeed")
-            val locations = IntArray(lutNames.size) { gl.getUniformLocation(lutNames[it]) }
-            val auxiliary = auxiliaryName?.let { gl.getUniformLocation(it) } ?: -1
+            // Direct location queries need neither a current program nor the
+            // upstream reflection maps/buffers for every active uniform.
+            check(program != 0) { "Missing fullscreen program" }
+            val position = GLES20.glGetAttribLocation(program, "aFramePosition")
+            val sampler = GLES20.glGetUniformLocation(program, "uTexSampler")
+            val inputSize = GLES20.glGetUniformLocation(program, "uInputSize")
+            val gamma = GLES20.glGetUniformLocation(program, "uOutGamma")
+            val seed = GLES20.glGetUniformLocation(program, "uSeed")
+            val locations = IntArray(lutNames.size) { GLES20.glGetUniformLocation(program, lutNames[it]) }
+            val auxiliary = auxiliaryName?.let { GLES20.glGetUniformLocation(program, it) } ?: -1
             GlUtil.checkGlError()
-            check(current[0] != 0 && position >= 0 && sampler >= 0 && locations.all { it >= 0 } &&
+            check(position >= 0 && sampler >= 0 && locations.all { it >= 0 } &&
                 (auxiliaryName == null || auxiliary >= 0)) {
                 "Invalid fullscreen shader"
             }
-            return Media3SinglePassProgram(gl, vertices, position, sampler, inputSize, gamma, seed,
+            return Media3SinglePassProgram(program, vertices, position, sampler, inputSize, gamma, seed,
                 lutTextures, locations, ownsProgram, auxiliary)
         }
 
@@ -165,13 +175,15 @@ internal class Media3SinglePassProgram private constructor(
         fun create(vertex: String, fragment: String): Media3SinglePassProgram {
             val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
             try {
-                val gl = GlProgram(vertex, media3FragmentSamplerPrecision(fragment))
+                val program = media3CompileOwnedFullscreenProgram(vertex, media3FragmentSamplerPrecision(fragment))
                 try {
-                    return fromLinked(gl, vertices, IntArray(0), emptyList(), true)
+                    val binder = fromLinked(program, vertices, IntArray(0), emptyList(), true)
+                    // Preserve the prior successful setup's current-program contract.
+                    GLES20.glUseProgram(program)
+                    GlUtil.checkGlError()
+                    return binder
                 } catch (failure: Throwable) {
-                    try { gl.delete() } catch (cleanup: Throwable) {
-                        if (cleanup !== failure) failure.addSuppressed(cleanup)
-                    }
+                    media3ShaderRollback(failure) { media3DeleteOwnedFullscreenProgram(program) }
                     throw failure
                 }
             } catch (e: GlUtil.GlException) {
@@ -183,7 +195,7 @@ internal class Media3SinglePassProgram private constructor(
         fun forLuts(resources: Media3LutGlResources, samplerNames: List<String>): Media3SinglePassProgram {
             try {
                 val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
-                return fromLinked(resources.programs.single(), vertices, resources.textures.copyOf(), samplerNames, false)
+                return fromLinked(borrowedProgramName(resources.programs.single()), vertices, resources.textures.copyOf(), samplerNames, false)
             } catch (failure: Throwable) {
                 // The caller is still constructing the effect. Do not leak its acquired resources.
                 media3ShaderRollback(failure) { resources.release() }
@@ -199,7 +211,7 @@ internal class Media3SinglePassProgram private constructor(
                 val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
                 return specs.mapIndexed { index, spec ->
                     val textures = if (spec.lutNames.isEmpty()) IntArray(0) else resources.textures.copyOf()
-                    fromLinked(resources.programs[index], vertices, textures, spec.lutNames, false, spec.auxiliaryName)
+                    fromLinked(borrowedProgramName(resources.programs[index]), vertices, textures, spec.lutNames, false, spec.auxiliaryName)
                 }
             } catch (failure: Throwable) {
                 media3ShaderRollback(failure) { resources.release() }
