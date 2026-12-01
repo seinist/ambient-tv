@@ -24,6 +24,12 @@ import com.ambient.tv.ui.player.hdrDiagnosticDemand
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import com.ambient.tv.ui.settings.HdrControlDisplayObserver
 import timber.log.Timber
 
 /** Requested UI mode only. This is not a measurement of the TV's HDMI output. */
@@ -44,7 +50,7 @@ internal class UiHdrState(
     private var conversionHandle: PlaybackHandle? = null
     private val windows = linkedSetOf(mainWindow)
     private val controller = UiHdrController(this)
-    private var popupCount = 0
+    private var popupCount by mutableIntStateOf(0)
     private var ambientAutomatic = true
     private val ambient = mutableStateListOf<AmbientHdrLease>()
     private val nativeOutputs = mutableStateListOf<NativeUiHdrLease>()
@@ -291,10 +297,23 @@ internal fun rememberUiHdrState(
         val modeKey = normalizedUiHdrMode(mode)
         state.configureMode(modeKey)
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var displayObserver: HdrControlDisplayObserver? = null
             try {
                 // SDR never enters the request loop. Force does, even with no HDR video playing.
                 if (Build.VERSION.SDK_INT < 34 || modeKey == "sdr" || state.failed) awaitCancellation()
                 val force = modeKey == "force"
+                val displayChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1,
+                    onBufferOverflow = BufferOverflow.DROP_OLDEST)
+                // Reuse the view-scoped display listener and its removal fence. The
+                // host samples its own full renderer-specific eligibility, so no
+                // settings projection or duplicate capability queries are needed.
+                val observer = HdrControlDisplayObserver(activity.window.decorView, {},
+                    readRatio = { null }, read = { com.ambient.tv.ui.settings.HdrControlDisplayFacts() })
+                displayObserver = observer
+                observer.onInvalidated = { displayChanges.tryEmit(Unit) }
+                observer.start()
+                val invalidations = merge(displayChanges,
+                    snapshotFlow { state.suspended to referenceWhite }.drop(1).map { Unit })
                 fun conversionEnabled() = observeBackgroundVideo && sdrToHdrEnabled && !force &&
                     !com.ambient.tv.ui.player.performanceProfile(activity).gateSdrToHdr
                 observeUiHdrWorkDemand(
@@ -309,8 +328,11 @@ internal fun rememberUiHdrState(
                     },
                     onSample = sample@{
                         if (state.failed) return@sample false
+                        // Unknown popups already synchronously revoke requests. Wait
+                        // for the close event instead of querying hidden renderers.
+                        if (state.suspended) return@sample true
                         try {
-                            val display = activity.window.decorView.display
+                            val display = observer.currentDisplay()
                             if (force) {
                                 // Force is independent of the current media or renderer.
                                 state.update(uiHdrEligibility(activity.window, display, mode, null),
@@ -370,8 +392,12 @@ internal fun rememberUiHdrState(
                         if (state.failed) state.reset()
                         !state.failed
                     },
+                    invalidations = invalidations,
                 )
-            } finally { state.reset() }
+            } finally {
+                displayObserver?.close()
+                state.reset()
+            }
         }
     }
     DisposableEffect(state) { onDispose { state.reset() } }
