@@ -22,6 +22,19 @@ class HdrOutputPolicyTest {
         assertNull(hdrSurfaceTransferStandard(0))
     }
 
+    @Test fun runtimeHdrRequiresCompatibleProducerTransferWithoutMetadataUpgrade() {
+        val tags = listOf(null, HdrStandard.HDR10, HdrStandard.HLG, HdrStandard.HDR10_PLUS, HdrStandard.DOLBY_VISION)
+        for (expected in tags) for (tagged in tags) {
+            val result = when (expected) {
+                HdrStandard.HDR10, HdrStandard.HDR10_PLUS -> if (tagged == HdrStandard.HDR10) tagged else null
+                HdrStandard.HLG -> if (tagged == HdrStandard.HLG) tagged else null
+                HdrStandard.DOLBY_VISION -> if (tagged in listOf(HdrStandard.HDR10, HdrStandard.HLG)) tagged else null
+                null -> null
+            }
+            assertEquals("$expected / $tagged", result, compatibleHdrTransfer(expected, tagged))
+        }
+    }
+
     @Test fun nativeSurfaceOnlyWhenTheDisplaySupportsTheHdrTransfer() {
         assertTrue(nativeHdrSurfacePreferred(HdrStandard.HDR10, setOf(HdrStandard.HDR10)))
         assertTrue(nativeHdrSurfacePreferred(HdrStandard.HDR10_PLUS, setOf(HdrStandard.HDR10)))

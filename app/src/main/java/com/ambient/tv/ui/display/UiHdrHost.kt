@@ -267,9 +267,7 @@ internal fun rememberUiHdrState(
                         ) else null
                         state.updateVideoConversion(handle, request, conversionEnabled)
                         val runtimeSource = if (hasVideo) handle?.uiHdrStandard() else null
-                        val source = if (handheld && hasVideo) handheldHdrSource(
-                            snapshot.backend, runtimeSource, snapshot.metadata.handheldHdrStandard,
-                        ) else runtimeSource
+                        val source = runtimeSource
                         val facts = uiHdrEligibility(activity.window, display, mode, source)
                         state.update(facts, listOf(snapshot.generation, display?.displayId, display?.mode?.modeId, source))
                     } catch (e: CancellationException) {
@@ -288,22 +286,6 @@ internal fun rememberUiHdrState(
     }
     DisposableEffect(state) { onDispose { state.reset() } }
     return state
-}
-
-/**
- * Media3 currently reports its selected runtime Format, which cannot distinguish
- * HDR10+ from HDR10. Only refine that specific source-format signal on handhelds.
- * VLC and MPV report configured output transfers: never relabel PQ as Dolby Vision
- * or resurrect an unknown/SDR output from the declared file metadata.
- */
-internal fun handheldHdrSource(
-    backend: String,
-    runtime: HdrStandard?,
-    declared: HdrStandard?,
-): HdrStandard? = when {
-    backend.equals("media3", ignoreCase = true) && runtime == HdrStandard.HDR10 &&
-        (declared == HdrStandard.HDR10_PLUS || declared == HdrStandard.DOLBY_VISION) -> declared
-    else -> runtime
 }
 
 internal fun uiHdrEligibility(window: Window, display: Display?, mode: String, source: HdrStandard?): UiHdrEligibility {

@@ -25,6 +25,19 @@ internal fun hdrSurfaceTransferStandard(dataSpace: Int): HdrStandard? {
     }
 }
 
+/**
+ * PQ and HLG are transfer evidence, not proof of dynamic metadata or vendor DV.
+ * Require agreement with a known HDR input/target when available; DV may use a
+ * compatible PQ or HLG base layer. Never upgrade PQ to HDR10+ or Dolby Vision.
+ */
+internal fun compatibleHdrTransfer(expected: HdrStandard?, tagged: HdrStandard?): HdrStandard? =
+    when (expected) {
+        HdrStandard.HDR10, HdrStandard.HDR10_PLUS -> tagged.takeIf { it == HdrStandard.HDR10 }
+        HdrStandard.HLG -> tagged.takeIf { it == HdrStandard.HLG }
+        HdrStandard.DOLBY_VISION -> tagged.takeIf { it == HdrStandard.HDR10 || it == HdrStandard.HLG }
+        null -> null
+    }
+
 /** Dolby Vision profile from an RFC 6381 codec string such as `dvhe.08.06` or `dav1.10.09`. */
 internal fun dolbyVisionProfile(codecs: String?): Int? =
     codecs.orEmpty().split(',').map(String::trim).firstNotNullOfOrNull { codec ->

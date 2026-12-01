@@ -62,6 +62,8 @@ class Media3PlaybackHandle(
     }
 
     private var surfaceView: SurfaceView? = null
+    // Player.Listener callbacks run on the application looper, as do attach/detach.
+    private var hdrFrameRendered = false
     private var released = false
     private var frameDropGeneration = 0
     private var frameDropCounters: DecoderCounters? = null
@@ -140,6 +142,7 @@ class Media3PlaybackHandle(
             hdrOutput.discontinuity()
         }
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            hdrFrameRendered = false
             frameStepCursorUs = null
             frameTimeline.clear()
         }
@@ -151,7 +154,14 @@ class Media3PlaybackHandle(
             frameDropGeneration++
             hdrOutput.discontinuity()
         }
-        override fun onPlaybackStateChanged(playbackState: Int) { frameDropGeneration++ }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            frameDropGeneration++
+            if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) hdrFrameRendered = false
+        }
+        override fun onRenderedFirstFrame() { hdrFrameRendered = surfaceView != null }
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) hdrFrameRendered = false
+        }
     }
     init {
         handles[player] = WeakReference(this)
@@ -159,12 +169,14 @@ class Media3PlaybackHandle(
         player.setVideoFrameMetadataListener(frameListener)
     }
     internal fun attachVideoView(view: SurfaceView) {
+        if (surfaceView !== view) hdrFrameRendered = false
         surfaceView = view
         hdrOutput.attach(view)
     }
     internal fun detachVideoView(view: SurfaceView?) {
         if (surfaceView !== view) return
         surfaceView = null
+        hdrFrameRendered = false
         frameStepCursorUs = null
         frameTimeline.clear()
         hdrOutput.detach()
@@ -184,11 +196,24 @@ class Media3PlaybackHandle(
             surfaceView?.context?.let { !reducedVideoEffects(it) } == true
         return hdrOutput.update(request, eligible, format?.width ?: 0, format?.height ?: 0, format?.frameRate ?: 0f)
     }
-    override fun uiHdrStandard(): HdrStandard? = when {
-        released || player.playerError != null || outputError != null -> null
-        hdrOutput.active && player.playbackState in setOf(Player.STATE_READY, Player.STATE_BUFFERING) -> HdrStandard.HDR10
-        player.playbackState == Player.STATE_READY -> HdrSupport.sourceStandard(player.videoFormat)
-        else -> null
+    override fun uiHdrStandard(): HdrStandard? {
+        if (released || waitingForPreviousRelease || player.playerError != null ||
+            outputError != null || expectedVideoFailed ||
+            C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes ||
+            !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) return null
+        val surface = surfaceView?.holder?.surface?.takeIf { it.isValid } ?: return null
+        val state = player.playbackState
+        if (state != Player.STATE_READY && state != Player.STATE_BUFFERING) return null
+        // The app conversion path confirms a submitted PQ frame itself.
+        if (hdrOutput.active) return HdrStandard.HDR10
+        if (!hdrFrameRendered || hdrOutput.ownsSurface) return null
+        val probe = com.ambient.tv.ui.player.backend.VulkanNativeProbe
+        if (!probe.available) return null
+        val dataSpace = runCatching { probe.dataSpace(surface) }.getOrDefault(0)
+        // The runtime Format describes INPUT. A stale producer tag cannot override
+        // a known SDR source during an adaptive or media item transition.
+        val source = HdrSupport.sourceStandard(player.videoFormat) ?: return null
+        return compatibleHdrTransfer(source, hdrSurfaceTransferStandard(dataSpace))
     }
     override fun sdrToHdrPath(): com.ambient.tv.ui.display.SdrToHdrPath {
         val format = player.videoFormat

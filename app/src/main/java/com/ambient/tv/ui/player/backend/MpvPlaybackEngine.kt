@@ -3545,18 +3545,22 @@ internal class MpvPlaybackEngine(
     }
 
     override fun uiHdrStandard(): com.ambient.tv.ui.player.HdrStandard? {
-        if (!released && attached && fileReady && !ended && errorMessage == null && sdrToHdr.active)
-            return com.ambient.tv.ui.player.HdrStandard.HDR10
-        // GPU paths can tone-map to SDR. Trust an attached, ready native HDR output, including
-        // Vulkan/gpu-next, the same way as mediacodec_embed. Missing gamma leaves the UI in SDR.
-        if (released || !fileReady || !attached || ended || errorMessage != null) return null
+        if (released || !fileReady || !attached || ended || errorMessage != null ||
+            conversionOutputUnsafe || attachedSurface?.isValid != true) return null
+        // ACTIVE already requires a confirmed PQ target and producer tag.
+        if (sdrToHdr.active) return com.ambient.tv.ui.player.HdrStandard.HDR10
+        if (sdrToHdr.engaged) return null
         val vo = getPropertyString("current-vo")
         val gamma = mpvHdrOutputGamma(vo, getPropertyString("video-out-params/gamma"), getPropertyString("video-target-params/gamma"))
-        return when (mpvNativeHdrOutput(vo, gamma)) {
+        val target = when (mpvNativeHdrOutput(vo, gamma)) {
             "hdr10" -> com.ambient.tv.ui.player.HdrStandard.HDR10
             "hlg" -> com.ambient.tv.ui.player.HdrStandard.HLG
-            else -> null
+            else -> return null
         }
+        // A renderer target does not establish its negotiated Android surface format.
+        // Unknown/SDR/mismatching producer tags remain unverified, including GPU tone maps.
+        return com.ambient.tv.ui.player.compatibleHdrTransfer(target,
+            com.ambient.tv.ui.player.hdrSurfaceTransferStandard(sdrToHdrProperties.outputDataSpace()))
     }
 
     override fun sdrToHdrPath(): com.ambient.tv.ui.display.SdrToHdrPath {
