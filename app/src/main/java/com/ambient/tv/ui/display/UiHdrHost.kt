@@ -274,6 +274,7 @@ internal class UiHdrState(
 
 internal val LocalUiHdrState = staticCompositionLocalOf<UiHdrState?> { null }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Composable
 internal fun rememberUiHdrState(
     activity: Activity,
@@ -300,7 +301,8 @@ internal fun rememberUiHdrState(
             var displayObserver: HdrControlDisplayObserver? = null
             try {
                 // SDR never enters the request loop. Force does, even with no HDR video playing.
-                if (Build.VERSION.SDK_INT < 34 || modeKey == "sdr" || state.failed) awaitCancellation()
+                if (Build.VERSION.SDK_INT < 34 || modeKey == "sdr" || state.failed ||
+                    (modeKey == "force" && Build.VERSION.SDK_INT < 35)) awaitCancellation()
                 val force = modeKey == "force"
                 val displayChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1,
                     onBufferOverflow = BufferOverflow.DROP_OLDEST)
