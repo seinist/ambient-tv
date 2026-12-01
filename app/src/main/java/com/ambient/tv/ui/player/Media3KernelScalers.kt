@@ -219,6 +219,7 @@ private class Media3KernelShaderProgram(
     )
     private val program = resources.programs[0]
     private val lut = resources.textures[0]
+    private val polarProgram = if (kernel.polar) Media3SinglePassProgram.forLuts(resources, listOf("uLut")) else null
     private var inputWidth = 1
     private var inputHeight = 1
     private var fitWidth = 1
@@ -230,6 +231,15 @@ private class Media3KernelShaderProgram(
     private var lutConfigured = false
     private val frameTargets = Media3FrameTargets()
     private var es3 = false
+    private val configurePolarUniforms: () -> Unit = {
+        val binder = checkNotNull(polarProgram)
+        val uniforms = firstPass
+        binder.setVec2("uLutValue", packedLut.min, packedLut.range)
+        binder.setVec2("uDir", uniforms.direction[0], uniforms.direction[1])
+        binder.setVec2("uSigmoid", uniforms.sigmoid[0], uniforms.sigmoid[1])
+        binder.setFloat("uFilterScale", uniforms.filterScale[0])
+        binder.setFloat("uAntiRing", uniforms.antiRing[0])
+    }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
@@ -248,7 +258,7 @@ private class Media3KernelShaderProgram(
                 mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision, capabilities)
                 es3 = capabilities.es3
             }
-            if (!lutConfigured) {
+            if (!kernel.polar && !lutConfigured) {
                 program.setSamplerTexIdUniform("uLut", lut, 1)
                 program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(packedLut.min, packedLut.range))
                 lutConfigured = true
@@ -258,9 +268,9 @@ private class Media3KernelShaderProgram(
                 pre = true, post = kernel.polar)
             secondPass = if (kernel.polar) null else
                 passUniforms(fitWidth, inputHeight, floatArrayOf(0f, 1f), pre = false, post = true)
-            // A polar filter uses the same uniforms on every frame. Separable
-            // filters still switch the shared program between the two passes.
-            if (kernel.polar) applyPassUniforms(firstPass)
+            // Polar uniforms remain resident until the source geometry changes.
+            // Separable filters still switch the shared program between the two passes.
+            polarProgram?.configure(inputWidth, inputHeight, 1f)
             configured = true
             return Size(width, height)
         } catch (t: Throwable) {
@@ -272,8 +282,9 @@ private class Media3KernelShaderProgram(
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         check(configured)
         try {
-            if (kernel.polar) {
-                pass(inputTexId, null)
+            val polar = polarProgram
+            if (polar != null) {
+                polar.draw(inputTexId, 0f, configurePolarUniforms)
                 return
             }
             val mid = checkNotNull(mid)
@@ -322,7 +333,8 @@ private class Media3KernelShaderProgram(
 
     override fun release() {
         try {
-            media3ReleaseShaderResources({ super.release() }, { releaseIntermediate() }, { resources.release() })
+            media3ReleaseShaderResources({ super.release() }, { releaseIntermediate() },
+                { polarProgram?.release() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
@@ -343,21 +355,22 @@ private class Media3OversampleShaderProgram(
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
-    private val program = media3GlProgram(MEDIA3_OVERSAMPLE)
+    private val program = Media3SinglePassProgram.create(MEDIA3_OVERSAMPLE)
+    private var scaleX = 1f
+    private var scaleY = 1f
+    private val configureUniforms: () -> Unit = { program.setVec2("uScale", scaleX, scaleY) }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         val (width, height) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
-        program.setFloatsUniformIfPresent("uInputSize", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
-        program.setFloatsUniformIfPresent("uScale", floatArrayOf(width.toFloat() / inputWidth, height.toFloat() / inputHeight))
+        scaleX = width.toFloat() / inputWidth
+        scaleY = height.toFloat() / inputHeight
+        program.configure(inputWidth, inputHeight, 1f)
         return Size(width, height)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
-            media3LinearFilter(inputTexId)
-            program.use()
-            program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            media3DrawQuad(program)
+            program.draw(inputTexId, 0f, configureUniforms)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
@@ -365,7 +378,7 @@ private class Media3OversampleShaderProgram(
 
     override fun release() {
         try {
-            media3ReleaseShaderResources({ super.release() }, { program.delete() })
+            media3ReleaseShaderResources({ super.release() }, { program.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }

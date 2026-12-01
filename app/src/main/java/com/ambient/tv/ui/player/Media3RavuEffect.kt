@@ -424,7 +424,7 @@ private class Media3RavuZoomShaderProgram(
     }
 }
 
-private const val RAVU_VERTEX = """#version 100
+internal const val RAVU_VERTEX = """#version 100
 attribute vec4 aFramePosition;
 varying vec2 vTexSamplingCoord;
 void main() {

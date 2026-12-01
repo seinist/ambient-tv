@@ -154,6 +154,8 @@ internal class Media3SinglePassProgram private constructor(
                 lutTextures, locations, ownsProgram, auxiliary)
         }
 
+        fun create(fragment: String): Media3SinglePassProgram = create(RAVU_VERTEX, fragment)
+
         fun create(vertex: String, fragment: String): Media3SinglePassProgram {
             val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
             try {

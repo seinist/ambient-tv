@@ -145,9 +145,9 @@ void main() {
     }
 }
 
-/** Exercise the same two/four private sampler layouts used by NIS and RAVU-Zoom. */
+/** Exercise the one/two/four private sampler layouts used by polar kernels, NIS and RAVU-Zoom. */
 private fun auditMedia3FixedLutBinding(version: Int, log: (String) -> Unit) {
-    for (count in listOf(2, 4)) {
+    for (count in listOf(1, 2, 4)) {
         val names = List(count) { "uLut$it" }
         val declarations = names.joinToString("\n") { "uniform sampler2D $it;" }
         val taps = names.joinToString(" + ") { "texture2D($it, uv).rgb" }

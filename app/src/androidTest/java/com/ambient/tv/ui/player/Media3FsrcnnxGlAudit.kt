@@ -114,6 +114,7 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         execute("Mitchell separable", Media3KernelEffect("mitchell", 32, 32), 16, 32)
         execute("Mitchell downscale", Media3KernelEffect("mitchell", 16, 16, downscaling = true), 32, 16)
         execute("EWA Lanczos polar", Media3KernelEffect("ewa_lanczos", 32, 32), 16, 32)
+        execute("Oversample direct", Media3KernelEffect("oversample", 32, 32), 16, 32)
         execute("RAVU Lite active", Media3RavuEffect("ravu_lite_r3", 32, 32), 16, 32)
         execute("RAVU Lite direct", Media3RavuEffect("ravu_lite_r3", 32, 32), 32, 32)
         val original = fbos[0]
