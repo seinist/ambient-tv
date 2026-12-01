@@ -399,7 +399,8 @@ vec3 finishColor(vec3 c) { return uSigmoid.y > 0.5 ? fromSigmoid(c) : clamp(c, 0
 internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false, antiring: Int = 0): String =
     kernel.shaderSource(downscaling, antiring)
 
-internal fun generateMedia3KernelShader(kernel: Media3Kernel, downscaling: Boolean, antiring: Int): String {
+internal fun generateMedia3KernelShader(kernel: Media3Kernel, downscaling: Boolean, antiring: Int,
+                                       preferPolarCenterReuse: Boolean = false): String {
     // A 2x reduction needs twice the kernel radius. Beyond 2x the plan uses native Lanczos.
     val taps = kernel.taps * if (downscaling) 2 else 1
     val radius = String.format(java.util.Locale.ROOT, "%.9f", kernel.support)
@@ -456,25 +457,51 @@ vec3 antiRing(vec3 color, vec2 base) {
   gl_FragColor = vec4(finishColor(color), 1.0);
 """.trim('\n') else
         "  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, across + uDir * base) : color), 1.0);"
+    // Qualification-only for the two support-2 EWA kernels. Wide EWA timings
+    // did not establish a material benefit; normal playback keeps its reference.
+    val reusePolarCenter = preferPolarCenterReuse && kernel.polar && !downscaling &&
+        kernel.taps == 2 && antiring > 0
+    val polarCenter = if (reusePolarCenter) """
+  vec3 a = texel(base);
+  vec3 b = texel(base + vec2(1.0, 0.0));
+  vec3 c = texel(base + vec2(0.0, 1.0));
+  vec3 d = texel(base + vec2(1.0, 1.0));""" else ""
+    val polarAccumulation = if (reusePolarCenter) """
+        vec3 sampleColor;
+        if (y == 0 && x == 0) sampleColor = a;
+        else if (y == 0 && x == 1) sampleColor = b;
+        else if (y == 1 && x == 0) sampleColor = c;
+        else if (y == 1 && x == 1) sampleColor = d;
+        else sampleColor = texel(base + o);
+        sum += sampleColor * w;""".trim('\n') else
+        "        sum += texel(base + o) * w;"
+    val polarOutput = if (reusePolarCenter) """
+  if (uAntiRing > 0.0) {
+    vec3 lo = min(min(a, b), min(c, d));
+    vec3 hi = max(max(a, b), max(c, d));
+    color = mix(color, clamp(color, lo, hi), uAntiRing);
+  }
+  gl_FragColor = vec4(finishColor(color), 1.0);""".trim('\n') else
+        "  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, base) : color), 1.0);"
     val main = if (kernel.polar) """
 void main() {
   vec2 src = vTexSamplingCoord * uInputSize - 0.5;
   vec2 base = floor(src);
   vec2 f = src - base;
   vec3 sum = vec3(0.0);
-  float wsum = 0.0;
+  float wsum = 0.0;$polarCenter
   for (int y = ${1 - taps}; y <= $taps; y++) {
     for (int x = ${1 - taps}; x <= $taps; x++) {
       vec2 o = vec2(float(x), float(y));
       float w = weight(length(o - f));
       if (w != 0.0) {
-        sum += texel(base + o) * w;
+$polarAccumulation
         wsum += w;
       }
     }
   }
   vec3 color = wsum > 1e-6 ? sum / wsum : texel(floor(src + 0.5));
-  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, base) : color), 1.0);
+$polarOutput
 }
 """ else """
 void main() {

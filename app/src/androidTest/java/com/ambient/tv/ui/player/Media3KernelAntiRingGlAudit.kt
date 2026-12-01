@@ -7,7 +7,7 @@ import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.ByteBuffer
 
-/** Compare the actual generated two-pass shaders on the current device GL context. */
+/** Compare actual generated separable shaders and small EWA candidates on the device GL context. */
 internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
     if (!media3FragmentHighp()) {
         log("SKIP kernel anti-ringing parity: fragment highp unavailable")
@@ -15,11 +15,14 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
     }
     val capabilities = media3CurrentGlCapabilities()
     var comparisons = 0
+    var polarComparisons = 0
     for ((key, kernel) in MEDIA3_KERNELS) {
-        if (kernel.polar) continue
+        if (kernel.polar && kernel.taps != 2) continue
         val packed = kernel.packedLut
         val resources = media3LutGlResources(
-            listOf(media3KernelShader(kernel), media3KernelShader(kernel, antiring = 100)),
+            listOf(media3KernelShader(kernel), if (kernel.polar)
+                generateMedia3KernelShader(kernel, false, 100, preferPolarCenterReuse = true)
+                else media3KernelShader(kernel, antiring = 100)),
             listOf(Media3LutUpload(packed.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, GLES20.GL_LINEAR)),
         )
         try {
@@ -30,7 +33,8 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
                 try {
                     owner.build {
                         val input = acquire({ GlUtil.createTexture(w, h, false) }, GlUtil::deleteTexture)
-                        val mid = acquire({ media3Intermediate(ow, h, false, capabilities) }, Media3Intermediate::release)
+                        val mid = if (kernel.polar) null else
+                            acquire({ media3Intermediate(ow, h, false, capabilities) }, Media3Intermediate::release)
                         val output = acquire({ GlUtil.createTexture(ow, oh, false) }, GlUtil::deleteTexture)
                         val fbo = acquire({ GlUtil.createFboForTexture(output) }, GlUtil::deleteFbo)
                         val inputBytes = ByteBuffer.allocateDirect(w * h * 4)
@@ -42,18 +46,25 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
                             program.setSamplerTexIdUniform("uLut", resources.textures[0], 1)
                             program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(packed.min, packed.range))
                             program.setFloatsUniformIfPresent("uInputSize", floatArrayOf(iw.toFloat(), ih.toFloat()))
-                            program.setFloatsUniformIfPresent("uDir", if (horizontal) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f))
+                            program.setFloatsUniformIfPresent("uDir", if (kernel.polar) floatArrayOf(1f, 1f)
+                                else if (horizontal) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f))
                             program.setFloatsUniformIfPresent("uSigmoid", if (!sigmoid) floatArrayOf(0f, 0f)
+                                else if (kernel.polar) floatArrayOf(1f, 1f)
                                 else if (horizontal) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f))
                             program.setFloatsUniformIfPresent("uFilterScale", floatArrayOf(1f))
                             program.setFloatsUniformIfPresent("uAntiRing", floatArrayOf(antiring))
                             media3DrawQuad(program)
                         }
                         fun render(program: GlProgram, sigmoid: Boolean, antiring: Float): ByteArray {
-                            GlUtil.focusFramebufferUsingCurrentContext(mid.fbo, ow, h)
-                            pass(program, input, w, h, true, sigmoid, 0f)
-                            GlUtil.focusFramebufferUsingCurrentContext(fbo, ow, oh)
-                            pass(program, mid.texture, ow, h, false, sigmoid, antiring)
+                            if (mid != null) {
+                                GlUtil.focusFramebufferUsingCurrentContext(mid.fbo, ow, h)
+                                pass(program, input, w, h, true, sigmoid, 0f)
+                                GlUtil.focusFramebufferUsingCurrentContext(fbo, ow, oh)
+                                pass(program, mid.texture, ow, h, false, sigmoid, antiring)
+                            } else {
+                                GlUtil.focusFramebufferUsingCurrentContext(fbo, ow, oh)
+                                pass(program, input, w, h, true, sigmoid, antiring)
+                            }
                             pixels.clear()
                             GLES20.glReadPixels(0, 0, ow, oh, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
                             GlUtil.checkGlError()
@@ -84,7 +95,7 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
                                 check(expected.contentEquals(actual)) {
                                     "$key anti-ringing mismatch at ${w}x$h, pattern=$pattern, sigmoid=$sigmoid, strength=$antiring"
                                 }
-                                comparisons++
+                                if (kernel.polar) polarComparisons++ else comparisons++
                             }
                         }
                     }
@@ -95,7 +106,9 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
         } finally {
             resources.release()
         }
-        log("PASS $key full-frame two-pass kernel anti-ringing parity")
+        if (kernel.polar) log("PASS $key full-frame polar anti-ringing candidate parity")
+        else log("PASS $key full-frame two-pass kernel anti-ringing parity")
     }
     log("PASS kernel anti-ringing: $comparisons exact RGBA8 output comparisons (FP16 intermediate when supported)")
+    log("PASS small polar anti-ringing candidate: $polarComparisons exact RGBA8 output comparisons")
 }

@@ -35,4 +35,33 @@ class Media3KernelAntiRingHotpathTest {
             }
         }
     }
+
+    @Test fun smallPolarCenterReuseIsQualificationOnly() {
+        for ((key, kernel) in MEDIA3_KERNELS) {
+            val eligible = key == "ewa_robidoux" || key == "ewa_robidouxsharp"
+            for (downscaling in listOf(false, true)) for (antiring in listOf(-1, 0, 1, 25, 100)) {
+                val reference = generateMedia3KernelShader(kernel, downscaling, antiring)
+                val candidate = generateMedia3KernelShader(kernel, downscaling, antiring, preferPolarCenterReuse = true)
+                assertEquals(key, reference, media3KernelShader(kernel, downscaling, antiring))
+                if (!eligible || downscaling || antiring <= 0) {
+                    assertEquals(key, reference, candidate)
+                    continue
+                }
+                assertEquals(key, reference.substringBefore("void main()"), candidate.substringBefore("void main()"))
+                val main = candidate.substringAfter("void main()")
+                assertTrue(key, main.contains("for (int y = -1; y <= 2; y++)"))
+                assertTrue(key, main.contains("for (int x = -1; x <= 2; x++)"))
+                assertTrue(key, main.contains("float w = weight(length(o - f));\n      if (w != 0.0)"))
+                assertTrue(key, main.contains("if (y == 0 && x == 0) sampleColor = a;"))
+                assertTrue(key, main.contains("else if (y == 0 && x == 1) sampleColor = b;"))
+                assertTrue(key, main.contains("else if (y == 1 && x == 0) sampleColor = c;"))
+                assertTrue(key, main.contains("else if (y == 1 && x == 1) sampleColor = d;"))
+                assertTrue(key, main.contains("sum += sampleColor * w;\n        wsum += w;"))
+                assertTrue(key, main.contains("wsum > 1e-6 ? sum / wsum : texel(floor(src + 0.5))"))
+                assertTrue(key, main.contains("min(min(a, b), min(c, d))"))
+                assertTrue(key, main.contains("max(max(a, b), max(c, d))"))
+                assertFalse(key, main.contains("antiRing(color,"))
+            }
+        }
+    }
 }
