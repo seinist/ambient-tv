@@ -127,34 +127,36 @@ static inline bool svp_placebo_retire_one(pl_gpu gpu,struct svp_placebo_quality 
     svp_placebo_remove_pending(gpu,s,i);
     return true;
 }
-// Both live replacement and terminal retirement use a bounded fence wait.
-// The caller must retain the complete owner if retirement fails.
-static inline bool svp_placebo_quality_try_retire_texture(pl_gpu gpu,struct svp_placebo_quality *s,pl_tex texture)
+// A texture can only be retired after the FIFO prefix ending at its last
+// referencing ticket. Compute that prefix once; successful retirement removes
+// exactly its first entry and never appends work. NULL means retire all.
+static inline unsigned svp_placebo_retirement_prefix(const struct svp_placebo_quality *s,pl_tex texture)
+{
+    if(!texture)return s->pending_count;
+    for(unsigned i=s->pending_count;i>0;i--)
+        for(unsigned j=0;j<s->pending[i-1].count;j++)
+            if(s->pending[i-1].textures[j]==texture)return i;
+    return 0;
+}
+static inline bool svp_placebo_retire_prefix(pl_gpu gpu,struct svp_placebo_quality *s,pl_tex texture,unsigned wait)
 {
     if(s->terminal_uncertain)return false;
-    while(s->pending_count){
-        bool needed=texture==NULL;
-        for(unsigned i=0;i<s->pending_count;i++)
-            for(unsigned j=0;j<s->pending[i].count;j++)needed|=s->pending[i].textures[j]==texture;
-        if(!needed)return true;
-        if(s->pending[0].stats_token)return false;
-        if(!svp_placebo_retire_one(gpu,s,0,2))return false;
+    unsigned remaining=svp_placebo_retirement_prefix(s,texture);
+    while(remaining){
+        if(!svp_placebo_retire_one(gpu,s,0,wait))return false;
+        --remaining;
     }
     return true;
 }
-// Nonblocking retirement for queue frame eviction. An unrelated older
-// ticket must also retire before reaching a later referencing ticket.
+// Live replacement and terminal retirement use a bounded fence wait.
+static inline bool svp_placebo_quality_try_retire_texture(pl_gpu gpu,struct svp_placebo_quality *s,pl_tex texture)
+{
+    return svp_placebo_retire_prefix(gpu,s,texture,2);
+}
+// Queue eviction polls without waiting, preserving the same FIFO boundary.
 static inline bool svp_placebo_quality_poll_texture(pl_gpu gpu,struct svp_placebo_quality *s,pl_tex texture)
 {
-    if(s->terminal_uncertain)return false;
-    while(s->pending_count){
-        bool needed=texture==NULL;
-        for(unsigned i=0;i<s->pending_count;i++)
-            for(unsigned j=0;j<s->pending[i].count;j++)needed|=s->pending[i].textures[j]==texture;
-        if(!needed)return true;
-        if(!svp_placebo_retire_one(gpu,s,0,0))return false;
-    }
-    return true;
+    return svp_placebo_retire_prefix(gpu,s,texture,0);
 }
 static inline void svp_placebo_quality_source_changed(pl_gpu gpu,struct svp_placebo_quality *s,pl_tex texture)
 {

@@ -65,6 +65,9 @@ static inline void svp_fel_vo_destroy(struct priv *p)
     if(!s)return;
 #if defined(PL_HAVE_VULKAN)
     if(!svp_placebo_quality_try_retire_texture(p->gpu,&s->quality,NULL))svp_fel_vo_quarantine();
+    // Queue teardown may defer additional output textures after preflight.
+    // All native tickets have now retired, so release every remaining owner.
+    for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++)pl_tex_destroy(p->gpu,&s->deferred[i]);
 #endif
     for(unsigned i=0;i<4;i++){
         pl_tex_destroy(p->gpu,&s->sources[i]);
