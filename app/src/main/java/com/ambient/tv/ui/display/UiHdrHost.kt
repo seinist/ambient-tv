@@ -20,8 +20,8 @@ import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.player.HdrStandard
 import com.ambient.tv.ui.player.HdrSupport
 import com.ambient.tv.ui.player.PlaybackHandle
+import com.ambient.tv.ui.player.hdrDiagnosticDemand
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitCancellation
 import timber.log.Timber
 
@@ -43,7 +43,7 @@ internal class UiHdrState(
     private val windows = linkedSetOf(mainWindow)
     private val controller = UiHdrController(this)
     private var popupCount = 0
-    private val ambient = linkedSetOf<AmbientHdrLease>()
+    private val ambient = mutableStateListOf<AmbientHdrLease>()
     private val ambientFailures = mutableSetOf<AmbientHdrLease>()
     private var ambientWindowSince = 0L
     internal val ambientOwner: AmbientHdrLease? get() {
@@ -53,6 +53,7 @@ internal class UiHdrState(
     internal val suspended: Boolean get() = popupCount > 0
 
     internal fun attachAmbient(lease: AmbientHdrLease) {
+        if (lease in ambient) return
         reset()
         ambient.add(lease)
     }
@@ -224,7 +225,7 @@ internal fun rememberUiHdrState(
     // Not a restart key: the renderers apply a new SDR white live, without leaving HDR.
     val referenceWhite by androidx.compose.runtime.rememberUpdatedState(sdrToHdrReferenceWhiteNits)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(state, mode, sdrToHdrEnabled, sdrToHdrPeakNits, handheld, lifecycle) {
+    LaunchedEffect(state, mode, sdrToHdrEnabled, sdrToHdrPeakNits, lifecycle) {
         // Mode changes, recreation and background transitions always start from the SDR baseline.
         state.reset()
         val modeKey = normalizedUiHdrMode(mode)
@@ -232,55 +233,70 @@ internal fun rememberUiHdrState(
             try {
                 // SDR never enters the request loop. Force does, even with no HDR video playing.
                 if (Build.VERSION.SDK_INT < 34 || modeKey == "sdr" || state.failed) awaitCancellation()
-                while (true) {
-                    try {
-                        val snapshot = BackgroundPlaybackSession.snapshot.value
-                        val handle = BackgroundPlaybackSession.activeHandle()
-                        val hasVideo = snapshot.metadata?.hasVideo == true && !snapshot.status.ended &&
-                            snapshot.status.error == null
-                        val display = activity.window.decorView.display
-                        val ambientOwner = state.ambientOwner
-                        // Ambient conversion stays an Automatic-only experiment. Force only
-                        // requests the UI color mode and must not be rolled back by that path.
-                        if (ambientOwner != null && modeKey == "auto") {
-                            val facts = uiHdrEligibility(activity.window, display, mode, HdrStandard.HDR10)
-                            val ambientRequest = if (display != null && !state.suspended) sdrToHdrRequest(
-                                facts, true, display.hdrCapabilities?.desiredMaxLuminance,
-                                display.displayId, display.mode.modeId,
-                            ) else null
-                            state.updateAmbient(facts, ambientRequest,
-                                listOf(ambientOwner, display?.displayId, display?.mode?.modeId))
-                            if (state.failed) { state.reset(); awaitCancellation() }
-                            delay(500)
-                            continue
-                        }
-                        val conversionEnabled = sdrToHdrEnabled && modeKey == "auto" &&
-                            !com.ambient.tv.ui.player.performanceProfile(activity).gateSdrToHdr
-                        val conversionDisplay = if (conversionEnabled && hasVideo && !state.suspended)
-                            uiHdrEligibility(activity.window, display, mode, HdrStandard.HDR10) else null
-                        val request = if (conversionDisplay != null && display != null) sdrToHdrRequest(
-                            conversionDisplay, true, display.hdrCapabilities?.desiredMaxLuminance,
-                            display.displayId, display.mode.modeId,
-                            allowSurfaceProbe = handle?.sdrToHdrPath()?.kind == SdrToHdrPlayerKind.MPV_VULKAN,
-                            requestedPeakNits = sdrToHdrPeakNits,
-                            requestedReferenceWhiteNits = referenceWhite,
-                        ) else null
-                        state.updateVideoConversion(handle, request, conversionEnabled)
-                        val runtimeSource = if (hasVideo) handle?.uiHdrStandard() else null
-                        val source = runtimeSource
-                        val facts = uiHdrEligibility(activity.window, display, mode, source)
-                        state.update(facts, listOf(snapshot.generation, display?.displayId, display?.mode?.modeId, source))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        state.fail(e)
-                    }
-                    if (state.failed) {
+                val force = modeKey == "force"
+                fun conversionEnabled() = sdrToHdrEnabled && !force &&
+                    !com.ambient.tv.ui.player.performanceProfile(activity).gateSdrToHdr
+                observeUiHdrWorkDemand(
+                    BackgroundPlaybackSession.snapshot,
+                    snapshotFlow { state.ambientOwner },
+                    force,
+                    onIdle = {
+                        // End/error/audio-only/lease disposal revoke the old request immediately.
                         state.reset()
-                        awaitCancellation()
-                    }
-                    delay(500)
-                }
+                        if (!state.failed) state.updateVideoConversion(null, null, conversionEnabled())
+                    },
+                    onSample = sample@{
+                        if (state.failed) return@sample false
+                        try {
+                            val display = activity.window.decorView.display
+                            if (force) {
+                                // Force is independent of the current media or renderer.
+                                state.update(uiHdrEligibility(activity.window, display, mode, null),
+                                    listOf("force", display?.displayId, display?.mode?.modeId))
+                            } else {
+                                val ambientOwner = state.ambientOwner
+                                if (ambientOwner != null) {
+                                    val facts = uiHdrEligibility(activity.window, display, mode, HdrStandard.HDR10)
+                                    val request = if (display != null && !state.suspended) sdrToHdrRequest(
+                                        facts, true, display.hdrCapabilities?.desiredMaxLuminance,
+                                        display.displayId, display.mode.modeId,
+                                    ) else null
+                                    state.updateAmbient(facts, request,
+                                        listOf(ambientOwner, display?.displayId, display?.mode?.modeId))
+                                } else {
+                                    val snapshot = BackgroundPlaybackSession.snapshot.value
+                                    // A queued collector can race a newer playback owner.
+                                    if (snapshot.hdrDiagnosticDemand() == null) {
+                                        state.reset()
+                                        if (!state.failed) state.updateVideoConversion(null, null, conversionEnabled())
+                                        return@sample false
+                                    }
+                                    val handle = BackgroundPlaybackSession.activeHandle()
+                                    val enabled = conversionEnabled()
+                                    val conversionDisplay = if (enabled && !state.suspended)
+                                        uiHdrEligibility(activity.window, display, mode, HdrStandard.HDR10) else null
+                                    val request = if (conversionDisplay != null && display != null) sdrToHdrRequest(
+                                        conversionDisplay, true, display.hdrCapabilities?.desiredMaxLuminance,
+                                        display.displayId, display.mode.modeId,
+                                        allowSurfaceProbe = handle?.sdrToHdrPath()?.kind == SdrToHdrPlayerKind.MPV_VULKAN,
+                                        requestedPeakNits = sdrToHdrPeakNits,
+                                        requestedReferenceWhiteNits = referenceWhite,
+                                    ) else null
+                                    state.updateVideoConversion(handle, request, enabled)
+                                    val source = handle?.uiHdrStandard()
+                                    val facts = uiHdrEligibility(activity.window, display, mode, source)
+                                    state.update(facts, listOf(snapshot.generation, display?.displayId, display?.mode?.modeId, source))
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            state.fail(e)
+                        }
+                        if (state.failed) state.reset()
+                        !state.failed
+                    },
+                )
             } finally { state.reset() }
         }
     }
