@@ -4,26 +4,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SdrHdrFrameGateTest {
-    @Test fun callbackBurstSubmitsOnlyTheLatestAvailableImage() {
+    @Test fun callbackBurstIsOneTaskButEveryQueuedBufferIsPresented() {
+        val gate = SdrHdrFrameGate()
+        assertTrue(gate.available())
+        assertFalse(gate.available())
+        // Two buffers were queued: both are latched and shown in order, none stays behind or is dropped.
+        assertEquals(2, gate.consume(connected = true))
+        // Replaying the queued callback cannot submit further copies of that image.
+        repeat(30) { assertEquals(0, gate.consume(connected = true)) }
+        assertTrue(gate.available())
+        assertEquals(1, gate.consume(connected = true))
+    }
+
+    @Test fun longBurstIsBoundedAboveAnyQueueDepth() {
         val gate = SdrHdrFrameGate()
         assertTrue(gate.available())
         repeat(30) { assertFalse(gate.available()) }
-        assertTrue(gate.consume(connected = true))
-        // Replaying the queued callback cannot submit thirty copies of that image.
-        repeat(30) { assertFalse(gate.consume(connected = true)) }
-        assertTrue(gate.available())
-        assertTrue(gate.consume(connected = true))
+        assertEquals(8, gate.consume(connected = true))
     }
 
-    @Test fun earlyCallbacksKeepOneImageUntilTheWindowConnects() {
+    @Test fun earlyCallbacksKeepTheirBuffersUntilTheWindowConnects() {
         val gate = SdrHdrFrameGate()
         assertTrue(gate.available())
-        assertFalse(gate.consume(connected = false))
+        assertEquals(0, gate.consume(connected = false))
         assertTrue(gate.available())
         assertFalse(gate.available())
-        assertFalse(gate.consume(connected = false))
-        assertTrue(gate.consume(connected = true))
-        assertFalse(gate.consume(connected = true))
+        assertEquals(0, gate.consume(connected = false))
+        assertEquals(3, gate.consume(connected = true))
+        assertEquals(0, gate.consume(connected = true))
     }
 
     @Test fun duplicateTimestampsDoNotRepeatSwapsAndBackwardsSeeksRemainValid() {

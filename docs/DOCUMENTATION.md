@@ -192,7 +192,7 @@ Off by default. Shows eligible SDR video as HDR10 on an HDR display. Does not cr
 | HDR interface | Automatic (safe); "Always SDR" disables it |
 | Performance | Not with reduced effects |
 | MPV | Vulkan video output must already be selected |
-| VLC / Media3 | VLC with Android output or Media3; confirmed BT.709 SDR up to 1920×1080 at up to 60 fps, no extra GPU effect chain, SVP or software filters. VLC Vulkan is not supported. |
+| VLC / Media3 | VLC with Android output or Media3; confirmed BT.709 or BT.601 SDR up to 1920×1080 at up to 60 fps (the window may be larger, up to UHD), no extra GPU effect chain, SVP or software filters. VLC Vulkan is not supported. Like MPV, conversion falls back to SDR when the display keeps reporting SDR during playback. |
 | Status line | off · unavailable · requested (awaiting renderer) · renderer confirmed · disabled after an error. "Renderer confirmed" does not verify the TV output. |
 
 ### 3.6 Background video

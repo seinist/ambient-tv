@@ -48,6 +48,7 @@ import com.ambient.tv.ui.files.NetworkSourceDialog
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.metadata.GameNameDatabases
 import com.ambient.tv.games.library.LibraryGame
+import com.ambient.tv.domain.model.GameBrowseItem
 import com.ambient.tv.games.library.coverModel
 import com.ambient.tv.games.library.backdropModel
 import com.ambient.tv.games.library.GameCoverFormats
@@ -454,8 +455,8 @@ fun GameLibraryScreen(
  * RomM, so both look and move the same. [rowKey] groups the rows (console, or RomM platform).
  */
 @Composable
-internal fun GameLibraryGames(
-    games: List<LibraryGame>,
+internal fun <T : GameBrowseItem> GameLibraryGames(
+    games: List<T>,
     view: String,
     section: String,
     sortKey: String,
@@ -468,10 +469,10 @@ internal fun GameLibraryGames(
     listState: androidx.compose.foundation.lazy.LazyListState,
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     rowsState: androidx.compose.foundation.lazy.LazyListState,
-    onSelect: (LibraryGame) -> Unit,
-    onOpenDetails: (LibraryGame) -> Unit,
-    onFavorite: (LibraryGame) -> Unit,
-    rowKey: (LibraryGame) -> String = { it.systemId },
+    onSelect: (T) -> Unit,
+    onOpenDetails: (T) -> Unit,
+    onFavorite: (T) -> Unit,
+    rowKey: (T) -> String = { it.systemId },
     rowTitle: (String) -> String = { GameSystems.byId(it)?.name ?: it },
     showSystem: Boolean = GameSystems.byId(section) == null,
     gamePositions: Map<String, Int>? = null,
@@ -1050,14 +1051,14 @@ private val GameRowHorizontalPadding = 4.dp
 
 /** Bound a whole card to the row viewport; its inner artwork still keeps its exact ratio. */
 @Composable
-internal fun GameLibraryCoverRow(
-    games: List<LibraryGame>,
+internal fun <T : GameBrowseItem> GameLibraryCoverRow(
+    games: List<T>,
     artworkHeight: Dp,
     rowKey: String,
     modifier: Modifier = Modifier,
     rowFocus: RowColumnFocus? = null,
     landscape: Boolean = false,
-    itemContent: @Composable (LibraryGame, Modifier, Float) -> Unit,
+    itemContent: @Composable (T, Modifier, Float) -> Unit,
 ) {
     val rowState = rememberLazyListState()
     // Also registers the browse focus return, like RegisterBrowseFocusList did on its own.
@@ -1091,7 +1092,7 @@ internal fun GameLibraryCoverRow(
  */
 @Composable
 internal fun GameTile(
-    game: LibraryGame,
+    game: GameBrowseItem,
     modifier: Modifier = Modifier,
     artworkSlotAspectRatio: Float = game.coverAspectRatio,
     landscape: Boolean = false,
@@ -1112,6 +1113,7 @@ internal fun GameTile(
     val activate = rememberUiSoundAction(onClick = onPlay)
     val showInfo = rememberUiSoundAction(onClick = onInfo)
     val uiSounds = LocalUiSoundPlayer.current
+    val artwork = gameArtworkPresentation(game)
     val infoLabel = stringResource(R.string.game_detail_title)
     Box(modifier.fillMaxWidth()) {
         Surface(onClick = activate,
@@ -1137,12 +1139,12 @@ internal fun GameTile(
                 // visible cover frame itself follows its native shape, including the fallback.
                 BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(artworkSlotAspectRatio)
                     .testTag("game-cover-slot:${game.fileId}"), contentAlignment = Alignment.BottomCenter) {
-                    val size = gameCoverFrameSize(maxWidth, maxHeight, if (landscape) GAME_LANDSCAPE_RATIO else game.coverAspectRatio)
+                    val size = gameCoverFrameSize(maxWidth, maxHeight, if (landscape) GAME_LANDSCAPE_RATIO else artwork.aspectRatio)
                     Box(
                         Modifier.size(size.width, size.height).clip(artworkShape)
                             .testTag("game-cover:${game.fileId}"),
                     ) {
-                        GameBrowseArtwork(game, landscape, Modifier.fillMaxSize(), focused)
+                        GameBrowseArtwork(game, landscape, Modifier.fillMaxSize(), focused, artwork)
                         // Status only, like Radio Browser's station cards: the list's heart, the
                         // detail page and Info/long press change it, never a button on the card.
                         if (game.favorite) com.ambient.tv.ui.common.ArtworkCornerIconBadge(
@@ -1154,7 +1156,7 @@ internal fun GameTile(
                     }
                 }
                 if (!artworkOnly) GameCenteredCardTitle(game.title, Modifier.testTag("game-title:${game.fileId}"))
-                if (showSystem && !artworkOnly) Text(GameSystems.byId(game.systemId)?.shortName ?: game.systemId,
+                if (showSystem && !artworkOnly) Text(game.systemLabel ?: GameSystems.byId(game.systemId)?.shortName ?: game.systemId,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -1165,7 +1167,7 @@ internal fun GameTile(
 
 @Composable
 internal fun GameListEntry(
-    game: LibraryGame,
+    game: GameBrowseItem,
     modifier: Modifier = Modifier,
     density: Float = 1f,
     landscape: Boolean = false,
@@ -1184,6 +1186,7 @@ internal fun GameListEntry(
     val activate = rememberUiSoundAction(onClick = onPlay)
     val showInfo = rememberUiSoundAction(onClick = onInfo)
     val uiSounds = LocalUiSoundPlayer.current
+    val artwork = gameArtworkPresentation(game)
     val infoLabel = stringResource(R.string.game_detail_title)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1209,19 +1212,19 @@ internal fun GameListEntry(
                 val coverHeight = (if (detailed) 76.dp else 46.dp) * density
                 Box(Modifier.size(coverHeight * (if (landscape) GAME_LANDSCAPE_RATIO else 1.8f), coverHeight).testTag("game-list-cover:${game.fileId}"),
                     contentAlignment = Alignment.Center) {
-                    val ratio = if (landscape) GAME_LANDSCAPE_RATIO else game.coverAspectRatio
+                    val ratio = if (landscape) GAME_LANDSCAPE_RATIO else artwork.aspectRatio
                     val frame = gameCoverFrameSize(width = coverHeight * (if (landscape) GAME_LANDSCAPE_RATIO else 1.8f), height = coverHeight, aspectRatio = ratio)
                     GameBrowseArtwork(game, landscape,
-                        Modifier.size(frame.width, frame.height).clip(RoundedCornerShape(4.dp)), focused)
+                        Modifier.size(frame.width, frame.height).clip(RoundedCornerShape(4.dp)), focused, artwork)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     com.ambient.tv.ui.common.MarqueeTitle(game.title, focused = focused,
                         style = MaterialTheme.typography.titleMedium)
-                    Text(listOfNotNull(GameSystems.byId(game.systemId)?.shortName ?: game.systemId,
+                    Text(listOfNotNull(game.systemLabel ?: GameSystems.byId(game.systemId)?.shortName ?: game.systemId,
                         game.metadataYear?.toString()).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (detailed) Text(listOfNotNull(game.metadataRegion, game.filename).joinToString(" · "),
+                    if (detailed && game is LibraryGame) Text(listOfNotNull(game.metadataRegion, game.filename).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -1232,7 +1235,7 @@ internal fun GameListEntry(
 }
 
 @Composable
-private fun GameFavoriteButton(game: LibraryGame, onFavorite: () -> Unit, modifier: Modifier = Modifier) {
+private fun GameFavoriteButton(game: GameBrowseItem, onFavorite: () -> Unit, modifier: Modifier = Modifier) {
     val label = stringResource(if (game.favorite) R.string.radio_remove_favorite else R.string.radio_add_favorite)
     TvActionButton("", onClick = onFavorite, selected = game.favorite,
         icon = if (game.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -1246,7 +1249,7 @@ internal fun gameListView(view: String) = view in setOf("list", "landscape_list"
 internal fun gameRowsView(view: String) = view in setOf("rows", "landscape_rows")
 internal fun gameWallView(view: String) = view.endsWith("_wall")
 internal fun gameCinematicView(view: String) = view.endsWith("_cinematic")
-internal fun gameLibraryCoverPreviewRatio(games: List<LibraryGame>, section: String): Float {
+internal fun gameLibraryCoverPreviewRatio(games: List<GameBrowseItem>, section: String): Float {
     val ratios = games.map { it.coverAspectRatio }.sorted()
     return ratios.getOrNull(ratios.size / 2) ?: GameCoverFormats.aspectRatio(section, "")
 }
@@ -1263,27 +1266,27 @@ internal fun GameCenteredCardTitle(title: String, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun GameBrowseArtwork(game: LibraryGame, landscape: Boolean, modifier: Modifier, focused: Boolean) {
-    if (landscape) {
-        // Missing background art never stretches the cover or replaces the stored cover.
-        GameCoverArtwork(game.backdropModel ?: game.coverModel, game.title, game.systemId,
-            modifier = modifier, focused = focused, fileId = game.fileId, landscapeDemand = true,
-            contentScale = if (game.backdropModel != null) androidx.compose.ui.layout.ContentScale.Crop
-                else androidx.compose.ui.layout.ContentScale.Fit)
-    } else GameCoverArtwork(game.coverModel, game.title, game.systemId,
-        modifier = modifier, focused = focused, fileId = game.fileId)
+private fun GameBrowseArtwork(game: GameBrowseItem, landscape: Boolean, modifier: Modifier, focused: Boolean, artwork: GameArtworkPresentation = gameArtworkPresentation(game)) {
+    val local = game as? LibraryGame
+    val backdrop = if (landscape) local?.backdropModel else null
+    // Missing background art never stretches the cover or replaces the stored cover.
+    GameCoverArtwork(backdrop ?: artwork.cover, game.title, game.systemId,
+        modifier = modifier, focused = focused, fileId = game.fileId, systemIcon = game.artworkIcon,
+        landscapeDemand = landscape && local != null,
+        contentScale = if (backdrop != null) androidx.compose.ui.layout.ContentScale.Crop
+            else androidx.compose.ui.layout.ContentScale.Fit)
 }
 
 @Composable
-private fun GameCinematicPreview(game: LibraryGame) {
+private fun GameCinematicPreview(game: GameBrowseItem) {
     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         GameBrowseArtwork(game, true, Modifier.weight(1f).heightIn(max = 220.dp)
             .aspectRatio(GAME_LANDSCAPE_RATIO).clip(com.ambient.tv.ui.common.BrowseCardArtworkShape), false)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(game.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(GameSystems.byId(game.systemId)?.name ?: game.systemId,
-                game.metadataYear?.toString(), game.metadataRegion).joinToString(" · "),
+            Text(listOfNotNull(game.systemLabel ?: GameSystems.byId(game.systemId)?.name ?: game.systemId,
+                game.metadataYear?.toString(), (game as? LibraryGame)?.metadataRegion).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium)
         }
     }

@@ -21,12 +21,15 @@ import kotlin.math.sin
 /**
  * Low-overhead PCM spectrum analyser used by the Media3 audio pipeline.
  *
- * PCM is downmixed to mono, windowed and transformed with a 1024-point radix-2 FFT. FFT bins are
+ * PCM sinks receive interleaved stereo. For the spectrum, PCM is downmixed to mono, windowed and transformed with a 1024-point radix-2 FFT. FFT bins are
  * then grouped into logarithmic bands (roughly 55 Hz..18 kHz) and smoothed for TV-friendly motion.
  * Analysis runs off the audio renderer thread so playback cannot be stalled by drawing work.
  */
 fun interface AudioPcmSink {
-    /** Borrowed audio-thread buffer, valid only during the callback. Copy if retention is needed. */
+    /**
+     * Interleaved stereo frames (L, R, L, R, …); mono sources are duplicated to both channels.
+     * Borrowed audio-thread buffer, valid only during the callback. Copy if retention is needed.
+     */
     fun onPcm(samples: FloatArray)
 }
 
@@ -53,7 +56,9 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
     private var channelCount = 2
     private var encoding = C.ENCODING_PCM_16BIT
     private val pcmSinks = CopyOnWriteArraySet<AudioPcmSink>()
-    private val pcmTap = FloatArray(512)
+    private val pcmTap = FloatArray(1024) // 512 interleaved stereo frames
+    private var frameLeft = 0f
+    private var frameRight = 0f
     private var pcmTapSize = 0
     private val spectrumConsumers = java.util.concurrent.atomic.AtomicInteger(0)
     private val resetSpectrum = AtomicBoolean(false)
@@ -96,7 +101,10 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
             val tap = pcmSinks.isNotEmpty()
             val spectrum = if (spectrumConsumers.get() > 0) spectrumWorkspace.value else null
             prepareConsumers(tap, spectrum != null)
-            for (mono in samples) pushMonoSample(sanitize(mono), tap, spectrum)
+            for (mono in samples) {
+                val value = sanitize(mono)
+                pushFrame(value, value, value, tap, spectrum)
+            }
         }
     }
 
@@ -105,9 +113,10 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
         if (resetSpectrum.getAndSet(false) || !spectrum) accumulatorSize = 0
     }
 
-    private fun pushMonoSample(mono: Float, tap: Boolean, spectrum: SpectrumWorkspace?) {
+    private fun pushFrame(left: Float, right: Float, mono: Float, tap: Boolean, spectrum: SpectrumWorkspace?) {
         if (tap) {
-            pcmTap[pcmTapSize++] = mono
+            pcmTap[pcmTapSize++] = left
+            pcmTap[pcmTapSize++] = right
             if (pcmTapSize == pcmTap.size) {
                 pcmSinks.forEach { sink -> runCatching { sink.onPcm(pcmTap) } }
                 pcmTapSize = 0
@@ -154,7 +163,8 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
             val spectrum = if (spectrumConsumers.get() > 0) spectrumWorkspace.value else null
             prepareConsumers(tap, spectrum != null)
             while (copy.remaining() >= frameBytes) {
-                pushMonoSample(readFrame(copy), tap, spectrum)
+                val mono = readFrame(copy)
+                pushFrame(frameLeft, frameRight, mono, tap, spectrum)
             }
         }
     }
@@ -174,10 +184,14 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
 
     private fun sanitize(value: Float): Float = if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
 
+    /** Returns the mono mix for the spectrum and leaves the stereo pair in [frameLeft]/[frameRight]. */
     private fun readFrame(buffer: ByteBuffer): Float {
         var sum = 0f
-        repeat(channelCount) {
-            sum += when (encoding) {
+        var left = 0f
+        var right = 0f
+        var extra = 0f
+        for (channel in 0 until channelCount) {
+            val sample = when (encoding) {
                 C.ENCODING_PCM_8BIT -> ((buffer.get().toInt() and 0xff) - 128) / 128f
                 C.ENCODING_PCM_16BIT -> buffer.short / 32768f
                 C.ENCODING_PCM_24BIT -> {
@@ -189,6 +203,22 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
                 C.ENCODING_PCM_32BIT -> buffer.int / 2_147_483_648f
                 C.ENCODING_PCM_FLOAT -> sanitize(buffer.float)
                 else -> 0f // Encoding validated before processing the complete frames.
+            }
+            sum += sample
+            when (channel) {
+                0 -> left = sample
+                1 -> right = sample
+                else -> extra += sample
+            }
+        }
+        // Same rule as the native tap: mono is duplicated, front L/R kept, further channels shared.
+        when {
+            channelCount == 1 -> { frameLeft = left; frameRight = left }
+            channelCount == 2 -> { frameLeft = left; frameRight = right }
+            else -> {
+                val shared = extra / (channelCount - 2)
+                frameLeft = (left + shared) * 0.5f
+                frameRight = (right + shared) * 0.5f
             }
         }
         return sum / channelCount

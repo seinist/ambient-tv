@@ -43,13 +43,14 @@ data class MediaServerAuthLiveState(
     val resolvingMac: Boolean = false,
 )
 
-/** Display and pointer visibility drafts share one slot to stay within the JVM method limit. */
+/** Display, pointer visibility and HDR look drafts share one slot to stay within the JVM method limit. */
 data class UiDisplayDraft(
     val scale: Float = 1f,
     val renderResolutionKey: String = UiRenderResolutionPolicy.SYSTEM,
     val mousePointerHideSeconds: Int = MousePointerSettings.DEFAULT_SECONDS,
     val vlcExperimentalFeaturesEnabled: Boolean = false,
     val vlcHdrGpuEnabled: Boolean = false,
+    val projectmHdrVivid: Boolean = false,
 )
 
 /** Keep Next Up drafts together; the parent constructor is at the JVM parameter-slot limit. */
@@ -131,6 +132,7 @@ data class SettingsUiState(
     val rommEnabled: Boolean = false,
     /** RomM has an address and a stored sign-in. */
     val rommConfigured: Boolean = false,
+    val moonlightConfigured: Boolean = false,
     val spotifyClientId: String = "",
     val fanartApiKey: String = "",
     val spotifyWebAuthorized: Boolean = false,
@@ -332,6 +334,7 @@ data class SettingsUiState(
     val mousePointerHideSeconds: Int get() = uiDisplay.mousePointerHideSeconds
     val vlcExperimentalFeaturesEnabled: Boolean get() = uiDisplay.vlcExperimentalFeaturesEnabled
     val vlcHdrGpuEnabled: Boolean get() = uiDisplay.vlcHdrGpuEnabled
+    val projectmHdrVivid: Boolean get() = uiDisplay.projectmHdrVivid
     val nextUpEnabled: Boolean get() = nextUp.enabled
     val nextUpLeadSeconds: Int get() = nextUp.leadSeconds
     val nextUpCreditsDelaySeconds: Int get() = nextUp.creditsDelaySeconds
@@ -469,6 +472,7 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     projectmQualityKey,
     projectmResolutionKey,
     projectmHdr4kAllowed,
+    projectmHdrVivid,
     projectmShowPresetName,
     projectmPresetCategoryKey,
     seekPlayback,
@@ -621,6 +625,7 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     forcedSubtitlesEnabled = if (draft.forcedSubtitlesEnabled != baseline.forcedSubtitlesEnabled) draft.forcedSubtitlesEnabled else stored.forcedSubtitlesEnabled,
     uiDisplay = UiDisplayDraft(
         vlcHdrGpuEnabled = if (draft.vlcHdrGpuEnabled != baseline.vlcHdrGpuEnabled) draft.vlcHdrGpuEnabled else stored.vlcHdrGpuEnabled,
+        projectmHdrVivid = if (draft.projectmHdrVivid != baseline.projectmHdrVivid) draft.projectmHdrVivid else stored.projectmHdrVivid,
         vlcExperimentalFeaturesEnabled = if (draft.vlcExperimentalFeaturesEnabled != baseline.vlcExperimentalFeaturesEnabled)
             draft.vlcExperimentalFeaturesEnabled else stored.vlcExperimentalFeaturesEnabled,
         scale = if (draft.uiScale != baseline.uiScale) draft.uiScale else stored.uiScale,

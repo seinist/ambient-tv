@@ -631,7 +631,8 @@ class VlcPlaybackController(
             !ended && errorMessage == null && (player.isPlaying || hdrOutput.active) && !audioVisualizationEnabled &&
             !userVideoDisabled && !reducedVideoEffects(context) && !imageOptions.softwareProcessing &&
             imageOptions.svpMode == "off" && track?.orientation == 0 && track.projection == 0
-        return hdrOutput.update(request, eligible, track?.width ?: 0, track?.height ?: 0, fps)
+        return hdrOutput.update(request, eligible, track?.width ?: 0, track?.height ?: 0, fps,
+            playing = player.isPlaying && !com.ambient.tv.ui.player.PlaybackOutputTransition.active())
     }
     override fun uiHdrStandard(): HdrStandard? {
         // Never consult a retiring/disabled/ended surface or infer HDR from source labels.

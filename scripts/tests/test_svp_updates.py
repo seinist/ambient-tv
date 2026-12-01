@@ -167,6 +167,8 @@ class SvpUpdateTest(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             for name, prefix in (("smarttube_latest", "SMARTTUBE_"), ("mpv_latest", "MPV_"), ("ffmpeg_latest", "FFMPEG_"), ("projectm_latest", "PROJECTM_")):
                 stack.enter_context(mock.patch.object(updater, name, return_value={k: v for k, v in props.items() if k.startswith(prefix)}))
+            stack.enter_context(mock.patch.object(updater, "smarttube_engine_latest", return_value={
+                k: v for k, v in props.items() if k in updater.SMARTTUBE_ENGINE_KEYS}))
             stack.enter_context(mock.patch.object(updater, "rusty_latest", return_value={"SPOTIFY_RUSTY_REF": "new-jni"}))
             stack.enter_context(mock.patch.object(updater, "libvlc_latest_stable", return_value="3.7.6"))
             (self.root / "cores").mkdir()
@@ -177,6 +179,9 @@ class SvpUpdateTest(unittest.TestCase):
                 k: props[k] for k in (
                     "MONOGRAM_VERSION", "MONOGRAM_REF", "MONOGRAM_MONO_RS_REF",
                     "MONOGRAM_RUSTLS_PLATFORM_VERIFIER_VERSION")
+            }))
+            stack.enter_context(mock.patch.object(updater, "moonlight_latest", return_value={
+                key: props[key] for key in ("MOONLIGHT_ANDROID_TAG", "MOONLIGHT_ANDROID_REF")
             }))
             self.run_updater("--apply", only=False)
         self.assertIn(f"SPOTIFY_RUSTY_REF={props['SPOTIFY_RUSTY_REF']}", self.props.read_text())

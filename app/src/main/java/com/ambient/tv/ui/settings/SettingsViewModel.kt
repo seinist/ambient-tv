@@ -374,8 +374,10 @@ class SettingsViewModel @Inject constructor(
             appPreferences.changes().collect {
                 val enabled = appPreferences.rommEnabled
                 val configured = appPreferences.rommServerUrl.isNotBlank() && appPreferences.rommAuthMode.isNotBlank()
-                if (_uiState.value.rommEnabled != enabled || _uiState.value.rommConfigured != configured) {
-                    _uiState.update { it.copy(rommEnabled = enabled, rommConfigured = configured) }
+                val moonlight = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences)
+                if (_uiState.value.rommEnabled != enabled || _uiState.value.rommConfigured != configured ||
+                    _uiState.value.moonlightConfigured != moonlight) {
+                    _uiState.update { it.copy(rommEnabled = enabled, rommConfigured = configured, moonlightConfigured = moonlight) }
                 }
             }
         }
@@ -453,6 +455,7 @@ class SettingsViewModel @Inject constructor(
         radioEnabled = appPreferences.radioEnabled,
         rommEnabled = appPreferences.rommEnabled,
         rommConfigured = appPreferences.rommServerUrl.isNotBlank() && appPreferences.rommAuthMode.isNotBlank(),
+        moonlightConfigured = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
         spotifyClientId = appPreferences.spotifyClientId,
         fanartApiKey = tokenStore.fanartApiKey.orEmpty(),
         spotifyWebAuthorized = spotifyRepository.authState.value.authorized,
@@ -515,6 +518,7 @@ class SettingsViewModel @Inject constructor(
             mousePointerHideSeconds = appPreferences.mousePointerHideSeconds,
             vlcExperimentalFeaturesEnabled = appPreferences.vlcExperimentalFeaturesEnabled,
             vlcHdrGpuEnabled = appPreferences.vlcHdrGpuEnabled,
+            projectmHdrVivid = appPreferences.projectmHdrVivid,
         ),
         accentColorKey = appPreferences.accentColorKey,
         customAccentHex = appPreferences.customAccentHex,
@@ -2656,6 +2660,7 @@ class SettingsViewModel @Inject constructor(
     }
     fun onProjectmShowPresetNameChanged(value: Boolean) = _uiState.update { it.copy(projectmShowPresetName = value) }
     fun onProjectmHdr4kChanged(value: Boolean) = _uiState.update { it.copy(projectmHdr4kAllowed = value) }
+    fun onProjectmHdrVividChanged(value: Boolean) = _uiState.update { it.copy(uiDisplay = it.uiDisplay.copy(projectmHdrVivid = value)) }
     fun onProjectmCategoryChanged(value: String) = _uiState.update { it.copy(projectmPresetCategoryKey = value) }
     fun onBigSeekJumpChanged(value: Int) = _uiState.update {
         it.copy(seekPlayback = it.seekPlayback.copy(bigSeekJumpSeconds = value.coerceIn(10, 300)))
@@ -3158,6 +3163,7 @@ class SettingsViewModel @Inject constructor(
         appPreferences.projectmQualityKey = state.projectmQualityKey
         appPreferences.projectmResolutionKey = state.projectmResolutionKey
         appPreferences.projectmHdr4kAllowed = state.projectmHdr4kAllowed
+        appPreferences.projectmHdrVivid = state.projectmHdrVivid
         appPreferences.projectmShowPresetName = state.projectmShowPresetName
         appPreferences.projectmPresetCategoryKey = state.projectmPresetCategoryKey
         appPreferences.bigSeekJumpSeconds = state.bigSeekJumpSeconds

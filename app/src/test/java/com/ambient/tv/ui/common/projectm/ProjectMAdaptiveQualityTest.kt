@@ -46,6 +46,24 @@ class ProjectMAdaptiveQualityTest {
     }
 
     @Test
+    fun `slow frames during a held preset transition do not lower the resolution`() {
+        val controller = ProjectMAdaptiveQuality()
+        var now = 1L
+        controller.hold(now + 8_500_000_000)
+        repeat(240) {
+            now += 33_333_333
+            assertNull(controller.observe(now, 60, true))
+        }
+        assertEquals(0, controller.level)
+        // After the hold the same sustained load is measured again (two 2 s windows).
+        repeat(210) {
+            now += 33_333_333
+            controller.observe(now, 60, true)
+        }
+        assertEquals(1, controller.level)
+    }
+
+    @Test
     fun `adaptive cap only limits automatic resolution`() {
         assertEquals(1600 to 900, ProjectMRenderResolution.bufferSize("auto", 1920, 1080, 1920, 1080, 2160, false, 900))
         assertEquals(1280 to 720, ProjectMRenderResolution.bufferSize("auto", 1920, 1080, 1920, 1080, 2160, false, 720))
