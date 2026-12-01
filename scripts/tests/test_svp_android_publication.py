@@ -235,6 +235,46 @@ echo fixture > "$out/dependencies.tsv"
             for abi in ABIS:
                 self.assertEqual(self.original[abi], (self.libs / abi / ".svp-engine").read_bytes())
 
+    def test_duplicate_abis_build_and_publish_once_in_first_seen_order(self):
+        selected = " ".join((ABIS[1], ABIS[0], ABIS[1], ABIS[0]))
+        self.run_build(REBUILD_SVP="1", PAYLOAD="new", SVP_ABIS=selected)
+        for abi in ABIS:
+            self.assert_payload(abi, "new")
+            self.assert_receipt(abi)
+        self.assertEqual(["test", ABIS[1], ABIS[0], "notices"], self.log.read_text().splitlines())
+        self.log.unlink()
+        self.run_build(PAYLOAD="unused", SVP_ABIS=selected)
+        self.assertFalse(self.log.exists())
+        for abi in ABIS:
+            self.assert_payload(abi, "new")
+
+    def test_publication_move_failure_leaves_only_complete_receipts(self):
+        real_mv = shutil.which("mv")
+        self.assertIsNotNone(real_mv)
+        self.write("bin/mv", '#!/bin/bash\nif [[ "${@: -1}" == "$FAIL_DEST" ]]; then exit 1; fi\nexec '
+                   + shlex.quote(real_mv) + ' "$@"\n', True)
+        for filename in ("libambientsvp.so", ".svp-engine"):
+            with self.subTest(filename=filename):
+                self.log.unlink(missing_ok=True)
+                self.run_build(False, REBUILD_SVP="1", PAYLOAD="new",
+                               FAIL_DEST=str(self.libs / ABIS[1] / filename))
+                self.assert_payload(ABIS[0], "new")
+                self.assert_payload(ABIS[1], "original" if filename == "libambientsvp.so" else "new")
+                self.assertFalse((self.libs / ABIS[1] / ".svp-engine").exists())
+                if filename == "libambientsvp.so":
+                    self.assert_unmarked()
+                    retry_abis = list(ABIS)
+                else:
+                    self.assert_receipt(ABIS[0])
+                    retry_abis = [ABIS[1]]
+                self.log.unlink()
+                self.run_build(PAYLOAD="retry")
+                self.assertEqual(["test", *retry_abis, "notices"], self.log.read_text().splitlines())
+                for abi in ABIS:
+                    self.assert_payload(abi, "retry" if abi in retry_abis else "new")
+                    self.assert_receipt(abi)
+                self.run_build(REBUILD_SVP="1", PAYLOAD="original")
+
     def test_cache_hit_skips_all_builds(self):
         self.run_build(PAYLOAD="unused")
         self.assert_old_payloads()

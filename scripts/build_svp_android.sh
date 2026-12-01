@@ -70,8 +70,12 @@ if [[ -n "$PGO_DIR" ]]; then
     PGO_DIR="$(cd "$PGO_DIR" && pwd)"
     [[ "$PGO_DIR" != *[[:space:]]* ]] || { echo "SVP PGO path must not contain whitespace" >&2; exit 2; }
 fi
+seen_abis=" "
 for abi in ${SVP_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     case "$abi" in arm64-v8a|armeabi-v7a|x86|x86_64) ;; *) echo "Unsupported SVP ABI: $abi" >&2; exit 2;; esac
+    # One staged path per ABI; preserve the first requested order.
+    [[ "$seen_abis" == *" $abi "* ]] && continue
+    seen_abis+="$abi "
     dest="$ROOT/app/src/main/jniLibs/$abi"
     abi_flags="$RUSTFLAGS"
     profile_hash="none"
@@ -133,7 +137,8 @@ for index in "${!build_abis[@]}"; do
 done
 bash "$ROOT/scripts/vendor_svp_licenses.sh"
 # Publish only the canonical library, then markers after every payload is in place.
-# If any move fails, the selected ABIs remain unmarked and will be rebuilt.
+# A payload move failure leaves every selected ABI unmarked. A marker move
+# failure leaves only already published, complete payloads marked for reuse.
 for abi in "${build_abis[@]}"; do
     dest="$ROOT/app/src/main/jniLibs/$abi"
     mkdir -p "$dest"
