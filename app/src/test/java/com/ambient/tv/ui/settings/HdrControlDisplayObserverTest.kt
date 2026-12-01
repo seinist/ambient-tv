@@ -75,6 +75,7 @@ class HdrControlDisplayObserverTest {
                 val detachedReads = reads
                 current = hdr.copy(ratio = 2f)
                 changeMode(display, 3840)
+                observer.refresh() // active-video fallback must not resurrect a detached display
                 assertEquals(detachedReads, reads)
                 root.addView(view)
                 idle()
@@ -85,8 +86,33 @@ class HdrControlDisplayObserverTest {
                 root.addView(view)
                 idle()
                 changeMode(display, 1920)
+                observer.refresh()
                 assertEquals(closedReads, reads)
                 assertEquals(3, published.size)
+            }
+        }
+    }
+
+    @Test fun removedDisplayCannotBeResurrectedByActiveVideoFallback() {
+        Robolectric.buildActivity(Activity::class.java).setup().visible().use { activity ->
+            val view = View(activity.get())
+            activity.get().setContentView(view)
+            idle()
+            val display = checkNotNull(view.display)
+            val published = mutableListOf<HdrControlDisplayFacts>()
+            val observer = HdrControlDisplayObserver(view, { published += it }) {
+                if (it == null) sdr else hdr
+            }
+            observer.use {
+                observer.start()
+                assertEquals(listOf(hdr), published)
+                // Model the delivery gap between removal notification and View display replacement.
+                observer.onDisplayRemoved(display.displayId)
+                observer.refresh()
+                observer.onDisplayChanged(display.displayId)
+                assertEquals(listOf(hdr, sdr), published)
+                observer.onDisplayAdded(display.displayId)
+                assertEquals(listOf(hdr, sdr, hdr), published)
             }
         }
     }
