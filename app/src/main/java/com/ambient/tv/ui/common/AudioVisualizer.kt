@@ -1,6 +1,6 @@
 package com.ambient.tv.ui.common
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -39,32 +41,39 @@ fun AudioPlaybackVisualizer(
         onDispose { analyzer?.removeSpectrumConsumer() }
     }
     LaunchedEffect(analyzer, pollMs) {
+        analyzer ?: return@LaunchedEffect
         while (true) {
-            bands = analyzer?.snapshot() ?: FloatArray(AudioSpectrumAnalyzer.BAND_COUNT)
+            bands = analyzer.snapshotForDisplay(bands)
             delay(pollMs)
         }
     }
 
-    Canvas(modifier) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF090B10), Color.Black)))
-        val count = bands.size.coerceAtLeast(1)
-        val gap = size.width * 0.0055f
-        val usableWidth = size.width * 0.66f
-        val barW = ((usableWidth - gap * (count - 1)) / count).coerceAtLeast(1f)
-        val startX = (size.width - usableWidth) / 2f
-        val baseline = size.height * 0.68f
-        val maxH = size.height * 0.34f
+    Spacer(modifier.audioSpectrumDrawing { bands })
+}
 
+/** Only the levels change during playback; cache the background and bar geometry. */
+internal fun Modifier.audioSpectrumDrawing(bands: () -> FloatArray): Modifier = drawWithCache {
+    val background = Brush.verticalGradient(listOf(Color(0xFF090B10), Color.Black))
+    val count = AudioSpectrumAnalyzer.BAND_COUNT
+    val gap = size.width * 0.0055f
+    val usableWidth = size.width * 0.66f
+    val barW = ((usableWidth - gap * (count - 1)) / count).coerceAtLeast(1f)
+    val startX = (size.width - usableWidth) / 2f
+    val baseline = size.height * 0.68f
+    val maxH = size.height * 0.34f
+    val radius = CornerRadius(barW * 0.28f, barW * 0.28f)
+    val left = FloatArray(count) { i -> startX + i * (barW + gap) }
+    onDrawBehind {
+        drawRect(background)
+        val values = bands()
         repeat(count) { i ->
-            // Keep a tiny floor so silence still has a deliberate visual baseline, but all
-            // meaningful movement above it comes directly from analysed playback samples.
-            val level = max(0.025f, bands[i].coerceIn(0f, 1f))
+            val level = max(0.025f, values[i].coerceIn(0f, 1f))
             val h = maxH * level
             drawRoundRect(
                 color = Color.White.copy(alpha = 0.12f + level * 0.58f),
-                topLeft = Offset(startX + i * (barW + gap), baseline - h),
+                topLeft = Offset(left[i], baseline - h),
                 size = Size(barW, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW * 0.28f, barW * 0.28f),
+                cornerRadius = radius,
             )
         }
     }
