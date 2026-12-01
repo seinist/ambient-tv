@@ -132,6 +132,23 @@ class CaptureTest(unittest.TestCase):
                 capture(self.args, self.root/"changed", run=self.fake_adb)
         self.assertFalse(any(c[0] in ("install", "uninstall") for c in self.calls))
 
+    def test_warm_disk_requires_fresh_measured_csv(self):
+        calibration = argparse.Namespace(**vars(self.args))
+        calibration.mode = "aa"
+        calibration.candidate_sha = calibration.candidate_app = calibration.candidate_test = None
+        calibration.frozen = None
+        calibration.cache = "warm-disk"
+        self.calls.clear()
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            capture(calibration, self.root/"warm", run=self.fake_adb, sleep=lambda _: None)
+        instruments = [i for i, call in enumerate(self.calls) if call[:3] == ["shell", "am", "instrument"]]
+        clears = [i for i, call in enumerate(self.calls) if call == ["shell", "run-as", PACKAGE, "rm", "-f", "files/ui-frames.csv"]]
+        self.assertEqual(20, len(instruments))
+        self.assertEqual(10, len(clears))
+        for i, clear in enumerate(clears):
+            self.assertLess(instruments[2*i], clear)
+            self.assertLess(clear, instruments[2*i+1])
+
     def test_failure_retains_log_but_not_completed_manifest(self):
         self.failed = True
         with patch("capture_ui_performance_ab.command", self.fake_aapt):
