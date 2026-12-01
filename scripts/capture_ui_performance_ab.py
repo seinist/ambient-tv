@@ -36,6 +36,19 @@ def artifacts(aapt, sha, app, test):
     return {"commit": sha, "app": apk_identity(aapt, app, PACKAGE), "test": apk_identity(aapt, test, TEST)}
 
 
+def boot_identity(shell):
+    """Use a per-boot kernel UUID, or Android's persistent boot counter."""
+    try:
+        boot_id = shell("cat", "/proc/sys/kernel/random/boot_id")
+    except subprocess.CalledProcessError:
+        boot_id = ""
+    if re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", boot_id):
+        return "uuid:" + boot_id.lower()
+    count = shell("settings", "get", "global", "boot_count")
+    need(re.fullmatch(r"[0-9]+", count) is not None, "Cannot verify device boot identity")
+    return "count:" + str(int(count))
+
+
 def capture(args, output, run=command, sleep=time.sleep):
     def adb(*parts, timeout=180):
         return run(["adb", "-s", args.serial, *parts], timeout=timeout)
@@ -50,7 +63,8 @@ def capture(args, output, run=command, sleep=time.sleep):
     need(cache in ("cold", "warm-disk"), "Unsupported cache mode")
 
     def configuration():
-        return {"device": args.serial, "firmware": shell("getprop", "ro.build.fingerprint"),
+        return {"device": args.serial, "boot_identity": boot_identity(shell),
+                "firmware": shell("getprop", "ro.build.fingerprint"),
                 "abi": shell("getprop", "ro.product.cpu.abi"), "sdk": shell("getprop", "ro.build.version.sdk"),
                 "scenario": args.scenario, "profile": args.profile, "resolution": shell("wm", "size"),
                 "density": shell("wm", "density"), "refresh_rate": args.refresh_rate,
@@ -102,6 +116,7 @@ def capture(args, output, run=command, sleep=time.sleep):
             folder.mkdir()
             for kind in ("app", "test"):
                 need(digest(Path(build[kind]["file"])) == build[kind]["sha256"], "APK changed during capture")
+            need(boot_identity(shell) == config["boot_identity"], "Device rebooted before audit run")
             installed = set(shell("pm", "list", "packages").splitlines())
             for package in (TEST, PACKAGE):
                 if f"package:{package}" in installed:
