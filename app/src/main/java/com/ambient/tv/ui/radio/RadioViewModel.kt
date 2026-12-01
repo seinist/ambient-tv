@@ -84,6 +84,21 @@ internal fun radioFacetAlphabetAllowed(facetCount: Int, cap: Int = RADIO_FACET_L
 
 internal const val RADIO_FACET_LIMIT = 150
 
+/**
+ * Upper bound for one visible Radio Browser load. The client tries several mirrors in turn,
+ * each with its own connect and read timeouts, and a mirror that only trickles data never hits
+ * them: without a bound the page could show its loading state for minutes. After the deadline
+ * the page shows its normal error state, which can be retried.
+ */
+internal const val RADIO_LOAD_TIMEOUT_MS = 25_000L
+
+internal suspend fun <T : Any> radioLoadWithinDeadline(
+    timeoutMs: Long = RADIO_LOAD_TIMEOUT_MS,
+    block: suspend () -> T,
+): T = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { block() }
+    // An ordinary failure, not a cancellation: the caller must leave its loading state.
+    ?: throw java.io.IOException("Radio Browser did not answer within ${timeoutMs / 1000} s")
+
 /** Category overviews are always text lists; the saved user choice still controls station pages. */
 internal fun RadioUiState.isFacetOverview(): Boolean =
     section.isFacetSection && selectedFacet == null && submittedQuery.isBlank()
@@ -561,12 +576,14 @@ class RadioViewModel @Inject constructor(
             }
             if (cached?.fresh == true && !forceRefresh) return@launch
             suspendResult {
+                radioLoadWithinDeadline {
                 loadCoordinator.request("radio", "view:facets:${section.key}:$forceRefresh", BrowseLoadPriority.VISIBLE) {
                 when (section) {
                     RadioSection.GENRES -> repository.tags(RADIO_FACET_LIMIT, forceRefresh)
                     RadioSection.COUNTRIES -> repository.countries(RADIO_FACET_LIMIT, forceRefresh)
                     RadioSection.LANGUAGES -> repository.languages(RADIO_FACET_LIMIT, forceRefresh)
                     else -> emptyList()
+                }
                 }
                 }
             }.onSuccess { facets ->
@@ -656,6 +673,7 @@ class RadioViewModel @Inject constructor(
             }
 
             suspendResult {
+                radioLoadWithinDeadline {
                 loadCoordinator.request("radio", "view:stations:${section.key}:${facet?.id}:$query:$offset:$pageLimit:$descending:$forceRefresh", BrowseLoadPriority.VISIBLE) {
                 if (popular) {
                     val stations = repository.popular(POPULAR_LIMIT, forceRefresh)
@@ -668,6 +686,7 @@ class RadioViewModel @Inject constructor(
                     offset = offset, limit = pageLimit, order = "name", reverse = descending,
                     forceRefresh = forceRefresh,
                 )
+                }
                 }
             }.onSuccess { page ->
                 publish(page)
