@@ -1368,10 +1368,12 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (shouldAttemptServerAudioRecovery(activeAudioOptions(), supportsServerAudioConversion(current.sourceRatingKey),
                 serverAudioFallbackCodec != null, serverAudioConversionRejected)) {
-            val track = com.ambient.tv.data.local.audioTrackForConversion(current.audioTracks,
-                current.preferredAudioLanguage, appPreferences.audioSettings.tracks)
+            val explicitId = current.serverAudioStreamId
+            val track = if (explicitId != null) current.audioTracks.firstOrNull { it.id == explicitId }
+                else com.ambient.tv.data.local.audioTrackForConversion(current.audioTracks,
+                    current.preferredAudioLanguage, activeAudioSession()?.settings?.tracks ?: appPreferences.audioSettings.tracks)
             startServerAudioFallback(current, positionMs,
-                serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), track?.channels, appPreferences.mediaAudioPassthroughEnabled), track?.id,
+                serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), track?.channels, appPreferences.mediaAudioPassthroughEnabled), explicitId ?: track?.id,
                 sourceChannels = track?.channels)
             return
         }
@@ -1445,6 +1447,8 @@ class PlayerViewModel @Inject constructor(
         lastReadyForAudioRecovery = current.copy(serverAudioStreamId = streamId)
         lastAudioRecoveryPositionMs = positionMs
         val absolutePosition = (positionMs + current.timelineOffsetMs).coerceAtLeast(0L)
+        // Snapshot the active route/profile before Loading can detach the playback handle.
+        val channels = serverAudioChannels(activeConversionOptions(), activeServerConversionRoute(current), sourceChannels, codec)
         // Keep the paused source and its controls during an automatic rewind request. A
         // newer pause/seek can cancel it without leaving the screen stuck in Loading.
         if (onComplete == null) _uiState.value = PlayerUiState.Loading
@@ -1453,7 +1457,6 @@ class PlayerViewModel @Inject constructor(
             "eac3" -> R.string.notice_audio_eac3_conversion
             else -> R.string.notice_audio_aac_conversion
         })
-        val channels = serverAudioChannels(activeConversionOptions(), AudioPassthroughPolicy.probeCached(context), sourceChannels, codec)
         Timber.i("Server audio conversion target=%s channels=%d", codec, channels)
         val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var applied = false
