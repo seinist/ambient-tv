@@ -567,8 +567,9 @@ fun ArtworkImage(
     // account-scoped headers and recovery state; only a fallback needs another collector.
     val effectiveHeaders = if (candidateIndex == 0) primaryHeaders else
         remember(currentModel, headers) { artworkHeadersForModel(currentModel, headers) }
-    val network = if (candidateIndex == 0) primaryNetwork else
+    val network = activeArtworkNetworkState(candidateIndex, primaryNetwork) {
         rememberArtworkNetworkAccess(currentModel, effectiveHeaders)
+    }
     val headerKey = remember(effectiveHeaders) { com.ambient.tv.network.mediaArtworkHeadersKey(effectiveHeaders) }
     val refresh = (context.applicationContext as? com.ambient.tv.AmbientTvApplication)?.mediaArtworkRefresh
     val address = rememberArtworkAddress(currentModel, effectiveHeaders, refresh)
