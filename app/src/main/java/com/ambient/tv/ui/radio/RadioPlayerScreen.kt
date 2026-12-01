@@ -321,10 +321,7 @@ private fun RadioPlayerContent(
                     val mediaId = metadata?.mediaId
                     val switching = target.switching
                     derivedStateOf(structuralEqualityPolicy()) {
-                        val current = transport.value
-                        if (!switching && current.generation == generation &&
-                            current.metadata?.source == source && current.metadata?.mediaId == mediaId
-                        ) current.status.positionMs else 0L
+                        radioTimelinePosition(transport.value, generation, source, mediaId, switching)
                     }
                 }
                 RadioOsdModel(
@@ -690,3 +687,14 @@ internal fun radioPlayerChromeState(
     analyzer = analyzer,
     seekable = seekable,
 )
+
+/** A retained OSD must not read the position of a newly acquired stream. */
+internal fun radioTimelinePosition(
+    snapshot: BackgroundPlaybackSession.Snapshot,
+    generation: Long,
+    source: String?,
+    mediaId: String?,
+    switching: Boolean,
+): Long = if (!switching && snapshot.generation == generation &&
+    snapshot.metadata?.source == source && snapshot.metadata?.mediaId == mediaId
+) snapshot.status.positionMs else 0L
