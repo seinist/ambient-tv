@@ -4,6 +4,16 @@
 //! Cache the type masks, never the individual resource's compatibility bits.
 use ash::vk;
 
+// Owner-local policy, not live VK_EXT_memory_budget telemetry. Use the
+// largest local heap, never sum potentially different memory domains.
+#[cfg(any(test,target_os="android"))]
+pub(crate) fn local_image_budget(memory:&vk::PhysicalDeviceMemoryProperties,divisor:u64,cap:u64)->u64{
+    if divisor==0{return 0;}
+    memory.memory_heaps.iter().take(memory.memory_heap_count as usize)
+        .filter(|heap|heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
+        .map(|heap|heap.size/divisor).max().unwrap_or(0).min(cap)
+}
+
 pub(crate) struct OrdinaryMemoryTypes {
     ordinary: u32,
     by_flag: [u32; 32],
@@ -92,6 +102,23 @@ mod tests {
                     .or_else(|| reference(&p, bits, vk::MemoryPropertyFlags::empty())));
             }
         }
+    }
+
+    #[test]
+    fn local_heap_policy_does_not_sum_or_use_nonlocal_heaps() {
+        let mut p=vk::PhysicalDeviceMemoryProperties::default();
+        p.memory_heap_count=3;
+        p.memory_heaps[0].size=u64::MAX;
+        p.memory_heaps[1].size=1024;
+        p.memory_heaps[1].flags=vk::MemoryHeapFlags::DEVICE_LOCAL;
+        p.memory_heaps[2].size=512;
+        p.memory_heaps[2].flags=vk::MemoryHeapFlags::DEVICE_LOCAL;
+        assert_eq!(local_image_budget(&p,8,512),128);
+        assert_eq!(local_image_budget(&p,64,512),16);
+        assert_eq!(local_image_budget(&p,8,64),64);
+        assert_eq!(local_image_budget(&p,0,512),0);
+        p.memory_heap_count=1;
+        assert_eq!(local_image_budget(&p,8,512),0);
     }
 
     #[test]

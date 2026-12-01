@@ -80,18 +80,41 @@ impl<K: PartialEq, V> IdlePool<K, V> {
     }
 }
 
+/// Checked owner-local byte ledger. No device handle or GPU ownership.
+pub(crate) struct ByteBudget {
+    bytes: u64,
+    limit: u64,
+}
+impl ByteBudget {
+    pub(crate) fn new(limit: u64) -> Self { Self { bytes: 0, limit } }
+    pub(crate) fn reserve(&mut self, bytes: u64) -> bool {
+        if bytes == 0 || bytes > self.remaining() { return false; }
+        self.bytes += bytes;
+        true
+    }
+    pub(crate) fn release(&mut self, bytes: u64) {
+        self.bytes = self.bytes.checked_sub(bytes).expect("image budget released twice");
+    }
+    pub(crate) fn remaining(&self) -> u64 { self.limit - self.bytes }
+    #[cfg(target_os = "android")]
+    pub(crate) fn set_limit(&mut self, limit: u64) -> bool {
+        if limit < self.bytes { return false; }
+        self.limit = limit;
+        true
+    }
+}
+
 /// Per-importer active accounting. Reserve before allocating Vulkan memory;
 /// release only after destruction or transfer into the retired cache.
 /// The caller holds the same mutex for this ledger and the idle cache.
 pub(crate) struct ActiveBudget<K> {
     sources: Vec<K>,
     max_sources: usize,
-    bytes: u64,
-    limit: u64,
+    budget: ByteBudget,
 }
 impl<K: PartialEq> ActiveBudget<K> {
     pub(crate) fn new(max_sources: usize, limit: u64) -> Self {
-        Self { sources: Vec::with_capacity(max_sources), max_sources, bytes: 0, limit }
+        Self { sources: Vec::with_capacity(max_sources), max_sources, budget: ByteBudget::new(limit) }
     }
 
     pub(crate) fn claim(&mut self, key: K, exclusive: bool) -> bool {
@@ -110,17 +133,9 @@ impl<K: PartialEq> ActiveBudget<K> {
         }
     }
 
-    pub(crate) fn reserve(&mut self, bytes: u64) -> bool {
-        if bytes == 0 || bytes > self.remaining() { return false; }
-        self.bytes += bytes;
-        true
-    }
-
-    pub(crate) fn release(&mut self, bytes: u64) {
-        self.bytes = self.bytes.checked_sub(bytes).expect("image budget released twice");
-    }
-
-    pub(crate) fn remaining(&self) -> u64 { self.limit - self.bytes }
+    pub(crate) fn reserve(&mut self, bytes: u64) -> bool { self.budget.reserve(bytes) }
+    pub(crate) fn release(&mut self, bytes: u64) { self.budget.release(bytes); }
+    pub(crate) fn remaining(&self) -> u64 { self.budget.remaining() }
 }
 
 #[cfg(test)]

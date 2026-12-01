@@ -2,7 +2,8 @@
 //! for players whose Android output is a compositor surface, not a
 //! renderer-owned Vulkan device (VLC). No CPU pixel copies.
 use ash::vk;
-use crate::vulkan_memory::OrdinaryMemoryTypes;
+use crate::vulkan_memory::{OrdinaryMemoryTypes,local_image_budget};
+use crate::vulkan_idle_pool::ByteBudget;
 use crate::{ahb_vulkan::*,mediacodec_reader::{Frame,Crop,Desc,AHardwareBuffer_acquire,AHardwareBuffer_release},
     resident_vulkan::*};
 use std::{ffi::c_void,ptr,panic::{catch_unwind,AssertUnwindSafe},sync::{Arc,Mutex},time::{Duration,Instant}};
@@ -13,11 +14,30 @@ const MEMORY:vk::ExternalMemoryHandleTypeFlags=vk::ExternalMemoryHandleTypeFlags
 const MAX_PHASES:usize=8;
 const MAX_BATCHES:usize=3;
 const MAX_RECYCLED_BUFFERS:usize=8;
+const OUTPUT_BUDGET_CAP:u64=512*1024*1024;
+
+// Charge a physical AHB once while a library-owned import, callback lease
+// or optional recycled reference retains it. No device in this token.
+struct OutputCharge{budget:Arc<Mutex<ByteBudget>>,bytes:u64}
+impl OutputCharge{
+    fn new(budget:&Arc<Mutex<ByteBudget>>,bytes:u64)->Option<Arc<Self>>{
+        if !budget.lock().unwrap_or_else(|e|e.into_inner()).reserve(bytes){return None;}
+        Some(Arc::new(Self{budget:budget.clone(),bytes}))
+    }
+}
+impl Drop for OutputCharge{
+    fn drop(&mut self){self.budget.lock().unwrap_or_else(|e|e.into_inner()).release(self.bytes);}
+}
+fn output_limit(adaptive:u64,preflight_bytes:u64)->Option<u64>{
+    // Preserve capacity for the existing three-batch/eight-phase limit,
+    // based on measured preflight allocation size, not estimated pixels.
+    Some(adaptive.max(preflight_bytes.checked_mul((MAX_BATCHES*MAX_PHASES) as u64)?))
+}
 
 // A compositor callback can outlive the stream. Its lease owns only
-// an AHB reference and sync_file descriptors, never a Vulkan object or
-// a pointer to the stream. The pool is closed under the same mutex.
-struct RecycledBuffer{buffer:usize,producer:i32,consumer:i32}
+// an AHB reference, sync_file descriptors and a CPU accounting token,
+// never a Vulkan object or a pointer to the stream.
+struct RecycledBuffer{buffer:usize,producer:i32,consumer:i32,charge:Option<Arc<OutputCharge>>}
 impl Drop for RecycledBuffer{
     fn drop(&mut self){unsafe{
         if self.producer>=0{libc::close(self.producer);}
@@ -65,7 +85,9 @@ impl RecycledBuffer{
         if self.consumer<0{return FenceState::Failed;}
         state(self.producer).both(state(self.consumer))
     }
-    fn take(mut self)->*mut c_void{std::mem::take(&mut self.buffer) as *mut c_void}
+    fn take(mut self)->(*mut c_void,Option<Arc<OutputCharge>>){
+        (std::mem::take(&mut self.buffer) as *mut c_void,self.charge.take())
+    }
 }
 #[derive(Default)]
 struct OutputPool{closed:bool,buffers:Vec<RecycledBuffer>}
@@ -105,6 +127,7 @@ struct DeviceOwner{
     _entry:ash::Entry,instance:ash::Instance,device:Option<ash::Device>,
     physical:vk::PhysicalDevice,queue:vk::Queue,family:u32,
     memory:OrdinaryMemoryTypes,
+    output_budget:Arc<Mutex<ByteBudget>>,adaptive_output_limit:u64,
 }
 impl Drop for DeviceOwner{
     fn drop(&mut self){unsafe{
@@ -118,7 +141,8 @@ impl DeviceOwner{
         let entry=unsafe{ash::Entry::load()}.map_err(|e|e.to_string())?;
         let app=vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_1);
         let instance=unsafe{entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app),None)}.map_err(err)?;
-        let mut owner=Self{_entry:entry,instance,device:None,physical:vk::PhysicalDevice::null(),queue:vk::Queue::null(),family:0,memory:OrdinaryMemoryTypes::new(&vk::PhysicalDeviceMemoryProperties::default())};
+        let mut owner=Self{_entry:entry,instance,device:None,physical:vk::PhysicalDevice::null(),queue:vk::Queue::null(),family:0,memory:OrdinaryMemoryTypes::new(&vk::PhysicalDeviceMemoryProperties::default()),
+            output_budget:Arc::new(Mutex::new(ByteBudget::new(u64::MAX))),adaptive_output_limit:0};
         let names=[c"VK_ANDROID_external_memory_android_hardware_buffer",c"VK_EXT_queue_family_foreign",c"VK_KHR_external_semaphore_fd"];
         let (p,family)=unsafe{owner.instance.enumerate_physical_devices()}.map_err(err)?.into_iter().find_map(|p|unsafe{
             let props=owner.instance.get_physical_device_properties(p);
@@ -141,13 +165,16 @@ impl DeviceOwner{
         owner.queue=unsafe{device.get_device_queue(family,0)};
         owner.physical=p;owner.family=family;owner.device=Some(device);
         // Memory types are immutable for this physical-device generation.
-        owner.memory=OrdinaryMemoryTypes::new(&unsafe{owner.instance.get_physical_device_memory_properties(p)});
+        let properties=unsafe{owner.instance.get_physical_device_memory_properties(p)};
+        owner.memory=OrdinaryMemoryTypes::new(&properties);
+        owner.adaptive_output_limit=local_image_budget(&properties,8,OUTPUT_BUDGET_CAP);
         Ok(Arc::new(owner))
     }
 }
 struct DisplayImage{
     owner:Arc<DeviceOwner>,buffer:*mut c_void,image:vk::Image,view:vk::ImageView,
     memory:vk::DeviceMemory,signal:vk::Semaphore,signal_exported:bool,leased:bool,
+    charge:Option<Arc<OutputCharge>>,
 }
 impl Drop for DisplayImage{
     fn drop(&mut self){unsafe{
@@ -160,8 +187,9 @@ impl Drop for DisplayImage{
 impl DisplayImage{
     fn new(owner:Arc<DeviceOwner>,width:u32,height:u32,recycled:Option<RecycledBuffer>,high:bool,signal:vk::Semaphore)->Result<Self>{
         let format=if high{vk::Format::R16G16B16A16_SFLOAT}else{vk::Format::R8G8B8A8_UNORM};
-        let mut s=Self{owner,buffer:recycled.map_or(ptr::null_mut(),RecycledBuffer::take),image:vk::Image::null(),view:vk::ImageView::null(),
-            memory:vk::DeviceMemory::null(),signal,signal_exported:false,leased:false};
+        let (buffer,charge)=recycled.map_or((ptr::null_mut(),None),RecycledBuffer::take);
+        let mut s=Self{owner,buffer,image:vk::Image::null(),view:vk::ImageView::null(),
+            memory:vk::DeviceMemory::null(),signal,signal_exported:false,leased:false,charge};
         // GPU_SAMPLED_IMAGE | GPU_COLOR_OUTPUT | COMPOSER_OVERLAY.
         // Never request CPU-readable/writable allocations.
         let desc=Desc{width,height,layers:1,format:if high{0x16}else{1},usage:(1<<8)|(1<<9)|(1<<11),..Default::default()};
@@ -175,6 +203,16 @@ impl DisplayImage{
         if size==0 || fmt.format!=format ||
             !fmt.format_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE){
             return Err("compositor AHB is not a storage image".into());
+        }
+        // AHB allocationSize is authoritative. The Android allocation has
+        // already occurred, but the Vulkan import must not exceed the ledger.
+        if let Some(charge)=s.charge.as_ref(){
+            if charge.bytes!=size || !Arc::ptr_eq(&charge.budget,&s.owner.output_budget){
+                return Err("compositor recycled allocation contract changed".into());
+            }
+        }else{
+            s.charge=Some(OutputCharge::new(&s.owner.output_budget,size)
+                .ok_or("compositor output byte budget")?);
         }
         let mut ext=vk::ExternalMemoryImageCreateInfo::default().handle_types(MEMORY);
         let mut ext_in=vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEMORY);
@@ -418,6 +456,7 @@ pub struct Stream{
     width:u32,height:u32,mode:u32,previous:*mut Job,older:*mut Job,lookahead:*mut Job,extended:bool,
     retired:Vec<*mut Job>,batches:Vec<Batch>,
     idle_commands:Vec<BatchCommands>,preflight:Option<DisplayImage>,output_pool:Arc<Mutex<OutputPool>>,
+    output_bytes_hint:u64,
 }
 impl Stream{
     fn new(width:u32,height:u32,mode:u32,quality:Option<ResidentOptions>)->Result<Self>{
@@ -440,9 +479,17 @@ impl Stream{
         let mut s=Self{owner,importer,resident,width,height,mode,previous:ptr::null_mut(),older:ptr::null_mut(),
             lookahead:ptr::null_mut(),extended,retired:Vec::new(),
             batches:Vec::with_capacity(MAX_BATCHES),idle_commands:Vec::with_capacity(MAX_BATCHES),preflight:None,
-            output_pool:Arc::new(Mutex::new(OutputPool::default()))};
+            output_pool:Arc::new(Mutex::new(OutputPool::default())),output_bytes_hint:0};
         match DisplayImage::new(s.owner.clone(),width,height,None,mode!=0,vk::Semaphore::null()){
-            Ok(img)=>s.preflight=Some(img),
+            Ok(img)=>{
+                s.output_bytes_hint=img.charge.as_ref().unwrap().bytes;
+                let Some(limit)=output_limit(s.owner.adaptive_output_limit,s.output_bytes_hint)else{
+                    drop(img);s.dispose();return Err("compositor output capacity overflow".into());
+                };
+                let configured=s.owner.output_budget.lock().unwrap_or_else(|e|e.into_inner()).set_limit(limit);
+                if !configured{drop(img);s.dispose();return Err("compositor output budget configuration".into());}
+                s.preflight=Some(img);
+            },
             Err(e)=>{s.dispose();return Err(e);}
         }
         Ok(s)
@@ -485,9 +532,20 @@ impl Stream{
             // Check live Vulkan images only for genuinely ready entries.
             // Failed fences cannot permanently consume the bounded cache.
             // A successful consumer proof still does not retire the old VkImage.
-            pool.take_ready(needed,|b|self.batches.iter().any(|batch|
+            let ready=pool.take_ready(needed,|b|self.batches.iter().any(|batch|
                 batch.images.iter().any(|img|img.buffer as usize==b.buffer)),
-                |b|b.state_with(fence_state))
+                |b|b.state_with(fence_state));
+            let fresh=needed-ready.len();
+            let wanted=self.output_bytes_hint.saturating_mul(fresh as u64);
+            // Never hold the byte-ledger lock while dropping a cache token.
+            // Dropping optional refs is safe even if a separate consumer
+            // still owns the allocation; it does not assert fence completion.
+            while !pool.buffers.is_empty(){
+                let available=self.owner.output_budget.lock().unwrap_or_else(|e|e.into_inner()).remaining();
+                if available>=wanted{break;}
+                drop(pool.buffers.pop());
+            }
+            ready
         };
         let batch=Batch::record(self.owner.clone(),self.resident,a,b,past,next,self.width,self.height,phases,
             self.idle_commands.pop(),self.preflight.take(),recycled,self.mode!=0)?;
@@ -581,12 +639,13 @@ pub unsafe extern "C" fn ambient_svp_android_stream_lease_output(stream:*mut Str
         let Some(img)=s.batches.iter_mut().filter(|b|b.state==BatchState::Published)
             .flat_map(|b|b.images.iter_mut()).find(|img|img.buffer==buffer&&!img.leased)
             else{return ptr::null_mut();};
+        let Some(charge)=img.charge.clone()else{return ptr::null_mut();};
         let fd=if producer>=0{unsafe{libc::fcntl(producer,libc::F_DUPFD_CLOEXEC,0)}}else{-1};
         if producer>=0&&fd<0{return ptr::null_mut();}
         unsafe{AHardwareBuffer_acquire(buffer);}
         img.leased=true;
         Box::into_raw(Box::new(OutputLease{pool:s.output_pool.clone(),
-            buffer:RecycledBuffer{buffer:buffer as usize,producer:fd,consumer:-1}}))
+            buffer:RecycledBuffer{buffer:buffer as usize,producer:fd,consumer:-1,charge:Some(charge)}}))
     })).unwrap_or(ptr::null_mut())
 }
 // Takes the lease and the explicit previous-buffer release sync_file.
@@ -668,14 +727,14 @@ mod tests{
             let consumer=libc::eventfd(0,libc::EFD_CLOEXEC|libc::EFD_NONBLOCK);
             assert!(producer>=0&&consumer>=0);
             let signal=|fd|{let v=1u64;assert_eq!(libc::write(fd,(&v as *const u64).cast(),8),8);};
-            let b=RecycledBuffer{buffer:0,producer,consumer};
+            let b=RecycledBuffer{buffer:0,producer,consumer,charge:None};
             assert_eq!(std::mem::size_of::<SyncFileInfo>(),56);
             assert_eq!(b.state_with(fence_state),FenceState::Pending);
             signal(producer);
             assert_eq!(b.state_with(fence_state),FenceState::Failed,"eventfd is not a successful sync_file");
             signal(consumer);
             assert_eq!(b.state_with(fence_state),FenceState::Failed);
-            let missing=RecycledBuffer{buffer:0,producer:-1,consumer:-1};
+            let missing=RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:None};
             assert_eq!(missing.state_with(fence_state),FenceState::Failed);
             assert_eq!(fence_state(-1),FenceState::Ready);
             assert_eq!(fence_state(-2),FenceState::Failed);
@@ -683,11 +742,36 @@ mod tests{
             let fd=libc::eventfd(1,libc::EFD_CLOEXEC);
             assert!(fd>=0);
             let lease=Box::into_raw(Box::new(OutputLease{pool:pool.clone(),
-                buffer:RecycledBuffer{buffer:0,producer:-1,consumer:-1}}));
+                buffer:RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:None}}));
             ambient_svp_android_output_release(lease,fd);
             assert!(pool.lock().unwrap().buffers.is_empty());
             assert_eq!(libc::fcntl(fd,libc::F_GETFD),-1);
         }
+    }
+    #[test]
+    fn shared_output_charge_outlives_import_and_does_not_double_count(){
+        let budget=Arc::new(Mutex::new(ByteBudget::new(100)));
+        let image=OutputCharge::new(&budget,60).unwrap();
+        let callback=image.clone();
+        let cache=callback.clone();
+        assert_eq!(budget.lock().unwrap().remaining(),40);
+        assert!(OutputCharge::new(&budget,41).is_none());
+        assert!(OutputCharge::new(&budget,0).is_none());
+        drop(image);drop(callback);
+        assert_eq!(budget.lock().unwrap().remaining(),40);
+        let returned=RecycledBuffer{buffer:0,producer:-1,consumer:-1,charge:Some(cache)};
+        let (_,charge)=returned.take();
+        assert_eq!(budget.lock().unwrap().remaining(),40);
+        drop(charge);
+        assert_eq!(budget.lock().unwrap().remaining(),100);
+        assert!(budget.lock().unwrap().set_limit(20));
+        let active=OutputCharge::new(&budget,20).unwrap();
+        assert!(!budget.lock().unwrap().set_limit(19));
+        drop(active);
+        assert_eq!(budget.lock().unwrap().remaining(),20);
+        assert_eq!(output_limit(100,10),Some(240));
+        assert_eq!(output_limit(1000,10),Some(1000));
+        assert_eq!(output_limit(100,u64::MAX),None);
     }
     #[test]
     fn recycled_pool_removes_failed_entries_without_reusing_pending_or_busy(){
@@ -701,7 +785,7 @@ mod tests{
             let make_fd=||{let fd=libc::eventfd(0,libc::EFD_CLOEXEC|libc::EFD_NONBLOCK);assert!(fd>=0);fd};
             let failed=make_fd();let pending=make_fd();let busy=make_fd();let ready=make_fd();
             for consumer in [failed,pending,busy,ready]{
-                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer});
+                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer,charge:None});
             }
             let state=|b:&RecycledBuffer|if b.consumer==failed{Failed}else if b.consumer==pending{Pending}else{Ready};
             let selected=pool.take_ready(2,|b|b.consumer==busy,state);
@@ -721,7 +805,7 @@ mod tests{
             // on a preflight frame that needs no recycled output.
             let good=make_fd();let bad=make_fd();let also_bad=make_fd();
             for consumer in [good,bad,also_bad]{
-                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer});
+                pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer,charge:None});
             }
             let selected=pool.take_ready(1,|_|false,|b|if b.consumer==good{Ready}else{Failed});
             assert_eq!(selected.len(),1);
@@ -729,7 +813,7 @@ mod tests{
             for fd in [bad,also_bad]{assert_eq!(libc::fcntl(fd,libc::F_GETFD),-1);}
             drop(selected);
             let bad=make_fd();
-            pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer:bad});
+            pool.buffers.push(RecycledBuffer{buffer:0,producer:-1,consumer:bad,charge:None});
             assert!(pool.take_ready(0,|_|panic!("no output requested"),|_|Failed).is_empty());
             assert!(pool.buffers.is_empty());
             assert_eq!(libc::fcntl(bad,libc::F_GETFD),-1);
@@ -791,10 +875,14 @@ mod tests{
         assert!(commands.cache_exported_signals(std::slice::from_mut(&mut image)));
         assert_eq!(commands.idle_signals.len(),1,"retirement must not duplicate a semaphore");
         unsafe{AHardwareBuffer_acquire(buffer);}
+        let charge=image.charge.clone().unwrap();
+        let available=owner.output_budget.lock().unwrap().remaining();
         drop(image);
         commands.reset().unwrap();
         let mut new=DisplayImage::new(owner.clone(),64,64,Some(RecycledBuffer{
-            buffer:buffer as usize,producer:-1,consumer:-1}),false,commands.take_signal()).unwrap();
+            buffer:buffer as usize,producer:-1,consumer:-1,charge:Some(charge.clone())}),false,commands.take_signal()).unwrap();
+        assert!(Arc::ptr_eq(new.charge.as_ref().unwrap(),&charge));
+        assert_eq!(owner.output_budget.lock().unwrap().remaining(),available,"reimport must not double charge");
         assert_eq!(new.buffer,buffer);
         assert_eq!(new.signal,signal);
         assert!(!new.signal_exported);

@@ -23,14 +23,10 @@ const ERR_SOURCE_BUSY:&str="AHB allocation still in use";
 // This is an importer-local policy, not VK_EXT_memory_budget telemetry.
 // Count actual Vulkan requirements/import sizes, not estimated pixel sizes.
 fn image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
-    memory.memory_heaps.iter().take(memory.memory_heap_count as usize)
-        .filter(|heap|heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
-        .map(|heap|heap.size/8).max().unwrap_or(0).min(MAX_ACTIVE_AND_IDLE_BYTES)
+    crate::vulkan_memory::local_image_budget(memory,8,MAX_ACTIVE_AND_IDLE_BYTES)
 }
 fn idle_image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
-    memory.memory_heaps.iter().take(memory.memory_heap_count as usize)
-        .filter(|heap|heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL))
-        .map(|heap|heap.size/64).max().unwrap_or(0).min(MAX_IDLE_IMAGE_BYTES)
+    crate::vulkan_memory::local_image_budget(memory,64,MAX_IDLE_IMAGE_BYTES)
 }
 type Result<T>=std::result::Result<T,String>;
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
