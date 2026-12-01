@@ -379,6 +379,13 @@ static inline bool ambient_svp_hdr_apply_geometry(struct ambient_hdrplus *m,
     for(unsigned i=1;i<job->count;i++)m->windows[i].geometry=updated[i-1];
     return true;
 }
+static inline void ambient_svp_hdr_store_curve(struct ambient_hdrplus_window *p,const SvpHdrCurve *curve)
+{
+    p->tone_mapping=curve->count!=0;p->anchor_count=curve->count;
+    p->knee_x=curve->knee_x/4095.f;p->knee_y=curve->knee_y/4095.f;
+    memset(p->anchors,0,sizeof(p->anchors));
+    for(unsigned j=0;j<curve->count;j++)p->anchors[j]=curve->anchors[j]/1023.f;
+}
 static inline bool ambient_svp_hdr_apply_stats(struct ambient_hdrplus *m,
     const struct svp_placebo_hdr *job,int w,int h)
 {
@@ -405,10 +412,7 @@ static inline bool ambient_svp_hdr_apply_stats(struct ambient_hdrplus *m,
         }
         SvpHdrCurve curve;
         if(!svp_hdr_curve(peak,r->average,highlight,m->target_nits,&curve))return false;
-        p->tone_mapping=curve.count!=0;p->anchor_count=curve.count;
-        p->knee_x=curve.knee_x/4095.f;p->knee_y=curve.knee_y/4095.f;
-        memset(p->anchors,0,sizeof(p->anchors));
-        for(unsigned j=0;j<curve.count;j++)p->anchors[j]=curve.anchors[j]/1023.f;
+        ambient_svp_hdr_store_curve(p,&curve);
         if(!ambient_hdrplus_distribution_ordered(p,m->version)||
             (p->tone_mapping&&!ambient_hdrplus_usable_curve(p,m->target_nits)))return false;
     }
@@ -426,7 +430,7 @@ static inline bool ambient_svp_hdr_scene_compatible(const struct ambient_hdrplus
 static inline bool ambient_svp_hdr_apply_scene(struct ambient_hdrplus *m,const AmbientSvpHdrSceneResult *r)
 {
     if(!ambient_svp_hdr_scene_compatible(m)||m->version!=1||!r)return false;
-    struct ambient_hdrplus_window *p=&m->windows[0];
+    struct ambient_hdrplus_window updated=m->windows[0],*p=&updated;
     uint32_t schema[9];for(unsigned j=0;j<9;j++)schema[j]=p->histogram[j].percentage;
     if(!svp_hdr_scene_values_schema(r->maxscl,r->average,r->percentiles,r->fraction,schema))return false;
     uint32_t peak=0;
@@ -436,19 +440,19 @@ static inline bool ambient_svp_hdr_apply_scene(struct ambient_hdrplus *m,const A
     SvpHdrCurve curve={0};
     if(!isfinite(m->target_nits)||m->target_nits<0||(!m->target_nits&&p->tone_mapping)||
         (m->target_nits&&!svp_hdr_curve(peak,r->average,r->percentiles[8],m->target_nits,&curve)))return false;
-    p->tone_mapping=curve.count!=0;p->anchor_count=curve.count;
-    p->knee_x=curve.knee_x/4095.f;p->knee_y=curve.knee_y/4095.f;
-    memset(p->anchors,0,sizeof(p->anchors));
-    for(unsigned j=0;j<curve.count;j++)p->anchors[j]=curve.anchors[j]/1023.f;
-    return ambient_hdrplus_distribution_ordered(p,m->version)&&
-        (!p->tone_mapping||ambient_hdrplus_usable_curve(p,m->target_nits));
+    ambient_svp_hdr_store_curve(p,&curve);
+    if(!ambient_hdrplus_distribution_ordered(p,m->version)||
+        (p->tone_mapping&&!ambient_hdrplus_usable_curve(p,m->target_nits)))return false;
+    m->windows[0]=updated;return true;
 }
 static inline bool ambient_svp_hdr_apply_legacy_scene(struct ambient_hdrplus *m,const AmbientSvpHdrLegacyScene *r)
 {
     if(!ambient_svp_hdr_scene_compatible(m)||m->version!=0||!r||r->count!=m->window_count)return false;
-    struct ambient_hdrplus updated=*m;
+    struct ambient_hdrplus_window updated[3];
+    const size_t bytes=r->count*sizeof(*updated);
+    memcpy(updated,m->windows,bytes);
     for(unsigned w=0;w<r->count;w++){
-        struct ambient_hdrplus_window *p=&updated.windows[w];
+        struct ambient_hdrplus_window *p=&updated[w];
         const AmbientSvpHdrLegacyWindow *v=&r->windows[w];
         if(v->count>15||v->count!=p->histogram_count||v->fraction)return false;
         uint32_t peak=0,last=0;
@@ -464,15 +468,12 @@ static inline bool ambient_svp_hdr_apply_legacy_scene(struct ambient_hdrplus *m,
             last=v->percentiles[j];p->histogram[j].percentile=last/100000.f;
         }
         SvpHdrCurve curve={0};
-        if(!isfinite(updated.target_nits)||updated.target_nits<0||
-            (updated.target_nits&&!svp_hdr_curve(peak,v->average,v->count?last:peak,updated.target_nits,&curve)))return false;
-        p->tone_mapping=curve.count!=0;p->anchor_count=curve.count;
-        p->knee_x=curve.knee_x/4095.f;p->knee_y=curve.knee_y/4095.f;
-        memset(p->anchors,0,sizeof(p->anchors));
-        for(unsigned j=0;j<curve.count;j++)p->anchors[j]=curve.anchors[j]/1023.f;
-        if(!ambient_hdrplus_distribution_ordered(p,0)||(p->tone_mapping&&!ambient_hdrplus_usable_curve(p,updated.target_nits)))return false;
+        if(!isfinite(m->target_nits)||m->target_nits<0||
+            (m->target_nits&&!svp_hdr_curve(peak,v->average,v->count?last:peak,m->target_nits,&curve)))return false;
+        ambient_svp_hdr_store_curve(p,&curve);
+        if(!ambient_hdrplus_distribution_ordered(p,0)||(p->tone_mapping&&!ambient_hdrplus_usable_curve(p,m->target_nits)))return false;
     }
-    *m=updated;return true;
+    memcpy(m->windows,updated,bytes);return true;
 }
 static inline bool ambient_svp_hdr_scene_replay(struct ambient_svp_hdr_display *s,uint64_t index)
 {
