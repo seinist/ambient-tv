@@ -83,6 +83,73 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
         }
         log("PASS " + label + " real GLES shader, " + width + " to " + expected)
     }
+    // Compare the entire output of the same long-lived production program against
+    // a freshly linked instance. Repeated configure, changing input pixels, odd
+    // resize and return to the original dimensions must not expose stale targets.
+    fun patternedFrame(program: BaseGlShaderProgram, width: Int, height: Int,
+                       seed: Int, pts: Long): Pair<Pair<Int, Int>, ByteArray> {
+        val size = program.configure(width, height)
+        val input = GlUtil.createTexture(width, height, false)
+        textures += input
+        val bytes = ByteBuffer.allocateDirect(width * height * 4)
+        for (y in 0 until height) for (x in 0 until width) {
+            bytes.put(((x * 17 + y * 31 + seed * 71) and 255).toByte())
+            bytes.put(((x * 43 + y * 11 + seed * 29) and 255).toByte())
+            bytes.put(((x * 7 + y * 53 + seed * 97) and 255).toByte())
+            bytes.put(255.toByte())
+        }
+        bytes.position(0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+        GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
+            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
+        val output = GlUtil.createTexture(size.width, size.height, false)
+        textures += output
+        val fbo = GlUtil.createFboForTexture(output)
+        fbos += fbo
+        GlUtil.focusFramebufferUsingCurrentContext(fbo, size.width, size.height)
+        program.drawFrame(input, pts)
+        val pixels = ByteBuffer.allocateDirect(size.width * size.height * 4)
+        GLES20.glReadPixels(0, 0, size.width, size.height,
+            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+        GlUtil.checkGlError()
+        val result = ByteArray(pixels.capacity())
+        pixels.position(0)
+        pixels.get(result)
+        return (size.width to size.height) to result
+    }
+
+    fun executeLifecycle(key: String) {
+        val effect = Media3NeuralComputeEffect(key, 32, 32)
+        val reused = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
+        programs += reused
+        var first: ByteArray? = null
+        try {
+            val sequence = listOf(16 to 16, 16 to 16, 19 to 13, 16 to 16)
+            sequence.forEachIndexed { index, (width, height) ->
+                // Fresh reference on the same driver, not a baseline-build parity claim.
+                val fresh = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
+                try {
+                    val pts = index * 33_333L
+                    val expected = patternedFrame(fresh, width, height, index, pts)
+                    val actual = patternedFrame(reused, width, height, index, pts)
+                    check(actual.first == expected.first && actual.second.contentEquals(expected.second)) {
+                        "$key stale or divergent output after configure $index ($width x $height)"
+                    }
+                    if (index == 0) first = actual.second
+                    if (index == 1) check(!actual.second.contentEquals(checkNotNull(first))) {
+                        "$key output did not respond to changed input"
+                    }
+                } finally {
+                    fresh.release()
+                }
+            }
+            log("PASS $key full-frame repeated configure/resize parity")
+        } finally {
+            programs.remove(reused)
+            reused.release()
+        }
+    }
+
     try {
         val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
         val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
@@ -110,6 +177,10 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
         if (full) {
             for (key in MEDIA3_NEURAL_COMPUTE_SCALERS - setOf("artcnn16", "cunny_veryfast_soft")) {
                 execute(key, Media3NeuralComputeEffect(key, 32, 32), 16, 32)
+            }
+            // Three actual graphs that reduce the number of intermediate targets.
+            for (key in listOf("artcnn16", "artcnn32", "cunny_faster_soft_q")) {
+                executeLifecycle(key)
             }
         }
     } finally {
