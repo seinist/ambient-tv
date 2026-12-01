@@ -71,7 +71,32 @@ static void testVolume() {
     std::printf("PASS: %u PCM gain samples, 200000 concurrent control snapshots\n", cases);
 }
 
+static void testInvalidControls() {
+    AudioCallbackControls controls;
+    controls.setSpeed(2.0);
+    controls.setVolume(0.25f);
+    for (double invalid : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN(),
+                           std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+        controls.setSpeed(invalid);
+        assert(controls.snapshot().speed == 2.0);
+    }
+    const std::array<int16_t, 4> expected{32767, -32768, 0, 1234};
+    for (float invalid : {std::numeric_limits<float>::quiet_NaN(),
+                          std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()}) {
+        controls.setVolume(invalid);
+        assert(controls.snapshot().volume == 0.25f);
+        auto samples = expected;
+        applyAudioCallbackVolume(samples.data(), 2, invalid);
+        assert(samples == expected);
+    }
+    controls.setSpeed(0.5);
+    controls.setVolume(-1.0f);
+    assert(controls.snapshot().speed == 0.5 && controls.snapshot().volume == -1.0f);
+    std::puts("PASS: invalid controls preserve last valid settings and PCM");
+}
+
 int main() {
     testSnapshots();
     testVolume();
+    testInvalidControls();
 }
