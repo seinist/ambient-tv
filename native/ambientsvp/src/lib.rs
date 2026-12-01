@@ -866,13 +866,16 @@ impl AmbientSvp {
                     }
                     OutputTarget::Visit(visit) => {
                         let mut scratch = self.recycled_frames.pop().unwrap_or_default();
-                        scratch.resize(self.frame_len(), 0);
-                        let result = self.pool.install(|| self.smoother.render_into(self.output, &mut scratch, &self.frames, &self.builder));
-                        if result.is_ok() {
-                            novel = is_novel(&scratch);
-                            visit(&scratch);
-                        }
-                        self.recycle_frame(scratch);
+                        let result = self.pool.install(|| self.smoother.render_borrowed(
+                            self.output, &mut scratch, &self.frames, &self.builder));
+                        // Keep the foreign callback on the original caller
+                        // thread. Retained source or scratch is borrowed only
+                        // until the synchronous callback returns.
+                        let result = result.map(|data| {
+                            novel = is_novel(data);
+                            visit(data);
+                        });
+                        if scratch.capacity()!=0 { self.recycle_frame(scratch); }
                         result?;
                     }
                 }

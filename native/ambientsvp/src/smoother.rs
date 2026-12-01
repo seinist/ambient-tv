@@ -143,19 +143,42 @@ impl Smoother {
     pub fn render_into(&mut self,frame:i32,out:&mut [u8],frames:&BTreeMap<i32,Source>,
                        builder:&SuperBuilder)->Result<(),String>{
         if out.len()!=self.width*self.height*3/2{return Err("invalid output buffer length".into());}
-        if !self.engine.cpu_supported(){return Err("overlap must be even with CPU rendering".into());}
-        let last=self.last;
-        let vectors=&self.vectors;
-        match self.engine.prepare(frame,|k|vectors.get(&k.clamp(0,last)).map(|data|data.as_slice())){
+        match self.prepare_cpu(frame)?{
             Output::Copy(k)=>{out.copy_from_slice(self.source(frames,k)?);Ok(())}
+            Output::Render(job)=>self.render_prepared(&job,out,frames,builder),
+            Output::Gpu(_)=>Err("unexpected GPU job".into()),
+        }
+    }
+
+    // Only the visitor output contract may borrow a retained source directly.
+    // The returned slice is tied to both owners, not to the temporary job.
+    // The caller executes its callback after the session pool returns.
+    pub fn render_borrowed<'a>(&mut self,frame:i32,scratch:&'a mut Vec<u8>,
+        frames:&'a BTreeMap<i32,Source>,builder:&SuperBuilder)->Result<&'a [u8],String>{
+        match self.prepare_cpu(frame)?{
+            Output::Copy(k)=>self.source(frames,k),
             Output::Render(job)=>{
-                self.ensure_super(frames,builder,job.n)?;
-                self.ensure_super(frames,builder,job.n+1)?;
-                self.render_job(&job,self.view(frames,job.n)?,self.view(frames,job.n+1)?,out);
-                Ok(())
+                scratch.resize(self.width*self.height*3/2,0);
+                self.render_prepared(&job,scratch,frames,builder)?;
+                Ok(scratch.as_slice())
             }
             Output::Gpu(_)=>Err("unexpected GPU job".into()),
         }
+    }
+
+    fn prepare_cpu(&mut self,frame:i32)->Result<Output,String>{
+        if !self.engine.cpu_supported(){return Err("overlap must be even with CPU rendering".into());}
+        let last=self.last;
+        let vectors=&self.vectors;
+        Ok(self.engine.prepare(frame,|k|vectors.get(&k.clamp(0,last)).map(|data|data.as_slice())))
+    }
+
+    fn render_prepared(&mut self,job:&Job,out:&mut[u8],frames:&BTreeMap<i32,Source>,
+        builder:&SuperBuilder)->Result<(),String>{
+        self.ensure_super(frames,builder,job.n)?;
+        self.ensure_super(frames,builder,job.n+1)?;
+        self.render_job(job,self.view(frames,job.n)?,self.view(frames,job.n+1)?,out);
+        Ok(())
     }
 
     fn render_job(&self, job: &Job, current: Frame<'_>, next: Frame<'_>, out: &mut [u8]) {
@@ -285,7 +308,7 @@ mod tests{
                     previous=Some(sf);
                 }
                 assert!(lazy.expanded.is_empty());
-                let (mut a,mut b,mut c)=(vec![0;builder.source_len()],vec![0;builder.source_len()],vec![0;builder.source_len()]);
+                let (mut a,mut b,mut scratch)=(vec![0;builder.source_len()],vec![0;builder.source_len()],Vec::new());
                 for n in 0..reference.output_frames(){
                     assert_eq!(lazy.plan(n),reference.plan(n));
                     // Simulate switching from GPU planning to CPU rendering
@@ -302,9 +325,13 @@ mod tests{
                     }
                     reference.render_into(n,&mut a).unwrap();
                     lazy.render_into(n,&mut b,&frames,&builder).unwrap();
-                    eager.render_into(n,&mut c,&frames,&builder).unwrap();
+                    let before=scratch.capacity();
+                    let c=eager.render_borrowed(n,&mut scratch,&frames,&builder).unwrap();
                     assert_eq!(a,b,"lazy pel={pel} algo={algo} output={n}");
-                    assert_eq!(a,c,"eager pel={pel} algo={algo} output={n}");
+                    assert_eq!(a.as_slice(),c,"eager borrowed pel={pel} algo={algo} output={n}");
+                    if frames.values().any(|source|std::ptr::eq(source.data.as_ptr(),c.as_ptr())){
+                        assert_eq!(scratch.capacity(),before,"copy path must not allocate");
+                    }
                 }
                 if pel==1{assert!(lazy.expanded.is_empty());}
                 lazy.forget_before(8);
@@ -313,6 +340,20 @@ mod tests{
         }
         });
         }
+    }
+
+    #[test]
+    fn first_cpu_copy_borrows_original_picture_without_scratch(){
+        let builder=SuperBuilder::new(96,66,1).unwrap();
+        let analyser=svpflow1_vs::Analyser::new(&builder,16,16,2,3).unwrap();
+        let mut smoother=Smoother::new(96,66,24,1,8,
+            "{rate:{abs:true,num:60,den:1},algo:13,gpu:false}",&analyser.vector_header()).unwrap();
+        let frames=BTreeMap::from([(0,Source{data:vec![128;builder.source_len()],pts:0})]);
+        let mut scratch=Vec::new();
+        let picture=smoother.render_borrowed(0,&mut scratch,&frames,&builder).unwrap();
+        assert_eq!(picture.as_ptr(),frames[&0].data.as_ptr());
+        assert_eq!(picture,&frames[&0].data[..]);
+        assert_eq!(scratch.capacity(),0);
     }
 
     #[test]
