@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.ui.theme.AmbientTvTheme
+import com.ambient.tv.domain.model.VideoChapter
 import com.ambient.tv.util.createAndroidComposeRule
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -52,6 +53,34 @@ class PlayerTimelineAnimationTest {
             val progress = if (it % 2 == 0) random.nextFloat() else Float.fromBits(random.nextInt())
             val fraction = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
             assertEquals(Math.round(max * fraction).coerceIn(min, max), playerOsdProgressWidth(min, max, progress))
+        }
+    }
+
+    @Test fun chapterGapFractionsPreserveOrderEndpointsAndPixelRounding() {
+        val random = Random(642)
+        repeat(4000) { iteration ->
+            val duration = when (iteration % 4) {
+                0 -> 0L
+                1 -> Long.MAX_VALUE
+                else -> random.nextLong(1L, 2_000_000L)
+            }
+            val chapters = List(random.nextInt(0, 101)) {
+                VideoChapter(when (random.nextInt(5)) {
+                    0 -> 0L
+                    1 -> duration
+                    2 -> Long.MIN_VALUE
+                    else -> random.nextLong(-1L, 2_000_000L)
+                })
+            }
+            val fractions = seekChapterGapFractions(chapters, duration)
+            for (width in listOf(0f, 137f, 1920f, 3840f)) {
+                val expected = chapters.filter { it.startMs > 0L && it.startMs < duration }
+                    .map { (it.startMs.toDouble() / duration).toFloat().coerceIn(0f, 1f) * width }
+                assertEquals(expected.size, fractions.size)
+                for (index in fractions.indices) {
+                    assertEquals(expected[index].toRawBits(), (fractions[index] * width).toRawBits())
+                }
+            }
         }
     }
 
