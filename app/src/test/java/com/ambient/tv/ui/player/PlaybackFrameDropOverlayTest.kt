@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -39,7 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = PlaybackSeekStopTest.PreferencesApplication::class)
+@Config(sdk = [35], application = PlaybackSeekStopTest.PreferencesApplication::class, qualifiers = "w960dp-h1200dp-port-mdpi")
 class PlaybackFrameDropOverlayTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -126,14 +125,9 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        val autoAdvance = rule.mainClock.autoAdvance
-        try {
-            // performScrollTo repeats until layout acknowledges each ScrollBy action.
-            rule.mainClock.autoAdvance = true
-            rule.onNodeWithText(title).performScrollTo()
-        } finally {
-            rule.mainClock.autoAdvance = autoAdvance
-        }
+        // A tall viewport keeps these settings rows visible. Never auto-advance an
+        // active graph's frame clock until global idleness: its animation is continuous.
+        // This fixture tests overlay lifetime, not the scroll implementation.
         settle()
         rule.onNodeWithText(title).assertIsDisplayed().performClick()
     }
