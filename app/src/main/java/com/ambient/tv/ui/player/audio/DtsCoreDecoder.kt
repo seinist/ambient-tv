@@ -70,6 +70,7 @@ internal class DtsHdDecoder(
 ) : Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException> {
     @Volatile var delegate: Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException>? = null
         private set
+    var onReleased: (() -> Unit)? = null
     private var staging: DecoderInputBuffer? = null
     private var delegateChosenByEos = false
     private var startTimeUs = 0L
@@ -135,7 +136,11 @@ internal class DtsHdDecoder(
         }
     }
 
-    override fun release() { delegate?.release() }
+    override fun release() {
+        onReleased?.invoke()
+        onReleased = null
+        try { delegate?.release() } finally { delegate = null; staging = null }
+    }
 }
 
 /** End of stream or empty input never forces a decode; only a data packet without core does. */
