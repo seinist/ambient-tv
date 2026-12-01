@@ -878,7 +878,11 @@ object BackgroundPlaybackSession {
 
     private fun invalidateAudioFocusResume() {
         val current = snapshot.value
-        mutableSnapshot.value = current.copy(focusPauseEpoch = current.focusPauseEpoch + 1)
+        // Publish the revoked intent together with its epoch. A Main.immediate
+        // collector must not see the old wantsToPlay and reacquire focus during Pause.
+        mutableSnapshot.value = current.copy(
+            focusPauseEpoch = current.focusPauseEpoch + 1, wantsToPlay = false,
+        )
     }
 
     internal fun resumeAfterAudioFocus(owner: Pair<Long, Long>): Boolean {
