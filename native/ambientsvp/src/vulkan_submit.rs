@@ -1,8 +1,10 @@
-//! Fixed-size submit data for the AHB RGB and NV12/P010 import paths.
+//! Fixed-size submit data and push constants for native Vulkan paths.
+#[cfg(any(test, target_os = "android"))]
 use ash::vk;
 
 /// At most one binary producer wait and two timeline destinations; the
 /// binary export signal is always first. Keep values and handles in lockstep.
+#[cfg(any(test, target_os = "android"))]
 pub(crate) struct AhbSubmitSync {
     waits: [vk::Semaphore; 3],
     wait_values: [u64; 3],
@@ -12,6 +14,7 @@ pub(crate) struct AhbSubmitSync {
     signal_count: usize,
 }
 
+#[cfg(any(test, target_os = "android"))]
 impl AhbSubmitSync {
     pub(crate) fn new(
         wait: vk::Semaphore,
@@ -48,12 +51,23 @@ impl AhbSubmitSync {
     pub(crate) fn signal_values(&self) -> &[u64] { &self.signal_values[..self.signal_count] }
 }
 
-pub(crate) fn ahb_push_constants(words: [u32; 6]) -> [u8; 24] {
-    let mut bytes = [0; 24];
+// Match Vulkan's host-native u32 layout without allocation or pointer casts.
+fn push_constant_bytes<const WORDS: usize, const BYTES: usize>(words: [u32; WORDS]) -> [u8; BYTES] {
+    assert_eq!(BYTES, WORDS * 4);
+    let mut bytes = [0; BYTES];
     for (out, word) in bytes.chunks_exact_mut(4).zip(words) {
         out.copy_from_slice(&word.to_ne_bytes());
     }
     bytes
+}
+
+pub(crate) fn resident_push_constants(words: [u32; 4]) -> [u8; 16] {
+    push_constant_bytes(words)
+}
+
+#[cfg(any(test, target_os = "android"))]
+pub(crate) fn ahb_push_constants(words: [u32; 6]) -> [u8; 24] {
+    push_constant_bytes(words)
 }
 
 #[cfg(test)]
@@ -97,5 +111,13 @@ mod tests {
         let words = [1, 0x12345678, 1920, 1080, 2048, 1088];
         let reference: Vec<_> = words.into_iter().flat_map(u32::to_ne_bytes).collect();
         assert_eq!(ahb_push_constants(words).as_slice(), reference.as_slice());
+        let mut state = 613u32;
+        for _ in 0..10_000 {
+            let words: [u32; 4] = std::array::from_fn(|_| {
+                state ^= state << 13; state ^= state >> 17; state ^= state << 5; state
+            });
+            let reference: Vec<_> = words.into_iter().flat_map(u32::to_ne_bytes).collect();
+            assert_eq!(resident_push_constants(words).as_slice(), reference.as_slice());
+        }
     }
 }

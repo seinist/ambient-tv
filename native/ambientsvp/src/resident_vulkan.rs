@@ -425,7 +425,7 @@ impl Pipeline{
         Ok(p)
     }
     unsafe fn dispatch(&self,cmd:vk::CommandBuffer,set:vk::DescriptorSet,words:[u32;4],x:u32,y:u32){
-        let bytes:Vec<u8>=words.into_iter().flat_map(u32::to_ne_bytes).collect();
+        let bytes=crate::vulkan_submit::resident_push_constants(words);
         unsafe{
             self.device.cmd_bind_pipeline(cmd,vk::PipelineBindPoint::COMPUTE,self.pipeline);
             self.device.cmd_bind_descriptor_sets(cmd,vk::PipelineBindPoint::COMPUTE,self.layout,0,&[set],&[]);

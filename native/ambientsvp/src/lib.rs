@@ -18,7 +18,7 @@ pub mod resident;
 mod resident_vulkan;
 #[cfg(feature = "vulkan")]
 mod vulkan_memory;
-#[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
+#[cfg(feature = "vulkan")]
 mod vulkan_submit;
 #[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
 mod vulkan_idle_pool;
