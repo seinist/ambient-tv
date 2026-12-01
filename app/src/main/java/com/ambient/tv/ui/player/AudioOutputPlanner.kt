@@ -229,39 +229,99 @@ internal data class AudioCodecRejectSnapshot(
     val rejected: Set<String> = emptySet(),
     val dtsCoreMissing: Boolean = false,
     val version: Int = 0,
+    val sourceKey: Any? = null,
+    val dtsKey: Any? = null,
+    val decoderToken: Any? = null,
+    val retired: Boolean = false,
 )
 
-/** Compatibility owner for the current playback. All mutations publish one atomic snapshot. */
-object AudioCodecRejects {
+/** One playback owner, never process-global. Decoder callbacks carry their own token. */
+internal class AudioCodecRejects {
     private val state = java.util.concurrent.atomic.AtomicReference(AudioCodecRejectSnapshot())
 
     val version: Int get() = state.get().version
-    val dtsCoreMissing: Boolean get() = state.get().dtsCoreMissing
+    val dtsCoreMissing: Boolean get() = current().dtsCoreMissing
 
-    internal fun current(): AudioCodecRejectSnapshot = state.get()
+    internal fun current(sourceKey: Any? = null): AudioCodecRejectSnapshot {
+        val snapshot = state.get()
+        val key = sourceKey ?: snapshot.sourceKey
+        return snapshot.copy(
+            rejected = if (sourceKey == null || snapshot.sourceKey == null || snapshot.sourceKey == key)
+                snapshot.rejected else emptySet(),
+            dtsCoreMissing = snapshot.dtsCoreMissing && snapshot.dtsKey == key,
+        )
+    }
 
-    private inline fun change(transform: (AudioCodecRejectSnapshot) -> AudioCodecRejectSnapshot) {
+    private inline fun change(transform: (AudioCodecRejectSnapshot) -> AudioCodecRejectSnapshot): Boolean {
         while (true) {
             val old = state.get()
             val next = transform(old)
-            if (next == old) return
-            if (state.compareAndSet(old, next.copy(version = old.version + 1))) return
+            if (next == old) return false
+            if (state.compareAndSet(old, next.copy(version = old.version + 1))) return true
         }
     }
 
-    fun clear() = change { it.copy(rejected = emptySet(), dtsCoreMissing = false) }
+    /** A selected stream change clears sink failures. A decoder may already have inspected
+     * the incoming format before the UI receives onTracksChanged. Keep only matching facts. */
+    fun selectStream(key: Any): Boolean {
+        return change { old ->
+            if (old.retired || old.sourceKey == key) old
+            else old.copy(
+                sourceKey = key,
+                rejected = if (old.sourceKey == null) old.rejected else emptySet(),
+                dtsCoreMissing = old.dtsCoreMissing && old.dtsKey == key,
+                dtsKey = old.dtsKey.takeIf { it == key },
+            )
+        }
+    }
+
+    fun clear() { change { if (it.retired) it else AudioCodecRejectSnapshot(version = it.version) } }
 
     /** The output is back; missing DTS core remains a source fact. */
-    fun clearOutputRejects() = change { it.copy(rejected = emptySet()) }
+    fun clearOutputRejects() { change { if (it.retired) it else it.copy(rejected = emptySet()) } }
 
-    fun markDtsCoreMissing() = change { it.copy(dtsCoreMissing = true) }
+    fun beginDecoder(key: Any): Any {
+        val token = Any()
+        change { old ->
+            if (old.retired) old else old.copy(
+                decoderToken = token,
+                dtsCoreMissing = old.dtsCoreMissing && old.dtsKey == key,
+                dtsKey = key,
+            )
+        }
+        return token
+    }
+
+    fun markDtsCoreMissing(key: Any? = null, token: Any? = null) {
+        change { old ->
+            if (old.retired || token != null && (old.decoderToken !== token || old.dtsKey != key)) old
+            else old.copy(dtsCoreMissing = true, dtsKey = key ?: old.sourceKey)
+        }
+    }
+
+    fun finishDecoder(token: Any) {
+        change { if (it.decoderToken === token) it.copy(decoderToken = null) else it }
+    }
 
     fun reject(codec: String?) {
         val key = normalizeSourceCodec(codec) ?: return
-        change { it.copy(rejected = it.rejected + key) }
+        change { if (it.retired) it else it.copy(rejected = it.rejected + key) }
     }
 
-    fun snapshot(): Set<String> = state.get().rejected.toSet()
+    /** Called before a released owner is handed off. Facts are frozen, never shared mutably. */
+    fun retire() { change { it.copy(retired = true, decoderToken = null) } }
+
+    fun restore(previous: AudioCodecRejects, retainOutput: Boolean) {
+        val snapshot = previous.state.get()
+        change { old ->
+            if (old.retired) old else snapshot.copy(
+                rejected = if (retainOutput) snapshot.rejected else emptySet(),
+                decoderToken = null, retired = false, version = old.version,
+            )
+        }
+    }
+
+    fun snapshot(): Set<String> = current().rejected
 }
 
 /** One automatic MPV hand-off per stream, so a failed MPV init cannot bounce forever. */
