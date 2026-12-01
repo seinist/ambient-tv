@@ -1006,6 +1006,35 @@ val verifyAppNativeMediaInputs = tasks.register("verifyAppNativeMediaInputs") {
                     "\nRun ./build.sh (or the Spotify/projectM/SVP native build scripts) before invoking Android packaging directly."
             )
         }
+        // Direct Gradle packaging can bypass the native publisher. Reject an
+        // invalid ELF or the wrong ABI without requiring a private build receipt.
+        fun slangElfMatchesAbi(file: File, abi: String): Boolean {
+            val (elfClass, machine) = when (abi) {
+                "arm64-v8a" -> 2 to 183
+                "armeabi-v7a" -> 1 to 40
+                "x86" -> 1 to 3
+                "x86_64" -> 2 to 62
+                else -> return false
+            }
+            val headerSize = if (elfClass == 2) 64 else 52
+            val header = file.inputStream().use { it.readNBytes(headerSize) }
+            if (header.size != headerSize || file.length() <= headerSize) return false
+            val data = java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            return data.getInt(0) == 0x464c457f && header[4].toInt() == elfClass &&
+                header[5].toInt() == 1 && header[6].toInt() == 1 &&
+                data.getShort(16).toInt() == 3 && data.getShort(18).toInt() == machine &&
+                data.getInt(20) == 1 && data.getShort(if (elfClass == 2) 52 else 40).toInt() == headerSize
+        }
+        val invalidSlang = required.filter { file ->
+            file.name == "liblibrashader_capi.so" && !slangElfMatchesAbi(file, file.parentFile.name)
+        }
+        if (invalidSlang.isNotEmpty()) {
+            throw GradleException(
+                "Invalid ELF header or wrong ABI in librashader native libraries:\n" +
+                    invalidSlang.joinToString("\n") { " - ${it.relativeTo(rootDir)}" } +
+                    "\nRebuild the affected ABI with scripts/build_librashader_android.sh."
+            )
+        }
     }
 }
 
