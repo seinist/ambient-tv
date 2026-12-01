@@ -71,6 +71,75 @@ class UiRenderHdrIndependenceTest {
         }
     }
 
+    @Test fun failedConversionCleanupRevokesWindowAndBlocksReplacementOwner() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val window = activity.get().window
+            val state = UiHdrState(window)
+            val previous = RecordingPlayer(failOnRevoke = true)
+            val next = RecordingPlayer()
+            try {
+                state.update(eligible, "video")
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                state.update(eligible, "video")
+                state.updateVideoConversion(previous, request, enabled = true)
+                assertEquals(ActivityInfo.COLOR_MODE_HDR, window.colorMode)
+
+                state.updateVideoConversion(next, request, enabled = true)
+                assertEquals(listOf(request, null), previous.requests)
+                assertEquals(emptyList<SdrToHdrRequest?>(), next.requests)
+                assertEquals(SdrToHdrStatus.FAILED, state.sdrToHdrStatus)
+                assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, window.colorMode)
+                assertEquals(1f, state.requestedWindowHeadroom, 0f)
+                assertEquals(1f, state.headroom, 0f)
+                org.junit.Assert.assertTrue(state.failed)
+
+                state.update(eligible, "next")
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
+                state.update(eligible, "next")
+                state.updateVideoConversion(next, request, enabled = true)
+                assertEquals(emptyList<SdrToHdrRequest?>(), next.requests)
+                assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, window.colorMode)
+            } finally { state.reset() }
+        }
+    }
+
+    @Test fun nestedUnknownPopupsSuspendOnceAndOnlyResumeAfterLastClose() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val window = activity.get().window
+            val state = UiHdrState(window)
+            val requests = mutableListOf<SdrToHdrRequest?>()
+            val lease = recordingLease(false, requests)
+            try {
+                state.attachAmbient(lease)
+                state.updateAmbient(eligible, request, "ambient")
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                state.updateAmbient(eligible, request, "ambient")
+                assertEquals(ActivityInfo.COLOR_MODE_HDR, window.colorMode)
+                val before = requests.size
+                state.openPopup()
+                state.openPopup()
+                assertEquals(before + 1, requests.size)
+                assertEquals(null, requests.last())
+                assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, window.colorMode)
+                state.closePopup()
+                org.junit.Assert.assertTrue(state.suspended)
+                state.update(eligible, "ambient")
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                state.update(eligible, "ambient")
+                assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, window.colorMode)
+                state.closePopup()
+                assertFalse(state.suspended)
+                state.update(eligible, "ambient")
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                state.update(eligible, "ambient")
+                assertEquals(ActivityInfo.COLOR_MODE_HDR, window.colorMode)
+            } finally {
+                state.detachAmbient(lease)
+                state.reset()
+            }
+        }
+    }
+
     @Test fun nativeOutputOwnsUiWithoutStartingVideoConversion() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val window = activity.get().window
@@ -181,10 +250,11 @@ class UiRenderHdrIndependenceTest {
             if (request == null) SdrToHdrStatus.OFF else SdrToHdrStatus.ACTIVE
         }
 
-    private class RecordingPlayer : PlaybackHandle {
+    private class RecordingPlayer(private val failOnRevoke: Boolean = false) : PlaybackHandle {
         val requests = mutableListOf<SdrToHdrRequest?>()
         override fun updateSdrToHdr(request: SdrToHdrRequest?): SdrToHdrStatus {
             requests += request
+            if (request == null && failOnRevoke) error("Conversion cleanup failed")
             return if (request == null) SdrToHdrStatus.OFF else SdrToHdrStatus.ACTIVE
         }
         override fun status() = PlaybackStatus(playing = true, positionMs = 30_000L, durationMs = 300_000L)
