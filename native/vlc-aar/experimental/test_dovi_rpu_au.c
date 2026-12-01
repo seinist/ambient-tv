@@ -41,7 +41,48 @@ static void test_payload_start_codes(void)
         assert(a==c);
     }
 }
+static void test_fel_strip_ranges(void)
+{
+    const unsigned modes[]={0,1,2,4};
+    uint8_t input[2048],expected[2048],work[2048];
+    for(unsigned m=0;m<sizeof(modes)/sizeof(modes[0]);++m){
+        unsigned width=modes[m];
+        for(unsigned pattern=0;pattern<6;++pattern){
+            size_t n=0,kept=0,last_header=0;
+            for(unsigned j=0;j<96;++j){
+                const bool el=pattern==1||(pattern==2&&j%2==0)||
+                    (pattern==3&&j==0)||(pattern==4&&j==95)||(pattern==5&&j==48);
+                size_t start=n;
+                unsigned len=5+j%7;
+                if(width){
+                    for(unsigned k=0;k<width;++k)input[n++]=(uint8_t)(len>>(8*(width-1-k)));
+                }else{
+                    input[n++]=0;input[n++]=0;
+                    if(j%2)input[n++]=0;
+                    input[n++]=1;
+                }
+                last_header=n;
+                input[n++]=el?0x7e:0x26;input[n++]=1;
+                if(el){input[n++]=0x26;input[n++]=1;}
+                while(n-last_header<len)input[n++]=0x55;
+                if(!el){memcpy(expected+kept,input+start,n-start);kept+=n-start;}
+            }
+            memcpy(work,input,n);
+            size_t size=n;
+            assert(ambient_fel_strip_el_framed(work,&size,width)==(kept!=0));
+            if(kept){assert(size==kept&&!memcmp(work,expected,kept));}
+            else{assert(size==n&&!memcmp(work,input,n));}
+            // Corrupt the final header, after any cached ranges/overflow.
+            // The complete AU must be rejected before the first write.
+            input[last_header+1]=0;
+            memcpy(work,input,n);size=n;
+            assert(!ambient_fel_strip_el_framed(work,&size,width));
+            assert(size==n&&!memcmp(work,input,n));
+        }
+    }
+}
 int main(void) {
+    test_fel_strip_ranges();
     test_payload_start_codes();
     // Ordinary slice, RPU, suffix SEI; both 3- and 4-byte start codes.
     const uint8_t annexb[]={0,0,1,0x26,1,0x80,0,0,0,1,0x7c,1,25,8,0,0,3,1,0x80,0,0,1,0x50,1,0x80};
