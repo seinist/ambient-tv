@@ -30,7 +30,7 @@ internal fun sectionContinueWatching(
     return result
 }
 
-private data class RankedSectionItem<T, K>(val item: T, val key: K, val index: Int)
+private class RankedSectionItem<T, K>(var item: T, var key: K, var index: Int)
 
 /**
  * The first [limit] entries of a stable descending sort, excluding null keys.
@@ -55,8 +55,12 @@ internal fun <T, K : Comparable<K>> sectionTopRanked(
             heap.add(RankedSectionItem(item, rank, index))
         } else if (rank.compareTo(heap.element().key) > 0) {
             // Equal keys arrive later and must never displace an earlier item.
-            heap.remove()
-            heap.add(RankedSectionItem(item, rank, index))
+            // Recycle the evicted node only after removal, so no heap key changes in place.
+            val entry = heap.remove()
+            entry.item = item
+            entry.key = rank
+            entry.index = index
+            heap.add(entry)
         }
     }
     return heap.sortedWith(worstFirst.reversed()).map { it.item }
