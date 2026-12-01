@@ -41,9 +41,9 @@ internal fun media3ComputeSharedMemoryBytes(pass: Media3ComputePass, source: Str
 }
 
 internal fun media3PrepareComputeModel(
-    passes: List<Media3ComputePass>, preferSharedDot: Boolean = false,
+    passes: List<Media3ComputePass>,
 ): Media3PreparedComputeModel? {
-    val sources = passes.map { media3ComputeShader(it, preferSharedDot) }
+    val sources = passes.map(::media3ComputeShader)
     val metadata = passes.mapIndexed { i, pass ->
         val shared = media3ComputeSharedMemoryBytes(pass, sources[i]) ?: return null
         pass.copy(source = "", sharedMemoryBytes = shared)
