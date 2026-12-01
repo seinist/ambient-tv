@@ -86,7 +86,7 @@ internal class Media3Intermediate(val texture: Int, val fbo: Int) {
 
 /**
  * Half-float target where the context can render to and filter it (MPV keeps its intermediate
- * passes at 16 bit too), else RGBA8. [highPrecision] (HDR chains) always uses Media3's own.
+ * passes at 16 bit too), else RGBA8. [highPrecision] (HDR chains) retains Media3's texture layout.
  * Share [capabilities] only within a synchronous allocation batch in the same context.
  */
 internal fun media3Intermediate(
@@ -95,8 +95,7 @@ internal fun media3Intermediate(
 ): Media3Intermediate {
     if (!highPrecision) halfFloatTexture(width, height, capabilities)?.let { return it }
     return try {
-        val texture = GlUtil.createTexture(width, height, highPrecision)
-        if (texture == 0) throw VideoFrameProcessingException("Intermediate texture allocation returned zero")
+        val texture = media3CreateCompatibleTexture(width, height, highPrecision)
         media3AttachIntermediate(texture, capabilities.es3)
             ?: throw VideoFrameProcessingException("Intermediate framebuffer incomplete")
     } catch (e: GlUtil.GlException) {
@@ -141,26 +140,50 @@ internal fun media3CreateHalfFloatStorage(width: Int, height: Int): Int =
     checkNotNull(media3AllocateHalfFloatTexture(width, height, es3 = true, strict = true))
 
 /** Same texture layout and sampling for framebuffer targets and storage-only images. */
-private fun media3AllocateHalfFloatTexture(width: Int, height: Int, es3: Boolean, strict: Boolean): Int? {
+private fun media3AllocateHalfFloatTexture(width: Int, height: Int, es3: Boolean, strict: Boolean): Int? =
+    media3AllocateTextureName(if (strict) "Neural storage texture allocation failed" else null) { texture ->
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        if (es3) {
+            GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, width, height)
+        } else {
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0,
+                GLES20.GL_RGBA, GL_HALF_FLOAT_OES, null)
+        }
+    }
+
+/** Retain Media3 1.11.1's mutable fallback formats and sampler setup, but own the name immediately. */
+private fun media3CreateCompatibleTexture(width: Int, height: Int, highPrecision: Boolean): Int {
+    val maxSize = media3MaxTextureSize()
+    GlUtil.checkGlError()
+    check(maxSize > 0) { "Create a OpenGL context first or run the GL methods on an OpenGL thread." }
+    if (width < 0 || height < 0) throw GlUtil.GlException("width or height is less than 0")
+    if (width > maxSize || height > maxSize)
+        throw GlUtil.GlException("width or height is greater than GL_MAX_TEXTURE_SIZE $maxSize")
+    return checkNotNull(media3AllocateTextureName("Intermediate texture allocation returned zero") { texture ->
+        GlUtil.bindTexture(GLES20.GL_TEXTURE_2D, texture, GLES20.GL_LINEAR)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0,
+            if (highPrecision) GLES30.GL_RGBA16F else GLES20.GL_RGBA,
+            width, height, 0, GLES20.GL_RGBA,
+            if (highPrecision) GLES30.GL_HALF_FLOAT else GLES20.GL_UNSIGNED_BYTE, null)
+    })
+}
+
+/** Null failureMessage allows the existing optional FP16 fallback; all other paths are strict. */
+private inline fun media3AllocateTextureName(failureMessage: String?, allocate: (Int) -> Unit): Int? {
+    val strict = failureMessage != null
     val name = IntArray(1)
     try {
         GLES20.glGenTextures(1, name, 0)
         val texture = name[0]
-        if (media3HalfFloatAllocationSucceeded(strict) && texture != 0) {
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-            if (es3) {
-                GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, width, height)
-            } else {
-                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0,
-                    GLES20.GL_RGBA, GL_HALF_FLOAT_OES, null)
-            }
-            if (media3HalfFloatAllocationSucceeded(strict)) return texture
+        if (media3TextureAllocationSucceeded(strict) && texture != 0) {
+            allocate(texture)
+            if (media3TextureAllocationSucceeded(strict)) return texture
         }
-        if (strict) throw VideoFrameProcessingException("Neural storage texture allocation failed")
+        if (failureMessage != null) throw VideoFrameProcessingException(failureMessage)
     } catch (failure: Throwable) {
         if (name[0] != 0) media3ShaderRollback(failure) { GlUtil.deleteTexture(name[0]) }
         throw failure
@@ -169,8 +192,8 @@ private fun media3AllocateHalfFloatTexture(width: Int, height: Int, es3: Boolean
     return null
 }
 
-private fun media3HalfFloatAllocationSucceeded(strict: Boolean): Boolean {
-    // Keep diagnostic GL exceptions for mandatory compute images, while the
+private fun media3TextureAllocationSucceeded(strict: Boolean): Boolean {
+    // Keep diagnostic GL exceptions for mandatory allocations, while the
     // optional framebuffer path may try its existing compatible alternative.
     if (strict) {
         GlUtil.checkGlError()
