@@ -89,7 +89,7 @@ class IntroDrawResourceTest {
         rule.setContent {
             val w = width.value
             val resources = remember { IntroDrawResources() }
-            Box {
+            Box(Modifier.testTag("comparison")) {
                 Canvas(Modifier.size(w, 120.dp).drawWithContent { if (referenceVisible.value) drawContent() }.background(Color.Black).testTag("reference")) {
                     val point = Offset(size.width * .45f + offset.floatValue, size.height * .5f)
                     val radius = size.maxDimension * .5f
@@ -134,9 +134,9 @@ class IntroDrawResourceTest {
             }
             // Draw both at the same screen origin without recreating the cached resources.
             rule.runOnIdle { referenceVisible.value = true }
-            val a = rule.onNodeWithTag("reference").captureToImage().toPixelMap()
+            val a = rule.onNodeWithTag("comparison").captureToImage().toPixelMap()
             rule.runOnIdle { referenceVisible.value = false }
-            val b = rule.onNodeWithTag("candidate").captureToImage().toPixelMap()
+            val b = rule.onNodeWithTag("comparison").captureToImage().toPixelMap()
             assertEquals(a.width, b.width)
             assertEquals(a.height, b.height)
             for (y in 0 until a.height) for (x in 0 until a.width)
