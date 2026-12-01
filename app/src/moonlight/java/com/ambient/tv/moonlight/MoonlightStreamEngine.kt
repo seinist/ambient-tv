@@ -1021,11 +1021,11 @@ class MoonlightStreamEngine @Inject constructor(
                         AudioManager.AUDIOFOCUS_LOSS -> stopSession(session)
                         AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                             session.audioFocusIntent.suspendAudio()
-                            synchronized(lock) { session.audio }?.applyFocusIntent()
+                            reconcileAudioFocusAsync(session)
                         }
                         AudioManager.AUDIOFOCUS_GAIN -> {
                             session.audioFocusIntent.grant()
-                            synchronized(lock) { session.audio }?.applyFocusIntent()
+                            reconcileAudioFocusAsync(session)
                         }
                     }
                 }
@@ -1034,10 +1034,20 @@ class MoonlightStreamEngine @Inject constructor(
         if (!granted) return false
         val keep = synchronized(lock) {
             if (active !== session || session.cancelled) false
-            else { session.audioFocus = request; session.audioFocusIntent.grant(); true }
+            else { session.audioFocus = request; session.audioFocusIntent.grantInitial(); true }
         }
         if (!keep) audioManager.abandonAudioFocusRequest(request)
         return keep
+    }
+
+    /** AudioTrack pause/flush/play can block in the device service. Never do this on Main.
+     * Each worker reads the latest session-owned snapshot under the sink lock, so reordered
+     * workers cannot resurrect an older focus epoch.
+     */
+    private fun reconcileAudioFocusAsync(session: Active) {
+        scope.launch(Dispatchers.IO) {
+            synchronized(lock) { session.audio }?.applyFocusIntent()
+        }
     }
 
     private fun releaseAudioFocus(session: Active) {
