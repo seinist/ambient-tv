@@ -9,6 +9,8 @@ use std::{sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU32,Ordering}},panic::{catc
 use crate::resident::{MOTION,SYNTHESIS};
 #[path="resident_hdr_stats.rs"]
 mod hdr_stats;
+#[path="resident_spirv_cache.rs"]
+mod spirv_cache;
 use hdr_stats::{HdrWindow,HdrResult,HdrTrack,StatsJob,StatsPipelines,HdrScene,SceneResult,TwoPass,LegacySceneResult};
 
 const MAX_PHASES:usize=8;
@@ -18,27 +20,29 @@ const MAX_PIXELS:u64=3840*2160;
 const HD_PIXELS:u64=1920*1080;
 type Result<T>=std::result::Result<T,String>;
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
-fn spirv(source:&str,uniform:&str,entry:&str)->Result<Vec<u32>>{
+fn spirv(source:&str,uniform:&str,entry:&str)->Result<Arc<[u32]>>{
     if source.matches(uniform).count()!=1{return Err("invalid resident uniform contract".into());}
     let name=if matches!(entry,"analyse"|"scene"|"snapshot"){"geometry"}else{"params"};
     let source=source.replace(uniform,&format!("var<push_constant> {name}:vec4u;"));
-    let module=naga::front::wgsl::parse_str(&source).map_err(|e|e.emit_to_string(&source))?;
-    let info=naga::valid::Validator::new(naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::PUSH_CONSTANT|naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS).validate(&module).map_err(|e|e.to_string())?;
-    naga::back::spv::write_vec(&module,&info,&Default::default(),Some(&naga::back::spv::PipelineOptions{
-        shader_stage:naga::ShaderStage::Compute,entry_point:entry.into(),
-    })).map_err(|e|e.to_string())
+    spirv_cache::get_or_compile(source,entry,|source,entry|{
+        let module=naga::front::wgsl::parse_str(source).map_err(|e|e.emit_to_string(source))?;
+        let info=naga::valid::Validator::new(naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::PUSH_CONSTANT|naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS).validate(&module).map_err(|e|e.to_string())?;
+        naga::back::spv::write_vec(&module,&info,&Default::default(),Some(&naga::back::spv::PipelineOptions{
+            shader_stage:naga::ShaderStage::Compute,entry_point:entry.into(),
+        })).map_err(|e|e.to_string())
+    })
 }
-fn motion_spirv()->Result<Vec<u32>>{
+fn motion_spirv()->Result<Arc<[u32]>>{
     spirv(MOTION,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
 }
-fn synthesis_spirv()->Result<Vec<u32>>{
+fn synthesis_spirv()->Result<Arc<[u32]>>{
     spirv(SYNTHESIS,"@group(0) @binding(8) var<uniform> params:vec4u;","synthesize")
 }
 // High-depth sessions use separate shader variants, not a mutable
 // per-frame interpretation of the legacy RGBA8 ABI. R16 UNORM stores
 // P010 in the high ten bits and planar 10-bit in the low ten bits.
-fn high_motion_spirv(mode:u32)->Result<Vec<u32>>{
+fn high_motion_spirv(mode:u32)->Result<Arc<[u32]>>{
     let scale=match mode{1|4=>"65535.0/64.0",2|5=>"65535.0",3=>"1023.0",_=>return Err("unknown high-depth mode".into())};
     for (anchor,count) in [("luminance*255.0",1),("sad+=255u;",1),("i32(scores[0]/128u)",2)]{
         if MOTION.matches(anchor).count()!=count{return Err("high-depth motion shader contract changed".into());}
@@ -52,8 +56,8 @@ fn high_motion_spirv(mode:u32)->Result<Vec<u32>>{
     spirv(&source,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
 }
 #[cfg(test)]
-fn high_synthesis_spirv(mode:u32)->Result<Vec<u32>>{high_synthesis_config(mode,None)}
-fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
+fn high_synthesis_spirv(mode:u32)->Result<Arc<[u32]>>{high_synthesis_config(mode,None)}
+fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Arc<[u32]>>{
     if mode==3{
         let mut source=SYNTHESIS.replace("rgba8unorm,write","rgba16float,write");
         if let Some(t)=t{source=tuned_synthesis(&source,t,mode)?;}
@@ -85,8 +89,8 @@ fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
 }
 
 #[cfg(test)]
-fn raw_synthesis_spirv(mode:u32)->Result<Vec<u32>>{raw_synthesis_config(mode,None)}
-fn raw_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
+fn raw_synthesis_spirv(mode:u32)->Result<Arc<[u32]>>{raw_synthesis_config(mode,None)}
+fn raw_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Arc<[u32]>>{
     if !matches!(mode,4|5){return Err("invalid raw YUV format".into());}
     // Reuse the exact bilinear sampler and motion-field layout. Do not
     // use any RGB conversion, transfer function or Dolby reshaping here.
@@ -182,7 +186,7 @@ impl ResidentSearchWeights{
         (f64::from(self.lambda)*depth/scale/f64::from(pel*pel)).min(21_474_836.0) as u32
     }
 }
-fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Vec<u32>>{
+fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Arc<[u32]>>{
     let sample=t.block/8;
     let mut source=MOTION.replace("y<16;y+=2",&format!("y<{};y+={sample}",t.block))
         .replace("x<16;x+=2",&format!("x<{};x+={sample}",t.block))
@@ -197,10 +201,10 @@ fn tuned_motion_spirv(mode:u32,t:ResidentTuning)->Result<Vec<u32>>{
     spirv(&source,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
 }
 #[cfg(test)]
-fn quality_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Vec<u32>>{
+fn quality_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Arc<[u32]>>{
     quality_spirv_weighted(mode,t,ResidentSearchWeights::legacy(t),entry)
 }
-fn quality_spirv_weighted(mode:u32,t:ResidentTuning,w:ResidentSearchWeights,entry:&str)->Result<Vec<u32>>{
+fn quality_spirv_weighted(mode:u32,t:ResidentTuning,w:ResidentSearchWeights,entry:&str)->Result<Arc<[u32]>>{
     spirv(&quality_source(mode,t,w)?,"@group(0) @binding(7) var<uniform> geometry:vec4u;",entry)
 }
 fn quality_source(mode:u32,t:ResidentTuning,w:ResidentSearchWeights)->Result<String>{
@@ -227,7 +231,7 @@ fn mask_source(mode:u32,t:ResidentTuning)->String{
         .replace("SVP_SAD_AREA",match t.artifacts{2=>"50",3=>"100",_=>"0"})
         .replace("SVP_DEPTH_SCALE",if mode==0{"1"}else{"4"})
 }
-fn mask_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Vec<u32>>{
+fn mask_spirv(mode:u32,t:ResidentTuning,entry:&str)->Result<Arc<[u32]>>{
     spirv(&mask_source(mode,t),"@group(0) @binding(7) var<uniform> params:vec4u;",entry)
 }
 fn tuned_synthesis(source:&str,t:ResidentTuning,mode:u32)->Result<String>{
