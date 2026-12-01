@@ -89,21 +89,28 @@ fn coverage_and_sad_masks_match_upstream(){
                 let source=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{
                     label:None,contents:&bytes(&data),usage:wgpu::BufferUsages::STORAGE|wgpu::BufferUsages::COPY_SRC});
                 for phase in [0,31,64,127,128,201,256]{
+                    // Full coverage first, then SAD-only on the same
+                    // buffer: the latter must overwrite stale coverage.
+                    for coverage in [1,0]{
                     let uniform=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{
-                        label:None,contents:&bytes(&[gw,gh,phase,0]),usage:wgpu::BufferUsages::UNIFORM});
+                        label:None,contents:&bytes(&[gw,gh,phase,coverage]),usage:wgpu::BufferUsages::UNIFORM});
                     let bind=device.create_bind_group(&wgpu::BindGroupDescriptor{label:None,layout:&layout,entries:&[
                         wgpu::BindGroupEntry{binding:6,resource:source.as_entire_binding()},
                         wgpu::BindGroupEntry{binding:7,resource:uniform.as_entire_binding()},
                     ]});
                     let mut encoder=device.create_command_encoder(&Default::default());
-                    for (p,groups) in pipelines.iter().zip([n.div_ceil(64), (2*n).div_ceil(64), n.div_ceil(64)]){
+                    let first=if coverage!=0{0}else{2};
+                    let groups=[n.div_ceil(64),(2*n).div_ceil(64),n.div_ceil(64)];
+                    for (p,&groups) in pipelines[first..].iter().zip(&groups[first..]){
                         let mut pass=encoder.begin_compute_pass(&Default::default());
                         pass.set_pipeline(p);pass.set_bind_group(0,&bind,&[]);pass.dispatch_workgroups(groups as u32,1,1);
                     }
                     let actual=read(&device,&queue,encoder,&source,(data.len()*4) as u64);
                     let mut expected=[vec![0u8;n],vec![0u8;n],vec![0u8;n],vec![0u8;n]];
-                    field.cover_mask(&mut Vec::new(),true,&mut expected[1],100,phase,gw,gh);
-                    field.cover_mask(&mut Vec::new(),false,&mut expected[2],100,256-phase,gw,gh);
+                    if coverage!=0{
+                        field.cover_mask(&mut Vec::new(),true,&mut expected[1],100,phase,gw,gh);
+                        field.cover_mask(&mut Vec::new(),false,&mut expected[2],100,256-phase,gw,gh);
+                    }
                     if artifacts>1{
                         let scale=if artifacts==2{0.005}else{0.01};
                         field.sad_mask(false,&mut expected[0],scale,1.0,gw,gh);
@@ -112,8 +119,9 @@ fn coverage_and_sad_masks_match_upstream(){
                     for j in 0..n{
                         for c in 0..4{
                             assert_eq!(actual[4*(7*n+3+j)+c],i32::from(expected[c][j]),
-                                "block={block} overlap={overlap} pel={pel} artifacts={artifacts} phase={phase} cell={j} channel={c}");
+                                "block={block} overlap={overlap} pel={pel} artifacts={artifacts} phase={phase} coverage={coverage} cell={j} channel={c}");
                         }
+                    }
                     }
                 }
             }

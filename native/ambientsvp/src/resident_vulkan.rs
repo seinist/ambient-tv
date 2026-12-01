@@ -340,7 +340,6 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
     if any(id.xy>=visible)||any(id.xy>=textureDimensions(dy)){return;}
     let grid=(visible+vec2u(SVP_STEP-1u))/SVP_STEP;
     let phase=bitcast<f32>(params.x);
-    let blocks=overlap_grid(id.xy,grid);
     let p=vec2f(id.xy);
     let algo=(params.y>>8u)&31u;
     if algo!=0u{
@@ -353,6 +352,7 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
         }
         return;
     }
+    let blocks=overlap_grid(id.xy,grid);
     var y=vec4f(0);var u=vec4f(0);var v=vec4f(0);
     let chroma=all((id.xy&vec2u(1))==vec2u(0));
     for(var i=0u;i<4u;i++){
@@ -410,6 +410,16 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
         var pixel:vec3f;
         if (params.y&64u)!=0u{
             pixel=family_plane(ay,by,p,m,1.0,visible,algo).rgb;
+        }else if m.cut{
+            // Preserve the family sampler and SDR luma encode on cuts.
+            var value:vec3f;
+            if m.time>=0.5{
+                value=family_yuv(by,bu,bv,p,(params.y&2u)!=0u,(params.y>>4u)&3u,visible);
+            }else{
+                value=family_yuv(ay,au,av,p,(params.y&1u)!=0u,(params.y>>2u)&3u,visible);
+            }
+            if FAMILY_SDR8{value.x=family_encode(value.x);}
+            pixel=rgb(value);
         }else{
             let ap=p+m.a;let bp=p+m.b;
             let f=family_yuv(ay,au,av,ap,(params.y&1u)!=0u,(params.y>>2u)&3u,visible);
@@ -417,7 +427,7 @@ fn synthesize(@builtin(global_invocation_id) id:vec3u){
             let f0=family_yuv(ay,au,av,p,(params.y&1u)!=0u,(params.y>>2u)&3u,visible);
             let b0=family_yuv(by,bu,bv,p,(params.y&2u)!=0u,(params.y>>4u)&3u,visible);
             var ff=f;var bb=b;
-            if algo==23u{
+            if algo==23u&&m.extended_ok{
                 ff=family_yuv(ay,au,av,p+m.ext_a,(params.y&1u)!=0u,(params.y>>2u)&3u,visible);
                 bb=family_yuv(by,bu,bv,p+m.ext_b,(params.y&2u)!=0u,(params.y>>4u)&3u,visible);
             }
