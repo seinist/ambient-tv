@@ -184,7 +184,8 @@ internal class HardwarePerformanceCounters {
 
     fun sample(nowMs: Long, detailed: Boolean, cpuRequested: Boolean = true,
         gpuRequested: Boolean = true, graphCore: Int? = null,
-        coresRequested: Boolean = detailed, threadsRequested: Boolean = detailed, allThreads: Boolean = false): DeviceCounters {
+        coresRequested: Boolean = detailed, threadsRequested: Boolean = detailed, allThreads: Boolean = false,
+        gpuClockRequested: Boolean = detailed, coreClocksRequested: Boolean = coresRequested): DeviceCounters {
         val cpu = if (cpuRequested || detailed || graphCore != null) readText("/proc/stat")?.let(::parseCpuTicks).orEmpty() else emptyMap()
         // Only calculate percentages consumed by this sample. Retain every CPU's raw
         // ticks for the next sample, including when a graph changes its selected core.
@@ -195,8 +196,8 @@ internal class HardwarePerformanceCounters {
         previousCpu = cpu
         val cores = if (coresRequested) (cpuIds + cpu.keys.mapNotNull { it.removePrefix("cpu").toIntOrNull() }).distinct().sorted().mapNotNull { id ->
             val busy = utilization("cpu$id")
-            val clock = positiveLong("/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq")
-            val maximum = maximumClocks[id]
+            val clock = if (coreClocksRequested) positiveLong("/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq") else null
+            val maximum = if (coreClocksRequested) maximumClocks[id] else null
             if (busy == null && clock == null && maximum == null) null else CoreMetric(id, busy, clock, maximum)
         } else if (graphCore != null) listOfNotNull(utilization("cpu$graphCore")?.let { CoreMetric(graphCore, it, null, null) }) else emptyList()
         var threadCount: Int? = null
@@ -223,7 +224,7 @@ internal class HardwarePerformanceCounters {
         }
         val gpu = if (gpuRequested || detailed) (parseKgslBusy(readText("/sys/class/kgsl/kgsl-3d0/gpubusy"))
             ?: tegraLoads.firstNotNullOfOrNull { parseTegraLoad(readText(it)) }) else null
-        val gpuKhz = if (detailed) (positiveLong("/sys/class/kgsl/kgsl-3d0/gpuclk")
+        val gpuKhz = if (gpuClockRequested) (positiveLong("/sys/class/kgsl/kgsl-3d0/gpuclk")
             ?: gpuDevfreq.firstNotNullOfOrNull { positiveLong("$it/cur_freq") })?.div(1000L) else null
         return DeviceCounters(systemCpu, cores, threads, gpu, gpuKhz, threadCount)
     }
