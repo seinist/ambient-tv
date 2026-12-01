@@ -361,7 +361,8 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                         audio.droppedSamples))
                     audio.estimatedQueuedMs?.let {
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_audio_queue, it))
-                        RightPanelInfoRow(stringResource(R.string.moonlight_stats_audio_native_queue, audio.nativeQueuedMs))
+                        if (audio.nativeQueuedMs >= 0)
+                            RightPanelInfoRow(stringResource(R.string.moonlight_stats_audio_native_queue, audio.nativeQueuedMs))
                     }
                     if (audio.recovering) RightPanelInfoRow(stringResource(R.string.moonlight_stats_audio_recovering))
                     metrics.avQueueDifferenceMs?.let {
