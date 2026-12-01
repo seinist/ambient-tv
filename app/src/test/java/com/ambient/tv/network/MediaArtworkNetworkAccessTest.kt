@@ -13,6 +13,22 @@ class MediaArtworkNetworkAccessTest {
             assertFalse(host, artworkLoopbackHost(host))
     }
 
+    @Test fun immutableTargetClassificationSkipsOnlyIntrinsicallyLocalModels() {
+        for (model in listOf(null, 42, "file:///cover.png", "content://cover/42",
+            "android.resource://ambient/cover", "http://localhost:9000/cover",
+            "http://127.10.20.30/cover", "http://[::1]:8080/cover", "not a URL")) {
+            assertSame(model.toString(), ArtworkNetworkTarget.Local, artworkNetworkTarget(model))
+        }
+        for (scheme in listOf(com.ambient.tv.data.telegram.MONOGRAM_THUMB_SCHEME,
+            com.ambient.tv.data.telegram.MONOGRAM_PHOTO_SCHEME)) {
+            assertSame(ArtworkNetworkTarget.Monogram, artworkNetworkTarget("$scheme://viewport"))
+        }
+        for (url in listOf("https://proxy.test/cover", "http://192.168.1.2:8096/cover",
+            "http://127.0.0.1.example/cover", "https://localhost.example/cover")) {
+            assertTrue(url, artworkNetworkTarget(url) is ArtworkNetworkTarget.Http)
+        }
+    }
+
     @Test fun knownOutagesAndExpiredLoginUseCachedBytes() {
         assertTrue(artworkNetworkBlocked(true, SourceHealth.OFFLINE, HostHealth.UNKNOWN))
         assertTrue(artworkNetworkBlocked(true, SourceHealth.OFFLINE, HostHealth.ONLINE)) // A different NAS service is up.
