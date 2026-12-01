@@ -66,7 +66,7 @@ class PlaybackFrameDropOverlayTest {
             "equals" -> proxy === args?.get(0)
             "toString" -> "Frame-drop overlay fixture"
             "getVideoDecoderCounters" -> { counterReads++; null }
-            "getVideoFormat", "getAudioFormat", "getPlayerError" -> null
+            "getVideoFormat", "getAudioFormat", "getPlayerError", "getCurrentMediaItem" -> null
             "getCurrentTracks" -> Tracks.EMPTY
             "getCurrentTimeline" -> Timeline.EMPTY
             "getCurrentPosition" -> 1_000L
