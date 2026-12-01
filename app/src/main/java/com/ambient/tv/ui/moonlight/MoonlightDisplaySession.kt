@@ -1,12 +1,12 @@
 package com.ambient.tv.ui.moonlight
 
 import android.app.Activity
-import android.os.Build
 import android.view.Display
 import androidx.core.content.ContextCompat
 import com.ambient.tv.moonlight.MoonlightStreamProfile
 import com.ambient.tv.ui.mobile.isTelevision
 import com.ambient.tv.ui.player.DisplayRefreshRateMatcher
+import com.ambient.tv.ui.player.HdrSupport
 import com.ambient.tv.ui.player.SupportedDisplayMode
 import com.ambient.tv.ui.player.awaitDisplayMode
 import kotlinx.coroutines.delay
@@ -25,9 +25,7 @@ internal class MoonlightDisplaySession(private val activity: Activity) {
         val mode = DisplayRefreshRateMatcher.currentMode(activity)
         val hdr10 = runCatching {
             val display = ContextCompat.getDisplayOrDefault(activity)
-            val types = if (Build.VERSION.SDK_INT >= 34) display.mode.supportedHdrTypes
-                else display.hdrCapabilities?.supportedHdrTypes ?: intArrayOf()
-            Display.HdrCapabilities.HDR_TYPE_HDR10 in types
+            Display.HdrCapabilities.HDR_TYPE_HDR10 in HdrSupport.enabledHdrTypes(display)
         }.getOrDefault(false)
         return MoonlightDisplayResult(mode, hdr10, unavailable)
     }
