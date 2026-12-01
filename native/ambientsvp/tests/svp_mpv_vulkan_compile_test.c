@@ -156,6 +156,23 @@ static void test_input_pair(void)
     for(unsigned i=0;i<j.nframes;i++)av_frame_free(&j.frames[i]);
     fixture_images[0]=fixture_images[1]=NULL;
 }
+static unsigned metadata_allocs,metadata_frees;
+static bool metadata_fail_alloc;
+AVBufferRef *av_buffer_alloc(size_t size)
+{
+    if(metadata_fail_alloc)return NULL;
+    AVBufferRef *ref=calloc(1,sizeof(*ref));
+    if(!ref)return NULL;
+    ref->data=malloc(size);
+    if(!ref->data){free(ref);return NULL;}
+    ref->size=size;metadata_allocs++;
+    return ref;
+}
+void av_buffer_unref(AVBufferRef **ref)
+{
+    if(!*ref)return;
+    free((*ref)->data);free(*ref);*ref=NULL;metadata_frees++;
+}
 int av_buffer_is_writable(const AVBufferRef *ref){return ref&&ref->data;}
 void pl_map_hdr_metadata(struct pl_hdr_metadata *hdr,const struct pl_av_hdr_metadata *meta){
     if(meta&&meta->dhp)hdr->scene_avg=(float)meta->dhp->params[0].average_maxrgb.num/meta->dhp->params[0].average_maxrgb.den;
@@ -163,6 +180,55 @@ void pl_map_hdr_metadata(struct pl_hdr_metadata *hdr,const struct pl_av_hdr_meta
 bool pl_hdr_metadata_equal(const struct pl_hdr_metadata *a,const struct pl_hdr_metadata *b)
 {
     return a->min_luma==b->min_luma && a->max_luma==b->max_luma;
+}
+static void test_hdrplus_apply(struct mp_image *a,struct mp_image *b,
+    const AVDynamicHDRPlus *expected)
+{
+    const AVBufferRef *source=svp_vk_hdr10plus(a);
+    const AVBufferRef *other=svp_vk_hdr10plus(b);
+    AVDynamicHDRPlus source_before,other_before;
+    memcpy(&source_before,source->data,sizeof(source_before));
+    memcpy(&other_before,other->data,sizeof(other_before));
+    AVBufferRef *initial=av_buffer_alloc(sizeof(*expected));
+    assert(initial);
+    memcpy(initial->data,source->data,initial->size);
+    struct mp_ff_side_data side={AV_FRAME_DATA_DYNAMIC_HDR_PLUS,initial};
+    struct mp_image out={.ff_side_data=&side,.num_ff_side_data=1};
+    out.params.color.hdr.scene_avg=.25f;
+    unsigned allocs=metadata_allocs,frees=metadata_frees;
+    metadata_fail_alloc=true;
+    assert(!svp_vk_hdrplus_apply(&out,a,b,.5f));
+    metadata_fail_alloc=false;
+    assert(side.buf==initial&&out.params.color.hdr.scene_avg==.25f);
+    assert(metadata_allocs==allocs&&metadata_frees==frees);
+    // Fail at the late peak-grid check after partially writing the new buffer.
+    AVDynamicHDRPlus *other_data=(AVDynamicHDRPlus *)other->data;
+    unsigned cols=other_data->num_cols_targeted_system_display_actual_peak_luminance;
+    other_data->num_cols_targeted_system_display_actual_peak_luminance=cols+1;
+    assert(!svp_vk_hdrplus_apply(&out,a,b,.5f));
+    other_data->num_cols_targeted_system_display_actual_peak_luminance=cols;
+    assert(side.buf==initial&&out.params.color.hdr.scene_avg==.25f);
+    assert(!memcmp(initial->data,&source_before,sizeof(source_before)));
+    assert(metadata_allocs==allocs+1&&metadata_frees==frees+1);
+    // Successful publication replaces precisely one buffer.
+    assert(svp_vk_hdrplus_apply(&out,a,b,.5f));
+    assert(side.buf&&side.buf->size==sizeof(*expected));
+    const AVDynamicHDRPlus *actual=(const AVDynamicHDRPlus *)side.buf->data;
+    assert(actual->num_windows==expected->num_windows);
+    assert(actual->params[1].maxscl[0].num==expected->params[1].maxscl[0].num);
+    assert(actual->params[2].center_of_ellipse_x==expected->params[2].center_of_ellipse_x);
+    assert(actual->params[2].bezier_curve_anchors[0].num==expected->params[2].bezier_curve_anchors[0].num);
+    assert(actual->targeted_system_display_actual_peak_luminance[1][1].num==
+        expected->targeted_system_display_actual_peak_luminance[1][1].num);
+    assert(out.params.color.hdr.scene_avg==(float)expected->params[0].average_maxrgb.num/
+        expected->params[0].average_maxrgb.den);
+    assert(metadata_allocs==allocs+2&&metadata_frees==frees+2);
+    assert(!memcmp(source->data,&source_before,sizeof(source_before)));
+    assert(!memcmp(other->data,&other_before,sizeof(other_before)));
+    out.num_ff_side_data=0;
+    assert(!svp_vk_hdrplus_apply(&out,a,b,.5f));
+    assert(metadata_allocs==allocs+2&&metadata_frees==frees+2);
+    av_buffer_unref(&side.buf);
 }
 struct dovi_fixture {
     AVDOVIMetadata metadata;
@@ -243,6 +309,8 @@ int main(void)
     assert(mid.params[2].center_of_ellipse_x==h.params[2].center_of_ellipse_x+2);
     assert(mid.params[2].bezier_curve_anchors[0].num==600);
     assert(mid.targeted_system_display_actual_peak_luminance[1][1].num==7);
+    a.w=b.w=128;a.h=b.h=64;
+    test_hdrplus_apply(&a,&b,&mid);
     h2.params[1].overlap_process_option=AV_HDR_PLUS_OVERLAP_PROCESS_LAYERING;
     assert(!svp_hdrplus_lerp(&mid,&x,&y,.5,128,64));
     h2.params[1].overlap_process_option=h.params[1].overlap_process_option;

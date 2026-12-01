@@ -374,19 +374,23 @@ static bool svp_vk_hdrplus_pair(const struct mp_image *a,const struct mp_image *
 }
 static bool svp_vk_hdrplus_apply(struct mp_image *out,const struct mp_image *a,const struct mp_image *b,float phase)
 {
-    AVDynamicHDRPlus metadata;
-    if(!svp_hdrplus_lerp(&metadata,svp_vk_hdr10plus(a),svp_vk_hdr10plus(b),phase,a->w,a->h))return false;
     for(int i=0;i<out->num_ff_side_data;i++){
         if(out->ff_side_data[i].type!=AV_FRAME_DATA_DYNAMIC_HDR_PLUS)continue;
-        AVBufferRef *ref=av_buffer_alloc(sizeof(metadata));
+        // Interpolate directly into the new owned side data. A late geometry
+        // or peak-grid rejection must not change the existing output.
+        AVBufferRef *ref=av_buffer_alloc(sizeof(AVDynamicHDRPlus));
         if(!ref)return false;
-        memcpy(ref->data,&metadata,sizeof(metadata));
+        AVDynamicHDRPlus *metadata=(AVDynamicHDRPlus *)ref->data;
+        if(!svp_hdrplus_lerp(metadata,svp_vk_hdr10plus(a),svp_vk_hdr10plus(b),phase,a->w,a->h)){
+            av_buffer_unref(&ref);
+            return false;
+        }
         av_buffer_unref(&out->ff_side_data[i].buf);
         out->ff_side_data[i].buf=ref;
         struct pl_hdr_metadata *hdr=&out->params.color.hdr;
         memset(hdr->scene_max,0,sizeof(hdr->scene_max));hdr->scene_avg=hdr->max_pq_y=hdr->avg_pq_y=0;
         memset(&hdr->ootf,0,sizeof(hdr->ootf));
-        pl_map_hdr_metadata(hdr,&(struct pl_av_hdr_metadata){.dhp=&metadata});
+        pl_map_hdr_metadata(hdr,&(struct pl_av_hdr_metadata){.dhp=metadata});
         return true;
     }
     return false;
