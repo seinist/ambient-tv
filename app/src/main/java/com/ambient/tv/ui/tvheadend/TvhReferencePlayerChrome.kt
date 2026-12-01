@@ -175,16 +175,13 @@ fun BoxScope.TvhReferencePlayerChrome(
         val liveJumpAvailable = if (source.isLive) jumpToLiveAvailable(true, livePositionMs) else false
         val liveJumpActive = shiftable && liveJumpAvailable && !changingChannel
         // For recordings, the buttons depend only on crossing a timeline endpoint.
-        val recordingCanSeekBack = remember(positionState, positionMs, durationMs) {
-            derivedStateOf(structuralEqualityPolicy()) { durationMs > 0L && (positionState?.value ?: positionMs) > 0L }
-        }
-        val recordingCanSeekForward = remember(positionState, positionMs, durationMs) {
-            derivedStateOf(structuralEqualityPolicy()) { durationMs > 0L && (positionState?.value ?: positionMs) < durationMs }
-        }
+        val recordingSeek = if (!source.isLive) {
+            rememberRecordingSeekAvailability(positionState, positionMs, durationMs).value
+        } else RecordingSeekAvailability.NONE
         val canSeekBack = if (source.isLive) shiftable && !changingChannel &&
-            watchedWallMs > (seekBuffer?.oldestWallMs ?: watchedWallMs) else recordingCanSeekBack.value
+            watchedWallMs > (seekBuffer?.oldestWallMs ?: watchedWallMs) else recordingSeek.back
         val canSeekForward = if (source.isLive) shiftable && !changingChannel &&
-            watchedWallMs < (seekBuffer?.liveWallMs ?: watchedWallMs) else recordingCanSeekForward.value
+            watchedWallMs < (seekBuffer?.liveWallMs ?: watchedWallMs) else recordingSeek.forward
         PlayerTimelineSlot {
             Column(verticalArrangement = Arrangement.spacedBy(com.ambient.tv.ui.mobile.deviceDp(13.dp, 6.dp))) {
                 if (source.isLive) {
@@ -385,6 +382,30 @@ fun BoxScope.TvhReferencePlayerChrome(
                 PlayerIconButton(Icons.Filled.Settings, stringResource(R.string.player_playback_settings), onOpenSettings, selected = settingsSelected)
             },
         )
+    }
+}
+
+/** A recording's button availability changes only at an endpoint, not on normal ticks. */
+internal enum class RecordingSeekAvailability(val back: Boolean, val forward: Boolean) {
+    NONE(false, false), BACK(true, false), FORWARD(false, true), BOTH(true, true),
+}
+
+internal fun recordingSeekAvailability(positionMs: Long, durationMs: Long): RecordingSeekAvailability =
+    when {
+        durationMs <= 0L -> RecordingSeekAvailability.NONE
+        positionMs <= 0L -> RecordingSeekAvailability.FORWARD
+        positionMs >= durationMs -> RecordingSeekAvailability.BACK
+        else -> RecordingSeekAvailability.BOTH
+    }
+
+@Composable
+internal fun rememberRecordingSeekAvailability(
+    positionState: State<Long>?,
+    positionMs: Long,
+    durationMs: Long,
+): State<RecordingSeekAvailability> = remember(positionState, positionMs, durationMs) {
+    derivedStateOf(structuralEqualityPolicy()) {
+        recordingSeekAvailability(positionState?.value ?: positionMs, durationMs)
     }
 }
 
