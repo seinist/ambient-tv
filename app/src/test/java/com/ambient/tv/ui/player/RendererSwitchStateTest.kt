@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.player
 
+import com.ambient.tv.ui.player.backend.MpvHdrSurfaceSample
 import com.ambient.tv.ui.player.backend.MPV_MEDIA_INFO_SETTLE_MS
 import com.ambient.tv.ui.player.backend.MPV_NERD_WARMUP_MS
 import com.ambient.tv.ui.player.backend.MpvPlaybackSnapshot
@@ -43,6 +44,18 @@ class RendererSwitchStateTest {
         assertFalse(mpvRefreshMediaInfo(generationChanged = false, valuesChanged = true, settling = false, sinceLastRefreshMs = 120))
         assertFalse(mpvRefreshMediaInfo(generationChanged = false, valuesChanged = false, settling = true, sinceLastRefreshMs = 1_999))
         assertTrue(MPV_MEDIA_INFO_SETTLE_MS in 2_000L..10_000L)
+    }
+
+    @Test fun hdrSampleNeverLeaksAcrossSurfaceReplacementOrStall() {
+        for (standard in listOf(null, HdrStandard.HDR10, HdrStandard.HLG)) {
+            val sample = MpvHdrSurfaceSample(8, 1_000, standard)
+            for (age in listOf(-1L, 0L, 250L, 999L, 1_000L, 1_001L, 10_000L)) {
+                for (generation in 7L..9L) {
+                    assertEquals(if (generation == 8L && age in 0L..1_000L) standard else null,
+                        sample.current(generation, 1_000L + age))
+                }
+            }
+        }
     }
 
     @Test fun mediaInfoGenerationChangeForcesResample() {

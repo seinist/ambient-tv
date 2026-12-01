@@ -3,6 +3,7 @@
 #endif
 #include <jni.h>
 #include <stdint.h>
+#include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -17,7 +18,7 @@
 #include <sys/system_properties.h>
 #include "ambient_mc_woven_contract.h"
 #include <errno.h>
-#include <fcntl.h>
+#include <sys/eventfd.h>
 #include <poll.h>
 #include <unistd.h>
 
@@ -26,9 +27,9 @@ typedef struct {
     jobject surface;
     int playback_error;
     int end_reason;
-    /* Self-pipe written by mpv's wakeup callback; a Java thread waits on the read end so the
-     * UI thread only drains events when mpv actually has some. -1 when unavailable. */
-    int wakeup_pipe[2];
+    /* Counter signaled by mpv's callback; Java waits for readiness and the owner drains
+     * mpv events. -1 when unavailable. No EFD_SEMAPHORE: one read consumes pending signals. */
+    int wakeup_fd;
     /* Copy of the last MPV_EVENT_PROPERTY_CHANGE, read by Java right after nativePollEvent. */
     uint64_t prop_id;
     int prop_format;
@@ -103,20 +104,22 @@ static void redact_url_queries(char *text) {
 }
 
 static void on_mpv_wakeup(void *data) {
-    /* Called from arbitrary mpv threads; must not call back into mpv. Never blocks (O_NONBLOCK). */
+    /* Called from arbitrary mpv threads; never call back into mpv or block on the counter. */
     ambient_mpv_context *ctx = data;
-    if (ctx && ctx->wakeup_pipe[1] >= 0) {
-        char byte = 1;
-        ssize_t ignored = write(ctx->wakeup_pipe[1], &byte, 1);
-        (void) ignored;
+    if (ctx && ctx->wakeup_fd >= 0) {
+        const uint64_t one = 1;
+        ssize_t n;
+        do {
+            n = write(ctx->wakeup_fd, &one, sizeof(one));
+        } while (n < 0 && errno == EINTR);
+        /* EAGAIN means the counter is already readable. The waiter needs readiness,
+         * not a one-to-one mapping between notifications and mpv events. */
     }
 }
 
-static void close_wakeup_pipe(ambient_mpv_context *ctx) {
-    for (int i = 0; i < 2; ++i) {
-        if (ctx->wakeup_pipe[i] >= 0) close(ctx->wakeup_pipe[i]);
-        ctx->wakeup_pipe[i] = -1;
-    }
+static void close_wakeup_fd(ambient_mpv_context *ctx) {
+    if (ctx->wakeup_fd >= 0) close(ctx->wakeup_fd);
+    ctx->wakeup_fd = -1;
 }
 
 static jstring new_utf(JNIEnv *env, const char *value) {
@@ -256,15 +259,13 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCreate(JNIEnv *env, 
         return 0;
     ambient_mpv_context *ctx = calloc(1, sizeof(*ctx));
     if (!ctx) return 0;
-    ctx->wakeup_pipe[0] = ctx->wakeup_pipe[1] = -1;
+    ctx->wakeup_fd = -1;
     ctx->mpv = mpv_create();
     if (!ctx->mpv) { free(ctx); return 0; }
-    int fds[2];
-    // Atomic nonblocking/CLOEXEC creation: the wakeup callback must never block, even
-    // when a flag-setting operation would have failed on a separately created pipe.
-    if (pipe2(fds, O_NONBLOCK | O_CLOEXEC) == 0) {
-        ctx->wakeup_pipe[0] = fds[0];
-        ctx->wakeup_pipe[1] = fds[1];
+    // Atomic creation preserves the nonblocking callback and CLOEXEC contract.
+    // Counter allocation failure leaves the existing Java polling fallback active.
+    ctx->wakeup_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (ctx->wakeup_fd >= 0) {
         mpv_set_wakeup_callback(ctx->mpv, on_mpv_wakeup, ctx);
     }
     // Level and redaction: see requested_log_level()/redact_credentials(). HDR/AV diagnostics
@@ -291,7 +292,7 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeDestroy(JNIEnv *env,
         mpv_terminate_destroy(ctx->mpv);
     }
     // The Java owner joins the waiter before this call; do not close a still-polled fd.
-    close_wakeup_pipe(ctx);
+    close_wakeup_fd(ctx);
     if (ctx->surface) {
         (*env)->DeleteGlobalRef(env, ctx->surface);
         ctx->surface = NULL;
@@ -361,6 +362,196 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeGetPropertyDouble(JN
     if (mpv_get_property(ctx->mpv, n, MPV_FORMAT_DOUBLE, &value) < 0) value = fallback;
     (*env)->ReleaseStringUTFChars(env, name, n);
     return value;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadGeometry(JNIEnv *env, jobject thiz, jlong handle, jboolean display, jdoubleArray out) {
+    (void) thiz;
+    if (!out || (*env)->GetArrayLength(env, out) < 2) return JNI_FALSE;
+    ambient_mpv_context *ctx = ctx_from(handle);
+    jdouble values[2] = {0.0, 0.0};
+    if (ctx && ctx->mpv) {
+        const char *width = display ? "video-params/dw" : "width";
+        const char *height = display ? "video-params/dh" : "height";
+        if (mpv_get_property(ctx->mpv, width, MPV_FORMAT_DOUBLE, &values[0]) < 0) values[0] = 0.0;
+        if (mpv_get_property(ctx->mpv, height, MPV_FORMAT_DOUBLE, &values[1]) < 0) values[1] = 0.0;
+    }
+    (*env)->SetDoubleArrayRegion(env, out, 0, 2, values);
+    return JNI_TRUE;
+}
+
+/* Mode 0: drops; mode 1: drops and SVP cost; mode 2: SVP runtime reason. */
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadRenderSample(JNIEnv *env, jobject thiz, jlong handle, jint mode, jdoubleArray out) {
+    (void) thiz;
+    if (mode < 0 || mode > 2 || !out || (*env)->GetArrayLength(env, out) < 6) return JNI_FALSE;
+    static const char *const names[6] = {
+        "frame-drop-count", "decoder-frame-drop-count", "vf-metadata/plex-svp/bypass",
+        "vf-metadata/plex-svp/analysis-us", "vf-metadata/plex-svp/synthesis-us", "vf-metadata/plex-svp/passthrough",
+    };
+    static const unsigned masks[] = {0x03, 0x1f, 0x24};
+    ambient_mpv_context *ctx = ctx_from(handle);
+    jdouble values[6] = {0};
+    for (unsigned i = 0; i < 6; ++i) {
+        if (!(masks[mode] & (1u << i))) continue;
+        const double fallback = i < 2 ? NAN : 0.0;
+        values[i] = fallback;
+        if (ctx && ctx->mpv && mpv_get_property(ctx->mpv, names[i], MPV_FORMAT_DOUBLE, &values[i]) < 0)
+            values[i] = fallback;
+    }
+    (*env)->SetDoubleArrayRegion(env, out, 0, 6, values);
+    return JNI_TRUE;
+}
+
+/* Fixed live string groups: transfer, GPU route, decoder/codec, HDR target. */
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadTextSample(JNIEnv *env, jobject thiz, jlong handle, jint mode, jobjectArray out) {
+    (void) thiz;
+    if (mode < 0 || mode > 3 || !out || (*env)->GetArrayLength(env, out) < 3) return JNI_FALSE;
+    static const char *const names[4][3] = {
+        {"video-params/gamma", "video-dec-params/gamma", NULL},
+        {"current-vo", "gpu-api", NULL},
+        {"hwdec-current", "video-codec-name", NULL},
+        {"video-target-params/gamma", "video-target-params/primaries", "video-target-params/pixelformat"},
+    };
+    ambient_mpv_context *ctx = ctx_from(handle);
+    for (unsigned i = 0; i < 3; ++i) {
+        jstring value = NULL;
+        if (ctx && ctx->mpv && names[mode][i]) {
+            char *text = mpv_get_property_string(ctx->mpv, names[mode][i]);
+            if (text) {
+                value = new_utf(env, text);
+                mpv_free(text);
+                if ((*env)->ExceptionCheck(env)) return JNI_FALSE;
+            }
+        }
+        (*env)->SetObjectArrayElement(env, out, (jsize)i, value);
+        if (value) (*env)->DeleteLocalRef(env, value);
+        if ((*env)->ExceptionCheck(env)) return JNI_FALSE;
+    }
+    return JNI_TRUE;
+}
+
+/* The pinned MPV path-list option accepts a node array of strings. Submit the
+ * complete ordered chain once; no separator escaping or intermediate chains.
+ * Large lists and older binaries keep the existing command-by-command fallback.
+ */
+JNIEXPORT jint JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeSetShaderList(JNIEnv *env, jobject thiz, jlong handle, jobjectArray paths) {
+    (void) thiz;
+    ambient_mpv_context *ctx = ctx_from(handle);
+    if (!ctx || !ctx->mpv || !paths) return MPV_ERROR_INVALID_PARAMETER;
+    enum { MAX_SHADER_LIST = 32 };
+    jsize count = (*env)->GetArrayLength(env, paths);
+    if (count > MAX_SHADER_LIST) return MPV_ERROR_INVALID_PARAMETER;
+    mpv_node values[MAX_SHADER_LIST] = {0};
+    jstring refs[MAX_SHADER_LIST] = {0};
+    jint result = MPV_ERROR_INVALID_PARAMETER;
+    jsize filled = 0;
+    for (; filled < count; ++filled) {
+        jstring ref = (jstring)(*env)->GetObjectArrayElement(env, paths, filled);
+        if (!ref) goto cleanup;
+        const char *path = (*env)->GetStringUTFChars(env, ref, NULL);
+        if (!path) {
+            (*env)->DeleteLocalRef(env, ref);
+            result = MPV_ERROR_NOMEM;
+            goto cleanup;
+        }
+        refs[filled] = ref;
+        values[filled].format = MPV_FORMAT_STRING;
+        values[filled].u.string = (char *)path;
+    }
+    // MPV's option cache does not notify the renderer when values are equal.
+    // If the actual native list is identical (including aliased Java keys),
+    // or cannot be inspected, retain the legacy explicit reload behavior.
+    mpv_node current = {0};
+    result = mpv_get_property(ctx->mpv, "glsl-shaders", MPV_FORMAT_NODE, &current);
+    if (result < 0) goto cleanup;
+    bool known = current.format == MPV_FORMAT_NODE_ARRAY && current.u.list;
+    bool same = known && current.u.list->num == count;
+    for (jsize i = 0; same && i < count; ++i) {
+        mpv_node *entry = &current.u.list->values[i];
+        same = entry->format == MPV_FORMAT_STRING && entry->u.string &&
+            strcmp(entry->u.string, values[i].u.string) == 0;
+    }
+    mpv_free_node_contents(&current);
+    if (!known || same) {
+        result = MPV_ERROR_INVALID_PARAMETER;
+        goto cleanup;
+    }
+    mpv_node_list list = {.num = count, .values = values, .keys = NULL};
+    mpv_node node = {.format = MPV_FORMAT_NODE_ARRAY, .u.list = &list};
+    result = mpv_set_property(ctx->mpv, "glsl-shaders", MPV_FORMAT_NODE, &node);
+cleanup:
+    for (jsize i = 0; i < filled; ++i) {
+        (*env)->ReleaseStringUTFChars(env, refs[i], values[i].u.string);
+        (*env)->DeleteLocalRef(env, refs[i]);
+    }
+    return result;
+}
+
+/* Track metadata stays live. Fixed native field names avoid repeated Java string conversion. */
+static bool mpv_track_put_text(JNIEnv *env, ambient_mpv_context *ctx, const char *name,
+                               jobjectArray out, jsize slot, bool *present) {
+    char *value = ctx && ctx->mpv && name ? mpv_get_property_string(ctx->mpv, name) : NULL;
+    if (present) *present = value != NULL;
+    jstring text = value ? new_utf(env, value) : NULL;
+    if (value) mpv_free(value);
+    if ((*env)->ExceptionCheck(env)) return false;
+    (*env)->SetObjectArrayElement(env, out, slot, text);
+    if (text) (*env)->DeleteLocalRef(env, text);
+    return !(*env)->ExceptionCheck(env);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadTrackSelection(JNIEnv *env, jobject thiz, jlong handle, jobjectArray out) {
+    (void)thiz;
+    static const char *const names[] = {"vid", "aid", "sid", "secondary-sid",
+        "current-tracks/video/id", "current-tracks/audio/id", "current-tracks/sub/id"};
+    if (!out || (*env)->GetArrayLength(env, out) < 7) return JNI_FALSE;
+    ambient_mpv_context *ctx = ctx_from(handle);
+    for (jsize i = 0; i < 7; ++i)
+        if (!mpv_track_put_text(env, ctx, names[i], out, i, NULL)) return JNI_FALSE;
+    return JNI_TRUE;
+}
+
+static double mpv_track_double(ambient_mpv_context *ctx, const char *name, double fallback) {
+    double value = fallback;
+    if (ctx && ctx->mpv && mpv_get_property(ctx->mpv, name, MPV_FORMAT_DOUBLE, &value) < 0)
+        value = fallback;
+    return value;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadTrackEntry(JNIEnv *env, jobject thiz, jlong handle, jint index, jobjectArray text, jdoubleArray numbers) {
+    (void)thiz;
+    if (index < 0 || !text || !numbers || (*env)->GetArrayLength(env, text) < 6 ||
+        (*env)->GetArrayLength(env, numbers) < 2) return JNI_FALSE;
+    ambient_mpv_context *ctx = ctx_from(handle);
+    char name[96];
+    jdouble values[2] = {-1.0, 0.0};
+    bool present = false;
+    snprintf(name, sizeof(name), "track-list/%d/type", (int)index);
+    if (!mpv_track_put_text(env, ctx, name, text, 0, &present)) return JNI_FALSE;
+    if (present) {
+        snprintf(name, sizeof(name), "track-list/%d/id", (int)index);
+        values[0] = mpv_track_double(ctx, name, -1.0);
+    }
+    /* Kotlin Double.toInt truncates negative fractions toward zero and maps NaN to zero. */
+    bool valid = present && !(values[0] <= -1.0);
+    if (valid) {
+        snprintf(name, sizeof(name), "track-list/%d/title", (int)index);
+        if (!mpv_track_put_text(env, ctx, name, text, 1, NULL)) return JNI_FALSE;
+        snprintf(name, sizeof(name), "track-list/%d/demux-channel-count", (int)index);
+        values[1] = mpv_track_double(ctx, name, 0.0);
+    } else if (!mpv_track_put_text(env, ctx, NULL, text, 1, NULL)) return JNI_FALSE;
+    static const char *const fields[] = {"codec", "lang", "selected", "forced"};
+    for (jsize i = 0; i < 4; ++i) {
+        snprintf(name, sizeof(name), "track-list/%d/%s", (int)index, fields[i]);
+        if (!mpv_track_put_text(env, ctx, valid ? name : NULL, text, i + 2, NULL)) return JNI_FALSE;
+    }
+    (*env)->SetDoubleArrayRegion(env, numbers, 0, 2, values);
+    return !(*env)->ExceptionCheck(env);
 }
 
 JNIEXPORT jint JNICALL
@@ -502,6 +693,24 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEvent(JNIEnv *en
     return event ? event->event_id : MPV_EVENT_NONE;
 }
 
+/* The owner drains and consumes one event at a time. Pack the event type and
+ * property header and flag value into the poll result; leave the legacy JNI ABI intact.
+ * Observers use small positive IDs. Reject out-of-range IDs instead of aliasing.
+ */
+JNIEXPORT jlong JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEventPacked(JNIEnv *env, jobject thiz, jlong handle) {
+    jint event = Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEvent(env, thiz, handle);
+    uint64_t word = (uint32_t)event & UINT64_C(0x7fff);
+    if (event == MPV_EVENT_PROPERTY_CHANGE) {
+        ambient_mpv_context *ctx = ctx_from(handle);
+        uint64_t id = ctx->prop_id <= INT32_MAX ? ctx->prop_id : 0;
+        word |= ((uint64_t)(uint32_t)ctx->prop_format & UINT64_C(0xffff)) << 16;
+        word |= id << 32;
+        if (ctx->prop_format == MPV_FORMAT_FLAG && ctx->prop_flag) word |= UINT64_C(0x8000);
+    }
+    return (jlong)word;
+}
+
 /* --- Event-driven playback state ------------------------------------------------------------ */
 
 JNIEXPORT jint JNICALL
@@ -520,10 +729,10 @@ JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeWakeupFd(JNIEnv *env, jobject thiz, jlong handle) {
     (void) env; (void) thiz;
     ambient_mpv_context *ctx = ctx_from(handle);
-    return ctx ? ctx->wakeup_pipe[0] : -1;
+    return ctx ? ctx->wakeup_fd : -1;
 }
 
-/* Blocks up to timeout_ms for mpv activity on [fd]. 1 = woken (pipe drained), 0 = timeout,
+/* Blocks up to timeout_ms for mpv activity on [fd]. 1 = woken (counter consumed), 0 = timeout,
  * -1 = fd closed or invalid (the player was destroyed). Touches only the fd, never the context. */
 JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeWaitWakeup(JNIEnv *env, jobject thiz, jint fd, jint timeout_ms) {
@@ -534,13 +743,13 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeWaitWakeup(JNIEnv *e
     if (ready < 0) return errno == EINTR ? 0 : -1;
     if (ready == 0) return 0;
     if (pfd.revents & (POLLNVAL | POLLERR | POLLHUP)) return -1;
-    // Bound a drain even under an event flood; Java must regain control to observe stop.
-    char buffer[256];
-    for (int i = 0; i < 16; ++i) {
-        ssize_t n = read(fd, buffer, sizeof(buffer));
-        if (n <= 0) break;
-    }
-    return 1;
+    // A non-semaphore eventfd consumes all pending notifications in one read.
+    // A write racing after the read leaves the fd readable for the next poll.
+    uint64_t count;
+    ssize_t n = read(fd, &count, sizeof(count));
+    if (n == (ssize_t)sizeof(count)) return 1;
+    if (n < 0 && (errno == EINTR || errno == EAGAIN)) return 0;
+    return -1;
 }
 
 /* Wakes the Java waiter immediately (used before destroy so it can exit). */

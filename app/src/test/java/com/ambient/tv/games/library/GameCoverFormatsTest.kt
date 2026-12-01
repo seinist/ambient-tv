@@ -77,10 +77,36 @@ class GameCoverFormatsTest {
         assertEquals("c64", GameCoverFormats.platformId("c64", "Game.d64", "VICE x128"))
     }
 
+    @Test fun jaguarDiscAndCartridgeArtworkAreDistinguishedWithoutGuessingAnOpaqueArchive() {
+        for (file in listOf("Game.cdi", "Game.chd", "Game.cue", "Game.CHD.ZIP")) {
+            assertEquals("jaguarcd", GameCoverFormats.platformId("jaguar", file))
+            assertEquals(1f, GameCoverFormats.aspectRatio("jaguar", file), 0f)
+        }
+        assertEquals("jaguarcd", GameCoverFormats.platformId("jaguar", "Game.zip", "Atari Jaguar CD"))
+        assertEquals("jaguar", GameCoverFormats.platformId("jaguar", "Game.j64", "Atari Jaguar CD"))
+        assertEquals(2f / 3f, GameCoverFormats.aspectRatio("jaguar", "Game.j64"), 0f)
+        assertEquals("jaguar", GameCoverFormats.platformId("jaguar", "Game.zip"))
+    }
+
     @Test fun computerPackagesRemainNeutralUntilActualArtworkIsKnown() {
         for (system in listOf("c64", "c128", "vic20", "plus4", "pet", "cbm2")) {
             assertEquals(1f, GameCoverFormats.aspectRatio(system, "Game (Japan).tap"), 0f)
             assertEquals(0.5f, GameCoverFormats.aspectRatio(system, "Game.prg", width = 100, height = 200), 0f)
         }
+    }
+
+    @Test fun regionIndependentShapesAndMixedTagsStayStable() {
+        for (system in listOf("psx", "dreamcast", "3do", "psp", "wii", "wswan", "jaguar", "colecovision")) {
+            val plain = GameCoverFormats.aspectRatio(system, "Game.zip")
+            for (tag in listOf("(Japan)", "[USA]", "(Japan/World)", "(Japan) [USA]", "(Unknown)")) {
+                assertEquals(system, plain, GameCoverFormats.aspectRatio(system, "Game $tag.zip", "jp"), 0f)
+            }
+        }
+        assertEquals(0.55f, GameCoverFormats.aspectRatio("snes", "Game (Japan) [JPN].sfc"), 0f)
+        assertEquals(1.4f, GameCoverFormats.aspectRatio("snes", "Game (Japan) [World].sfc", "jp"), 0f)
+        assertEquals(1.4f, GameCoverFormats.aspectRatio("snes", "Game [USA+Japan] (JPN).sfc"), 0f)
+        assertEquals(0.55f, GameCoverFormats.aspectRatio("snes", "Game (Unknown).sfc", "jp"), 0f)
+        assertEquals(1.4f, GameCoverFormats.aspectRatio("snes", "/Japan (Japan)/Game.sfc"), 0f)
+        assertEquals("gamegear", GameCoverFormats.platformId("megadrive", "Game.GG.GZ.ZIP"))
     }
 }

@@ -128,7 +128,12 @@ data class SearchUiState(
 ) {
     val resultCount: Int get() = results.size + jellyfinResults.size + embyResults.size + rommResults.size + moonlightResults.size + trailerResults.size + telegramResults.size + youtubeResults.size + spotifyResults.size + radioResults.size + tvheadendResults.size
     val hasResults: Boolean get() = resultCount > 0
-    val isSearching: Boolean get() = listOf(plexState, jellyfinState, embyState, rommState, moonlightState, trailerState, telegramState, youtubeState, spotifyState, radioState, tvheadendState).any { it == SearchSourceState.LOADING }
+    val isSearching: Boolean get() =
+        plexState == SearchSourceState.LOADING || jellyfinState == SearchSourceState.LOADING ||
+            embyState == SearchSourceState.LOADING || rommState == SearchSourceState.LOADING ||
+            moonlightState == SearchSourceState.LOADING || trailerState == SearchSourceState.LOADING || telegramState == SearchSourceState.LOADING ||
+            youtubeState == SearchSourceState.LOADING || spotifyState == SearchSourceState.LOADING ||
+            radioState == SearchSourceState.LOADING || tvheadendState == SearchSourceState.LOADING
 }
 
 private const val MIN_QUERY_LENGTH = 2
@@ -496,8 +501,9 @@ class SearchViewModel @Inject constructor(
             }
             if (plexEnabled) launch {
                 val result = suspendResult {
-                    val keys = mediaRepository.getLibrarySections().getOrThrow()
-                        .filterNot { it.key in preferences.plexHiddenSectionKeys }.map { it.key }
+                    val sections = mediaRepository.getLibrarySections().getOrThrow()
+                    val hidden = preferences.plexHiddenSectionKeys
+                    val keys = sections.mapNotNull { section -> section.key.takeUnless { it in hidden } }
                     mediaRepository.search(keys, query).getOrThrow().distinctBy { it.canonicalContentKey }
                 }
                 updateForQuery(query, revision) { state ->

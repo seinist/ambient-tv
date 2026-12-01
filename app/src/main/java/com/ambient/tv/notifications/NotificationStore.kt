@@ -109,7 +109,7 @@ class NotificationStore(
         val history = if (notice.phase == NoticePhase.WORKING || quiet) state.history else
             (listOf(entry) + state.history.filterNot { it.id == entry.id }).take(20)
         mutable.value = state.copy(
-            pending = pending.takeLast(32), history = history,
+            pending = pending.takeLast(MAX_PENDING_NOTICES), history = history,
             connectivity = state.connectivity.postConnectivity(entry, now),
         )
     }
@@ -169,44 +169,124 @@ class NotificationStore(
         val state = mutable.value
         val playing = if (playback) PlaybackNoticeScope.playingSystems() else emptySet()
         val connectivity = state.connectivity.tickConnectivity(now, playback, timeoutScale, playing)
-        var pending = state.pending.filter { entry ->
-            val duration = if (entry.notice.phase == NoticePhase.ERROR) 7_000 else 3_000
-            when {
-                entry.notice.phase == NoticePhase.WORKING -> now - entry.changedAt <
-                    (if (entry.notice.kind == NoticeKind.LOGIN) 16 * 60_000 else 4 * 60_000)
-                entry.shownAt != null -> now - entry.shownAt < (duration * timeoutScale).toLong()
-                else -> now - entry.changedAt < 30_000
-            }
-        }
-        // Independent startup/resume observers may still report connecting during a wake.
-        // Keep their state queued, but present the prerequisite until waking has completed.
-        val wakingSystems = pending.filter {
-            it.notice.kind == NoticeKind.WAKE && it.notice.phase == NoticePhase.WORKING
-        }.flatMap { it.notice.systems }.toSet()
+        val pending = retainPendingNotices(state.pending, now, timeoutScale)
         val independentSlots = if (connectivity.visible || connectivity.working || connectivity.hasErrors ||
             connectivity.rows.any { it.notice.cancelled }) 1 else 2
-        var independentSelected = 0
-        val selected = if (!presenting) emptyList() else pending
-            .filter { it.notice.phase != NoticePhase.WORKING || now - it.createdAt >= 700 }
-            .filterNot {
-                it.notice.kind == NoticeKind.CONNECTION && it.notice.phase == NoticePhase.WORKING &&
-                    it.notice.systems.isNotEmpty() && it.notice.systems.all(wakingSystems::contains)
-            }
-            .filter { !playback || it.notice.concernsPlayback(playing) }
-            .sortedWith(compareBy<NoticeEntry> {
-                when (it.notice.phase) { NoticePhase.ERROR -> 0; NoticePhase.WORKING -> 2; else -> 1 }
-            }.thenByDescending { it.changedAt }.thenBy { it.id })
-            .groupBy {
-                if (it.notice.kind in setOf(NoticeKind.CONNECTION, NoticeKind.WAKE, NoticeKind.VPN))
-                    "connectivity" else "notice:${it.id}"
-            }.filter { (group, _) -> group == "connectivity" || independentSelected++ < independentSlots }
-            .values.flatten().map { it.id }.toSet()
-        pending = pending.map { if (it.id in selected && it.shownAt == null) it.copy(shownAt = now) else it }
-        mutable.value = state.copy(
-            pending = pending, visible = pending.filter { it.id in selected },
-            connectivity = connectivity,
-        )
+        val selected = if (presenting) visibleNoticeMask(pending, now, playback, playing, independentSlots) else 0L
+        val next = projectNoticeTick(pending, state.visible, selected, now)
+        if (next.pending !== state.pending || next.visible !== state.visible || connectivity !== state.connectivity) {
+            mutable.value = state.copy(pending = next.pending, visible = next.visible, connectivity = connectivity)
+        }
     }
+}
+
+private const val MAX_PENDING_NOTICES = 32
+
+/** Preserve the original order and list identity while no entry expires. */
+internal fun retainPendingNotices(
+    entries: List<NoticeEntry>, now: Long, timeoutScale: Float,
+): List<NoticeEntry> {
+    var retained: ArrayList<NoticeEntry>? = null
+    for (index in entries.indices) {
+        val entry = entries[index]
+        val duration = if (entry.notice.phase == NoticePhase.ERROR) 7_000 else 3_000
+        val keep = when {
+            entry.notice.phase == NoticePhase.WORKING -> now - entry.changedAt <
+                (if (entry.notice.kind == NoticeKind.LOGIN) 16 * 60_000 else 4 * 60_000)
+            entry.shownAt != null -> now - entry.shownAt < (duration * timeoutScale).toLong()
+            else -> now - entry.changedAt < 30_000
+        }
+        if (keep) retained?.add(entry)
+        else if (retained == null) {
+            retained = ArrayList(entries.size - 1)
+            for (previous in 0 until index) retained.add(entries[previous])
+        }
+    }
+    return retained ?: entries
+}
+
+private fun noticePriority(entry: NoticeEntry): Int = when (entry.notice.phase) {
+    NoticePhase.ERROR -> 0
+    NoticePhase.WORKING -> 2
+    else -> 1
+}
+
+private fun precedesNotice(a: NoticeEntry, b: NoticeEntry): Boolean {
+    val ap = noticePriority(a)
+    val bp = noticePriority(b)
+    if (ap != bp) return ap < bp
+    if (a.changedAt != b.changedAt) return a.changedAt > b.changedAt
+    return a.id < b.id
+}
+
+/** Every eligible connectivity notice shares a slot. Only the best one/two independent
+ * notices need ranking. IDs are unique in the store, and the final order is pending order,
+ * not priority order. One bit per entry fits the store's fixed 32-entry queue. */
+internal fun visibleNoticeMask(
+    pending: List<NoticeEntry>, now: Long, playback: Boolean, playing: Set<String>, independentSlots: Int,
+): Long {
+    require(pending.size <= MAX_PENDING_NOTICES && independentSlots in 1..2)
+    var wakingSystems: HashSet<String>? = null
+    for (entry in pending) {
+        val notice = entry.notice
+        if (notice.kind == NoticeKind.WAKE && notice.phase == NoticePhase.WORKING && notice.systems.isNotEmpty()) {
+            val systems = wakingSystems ?: HashSet<String>().also { wakingSystems = it }
+            systems.addAll(notice.systems)
+        }
+    }
+    var selected = 0L
+    var best = -1
+    var second = -1
+    for (index in pending.indices) {
+        val entry = pending[index]
+        val notice = entry.notice
+        if (notice.phase == NoticePhase.WORKING && now - entry.createdAt < 700) continue
+        if (notice.kind == NoticeKind.CONNECTION && notice.phase == NoticePhase.WORKING &&
+            notice.systems.isNotEmpty() && wakingSystems?.containsAll(notice.systems) == true) continue
+        if (playback && !notice.concernsPlayback(playing)) continue
+        if (notice.isConnectivity()) {
+            selected = selected or (1L shl index)
+        } else if (best < 0 || precedesNotice(entry, pending[best])) {
+            second = best
+            best = index
+        } else if (independentSlots == 2 && (second < 0 || precedesNotice(entry, pending[second]))) {
+            second = index
+        }
+    }
+    if (best >= 0) selected = selected or (1L shl best)
+    if (independentSlots == 2 && second >= 0) selected = selected or (1L shl second)
+    return selected
+}
+
+internal data class NoticeTickProjection(val pending: List<NoticeEntry>, val visible: List<NoticeEntry>)
+
+/** Only materialize changed entries/lists. Repeated working ticks reuse the published
+ * immutable-by-convention lists, including when a hidden window presents nothing. */
+internal fun projectNoticeTick(
+    pending: List<NoticeEntry>, previousVisible: List<NoticeEntry>, selected: Long, now: Long,
+): NoticeTickProjection {
+    var updated: ArrayList<NoticeEntry>? = null
+    var visible: ArrayList<NoticeEntry>? = null
+    var visibleCount = 0
+    for (index in pending.indices) {
+        if (selected and (1L shl index) == 0L) continue
+        val entry = pending[index]
+        val shown = if (entry.shownAt == null) {
+            val next = entry.copy(shownAt = now)
+            val copy = updated ?: ArrayList(pending).also { updated = it }
+            copy[index] = next
+            next
+        } else entry
+        if (visible == null && (visibleCount >= previousVisible.size || previousVisible[visibleCount] != shown)) {
+            visible = ArrayList(java.lang.Long.bitCount(selected))
+            for (previous in 0 until visibleCount) visible.add(previousVisible[previous])
+        }
+        visible?.add(shown)
+        visibleCount++
+    }
+    val nextVisible = visible ?: if (visibleCount == previousVisible.size) previousVisible
+        else if (visibleCount == 0) emptyList() else previousVisible.take(visibleCount)
+    return NoticeTickProjection(updated ?: pending, nextVisible)
 }
 
 /** Shared by background operations and UI; producers publish only confirmed operation results. */

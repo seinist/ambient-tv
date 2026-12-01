@@ -1,0 +1,177 @@
+diff --git a/src/main/cpp/vulkan/softwarevulkancanonicalimage.h b/src/main/cpp/vulkan/softwarevulkancanonicalimage.h
+--- a/src/main/cpp/vulkan/softwarevulkancanonicalimage.h
++++ b/src/main/cpp/vulkan/softwarevulkancanonicalimage.h
+@@ -35,73 +35,95 @@
+     bool ensure(VkPhysicalDevice physical, VkDevice device, const Dispatch& dispatch,
+                 uint32_t width, uint32_t height, VkFormat format, VkDeviceSize budget,
+                 bool previousWorkRetired) noexcept {
+-        if (!previousWorkRetired || !physical || !device || !dispatch.valid() ||
+-            !width || !height || width > 4096 || height > 4096 ||
+-            (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R16G16B16A16_SFLOAT &&
+-             format != VK_FORMAT_A2B10G10R10_UNORM_PACK32))
+-            return false;
+-        const unsigned bytes = format == VK_FORMAT_R16G16B16A16_SFLOAT ? 8u : 4u;
+-        if (budget > maxBytes) budget = maxBytes;
+-        if (uint64_t(width) * height * bytes > budget) return false;
+-        if (image_ && device_ == device && width_ == width && height_ == height && format_ == format)
+-            return bytes_ <= budget;
+-        if (!close(previousWorkRetired)) return false;
+-        VkFormatProperties props{};
+-        dispatch.formatProperties(physical, format, &props);
+-        constexpr VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+-            VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+-            VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+-        if ((props.optimalTilingFeatures & needed) != needed) return false;
+-        d_ = dispatch;
+-        device_ = device;
+-        VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+-        info.imageType = VK_IMAGE_TYPE_2D;
+-        info.format = format;
+-        info.extent = {width,height,1};
+-        info.mipLevels = info.arrayLayers = 1;
+-        info.samples = VK_SAMPLE_COUNT_1_BIT;
+-        info.tiling = VK_IMAGE_TILING_OPTIMAL;
+-        info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+-        info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+-        info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+-        if (d_.create(device_, &info, nullptr, &image_) != VK_SUCCESS) return fail();
+-        VkMemoryRequirements req{};
+-        d_.requirements(device_, image_, &req);
+-        if (!req.size || req.size > budget || !req.memoryTypeBits) return fail();
+-        VkPhysicalDeviceMemoryProperties mem{};
+-        d_.memoryProperties(physical, &mem);
+-        uint32_t index = VK_MAX_MEMORY_TYPES;
+-        for (uint32_t i=0; i<mem.memoryTypeCount && i<VK_MAX_MEMORY_TYPES; ++i) {
+-            if (!(req.memoryTypeBits & (uint32_t(1) << i))) continue;
+-            if (!(mem.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
+-            if (mem.memoryTypes[i].propertyFlags & (VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT |
+-                    VK_MEMORY_PROPERTY_PROTECTED_BIT)) continue;
+-            index = i; break;
+-        }
+-        if (index == VK_MAX_MEMORY_TYPES) return fail();
+-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+-        alloc.allocationSize = req.size;
+-        alloc.memoryTypeIndex = index;
+-        if (d_.allocate(device_, &alloc, nullptr, &memory_) != VK_SUCCESS ||
+-            d_.bind(device_, image_, memory_, 0) != VK_SUCCESS) return fail();
+-        width_ = width; height_ = height; format_ = format; bytes_ = req.size;
+-        return true;
+-    }
+-
+-    bool close(bool retired) noexcept {
+-        if (!retired) return !image_ && !memory_;
+-        if (image_) d_.destroy(device_, image_, nullptr);
+-        if (memory_) d_.free(device_, memory_, nullptr);
+-        image_ = VK_NULL_HANDLE; memory_ = VK_NULL_HANDLE; device_ = VK_NULL_HANDLE;
+-        width_ = height_ = 0; format_ = VK_FORMAT_UNDEFINED; bytes_ = 0;
+-        return true;
+-    }
+-    VkImage image() const noexcept { return image_; }
+-    VkFormat format() const noexcept { return format_; }
+-    VkDeviceSize bytes() const noexcept { return bytes_; }
+-private:
+-    bool fail() noexcept { close(true); return false; }
++        lastResult_ = VK_ERROR_INITIALIZATION_FAILED;
++        if (!previousWorkRetired || !physical || !device || !dispatch.valid() ||
++            !width || !height || width > 4096 || height > 4096 ||
++            (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R16G16B16A16_SFLOAT &&
++             format != VK_FORMAT_A2B10G10R10_UNORM_PACK32))
++            return false;
++        const unsigned bytes = format == VK_FORMAT_R16G16B16A16_SFLOAT ? 8u : 4u;
++        if (budget > maxBytes) budget = maxBytes;
++        if (uint64_t(width) * height * bytes > budget) return false;
++        if (image_ && device_ == device && width_ == width && height_ == height && format_ == format) {
++            if (bytes_ > budget) return false;
++            lastResult_ = VK_SUCCESS;
++            return true;
++        }
++        if (!close(previousWorkRetired)) return false;
++        VkFormatProperties props{};
++        dispatch.formatProperties(physical, format, &props);
++        constexpr VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
++            VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
++            VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
++        if ((props.optimalTilingFeatures & needed) != needed) return false;
++        d_ = dispatch;
++        device_ = device;
++        VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
++        info.imageType = VK_IMAGE_TYPE_2D;
++        info.format = format;
++        info.extent = {width,height,1};
++        info.mipLevels = info.arrayLayers = 1;
++        info.samples = VK_SAMPLE_COUNT_1_BIT;
++        info.tiling = VK_IMAGE_TILING_OPTIMAL;
++        info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
++            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
++        info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++        info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++        VkImage candidate = VK_NULL_HANDLE;
++        const VkResult created = d_.create(device_, &info, nullptr, &candidate);
++        if (created != VK_SUCCESS) return fail(created);
++        if (!candidate) return fail();
++        image_ = candidate;
++        VkMemoryRequirements req{};
++        d_.requirements(device_, image_, &req);
++        if (!req.size || req.size > budget || !req.memoryTypeBits) return fail();
++        VkPhysicalDeviceMemoryProperties mem{};
++        d_.memoryProperties(physical, &mem);
++        uint32_t index = VK_MAX_MEMORY_TYPES;
++        for (uint32_t i=0; i<mem.memoryTypeCount && i<VK_MAX_MEMORY_TYPES; ++i) {
++            if (!(req.memoryTypeBits & (uint32_t(1) << i))) continue;
++            if (!(mem.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
++            if (mem.memoryTypes[i].propertyFlags & (VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT |
++                    VK_MEMORY_PROPERTY_PROTECTED_BIT)) continue;
++            index = i; break;
++        }
++        if (index == VK_MAX_MEMORY_TYPES) return fail();
++        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
++        alloc.allocationSize = req.size;
++        alloc.memoryTypeIndex = index;
++        VkDeviceMemory candidateMemory = VK_NULL_HANDLE;
++        const VkResult allocated = d_.allocate(device_, &alloc, nullptr, &candidateMemory);
++        if (allocated != VK_SUCCESS) return fail(allocated);
++        if (!candidateMemory) return fail();
++        memory_ = candidateMemory;
++        const VkResult bound = d_.bind(device_, image_, memory_, 0);
++        if (bound != VK_SUCCESS) return fail(bound);
++        width_ = width; height_ = height; format_ = format; bytes_ = req.size;
++        lastResult_ = VK_SUCCESS;
++        return true;
++    }
++
++    bool close(bool retired) noexcept {
++        if (!retired) return !image_ && !memory_;
++        if (image_) d_.destroy(device_, image_, nullptr);
++        if (memory_) d_.free(device_, memory_, nullptr);
++        image_ = VK_NULL_HANDLE; memory_ = VK_NULL_HANDLE; device_ = VK_NULL_HANDLE;
++        width_ = height_ = 0; format_ = VK_FORMAT_UNDEFINED; bytes_ = 0;
++        return true;
++    }
++    VkImage image() const noexcept { return image_; }
++    VkFormat format() const noexcept { return format_; }
++    VkDeviceSize bytes() const noexcept { return bytes_; }
++    VkResult lastResult() const noexcept { return lastResult_; }
++private:
++    // Only successful create/allocate calls transfer ownership. Preserve the
++    // actual driver failure across cleanup so the caller can latch device loss.
++    bool fail(VkResult result = VK_ERROR_INITIALIZATION_FAILED) noexcept {
++        close(true);
++        lastResult_ = result;
++        return false;
++    }
++    VkResult lastResult_ = VK_SUCCESS;
+     Dispatch d_{};
+     VkDevice device_ = VK_NULL_HANDLE;
+     VkImage image_ = VK_NULL_HANDLE;
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2100,5 +2100,7 @@
+         if (!softwareCanonical.ensure(gpu,device,d,width,height,canonicalFormat,
+                 SoftwareVulkanCanonicalImage::maxBytes,true)) {
++            if (softwareCanonical.lastResult() == VK_ERROR_DEVICE_LOST)
++                return checkFrameResult(VK_ERROR_DEVICE_LOST, "software history canonical image");
+             disableNativeSdrSwapchain("software history canonical image unavailable; GLES retained");
+             return !hasFatalError();
+         }

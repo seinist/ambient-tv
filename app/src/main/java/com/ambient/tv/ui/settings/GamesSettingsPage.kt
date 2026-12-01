@@ -568,9 +568,7 @@ private data class GameStorageOverview(
 /** Only local storage, never a provider request or NAS listing. Called from IO on page entry. */
 private suspend fun readGameStorageOverview(entry: GamesSettingsEntryPoint): GameStorageOverview {
     val coreManager = entry.cores()
-    val variants = com.ambient.tv.games.GameCoreSource.entries.filter {
-        it == com.ambient.tv.games.GameCoreSource.AUTO || it.experimentalProfile != null
-    }
+    val variants = com.ambient.tv.games.GameCoreSource.storageSources
     val cores = GameSystems.cores.flatMap { core -> variants.map { coreManager.file(core, it) } }
         .distinctBy { it.path }.filter { it.isFile && it.length() > 0 }
     val presets = entry.shaderPacks().installed()

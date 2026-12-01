@@ -22,6 +22,46 @@ struct QueueDispatch {
     }
 };
 
+// Caller has proved that the slot has no outstanding conversion or consumer
+// work. These handles deliberately have no automatic destructor: uncertain
+// GPU ownership must be retained until terminal retirement is proven.
+inline void clear_consumer_reclaim(VkDevice device, const QueueDispatch &d,
+                                   VkSemaphore &semaphore, VkFence &fence) {
+    if (fence) d.destroy_fence(device, fence, nullptr);
+    if (semaphore) d.destroy_semaphore(device, semaphore, nullptr);
+    fence = VK_NULL_HANDLE;
+    semaphore = VK_NULL_HANDLE;
+}
+
+// Prepare every resource needed for the consumer's return submission before
+// publishing the image. A failed allocation/reset leaves no partial pair.
+inline VkResult prepare_consumer_reclaim(VkDevice device, const QueueDispatch &d,
+                                        VkSemaphore &semaphore, VkFence &fence) {
+    if (semaphore && fence) {
+        const VkResult result = d.reset_fences(device, 1, &fence);
+        if (result != VK_SUCCESS) clear_consumer_reclaim(device, d, semaphore, fence);
+        return result;
+    }
+    if (semaphore || fence) {
+        clear_consumer_reclaim(device, d, semaphore, fence);
+        return VK_ERROR_INITIALIZATION_FAILED;
+    }
+    VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkSemaphore candidate_semaphore = VK_NULL_HANDLE;
+    VkResult result = d.create_semaphore(device, &si, nullptr, &candidate_semaphore);
+    if (result != VK_SUCCESS) return result;
+    VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VkFence candidate_fence = VK_NULL_HANDLE;
+    result = d.create_fence(device, &fi, nullptr, &candidate_fence);
+    if (result != VK_SUCCESS) {
+        d.destroy_semaphore(device, candidate_semaphore, nullptr);
+        return result;
+    }
+    semaphore = candidate_semaphore;
+    fence = candidate_fence;
+    return VK_SUCCESS;
+}
+
 // One in-flight frame. This object, its FrameLease, ImportedImage, descriptors,
 // pipelines and command buffer must remain alive until poll() succeeds.
 // Caller serializes access to the actual renderer queue. No vkDeviceWaitIdle.
@@ -36,9 +76,21 @@ public:
     // cmd must have recorded paired foreign acquire/release barriers around all
     // sampling, and be executable. No caller-owned semaphores are consumed.
     VkResult submit(VkQueue queue, VkCommandBuffer cmd, FrameLease &lease) {
+        return submit_with_queue_lock(queue, cmd, lease, [](auto call) { return call(); });
+    }
+
+    // Slot-owned preparation is already serialized by the owner thread. Only
+    // the actual shared queue operation needs the renderer's queue lock.
+    // with_queue_lock must invoke the supplied operation exactly once,
+    // synchronously, while holding the queue's external synchronization.
+    template <class WithQueueLock>
+    VkResult submit_with_queue_lock(VkQueue queue, VkCommandBuffer cmd, FrameLease &lease,
+                                    WithQueueLock with_queue_lock) {
         if (!device_ || !queue || !cmd || !d_.valid() || submitted_ ||
             (reuse_after_handoff_ ? !d_.reset_fences : !d_.export_fd)) return VK_ERROR_INITIALIZATION_FAILED;
-        if ((acquire_ || release_ || done_) && !(acquire_ && release_ && done_ && reusable_))
+        // The producer semaphore is optional; the ready signal and done
+        // fence must always form a complete retired pair before reuse.
+        if (reusable_ ? (!release_ || !done_) : (acquire_ || release_ || done_))
             return VK_ERROR_INITIALIZATION_FAILED;
         UniqueFd producer;
         if (!lease.duplicate_acquire(producer)) return VK_ERROR_INITIALIZATION_FAILED;
@@ -52,9 +104,6 @@ public:
             reusable_ = false;
             if (result != VK_SUCCESS) return fail_before_submit(result);
         } else {
-            VkSemaphoreCreateInfo plain{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-            result = d_.create_semaphore(device_, &plain, nullptr, &acquire_);
-            if (result != VK_SUCCESS) return fail_before_submit(result);
             VkExportSemaphoreCreateInfo external{VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO};
             external.handleTypes = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
             VkSemaphoreCreateInfo exportable{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -67,15 +116,32 @@ public:
             result = d_.create_fence(device_, &fence, nullptr, &done_);
             if (result != VK_SUCCESS) return fail_before_submit(result);
         }
-        result = import_acquire_fd(device_, d_.import_fd, acquire_, producer);
-        if (result != VK_SUCCESS) return fail_before_submit(result);
+        // AImage acquire fd == -1 means the producer already completed.
+        // No temporary semaphore payload or queue wait is needed in this
+        // case. Any previous imported payload has been consumed before
+        // reuse_after_handoff_ permits another submission.
+        const bool wait_for_producer = producer.get() >= 0;
+        if (wait_for_producer) {
+            // Ready-only decoder streams never need a producer semaphore.
+            // Lazily allocate one on the first actual fence, then retain it
+            // across submissions only after the existing retirement gate.
+            if (!acquire_) {
+                VkSemaphoreCreateInfo plain{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+                result = d_.create_semaphore(device_, &plain, nullptr, &acquire_);
+                if (result != VK_SUCCESS) return fail_before_submit(result);
+            }
+            result = import_acquire_fd(device_, d_.import_fd, acquire_, producer);
+            if (result != VK_SUCCESS) return fail_before_submit(result);
+        }
 
         // Conservative stage mask covers the ownership acquisition itself.
         const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
         VkSubmitInfo info{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-        info.waitSemaphoreCount = 1;
-        info.pWaitSemaphores = &acquire_;
-        info.pWaitDstStageMask = &wait_stage;
+        if (wait_for_producer) {
+            info.waitSemaphoreCount = 1;
+            info.pWaitSemaphores = &acquire_;
+            info.pWaitDstStageMask = &wait_stage;
+        }
         info.commandBufferCount = 1;
         info.pCommandBuffers = &cmd;
         info.signalSemaphoreCount = 1;
@@ -83,7 +149,7 @@ public:
         if (!lease.begin_submit()) return fail_before_submit(VK_ERROR_INITIALIZATION_FAILED);
         lease_ = &lease;
         submitted_ = true;
-        result = d_.submit(queue, 1, &info, done_);
+        result = with_queue_lock([&] { return d_.submit(queue, 1, &info, done_); });
         accepted_ = result == VK_SUCCESS;
         // A failed/uncertain submission must not cause premature reuse. The
         // owning renderer retains the whole frame until a safe recovery path.

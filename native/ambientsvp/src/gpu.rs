@@ -34,18 +34,83 @@ struct PlaneBinding {
     group: wgpu::BindGroup,
 }
 
+// Views are immutable for the lifetime of these exact textures. Retain them
+// across synthesis phases and source recycling, not just one bind group.
+struct SampledTexture {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+impl SampledTexture {
+    fn new(texture: wgpu::Texture) -> Self {
+        let view = texture.create_view(&Default::default());
+        Self { texture, view }
+    }
+}
 struct Source {
-    packed: wgpu::Texture,
-    linear: Option<wgpu::Texture>,
+    packed: Arc<SampledTexture>,
+    linear: Option<Arc<SampledTexture>>,
+    prepass_group: Option<wgpu::BindGroup>,
     linear_valid: bool,
 }
+impl Source {
+    // Only called after exact byte equality was established. A valid
+    // linear texture also contains identical pixels; an unfinished/invalid
+    // one is not shared. All GPU work remains ordered on the same queue.
+    fn identical_alias(&self) -> Self {
+        Self {
+            packed: self.packed.clone(),
+            linear: if self.linear_valid { self.linear.clone() } else { None },
+            prepass_group: if self.linear_valid { self.prepass_group.clone() } else { None },
+            linear_valid: self.linear_valid,
+        }
+    }
+
+    fn recyclable(&self) -> bool {
+        Arc::strong_count(&self.packed) == 1
+            && self.linear.as_ref().is_none_or(|t| Arc::strong_count(t) == 1)
+    }
+}
+// Match the old sorted extend/truncate policy without moving retained map
+// nodes. Never retain more than the two previously permitted idle sources.
+fn retire_sources<T>(sources: &mut BTreeMap<i32, T>, recycled: &mut Vec<T>, before: Option<i32>,
+    recyclable: impl Fn(&T) -> bool) {
+    while sources.first_key_value().is_some_and(|(&n, _)| before.is_none_or(|k| n < k)) {
+        let (_, source) = sources.pop_first().expect("first key exists");
+        if recycled.len() < 2 && recyclable(&source) { recycled.push(source); }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn source_retirement_preserves_sorted_cutoff_and_idle_budget() {
+    for cutoff in -2..12 {
+        for initial in 0..=2 {
+            let mut active: BTreeMap<_, _> = (-1..9).map(|k| (k, k)).collect();
+            let mut idle = vec![99; initial];
+            let mut expected = active.clone();
+            let retained = expected.split_off(&cutoff);
+            let mut expected_idle = idle.clone();
+            expected_idle.extend(expected.into_values());
+            expected_idle.truncate(2);
+            retire_sources(&mut active, &mut idle, Some(cutoff), |_| true);
+            assert_eq!(active, retained);
+            assert_eq!(idle, expected_idle);
+            let mut expected_idle = idle.clone();
+            expected_idle.extend(active.values().copied());
+            expected_idle.truncate(2);
+            retire_sources(&mut active, &mut idle, None, |_| true);
+            assert!(active.is_empty());
+            assert_eq!(idle, expected_idle);
+        }
+    }
+}
 struct FieldCache {
-    texture: wgpu::Texture,
+    texture: SampledTexture,
     grid: (u32, u32),
     values: Vec<u16>,
 }
 struct MaskCache {
-    texture: wgpu::Texture,
+    texture: SampledTexture,
     grid: (u32, u32),
     values: Option<Vec<u8>>,
 }
@@ -145,8 +210,7 @@ impl Gpu {
     pub fn clear_sources(&mut self) {
         self.cancel_prefetch();
         if let Some(search)=self.motion_search.as_mut(){search.clear_sources();}
-        self.recycled_sources.extend(std::mem::take(&mut self.sources).into_values());
-        self.recycled_sources.truncate(2);
+        retire_sources(&mut self.sources, &mut self.recycled_sources, None, Source::recyclable);
         self.plane_bindings = std::array::from_fn(|_| None);
     }
     pub fn new(width: u32, height: u32) -> Result<Self, String> {
@@ -348,7 +412,7 @@ impl Gpu {
             motion_timeout: experimental_motion_budget(software_test && info.device_type == wgpu::DeviceType::Cpu),
             motion_search: None,
             sources: BTreeMap::new(),
-            recycled_sources: Vec::new(),
+            recycled_sources: Vec::with_capacity(2),
             empty_prepass,
             base_field: None,
             ext_field: None,
@@ -450,11 +514,14 @@ impl Gpu {
 
     fn recycle_uploads(&self) {
         let mut pool = self.uploads.lock().unwrap();
-        let submitted = std::mem::take(&mut pool.submitted);
-        let mut bytes: u64 = pool.slots.iter().map(|s| s.buffer.size()).sum();
-        for buffer in submitted {
+        // Drain the submitted vector in place: keep its backing allocation
+        // for the next command batch. Remove failed maps before admission.
+        let UploadPool { slots, submitted } = &mut *pool;
+        slots.retain(|slot| slot.status.load(Ordering::Acquire) != 2);
+        let mut bytes: u64 = slots.iter().map(|s| s.buffer.size()).sum();
+        for buffer in submitted.drain(..) {
             if !reusable_upload(cfg!(target_os = "android"), buffer.size()) { continue; }
-            if pool.slots.len() >= MAX_UPLOAD_SLOTS || bytes + buffer.size() > MAX_UPLOAD_BYTES {
+            if slots.len() >= MAX_UPLOAD_SLOTS || bytes + buffer.size() > MAX_UPLOAD_BYTES {
                 continue;
             }
             let status = Arc::new(AtomicU8::new(0));
@@ -463,7 +530,7 @@ impl Gpu {
                 callback_status.store(if result.is_ok() { 1 } else { 2 }, Ordering::Release);
             });
             bytes += buffer.size();
-            pool.slots.push(UploadSlot { buffer, status });
+            slots.push(UploadSlot { buffer, status });
         }
     }
 
@@ -490,10 +557,13 @@ impl Gpu {
         result
     }
 
-    pub fn stage_source(&mut self, n: i32, data: &[u8]) -> Result<(), String> {
+    pub fn stage_source(&mut self, n: i32, data: &[u8], repeat_previous: bool) -> Result<(), String> {
         let pixels = u64::from(self.width) * u64::from(self.height);
         if pixels < 1280 * 720 || pixels > 1920 * 1080
             || self.sources.len() >= 3 || self.sources.contains_key(&n) {
+            return Ok(());
+        }
+        if repeat_previous && n.checked_sub(1).is_some_and(|previous| self.alias_source(previous, n)) {
             return Ok(());
         }
         self.device.poll(wgpu::Maintain::Poll);
@@ -508,12 +578,19 @@ impl Gpu {
         Ok(())
     }
 
+    fn alias_source(&mut self, from: i32, to: i32) -> bool {
+        if self.sources.contains_key(&to) { return false; }
+        let Some(source) = self.sources.get(&from).map(Source::identical_alias) else { return false; };
+        self.sources.insert(to, source);
+        true
+    }
+
     // A failed input must not leave the same frame index cached with pixels
     // from a rejected push. A subsequent retry may supply a different image.
     pub fn discard_source(&mut self, n: i32) {
         if let Some(search)=self.motion_search.as_mut(){search.clear_sources();}
         if let Some(source) = self.sources.remove(&n) {
-            if self.recycled_sources.len() < 2 { self.recycled_sources.push(source); }
+            if self.recycled_sources.len() < 2 && source.recyclable() { self.recycled_sources.push(source); }
         }
         self.plane_bindings = std::array::from_fn(|_| None);
     }
@@ -523,15 +600,17 @@ impl Gpu {
         let (w, h) = (self.width, self.height);
         if !self.sources.contains_key(&n) {
             let mut source = self.recycled_sources.pop().unwrap_or_else(|| Source {
-                packed: self.texture(w, h * 3 / 2, wgpu::TextureFormat::R8Unorm, false),
+                packed: Arc::new(SampledTexture::new(self.texture(w, h * 3 / 2, wgpu::TextureFormat::R8Unorm, false))),
                 linear: None,
+                prepass_group: None,
                 linear_valid: false,
             });
+            debug_assert!(source.recyclable(), "idle source still aliases live pixels");
             source.linear_valid = false;
             let (width, height) = (w as usize, h as usize);
             let luma = width * height;
             let half = width / 2;
-            self.upload_rows(encoder, &source.packed, w, h * 3 / 2, w, |row, dst| {
+            self.upload_rows(encoder, &source.packed.texture, w, h * 3 / 2, w, |row, dst| {
                 if row < height {
                     dst.copy_from_slice(&data[row * width..(row + 1) * width]);
                 } else {
@@ -547,22 +626,24 @@ impl Gpu {
             return;
         }
         if self.sources[&n].linear.is_none() {
-            let texture = self.texture(w, h, wgpu::TextureFormat::R32Float, true);
+            let texture = Arc::new(SampledTexture::new(self.texture(w, h, wgpu::TextureFormat::R32Float, true)));
             self.sources.get_mut(&n).unwrap().linear = Some(texture);
         }
         let source = self.sources.get_mut(&n).unwrap();
-        let input_view = source.packed.create_view(&Default::default());
-        let output_view = source.linear.as_ref().unwrap().create_view(&Default::default());
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &self.prepass_layout,
-            entries: &[texture_binding(0, &input_view), texture_binding(1, &output_view)],
-        });
+        if source.prepass_group.is_none() {
+            source.prepass_group = Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.prepass_layout,
+                entries: &[texture_binding(0, &source.packed.view),
+                    texture_binding(1, &source.linear.as_ref().unwrap().view)],
+            }));
+        }
+        let group = source.prepass_group.as_ref().unwrap();
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(&self.prepass);
             pass.set_bind_group(0, &self.empty_prepass, &[]);
-            pass.set_bind_group(1, &group, &[]);
+            pass.set_bind_group(1, group, &[]);
             pass.dispatch_workgroups(w.div_ceil(16), h.div_ceil(16), 1);
         }
         source.linear_valid = true;
@@ -574,22 +655,22 @@ impl Gpu {
             return;
         }
         let mut field = cache.take().filter(|c| c.grid == (w, h)).unwrap_or_else(|| FieldCache {
-            texture: self.texture(w, h, if self.compact_fields {
+            texture: SampledTexture::new(self.texture(w, h, if self.compact_fields {
                 wgpu::TextureFormat::Rgba16Unorm
-            } else { wgpu::TextureFormat::Rgba32Float }, false),
+            } else { wgpu::TextureFormat::Rgba32Float }, false)),
             grid: (w, h),
             values: Vec::new(),
         });
         let row_values = w as usize * 4;
         if self.compact_fields {
-            self.upload_rows(encoder, &field.texture, w, h, w * 8, |row, dst| {
+            self.upload_rows(encoder, &field.texture.texture, w, h, w * 8, |row, dst| {
                 for (out, value) in dst.chunks_exact_mut(2)
                     .zip(&data[row * row_values..(row + 1) * row_values]) {
                     out.copy_from_slice(&value.to_le_bytes());
                 }
             });
         } else {
-            self.upload_rows(encoder, &field.texture, w, h, w * 16, |row, dst| {
+            self.upload_rows(encoder, &field.texture.texture, w, h, w * 16, |row, dst| {
                 for (out, value) in dst.chunks_exact_mut(4)
                     .zip(&data[row * row_values..(row + 1) * row_values]) {
                     out.copy_from_slice(&(*value as f32).to_le_bytes());
@@ -738,10 +819,13 @@ impl Gpu {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         // Retire old sources before allocating new ones; queue ordering makes
         // reuse safe, including when a second output is submitted in flight.
-        let retained = self.sources.split_off(&job.n);
-        self.recycled_sources.extend(std::mem::replace(&mut self.sources, retained).into_values());
-        self.recycled_sources.truncate(2);
+        retire_sources(&mut self.sources, &mut self.recycled_sources, Some(job.n), Source::recyclable);
         self.source(job.n, current, job.linear, &mut encoder);
+        // Covers non-staged inputs too. Compare only on a missing cache
+        // entry, never scan a pair again for every interpolated phase.
+        if !self.sources.contains_key(&(job.n + 1)) && current == next {
+            self.alias_source(job.n, job.n + 1);
+        }
         self.source(job.n + 1, next, job.linear, &mut encoder);
         let (w, h) = (job.grid.0 as u32, job.grid.1 as u32);
         // Cache by the actual contents, not merely the frame pair: SAD masks
@@ -757,12 +841,12 @@ impl Gpu {
         let mask_data = job.mask.as_deref();
         if !self.mask.as_ref().is_some_and(|m| m.grid == (w, h) && m.values.as_deref() == mask_data) {
             let mut mask = self.mask.take().filter(|m| m.grid == (w, h)).unwrap_or_else(|| MaskCache {
-                texture: self.texture(w, h, wgpu::TextureFormat::Rgba8Unorm, false),
+                texture: SampledTexture::new(self.texture(w, h, wgpu::TextureFormat::Rgba8Unorm, false)),
                 grid: (w, h),
                 values: None,
             });
             let stride = w as usize * 4;
-            self.upload_rows(&mut encoder, &mask.texture, w, h, w * 4, |row, dst| {
+            self.upload_rows(&mut encoder, &mask.texture.texture, w, h, w * 4, |row, dst| {
                 if let Some(data) = mask_data {
                     dst.copy_from_slice(&data[row * stride..(row + 1) * stride]);
                 } else {
@@ -804,31 +888,31 @@ impl Gpu {
             let source_texture = |n| {
                 let source = &self.sources[&n];
                 if plane == 0 && job.linear {
-                    source.linear.as_ref().expect("linear source prepared")
+                    source.linear.as_deref().expect("linear source prepared")
                 } else {
-                    &source.packed
+                    source.packed.as_ref()
                 }
             };
             let textures = [source_texture(job.n), source_texture(job.n + 1), base, ext, mask];
             let cached = self.plane_bindings[plane].as_ref().is_some_and(|binding|
-                binding.textures.iter().zip(textures.iter()).all(|(old, new)| old == *new));
+                binding.textures.iter().zip(textures.iter()).all(|(old, new)| old == &new.texture));
             if !cached {
-                let views = textures.map(|texture| texture.create_view(&Default::default()));
+                let views = textures.map(|texture| &texture.view);
                 let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("SVP cached plane bindings"),
                     layout: &self.layout,
                     entries: &[
                         wgpu::BindGroupEntry { binding: 0, resource: params.as_entire_binding() },
-                        texture_binding(1, &views[0]),
-                        texture_binding(2, &views[1]),
-                        texture_binding(3, &views[2]),
-                        texture_binding(4, &views[3]),
-                        texture_binding(5, &views[4]),
+                        texture_binding(1, views[0]),
+                        texture_binding(2, views[1]),
+                        texture_binding(3, views[2]),
+                        texture_binding(4, views[3]),
+                        texture_binding(5, views[4]),
                         wgpu::BindGroupEntry { binding: 6, resource: self.output.as_entire_binding() },
                     ],
                 });
                 self.plane_bindings[plane] = Some(PlaneBinding {
-                    textures: textures.map(|texture| (*texture).clone()),
+                    textures: textures.map(|texture| texture.texture.clone()),
                     group,
                 });
             }
@@ -1068,17 +1152,137 @@ mod tests {
         let mut gpu = Gpu::new(w,h).unwrap();
         let data = vec![40; (w*h*3/2) as usize];
         for index in 0..8 {
-            gpu.stage_source(index, &data).unwrap();
+            gpu.stage_source(index, &data, false).unwrap();
         }
         assert_eq!(gpu.sources.len(), 3);
         gpu.discard_source(1);
         assert!(!gpu.sources.contains_key(&1));
-        gpu.stage_source(1, &vec![200; data.len()]).unwrap();
+        gpu.stage_source(1, &vec![200; data.len()], false).unwrap();
         assert_eq!(gpu.sources.len(), 3);
         gpu.clear_sources();
         assert!(gpu.sources.is_empty());
-        gpu.stage_source(0, &data).unwrap();
+        gpu.stage_source(0, &data, false).unwrap();
         assert_eq!(gpu.sources.len(), 1);
+        gpu.stage_source(1, &data, true).unwrap();
+        assert!(Arc::ptr_eq(&gpu.sources[&0].packed,&gpu.sources[&1].packed));
+    }
+
+    #[test]
+    fn aliased_sources_are_only_recycled_after_the_last_index() {
+        let shared=Arc::new(1u32);
+        let mut active=BTreeMap::from([(0,shared.clone()),(1,shared)]);
+        let mut idle=Vec::new();
+        retire_sources(&mut active,&mut idle,Some(1),|x|Arc::strong_count(x)==1);
+        assert!(idle.is_empty());
+        assert_eq!(Arc::strong_count(&active[&1]),1);
+        retire_sources(&mut active,&mut idle,None,|x|Arc::strong_count(x)==1);
+        assert!(active.is_empty());
+        assert_eq!(idle.len(),1);
+        assert_eq!(Arc::strong_count(&idle[0]),1);
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan, including software Vulkan"]
+    fn identical_source_alias_survives_retirement_retry_and_reuse() {
+        let (w,h)=(64u32,64u32);
+        let mut gpu=Gpu::new(w,h).unwrap();
+        let data=vec![32;(w*h*3/2) as usize];
+        let changed=vec![192;data.len()];
+        let size=u64::from(w)*u64::from(h)*4;
+        let readback=gpu.device.create_buffer(&wgpu::BufferDescriptor{
+            label:Some("SVP exact alias pixel comparison"),size:size*3,
+            usage:wgpu::BufferUsages::COPY_DST|wgpu::BufferUsages::MAP_READ,mapped_at_creation:false,
+        });
+        let copy=|encoder:&mut wgpu::CommandEncoder,source:&Source,offset:u64|{
+            encoder.copy_texture_to_buffer(source.linear.as_ref().unwrap().texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo{buffer:&readback,layout:wgpu::TexelCopyBufferLayout{
+                    offset,bytes_per_row:Some(w*4),rows_per_image:Some(h)}},
+                wgpu::Extent3d{width:w,height:h,depth_or_array_layers:1});
+        };
+        let mut encoder=gpu.device.create_command_encoder(&Default::default());
+        gpu.source(0,&data,true,&mut encoder);
+        copy(&mut encoder,&gpu.sources[&0],0);
+        gpu.queue.submit([encoder.finish()]);
+        gpu.recycle_uploads();
+
+        assert!(gpu.alias_source(0,1));
+        assert!(Arc::ptr_eq(&gpu.sources[&0].packed,&gpu.sources[&1].packed));
+        assert!(Arc::ptr_eq(gpu.sources[&0].linear.as_ref().unwrap(),gpu.sources[&1].linear.as_ref().unwrap()));
+        assert!(!gpu.sources[&0].recyclable());
+        gpu.discard_source(0);
+        assert!(gpu.recycled_sources.is_empty());
+        assert!(gpu.sources[&1].recyclable());
+        // Retry the rejected index with different bytes. The live alias
+        // must not be overwritten even if the driver has not retired work.
+        let mut encoder=gpu.device.create_command_encoder(&Default::default());
+        gpu.source(0,&changed,true,&mut encoder);
+        assert!(!Arc::ptr_eq(&gpu.sources[&0].packed,&gpu.sources[&1].packed));
+        copy(&mut encoder,&gpu.sources[&1],size);
+        copy(&mut encoder,&gpu.sources[&0],size*2);
+        gpu.queue.submit([encoder.finish()]);
+        gpu.recycle_uploads();
+        let (tx,rx)=mpsc::sync_channel(1);
+        readback.slice(..).map_async(wgpu::MapMode::Read,move |r|{tx.send(r).unwrap();});
+        gpu.device.poll(wgpu::Maintain::Wait);
+        rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+        let mapped=readback.slice(..).get_mapped_range();
+        let n=size as usize;
+        assert_eq!(&mapped[..n],&mapped[n..2*n]);
+        assert_ne!(&mapped[..n],&mapped[2*n..3*n]);
+        drop(mapped);
+        readback.unmap();
+        gpu.clear_sources();
+        assert_eq!(gpu.recycled_sources.len(),2);
+        assert!(gpu.recycled_sources.iter().all(Source::recyclable));
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan, including software Vulkan"]
+    fn recycled_linear_prepass_matches_fresh_texture_with_new_pixels() {
+        let (w,h)=(64u32,64u32);
+        let mut gpu=Gpu::new(w,h).unwrap();
+        let size=u64::from(w)*u64::from(h)*4;
+        let readback=gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("SVP linear reuse reference"),
+            size: 3*size,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let copy=|encoder:&mut wgpu::CommandEncoder,source:&Source,offset:u64|{
+            encoder.copy_texture_to_buffer(
+                source.linear.as_ref().unwrap().texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo{buffer:&readback,layout:wgpu::TexelCopyBufferLayout{
+                    offset,bytes_per_row:Some(w*4),rows_per_image:Some(h)}},
+                wgpu::Extent3d{width:w,height:h,depth_or_array_layers:1});
+        };
+        let mut first=gpu.device.create_command_encoder(&Default::default());
+        gpu.source(0,&vec![32;(w*h*3/2) as usize],true,&mut first);
+        let original=gpu.sources[&0].linear.as_ref().unwrap().texture.clone();
+        copy(&mut first,&gpu.sources[&0],0);
+        gpu.queue.submit([first.finish()]);
+        gpu.recycle_uploads();
+        gpu.discard_source(0);
+        assert!(gpu.recycled_sources.last().unwrap().prepass_group.is_some());
+        let next=vec![192;(w*h*3/2) as usize];
+        let mut second=gpu.device.create_command_encoder(&Default::default());
+        gpu.source(1,&next,true,&mut second);
+        gpu.source(2,&next,true,&mut second);
+        assert!(gpu.sources[&1].linear.as_ref().unwrap().texture==original);
+        assert!(gpu.sources[&2].linear.as_ref().unwrap().texture!=original);
+        copy(&mut second,&gpu.sources[&1],size);
+        copy(&mut second,&gpu.sources[&2],2*size);
+        gpu.queue.submit([second.finish()]);
+        gpu.recycle_uploads();
+        let (tx,rx)=mpsc::sync_channel(1);
+        readback.slice(..).map_async(wgpu::MapMode::Read,move |r|{tx.send(r).unwrap();});
+        gpu.device.poll(wgpu::Maintain::Wait);
+        rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+        let mapped=readback.slice(..).get_mapped_range();
+        let n=size as usize;
+        assert_ne!(&mapped[..n],&mapped[n..2*n],"prepass must process new pixels");
+        assert_eq!(&mapped[n..2*n],&mapped[2*n..3*n],"reused and fresh prepass differ");
+        drop(mapped);
+        readback.unmap();
     }
 
     // Also runnable as an Android test executable via cargo ndk test --lib --no-run.
@@ -1107,7 +1311,7 @@ mod tests {
                 // The production source texture needs COPY_SRC only for this readback test.
                 let mut encoder = gpu.device.create_command_encoder(&Default::default());
                 encoder.copy_texture_to_buffer(
-                    gpu.sources[&0].packed.as_image_copy(),
+                    gpu.sources[&0].packed.texture.as_image_copy(),
                     wgpu::TexelCopyBufferInfo { buffer: &readback, layout: wgpu::TexelCopyBufferLayout {
                         offset: 0, bytes_per_row: Some(pitch), rows_per_image: Some(h * 3 / 2),
                     } },

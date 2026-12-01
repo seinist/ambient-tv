@@ -70,7 +70,9 @@ internal class DtsHdDecoder(
 ) : Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException> {
     @Volatile var delegate: Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException>? = null
         private set
+    var onReleased: (() -> Unit)? = null
     private var staging: DecoderInputBuffer? = null
+    private var delegateChosenByEos = false
     private var startTimeUs = 0L
     private var callback: Pair<Decoder.Callback, Executor>? = null
 
@@ -95,6 +97,13 @@ internal class DtsHdDecoder(
     override fun queueInputBuffer(inputBuffer: DecoderInputBuffer) {
         delegate?.let { it.queueInputBuffer(inputBuffer); return }
         check(inputBuffer === staging) { "Foreign input" }
+        // An empty non-EOS access unit is not evidence that the stream has a
+        // DTS core. Wait for the first actual packet before locking the path.
+        // Match LocalAudioDecoder's treatment of empty non-EOS packets.
+        if (!inputBuffer.isEndOfStream && inputBuffer.data?.hasRemaining() != true) {
+            staging = null
+            return
+        }
         val local = decodeLocally
         val next = if (local != null && !dtsHdPacketHasCore(inputBuffer)) {
             onCoreMissing()
@@ -102,6 +111,7 @@ internal class DtsHdDecoder(
         } else DtsCoreDecoder(inputFormat)
         next.setOutputStartTimeUs(startTimeUs)
         callback?.let { (cb, executor) -> next.setCallback(cb, executor) }
+        delegateChosenByEos = inputBuffer.isEndOfStream
         delegate = next
         staging = null
         val target = next.dequeueInputBuffer() ?: throw DecoderException("DTS-HD decoder has no input buffer")
@@ -112,12 +122,25 @@ internal class DtsHdDecoder(
     override fun dequeueOutputBuffer(): SimpleDecoderOutputBuffer? = delegate?.dequeueOutputBuffer()
 
     override fun flush() {
-        // Core presence is a property of the stream; keep the chosen path across seeks.
         staging = null
-        delegate?.flush()
+        if (delegateChosenByEos) {
+            // EOS before any audio needed a delegate only to forward EOS. After
+            // a seek, inspect the first real packet instead of retaining a guess.
+            val retired = delegate
+            delegate = null
+            delegateChosenByEos = false
+            retired?.release()
+        } else {
+            // Core presence established by audio data is stable across seeks.
+            delegate?.flush()
+        }
     }
 
-    override fun release() { delegate?.release() }
+    override fun release() {
+        onReleased?.invoke()
+        onReleased = null
+        try { delegate?.release() } finally { delegate = null; staging = null }
+    }
 }
 
 /** End of stream or empty input never forces a decode; only a data packet without core does. */

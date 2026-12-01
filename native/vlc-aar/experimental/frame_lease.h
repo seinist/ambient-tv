@@ -10,8 +10,14 @@ namespace ambient::vlc_ahb {
 class FrameLease {
 public:
     using Release = void (*)(void *, int);
-    FrameLease(void *image, int acquire_fd, Release release, bool allow_early_return = true)
-        : image_(image), acquire_(acquire_fd), release_(release), allow_early_return_(allow_early_return) {}
+    // In the borrowed-picture mode, the retained picture owns the original
+    // producer fence until release(image, -1). Only duplicate_acquire may
+    // duplicate it; never close or transfer the original independently.
+    FrameLease(void *image, int acquire_fd, Release release, bool allow_early_return = true,
+               bool borrowed_picture_fence = false)
+        : image_(image), acquire_(borrowed_picture_fence ? -1 : acquire_fd),
+          borrowed_acquire_(borrowed_picture_fence ? acquire_fd : -1),
+          release_(release), allow_early_return_(allow_early_return && !borrowed_picture_fence) {}
     FrameLease(const FrameLease &) = delete;
     FrameLease &operator=(const FrameLease &) = delete;
     // Unsubmitted frames can always be returned with their original producer fence.
@@ -20,9 +26,10 @@ public:
     ~FrameLease() { discard(); }
 
     bool duplicate_acquire(UniqueFd &out) const {
-        if (!image_ || !release_ || submitted_ || acquire_.get() < -1 || out.get() != -1) return false;
-        if (acquire_.get() == -1) return true;
-        int fd = fcntl(acquire_.get(), F_DUPFD_CLOEXEC, 0);
+        const int source_fd = acquire_value();
+        if (!image_ || !release_ || submitted_ || source_fd < -1 || out.get() != -1) return false;
+        if (source_fd == -1) return true;
+        int fd = fcntl(source_fd, F_DUPFD_CLOEXEC, 0);
         if (fd < 0) return false;
         out.reset(fd);
         return true;
@@ -31,13 +38,13 @@ public:
     // Call before handing commands to the queue. An ambiguous submit failure
     // remains submitted until completion is proven; never discard on that path.
     bool begin_submit() {
-        if (!image_ || !release_ || submitted_ || acquire_.get() < -1) return false;
+        if (!image_ || !release_ || submitted_ || acquire_value() < -1) return false;
         submitted_ = true;
         return true;
     }
 
     bool discard() {
-        if (submitted_ || !image_ || !release_ || acquire_.get() < -1) return false;
+        if (submitted_ || !image_ || !release_ || acquire_value() < -1) return false;
         return_image(acquire_.release());
         return true;
     }
@@ -80,13 +87,16 @@ public:
     bool has_decoder_image() const { return image_ != nullptr; }
 
 private:
+    int acquire_value() const { return borrowed_acquire_ != -1 ? borrowed_acquire_ : acquire_.get(); }
     void return_image(int fd) {
         void *image = image_;
         image_ = nullptr;
+        borrowed_acquire_ = -1;
         release_(image, fd);
     }
     void *image_{};
     UniqueFd acquire_;
+    int borrowed_acquire_ = -1;
     Release release_{};
     bool allow_early_return_ = true;
     bool submitted_ = false;

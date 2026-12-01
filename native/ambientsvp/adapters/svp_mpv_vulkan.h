@@ -21,6 +21,8 @@
 #include <math.h>
 #include <stdio.h>
 #include "svp_hdr_curve.h"
+#include "svp_vk_job_views.h"
+#include "svp_vk_pool_views.h"
 
 #define SVP_VK_PHASES 8
 #define SVP_VK_JOBS 4
@@ -32,8 +34,10 @@ struct svp_vk_job {
     VkFence fence;
     AmbientSvpVkPair *pair;
     AVFrame *frames[SVP_VK_FRAMES];
-    VkImageView views[SVP_VK_IMAGES];
-    unsigned nframes, nviews, capture_count;
+    SvpVkJobView views[SVP_VK_IMAGES];
+    SvpVkViewLease output_views[3*SVP_VK_PHASES];
+    unsigned noutput_views;
+    unsigned nframes, input_count, nviews, capture_count;
     uint64_t capture_tick;
     bool submitted, sealed, metadata_pending, metadata_scene;
     unsigned metadata_count;
@@ -70,7 +74,7 @@ struct svp_vk_mpv {
     AmbientSvpHdrPass *scene_pass;
     unsigned scene_mode,scene_version;
     char scene_cache_path[4097];
-    bool capture_failed,scene_dynamic,gpu_stalled;
+    bool capture_failed,scene_dynamic,gpu_stalled,device_lost;
     int (*scene_is_dynamic)(const AmbientSvpHdrPass *);
     int (*scene_enable_dynamic)(AmbientSvpVkPair *);
     int (*scene_capture_group)(AmbientSvpHdrPass *,const AmbientSvpVkPair *,uint32_t,uint64_t,uint64_t);
@@ -88,6 +92,8 @@ struct svp_vk_mpv {
     int (*release_unsealed)(AmbientSvpVkPair *,VkFence);
     int (*cancel)(AmbientSvpVkPair *);
     AVBufferRef *device_ref, *output_hwframes;
+    SvpVkPoolView output_view_storage[SVP_VK_JOBS*SVP_VK_PHASES*3];
+    SvpVkPoolViews output_views;
     AVHWDeviceContext *avdev;
     AVVulkanDeviceContext *vkdev;
     VkDevice device;
@@ -111,6 +117,8 @@ struct svp_vk_mpv {
     struct svp_vk_job *jobs[SVP_VK_JOBS];
     struct svp_vk_job *idle_commands[SVP_VK_JOBS];
     unsigned idle_count;
+    AVFrame *output_headers[SVP_VK_JOBS*SVP_VK_PHASES];
+    unsigned output_header_count;
     struct svp_vk_job *metadata_job;
     struct mp_image *previous,*older,*lookahead;
     unsigned algorithm;
@@ -258,9 +266,9 @@ static bool svp_hdr_window_lerp(AVHDRPlusColorTransformParams *o,
 #undef Q
     return true;
 }
-static bool svp_hdrplus_lerp(AVDynamicHDRPlus *out,const AVBufferRef *x,const AVBufferRef *y,double t,int width,int height)
+static bool svp_hdrplus_lerp_impl(AVDynamicHDRPlus *out,const AVBufferRef *x,const AVBufferRef *y,double t,int width,int height)
 {
-    if(!out||!x||!y||!x->data||!y->data||x->size!=sizeof(*out)||y->size!=sizeof(*out)||
+    if(!x||!y||!x->data||!y->data||x->size!=sizeof(AVDynamicHDRPlus)||y->size!=sizeof(AVDynamicHDRPlus)||
         !isfinite(t)||t<0||t>1)return false;
     const AVDynamicHDRPlus *a=(const AVDynamicHDRPlus *)x->data,*b=(const AVDynamicHDRPlus *)y->data;
     if(a->num_windows<1||a->num_windows>3||a->num_windows!=b->num_windows||
@@ -278,23 +286,39 @@ static bool svp_hdrplus_lerp(AVDynamicHDRPlus *out,const AVBufferRef *x,const AV
         b->params[0].num_distribution_maxrgb_percentiles!=9 ||
         a->params[0].num_bezier_curve_anchors>9 || b->params[0].num_bezier_curve_anchors>9))
         return false;
-    *out=*a;
-    if(!svp_hdr_lerp_q(&out->targeted_system_display_maximum_luminance,
+    // Validation-only callers need one window and one rational, not a
+    // complete copy of both 25x25 authored peak-luminance grids.
+    if(out)*out=*a;
+    AVRational scratch_q;
+    if(!svp_hdr_lerp_q(out?&out->targeted_system_display_maximum_luminance:&scratch_q,
         a->targeted_system_display_maximum_luminance,b->targeted_system_display_maximum_luminance,t,1,10000))return false;
-    for(unsigned i=0;i<a->num_windows;i++)if(!svp_hdr_window_lerp(&out->params[i],&a->params[i],&b->params[i],t,i!=0,width,height))return false;
+    for(unsigned i=0;i<a->num_windows;i++){
+        AVHDRPlusColorTransformParams scratch_window;
+        if(!out)scratch_window=a->params[i];
+        if(!svp_hdr_window_lerp(out?&out->params[i]:&scratch_window,
+            &a->params[i],&b->params[i],t,i!=0,width,height))return false;
+    }
 #define GRID(prefix) do{ \
     if(a->prefix##_flag){ \
         unsigned rows=a->num_rows_##prefix,cols=a->num_cols_##prefix; \
         if(a->prefix##_flag!=1||rows<2||rows>25||cols<2||cols>25|| \
             rows!=b->num_rows_##prefix||cols!=b->num_cols_##prefix)return false; \
         for(unsigned row=0;row<rows;row++)for(unsigned col=0;col<cols;col++) \
-            if(!svp_hdr_lerp_q(&out->prefix[row][col],a->prefix[row][col],b->prefix[row][col],t,15,1))return false; \
+            if(!svp_hdr_lerp_q(out?&out->prefix[row][col]:&scratch_q,a->prefix[row][col],b->prefix[row][col],t,15,1))return false; \
     } \
 }while(0)
     GRID(targeted_system_display_actual_peak_luminance);
     GRID(mastering_display_actual_peak_luminance);
 #undef GRID
     return true;
+}
+static bool svp_hdrplus_lerp(AVDynamicHDRPlus *out,const AVBufferRef *x,const AVBufferRef *y,double t,int width,int height)
+{
+    return out&&svp_hdrplus_lerp_impl(out,x,y,t,width,height);
+}
+static bool svp_hdrplus_can_lerp(const AVBufferRef *x,const AVBufferRef *y,double t,int width,int height)
+{
+    return svp_hdrplus_lerp_impl(NULL,x,y,t,width,height);
 }
 static const AVBufferRef *svp_vk_side_data(const struct mp_image *img,int type)
 {
@@ -365,25 +389,28 @@ static bool svp_vk_hdrplus_pair(const struct mp_image *a,const struct mp_image *
     memset(x.scene_max,0,sizeof(x.scene_max));memset(y.scene_max,0,sizeof(y.scene_max));
     x.scene_avg=y.scene_avg=x.max_pq_y=y.max_pq_y=x.avg_pq_y=y.avg_pq_y=0;
     memset(&x.ootf,0,sizeof(x.ootf));memset(&y.ootf,0,sizeof(y.ootf));
-    AVDynamicHDRPlus scratch;
     return pl_hdr_metadata_equal(&x,&y) &&
-        svp_hdrplus_lerp(&scratch,svp_vk_hdr10plus(a),svp_vk_hdr10plus(b),0.5,a->w,a->h);
+        svp_hdrplus_can_lerp(svp_vk_hdr10plus(a),svp_vk_hdr10plus(b),0.5,a->w,a->h);
 }
 static bool svp_vk_hdrplus_apply(struct mp_image *out,const struct mp_image *a,const struct mp_image *b,float phase)
 {
-    AVDynamicHDRPlus metadata;
-    if(!svp_hdrplus_lerp(&metadata,svp_vk_hdr10plus(a),svp_vk_hdr10plus(b),phase,a->w,a->h))return false;
     for(int i=0;i<out->num_ff_side_data;i++){
         if(out->ff_side_data[i].type!=AV_FRAME_DATA_DYNAMIC_HDR_PLUS)continue;
-        AVBufferRef *ref=av_buffer_alloc(sizeof(metadata));
+        // Interpolate directly into the new owned side data. A late geometry
+        // or peak-grid rejection must not change the existing output.
+        AVBufferRef *ref=av_buffer_alloc(sizeof(AVDynamicHDRPlus));
         if(!ref)return false;
-        memcpy(ref->data,&metadata,sizeof(metadata));
+        AVDynamicHDRPlus *metadata=(AVDynamicHDRPlus *)ref->data;
+        if(!svp_hdrplus_lerp(metadata,svp_vk_hdr10plus(a),svp_vk_hdr10plus(b),phase,a->w,a->h)){
+            av_buffer_unref(&ref);
+            return false;
+        }
         av_buffer_unref(&out->ff_side_data[i].buf);
         out->ff_side_data[i].buf=ref;
         struct pl_hdr_metadata *hdr=&out->params.color.hdr;
         memset(hdr->scene_max,0,sizeof(hdr->scene_max));hdr->scene_avg=hdr->max_pq_y=hdr->avg_pq_y=0;
         memset(&hdr->ootf,0,sizeof(hdr->ootf));
-        pl_map_hdr_metadata(hdr,&(struct pl_av_hdr_metadata){.dhp=&metadata});
+        pl_map_hdr_metadata(hdr,&(struct pl_av_hdr_metadata){.dhp=metadata});
         return true;
     }
     return false;
@@ -415,17 +442,35 @@ static bool svp_vk_hdrplus_windows(const struct mp_image *img,AmbientSvpHdrWindo
     }
     return true;
 }
-static bool svp_vk_hdrplus_tracks(const struct mp_image *a,const struct mp_image *b,
+/* One submit owns immutable source pictures. Cache only validated endpoint
+ * geometry, not the output ellipse, which changes with each output phase. */
+struct svp_vk_hdr_track_cache {
+    AmbientSvpHdrWindow a[3],b[3];
+    uint32_t ac,bc;
+};
+static bool svp_vk_hdrplus_cached_windows(const struct mp_image *img,
+    AmbientSvpHdrWindow windows[3],uint32_t *count)
+{
+    if(*count)return true;
+    uint32_t n=0;
+    if(!svp_vk_hdrplus_windows(img,windows,&n))return false;
+    *count=n;return true;
+}
+static bool svp_vk_hdrplus_tracks(struct svp_vk_hdr_track_cache *cache,
+    const struct mp_image *a,const struct mp_image *b,bool hold,
     const struct mp_image *out,AmbientSvpHdrTrack tracks[3],uint32_t count)
 {
-    AmbientSvpHdrWindow aw[3],bw[3];uint32_t ac,bc;
-    if(!svp_vk_hdrplus_windows(a,aw,&ac)||!svp_vk_hdrplus_windows(b,bw,&bc)||ac!=count||bc!=count)return false;
+    if(!svp_vk_hdrplus_cached_windows(a,cache->a,&cache->ac))return false;
+    const bool same=hold||a==b;
+    if(!same&&!svp_vk_hdrplus_cached_windows(b,cache->b,&cache->bc))return false;
+    const AmbientSvpHdrWindow *bw=same?cache->a:cache->b;
+    if(cache->ac!=count||(same?cache->ac:cache->bc)!=count)return false;
     const AVBufferRef *ref=svp_vk_hdr10plus(out);
-    if(!ref||ref->size!=sizeof(AVDynamicHDRPlus))return false;
+    if(!ref||!ref->data||ref->size!=sizeof(AVDynamicHDRPlus))return false;
     const AVDynamicHDRPlus *m=(const AVDynamicHDRPlus *)ref->data;
     memset(tracks,0,3*sizeof(*tracks));
     for(unsigned w=1;w<count;w++){
-        memcpy(tracks[w].a,aw[w].rect,sizeof(aw[w].rect));
+        memcpy(tracks[w].a,cache->a[w].rect,sizeof(cache->a[w].rect));
         memcpy(tracks[w].b,bw[w].rect,sizeof(bw[w].rect));
         tracks[w].ellipse[0]=m->params[w].center_of_ellipse_x;
         tracks[w].ellipse[1]=m->params[w].center_of_ellipse_y;
@@ -435,19 +480,46 @@ static bool svp_vk_hdrplus_tracks(const struct mp_image *a,const struct mp_image
 static bool svp_vk_hdrplus_shift(AVHDRPlusColorTransformParams *p,const int32_t shift[2],int width,int height)
 {
     if(!shift||(!shift[0]&&!shift[1]))return true;
-    if(width<2||height<2||abs(shift[0])>16||abs(shift[1])>16)return false;
+    if(width<2||height<2||shift[0]<-16||shift[0]>16||shift[1]<-16||shift[1]>16)return false;
     AVRational *q[]={&p->window_upper_left_corner_x,&p->window_upper_left_corner_y,
         &p->window_lower_right_corner_x,&p->window_lower_right_corner_y};
     for(unsigned k=0;k<4;k++){
         int extent=(k%2?height:width)-1;
         if(q[k]->den<=0||q[k]->num<0||q[k]->num>q[k]->den)return false;
-        int n=(int)llround((double)q[k]->num*extent/q[k]->den)+shift[k%2];
+        int64_t n=llround((double)q[k]->num*extent/q[k]->den)+shift[k%2];
         if(n<0||n>extent)return false;
-        *q[k]=(AVRational){n,extent};
+        *q[k]=(AVRational){(int)n,extent};
     }
     int x=(int)p->center_of_ellipse_x+shift[0],y=(int)p->center_of_ellipse_y+shift[1];
-    if(x<0||x>=width||y<0||y>=height)return false;
+    if(x<0||x>=width||x>UINT16_MAX||y<0||y>=height||y>UINT16_MAX)return false;
     p->center_of_ellipse_x=x;p->center_of_ellipse_y=y;
+    return true;
+}
+static bool svp_vk_hdrplus_geometry(AVHDRPlusColorTransformParams *p,int width,int height,
+    uint64_t pixels,const int32_t *shift,const uint32_t *box,const uint32_t *e,bool elliptic)
+{
+    if(!svp_vk_hdrplus_shift(p,shift,width,height))return false;
+    if(box){
+        if(width<2||height<2||box[2]>(uint32_t)width||box[3]>(uint32_t)height||
+            box[0]>=box[2]||box[1]>=box[3])return false;
+        uint32_t w=box[2]-box[0],h=box[3]-box[1];
+        if(w<2||h<2)return false;
+        uint64_t area=(uint64_t)w*h;
+        if(area<pixels||(!elliptic&&area!=pixels))return false;
+        p->window_upper_left_corner_x=(AVRational){box[0],width-1};
+        p->window_upper_left_corner_y=(AVRational){box[1],height-1};
+        p->window_lower_right_corner_x=(AVRational){box[2]-1,width-1};
+        p->window_lower_right_corner_y=(AVRational){box[3]-1,height-1};
+    }
+    if(e){
+        if(!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||!p->semimajor_axis_external_ellipse)return false;
+        int64_t inner=llround((double)p->semimajor_axis_internal_ellipse*e[0]/p->semimajor_axis_external_ellipse);
+        if(inner<1||inner>e[0])return false;
+        p->semimajor_axis_internal_ellipse=inner;
+        p->semimajor_axis_external_ellipse=e[0];
+        p->semiminor_axis_external_ellipse=e[1];
+        p->rotation_angle=e[2];
+    }
     return true;
 }
 /* Transform ellipse covariance with a bounded phase-weighted affine
@@ -516,8 +588,7 @@ static bool svp_vk_scene_compatible(const struct mp_image *img)
     if(!ref||!ref->data||ref->size!=sizeof(AVDynamicHDRPlus)||img->dovi||
         img->params.color.transfer!=PL_COLOR_TRC_PQ||img->params.color.primaries!=PL_COLOR_PRIM_BT_2020)return false;
     const AVDynamicHDRPlus *m=(const AVDynamicHDRPlus *)ref->data;
-    AVDynamicHDRPlus checked;
-    if(!svp_hdrplus_lerp(&checked,ref,ref,0,img->w,img->h))return false;
+    if(!svp_hdrplus_can_lerp(ref,ref,0,img->w,img->h))return false;
     if(m->application_version==0)return true;
     if(m->application_version!=1||m->num_windows!=1||m->params[0].num_distribution_maxrgb_percentiles!=9)return false;
     for(unsigned j=0;j<9;j++)if(m->params[0].distribution_maxrgb[j].percentage>100||
@@ -538,9 +609,13 @@ static bool svp_vk_scene_legacy_metadata(struct mp_image *img,const AmbientSvpHd
         if(!av_buffer_is_writable(ref))return false;
         AVDynamicHDRPlus *m=(AVDynamicHDRPlus *)ref->data;
         if(r->count!=m->num_windows||r->count<1||r->count>3)return false;
-        AVDynamicHDRPlus updated=*m;
+        // Only active window parameters change; the two authored display
+        // grids and inactive windows need no transactional scratch copy.
+        AVHDRPlusColorTransformParams updated[3];
+        const size_t bytes=r->count*sizeof(*updated);
+        memcpy(updated,m->params,bytes);
         for(unsigned w=0;w<r->count;w++){
-            AVHDRPlusColorTransformParams *p=&updated.params[w];
+            AVHDRPlusColorTransformParams *p=&updated[w];
             const AmbientSvpHdrLegacyWindow *v=&r->windows[w];
             if(v->count>15||v->count!=p->num_distribution_maxrgb_percentiles||v->fraction)return false;
             uint32_t peak=0,last=0;
@@ -557,14 +632,14 @@ static bool svp_vk_scene_legacy_metadata(struct mp_image *img,const AmbientSvpHd
             }
             // Keep authored optional grids and saturation, but avoid
             // publishing a curve derived from incomplete old statistics.
-            SvpHdrCurve curve={0};AVRational target=updated.targeted_system_display_maximum_luminance;
+            SvpHdrCurve curve={0};AVRational target=m->targeted_system_display_maximum_luminance;
             if(target.den<=0||target.num<0||(target.num&&!svp_hdr_curve(peak,v->average,v->count?last:peak,(double)target.num/target.den,&curve)))return false;
             p->tone_mapping_flag=curve.count!=0;p->num_bezier_curve_anchors=curve.count;
             p->knee_point_x=(AVRational){curve.knee_x,4095};p->knee_point_y=(AVRational){curve.knee_y,4095};
             memset(p->bezier_curve_anchors,0,sizeof(p->bezier_curve_anchors));
             for(unsigned j=0;j<curve.count;j++)p->bezier_curve_anchors[j]=(AVRational){curve.anchors[j],1023};
         }
-        *m=updated;
+        memcpy(m->params,updated,bytes);
         struct pl_hdr_metadata *hdr=&img->params.color.hdr;
         memset(hdr->scene_max,0,sizeof(hdr->scene_max));hdr->scene_avg=hdr->max_pq_y=hdr->avg_pq_y=0;
         memset(&hdr->ootf,0,sizeof(hdr->ootf));
@@ -580,37 +655,21 @@ static bool svp_vk_scene_geometry(struct mp_image *img,const AmbientSvpHdrResult
 {
     const AVBufferRef *ref=svp_vk_hdr10plus(img);
     if(!ref||!ref->data||ref->size!=sizeof(AVDynamicHDRPlus)||!av_buffer_is_writable(ref))return false;
-    AVDynamicHDRPlus *m=(AVDynamicHDRPlus *)ref->data,updated=*m;
+    AVDynamicHDRPlus *m=(AVDynamicHDRPlus *)ref->data;
     if(count!=m->num_windows||count<1||count>3)return false;
+    if(count==1)return true;
+    // Window zero and authored display grids are never modified here.
+    AVHDRPlusColorTransformParams updated[2];
+    const size_t bytes=(count-1)*sizeof(*updated);
+    memcpy(updated,m->params+1,bytes);
     for(unsigned w=1;w<count;w++){
         const AmbientSvpHdrResult *r=&results[w];
-        AVHDRPlusColorTransformParams *p=&updated.params[w];
-        const bool elliptic=true;
-            if(shifts&&!svp_vk_hdrplus_shift(p,shifts[w],img->w,img->h))return false;
-            if(rectangles){
-                const uint32_t *box=rectangles[w];
-                if(img->w<2||img->h<2||box[0]+1>=box[2]||box[1]+1>=box[3]||
-                    box[2]>(uint32_t)img->w||box[3]>(uint32_t)img->h||
-                    (uint64_t)(box[2]-box[0])*(box[3]-box[1])<r->pixels||
-                    (!elliptic&&(uint64_t)(box[2]-box[0])*(box[3]-box[1])!=r->pixels))return false;
-                p->window_upper_left_corner_x=(AVRational){box[0],img->w-1};
-                p->window_upper_left_corner_y=(AVRational){box[1],img->h-1};
-                p->window_lower_right_corner_x=(AVRational){box[2]-1,img->w-1};
-                p->window_lower_right_corner_y=(AVRational){box[3]-1,img->h-1};
-            }
-            if(ellipses){
-                const uint32_t *e=ellipses[w];
-                if(!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||!p->semimajor_axis_external_ellipse)return false;
-                uint32_t inner=(uint32_t)lround((double)p->semimajor_axis_internal_ellipse*e[0]/p->semimajor_axis_external_ellipse);
-                if(!inner||inner>e[0])return false;
-                p->semimajor_axis_internal_ellipse=inner;
-                p->semimajor_axis_external_ellipse=e[0];
-                p->semiminor_axis_external_ellipse=e[1];
-                p->rotation_angle=e[2];
-            }
-
+        AVHDRPlusColorTransformParams *p=&updated[w-1];
+        if(!svp_vk_hdrplus_geometry(p,img->w,img->h,r->pixels,
+            shifts?shifts[w]:NULL,rectangles?rectangles[w]:NULL,
+            ellipses?ellipses[w]:NULL,true))return false;
     }
-    *m=updated;return true;
+    memcpy(m->params+1,updated,bytes);return true;
 }
 static bool svp_vk_hdrplus_measured(struct mp_image *img,const AmbientSvpHdrResult results[3],
     const int32_t (*shifts)[2],const float (*gradients)[4],const uint32_t (*rectangles)[4],const uint32_t (*ellipses)[3],bool elliptic,float phase,uint32_t count)
@@ -624,28 +683,12 @@ static bool svp_vk_hdrplus_measured(struct mp_image *img,const AmbientSvpHdrResu
         for(unsigned w=0;w<count;w++){
             const AmbientSvpHdrResult *r=&results[w];
             AVHDRPlusColorTransformParams *p=&m->params[w];
-            if(w&&shifts&&!svp_vk_hdrplus_shift(p,shifts[w],img->w,img->h))return false;
-            if(w&&rectangles){
-                const uint32_t *box=rectangles[w];
-                if(img->w<2||img->h<2||box[0]+1>=box[2]||box[1]+1>=box[3]||
-                    box[2]>(uint32_t)img->w||box[3]>(uint32_t)img->h||
-                    (uint64_t)(box[2]-box[0])*(box[3]-box[1])<r->pixels||
-                    (!elliptic&&(uint64_t)(box[2]-box[0])*(box[3]-box[1])!=r->pixels))return false;
-                p->window_upper_left_corner_x=(AVRational){box[0],img->w-1};
-                p->window_upper_left_corner_y=(AVRational){box[1],img->h-1};
-                p->window_lower_right_corner_x=(AVRational){box[2]-1,img->w-1};
-                p->window_lower_right_corner_y=(AVRational){box[3]-1,img->h-1};
+            if(w){
+                if(!svp_vk_hdrplus_geometry(p,img->w,img->h,r->pixels,
+                    shifts?shifts[w]:NULL,rectangles?rectangles[w]:NULL,
+                    ellipses?ellipses[w]:NULL,elliptic))return false;
+                if(!ellipses&&gradients)svp_vk_hdrplus_affine(p,gradients[w],phase);
             }
-            if(w&&ellipses){
-                const uint32_t *e=ellipses[w];
-                if(!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||!p->semimajor_axis_external_ellipse)return false;
-                uint32_t inner=(uint32_t)lround((double)p->semimajor_axis_internal_ellipse*e[0]/p->semimajor_axis_external_ellipse);
-                if(!inner||inner>e[0])return false;
-                p->semimajor_axis_internal_ellipse=inner;
-                p->semimajor_axis_external_ellipse=e[0];
-                p->semiminor_axis_external_ellipse=e[1];
-                p->rotation_angle=e[2];
-            }else if(w&&gradients)svp_vk_hdrplus_affine(p,gradients[w],phase);
             if(!r->pixels||r->brightest>r->pixels||r->average>100000||p->num_distribution_maxrgb_percentiles>15)return false;
             for(unsigned c=0;c<3;c++){
                 if(r->maxscl[c]>100000)return false;
@@ -689,7 +732,7 @@ static bool svp_vk_hdrplus_measured(struct mp_image *img,const AmbientSvpHdrResu
     }
     return false;
 }
-static bool svp_vk_eligible(struct mp_image *img)
+static bool svp_vk_eligible_mode(struct mp_image *img,int *mode_out)
 {
     if (!img || img->imgfmt!=IMGFMT_VULKAN || !img->hwctx
         || img->w<32 || img->h<32 || (img->w|img->h)&1
@@ -707,33 +750,79 @@ static bool svp_vk_eligible(struct mp_image *img)
     if (!fc || !fc->device_ctx || !fc->device_ref || !fc->hwctx
         || fc->device_ctx->type!=AV_HWDEVICE_TYPE_VULKAN
         || fc->format!=AV_PIX_FMT_VULKAN
-        || svp_vk_image_mode(img,fc->sw_format)<0
         || fc->width<img->w || fc->height<img->h)
         return false;
-    if ((fc->sw_format==AV_PIX_FMT_RGBA||fc->sw_format==AV_PIX_FMT_RGBAF16)!=(img->params.repr.sys==PL_COLOR_SYSTEM_RGB)) return false;
     int mode=svp_vk_image_mode(img,fc->sw_format);
+    if (mode<0) return false;
+    if ((fc->sw_format==AV_PIX_FMT_RGBA||fc->sw_format==AV_PIX_FMT_RGBAF16)!=(img->params.repr.sys==PL_COLOR_SYSTEM_RGB)) return false;
     bool hdr=img->params.color.transfer==PL_COLOR_TRC_PQ || img->params.color.transfer==PL_COLOR_TRC_HLG;
     if (svp_vk_hdr10plus(img) && (!mode || mode>=4 || img->params.color.transfer!=PL_COLOR_TRC_PQ)) return false;
     if ((!mode && (hdr || svp_vk_matrix(img)>3)) || (mode<4 && hdr && img->params.repr.sys!=PL_COLOR_SYSTEM_BT_2020_NC && !(mode==3 && img->params.repr.sys==PL_COLOR_SYSTEM_RGB))) return false;
     AVVulkanFramesContext *vfc=fc->hwctx;
-    return vfc->nb_layers==1 && vfc->tiling==VK_IMAGE_TILING_OPTIMAL
+    if (!(vfc->nb_layers==1 && vfc->tiling==VK_IMAGE_TILING_OPTIMAL
         && (vfc->usage&VK_IMAGE_USAGE_SAMPLED_BIT)
         && !(vfc->img_flags&VK_IMAGE_CREATE_PROTECTED_BIT)
-        && vfc->lock_frame && vfc->unlock_frame;
+        && vfc->lock_frame && vfc->unlock_frame)) return false;
+    if (mode_out) *mode_out=mode;
+    return true;
 }
 
+/* Only empty AVFrame headers are cached; never keep a decoder or output
+ * buffer alive merely for reuse. Return headers only after fence retirement. */
+static AVFrame *svp_vk_output_header_get(struct svp_vk_mpv *s)
+{
+    if (!s->output_header_count) return av_frame_alloc();
+    unsigned slot=--s->output_header_count;
+    AVFrame *frame=s->output_headers[slot];
+    s->output_headers[slot]=NULL;
+    return frame;
+}
+static void svp_vk_output_header_put(struct svp_vk_mpv *s,AVFrame **frame)
+{
+    if (!*frame) return;
+    if (s->output_header_count>=SVP_VK_JOBS*SVP_VK_PHASES) {
+        av_frame_free(frame);
+        return;
+    }
+    av_frame_unref(*frame);
+    s->output_headers[s->output_header_count++]=*frame;
+    *frame=NULL;
+}
+static void svp_vk_output_headers_clear(struct svp_vk_mpv *s)
+{
+    while (s->output_header_count)
+        av_frame_free(&s->output_headers[--s->output_header_count]);
+}
+
+static void svp_vk_job_clear_views(struct svp_vk_mpv *s,struct svp_vk_job *j)
+{
+    svp_vk_job_views_clear(s->device,s->destroy_view,j->views,&j->nviews);
+    while(j->noutput_views)
+        svp_vk_pool_view_release(s->device,s->destroy_view,&j->output_views[--j->noutput_views]);
+}
 static void svp_vk_job_free(struct svp_vk_mpv *s,struct svp_vk_job *j)
 {
     // Only after completion/device loss, or before any successful submit.
     if (j->pool) s->destroy_pool(s->device,j->pool,NULL);
     if (j->pair && !j->submitted) s->cancel(j->pair);
-    for (unsigned i=0;i<j->nviews;i++) s->destroy_view(s->device,j->views[i],NULL);
+    svp_vk_job_clear_views(s,j);
     for (unsigned i=0;i<j->nframes;i++) av_frame_free(&j->frames[i]);
     mp_image_unrefp(&j->fallback);
     if (j->fence) s->destroy_fence(s->device,j->fence,NULL);
     free(j);
 }
 static void svp_vk_scene_abort(struct svp_vk_mpv *s);
+static VkResult svp_vk_record_result(struct svp_vk_mpv *s,VkResult result)
+{
+    if(result==VK_ERROR_DEVICE_LOST){
+        s->gpu_stalled=true;
+        if(!s->device_lost){
+            s->device_lost=true;
+            svp_vk_pool_views_invalidate(&s->output_views,s->device,s->destroy_view);
+        }
+    }
+    return result;
+}
 static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
 {
     unsigned outstanding=0;
@@ -742,7 +831,7 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
         VkFence fences[SVP_VK_JOBS];unsigned count=0;
         for (unsigned i=0;i<SVP_VK_JOBS;i++) if (s->jobs[i]) fences[count++]=s->jobs[i]->fence;
         if(count){
-            VkResult rc=s->wait_fences(s->device,count,fences,VK_TRUE,wait==2?250000000ULL:3000000000ULL);
+            VkResult rc=svp_vk_record_result(s,s->wait_fences(s->device,count,fences,VK_TRUE,wait==2?250000000ULL:3000000000ULL));
             if(rc!=VK_SUCCESS)s->gpu_stalled=true;
         }
     }
@@ -752,7 +841,7 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
         for(unsigned i=0;i<SVP_VK_JOBS;i++)if(s->jobs[i]&&s->jobs[i]->capture_count&&
             (!first||s->jobs[i]->capture_tick<first->capture_tick))first=s->jobs[i];
         if(!first)break;
-        VkResult ready=s->wait_fences(s->device,1,&first->fence,VK_TRUE,0);
+        VkResult ready=svp_vk_record_result(s,s->wait_fences(s->device,1,&first->fence,VK_TRUE,0));
         if(ready==VK_TIMEOUT)break;
         bool ok=ready==VK_SUCCESS&&first->sealed;
         for(unsigned i=0;ok&&i<first->capture_count;i++)
@@ -771,17 +860,22 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
             j->pair=NULL;
             s->jobs[i]=NULL;
             // Never pool after device loss or failed fence status.
-            VkResult status=s->wait_fences(s->device,1,&j->fence,VK_TRUE,0);
-            if(status==VK_ERROR_DEVICE_LOST)s->gpu_stalled=true;
-            if(j->sealed&&s->idle_count<SVP_VK_JOBS&&status==VK_SUCCESS){
-                for(unsigned k=0;k<j->nviews;k++)s->destroy_view(s->device,j->views[k],NULL);
-                for(unsigned k=0;k<j->nframes;k++)av_frame_free(&j->frames[k]);
+            VkResult status=svp_vk_record_result(s,s->wait_fences(s->device,1,&j->fence,VK_TRUE,0));
+            if(!s->gpu_stalled&&j->sealed&&s->idle_count<SVP_VK_JOBS&&status==VK_SUCCESS){
+                svp_vk_job_clear_views(s,j);
+                for(unsigned k=0;k<j->input_count;k++)av_frame_free(&j->frames[k]);
+                for(unsigned k=j->input_count;k<j->nframes;k++)
+                    svp_vk_output_header_put(s,&j->frames[k]);
                 mp_image_unrefp(&j->fallback);
                 VkCommandPool pool=j->pool;VkCommandBuffer cmd=j->cmd;VkFence fence=j->fence;
                 *j=(struct svp_vk_job){.pool=pool,.cmd=cmd,.fence=fence};
                 s->idle_commands[s->idle_count++]=j;
             }else svp_vk_job_free(s,j);
-        } else outstanding++;
+        } else {
+            // A retirement error is not proof of completion; keep ownership.
+            if(retired<0)s->gpu_stalled=true;
+            outstanding++;
+        }
     }
     return outstanding;
 }
@@ -837,7 +931,9 @@ static bool svp_vk_destroy_state(struct svp_vk_mpv *s)
     // On a stuck driver the owner must retain this state and library.
     if (svp_vk_reap(s,true)) return false;
     while(s->idle_count)svp_vk_job_free(s,s->idle_commands[--s->idle_count]);
+    svp_vk_output_headers_clear(s);
     if (s->engine) s->destroy(s->engine);
+    svp_vk_pool_views_invalidate(&s->output_views,s->device,s->destroy_view);
     av_buffer_unref(&s->output_hwframes);
     av_buffer_unref(&s->device_ref);
     free(s);return true;
@@ -860,9 +956,11 @@ static bool svp_vk_sync_features(const AVVulkanDeviceContext *ctx)
     }
     return timeline && sync2;
 }
-static struct svp_vk_mpv *svp_vk_new(void *library,struct mp_image *img,double source,double target,const AmbientSvpQuality *quality)
+/* The caller has just validated this source with svp_vk_eligible_mode.
+ * Keep the admission result local to this synchronous processing step. */
+static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
 {
-    if (!library || !svp_vk_eligible(img) || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
+    if (!library || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
         return NULL;
     struct svp_vk_mpv *s=calloc(1,sizeof(*s));
     if (!s) return NULL;
@@ -919,7 +1017,11 @@ static struct svp_vk_mpv *svp_vk_new(void *library,struct mp_image *img,double s
     get_queue(s->device,&qi,&s->queue);
     if (!s->queue) goto fail;
     s->width=img->w;s->height=img->h;s->source_rate=source;s->target_rate=target;
-    s->mode=svp_vk_image_mode(img,fc->sw_format);
+    s->mode=mode;
+    // One cached view per possible outstanding output plane. The owner
+    // supplies fixed CPU storage; actual Vulkan views are created lazily.
+    unsigned output_planes=mode<4?1:mode==4?2:3;
+    s->output_views=(SvpVkPoolViews){.entries=s->output_view_storage,.capacity=SVP_VK_JOBS*SVP_VK_PHASES*output_planes};
     if (s->mode>=4) {
         if (!s->vkdev->device_features.features.shaderStorageImageExtendedFormats) goto fail;
         s->render_raw=dlsym(library,"ambient_svp_vk_render_raw");
@@ -996,11 +1098,26 @@ static bool svp_vk_scene_open(struct svp_vk_mpv *s,void *lib,const struct mp_ima
     s->capture_failed=false;
     s->scene_mode=s->scene_pass?mode:0;return s->scene_pass!=NULL;
 }
+/* Only call with a mode returned by svp_vk_eligible_mode for this image
+ * in the same synchronous input step. Session ownership is checked anew. */
+static bool svp_vk_matches_admitted(struct svp_vk_mpv *s,struct mp_image *img,int mode)
+{
+    if (img->w!=(int)s->width || img->h!=(int)s->height) return false;
+    AVHWFramesContext *fc=(AVHWFramesContext *)img->hwctx->data;
+    return fc->device_ctx==s->avdev && mode==(int)s->mode;
+}
+/* A valid new source with a different session key is a format transition,
+ * not a failed GPU submission. Never restart a failed or two-pass session. */
+static bool svp_vk_can_drain_transition(struct svp_vk_mpv *s,struct mp_image *img,int mode)
+{
+    return s->previous&&!s->gpu_stalled&&!s->capture_failed&&!s->scene_pass&&
+        !s->output_count&&!s->queued_count&&!s->metadata_job&&
+        !svp_vk_matches_admitted(s,img,mode);
+}
 static bool svp_vk_matches(struct svp_vk_mpv *s,struct mp_image *img)
 {
-    if (!svp_vk_eligible(img) || img->w!=(int)s->width || img->h!=(int)s->height) return false;
-    AVHWFramesContext *fc=(AVHWFramesContext *)img->hwctx->data;
-    return fc->device_ctx==s->avdev && svp_vk_image_mode(img,fc->sw_format)==(int)s->mode;
+    int mode;
+    return svp_vk_eligible_mode(img,&mode)&&svp_vk_matches_admitted(s,img,mode);
 }
 static bool svp_vk_ref(AVFrame *frame,bool write,struct svp_vk_ref *out)
 {
@@ -1016,15 +1133,19 @@ static bool svp_vk_ref(AVFrame *frame,bool write,struct svp_vk_ref *out)
     *out=(struct svp_vk_ref){fc,vfc,vkf,write,count};
     return true;
 }
-static VkImageView svp_vk_view(struct svp_vk_mpv *s,struct svp_vk_job *j,VkImage img,VkFormat format,VkImageAspectFlags aspect)
+static VkImageView svp_vk_view(struct svp_vk_mpv *s,struct svp_vk_job *j,const struct svp_vk_ref *r,
+    VkImage img,VkFormat format,VkImageAspectFlags aspect)
 {
-    if (j->nviews>=SVP_VK_IMAGES) return VK_NULL_HANDLE;
-    VkImageView view=VK_NULL_HANDLE;
-    VkImageViewCreateInfo info={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=img,
-        .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=format,
-        .subresourceRange={.aspectMask=aspect,.levelCount=1,.layerCount=1}};
-    if (s->create_view(s->device,&info,NULL,&view)!=VK_SUCCESS) return VK_NULL_HANDLE;
-    j->views[j->nviews++]=view;return view;
+    // Foreign decoder pools are never cached across jobs. Only this state's
+    // immutable, internally allocated output pool guarantees image lifetime.
+    if(!r->write)
+        return svp_vk_job_view(s->device,s->create_view,j->views,&j->nviews,SVP_VK_IMAGES,img,format,aspect);
+    if(!s->output_hwframes || r->fc!=(AVHWFramesContext *)s->output_hwframes->data ||
+       j->noutput_views>=3*SVP_VK_PHASES || s->gpu_stalled) return VK_NULL_HANDLE;
+    SvpVkViewLease lease=svp_vk_pool_view_get(&s->output_views,s->device,s->create_view,
+        s->destroy_view,img,format,aspect);
+    if(lease.view) j->output_views[j->noutput_views++]=lease;
+    return lease.view;
 }
 static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     struct svp_vk_ref *r,int chroma,AmbientSvpVkPicture *p)
@@ -1032,7 +1153,7 @@ static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     if (r->fc->sw_format==AV_PIX_FMT_RGBA || r->fc->sw_format==AV_PIX_FMT_RGBAF16) {
         VkFormat format=r->fc->sw_format==AV_PIX_FMT_RGBAF16?VK_FORMAT_R16G16B16A16_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM;
         if (r->count!=1 || r->vfc->format[0]!=format) return false;
-        VkImageView view=svp_vk_view(s,j,r->frame->img[0],format,VK_IMAGE_ASPECT_COLOR_BIT);
+        VkImageView view=svp_vk_view(s,j,r,r->frame->img[0],format,VK_IMAGE_ASPECT_COLOR_BIT);
         if (!view) return false;
         *p=(AmbientSvpVkPicture){view,VK_NULL_HANDLE,VK_NULL_HANDLE,2,0};
         return true;
@@ -1049,11 +1170,33 @@ static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
         unsigned index=r->count==1?0:i;
         VkImageAspectFlags aspect=r->count==1?(VK_IMAGE_ASPECT_PLANE_0_BIT<<i):VK_IMAGE_ASPECT_COLOR_BIT;
         if (r->count!=1 && r->vfc->format[index]!=format) return false;
-        views[i]=svp_vk_view(s,j,r->frame->img[index],format,aspect);
+        views[i]=svp_vk_view(s,j,r,r->frame->img[index],format,aspect);
         if (!views[i]) return false;
     }
     *p=(AmbientSvpVkPicture){views[0],views[1],views[2],planes==2,(uint32_t)chroma};
     return true;
+}
+
+/* Acquire a distinct source image for this job. */
+static bool svp_vk_input_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
+    struct mp_image *img,struct svp_vk_ref *refs,AmbientSvpVkPicture *picture)
+{
+    unsigned k=j->nframes++;
+    j->frames[k]=mp_image_to_av_frame(img);
+    return svp_vk_ref(j->frames[k],false,&refs[k]) &&
+        svp_vk_picture(s,j,&refs[k],svp_vk_chroma(img),picture);
+}
+/* Source slots are admitted in temporal-call order (a, b, past, future).
+ * Equal MPV image instances share the same retained frame and read-only
+ * picture, while their temporal slot and caller-provided IDs stay distinct. */
+static bool svp_vk_input_slot(struct svp_vk_mpv *s,struct svp_vk_job *j,
+    struct mp_image *const inputs[4],struct svp_vk_ref *refs,AmbientSvpVkPicture src[4],unsigned slot)
+{
+    if(slot>=4||!inputs[slot])return false;
+    for(unsigned i=0;i<slot;i++){
+        if(inputs[i]==inputs[slot]){src[slot]=src[i];return true;}
+    }
+    return svp_vk_input_picture(s,j,inputs[slot],refs,&src[slot]);
 }
 
 /* Record and submit actual hardware frames. All descriptors and frame refs
@@ -1063,9 +1206,9 @@ static bool svp_vk_complete_metadata(struct svp_vk_mpv *s,struct svp_vk_job *j,s
 {
     unsigned count=j->metadata_count;
     {
-        if(!j->sealed||(j->metadata_scene&&!s->scene_pass))return false;
+        if(s->device_lost||!j->sealed||(j->metadata_scene&&!s->scene_pass))return false;
         if(j->metadata_pending){
-            VkResult ready=s->wait_fences(s->device,1,&j->fence,VK_TRUE,s->gpu_stalled?0:250000000ULL);
+            VkResult ready=svp_vk_record_result(s,s->wait_fences(s->device,1,&j->fence,VK_TRUE,s->gpu_stalled?0:250000000ULL));
             if(ready!=VK_SUCCESS){s->gpu_stalled=true;return false;}
         }
         if(s->scene_pass){
@@ -1105,17 +1248,23 @@ static bool svp_vk_complete_metadata(struct svp_vk_mpv *s,struct svp_vk_job *j,s
     return true;
 }
 
-static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp_image *b,
-    struct mp_image *past,struct mp_image *future,const double *times,const float *phases,unsigned count,struct mp_image **outputs)
+static bool svp_vk_dynamic_pair(const struct svp_vk_mpv *s,const struct mp_image *a,const struct mp_image *b)
 {
-    if (!count || count>SVP_VK_PHASES || !svp_vk_matches(s,a) || !svp_vk_matches(s,b)
+    return s->mode>0 && s->mode<4 &&
+        (s->scene_pass?svp_vk_scene_version(a,s->scene_version)&&svp_vk_scene_version(b,s->scene_version):svp_vk_hdrplus_pair(a,b));
+}
+static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp_image *b,
+    struct mp_image *past,struct mp_image *future,const double *times,const float *phases,unsigned count,struct mp_image **outputs,bool dynamic)
+{
+    if (s->gpu_stalled || !count || count>SVP_VK_PHASES || !svp_vk_matches(s,a) || !svp_vk_matches(s,b)
         || (a->params.repr.sys==PL_COLOR_SYSTEM_RGB)!=(b->params.repr.sys==PL_COLOR_SYSTEM_RGB)
         || svp_vk_matrix(a)!=svp_vk_matrix(b) || a->params.color.transfer!=b->params.color.transfer
         || a->params.color.primaries!=b->params.color.primaries) return false;
     if (s->mode>=4 && a->params.chroma_location!=b->params.chroma_location) return false;
-    bool dynamic=s->mode>0 && s->mode<4 && (s->scene_pass?svp_vk_scene_version(a,s->scene_version)&&svp_vk_scene_version(b,s->scene_version):svp_vk_hdrplus_pair(a,b));
-    if(dynamic && (!s->hdr_stats||!s->hdr_read))return false;
-    if(s->scene_pass&&(!dynamic||!svp_vk_scene_version(a,s->scene_version)||!svp_vk_scene_version(b,s->scene_version)))return false;
+    // With no readback API, preserve the original rejection of dynamic pairs.
+    if((!s->hdr_stats||!s->hdr_read) && svp_vk_dynamic_pair(s,a,b))return false;
+    if(s->scene_pass&&!dynamic)return false;
+    struct svp_vk_hdr_track_cache track_cache={0};
     uint32_t hdr_counts[SVP_VK_PHASES]={0};
     bool tracked[SVP_VK_PHASES]={0},affine[SVP_VK_PHASES]={0},elliptic[SVP_VK_PHASES]={0};
     if (s->mode && (s->mode>=4 || a->params.color.transfer==PL_COLOR_TRC_PQ || a->params.color.transfer==PL_COLOR_TRC_HLG) &&
@@ -1123,7 +1272,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     if(s->metadata_job)return false;
     bool was_scene=s->scene_pass!=NULL;
     svp_vk_reap(s,false);
-    if(was_scene&&!s->scene_pass)return false;
+    if(s->gpu_stalled||(was_scene&&!s->scene_pass))return false;
     if(s->scene_pass&&s->scene_mode==1){
         unsigned used=0;for(unsigned i=0;i<SVP_VK_JOBS;i++)used+=s->jobs[i]!=NULL;
         if(used==SVP_VK_JOBS){svp_vk_reap(s,2);if(!s->scene_pass||s->gpu_stalled)return false;}
@@ -1132,8 +1281,8 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     if (slot==SVP_VK_JOBS) return false;
     struct svp_vk_job *j=s->idle_count?s->idle_commands[--s->idle_count]:calloc(1,sizeof(*j));
     if (!j) return false;
-    if(j->pool&&(s->reset_pool(s->device,j->pool,0)!=VK_SUCCESS||
-        s->reset_fences(s->device,1,&j->fence)!=VK_SUCCESS)){svp_vk_job_free(s,j);return false;}
+    if(j->pool&&(svp_vk_record_result(s,s->reset_pool(s->device,j->pool,0))!=VK_SUCCESS||
+        svp_vk_record_result(s,s->reset_fences(s->device,1,&j->fence))!=VK_SUCCESS)){svp_vk_job_free(s,j);return false;}
     if(dynamic&&(!s->scene_pass||s->scene_version==0)&&(!s->scene_pass||s->scene_mode!=1)){
         j->fallback=mp_image_new_ref(a);
         if(!j->fallback){svp_vk_job_free(s,j);return false;}
@@ -1147,14 +1296,11 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     uint64_t waits[SVP_VK_IMAGES],signals[SVP_VK_IMAGES];
     VkPipelineStageFlags stages[SVP_VK_IMAGES];
     VkImageMemoryBarrier2 barriers[SVP_VK_IMAGES];
+    unsigned semaphore_index[SVP_VK_IMAGES];
     unsigned nsem=0,nbar=0;
 
-    j->frames[j->nframes++]=mp_image_to_av_frame(a);
-    j->frames[j->nframes++]=mp_image_to_av_frame(b);
-    for (unsigned i=0;i<2;i++) {
-        if (!svp_vk_ref(j->frames[i],false,&refs[i])
-            || !svp_vk_picture(s,j,&refs[i],svp_vk_chroma(i?b:a),&src[i])) goto fail;
-    }
+    struct mp_image *inputs[4]={a,b,past,future};
+    if (!svp_vk_input_slot(s,j,inputs,refs,src,0)||!svp_vk_input_slot(s,j,inputs,refs,src,1)) goto fail;
     bool extended=s->algorithm==23&&s->begin_extended&&past&&future&&
         svp_vk_matches(s,past)&&svp_vk_matches(s,future)&&
         svp_vk_matrix(past)==svp_vk_matrix(a)&&svp_vk_matrix(future)==svp_vk_matrix(b)&&
@@ -1162,17 +1308,13 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
         past->params.color.primaries==a->params.color.primaries&&future->params.color.primaries==b->params.color.primaries&&
         svp_vk_chroma(past)==svp_vk_chroma(a)&&svp_vk_chroma(future)==svp_vk_chroma(b);
     if(extended){
-        struct mp_image *adjacent[]={past,future};
-        for(unsigned i=0;i<2;i++){
-            unsigned k=j->nframes++;
-            j->frames[k]=mp_image_to_av_frame(adjacent[i]);
-            if(!svp_vk_ref(j->frames[k],false,&refs[k])||
-               !svp_vk_picture(s,j,&refs[k],svp_vk_chroma(adjacent[i]),&src[2+i]))goto fail;
+        for(unsigned i=2;i<4;i++){
+            if(!svp_vk_input_slot(s,j,inputs,refs,src,i))goto fail;
         }
     }
-    unsigned input_count=j->nframes;
+    unsigned input_count=j->input_count=j->nframes;
     for (unsigned i=0;i<count;i++) {
-        AVFrame *frame=av_frame_alloc();
+        AVFrame *frame=svp_vk_output_header_get(s);
         j->frames[j->nframes++]=frame;
         if (!frame || av_hwframe_get_buffer(s->output_hwframes,frame,0)<0
             || !svp_vk_ref(frame,true,&refs[input_count+i])) goto fail;
@@ -1182,7 +1324,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
             dst[i][0]=target.y;dst[i][1]=target.u;dst[i][2]=target.v;
         } else {
             if (refs[input_count+i].count!=1 || refs[input_count+i].vfc->format[0]!=s->output_format) goto fail;
-            dst[i][0]=svp_vk_view(s,j,refs[input_count+i].frame->img[0],s->output_format,VK_IMAGE_ASPECT_COLOR_BIT);
+            dst[i][0]=svp_vk_view(s,j,&refs[input_count+i],refs[input_count+i].frame->img[0],s->output_format,VK_IMAGE_ASPECT_COLOR_BIT);
             if (!dst[i][0]) goto fail;
         }
         outputs[i]=mp_image_from_av_frame(frame);
@@ -1212,16 +1354,16 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     VkCommandPoolCreateInfo pi={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
         .flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,.queueFamilyIndex=s->family};
     if(!j->pool){
-        if (s->create_pool(s->device,&pi,NULL,&j->pool)!=VK_SUCCESS) goto fail;
+        if (svp_vk_record_result(s,s->create_pool(s->device,&pi,NULL,&j->pool))!=VK_SUCCESS) goto fail;
         VkCommandBufferAllocateInfo ci={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,.commandPool=j->pool,
             .level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=1};
-        if (s->allocate_commands(s->device,&ci,&j->cmd)!=VK_SUCCESS) goto fail;
+        if (svp_vk_record_result(s,s->allocate_commands(s->device,&ci,&j->cmd))!=VK_SUCCESS) goto fail;
         VkFenceCreateInfo fi={.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        if (s->create_fence(s->device,&fi,NULL,&j->fence)!=VK_SUCCESS) goto fail;
+        if (svp_vk_record_result(s,s->create_fence(s->device,&fi,NULL,&j->fence))!=VK_SUCCESS) goto fail;
     }
     cmd=j->cmd;
     VkCommandBufferBeginInfo bi={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    if (s->begin_commands(cmd,&bi)!=VK_SUCCESS) goto fail;
+    if (svp_vk_record_result(s,s->begin_commands(cmd,&bi))!=VK_SUCCESS) goto fail;
     // Lock distinct frames in stable address order, exactly around recording
     // barriers and submission. No waits for completion while holding locks.
     for (unsigned i=0;i<j->nframes;i++) {
@@ -1253,6 +1395,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
                 stages[sem]=VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;nsem++;
             } else if (waits[sem]<v->sem_value[i]) waits[sem]=v->sem_value[i];
             signals[sem]=waits[sem]+1;
+            semaphore_index[nbar]=sem;
             barriers[nbar++]=(VkImageMemoryBarrier2){.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
                 .srcStageMask=VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 // The timeline wait provides producer availability.
@@ -1284,7 +1427,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
             if(!svp_vk_hdrplus_windows(outputs[i],windows,&n))goto fail;
             if(s->scene_version==0){
                 AmbientSvpHdrTrack tracks[3];uint32_t axes[3][3]={{0}};
-                if(!svp_vk_hdrplus_tracks(a,phases[i]==0.0f?a:b,outputs[i],tracks,n))goto fail;
+                if(!svp_vk_hdrplus_tracks(&track_cache,a,b,phases[i]==0.0f,outputs[i],tracks,n))goto fail;
                 const AVDynamicHDRPlus *m=(const AVDynamicHDRPlus *)svp_vk_hdr10plus(outputs[i])->data;
                 for(unsigned w=1;w<n;w++){
                     axes[w][0]=m->params[w].semimajor_axis_external_ellipse;
@@ -1300,7 +1443,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
             if(hdr_counts[i]>1&&s->hdr_stats_track&&s->hdr_read_track){
                 AmbientSvpHdrTrack tracks[3];
                 affine[i]=s->hdr_stats_affine&&s->hdr_read_rectangles&&s->hdr_read_affine;
-                if(!svp_vk_hdrplus_tracks(a,b,outputs[i],tracks,hdr_counts[i]))goto fail;
+                if(!svp_vk_hdrplus_tracks(&track_cache,a,b,false,outputs[i],tracks,hdr_counts[i]))goto fail;
                 elliptic[i]=affine[i]&&s->hdr_stats_ellipse&&s->hdr_read_ellipses;
                 if(elliptic[i]){
                     const AVBufferRef *ref=svp_vk_hdr10plus(outputs[i]);
@@ -1318,7 +1461,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
             }else if(s->hdr_stats(j->pair,i,windows,hdr_counts[i]))goto fail;
         }
     }
-    if (s->end_commands(cmd)!=VK_SUCCESS) goto fail;
+    if (svp_vk_record_result(s,s->end_commands(cmd))!=VK_SUCCESS) goto fail;
     VkTimelineSemaphoreSubmitInfo ti={.sType=VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
         .waitSemaphoreValueCount=nsem,.pWaitSemaphoreValues=waits,.signalSemaphoreValueCount=nsem,.pSignalSemaphoreValues=signals};
     VkSubmitInfo si={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.pNext=&ti,.waitSemaphoreCount=nsem,
@@ -1330,17 +1473,18 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     VkResult submitted=s->submit(s->queue,1,&si,j->fence);
     s->vkdev->unlock_queue(s->avdev,s->family,0);
 #pragma GCC diagnostic pop
-    if (submitted!=VK_SUCCESS) goto fail;
+    if (svp_vk_record_result(s,submitted)!=VK_SUCCESS) goto fail;
     j->submitted=true;
     j->sealed=s->seal(j->pair,j->fence)==0;
     // The GPU now owns these resources. Publish its exact synchronization
     // state while FFmpeg's locks are still held.
+    // The locked frame/plane traversal matches the barrier recording above.
+    unsigned published=0;
     for (unsigned k=0;k<unique;k++) {
         struct svp_vk_ref *r=&refs[order[k]];
         for (unsigned i=0;i<r->count;i++) {
             AVVkFrame *v=r->frame;
-            unsigned sem=0;while(sem<nsem && sems[sem]!=v->sem[i]) sem++;
-            v->sem_value[i]=signals[sem];
+            v->sem_value[i]=signals[semaphore_index[published++]];
             v->layout[i]=VK_IMAGE_LAYOUT_GENERAL;
             v->access[i]=r->write?VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT:VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         }
@@ -1450,11 +1594,11 @@ static bool svp_vk_pair_frames(struct svp_vk_mpv *s,struct mp_image *next,double
     bool compatible=a->params.color.transfer==next->params.color.transfer &&
         a->params.color.primaries==next->params.color.primaries &&
         svp_vk_matrix(s->previous)==svp_vk_matrix(next);
-    bool has_hdrplus=svp_vk_hdr10plus(a)||svp_vk_hdr10plus(next);
-    bool measured_hdrplus=s->mode>0 && s->mode<4 && s->hdr_stats && s->hdr_read &&
-        (s->scene_pass?svp_vk_scene_version(a,s->scene_version)&&svp_vk_scene_version(next,s->scene_version):svp_vk_hdrplus_pair(a,next));
-    if (s->mode && hdr && compatible && ((has_hdrplus && !measured_hdrplus) ||
-        (!svp_vk_hdr_metadata_same(a,next) && !measured_hdrplus) ||
+    // Validate the immutable source metadata once per pair. The submit path
+    // uses this same decision before any reap or output metadata mutation.
+    bool dynamic=s->hdr_stats && s->hdr_read && svp_vk_dynamic_pair(s,a,next);
+    if (s->mode && hdr && compatible && ((!dynamic &&
+        (svp_vk_hdr10plus(a)||svp_vk_hdr10plus(next)||!svp_vk_hdr_metadata_same(a,next))) ||
         (s->mode>=4 && a->params.chroma_location!=next->params.chroma_location))) {
         if(s->scene_pass){svp_vk_scene_abort(s);return false;}
         // Do not interpolate across dynamic/static HDR metadata changes.
@@ -1471,16 +1615,16 @@ static bool svp_vk_pair_frames(struct svp_vk_mpv *s,struct mp_image *next,double
             s->outputs[i]=out;
         }
     } else {
-        if (!svp_vk_interpolate(s,s->previous,next,s->older,future,times,phases,count,s->outputs)) return false;
+        if (!svp_vk_interpolate(s,s->previous,next,s->older,future,times,phases,count,s->outputs,dynamic)) return false;
         s->generated_frames+=count;
     }
     s->tick=tick;s->output_count=count;s->next_output=0;
     return true;
 }
 // On success consumes img; on rejection caller still owns it.
-static bool svp_vk_feed(struct svp_vk_mpv *s,struct mp_image *img)
+static bool svp_vk_feed_admitted(struct svp_vk_mpv *s,struct mp_image *img,int mode)
 {
-    if (!s || s->gpu_stalled || !svp_vk_matches(s,img) || s->output_count) return false;
+    if (!s || s->gpu_stalled || !svp_vk_matches_admitted(s,img,mode) || s->output_count) return false;
     if (!s->previous) {
         s->previous=img;s->origin=img->pts;s->tick=0;s->previous_id=++s->input_frames;return true;
     }
@@ -1504,17 +1648,21 @@ static bool svp_vk_feed(struct svp_vk_mpv *s,struct mp_image *img)
 static bool svp_vk_can_prefetch(struct svp_vk_mpv *s)
 {
     if(!s||!s->metadata_job||s->queued_count>=SVP_VK_JOBS-1||!s->previous||
-        s->capture_failed||s->gpu_stalled||s->wait_fences(s->device,1,&s->metadata_job->fence,VK_TRUE,0)!=VK_TIMEOUT)return false;
-    for(unsigned i=0;i<SVP_VK_JOBS;i++)if(!s->jobs[i])return true;
+        s->capture_failed||s->gpu_stalled)return false;
+    // Do not enter the driver when there is no capacity to submit.
+    for(unsigned i=0;i<SVP_VK_JOBS;i++)if(!s->jobs[i])
+        return svp_vk_record_result(s,s->wait_fences(s->device,1,&s->metadata_job->fence,VK_TRUE,0))==VK_TIMEOUT;
     return false;
 }
 static bool svp_vk_prefetch(struct svp_vk_mpv *s,struct mp_image *img)
 {
-    if(!svp_vk_can_prefetch(s)||!svp_vk_matches(s,img))return false;
+    int mode;
+    if(!svp_vk_can_prefetch(s)||!svp_vk_eligible_mode(img,&mode)||
+        !svp_vk_matches_admitted(s,img,mode))return false;
     struct svp_vk_output_batch head={.metadata_job=s->metadata_job,.next=s->next_output,.count=s->output_count};
     memcpy(head.outputs,s->outputs,sizeof(head.outputs));
     memset(s->outputs,0,sizeof(s->outputs));s->metadata_job=NULL;s->next_output=s->output_count=0;
-    bool ok=svp_vk_feed(s,img);
+    bool ok=svp_vk_feed_admitted(s,img,mode);
     if(ok&&s->output_count){
         struct svp_vk_output_batch *q=&s->queued[s->queued_count++];
         memcpy(q->outputs,s->outputs,sizeof(q->outputs));q->metadata_job=s->metadata_job;

@@ -198,6 +198,11 @@
       "commit": "f394adbacb5722ee97c1b37c8064da9a25818310",
       "build": "cmake",
       "args": "-Wno-deprecated",
+      "melonds_engine": {
+        "repo": "https://github.com/JesseTG/melonDS",
+        "update_ref": "refs/heads/jtg/fix-uninitialized-opengl",
+        "commit": "16f127dbb587a73371827ce79689c5d237c4b59b"
+      },
       "abis": [
         "arm64-v8a",
         "armeabi-v7a",
@@ -429,6 +434,86 @@
       "commit": "40c6f2f1ad4a3145b328d5baaf010fae6c7e752b",
       "build": "ndk",
       "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "prboom",
+      "repo": "https://github.com/libretro/libretro-prboom",
+      "commit": "ab781e69a8bdb1e8b086df960b09a786f69850f1",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "tyrquake",
+      "repo": "https://github.com/libretro/tyrquake",
+      "commit": "67db338ff4d27fdbcead61d4e54938d758ae62cb",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "vitaquake2",
+      "repo": "https://github.com/libretro/vitaquake2",
+      "commit": "4b333fe18e8816974f04432af01f87654ae16e21",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "pokemini",
+      "repo": "https://github.com/libretro/pokemini",
+      "commit": "132111b76343559860532a1ccc094f93f1ed5650",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "freeintv",
+      "repo": "https://github.com/libretro/FreeIntv",
+      "commit": "23fdc03330c31dc7c866ef216a74baf25e4095e5",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "virtualjaguar",
+      "repo": "https://github.com/libretro/virtualjaguar-libretro",
+      "commit": "4e27ea44da58978d7f02a68a4d6bf36553cc25a2",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "opera",
+      "repo": "https://github.com/libretro/opera-libretro",
+      "commit": "973f5dd1b9a85b9631c837c3de91bfac976487c7",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "vecx",
+      "repo": "https://github.com/libretro/libretro-vecx",
+      "commit": "dccff5402a16d1ea7c112095a8e42632bf149506",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "o2em",
+      "repo": "https://github.com/libretro/libretro-o2em",
+      "commit": "679d6fec04963f6e70a7ec217e3d0ebb1fe472fc",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "gearcoleco",
+      "repo": "https://github.com/drhelius/Gearcoleco",
+      "commit": "cc4bea36410d185f97a706f78caf0a96b2d59095",
+      "build": "ndk",
+      "jni": "platforms/libretro",
       "extended": true
     }
   ]

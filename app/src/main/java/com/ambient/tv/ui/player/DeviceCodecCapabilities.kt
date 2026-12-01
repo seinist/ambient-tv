@@ -76,6 +76,12 @@ class DeviceCodecCapabilities @Inject constructor() {
         )
     }
 
+    /** Preflight the chosen audio stream, not the container's default stream. */
+    internal fun audioSupported(codec: String?, channels: Int?): Boolean {
+        val mime = audioMimeType(codec) ?: return true
+        return decoderSupport(mimeType = mime, channelCount = channels).anyDecoder
+    }
+
     private data class DecoderSupport(val anyDecoder: Boolean, val hardwareDecoder: Boolean)
 
     private fun decoderSupport(

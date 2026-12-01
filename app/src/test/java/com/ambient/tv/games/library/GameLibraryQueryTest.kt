@@ -63,4 +63,60 @@ class GameLibraryQueryTest {
         assertNotEquals(gameQueryDigest(listOf("a\u0000b", "c")), gameQueryDigest(listOf("a", "b\u0000c")))
         assertEquals(64, gameQueryDigest(emptyList()).length)
     }
+
+    @Test fun fastSearchAndFilenamePathsPreserveUnicodeAndAsciiContracts() {
+        val random = kotlin.random.Random(594)
+        val whitespace = Regex("\\s+")
+        val inputs = listOf("", "already lowercase", "ASCII_123!", " \t\r\nGame ", "İıΣσςß",
+            "Game\u00a0Name", "\uD801\uDC00", "\uD800", "\uDC00", "A\u0000B") +
+            List(2000) { buildString { repeat(random.nextInt(0, 80)) {
+                append(random.nextInt(0, 65536).toChar())
+            } } } +
+            List(2000) { buildString { repeat(random.nextInt(0, 80)) {
+                append(random.nextInt(0, 128).toChar())
+            } } }
+        for (value in inputs) {
+            val expected = buildString(value.length) {
+                var at = 0
+                while (at < value.length) {
+                    val point = value.codePointAt(at)
+                    appendCodePoint(Character.toLowerCase(Character.toUpperCase(point)))
+                    at += Character.charCount(point)
+                }
+            }
+            assertEquals(expected, gameSearchKey(value))
+            assertEquals(value.trimStart().firstOrNull()?.takeIf { it.isLetter() }?.uppercaseChar() ?: '#',
+                gameIndexLetter(value))
+            assertEquals(value.substringBeforeLast('.', value).replace('_', ' ').replace(whitespace, " ").trim(),
+                gameDisplayFileName(value))
+        }
+    }
+
+    @Test fun digestPreservesEveryUtf16CodeUnitAndStreamsAcrossBufferBoundaries() {
+        fun reference(fields: List<String>): String {
+            val bytes = java.io.ByteArrayOutputStream()
+            java.io.DataOutputStream(bytes).use { output ->
+                fields.forEach { field ->
+                    output.writeInt(field.length)
+                    output.writeChars(field)
+                }
+            }
+            return java.security.MessageDigest.getInstance("SHA-256")
+                .digest(bytes.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
+        }
+        val distinct = listOf("?", "\uFFFD", "\uD800", "\uD801", "\uDC00", "\u0000", "", "\uD800\uDC00")
+        assertEquals(distinct.size, distinct.map { gameQueryDigest(listOf(it)) }.toSet().size)
+        val random = kotlin.random.Random(594)
+        val cases = listOf(emptyList(), listOf(""), listOf("", ""), distinct) +
+            listOf(255, 256, 257, 511, 512, 513, 8193).map { size ->
+                listOf("prefix", "\uD800".repeat(size), "", "suffix")
+            } + List(500) {
+                List(random.nextInt(0, 8)) {
+                    buildString { repeat(random.nextInt(0, 1024)) {
+                        append(random.nextInt(0, 65536).toChar())
+                    } }
+                }
+            }
+        for (fields in cases) assertEquals(reference(fields), gameQueryDigest(fields))
+    }
 }

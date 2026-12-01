@@ -27,6 +27,27 @@ class UiHdrPolicyTest {
         }
     }
 
+    @Test fun uiStatusNeverConfusesWindowRequestWithReportedDisplayRatio() {
+        for (mode in listOf("auto", "force")) {
+            for (ratio in listOf(null, Float.NaN, Float.POSITIVE_INFINITY, .5f)) {
+                assertEquals(UiHdrWindowStatus.REQUESTED_UNKNOWN_RATIO,
+                    uiHdrWindowStatus(mode, true, false, 2f, ratio))
+            }
+            for (ratio in listOf(1f, 1.1f, 2f, 8f)) {
+                assertEquals(UiHdrWindowStatus.REQUESTED_REPORTED_RATIO,
+                    uiHdrWindowStatus(mode, true, false, 2f, ratio))
+                assertEquals(UiHdrWindowStatus.SDR,
+                    uiHdrWindowStatus(mode, true, false, 1f, ratio))
+                assertEquals(UiHdrWindowStatus.EMBEDDED_SDR,
+                    uiHdrWindowStatus(mode, false, false, 2f, ratio))
+                assertEquals(UiHdrWindowStatus.FAILED,
+                    uiHdrWindowStatus(mode, true, true, 2f, ratio))
+            }
+        }
+        assertEquals(UiHdrWindowStatus.SDR, uiHdrWindowStatus("sdr", false, false, 2f, 2f))
+        assertEquals(UiHdrWindowStatus.SDR, uiHdrWindowStatus("unknown", false, false, 2f, 2f))
+    }
+
     @Test fun everyMissingCapabilityKeepsTheOriginalOutputUntouched() {
         val unsupported = listOf(
             supported.copy(sdk = 33), supported.copy(sdk = 34), supported.copy(automatic = false),
@@ -128,16 +149,38 @@ class UiHdrPolicyTest {
         assertEquals(UI_HDR_HEADROOM_CAP, maxOf(white.red, white.green, white.blue), .02f)
         assertEquals(Color.Black, uiHdrHighlight(Color.Black, UI_HDR_HEADROOM_CAP))
         assertNull(uiHdrBitmapColorFilter(1f))
-        assertNotNull(uiHdrBitmapColorFilter(UI_HDR_HEADROOM_CAP))
+        // RuntimeColorFilter is API 36+ and cannot be constructed by a plain JVM test.
+        // UiHdrAudit verifies the real filter and pixel values on API 36+ devices.
         val dark = uiHdrHighlight(Color(0xFF101010), 1.25f)
         assertTrue("Dim animation frames must remain dim", dark.red < .02f)
     }
 
-    @Test fun bitmapFilterIsStableForEqualHeadroom() {
-        val first = uiHdrBitmapColorFilter(1.5f)
-        assertSame("Equal headroom must not invalidate image painters", first, uiHdrBitmapColorFilter(1.5f))
-        assertNotSame(first, uiHdrBitmapColorFilter(1.8f))
-        assertNull(uiHdrBitmapColorFilter(0.8f))
+    @Test fun alreadyExtendedColorsAndUnspecifiedAreNotBoostedAgain() {
+        val native = Color(1.25f, .4f, .1f, .5f, ColorSpaces.LinearExtendedSrgb)
+        assertEquals(native, uiHdrHighlight(native, 2f))
+        val white = uiHdrHighlight(Color.White, 1.5f)
+        assertEquals(white, uiHdrHighlight(white, 2f))
+        assertEquals(Color.Unspecified, uiHdrHighlight(Color.Unspecified, 2f))
+    }
+
+    @Test fun artworkGainIsFiniteBoundedAndNeverDarkensSdr() {
+        for (invalid in listOf(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, -1f, 0f, .8f, 1f)) {
+            assertEquals(1f, hdrArtworkGain(invalid), 0f)
+        }
+        assertEquals(1.5f, hdrArtworkGain(1.5f), 0f)
+        assertEquals(2f, hdrArtworkGain(10f), 0f)
+    }
+
+    @Test fun renderGainIsIndependentOfFixedWindowRequest() {
+        assertEquals(1.1f, uiHdrRenderHeadroom(true, 2f, 1.1f), 0f)
+        assertEquals(2f, uiHdrRenderHeadroom(true, 2f, 4f), 0f)
+        assertEquals(1f, uiHdrRenderHeadroom(false, 2f, 2f), 0f)
+        assertEquals(1f, uiHdrRenderHeadroom(true, 1f, 4f), 0f)
+        for (unknown in listOf(null, 1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertEquals(1f, uiHdrRenderHeadroom(true, 2f, unknown), 0f)
+            assertEquals(2f, uiHdrRenderHeadroom(true, 2f, unknown, bootstrap = true), 0f)
+        }
+        assertEquals(1.25f, uiHdrRenderHeadroom(true, 2f, 1.25f, bootstrap = true), 0f)
     }
 
     @Test fun unknownPreferencesNeverEnableHdr() {
@@ -195,11 +238,16 @@ class UiHdrPolicyTest {
         assertTrue(missing.copy(headroom = 1.1f).allowed)
     }
 
-    @Test fun handheldRefinesOnlyKnownRendererGaps() {
-        assertEquals(HdrStandard.HDR10_PLUS, handheldHdrSource("media3", HdrStandard.HDR10, HdrStandard.HDR10_PLUS))
-        assertEquals(HdrStandard.DOLBY_VISION, handheldHdrSource("media3", HdrStandard.HDR10, HdrStandard.DOLBY_VISION))
-        assertEquals(HdrStandard.HLG, handheldHdrSource("media3", HdrStandard.HLG, HdrStandard.HDR10_PLUS))
-        assertEquals(HdrStandard.HDR10, handheldHdrSource("vlc", null, HdrStandard.HDR10))
-        assertNull(handheldHdrSource("mpv", null, HdrStandard.HDR10))
+
+}
+
+/** The API 35 path uses a direct bitmap shader rather than a RuntimeColorFilter. */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35], application = android.app.Application::class)
+class UiHdrArtworkApi35Test {
+    @Test fun runtimeColorFilterIsUnavailableBeforeApi36() {
+        assertEquals(35, android.os.Build.VERSION.SDK_INT)
+        assertNull(uiHdrBitmapColorFilter(1f))
+        assertNull(uiHdrBitmapColorFilter(UI_HDR_HEADROOM_CAP))
     }
 }

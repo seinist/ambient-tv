@@ -52,7 +52,7 @@ class LiveBufferPolicyTest {
     }
 
     @Test fun routeFlapBackToTheSamePlanDoesNotRestart() {
-        AudioCodecRejects.clear()
+
         val session = AudioSession(com.ambient.tv.data.local.AppPreferences(com.ambient.tv.data.local.memoryPreferences()), "media3", true)
         session.sourceCodec = "ac3"; session.sourceChannels = 6
         val hdmi = AudioRouteCapabilities(setOf("ac3", "eac3"), 8, true)

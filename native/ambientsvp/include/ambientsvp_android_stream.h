@@ -30,7 +30,9 @@ AmbientSvpAndroidStream *ambient_svp_android_stream_create_quality(uint32_t,uint
  * The caller retains its original picture reference. First push has
  * count=0; later pushes have 1..8 phases for the previous/current pair.
  * Each successful output owns an independent AHB ref and acquire FD.
- * 0 success, -4 safe fallback (source handback fence published),
+ * 0 success, -2 transient pre-submit backpressure (original acquire fence
+ * returned; no GPU use, reset history and retry on the next picture),
+ * -4 safe fallback (source handback fence published),
  * -5 source cannot safely be presented: drop original picture.
  * No cross-thread calls or callback reentry into the stream. */
 int ambient_svp_android_stream_push(AmbientSvpAndroidStream *,AHardwareBuffer *,int,int64_t,

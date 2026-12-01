@@ -10,7 +10,11 @@ struct FamilyMotion {
     a:vec2f, b:vec2f, ext_a:vec2f, ext_b:vec2f,
     mask:vec4f, time:f32, cut:bool, extended_ok:bool,
 }
-fn family_field(p:vec2f,grid:vec2u,base:u32,is_mask:bool)->vec4f{
+struct FamilyGrid{
+    indices:vec4u,
+    weights:vec4i,
+}
+fn family_grid(p:vec2f,grid:vec2u)->FamilyGrid{
     let q=(p-vec2f(FAMILY_ORIGIN))/FAMILY_STEP-vec2f(0.5);
     let at=vec2i(floor(q));
     let f=vec2i(floor(fract(q)*256.0+vec2f(0.5)));
@@ -19,11 +23,13 @@ fn family_field(p:vec2f,grid:vec2u,base:u32,is_mask:bool)->vec4f{
         (a.x*f.y+127)>>8,(f.x*f.y+128)>>8);
     let hi=vec2i(grid)-vec2i(1);
     let i=clamp(at,vec2i(0),hi);let j=clamp(at+vec2i(1),vec2i(0),hi);
-    let i0=base+u32(i.x)+u32(i.y)*grid.x;
-    let i1=base+u32(j.x)+u32(i.y)*grid.x;
-    let i2=base+u32(i.x)+u32(j.y)*grid.x;
-    let i3=base+u32(j.x)+u32(j.y)*grid.x;
-    let sum=fields[i0]*weights.x+fields[i1]*weights.y+fields[i2]*weights.z+fields[i3]*weights.w;
+    return FamilyGrid(vec4u(u32(i.x)+u32(i.y)*grid.x,u32(j.x)+u32(i.y)*grid.x,
+        u32(i.x)+u32(j.y)*grid.x,u32(j.x)+u32(j.y)*grid.x),weights);
+}
+fn family_field(g:FamilyGrid,base:u32,is_mask:bool)->vec4f{
+    let i=g.indices+vec4u(base);
+    let weights=g.weights;
+    let sum=fields[i.x]*weights.x+fields[i.y]*weights.y+fields[i.z]*weights.z+fields[i.w]*weights.w;
     if is_mask{
         return vec4f((sum*257+vec4i(128))>>vec4u(8))/65535.0;
     }
@@ -33,25 +39,38 @@ fn family_field(p:vec2f,grid:vec2u,base:u32,is_mask:bool)->vec4f{
 }
 fn family_motion(p:vec2f,grid:vec2u,phase:f32)->FamilyMotion{
     let n=grid.x*grid.y;
-    let a=family_field(p,grid,0u,false);
-    let b=family_field(p,grid,n,false);
     let time=floor(phase*256.0+0.5)/256.0;
+    // The blend's cut branch selects an unwarped source. No motion
+    // interpolation, mask interpolation or adjacent fields are consumed.
+    if fields[2u*n].x!=0{
+        return FamilyMotion(vec2f(0),vec2f(0),vec2f(0),vec2f(0),vec4f(0),time,true,false);
+    }
+    let g=family_grid(p,grid);
+    let algo=(params.y>>8u)&31u;
     // Reference samples A along B->A and B along A->B, not the
     // negated vectors from the other source (different at occlusions).
-    let f=b.xy*time;
-    let r=a.xy*(1.0-time);
-    let mask=clamp(family_field(p,grid,7u*n+3u,true),vec4f(0),vec4f(1));
+    // Algorithms 1 and 2 use only one of these two directions.
+    var f=vec2f(0);var r=vec2f(0);
+    if algo!=1u&&(algo!=2u||time<=0.5-1.0/256.0){
+        f=family_field(g,n,false).xy*time;
+    }
+    if algo!=2u||time>0.5-1.0/256.0{
+        r=family_field(g,0u,false).xy*(1.0-time);
+    }
+    let mask=clamp(family_field(g,7u*n+3u,true),vec4f(0),vec4f(1));
     // Extended fields occupy a separate optional region. No substitute
     // motion vectors are interpreted as neighbouring pair observations.
     var ff=f;var bb=r;var extended_ok=false;
-    if ((params.y>>8u)&31u)==23u{
+    if algo==23u{
         extended_ok=fields[10u*n+3u].x==0&&fields[10u*n+4u].x==0;
-        let ea=family_field(p,grid,8u*n+3u,false);
-        let eb=family_field(p,grid,9u*n+3u,false);
-        ff=ea.xy*time;
-        bb=eb.xy*(1.0-time);
+        if extended_ok{
+            let ea=family_field(g,8u*n+3u,false);
+            let eb=family_field(g,9u*n+3u,false);
+            ff=ea.xy*time;
+            bb=eb.xy*(1.0-time);
+        }
     }
-    return FamilyMotion(f,r,ff,bb,mask,time,fields[2u*n].x!=0,extended_ok);
+    return FamilyMotion(f,r,ff,bb,mask,time,false,extended_ok);
 }
 fn family_median(a:vec4f,b:vec4f,c:vec4f)->vec4f{
     return max(min(a,b),min(max(a,b),c));
@@ -124,11 +143,27 @@ fn family_yuv(y:texture_2d<f32>,u:texture_2d<f32>,v:texture_2d<f32>,p:vec2f,nv:b
 }
 fn family_plane(a:texture_2d<f32>,b:texture_2d<f32>,p:vec2f,m:FamilyMotion,
     scale:f32,visible:vec2u,algo:u32)->vec4f{
+    // Match family_blend's cut selection with the same sampler, not
+    // a different conversion or integer rounding path.
+    if m.cut{
+        if m.time>=0.5{return family_sample(b,p,visible,false);}
+        return family_sample(a,p,visible,false);
+    }
+    // The single-direction algorithms use exactly the same samples and
+    // mix expression as family_blend, without evaluating the other source.
+    if algo==1u||(algo==2u&&m.time>0.5-1.0/256.0){
+        return mix(family_sample(b,p+m.b*scale,visible,false),
+            family_sample(b,p,visible,false),m.mask.x);
+    }
+    if algo==2u{
+        return mix(family_sample(a,p+m.a*scale,visible,false),
+            family_sample(a,p,visible,false),m.mask.w);
+    }
     let f=family_sample(a,p+m.a*scale,visible,false);
     let r=family_sample(b,p+m.b*scale,visible,false);
     let f0=family_sample(a,p,visible,false);let b0=family_sample(b,p,visible,false);
     var ff=f;var bb=r;
-    if algo==23u{
+    if algo==23u&&m.extended_ok{
         ff=family_sample(a,p+m.ext_a*scale,visible,false);
         bb=family_sample(b,p+m.ext_b*scale,visible,false);
     }

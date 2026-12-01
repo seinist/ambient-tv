@@ -151,12 +151,12 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 <td valign="top">
 
 ### 🎮 Games
-- **libretro game player** for 31 consoles — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable
+- **libretro game player** with 41 registered systems and 60 catalog cores — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable; availability depends on validated builds and supported ABIs
 - **Game library** from local, USB and NAS folders: own Games menu, consoles, favorites, recently played, A–Z and Home rows; metadata and artwork (Libretro, optional ScreenScraper/TheGamesDB)
 - **RomM** as its own system — library, firmware, saves, states, memory cards and favorites managed by the server, sign-in by code, playable offline from the last copy
 - **Save states like chapters**, rewind, fast forward, cheats, RetroAchievements, LAN play with a second Ambient TV
-- **Picture** — filters (scaling, CRT, handheld, analog signal), optional signed shader packs, whole-number scaling, Vulkan for GPU cores, SDR games as HDR10
-- Large disc images are read **directly from the NAS**, without a copy
+- **Picture** — filters (scaling, CRT, handheld, analog signal), optional signed shader packs, whole-number scaling, Vulkan presentation where supported, SDR games as HDR10 on compatible devices; native Vulkan rendering and zero-copy are core- and device-dependent
+- Supported large disc images can be read **directly from the NAS** via seekable VFS; cores or sources requiring local content use a local-copy fallback
 
 </td>
 <td valign="top">
@@ -173,7 +173,7 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 
 **Spotify status:** Spotify is currently **disabled** in regular builds. Spotify no longer supplies usable audio keys to the app's librespot-based playback backend, so playback currently does not work. The nonworking integration is hidden rather than advertised as an available source.
 
-**More playback and gaming features:** configurable statistics cards and graphs, extended SmartTube frame-rate/quality selection, scheduled playback for supported media and games, selectable signed optimized/experimental core builds, incremental NAS ROM scanning, optional RetroArch shader packs, direct Vulkan frame transport, and conditional HDR/FP16 processing. [Feature details and compatibility](docs/DOCUMENTATION.md#16-current-playback-and-gaming-features). Moonlight and modular APK downloads remain in separate development PRs.
+**More playback and gaming features:** configurable statistics cards and graphs, extended SmartTube frame-rate/quality selection, scheduled playback for supported media and games, three selectable public signed core profiles (Default, Optimized, A57 where available), incremental NAS ROM scanning, optional RetroArch shader packs, direct Vulkan frame transport, and conditional HDR/FP16 processing. [Feature details and compatibility](docs/DOCUMENTATION.md#16-current-playback-and-gaming-features). Moonlight and modular APK downloads remain in separate development PRs.
 📖 Every setting and player option: **[feature compendium](docs/DOCUMENTATION.md)** · [Deutsch](docs/DOCUMENTATION.de.md) · [Docs index](docs/README.md)
 
 ## Requirements
@@ -226,6 +226,10 @@ PRIVATE_KEYS=1 ./build.sh release
 ./build.sh cores-update
 ./build.sh cores-update ppsspp
 ```
+
+All registered cores are managed by `cores/cores.json`. `cores-update` resolves their configured upstream refs, validates reviewed hotpath/Vulkan/build anchors and retains incompatible pins. It does not publish binaries; signed core release builds are handled by CI. The three public Ambient TV profiles are Ambient TV Default (`baseline`), Optimized (`optimized`) and A57 (`optimized-a57`, ARM64 only). A57 can fall back to Optimized and then Default. Buildbot is a separate origin, not a fourth performance profile. Catalog registration is not evidence that every binary has passed build or device qualification; see [the capability audit](docs/LIBRETRO_FOLLOWUPS.md). Wii uses Dolphin with independent Wii/GameCube controller settings and system-specific phone/companion layouts for Wiimote, sideways, Nunchuk, Classic, Classic Pro and GameCube-compatible games. MotionPlus uses the corresponding layout and requires actual sensor/device validation.
+
+**Core expansion:** Doom (PrBoom), Quake (TyrQuake), Quake II (vitaQuake II), Pokémon Mini (PokeMini), Intellivision (FreeIntv), Atari Jaguar (Virtual Jaguar), 3DO (Opera), Vectrex (vecx), Odyssey²/Videopac (o2em) and ColecoVision (Gearcoleco) have catalog recipes and system integration. The catalog contains 60 core IDs and 41 registered game systems; build and device qualification are separate release gates. A Vulkan frontend can present software frames; this does not imply a native Vulkan emulator renderer or end-to-end zero-copy. Direct frame access is negotiated at runtime and may fall back to a copy. See the [per-core evidence and release gates](docs/LIBRETRO_FOLLOWUPS.md#core-expansion-and-rendering-evidence-594) for the development branch's scope.
 
 Local `build.sh` APK builds reserve one build number per invocation and update `version.properties` and both README version markers only after all requested APKs and release packaging succeed. Failed builds do not advance the counter.
 
@@ -309,7 +313,7 @@ Ambient TV is built by one enthusiast for everyone who wants more from their med
 - No guarantee for every codec/filter combination on every device; image filters need a GPU video output
 - Files: no NFS Kerberos, NFSv4.1+ or NetBIOS discovery, no FTP; WebDAV with Basic or Digest auth
 - DLNA renderer: no Google Cast, DRM content or images
-- Games: the PlayStation 2, Wii U and Ymir (Saturn) cores are experimental; newer cores still need testing on more devices. GameCube, Wii, Wii U, 3DS and PlayStation 2 need a 64-bit device, so 32-bit TVs (armeabi-v7a) play 26 of the 31 systems. Cores for DS, 3DS, GameCube, Wii, Wii U, PSP, PlayStation 2, Dreamcast, Saturn, Atari 5200/7800 and the Commodore machines come from the libretro build server, not from the signed own build. No ROMs, BIOS files or game databases are included
+- Games: the PlayStation 2, Wii U and Ymir (Saturn) cores are experimental; newer cores still need testing on more devices. GameCube, Wii, Wii U, 3DS and PlayStation 2 need a 64-bit device, so 32-bit TVs (armeabi-v7a) can use only cores available for that ABI. The available signed builds and core selection depend on each core and its ABI support. No ROMs, BIOS files or game databases are included
 
 ## Documentation
 

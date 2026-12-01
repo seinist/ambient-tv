@@ -29,6 +29,13 @@ public:
             id == buffer_id_ : buffer_ == buffer);
     }
 
+    // Without stable IDs, distinct wrappers may denote the same allocation.
+    // The retained AHB reference makes pointer equality safe, not inequality.
+    bool may_alias(AHardwareBuffer *buffer, uint64_t id, bool id_valid) const {
+        return buffer && buffer_ && (buffer == buffer_ || !id_valid ||
+            !buffer_id_valid_ || id == buffer_id_);
+    }
+
     bool matches(AHardwareBuffer *buffer, uint32_t width, uint32_t height,
                  VkFormat format, uint32_t descriptors, uint64_t id = 0,
                  bool id_valid = false, bool raw_yuv = false) const {
@@ -42,22 +49,55 @@ public:
                              bool id_valid = false, bool raw_yuv = false) {
         if (!buffer || !width || !height || !descriptors)
             return VK_ERROR_INITIALIZATION_FAILED;
-        if (matches(buffer, width, height, format, descriptors, id, id_valid, raw_yuv)) return VK_SUCCESS;
+        if (matches(buffer, width, height, format, descriptors, id, id_valid, raw_yuv)) {
+            // Promote a pointer-only cache entry when the stable ID becomes
+            // available. Keep buffer_ pointing at the retained import wrapper.
+            if (id_valid) { buffer_id_ = id; buffer_id_valid_ = true; }
+            return VK_SUCCESS;
+        }
 
-        // Different AHB, same output geometry and exact conversion format:
-        // import just the replacement image and update its descriptor, not
-        // the immutable sampler, render pass, framebuffer or graphics pipeline.
-        if (raw_yuv_ == raw_yuv && pass_ && imported_ && !same_buffer(buffer, id, id_valid) && width_ == width &&
-            height_ == height && format_ == format && descriptors_ == descriptors) {
-            bool reused = false;
-            VkResult result = imported_->try_rebind(buffer, reused);
-            if (result != VK_SUCCESS) return result;
+        // A compatible conversion and output format permit pipeline reuse
+        // even across target geometry changes. Only a new input descriptor
+        // and/or framebuffer is needed; viewport and scissor are dynamic.
+        if (raw_yuv_ == raw_yuv && pass_ && imported_ &&
+            format_ == format && descriptors_ == descriptors) {
+            const bool same = same_buffer(buffer, id, id_valid);
+            bool reused = same;
+            if (!same) {
+                // A different wrapper is not necessarily a different allocation.
+                // Never overlap imports whose distinctness is unproven.
+                const bool allow_overlap = !may_alias(buffer, id, id_valid);
+                VkResult result = imported_->try_rebind(buffer, reused, allow_overlap);
+                if (result != VK_SUCCESS) {
+                    if (!allow_overlap) evict_import_retired();
+                    return result;
+                }
+                if (reused) {
+                    buffer_ = buffer;
+                    buffer_id_ = id; buffer_id_valid_ = id_valid;
+                    if (!pass_->rebind_input(imported_->view())) {
+                        pass_.reset();
+                        return VK_ERROR_INITIALIZATION_FAILED;
+                    }
+                }
+            }
             if (reused) {
-                buffer_ = buffer;
-                buffer_id_ = id; buffer_id_valid_ = id_valid;
-                if (pass_->rebind_input(imported_->view())) return VK_SUCCESS;
-                pass_.reset();
-                return VK_ERROR_INITIALIZATION_FAILED;
+                if (id_valid) { buffer_id_ = id; buffer_id_valid_ = true; }
+                if (width_ != width || height_ != height) {
+                    // The owner has retired the libplacebo wrapper before
+                    // reaching here. Destroy the framebuffer before the image.
+                    pass_->detach_output_retired();
+                    VkResult result = target_.ensure(width, height, format);
+                    if (result == VK_SUCCESS)
+                        result = pass_->attach_output_retired(target_.view(), width, height);
+                    if (result != VK_SUCCESS) {
+                        pass_.reset();
+                        return result;
+                    }
+                    width_ = width;
+                    height_ = height;
+                }
+                return VK_SUCCESS;
             }
         }
 
@@ -99,11 +139,13 @@ public:
     }
 
     // Evict after full GPU retirement; keep the reusable output image.
-    void evict_import_retired() {
+    bool evict_import_retired() {
+        const bool had_import = imported_.has_value();
         pass_.reset();
         imported_.reset();
         buffer_ = nullptr;
         buffer_id_valid_ = false;
+        return had_import;
     }
     const ImportedImage *imported() const { return pass_ ? &*imported_ : nullptr; }
     const SamplePass *pass() const { return pass_ ? &*pass_ : nullptr; }

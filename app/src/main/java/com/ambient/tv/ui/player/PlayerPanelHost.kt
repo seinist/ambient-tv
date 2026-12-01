@@ -29,6 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -312,12 +314,12 @@ internal interface PlayerOsdSpec {
  */
 internal data class PlayerOsdModel(
     val state: PlayerUiState.Ready,
-    val positionMs: Long,
     val durationMs: Long,
     val clockEndPadding: androidx.compose.ui.unit.Dp,
     val isPlaying: Boolean,
     val loading: Boolean,
     val paused: Boolean = false,
+    /** The persistent OSD reads the live seek clock itself; publishers do not snapshot it. */
     val seekState: PlaybackSeekState,
     val onSeekBarSeek: (Long) -> Unit,
     val onSeekBarInteraction: () -> Unit,
@@ -393,8 +395,18 @@ private fun PlayerOsdContent(model: PlayerOsdModel, visible: Boolean, panel: Uni
             model.badges()
             val state = model.state
             val nextItem = state.nextAudioTrack ?: state.nextVideoItem
-            val canSeekBack = model.seekState.isActive && model.canSeek && model.seekState.positionMs > 0L
-            val canSeekForward = model.seekState.isActive && model.canSeek && durationMs > 0L && model.seekState.positionMs < durationMs
+            // The seekbar observes the full clock in its own scope. The control bar needs
+            // only endpoint changes; ordinary progress must not rebuild its button content.
+            val seekState = model.seekState
+            val afterStart by remember(seekState) {
+                derivedStateOf(structuralEqualityPolicy()) { seekState.positionMs > 0L }
+            }
+            val beforeEnd by remember(seekState, durationMs) {
+                derivedStateOf(structuralEqualityPolicy()) { seekState.positionMs < durationMs }
+            }
+            val canSeekNow = seekState.isActive && model.canSeek
+            val canSeekBack = canSeekNow && afterStart
+            val canSeekForward = canSeekNow && durationMs > 0L && beforeEnd
             PlayerControlBar(
                 player = com.ambient.tv.ui.player.OsdPlayer.MEDIA,
                 leftContent = {

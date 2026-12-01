@@ -25,7 +25,10 @@ import com.ambient.tv.games.metadata.GameNameDatabases
 import com.ambient.tv.games.metadata.GameMetadataProviderIds
 import com.ambient.tv.games.metadata.GameMetadataStorage
 import com.ambient.tv.games.metadata.GameMetadataTicket
+import com.ambient.tv.games.metadata.gameArtworkLock
+import com.ambient.tv.games.metadata.withArtwork
 import com.ambient.tv.games.metadata.gameFilenameLookupTitle
+import com.ambient.tv.games.metadata.correctedEngineMetadataTitle
 import com.ambient.tv.games.metadata.hasDescriptiveGameFilename
 import com.ambient.tv.games.metadata.catalogDisplayMetadata
 import com.ambient.tv.games.metadata.localGameCatalogMatches
@@ -116,9 +119,9 @@ internal fun reuseDatLookup(previous: LibraryGame?, systemId: String, size: Long
     previous != null && previous.datChecked && previous.systemId == systemId &&
         modified != 0L && previous.size == size && previous.modified == modified
 
-/** A previously bounded 7z probe gets one checksum attempt when its DAT is first available. */
+/** A previously bounded packed ROM probe gets one checksum attempt when its DAT is first available. */
 internal fun needsArchiveDatChecksum(filename: String, previous: LibraryGame?, catalogVersion: Long): Boolean =
-    GameSystems.extension(filename) == "7z" && previous != null && previous.archiveCrc == null &&
+    GameSystems.extension(filename) in setOf("7z", "gz") && previous != null && previous.archiveCrc == null &&
         catalogVersion > 0L && previous.datVersion != catalogVersion
 
 /** A null result is also a completed attempt for an unchanged ROM and catalog revision. */
@@ -141,7 +144,18 @@ internal fun cachedGameMatchesFolder(
         else GameSystems.acceptsFile(system, filename)
 }
 
-private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_library.db", null, 10) {
+// Engine distributions may include identical resources under several game/edition names.
+private val engineDatSystems = setOf("doom", "quake", "quake2")
+private fun datTitleTable(systemId: String): String =
+    if (systemId in engineDatSystems) "game_dat_engine_names" else "game_dat_entries"
+
+private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_library.db", null, 11) {
+    private fun createEngineNames(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS game_dat_engine_names (
+            system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
+            PRIMARY KEY(system_id,crc32,title))""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS game_dat_engine_search ON game_dat_engine_names(system_id,search_title)")
+    }
     init { setWriteAheadLoggingEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_entries (
@@ -160,6 +174,7 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_li
             system_id TEXT NOT NULL, crc32 TEXT NOT NULL, title TEXT NOT NULL, search_title TEXT NOT NULL,
             PRIMARY KEY(system_id, crc32))""")
         db.execSQL("CREATE INDEX game_dat_search ON game_dat_entries(system_id,search_title)")
+        createEngineNames(db)
         db.execSQL("""CREATE TABLE game_dat_versions (
             system_id TEXT NOT NULL PRIMARY KEY, revision INTEGER NOT NULL, auto_blocked INTEGER NOT NULL DEFAULT 0)""")
         GameLibraryQueryIndex.create(db)
@@ -214,6 +229,14 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_li
         if (oldVersion < 9)
             db.execSQL("CREATE INDEX IF NOT EXISTS game_dat_search ON game_dat_entries(system_id,search_title)")
         if (oldVersion < 10) db.execSQL("ALTER TABLE game_dat_versions ADD COLUMN auto_blocked INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 11) {
+            createEngineNames(db)
+            // Preserve existing locally imported names. A new DAT import can restore
+            // aliases that earlier versions had already collapsed.
+            db.execSQL("""INSERT OR IGNORE INTO game_dat_engine_names(system_id,crc32,title,search_title)
+                SELECT system_id,crc32,title,search_title FROM game_dat_entries
+                WHERE system_id IN ('doom','quake','quake2')""")
+        }
     }
 }
 
@@ -335,7 +358,7 @@ class GameLibraryRepository @Inject constructor(
         val configuration = ensureQueryIndex()
         val game = game(fileId) ?: return@synchronized emptyList()
         if (GameSystems.extension(game.filename) in GameSystems.archiveExtensions ||
-            GameSystems.extension(game.filename) == "iso") return@synchronized emptyList()
+            GameSystems.requiresHeaderProbe(game.filename)) return@synchronized emptyList()
         val onlyAuto = db.readableDatabase.rawQuery("SELECT folder_id FROM game_entries WHERE file_id=?",
             arrayOf(fileId)).use { rows ->
             var allowed = true
@@ -440,7 +463,7 @@ class GameLibraryRepository @Inject constructor(
         if (!folder.recursive && '/' in relative) return false
         val filename = relative.substringAfterLast('/')
         val system = GameSystems.byId(folder.systemId)
-        return if (system == null) GameSystems.isGame(filename) else GameSystems.acceptsFile(system, filename) ||
+        return if (system == null) GameSystems.isGame(filename, path) else GameSystems.acceptsFile(system, filename) ||
             (GameSystems.extension(filename) in GameSystems.archiveExtensions && GameSystems.isGame(filename))
     }
 
@@ -498,13 +521,21 @@ class GameLibraryRepository @Inject constructor(
     suspend fun importDat(systemId: String, input: InputStream): Int =
         replaceDat(systemId) { insert -> input.use { GameRomDatReader.parse(it, insert) } }
 
-    /** Downloaded name databases: all [files] of a system together replace its names. */
+    /** Downloaded name databases: all supplied [files] must contribute before replacing names. */
     suspend fun importDats(systemId: String, files: List<java.io.File>): Int =
-        replaceDat(systemId) { insert -> files.sumOf { file -> file.inputStream().use { GameRomDatReader.parse(it, insert) } } }
+        replaceDat(systemId) { insert ->
+            files.fold(0) { total, file ->
+                val count = file.inputStream().use { GameRomDatReader.parse(it, insert) }
+                require(count > 0) { "A DAT catalog part contains no ROM CRC32 entries" }
+                Math.addExact(total, count)
+            }
+        }
 
     /** Names in each system's catalog (imported or loaded); systems without one are absent. */
     suspend fun datCatalogSizes(): Map<String, Int> = withContext(Dispatchers.IO) {
-        db.readableDatabase.rawQuery("SELECT system_id,COUNT(*) FROM game_dat_entries GROUP BY system_id", null).use { rows ->
+        db.readableDatabase.rawQuery("""SELECT system_id,COUNT(*) FROM game_dat_entries
+            WHERE system_id NOT IN ('doom','quake','quake2') GROUP BY system_id
+            UNION ALL SELECT system_id,COUNT(DISTINCT crc32) FROM game_dat_engine_names GROUP BY system_id""", null).use { rows ->
             buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getInt(1)) }
         }
     }
@@ -537,7 +568,7 @@ class GameLibraryRepository @Inject constructor(
     fun searchDatTitles(systemId: String, query: String, limit: Int = 30): List<String> {
         val key = gameDatSearchKey(query.take(256))
         if (key.isEmpty() || limit <= 0) return emptyList()
-        return db.readableDatabase.rawQuery("""SELECT DISTINCT title,search_title FROM game_dat_entries
+        return db.readableDatabase.rawQuery("""SELECT DISTINCT title,search_title FROM ${datTitleTable(systemId)}
             WHERE system_id=? AND instr(search_title,?)>0
             ORDER BY CASE WHEN search_title=? THEN 0 ELSE 1 END,title COLLATE NOCASE
             LIMIT ?""", arrayOf(systemId, key, key, limit.coerceAtMost(100).toString())).use { rows ->
@@ -549,7 +580,7 @@ class GameLibraryRepository @Inject constructor(
     internal fun searchDatTitlePrefixes(systemId: String, query: String, limit: Int = 100): List<String> {
         val key = gameDatSearchKey(query.take(256))
         if (key.isEmpty() || limit <= 0) return emptyList()
-        return db.readableDatabase.rawQuery("""SELECT DISTINCT title,search_title FROM game_dat_entries
+        return db.readableDatabase.rawQuery("""SELECT DISTINCT title,search_title FROM ${datTitleTable(systemId)}
             WHERE system_id=? AND search_title>=? AND search_title<?
             ORDER BY CASE WHEN search_title=? THEN 0 ELSE 1 END,title COLLATE NOCASE
             LIMIT ?""", arrayOf(systemId, key, key + '\uFFFF', key, limit.coerceAtMost(100).toString())).use { rows ->
@@ -561,13 +592,19 @@ class GameLibraryRepository @Inject constructor(
         systemId: String, removing: Boolean = false, read: ((GameRomDatReader.Entry) -> Unit) -> Int,
     ): Int = scanLock.withLock {
         require(GameSystems.byId(systemId) != null)
-        withContext(Dispatchers.IO) {
+        // DAT parsing and SQLite writes are blocking. Interrupt the import worker on
+        // cancellation so its transaction rolls back instead of publishing a partial job.
+        kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
             synchronized(queryLock) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 val configuration = ensureQueryIndex()
                 val writable = db.writableDatabase
                 writable.beginTransaction()
                 try {
                     writable.delete("game_dat_entries", "system_id=?", arrayOf(systemId))
+                    val titleTable = datTitleTable(systemId)
+                    if (systemId in engineDatSystems)
+                        writable.delete(titleTable, "system_id=?", arrayOf(systemId))
                     val imported = read { record ->
                         val values = android.content.ContentValues().apply {
                             put("system_id", systemId)
@@ -575,10 +612,18 @@ class GameLibraryRepository @Inject constructor(
                             put("title", record.title)
                             put("search_title", gameDatSearchKey(record.title))
                         }
-                        writable.insertWithOnConflict("game_dat_entries", null, values,
+                        writable.insertWithOnConflict(titleTable, null, values,
                             SQLiteDatabase.CONFLICT_REPLACE)
                     }
                     require(removing || imported > 0) { "DAT contains no ROM CRC32 entries" }
+                    if (systemId in engineDatSystems) {
+                        // Only CRCs with one distinct title are identity evidence. All
+                        // aliases remain separately searchable, regardless of import order.
+                        writable.execSQL("""INSERT INTO game_dat_entries(system_id,crc32,title,search_title)
+                            SELECT system_id,crc32,MIN(title),MIN(search_title)
+                            FROM game_dat_engine_names WHERE system_id=?
+                            GROUP BY system_id,crc32 HAVING COUNT(*)=1""", arrayOf(systemId))
+                    }
                     val previous = writable.rawQuery(
                         "SELECT revision FROM game_dat_versions WHERE system_id=?", arrayOf(systemId)
                     ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
@@ -608,6 +653,7 @@ class GameLibraryRepository @Inject constructor(
                     val affected = writable.rawQuery("SELECT file_id FROM game_entries WHERE system_id=?",
                         arrayOf(systemId)).use { rows -> buildSet { while (rows.moveToNext()) add(rows.getString(0)) } }
                     refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true, resolveCatalogNames = !removing)
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
                     writable.setTransactionSuccessful()
                     changed()
                     imported
@@ -636,8 +682,10 @@ class GameLibraryRepository @Inject constructor(
                              remote: Boolean): GameRomChecksums.Result {
         // Never read a large remote ROM end-to-end merely to populate library artwork.
         if (!GameRomChecksums.canHashDuringScan(entry.name, entry.size, remote)) return GameRomChecksums.Result(null)
-        return session().open(entry.path).use { media ->
-            GameRomChecksums.read(systemId, entry.size, media::read)
+        return gameCatalogIo {
+            session().open(entry.path).use { media ->
+                GameRomChecksums.read(systemId, entry.size, media)
+            }
         }
     }
 
@@ -945,8 +993,11 @@ class GameLibraryRepository @Inject constructor(
         if (folderFingerprint(folder) != ticket.folderFingerprint) return false
         val game = game(ticket.fileId) ?: return false
         if (metadataFileFingerprint(game) != ticket.fileFingerprint) return false
-        return db.readableDatabase.rawQuery("SELECT epoch FROM game_metadata_guards WHERE file_id=?",
-            arrayOf(ticket.fileId)).use { it.moveToFirst() && it.getString(0) == ticket.epoch }
+        return db.readableDatabase.rawQuery("""SELECT guard.epoch FROM game_metadata_guards guard
+            WHERE guard.file_id=? AND EXISTS(
+                SELECT 1 FROM game_entries member WHERE member.file_id=guard.file_id AND member.folder_id=?
+                    AND member.source_id=?)""",
+            arrayOf(ticket.fileId, folder.id, folder.sourceId)).use { it.moveToFirst() && it.getString(0) == ticket.epoch }
     }
 
     fun saveMetadata(
@@ -961,9 +1012,26 @@ class GameLibraryRepository @Inject constructor(
         val previous = GameMetadataStorage.read(writable, ticket.fileId)
         val merged = GameMetadataStorage.merge(previous,
             metadata.copy(lockedFields = lockedFields, updatedAt = System.currentTimeMillis()), manual)
+        persistGameMetadata(writable, ticket, previous, merged, manual)
+    }
+
+    /** Merge curated local fields with the latest provider identity and locks under the catalog lock. */
+    internal fun saveLocalMetadata(ticket: GameMetadataTicket, imported: GameMetadata): Boolean = synchronized(queryLock) {
+        ensureQueryIndex()
+        if (!accepts(ticket)) return@synchronized false
+        val writable = db.writableDatabase
+        val previous = GameMetadataStorage.read(writable, ticket.fileId)
+        val merged = com.ambient.tv.games.metadata.mergeLocalFields(previous, imported)
+        persistGameMetadata(writable, ticket, previous, merged, manual = false)
+    }
+
+    private fun persistGameMetadata(
+        writable: SQLiteDatabase, ticket: GameMetadataTicket, previous: GameMetadata?,
+        merged: GameMetadata, manual: Boolean,
+    ): Boolean {
         // Sidecar rescans and a provider's unchanged response need neither a payload rewrite
         // nor a browse refresh. Explicit edits still synchronize portable choices and pins.
-        if (!manual && previous?.copy(updatedAt = merged.updatedAt) == merged) return@synchronized true
+        if (!manual && previous?.copy(updatedAt = merged.updatedAt) == merged) return true
         writable.beginTransaction()
         try {
             GameMetadataStorage.write(writable, ticket.fileId, merged)
@@ -979,7 +1047,7 @@ class GameLibraryRepository @Inject constructor(
             writable.setTransactionSuccessful()
         } finally { writable.endTransaction() }
         if (manual) changed() else metadataChanged()
-        true
+        return true
     }
 
     /**
@@ -1032,13 +1100,32 @@ class GameLibraryRepository @Inject constructor(
 
     /** A staged image is always consumed, including stale work and attempts to replace a pin. */
     fun setArtwork(ticket: GameMetadataTicket, kind: GameArtworkKind, staged: GameArtworkFile?,
-                   pinned: Boolean = false): Boolean = synchronized(queryLock) {
+                   pinned: Boolean = false): Boolean = commitArtwork(ticket, kind, staged, pinned, null)
+
+    /** Local sidecars are curated but not explicit user edits. Publish image and metadata lock
+     * together, and never replace a pin or an explicit artwork lock created during source IO. */
+    internal fun setLocalArtwork(ticket: GameMetadataTicket, kind: GameArtworkKind,
+                                 staged: GameArtworkFile, fallbackTitle: String): Boolean =
+        commitArtwork(ticket, kind, staged, true, fallbackTitle)
+
+    private fun commitArtwork(ticket: GameMetadataTicket, kind: GameArtworkKind, staged: GameArtworkFile?,
+                              pinned: Boolean, localTitle: String?): Boolean = synchronized(queryLock) {
         ensureQueryIndex()
-        if (!accepts(ticket) || (!pinned && artworkPinned(ticket.fileId, kind))) {
+        if (!accepts(ticket) || ((!pinned || localTitle != null) && artworkPinned(ticket.fileId, kind))) {
             staged?.let(artworkFiles::discard)
             return@synchronized false
         }
         val writable = db.writableDatabase
+        val localMetadata = localTitle?.let { title ->
+            val current = GameMetadataStorage.read(writable, ticket.fileId) ?: GameMetadata(title = title)
+            if (gameArtworkLock(kind) in current.lockedFields) {
+                staged?.let(artworkFiles::discard)
+                return@synchronized false
+            }
+            current.withArtwork(kind, null, null, null).copy(
+                lockedFields = current.lockedFields + gameArtworkLock(kind),
+                updatedAt = System.currentTimeMillis()).bounded()
+        }
         val previous = artworkPath(ticket.fileId, kind)
         var nextPath: String? = null
         var committed = false
@@ -1051,6 +1138,7 @@ class GameLibraryRepository @Inject constructor(
                     image_width,image_height,geometry_checked) VALUES(?,?,?,?,?,?,?,?,1)""",
                     arrayOf<Any>(ticket.fileId, kind.key, nextPath, staged!!.bytes,
                         if (pinned) 1 else 0, System.currentTimeMillis(), staged.width, staged.height))
+                localMetadata?.let { GameMetadataStorage.write(writable, ticket.fileId, it) }
                 refreshQueryFiles(listOf(ticket.fileId), ensureQueryIndex())
                 writable.setTransactionSuccessful()
                 committed = true
@@ -1428,8 +1516,9 @@ class GameLibraryRepository @Inject constructor(
             // before updating metadata, and leave the full projection rebuild to the caller.
             val ids = writable.rawQuery("""SELECT DISTINCT g.file_id
                 FROM game_entries g JOIN game_metadata m ON m.file_id=g.file_id
-                WHERE g.file_id>? AND g.verified_title IS NOT NULL AND g.verified_title!=''
-                    AND m.title IS NOT NULL AND m.title!=g.verified_title
+                WHERE g.file_id>? AND m.title IS NOT NULL AND (
+                    (g.verified_title IS NOT NULL AND g.verified_title!='' AND m.title!=g.verified_title)
+                    OR (g.system_id IN ('quake','quake2') AND LOWER(g.filename) LIKE 'pak0.pak%'))
                 ORDER BY g.file_id LIMIT 400""", arrayOf(afterFileId)).use { rows ->
                 buildList { while (rows.moveToNext()) add(rows.getString(0)) }
             }
@@ -1443,15 +1532,19 @@ class GameLibraryRepository @Inject constructor(
 
     /** A new catalog name is visible even with automatic online metadata disabled. */
     private fun refreshVerifiedMetadataTitle(writable: SQLiteDatabase, game: LibraryGame): LibraryGame {
-        val verified = game.verifiedTitle?.takeIf(String::isNotBlank) ?: return game
-        if (game.customTitle != null || game.metadataTitle.isNullOrBlank() || game.metadataTitle == verified) return game
+        if (game.customTitle != null || game.metadataTitle.isNullOrBlank()) return game
+        val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
+        if (verified == game.metadataTitle) return game
+        // Avoid another SQLite lookup for the ordinary, unverified ROM.
+        if (verified == null && game.systemId !in setOf("quake", "quake2")) return game
         val metadata = GameMetadataStorage.read(writable, game.fileId) ?: return game
         if (metadata.provider != GameMetadataProviderIds.LIBRETRO || metadata.matchLocked ||
             "title" in metadata.lockedFields) return game
+        val corrected = verified ?: correctedEngineMetadataTitle(game, metadata) ?: return game
         // Keep the old provider identity and freshness: the next online refresh sees that
-        // its canonical name differs and resolves artwork for the newly verified name.
-        GameMetadataStorage.write(writable, game.fileId, metadata.copy(title = verified))
-        return game.copy(title = verified, metadataTitle = verified)
+        // its canonical name differs and resolves artwork for the newly identified name.
+        GameMetadataStorage.write(writable, game.fileId, metadata.copy(title = corrected))
+        return game.copy(title = corrected, metadataTitle = corrected)
     }
 
     private fun putQueryGame(writable: SQLiteDatabase, game: LibraryGame, configuration: QueryConfiguration,
@@ -1494,7 +1587,7 @@ class GameLibraryRepository @Inject constructor(
                     fileId = cursor.getString(1), folderId = cursor.getString(0),
                     sourceId = cursor.getString(2), path = cursor.getString(3), filename = filename,
                     systemId = cursor.getString(5), title = custom ?: cursor.getString(17)?.takeIf(String::isNotBlank)
-                        ?: verified ?: internal ?: gameFilenameLookupTitle(cursor.getString(5), filename),
+                        ?: verified ?: internal ?: gameFilenameLookupTitle(cursor.getString(5), filename, cursor.getString(3)),
                     internalTitle = cursor.getString(6), size = cursor.getLong(7), modified = cursor.getLong(8),
                     favorite = portable?.favorite ?: (cursor.getInt(9) == 1),
                     lastPlayed = maxOf(cursor.getLong(10), portable?.lastPlayed ?: 0L),
@@ -1639,10 +1732,24 @@ class GameLibraryRepository @Inject constructor(
             val folderRevision = synchronized(queryLock) { folderFingerprint(folder) }
             val assigned = GameSystems.byId(folder.systemId)
             val previous = existing(folder.id)
-            val manualSystems = if (assigned == null) preferences.gameLibraryOverrides
-                .filter { it.sourceId == folder.sourceId && it.systemId != null }
-                .mapNotNull { state -> state.systemId?.let(GameSystems::byId)?.let { state.path to it.id } }
-                .toMap() else emptyMap()
+            fun scanManualSystems(configuration: QueryConfiguration): Map<String, String> =
+                if (assigned != null) emptyMap() else buildMap {
+                    for ((key, state) in configuration.overrides) {
+                        if (key.first != folder.sourceId) continue
+                        state.systemId?.let(GameSystems::byId)?.let { put(key.second, it.id) }
+                    }
+                }
+            val initialConfiguration = synchronized(queryLock) { currentQueryConfiguration() }
+            val manualSystems = scanManualSystems(initialConfiguration)
+            val systemSnapshot = GameScanSystemSnapshot(initialConfiguration.overrideJson, manualSystems)
+            // Only system assignments affect classification/grouping. Metadata-only edits
+            // remain allowed. All revalidation is serialized by queryLock.
+            fun sameManualSystems(configuration: QueryConfiguration): Boolean =
+                assigned != null || systemSnapshot.matches(configuration.overrideJson) {
+                    scanManualSystems(configuration)
+                }
+            fun sameCurrentManualSystems(): Boolean =
+                assigned != null || sameManualSystems(currentQueryConfiguration())
             fun candidate(entry: FileEntry): Boolean {
                 if (entry.directory) return false
                 if (systemId != null && previous[entry.id]?.systemId?.let { it != systemId } == true) return false
@@ -1685,7 +1792,7 @@ class GameLibraryRepository @Inject constructor(
                 scanContext.ensureActive()
                 val configuration = ensureQueryIndex()
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    files.sources().none { it.sameLocation(source) && it.id == source.id })
+                    !sameManualSystems(configuration) || files.sources().none { it.sameLocation(source) && it.id == source.id })
                     throw kotlinx.coroutines.CancellationException("Game folder changed")
                 val writable = db.writableDatabase
                 val ids = ArrayList<String>(batch.size)
@@ -1710,6 +1817,9 @@ class GameLibraryRepository @Inject constructor(
                     }
                     if (ids.isNotEmpty()) refreshQueryFiles(ids, configuration, updateVerifiedMetadata = true,
                         resolveCatalogNames = true)
+                    scanContext.ensureActive()
+                    if (!sameCurrentManualSystems())
+                        throw kotlinx.coroutines.CancellationException("Game system assignments changed")
                     writable.setTransactionSuccessful()
                 } finally { writable.endTransaction() }
                 if (ids.isNotEmpty()) {
@@ -1728,15 +1838,17 @@ class GameLibraryRepository @Inject constructor(
             fun earlySystem(entry: FileEntry): com.ambient.tv.games.GameSystem? {
                 val ext = GameSystems.extension(entry.name)
                 val target = assigned ?: manualSystems[entry.path]?.let(GameSystems::byId)
-                if (ext == "iso") return null
+                if (GameSystems.requiresHeaderProbe(entry.name) || GameDiscGrouping.isNumberedEngineCompanion(entry.name)) return null
                 if (ext in GameSystems.archiveExtensions) {
                     val inner = entry.name.substringBeforeLast('.')
-                    return target?.takeIf { !GameSystems.acceptsFile(it, "playlist.m3u") &&
+                    if (GameSystems.requiresHeaderProbe(inner)) return null
+                    return target?.takeIf { !GameDiscGrouping.groupsDiscTitles(it) &&
+                        GameSystems.extension(inner) != "m3u" &&
                         GameSystems.acceptsFile(it, inner) }
                 }
                 val detected = GameSystems.forAssignedFile(entry.name, target?.id ?: "auto",
                     GameSystems.forSourceFile(entry.name, entry.path))
-                return detected?.takeUnless { GameSystems.acceptsFile(it, "playlist.m3u") }
+                return detected?.takeUnless { ext == "m3u" || GameDiscGrouping.groupsDiscTitles(it) }
             }
 
             // Header workers start with the first listed entries, so listing and probing
@@ -1750,6 +1862,7 @@ class GameLibraryRepository @Inject constructor(
                         access.gameScanSession(source).use { session ->
                             val pending = ArrayDeque<Pair<String, Int>>()
                             val visited = hashSetOf<String>()
+                            val listingIdentities = GameScanIdentity<FileEntry>({ it.id }, { it.path })
                             pending.add(folder.path to 0)
                             val previews = ArrayList<IndexedGame>(128)
                             while (pending.isNotEmpty()) {
@@ -1782,6 +1895,9 @@ class GameLibraryRepository @Inject constructor(
                                         continue
                                     }
                                     if (!candidate(entry)) continue
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                    if (entry.sourceId != source.id) throw IOException("Game listing returned a different source")
+                                    if (!listingIdentities.add(entry)) continue
                                     val known = discovered.incrementAndGet()
                                     require(known <= 200000) { "Game library item limit reached" }
                                     queue.trySend(entry).getOrThrow()
@@ -1825,36 +1941,53 @@ class GameLibraryRepository @Inject constructor(
                                     // Cached ROMs need no file open and no extra login; create
                                     // the worker's session only on the first actual metadata read.
                                     val ext = GameSystems.extension(entry.name)
-                                    if (ext in setOf("cue", "gdi", "m3u")) {
+                                    val targetId = manualSystems[entry.path] ?: folder.systemId
+                                    val doomPlaylist = ext == "m3u" && GameSystems.forAssignedFile(
+                                        entry.name, targetId, GameSystems.forSourceFile(entry.name, entry.path)
+                                    )?.id == "doom"
+                                    if (doomPlaylist) {
+                                        // Only validate descriptor syntax here. Opening each WAD for a
+                                        // full launch check would turn a NAS scan into a mod download.
+                                        try {
+                                            reader().open(entry.path).use { com.ambient.tv.games.readDoomPlaylistReferences(it) }
+                                        } catch (_: com.ambient.tv.games.DoomPlaylistFormatException) {
+                                            return@runInterruptible
+                                        }
+                                    } else if (ext in setOf("cue", "gdi", "m3u")) {
                                         val refs = runCatching {
                                             val text = reader().readText(entry.path, 256 * 1024)
                                             GameDiscGrouping.referenced(entry.path, text)
                                         }.getOrElse { error ->
-                                            if (error is InterruptedException || error is kotlinx.coroutines.CancellationException) throw error
+                                            if (error is InterruptedException || error is kotlinx.coroutines.CancellationException ||
+                                                error is java.io.InterruptedIOException || error is java.nio.channels.ClosedByInterruptException ||
+                                                error is Error) throw error
+                                            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
                                             emptySet()
                                         }
-                                        if (refs.isNotEmpty()) descriptors[entry.path] = refs
+                                        recordGameScanDescriptor(descriptors, entry.path, refs)
                                     }
-                                    val targetId = manualSystems[entry.path] ?: folder.systemId
                                     val last = previous[entry.id]
                                     val unchanged = last != null && last.size == entry.size &&
                                         last.modified == entry.modified && entry.modified != 0L
                                     val needsArchiveChecksum = !remote && needsArchiveDatChecksum(entry.name, last,
                                         last?.let { datVersions[it.systemId] } ?: 0L)
                                     val cachedProbe = unchanged &&
-                                        (last.probeVersion == probeVersion(last.systemId) ||
+                                        (last.probeVersion == probeVersion(last.systemId, entry.name) ||
                                             preferFilename && last.probeVersion == deferredProbeVersion(last.systemId)) &&
-                                        (targetId == "auto" || targetId == last.systemId) && !needsArchiveChecksum
+                                        (targetId == "auto" || targetId == last.systemId) && !needsArchiveChecksum &&
+                                        (ext != "m3u" || GameSystems.forAssignedFile(entry.name, targetId,
+                                            GameSystems.forSourceFile(entry.name, entry.path))?.id == last.systemId)
                                     val archive = if (ext in GameSystems.archiveExtensions && !cachedProbe) {
                                         if (ext == "rar") {
                                             // RAR title inference is filename-only. Don't open 1,000
                                             // remote archives for metadata we cannot read in-place.
                                             val nested = entry.name.substringBeforeLast('.')
-                                            GameArchives.Metadata(nested, GameSystems.forFile(nested))
+                                            GameArchives.Metadata(nested, GameSystems.forSourceFile(nested, entry.path))
                                         } else {
                                             val probed = runCatching {
                                                 reader().open(entry.path).use {
-                                                    GameArchives.probe(entry.name, it, targetId.takeUnless { id -> id == "auto" }, checksumSystems = archiveChecksumSystems)
+                                                    GameArchives.probe(entry.name, it, targetId.takeUnless { id -> id == "auto" },
+                                                         checksumSystems = archiveChecksumSystems, originalPath = entry.path)
                                                 }
                                             }
                                             // Network/decoder errors must NOT silently delete a
@@ -1908,10 +2041,12 @@ class GameLibraryRepository @Inject constructor(
                                         }
                                         val resolved = IndexedGame(entry, system.id, internal,
                                             last?.favorite ?: false, last?.lastPlayed ?: 0L,
-                                            last?.customTitle, verified, if (deferred) deferredProbeVersion(system.id) else probeVersion(system.id), version,
+                                            last?.customTitle, verified, if (deferred) deferredProbeVersion(system.id) else probeVersion(system.id, entry.name), version,
                                             checksums.crc32, checksums.datCrc32)
                                         indexed += resolved
-                                        if (entry.id !in previous && !GameSystems.acceptsFile(system, "playlist.m3u")) ready += resolved
+                                        if (entry.id !in previous && ext != "m3u" &&
+                                            !GameDiscGrouping.groupsDiscTitles(system) &&
+                                            !GameDiscGrouping.isNumberedEngineCompanion(entry.name)) ready += resolved
                                     }
                                 }
                                 if (ready.isNotEmpty() && (ready.size >= 64 ||
@@ -1937,13 +2072,39 @@ class GameLibraryRepository @Inject constructor(
                 workers.awaitAll()
             } } finally { flushPreview(force = true) }
 
-            val selected = results.flatMapTo(ArrayList<IndexedGame>()) { it.first }
-            val references = results.flatMap { it.second.entries }
-                .associate { it.key to it.value }
+            val identities = GameScanIdentity<IndexedGame>({ it.entry.id }, { it.entry.path })
+            val references = HashMap<String, Set<String>>()
+            for ((games, descriptors) in results) {
+                for (game in games) {
+                    scanContext.ensureActive()
+                    identities.add(game)
+                }
+                for ((path, children) in descriptors) {
+                    scanContext.ensureActive()
+                    recordGameScanDescriptor(references, path, children)
+                }
+            }
+            val selected = identities.values()
+            val systems = HashMap<String, String>(selected.size)
+            val engines = HashMap<String, String>()
+            val mods = HashSet<String>()
+            for (game in selected) {
+                scanContext.ensureActive()
+                val path = game.entry.path
+                systems[path] = game.systemId
+                val ext = GameSystems.extension(game.entry.name)
+                if (game.systemId in setOf("quake", "quake2") && ext == "pak") engines[path] = game.systemId
+                if (game.systemId == "doom" && ext == "m3u") mods += path
+            }
             val visible = GameDiscGrouping.visiblePaths(
-                selected.mapTo(hashSetOf()) { it.entry.path }, references)
-            selected.removeAll { it.entry.path !in visible }
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                systems.keys, references, engines, modPlaylists = mods,
+                systems = systems, protectedPaths = manualSystems.keys,
+                checkActive = { scanContext.ensureActive() })
+            selected.removeAll {
+                scanContext.ensureActive()
+                it.entry.path !in visible
+            }
+            scanContext.ensureActive()
             val discardedPaths = mutableListOf<String>()
             val changedSystems = hashSetOf<Pair<String, String>>()
             var abandoned = emptySet<String>()
@@ -1953,7 +2114,7 @@ class GameLibraryRepository @Inject constructor(
                 // Scanning can outlive removal, source edits or a backup restore. Its old
                 // snapshot must never recreate the removed folder's rows or metadata.
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    files.sources().none { it.sameLocation(source) && it.id == source.id }) return@synchronized false
+                    !sameManualSystems(configuration) || files.sources().none { it.sameLocation(source) && it.id == source.id }) return@synchronized false
                 val writable = db.writableDatabase
                 writable.beginTransaction()
                 try {
@@ -2000,6 +2161,9 @@ class GameLibraryRepository @Inject constructor(
                         folderArgs + generation.toString())
                     refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true, resolveCatalogNames = true)
                     abandoned = pruneOrphanedMetadata(writable)
+                    scanContext.ensureActive()
+                    if (!sameCurrentManualSystems())
+                        throw kotlinx.coroutines.CancellationException("Game system assignments changed")
                     writable.setTransactionSuccessful()
                 } finally {
                     writable.endTransaction()
@@ -2072,9 +2236,9 @@ class GameLibraryRepository @Inject constructor(
     }
 
     private fun classify(entry: FileEntry, session: () -> GameScanFileSession, systemId: String): com.ambient.tv.games.GameSystem? {
-        val head = if (GameSystems.extension(entry.name) == "iso") {
+        val head = if (GameSystems.requiresHeaderProbe(entry.name)) {
             runCatching { session().open(entry.path).use { media ->
-                ByteArray(0x20).also { if (media.read(0, it, it.size) != it.size) return@use null }
+                GameSystems.readClassificationHeader(media::read)
             } }.getOrElse { error ->
                 if (error is InterruptedException || error is kotlinx.coroutines.CancellationException) throw error
                 null
@@ -2089,8 +2253,14 @@ class GameLibraryRepository @Inject constructor(
         const val PROBE_VERSION = 3
     }
 
-    // Invalidate only DS, 3DS and PSP probes so existing libraries recover new titles and alternate CRCs.
-    private fun probeVersion(systemId: String): Int = if (systemId in setOf("nds", "n3ds", "psp")) PROBE_VERSION + 1 else PROBE_VERSION
+    // Engine DATs now use bounded file CRCs; invalidate only the relevant old probes.
+    // Other existing systems retain their cache; no global library reprobe.
+    private fun probeVersion(systemId: String, filename: String = ""): Int = (when (systemId) {
+        "doom" -> PROBE_VERSION + 3 // playlist support and removal of unsupported standalone IPK3
+        "quake", "quake2" -> PROBE_VERSION + 2
+        "nds", "n3ds", "psp", "wii", "dreamcast", "jaguar", "3do" -> PROBE_VERSION + 1
+        else -> PROBE_VERSION
+    }) + if (GameSystems.extension(filename) == "gz") 1000 else 0
 
     private fun deferredProbeVersion(systemId: String): Int = 100 + probeVersion(systemId)
 
@@ -2122,26 +2292,16 @@ class GameLibraryRepository @Inject constructor(
             val result = try {
                 kotlinx.coroutines.runInterruptible {
                     if ((!titleRead && !hash) || current.size <= 0L) null to GameRomChecksums.Result(null)
-                    else access.gameScanSession(source).use { session ->
-                        session.open(current.path).use { media ->
-                            if (media.size != current.size) throw IOException("ROM size changed")
-                            // The parser intentionally converts invalid headers to null. Keep
-                            // actual transport failures separate so they do not complete the probe.
-                            var readFailure: IOException? = null
-                            val title = if (titleRead) GameRomTitles.extract(current.systemId, current.filename) { offset, count ->
-                                if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                                if (offset < 0L || count <= 0 || count > 64 * 1024 || offset > media.size - count) null
-                                else try {
-                                    ByteArray(count).also {
-                                        if (media.read(offset, it, count) != count) throw IOException("ROM header read truncated")
-                                    }
-                                } catch (error: IOException) { readFailure = error; throw error }
-                            } else null
-                            if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                            readFailure?.let { throw it }
-                            val crc = if (hash) GameRomChecksums.read(current.systemId, current.size, media::read)
-                                else GameRomChecksums.Result(null)
-                            title to crc
+                    else gameCatalogIo {
+                        access.gameScanSession(source).use { session ->
+                            session.open(current.path).use { media ->
+                                val title = if (titleRead) readRomProbeTitle(
+                                    media, current.size, current.systemId, current.filename,
+                                ) else null
+                                val crc = if (hash) GameRomChecksums.read(current.systemId, current.size, media)
+                                    else GameRomChecksums.Result(null)
+                                title to crc
+                            }
                         }
                     }
                 }
@@ -2192,16 +2352,16 @@ class GameLibraryRepository @Inject constructor(
         val ext = GameSystems.extension(entry.name)
         if (ext in GameSystems.archiveExtensions || ext in setOf("cue", "m3u", "gdi", "chd",
                 "wbfs", "rvz", "ciso") || (ext in setOf("cso", "zso") && system != "psp")) return null
-        return runCatching {
-            session().open(entry.path).use { media ->
-                GameRomTitles.extract(system, entry.name) { offset, count ->
-                    if (offset < 0L || count <= 0 || count > 64 * 1024 ||
-                        offset + count > media.size) null
-                    else ByteArray(count).takeIf { media.read(offset, it, count) == count }
+        return try {
+            gameCatalogIo {
+                session().open(entry.path).use { media ->
+                    readRomProbeTitle(media, entry.size, system, entry.name)
                 }
             }
-        }.getOrElse { error ->
+        } catch (error: Exception) {
             if (error is InterruptedException || error is kotlinx.coroutines.CancellationException) throw error
+            // Internal labels are optional during an automatic scan; explicit identification
+            // uses the same reader but refuses to cache a negative result on transport failure.
             null
         }
     }

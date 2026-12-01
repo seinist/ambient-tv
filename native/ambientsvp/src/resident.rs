@@ -228,7 +228,10 @@ fn analyse(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:
     var gy=g.y%gh;
     var reverse=g.y>=gh;
     if causal{
-        gy=g.x;reverse=g.y!=0u;
+        // Match the native host's compact active row interval.
+        // Noncausal wgpu dispatches retain the original coordinate map.
+        let first=(wave_index-min(wave_index,geometry.z-1u)+1u)/2u;
+        gy=first+g.x;reverse=g.y!=0u;
         if gy>=gh||wave_index<2u*gy{return;}
         gx=wave_index-2u*gy;
         if gx>=geometry.z{return;}
