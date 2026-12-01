@@ -64,6 +64,7 @@ struct ambient_ahb_owner {
     // Outlives all slots and their copied dispatch tables.
     DeviceMemoryPropertiesCache memory_properties;
     TargetFormatCache target_formats;
+    RawP010Capabilities raw_p010_capabilities;
     std::optional<ambient::vulkan::VideoImageBudget> image_budget;
     std::array<Slot, slot_count> slots;
     bool failed{};
@@ -91,6 +92,7 @@ struct ambient_ahb_owner {
         targets.shared_formats = &target_formats;
         images.format_properties = targets.format_properties;
         I(images, image_format_properties, GetPhysicalDeviceImageFormatProperties2);
+        images.shared_p010 = &raw_p010_capabilities;
         I(targets, memory_properties, GetPhysicalDeviceMemoryProperties);
         images.memory_properties = targets.memory_properties;
         images.shared_memory = targets.shared_memory = &memory_properties;

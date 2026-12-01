@@ -57,6 +57,61 @@ VKAPI_ATTR VkResult VKAPI_CALL create_view(VkDevice, const VkImageViewCreateInfo
     assert(create_success); *out = (VkImageView)uintptr_t(memory_allocations); return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL destroy_view(VkDevice, VkImageView, const VkAllocationCallbacks *) {}
+int p010_format_queries, p010_image_queries;
+VkFormatFeatureFlags p010_features;
+VkResult p010_result;
+uint32_t p010_descriptors;
+VKAPI_ATTR void VKAPI_CALL p010_format_properties(VkPhysicalDevice, VkFormat format, VkFormatProperties *out) {
+    assert(raw_p010_format(format));
+    ++p010_format_queries;
+    out->optimalTilingFeatures = p010_features;
+}
+VKAPI_ATTR VkResult VKAPI_CALL p010_image_properties(VkPhysicalDevice,
+    const VkPhysicalDeviceImageFormatInfo2 *info, VkImageFormatProperties2 *out) {
+    ++p010_image_queries;
+    assert(raw_p010_format(info->format) && info->type == VK_IMAGE_TYPE_2D &&
+        info->tiling == VK_IMAGE_TILING_OPTIMAL && info->usage == VK_IMAGE_USAGE_SAMPLED_BIT && !info->flags);
+    auto *in = static_cast<const VkPhysicalDeviceExternalImageFormatInfo *>(info->pNext);
+    assert(in && in->handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID);
+    auto *external = static_cast<VkExternalImageFormatProperties *>(out->pNext);
+    auto *conversion = static_cast<VkSamplerYcbcrConversionImageFormatProperties *>(external->pNext);
+    external->externalMemoryProperties.externalMemoryFeatures = VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT;
+    external->externalMemoryProperties.compatibleHandleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
+    conversion->combinedImageSamplerDescriptorCount = p010_descriptors;
+    out->imageFormatProperties.maxExtent = {3840,2160,1};
+    out->imageFormatProperties.maxMipLevels = out->imageFormatProperties.maxArrayLayers = 1;
+    out->imageFormatProperties.sampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    return p010_result;
+}
+void test_shared_raw_p010_capabilities() {
+    RawP010Capabilities cache;
+    auto physical = reinterpret_cast<VkPhysicalDevice>(1);
+    VkAndroidHardwareBufferFormatPropertiesANDROID format{};
+    format.format = VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16;
+    format.suggestedXChromaOffset = format.suggestedYChromaOffset = VK_CHROMA_LOCATION_MIDPOINT;
+    p010_features = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_MIDPOINT_CHROMA_SAMPLES_BIT;
+    p010_result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    p010_descriptors = 2;
+    p010_format_queries = p010_image_queries = 0;
+    uint32_t count = 0;
+    auto check = [&](uint32_t w, uint32_t h) {
+        return cache.check(physical, p010_format_properties, p010_image_properties, format, w, h, count);
+    };
+    assert(!check(1920,1080));
+    p010_result = VK_SUCCESS;
+    assert(check(1920,1080) && count == 2);
+    assert(check(3840,2160) && !check(3842,2160) && !check(1919,1080));
+    format.suggestedXChromaOffset = VK_CHROMA_LOCATION_COSITED_EVEN;
+    assert(!check(1920,1080));
+    assert(p010_format_queries == 2 && p010_image_queries == 2);
+    physical = reinterpret_cast<VkPhysicalDevice>(2);
+    p010_features |= VK_FORMAT_FEATURE_COSITED_CHROMA_SAMPLES_BIT;
+    p010_descriptors = 0;
+    assert(!check(1920,1080));
+    p010_descriptors = 1;
+    assert(check(1920,1080) && count == 1);
+    assert(check(1280,720) && p010_format_queries == 4 && p010_image_queries == 4);
+}
 void test_retired_allocation_replacement() {
     struct Allocation { int handle{}; };
     for (bool overlap : {false, true}) {
@@ -201,6 +256,7 @@ void test_shared_device_memory_cache() {
 }
 int main() {
     test_retired_allocation_replacement();
+    test_shared_raw_p010_capabilities();
     test_target_extent();
     test_target_memory_reuse();
     test_shared_device_memory_cache();
