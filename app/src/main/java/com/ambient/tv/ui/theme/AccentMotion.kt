@@ -1,23 +1,16 @@
 package com.ambient.tv.ui.theme
 
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -246,19 +239,4 @@ private fun rememberOwnedAccentMotion(active: Boolean): State<AccentMotionFrame>
 
 /** Custom frame clocks must honor Android's animation setting just like animate*AsState. */
 @Composable
-private fun rememberAccentMotionDurationScale(): State<Float> {
-    val resolver = LocalContext.current.contentResolver
-    fun readScale(): Float = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        .takeIf { it.isFinite() && it >= 0f } ?: 1f
-    val scale = remember(resolver) { mutableFloatStateOf(readScale()) }
-    DisposableEffect(resolver) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) { scale.floatValue = readScale() }
-        }
-        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
-        // Close the read/register race when settings changed as this target gained focus.
-        scale.floatValue = readScale()
-        onDispose { resolver.unregisterContentObserver(observer) }
-    }
-    return scale
-}
+private fun rememberAccentMotionDurationScale(): State<Float> = rememberAnimatorDurationScale()

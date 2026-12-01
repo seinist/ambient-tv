@@ -1,8 +1,5 @@
 package com.ambient.tv.notifications
 
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -311,19 +308,8 @@ private fun rememberNotificationDisplayDuration(): NotificationDisplayDuration {
 }
 
 @Composable
-private fun rememberAnimationsDisabled(): Boolean {
-    val resolver = LocalContext.current.contentResolver
-    fun disabled() = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    var value by remember(resolver) { mutableStateOf(disabled()) }
-    DisposableEffect(resolver) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) { value = disabled() }
-        }
-        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
-        onDispose { resolver.unregisterContentObserver(observer) }
-    }
-    return value
-}
+private fun rememberAnimationsDisabled(): Boolean =
+    com.ambient.tv.ui.theme.rememberAnimatorDurationScale().floatValue == 0f
 
 @Composable
 fun noticeTitle(notice: AppNotice): String {
