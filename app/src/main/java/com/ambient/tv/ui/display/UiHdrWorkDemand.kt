@@ -10,6 +10,12 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.takeWhile
 
 private sealed interface UiHdrDemand {
     data class Video(val owner: HdrDiagnosticDemand) : UiHdrDemand
@@ -28,9 +34,19 @@ internal suspend fun observeUiHdrWorkDemand(
     force: Boolean,
     onIdle: () -> Unit,
     onSample: () -> Boolean,
+    invalidations: Flow<Unit> = emptyFlow(),
 ) {
     suspend fun sample() {
-        while (onSample()) delay(500)
+        if (!onSample()) return
+        // Events wake the active owner immediately, but do not restart its
+        // settling interval or cancel the periodic vendor/renderer fallback.
+        val fallback = flow {
+            while (true) {
+                delay(500)
+                emit(Unit)
+            }
+        }
+        merge(fallback, invalidations).conflate().takeWhile { onSample() }.collect()
     }
     if (force) {
         sample()
