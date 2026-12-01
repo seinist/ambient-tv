@@ -1,0 +1,86 @@
+diff --git a/video/out/android_common.c b/video/out/android_common.c
+--- a/video/out/android_common.c
++++ b/video/out/android_common.c
+@@ -24,6 +24,8 @@
+ struct vo_android_state {
+     struct mp_log *log;
+     ANativeWindow *native_window;
++    bool geometry_valid;
++    int geometry_w, geometry_h, geometry_format;
+ };
+ 
+ bool vo_android_init(struct vo *vo)
+@@ -77,6 +79,28 @@ ANativeWindow *vo_android_native_window(struct vo *vo)
+     return ctx->native_window;
+ }
+ 
++void vo_android_update_geometry(struct vo *vo, int w, int h)
++{
++    struct vo_android_state *ctx = vo->android;
++    ANativeWindow *window = ctx->native_window;
++    if (!window)
++        return;
++
++    int format = ANativeWindow_getFormat(window);
++    // Only skip a previously successful request if the native window still
++    // reports the same extent and format. The first request always reaches
++    // Android; failures and externally changed buffers must be retried.
++    if (ctx->geometry_valid && ctx->geometry_w == w && ctx->geometry_h == h &&
++        ctx->geometry_format == format && ANativeWindow_getWidth(window) == w &&
++        ANativeWindow_getHeight(window) == h)
++        return;
++
++    ctx->geometry_valid = ANativeWindow_setBuffersGeometry(window, w, h, format) == 0;
++    ctx->geometry_w = w;
++    ctx->geometry_h = h;
++    ctx->geometry_format = format;
++}
++
+ bool vo_android_surface_size(struct vo *vo, int *out_w, int *out_h)
+ {
+     struct vo_android_state *ctx = vo->android;
+diff --git a/video/out/android_common.h b/video/out/android_common.h
+--- a/video/out/android_common.h
++++ b/video/out/android_common.h
+@@ -25,4 +25,5 @@
+ bool vo_android_init(struct vo *vo);
+ void vo_android_uninit(struct vo *vo);
+ ANativeWindow *vo_android_native_window(struct vo *vo);
++void vo_android_update_geometry(struct vo *vo, int w, int h);
+ bool vo_android_surface_size(struct vo *vo, int *w, int *h);
+diff --git a/video/out/opengl/context_android.c b/video/out/opengl/context_android.c
+--- a/video/out/opengl/context_android.c
++++ b/video/out/opengl/context_android.c
+@@ -116,11 +116,7 @@ static bool android_reconfig(struct ra_ctx *ctx)
+         return false;
+ 
+     // Update window geometry to prevent screen tearing
+-    ANativeWindow *native_window = vo_android_native_window(ctx->vo);
+-    if (native_window) {
+-        int32_t current_format = ANativeWindow_getFormat(native_window);
+-        ANativeWindow_setBuffersGeometry(native_window, w, h, current_format);
+-    }
++    vo_android_update_geometry(ctx->vo, w, h);
+ 
+     ctx->vo->dwidth = w;
+     ctx->vo->dheight = h;
+diff --git a/video/out/vulkan/context_android.c b/video/out/vulkan/context_android.c
+--- a/video/out/vulkan/context_android.c
++++ b/video/out/vulkan/context_android.c
+@@ -71,14 +71,9 @@ static bool android_reconfig(struct ra_ctx *ctx)
+         return false;
+ 
+     // Update window geometry to prevent screen tearing
+-    ANativeWindow *native_window = vo_android_native_window(ctx->vo);
+-    if (native_window) {
+-        int32_t current_format = ANativeWindow_getFormat(native_window);
+-        ANativeWindow_setBuffersGeometry(native_window, w, h, current_format);
+-    }
++    vo_android_update_geometry(ctx->vo, w, h);
+ 
+-    ra_vk_ctx_resize(ctx, w, h);
+-    return true;
++    return ra_vk_ctx_resize(ctx, w, h);
+ }
+ 
+ static int android_control(struct ra_ctx *ctx, int *events, int request, void *arg)

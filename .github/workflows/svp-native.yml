@@ -31,6 +31,7 @@ on:
       - 'scripts/svp_dependency.py'
       - 'scripts/tests/test_svp_updates.py'
       - 'scripts/tests/test_mpv_fel_source_leases.py'
+      - 'scripts/tests/test_mpv_android_geometry.py'
       - 'scripts/tests/test_svp_mesa.sh'
       - 'scripts/vendor_svp_licenses.sh'
       - 'gradle/external-versions.properties'
@@ -64,6 +65,7 @@ on:
       - 'scripts/svp_dependency.py'
       - 'scripts/tests/test_svp_updates.py'
       - 'scripts/tests/test_mpv_fel_source_leases.py'
+      - 'scripts/tests/test_mpv_android_geometry.py'
       - 'scripts/tests/test_svp_mesa.sh'
       - 'scripts/vendor_svp_licenses.sh'
       - 'gradle/external-versions.properties'
@@ -92,6 +94,7 @@ jobs:
           bash scripts/tests/test_svp_pgo_metadata.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
           python3 -m unittest discover -s scripts/tests -p test_mpv_fel_source_leases.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_android_geometry.py
           python3 -m unittest discover -s scripts/tests -p test_frame_transport_apk.py
       - name: Test independent Dolby reference inventory
         run: |
@@ -153,7 +156,11 @@ jobs:
           }
           fetch_source mpv mpv-player/mpv "$mpv_pin" meson.build filters/user_filters.h filters/user_filters.c filters/f_enhancement_pair.c demux/stheader.h demux/demux_lavf.c \
             video/out/gpu/hwdec.h video/out/gpu/hwdec.c video/out/hwdec/hwdec_vulkan.c video/decode/vd_lavc.c video/out/vulkan/context.c \
-            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c player/command.c
+            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c player/command.c \
+            video/out/android_common.h video/out/android_common.c video/out/opengl/context_android.c video/out/vulkan/context_android.c
+          # Apply the real project HDR surface patch first, as the production series does.
+          (cd "$tmp/mpv" && git apply --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-egl-hdr-surface.patch" && git apply "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-egl-hdr-surface.patch")
+          (cd "$tmp/mpv" && git apply --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch" && git apply "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch" && git apply --reverse --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch")
           mkdir -p "$tmp/mpv/video/filter"
           fetch_source vlc videolan/vlc "$vlc_pin" modules/codec/Makefile.am modules/video_filter/Makefile.am src/video_output/video_output.c \
             modules/video_output/android/utils.h modules/codec/omxil/mediacodec.c modules/video_output/android/display.c modules/video_output/opengl/interop_aimage.c
