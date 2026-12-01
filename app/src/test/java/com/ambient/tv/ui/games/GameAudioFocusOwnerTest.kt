@@ -124,4 +124,36 @@ class GameAudioFocusOwnerTest {
         owner.setWanted(true)
         assertEquals(GameAudioFocusState.GRANTED, owner.state)
     }
+
+    @Test fun mediaTakeoverWhileAlreadyPausedBlocksAutomaticContinuation() {
+        val transport = Transport()
+        val owner = GameAudioFocusOwner(transport) {}
+        owner.observeMediaOwner(10L, active = false)
+        owner.setWanted(true)
+        owner.setWanted(false)
+        assertEquals(GameAudioFocusState.IDLE, owner.state)
+
+        owner.observeMediaOwner(11L, active = true)
+        owner.observeMediaOwner(12L, active = false)
+        assertFalse(owner.canResumeAutomatically(12L, mediaActive = false))
+        owner.setWanted(true)
+        assertEquals(1, transport.listeners.size)
+
+        owner.allowExplicitResume(12L)
+        assertTrue(owner.canResumeAutomatically(12L, mediaActive = false))
+        owner.setWanted(true)
+        assertEquals(2, transport.listeners.size)
+    }
+
+    @Test fun conflatedMediaStartAndStopCannotResumeRetiredOperation() {
+        val owner = GameAudioFocusOwner(Transport()) {}
+        owner.observeMediaOwner(40L, active = false)
+        assertTrue(owner.canResumeAutomatically(40L, mediaActive = false))
+        // StateFlow can deliver only the final idle generation after a start/stop.
+        assertFalse(owner.canResumeAutomatically(42L, mediaActive = false))
+        assertTrue(owner.requiresExplicitResume)
+        owner.allowExplicitResume(42L)
+        assertTrue(owner.canResumeAutomatically(42L, mediaActive = false))
+        assertFalse(owner.canResumeAutomatically(43L, mediaActive = true))
+    }
 }
