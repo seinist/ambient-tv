@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +68,14 @@ private fun playerTimelineMotionMs(): Int =
  * composition used to remove the Canvas immediately, skipping the exit animation.
  * Changing opacity only never changes the seekbar's measured height or focus targets.
  */
-internal data class SeekPlayheadVisual(val fraction: Float, val alpha: Float)
+internal class SeekPlayheadVisual(
+    val fraction: Float,
+    private val opacity: State<Float>,
+    val hasAlpha: Boolean,
+) {
+    // Read only in Canvas; intermediate animation frames never invalidate composition.
+    val alpha: Float get() = opacity.value
+}
 
 /**
  * The current-position mark is a quiet notch: exactly as tall as the track it sits in (never
@@ -93,7 +102,14 @@ internal fun rememberSeekPlayheadVisual(fraction: Float?): SeekPlayheadVisual {
             ),
         )
     }
-    return SeekPlayheadVisual(seekBarPlayheadDrawFraction(fraction, lastPosition.floatValue), opacity.value)
+    val hasAlpha = remember(opacity) {
+        derivedStateOf(structuralEqualityPolicy()) { opacity.value > 0f }
+    }
+    return SeekPlayheadVisual(
+        seekBarPlayheadDrawFraction(fraction, lastPosition.floatValue),
+        opacity.asState(),
+        hasAlpha.value,
+    )
 }
 
 /** Passive live/radio OSD timeline: same accent material and track geometry as the seekbar. */
@@ -110,6 +126,33 @@ internal fun PlayerOsdProgressTrack(progress: Float, modifier: Modifier = Modifi
         .clip(shape).background(Color.White.copy(alpha = .24f), shape)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(playerOsdProgressFraction(progress))
             .background(fill, shape))
+    }
+}
+
+/** Width calculation matches fillMaxWidth(fraction), including minimum constraints and rounding. */
+internal fun playerOsdProgressWidth(minWidth: Int, maxWidth: Int, progress: Float): Int =
+    (maxWidth * playerOsdProgressFraction(progress)).roundToInt().coerceIn(minWidth, maxWidth)
+
+/** Animation frames invalidate only the inner fill's measurement, not the NextUp card. */
+@Composable
+internal fun PlayerOsdProgressTrack(progress: State<Float>, modifier: Modifier = Modifier, height: Dp = 4.dp) {
+    val accent = LocalPlaybackAccent.current.indicator
+    val style = LocalAccentStyle.current
+    val fill = remember(accent, style) { accentBrush(accent, style) }
+    val shape = remember { RoundedCornerShape(50) }
+    val progressLayout = remember(progress) {
+        Modifier.layout { measurable, constraints ->
+            val fillConstraints = if (constraints.hasBoundedWidth) {
+                val width = playerOsdProgressWidth(constraints.minWidth, constraints.maxWidth, progress.value)
+                constraints.copy(minWidth = width, maxWidth = width)
+            } else constraints
+            val placeable = measurable.measure(fillConstraints)
+            layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        }
+    }
+    Box(modifier.fillMaxWidth().height(height)
+        .clip(shape).background(Color.White.copy(alpha = .24f), shape)) {
+        Box(Modifier.fillMaxHeight().then(progressLayout).background(fill, shape))
     }
 }
 
