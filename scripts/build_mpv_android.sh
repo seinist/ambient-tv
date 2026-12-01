@@ -206,62 +206,15 @@ sed -i 's/-Dmanpage-build=disabled.*/-Dmanpage-build=disabled -Dvulkan=disabled/
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
 MPV_ANDROID_ABIS="${MPV_ANDROID_ABIS:-arm64 armv7l x86 x86_64}"
+. "$ROOT_DIR/scripts/mpv_ndk_toolchain.sh"
+mpv_ndk_resolve "$BUILDSCRIPTS" "$ANDROID_API" $MPV_ANDROID_ABIS
+NDK_DIR="$MPV_NDK_DIR"
+TOOLCHAIN="$MPV_NDK_TOOLCHAIN"
+export ANDROID_NDK_HOME="$NDK_DIR" ANDROID_NDK_ROOT="$NDK_DIR"
 for arch in $MPV_ANDROID_ABIS; do
   case "$arch" in arm64|armv7l|x86|x86_64) ;; *) echo "Invalid MPV architecture: $arch" >&2; exit 1 ;; esac
   (cd "$BUILDSCRIPTS"; ./buildall.sh --arch "$arch" mpv)
 done
-
-find_ndk() {
-  local sdk_root="$BUILDSCRIPTS/sdk"
-  local sdk="$sdk_root/android-sdk-linux"
-  local candidate
-
-  if [[ -n "${ANDROID_NDK_HOME:-}" && -d "$ANDROID_NDK_HOME" ]]; then
-    printf '%s\n' "$ANDROID_NDK_HOME"
-    return 0
-  fi
-  if [[ -n "${ANDROID_NDK_ROOT:-}" && -d "$ANDROID_NDK_ROOT" ]]; then
-    printf '%s\n' "$ANDROID_NDK_ROOT"
-    return 0
-  fi
-
-  # mpv-android creates sdk/android-ndk-<rev> either as a real directory or
-  # as a symlink to android-sdk-linux/ndk/<version>. `find -type d` does not
-  # match a symlink, which made the old detection miss a perfectly valid NDK.
-  for candidate in "$sdk_root"/android-ndk-*; do
-    if [[ -d "$candidate" ]]; then
-      readlink -f "$candidate" 2>/dev/null || printf '%s\n' "$candidate"
-      return 0
-    fi
-  done
-
-  if [[ -d "$sdk/ndk" ]]; then
-    candidate="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-    if [[ -n "$candidate" ]]; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
-  fi
-
-  return 1
-}
-
-NDK_DIR="$(find_ndk || true)"
-[[ -n "$NDK_DIR" && -d "$NDK_DIR" ]] || {
-  echo "Android NDK not found after upstream SDK download. Looked under: $BUILDSCRIPTS/sdk" >&2
-  find "$BUILDSCRIPTS/sdk" -maxdepth 4 -type d -o -type l 2>/dev/null | sed -n '1,120p' >&2 || true
-  exit 1
-}
-
-case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64) HOST_TAG="linux-x86_64" ;;
-  Darwin-x86_64) HOST_TAG="darwin-x86_64" ;;
-  Darwin-arm64) HOST_TAG="darwin-arm64" ;;
-  *) echo "Unsupported NDK host architecture: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
-esac
-
-TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/$HOST_TAG"
-[[ -d "$TOOLCHAIN" ]] || { echo "NDK LLVM toolchain not found: $TOOLCHAIN" >&2; exit 1; }
 
 install_arch() {
   local upstream_arch="$1"

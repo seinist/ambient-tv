@@ -4,7 +4,6 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="${MPV_BUILD_ROOT:-$ROOT/.native/mpv-android}/buildscripts"
-NDK="${ANDROID_NDK_HOME:-$HOME/Android/Sdk/ndk/30.0.16248370}"
 # FFmpeg's pinned Vulkan filters compile SPIR-V on the build host.
 # Build a known compiler below, rather than relying on an NDK glslc that
 # may not support the pinned FFmpeg's Vulkan 1.4 target.
@@ -34,6 +33,11 @@ done
 bash "$ROOT/scripts/enable_mpv_audio_encoder.sh" "$BUILD"
 bash "$ROOT/scripts/prepare_mpv_ffmpeg.sh" "$BUILD"
 bash "$ROOT/scripts/prepare_svp_sources.sh" mpv "$BUILD/deps/mpv"
+. "$ROOT/scripts/mpv_ndk_toolchain.sh"
+mpv_ndk_resolve "$BUILD" 29 $ABIS
+NDK="$MPV_NDK_DIR"
+TOOLCHAIN="$MPV_NDK_TOOLCHAIN"
+export ANDROID_NDK_HOME="$NDK" ANDROID_NDK_ROOT="$NDK"
 GLSLANG="$ROOT/.native/glslang"
 if [[ ! -d "$GLSLANG/.git" ]]; then
     git clone --depth 1 --branch 15.1.0 https://github.com/KhronosGroup/glslang.git "$GLSLANG"
@@ -135,7 +139,7 @@ for arch in $ABIS; do
     if [[ -f "$prefix/usr/local/lib/libmpv.so" ]]; then
         cp -L "$prefix/usr/local/lib/libmpv.so" "$dest/libmpv.so"
     fi
-    "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/${triple}29-clang" \
+    "$TOOLCHAIN/bin/${triple}29-clang" \
         -shared -fPIC -O2 -I"$prefix/include" "$ROOT/native/ambientmpv/ambientmpv.c" \
         -L"$prefix/lib" -lmpv -lavcodec -lavutil -ldl -llog -Wl,-z,defs,-z,max-page-size=16384 \
         -Wl,-soname,libambientmpv.so -o "$dest/libambientmpv.so"
