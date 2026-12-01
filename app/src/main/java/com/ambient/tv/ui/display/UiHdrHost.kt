@@ -102,13 +102,18 @@ internal class UiHdrState(
     }
 
     internal fun updateVideoConversion(handle: PlaybackHandle?, request: SdrToHdrRequest?, enabled: Boolean) {
+        // Revoke any previously owned request once, but never poll a renderer's
+        // conversion/restore code merely because a normal SDR/HDR video is playing.
+        if (!enabled) {
+            stopVideoConversion()
+            return
+        }
         if (conversionHandle !== handle) stopVideoConversion()
         conversionHandle = handle
         // Enforce the opt-in at the output boundary, not only in the polling caller.
-        val safeRequest = request.takeIf { enabled && !suspended && !failed && ambientOwner == null }
+        val safeRequest = request.takeIf { !suspended && !failed && ambientOwner == null }
         val result = handle?.updateSdrToHdr(safeRequest)
         sdrToHdrStatus = when {
-            !enabled -> SdrToHdrStatus.OFF
             safeRequest == null || result == null -> SdrToHdrStatus.UNAVAILABLE
             else -> result
         }

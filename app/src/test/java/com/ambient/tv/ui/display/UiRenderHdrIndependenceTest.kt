@@ -50,6 +50,27 @@ class UiRenderHdrIndependenceTest {
         }
     }
 
+    @Test fun disabledConversionDoesNotPollRendererAndRevokesPreviousOwnerOnce() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val state = UiHdrState(activity.get().window)
+            val player = RecordingPlayer()
+            val next = RecordingPlayer()
+            try {
+                repeat(100) { state.updateVideoConversion(player, request, enabled = false) }
+                assertEquals(emptyList<SdrToHdrRequest?>(), player.requests)
+                state.updateVideoConversion(player, request, enabled = true)
+                assertEquals(listOf(request), player.requests)
+                repeat(100) { state.updateVideoConversion(next, request, enabled = false) }
+                assertEquals(listOf(request, null), player.requests)
+                assertEquals(emptyList<SdrToHdrRequest?>(), next.requests)
+                assertEquals(SdrToHdrStatus.OFF, state.sdrToHdrStatus)
+                state.updateVideoConversion(next, request, enabled = true)
+                state.reset()
+                assertEquals(listOf(request, null), next.requests)
+            } finally { state.reset() }
+        }
+    }
+
     @Test fun nativeCanvasUsesMeasuredGainButKeepsStableWindowRequest() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val window = activity.get().window
