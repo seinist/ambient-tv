@@ -9,6 +9,25 @@
 
 namespace ambient::vlc_ahb {
 
+// Physical memory properties are invariant for a physical device. This cache
+// is owned by the display generation and accessed on its serialized owner
+// thread. Image-specific compatibility masks/requirements are never cached.
+class DeviceMemoryPropertiesCache {
+public:
+    const VkPhysicalDeviceMemoryProperties &get(VkPhysicalDevice physical,
+            PFN_vkGetPhysicalDeviceMemoryProperties query) {
+        if (physical_ != physical || !properties_.memoryTypeCount) {
+            properties_ = {};
+            physical_ = physical;
+            query(physical, &properties_);
+        }
+        return properties_;
+    }
+private:
+    VkPhysicalDevice physical_{};
+    VkPhysicalDeviceMemoryProperties properties_{};
+};
+
 // Common policy for ordinary (not protected, not transient) GPU images.
 // Required flags are explicit: imported AHBs may be host-visible, while a
 // renderer-owned conversion target requires device-local backing.

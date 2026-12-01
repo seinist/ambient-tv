@@ -16,6 +16,7 @@ struct TargetDispatch {
     PFN_vkCreateImageView create_view{};
     PFN_vkDestroyImageView destroy_view{};
     PFN_vkGetPhysicalDeviceImageFormatProperties image_format_properties{};
+    DeviceMemoryPropertiesCache *shared_memory{};
     bool valid() const {
         return format_properties && memory_properties && create_image && destroy_image &&
             memory_requirements && allocate_memory && free_memory && bind_image &&
@@ -80,14 +81,9 @@ public:
         if (result != VK_SUCCESS) return fail(result);
         VkMemoryRequirements req{};
         d_.memory_requirements(device_, image_, &req);
-        // The physical device is immutable for this target's lifetime.
-        // Never cache per-image requirements or share them across formats.
-        if (!memory_properties_valid_) {
-            d_.memory_properties(physical_, &memory_properties_);
-            memory_properties_valid_ = memory_properties_.memoryTypeCount > 0;
-        }
+        auto &cache = d_.shared_memory ? *d_.shared_memory : local_memory_;
         const uint32_t index = non_transient_memory_type(req.memoryTypeBits,
-            memory_properties_, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            cache.get(physical_, d_.memory_properties), VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (index == VK_MAX_MEMORY_TYPES)
             return fail(VK_ERROR_FEATURE_NOT_PRESENT);
         VkMemoryDedicatedAllocateInfo dedicated{};
@@ -133,8 +129,7 @@ private:
     VkPhysicalDevice physical_{};
     VkDevice device_{};
     TargetDispatch d_{};
-    VkPhysicalDeviceMemoryProperties memory_properties_{};
-    bool memory_properties_valid_ = false;
+    DeviceMemoryPropertiesCache local_memory_{};
     VkImage image_{};
     VkDeviceMemory memory_{};
     VkImageView view_{};

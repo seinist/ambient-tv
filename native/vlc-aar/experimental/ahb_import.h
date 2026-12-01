@@ -25,6 +25,7 @@ struct Dispatch {
     PFN_vkGetPhysicalDeviceFormatProperties format_properties{};
     PFN_vkGetPhysicalDeviceImageFormatProperties2 image_format_properties{};
     PFN_vkGetPhysicalDeviceMemoryProperties memory_properties{};
+    DeviceMemoryPropertiesCache *shared_memory{};
 
     bool valid() const {
         return properties && create_image && destroy_image && allocate_memory && free_memory &&
@@ -221,9 +222,9 @@ private:
                             const VkAndroidHardwareBufferFormatPropertiesANDROID &format,
                             const VkAndroidHardwareBufferPropertiesANDROID &properties,
                             Allocation &out) {
-        VkPhysicalDeviceMemoryProperties memory{};
-        d_.memory_properties(physical_, &memory);
-        const uint32_t memory_type = ahb_memory_type(properties.memoryTypeBits, memory);
+        auto &cache = d_.shared_memory ? *d_.shared_memory : local_memory_;
+        const uint32_t memory_type = ahb_memory_type(properties.memoryTypeBits,
+            cache.get(physical_, d_.memory_properties));
         if (memory_type == VK_MAX_MEMORY_TYPES) return VK_ERROR_FORMAT_NOT_SUPPORTED;
         AHardwareBuffer_acquire(buffer);
         out.buffer = buffer;
@@ -297,6 +298,7 @@ private:
     VkDevice device_{};
     Dispatch d_{};
     VkPhysicalDevice physical_{};
+    DeviceMemoryPropertiesCache local_memory_{};
     bool raw_yuv_{};
     uint32_t native_descriptors_{};
     Allocation allocation_{};

@@ -100,10 +100,36 @@ void test_target_memory_reuse() {
     assert(other.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
     assert(memory_queries == 2 && memory_allocations == 3);
 }
+void test_shared_device_memory_cache() {
+    DeviceMemoryPropertiesCache shared;
+    TargetDispatch d{format_properties,memory_properties,create_image,destroy_image,memory_requirements,
+        allocate_memory,free_memory,bind_image,create_view,destroy_view,image_format_properties};
+    d.shared_memory = &shared;
+    memory_queries = memory_allocations = 0;
+    auto physical = reinterpret_cast<VkPhysicalDevice>(1);
+    auto device = reinterpret_cast<VkDevice>(1);
+    // The AHB import path uses the same cache, but its own compatibility mask.
+    assert(ahb_memory_type(15, shared.get(physical, memory_properties)) == 0);
+    RgbTarget first(physical, device, d), second(physical, device, d), third(physical, device, d);
+    image_memory_bits = 8;
+    assert(first.ensure(1920,1080,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(second.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    image_memory_bits = 7;
+    assert(third.ensure(1920,1080,VK_FORMAT_R16G16B16A16_UNORM) == VK_ERROR_FEATURE_NOT_PRESENT);
+    image_memory_bits = 8;
+    assert(third.ensure(1920,1080,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(memory_queries == 1 && memory_allocations == 3);
+    // A changed physical-device identity must refresh even an explicit cache.
+    assert(ahb_memory_type(8, shared.get(reinterpret_cast<VkPhysicalDevice>(2), memory_properties)) == 3);
+    assert(memory_queries == 2);
+    assert(ahb_memory_type(1, shared.get(physical, memory_properties)) == 0);
+    assert(memory_queries == 3);
+}
 }
 int main() {
     test_target_extent();
     test_target_memory_reuse();
+    test_shared_device_memory_cache();
     VkPhysicalDeviceMemoryProperties memory{};
     memory.memoryTypeCount = 4;
     memory.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
