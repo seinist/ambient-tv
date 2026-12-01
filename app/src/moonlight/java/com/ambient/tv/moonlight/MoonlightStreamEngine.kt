@@ -1014,7 +1014,9 @@ class MoonlightStreamEngine @Inject constructor(
             .build()
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(attributes)
-            .setWillPauseWhenDucked(true)
+            // Unchanged baseline: the system ducks short interruptions; the sink is
+            // only muted and flushed for a real transient loss.
+            .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener({ focus ->
                 if (isOwned(session)) {
                     when (focus) {

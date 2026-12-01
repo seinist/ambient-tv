@@ -1301,7 +1301,9 @@ class PlaybackService : MediaLibraryService() {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
             .setAcceptsDelayedFocusGain(true)
-            .setWillPauseWhenDucked(true)
+            // Same policy as Media3 and as before this audit: the system ducks a short
+            // interruption itself; playback is paused only for a real transient loss.
+            .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener { change ->
                 if (epoch != focusEpoch) return@setOnAudioFocusChangeListener
                 when (change) {

@@ -118,7 +118,9 @@ internal class AndroidGameAudioFocusTransport(context: Context) : GameAudioFocus
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build())
             .setAcceptsDelayedFocusGain(true)
-            .setWillPauseWhenDucked(true)
+            // A notification chime must not pause the game: let the system duck the
+            // native USAGE_GAME stream. Only a real transient loss pauses emulation.
+            .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener({ change ->
                 when (change) {
                     AudioManager.AUDIOFOCUS_GAIN -> listener(GameAudioFocusEvent.GAIN)
