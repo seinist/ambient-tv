@@ -145,7 +145,7 @@ object Media3AudioProcessing {
                     override fun supportsFormat(format: Format): Boolean = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
                     override fun getFormatSupport(format: Format): Int {
                         if (format.sampleMimeType != MimeTypes.AUDIO_RAW) {
-                            if (session.audioOnly || session.forceStereoPcm) return AudioSink.SINK_FORMAT_UNSUPPORTED
+                            if (session.audioOnly) return AudioSink.SINK_FORMAT_UNSUPPORTED
                             val key = codecKey(format.sampleMimeType)
                             // Format support is queried on ExoPlayer's playback thread. Do not
                             // overwrite the monitored route here: that would hide the transition
