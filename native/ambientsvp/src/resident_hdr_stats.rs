@@ -117,11 +117,19 @@ impl Buffer{
 // as one inclusive-exclusive integer span per scanline. This avoids
 // per-pixel GPU trigonometry and f32 uncertainty near the ellipse boundary.
 // Coordinates follow section 6.1 (pixel centers, clockwise angle).
+#[cfg(test)]
 fn ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32)->Vec<u32>{
+    let mut spans=vec![0;2*height as usize];
+    fill_ellipse_spans(rect,center,axes,height,&mut spans);
+    spans
+}
+fn fill_ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32,spans:&mut[u32]){
+    assert_eq!(spans.len(),2*height as usize);
+    // Also clear skipped rows when reusing an existing allocation.
+    spans.fill(0);
     let trig=ellipse_rotation(axes[2]);
     let (a2,b2)=(i128::from(axes[0]).pow(2),i128::from(axes[1]).pow(2));
     let limit=a2*b2*ANGLE_SCALE*ANGLE_SCALE;
-    let mut spans=vec![0;2*height as usize];
     for y in rect[1]..rect[3].min(height){
         let dy=i64::from(y)-i64::from(center[1]);
         let value=|x:u32|ellipse_value_fixed(i64::from(x)-i64::from(center[0]),dy,trig,axes[2],a2,b2);
@@ -147,7 +155,6 @@ fn ellipse_spans(rect:[u32;4],center:[u32;2],axes:[u32;3],height:u32)->Vec<u32>{
         }
         spans[2*y as usize+1]=hi;
     }
-    spans
 }
 // The active histogram vectors are allocated before the Vulkan mapping.
 fn scene_histogram_storage(count:usize)->[Vec<u32>;MAX_WINDOWS]{
@@ -179,12 +186,53 @@ fn scene_histograms_copy_directly_into_independent_window_storage(){
     }
 }
 
+fn reset_config_scratch(scratch:&mut Vec<u32>,len:usize)->&mut[u32]{
+    scratch.resize(len,0);
+    scratch.fill(0);
+    scratch.as_mut_slice()
+}
+
+#[cfg(test)]
+#[test]
+fn recycled_configuration_clears_previous_geometry_and_writes_only_target_spans(){
+    let mut scratch=Vec::new();
+    let height=83u32;
+    let words=STRIDE*3+4*height as usize;
+    reset_config_scratch(&mut scratch,words).fill(u32::MAX);
+    let allocation=scratch.as_ptr();
+    for angle in [0,1,45,73,90,135,179,180]{
+        let config=reset_config_scratch(&mut scratch,words);
+        assert!(config.iter().all(|&v|v==0));
+        let offset=STRIDE*3;
+        let len=2*height as usize;
+        config[offset+len..].fill(123);
+        fill_ellipse_spans([5,7,84,78],[43,41],[40,7,angle],height,&mut config[offset..offset+len]);
+        for y in 0..height as usize{
+            let span=&config[offset+2*y..offset+2*y+2];
+            for x in 0..89u32{
+                let expected=(5..84).contains(&x)&&(7..78).contains(&(y as u32))&&
+                    ellipse_contains_fixed(i64::from(x)-43,y as i64-41,[40,7,angle]);
+                assert_eq!(span[0]<=x&&x<span[1],expected);
+            }
+        }
+        assert!(config[..offset].iter().all(|&v|v==0));
+        assert!(config[offset+len..].iter().all(|&v|v==123));
+        assert_eq!(scratch.as_ptr(),allocation);
+    }
+    reset_config_scratch(&mut scratch,STRIDE).fill(42);
+    assert!(reset_config_scratch(&mut scratch,words).iter().all(|&v|v==0));
+    assert_eq!(scratch.as_ptr(),allocation);
+}
+
 pub(super) struct StatsJob{
     device:ash::Device,pool:vk::DescriptorPool,
     hist:Buffer,summary:Buffer,scene_hist:Option<Buffer>,windows:Vec<HdrWindow>,
     pipelines:Arc<StatsPipelines>,set:vk::DescriptorSet,
     tracking:bool,affine:bool,scanlines:bool,width:u32,height:u32,step:u32,
     dispatch_tracking:bool,
+    // CPU-only scratch follows the fence-retired statistics job. It is never
+    // used as a Vulkan resource or shared with another in-flight job.
+    config_scratch:Vec<u32>,
 }
 impl Drop for StatsJob{
     fn drop(&mut self){unsafe{self.device.destroy_descriptor_pool(self.pool,None);}}
@@ -250,9 +298,10 @@ impl StatsJob{
                 vk::MemoryPropertyFlags::HOST_VISIBLE|vk::MemoryPropertyFlags::HOST_COHERENT)?;
             Self{device:core.device.clone(),pool:vk::DescriptorPool::null(),hist,summary,scene_hist,windows:windows.to_vec(),
                 pipelines,set:vk::DescriptorSet::null(),tracking:tracking.is_some(),affine:tracking.is_some_and(|t|t.2),
-                scanlines:has_spans&&!static_spans,width:core.width,height:core.height,step:core.tuning.map_or(16,super::ResidentTuning::step),dispatch_tracking}
+                scanlines:has_spans&&!static_spans,width:core.width,height:core.height,step:core.tuning.map_or(16,super::ResidentTuning::step),dispatch_tracking,
+                config_scratch:Vec::new()}
         };
-        let mut config=vec![0u32;STRIDE*windows.len()+span_words];
+        let config=reset_config_scratch(&mut s.config_scratch,STRIDE*windows.len()+span_words);
         for (i,w) in windows.iter().enumerate(){
             let row=&mut config[i*STRIDE..(i+1)*STRIDE];
             row[..4].copy_from_slice(&w.rect);row[4]=w.count;row[5..20].copy_from_slice(&w.percentages);
@@ -269,8 +318,9 @@ impl StatsJob{
                 let offset=STRIDE*windows.len()+2*core.height as usize*(i-1);
                 config[i*STRIDE+71]=offset as u32;
                 if static_spans{
-                    let spans=ellipse_spans(windows[i].rect,tracks[i].ellipse,axes[i],core.height);
-                    config[offset..offset+spans.len()].copy_from_slice(&spans);
+                    let len=2*core.height as usize;
+                    fill_ellipse_spans(windows[i].rect,tracks[i].ellipse,axes[i],core.height,
+                        &mut config[offset..offset+len]);
                 }
             }
         }
