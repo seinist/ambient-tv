@@ -102,7 +102,13 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
     run_shader_audit nnedi3 media3Nnedi3Shaders 'MEDIA3 NNEDI3 GPU AUDIT FINISHED' \
         'PASS NNEDI3 16 real GLES shader' 'PASS NNEDI3 32 real GLES shader' \
         'PASS NNEDI3 64 real GLES shader' 'PASS NNEDI3 128 real GLES shader' \
-        'PASS NNEDI3 256 real GLES shader' 'PASS NNEDI3 256 win8x6 real GLES shader'
+        'PASS NNEDI3 256 real GLES shader' 'PASS NNEDI3 256 win8x6 real GLES shader' \
+        'PASS nnedi3_nns16 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns32 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns64 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns128 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns256 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns256_win8x6 full-frame intermediate format parity R16F x4'
     run_shader_audit lut media3LutResources 'MEDIA3 LUT GPU AUDIT FINISHED' \
         'PASS LUT GL resources: 32 exact plane readbacks' \
         'PASS kernel anti-ringing: 432 exact RGBA8 output comparisons' \

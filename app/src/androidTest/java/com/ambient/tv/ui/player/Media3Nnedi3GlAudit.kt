@@ -88,9 +88,9 @@ internal fun auditMedia3Nnedi3Shaders(context: Context, log: (String) -> Unit, f
             textures += output
             val fbo = GlUtil.createFboForTexture(output)
             fbos += fbo
-            fun render(singleChannel: Boolean): ByteArray {
+            fun render(singleChannel: Boolean): Pair<ByteArray, List<Media3IntermediateFormat>> {
                 val program = Media3Nnedi3Effect(key, outW, outH,
-                    preferSingleChannel = singleChannel).toGlShaderProgram(context, false) as BaseGlShaderProgram
+                    preferSingleChannel = singleChannel).toGlShaderProgram(context, false) as Media3Nnedi3Program
                 try {
                     val size = program.configure(width, height)
                     check(size.width == outW && size.height == outH)
@@ -99,20 +99,36 @@ internal fun auditMedia3Nnedi3Shaders(context: Context, log: (String) -> Unit, f
                     val readback = ByteBuffer.allocateDirect(outW * outH * 4)
                     GLES20.glReadPixels(0, 0, outW, outH, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, readback)
                     GlUtil.checkGlError()
-                    return ByteArray(outW * outH * 4).also { readback.position(0); readback.get(it) }
+                    return ByteArray(outW * outH * 4).also { readback.position(0); readback.get(it) } to
+                        program.intermediateFormats
                 } finally {
                     program.release()
                 }
             }
-            check(render(false).contentEquals(render(true))) { "$key single-channel pixel parity failed" }
-            log("PASS $key single-channel candidate vs RGBA reference: ${outW}x$outH")
+            val (referencePixels, referenceFormats) = render(false)
+            val (candidatePixels, candidateFormats) = render(true)
+            check(referenceFormats.size == 4 && candidateFormats.size == 4)
+            check(referenceFormats.none { it == Media3IntermediateFormat.R16F })
+            val optimized = referenceFormats.all { it == Media3IntermediateFormat.RGBA16F } &&
+                candidateFormats.all { it == Media3IntermediateFormat.R16F }
+            val comparable = referenceFormats.zip(candidateFormats).all { (reference, candidate) ->
+                reference == candidate ||
+                    (reference == Media3IntermediateFormat.RGBA16F && candidate == Media3IntermediateFormat.R16F)
+            }
+            log("$key intermediate formats: reference=$referenceFormats candidate=$candidateFormats")
+            if (comparable) {
+                check(referencePixels.contentEquals(candidatePixels)) { "$key single-channel pixel parity failed" }
+            }
+            if (optimized) {
+                log("PASS $key full-frame intermediate format parity R16F x4")
+            } else {
+                if (comparable) log("PASS $key compatible intermediate parity")
+                log("SKIP $key R16F intermediate qualification: reference=$referenceFormats candidate=$candidateFormats")
+            }
         }
 
         try {
-            val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
             val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
-            val hasFp16 = "GL_EXT_color_buffer_half_float" in extensions ||
-                (version.contains("OpenGL ES 3") && "GL_EXT_color_buffer_float" in extensions)
             if (!media3FragmentHighp() || !version.contains("OpenGL ES 3")) {
                 log("SKIP NNEDI3 GL: needs GLES3 with highp fragments")
                 return

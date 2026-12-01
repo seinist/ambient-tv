@@ -143,7 +143,7 @@ internal class Media3Nnedi3Effect(
     }
 }
 
-private class Media3Nnedi3Program(
+internal class Media3Nnedi3Program(
     stages: List<Media3Nnedi3Stage>,
     private val targetWidth: Int,
     private val targetHeight: Int,
@@ -176,6 +176,11 @@ void main() {
 """, listOf("uSource", "uNnedi"), booleanArrayOf(true, false), vertex = NNEDI3_VERTEX_ES3)
     }
     private val targets = mutableListOf<Media3Intermediate>()
+    internal val intermediateFormats: List<Media3IntermediateFormat>
+        get() {
+            check(targets.size == 4)
+            return targets.map { checkNotNull(it.format) }
+        }
     private var width = 1
     private var height = 1
     private val frameTargets = Media3FrameTargets()

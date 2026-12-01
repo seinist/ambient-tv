@@ -33,7 +33,9 @@ CASES = {
         "PASS multipass framebuffer and viewport restoration",
     ]),
     "nnedi3": ("media3Nnedi3Shaders", "NNEDI3", [
-        f"PASS NNEDI3 {label} real GLES shader" for label in ("16", "32", "64", "128", "256", "256 win8x6")
+        *[f"PASS NNEDI3 {label} real GLES shader" for label in ("16", "32", "64", "128", "256", "256 win8x6")],
+        *[f"PASS nnedi3_nns{model} full-frame intermediate format parity R16F x4"
+          for model in ("16", "32", "64", "128", "256", "256_win8x6")],
     ]),
     "lut": ("media3LutResources", "LUT", [
         "PASS LUT GL resources: 32 exact plane readbacks",
@@ -108,6 +110,8 @@ case "$*" in
             missing-fsrcnnx8:fsrcnnx) unset 'markers[9]';;
             missing-fsrcnnx16:fsrcnnx) unset 'markers[10]';;
             fsrcnnx-fallback:fsrcnnx) markers[9]='SKIP fsrcnnx8 R16F prediction qualification: reference=RGBA16F candidate=RGBA16F';;
+            missing-nnedi3-*:nnedi3) index=${MOCK_SCENARIO##*-}; unset "markers[$index]";;
+            nnedi3-fallback:nnedi3) markers[6]='SKIP nnedi3_nns16 R16F intermediate qualification: reference=[RGBA16F, RGBA16F, RGBA16F, RGBA16F] candidate=[R16F, R16F, R16F, RGBA16F]';;
             missing-nis:lut) unset 'markers[3]';;
             missing-neural-model:neural-compute) unset 'markers[15]';;
             missing-neural-lifecycle:neural-compute) unset 'markers[16]';;
@@ -219,6 +223,21 @@ class Media3ShaderQualificationTest(unittest.TestCase):
         self.assertEqual(statuses["fsrcnnx"], "BLOCKED")
         self.assertEqual(statuses["suite"], "BLOCKED")
         self.assertEqual(statuses["nnedi3"], "PASS")
+        self.assert_all_dispatched(trace)
+
+    def test_nnedi3_all_six_models_require_four_r16f_targets(self):
+        for index in range(6, 12):
+            with self.subTest(index=index):
+                run, statuses, trace = self.run_suite(f"missing-nnedi3-{index}")
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(statuses["nnedi3"], "FAIL")
+                self.assertEqual(statuses["suite"], "FAIL")
+                self.assert_all_dispatched(trace)
+        run, statuses, trace = self.run_suite("nnedi3-fallback")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(statuses["nnedi3"], "BLOCKED")
+        self.assertEqual(statuses["suite"], "BLOCKED")
+        self.assertEqual(statuses["neural-compute"], "PASS")
         self.assert_all_dispatched(trace)
 
     def test_preflight_invalidates_stale_pass_without_dispatch(self):
