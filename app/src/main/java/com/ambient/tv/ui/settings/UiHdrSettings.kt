@@ -113,29 +113,31 @@ internal fun UiHdrSettings(
 internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean = true): SdrToHdrSwitchFacts {
     val view = LocalView.current
     val reduced = LocalPerformanceProfile.current.gateSdrToHdr
-    val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
-    // Music, Spotify and other audio-only playback has no video path to judge.
-    val handle = if (inspectVideoPlayback && snapshot.active && snapshot.metadata?.hasVideo == true) BackgroundPlaybackSession.activeHandle() else null
+    val handle = if (inspectVideoPlayback) {
+        // Display-only consumers (ProjectM) must not subscribe to playback clocks.
+        val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
+        if (snapshot.active && snapshot.metadata?.hasVideo == true &&
+            !snapshot.status.ended && snapshot.status.error == null) BackgroundPlaybackSession.activeHandle()
+        else null
+    } else null
     val path = handle?.sdrToHdrPath()
-    val display = view.display
+    val display = rememberHdrControlDisplayFacts(view)
     val sdk = Build.VERSION.SDK_INT
-    val ratio = if (Build.VERSION.SDK_INT >= 34 && display?.isHdrSdrRatioAvailable == true) display.hdrSdrRatio else null
     return SdrToHdrSwitchFacts(
         sdk = sdk,
-        displayHdr = display?.isHdr == true,
-        wideColor = display?.isWideColorGamut == true,
+        displayHdr = display.displayHdr,
+        wideColor = display.wideColor,
         mode = mode,
         reducedEffects = reduced,
-        ratio = ratio,
-        peakNits = display?.hdrCapabilities?.desiredMaxLuminance,
+        ratio = display.ratio,
+        peakNits = display.peakNits,
         player = path?.kind ?: if (handle == null) SdrToHdrPlayerKind.NONE else SdrToHdrPlayerKind.MPV_UNSUPPORTED,
         frameWidth = path?.width ?: 0,
         frameHeight = path?.height ?: 0,
         frameRate = path?.fps ?: 0f,
         pathReason = path?.reason,
         pathBlocked = handle != null && (path == null || path.blocked),
-        hdr10Supported = display != null && android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 in
-            com.ambient.tv.ui.player.HdrSupport.enabledHdrTypes(display),
+        hdr10Supported = display.hdr10Supported,
     )
 }
 
