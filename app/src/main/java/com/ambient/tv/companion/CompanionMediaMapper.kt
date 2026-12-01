@@ -28,12 +28,22 @@ class CompanionMediaMapper @Inject constructor(
         require(source.network)
         return scope(source.kind, source.host.lowercase(), source.port, source.share, source.rootPath)
     }
-    fun liveSources(): Map<String, String> = buildMap {
-        preferences.serverProfiles.forEach { put("plex:${it.id}", server("plex", it.machineIdentifier, it.host, it.port)) }
-        preferences.jellyfinServerProfiles.forEach { put("jellyfin:${it.id}:${it.userId}", server("jellyfin", it.serverId, it.host, it.port, it.basePath)) }
-        preferences.embyServerProfiles.forEach { put("emby:${it.id}:${it.userId}", server("emby", it.serverId, it.host, it.port, it.basePath)) }
-        if (preferences.isTvheadendConfigured) put("tvheadend:${preferences.tvheadendHistoryScope}", server("tvheadend", null, preferences.tvheadendHost, preferences.tvheadendPort))
+    private fun liveBrowseInputs() = LiveBrowseInputs(
+        preferences.serverProfiles, preferences.jellyfinServerProfiles, preferences.embyServerProfiles,
+        if (preferences.isTvheadendConfigured)
+            TvhBrowseInput(preferences.tvheadendHistoryScope, preferences.tvheadendHost, preferences.tvheadendPort)
+        else null,
+    )
+
+    private fun mapLiveSources(current: LiveBrowseInputs): Map<String, String> = buildMap {
+        current.plex.forEach { put("plex:${it.id}", server("plex", it.machineIdentifier, it.host, it.port)) }
+        current.jellyfin.forEach { put("jellyfin:${it.id}:${it.userId}", server("jellyfin", it.serverId, it.host, it.port, it.basePath)) }
+        current.emby.forEach { put("emby:${it.id}:${it.userId}", server("emby", it.serverId, it.host, it.port, it.basePath)) }
+        current.tvh?.let { put("tvheadend:${it.historyScope}", server("tvheadend", null, it.host, it.port)) }
     }
+
+    // Commands must always resolve the current configuration; never reuse presentation cache.
+    fun liveSources(): Map<String, String> = mapLiveSources(liveBrowseInputs())
 
     /**
      * Read current settings only for source families needed by the displayed badges.
@@ -76,20 +86,7 @@ class CompanionMediaMapper @Inject constructor(
             }
         } else emptyMap()
         val live = if (demand and BROWSE_LIVE != 0) {
-            val inputs = LiveBrowseInputs(
-                preferences.serverProfiles, preferences.jellyfinServerProfiles, preferences.embyServerProfiles,
-                if (preferences.isTvheadendConfigured)
-                    TvhBrowseInput(preferences.tvheadendHistoryScope, preferences.tvheadendHost, preferences.tvheadendPort)
-                else null,
-            )
-            cache.live.resolve(inputs, retain = { it.retained() }) { current ->
-                buildMap {
-                    current.plex.forEach { put("plex:${it.id}", server("plex", it.machineIdentifier, it.host, it.port)) }
-                    current.jellyfin.forEach { put("jellyfin:${it.id}:${it.userId}", server("jellyfin", it.serverId, it.host, it.port, it.basePath)) }
-                    current.emby.forEach { put("emby:${it.id}:${it.userId}", server("emby", it.serverId, it.host, it.port, it.basePath)) }
-                    current.tvh?.let { put("tvheadend:${it.historyScope}", server("tvheadend", null, it.host, it.port)) }
-                }
-            }
+            cache.live.resolve(liveBrowseInputs(), retain = { it.retained() }, build = ::mapLiveSources)
         } else emptyMap()
         return cache.publish(library, files, dlnaSources, live)
     }
