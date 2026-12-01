@@ -63,6 +63,7 @@ struct ambient_ahb_owner {
     Pool pool;
     // Outlives all slots and their copied dispatch tables.
     DeviceMemoryPropertiesCache memory_properties;
+    std::optional<ambient::vulkan::VideoImageBudget> image_budget;
     std::array<Slot, slot_count> slots;
     bool failed{};
     bool retired{};
@@ -91,6 +92,10 @@ struct ambient_ahb_owner {
         I(targets, memory_properties, GetPhysicalDeviceMemoryProperties);
         images.memory_properties = targets.memory_properties;
         images.shared_memory = targets.shared_memory = &memory_properties;
+        const auto bytes = ambient::vulkan::video_image_budget(memory_properties.get(c.physical, targets.memory_properties));
+        if (!bytes) return false;
+        image_budget.emplace(bytes);
+        images.shared_budget = targets.shared_budget = &*image_budget;
         targets.create_image = images.create_image; targets.destroy_image = images.destroy_image;
         targets.allocate_memory = images.allocate_memory; targets.free_memory = images.free_memory;
         targets.bind_image = images.bind_image; targets.create_view = images.create_view;
@@ -146,11 +151,15 @@ struct ambient_ahb_owner {
             pipeline_cache = VK_NULL_HANDLE;
         for (size_t i = 0; i < slot_count; ++i) {
             slots[i].cmd = buffers[i];
-            slots[i].cache.emplace(c.physical, c.device, images, targets, samples,
-                                   ShaderCode{c.vert_words, c.vert_bytes},
-                                   ShaderCode{c.frag_words, c.frag_bytes}, pipeline_cache);
+            init_cache(slots[i]);
         }
         return true;
+    }
+
+    void init_cache(Slot &s) {
+        s.cache.emplace(c.physical, c.device, images, targets, samples,
+                        ShaderCode{c.vert_words, c.vert_bytes},
+                        ShaderCode{c.frag_words, c.frag_bytes}, pipeline_cache);
     }
 
     void clear_reclaim(Slot &s) {
@@ -164,6 +173,26 @@ struct ambient_ahb_owner {
         s.texture = nullptr;
         return true;
     }
+    // Call only with all other slots Free and the selected slot Recording,
+    // before recording any new work. Destroy libplacebo wrappers first.
+    // A failed wrapper retirement leaves the entire slot intact.
+    bool evict_for_memory_pressure(size_t selected) {
+        for (size_t i = 0; i < slot_count; ++i)
+            if (i != selected && pool.state(i) != State::Free) return false;
+        if (pool.state(selected) != State::Recording) return false;
+        bool selected_cleared = false;
+        for (size_t i = 0; i < slot_count; ++i) {
+            auto &s = slots[i];
+            if (!clear_texture(s)) continue;
+            s.cache.reset();
+            init_cache(s);
+            s.width = s.height = 0;
+            s.format = VK_FORMAT_UNDEFINED;
+            if (i == selected) selected_cleared = true;
+        }
+        return selected_cleared;
+    }
+
     void quarantine(Slot &s) {
         pool.quarantine(s.ticket);
         failed = true;
@@ -307,6 +336,13 @@ struct ambient_ahb_owner {
         }
         VkResult result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
                                                     in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+        // Retry exactly once after retiring cached resources. Never wait for
+        // or evict an active slot; the existing renderer fallback remains.
+        if ((result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) &&
+            evict_for_memory_pressure(ticket.index)) {
+            result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
+                                               in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+        }
         if (result != VK_SUCCESS) return cancel_before_submit(s, result);
         if (in.raw_yuv ? !s.cache->imported()->raw_yuv() :
             !s.cache->imported()->color_matches(in.model, in.range, in.high_precision)) {

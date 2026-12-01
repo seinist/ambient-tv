@@ -17,6 +17,7 @@ struct TargetDispatch {
     PFN_vkDestroyImageView destroy_view{};
     PFN_vkGetPhysicalDeviceImageFormatProperties image_format_properties{};
     DeviceMemoryPropertiesCache *shared_memory{};
+    ambient::vulkan::VideoImageBudget *shared_budget{};
     bool valid() const {
         return format_properties && memory_properties && create_image && destroy_image &&
             memory_requirements && allocate_memory && free_memory && bind_image &&
@@ -86,6 +87,10 @@ public:
             cache.get(physical_, d_.memory_properties), VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (index == VK_MAX_MEMORY_TYPES)
             return fail(VK_ERROR_FEATURE_NOT_PRESENT);
+        if (d_.shared_budget) {
+            if (!d_.shared_budget->reserve(req.size)) return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+            charged_bytes_ = req.size;
+        }
         VkMemoryDedicatedAllocateInfo dedicated{};
         dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
         dedicated.image = image_;
@@ -120,6 +125,8 @@ private:
         if (view_) d_.destroy_view(device_, view_, nullptr);
         if (image_) d_.destroy_image(device_, image_, nullptr);
         if (memory_) d_.free_memory(device_, memory_, nullptr);
+        if (d_.shared_budget && charged_bytes_) d_.shared_budget->release(charged_bytes_);
+        charged_bytes_ = 0;
         view_ = VK_NULL_HANDLE;
         image_ = VK_NULL_HANDLE;
         memory_ = VK_NULL_HANDLE;
@@ -132,6 +139,7 @@ private:
     DeviceMemoryPropertiesCache local_memory_{};
     VkImage image_{};
     VkDeviceMemory memory_{};
+    VkDeviceSize charged_bytes_{};
     VkImageView view_{};
     uint32_t width_{}, height_{};
     VkFormat format_ = VK_FORMAT_UNDEFINED;

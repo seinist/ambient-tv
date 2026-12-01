@@ -26,6 +26,7 @@ struct Dispatch {
     PFN_vkGetPhysicalDeviceImageFormatProperties2 image_format_properties{};
     PFN_vkGetPhysicalDeviceMemoryProperties memory_properties{};
     DeviceMemoryPropertiesCache *shared_memory{};
+    ambient::vulkan::VideoImageBudget *shared_budget{};
 
     bool valid() const {
         return properties && create_image && destroy_image && allocate_memory && free_memory &&
@@ -142,6 +143,7 @@ private:
         VkImage image{};
         VkDeviceMemory memory{};
         VkImageView view{};
+        VkDeviceSize charged_bytes{};
     };
 
     VkResult query(AHardwareBuffer *buffer, AHardwareBuffer_Desc &desc,
@@ -219,6 +221,10 @@ private:
         const uint32_t memory_type = ahb_memory_type(properties.memoryTypeBits,
             cache.get(physical_, d_.memory_properties));
         if (memory_type == VK_MAX_MEMORY_TYPES) return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        if (d_.shared_budget) {
+            if (!d_.shared_budget->reserve(properties.allocationSize)) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+            out.charged_bytes = properties.allocationSize;
+        }
         AHardwareBuffer_acquire(buffer);
         out.buffer = buffer;
         VkExternalFormatANDROID external{VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID};
@@ -276,6 +282,7 @@ private:
         if (a.image) d_.destroy_image(device_, a.image, nullptr);
         if (a.memory) d_.free_memory(device_, a.memory, nullptr);
         if (a.buffer) AHardwareBuffer_release(a.buffer);
+        if (d_.shared_budget && a.charged_bytes) d_.shared_budget->release(a.charged_bytes);
         a = {};
     }
     void reset() {

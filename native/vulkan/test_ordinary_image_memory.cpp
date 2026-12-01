@@ -116,7 +116,44 @@ static void test_generation_cache() {
     std::puts("10000 generation cache requests + reset/failure cases passed");
 }
 
+static void test_shared_image_budget() {
+    using Budget = ambient::vulkan::ImageByteBudget<128>;
+    for (unsigned i = 1; i < 128; ++i) {
+        Budget budget;
+        assert(budget.reserve(i));
+        assert(!budget.reserve(129 - i));
+        assert(budget.reserve(128 - i));
+        assert(!budget.available());
+        assert(!budget.release(129));
+        assert(budget.release(i));
+        assert(budget.reserve(i));
+        assert(budget.release(i));
+        assert(budget.release(128 - i));
+        assert(budget.used() == 0 && budget.available() == 128);
+        assert(!budget.reserve(0) && !budget.reserve(UINT64_MAX));
+        assert(!budget.release(1));
+    }
+    Budget capped(UINT64_MAX);
+    assert(capped.available() == 128);
+    Budget zero(0);
+    assert(!zero.reserve(1));
+    VkPhysicalDeviceMemoryProperties p{};
+    p.memoryHeapCount = 3;
+    p.memoryHeaps[0].size = 8ull * 1024 * 1024 * 1024;
+    p.memoryHeaps[1].size = 1024ull * 1024 * 1024;
+    p.memoryHeaps[1].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
+    p.memoryHeaps[2].size = 512ull * 1024 * 1024;
+    p.memoryHeaps[2].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
+    assert(ambient::vulkan::video_image_budget(p) == 128ull * 1024 * 1024);
+    p.memoryHeaps[0].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
+    assert(ambient::vulkan::video_image_budget(p) == ambient::vulkan::VideoImageBudget::maximum);
+    p.memoryHeapCount = 0;
+    assert(ambient::vulkan::video_image_budget(p) == 0);
+    std::puts("127 shared byte-ledger cycles + heap policy boundaries passed");
+}
+
 int main() {
+    test_shared_image_budget();
     test_generation_cache();
     test_required_flags();
     std::mt19937 rng(613);

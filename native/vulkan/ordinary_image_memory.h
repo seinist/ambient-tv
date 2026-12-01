@@ -36,6 +36,48 @@ private:
     VkPhysicalDeviceMemoryProperties properties_{};
 };
 
+// Owner-thread-only byte ledger. Charge driver allocation sizes before
+// allocation and release only after destruction or rolled-back creation.
+// The cap is a renderer policy, not total GPU usage or memory-budget telemetry.
+template<std::uint64_t Maximum> class ImageByteBudget {
+public:
+    static constexpr std::uint64_t maximum = Maximum;
+    explicit ImageByteBudget(std::uint64_t bytes = maximum) noexcept
+        : capacity(bytes <= maximum ? bytes : maximum) {}
+    ImageByteBudget(const ImageByteBudget&) = delete;
+    ImageByteBudget& operator=(const ImageByteBudget&) = delete;
+
+    std::uint64_t used() const noexcept { return reserved; }
+    std::uint64_t available() const noexcept { return capacity - reserved; }
+    bool reserve(std::uint64_t bytes) noexcept {
+        if (!bytes || bytes > available()) return false;
+        reserved += bytes;
+        return true;
+    }
+    bool release(std::uint64_t bytes) noexcept {
+        if (bytes > reserved) return false;
+        reserved -= bytes;
+        return true;
+    }
+private:
+    const std::uint64_t capacity;
+    std::uint64_t reserved = 0;
+};
+
+using VideoImageBudget = ImageByteBudget<512ull * 1024ull * 1024ull>;
+
+// Match AmbientSVP's importer-local policy. Never sum heaps (which may
+// represent different memory domains), or infer actual free memory.
+inline std::uint64_t video_image_budget(const VkPhysicalDeviceMemoryProperties& memory) noexcept {
+    std::uint64_t bytes = 0;
+    for (uint32_t i = 0; i < memory.memoryHeapCount && i < VK_MAX_MEMORY_HEAPS; ++i) {
+        const auto& heap = memory.memoryHeaps[i];
+        if ((heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && heap.size / 8 > bytes)
+            bytes = heap.size / 8;
+    }
+    return bytes < VideoImageBudget::maximum ? bytes : VideoImageBudget::maximum;
+}
+
 inline uint32_t ordinary_image_memory_type(
     const VkPhysicalDeviceMemoryProperties &memory, uint32_t compatible_bits,
     MemoryPreference preference, VkMemoryPropertyFlags required = 0) noexcept {
