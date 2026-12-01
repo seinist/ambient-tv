@@ -90,6 +90,78 @@ struct ConverterKey{
 /// Bounded number of distinct decoder formats kept per importer. A stream
 /// normally uses one; a resolution/format switch adds a second briefly.
 const MAX_CONVERTERS:usize=4;
+// Bound the number of compilation attempts in each opaque driver cache.
+// No persistent cache blob or device handle crosses importer generations.
+const MAX_PIPELINE_CACHE_BUILDS:u32=16;
+
+fn touch_recent<K:PartialEq,V:Clone>(entries:&mut Vec<(K,V)>,key:&K)->Option<V>{
+    let i=entries.iter().position(|(k,_)|k==key)?;
+    if i+1==entries.len(){return Some(entries[i].1.clone());}
+    let entry=entries.remove(i);
+    let value=entry.1.clone();
+    entries.push(entry);
+    Some(value)
+}
+
+struct ConverterCache{
+    device:ash::Device,
+    entries:Vec<(ConverterKey,Arc<Converter>)>,
+    pipeline_cache:vk::PipelineCache,
+    builds:u32,
+    cache_disabled:bool,
+}
+impl ConverterCache{
+    fn new(device:ash::Device)->Self{
+        Self{device,entries:Vec::with_capacity(MAX_CONVERTERS),
+            pipeline_cache:vk::PipelineCache::null(),builds:0,cache_disabled:false}
+    }
+    // Called under Core::converters mutex. Driver cache access is externally
+    // synchronized even if the driver supports internal synchronization.
+    fn pipeline_for_build(&mut self,core:&Core)->Result<vk::PipelineCache>{
+        if self.cache_disabled{return Ok(vk::PipelineCache::null());}
+        if self.builds>=MAX_PIPELINE_CACHE_BUILDS{
+            unsafe{self.device.destroy_pipeline_cache(self.pipeline_cache,None);}
+            self.pipeline_cache=vk::PipelineCache::null();
+            self.builds=0;
+        }
+        if self.pipeline_cache==vk::PipelineCache::null(){
+            match unsafe{self.device.create_pipeline_cache(&vk::PipelineCacheCreateInfo::default(),None)}{
+                Ok(cache)=>self.pipeline_cache=cache,
+                Err(vk::Result::ERROR_DEVICE_LOST)=>return Err(core.vk_error(vk::Result::ERROR_DEVICE_LOST)),
+                // Optional acceleration must not prevent ordinary compilation.
+                // Do not repeatedly probe a failed cache on this generation.
+                Err(_)=>{self.cache_disabled=true;return Ok(vk::PipelineCache::null());}
+            }
+        }
+        self.builds+=1;
+        Ok(self.pipeline_cache)
+    }
+}
+impl Drop for ConverterCache{
+    fn drop(&mut self){unsafe{self.device.destroy_pipeline_cache(self.pipeline_cache,None);}}
+}
+
+#[cfg(test)]
+#[test]
+fn converter_lru_preserves_hot_keys_and_external_owners(){
+    let mut entries=Vec::with_capacity(MAX_CONVERTERS);
+    for key in 0..MAX_CONVERTERS{
+        entries.push((key,Arc::new(key)));
+    }
+    let held=touch_recent(&mut entries,&0).unwrap();
+    assert_eq!(entries.iter().map(|(k,_)|*k).collect::<Vec<_>>(),[1,2,3,0]);
+    assert!(touch_recent(&mut entries,&9).is_none());
+    entries.remove(0);
+    entries.push((4,Arc::new(4)));
+    assert_eq!(entries.iter().map(|(k,_)|*k).collect::<Vec<_>>(),[2,3,0,4]);
+    assert_eq!(*touch_recent(&mut entries,&4).unwrap(),4);
+    let owner=touch_recent(&mut entries,&2).unwrap();
+    for key in [3,0,4]{drop(touch_recent(&mut entries,&key));}
+    entries.remove(0);
+    assert_eq!(*owner,2);
+    assert_eq!(*held,0);
+    assert_eq!(Arc::strong_count(&owner),1);
+}
 #[cfg(test)]
 #[test]
 fn converter_cache_separates_rgb_and_raw_plane_layouts(){
@@ -120,7 +192,7 @@ impl Drop for Converter{
 }
 impl Converter{
     /// Creation failure destroys every partially created object via Drop.
-    fn new(core:&Core,key:ConverterKey)->Result<Self>{
+    fn new(core:&Core,key:ConverterKey,pipeline_cache:vk::PipelineCache)->Result<Self>{
         let d=&core.device;
         let mut c=Self{device:d.clone(),conversion:vk::SamplerYcbcrConversion::null(),sampler:vk::Sampler::null(),
             set_layout:vk::DescriptorSetLayout::null(),pipeline_layout:vk::PipelineLayout::null(),pipeline:vk::Pipeline::null()};
@@ -147,15 +219,16 @@ impl Converter{
                 .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE)
                 .min_lod(0.0).max_lod(0.0),None).map_err(|e|core.vk_error(e))?;
             let samplers=[c.sampler];
-            let mut bindings=vec![
+            let bindings=[
                 vk::DescriptorSetLayoutBinding::default().binding(0).descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
                     .descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE).immutable_samplers(&samplers),
                 vk::DescriptorSetLayoutBinding::default().binding(1).descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
                     .descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
+                vk::DescriptorSetLayoutBinding::default().binding(2).descriptor_type(vk::DescriptorType::STORAGE_IMAGE)
+                    .descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE),
             ];
-            if key.raw_planes{bindings.push(vk::DescriptorSetLayoutBinding::default().binding(2)
-                .descriptor_type(vk::DescriptorType::STORAGE_IMAGE).descriptor_count(1).stage_flags(vk::ShaderStageFlags::COMPUTE));}
-            c.set_layout=d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),None).map_err(|e|core.vk_error(e))?;
+            let binding_count=if key.raw_planes{3}else{2};
+            c.set_layout=d.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings[..binding_count]),None).map_err(|e|core.vk_error(e))?;
             let layouts=[c.set_layout];
             let ranges=[vk::PushConstantRange::default().stage_flags(vk::ShaderStageFlags::COMPUTE).size(24)];
             c.pipeline_layout=d.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&layouts)
@@ -169,7 +242,7 @@ impl Converter{
                 .map(|w|u32::from_le_bytes(w.try_into().unwrap())).collect::<Vec<_>>();
             let shader=d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words),None).map_err(|e|core.vk_error(e))?;
             let stage=vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(shader).name(c"main");
-            let result=d.create_compute_pipelines(vk::PipelineCache::null(),
+            let result=d.create_compute_pipelines(pipeline_cache,
                 &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(c.pipeline_layout)],None);
             d.destroy_shader_module(shader,None);
             c.pipeline=match result{
@@ -235,7 +308,7 @@ struct Core{
     limits:vk::PhysicalDeviceLimits,high_supported:bool,raw8_supported:bool,raw10_supported:bool,
     queue:vk::Queue,family:u32,
     in_flight:AtomicU32,max_jobs:AtomicU32,idle_commands:Mutex<Vec<ImportCommands>>,
-    converters:Mutex<Vec<(ConverterKey,Arc<Converter>)>>,
+    converters:Mutex<ConverterCache>,
     resources:Mutex<Resources>,get_buffer_id:Option<GetBufferId>,
     lost:AtomicBool,
 }
@@ -315,17 +388,17 @@ impl Core{
             Err(e)=>Err(self.vk_error(e)),
         }
     }
-    /// Reuse the immutable objects for a known format; build them once
-    /// otherwise. The oldest entry is evicted; jobs still holding it keep it alive.
+    /// Reuse immutable objects by exact key. Serialize cold builds and
+    /// driver-cache use; warm hits only touch a bounded four-entry LRU.
+    /// Eviction releases only the cache Arc, not active image/job owners.
     fn converter(&self,key:ConverterKey)->Result<Arc<Converter>>{
-        if let Some(found)=self.converters.lock().unwrap_or_else(|e|e.into_inner())
-            .iter().find(|(k,_)|*k==key).map(|(_,c)|c.clone()){return Ok(found);}
-        // Build outside the lock; creation can take milliseconds.
-        let created=Arc::new(Converter::new(self,key)?);
         let mut cache=self.converters.lock().unwrap_or_else(|e|e.into_inner());
-        if let Some(found)=cache.iter().find(|(k,_)|*k==key).map(|(_,c)|c.clone()){return Ok(found);}
-        if cache.len()>=MAX_CONVERTERS{cache.remove(0);}
-        cache.push((key,created.clone()));
+        if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
+        if let Some(found)=touch_recent(&mut cache.entries,&key){return Ok(found);}
+        let pipeline_cache=cache.pipeline_for_build(self)?;
+        let created=Arc::new(Converter::new(self,key,pipeline_cache)?);
+        if cache.entries.len()>=MAX_CONVERTERS{cache.entries.remove(0);}
+        cache.entries.push((key,created.clone()));
         Ok(created)
     }
 }
@@ -433,8 +506,9 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
         active:ActiveBudget::new(8,image_budget(&memory_properties)),
     });
     let memory=OrdinaryMemoryTypes::new(&memory_properties);
+    let converters=Mutex::new(ConverterCache::new(d.clone()));
     Ok(Importer(Arc::new(Core{device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
-        converters:Mutex::new(Vec::new()),resources,get_buffer_id:resolve_buffer_id(),lost:AtomicBool::new(false)})))
+        converters,resources,get_buffer_id:resolve_buffer_id(),lost:AtomicBool::new(false)})))
 }
 
 /// Borrowed player-owned storage image. The caller locks the AVVkFrame,
@@ -802,8 +876,15 @@ impl Job{
             if self.pool==vk::DescriptorPool::null(){
                 self.pool=d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes),None).map_err(|e|self.core.vk_error(e))?;
             }
-            let set=d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.pool)
-                .set_layouts(&[converter.set_layout])).map_err(|e|self.core.vk_error(e))?[0];
+            // Exactly one descriptor is requested. Avoid ash's Vec-returning
+            // convenience wrapper on every frame; preserve the same ABI and
+            // propagate allocation failure without publishing a partial set.
+            let layouts=[converter.set_layout];
+            let allocate=vk::DescriptorSetAllocateInfo::default().descriptor_pool(self.pool).set_layouts(&layouts);
+            let mut set=vk::DescriptorSet::null();
+            let status=(d.fp_v1_0().allocate_descriptor_sets)(d.handle(),&allocate,&mut set);
+            if status!=vk::Result::SUCCESS{return Err(self.core.vk_error(status));}
+            if set==vk::DescriptorSet::null(){return Err("AHB descriptor allocation returned null".into());}
             let input=[vk::DescriptorImageInfo::default().image_view(self.source_view).image_layout(vk::ImageLayout::GENERAL)];
             let output=[vk::DescriptorImageInfo::default().image_view(self.output_view).image_layout(vk::ImageLayout::GENERAL)];
             let chroma_output=[vk::DescriptorImageInfo::default().image_view(self.chroma.map_or(vk::ImageView::null(),|uv|uv.view)).image_layout(vk::ImageLayout::GENERAL)];
