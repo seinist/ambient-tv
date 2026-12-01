@@ -62,7 +62,7 @@ jobs:
           SHADER_PACK_FIXTURES: ${{ runner.temp }}/verified-shader-packs
           SHADER_PACK_GPU_FIXTURES: ${{ runner.temp }}/external-graphs
         run: ./gradlew --no-daemon -p scripts/shader_pack_jvm_check test
-      - name: Prepare exact Scale3x baseline for native parity
+      - name: Prepare exact Scale3x and Jinc2 baselines for native parity
         run: python3 scripts/prepare_scale3x_native_audit.py --upstream .shader-upstream --snapshots "$RUNNER_TEMP/external-graphs"
       - uses: actions/upload-artifact@v4
         with:
