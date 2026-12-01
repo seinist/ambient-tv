@@ -15,15 +15,10 @@ internal object GameHdrDisplayProbe {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return GameHdrDisplayCapabilities()
         return runCatching {
             val display = ContextCompat.getDisplayOrDefault(context)
-            val hdr = display.hdrCapabilities ?: return GameHdrDisplayCapabilities()
-            // Since Android 14, the *current display mode* can advertise a narrower
-            // set than the panel as a whole (e.g. 4K/120 Hz with HDR disabled).
+            if (!display.isValid) return GameHdrDisplayCapabilities()
             @Suppress("DEPRECATION")
-            val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                display.mode.supportedHdrTypes.toSet()
-            } else {
-                hdr.supportedHdrTypes.toSet()
-            }
+            val hdr = display.hdrCapabilities ?: return GameHdrDisplayCapabilities()
+            val types = com.ambient.tv.ui.display.enabledHdrTypesForDisplay(display, hdr)
 
             GameHdrDisplayCapabilities(
                 hdr10 = Display.HdrCapabilities.HDR_TYPE_HDR10 in types,
@@ -38,3 +33,4 @@ internal object GameHdrDisplayProbe {
         }.getOrDefault(GameHdrDisplayCapabilities())
     }
 }
+

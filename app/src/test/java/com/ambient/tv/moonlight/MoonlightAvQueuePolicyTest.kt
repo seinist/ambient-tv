@@ -15,6 +15,19 @@ class MoonlightAvQueuePolicyTest {
         assertNull(moonlightProjectAudioHead(10000, now, 0, 100, 48000, now))
     }
 
+    @Test fun unsignedPlaybackHeadRejectsResetAndFramesNotWrittenByOwner() {
+        val cycle = 0x1_0000_0000L
+        assertEquals(480L, moonlightUnwrapAudioHead(480L, 240L, 0L, 960L))
+        assertEquals(cycle + 20L, moonlightUnwrapAudioHead(20L, cycle - 10L, 0L, cycle + 100L))
+        assertEquals(cycle + 40L, moonlightUnwrapAudioHead(40L, 20L, cycle, cycle + 100L))
+        assertNull(moonlightUnwrapAudioHead(0L, 240L, 0L, 960L))
+        assertNull(moonlightUnwrapAudioHead(500L, 240L, 0L, 480L))
+        assertNull(moonlightUnwrapAudioHead(20L, cycle - 10L, 0L, cycle - 1L))
+        assertNull(moonlightUnwrapAudioHead(-1L, 0L, 0L, 960L))
+        // A newly opened or intentionally flushed owner restarts from zero.
+        assertEquals(0L, moonlightUnwrapAudioHead(0L, 0L, 0L, 0L))
+    }
+
     private fun audio(now: Long, delay: Double = 75.0, underruns: Int = 0, timestamp: Boolean = true) =
         MoonlightAudioMetrics(rate = 48000, estimatedQueuedMs = delay, nativeQueuedMs = 10,
             underruns = underruns, sampledAtNanos = now, timestampBacked = timestamp)
@@ -34,6 +47,24 @@ class MoonlightAvQueuePolicyTest {
         val now = 31_000_000_000L
         assertEquals(0, policy.sample(now, audio(now, underruns = 1), video(now), 0).reductionMs)
         assertEquals(0, policy.sample(now + 1, audio(now + 1, underruns = 1), video(now + 1), 0).reductionMs)
+    }
+
+    @Test fun unknownNativeQueueClearsBalanceAndRequiresNewEvidence() {
+        val policy = MoonlightAvQueuePolicy()
+        for (i in 1L..3L) {
+            val now = i * 1_000_000_000L
+            policy.sample(now, audio(now), video(now), 0)
+        }
+        val now = 4_000_000_000L
+        val unknown = policy.sample(now, audio(now).copy(nativeQueuedMs = -1), video(now), 0)
+        assertNull(unknown.differenceMs)
+        assertEquals(0, unknown.reductionMs)
+        for (i in 5L..6L) {
+            val time = i * 1_000_000_000L
+            assertEquals(0, policy.sample(time, audio(time), video(time), 0).reductionMs)
+        }
+        val time = 7_000_000_000L
+        assertEquals(5, policy.sample(time, audio(time), video(time), 0).reductionMs)
     }
 
     @Test fun noCorrectionForStaleUnreliableOrVideoBackloggedSamples() {
@@ -88,6 +119,9 @@ class MoonlightAvQueuePolicyTest {
         assertFalse(moonlightAudioBudgetExhausted(10, 34.0, 50.0))
         assertTrue(moonlightAudioBudgetExhausted(10, 40.0, 50.0))
         assertTrue(moonlightAudioBudgetExhausted(10, Double.NaN, 50.0))
+        // Missing JNI telemetry must not silence an otherwise healthy local sink.
+        assertFalse(moonlightAudioBudgetExhausted(-1, 34.0, 50.0))
+        assertTrue(moonlightAudioBudgetExhausted(-1, 50.0, 50.0))
     }
 
     @org.junit.Test fun pcmWriteAlignmentAndConservativeQueueProjection() {

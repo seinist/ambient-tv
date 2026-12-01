@@ -146,14 +146,7 @@ public:
         rp.pDependencies = deps;
         result = d_.create_render_pass(device_, &rp, nullptr, &render_pass_);
         if (result != VK_SUCCESS) return fail(result);
-        VkFramebufferCreateInfo fb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-        fb.renderPass = render_pass_;
-        fb.attachmentCount = 1;
-        fb.pAttachments = &output;
-        fb.width = width;
-        fb.height = height;
-        fb.layers = 1;
-        result = d_.create_framebuffer(device_, &fb, nullptr, &framebuffer_);
+        result = attach_output_retired(output, width, height);
         if (result != VK_SUCCESS) return fail(result);
 
         VkShaderModule modules[2]{};
@@ -216,6 +209,32 @@ public:
         return VK_SUCCESS;
     }
 
+    // A compatible render pass and pipeline do not depend on target extent:
+    // viewport/scissor are dynamic. Before changing the owned RGB image,
+    // retire its framebuffer, while keeping descriptor and pipeline state.
+    // These operations require full conversion AND consumer retirement.
+    void detach_output_retired() {
+        if (framebuffer_) d_.destroy_framebuffer(device_, framebuffer_, nullptr);
+        framebuffer_ = VK_NULL_HANDLE;
+        extent_ = {};
+    }
+
+    VkResult attach_output_retired(VkImageView output, uint32_t width, uint32_t height) {
+        if (!render_pass_ || framebuffer_ || !output || !width || !height)
+            return VK_ERROR_INITIALIZATION_FAILED;
+        VkFramebufferCreateInfo fb{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+        fb.renderPass = render_pass_;
+        fb.attachmentCount = 1;
+        fb.pAttachments = &output;
+        fb.width = width;
+        fb.height = height;
+        fb.layers = 1;
+        const VkResult result = d_.create_framebuffer(device_, &fb, nullptr, &framebuffer_);
+        if (result != VK_SUCCESS) return result;
+        extent_ = {width, height};
+        return VK_SUCCESS;
+    }
+
     // Only on a fully retired slot, with an image view using the identical
     // immutable YCbCr conversion. Retain the pipeline and framebuffer.
     bool rebind_input(VkImageView input) {
@@ -235,7 +254,7 @@ public:
     // Normalized crop covers exactly the visible decoder image. No hidden GL flip.
     // Orientation/display scaling remain in VLC/libplacebo, not this conversion.
     bool record(VkCommandBuffer cmd, const float (&crop)[4]) const {
-        if (!cmd || !pipeline_ || !(crop[0] >= 0 && crop[1] >= 0 && crop[2] > 0 && crop[3] > 0 &&
+        if (!cmd || !pipeline_ || !framebuffer_ || !(crop[0] >= 0 && crop[1] >= 0 && crop[2] > 0 && crop[3] > 0 &&
             crop[0] + crop[2] <= 1.000001f && crop[1] + crop[3] <= 1.000001f)) return false;
         VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         begin.renderPass = render_pass_;
@@ -258,7 +277,7 @@ private:
     VkResult fail(VkResult result) { reset(); return result; }
     void reset() {
         if (pipeline_) d_.destroy_pipeline(device_, pipeline_, nullptr);
-        if (framebuffer_) d_.destroy_framebuffer(device_, framebuffer_, nullptr);
+        detach_output_retired();
         if (render_pass_) d_.destroy_render_pass(device_, render_pass_, nullptr);
         if (pool_) d_.destroy_pool(device_, pool_, nullptr);
         if (pipeline_layout_) d_.destroy_pipeline_layout(device_, pipeline_layout_, nullptr);

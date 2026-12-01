@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Unbekannt</string>
+    <string name="game_audio_format_metric">Spiel-Audioformat</string>
+    <string name="game_audio_queue_metric">Spiel-Audiopuffer</string>
+    <string name="game_audio_drops_metric">Spiel-Audioverluste</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d Kanäle</string>
+    <string name="game_audio_device_line">Gerät %1$s · Burst %2$s · Callback %3$s Frames</string>
+    <string name="game_audio_queue_line">App-Puffer: %1$.1f ms (%2$d/%3$d Frames)</string>
+    <string name="game_audio_sink_buffer_line">Ausgabepuffergröße: %1$.1f ms (keine Ausgabelatenz)</string>
+    <string name="game_audio_drops_line">Fehlend %1$d · verworfen %2$d PCM-Frames · Xruns %3$s</string>
+    <string name="game_audio_timing_metric">Spiel-Audio-Timing</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Geschätzte Ausgabeverzögerung %1$s · Resamplingfaktor %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d Messungen)</string>
+</resources>

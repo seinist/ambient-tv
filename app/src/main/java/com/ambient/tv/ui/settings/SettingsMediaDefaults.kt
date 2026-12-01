@@ -72,7 +72,7 @@ internal fun SettingsAudioDefaults(state: SettingsUiState, model: SettingsViewMo
             backend = renderer,
             // Untouched "source" profiles still follow the stored former global switch.
             sourcePassthrough = state.mediaAudioPassthroughEnabled,
-            supportsNight = renderer != "vlc" || vlcNightAvailable,
+            supportsNight = audioEditorSupportsNight(renderer, vlcNightAvailable),
             selectProfile = { model.onAudioSettingsChanged(state.audioSettings.copy(selectedProfile = it)) },
             change = { model.onAudioSettingsChanged(state.audioSettings.updateForRoute(it, route.profile)) },
             trackPreference = { model.onAudioSettingsChanged(state.audioSettings.copy(tracks = it)) },

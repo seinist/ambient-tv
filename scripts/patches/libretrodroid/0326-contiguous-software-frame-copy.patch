@@ -1,0 +1,21 @@
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -80,9 +80,16 @@
+         const auto a = reinterpret_cast<uintptr_t>(src), b = reinterpret_cast<uintptr_t>(dst);
+         const auto limit = std::numeric_limits<uintptr_t>::max();
+         if (input > limit-a || output > limit-b || (a < b+output && b < a+input)) return false;
++        const size_t row = size_t(w) * bytes;
++        // Exact tightly packed images can use a single optimized copy, but
++        // never include row padding or bypass the legacy 1555 conversion.
++        if (format != RETRO_PIXEL_FORMAT_0RGB1555 && srcPitch == row && dstPitch == row) {
++            std::memcpy(dst,src,input);
++            return true;
++        }
+         for (unsigned y=0;y<h;++y) {
+             const auto* in = static_cast<const uint8_t*>(src) + size_t(y)*srcPitch;
+             auto* out = static_cast<uint8_t*>(dst) + size_t(y)*dstPitch;
+             if (format != RETRO_PIXEL_FORMAT_0RGB1555) {
+-                std::memcpy(out,in,size_t(w)*bytes);
++                std::memcpy(out,in,row);
+             } else {

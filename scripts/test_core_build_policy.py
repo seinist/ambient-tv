@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import struct
 import unittest
-from core_acceleration_audit import AUDITED, audit_acceleration, compiler_commands, defines, requirements
+from core_acceleration_audit import AUDITED, audit_acceleration, compiler_commands, compile_source, defines, requirements
 from unittest.mock import patch
 from core_link_evidence import target_commands
 
@@ -14,6 +14,225 @@ from core_build_policy import (REQUIRED_EXPORTS, audit_commands, ndk_flags, plan
 class CoreBuildPolicyTest(unittest.TestCase):
     def setUp(self):
         self.catalog = json.loads((Path(__file__).resolve().parents[1] / "cores/cores.json").read_text())
+
+    def test_citra_arm64_dynarmic_honors_scoped_legacy_cmake_options(self):
+        import shutil
+        import subprocess
+        from core_citra_arm64 import DYNARMIC_CMAKE_INTEGRATION
+
+        cmake = shutil.which("cmake")
+        ninja = shutil.which("ninja")
+        compiler = shutil.which("clang++") or shutil.which("c++")
+        if not (cmake and ninja and compiler):
+            self.skipTest("CMake, Ninja and a C++ compiler required")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            dependency = source / "ambient-dynarmic"
+            dependency.mkdir(parents=True)
+            # Match the pinned project's policy baseline and option defaults.
+            (dependency / "CMakeLists.txt").write_text(
+                'cmake_minimum_required(VERSION 3.12)\n'
+                'project(dynarmic LANGUAGES CXX)\n'
+                'option(DYNARMIC_TESTS "Build tests" ON)\n'
+                'option(DYNARMIC_USE_BUNDLED_EXTERNALS "Bundled" OFF)\n'
+                'option(DYNARMIC_USE_PRECOMPILED_HEADERS "PCH" ON)\n'
+                'option(DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT "W^X" OFF)\n'
+                'file(WRITE "${CMAKE_BINARY_DIR}/options.txt" '
+                '"${DYNARMIC_TESTS};${DYNARMIC_USE_BUNDLED_EXTERNALS};'
+                '${DYNARMIC_USE_PRECOMPILED_HEADERS};${DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT}")\n'
+                'add_library(dynarmic STATIC core.cpp)\n'
+                'if(DYNARMIC_USE_PRECOMPILED_HEADERS)\n'
+                '  target_precompile_headers(dynarmic PRIVATE <vector>)\n'
+                'endif()\n')
+            (dependency / "core.cpp").write_text("int dynarmic_fixture() { return 7; }\n")
+            (source / "CMakeLists.txt").write_text(
+                'cmake_minimum_required(VERSION 3.12)\n'
+                'project(fixture LANGUAGES CXX)\n'
+                'set(ANDROID ON)\nset(ARCHITECTURE_ARM64 ON)\n'
+                + DYNARMIC_CMAKE_INTEGRATION +
+                '\nendif()\n'
+                'if(DEFINED CMAKE_POLICY_DEFAULT_CMP0077)\n'
+                '  message(FATAL_ERROR "Dynarmic policy leaked outside its function")\n'
+                'endif()\n')
+            for stale_cache in (False, True):
+                with self.subTest(stale_cache=stale_cache):
+                    build = root / ("cached" if stale_cache else "fresh")
+                    flags = (["-DDYNARMIC_TESTS:BOOL=ON",
+                              "-DDYNARMIC_USE_BUNDLED_EXTERNALS:BOOL=OFF",
+                              "-DDYNARMIC_USE_PRECOMPILED_HEADERS:BOOL=ON",
+                              "-DDYNARMIC_ENABLE_NO_EXECUTE_SUPPORT:BOOL=OFF"]
+                             if stale_cache else [])
+                    subprocess.run([cmake, "-S", str(source), "-B", str(build),
+                                    "-G", "Ninja", "-DCMAKE_CXX_COMPILER=" + compiler,
+                                    "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", *flags],
+                                   check=True, capture_output=True, text=True)
+                    self.assertEqual((build / "options.txt").read_text(), "OFF;ON;OFF;ON")
+                    commands = json.loads((build / "compile_commands.json").read_text())
+                    self.assertEqual(len(commands), 1)
+                    self.assertNotIn("cmake_pch", commands[0]["command"])
+                    subprocess.run([cmake, "--build", str(build), "--target", "dynarmic"],
+                                   check=True, capture_output=True, text=True)
+
+    def test_melonds_vulkan_shader_contract(self):
+        from core_melonds_vulkan import translate
+        vs = ("#version 140\nin vec2 vPosition;\nuniform uint uDepth;\n"
+              "void main() { gl_Position = vec4(vPosition, "
+              "(float(uDepth) / 8388608.0) - 1.0, 1.0); }\n")
+        fs = ("#version 140\nuniform uvec4 uColor;\nuniform uint uOpaquePolyID;\n"
+              "uniform uint uFogFlag;\nout vec4 oColor;\nout vec4 oAttr;\n")
+        vertex, va = translate("3DClearVS", vs)
+        fragment, fa = translate("3DClearFS", fs)
+        self.assertEqual(va["push_layout"], fa["push_layout"])
+        for shader in (vertex, fragment):
+            self.assertIn("layout(offset=0) uint uDepth;", shader)
+            self.assertIn("layout(offset=16) uvec4 uColor;", shader)
+            self.assertIn("layout(offset=32) uint uOpaquePolyID;", shader)
+            self.assertIn("layout(offset=36) uint uFogFlag;", shader)
+        self.assertIn("float(uDepth) / 16777216.0", vertex)
+        self.assertIn("layout(location=0) in vec2 vPosition;", vertex)
+        self.assertIn("layout(location=1) out vec4 oAttr;", fragment)
+        with self.assertRaises(ValueError):
+            translate("3DClearVS", vs.replace("uniform uint uDepth;", "uniform float uDepth;"))
+        with self.assertRaises(ValueError):
+            translate("3DClearFS", fs.replace("out vec4 oAttr;", "out vec4 unknown;"))
+
+    def test_melonds_raster_preflight_rejects_interface_drift(self):
+        from core_melonds_vulkan import preflight_raster_sources
+        from copy import deepcopy
+        varying = {"name": "fColor", "type": "vec4", "interpolation": ""}
+        vertex = {"bindings": {}, "descriptor_counts": {},
+                  "interfaces": {"in": {0: {}}, "out": {0: varying}}}
+        fragment = {"bindings": {}, "descriptor_counts": {},
+                    "interfaces": {"in": {0: varying}, "out": {0: {}}}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shaders = root / "src/OpenGL_shaders"
+            shaders.mkdir(parents=True)
+            for name in ("3DClearVS", "3DClearFS"):
+                (shaders / (name + ".glsl")).write_text("fixture")
+            with patch("core_melonds_vulkan.PROGRAMS", (("clear", "3DClearVS", "3DClearFS", False),)):
+                def run(v, f):
+                    with patch("core_melonds_vulkan.translate", side_effect=[("", v), ("", f)]):
+                        preflight_raster_sources(root)
+                run(vertex, fragment)
+                for side, direction, location in (("vertex", "in", 1), ("fragment", "out", 2)):
+                    v, f = deepcopy(vertex), deepcopy(fragment)
+                    (v if side == "vertex" else f)["interfaces"][direction][location] = {}
+                    with self.assertRaisesRegex(ValueError, "packed vertex ABI|sparse output"):
+                        run(v, f)
+                for field, value in (("name", "fZ"), ("type", "vec3"), ("interpolation", "flat")):
+                    f = deepcopy(fragment)
+                    f["interfaces"]["in"][0][field] = value
+                    with self.assertRaisesRegex(ValueError, "vertex/fragment interface mismatch"):
+                        run(vertex, f)
+                f = deepcopy(fragment)
+                f["interfaces"]["in"].clear()
+                with self.assertRaisesRegex(ValueError, "vertex/fragment interface mismatch"):
+                    run(vertex, f)
+
+    def test_melonds_native_savestate_preserves_legacy_callbacks(self):
+        import subprocess
+        from core_melonds_vulkan_wrapper import prepare_native_engine, NATIVE_ENGINE_SOURCES
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "src").mkdir()
+            # Keep the full set of production anchors explicit and compile
+            # their actual transformed legacy callbacks, including bank remap.
+            fixture = Path(__file__).resolve().parent / "native_melonds/legacy_engine_fixture"
+            for name in ("GPU.h", "GPU.cpp"):
+                (root / "src" / name).write_text((fixture / name).read_text())
+            self.assertEqual(set(NATIVE_ENGINE_SOURCES), {"src/GPU.h", "src/GPU.cpp"})
+            prepare_native_engine(root)
+            output = root / "savestate"
+            subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                            str(root / "src/GPU.cpp"), "-o", str(output)], check=True)
+            subprocess.run([str(output)], check=True)
+            with self.assertRaises(ValueError):
+                prepare_native_engine(root)
+
+    def test_melonds_candidate_uses_single_shared_header(self):
+        import subprocess
+        from build_melonds_gles_candidate import install_native_headers
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "engine"
+            shared = source / "src"
+            native = shared / "ambient_vulkan_candidate"
+            headers = Path(directory) / "headers"
+            native.mkdir(parents=True)
+            headers.mkdir()
+            content = "#pragma once\nstruct DsSharedHeader {};\n"
+            (headers / "ambient_ds_shared.h").write_text(content)
+            (shared / "ambient_ds_shared.h").write_text(content)
+            (headers / "ambient_vulkan_fixture.h").write_text(
+                '#pragma once\n#include "ambient_ds_shared.h"\n')
+            install_native_headers(source, native, headers)
+            self.assertFalse((native / "ambient_ds_shared.h").exists())
+            self.assertTrue((native / "ambient_vulkan_fixture.h").is_file())
+            fixture = shared / "fixture.cpp"
+            fixture.write_text('#include "ambient_ds_shared.h"\n'
+                               '#include "ambient_vulkan_candidate/ambient_vulkan_fixture.h"\n')
+            subprocess.run(["c++", "-std=c++17", "-Werror", "-fsyntax-only",
+                            "-I", str(shared), str(fixture)], check=True)
+            (shared / "ambient_ds_shared.h").write_text("stale")
+            with self.assertRaisesRegex(ValueError, "Shared renderer header differs"):
+                install_native_headers(source, native, headers)
+
+    def test_melonds_gles_candidate_contracts(self):
+        import shutil
+        import subprocess
+        from core_melonds_gles import prepare_pixel_calls, prepare_3d_ubo, prepare_3d
+        core = next(c for c in self.catalog["cores"] if c["core"] == "melondsds")
+        engine = core["melonds_engine"]
+        job = plan(self.catalog, "workflow_dispatch", "refs/heads/main", False,
+                   cores="melondsds", abis="arm64-v8a")["include"][0]
+        self.assertIn("-DMELONDS_REPOSITORY_TAG=" + engine["commit"], job["args"])
+        self.assertIn("-DMELONDS_REPOSITORY_URL=" + engine["repo"], job["args"])
+        self.assertNotIn("melonds_engine", job)
+        from copy import deepcopy
+        updated = deepcopy(self.catalog)
+        next(c for c in updated["cores"] if c["core"] == "melondsds")["melonds_engine"]["commit"] = "b"*40
+        changed = plan(updated, "workflow_dispatch", "refs/heads/main", False,
+                       cores="melondsds", abis="arm64-v8a")["include"][0]
+        self.assertEqual(job["commit"], changed["commit"])
+        self.assertNotEqual(job["args"], changed["args"])
+        self.assertIn("-DMELONDS_REPOSITORY_TAG=" + "b"*40, changed["args"])
+        compiler = shutil.which("c++")
+        self.assertIsNotNone(compiler, "C++ compiler required for melonDS GLES contract tests")
+        base = Path(__file__).resolve().parent / "native_melonds"
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ("ambient_gles_contract_test", "ambient_gles_pixels_test"):
+                binary = Path(directory) / name
+                subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                                "-I", str(base), str(base / (name + ".cpp")),
+                                "-o", str(binary)], check=True)
+                subprocess.run([str(binary)], check=True, timeout=10)
+        fixture = ('#include "GPU_OpenGL.h"\n'
+                   'glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, Tex, 0);\n'
+                   'glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, 256, 256, 0, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, nullptr);\n'
+                   'glTexSubImage2D(GL_TEXTURE_2D,0,0,0,256,256,GL_RGBA,\n'
+                   ' GL_UNSIGNED_SHORT_1_5_5_5_REV, data);\n')
+        expected = {"attachments": 1, "alloc2d": 1, "upload2d": 1}
+        output = prepare_pixel_calls(fixture, "fixture", expected)
+        self.assertIn("ambientAttach2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, Tex, 0);", output)
+        self.assertIn("ambientAllocate5551_2D(GL_TEXTURE_2D", output)
+        self.assertIn("ambientUpload5551_2D(GL_TEXTURE_2D", output)
+        with self.assertRaises(ValueError):
+            prepare_pixel_calls(fixture.replace("nullptr", "data"), "fixture", expected)
+        with self.assertRaises(ValueError):
+            prepare_pixel_calls(fixture + "glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, Other, 0);", "fixture", expected)
+        ubo = ("    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);\n"
+               "    if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));\n"
+               "    glUnmapBuffer(GL_UNIFORM_BUFFER);")
+        self.assertIn("glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(ShaderConfig), &ShaderConfig);",
+                      prepare_3d_ubo(ubo))
+        # The focused UBO test must not weaken full-source anchor validation.
+        with self.assertRaisesRegex(ValueError, "shared DS geometry header"):
+            prepare_3d(ubo)
+        with self.assertRaisesRegex(ValueError, "3D UBO update"):
+            prepare_3d_ubo(ubo.replace("glUnmapBuffer", "otherUnmap"))
+        with self.assertRaisesRegex(ValueError, "3D UBO update"):
+            prepare_3d_ubo(ubo + "\n" + ubo)
 
     def test_citra_ci_version_template_accepts_empty_repository(self):
         import tempfile
@@ -44,12 +263,12 @@ class CoreBuildPolicyTest(unittest.TestCase):
             self.assertTrue(patched_sources(core["core"], "arm64-v8a", "optimized"))
         self.assertIn("Common/Thread/ThreadManager.cpp", patched_sources("ppsspp", "arm64-v8a", "optimized"))
         self.assertIn("src/memfile.h", patched_sources("noods", "arm64-v8a", "baseline"))
-        self.assertFalse(patched_sources("picodrive", "x86", "optimized"))
+        self.assertEqual(patched_sources("picodrive", "x86", "optimized"), {"pico/sound/mix.c"})
         self.assertNotIn("libco/arm.c", patched_sources("bsnes", "arm64-v8a", "optimized"))
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root/"a.d").write_text("a.o: src/a.cpp \\\n src/b.h\nsrc/b.h:\n")
-            self.assertEqual(source_dependencies(["-c", "src/a.cpp", "-MF", "a.d"], root),
+            self.assertEqual(source_dependencies(["-MMD", "-c", "src/a.cpp", "-MF", "a.d"], root),
                              {root/"src/a.cpp", root/"src/b.h"})
 
     def test_pgo_acceleration_matches_optimized(self):
@@ -86,6 +305,47 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(all(item["profile"] == "baseline" for item in matrix))
         self.assertEqual(len({item["artifact"] for item in matrix}), len(matrix))
 
+    def test_catalog_rejects_malformed_field_types(self):
+        from copy import deepcopy
+        from core_build_policy import validate_catalog
+        validate_catalog(self.catalog)
+        fixture = {"abis": ["arm64-v8a"], "cores": [
+            {"core": "fixture", "repo": "https://github.com/example/core",
+             "commit": "a" * 40, "build": "ndk", "jni": "."}]}
+        validate_catalog(fixture)
+        malformed = (None, True, 17, [], {}, ["arm64-v8a"], {"arm64-v8a": True})
+        for field in ("core", "repo", "commit", "build", "jni", "extended"):
+            for value in malformed:
+                if field == "extended" and isinstance(value, bool):
+                    continue
+                broken = deepcopy(fixture)
+                broken["cores"][0][field] = value
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    validate_catalog(broken)
+        for value in (None, True, 17, "arm64-v8a", [], {}, {"arm64-v8a": True},
+                      [None], [[]], [{}], ["arm64-v8a", "arm64-v8a"]):
+            broken = deepcopy(fixture)
+            broken["cores"][0]["abis"] = value
+            with self.subTest(core_abis=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+            broken = deepcopy(fixture)
+            broken["abis"] = value
+            with self.subTest(catalog_abis=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+        for value in ("", " ", "../outside", "/absolute", "foo/../bar"):
+            broken = deepcopy(fixture)
+            broken["cores"][0]["jni"] = value
+            with self.subTest(jni=value), self.assertRaises(ValueError):
+                validate_catalog(broken)
+        broken = deepcopy(fixture)
+        del broken["cores"][0]["jni"]
+        with self.assertRaises(ValueError):
+            validate_catalog(broken)
+        for flag in (True, False):
+            valid = deepcopy(fixture)
+            valid["cores"][0].update(extended=flag, abis=["arm64-v8a"])
+            self.assertEqual(validate_catalog(valid)[2], ["fixture"])
+
     def test_catalog_matches_app_and_abi_restrictions(self):
         import re
         app = (Path(__file__).resolve().parents[1] / "app/src/main/java/com/ambient/tv/games/GameSystems.kt").read_text()
@@ -111,21 +371,28 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(all(item["artifact"].startswith("candidate-") for item in matrix))
 
     def test_pr_comparison(self):
-        matrix = plan(self.catalog, "pull_request", "refs/pull/1/merge", False)["include"]
+        matrix = plan(self.catalog, "pull_request", "refs/pull/1/merge", False,
+                      pr_diagnostics_only=True)["include"]
         self.assertLessEqual(len(matrix), 256)
         self.assertEqual({item["core"] for item in matrix if item["profile"] == "core-hotpaths"},
                          {core["core"] for core in self.catalog["cores"] if not core.get("extended")} - {"picodrive", "snes9x2010"})
         self.assertIn(("picodrive", "picodrive-sh2"), {(j["core"], j["profile"]) for j in matrix})
         self.assertIn(("snes9x2010", "snes9x2010-threaded"), {(j["core"], j["profile"]) for j in matrix})
+        # The reusable PR workflow builds each public profile in ABI shards.
+        public = []
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            for abi in (["arm64-v8a"] if profile == "optimized-a57" else self.catalog["abis"]):
+                public += plan(self.catalog, "workflow_dispatch", "refs/heads/feature", False,
+                               abis=abi, profile=profile)["include"]
         for core in self.catalog["cores"]:
-            if core.get("extended"):
-                actual = {(item["abi"], item["profile"]) for item in matrix if item["core"] == core["core"]}
-                expected = {(abi, profile) for abi in core.get("abis", self.catalog["abis"])
-                            for profile in ("baseline", "optimized")}
+            actual = {(item["abi"], item["profile"]) for item in public if item["core"] == core["core"]}
+            supported = core.get("abis", self.catalog["abis"])
+            expected = {(abi, profile) for abi in supported for profile in ("baseline", "optimized")}
+            if "arm64-v8a" in supported:
                 expected.add(("arm64-v8a", "optimized-a57"))
-                self.assertEqual(actual, expected)
+            self.assertEqual(actual, expected)
         self.assertEqual({item["profile"] for item in matrix},
-                         {"baseline", "thinlto", "picodrive-sh2", "tune-a57", "o3", "o3-thinlto", "snes9x2010-threaded", "core-hotpaths", "optimized", "optimized-a57"})
+                         {"thinlto", "picodrive-sh2", "tune-a57", "o3", "o3-thinlto", "snes9x2010-threaded", "core-hotpaths"})
         self.assertEqual(len({item["artifact"] for item in matrix}), len(matrix))
         self.assertEqual([item["makevars"] for item in matrix if item["profile"] == "picodrive-sh2"], ["use_sh2drc=1"])
 
@@ -160,11 +427,24 @@ class CoreBuildPolicyTest(unittest.TestCase):
             coroutine = "#include <stdlib.h>\n#include <assert.h>\ntypedef void *cothread_t;\n#define ASM_PREFIX \"\"\nstatic long long co_active_buffer[64];\nstatic cothread_t co_active_handle = 0;\ncothread_t co_active(void) { if (!co_active_handle) co_active_handle = &co_active_buffer; return co_active_handle; }\nstatic void crash(void) { abort(); }\ncothread_t co_create(unsigned int size, void (*entrypoint)(void)) {\n    co_active(); size += 512; size &= ~15;\n    void *h = malloc(size);\n    long long *p = (long long*)((char*)h + size);\n    *--p = (long long)crash; *--p = (long long)entrypoint; *(long long*)h = (long long)p;\n    return h;\n}\nvoid co_delete(cothread_t h) { free(h); }\n__asm__(\n\".intel_syntax noprefix         \\n\"\n\".globl \" ASM_PREFIX \"co_switch              \\n\"\nASM_PREFIX \"co_switch:                     \\n\"\n\"mov rsi, [rip+\" ASM_PREFIX \"co_active_handle]\\n\"\n\"mov [rsi],rsp                  \\n\"\n\"mov [rsi+0x08],rbp             \\n\"\n\"mov [rsi+0x10],rbx             \\n\"\n\"mov [rsi+0x18],r12             \\n\"\n\"mov [rsi+0x20],r13             \\n\"\n\"mov [rsi+0x28],r14             \\n\"\n\"mov [rsi+0x30],r15             \\n\"\n\"mov [rip+\" ASM_PREFIX \"co_active_handle], rdi\\n\"\n\"mov rsp,[rdi]                  \\n\"\n\"mov rbp,[rdi+0x08]             \\n\"\n\"mov rbx,[rdi+0x10]             \\n\"\n\"mov r12,[rdi+0x18]             \\n\"\n\"mov r13,[rdi+0x20]             \\n\"\n\"mov r14,[rdi+0x28]             \\n\"\n\"mov r15,[rdi+0x30]             \\n\"\n\"ret                            \\n\"\n\".att_syntax                    \\n\"\n);\n"
             recipe = root / "jni/Android.mk"
             launcher = root / "jni/ambient-mupen-cc"
+            rdp = root.parent / "mupen64plus-video-paraLLEl/rdp.cpp"
+            rdp.parent.mkdir()
+            rdp_source = ("extern retro_environment_t environ_cb;\n" +
+                          "vulkan->set_image(vulkan->handle, &retro_images[index], 0, nullptr, VK_QUEUE_FAMILY_IGNORED);\n" * 2) + ("static uint64_t pending_timeline_value, timeline_value;\n"
+                "\t//frontend->wait_for_timeline(pending_timeline_value);\n\t//pending_timeline_value = timeline_value;\n"
+                "\ttimeline_value = 0;\n\tpending_timeline_value = 0;\n"
+                "\ttimeline_value = frontend->signal_timeline();\n\n"
+                "frontend->wait_for_timeline(frontend->signal_timeline());\n"
+                "auto image = frontend->scanout(opts);\n"
+                "frontend->begin_frame_context();\n")
             for profile in ("baseline", "optimized", "optimized-a57", "thinlto"):
                 recipe.write_text(original)
                 amd64.write_text(coroutine)
                 launcher.unlink(missing_ok=True)
+                rdp.write_text(rdp_source)
                 prepare_ndk(root, "mupen64plus_next_gles3", profile)
+                self.assertEqual(rdp.read_text().count("environ_cb(0x24154u, &proof)"), 2)
+                self.assertEqual(rdp.read_text().count("environ_cb(0x24155u, &lease)"), 2)
                 if profile == "baseline":
                     self.assertEqual(recipe.read_text(), original)
                     self.assertFalse(launcher.exists())
@@ -189,6 +469,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
                                 str(library), "-Wl,-rpath," + str(root), "-o", str(executable)], check=True)
                 subprocess.run([str(executable)], check=True, timeout=10)
             recipe.write_text("changed")
+            rdp.write_text(rdp_source)
             with self.assertRaises(ValueError):
                 prepare_ndk(root, "mupen64plus_next_gles3", "optimized")
             # Exercise the actual generated launcher with an argument recorder
@@ -330,6 +611,64 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertTrue(audit_acceleration(pico+[["-DDRC_SH2", "-c", "src/cpu/sh2/compiler.c"]],
                                           "picodrive", "arm64-v8a", "picodrive-sh2")["sh2_dynarec"])
 
+    def test_compile_source_ignores_non_source_operands(self):
+        cases = [
+            (["-c", "-include", "forced.c", "src/core.cpp", "-o", "out.o"], "src/core.cpp"),
+            (["-include", "forced.c", "src/core.cpp", "-c", "-MF", "deps.c", "-MT", "target.c"], "src/core.cpp"),
+            (["-c", "-I", "include.c", "-imacros", "macros.c", "-Xclang", "forwarded.c", "actual.S"], "actual.S"),
+            (["-c", "-include", "forced.c", "actual.txt"], None),
+            (["-c", "a.c", "b.c"], None),
+            (["-c", "foo.c", "-o"], None),
+            (["-c", "--", "-name.c"], "-name.c"),
+            (["-c", "asm.asm", "-f", "elf64", "-o", "asm.o", "asm.asm"], "asm.asm"),
+            (["-c", "src\\cpu.c"], "src/cpu.c"),
+            (["-shared", "a.c"], None),
+            (["-c", "src/a.c", "-D", "NAME=other.c", "-o", "output.c"], "src/a.c"),
+        ]
+        for args, expected in cases:
+            with self.subTest(args=args):
+                self.assertEqual(compile_source(args), expected)
+
+    def test_compile_source_requires_real_object_action(self):
+        for action in ("-E", "-S", "-M", "-MM", "-fsyntax-only", "-###",
+                       "--analyze", "-analyze", "-emit-ast", "-rewrite-objc",
+                       "-extract-api", "--help", "--version"):
+            for args in ([action, "-c", "core.c"], ["-c", "core.c", action]):
+                with self.subTest(args=args):
+                    self.assertIsNone(compile_source(args))
+        for option in ("-o", "-include", "-Xclang", "-Xassembler", "-Xlinker",
+                       "-Xpreprocessor", "-Xanalyzer", "-mllvm", "-D", "-U"):
+            with self.subTest(option=option):
+                self.assertIsNone(compile_source([option, "-c", "core.c"]))
+        self.assertIsNone(compile_source(["--", "-c", "core.c"]))
+        for args in (["-c", "core.c", "-MD", "-MF", "core.d"],
+                     ["-c", "core.c", "-MMD", "-MP"],
+                     ["-c", "core.c", "-o", "-S"],
+                     ["-c", "core.c", "-D", "-E"],
+                     ["-c", "--", "-S", "core.c"]):
+            with self.subTest(args=args):
+                self.assertEqual(compile_source(args), "core.c")
+        log = ("clang -DHAVE_DYNAREC -DMMAP_JIT_CACHE -E -c cpu_threaded.c\n"
+               "clang -c arm/arm64_stub.S -o b.o\n")
+        with self.assertRaisesRegex(ValueError, "missing compiled acceleration evidence"):
+            audit_acceleration(list(compiler_commands(log)), "gpsp", "arm64-v8a", "baseline")
+
+    def test_acceleration_macros_ignore_driver_operands(self):
+        for option in ("-o", "-include", "-imacros", "-MF", "-MT", "-Xlinker",
+                       "-Xassembler", "-mllvm"):
+            with self.subTest(option=option):
+                self.assertEqual(defines([option, "-DFAKE=1"]), {})
+                self.assertEqual(defines(["-DREAL=1", option, "-UREAL"]), {"REAL": "1"})
+        self.assertEqual(defines(["-DREAL=1", "--", "-UREAL", "-DFAKE"]), {"REAL": "1"})
+        self.assertEqual(defines(["-DREAL=1", "-Xclang", "-UREAL"]), {})
+        self.assertEqual(defines(["-DREAL=1", "-Xpreprocessor", "-U", "-Xpreprocessor", "REAL"]), {})
+        self.assertEqual(defines(["-DREAL=1", "-Wp,-UREAL"]), {})
+        self.assertEqual(defines(["-D", "REAL=1", "-U", "REAL", "-DREAL=2"]), {"REAL": "2"})
+        log = ("clang -c cpu_threaded.c -DHAVE_DYNAREC -o -DMMAP_JIT_CACHE\n"
+               "clang -c arm/arm64_stub.S -o b.o\n")
+        with self.assertRaisesRegex(ValueError, "missing compiled acceleration evidence"):
+            audit_acceleration(list(compiler_commands(log)), "gpsp", "arm64-v8a", "baseline")
+
     def test_response_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -339,6 +678,43 @@ class CoreBuildPolicyTest(unittest.TestCase):
             self.assertTrue(audit_acceleration(commands, "gpsp", "arm64-v8a", "baseline")["dynarec"])
             with self.assertRaises(ValueError):
                 list(compiler_commands("clang @../outside.rsp", root, root, strict=True))
+
+    def test_response_file_aggregate_limits_and_cycles(self):
+        import core_acceleration_audit as audit
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "leaf.rsp").write_text("x 'two words' #literal")
+            (root / "nested.rsp").write_text("@leaf.rsp -c @leaf.rsp")
+            expected = ["x", "two words", "#literal", "-c", "x", "two words", "#literal"]
+            self.assertEqual(audit.expand_response(["@nested.rsp"], root, root), expected)
+            with patch.object(audit, "RESPONSE_TOTAL_LIMIT", 44):
+                self.assertEqual(audit.expand_response(["@leaf.rsp"] * 2, root, root),
+                                 expected[:3] * 2)
+                with self.assertRaisesRegex(ValueError, "byte budget"):
+                    audit.expand_response(["@leaf.rsp"] * 3, root, root)
+            with patch.object(audit, "RESPONSE_FILE_LIMIT", 20):
+                with self.assertRaisesRegex(ValueError, "byte budget"):
+                    audit.expand_response(["@leaf.rsp"], root, root)
+            with patch.object(audit, "RESPONSE_TOKEN_LIMIT", 8):
+                self.assertEqual(audit.expand_response(["@leaf.rsp"] * 2, root, root),
+                                 expected[:3] * 2)
+                with self.assertRaisesRegex(ValueError, "argument count"):
+                    audit.expand_response(["@leaf.rsp"] * 3, root, root)
+            (root / "a.rsp").write_text("@b.rsp")
+            (root / "b.rsp").write_text("@a.rsp")
+            with self.assertRaisesRegex(ValueError, "cycle"):
+                audit.expand_response(["@a.rsp"], root, root)
+            (root / "empty.rsp").write_text("")
+            with patch.object(audit, "RESPONSE_TOKEN_LIMIT", 4):
+                self.assertEqual(audit.expand_response(["@empty.rsp"] * 4, root, root), [])
+                with self.assertRaisesRegex(ValueError, "argument count"):
+                    audit.expand_response(["@empty.rsp"] * 5, root, root)
+            with patch.object(audit, "RESPONSE_REFERENCE_LIMIT", 4):
+                self.assertEqual(audit.expand_response(["@empty.rsp"] * 4, root, root), [])
+                with self.assertRaisesRegex(ValueError, "reference count"):
+                    audit.expand_response(["@empty.rsp"] * 5, root, root)
+            (root / "crlf.rsp").write_bytes(b"'a\r\nb'\r\n-c")
+            self.assertEqual(audit.expand_response(["@crlf.rsp"], root, root), ["a\nb", "-c"])
 
     def test_compiler_log_diagnostics_do_not_trip_strict_parser(self):
         # Clang diagnostics can quote source text containing a tool path. That is
@@ -565,6 +941,236 @@ class CoreBuildPolicyTest(unittest.TestCase):
             with self.subTest(invalid=invalid), patch("core_build_policy.subprocess.check_output", return_value=valid + invalid):
                 with self.assertRaises(ValueError):
                     dynamic_dependencies("readelf", Path("test.so"))
+
+    def test_noods_shared_software_frame_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        core = "noods"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "src/libretro/libretro.cpp"
+            path.parent.mkdir(parents=True)
+            source = ('#include <cstring>\n'
+                      "static void renderVideo()\n{\n"
+                      "  auto height = layout.minHeight << shift;\n" +
+                      "    copyScreen(\n      &buffer[0], videoBuffer.data(),\n      width\n    );\n" * 3 +
+                      "        videoBuffer.data(), touchX, touchY,\n"
+                      "        layout.minWidth << shift, (layout.botWidth / 256) << shift\n"
+                      "  videoCallback(videoBuffer.data(), width, height, width * 4);\n"
+                      "}\nstatic void renderAudio()\n{\n}\n")
+            path.write_text(source)
+            prepare_vulkan_frame_contract(path.parent, core)
+            patched = path.read_text()
+            self.assertEqual(patched.count("&buffer[0], output,"), 3)
+            self.assertEqual(patched.count("      stride\n    );"), 3)
+            self.assertIn("output, touchX, touchY,", patched)
+            self.assertIn("stride, (layout.botWidth / 256) << shift", patched)
+            self.assertIn("videoCallback(output, width, height, size_t(stride) * sizeof(uint32_t))", patched)
+            self.assertIn("memset(output + y * stride, 0, size_t(width) * sizeof(uint32_t))", patched)
+            self.assertIn("frame.format == RETRO_PIXEL_FORMAT_XRGB8888", patched)
+            self.assertIn("std::numeric_limits<int>::max()) / size_t(height)", patched)
+            self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "arm64-v8a", "baseline"))
+            broken = source.replace("      width\n    );", "      other\n    );", 1)
+            path.write_text(broken)
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(path.parent, core)
+            self.assertEqual(path.read_text(), broken)
+
+    def test_melonds_shared_software_frame_pixels(self):
+        import shutil
+        import subprocess
+        from core_vulkan_frame_contract import MELONDS_OUTPUT_FRAME
+        compiler = shutil.which("c++")
+        if not compiler:
+            self.skipTest("C++ compiler unavailable")
+        # Compile the actual injected class, not a second implementation.
+        prefix = r"""
+#include <cassert>
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
+#include <limits>
+#include <vector>
+namespace glm {
+struct uvec2 { unsigned x, y; uvec2(unsigned a, unsigned b): x(a), y(b) {} };
+}
+constexpr unsigned NDS_SCREEN_WIDTH = 256, NDS_SCREEN_HEIGHT = 192;
+enum { RETRO_MEMORY_ACCESS_READ = 1, RETRO_MEMORY_ACCESS_WRITE = 2,
+       RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER = 42,
+       RETRO_PIXEL_FORMAT_XRGB8888 = 1, RETRO_PIXEL_FORMAT_RGB565 = 2 };
+struct retro_framebuffer {
+    void* data = nullptr; unsigned width = 0, height = 0;
+    size_t pitch = 0; unsigned format = 0, access_flags = 0;
+};
+static retro_framebuffer reply;
+static bool available;
+namespace retro {
+bool environment(unsigned cmd, void* ptr) {
+    auto* f = static_cast<retro_framebuffer*>(ptr);
+    assert(cmd == RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER);
+    assert(f->width == 256 && f->height == 384 && f->access_flags == 3);
+    if (!available) return false;
+    *f = reply; return true;
+}
+}
+namespace MelonDsDs {
+struct PixelBuffer {
+    std::vector<uint32_t> pixels = std::vector<uint32_t>(256 * 384, 0xdecafbad);
+    uint32_t* operator[](unsigned y) { return pixels.data() + y * 256; }
+    glm::uvec2 Size() { return {256,384}; }
+    unsigned Stride() { return 256 * 4; }
+};
+struct SoftwareRenderState { class OutputFrame; };
+}
+"""
+        suffix = r"""
+int main() {
+    using namespace MelonDsDs;
+    PixelBuffer fallback;
+    std::vector<uint32_t> top(256 * 192, 0xff123456), bottom(256 * 192, 0xffabcdef);
+    const uint32_t guard = 0xdeadbeef;
+    std::vector<uint32_t> mapped(272 * 384, guard);
+    reply = {mapped.data(),256,384,272*4,RETRO_PIXEL_FORMAT_XRGB8888,3};
+    available = true;
+    {
+        SoftwareRenderState::OutputFrame frame(fallback);
+        assert(frame[0] == mapped.data() && frame.Stride() == 272*4);
+        frame.Clear();
+        for (unsigned y=0;y<384;++y) {
+            assert(mapped[y*272] == 0 && mapped[y*272+255] == 0);
+            for (unsigned x=256;x<272;++x) assert(mapped[y*272+x] == guard);
+        }
+        frame.CopyDirect(top.data(), {0,0});
+        frame.CopyDirect(bottom.data(), {0,192});
+        frame[glm::uvec2(17,200)] = 0xff000001;
+        for (unsigned y=0;y<384;++y) {
+            for (unsigned x=0;x<256;++x)
+                assert(mapped[y*272+x] == (y==200 && x==17 ? 0xff000001 :
+                    y<192 ? 0xff123456 : 0xffabcdef));
+            for (unsigned x=256;x<272;++x) assert(mapped[y*272+x] == guard);
+        }
+        assert(fallback.pixels.front() == 0xdecafbad);
+    }
+    const auto valid = reply;
+    for (unsigned bad=0;bad<9;++bad) {
+        reply = valid;
+        available = true;
+        switch (bad) {
+        case 0: available=false; break;
+        case 1: reply.data=nullptr; break;
+        case 2: reply.width=255; break;
+        case 3: reply.height=383; break;
+        case 4: reply.format=RETRO_PIXEL_FORMAT_RGB565; break;
+        case 5: reply.pitch=255*4; break;
+        case 6: reply.pitch=272*4+1; break;
+        case 7: reply.data=reinterpret_cast<unsigned char*>(mapped.data())+1; break;
+        case 8: reply.access_flags=RETRO_MEMORY_ACCESS_WRITE; break;
+        }
+        SoftwareRenderState::OutputFrame frame(fallback);
+        assert(frame[0] == fallback.pixels.data() && frame.Stride() == 256*4);
+        frame.CopyDirect(top.data(), {0,0});
+        frame.CopyRows(bottom.data(), {0,192}, {256,192});
+        assert(fallback.pixels[256*191+255]==0xff123456);
+        assert(fallback.pixels.back()==0xffabcdef);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            src = Path(directory) / "frame.cpp"
+            exe = Path(directory) / "frame"
+            src.write_text(prefix + MELONDS_OUTPUT_FRAME + suffix)
+            subprocess.run([compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
+                            str(src), "-o", str(exe)], check=True, timeout=30)
+            subprocess.run([str(exe)], check=True, timeout=10)
+
+    def test_melonds_shared_software_frame_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        core = "melondsds"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "src/libretro/render"
+            path.mkdir(parents=True)
+            header = ("        void CopyScreen(const uint32_t* src,\n"
+                      "        void DrawCursor(const InputState& input,\n"
+                      "        void CombineScreens(\n")
+            source = ('#include "software.hpp"\n'
+                      "// TODO: Consider using RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER\n"
+                      "    PrepareBuffers(config, screenLayout);\n"
+                      "    CombineScreens(top, bottom, screenLayout);\n"
+                      "    DrawCursor(input, config, screenLayout);\n"
+                      "    PrepareBuffers(config, screenLayout);\n"
+                      "    CombineScreens(top, bottom, screenLayout);\n"
+                      "    buffer.Stride(), buffer.Stride());\n"
+                      "void SoftwareRenderState::CopyScreen(const uint32_t* src, other) {}\n"
+                      "void SoftwareRenderState::DrawCursor(const InputState& input, other) {}\n"
+                      "void SoftwareRenderState::CombineScreens(\n    other) { CopyScreen(top, other); }\n")
+            (path / "software.hpp").write_text(header)
+            (path / "software.cpp").write_text(source)
+            prepare_vulkan_frame_contract(root, core)
+            patched = (path / "software.cpp").read_text()
+            self.assertEqual(patched.count("OutputFrame buffer(this->buffer);"), 2)
+            self.assertIn("RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER", patched)
+            self.assertIn("frame.format == RETRO_PIXEL_FORMAT_XRGB8888", patched)
+            self.assertIn("frame.pitch % sizeof(uint32_t) == 0", patched)
+            self.assertIn("CopyRows(src, dst, glm::uvec2(NDS_SCREEN_WIDTH, NDS_SCREEN_HEIGHT))", patched)
+            self.assertIn("buffer.Width() * sizeof(uint32_t), buffer.Stride());", patched)
+            self.assertIn("CombineScreens(buffer, top, bottom, screenLayout);", patched)
+            self.assertIn("CopyScreen(buffer, top, other);", patched)
+            self.assertIn("class OutputFrame;", (path / "software.hpp").read_text())
+            self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "arm64-v8a", "baseline"))
+            broken = source.replace("PrepareBuffers(config, screenLayout);", "wrong();", 1)
+            (path / "software.cpp").write_text(broken)
+            (path / "software.hpp").write_text(header)
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root, core)
+            self.assertEqual((path / "software.cpp").read_text(), broken)
+            self.assertEqual((path / "software.hpp").read_text(), header)
+
+    def test_mupen_vulkan_scanout_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        core = "mupen64plus_next_gles3"
+        relative = "mupen64plus-video-paraLLEl/rdp.cpp"
+        callback = "vulkan->set_image(vulkan->handle, &retro_images[index], 0, nullptr, VK_QUEUE_FAMILY_IGNORED);"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / relative
+            path.parent.mkdir()
+            (root / "libretro").mkdir()
+            source = "extern retro_environment_t environ_cb;\n" + (callback + "\n") * 2 + ("static uint64_t pending_timeline_value, timeline_value;\n"
+                "\t//frontend->wait_for_timeline(pending_timeline_value);\n\t//pending_timeline_value = timeline_value;\n"
+                "\ttimeline_value = 0;\n\tpending_timeline_value = 0;\n"
+                "\ttimeline_value = frontend->signal_timeline();\n\n"
+                "frontend->wait_for_timeline(frontend->signal_timeline());\n"
+                "auto image = frontend->scanout(opts);\n"
+                "frontend->begin_frame_context();\n")
+            path.write_text(source)
+            prepare_vulkan_frame_contract(root / "libretro", core)
+            patched = path.read_text()
+            self.assertEqual(patched.count("AmbientVulkanFrameSource proof"), 2)
+            self.assertEqual(patched.count("environ_cb(0x24155u, &lease)"), 2)
+            self.assertNotIn("timeline_value", patched)
+            self.assertIn("frontend->wait_for_timeline(frontend->signal_timeline());", patched)
+            self.assertIn("auto image = frontend->scanout(opts);", patched)
+            self.assertIn("frontend->begin_frame_context();", patched)
+            self.assertIn("image->get_create_info()", patched)
+            self.assertIn("image->get_view().get_create_info()", patched)
+            self.assertIn("view.levels == 1 && view.layers == 1", patched)
+            for channel in "rgba":
+                self.assertIn(f"identity(info.swizzle.{channel}, VK_COMPONENT_SWIZZLE_{channel.upper()})", patched)
+                self.assertIn(f"identity(view.swizzle.{channel}, VK_COMPONENT_SWIZZLE_{channel.upper()})", patched)
+            self.assertIn("info.usage, info.levels, info.layers, info.samples", patched)
+            self.assertIn("static_cast<Vulkan::Image*>(token)->add_reference()", patched)
+            self.assertIn("static_cast<Vulkan::Image*>(token)->release_reference()", patched)
+            self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "arm64-v8a", "optimized"))
+            self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "armeabi-v7a", "baseline"))
+            self.assertNotIn(relative, patched_sources(core, "x86_64", "optimized"))
+            broken = source.replace(callback, "other_callback();", 1)
+            path.write_text(broken)
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root / "libretro", core)
+            self.assertEqual(path.read_text(), broken)
 
     def test_c_core_vulkan_source_contracts(self):
         from core_vulkan_frame_contract import CORE_SOURCES

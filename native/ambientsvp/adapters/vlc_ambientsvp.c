@@ -80,6 +80,9 @@ static bool Transfer(picture_t *pic, uint8_t *data, int w, int h, bool pack) {
         ptrdiff_t pitch = pic->p[plane].i_pitch;
         if (nv12 && plane == 1) {
             uint8_t *u = data + offset, *v = u + pw*ph;
+            if (!pack && svp_join_uv_tight(pic->p[1].p_pixels + (ptrdiff_t)oy*pitch + 2*ox,
+                                           pitch, u, v, pw, ph))
+                break;
             for (int y = 0; y < ph; y++) {
                 uint8_t *uv = pic->p[1].p_pixels + (ptrdiff_t)(y+oy)*pitch + 2*ox;
                 if (pack) svp_split_uv(u + y*pw, v + y*pw, uv, pw);

@@ -78,6 +78,28 @@ class YouTubePartialFeedPersistenceTest {
         assertEquals(listOf("x", "a", "b"), shown.single().items.map { it.videoId })
     }
 
+    @Test fun diskKeepsOnlyFirstPageWhileMemoryRetainsScrollableSections() = runBlocking {
+        val disk = BrowseDiskStore(RuntimeEnvironment.getApplication())
+        val scope = "account-disk-bounds"
+        val cache = YouTubeContentCache(disk) { scope }
+        cache.restore()
+        val rows = (0 until 30).map { index ->
+            YouTubeRow("Row $index", (0 until if (index == 0) 140 else 1).map { item("$index-$it") })
+        }
+
+        val visible = cache.replace("feed:home", rows, preferIncomingOrder = true)
+        assertEquals(30, visible.size)
+        assertEquals(120, visible.first().items.size)
+        awaitDisk(disk, scope) { "\"Row 23\"" in it }
+
+        val restarted = YouTubeContentCache(disk) { scope }
+        restarted.restore()
+        val restored = restarted.get("feed:home").orEmpty()
+        assertEquals(24, restored.size)
+        assertEquals(rows.take(24).map { it.id }, restored.map { it.id })
+        assertEquals(rows.first().items.take(120).map { it.videoId }, restored.first().items.map { it.videoId })
+    }
+
     @Test fun stopFlushesSnapshotsThatPlaybackDeferred() = runBlocking {
         val disk = BrowseDiskStore(RuntimeEnvironment.getApplication())
         BrowseWorkBudget.foreground = true

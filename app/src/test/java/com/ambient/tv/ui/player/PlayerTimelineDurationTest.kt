@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.player
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotSame
 import org.junit.Test
 
 class PlayerTimelineDurationTest {
@@ -89,4 +91,17 @@ class PlayerTimelineDurationTest {
         assertEquals(0L, live.durationMs)
         assertEquals(0L, live.update("youtube:vod", 0L).durationMs)
     }
+
+    @Test fun unchangedTimelineReusesItsImmutableSnapshot() {
+        val known = PlayerTimelineDuration("movie", 60_000L)
+        assertSame(known, known.update("movie", 60_000L))
+        assertSame(known, known.update("movie", 0L, fallbackDurationMs = 65_000L))
+        assertSame(known, known.update("movie", -1L))
+        assertNotSame(known, known.update("movie", 59_999L))
+        assertNotSame(known, known.update("next", 60_000L))
+        val unknown = PlayerTimelineDuration("live", 0L)
+        assertSame(unknown, unknown.update("live", 0L, retainDuration = false))
+        assertNotSame(known, known.update("movie", 0L, retainDuration = false))
+    }
+
 }

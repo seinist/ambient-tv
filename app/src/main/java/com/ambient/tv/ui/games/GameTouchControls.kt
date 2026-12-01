@@ -33,7 +33,11 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -44,10 +48,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -56,6 +62,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
+import com.ambient.tv.ui.gamepad.retro.RetroTouchFrame
 import kotlin.math.roundToInt
 
 private val DPAD_BUTTONS = setOf(
@@ -82,6 +89,7 @@ internal fun GameTouchControls(
     presentation: GameTouchPresentation = GameTouchPresentation.Generic,
     coreActions: Map<RetroPadButton, String> = emptyMap(),
     layoutOverride: GameTouchLayout? = null,
+    onFrame: ((RetroTouchFrame) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.then(if (applySafeInsets) Modifier.safeDrawingPadding() else Modifier)) {
         val tall = portrait ?: (maxWidth < maxHeight)
@@ -90,42 +98,57 @@ internal fun GameTouchControls(
         val lifecycleOwner = LocalLifecycleOwner.current
         val pulse by rememberUpdatedState(rememberGameButtonHaptic())
         val buttonHaptics by rememberUpdatedState(style.buttonHaptics)
-        val layout = remember(mode, maxWidth, maxHeight, tall, style, presentation, layoutOverride) {
+        // Only size and the active orientation's position affect geometry. Opacity,
+        // haptics and input tuning must not rebuild the layout.
+        val verticalPosition = if (tall) style.portraitPosition else style.landscapePosition
+        val layout = remember(mode, maxWidth, maxHeight, tall, style.scalePercent, verticalPosition, presentation, layoutOverride) {
             layoutOverride ?: gameTouchLayout(mode, maxWidth.value, maxHeight.value, tall, style, presentation)
         }
         // A new layout cancels every old contact before its new targets become interactive.
         val independentN64 = presentation.n64 && n64IndependentTouchMapping(coreActions)
         key(layout, presentation, independentN64, style.stickDeadzonePercent, style.diagonalSensitivity, density, lifecycleOwner) {
-            val input = remember { GameTouchInput(layout, style) }
+            val input = remember { GameTouchInput(layout, style,
+                singleDirectionDpad = presentation.dpadActions.isNotEmpty()) }
             var state by remember { mutableStateOf(input.state) }
+            val projection = remember { GameTouchProjection(input.state, presentation, independentN64) }
             val currentOnButton by rememberUpdatedState(onButton)
             val currentOnStick by rememberUpdatedState(onStick)
             val currentOnDpad by rememberUpdatedState(onDpadDirections)
             val currentOnButtons by rememberUpdatedState(onButtonsChanged)
-            val publish: () -> Unit = {
+            val currentOnFrame by rememberUpdatedState(onFrame)
+            val publish: () -> Unit = publish@{
                 val previousRaw = state
                 val nextRaw = input.state
+                if (previousRaw == nextRaw) return@publish
                 state = nextRaw
-                val previous = gameTouchOutputState(previousRaw, presentation, independentN64)
-                val next = gameTouchOutputState(nextRaw, presentation, independentN64)
-                if (previous.buttons != next.buttons) {
-                    val wholePad = currentOnButtons
-                    if (wholePad != null) wholePad(next.buttons)
-                    else {
-                        val dpad = currentOnDpad
-                        if (dpad != null && previous.buttons.intersect(DPAD_BUTTONS) != next.buttons.intersect(DPAD_BUTTONS)) {
-                            dpad(next.buttons.intersect(DPAD_BUTTONS))
-                        }
-                        (previous.buttons + next.buttons).forEach { button ->
-                            if ((dpad == null || button !in DPAD_BUTTONS) &&
-                                (button in previous.buttons) != (button in next.buttons)) {
-                                currentOnButton(button, button in next.buttons)
+                val previous = projection.output
+                val wholeFrame = currentOnFrame
+                val previousFrame = if (wholeFrame != null) projection.frame else null
+                projection.update(nextRaw)
+                val next = projection.output
+                if (wholeFrame != null) {
+                    val nextFrame = projection.frame
+                    if (previousFrame != nextFrame) wholeFrame(nextFrame)
+                } else {
+                    if (previous.buttons != next.buttons) {
+                        val wholePad = currentOnButtons
+                        if (wholePad != null) wholePad(next.buttons)
+                        else {
+                            val dpad = currentOnDpad
+                            if (dpad != null && previous.buttons.intersect(DPAD_BUTTONS) != next.buttons.intersect(DPAD_BUTTONS)) {
+                                dpad(next.buttons.intersect(DPAD_BUTTONS))
+                            }
+                            (previous.buttons + next.buttons).forEach { button ->
+                                if ((dpad == null || button !in DPAD_BUTTONS) &&
+                                    (button in previous.buttons) != (button in next.buttons)) {
+                                    currentOnButton(button, button in next.buttons)
+                                }
                             }
                         }
                     }
+                    if (previous.leftStick != next.leftStick) currentOnStick(0, next.leftStick.x, next.leftStick.y)
+                    if (previous.rightStick != next.rightStick) currentOnStick(1, next.rightStick.x, next.rightStick.y)
                 }
-                if (previous.leftStick != next.leftStick) currentOnStick(0, next.leftStick.x, next.leftStick.y)
-                if (previous.rightStick != next.rightStick) currentOnStick(1, next.rightStick.x, next.rightStick.y)
                 if (gameTouchButtonFeedback(buttonHaptics, previousRaw.buttons, nextRaw.buttons)) {
                     pulse()
                 }
@@ -159,17 +182,23 @@ internal fun GameTouchControls(
                 .gameTouchInput(input, topLeft, density, { acceptingInput }) { currentPublish() }
 
             layout.dpad?.let { bounds ->
-                GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"), presentation.digitalJoystick)
+                GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"), presentation.digitalJoystick, presentation.dpadActions)
             }
             layout.leftStick?.let { bounds ->
-                GameTouchStick(bounds.width.dp, state.leftStick, state.leftStickHeld,
+                val actions = presentation.stickActions.getOrNull(0).orEmpty()
+                if (actions.isEmpty()) GameTouchStick(bounds.width.dp, state.leftStick, state.leftStickHeld,
                     presentation.stickLabels.getOrElse(0) { "L" },
                     bounds.receiver().testTag("game-touch-stick-0"))
+                else GameTouchDpad(gameTouchKeypadDirection(state.leftStick, actions)?.let { setOf(it) }.orEmpty(),
+                    bounds.receiver().testTag("game-touch-stick-0"), actions = actions, keypad = true)
             }
             layout.rightStick?.let { bounds ->
-                GameTouchStick(bounds.width.dp, state.rightStick, state.rightStickHeld,
+                val actions = presentation.stickActions.getOrNull(1).orEmpty()
+                if (actions.isEmpty()) GameTouchStick(bounds.width.dp, state.rightStick, state.rightStickHeld,
                     presentation.stickLabels.getOrElse(1) { "R" },
                     bounds.receiver().testTag("game-touch-stick-1"))
+                else GameTouchDpad(gameTouchKeypadDirection(state.rightStick, actions)?.let { setOf(it) }.orEmpty(),
+                    bounds.receiver().testTag("game-touch-stick-1"), actions = actions, keypad = true)
             }
             layout.faceButtonsBounds?.let { cluster ->
                 // One receiver includes the intermediate A+B / B+Y / Y+X / X+A sectors.
@@ -215,44 +244,80 @@ private fun Modifier.gameTouchInput(
     density: Float,
     acceptingInput: () -> Boolean,
     onStateChanged: () -> Unit,
-): Modifier = pointerInput(input, origin, density) {
-    val contacts = mutableSetOf<PointerId>()
-    try {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent()
-                var changed = false
-                event.changes.forEach { change ->
-                    val position = origin + change.position / density
-                    if (!change.previousPressed && change.pressed && !change.isConsumed && acceptingInput() &&
-                        input.press(change.id.value, position)) {
-                        contacts.add(change.id)
-                        changed = true
-                    }
-                    if (change.id in contacts) {
-                        if (change.pressed) input.move(change.id.value, position)
-                        else {
-                            input.release(change.id.value)
-                            contacts.remove(change.id)
-                        }
-                        change.consume()
-                        changed = true
-                    }
+): Modifier = then(GameTouchReceiverElement(input, origin, density, acceptingInput, onStateChanged))
+
+private data class GameTouchReceiverElement(
+    val input: GameTouchInput,
+    val origin: Offset,
+    val density: Float,
+    val acceptingInput: () -> Boolean,
+    val onStateChanged: () -> Unit,
+) : ModifierNodeElement<GameTouchReceiverNode>() {
+    override fun create() = GameTouchReceiverNode(this)
+    override fun update(node: GameTouchReceiverNode) = node.update(this)
+    override fun InspectorInfo.inspectableProperties() {
+        name = "gameTouchInput"
+    }
+}
+
+private class GameTouchReceiverNode(
+    private var receiver: GameTouchReceiverElement,
+) : Modifier.Node(), PointerInputModifierNode {
+    private val contacts = mutableSetOf<PointerId>()
+
+    fun update(next: GameTouchReceiverElement) {
+        if (receiver.input !== next.input || receiver.origin != next.origin || receiver.density != next.density) {
+            cancelContacts()
+        }
+        receiver = next
+    }
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass != PointerEventPass.Main) return
+        val input = receiver.input
+        val before = input.state
+        input.batch {
+            pointerEvent.changes.forEach { change ->
+                val position = receiver.origin + change.position / receiver.density
+                if (!change.previousPressed && change.pressed && !change.isConsumed && receiver.acceptingInput() &&
+                    input.press(change.id.value, position)) {
+                    contacts.add(change.id)
                 }
-                if (changed) onStateChanged()
+                if (change.id in contacts) {
+                    if (change.pressed) input.move(change.id.value, position)
+                    else {
+                        input.release(change.id.value)
+                        contacts.remove(change.id)
+                    }
+                    change.consume()
+                }
             }
         }
-    } finally {
-        contacts.forEach { input.release(it.value) }
-        if (contacts.isNotEmpty()) onStateChanged()
+        if (input.state !== before) receiver.onStateChanged()
+    }
+
+    // Cancellation is not an ordinary UP. Compose may cancel several independent hit
+    // targets in sequence; never publish an intermediate, partially released remote pad.
+    override fun onCancelPointerInput() = cancelContacts()
+    override fun onDetach() = cancelContacts()
+
+    private fun cancelContacts() {
+        val input = receiver.input
+        val before = input.state
+        for (id in contacts) if (input.cancelGesture(id.value)) break
+        contacts.clear()
+        if (input.state !== before) receiver.onStateChanged()
     }
 }
 
 @Composable
-private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier, digitalJoystick: Boolean = false) {
+private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier,
+    digitalJoystick: Boolean = false, actions: Map<RetroPadButton, String> = emptyMap(), keypad: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val label = stringResource(GameTouchMode.DPAD.titleRes)
-    Canvas(modifier.semantics { contentDescription = label }) {
+    val textMeasurer = rememberTextMeasurer()
+    val accessible = if (actions.isEmpty()) label else "$label: ${actions.values.joinToString(", ")}"
+    Canvas(modifier.semantics { contentDescription = accessible }) {
         val side = size.minDimension
         if (digitalJoystick) {
             val x = (if (RetroPadButton.RIGHT in selected) 1f else 0f) - (if (RetroPadButton.LEFT in selected) 1f else 0f)
@@ -280,12 +345,26 @@ private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Mo
         }
         listOf(RetroPadButton.UP, RetroPadButton.RIGHT, RetroPadButton.DOWN, RetroPadButton.LEFT)
             .forEachIndexed { index, button ->
+                if (keypad && button !in actions) return@forEachIndexed
                 val held = button in selected
                 rotate(index * 90f) {
                     drawPath(segment, if (held) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
                     drawPath(segment, Color.Black.copy(alpha = .45f), style = Stroke(3.dp.toPx()))
                     drawPath(segment, if (held) accent else Color.White.copy(alpha = .74f), style = Stroke(2.dp.toPx()))
-                    drawPath(arrow, Color.White.copy(alpha = if (held) 1f else .70f), style = Stroke(1.5.dp.toPx()))
+                    if (button !in actions)
+                        drawPath(arrow, Color.White.copy(alpha = if (held) 1f else .70f), style = Stroke(1.5.dp.toPx()))
+                }
+                actions[button]?.let { action ->
+                    val location = when (button) {
+                        RetroPadButton.UP -> Offset(side * .5f, side * .20f)
+                        RetroPadButton.RIGHT -> Offset(side * .80f, side * .5f)
+                        RetroPadButton.DOWN -> Offset(side * .5f, side * .80f)
+                        else -> Offset(side * .20f, side * .5f)
+                    }
+                    val measured = textMeasurer.measure(action, TextStyle(
+                        color = Color.White, fontSize = (side.toSp().value * .068f).coerceIn(7f, 13f).sp,
+                        fontWeight = FontWeight.Medium), maxLines = 1, softWrap = false)
+                    drawText(measured, topLeft = location - Offset(measured.size.width / 2f, measured.size.height / 2f))
                 }
             }
         drawCircle(Color.White.copy(alpha = .24f), radius = 2.dp.toPx())

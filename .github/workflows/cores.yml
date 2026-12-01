@@ -9,9 +9,17 @@ on:
   pull_request:
     paths:
       - cores/cores.json
+      - cores/signing-public.pem
+      - scripts/release_titles.sh
+      - scripts/prepare_core_app_audit.py
+      - scripts/validate_core_device_matrix.py
+      - scripts/run_core_benchmark.py
+      - scripts/benchmark_core_matrix.py
       - app/src/main/java/com/ambient/tv/games/GameSystems.kt
       - scripts/core_*.py
       - scripts/test_core_*.py
+      - scripts/update_cores.py
+      - scripts/tests/test_core_updates.py
       - scripts/native_core_candidates/**
       - scripts/check_core_policy.sh
       - scripts/check_elf_pages.py
@@ -19,6 +27,7 @@ on:
       - scripts/native_rewind/**
       - .github/workflows/core-policy-validation.yml
       - .github/workflows/cores.yml
+      - .github/workflows/cores-build-shard.yml
   workflow_call:
     inputs:
       publish:
@@ -46,6 +55,10 @@ on:
         description: Caller has a successful same-run core-policy gate; artifact-only builds may reuse it
         type: boolean
         default: false
+      catalog_validation:
+        description: Emit compact evidence for the full public catalog gate
+        type: boolean
+        default: false
     secrets:
       CORES_SIGNING_KEY:
         required: true
@@ -56,7 +69,7 @@ on:
         type: boolean
         default: false
       publish_experimental:
-        description: Publish a separate signed experimental channel (main only)
+        description: Publish Optimized or A57 signed channel (main only)
         type: boolean
         default: false
       force_rebuild:
@@ -113,11 +126,12 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
+      shards: ${{ steps.plan.outputs.shards }}
+      plan_artifact: ${{ steps.plan.outputs.plan_artifact }}
+      ndk_version: ${{ steps.plan.outputs.ndk_version }}
       publish: ${{ steps.plan.outputs.publish }}
       count: ${{ steps.plan.outputs.count }}
       total: ${{ steps.plan.outputs.total }}
-      artifact_pattern: ${{ steps.plan.outputs.artifact_pattern }}
     steps:
       - uses: actions/checkout@v5
       - name: Test core build policy
@@ -138,8 +152,7 @@ jobs:
           set -euo pipefail
           if [ "$PUBLISH_EXPERIMENTAL" = true ]; then
             [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == push ) && "$GITHUB_REF" == refs/heads/main &&
-               "$PUBLISH" != true && ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ||
-                 ( "$GITHUB_EVENT_NAME" == workflow_dispatch && ( "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ) ) ) && "$COMPARISON" == none ]] ||
+               "$PUBLISH" != true && ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) && "$COMPARISON" == none ]] ||
               { echo "::error::Experimental publishing requires main, a permitted profile, and no production publish/comparison"; exit 1; }
           fi
           if [[ "$PUBLISH_EXPERIMENTAL" == true && ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ]]; then
@@ -162,15 +175,16 @@ jobs:
                "$COMPARISON" == none && ( "$PROFILE" == baseline || "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ]] || exit 1
             plan_event=workflow_dispatch
           fi
+          # Filter diagnostics before validating the 256-job matrix limit.
+          diagnostic_args=()
+          if [[ "$plan_event" == pull_request && -z "$ABIS" && "$PROFILE" == baseline ]]; then
+            diagnostic_args+=(--pr-diagnostics-only)
+          fi
           matrix=$(python3 scripts/core_build_policy.py plan --catalog cores/cores.json \
             --event "$plan_event" --ref "$GITHUB_REF" --publish "$PUBLISH" \
-            --cores "$ONLY" --abis "$ABIS" --profile "$PROFILE" --comparison "$COMPARISON")
-          # Full catalog shards cover every public profile/ABI. Keep only the
-          # specialized diagnostic profiles in this standalone PR workflow.
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && -z "$ABIS" && "$PROFILE" == baseline ]]; then
-            matrix=$(jq -c '.include |= map(select(.profile != "baseline" and .profile != "optimized" and .profile != "optimized-a57"))' <<< "$matrix")
-          fi
+            --cores "$ONLY" --abis "$ABIS" --profile "$PROFILE" --comparison "$COMPARISON" "${diagnostic_args[@]}")
           reuse='[]'
+          repair_index='null'
           publish=false
           total=$(jq '.include | length' <<< "$matrix")
           if [[ "$GITHUB_EVENT_NAME" == push || "$PUBLISH" == true || "$PUBLISH_EXPERIMENTAL" == true ]]; then
@@ -181,28 +195,32 @@ jobs:
               --profile "$PROFILE" --ndk "$NDK_VERSION" --matrix-file "$RUNNER_TEMP/core-input-matrix.json" "${force[@]}")
             matrix=$(jq -c '.matrix' <<< "$result")
             reuse=$(jq -c '.reuse' <<< "$result")
+            repair_index=$(jq -c '.repair_index // null' <<< "$result")
             publish=$(jq -r '.publish' <<< "$result")
           fi
           count=$(jq '.include | length' <<< "$matrix")
-          # Exact names prevent optimized from matching optimized-a57 artifacts.
-          artifact_pattern=$(jq -r '[.include[].artifact] | if length == 0 then "" elif length == 1 then .[0] else "{" + join(",") + "}" end' <<< "$matrix")
-          {
-            echo "matrix=$matrix"
-            echo "publish=$publish"
-            echo "count=$count"
-            echo "total=$total"
-            echo "artifact_pattern=$artifact_pattern"
-          } >> "$GITHUB_OUTPUT"
-          echo "Building $count of $total core/ABI combinations."
-          echo "$matrix" | jq -r '.include[] | "\(.core) \(.abi) \(.profile)"'
-          # Transfer large publication inputs as files, not environment variables.
+          # Transfer the full incremental result once; shard only the build subset.
+          # Each worker reads its bounded matrix from the exact same-run artifact.
           mkdir -p release-plan
           printf '%s\n' "$matrix" > release-plan/matrix.json
           printf '%s\n' "$reuse" > release-plan/reuse.json
+          printf '%s\n' "$repair_index" > release-plan/repair-index.json
+          shards=$(python3 scripts/core_matrix_shards.py --matrix-file release-plan/matrix.json --output release-plan)
+          plan_artifact=$(python3 scripts/core_matrix_shards.py --output release-plan --name-plan "$PROFILE" "$GITHUB_RUN_ATTEMPT")
+          {
+            echo "shards=$shards"
+            echo "plan_artifact=$plan_artifact"
+            echo "ndk_version=$NDK_VERSION"
+            echo "publish=$publish"
+            echo "count=$count"
+            echo "total=$total"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building $count of $total core/ABI combinations."
+          echo "$matrix" | jq -r '.include[] | "\(.core) \(.abi) \(.profile)"'
       - uses: actions/upload-artifact@v7
-        if: steps.plan.outputs.publish == 'true'
+        if: steps.plan.outputs.count != '0' || steps.plan.outputs.publish == 'true'
         with:
-          name: release-plan-${{ inputs.profile || 'baseline' }}
+          name: ${{ steps.plan.outputs.plan_artifact }}
           path: release-plan/
           overwrite: true
           if-no-files-found: error
@@ -232,306 +250,23 @@ jobs:
 
   build:
     needs: plan
-    # JIT releases reuse the exact device-tested candidate; public profiles build changed jobs.
-    if: needs.plan.outputs.count != '0' && !(inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))
+    # Public releases build changed jobs; JIT candidates remain artifact-only.
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJson(needs.plan.outputs.shards) }}
     permissions:
       contents: read
       actions: read
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ (matrix.core == 'cemu' || matrix.core == 'armsx2' || matrix.core == 'dolphin') && 180 || 60 }}
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
-    name: ${{ matrix.core }} (${{ matrix.abi }}, ${{ matrix.profile }})
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install NDK
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          [ -x "$sdkmanager" ] || sdkmanager="$(command -v sdkmanager)"
-          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$sdkmanager" "ndk;${NDK_VERSION}" > /dev/null || "$sdkmanager" --channel=3 "ndk;${NDK_VERSION}" > /dev/null
-          echo "NDK=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
-
-      - name: Set up content-checked compiler cache
-        run: |
-          if ! command -v ccache >/dev/null; then
-            # The cache is a build-time convenience, not part of the proof.
-            # Hosted runner third-party apt feeds can fail independently of NDK.
-            sudo apt-get install -y -qq ccache || {
-              sudo apt-get update -qq && sudo apt-get install -y -qq ccache
-            } || true
-          fi
-          if command -v ccache >/dev/null &&
-             ccache --set-config=compiler_check=content &&
-             ccache --set-config=max_size=512M &&
-             ccache --set-config=compression=true; then
-            echo "CORE_CCACHE=$(command -v ccache)" >> "$GITHUB_ENV"
-            echo "CCACHE_BASEDIR=$PWD" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Compiler cache unavailable; compiling without it"
-            echo "CORE_CCACHE=" >> "$GITHUB_ENV"
-          fi
-      - name: Compute individual compiler cache identity
-        if: env.CORE_CCACHE != ''
-        id: cache_recipe
-        env:
-          CORE_JOB: ${{ toJSON(matrix) }}
-          PGO_SHA256: ${{ inputs.pgo_sha256 }}
-        run: |
-          set -euo pipefail
-          fp=$(python3 scripts/core_release_incremental.py cache-key --job "$CORE_JOB" --ndk "$NDK_VERSION" --pgo-sha256 "$PGO_SHA256")
-          [[ "$fp" =~ ^[0-9a-f]{64}$ ]]
-          echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v5
-        if: env.CORE_CCACHE != ''
-        with:
-          path: ~/.cache/ccache
-          key: core-ccache-v2-${{ runner.os }}-${{ env.NDK_VERSION }}-${{ matrix.core }}-${{ matrix.abi }}-${{ matrix.profile }}-${{ matrix.commit }}-${{ steps.cache_recipe.outputs.fingerprint }}
-          # ccache verifies the compiler, flags, source and included headers.
-          # Reuse unchanged objects after a recipe or upstream pin changes.
-          # Never restore another core/ABI/profile's cache.
-          restore-keys: |
-            core-ccache-v2-${{ runner.os }}-${{ env.NDK_VERSION }}-${{ matrix.core }}-${{ matrix.abi }}-${{ matrix.profile }}-${{ matrix.commit }}-
-            core-ccache-v2-${{ runner.os }}-${{ env.NDK_VERSION }}-${{ matrix.core }}-${{ matrix.abi }}-${{ matrix.profile }}-
-
-      - name: Fetch ${{ matrix.core }} at its pinned commit
-        env:
-          CORE_REPO: ${{ matrix.repo }}
-          CORE_COMMIT: ${{ matrix.commit }}
-        run: |
-          set -euo pipefail
-          git init -q src
-          git -C src remote add origin "$CORE_REPO"
-          git -C src fetch -q --depth 1 origin "$CORE_COMMIT"
-          git -C src checkout -q FETCH_HEAD
-          # Direct submodules are needed; some cores carry broken nested ones (mupen64plus-nx), which
-          # libretro's own CI does not fetch either.
-          # Only submodules .gitmodules declares (mupen64plus-nx carries a gitlink without one).
-          paths=$(git -C src config -f .gitmodules --get-regexp '\.path$' 2>/dev/null | awk '{ print $2 }' || true)
-          # Ymir vendors the dr_libs headers; this obsolete declaration has no gitlink.
-          if [[ "$CORE_REPO" == https://github.com/warmenhoven/Emir ]]; then
-            stale=vendor/dr_libs/dr_libs
-            if ! git -C src ls-files --error-unmatch "$stale" >/dev/null 2>&1; then
-              for header in dr_flac.h dr_mp3.h dr_wav.h; do
-                git -C src ls-files --error-unmatch "vendor/dr_libs/include/dr_libs/$header" >/dev/null
-              done
-              paths=$(printf '%s\n' "$paths" | grep -Fxv "$stale")
-            fi
-          fi
-          if [ -n "$paths" ]; then
-            # shellcheck disable=SC2086
-            git -C src submodule update -q --init --depth 1 -- $paths || git -C src submodule update -q --init -- $paths
-            # shellcheck disable=SC2086
-            git -C src submodule update -q --init --recursive --depth 1 -- $paths || echo "::warning::nested submodules incomplete"
-          fi
-          test "$(git -C src rev-parse HEAD)" = "$CORE_COMMIT"
-
-      - name: Verify trusted training workflow provenance
-        if: matrix.profile == 'pgo-use'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TRAIN_RUN: ${{ inputs.pgo_run_id }}
-        run: |
-          set -euo pipefail
-          [[ "$TRAIN_RUN" =~ ^[0-9]+$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRAIN_RUN" |
-            jq -e --arg repo "$GITHUB_REPOSITORY" '
-              .head_branch=="main" and .conclusion=="success" and
-              .event=="workflow_dispatch" and .head_repository.full_name==$repo and
-              .repository.full_name==$repo and .path==".github/workflows/core-pgo-train.yml"'
-      - name: Download trained PGO profile
-        if: matrix.profile == 'pgo-use'
-        uses: actions/download-artifact@v7
-        with:
-          name: pgo-${{ matrix.core }}-${{ matrix.abi }}
-          path: pgo-input
-          run-id: ${{ inputs.pgo_run_id }}
-          github-token: ${{ github.token }}
-      - name: Build and verify
-        env:
-          ABI: ${{ matrix.abi }}
-          CORE: ${{ matrix.core }}
-          CORE_COMMIT: ${{ matrix.commit }}
-          BUILD_KIND: ${{ matrix.build }}
-          JNI: ${{ matrix.jni }}
-          ARGS: ${{ matrix.args }}
-          EXTRA_ENV: ${{ matrix.env }}
-          CPPFLAGS_EXTRA: ${{ matrix.cppflags }}
-          PROFILE: ${{ matrix.profile }}
-          CFLAGS_EXTRA: ${{ matrix.cflags }}
-          LDFLAGS_EXTRA: ${{ matrix.ldflags }}
-          MAKEVARS: ${{ matrix.makevars }}
-          PGO_SHA256: ${{ inputs.pgo_sha256 }}
-          CORE_FINGERPRINT: ${{ matrix.fingerprint }}
-        run: |
-          set -euo pipefail
-          mkdir -p out reports
-          bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          read -r -a args <<< "$ARGS"
-          read -r -a extra_env <<< "$EXTRA_ENV"
-          read -r -a makevars <<< "$MAKEVARS"
-          pgo_args=()
-          source_recipe=""
-          if [[ "$PROFILE" == pgo-generate || "$PROFILE" == pgo-use ]]; then
-            source_recipe=$(python3 scripts/core_pgo.py recipe --root "$PWD" --core "$CORE" --abi "$ABI" --ndk "$NDK_VERSION")
-          fi
-          if [[ "$PROFILE" == pgo-use ]]; then
-            python3 scripts/core_pgo.py verify --directory pgo-input --core "$CORE" --abi "$ABI" --commit "$CORE_COMMIT" --ndk "$NDK_VERSION" --sha256 "$PGO_SHA256" --source-recipe "$source_recipe"
-            pgo_data="$PWD/pgo-input/ambient.profdata"
-            CFLAGS_EXTRA="${CFLAGS_EXTRA//ambient.profdata/$pgo_data}"
-            LDFLAGS_EXTRA="${LDFLAGS_EXTRA//ambient.profdata/$pgo_data}"
-            pgo_args=(--profile-data "$pgo_data")
-          fi
-          # The policy also applies mandatory compatibility fixes to baseline.
-          python3 scripts/core_build_policy.py prepare-hotpaths --root src --core "$CORE" --profile "$PROFILE"
-          if [[ "$PROFILE" == citra-arm64-jit ]]; then
-            python3 scripts/core_citra_arm64.py --root src
-          elif [[ "$PROFILE" == yabause-arm64-jit ]]; then
-            python3 scripts/core_yabause_arm64.py --root src
-          fi
-          if [ "$BUILD_KIND" = "cmake" ]; then
-            export ANDROID_NDK_HOME="$NDK" ANDROID_NDK_ROOT="$NDK"
-            if [[ "$CORE" == armsx2 ]]; then
-              (cd src && ANDROID_NDK="$NDK" ANDROID_ABI="$ABI" ANDROID_API=29 \
-                bash .github/workflows/scripts/android/build-dependencies.sh "$PWD/.deps")
-              args+=("-DCMAKE_PREFIX_PATH=$PWD/src/.deps" "-DCMAKE_FIND_ROOT_PATH=$PWD/src/.deps")
-            fi
-            if [[ "$CORE" == cemu ]]; then
-              unset CC CXX VCPKG_FORCE_SYSTEM_BINARIES
-            fi
-            # BEGIN CEMU RATE LIMIT RETRY
-            configure=(cmake)
-            if [[ "$CORE" == cemu ]]; then
-              configure_cemu() {
-                local attempt status
-                local -a fresh=()
-                for attempt in 1 2 3; do
-                  if command cmake "${fresh[@]}" "$@" 2>&1 | tee "reports/configure-attempt-$attempt.log"; then
-                    return 0
-                  else
-                    status=$?
-                  fi
-                  if (( attempt == 3 )) || ! grep -Eq 'curl operation failed with response code 429\.' "reports/configure-attempt-$attempt.log"; then
-                    return "$status"
-                  fi
-                  echo "::warning::Cemu dependency download rate limited; retrying configuration"
-                  sleep "$((30 * attempt))"
-                  # Clear the failed CMake cache (including the chainload selection),
-                  # but retain downloaded sources and installed vcpkg packages.
-                  fresh=(--fresh)
-                done
-              }
-              configure=(configure_cemu)
-            fi
-            # END CEMU RATE LIMIT RETRY
-            python3 scripts/core_build_policy.py prepare-cmake --root src --core "$CORE" --profile "$PROFILE"
-            flags=()
-            if [ -n "${CORE_CCACHE:-}" ]; then
-              flags+=("-DCMAKE_C_COMPILER_LAUNCHER=$CORE_CCACHE" "-DCMAKE_CXX_COMPILER_LAUNCHER=$CORE_CCACHE")
-            fi
-            if [ -n "$CFLAGS_EXTRA" ]; then
-              flags+=("-DCMAKE_C_FLAGS=$CFLAGS_EXTRA")
-            fi
-            if [ -n "$CFLAGS_EXTRA$CPPFLAGS_EXTRA" ]; then
-              flags+=("-DCMAKE_CXX_FLAGS=$CFLAGS_EXTRA $CPPFLAGS_EXTRA")
-            fi
-            if [[ "$PROFILE" = o3* || "$PROFILE" = optimized* || "$PROFILE" = pgo-* || "$PROFILE" = citra-arm64-jit ]]; then
-              flags+=("-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG")
-            fi
-            "${configure[@]}" -G "Unix Makefiles" -S src -B build \
-              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-              -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 \
-              -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
-              "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 $LDFLAGS_EXTRA" \
-              "-DCMAKE_MODULE_LINKER_FLAGS=-Wl,-z,max-page-size=16384 $LDFLAGS_EXTRA" \
-              -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${args[@]}" "${flags[@]}"
-            build_cwd="$PWD/build"
-            cp build/compile_commands.json reports/compile_commands.json
-            # GNU Make must buffer each target; otherwise concurrent diagnostics can
-            # splice into a verbose compiler/link command and corrupt the flag audit.
-            cmake --build build --verbose -j"$(nproc)" -- --output-sync=target 2>&1 | tee reports/build.log
-            output_root=build
-            if [[ "$CORE" == cemu ]]; then output_root=src/bin; fi
-            lib=$(python3 scripts/core_build_policy.py select --nm "$bin/llvm-nm" --root "$output_root" --pattern '*libretro*.so')
-          else
-            # BEGIN SAMEBOY GENERATED SOURCES
-            if [[ "$CORE" == sameboy ]]; then
-              # GNU Make deletes .INTERMEDIATE targets after linking. Keep the
-              # exact generated boot ROM C sources for the signed source archive.
-              sameboy_mk="src/$JNI/jni/Android.mk"
-              [[ "$(grep -Fxc '.INTERMEDIATE: $(GENERATED_SOURCES)' "$sameboy_mk")" == 1 ]]
-              sed -i 's/^\.INTERMEDIATE: \$(GENERATED_SOURCES)$/.SECONDARY: $(GENERATED_SOURCES)/' "$sameboy_mk"
-              [[ "$(grep -Fxc '.SECONDARY: $(GENERATED_SOURCES)' "$sameboy_mk")" == 1 ]]
-            fi
-            # END SAMEBOY GENERATED SOURCES
-            python3 scripts/core_build_policy.py prepare-ndk --root "src/$JNI" --core "$CORE" --profile "$PROFILE"
-            python3 scripts/core_build_policy.py ndk-flags \
-              --application "src/$JNI/jni/Application.mk" --profile "$PROFILE" --cppflags="$CPPFLAGS_EXTRA" "${pgo_args[@]}"
-            build_cwd="$PWD/src/$JNI/jni"
-            # BEGIN MUPEN NATIVE OFFSET LAUNCHER
-            ndk_ccache="${CORE_CCACHE:-}"
-            if [[ "$CORE" == mupen64plus_next_gles3 && "$CFLAGS_EXTRA" == *-flto=thin* ]]; then
-              test -x "$build_cwd/ambient-mupen-cc"
-              ndk_ccache="$build_cwd/ambient-mupen-cc"
-            fi
-            # END MUPEN NATIVE OFFSET LAUNCHER
-            env "${extra_env[@]}" "${NDK}/ndk-build" --no-print-directory --output-sync=target -j"$(nproc)" -C "src/$JNI/jni" \
-              APP_ABI="$ABI" APP_SUPPORT_FLEXIBLE_PAGE_SIZES=true NDK_CCACHE="$ndk_ccache" V=1 "${makevars[@]}" 2>&1 | tee reports/build.log
-            lib=$(python3 scripts/core_build_policy.py select --nm "$bin/llvm-nm" --root "src/$JNI/libs/$ABI" --pattern '*.so')
-          fi
-          target="out/${CORE}_libretro_android.so"
-          cp "$lib" "$target"
-          "$bin/llvm-strip" --strip-unneeded "$target"
-          python3 scripts/check_elf_pages.py "$target"
-          python3 scripts/core_build_policy.py report --nm "$bin/llvm-nm" --readelf "$bin/llvm-readelf" --binary "$target" --linked-library "$lib" \
-            --log reports/build.log --profile "$PROFILE" --core "$CORE" --abi "$ABI" \
-            --commit "$CORE_COMMIT" --ndk "$NDK_VERSION" --source-recipe "$source_recipe" --build-cwd "$build_cwd" --output reports/build.json
-          if [[ -n "$CORE_FINGERPRINT" ]]; then
-            [[ "$CORE_FINGERPRINT" =~ ^[0-9a-f]{64}$ ]]
-            jq --arg fp "$CORE_FINGERPRINT" '.fingerprint=$fp' reports/build.json > out/build.json
-            mv out/build.json reports/build.json
-          fi
-          # Package the exact patched checkout for any distributable build.
-          if [[ -n "$CORE_FINGERPRINT" || ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && ( "$PROFILE" == *-arm64-jit || "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ) || ( "$GITHUB_EVENT_NAME" == pull_request && "$CORE" == mgba && "$ABI" == arm64-v8a && "$PROFILE" == baseline ) ]]; then
-            python3 scripts/core_source_package.py --output out/source.tar.gz --report reports/build.json
-          fi
-          cp reports/build.json out/build.json
-          cat reports/build.json
-          if [ -n "${CORE_CCACHE:-}" ]; then ccache --show-stats || true; fi
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.artifact }}
-          path: |
-            out/*.so
-            out/build.json
-            out/source.tar.gz
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Validate Citra native test executable
-        if: matrix.profile == 'citra-arm64-jit'
-        run: |
-          test -s build/bin/tests
-          python3 scripts/check_elf_pages.py build/bin/tests
-      - uses: actions/upload-artifact@v7
-        if: matrix.profile == 'citra-arm64-jit'
-        with:
-          name: citra-arm64-jit-native-tests
-          path: build/bin/tests
-          if-no-files-found: error
-          retention-days: 14
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: report-${{ matrix.artifact }}
-          path: reports/
-          if-no-files-found: ignore
-          retention-days: 14
+    uses: ./.github/workflows/cores-build-shard.yml
+    with:
+      plan_artifact: ${{ needs.plan.outputs.plan_artifact }}
+      shard: ${{ matrix.shard }}
+      ndk_version: ${{ needs.plan.outputs.ndk_version }}
+      catalog_validation: ${{ inputs.catalog_validation || false }}
+      pgo_run_id: ${{ inputs.pgo_run_id || '' }}
+      pgo_sha256: ${{ inputs.pgo_sha256 || '' }}
 
   publish:
     permissions:
@@ -542,11 +277,10 @@ jobs:
       always() && needs.plan.result == 'success' &&
       needs.plan.outputs.publish == 'true' &&
       (needs.build.result == 'success' ||
-       (needs.build.result == 'skipped' && (needs.plan.outputs.count == '0' ||
-        (inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))))) &&
+       (needs.build.result == 'skipped' && needs.plan.outputs.count == '0')) &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.publish && inputs.profile == 'baseline') ||
-       ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && inputs.publish_experimental && !inputs.publish && (inputs.profile == 'optimized' || inputs.profile == 'optimized-a57' || (github.event_name == 'workflow_dispatch' && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))) && inputs.comparison == 'none') ||
+       ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && inputs.publish_experimental && !inputs.publish && (inputs.profile == 'optimized' || inputs.profile == 'optimized-a57') && inputs.comparison == 'none') ||
        (github.event_name == 'push' && !inputs.publish_experimental && (inputs.profile || 'baseline') == 'baseline'))
     runs-on: ubuntu-latest
     steps:
@@ -554,13 +288,42 @@ jobs:
 
       - uses: actions/download-artifact@v7
         with:
-          name: release-plan-${{ inputs.profile || 'baseline' }}
+          name: ${{ needs.plan.outputs.plan_artifact }}
           path: release-plan
-      - uses: actions/download-artifact@v7
-        if: needs.plan.outputs.count != '0' && !(inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))
-        with:
-          pattern: ${{ needs.plan.outputs.artifact_pattern }}
-          path: artifacts
+      - name: Verify complete release plan
+        env:
+          PLAN_ARTIFACT: ${{ needs.plan.outputs.plan_artifact }}
+          PROFILE: ${{ inputs.profile || 'baseline' }}
+          COUNT: ${{ needs.plan.outputs.count }}
+          TOTAL: ${{ needs.plan.outputs.total }}
+        run: |
+          python3 scripts/core_matrix_shards.py --output release-plan --verify-plan "$PLAN_ARTIFACT" \
+            --publication "$PROFILE" "$COUNT" "$TOTAL"
+      - name: Download exact planned core artifacts
+        if: needs.plan.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNT: ${{ needs.plan.outputs.count }}
+        run: |
+          set -euo pipefail
+          matrix=release-plan/matrix.json
+          jq -e --argjson count "$COUNT" '[.include[].artifact] | length == $count and length > 0 and length == (unique | length) and all(.[]; type == "string" and length > 0 and (test("[^a-z0-9_-]") | not) and length <= 255)' "$matrix" >/dev/null
+          mapfile -t names < <(jq -r '.include[].artifact' "$matrix")
+          [[ "${#names[@]}" -eq "$COUNT" ]]
+          mkdir -p artifacts
+          # gh extracts a single selected artifact directly into --dir.
+          # Limit the exact name list so neither Actions outputs nor argv scale with the catalog.
+          for ((offset=0; offset<${#names[@]}; offset+=32)); do
+            batch=("${names[@]:offset:32}")
+            args=()
+            for name in "${batch[@]}"; do args+=(--name "$name"); done
+            destination=artifacts
+            if [[ ${#batch[@]} -eq 1 ]]; then destination="artifacts/${batch[0]}"; fi
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$destination" "${args[@]}"
+            for name in "${batch[@]}"; do
+              test -d "artifacts/$name" || { echo "::error::Missing artifact: $name"; exit 1; }
+            done
+          done
 
       - name: Install independent ELF verification tools
         run: |
@@ -580,6 +343,10 @@ jobs:
           PROFILE: ${{ inputs.profile || 'baseline' }}
         run: |
           set -euo pipefail
+          case "$PROFILE" in
+            baseline|optimized|optimized-a57) ;;
+            *) echo "::error::Internal core profiles cannot be published"; exit 1 ;;
+          esac
           [ -n "$SIGNING_KEY" ] || { echo "::error::CORES_SIGNING_KEY is not set (scripts/cores_signing_key.sh)"; exit 1; }
           [ -f cores/signing-public.pem ] || { echo "::error::cores/signing-public.pem is missing (scripts/cores_signing_key.sh)"; exit 1; }
           EXPECTED_MATRIX=release-plan/matrix.json
@@ -592,15 +359,11 @@ jobs:
             if [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ]; then
               return
             fi
-            # A device proof is source-commit-specific, including its workflow.
-            if [[ "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then
-              echo "::error::main changed since the device validation; dispatch a fresh validation"
-              exit 1
-            fi
             current=$(mktemp -d "$RUNNER_TEMP/core-current.XXXXXX")
             git archive FETCH_HEAD -- cores/cores.json cores/signing-public.pem \
-                .github/workflows/cores.yml scripts/core_build_policy.py scripts/core_acceleration_audit.py \
-                scripts/core_link_evidence.py scripts/check_elf_pages.py scripts/core_release_incremental.py \
+                .github/workflows/cores.yml .github/workflows/cores-build-shard.yml scripts/core_matrix_shards.py \
+                scripts/core_build_policy.py scripts/core_acceleration_audit.py \
+                scripts/core_link_evidence.py scripts/check_elf_pages.py scripts/core_release_incremental.py scripts/core_release_snapshot.py \
                 scripts/core_hotpath_patches.py scripts/core_hotpath_remaining.py scripts/core_vulkan_frame_contract.py scripts/core_citra_arm64.py \
                 scripts/core_yabause_arm64.py scripts/core_source_package.py scripts/core_channel_index.py scripts/core_verified_candidates.py scripts/native_core_candidates | tar -xf - -C "$current"
             if ! python3 scripts/core_release_incremental.py assert-current \
@@ -612,67 +375,22 @@ jobs:
             rm -rf "$current"
           }
           assert_current_recipe
+          # A previous run may have published all signed assets but failed
+          # to advance the app's index. Repair that exact release in place.
+          if jq -e 'type == "object"' release-plan/repair-index.json >/dev/null; then
+            test "$(jq '.include | length' "$EXPECTED_MATRIX")" -eq 0
+            python3 scripts/core_release_incremental.py prepare-index-repair \
+              --repo "$GITHUB_REPOSITORY" --profile "$PROFILE" --repair-file release-plan/repair-index.json \
+              --records-file "$REUSE" --destination "$RUNNER_TEMP/core-index-repair"
+            assert_current_recipe
+            python3 scripts/core_channel_index.py publish --profile "$PROFILE" --release "$RUNNER_TEMP/core-index-repair"
+            exit 0
+          fi
           proof_file="$RUNNER_TEMP/core-device-proof.json"
           printf 'null\n' > "$proof_file"
-          if [[ "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then
-            # Find a trusted successful same-commit device run with complete proof.
-            # Sign its exact tested binary, not a separately compiled approximation.
-            work=$(mktemp -d "$RUNNER_TEMP/core-jit-proof.XXXXXX")
-            trusted_runs() {
-              gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" |
-                jq -r --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
-                  .workflow_runs[] | select(.event=="workflow_dispatch" and .head_branch=="main" and
-                    .head_sha==$sha and .head_repository.full_name==$repo and .conclusion=="success") | .id'
-            }
-            trusted_runs core-device-validation.yml > "$work/device-runs"
-            trusted_runs core-jit-candidates.yml > "$work/jit-runs"
-            found=false
-            while IFS= read -r run; do
-              [[ "$run" =~ ^[0-9]+$ ]] || exit 1
-              mkdir "$work/$run"
-              if ! gh run download "$run" -n core-device-validation-summary-arm64-v8a -D "$work/$run"; then continue; fi
-              if ! python3 - "$work/$run/summary.json" "$GITHUB_SHA" "$run" "$PROFILE" > "$proof_file" <<'PY'
-          import json, sys
-          sys.path.insert(0, "scripts")
-          from validate_core_device_matrix import jit_release_proof
-          with open(sys.argv[1]) as stream:
-              print(json.dumps(jit_release_proof(json.load(stream), *sys.argv[2:])))
-          PY
-              then continue; fi
-              jit_run=$(jq -r '.jit_run_id' "$proof_file")
-              if ! grep -Fxq "$jit_run" "$work/jit-runs"; then continue; fi
-              core=$(jq -r '.core' "$proof_file")
-              artifact="candidate-$PROFILE-$core-arm64-v8a"
-              mkdir "$work/$run/candidate"
-              if ! gh run download "$jit_run" -n "$artifact" -D "$work/$run/candidate"; then continue; fi
-              binary="$work/$run/candidate/${core}_libretro_android.so"
-              report="$work/$run/candidate/build.json"
-              test -s "$binary" && test -s "$report" && test -s "$work/$run/candidate/source.tar.gz" || continue
-              expected_sha=$(jq -r '.binary_sha256' "$proof_file")
-              [[ "$(sha256sum "$binary" | cut -d' ' -f1)" == "$expected_sha" ]] || continue
-              jq -e --arg sha "$expected_sha" '.binary_sha256==$sha' "$report" >/dev/null || continue
-              expected_report=$(jq -r '.build_report_sha256' "$proof_file")
-              [[ "$(sha256sum "$report" | cut -d' ' -f1)" == "$expected_report" ]] || continue
-              fp=$(jq -er --arg a "$artifact" '.include[] | select(.artifact==$a) | .fingerprint' "$EXPECTED_MATRIX")
-              # The validated artifact was built on the identical source SHA.
-              # Bind it to the release recipe, then run the ordinary ELF/report gate.
-              mkdir -p "artifacts/$artifact"
-              cp "$binary" "artifacts/$artifact/"
-              cp "$report" "artifacts/$artifact/build.json"
-              cp "$work/$run/candidate/source.tar.gz" "artifacts/$artifact/source.tar.gz"
-              # Fingerprint belongs to the release plan, not the original test report.
-              jq --arg fp "$fp" '. + {release_fingerprint:$fp}' "$proof_file" > "$proof_file.tmp"
-              mv "$proof_file.tmp" "$proof_file"
-              found=true
-              break
-            done < "$work/device-runs"
-            rm -rf "$work"
-            [[ "$found" == true ]] || { echo "::error::JIT publication requires successful same-commit Android device and exact artifact validation"; exit 1; }
-          fi
           # Require every planned artifact, and ensure the profile cannot cross channels.
           if [ "$EXPERIMENT" = true ]; then
-            [[ ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) && ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == push ) ||
-               "$GITHUB_EVENT_NAME" == workflow_dispatch && ( "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ) ]] || exit 1
+            [[ ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) && ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == push ) ]] || exit 1
             prefix="candidate-$PROFILE-"
             tag="core-experiments-$PROFILE--$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           else
@@ -743,6 +461,11 @@ jobs:
           openssl dgst -sha256 -sign "$key" -out release/manifest.json.sig release/manifest.json
           rm -f "$key"
           openssl dgst -sha256 -verify cores/signing-public.pem -signature release/manifest.json.sig release/manifest.json
+          # Independently reconcile the final signed snapshot with the full catalog,
+          # selected build/reuse plan, verified binary bytes and source evidence.
+          inventory="$RUNNER_TEMP/core-release-inventory.json"
+          python3 scripts/core_release_snapshot.py validate --directory release --matrix "$EXPECTED_MATRIX" \
+            --reuse "$REUSE" --catalog cores/cores.json --profile "$PROFILE" --tag "$tag" > "$inventory"
           jq -r '.cores[] | "\(.core) \(.abi)"' release/manifest.json
           release_args=(--latest=false)
           if [ "$EXPERIMENT" = true ]; then
@@ -752,18 +475,34 @@ jobs:
           # Publish only after every asset has been uploaded to an invisible draft.
           gh release create "$tag" release/* --draft --title "$title" "${release_args[@]}" --target "$GITHUB_SHA" \
             --notes "Libretro cores at ${GITHUB_SHA::7} (16 KB pages). Profile $PROFILE; ${#expected[@]} rebuilt, $((count - ${#expected[@]})) verified/reused."
-          gh release view "$tag" --json assets --jq '.assets[].name' | LC_ALL=C sort > "$RUNNER_TEMP/uploaded-assets"
-          find release -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort > "$RUNNER_TEMP/expected-assets"
-          cmp "$RUNNER_TEMP/uploaded-assets" "$RUNNER_TEMP/expected-assets"
+          release_id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')
+          [[ "$release_id" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid draft release identity"; exit 1; }
+          verify_uploaded_snapshot() {
+            local draft="$1"
+            gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" > "$RUNNER_TEMP/core-release-metadata.json" &&
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" > "$RUNNER_TEMP/core-release-assets.json" &&
+            python3 scripts/core_release_snapshot.py verify-upload --inventory "$inventory" \
+              --metadata "$RUNNER_TEMP/core-release-metadata.json" --assets "$RUNNER_TEMP/core-release-assets.json" \
+              --tag "$tag" --release-id "$release_id" --draft "$draft" --prerelease "$EXPERIMENT"
+          }
+          draft_verified=false
+          for attempt in 1 2 3 4 5; do
+            if verify_uploaded_snapshot true; then
+              draft_verified=true
+              break
+            fi
+            sleep 3
+          done
+          [[ "$draft_verified" == true ]] || { echo "::error::Draft core assets failed integrity verification"; exit 1; }
           assert_current_recipe
           gh release edit "$tag" --draft=false --latest=false
           # A successful CLI mutation alone is not proof that the published channel exists.
           for attempt in 1 2 3 4 5; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$RUNNER_TEMP/published-core-release.json" &&
-               jq -e --arg tag "$tag" --argjson pre "$EXPERIMENT" '.tag_name == $tag and .draft == false and .prerelease == $pre' "$RUNNER_TEMP/published-core-release.json" >/dev/null &&
-               jq -r '.assets[].name' "$RUNNER_TEMP/published-core-release.json" | LC_ALL=C sort | cmp - "$RUNNER_TEMP/expected-assets"; then
+            if verify_uploaded_snapshot false; then
               # A single atomic Git ref update publishes a signed, compact channel
               # index only after the actual downloadable release is visible.
+              # Revalidate after the release becomes visible, before advancing the app channel.
+              assert_current_recipe
               python3 scripts/core_channel_index.py publish --profile "$PROFILE" --release release
               exit 0
             fi

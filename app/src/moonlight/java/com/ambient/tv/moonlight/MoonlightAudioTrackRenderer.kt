@@ -8,10 +8,16 @@ import com.limelight.nvstream.jni.MoonBridge
 import kotlin.math.max
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** Non-blocking PCM sink. Only a single owner may write, stop or release the AudioTrack. */
-class MoonlightAudioTrackRenderer(private val pacing: String, private val onError: (String) -> Unit) : AudioRenderer {
-    private val lock = Any()
+class MoonlightAudioTrackRenderer internal constructor(
+    private val pacing: String,
+    private val focusIntent: MoonlightAudioFocusIntent,
+    private val onError: (String) -> Unit,
+) : AudioRenderer {
+    private val lock = ReentrantLock()
     private var track: AudioTrack? = null
     private var playing = false
     private var inputChannels = 2
@@ -30,7 +36,8 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
     private var pendingLength = 0
     private var pendingSince = 0L
     private var writtenFrames = 0L
-    private var muted = false
+    private var muted = focusIntent.muted
+    private var appliedFocusLossEpoch = -1L
     private var recoveryAttempts = 0
     private var sinkFailed = false
     @Volatile private var recovering = false
@@ -38,28 +45,30 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
     private var recoveryThread: Thread? = null
     private var lastHead = 0L
     private var headEpoch = 0L
+    private var invalidHeadSamples = 0
     private var lastQueueSample = 0L
     private var lastSnapshotNanos = 0L
     private var localQueuedMs = 0.0
     private var lastQueueEstimateNanos = 0L
     private var lastObservedHead = 0L
     private var playbackAdvancing = false
-    private var nativeQueuedMs = 0
+    private var nativeQueuedMs = -1
     @Volatile private var snapshot = MoonlightAudioMetrics()
     private val audioTimestamp = android.media.AudioTimestamp()
     private var timestampBacked = false
     @Volatile private var queueReductionMs = 0
     private val nominalBudgetMs get() = when (pacing) { "latency" -> 35; "smooth" -> 80; else -> 55 }
-    private val targetBudgetMs get() = (nominalBudgetMs - queueReductionMs).coerceAtLeast(25)
+    private val appliedQueueReductionMs get() = if (nativeQueuedMs >= 0) queueReductionMs else 0
+    private val targetBudgetMs get() = (nominalBudgetMs - appliedQueueReductionMs).coerceAtLeast(25)
 
     internal fun setQueueReduction(ms: Int) { queueReductionMs = ms.coerceIn(0, 20) }
 
     override fun setup(configuration: MoonBridge.AudioConfiguration, sampleRate: Int, samplesPerFrame: Int): Int =
-        synchronized(lock) {
-            if (closing || recovering || !releaseLocked()) return@synchronized -1
-            if (sampleRate !in 8000..192000 || samplesPerFrame !in 1..8192) return@synchronized -1
+        lock.withLock {
+            if (closing || focusIntent.retired || recovering || !releaseLocked()) return@withLock -1
+            if (sampleRate !in 8000..192000 || samplesPerFrame !in 1..8192) return@withLock -1
             inputChannels = configuration.channelCount
-            if (inputChannels !in setOf(2, 6, 8)) return@synchronized -1
+            if (inputChannels !in setOf(2, 6, 8)) return@withLock -1
             rate = sampleRate
             frameSamples = samplesPerFrame
             for (count in listOf(inputChannels, 2).distinct()) {
@@ -74,7 +83,7 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                 pendingLength = 0
                 resetQueue()
                 publishSnapshot(candidate)
-                return@synchronized 0
+                return@withLock 0
             }
             -1
         }
@@ -137,11 +146,14 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
     }
 
     override fun start() {
-        synchronized(lock) {
-            if (closing || sinkFailed) return
+        lock.withLock {
+            if (closing || focusIntent.retired || sinkFailed) return
+            val focus = focusIntent.snapshot()
+            muted = focus.muted
             val t = track ?: return
             try {
                 if (!muted) t.play()
+                appliedFocusLossEpoch = focus.lossEpoch
                 playing = true
             } catch (_: Exception) {
                 onError("Moonlight audio output could not start")
@@ -149,23 +161,27 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
         }
     }
 
-    override fun wantsNativeStereoDownmix(): Boolean = synchronized(lock) {
+    override fun wantsNativeStereoDownmix(): Boolean = lock.withLock {
         inputChannels != outputChannels && outputChannels == 2 && track != null
     }
 
-    override fun supportsDirectPcm(channels: Int): Boolean = synchronized(lock) {
+    override fun supportsDirectPcm(channels: Int): Boolean = lock.withLock {
         track != null && channels == outputChannels
     }
 
     override fun playDirectPcm(pcm: ByteBuffer, samples: Int) {
+        if (focusIntent.muted) return
         if (recovering) {
             if (samples in 1..(8192 * 8)) lostSamples.addAndGet(samples.toLong())
             return
         }
-        synchronized(lock) {
+        lock.withMoonlightPcmOwner(onBusy = {
+            if (samples in 1..(8192 * 8) && !focusIntent.muted) lostSamples.addAndGet(samples.toLong())
+        }) {
             val t = track ?: return
-            if (closing || recovering || sinkFailed || !playing || muted ||
-                !moonlightValidPcmPacket(samples, frameSamples, outputChannels) ||
+            val focus = focusIntent.snapshot()
+            if (closing || recovering || sinkFailed || !playing || muted || focus.muted ||
+                focus.lossEpoch != appliedFocusLossEpoch || !moonlightValidPcmPacket(samples, frameSamples, outputChannels) ||
                 !pcm.isDirect || samples > pcm.capacity() / 2) return
             pcm.clear()
             pcm.limit(samples * 2)
@@ -175,13 +191,18 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
     }
 
     override fun playDecodedAudio(audioData: ShortArray) {
+        if (focusIntent.muted) return
         if (recovering) {
             if (audioData.size in 1..(8192 * 8)) lostSamples.addAndGet(audioData.size.toLong())
             return
         }
-        synchronized(lock) {
+        lock.withMoonlightPcmOwner(onBusy = {
+            if (audioData.size in 1..(8192 * 8) && !focusIntent.muted) lostSamples.addAndGet(audioData.size.toLong())
+        }) {
             val t = track ?: return
-            if (closing || recovering || sinkFailed || !playing || muted || audioData.isEmpty()) return
+            val focus = focusIntent.snapshot()
+            if (closing || recovering || sinkFailed || !playing || muted || focus.muted ||
+                focus.lossEpoch != appliedFocusLossEpoch || audioData.isEmpty()) return
             val nativeStereo = inputChannels != outputChannels && outputChannels == 2 && audioData.size == frameSamples * 2
             if (!moonlightValidPcmPacket(audioData.size, frameSamples,
                     if (nativeStereo) 2 else inputChannels)) return
@@ -190,17 +211,7 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
             if (inputChannels != outputChannels && !nativeStereo) {
                 val frames = audioData.size / inputChannels
                 if (frames > frameSamples) return
-                // GameStream PCM uses the AudioTrack channel order: FL, FR, FC, LFE, rear, side.
-                for (i in 0 until frames) {
-                    val j = i * inputChannels
-                    val center = audioData[j + 2] * .707f
-                    val bass = audioData[j + 3] * .25f
-                    var left = audioData[j].toFloat() + center + bass + audioData[j + 4] * .707f
-                    var right = audioData[j + 1].toFloat() + center + bass + audioData[j + 5] * .707f
-                    if (inputChannels == 8) { left += audioData[j + 6] * .5f; right += audioData[j + 7] * .5f }
-                    scratch[i * 2] = (left * .5f).toInt().coerceIn(-32768, 32767).toShort()
-                    scratch[i * 2 + 1] = (right * .5f).toInt().coerceIn(-32768, 32767).toShort()
-                }
+                moonlightDownmixStereo(audioData, scratch, frames, inputChannels)
                 data = scratch
                 length = frames * 2
             } else {
@@ -220,13 +231,27 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                 // head instead of taking a JNI/native lock for every decoded PCM callback.
                 if (lastQueueSample == 0L || now - lastQueueSample >= 20_000_000L) {
                     // An unavailable diagnostic must not turn a healthy PCM sink into a
-                    // recovery loop. Retain the last estimate until the next sample.
-                    runCatching { MoonBridge.getPendingAudioDuration() }.getOrNull()
-                        ?.takeIf { it >= 0 }?.let { nativeQueuedMs = it }
+                    // recovery loop or keep dropping PCM against a stale native estimate.
+                    nativeQueuedMs = runCatching { MoonBridge.getPendingAudioDuration() }.getOrDefault(-1)
+                        .coerceAtLeast(-1)
                     val head = t.playbackHeadPosition.toLong() and 0xffffffffL
-                    if (head < lastHead && lastHead - head > 0x80000000L) headEpoch += 0x100000000L
+                    val playbackHead = moonlightUnwrapAudioHead(head, lastHead, headEpoch, writtenFrames)
+                    if (playbackHead == null) {
+                        // Hold writes until the clock recovers or the existing bounded
+                        // sink-recovery path replaces the inconsistent AudioTrack.
+                        lastQueueSample = now
+                        timestampBacked = false
+                        queueReductionMs = 0
+                        snapshot = snapshot.copy(estimatedQueuedMs = null, nativeQueuedMs = -1,
+                            sampledAtNanos = 0L, timestampBacked = false, queueReductionMs = 0)
+                        lostSamples.addAndGet(length.toLong())
+                        discardPending()
+                        if (++invalidHeadSamples >= 2) handleWriteError(AudioTrack.ERROR_DEAD_OBJECT)
+                        return
+                    }
+                    invalidHeadSamples = 0
+                    headEpoch = playbackHead - head
                     lastHead = head
-                    val playbackHead = headEpoch + head
                     playbackAdvancing = playbackHead > lastObservedHead && t.playState == AudioTrack.PLAYSTATE_PLAYING
                     lastObservedHead = playbackHead
                     // Query the device timestamp only four times a second on the existing PCM
@@ -247,6 +272,9 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                         publishSnapshot(t, now)
                         lastSnapshotNanos = now
                     }
+                } else if (invalidHeadSamples != 0) {
+                    lostSamples.addAndGet(length.toLong())
+                    return
                 } else if (lastQueueEstimateNanos != 0L) {
                     // Project normal playback between hardware queries, then account for
                     // every successful write below. The next hardware sample corrects drift.
@@ -257,7 +285,7 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                 // rather than letting a second PCM queue accumulate behind common-c.
                 val packetMs = frameSamples * 1000.0 / rate
                 val budget = max(targetBudgetMs.toDouble(), minimumFrames * 1000.0 / rate + packetMs * 2)
-                val total = nativeQueuedMs + localQueuedMs + pendingLength * 1000.0 / outputChannels / rate
+                val total = nativeQueuedMs.coerceAtLeast(0) + localQueuedMs + pendingLength * 1000.0 / outputChannels / rate
                 if (total >= budget || (pendingLength > 0 && now - pendingSince > 20_000_000L))
                     discardPending()
                 if (moonlightAudioBudgetExhausted(nativeQueuedMs, localQueuedMs, budget)) {
@@ -328,7 +356,7 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                         if (target > buffer) t.setBufferSizeInFrames(target)
                     } else {
                         val adaptiveCap = max(minimumFrames, rate * targetBudgetMs / 1000)
-                        if (queueReductionMs > 0 && buffer > adaptiveCap) {
+                        if (appliedQueueReductionMs > 0 && buffer > adaptiveCap) {
                             t.setBufferSizeInFrames((buffer - frameSamples).coerceAtLeast(adaptiveCap))
                             stableIntervals = 0
                         } else if (++stableIntervals >= 10) {
@@ -365,9 +393,10 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
         if (code == AudioTrack.ERROR_DEAD_OBJECT) {
             // No subsequent successful write may rehabilitate a broken channel boundary.
             sinkFailed = true
-            if (closing || recovering) return
+            if (closing || recovering || focusIntent.retired) return
             if (recoveryAttempts >= 2) {
                 playing = false
+                snapshot = MoonlightAudioMetrics(droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
                 onError("Moonlight audio recovery exhausted")
                 return
             }
@@ -378,9 +407,11 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
             track = null
             val worker = Thread({
                 val released = runCatching { old?.release() }.isSuccess
-                val rebuilt = if (released) runCatching { createTrack(outputChannels, rate, frameSamples) }.getOrNull() else null
+                val rebuilt = if (released && !focusIntent.retired) runCatching {
+                    createTrack(outputChannels, rate, frameSamples)
+                }.getOrNull() else null
                 var failed = false
-                val report = synchronized(lock) {
+                val report = lock.withLock {
                     try {
                         if (!released) {
                             track = old // preserve failed release for explicit teardown
@@ -388,19 +419,22 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                         } else if (rebuilt != null) {
                             // Transfer ownership even on initialization failure so cleanup can release it.
                             track = rebuilt
-                            if (!closing) {
+                            if (!closing && !focusIntent.retired) {
                                 minimumFrames = minimumBufferFrames(outputChannels, rate, frameSamples, rebuilt)
                                 resetQueue()
                                 lastUnderruns = 0
                                 stableIntervals = 0
                                 failures = 0
+                                val focus = focusIntent.snapshot()
+                                muted = focus.muted
                                 if (playing && !muted) rebuilt.play()
+                                appliedFocusLossEpoch = focus.lossEpoch
                             }
                         } else failed = true
                     } catch (_: Exception) {
                         failed = true
                     } finally {
-                        sinkFailed = failed || closing
+                        sinkFailed = failed || closing || focusIntent.retired
                         if (sinkFailed) playing = false
                         recovering = false
                         // A failed/closing sink must not publish plausible-looking old queue data.
@@ -408,7 +442,7 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                             droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
                         else if (rebuilt != null) publishSnapshot(rebuilt)
                     }
-                    failed && !closing
+                    failed && !closing && !focusIntent.retired
                 }
                 if (report) onError("Moonlight audio device could not be restored")
             }, "moonlight-audio-recovery").apply { isDaemon = true }
@@ -424,31 +458,32 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                 playing = false
                 sinkFailed = true
                 snapshot = MoonlightAudioMetrics(droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
-                if (!closing) onError("Moonlight audio recovery worker could not start")
+                if (!closing && !focusIntent.retired) onError("Moonlight audio recovery worker could not start")
             }
         } else if (++failures >= 3) onError("Moonlight audio write failed ($code)")
     }
 
     /** A transient focus loss mutes the local sink; the remote game and video continue. */
-    internal fun setMuted(value: Boolean) = synchronized(lock) {
-        if (muted == value) return@synchronized
-        muted = value
-        val t = track ?: return@synchronized
-        if (!playing || sinkFailed) return@synchronized
+    internal fun applyFocusIntent() = lock.withLock {
+        if (closing) return@withLock
+        val focus = focusIntent.snapshot()
+        val lossChanged = focus.lossEpoch != appliedFocusLossEpoch
+        if (muted == focus.muted && !lossChanged) return@withLock
+        muted = focus.muted
+        val t = track ?: return@withLock
+        if (!playing || sinkFailed) return@withLock
         try {
-            if (value) {
+            // Even if loss and gain arrived before this worker ran, retire old queued PCM.
+            if (lossChanged || muted) {
                 discardPending()
                 t.pause()
                 t.flush()
                 resetQueue()
-                publishSnapshot(t)
-            } else {
-                // Do not reuse the previous focus epoch's queue estimate or timestamp.
-                resetQueue()
-                t.play()
-                publishSnapshot(t)
             }
-        } catch (_: Exception) { onError("Moonlight audio focus recovery failed") }
+            if (!muted && !focusIntent.muted) t.play()
+            appliedFocusLossEpoch = focus.lossEpoch
+            publishSnapshot(t)
+        } catch (_: Exception) { handleWriteError(AudioTrack.ERROR_DEAD_OBJECT) }
     }
 
     private var audioGeneration = 0L
@@ -458,13 +493,17 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
         writtenFrames = 0L
         lastHead = 0L
         headEpoch = 0L
+        invalidHeadSamples = 0
         lastQueueSample = 0L
         lastSnapshotNanos = 0L
         localQueuedMs = 0.0
         lastQueueEstimateNanos = 0L
         lastObservedHead = 0L
+        lastTuneNanos = 0L
+        lastUnderruns = 0
+        stableIntervals = 0
         playbackAdvancing = false
-        nativeQueuedMs = 0
+        nativeQueuedMs = -1
         timestampBacked = false
         queueReductionMs = 0
     }
@@ -474,7 +513,7 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
         runCatching {
             snapshot = MoonlightAudioMetrics(outputChannels, rate, t.bufferSizeInFrames,
                 t.underrunCount, lostSamples.get(), localQueuedMs, nativeQueuedMs, recovering,
-                sampledAt, timestampBacked, queueReductionMs, audioGeneration)
+                sampledAt, timestampBacked, appliedQueueReductionMs, audioGeneration)
         }
     }
 
@@ -482,7 +521,7 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
     internal fun metrics(): MoonlightAudioMetrics = snapshot.copy(droppedSamples = lostSamples.get(), recovering = recovering)
 
     override fun stop() {
-        synchronized(lock) {
+        lock.withLock {
             closing = true
             playing = false
             discardPending()
@@ -493,13 +532,13 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
     override fun cleanup() { finishCleanup() }
 
     internal fun finishCleanup(): Boolean {
-        val worker = synchronized(lock) { closing = true; playing = false; recoveryThread }
+        val worker = lock.withLock { closing = true; playing = false; recoveryThread }
         if (worker != null) {
             if (worker === Thread.currentThread()) return false
             runCatching { worker.join(1500L) }
             if (worker.isAlive) return false
         }
-        return synchronized(lock) { recoveryThread = null; releaseLocked() }
+        return lock.withLock { recoveryThread = null; releaseLocked() }
     }
 
     private fun releaseLocked(): Boolean {

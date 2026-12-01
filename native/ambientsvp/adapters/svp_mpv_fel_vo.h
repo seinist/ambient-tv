@@ -23,6 +23,7 @@ struct svp_fel_vo_cache {
 #if defined(PL_HAVE_VULKAN)
     struct svp_placebo_quality quality;
     pl_tex deferred[SVP_PLACEBO_PENDING];
+    pl_tex uploads[4],el_uploads[4];
 #endif
 };
 // A failed GPU ownership proof must never return into upstream VO teardown.
@@ -38,13 +39,29 @@ static inline void svp_fel_vo_quarantine(void)
 }
 #endif
 #if defined(PL_HAVE_VULKAN)
-static inline void svp_fel_vo_reap_outputs(struct priv *p)
+static inline void svp_fel_vo_trim_uploads(pl_gpu gpu,struct svp_fel_vo_cache *s,unsigned bl,unsigned el)
+{
+    // Only private software-upload textures belong to this cache. Hardware
+    // mapper planes are borrowed and are never stored here.
+    for(unsigned i=bl;i<4;i++)pl_tex_destroy(gpu,&s->uploads[i]);
+    for(unsigned i=el;i<4;i++)pl_tex_destroy(gpu,&s->el_uploads[i]);
+}
+static inline void svp_fel_vo_reap_outputs(struct priv *p,pl_tex *reuse,int w,int h)
 {
     struct svp_fel_vo_cache *s=p->svp_fel;
     if(!s)return;
-    for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++)
-        if(s->deferred[i]&&svp_placebo_quality_poll_texture(p->gpu,&s->quality,s->deferred[i]))
-            pl_tex_destroy(p->gpu,&s->deferred[i]);
+    for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++){
+        pl_tex t=s->deferred[i];
+        if(!t||!svp_placebo_quality_poll_texture(p->gpu,&s->quality,t))continue;
+        // Transfer one already retired output directly to an active queue
+        // frame. Do not retain an additional idle texture or resize a spare.
+        if(reuse&&!*reuse&&!s->quality.device_lost&&!s->quality.terminal_uncertain&&
+            s->quality.owner.gpu==p->gpu&&s->quality.owner.formats[1]&&
+            t->params.format==s->quality.owner.formats[1]&&t->params.w==w&&t->params.h==h&&
+            t->params.sampleable&&t->params.renderable&&t->params.storable){
+            *reuse=t;s->deferred[i]=NULL;
+        }else pl_tex_destroy(p->gpu,&s->deferred[i]);
+    }
 }
 #endif
 static inline void svp_fel_vo_preflight_retirement(struct priv *p)
@@ -53,7 +70,7 @@ static inline void svp_fel_vo_preflight_retirement(struct priv *p)
     if(p->svp_fel){
         if(!svp_placebo_quality_try_retire_texture(p->gpu,&p->svp_fel->quality,NULL))
             svp_fel_vo_quarantine();
-        svp_fel_vo_reap_outputs(p);
+        svp_fel_vo_reap_outputs(p,NULL,0,0);
     }
 #else
     (void)p;
@@ -65,6 +82,10 @@ static inline void svp_fel_vo_destroy(struct priv *p)
     if(!s)return;
 #if defined(PL_HAVE_VULKAN)
     if(!svp_placebo_quality_try_retire_texture(p->gpu,&s->quality,NULL))svp_fel_vo_quarantine();
+    // Queue teardown may defer additional output textures after preflight.
+    // All native tickets have now retired, so release every remaining owner.
+    for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++)pl_tex_destroy(p->gpu,&s->deferred[i]);
+    svp_fel_vo_trim_uploads(p->gpu,s,0,0);
 #endif
     for(unsigned i=0;i<4;i++){
         pl_tex_destroy(p->gpu,&s->sources[i]);
@@ -82,7 +103,7 @@ static inline void svp_fel_vo_retire_output(struct priv *p,pl_tex *output)
     if(!s||!output||!*output)return;
     if(svp_placebo_quality_poll_texture(p->gpu,&s->quality,*output))return;
     if(s->quality.terminal_uncertain)svp_fel_vo_quarantine();
-    svp_fel_vo_reap_outputs(p);
+    svp_fel_vo_reap_outputs(p,NULL,0,0);
     // Keep evicted textures alive without delaying a live queue unmap.
     for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++){
         if(s->deferred[i])continue;
@@ -119,20 +140,30 @@ static inline struct pl_frame svp_fel_rgb(pl_tex tex)
 static inline bool svp_fel_vo_source(struct priv *p,struct vo *vo,struct svp_fel_vo_cache *s,
     struct mp_image *source,uint64_t id,unsigned slot)
 {
+    if(s->quality.terminal_uncertain)svp_fel_vo_quarantine();
+    if(s->quality.device_lost)return false;
     if(s->ids[slot]==id&&s->sources[slot])return true;
     s->ids[slot]=0;
     svp_placebo_quality_source_changed(p->gpu,&s->quality,s->sources[slot]);
     if(!svp_fel_eligible(source)||!svp_fel_target(p->gpu,&s->quality,&s->sources[slot],source->w,source->h))return false;
     struct mp_image *mpi=mp_image_new_ref(source);
     if(!mpi)return false;
-    struct frame_priv *fp=talloc_zero(mpi,struct frame_priv);
+    struct frame_priv *fp=ta_znew(mpi,struct frame_priv);
+    if(!fp){mp_image_unrefp(&mpi);return false;}
     mpi->priv=fp;fp->vo=vo;
+    fp->svp_fel_el_uploads=s->el_uploads;
     struct pl_source_frame src={.frame_data=mpi,.pts=mpi->pts};
     struct pl_frame image={0};
-    pl_tex uploads[4]={0};
-    bool mapped=map_frame(p->gpu,uploads,&src,&image);
+    // The pinned mapper uses pl_upload_plane, which recreates incompatible
+    // textures and synchronizes libplacebo accesses internally. These arrays
+    // are private to synchronous reconstruction, not queue-frame ownership.
+    bool mapped=map_frame(p->gpu,s->uploads,&src,&image);
     bool ok=false;
+    unsigned bl=0,el=0;
     if(mapped){
+        if(!fp->hwdec&&image.num_planes>0)bl=image.num_planes;
+        if(!fp->el_hwdec&&image.enhancement_layer&&image.enhancement_layer->num_planes>0)
+            el=image.enhancement_layer->num_planes;
         // No base-layer-only success: the pinned renderer sets a sampling
         // error if FEL reconstruction cannot be performed.
         if(image.enhancement_layer&&image.repr.sys==PL_COLOR_SYSTEM_DOLBYVISION&&
@@ -152,7 +183,9 @@ static inline bool svp_fel_vo_source(struct priv *p,struct vo *vo,struct svp_fel
         }
         unmap_frame(p->gpu,&image,&src);
     }
-    for(unsigned i=0;i<4;i++)pl_tex_destroy(p->gpu,&uploads[i]);
+    // map_frame consumes mpi on failure; never inspect fp in that case.
+    // Drop partial uploads on failure, and unused planes on format changes.
+    svp_fel_vo_trim_uploads(p->gpu,s,ok?bl:0,ok?el:0);
     if(ok)s->ids[slot]=id;
     return ok;
 }
@@ -160,54 +193,67 @@ static inline bool svp_fel_vo_source(struct priv *p,struct vo *vo,struct svp_fel
 static inline bool svp_fel_vo_map(struct priv *p,struct vo *vo,struct mp_image *mpi,struct pl_frame *out)
 {
 #if PL_API_VER >= 367 && defined(PL_HAVE_DOVI) && defined(PL_HAVE_VULKAN)
+    if(p->svp_fel){
+        if(p->svp_fel->quality.terminal_uncertain)svp_fel_vo_quarantine();
+        if(p->svp_fel->quality.device_lost)return false;
+    }
     const struct svp_fel_pair *pair=svp_fel_get(mpi);
-    if(!pair||!pl_vulkan_get(p->gpu)||!pair->source[0]||!pair->source[1]||
+    const struct svp_fel_sources *sources=svp_fel_sources_get(pair);
+    if(!sources||!pl_vulkan_get(p->gpu)||!sources->source[0]||!sources->source[1]||
         !isfinite(pair->phase)||pair->phase<0||pair->phase>1||
-        mpi->w!=pair->source[0]->w||mpi->h!=pair->source[0]->h||
-        mpi->w!=pair->source[1]->w||mpi->h!=pair->source[1]->h||mpi->params.rotate||mpi->params.vflip||
+        mpi->w!=sources->source[0]->w||mpi->h!=sources->source[0]->h||
+        mpi->w!=sources->source[1]->w||mpi->h!=sources->source[1]->h||mpi->params.rotate||mpi->params.vflip||
         mpi->params.crop.x0||mpi->params.crop.y0||
         (mpi->params.crop.x1&&mpi->params.crop.x1!=mpi->w)||
         (mpi->params.crop.y1&&mpi->params.crop.y1!=mpi->h))return false;
     if(!p->svp_fel)p->svp_fel=calloc(1,sizeof(*p->svp_fel));
     struct svp_fel_vo_cache *s=p->svp_fel;
     if(!s)return false;
-    svp_fel_vo_reap_outputs(p);
+    struct frame_priv *fp=mpi->priv;
+    bool interpolate=pair->phase>0&&pair->phase<1;
+    // Keep provisional output ownership local: map_frame may consume mpi
+    // on fallback failure without calling the queue's unmap callback.
+    pl_tex output=fp->svp_fel_output;fp->svp_fel_output=NULL;
+    svp_fel_vo_reap_outputs(p,interpolate?&output:NULL,mpi->w,mpi->h);
+    if(s->quality.device_lost)goto fail;
     if(!s->reconstruct)s->reconstruct=pl_renderer_create(p->pllog,p->gpu);
-    if(!s->reconstruct)return false;
-    bool extended=ambient_svp_quality_extended(&pair->quality)&&pair->source[2]&&pair->source[3]&&
-        pair->source[2]->w==mpi->w&&pair->source[2]->h==mpi->h&&
-        pair->source[3]->w==mpi->w&&pair->source[3]->h==mpi->h;
+    if(!s->reconstruct)goto fail;
+    bool extended=ambient_svp_quality_extended(&sources->quality)&&sources->source[2]&&sources->source[3]&&
+        sources->source[2]->w==mpi->w&&sources->source[2]->h==mpi->h&&
+        sources->source[3]->w==mpi->w&&sources->source[3]->h==mpi->h;
     unsigned count=extended?4:2;
-    // Rotate cached reconstruction textures to match the four immutable
-    // source IDs before loading missing frames.
+    // Reserve all existing source IDs before replacing cache misses.
+    uint64_t cached[4];unsigned swaps[4];
+    for(unsigned i=0;i<4;i++)cached[i]=s->sources[i]?s->ids[i]:0;
+    svp_placebo_source_swaps(cached,sources->ids,count,swaps);
     for(unsigned i=0;i<count;i++){
-        for(unsigned j=i+1;j<4&&s->ids[i]!=pair->ids[i];j++){
-            if(s->ids[j]!=pair->ids[i])continue;
-            pl_tex t=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=t;
-            uint64_t id=s->ids[i];s->ids[i]=s->ids[j];s->ids[j]=id;break;
-        }
+        unsigned j=swaps[i];
+        if(i==j)continue;
+        pl_tex t=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=t;
+        uint64_t id=s->ids[i];s->ids[i]=s->ids[j];s->ids[j]=id;
     }
     for(unsigned i=0;i<count;i++){
-        if(svp_fel_vo_source(p,vo,s,pair->source[i],pair->ids[i],i))continue;
-        if(i<2)return false;
+        if(svp_fel_vo_source(p,vo,s,sources->source[i],sources->ids[i],i))continue;
+        if(i<2)goto fail;
         extended=false;break;
     }
-    memcpy(s->quality.source_ids,pair->ids,sizeof(s->quality.source_ids));
-    struct frame_priv *fp=mpi->priv;
-    // The full BL/EL reconstruction is complete. Interpolate only
-    // canonical RGB; source endpoints or bridge failure keep exact
-    // reconstructed originals, never the base layer alone.
-    pl_tex output=pair->phase>=1.0f?s->sources[1]:s->sources[0];
-    if(pair->phase>0&&pair->phase<1&&svp_placebo_quality_render(p->gpu,&s->quality,
-        s->sources[0],s->sources[1],extended?s->sources[2]:NULL,extended?s->sources[3]:NULL,&fp->svp_fel_output,pair->phase,&pair->quality))
-        output=fp->svp_fel_output;
+    memcpy(s->quality.source_ids,sources->ids,sizeof(s->quality.source_ids));
     // Each queue frame must own its output. For source/failure frames
     // use normal MPV mapping instead of exposing a mutable cache slot.
+    if(!interpolate||!svp_placebo_quality_render(p->gpu,&s->quality,
+        s->sources[0],s->sources[1],extended?s->sources[2]:NULL,extended?s->sources[3]:NULL,
+        &output,pair->phase,&sources->quality))goto fail;
     if(s->quality.terminal_uncertain)svp_fel_vo_quarantine();
-    if(!output||output!=fp->svp_fel_output)return false;
+    if(!output||s->quality.device_lost)goto fail;
+    fp->svp_fel_output=output;
     *out=svp_fel_rgb(output);out->user_data=mpi;
     // No RPU or enhancement_layer attached to reconstructed RGB.
     return true;
+fail:
+    if(s->quality.terminal_uncertain)svp_fel_vo_quarantine();
+    svp_fel_vo_retire_output(p,&output);
+    pl_tex_destroy(p->gpu,&output);
+    return false;
 #else
     (void)p;(void)vo;(void)mpi;(void)out;return false;
 #endif

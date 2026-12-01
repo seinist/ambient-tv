@@ -98,6 +98,8 @@ def fbp(frames):
 class Reference(unittest.TestCase):
     def test_pq_fp16(self):
         self.assertEqual([quant(pq(b),100000) for b in range(0x37ff,0x3804)],[920,922,927,932,936])
+        self.assertEqual(quant(pq(0x3bfc),1000000000),981519298)
+        self.assertEqual(quant(pq(0x3bfc),100000),98152)
 
     def test_legacy_distribution_and_window(self):
         values = [D("0.001"),D("0.002"),D("0.003"),D("0.004")]

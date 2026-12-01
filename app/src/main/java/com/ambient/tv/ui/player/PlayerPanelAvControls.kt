@@ -208,7 +208,7 @@ private fun PanelDeinterlaceRows(
 @Composable
 internal fun PlayerPanelAudioGroup(session: AudioSession?) {
     session ?: return
-    val routeBitstream = routeOffersBitstream(session.route.passthrough, AudioCodecRejects.snapshot())
+    val routeBitstream = routeOffersBitstream(session.route.passthrough, session.codecRejects.snapshot())
     val visibility = playerPanelAudioVisibility(
         session.supportsNight,
         // AAC/MP3/FLAC etc. are never bitstreamed; the toggle would do nothing for them.

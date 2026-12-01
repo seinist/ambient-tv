@@ -20,10 +20,21 @@ internal object MpvNativeBridge {
     external fun nativeSetPropertyDouble(handle: Long, name: String, value: Double): Int
     external fun nativeGetPropertyString(handle: Long, name: String): String?
     external fun nativeGetPropertyDouble(handle: Long, name: String, fallback: Double): Double
+    /** Writes live display or source geometry into the caller's two-element scratch. */
+    external fun nativeReadGeometry(handle: Long, display: Boolean, out: DoubleArray): Boolean
+    /** Reads only the counters selected by the sample mode, in their original order. */
+    external fun nativeReadRenderSample(handle: Long, mode: Int, out: DoubleArray): Boolean
+    external fun nativeReadTextSample(handle: Long, mode: Int, out: Array<String?>): Boolean
+    external fun nativeReadTrackSelection(handle: Long, out: Array<String?>): Boolean
+    external fun nativeReadTrackEntry(handle: Long, index: Int, text: Array<String?>, numbers: DoubleArray): Boolean
+    external fun nativeSetShaderList(handle: Long, paths: Array<String>): Int
     external fun nativeCommand(handle: Long, args: Array<out String>): Int
     external fun nativeAttachSurface(handle: Long, surface: Surface)
     external fun nativeDetachSurface(handle: Long)
     external fun nativePollEvent(handle: Long): Int
+
+    /** Bits 0–14: event, 15: flag value, 16–31: format, 32–62: observer ID. */
+    external fun nativePollEventPacked(handle: Long): Long
 
     // Event-driven state: mpv pushes changes; the waiter wakes the MPV owner thread.
     external fun nativeObserveProperty(handle: Long, id: Long, name: String, format: Int): Int
@@ -42,6 +53,11 @@ internal object MpvNativeBridge {
     const val FORMAT_FLAG = 3
     const val FORMAT_DOUBLE = 5
 }
+
+internal fun mpvPackedEventType(word: Long): Int = (word and 0x7fffL).toInt()
+internal fun mpvPackedPropertyFlag(word: Long): Boolean = (word and 0x8000L) != 0L
+internal fun mpvPackedPropertyFormat(word: Long): Int = ((word ushr 16) and 0xffffL).toInt()
+internal fun mpvPackedPropertyId(word: Long): Int = (word ushr 32).toInt()
 
 object NativeArmRuntime {
     const val ARM64 = "arm64-v8a"

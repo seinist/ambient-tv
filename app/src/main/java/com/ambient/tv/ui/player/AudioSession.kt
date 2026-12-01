@@ -17,6 +17,26 @@ class AudioSession(
     audioOnly: Boolean = false,
 ) {
     internal val media3Frames by lazy { Media3FrameTimeline() }
+    internal val codecRejects = AudioCodecRejects()
+
+    /** Confirmed source selection, not a speculative format support query. */
+    internal fun selectAudioStream(key: Any) {
+        val previous = codecRejects.current().sourceKey
+        if (codecRejects.selectStream(key) && previous != null) {
+            forceStereoPcm = false
+            forcedChannelsFailed = false
+            encodedOutputRejected = false
+            outputFallbackResets = 0
+        }
+    }
+
+    internal fun resetAudioSource() {
+        codecRejects.clear()
+        forceStereoPcm = false
+        forcedChannelsFailed = false
+        encodedOutputRejected = false
+        outputFallbackResets = 0
+    }
     var audioOnly by mutableStateOf(audioOnly)
         private set
     /** User's explicit frame-drop overlay choice when this session temporarily becomes audio-only. */
@@ -103,9 +123,15 @@ class AudioSession(
         // Output failures belong to the renderer that hit them: a rebuild of the same renderer
         // keeps them, a switch to another renderer starts clean (it re-sets them if it fails too).
         val sameRenderer = previous.backend == backend
-        forceStereoPcm = previous.forceStereoPcm && sameRenderer
-        forcedChannelsFailed = previous.forcedChannelsFailed && sameRenderer
-        localEncoderFailed = previous.localEncoderFailed
+        val sameOutput = sameRenderer && !audioRouteDeviceChanged(previous.route, route)
+        if (sameRenderer) codecRejects.restore(previous.codecRejects, retainOutput = sameOutput)
+        forceStereoPcm = previous.forceStereoPcm && sameOutput
+        forcedChannelsFailed = previous.forcedChannelsFailed && sameOutput
+        encodedOutputRejected = previous.encodedOutputRejected && sameOutput
+        // Preserve the bounded retry budget for a rebuild of the same output.
+        outputFallbackResets = if (sameOutput) previous.outputFallbackResets else 0
+        // The native MPV encoder and Media3 FFmpeg encoder fail independently.
+        localEncoderFailed = previous.localEncoderFailed && sameRenderer
         audioOnly = audioOnly || previous.audioOnly
         nightAutomaticDeclined = previous.nightAutomaticDeclined
         nightAutomatic = previous.nightAutomatic
@@ -181,13 +207,21 @@ class AudioSession(
     var sourceChannels by mutableStateOf<Int?>(null)
     var localEncoderFailed by mutableStateOf(false)
     var forceStereoPcm by mutableStateOf(false)
+    /** This renderer refused its encoded output device; keep the saved profile and try PCM. */
+    internal var encodedOutputRejected by mutableStateOf(false)
     /** The output rejected the forced 5.1/7.1 layout; this playback follows the route again. */
     var forcedChannelsFailed by mutableStateOf(false)
     /** Output channel capacity after the forced PCM channel setting, unless that failed for this playback. */
     val outputPcmChannels: Int get() =
-        if (forcedChannelsFailed || forceStereoPcm) route.pcmChannels else options.forcedChannels(route.pcmChannels)
+        when {
+            forceStereoPcm -> 2
+            forcedChannelsFailed -> route.pcmChannels
+            else -> options.forcedChannels(route.pcmChannels)
+        }
     internal var apply: (AudioOptions, AudioOptions) -> Unit = { _, _ -> }
     internal var routeChanged: (AudioOutputPlan, AudioOutputPlan) -> Unit = { _, _ -> }
+    /** A different physical output may need reopening even when its plan is identical. */
+    internal var routeDeviceChanged: ((AudioOutputPlan, AudioOutputPlan) -> Unit)? = null
     private var routeMonitor: AudioRouteMonitor? = null
     val bitstreamPermitted: Boolean get() = outputPlan().encoded
 
@@ -231,9 +265,11 @@ class AudioSession(
      * cut the sound on every device event.
      */
     internal fun routeDevicesChanged(next: AudioRouteCapabilities) {
-        val rejects = AudioCodecRejects.snapshot()
+        val before = outputPlan()
+        val rejects = codecRejects.snapshot()
         val reset = audioFallbackResetOnRoute(
-            fallbackActive = forceStereoPcm || forcedChannelsFailed || rejects.isNotEmpty(),
+            fallbackActive = !audioRouteDeviceChanged(route, next) &&
+                (forceStereoPcm || forcedChannelsFailed || encodedOutputRejected || rejects.isNotEmpty()),
             routeOffersMore = next.pcmChannels > 2 || next.passthrough.isNotEmpty(),
             resetsSoFar = outputFallbackResets,
         )
@@ -243,36 +279,49 @@ class AudioSession(
                 "(forced_channels_failed=$forcedChannelsFailed stereo=$forceStereoPcm rejected=${rejects.joinToString(",").ifEmpty { "-" }})") }
             forceStereoPcm = false
             forcedChannelsFailed = false
-            AudioCodecRejects.clearOutputRejects()
+            encodedOutputRejected = false
+            codecRejects.clearOutputRejects()
         }
-        updateRoute(next, forceReconfigure = reset)
+        updateRoute(next, forceReconfigure = reset, previousPlan = before)
     }
 
-    internal fun updateRoute(next: AudioRouteCapabilities, forceReconfigure: Boolean = false) {
+    internal fun updateRoute(next: AudioRouteCapabilities, forceReconfigure: Boolean = false,
+                             previousPlan: AudioOutputPlan? = null) {
         val oldOptions = options
-        val before = outputPlan()
+        val before = previousPlan ?: outputPlan()
+        val deviceChanged = audioRouteDeviceChanged(route, next)
+        if (deviceChanged) {
+            codecRejects.clearOutputRejects()
+            forceStereoPcm = false
+            forcedChannelsFailed = false
+            encodedOutputRejected = false
+            outputFallbackResets = 0
+        }
         route = next
         renderOptions = optionsForPcm()
         val after = outputPlan()
         // DSP load is diagnostic metadata, not an output-format change. Reopening a
         // PCM sink just to enable a saved night/EQ profile causes an unnecessary gap.
-        if (forceReconfigure || before.copy(heavyAudio = after.heavyAudio) != after) {
+        if (deviceChanged || forceReconfigure || before.copy(heavyAudio = after.heavyAudio) != after) {
             runCatching { logAudioRouteLine("Audio route plan changed backend=$backend " +
                 "before=${before.mode}/${before.channels}/${before.spdifCodecs.joinToString(",").ifEmpty { "-" }} " +
                 "after=${after.mode}/${after.channels}/${after.spdifCodecs.joinToString(",").ifEmpty { "-" }}") }
-            routeChanged(before, after)
+            val callback = if (deviceChanged) routeDeviceChanged ?: routeChanged else routeChanged
+            callback(before, after)
         }
         else if (oldOptions != options) apply(oldOptions, options)
         logPlanIfChanged()
     }
 
     fun release() {
+        codecRejects.retire()
         activeLocalConversion = null
         routeMonitor?.close()
         routeMonitor = null
         nightTicker?.removeCallbacks(nightTick)
         nightTicker = null
         routeChanged = { _, _ -> }
+        routeDeviceChanged = null
         apply = { _, _ -> }
         conversionLocationChanged = { false }
     }
@@ -284,20 +333,28 @@ class AudioSession(
     fun outputPlanFor(
         sourceCodec: String?, sourceChannels: Int?,
         media3CanDecode: Boolean = true, options: AudioOptions = this.options,
+        routeOverride: AudioRouteCapabilities? = null,
+        streamKey: Any? = null,
     ): AudioOutputPlan {
-        val base = if (forcedChannelsFailed) options.withoutForcing() else options
+        val rejects = codecRejects.current(streamKey)
+        val selectedRoute = routeOverride ?: route
+        val matchingOutput = (streamKey == null || rejects.sourceKey == null || streamKey == rejects.sourceKey) &&
+            !audioRouteDeviceChanged(route, selectedRoute)
+        val base = if (matchingOutput && forcedChannelsFailed) options.withoutForcing() else options
         val effective = when {
-            forceStereoPcm -> base.copy(output = "pcm", channels = "stereo", localFallback = "pcm", localAc3 = false, forceChannels = 0)
-            audioOnly -> base.copy(output = "pcm", localFallback = "pcm", localAc3 = false)
+            matchingOutput && forceStereoPcm -> base.copy(output = "pcm", channels = "stereo", localFallback = "pcm", localAc3 = false, forceChannels = 0)
+            audioOnly || matchingOutput && encodedOutputRejected -> base.copy(output = "pcm", localFallback = "pcm", localAc3 = false)
             localEncoderFailed -> base.copy(localFallback = "pcm", localAc3 = false)
             else -> base
         }
+        val planningRoute = if (mpvAllowed || !selectedRoute.mpvAvailable) selectedRoute else selectedRoute.copy(mpvAvailable = false)
         return planAudioOutput(
-            effective, sourceCodec, effectiveRoute, backend, sourcePassthrough, media3CanDecode,
-            AudioCodecRejects.snapshot(), sourceChannels,
-            dtsCoreMissing = AudioCodecRejects.dtsCoreMissing,
-            media3LocalAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
-                com.ambient.tv.ui.player.audio.localDecodableSourceCodec(sourceCodec),
+            effective, sourceCodec, planningRoute, backend, sourcePassthrough, media3CanDecode,
+            if (matchingOutput) rejects.rejected else emptySet(), sourceChannels,
+            dtsCoreMissing = rejects.dtsCoreMissing,
+            media3LocalAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.canDecode(
+                com.ambient.tv.ui.player.audio.localSourceDecoderName(sourceCodec)),
+            media3LocalEncoderAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.canEncodeAc3(),
         )
     }
 
@@ -320,8 +377,8 @@ class AudioSession(
         val codec = sourceCodec
         val channels = sourceChannels
         val flags = (if (forceStereoPcm) 1 else 0) or (if (localEncoderFailed) 2 else 0) or
-            (if (audioOnly) 4 else 0) or (if (mpvAllowed) 8 else 0) or (if (forcedChannelsFailed) 16 else 0)
-        val rejects = AudioCodecRejects.version
+            (if (audioOnly) 4 else 0) or (if (mpvAllowed) 8 else 0) or (if (forcedChannelsFailed) 16 else 0) or (if (encodedOutputRejected) 32 else 0)
+        val rejects = codecRejects.version
         pcmMemo?.let { memo ->
             if (options == pcmMemoOptions && route == pcmMemoRoute && codec == pcmMemoCodec &&
                 channels == pcmMemoChannels && flags == pcmMemoFlags && rejects == pcmMemoRejects) return memo
@@ -340,9 +397,16 @@ class AudioSession(
     /** PCM DSP follows the actual plan, not the mere wish for passthrough. */
     fun optionsForPcm(media3CanDecode: Boolean = true): AudioOptions {
         val plan = outputPlan(media3CanDecode)
-        return options.pcmOptions(sourcePassthrough, encodedOutput = plan.encoded && !plan.applyDsp)
-            .copy(channels = plan.channels)
+        return pcmOptionsForPlan(plan)
     }
+
+    internal fun pcmOptionsForPlan(plan: AudioOutputPlan): AudioOptions =
+        options.pcmOptions(sourcePassthrough, encodedOutput = plan.encoded && !plan.applyDsp)
+            .copy(channels = plan.channels)
+
+    /** PCM input width for an explicit queried format, not a previously selected track. */
+    internal fun pcmPlanForFormat(codec: String?, channels: Int?, streamKey: Any? = null): AudioOutputPlan =
+        outputPlanFor(codec, channels, streamKey = streamKey)
 
     /** Returns true only when the owner accepted a stream reload. */
     var conversionLocationChanged: (AudioSession) -> Boolean = { false }
@@ -412,6 +476,11 @@ class AudioSession(
         }
     }.joinToString(" · ")
 }
+
+/** Unknown/initial observations are not evidence of a physical replacement. */
+internal fun audioRouteDeviceChanged(previous: AudioRouteCapabilities, next: AudioRouteCapabilities): Boolean =
+    previous.outputDeviceIds.isNotEmpty() && next.outputDeviceIds.isNotEmpty() &&
+        previous.outputDeviceIds != next.outputDeviceIds
 
 internal const val MAX_OUTPUT_FALLBACK_RESETS = 2
 

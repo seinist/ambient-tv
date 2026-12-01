@@ -49,8 +49,10 @@ internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: Com
         }
     val projected = listOfNotNull(remote?.let { indicator(it, true, companion.target?.name.orEmpty()) }, indicator(local, false, localName))
     val indicators = remember(projected) { projected }
-    val readSources = mapper.browseSources()
-    val sources = remember(readSources) { readSources }
+    val sourceCache = remember(mapper) { PlaybackBrowseSourceCache() }
+    // Only the source families consumed by visible playback badges need a projection.
+    // The mapper still reads their current settings on every presentation update.
+    val sources = mapper.browseSources(sourceCache, playbackBrowseDemand(indicators))
     val timelines = listOfNotNull(remote?.let { true to it }, false to local)
     val latestRoute = rememberUpdatedState(if (useSpotifyPlayback(session, music)) com.ambient.tv.ui.navigation.Destinations.spotifyPlayer() else session.metadata?.route)
     val openLocal = rememberUpdatedState(onOpenLocal)
@@ -64,15 +66,26 @@ internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: Com
 
 @Composable
 internal fun playbackIndicator(item: MediaItem): PlaybackIndicator? {
+    val indicators = LocalPlaybackIndicators.current
+    if (indicators.isEmpty()) return null
     val sources = LocalPlaybackBrowseSources.current
-    return LocalPlaybackIndicators.current.firstOrNull { it.matches(item, sources) }
+    // A card may recompose on focus, artwork or progress updates. Badge identity only
+    // depends on the current provider scopes, playback indicators and these media keys.
+    return remember(item.ratingKey, item.linkedRatingKeys, item.type, sources, indicators) {
+        indicators.firstOrNull { it.matches(item, sources) }
+    }
 }
 
 @Composable
-internal fun playbackIndicator(media: CompanionMedia): PlaybackIndicator? =
-    LocalPlaybackIndicators.current.firstOrNull { samePlaybackMedia(it.media, media) ||
-        (media.kind == "youtube" && it.media.kind == "youtube" && media.id == it.media.id) ||
-        (media.kind in setOf("spotify:album", "spotify:artist") && it.media.kind == "spotify:track" && media.id in it.parentIds) }
+internal fun playbackIndicator(media: CompanionMedia): PlaybackIndicator? {
+    val indicators = LocalPlaybackIndicators.current
+    if (indicators.isEmpty()) return null
+    return remember(media, indicators) {
+        indicators.firstOrNull { samePlaybackMedia(it.media, media) ||
+            (media.kind == "youtube" && it.media.kind == "youtube" && media.id == it.media.id) ||
+            ((media.kind == "spotify:album" || media.kind == "spotify:artist") && it.media.kind == "spotify:track" && media.id in it.parentIds) }
+    }
+}
 
 @Composable
 internal fun playbackPhaseLabel(phase: String): String = stringResource(when (phase) {

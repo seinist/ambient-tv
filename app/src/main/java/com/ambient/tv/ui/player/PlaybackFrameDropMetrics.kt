@@ -115,6 +115,32 @@ internal const val FRAME_DROP_HISTORY_MAX_WINDOW_MS = 120_000L
 internal data class FrameDropHistoryPoint(val realtimeMs: Long, val percent: Double?, val estimated: Boolean)
 
 /**
+ * Publish one bounded, independent list instead of append/filter/takeLast intermediates.
+ * Walk backwards so expired or excess entries are never copied. The optional upper
+ * bound preserves statistics-series replacement of samples at the same timestamp.
+ * Hardware histories deliberately keep equal timestamps, as before.
+ */
+internal fun appendBoundedFrameHistory(
+    previous: List<FrameDropHistoryPoint>,
+    point: FrameDropHistoryPoint,
+    replaceAtSameTime: Boolean = false,
+): List<FrameDropHistoryPoint> {
+    val cutoff = point.realtimeMs - FRAME_DROP_HISTORY_MAX_WINDOW_MS
+    val result = ArrayList<FrameDropHistoryPoint>(minOf(previous.size + 1, 241))
+    result.add(point)
+    val iterator = previous.listIterator(previous.size)
+    while (iterator.hasPrevious() && result.size < 241) {
+        val earlier = iterator.previous()
+        if (earlier.realtimeMs >= cutoff &&
+            (!replaceAtSameTime || earlier.realtimeMs < point.realtimeMs)) {
+            result.add(earlier)
+        }
+    }
+    result.reverse()
+    return result
+}
+
+/**
  * The existing one-second reader supplies both the compact display and this bounded history.
  * Keep raw counter ratios, before smoothing. Invalid windows (pause/seek/counter generation)
  * stay as gaps; a new handle owns a new history, and a non-monotone clock starts it over.

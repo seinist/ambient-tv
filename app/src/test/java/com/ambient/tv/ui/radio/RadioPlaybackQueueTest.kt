@@ -172,4 +172,28 @@ class RadioPlaybackQueueTest {
         assertEquals("other", queue.consumeReturn(scope)?.currentId)
     }
 
+
+    @Test fun observableQueueDoesNotDependOnPlaybackOrPendingReturn() {
+        val queue = RadioPlaybackQueue()
+        val observable = queue.queueState
+        assertEquals(queue.snapshot(), observable.value)
+        queue.replace(listOf(station("a"), station("b")), "a")
+        assertNull(queue.pendingReturn.value)
+        assertEquals(listOf("a", "b"), observable.value.stations.map { it.id })
+        assertEquals("a", observable.value.currentId)
+        queue.select("b")
+        assertEquals("b", observable.value.currentId)
+        assertEquals(queue.snapshot(), observable.value)
+        val scope = RadioFocusScope(RadioSection.POPULAR, null, "")
+        val source = RadioBrowseQueueSource(scope, nextOffset = 48, hasMore = true)
+        queue.replace(listOf(station("b")), "b", source)
+        queue.clearReturnFocus()
+        assertTrue(queue.appendPage(source, com.ambient.tv.data.radio.RadioSearchPage(
+            items = listOf(station("c")), offset = 48, limit = 48, hasMore = false,
+        )))
+        assertNull(queue.pendingReturn.value)
+        assertEquals(listOf("b", "c"), observable.value.stations.map { it.id })
+        assertEquals(queue.snapshot(), observable.value)
+    }
+
 }

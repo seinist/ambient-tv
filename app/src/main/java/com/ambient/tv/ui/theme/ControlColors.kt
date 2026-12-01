@@ -30,6 +30,16 @@ internal data class ControlPaletteInput(
     val materialAccent: Color = accent,
 )
 
+/** Exact SDR design inputs, retained separately from the rendered palette key. */
+@Immutable
+internal data class ControlDesignColors(
+    val surface: Color,
+    val raisedSurface: Color,
+    val content: Color,
+    val accent: Color,
+    val materialAccent: Color,
+)
+
 /**
  * Controls keep light content on an opaque dark surface, including above video/artwork.
  * Resolve the complete palette once per theme. Animated colors never need a contrast
@@ -47,6 +57,7 @@ internal class ControlPalette(
     private val selectedOutline: Color,
     private val prominentOutline: Color,
     val materialStops: List<Pair<Float, Color>>,
+    internal val focusBorderStops: List<Pair<Float, Color>>,
     val style: AccentStyle,
     private val materialOpacity: Float,
 ) {
@@ -89,10 +100,10 @@ internal class ControlPalette(
      * Theme.primary is contrast-adjusted against the dark base, so use its actual hue
      * for the visible stroke; keep the semantic alpha for selected/focused strength.
      */
-    fun focusBorderBrush(): Brush = accentFocusBorderBrush(input.materialAccent.copy(alpha = 1f), style)
+    fun focusBorderBrush(): Brush = accentFocusBorderBrush(focusBorderStops, style)
 
     /** The same material, thinner and static until focused. */
-    fun selectedBorderBrush(): Brush = accentFocusBorderBrush(input.materialAccent.copy(alpha = 1f), style)
+    fun selectedBorderBrush(): Brush = accentFocusBorderBrush(focusBorderStops, style)
 }
 
 @Immutable
@@ -127,12 +138,15 @@ internal fun controlPalette(
     style: AccentStyle,
     headroom: Float = 1f,
     materialAccent: Color = accent,
+    design: ControlDesignColors? = null,
 ): ControlPalette {
-    val base = controlDesignColor(surface, headroom).copy(alpha = 1f)
-    val raised = controlDesignColor(raisedSurface, headroom).copy(alpha = 1f)
-    val foreground = controlDesignColor(content, headroom).copy(alpha = 1f)
-    val accentColor = controlDesignColor(accent, headroom).copy(alpha = 1f)
-    val materialAccentColor = controlDesignColor(materialAccent, headroom).copy(alpha = 1f)
+    // The main theme supplies its original SDR design. Only nested/foreign themes
+    // without design provenance need the approximate inverse of the UI gain.
+    val base = (design?.surface ?: controlDesignColor(surface, headroom)).copy(alpha = 1f)
+    val raised = (design?.raisedSurface ?: controlDesignColor(raisedSurface, headroom)).copy(alpha = 1f)
+    val foreground = (design?.content ?: controlDesignColor(content, headroom)).copy(alpha = 1f)
+    val accentColor = (design?.accent ?: controlDesignColor(accent, headroom)).copy(alpha = 1f)
+    val materialAccentColor = (design?.materialAccent ?: controlDesignColor(materialAccent, headroom)).copy(alpha = 1f)
     // Reserve the brightest possible material stop plus its optional animated reflection,
     // in linear light (the more demanding HDR blend). Keeping that reservation even while
     // motion is off avoids a brightness jump when focus starts/stops the clock. The 5:1
@@ -184,21 +198,22 @@ internal fun controlPalette(
         accentFocusOutline = uiHdrHighlight(accentFocus, headroom),
         selectedOutline = uiHdrHighlight(accentFocus, headroom).copy(alpha = .85f),
         prominentOutline = uiHdrHighlight(edge, headroom).copy(alpha = .48f),
-        materialStops = accentMaterialStops(materialAccentColor, style).map { (position, color) ->
-            val lifted = uiHdrHighlight(color, headroom)
-            // The sRGB-to-linear matrix can leave a tiny negative component for an
-            // exact zero channel (e.g. cyan). Keep the bounded material nonnegative.
-            position to if (lifted.colorSpace == ColorSpaces.LinearExtendedSrgb) Color(
-                lifted.red.coerceAtLeast(0f),
-                lifted.green.coerceAtLeast(0f),
-                lifted.blue.coerceAtLeast(0f),
-                lifted.alpha,
-                ColorSpaces.LinearExtendedSrgb,
-            ) else lifted
-        },
+        materialStops = liftControlStops(accentMaterialStops(materialAccentColor, style), headroom),
+        focusBorderStops = liftControlStops(accentFocusBorderStops(materialAccentColor, style), headroom),
         style = style,
         materialOpacity = washOpacity,
     )
+}
+
+/** Gradient APIs require all stops in one color space, including exact black. */
+internal fun liftControlStops(stops: List<Pair<Float, Color>>, headroom: Float): List<Pair<Float, Color>> {
+    if (!headroom.isFinite() || headroom <= 1f) return stops
+    return stops.map { (position, color) ->
+        val lifted = uiHdrHighlight(color, headroom).convert(ColorSpaces.LinearExtendedSrgb)
+        // Avoid tiny negative matrix-rounding errors at zero channels.
+        position to Color(lifted.red.coerceAtLeast(0f), lifted.green.coerceAtLeast(0f),
+            lifted.blue.coerceAtLeast(0f), lifted.alpha, ColorSpaces.LinearExtendedSrgb)
+    }
 }
 
 private fun limitControlLuminance(color: Color, maximum: Float): Color {

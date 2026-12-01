@@ -86,4 +86,42 @@ class GameDisplayTitlesTest {
         assertEquals("Game (The (Lost Levels))", gameDisplayTitle("Game (The (Lost Levels)) (Europe)"))
         assertEquals("Game (The (Lost Levels))", gameDisplayTitle("Game (The (Lost Levels)) (En,Ja)"))
     }
+
+    @Test fun combinedPresentationPreservesWhitespaceAndUnknownAnnotations() {
+        for (title in listOf("", "  ", "Game ", "Game\u00a0", "Game (II)  ", "Game [unknown]", "日本語")) {
+            val result = gameTitlePresentation(title)
+            assertEquals(title, result.title)
+            assertNull(result.regionLabel)
+            assertNull(result.languageLabel)
+        }
+        val result = gameTitlePresentation("Game (II) (Europe) [En,Fr]  ")
+        assertEquals("Game (II)", result.title)
+        assertEquals("Europe", result.regionLabel)
+        assertEquals("En, Fr", result.languageLabel)
+    }
+
+    @Test fun longImportedSuffixChainsPreserveOrderAndDeduplicateLabels() {
+        val title = buildString {
+            append("Game")
+            repeat(20_000) {
+                append(" (USA) [En,Fr] (Rev 1)\u00a0")
+            }
+            append("[Japan] (De)  ")
+        }
+        val result = gameTitlePresentation(title)
+        assertEquals("Game" + " (Rev 1)".repeat(20_000), result.title)
+        assertEquals("USA, Japan", result.regionLabel)
+        assertEquals("En, Fr, De", result.languageLabel)
+    }
+
+    @Test fun suffixOffsetsPreserveMalformedPrefixAndWhitespaceRules() {
+        val cases = listOf(
+            "Game (The (Lost Levels))\u00a0[USA]\t(Rev 2)  " to "Game (The (Lost Levels)) (Rev 2)",
+            "Game [broken) (Europe)" to "Game [broken)",
+            "  Game  (Rev 1)\u00a0[En]" to "  Game (Rev 1)",
+            "[USA](En)" to "[USA](En)",
+            "Game(En)(Japan)(II)" to "Game (II)",
+        )
+        for ((input, expected) in cases) assertEquals(input, expected, gameDisplayTitle(input))
+    }
 }

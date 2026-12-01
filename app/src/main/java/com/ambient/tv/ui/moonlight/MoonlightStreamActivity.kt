@@ -47,6 +47,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import com.ambient.tv.ui.display.LocalUiHdrState
+import com.ambient.tv.ui.display.NativeUiHdrTransfer
+import com.ambient.tv.ui.display.RegisterNativeUiHdrOutput
+import com.ambient.tv.ui.display.rememberUiHdrState
+import com.ambient.tv.moonlight.moonlightHasPresentedHdr10
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.withFrameNanos
@@ -216,7 +222,14 @@ class MoonlightStreamActivity : ComponentActivity() {
         setContent {
             val handheld = !com.ambient.tv.ui.mobile.isTelevision(this@MoonlightStreamActivity)
             val profile = remember { com.ambient.tv.ui.player.performanceProfile(this@MoonlightStreamActivity) }
+            var hdrMode by remember { mutableStateOf(preferences.uiHdrModeKey) }
+            LaunchedEffect(preferences) {
+                preferences.changes().collect { hdrMode = preferences.uiHdrModeKey }
+            }
+            val hdrState = rememberUiHdrState(this@MoonlightStreamActivity, hdrMode,
+                handheld = handheld, observeBackgroundVideo = false)
             CompositionLocalProvider(
+                LocalUiHdrState provides hdrState,
                 com.ambient.tv.ui.mobile.LocalHandheldUi provides handheld,
                 com.ambient.tv.ui.performance.LocalPerformanceProfile provides profile,
             ) {
@@ -448,7 +461,9 @@ class MoonlightStreamActivity : ComponentActivity() {
     }
 }
 
-private class MoonlightSurfaceBinding(val surface: Surface)
+private class MoonlightSurfaceBinding(val surface: Surface) {
+    var streamGeneration by mutableStateOf<Long?>(null)
+}
 
 @Composable
 private fun MoonlightStreamContent(
@@ -482,20 +497,32 @@ private fun MoonlightStreamContent(
     val artwork by produceState<com.ambient.tv.moonlight.MoonlightArtwork?>(null, hostId, appId, trustRevision, artworkRevision["$hostId:$appId"] ?: 0L) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { libraryStore.artworkInfo(hostId, appId) }
     }
-    // Only the negotiated dimensions affect Surface layout. Per-second diagnostics must not
-    // invalidate the player, input listeners, or artwork composables when the info panel is closed.
-    val playerStatus = remember(engine) {
+    // Keep changing telemetry out of composition. The HDR lease needs only the confirmation bit
+    // and the layout needs only negotiated dimensions.
+    val playerStatus = remember(engine, owner) {
         engine.status.map { state ->
-            state.copy(metrics = com.ambient.tv.moonlight.MoonlightStreamMetrics(
-                video = com.ambient.tv.moonlight.MoonlightVideoMetrics(width = state.metrics.video.width,
-                    height = state.metrics.video.height)))
+            val video = state.metrics.video
+            val player = state.copy(metrics = com.ambient.tv.moonlight.MoonlightStreamMetrics(
+                video = com.ambient.tv.moonlight.MoonlightVideoMetrics(width = video.width, height = video.height)))
+            player to moonlightHasPresentedHdr10(state, owner, state.generation)
         }.distinctUntilChanged()
     }
-    val globalStatus by playerStatus.collectAsState(initial = engine.status.value)
+    val observed by playerStatus.collectAsState(initial = engine.status.value to false)
+    val (globalStatus, confirmedHdr) = observed
     val status = if (globalStatus.owner === owner) globalStatus else com.ambient.tv.moonlight.MoonlightStreamStatus()
     // Surface identity is separate from the mutable next-connection profile. No decoder or
     // remote app launch occurs while the physical display is still switching.
     var binding by remember { mutableStateOf<MoonlightSurfaceBinding?>(null) }
+    RegisterNativeUiHdrOutput(
+        active = displayReady && confirmedHdr && binding?.streamGeneration == status.generation,
+    ) {
+        val current = binding
+        val generation = current?.streamGeneration
+        val stream = engine.status.value
+        if (displayReady && current != null && current.surface.isValid && generation != null &&
+            engine.owns(owner) && moonlightHasPresentedHdr10(stream, owner, generation)
+        ) NativeUiHdrTransfer.PQ else null
+    }
     var startFailed by remember { mutableStateOf(false) }
     var retryRevision by remember { mutableStateOf(0) }
     var autoRetries by remember { mutableStateOf(0) }
@@ -537,8 +564,14 @@ private fun MoonlightStreamContent(
                 displayResult.mode?.refreshRate, displayResult.hdr10, resumeOnly = resumeOnly,
                 excludedVideoFormats = excludedVideoFormats, safeDecoder = safeDecoder)) {
             val generation = engine.generation(owner)
-            onStarted()
-            try { awaitCancellation() } finally { if (generation != null) engine.stop(owner, generation) }
+            target.streamGeneration = generation
+            try {
+                onStarted()
+                awaitCancellation()
+            } finally {
+                target.streamGeneration = null
+                if (generation != null) engine.stop(owner, generation)
+            }
         } else startFailed = true
     }
     LaunchedEffect(status.generation, status.phase, status.retryable, displayReady) {

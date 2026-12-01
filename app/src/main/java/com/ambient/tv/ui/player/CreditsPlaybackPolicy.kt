@@ -5,12 +5,23 @@ import com.ambient.tv.domain.model.PlaybackSegment
 /** An open marker is a provider claim; a bounded marker must reach the actual end. */
 internal fun finalCreditsAt(positionMs: Long, durationMs: Long, segments: List<PlaybackSegment>): PlaybackSegment? {
     if (durationMs <= 0 || positionMs < 0) return null
-    val credits = com.ambient.tv.domain.model.normalizePlaybackSegments(segments, durationMs)
-        .filter { it.type == "credits" }
-    val last = credits.lastOrNull() ?: return null
-    return last.takeIf { positionMs >= it.startMs &&
-        (it.endMs == -1L || it.endMs >= durationMs) && positionMs <= durationMs }
+    return activeFinalCreditsAt(positionMs, durationMs, finalCreditsMarker(durationMs, segments))
 }
+
+/** The normalized final marker is invariant while duration and segment inputs are unchanged.
+ * Normalize the complete list: non-credit markers participate in the original 100-item cap.
+ */
+internal fun finalCreditsMarker(durationMs: Long, segments: List<PlaybackSegment>): PlaybackSegment? {
+    if (durationMs <= 0L) return null
+    val last = com.ambient.tv.domain.model.normalizePlaybackSegments(segments, durationMs)
+        .lastOrNull { it.type == "credits" } ?: return null
+    return last.takeIf { it.endMs == -1L || it.endMs >= durationMs }
+}
+
+internal fun activeFinalCreditsAt(positionMs: Long, durationMs: Long, marker: PlaybackSegment?): PlaybackSegment? =
+    marker?.takeIf { durationMs > 0L && positionMs >= 0L &&
+        positionMs >= it.startMs && positionMs <= durationMs &&
+        (it.endMs == -1L || it.endMs >= durationMs) }
 
 internal fun playbackIsComplete(positionMs: Long, durationMs: Long, ended: Boolean,
     segments: List<PlaybackSegment>, watchedThresholdPercent: Int = 90): Boolean = ended ||

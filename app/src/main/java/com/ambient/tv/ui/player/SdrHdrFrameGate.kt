@@ -10,7 +10,8 @@ package com.ambient.tv.ui.player
 internal class SdrHdrFrameGate {
     private var pending = 0
     private var scheduled = false
-    private var lastTimestampNs: Long? = null
+    // Only positive timestamps are remembered; zero is an unambiguous empty sentinel.
+    private var lastTimestampNs = 0L
 
     fun available(): Boolean {
         pending = (pending + 1).coerceAtMost(MAX_LATCHES)
@@ -34,7 +35,7 @@ internal class SdrHdrFrameGate {
         return true
     }
 
-    fun discontinuity() { lastTimestampNs = null }
+    fun discontinuity() { lastTimestampNs = 0L }
 
     private companion object {
         /** Above any BufferQueue depth; a surplus latch repeats the timestamp and is skipped. */

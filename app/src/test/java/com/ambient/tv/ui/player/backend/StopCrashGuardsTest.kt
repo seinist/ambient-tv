@@ -33,10 +33,11 @@ class StopCrashGuardsTest {
             "fun cycleAudioTrack(", "fun cycleSubtitleTrack(", "fun preferredAudioTrack(",
             "override fun restoreAfterRendererSwitch(", "private fun mediaTrackLanguages(",
             "private fun refreshSelectedAudioCodec(").forEach {
-            assertTrue("$it lacks a released guard", body(it).contains("if (released") || body(it).contains("if (nativeCommandsBlocked()) return"))
+            assertTrue("$it lacks a released guard", body(it).contains("if (released") || body(it).contains("if (nativeCommandsBlocked()) return") ||
+                (it == "private fun refreshSelectedAudioCodec(" && body(it).contains("if (nativeCommandsBlocked() || pendingAudioTrackId != null || audioSelectionIntent.deferred != null) return")))
         }
         assertTrue(body("fun currentVideoTrackId(").contains("if (nativeCommandsBlocked()) -1"))
-        assertTrue(body("fun isPlayingNow(").contains("!released"))
+        assertTrue(body("fun isPlayingNow(").contains("!nativeCommandsBlocked()"))
         assertTrue(vlc.contains("VlcPlaybackSnapshot(isPlaying = controller.isPlayingNow()"))
         // The player remains privately settable and construction must use
         // the failure-safe factory, including the initial player.
@@ -52,18 +53,79 @@ class StopCrashGuardsTest {
         val vlc = source("ui/player/backend/VlcPlaybackView.kt")
         val guard = vlc.substringAfter("private fun nativeCommandsBlocked(): Boolean =").substringBefore("private val previousAudioRelease")
         listOf("released", "restartStopFailed", "VlcNativeRetirement.isQuarantined", "vulkanFallbackPosted",
-            "restartStop != null", "rebuildRetirement != null", "dvRetirementPending").forEach {
+            "restartStop != null", "rebuildRetirement != null", "dvRetirementPending",
+            "nativeAudioReleases.hasUncertainOwnership()").forEach {
             assertTrue("missing ownership guard: $it", guard.contains(it))
         }
         val playing = vlc.substringAfter("MediaPlayer.Event.Playing -> {").substringBefore("private fun fourCc")
-        val codec = playing.indexOf("refreshSelectedAudioCodec()")
+        val codec = playing.indexOf("if (pendingAudioTrackId == null) refreshSelectedAudioCodec()")
         val recheck = playing.indexOf("if (nativeCommandsBlocked() || player !== eventPlayer)", codec)
-        val restore = playing.indexOf("pendingImageTrackSelection?.let", codec)
-        assertTrue(codec >= 0 && recheck > codec && restore > recheck)
+        // Restore the intended track before discovering the codec; otherwise the default
+        // track can provoke an incorrect restart. Recheck ownership after codec discovery.
+        val restore = playing.indexOf("val restore = pendingImageTrackSelection")
+        val selection = playing.indexOf("wantedAudio?.let { requestAudioTrackSelection(it) }", restore)
+        val apply = playing.indexOf("applyAudioLiveOptions()", recheck)
+        val applyRecheck = playing.indexOf("if (nativeCommandsBlocked() || player !== eventPlayer)", apply)
+        assertTrue(restore >= 0 && selection > restore && codec > selection && recheck > codec)
+        assertTrue(playing.contains("if (pendingAudioTrackId == null) refreshSelectedAudioCodec()"))
+        assertTrue(apply > recheck && applyRecheck > apply)
         val attach = vlc.substringAfter("fun attach(view: SurfaceView) {").substringBefore("private fun consumePendingAttachView")
         assertTrue(attach.contains("if (attachedView === view) {"))
         assertTrue(attach.indexOf("pendingAttachView = null") < attach.indexOf("pendingAttachView = view"))
         assertTrue(attach.contains("if (vulkanFallbackPosted || restartStop != null || dvRetirementPending) return"))
+    }
+
+    @Test fun vlcAudioIntentSurvivesAllOutputReplacements() {
+        val vlc = source("ui/player/backend/VlcPlaybackView.kt")
+        val capture = vlc.substringAfter("internal fun captureOutputRestartState()").substringBefore("var audioVisualizationEnabled")
+        assertTrue(capture.contains("audioSelectionIntent.restorable(pendingAudioTrackId, selection?.first)"))
+        assertTrue(capture.contains("target.restoredOutputAudioSelection = intendedAudio != null"))
+        assertTrue(capture.contains("target.trackAccess.restoreIds(trackIds)"))
+        val select = vlc.substringAfter("fun selectAudioTrack(id: Int)").substringBefore("fun selectSubtitleTrack")
+        assertTrue(select.contains("audioSelectionIntent.defer(id)"))
+        assertTrue(select.contains("openingOrRestarting || !nativeMediaOpened"))
+        val detach = vlc.substringAfter("fun detach(view: SurfaceView)").substringBefore("override fun detachVideoOutput")
+        assertTrue(detach.contains("rememberTrackSelection()"))
+        val configure = vlc.substringAfter("private fun configurePlayer()").substringBefore("appliedAudioDevice = null")
+        assertTrue(configure.indexOf("audioSelectionIntent.remember") in 0 until configure.indexOf("cancelAudioTrackCheck()"))
+        val restart = vlc.substringAfter("private fun restartAfterStop(").substringBefore("private fun prepare(")
+        assertTrue(restart.indexOf("rememberTrackSelection()") in 0 until restart.indexOf("restartStop = stop"))
+        assertTrue(vlc.contains("if (nativeMediaOpened) rememberTrackSelection()\n        player.media = media"))
+        val options = vlc.substringAfter("private fun applyAudioLiveOptions()").substringBefore("fun attach(")
+        assertTrue(options.contains("nativeMediaOpened && (pendingAudioTrackId != null || audioSelectionIntent.deferred != null)"))
+        val request = vlc.substringAfter("private fun requestAudioTrackSelection(").substringBefore("fun selectAudioTrack(")
+        val confirm = request.indexOf("audioSelectionIntent.acknowledge")
+        val discover = request.indexOf("refreshSelectedAudioCodec(selected)", confirm)
+        val recheck = request.indexOf("!nativeCommandsBlocked() && player === selectedPlayer && !openingOrRestarting", discover)
+        val apply = request.indexOf("applyAudioLiveOptions()", recheck)
+        assertTrue(confirm >= 0 && discover > confirm && recheck > discover && apply > recheck)
+    }
+
+    @Test fun vlcTransportAndDiagnosticsRespectTheCompleteNativeOwnershipGate() {
+        val vlc = source("ui/player/backend/VlcPlaybackView.kt")
+        fun section(start: String, end: String): String {
+            val begin = vlc.indexOf(start)
+            val finish = vlc.indexOf(end, begin + 1)
+            assertTrue("missing section: $start", begin >= 0 && finish > begin)
+            return vlc.substring(begin, finish)
+        }
+        assertTrue(section("private fun confirmedPlaybackTimeMs()", "private var pendingTimeshiftKeepMs").contains("if (nativeCommandsBlocked())"))
+        assertTrue(section("override fun setSubtitleDelay(", "private fun requestedAudioDevice()").contains("if (!nativeCommandsBlocked())"))
+        assertTrue(section("override fun play()", "override fun pause()").contains("if (nativeCommandsBlocked()) return"))
+        assertTrue(section("override fun pause()", "override fun wantsToPlay()").contains("if (!dvPrimeActive && !nativeCommandsBlocked()) player.pause()"))
+        val status = section("override fun status(): PlaybackStatus", "fun seekBy(")
+        assertEquals(3, Regex("if \\(nativeCommandsBlocked\\(\\)\\)").findAll(status).count())
+        assertTrue(status.indexOf("if (nativeCommandsBlocked())") < status.indexOf("refreshEffectiveOverrides()"))
+        val seekBy = section("fun seekBy(", "override fun seekTo(")
+        assertTrue(seekBy.contains("VlcNativeRetirement.isQuarantined"))
+        assertTrue(seekBy.contains("val restarting = nativeCommandsBlocked() || hdrTransitions.waiting"))
+        val seek = section("override fun seekTo(", "private fun ")
+        assertTrue(seek.contains("VlcNativeRetirement.isQuarantined"))
+        assertTrue(seek.contains("if (nativeCommandsBlocked()) {\n            pendingRestorePositionMs = positionMs.coerceAtLeast(0L)"))
+        val restore = section("override fun restoreAfterRendererSwitch(", "fun setVideoPresentation(")
+        assertTrue(restore.contains("if (prepared && !openingOrRestarting && !nativeCommandsBlocked())"))
+        assertTrue(section("private fun retryPendingSeekWhenReady()", "private fun ",).contains("nativeCommandsBlocked()"))
+        assertTrue(section("fun runtimeStats(", "override fun release()").contains("if (nativeCommandsBlocked()) return@runCatching null"))
     }
 
     // 4 VLC: LibVLC outlives retiring DV-surface players ----------------------------------------
