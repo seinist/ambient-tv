@@ -36,6 +36,12 @@ with zipfile.ZipFile(aar_path) as aar, tempfile.TemporaryDirectory(prefix="vlc-a
     require(aar.read("assets/ambient-vlc-extended-v1") == b"AHB DOVI FEL HDR10PLUS\n", "capability mismatch")
     require("assets/ambient-vlc-svp-hdr-v1" in aar.namelist() and
             aar.read("assets/ambient-vlc-svp-hdr-v1") == b"SVP HDR10PLUS FEL SCENE 1\n", "SVP HDR bridge capability mismatch")
+    # Match the local runtime receipt policy: a single-ABI receipt must not
+    # certify additional VLC libraries that were never checked below.
+    expected_paths = {f"jni/{abi}/{name}" for name in ("libvlc.so", "libvlcjni.so")}
+    actual_paths = {name for name in aar.namelist()
+                    if name.startswith("jni/") and name.split("/")[-1] in ("libvlc.so", "libvlcjni.so")}
+    require(actual_paths == expected_paths, "AAR native ABI set mismatch")
     # The receipt is single-ABI. Check actual ELF class and machine, not
     # only ZIP paths and hashes (a mislabeled binary could match its receipt).
     elf_class, elf_machine = {
