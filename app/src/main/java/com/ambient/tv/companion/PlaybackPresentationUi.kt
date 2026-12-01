@@ -64,8 +64,9 @@ internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: Com
 
 @Composable
 internal fun playbackIndicator(item: MediaItem): PlaybackIndicator? {
-    val sources = LocalPlaybackBrowseSources.current
     val indicators = LocalPlaybackIndicators.current
+    if (indicators.isEmpty()) return null
+    val sources = LocalPlaybackBrowseSources.current
     // A card may recompose on focus, artwork or progress updates. Badge identity only
     // depends on the current provider scopes, playback indicators and these media keys.
     return remember(item.ratingKey, item.linkedRatingKeys, item.type, sources, indicators) {
@@ -76,6 +77,7 @@ internal fun playbackIndicator(item: MediaItem): PlaybackIndicator? {
 @Composable
 internal fun playbackIndicator(media: CompanionMedia): PlaybackIndicator? {
     val indicators = LocalPlaybackIndicators.current
+    if (indicators.isEmpty()) return null
     return remember(media, indicators) {
         indicators.firstOrNull { samePlaybackMedia(it.media, media) ||
             (media.kind == "youtube" && it.media.kind == "youtube" && media.id == it.media.id) ||
