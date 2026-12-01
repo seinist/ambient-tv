@@ -69,9 +69,10 @@ internal class HdrControlDisplayObserver(
     }
 
     private fun observeAttached() {
-        if (!observingDisplay && manager != null) {
+        val displayManager = manager
+        if (!observingDisplay && displayManager != null) {
             observingDisplay = runCatching {
-                manager.registerDisplayListener(this, Handler(Looper.getMainLooper()))
+                displayManager.registerDisplayListener(this, Handler(Looper.getMainLooper()))
             }.isSuccess
         }
         refresh()
