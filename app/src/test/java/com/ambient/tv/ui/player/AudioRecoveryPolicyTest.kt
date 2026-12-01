@@ -10,6 +10,25 @@ class AudioRecoveryPolicyTest {
         assertEquals("media3", RendererCapabilityPolicy.effectiveBackend("mpv", "hevc", "Dolby Vision", null))
         assertFalse(shouldConvertAudioOnServer(AudioOptions(), "eac3", 8, arc, false))
     }
+    @Test fun serverPreferenceDoesNotReencodePlayableMultichannelPcm() {
+        val options = AudioOptions(conversionLocation = "server")
+        val eight = AudioRouteCapabilities(passthrough = setOf("ac3"), pcmChannels = 8)
+        assertFalse(shouldConvertAudioOnServer(options, "truehd", 8, eight, true))
+        assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, eight.copy(pcmChannels = 6), true))
+        assertFalse(shouldConvertAudioOnServer(options, "dts-hd", 8, eight.copy(pcmChannels = 6), true))
+        assertTrue(shouldConvertAudioOnServer(options, "truehd", 8, eight, false))
+    }
+
+    @Test fun serverConversionOfPlayableAudioMustPreserveMoreChannelsThanPcm() {
+        val options = AudioOptions(conversionLocation = "server")
+        assertTrue(shouldConvertAudioOnServer(options, "truehd", 8, arc, true))
+        assertTrue(shouldConvertAudioOnServer(options, "aac", 6, arc, true))
+        assertFalse(shouldConvertAudioOnServer(options, "ac3", 6, arc, true))
+        assertFalse(shouldConvertAudioOnServer(options.copy(output = "pcm"), "truehd", 8, arc, true))
+        assertFalse(shouldConvertAudioOnServer(options.copy(channels = "stereo"), "truehd", 8, arc, true))
+        assertFalse(shouldConvertAudioOnServer(options, "truehd", 8, arc.copy(passthrough = emptySet()), true))
+    }
+
     @Test fun explicitServerChoiceCoversTrueHdAndEac3WithoutVideoRestrictions() {
         for (codec in listOf("truehd", "eac3", "dts-hd")) {
             assertTrue(shouldConvertAudioOnServer(AudioOptions(conversionLocation = "server"), codec, 8, arc, false))
