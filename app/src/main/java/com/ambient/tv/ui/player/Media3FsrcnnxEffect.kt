@@ -112,6 +112,8 @@ internal class Media3FsrcnnxEffect(
     private val key: String,
     private val outputWidth: Int,
     private val outputHeight: Int,
+    // The existing device audit compares the original RGBA target to the preferred luma target.
+    private val preferRedPrediction: Boolean = true,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) ==
@@ -125,7 +127,7 @@ internal class Media3FsrcnnxEffect(
         val source = context.resources.openRawResource(resource).bufferedReader().use { it.readText() }
         val passes = media3FsrcnnxPasses(source)
             ?: throw VideoFrameProcessingException("Invalid FSRCNNX shader: " + key)
-        return Media3FsrcnnxShaderProgram(passes, outputWidth, outputHeight)
+        return Media3FsrcnnxShaderProgram(passes, outputWidth, outputHeight, preferRedPrediction)
     }
 }
 
@@ -133,6 +135,7 @@ private class Media3FsrcnnxShaderProgram(
     private val passes: List<Media3FsrcnnxPass>,
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val preferRedPrediction: Boolean,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
     private val texturePasses = passes.map { Media3TexturePass(it.bindings, it.save) }
     private val textureSlots = media3TextureSlotPlan(texturePasses)
@@ -200,7 +203,13 @@ void main() {
             }
             // SUBCONV1 predicts a true 2x luma plane; interpolation to the display happens
             // only after the learned subpixel shuffle, never inside its feature maps.
-            prediction = owner.acquire({ media3Intermediate(width * 2, height * 2, false, capabilities) }, Media3Intermediate::release)
+            // The aggregation hook writes (Y, 0, 0, 1); compose samples only Y.
+            // R16F retains the same half-float precision at one quarter of the texel payload.
+            prediction = owner.acquire({
+                if (preferRedPrediction) media3NeuralLumaIntermediate(width * 2, height * 2,
+                    allowCompatibleFallback = true)
+                else media3Intermediate(width * 2, height * 2, false, capabilities)
+            }, Media3Intermediate::release)
             for (index in programs.indices) {
                 val program = programs[index]
                 program.configure(width, height)
