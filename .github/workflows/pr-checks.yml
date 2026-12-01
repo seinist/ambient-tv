@@ -341,6 +341,44 @@ jobs:
           test "$raw" -le 12582912 || { echo "::error::Vulkan Slang exceeds 12 MiB per ABI"; exit 1; }
           echo "Vulkan Slang $LIBRASHADER_ABIS: $raw raw ELF bytes, $compressed gzip bytes (APK ZIP may differ)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Retain verified native runtime evidence
+        env:
+          LIBRASHADER_ABIS: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          so="app/src/main/jniLibs/$LIBRASHADER_ABIS/liblibrashader_capi.so"
+          stamp="$(dirname "$so")/.librashader-vulkan-pin"
+          ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$ANDROID_HOME/ndk/30.0.16248370}}"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          digest="$(sha256sum -- "$so" | cut -d ' ' -f1)"
+          receipt="$(cat "$stamp")"
+          [[ "$receipt" == *" sha256=$digest" ]]
+          python3 scripts/check_elf_page_alignment.py "$bin/llvm-readelf" "$so"
+          evidence="$RUNNER_TEMP/librashader-evidence"
+          mkdir "$evidence"
+          cp -- "$so" "$evidence/liblibrashader_capi.so"
+          cp -- "$stamp" "$evidence/librashader-build-receipt.txt"
+          (
+            cd "$evidence"
+            printf '%s  liblibrashader_capi.so\n' "$digest" > librashader.sha256
+            sha256sum --check --strict librashader.sha256
+          )
+          {
+            printf 'abi=%s\nambient_head=%s\nsha256=%s\n' "$LIBRASHADER_ABIS" "$(git rev-parse HEAD)" "$digest"
+            cat "$ndk/source.properties"
+            rustc -Vv
+            cargo -V
+            "$bin/clang" --version
+            "$bin/llvm-readelf" --file-header --program-headers --dynamic --dyn-syms --wide "$evidence/liblibrashader_capi.so"
+          } > "$evidence/librashader-elf.txt"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: librashader-linked-${{ matrix.abi }}-${{ github.sha }}
+          path: ${{ runner.temp }}/librashader-evidence/
+          if-no-files-found: error
+          retention-days: 7
+
   # Validate the actual pinned parser and C ABI, not just GLSL stage syntax.
   slang-preset-api:
     needs: games-changes
