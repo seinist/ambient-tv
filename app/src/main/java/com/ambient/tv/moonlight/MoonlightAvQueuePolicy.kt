@@ -56,7 +56,7 @@ internal class MoonlightAvQueuePolicy {
         val localVideo = video.recentPresentationMs
         if (audio.recovering || video.hdrTransitionPending ||
             !fresh(audio.sampledAtNanos) || !fresh(video.presentationSampleNanos) ||
-            localAudio == null || localVideo == null || !localAudio.isFinite() || !localVideo.isFinite() ||
+            localAudio == null || localVideo == null || audio.nativeQueuedMs < 0 || !localAudio.isFinite() || !localVideo.isFinite() ||
             localAudio < 0.0 || localVideo < 0.0 || video.fps <= 0 || pendingVideoFrames < 0) {
             excessSamples = 0; stableSamples = 0; reduction = 0
             // An underrun during an invalid/recovery interval still needs cooldown.
@@ -65,7 +65,7 @@ internal class MoonlightAvQueuePolicy {
             lastUnderruns = audio.underruns
             return Balance()
         }
-        val difference = localAudio + audio.nativeQueuedMs.coerceAtLeast(0) -
+        val difference = localAudio + audio.nativeQueuedMs -
             (localVideo + pendingVideoFrames * 1000.0 / video.fps)
         if (lastUnderruns >= 0 && audio.underruns != lastUnderruns) {
             cooldownUntil = now + 5_000_000_000L
@@ -110,7 +110,9 @@ internal fun moonlightValidPcmPacket(samples: Int, framesPerPacket: Int, channel
     framesPerPacket in 1..8192 && (channels == 2 || channels == 6 || channels == 8) &&
         samples in channels..(framesPerPacket * channels) && samples % channels == 0
 
-/** Bound native and local queue together, including a tail written earlier in this callback. */
+/** Bound known native and local queue together, including a tail written earlier in this callback.
+ * If the native measurement is unavailable, enforce the local cap rather than mute the sink.
+ */
 internal fun moonlightAudioBudgetExhausted(nativeMs: Int, localMs: Double, budgetMs: Double): Boolean =
-    nativeMs < 0 || !localMs.isFinite() || !budgetMs.isFinite() || localMs < 0 ||
-        budgetMs <= 0 || nativeMs + localMs >= budgetMs
+    !localMs.isFinite() || !budgetMs.isFinite() || localMs < 0 ||
+        budgetMs <= 0 || nativeMs.coerceAtLeast(0) + localMs >= budgetMs
