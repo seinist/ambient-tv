@@ -687,7 +687,7 @@ class VlcPlaybackController(
                 // VLC counts submitted pictures, not Android's first presented frame.
                 // Let the NVIDIA DV presentation pipeline settle before flushing it
                 // for the resume seek (P8.1 can otherwise keep a black surface).
-                if ((runtimeStats()?.displayedPictures ?: 0) >= 3 && player.time >= 1_000L) {
+                if ((readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") } ?: 0) >= 3 && player.time >= 1_000L) {
                     dvPrimeWaiting = false
                     dvPrimeTask = null
                     Timber.i("DV VLC first frame primed; seek target=%s", pendingRestorePositionMs)
@@ -1917,8 +1917,10 @@ class VlcPlaybackController(
             return
         }
         if (!vulkanOutputWatch.shouldSample(now)) return
-        val stats = runtimeStats()
-        when (vulkanOutputWatch.observe(now, stats?.decodedVideo, stats?.displayedPictures, continuous = ahbExperimentActive)) {
+        val counters = readRuntimeCounters {
+            VlcMediaCounterReader.int(it, "decodedVideo") to VlcMediaCounterReader.int(it, "displayedPictures")
+        }
+        when (vulkanOutputWatch.observe(now, counters?.first, counters?.second, continuous = ahbExperimentActive)) {
             VlcVulkanOutputVerdict.CONFIRMED -> VideoAccelerationRuntime.reportOutput("vlc", frames = true)
             VlcVulkanOutputVerdict.STALLED -> fallbackVulkan("no_video_frames")
             null -> Unit
@@ -1952,15 +1954,15 @@ class VlcPlaybackController(
                     renderCheckTask = null
                     return
                 }
-                val stats = runtimeStats()
                 if (com.ambient.tv.ui.player.PlaybackOutputTransition.active() || openingOrRestarting) {
                     steadySeconds = 0
                     baselineLostPictures = null
                     renderCheckHandler.postDelayed(this, 1_000L)
                     return
                 }
-                val fps = vlcRenderSampleFps(stats?.videoFps, configuredSvpMode, configuredSvpRate)
-                val lost = stats?.lostPictures?.toLong()
+                val sourceFps = runCatching { VlcMediaCounterReader.videoFps(trackAccess.currentVideoTrack) }.getOrNull()
+                val fps = vlcRenderSampleFps(sourceFps, configuredSvpMode, configuredSvpRate)
+                val lost = readRuntimeCounters { VlcMediaCounterReader.int(it, "lostPictures") }?.toLong()
                 if (fps == null || lost == null) {
                     renderCheckHandler.postDelayed(this, 1_000L)
                     return
@@ -2121,11 +2123,13 @@ class VlcPlaybackController(
         if (!liveStream || audioOnly || userVideoDisabled || !frameDropSampleReady() ||
             attachedView?.holder?.surface?.isValid != true ||
             trackAccess.currentVideoTrack == null || trackAccess.currentAudioTrack == null) return null
-        val stats = runtimeStats() ?: return null
-        val frames = stats.displayedPictures?.toLong() ?: return null
+        val counters = readRuntimeCounters {
+            VlcMediaCounterReader.int(it, "displayedPictures") to VlcMediaCounterReader.int(it, "playedAbuffers")
+        } ?: return null
+        val frames = counters.first?.toLong() ?: return null
         return com.ambient.tv.ui.player.LiveSyncSample(android.os.SystemClock.elapsedRealtime(),
             player.time.coerceAtLeast(0L), frameDropSampleGeneration(), renderedFrames = frames,
-            audioBuffers = stats.playedAudioBuffers?.toLong()?.takeIf { it > 0 })
+            audioBuffers = counters.second?.toLong()?.takeIf { it > 0 })
     }
 
     internal fun reopenForLiveSync(): Boolean {
@@ -2148,7 +2152,7 @@ class VlcPlaybackController(
         lastPictureCheckMs = now
         val generation = frameDropSampleGeneration()
         if (pictureCounterGeneration != generation) { lastPictureCounter = null; pictureCounterGeneration = generation }
-        val frames = runtimeStats()?.displayedPictures
+        val frames = readRuntimeCounters { VlcMediaCounterReader.int(it, "displayedPictures") }
         val missing = if (trackAccess.currentVideoTrack == null) true
             else frames?.let { it == 0 || lastPictureCounter == it }
         lastPictureCounter = frames
@@ -2715,10 +2719,18 @@ class VlcPlaybackController(
         return if (now - svpFramesChangedAt > VLC_SVP_STALL_MS) SvpInactiveReason.PASSTHROUGH else null
     }
 
+    // Compose polling can outlive session release until its disposal is applied.
+    // LibVLC's Media.getStats JNI dereferences the native handle even after release.
+    private fun runtimeStatsBlocked(): Boolean =
+        released || restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending
+
+    private inline fun <T> readRuntimeCounters(readStats: (Any) -> T): T? = runCatching {
+        if (runtimeStatsBlocked()) return@runCatching null
+        VlcMediaCounterReader.read(player, readStats)
+    }.getOrNull()
+
     fun runtimeStats(includeCounters: Boolean = true): VlcRuntimeStats? = runCatching {
-        // Compose polling can outlive session release until its disposal is applied.
-        // LibVLC's Media.getStats JNI dereferences the native handle even after release.
-        if (released || restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending) return@runCatching null
+        if (runtimeStatsBlocked()) return@runCatching null
         fun member(instance: Any, name: String): Any? = ReflectiveMembers.value(instance, name)
 
         var result = VlcRuntimeStats()
@@ -2728,11 +2740,7 @@ class VlcPlaybackController(
         if (currentVideoTrack != null) {
             val width = (member(currentVideoTrack, "width") as? Number)?.toInt()?.takeIf { it > 0 }
             val height = (member(currentVideoTrack, "height") as? Number)?.toInt()?.takeIf { it > 0 }
-            val frameRateNum = (member(currentVideoTrack, "frameRateNum") as? Number)?.toLong()
-            val frameRateDen = (member(currentVideoTrack, "frameRateDen") as? Number)?.toLong()
-            val fps = if (frameRateNum != null && frameRateDen != null && frameRateNum > 0L && frameRateDen > 0L) {
-                frameRateNum.toDouble() / frameRateDen.toDouble()
-            } else null
+            val fps = VlcMediaCounterReader.videoFps(currentVideoTrack)
             val bitrate = (member(currentVideoTrack, "bitrate") as? Number)?.toLong()?.takeIf { it > 0L }
             val codec = vlcTrackCodec(currentVideoTrack)
             result = result.copy(
@@ -2754,34 +2762,26 @@ class VlcPlaybackController(
             )
             hasAnyValue = hasAnyValue || result.audioCodec != null || result.audioChannels != null || result.audioSampleRate != null
         }
-        val media = if (includeCounters) ReflectiveMembers.call(player, "getMedia") else null
-        if (media != null) {
-            try {
-                val statsObject = ReflectiveMembers.call(media, "getStats")
-                if (statsObject != null) {
-                    fun number(name: String): Number? = member(statsObject, name) as? Number
-                    result = result.copy(
-                        readBytes = number("readBytes")?.toLong(),
-                        demuxReadBytes = number("demuxReadBytes")?.toLong(),
-                        demuxCorrupted = number("demuxCorrupted")?.toInt(),
-                        demuxDiscontinuity = number("demuxDiscontinuity")?.toInt(),
-                        decodedVideo = number("decodedVideo")?.toInt(),
-                        decodedAudio = number("decodedAudio")?.toInt(),
-                        displayedPictures = number("displayedPictures")?.toInt(),
-                        lostPictures = number("lostPictures")?.toInt(),
-                        playedAudioBuffers = number("playedAbuffers")?.toInt(),
-                        lostAudioBuffers = number("lostAbuffers")?.toInt(),
-                    )
-                    hasAnyValue = hasAnyValue || listOf(
-                        result.readBytes, result.demuxReadBytes, result.demuxCorrupted,
-                        result.demuxDiscontinuity, result.decodedVideo, result.decodedAudio,
-                        result.displayedPictures, result.lostPictures, result.playedAudioBuffers,
-                        result.lostAudioBuffers,
-                    ).any { it != null }
-                }
-            } finally {
-                ReflectiveMembers.call(media, "release")
-            }
+        if (includeCounters) VlcMediaCounterReader.read(player) { statsObject ->
+            fun number(name: String): Number? = member(statsObject, name) as? Number
+            result = result.copy(
+                readBytes = number("readBytes")?.toLong(),
+                demuxReadBytes = number("demuxReadBytes")?.toLong(),
+                demuxCorrupted = number("demuxCorrupted")?.toInt(),
+                demuxDiscontinuity = number("demuxDiscontinuity")?.toInt(),
+                decodedVideo = number("decodedVideo")?.toInt(),
+                decodedAudio = number("decodedAudio")?.toInt(),
+                displayedPictures = number("displayedPictures")?.toInt(),
+                lostPictures = number("lostPictures")?.toInt(),
+                playedAudioBuffers = number("playedAbuffers")?.toInt(),
+                lostAudioBuffers = number("lostAbuffers")?.toInt(),
+            )
+            hasAnyValue = hasAnyValue || listOf(
+                result.readBytes, result.demuxReadBytes, result.demuxCorrupted,
+                result.demuxDiscontinuity, result.decodedVideo, result.decodedAudio,
+                result.displayedPictures, result.lostPictures, result.playedAudioBuffers,
+                result.lostAudioBuffers,
+            ).any { it != null }
         }
 
         result.takeIf { hasAnyValue }
