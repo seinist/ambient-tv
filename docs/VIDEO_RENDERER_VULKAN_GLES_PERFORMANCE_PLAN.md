@@ -1,6 +1,6 @@
 # Video renderer performance and reliability programme (Vulkan + GLES)
 
-Status: planning only; all implementation tasks are open. This document is the coordination contract for multiple agents, not evidence that features are implemented.
+Status: implementation started. A0 synchronized the pinned main snapshot; A1 has a first production change in child PR #638. No package is fully qualified. This document remains the coordination contract; individual change and validation evidence belongs in child PRs.
 
 ## Binding execution directive and #603 basis audit addendum — 2026-11-30
 
@@ -42,6 +42,8 @@ Pinned audit sources:
 Priorities govern integration order, not serial agent idling. B1–B5 have highest expected GPU payoff; A11 and measurement proceed concurrently. Each owner closes only its own subitems with evidence; coordinator consolidates B1–B7 into the existing A0–A11 ledger. Once all agreed work is implemented, freeze scope and qualify; optional new ideas go outside #613. This addendum is a task assignment, not a claim of renderer changes or measured improvement.
 
 ## Baseline and integration strategy
+
+**A0 baseline freeze (2026-12-01):** `main` snapshot `8499add417bc4f6966e0de698aec9205b2ea89ff` merged into the programme in [#636](https://github.com/seinist/ambient-tv/pull/636), merge `8b2df8ed588403b2a380950fef950cbbe6e22239`. Ancestry comparison reports zero commits behind the pinned snapshot; the only initial programme-specific diff is this plan. Use the pinned main SHA for before/after comparison. Fixture inventory, actual baseline builds/measurements and remaining A0 contracts are not yet qualified. A1 initial child [#638](https://github.com/seinist/ambient-tv/pull/638) owns `native/ambientsvp/src/ahb_vulkan.rs`, shared image-memory selector in `lib.rs`, and the scoped memory-selection/submit-scratch changes in `android_stream.rs`; coordinate other edits to those paths with A6. Do not mark B1/B2 complete based on this child alone.
 
 - Explicit historical starting point: merged PR [#538](https://github.com/seinist/ambient-tv/pull/538), merge commit `b656c4ba627fd8ecb043fcd51d61ddcc10045ec0` (Android R8 DNS/JSON Path fix). The programme branch originates from that exact commit, with main as its PR target.
 - Main was already 434 commits ahead at planning time. Before implementation, the integration owner must merge current main into this programme branch, check ancestry, preserve all changes since #538 and record the actual benchmark baseline SHA. Do not revert newer renderer features or cherry-pick whole gaming branches.
