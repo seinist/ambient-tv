@@ -417,7 +417,8 @@ fn search(origin:vec2i,reverse:bool,lane:u32,radius:i32,step:i32,satd:bool){
 fn analyse(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32){
     let gh=geometry.w&0xffffu;
     let wave=(geometry.w>>19u)&4095u;
-    let gy=g.x;
+    let first=(wave-min(wave,geometry.z-1u)+1u)/2u;
+    let gy=first+g.x;
     if gy>=gh||wave<2u*gy{return;}
     let gx=wave-2u*gy;
     if gx>=geometry.z{return;}

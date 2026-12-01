@@ -18,6 +18,42 @@ const MAX_HELD_IMAGES:usize=5;
 const MAX_IN_FLIGHT:u32=4;
 const MAX_PIXELS:u64=3840*2160;
 const HD_PIXELS:u64=1920*1080;
+// A causal wave contains precisely the cells x+2*y == wave. The
+// shader derives the same first row from the unchanged push constants.
+fn causal_wave_groups(gw:u32,gh:u32,wave:u32)->u32{
+    debug_assert!(gw>0&&gh>0);
+    let first=wave.saturating_sub(gw-1).div_ceil(2);
+    let end=(wave/2+1).min(gh);
+    end.saturating_sub(first)
+}
+
+#[cfg(test)]
+#[test]
+fn compact_causal_dispatch_preserves_cells_and_dependency_order(){
+    for gw in [1,2,3,7,16,31,64,120,240,480]{
+        for gh in [1,2,3,9,17,68,135,270]{
+            let mut covered=vec![false;(gw*gh) as usize];
+            for wave in 0..gw+2*(gh-1){
+                let first=wave.saturating_sub(gw-1).div_ceil(2);
+                let actual:Vec<_>=(0..causal_wave_groups(gw,gh,wave))
+                    .map(|lane|{let y=first+lane;(wave-2*y,y)}).collect();
+                let expected:Vec<_>=(0..gh).filter_map(|y|wave.checked_sub(2*y)
+                    .filter(|&x|x<gw).map(|x|(x,y))).collect();
+                assert_eq!(actual,expected);
+                for (x,y) in actual{
+                    let i=(y*gw+x) as usize;
+                    if x>0{assert!(covered[i-1]);}
+                    if y>0{
+                        assert!(covered[i-gw as usize]);
+                        if x+1<gw{assert!(covered[i-gw as usize+1]);}
+                    }
+                    assert!(!covered[i]);covered[i]=true;
+                }
+            }
+            assert!(covered.into_iter().all(|v|v));
+        }
+    }
+}
 type Result<T>=std::result::Result<T,String>;
 fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
 fn spirv(source:&str,uniform:&str,entry:&str)->Result<Arc<[u32]>>{
@@ -751,12 +787,14 @@ impl VulkanPair{
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
             }
-            // Compact causal diagonals. Each workgroup handles one row
-            // and direction, rejecting cells outside the active diagonal.
+            // Compact causal diagonals. Dispatch only rows containing
+            // a valid cell, keeping the exact earlier-wave dependency.
             // All winners remain in device-local fields.
             for wave in 0..c.gw+2*(c.gh-1){
+                let groups=causal_wave_groups(c.gw,c.gh,wave);
+                if groups==0{continue;}
                 let mode=flags|(1<<28)|(wave<<16);
-                c.motion.dispatch_bound(self.command,[c.width,c.height,c.gw,mode],c.gh,2);
+                c.motion.dispatch_bound(self.command,[c.width,c.height,c.gw,mode],groups,2);
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
             }
@@ -773,7 +811,9 @@ impl VulkanPair{
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
                 quality.bind(self.command,set);
                 for wave in 0..c.gw+2*(c.gh-1){
-                    quality.dispatch_bound(self.command,[c.width,c.height,c.gw,flags|(wave<<19)],c.gh,2);
+                    let groups=causal_wave_groups(c.gw,c.gh,wave);
+                    if groups==0{continue;}
+                    quality.dispatch_bound(self.command,[c.width,c.height,c.gw,flags|(wave<<19)],groups,2);
                     c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                         vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
                 }
