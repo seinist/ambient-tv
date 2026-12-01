@@ -518,7 +518,7 @@ static void testPresetTransferSelection() {
     expect(0);
 }
 
-static void testScale3xParity(Device& device, const char* candidate, const char* reference) {
+static void testOptimizedGraphParity(Device& device, const char* family, const char* candidate, const char* reference) {
     VulkanSlangPipeline optimized, baseline;
     optimized.setPresetPath(candidate);
     baseline.setPresetPath(reference);
@@ -528,9 +528,9 @@ static void testScale3xParity(Device& device, const char* candidate, const char*
     const bool scrgb = transfer == 3;
     const libretrodroid::SlangFrameGeometry initial {32, 24, 160, 128, 16, 16, 128, 96};
     for (auto* pipeline : {&optimized, &baseline}) {
-        require(pipeline->supportsTransfer(transfer), "Scale3x reference transfer mismatch");
+        require(pipeline->supportsTransfer(transfer), std::string(family) + " reference transfer mismatch");
         require(pipeline->ensure(device.instance, device.physical, device.device, device.queue,
-                                 vkGetInstanceProcAddr, &initial, transfer), "Scale3x parity chain creation failed");
+                                 vkGetInstanceProcAddr, &initial, transfer), std::string(family) + " parity chain creation failed");
     }
     const unsigned frames = pq ? 6 : 4;
     for (unsigned frame = 0; frame < frames; ++frame) {
@@ -541,11 +541,11 @@ static void testScale3xParity(Device& device, const char* candidate, const char*
         renderFrame(device, baseline, frame, false, borrowed, pq, fp16, scrgb, false, -1, &expected, edges);
         renderFrame(device, optimized, frame, false, borrowed, pq, fp16, scrgb, false, -1, &actual, edges);
         require(!expected.empty() && actual == expected,
-                "Scale3x native full-frame parity mismatch at frame " + std::to_string(frame));
+                std::string(family) + " native full-frame parity mismatch at frame " + std::to_string(frame));
     }
     optimized.releaseGpu();
     baseline.releaseGpu();
-    std::cout << "PASS Scale3x native exact full-graph parity: " << candidate << " / " << frames << " frames\n";
+    std::cout <<  "PASS " << family << " native exact full-graph parity: " << candidate << " / " << frames << " frames\n";
 }
 
 int main(int argc, char** argv) {
@@ -553,8 +553,10 @@ int main(int argc, char** argv) {
         require(argc > 1, "usage: vulkan-slang-test ABSOLUTE_PRESET_PATH ...");
         testPresetTransferSelection();
         Device device;
-        if (argc == 4 && std::string(argv[1]) == "--scale3x-parity") {
-            testScale3xParity(device, argv[2], argv[3]);
+        if (argc == 4 && (std::string(argv[1]) == "--scale3x-parity" ||
+                          std::string(argv[1]) == "--jinc2-parity")) {
+            const char* family = std::string(argv[1]) == "--scale3x-parity" ? "Scale3x" : "Jinc2";
+            testOptimizedGraphParity(device, family, argv[2], argv[3]);
             return 0;
         }
         for (int i = 1; i < argc; ++i) {
