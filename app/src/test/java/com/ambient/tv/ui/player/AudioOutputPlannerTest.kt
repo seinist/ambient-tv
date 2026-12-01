@@ -50,6 +50,41 @@ class AudioOutputPlannerTest {
         assertFalse(native.needsMpv)
     }
 
+    @Test fun autoPcmDoesNotExceedSixChannelRoute() {
+        for (backend in listOf("media3", "mpv", "vlc")) {
+            val route = AudioRouteCapabilities(pcmChannels = 6)
+            val options = AudioOptions(output = "pcm")
+            assertEquals("5.1", planAudioOutput(options, "truehd", route, backend, false, sourceChannels = 8).channels)
+            assertEquals("5.1", planAudioOutput(options, "truehd", route, backend, false, sourceChannels = 7).channels)
+            assertEquals("auto", planAudioOutput(options, "aac", route, backend, false, sourceChannels = 2).channels)
+            assertEquals("auto", planAudioOutput(options, "truehd", route.copy(pcmChannels = 8), backend, false, sourceChannels = 8).channels)
+        }
+    }
+
+    @Test fun concurrentRejectionsPublishCoherentVersionAndSourceFact() {
+        AudioCodecRejects.clear()
+        try {
+            val initial = AudioCodecRejects.current()
+            val workers = listOf("ac3", "eac3", "dts", "dts-hd", "truehd").map { codec ->
+                Thread { repeat(100) { AudioCodecRejects.reject(codec) } }
+            } + Thread { repeat(100) { AudioCodecRejects.markDtsCoreMissing() } }
+            workers.forEach(Thread::start)
+            workers.forEach { it.join() }
+            val combined = AudioCodecRejects.current()
+            assertEquals(setOf("ac3", "eac3", "dts", "dts-hd", "truehd"), combined.rejected)
+            assertTrue(combined.dtsCoreMissing)
+            assertEquals(initial.version + 6, combined.version)
+            AudioCodecRejects.clearOutputRejects()
+            val reset = AudioCodecRejects.current()
+            assertTrue(reset.rejected.isEmpty())
+            assertTrue(reset.dtsCoreMissing)
+            assertEquals(combined.version + 1, reset.version)
+            assertEquals(5, combined.rejected.size)
+        } finally {
+            AudioCodecRejects.clear()
+        }
+    }
+
     @Test fun pcmLimitsAlsoCapAutomaticMultichannelOutput() {
         val route = AudioRouteCapabilities(pcmChannels = 8)
         for ((limit, channels) in listOf(2 to "stereo", 6 to "5.1", 8 to "7.1")) {
