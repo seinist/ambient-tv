@@ -1,0 +1,5 @@
+com.ambient.tv.ui.display.UiHdrWorkDemandTest
+com.ambient.tv.ui.settings.HdrControlDisplayObserverTest
+com.ambient.tv.ui.display.UiRenderHdrIndependenceTest
+com.ambient.tv.ui.theme.ThemeProjectionTest
+com.ambient.tv.ui.moonlight.MoonlightDisplayConfirmationTest
