@@ -18,7 +18,7 @@ if [[ "${1:-}" == "--hash" ]]; then
         bash scripts/prepare_svp_sources.sh --hash vlc
         sha256sum native/vlc-aar/build.gradle.kts native/vlc-aar/settings.gradle.kts native/vlc-aar/consumer-rules.pro gradle/libs.versions.toml gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar gradle.properties
         if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
-            sha256sum scripts/prepare_vlc_ahb_experimental.sh
+            sha256sum scripts/prepare_vlc_ahb_experimental.sh native/vulkan/ordinary_image_memory.h
             # Native staging consumes headers, C/C++ sources, shaders and patches.
             # Host-only tests/reference documents must not invalidate an AAR.
             find native/vlc-aar/experimental -type f \

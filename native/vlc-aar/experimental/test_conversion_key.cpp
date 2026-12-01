@@ -113,6 +113,12 @@ int main() {
     assert(ahb_memory_type(15, memory) == 2);
     assert(ahb_memory_type(11, memory) == 3);
     assert(ahb_memory_type(3, memory) == VK_MAX_MEMORY_TYPES);
+    using ambient::vulkan::MemoryPreference;
+    using ambient::vulkan::ordinary_image_memory_type;
+    assert(ordinary_image_memory_type(memory, 15, MemoryPreference::PreferDeviceLocal) == 3);
+    assert(ordinary_image_memory_type(memory, 7, MemoryPreference::PreferDeviceLocal) == 2);
+    assert(ordinary_image_memory_type(memory, 7, MemoryPreference::RequireDeviceLocal) == VK_MAX_MEMORY_TYPES);
+    assert(ordinary_image_memory_type(memory, 15, MemoryPreference::RequireDeviceLocal) == 3);
     assert(ahb_memory_type(1u << 31, memory) == VK_MAX_MEMORY_TYPES);
     assert(ahb_memory_type(0, memory) == VK_MAX_MEMORY_TYPES);
     assert(non_transient_memory_type(15, memory, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 3);

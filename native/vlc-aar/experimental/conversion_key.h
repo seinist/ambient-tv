@@ -1,6 +1,11 @@
 #pragma once
 #include <vulkan/vulkan.h>
 #include <vulkan/vulkan_android.h>
+#if __has_include("ordinary_image_memory.h")
+#include "ordinary_image_memory.h"
+#else
+#include "../../vulkan/ordinary_image_memory.h"
+#endif
 
 namespace ambient::vlc_ahb {
 
@@ -9,15 +14,8 @@ namespace ambient::vlc_ahb {
 // renderer-owned conversion target requires device-local backing.
 inline uint32_t non_transient_memory_type(uint32_t bits,
     const VkPhysicalDeviceMemoryProperties &memory, VkMemoryPropertyFlags required = 0) {
-    constexpr VkMemoryPropertyFlags forbidden =
-        VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
-    for (uint32_t i = 0; i < memory.memoryTypeCount && i < VK_MAX_MEMORY_TYPES; ++i) {
-        const auto flags = memory.memoryTypes[i].propertyFlags;
-        if ((bits & (uint32_t{1} << i)) && (flags & required) == required &&
-            !(flags & forbidden))
-            return i;
-    }
-    return VK_MAX_MEMORY_TYPES;
+    return ambient::vulkan::ordinary_image_memory_type(memory, bits,
+        ambient::vulkan::MemoryPreference::FirstCompatible, required);
 }
 
 inline uint32_t ahb_memory_type(uint32_t bits, const VkPhysicalDeviceMemoryProperties &memory) {
