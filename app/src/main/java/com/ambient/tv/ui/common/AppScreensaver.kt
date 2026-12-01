@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -175,9 +174,9 @@ private fun AmbientBackground(brightness: Float) {
     Box(Modifier.fillMaxSize().ambientScreensaverLights(primary, secondary, brightness) { phase.floatValue })
 }
 
-/** Cache the two radial shaders at a fixed origin. Translation moves the shader and its
- * circular footprint together without recreating a gradient on every animation tick.
- * The phase is read only in draw; size/color/brightness changes rebuild the cache.
+/** Cache only phase-independent drawing resources. The moving radial shader uses its
+ * original absolute center: native pixel comparison showed that the translated
+ * fixed-origin shader is not interchangeable on every rasterizer.
  */
 internal fun Modifier.ambientScreensaverLights(
     primary: Color,
@@ -187,20 +186,6 @@ internal fun Modifier.ambientScreensaverLights(
 ): Modifier = drawWithCache {
     val radius1 = (size.minDimension * 0.85f).coerceAtLeast(1f)
     val radius2 = (size.minDimension * 0.78f).coerceAtLeast(1f)
-    val light1 = Brush.radialGradient(
-        0f to primary.copy(alpha = 0.24f * brightness),
-        0.35f to primary.copy(alpha = 0.14f * brightness),
-        0.7f to primary.copy(alpha = 0.045f * brightness),
-        1f to Color.Transparent,
-        center = Offset.Zero, radius = radius1,
-    )
-    val light2 = Brush.radialGradient(
-        0f to secondary.copy(alpha = 0.19f * brightness),
-        0.38f to secondary.copy(alpha = 0.10f * brightness),
-        0.72f to secondary.copy(alpha = 0.025f * brightness),
-        1f to Color.Transparent,
-        center = Offset.Zero, radius = radius2,
-    )
     val base = Color(0xFF080B10).copy(alpha = brightness)
     val shade = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.40f))
     onDrawBehind {
@@ -208,9 +193,26 @@ internal fun Modifier.ambientScreensaverLights(
         drawRect(base)
         val p1 = Offset(size.width * (0.28f + 0.14f * sin(t)), size.height * (0.42f + 0.18f * cos(t)))
         val p2 = Offset(size.width * (0.72f + 0.12f * cos(t)), size.height * (0.56f + 0.15f * sin(t * 2)))
-        // Keep the original circular footprint (not a fullscreen rect with an off-centre shader).
-        translate(p1.x, p1.y) { drawCircle(light1, radius = radius1, center = Offset.Zero) }
-        translate(p2.x, p2.y) { drawCircle(light2, radius = radius2, center = Offset.Zero) }
+        drawCircle(
+            Brush.radialGradient(
+                0f to primary.copy(alpha = 0.24f * brightness),
+                0.35f to primary.copy(alpha = 0.14f * brightness),
+                0.7f to primary.copy(alpha = 0.045f * brightness),
+                1f to Color.Transparent,
+                center = p1, radius = radius1,
+            ),
+            radius = radius1, center = p1,
+        )
+        drawCircle(
+            Brush.radialGradient(
+                0f to secondary.copy(alpha = 0.19f * brightness),
+                0.38f to secondary.copy(alpha = 0.10f * brightness),
+                0.72f to secondary.copy(alpha = 0.025f * brightness),
+                1f to Color.Transparent,
+                center = p2, radius = radius2,
+            ),
+            radius = radius2, center = p2,
+        )
         drawRect(shade)
     }
 }
