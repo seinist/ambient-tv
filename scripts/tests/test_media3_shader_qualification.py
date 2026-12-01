@@ -31,6 +31,8 @@ CASES = {
         "PASS fsrcnnx8 full-frame prediction format parity R16F",
         "PASS fsrcnnx16 full-frame prediction format parity R16F",
         "PASS multipass framebuffer and viewport restoration",
+        *[f"PASS fsrcnnx{model} {layer} MRT parity: {size}"
+          for model in (8, 16) for layer in ("feature", "mapping") for size in ("17 to 31", "16 to 32")],
     ]),
     "nnedi3": ("media3Nnedi3Shaders", "NNEDI3", [
         *[f"PASS NNEDI3 {label} real GLES shader" for label in ("16", "32", "64", "128", "256", "256 win8x6")],
@@ -107,6 +109,8 @@ case "$*" in
         case "$MOCK_SCENARIO:$name" in
             missing-anime4k:anime4k) unset 'markers[5]';;
             missing-graph:fsrcnnx) unset 'markers[8]';;
+            missing-mrt-*:fsrcnnx) index=${MOCK_SCENARIO##*-}; unset "markers[$index]";;
+            mrt-skip:fsrcnnx) markers[12]='SKIP FSRCNNX feature MRT: needs GLES3';;
             missing-fsrcnnx8:fsrcnnx) unset 'markers[9]';;
             missing-fsrcnnx16:fsrcnnx) unset 'markers[10]';;
             fsrcnnx-fallback:fsrcnnx) markers[9]='SKIP fsrcnnx8 R16F prediction qualification: reference=RGBA16F candidate=RGBA16F';;
@@ -219,6 +223,21 @@ class Media3ShaderQualificationTest(unittest.TestCase):
 
     def test_fsrcnnx_fallback_does_not_qualify_r16f(self):
         run, statuses, trace = self.run_suite("fsrcnnx-fallback")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(statuses["fsrcnnx"], "BLOCKED")
+        self.assertEqual(statuses["suite"], "BLOCKED")
+        self.assertEqual(statuses["nnedi3"], "PASS")
+        self.assert_all_dispatched(trace)
+
+    def test_fsrcnnx_both_mrt_layers_and_geometries_are_required(self):
+        for index in range(12, 20):
+            with self.subTest(index=index):
+                run, statuses, trace = self.run_suite(f"missing-mrt-{index}")
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(statuses["fsrcnnx"], "FAIL")
+                self.assertEqual(statuses["suite"], "FAIL")
+                self.assert_all_dispatched(trace)
+        run, statuses, trace = self.run_suite("mrt-skip")
         self.assertNotEqual(run.returncode, 0)
         self.assertEqual(statuses["fsrcnnx"], "BLOCKED")
         self.assertEqual(statuses["suite"], "BLOCKED")
