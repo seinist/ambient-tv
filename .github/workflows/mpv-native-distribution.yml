@@ -97,8 +97,28 @@ jobs:
           for marker in ambient_mpv_dovi_resident ambient_mpv_planes_resident; do
             grep -F "$marker" /tmp/ambient-mpv-symbols.txt
           done
-          for symbol in ambient_svp_ahb_submit_planes ambient_svp_mediacodec_reader_create_format; do
-            grep -F "$symbol" /tmp/ambient-svp-symbols.txt
+          # Validate defined callable exports, not mere substrings or imports.
+          require_dynamic_function() {
+            local table="$1" symbol="$2"
+            if ! awk -v symbol="$symbol" '
+              $4 == "FUNC" && ($5 == "GLOBAL" || $5 == "WEAK") &&
+              ($6 == "DEFAULT" || $6 == "PROTECTED") && $7 != "UND" &&
+              ($8 == symbol || index($8, symbol "@@") == 1) { found = 1 }
+              END { exit !found }
+            ' "$table"; then
+              printf 'Missing defined dynamic function: %s (%s)\n' "$symbol" "$table" >&2
+              return 1
+            fi
+          }
+          # Required C functions from ambientsvp_loader.h plus Android AHB gates.
+          for symbol in abi create destroy push receive reset stats bypass enabled \
+              ahb_submit_planes mediacodec_reader_create_format; do
+            require_dynamic_function /tmp/ambient-svp-symbols.txt "ambient_svp_$symbol"
+          done
+          # Every unconditional native method in SvpNative.kt must resolve.
+          for method in setCacheDirectory abi setEnabled enabled interpolatedFrames gpuFrames \
+              residentOutputs hdrResidentOutputs dynamicSceneCapability; do
+            require_dynamic_function /tmp/ambient-svp-symbols.txt "Java_com_ambient_tv_ui_player_backend_SvpNative_$method"
           done
           grep -F avfilter_get_by_name /tmp/ambient-filter-symbols.txt
           cd "$dir"
