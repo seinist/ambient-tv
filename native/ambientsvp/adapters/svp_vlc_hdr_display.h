@@ -349,6 +349,13 @@ static inline bool ambient_svp_hdr_prepare_stats(struct svp_placebo_hdr *job,
     }
     return true;
 }
+static inline void ambient_svp_hdr_store_curve(struct ambient_hdrplus_window *p,const SvpHdrCurve *curve)
+{
+    p->tone_mapping=curve->count!=0;p->anchor_count=curve->count;
+    p->knee_x=curve->knee_x/4095.f;p->knee_y=curve->knee_y/4095.f;
+    memset(p->anchors,0,sizeof(p->anchors));
+    for(unsigned j=0;j<curve->count;j++)p->anchors[j]=curve->anchors[j]/1023.f;
+}
 static inline bool ambient_svp_hdr_update_geometry(struct ambient_hdrplus_geometry *g,
     const struct svp_placebo_hdr *job,unsigned i,int w,int h)
 {
@@ -378,13 +385,6 @@ static inline bool ambient_svp_hdr_apply_geometry(struct ambient_hdrplus *m,
     }
     for(unsigned i=1;i<job->count;i++)m->windows[i].geometry=updated[i-1];
     return true;
-}
-static inline void ambient_svp_hdr_store_curve(struct ambient_hdrplus_window *p,const SvpHdrCurve *curve)
-{
-    p->tone_mapping=curve->count!=0;p->anchor_count=curve->count;
-    p->knee_x=curve->knee_x/4095.f;p->knee_y=curve->knee_y/4095.f;
-    memset(p->anchors,0,sizeof(p->anchors));
-    for(unsigned j=0;j<curve->count;j++)p->anchors[j]=curve->anchors[j]/1023.f;
 }
 static inline bool ambient_svp_hdr_apply_stats(struct ambient_hdrplus *m,
     const struct svp_placebo_hdr *job,int w,int h)
