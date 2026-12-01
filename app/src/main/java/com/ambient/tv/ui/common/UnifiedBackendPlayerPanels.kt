@@ -297,6 +297,7 @@ fun UnifiedBackendPlayerPanel(
                     onSelected = onChanged,
                 )
             }
+            com.ambient.tv.ui.player.LocalNextUpControls.current?.let { nextUp -> NextUpPanelSelectors(nextUp) }
             if (showVisualizer && advancedLevel) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.GraphicEq,
@@ -845,6 +846,64 @@ private fun skipModeOptions(intro: Boolean) = listOf(
     "button" to stringResource(if (intro) R.string.intro_skip_button else R.string.credits_skip_button),
     "auto" to stringResource(if (intro) R.string.intro_skip_auto else R.string.credits_skip_auto),
 )
+
+/** Next Up of the playing source: what used to crowd the card, plus its presentation. */
+@Composable
+private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls) {
+    val on = stringResource(R.string.next_up_panel_on)
+    val off = stringResource(R.string.next_up_panel_off)
+    val settings = nextUp.settings
+    RightPanelSectionTitle(stringResource(R.string.next_up_panel_section))
+    nextUp.onAutoplayChanged?.let { change ->
+        PlayerDropUpSelector(
+            icon = Icons.Filled.SkipNext,
+            label = stringResource(R.string.next_up_panel_autoplay),
+            value = if (nextUp.autoplay) on else off,
+            options = listOf("on" to on, "off" to off),
+            selectedKey = if (nextUp.autoplay) "on" else "off",
+            onSelected = { change(it == "on") },
+        )
+    }
+    PlayerDropUpSelector(
+        label = stringResource(R.string.next_up_panel_dialog),
+        value = if (settings.overlayEnabled) on else off,
+        options = listOf("on" to on, "off" to off),
+        selectedKey = if (settings.overlayEnabled) "on" else "off",
+        onSelected = { nextUp.onSettingsChanged(settings.copy(overlayEnabled = it == "on")) },
+    )
+    if (settings.overlayEnabled) {
+        val classic = stringResource(R.string.next_up_panel_style_classic)
+        val minimal = stringResource(R.string.next_up_panel_style_minimal)
+        PlayerDropUpSelector(
+            label = stringResource(R.string.next_up_panel_style),
+            value = if (settings.minimalEnabled) minimal else classic,
+            options = listOf("classic" to classic, "minimal" to minimal),
+            selectedKey = if (settings.minimalEnabled) "minimal" else "classic",
+            onSelected = { nextUp.onSettingsChanged(settings.copy(minimalEnabled = it == "minimal")) },
+        )
+        val leadOptions = listOf(10, 20, 30, 60).map { it.toString() to stringResource(R.string.settings_next_up_seconds, it) }
+        PlayerDropUpSelector(
+            label = stringResource(R.string.settings_next_up_lead_time),
+            value = stringResource(R.string.settings_next_up_seconds, settings.leadSeconds),
+            options = leadOptions,
+            selectedKey = settings.leadSeconds.toString(),
+            onSelected = { key -> key.toIntOrNull()?.let { nextUp.onSettingsChanged(settings.copy(leadSeconds = it)) } },
+        )
+    }
+    settings.creditsDelaySeconds?.let { creditsDelay ->
+        val creditsOff = stringResource(R.string.credits_skip_off)
+        val delayOptions = listOf(0, 5, 10, 15, 30).map {
+            it.toString() to if (it == 0) creditsOff else stringResource(R.string.settings_next_up_seconds, it)
+        }
+        PlayerDropUpSelector(
+            label = stringResource(R.string.settings_next_up_credits_delay),
+            value = delayOptions.firstOrNull { it.first == creditsDelay.toString() }?.second ?: creditsOff,
+            options = delayOptions,
+            selectedKey = creditsDelay.toString(),
+            onSelected = { key -> key.toIntOrNull()?.let { nextUp.onSettingsChanged(settings.copy(creditsDelaySeconds = it)) } },
+        )
+    }
+}
 
 @Composable
 private fun skipModeLabel(mode: String, intro: Boolean): String = skipModeOptions(intro)

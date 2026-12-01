@@ -258,12 +258,25 @@ class MinimalNextUpOverlayTest {
         }
     }
 
-    @Test fun classicLayoutKeepsItsArtworkAndAutoplayAndCreditsActions() {
-        mount(minimal = false)
-        rule.onNodeWithText(label(R.string.next_up_autoplay_on)).assertIsDisplayed()
-        rule.onNodeWithText(label(R.string.player_skip_credits)).assertIsDisplayed()
+    @Test fun classicLayoutKeepsItsArtworkAndOffersOnlyTheTwoDecisions() {
+        val fixture = mount(minimal = false)
+        rule.onAllNodes(hasClickAction()).assertCountEquals(2)
         action(R.string.next_up_play_now).assertIsDisplayed()
-        rule.onNodeWithText("FSK 12", substring = true).assertIsDisplayed()
+        action(R.string.next_up_close).assertIsDisplayed()
+        rule.onNodeWithText("Example Series · S02 E04").assertIsDisplayed()
+        rule.onNodeWithText(label(R.string.next_up_starts_in_short, 12)).assertIsDisplayed()
+        // Settings and metadata no longer crowd the card.
+        rule.onNodeWithText(label(R.string.next_up_autoplay_on)).assertDoesNotExist()
+        rule.onNodeWithText(label(R.string.player_skip_credits)).assertDoesNotExist()
+        rule.onNodeWithText("FSK 12", substring = true).assertDoesNotExist()
         rule.waitUntil(timeoutMillis = 2_000) { imageRequests.get() > 0 }
+        action(R.string.next_up_play_now).performClick()
+        action(R.string.next_up_close).performClick()
+        rule.runOnIdle {
+            assertEquals(1, fixture.plays)
+            assertEquals(1, fixture.closes)
+            assertEquals(0, fixture.skips)
+            assertEquals(0, fixture.autoplayChanges)
+        }
     }
 }

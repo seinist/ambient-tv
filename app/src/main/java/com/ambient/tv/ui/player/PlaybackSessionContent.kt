@@ -76,10 +76,10 @@ fun PlaybackSessionContent(
     val preferences = videoImagePreferences(androidx.compose.ui.platform.LocalContext.current)
     // Presentation follows the active source's independent settings. Refresh it on settings import/TV sync as well as
     // player entry, without replacing the session or restarting its countdown effects.
-    val minimalNextUp by remember(preferences, metadata.source) {
+    val nextUpPanel by remember(preferences, metadata.source) {
         preferences.changes().onStart { emit(Unit) }
-            .map { preferences.nextUpMinimalForSource(metadata.source) }.distinctUntilChanged()
-    }.collectAsState(initial = preferences.nextUpMinimalForSource(metadata.source))
+            .map { preferences.nextUpPanelSettings(metadata.source) }.distinctUntilChanged()
+    }.collectAsState(initial = preferences.nextUpPanelSettings(metadata.source))
     var introSkipMode by remember(metadata.route) { mutableStateOf(metadata.introSkipMode) }
     var creditsSkipMode by remember(metadata.route) { mutableStateOf(metadata.creditsSkipMode) }
     var autoplay by remember(metadata.route, metadata.nextUpConfig.autoplay) {
@@ -107,9 +107,20 @@ fun PlaybackSessionContent(
         playbackSegments = segments,
         introSkipMode = introSkipMode,
         creditsSkipMode = creditsSkipMode,
-        nextUpConfig = metadata.nextUpConfig.copy(autoplay = autoplay, minimal = minimalNextUp),
+        // The player panel edits these while playing; the stored values are the same as in Settings.
+        nextUpConfig = metadata.nextUpConfig.copy(
+            autoplay = autoplay, minimal = nextUpPanel.minimalEnabled, showOverlay = nextUpPanel.overlayEnabled,
+            leadSeconds = nextUpPanel.leadSeconds,
+            creditsDelaySeconds = nextUpPanel.creditsDelaySeconds ?: metadata.nextUpConfig.creditsDelaySeconds,
+        ),
     )
     SideEffect { BackgroundPlaybackSession.refreshMetadata(activeMetadata) }
+    val nextUpControls = if (!metadata.nextUpConfig.enabled) null else NextUpControls(
+        autoplay = autoplay,
+        onAutoplayChanged = onAutoplayChanged?.let { persist -> { enabled -> persist(enabled); autoplay = enabled } },
+        settings = nextUpPanel,
+        onSettingsChanged = { preferences.setNextUpPanelSettings(metadata.source, it) },
+    )
     val observedSnapshot by BackgroundPlaybackSession.snapshot.collectAsState()
     // acquire() updates synchronously during composition; collectAsState may still hold the old item.
     val snapshot = remember(observedSnapshot, BackgroundPlaybackSession.activeHandle()) { BackgroundPlaybackSession.snapshot.value }
@@ -443,6 +454,7 @@ fun PlaybackSessionContent(
     CompositionLocalProvider(
         LocalPlaybackMetadata provides activeMetadata,
         LocalSegmentSkipControls provides skipControls,
+        LocalNextUpControls provides nextUpControls,
         LocalPlaybackItemControls provides itemControls,
     ) {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->

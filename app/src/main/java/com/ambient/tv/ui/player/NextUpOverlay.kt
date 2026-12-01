@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,11 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
@@ -128,10 +122,29 @@ internal fun NextUpOverlay(
     }
     if (minimal) {
         MinimalNextUpCard(candidate, secondsRemaining, autoplay, stillWatching,
-            onPlayNow, onDismiss, modifier, playFocus, interactive, actionModifier, footerButtons, countdownTrack)
+            onPlayNow, onDismiss, modifier, playFocus, interactive, actionModifier, footerButtons, countdownTrack,
+            actionFocusChanged = { actionFocused = it })
         return
     }
+    // One decision per card: play the next title or keep watching. Autoplay and the other
+    // Next Up options live in the player panel and Settings, not in this moment.
     val shape = RoundedCornerShape(14.dp)
+    val countdown = nextUpCountdown(autoplay, stillWatching, secondsRemaining)
+    val countdownText = when (countdown) {
+        // The question and Continue action already provide the complete confirmation prompt.
+        NextUpCountdown.CONFIRMATION -> ""
+        NextUpCountdown.DISABLED -> stringResource(R.string.next_up_autoplay_off_short)
+        NextUpCountdown.READY -> stringResource(R.string.next_up_ready)
+        NextUpCountdown.COUNTDOWN -> stringResource(R.string.next_up_starts_in_short, secondsRemaining)
+    }
+    val context = if (stillWatching) stringResource(R.string.next_up_still_watching) else {
+        val position = if (candidate.mediaType == "episode") buildList {
+            candidate.season?.takeIf { it >= 0 }?.let { add("S${it.toString().padStart(2, '0')}") }
+            candidate.episode?.takeIf { it > 0 }?.let { add("E${it.toString().padStart(2, '0')}") }
+        }.joinToString(" ") else candidate.year?.takeIf { it > 0 }?.toString().orEmpty()
+        listOf(candidate.subtitle.trim().takeUnless { it == candidate.title }.orEmpty(), position)
+            .filter(String::isNotBlank).joinToString(" · ").ifBlank { stringResource(R.string.next_up_title) }
+    }
     Column(
         modifier = modifier
             .then(if (handheld) Modifier.widthIn(max = 560.dp).fillMaxWidth() else Modifier.width(560.dp))
@@ -140,103 +153,43 @@ internal fun NextUpOverlay(
             .padding(if (handheld) 14.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(if (handheld) 10.dp else 14.dp),
     ) {
-        val countdown = nextUpCountdown(autoplay, stillWatching, secondsRemaining)
-        val countdownText = when (countdown) {
-            NextUpCountdown.CONFIRMATION -> stringResource(R.string.next_up_confirm)
-            // The footer toggle already says that autoplay is off.
-            NextUpCountdown.DISABLED -> if (onAutoplayChanged != null) "" else stringResource(R.string.next_up_autoplay_off)
-            NextUpCountdown.READY -> stringResource(R.string.next_up_ready)
-            NextUpCountdown.COUNTDOWN -> stringResource(
-                if (candidate.mediaType == "episode") R.string.next_up_episode_starts_in else R.string.next_up_item_starts_in,
-                secondsRemaining,
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(if (stillWatching) R.string.next_up_still_watching else R.string.next_up_title),
-                modifier = if (handheld) Modifier.weight(1f) else Modifier,
-                color = Color.White.copy(alpha = 0.72f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            )
-            // Keep the countdown on its own line on narrow phones.
-            if (!handheld) {
-                Text(
-                    text = countdownText,
-                    modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                )
-            }
-        }
-        if (handheld && countdownText.isNotEmpty()) {
-            Text(countdownText, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
-        if (countdown == NextUpCountdown.COUNTDOWN) {
-            countdownTrack()
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(if (handheld) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            NextUpImage(candidate, compact = handheld)
+            NextUpImage(candidate, compact = true)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(context, Modifier.weight(1f), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (countdownText.isNotEmpty()) {
+                        Text(countdownText, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
                 Text(candidate.title, color = Color.White, fontSize = if (handheld) 18.sp else 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (candidate.subtitle.isNotBlank()) Text(candidate.subtitle, color = Color.White.copy(alpha = 0.64f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val metadata = buildList {
-                    if (candidate.mediaType == "episode") {
-                        candidate.season?.takeIf { it >= 0 }?.let { add("S${it.toString().padStart(2, '0')}") }
-                        candidate.episode?.takeIf { it > 0 }?.let { add("E${it.toString().padStart(2, '0')}") }
-                    } else candidate.year?.takeIf { it > 0 }?.let { add(it.toString()) }
-                    candidate.durationMs?.takeIf { it >= 60_000 }?.let {
-                        add(stringResource(R.string.next_up_runtime_minutes, it / 60_000))
-                    }
-                    candidate.contentRating?.trim()?.takeIf(String::isNotBlank)?.let {
-                        val fsk = com.ambient.tv.ui.common.parseGermanFskAge(it)
-                        add(if (fsk != null) "FSK $fsk" else it)
-                    }
-                }.joinToString(" · ")
-                if (metadata.isNotBlank()) Text(metadata, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        // Autoplay and Close stay together at the left. Long labels and optional
-        // credits controls wrap; the primary action stays at the end of its line.
         CompositionLocalProvider(LocalDialogButtonFocus provides footerButtons) {
             FlowRow(
                 modifier = actionModifier,
-                horizontalArrangement = Arrangement.spacedBy(if (handheld) 8.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (handheld) 8.dp else 10.dp, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                onAutoplayChanged?.let { change ->
-                    TvActionButton(
-                        stringResource(if (autoplay) R.string.next_up_autoplay_on else R.string.next_up_autoplay_off),
-                        { change(!autoplay) },
-                        modifier = Modifier.align(Alignment.CenterVertically).semantics {
-                            role = Role.Switch
-                            toggleableState = ToggleableState(autoplay)
-                        },
-                        selected = autoplay,
-                        prominent = false,
-                    )
-                }
                 TvActionButton(
                     stringResource(if (creditsCountdown) R.string.next_up_keep_watching else R.string.next_up_close),
-                    onDismiss,
-                    Modifier.align(Alignment.CenterVertically),
+                    { if (interactive) onDismiss() },
+                    Modifier.focusProperties { canFocus = interactive },
+                    enabled = interactive,
                 )
-                onSkipCredits?.let {
-                    TvActionButton(stringResource(R.string.player_skip_credits), it, Modifier.align(Alignment.CenterVertically))
-                }
-                Box(
-                    // FlowRow uses intrinsic width to decide where a weighted child wraps.
-                    // Reserve the full label before taking the remaining space on that line.
-                    modifier = Modifier.weight(1f).width(IntrinsicSize.Max).align(Alignment.CenterVertically),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    TvActionButton(
-                        stringResource(if (stillWatching) R.string.next_up_continue else R.string.next_up_play_now),
-                        onPlayNow,
-                        Modifier.focusRequester(playFocus),
-                        prominent = true,
-                    )
-                }
+                TvActionButton(
+                    stringResource(if (stillWatching) R.string.next_up_continue else R.string.next_up_play_now),
+                    { if (interactive) onPlayNow() },
+                    Modifier.focusRequester(playFocus).focusProperties { canFocus = interactive },
+                    enabled = interactive,
+                    prominent = true,
+                )
             }
         }
+        // A thin line at the bottom edge instead of a row of its own.
+        if (countdown == NextUpCountdown.COUNTDOWN) countdownTrack()
     }
 }
 
@@ -276,6 +229,7 @@ private fun MinimalNextUpCard(
     actionModifier: Modifier,
     footerButtons: DialogButtonFocusScope,
     countdownTrack: @Composable () -> Unit,
+    actionFocusChanged: (Boolean) -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
@@ -295,16 +249,10 @@ private fun MinimalNextUpCard(
         NextUpCountdown.READY -> stringResource(R.string.next_up_ready)
         NextUpCountdown.COUNTDOWN -> stringResource(R.string.next_up_starts_in_short, secondsRemaining)
     }
-    Column(
-        modifier = modifier.widthIn(max = 400.dp).fillMaxWidth()
-            .background(Color(0xF216181B), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .padding(if (handheld) 14.dp else 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    val headingLine: @Composable (Modifier) -> Unit = { lineModifier ->
         // Natural wrapping preserves readable text for narrow handsets and larger font scales.
         FlowRow(
-            Modifier.fillMaxWidth(),
+            lineModifier,
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -318,12 +266,15 @@ private fun MinimalNextUpCard(
                 Text(countdownText, color = Color.White, fontSize = 13.sp)
             }
         }
-        if (countdown == NextUpCountdown.COUNTDOWN) countdownTrack()
+    }
+    val title: @Composable () -> Unit = {
         Text(candidate.title, color = Color.White, fontSize = if (handheld) 18.sp else 20.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    val actions: @Composable (Modifier) -> Unit = { rowModifier ->
         CompositionLocalProvider(LocalDialogButtonFocus provides footerButtons) {
             FlowRow(
-                modifier = actionModifier,
+                modifier = rowModifier,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -342,6 +293,41 @@ private fun MinimalNextUpCard(
                 )
             }
         }
+    }
+    Column(
+        modifier = modifier.widthIn(max = if (handheld) 400.dp else 560.dp).fillMaxWidth()
+            .background(Color(0xF216181B), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .padding(if (handheld) 14.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (handheld) {
+            headingLine(Modifier.fillMaxWidth())
+            title()
+            actions(actionModifier)
+        } else {
+            // TV: one flat bar. Text on the left, both actions beside it.
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    headingLine(Modifier.fillMaxWidth())
+                    title()
+                }
+                // The shared modifier fills the width for the stacked layouts; here the
+                // actions keep their natural size next to the text.
+                actions(Modifier.onFocusChanged { actionFocusChanged(it.hasFocus) }
+                    .focusProperties {
+                        onExit = {
+                            if (interactive) when (requestedFocusDirection) {
+                                FocusDirection.Left, FocusDirection.Right,
+                                FocusDirection.Up, FocusDirection.Down -> cancelFocusChange()
+                                else -> Unit
+                            }
+                        }
+                    }.focusGroup())
+            }
+        }
+        // A thin line at the bottom edge instead of a row of its own.
+        if (countdown == NextUpCountdown.COUNTDOWN) countdownTrack()
     }
 }
 
