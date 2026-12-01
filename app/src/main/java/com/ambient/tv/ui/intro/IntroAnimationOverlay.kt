@@ -370,7 +370,31 @@ internal class IntroDrawMemo<T : Any> {
 }
 
 /** At most eight light-pool shaders plus the two static overlays per intro, never a frame history. */
-private class IntroDrawResources {
+internal class IntroDrawResources {
+    private var peakStart = Offset.Zero
+    private var peakMiddle = Offset.Zero
+    private var peakEnd = Offset.Zero
+    private var peakHasEnd = false
+    private var lastPeak: Path? = null
+
+    /** Publish a fresh immutable-by-convention path only on actual geometry changes. */
+    fun peakPath(start: Offset, middle: Offset, end: Offset, hasEnd: Boolean): Path {
+        val existing = lastPeak
+        if (existing != null && peakStart == start && peakMiddle == middle &&
+            peakHasEnd == hasEnd && (!hasEnd || peakEnd == end)) return existing
+        val path = Path().apply {
+            moveTo(start.x, start.y)
+            lineTo(middle.x, middle.y)
+            if (hasEnd) lineTo(end.x, end.y)
+        }
+        peakStart = start
+        peakMiddle = middle
+        peakEnd = end
+        peakHasEnd = hasEnd
+        lastPeak = path
+        return path
+    }
+
     val vignette = IntroDrawMemo<Brush>()
     val scrim = IntroDrawMemo<Brush>()
     private val pools = Array(8) { IntroDrawMemo<Brush>() }
@@ -485,7 +509,9 @@ private fun DrawScope.drawWordmark(
     val badgeFrom = if (signature) 2.1f else lettersFrom + 1.1f
     val appear = if (signature) 1f else soft(phase(t, 0f, if (fromIcon) 1.1f else 1.6f))
     val move = if (fromIcon) soft(phase(t, 1.1f, 2.3f)) else 1f
-    val peak: List<Offset>
+    val peakLeft: Offset
+    val peakApex: Offset
+    val peakRight: Offset
     val peakStroke: Float
     if (fromIcon) {
         // Travel the original TV path without changing the A's shape at the end.
@@ -497,7 +523,9 @@ private fun DrawScope.drawWordmark(
         val endOrigin = mark(WORDMARK_PEAK[1]) - introBloomPeakInTv[1] * endUnit
         val iconUnit = mix(bigUnit, endUnit, move)
         val iconOrigin = mix(bigOrigin, endOrigin, move)
-        peak = introBloomPeakAt(iconOrigin, iconUnit)
+        peakLeft = iconOrigin + introBloomPeakInTv[0] * iconUnit
+        peakApex = iconOrigin + introBloomPeakInTv[1] * iconUnit
+        peakRight = iconOrigin + introBloomPeakInTv[2] * iconUnit
         peakStroke = WORDMARK_PEAK_STROKE * BLOOM_TV_A_SCALE * iconUnit
         val shell = appear * (1f - soft(phase(t, 1.5f, 2.4f)))
         if (shell > 0f) {
@@ -515,33 +543,26 @@ private fun DrawScope.drawWordmark(
     } else {
         val grow = if (signature || fixedPeak) 1f else 1.08f - 0.08f * appear
         val pivot = mark(Offset(9.914f, -9.375f))
-        peak = WORDMARK_PEAK.map { pivot + (mark(it) - pivot) * grow }
+        peakLeft = pivot + (mark(WORDMARK_PEAK[0]) - pivot) * grow
+        peakApex = pivot + (mark(WORDMARK_PEAK[1]) - pivot) * grow
+        peakRight = pivot + (mark(WORDMARK_PEAK[2]) - pivot) * grow
         peakStroke = WORDMARK_PEAK_STROKE * unit
     }
     if (appear > 0f) {
         if (!frame.lite && !signature) {
-            val glowAt = Offset(peak[1].x, (peak[0].y + peak[1].y) / 2f)
-            val glowSize = (peak[2].x - peak[0].x) * 1.6f
+            val glowAt = Offset(peakApex.x, (peakLeft.y + peakApex.y) / 2f)
+            val glowSize = (peakRight.x - peakLeft.x) * 1.6f
             lightPool(frame, lerp(frame.accent, frame.second, frame.breath), glowAt, glowSize, (0.10f + 0.08f * frame.breath) * appear)
         }
-        val path = Path().apply {
-            moveTo(peak[0].x, peak[0].y)
-            if (signature) {
+        if (!signature || t > 0f) {
+            val path = if (signature) {
                 // Trace the actual brand A, not a temporary shape that morphs at the end.
                 val rise = soft(phase(t, 0f, 0.85f))
                 val fall = soft(phase(t, 0.85f, 1.55f))
-                val tip = mix(peak[0], peak[1], rise)
-                lineTo(tip.x, tip.y)
-                if (fall > 0f) {
-                    val foot = mix(peak[1], peak[2], fall)
-                    lineTo(foot.x, foot.y)
-                }
-            } else {
-                lineTo(peak[1].x, peak[1].y)
-                lineTo(peak[2].x, peak[2].y)
-            }
-        }
-        if (!signature || t > 0f) {
+                val tip = mix(peakLeft, peakApex, rise)
+                val foot = if (fall > 0f) mix(peakApex, peakRight, fall) else Offset.Zero
+                frame.resources.peakPath(peakLeft, tip, foot, fall > 0f)
+            } else frame.resources.peakPath(peakLeft, peakApex, peakRight, true)
             val strokeAlpha = if (signature) soft(phase(t, 0f, 0.15f)) else appear
             drawPath(path, frame.accent.copy(alpha = strokeAlpha), style = Stroke(peakStroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
