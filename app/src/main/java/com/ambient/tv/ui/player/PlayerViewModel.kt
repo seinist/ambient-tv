@@ -678,7 +678,7 @@ class PlayerViewModel @Inject constructor(
                 if (plan?.mode == PlaybackMode.DIRECT_PLAY && supportsServerAudioConversion(playbackRatingKey) &&
                     ((conversionRestart?.wasServerConverted == true && conversionOptions.conversionLocation == "server" && conversionOptions.localFallback != "off") ||
                     shouldConvertAudioOnServer(conversionOptions, preferredAudio?.codec ?: assessment.audioCodec,
-                        preferredAudio?.channels, route, assessment.audioSupported))) {
+                        preferredAudio?.channels, route, assessment.audioSupported, appPreferences.mediaAudioPassthroughEnabled))) {
                     val codec = serverAudioTarget(conversionOptions, route, preferredAudio?.channels, appPreferences.mediaAudioPassthroughEnabled)
                     val channels = serverAudioChannels(conversionOptions, route, preferredAudio?.channels, codec)
                     Timber.i("Server audio conversion target=%s channels=%d", codec, channels)
