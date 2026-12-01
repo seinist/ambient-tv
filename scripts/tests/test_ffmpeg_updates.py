@@ -127,6 +127,32 @@ class FFmpegCacheTest(unittest.TestCase):
         receipt.write_text(receipt.read_text().replace('d' * 40, 'e' * 40))
         self.check(1)
 
+    def test_changed_dependency_payload_invalidates_only_its_abi(self):
+        for abi in self.abis:
+            other = next(item for item in self.abis if item != abi)
+            directory = self.libs / abi
+            for lib in ('libavcodec.so', 'libavutil.so', 'libswresample.so'):
+                with self.subTest(abi=abi, lib=lib):
+                    path = directory / lib
+                    original = path.read_bytes()
+                    path.write_bytes(bytes((original[0] ^ 1,)) + original[1:])
+                    self.check(1, abi)
+                    self.check(0, other)
+                    path.write_bytes(original)
+                    self.check(0)
+            # Adding a dependency after publication changes the exact payload set.
+            optional = directory / 'libplacebo.so'
+            optional.write_bytes(b'optional fixture')
+            self.check(1, abi)
+            self.check(0, other)
+            self.publish()
+            self.check(0)
+            optional.unlink()
+            self.check(1, abi)
+            self.check(0, other)
+            self.publish()
+            self.check(0)
+
     def test_build_must_publish_a_complete_runtime(self):
         (self.libs / self.abis[1] / '.mpv-runtime').unlink()
         self.check(1, check_only=False)
