@@ -9,7 +9,7 @@ import benchmark_ui_matrix as bm
 
 
 def sample(total=10., over=.10, budget=16666666):
-    return {"home/right": {"budget_ns": budget, "total_ns_p95": total, "over_budget_rate": over}}
+    return {"home/right": {"budget_ns": budget, "total_ms_p95": total, "over_budget_rate": over}}
 
 
 class BenchmarkMatrixTest(unittest.TestCase):
@@ -60,9 +60,9 @@ class BenchmarkMatrixTest(unittest.TestCase):
                         writer.writerow(row)
             write()
             metrics = bm.summarize_csv(path, 10)["home/right"]
-            self.assertEqual(10., metrics["total_ns_p50"])
-            self.assertEqual(19., metrics["total_ns_p95"])
-            self.assertEqual(20., metrics["total_ns_p99"])
+            self.assertEqual(10., metrics["total_ms_p50"])
+            self.assertEqual(19., metrics["total_ms_p95"])
+            self.assertEqual(20., metrics["total_ms_p99"])
             self.assertEqual(.2, metrics["over_budget_rate"])
             for params in ({"dropped": 1}, {"budget": 0}, {"missing": True}, {"count": 9}):
                 write(**params)
@@ -81,13 +81,21 @@ class BenchmarkMatrixTest(unittest.TestCase):
                     bm.run_sample(["adb"], manifest, {}, root / "run", "balanced", "home", "cold", 10, 0)
                 cmd.assert_not_called()
 
+    def test_expected_scenario_coverage_cannot_disappear_in_both_builds(self):
+        for scenario in ("all", "home", "home-depth", "library-grid-density"):
+            with self.assertRaisesRegex(ValueError, "Missing required scenario phases"):
+                bm.require_scenario_coverage({"home-depth/right": {}}, scenario)
+        bm.require_scenario_coverage({"home-depth/right": {}, "home-depth-rapid/right": {},
+                                      "home-depth-held/right": {}}, "home-depth")
+        bm.require_scenario_coverage({"library-grid/down": {}}, "library-grid")
+
     def test_driver_freezes_noise_before_any_candidate_and_alternates_pairs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             output = root / "results"
             candidate = "a" * 40
             calls = []
-            args = ["benchmark", "--serial", "test", "--baseline-worktree", str(root / "base"),
+            args = ["benchmark", "--serial", "test", "--allow-reset-isolated-audit", "--baseline-worktree", str(root / "base"),
                     "--candidate-worktree", str(root / "cand"), "--candidate-sha", candidate,
                     "--output", str(output), "--settle-seconds", "0"]
             def fake_build(tree, sha, abi, dest):
