@@ -58,6 +58,24 @@ class ProfileAudioProcessorTest {
         }
     }
 
+    @Test fun automaticSixChannelRouteFoldsEightChannelInputWithoutChangingProfile() {
+        val frame = shortArrayOf(100, 200, 300, 400, 500, 600, 700, 800)
+        val (channels, output) = process(frame + frame, 8, AudioOptions(output = "pcm"), routeChannels = 6)
+        assertEquals(6, channels)
+        assertArrayEquals(shortArrayOf(100, 200, 300, 400, 849, 990, 100, 200, 300, 400, 849, 990), output)
+        val (wideChannels, wideOutput) = process(frame, 8, AudioOptions(output = "pcm"), routeChannels = 8)
+        assertEquals(8, wideChannels)
+        assertArrayEquals(frame, wideOutput)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun invalidChannelMappingIsAConfigurationError() {
+        val session = AudioSession(AppPreferences(memoryPreferences()), "media3", false)
+        val processor = ProfileAudioProcessor(session)
+        processor.setInputLayout(androidx.media3.common.Format.Builder().setSampleMimeType("audio/raw")
+            .setChannelCount(2).build(), intArrayOf(0, 2))
+    }
+
     @Test fun keptDownmixLimitsAfterSummingAllChannels() {
         val (channels, output) = process(ShortArray(6 * 4) { 32767 }, 6,
             AudioOptions(output = "pcm", channels = "stereo", maintainDownmixVolume = true))
