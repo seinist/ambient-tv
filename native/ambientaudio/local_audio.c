@@ -21,6 +21,9 @@ typedef struct {
     enum AVSampleFormat input_format;
     int input_rate, channels, ac3, queued_bytes;
     int64_t base_us, samples, read_pts;
+    /* Input clock is independent of queued/encoded output and resampler delay. */
+    int64_t input_clock_base, input_clock_samples;
+    int input_clock_rate;
     Output *head, *tail;
 } Audio;
 #define JNI(name) Java_com_ambient_tv_ui_player_audio_LocalAudioBridge_##name
@@ -43,6 +46,17 @@ static int enqueue(Audio *a, const uint8_t *data, int size, int64_t pts) {
     if (a->tail) a->tail->next=o; else a->head=o;
     a->tail=o; a->queued_bytes+=size;
     return 0;
+}
+static int open_encoder(Audio *a) {
+    const AVCodec *enc=avcodec_find_encoder_by_name("ac3");
+    if (!enc) return AVERROR_ENCODER_NOT_FOUND;
+    a->encoder=avcodec_alloc_context3(enc);
+    if (!a->encoder) return AVERROR(ENOMEM);
+    a->encoder->sample_fmt=AV_SAMPLE_FMT_FLTP; a->encoder->sample_rate=48000;
+    a->encoder->time_base=(AVRational){1,48000}; a->encoder->bit_rate=640000;
+    int r=av_channel_layout_copy(&a->encoder->ch_layout,&a->layout);
+    if (r<0) return r;
+    return avcodec_open2(a->encoder,enc,NULL);
 }
 static int drain_encoder(Audio *a) {
     AVPacket *p=av_packet_alloc();
@@ -116,6 +130,52 @@ static int convert(Audio *a, AVFrame *input) {
     /* A positive result tells the caller to keep draining. */
     return r<0?r:n;
 }
+/* Finish the old timestamp segment before changing its origin. AC3 requires
+ * complete 1536-sample access units, so a partial last unit is zero padded.
+ * Never mix samples from both sides of a discontinuity into one unit. */
+static int finish_segment(Audio *a) {
+    int r;
+    do { r=convert(a,NULL); } while (r>0);
+    if (r<0 || !a->ac3) return r;
+    if ((r=encode_fifo(a,1))<0) return r;
+    if ((r=avcodec_send_frame(a->encoder,NULL))<0) return r;
+    return drain_encoder(a);
+}
+
+static int convert_timed(Audio *a, AVFrame *f, int64_t fallback) {
+    if (f->sample_rate<=0 || f->nb_samples<0) return AVERROR(EINVAL);
+    int64_t pts=f->pts!=AV_NOPTS_VALUE ? f->pts : f->best_effort_timestamp;
+    int64_t expected=0;
+    if (!a->input_clock_rate) {
+        a->base_us=pts!=AV_NOPTS_VALUE ? pts : fallback!=AV_NOPTS_VALUE ? fallback : 0;
+        a->input_clock_base=a->base_us;
+        a->input_clock_rate=f->sample_rate;
+    } else {
+        expected=a->input_clock_base+av_rescale(a->input_clock_samples,1000000,a->input_clock_rate);
+        /* Ignore container timestamp quantization (e.g. millisecond Matroska PTS),
+         * but preserve real forward/backward discontinuities instead of accumulating drift. */
+        if (pts!=AV_NOPTS_VALUE && (pts>expected+5000 || pts<expected-5000)) {
+            int r=finish_segment(a);
+            if (r<0) return r;
+            swr_free(&a->swr); av_channel_layout_uninit(&a->input_layout);
+            if (a->ac3) {
+                avcodec_free_context(&a->encoder);
+                if ((r=open_encoder(a))<0) return r;
+            }
+            a->base_us=pts; a->samples=0;
+            a->input_clock_base=pts; a->input_clock_samples=0;
+            a->input_clock_rate=f->sample_rate;
+        } else if (a->input_clock_rate!=f->sample_rate) {
+            /* The previous rate's exact cumulative duration is the new anchor.
+             * The resampler itself drains old samples in convert(). */
+            a->input_clock_base=expected; a->input_clock_samples=0;
+            a->input_clock_rate=f->sample_rate;
+        }
+    }
+    int r=convert(a,f);
+    if (r>=0) a->input_clock_samples+=f->nb_samples;
+    return r;
+}
 JNIEXPORT jboolean JNICALL JNI(supports)(JNIEnv *env,jclass cls,jstring name) {
     const char *s=(*env)->GetStringUTFChars(env,name,NULL);
     if (!s) return JNI_FALSE;
@@ -145,12 +205,7 @@ JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env,jclass cls,jstring name,jbyteArr
     }
     if (avcodec_open2(a->decoder,codec,NULL)<0) goto fail;
     if (ac3) {
-        const AVCodec *enc=avcodec_find_encoder_by_name("ac3"); if (!enc) goto fail;
-        a->encoder=avcodec_alloc_context3(enc); if (!a->encoder) goto fail;
-        a->encoder->sample_fmt=AV_SAMPLE_FMT_FLTP; a->encoder->sample_rate=48000;
-        a->encoder->time_base=(AVRational){1,48000}; a->encoder->bit_rate=640000;
-        av_channel_layout_copy(&a->encoder->ch_layout,&a->layout);
-        if (avcodec_open2(a->encoder,enc,NULL)<0) goto fail;
+        if (open_encoder(a)<0) goto fail;
         a->fifo=av_audio_fifo_alloc(AV_SAMPLE_FMT_FLTP,channels,1536);
         if (!a->fifo) goto fail;
     }
@@ -159,6 +214,8 @@ fail: close_audio(a); return 0;
 }
 JNIEXPORT jint JNICALL JNI(send)(JNIEnv *env,jclass cls,jlong handle,jobject buffer,jint size,jlong time) {
     Audio *a=ctx(handle); if (!a) return AVERROR(EINVAL);
+    /* Media3 C.TIME_UNSET differs from FFmpeg AV_NOPTS_VALUE by one. */
+    if (time==INT64_MIN+1) time=AV_NOPTS_VALUE;
     AVPacket *p=NULL; int r;
     if (buffer) {
         void *data=(*env)->GetDirectBufferAddress(env,buffer);
@@ -170,20 +227,11 @@ JNIEXPORT jint JNICALL JNI(send)(JNIEnv *env,jclass cls,jlong handle,jobject buf
     r=avcodec_send_packet(a->decoder,p); av_packet_free(&p); if (r<0) return r;
     AVFrame *f=av_frame_alloc(); if (!f) return AVERROR(ENOMEM);
     while ((r=avcodec_receive_frame(a->decoder,f))>=0) {
-        if (a->base_us==AV_NOPTS_VALUE) a->base_us=f->pts==AV_NOPTS_VALUE?time:f->pts;
-        r=convert(a,f); av_frame_unref(f); if (r<0) break;
+        r=convert_timed(a,f,time); av_frame_unref(f); if (r<0) break;
     }
     av_frame_free(&f);
     if (r!=AVERROR(EAGAIN) && r!=AVERROR_EOF && r<0) return r;
-    if (!buffer) {
-        do { r=convert(a,NULL); } while (r>0);
-        if (r<0) return r;
-        if (a->ac3) {
-            if ((r=encode_fifo(a,1))<0) return r;
-            if ((r=avcodec_send_frame(a->encoder,NULL))<0) return r;
-            return drain_encoder(a);
-        }
-    }
+    if (!buffer) return finish_segment(a);
     return 0;
 }
 JNIEXPORT jbyteArray JNICALL JNI(receive)(JNIEnv *env,jclass cls,jlong handle) {
