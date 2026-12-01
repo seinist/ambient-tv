@@ -393,7 +393,7 @@ class MoonlightAudioTrackRenderer internal constructor(
         if (code == AudioTrack.ERROR_DEAD_OBJECT) {
             // No subsequent successful write may rehabilitate a broken channel boundary.
             sinkFailed = true
-            if (closing || recovering) return
+            if (closing || recovering || focusIntent.retired) return
             if (recoveryAttempts >= 2) {
                 playing = false
                 snapshot = MoonlightAudioMetrics(droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
@@ -407,7 +407,9 @@ class MoonlightAudioTrackRenderer internal constructor(
             track = null
             val worker = Thread({
                 val released = runCatching { old?.release() }.isSuccess
-                val rebuilt = if (released) runCatching { createTrack(outputChannels, rate, frameSamples) }.getOrNull() else null
+                val rebuilt = if (released && !focusIntent.retired) runCatching {
+                    createTrack(outputChannels, rate, frameSamples)
+                }.getOrNull() else null
                 var failed = false
                 val report = lock.withLock {
                     try {
@@ -417,7 +419,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                         } else if (rebuilt != null) {
                             // Transfer ownership even on initialization failure so cleanup can release it.
                             track = rebuilt
-                            if (!closing) {
+                            if (!closing && !focusIntent.retired) {
                                 minimumFrames = minimumBufferFrames(outputChannels, rate, frameSamples, rebuilt)
                                 resetQueue()
                                 lastUnderruns = 0
@@ -432,7 +434,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                     } catch (_: Exception) {
                         failed = true
                     } finally {
-                        sinkFailed = failed || closing
+                        sinkFailed = failed || closing || focusIntent.retired
                         if (sinkFailed) playing = false
                         recovering = false
                         // A failed/closing sink must not publish plausible-looking old queue data.
@@ -440,7 +442,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                             droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
                         else if (rebuilt != null) publishSnapshot(rebuilt)
                     }
-                    failed && !closing
+                    failed && !closing && !focusIntent.retired
                 }
                 if (report) onError("Moonlight audio device could not be restored")
             }, "moonlight-audio-recovery").apply { isDaemon = true }
@@ -456,7 +458,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                 playing = false
                 sinkFailed = true
                 snapshot = MoonlightAudioMetrics(droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
-                if (!closing) onError("Moonlight audio recovery worker could not start")
+                if (!closing && !focusIntent.retired) onError("Moonlight audio recovery worker could not start")
             }
         } else if (++failures >= 3) onError("Moonlight audio write failed ($code)")
     }
