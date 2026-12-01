@@ -1308,6 +1308,7 @@ internal fun TvPlayerSeekBar(
     }
     val stowing = com.ambient.tv.ui.player.LocalPlayerOsdStow.current?.closing == true
     val bookmarks = rememberPlayingBookmarks()
+    val bookmarkFractions = rememberBookmarkTickFractions(bookmarks, durationMs)
     var focused by remember { mutableStateOf(false) }
     val progress = if (durationMs > 0) (displayedPosition.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     val remaining = (durationMs - displayedPosition).coerceAtLeast(0L)
@@ -1550,7 +1551,7 @@ internal fun TvPlayerSeekBar(
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                     },
                 ) {
-                    drawBookmarkTicks(bookmarks, durationMs, 0f, size.height)
+                    drawBookmarkTicks(bookmarkFractions, 0f, size.height)
                 }
                 if (durationMs > 0L) {
                     Box(
