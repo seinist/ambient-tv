@@ -41,7 +41,11 @@ class UpdateIntegrationGuardTest(unittest.TestCase):
             def jit(checkout):
                 self.assertEqual((checkout / 'tracked').read_bytes(), b'pristine')
                 calls.append('jit')
-            modules = {'core_hotpath_patches': SimpleNamespace(prepare_hotpaths=Mock()),
+            def hotpaths(checkout, name):
+                self.assertEqual((checkout / 'tracked').read_bytes(), b'pristine')
+                calls.append(name)
+            modules = {'core_hotpath_patches': SimpleNamespace(
+                           prepare_hotpaths=hotpaths, SUPPORTED={'citra2018', 'yabause'}),
                        'core_yabause_arm64': SimpleNamespace(prepare=jit),
                        'core_citra_arm64': SimpleNamespace(prepare=jit),
                        'core_build_policy': SimpleNamespace(prepare_cmake=Mock(), prepare_ndk=Mock(), ndk_flags=Mock())}
@@ -51,7 +55,7 @@ class UpdateIntegrationGuardTest(unittest.TestCase):
                         patch.object(updater, 'prepare_public_source', side_effect=public):
                     calls.clear()
                     updater.preflight_jit_core(core, valid)
-                    self.assertEqual(calls, ['optimized', 'baseline', 'optimized-a57', 'jit'])
+                    self.assertEqual(calls, ['optimized', 'baseline', 'optimized-a57', name, 'jit'])
                     calls.clear()
                     with self.assertRaises(ValueError):
                         updater.preflight_jit_core(core, invalid)
