@@ -143,10 +143,34 @@ fn err(e:vk::Result)->String{format!("Vulkan result {}",e.as_raw())}
 fn range()->vk::ImageSubresourceRange{
     vk::ImageSubresourceRange::default().aspect_mask(vk::ImageAspectFlags::COLOR).level_count(1).layer_count(1)
 }
+// Exactly two immutable query tuples per device generation. Only cache
+// successful IMPORTABLE answers; a failed/unsupported query is retried.
+// AHB-specific allocation size, native format, features and bits are NOT cached.
+#[derive(Default)]
+struct OutputFormatCapabilities(std::sync::atomic::AtomicU8);
+impl OutputFormatCapabilities{
+    fn ensure(&self,high:bool,query:impl FnOnce()->Result<()>)->Result<()>{
+        use std::sync::atomic::Ordering;
+        let bit=if high{2}else{1};
+        if self.0.load(Ordering::Acquire)&bit!=0{return Ok(());}
+        query()?;
+        self.0.fetch_or(bit,Ordering::Release);
+        Ok(())
+    }
+}
+const OUTPUT_USAGE:vk::ImageUsageFlags=vk::ImageUsageFlags::from_raw(
+    vk::ImageUsageFlags::STORAGE.as_raw()|vk::ImageUsageFlags::SAMPLED.as_raw()|
+    vk::ImageUsageFlags::COLOR_ATTACHMENT.as_raw());
+fn output_format(high:bool)->vk::Format{
+    if high{vk::Format::R16G16B16A16_SFLOAT}else{vk::Format::R8G8B8A8_UNORM}
+}
 struct DeviceOwner{
     _entry:ash::Entry,instance:ash::Instance,device:Option<ash::Device>,
     physical:vk::PhysicalDevice,queue:vk::Queue,family:u32,
     memory:OrdinaryMemoryTypes,
+    ahb:Option<ash::android::external_memory_android_hardware_buffer::Device>,
+    semaphore_fd:Option<ash::khr::external_semaphore_fd::Device>,
+    output_caps:OutputFormatCapabilities,
     output_budget:Arc<Mutex<ByteBudget>>,adaptive_output_limit:u64,
 }
 impl Drop for DeviceOwner{
@@ -157,11 +181,29 @@ impl Drop for DeviceOwner{
 }
 impl DeviceOwner{
     fn d(&self)->&ash::Device{self.device.as_ref().unwrap()}
+    fn ahb(&self)->&ash::android::external_memory_android_hardware_buffer::Device{self.ahb.as_ref().unwrap()}
+    fn semaphore_fd(&self)->&ash::khr::external_semaphore_fd::Device{self.semaphore_fd.as_ref().unwrap()}
+    fn ensure_output_format(&self,high:bool)->Result<()>{
+        self.output_caps.ensure(high,||{
+            let mut ext_in=vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEMORY);
+            let info=vk::PhysicalDeviceImageFormatInfo2::default().format(output_format(high))
+                .ty(vk::ImageType::TYPE_2D).tiling(vk::ImageTiling::OPTIMAL)
+                .usage(OUTPUT_USAGE).push_next(&mut ext_in);
+            let mut external=vk::ExternalImageFormatProperties::default();
+            let mut format_props=vk::ImageFormatProperties2::default().push_next(&mut external);
+            unsafe{self.instance.get_physical_device_image_format_properties2(self.physical,&info,&mut format_props)}.map_err(err)?;
+            if !external.external_memory_properties.external_memory_features.contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE){
+                return Err("compositor AHB external format cannot be imported".into());
+            }
+            Ok(())
+        })
+    }
     fn new()->Result<Arc<Self>>{
         let entry=unsafe{ash::Entry::load()}.map_err(|e|e.to_string())?;
         let app=vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_1);
         let instance=unsafe{entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app),None)}.map_err(err)?;
         let mut owner=Self{_entry:entry,instance,device:None,physical:vk::PhysicalDevice::null(),queue:vk::Queue::null(),family:0,memory:OrdinaryMemoryTypes::new(&vk::PhysicalDeviceMemoryProperties::default()),
+            ahb:None,semaphore_fd:None,output_caps:OutputFormatCapabilities::default(),
             output_budget:Arc::new(Mutex::new(ByteBudget::new(u64::MAX))),adaptive_output_limit:0};
         let names=[c"VK_ANDROID_external_memory_android_hardware_buffer",c"VK_EXT_queue_family_foreign",c"VK_KHR_external_semaphore_fd"];
         let (p,family)=unsafe{owner.instance.enumerate_physical_devices()}.map_err(err)?.into_iter().find_map(|p|unsafe{
@@ -184,6 +226,10 @@ impl DeviceOwner{
             .enabled_extension_names(&pointers).push_next(&mut y),None)}.map_err(err)?;
         owner.queue=unsafe{device.get_device_queue(family,0)};
         owner.physical=p;owner.family=family;owner.device=Some(device);
+        // Extension dispatch tables contain device-specific function pointers.
+        // Load once per owner, never across a device generation.
+        owner.ahb=Some(ash::android::external_memory_android_hardware_buffer::Device::new(&owner.instance,owner.d()));
+        owner.semaphore_fd=Some(ash::khr::external_semaphore_fd::Device::new(&owner.instance,owner.d()));
         // Memory types are immutable for this physical-device generation.
         let properties=unsafe{owner.instance.get_physical_device_memory_properties(p)};
         owner.memory=OrdinaryMemoryTypes::new(&properties);
@@ -206,7 +252,7 @@ impl Drop for DisplayImage{
 }
 impl DisplayImage{
     fn new(owner:Arc<DeviceOwner>,width:u32,height:u32,recycled:Option<RecycledBuffer>,high:bool,signal:vk::Semaphore)->Result<Self>{
-        let format=if high{vk::Format::R16G16B16A16_SFLOAT}else{vk::Format::R8G8B8A8_UNORM};
+        let format=output_format(high);
         let (buffer,charge)=recycled.map_or((ptr::null_mut(),None),RecycledBuffer::take);
         let mut s=Self{owner,buffer,image:vk::Image::null(),view:vk::ImageView::null(),
             memory:vk::DeviceMemory::null(),signal,signal_exported:false,leased:false,charge};
@@ -215,7 +261,7 @@ impl DisplayImage{
         let desc=Desc{width,height,layers:1,format:if high{0x16}else{1},usage:(1<<8)|(1<<9)|(1<<11),..Default::default()};
         if s.buffer.is_null() && (unsafe{AHardwareBuffer_allocate(&desc,&mut s.buffer)}!=0||s.buffer.is_null()){return Err("compositor AHB allocation unsupported".into());}
         let d=s.owner.d();
-        let ahb=ash::android::external_memory_android_hardware_buffer::Device::new(&s.owner.instance,d);
+        let ahb=s.owner.ahb();
         let mut fmt=vk::AndroidHardwareBufferFormatPropertiesANDROID::default();
         let mut props=vk::AndroidHardwareBufferPropertiesANDROID::default().push_next(&mut fmt);
         unsafe{ahb.get_android_hardware_buffer_properties(s.buffer.cast_const(),&mut props)}.map_err(err)?;
@@ -236,22 +282,13 @@ impl DisplayImage{
                 .ok_or("compositor output byte accounting overflow")?);
         }
         let mut ext=vk::ExternalMemoryImageCreateInfo::default().handle_types(MEMORY);
-        let mut ext_in=vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEMORY);
-        let usage=vk::ImageUsageFlags::STORAGE|vk::ImageUsageFlags::SAMPLED|vk::ImageUsageFlags::COLOR_ATTACHMENT;
-        let info=vk::PhysicalDeviceImageFormatInfo2::default().format(format)
-            .ty(vk::ImageType::TYPE_2D).tiling(vk::ImageTiling::OPTIMAL).usage(usage).push_next(&mut ext_in);
-        let mut external=vk::ExternalImageFormatProperties::default();
-        let mut format_props=vk::ImageFormatProperties2::default().push_next(&mut external);
-        unsafe{s.owner.instance.get_physical_device_image_format_properties2(s.owner.physical,&info,&mut format_props)}.map_err(err)?;
-        if !external.external_memory_properties.external_memory_features.contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE){
-            return Err("compositor AHB external format cannot be imported".into());
-        }
+        s.owner.ensure_output_format(high)?;
         unsafe{
             s.image=d.create_image(&vk::ImageCreateInfo::default().push_next(&mut ext)
                 .image_type(vk::ImageType::TYPE_2D).format(format)
                 .extent(vk::Extent3D{width,height,depth:1}).mip_levels(1).array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1).tiling(vk::ImageTiling::OPTIMAL)
-                .usage(usage).sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(err)?;
+                .usage(OUTPUT_USAGE).sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(err)?;
             let index=s.owner.memory.prefer_device_local(bits)
                 .ok_or("no compositor AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(s.image);
@@ -429,9 +466,9 @@ impl Batch{
     fn outputs(&mut self,out:&mut[DisplayOutput])->Result<()>{
         if self.state!=BatchState::Sealed{return Err("compositor pair was not sealed".into());}
         if out.len()!=self.images.len(){return Err("invalid compositor output count".into());}
-        let fd=ash::khr::external_semaphore_fd::Device::new(&self.owner.instance,self.owner.d());
+        let fd=self.owner.semaphore_fd();
         for (i,img) in self.images.iter_mut().enumerate(){
-            match img.export_signal(&fd){
+            match img.export_signal(fd){
                 Ok(fence)=>{
                     unsafe{AHardwareBuffer_acquire(img.buffer);}
                     out[i]=DisplayOutput{buffer:img.buffer,fence_fd:fence};
@@ -720,6 +757,29 @@ pub unsafe extern "C" fn ambient_svp_android_stream_destroy(stream:*mut Stream)-
 mod tests{
     use super::*;
     #[test]
+    fn output_format_capabilities_cache_only_positive_device_local_results(){
+        use std::cell::Cell;
+        let caps=OutputFormatCapabilities::default();
+        let rgba=Cell::new(0);let fp16=Cell::new(0);
+        for _ in 0..3{
+            assert!(caps.ensure(false,||{rgba.set(rgba.get()+1);Err("query failed".into())}).is_err());
+        }
+        for _ in 0..10000{
+            caps.ensure(false,||{rgba.set(rgba.get()+1);Ok(())}).unwrap();
+            assert!(caps.ensure(true,||{fp16.set(fp16.get()+1);Err("not importable".into())}).is_err());
+        }
+        assert_eq!(rgba.get(),4);
+        assert_eq!(fp16.get(),10000);
+        for _ in 0..10000{
+            caps.ensure(true,||{fp16.set(fp16.get()+1);Ok(())}).unwrap();
+            caps.ensure(false,||panic!("RGBA8 cache invalidated")).unwrap();
+        }
+        assert_eq!(fp16.get(),10001);
+        let replacement=OutputFormatCapabilities::default();
+        assert!(replacement.ensure(false,||Err("new generation".into())).is_err());
+        assert!(replacement.ensure(true,||Err("new generation".into())).is_err());
+    }
+    #[test]
     fn submitted_unsealed_batch_retires_using_exact_submit_fence(){
         use ash::vk::Handle;
         let pair=std::ptr::dangling_mut::<VulkanPair>();
@@ -937,9 +997,9 @@ mod tests{
             d.queue_submit(owner.queue,&[vk::SubmitInfo::default().command_buffers(&[commands.command])
                 .signal_semaphores(&[image.signal])],commands.fence).unwrap();
         }
-        let exporter=ash::khr::external_semaphore_fd::Device::new(&owner.instance,d);
-        let fd=image.export_signal(&exporter).unwrap();
-        assert!(image.export_signal(&exporter).is_err(),"an exported payload cannot be exported twice");
+        let exporter=owner.semaphore_fd();
+        let fd=image.export_signal(exporter).unwrap();
+        assert!(image.export_signal(exporter).is_err(),"an exported payload cannot be exported twice");
         unsafe{d.wait_for_fences(&[commands.fence],true,20_000_000_000).unwrap();}
         assert!(fence_ready(fd));
         if fd>=0{unsafe{libc::close(fd);}}
@@ -971,7 +1031,7 @@ mod tests{
         assert!(commands.cache_exported_signals(std::slice::from_mut(&mut new)));
         assert!(commands.idle_signals.is_empty());
         assert_eq!(new.signal,signal,"unexported signal must remain image-owned for destruction");
-        let fd=new.export_signal(&exporter).unwrap();
+        let fd=new.export_signal(exporter).unwrap();
         assert!(fence_ready(fd));
         if fd>=0{unsafe{libc::close(fd);}}
         assert!(commands.cache_exported_signals(std::slice::from_mut(&mut new)));
