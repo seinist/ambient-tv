@@ -138,6 +138,7 @@ struct Fixture {
     unsigned activeQueue = 0;
     static constexpr unsigned VK_NULL_HANDLE = 0;
     bool hasPreviousFrameTime = false;
+    bool historyNeedsClear = false;
     libretrodroid::SlangRejectedReflection rejectedReflection {2, 1};
     bool presetRequested = true, geometryAllowed = true, reflectionAllowed = true;
     unsigned selectedTransfer = 1;
@@ -297,6 +298,8 @@ int main() {
         assert(f.rejectedReflection.history == (rejected ? history : 0u));
         assert(f.rejectedReflection.feedback == (rejected ? feedback : 0u));
         assert(f.activeTransfer == (rejected ? 0u : 1u));
+        // Every newly admitted chain clears its uninitialized history on first use.
+        assert(f.historyNeedsClear == !rejected);
         assert(f.activeQueue == (rejected ? 0u : 5u));
         assert(f.maxImageDimension == 8192);
         assert(f.deviceLimits.get(deviceKey, [] { return 0u; }) == 8192);

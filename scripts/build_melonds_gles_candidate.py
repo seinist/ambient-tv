@@ -335,7 +335,9 @@ def candidate_build_environment(abi, ndk, host_smoke):
         nm = shutil.which("nm")
         if nm is None or shutil.which("readelf") is None:
             raise RuntimeError("Host nm and readelf are required")
-        return ["-DENABLE_JIT=OFF", "-DENABLE_NETWORKING=OFF"], nm
+        # Keep networking at the Android default: the pinned wrapper includes
+        # <Net_PCap.h> unconditionally, which melonDS only exports with networking.
+        return ["-DENABLE_JIT=OFF"], nm
     if ndk is None:
         raise ValueError("Android NDK toolchain is missing")
     toolchain = ndk / "build/cmake/android.toolchain.cmake"
@@ -343,7 +345,11 @@ def candidate_build_environment(abi, ndk, host_smoke):
         raise ValueError("Android NDK toolchain is missing")
     return ["-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
             "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
-            "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"], candidate_nm(ndk)
+            "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+            # As in cores-build-shard.yml: the NDK only defaults 64-bit ABIs to
+            # 16 KiB, but every published core (incl. armeabi-v7a) must use it.
+            "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384",
+            "-DCMAKE_MODULE_LINKER_FLAGS=-Wl,-z,max-page-size=16384"], candidate_nm(ndk)
 
 
 def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False, host_smoke=False):

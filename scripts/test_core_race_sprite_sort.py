@@ -138,8 +138,11 @@ class RaceSpriteSortTest(unittest.TestCase):
             path.write_text(source)
             binary = path.with_suffix("")
             # The pinned palette ternary mixes signed and unsigned operands.
+            # AArch64 GCC 13/14 with UBSan reports a false -Wstringop-overflow for
+            # count[line]: rows are clipped to [-7,151], so line is always < 152;
+            # the exhaustive comparison below exercises every row and wrap.
             subprocess.run([cc, "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-Wno-sign-compare", "-fsanitize=undefined",
+                            "-Wno-sign-compare", "-Wno-stringop-overflow", "-fsanitize=undefined",
                             "-fno-sanitize-recover=all", str(path), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True, timeout=120)
 

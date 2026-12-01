@@ -243,6 +243,9 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
     rejectedReflection.reset();
     activeQueue = graphicsQueue;
     activeTransfer = transfer;
+    // librashader creates original-history images uninitialized (UNDEFINED).
+    // The first frame of every new chain must clear them before sampling.
+    historyNeedsClear = true;
     return true;
 }
 
@@ -287,6 +290,7 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
     frame_vk_opt_t options {};
     options.version = LIBRASHADER_CURRENT_VERSION;
     options.frame_direction = 1;
+    options.clear_history = historyNeedsClear;
     options.total_subframes = 1;
     options.current_subframe = 1;
     options.aspect_ratio = sourceAspect;
@@ -317,6 +321,7 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
         errorForThisPreset = true;
         return false;
     }
+    historyNeedsClear = false;
     return true;
 }
 
@@ -327,6 +332,7 @@ void VulkanSlangPipeline::releaseGpu() {
     chain = nullptr;
     activeQueue = VK_NULL_HANDLE;
     activeTransfer = 0;
+    historyNeedsClear = false;
     historyCount = 0;
     feedbackMask = 0;
     rejectedReflection.reset();

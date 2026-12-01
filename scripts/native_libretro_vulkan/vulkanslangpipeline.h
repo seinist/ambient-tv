@@ -104,6 +104,7 @@ private:
     bool sampledOnlySupported = false;
     std::chrono::steady_clock::time_point previousFrameTime {};
     bool hasPreviousFrameTime = false;
+    bool historyNeedsClear = false;
 
     PFN_libra_instance_abi_version abiVersion = nullptr;
     PFN_libra_instance_api_version apiVersion = nullptr;

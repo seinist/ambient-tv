@@ -526,7 +526,7 @@ class BuildModeTests(unittest.TestCase):
                         candidate.candidate_build_environment("arm64-v8a", None, True)
             with patch.object(candidate.shutil, "which", side_effect=lambda name: "/host/" + name):
                 self.assertEqual(candidate.candidate_build_environment("arm64-v8a", None, True),
-                                 (["-DENABLE_JIT=OFF", "-DENABLE_NETWORKING=OFF"], "/host/nm"))
+                                 (["-DENABLE_JIT=OFF"], "/host/nm"))
             for missing_ndk in (None, ndk):
                 with self.assertRaisesRegex(ValueError, "NDK toolchain"):
                     candidate.candidate_build_environment("arm64-v8a", missing_ndk, False)
@@ -544,7 +544,9 @@ class BuildModeTests(unittest.TestCase):
                 self.assertEqual(nm, bin_dir / "llvm-nm")
                 self.assertEqual(args, ["-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
                                        "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
-                                       "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"])
+                                       "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                                       "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384",
+                                       "-DCMAKE_MODULE_LINKER_FLAGS=-Wl,-z,max-page-size=16384"])
 
     def test_build_environment_checked_before_checkout(self):
         import build_melonds_gles_candidate as candidate

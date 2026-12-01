@@ -2,6 +2,7 @@
 #include "ambient_ds_vram.h"
 #include <cassert>
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <vector>
 using namespace ambient::melonds;
@@ -523,19 +524,21 @@ int main(){
     // Full/sparse updates, boundary row 64, disjoint runs, and abort.
     unsigned palettePlanCases=0;
     auto checkPlan=[&](auto plan,unsigned extended,bool full,bool standard,uint64_t mask){
-        std::bitset<65> actual,expected;
+        // Plain arrays: GCC 15 -O2 reports a false -Warray-bounds for std::bitset<65>::set.
+        std::array<bool,65> actual{},expected{};
         for(unsigned row=0;row<=extended;++row)
-            expected.set(row,full||(row?bool((mask>>(row-1))&1u):standard));
+            expected[row]=full||(row?bool((mask>>(row-1))&1u):standard);
+        const bool expectedAny=std::find(expected.begin(),expected.end(),true)!=expected.end();
         unsigned previous=0,runs=0;
         assert(plan.visit([&](unsigned first,unsigned last){
             assert(first<last&&last<=extended+1&&(!runs||first>previous));
-            for(unsigned row=first;row<last;++row)actual.set(row);
+            for(unsigned row=first;row<last;++row)actual[row]=true;
             previous=last;++runs;return true;
         }));
-        assert(actual==expected&&plan.any()==expected.any());
+        assert(actual==expected&&plan.any()==expectedAny);
         unsigned calls=0;
-        assert(plan.visit([&](unsigned,unsigned){++calls;return false;})==expected.none());
-        assert(calls==unsigned(expected.any()));
+        assert(plan.visit([&](unsigned,unsigned){++calls;return false;})==!expectedAny);
+        assert(calls==unsigned(expectedAny));
         ++palettePlanCases;
     };
     for(unsigned flags=0;flags<8;++flags){
