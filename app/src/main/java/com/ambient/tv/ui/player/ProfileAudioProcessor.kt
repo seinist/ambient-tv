@@ -76,6 +76,7 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
         val frames = ((input.remaining().toLong() + partialFrame.position()) / frameBytes).toInt()
         val output = replaceOutputBuffer(frames * outputAudioFormat.channelCount * 2)
         val options = session.pcmOptionsForAudioThread()
+        dsp?.configure(options)
         if (channelMode == "auto" && channels == outputAudioFormat.channelCount &&
             partialFrame.position() == 0 && input.remaining() % frameBytes == 0 &&
             !options.eqEnabled && options.dialogue == 0 && !options.night && !options.normalize) {
@@ -83,7 +84,6 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
             output.flip()
             return
         }
-        dsp?.configure(options)
         repeat(frames) {
             val source = if (partialFrame.position() != 0) {
                 while (partialFrame.hasRemaining()) partialFrame.put(input.get())
