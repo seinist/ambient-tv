@@ -57,6 +57,8 @@ class GameLibraryWork @Inject constructor(
     private var metadataFailedGames = 0
     private var firstMetadataFailureReason: String? = null
 
+    init { entryAdmission.ownerInitialized() }
+
     private fun persist() {
         // This is a tiny bounded queue of local IDs, not ROM paths or credentials.
         // Commit before starting IO so a killed process can replay an unfinished request.
@@ -252,6 +254,7 @@ class GameLibraryWork @Inject constructor(
     companion object {
         private const val PREFS = "game_folder_work"
         private const val KEY = "requests"
+        private val entryAdmission = GameLibraryEntryAdmission()
 
         fun hasPending(context: Context): Boolean =
             decode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)).isNotEmpty()
@@ -265,13 +268,23 @@ class GameLibraryWork @Inject constructor(
             ensureForeground: Boolean = false,
         ) {
             resumePersistedGameWorkIfPending(
-                probe = { hasPending(context.applicationContext) },
+                probe = { entryAdmission.shouldAcquire { hasPending(context.applicationContext) } },
                 resume = {
                     val owner = work()
                     owner.resumePending()
                     if (ensureForeground) owner.ensureForeground()
                 },
             )
+        }
+
+        /** onResume owns Android's foreground-service start opportunity. If the cold IO
+         * preflight has not completed, use the original synchronous probe as a fallback.
+         * Once the sole queue writer exists, consult its current state, not cached disk data. */
+        fun resumePersistedAtForegroundEntry(context: Context, work: () -> GameLibraryWork) {
+            if (!entryAdmission.shouldAcquire { hasPending(context.applicationContext) }) return
+            val owner = work()
+            owner.resumePending()
+            owner.ensureForeground()
         }
 
         internal fun retryDelay(error: Exception, attempt: Int): Long? {
@@ -318,4 +331,22 @@ internal suspend fun resumePersistedGameWorkIfPending(
 ) {
     if (!withContext(ioDispatcher) { probe() }) return
     withContext(mainDispatcher) { resume() }
+}
+
+/** A cold probe is only reusable until the process singleton that owns all queue mutations
+ * is constructed. Never retain a Context, Activity, or dependency-injection owner here. */
+internal class GameLibraryEntryAdmission {
+    @Volatile private var ownerReady = false
+    @Volatile private var coldPending: Boolean? = null
+
+    fun ownerInitialized() { ownerReady = true }
+
+    fun shouldAcquire(probe: () -> Boolean): Boolean {
+        if (ownerReady) return true
+        val cached = coldPending
+        if (cached != null) return cached || ownerReady
+        val pending = probe()
+        coldPending = pending
+        return pending || ownerReady
+    }
 }
