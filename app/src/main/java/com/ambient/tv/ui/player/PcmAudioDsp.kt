@@ -9,6 +9,7 @@ import com.ambient.tv.ui.player.PcmSpeaker.*
 internal class PcmAudioDsp(private val sampleRate: Int, private val channelCount: Int) {
     private var options = AudioOptions()
     private var filters = emptyArray<Array<PeakingFilter>>()
+    private var filterBands = emptyList<Triple<Double, Double, Double>>()
     private var gain = 1.0
     private var normalizationGain = 1.0
     private var compressorGain = 1.0
@@ -19,18 +20,40 @@ internal class PcmAudioDsp(private val sampleRate: Int, private val channelCount
 
     fun configure(next: AudioOptions) {
         if (next == options) return
-        options = next.normalized()
-        gain = if (options.eqEnabled) 10.0.pow(options.preampDb / 20.0) else 1.0
-        val bands = buildList {
-            if (options.eqEnabled) options.eqDb.forEachIndexed { i, db ->
-                if (db != 0 && AudioCatalog.frequencies[i] < sampleRate * 0.45) add(Triple(AudioCatalog.frequencies[i].toDouble(), db.toDouble(), 1.4))
-            }
-            if (options.dialogue > 0 && sampleRate > 4500) add(Triple(2000.0, options.dialogue.toDouble(), 0.8))
+        val normalized = next.normalized()
+        if (normalized == options) return
+        val previous = options
+        options = normalized
+        if (previous.eqEnabled != options.eqEnabled || previous.preampDb != options.preampDb) {
+            gain = if (options.eqEnabled) 10.0.pow(options.preampDb / 20.0) else 1.0
         }
-        filters = Array(channelCount) { bands.map { (hz, db, q) -> PeakingFilter(sampleRate, hz, db, q) }.toTypedArray() }
-        normalizationGain = 1.0
-        compressorGain = 1.0
-        energy = 0.0
+        if (previous.eqEnabled != options.eqEnabled ||
+            (options.eqEnabled && previous.eqDb != options.eqDb) || previous.dialogue != options.dialogue) {
+            val bands = buildList {
+                if (options.eqEnabled) options.eqDb.forEachIndexed { i, db ->
+                    if (db != 0 && AudioCatalog.frequencies[i] < sampleRate * 0.45) add(Triple(AudioCatalog.frequencies[i].toDouble(), db.toDouble(), 1.4))
+                }
+                if (options.dialogue > 0 && sampleRate > 4500) add(Triple(2000.0, options.dialogue.toDouble(), 0.8))
+            }
+            if (bands != filterBands) {
+                val oldFilters = filters
+                val oldIndices = bands.map { filterBands.indexOf(it) }
+                filters = Array(channelCount) { channel ->
+                    Array(bands.size) { i ->
+                        val (hz, db, q) = bands[i]
+                        val old = oldIndices[i]
+                        if (old >= 0) oldFilters[channel][old] else PeakingFilter(sampleRate, hz, db, q)
+                    }
+                }
+                filterBands = bands
+            }
+        }
+        // Transport, channel selection and unrelated settings must not reset DSP history.
+        if (previous.normalize != options.normalize) {
+            normalizationGain = 1.0
+            energy = 0.0
+        }
+        if (previous.night != options.night) compressorGain = 1.0
     }
 
     /** In-place; channel linking preserves the stereo/surround image. No frame allocations. */
