@@ -5,8 +5,6 @@ import coil3.request.crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.runtime.key
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -115,12 +113,16 @@ internal fun NextUpOverlay(
         // The label is intentionally rounded; the bar follows the millisecond clock.
         key(candidate.source, candidate.mediaId, creditsCountdown, leadSeconds, countdownSeekVersion, countdownPlaying) {
             val target = nextUpProgressFraction(remainingMs, leadSeconds)
-            val progress by animateFloatAsState(
-                targetValue = target,
-                animationSpec = if (countdownPlaying && interactive && target > 0f)
-                    tween(durationMillis = 250, easing = LinearEasing) else snap(),
-                label = "NextUp countdown",
-            )
+            val running = countdownPlaying && interactive && target > 0f
+            val animated = remember { androidx.compose.animation.core.Animatable(target) }
+            // The transport clock arrives about twice a second. Chasing each sample with a short
+            // tween moved the bar in visible steps; instead it runs continuously to zero and each
+            // sample only corrects its speed.
+            androidx.compose.runtime.LaunchedEffect(running, remainingMs, leadSeconds) {
+                if (!running || nextUpCountdownNeedsSnap(animated.value, target, leadSeconds)) animated.snapTo(target)
+                if (running) animated.animateTo(0f, tween(nextUpCountdownRunMs(remainingMs), easing = LinearEasing))
+            }
+            val progress = animated.value
             PlayerOsdProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth())
         }
     }
