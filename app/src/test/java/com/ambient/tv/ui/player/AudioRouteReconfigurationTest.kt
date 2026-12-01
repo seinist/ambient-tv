@@ -10,7 +10,7 @@ import org.junit.Test
 
 class AudioRouteReconfigurationTest {
     @Test fun ac3PreferenceSurvivesHotplugAndEncoderFailureWithoutForcingUnsupportedOutput() {
-        AudioCodecRejects.clear()
+
         val session = AudioSession(AppPreferences(memoryPreferences()), "mpv", false)
         session.sourceCodec = "eac3"
         session.sourceChannels = 6
@@ -149,7 +149,7 @@ class AudioRouteReconfigurationTest {
     }
 
     @Test fun fallbackResetReportsPreviousEffectiveTransport() {
-        AudioCodecRejects.clear()
+
         val session = AudioSession(AppPreferences(memoryPreferences()), "vlc", true)
         val route = AudioRouteCapabilities(setOf("ac3"), 8, true, outputDeviceIds = setOf(1))
         session.updateRoute(route)
