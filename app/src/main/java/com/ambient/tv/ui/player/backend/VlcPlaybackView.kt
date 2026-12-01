@@ -1142,7 +1142,10 @@ class VlcPlaybackController(
     private var pendingTimeshiftKeepMs: Long? = null
 
     private fun restartAudio() {
-        if (released) return
+        // Initial prepare and any in-flight stop already consume the newest plan.
+        // Do not open a stream from a route callback inside configurePlayer, or
+        // access a native owner while its output is being retired.
+        if (!nativeMediaOpened || nativeCommandsBlocked()) return
         if (liveStream) pendingTimeshiftKeepMs = confirmedPlaybackTimeMs().coerceAtLeast(0L)
         val position = vlcRestartPosition(
             pendingRestorePositionMs,
@@ -1158,7 +1161,7 @@ class VlcPlaybackController(
 
     private fun rememberTrackSelection() {
         val previous = pendingImageTrackSelection ?: run {
-            if (released || restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending) return
+            if (nativeCommandsBlocked()) return
             Triple(trackAccess.audioTrack, trackAccess.spuTrack, player.rate)
         }
         pendingImageTrackSelection = previous.copy(
@@ -1203,8 +1206,7 @@ class VlcPlaybackController(
     }
 
     private fun applyAudioLiveOptions() {
-        if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending) return
-        if (released) return
+        if (nativeCommandsBlocked()) return
         // A transport change needs a fresh AudioTrack, including PCM width changes.
         // Leave the actual selection and clock intact until the stop/reopen path owns them.
         if (nativeMediaOpened && appliedAudioDevice != requestedAudioDevice()) {
