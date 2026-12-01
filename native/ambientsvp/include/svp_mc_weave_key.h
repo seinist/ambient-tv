@@ -31,10 +31,30 @@ static inline int svp_mc_weave_phase(const char *phase,const char *pair,int64_t 
     if(!phase && !pair) return pending || half_audit?-1:0;
     if(!phase || !pair) return -1;
     int p=!strcmp(phase,"1")?1:!strcmp(phase,"2")?2:0;
-    char *end=NULL;errno=0;
-    long long value=strtoll(pair,&end,10);
-    if(!p || errno || end==pair || *end || value<0) return -1;
-    int64_t pts=(int64_t)value;
+    // Field metadata normally contains a short ASCII decimal PTS. Up to
+    // 18 digits fit in int64_t without an overflow check per digit. Retain
+    // libc parsing for signs, whitespace, long values and malformed input.
+    errno=0;
+    int64_t pts=0;
+    unsigned n=0;
+    while(n<18 && (unsigned)((unsigned char)pair[n]-'0')<=9u) {
+        pts=pts*10+(pair[n]-'0');
+        n++;
+    }
+    if(n==18 && (unsigned)((unsigned char)pair[n]-'0')<=9u && !pair[n+1]) {
+        const int digit=pair[n]-'0';
+        if(pts<=INT64_MAX/10 && (pts<INT64_MAX/10 || digit<=INT64_MAX%10)) {
+            pts=pts*10+digit;
+            n++;
+        }
+    }
+    if(!n || pair[n]) {
+        char *end=NULL;
+        long long value=strtoll(pair,&end,10);
+        if(errno || end==pair || *end || value<0) return -1;
+        pts=(int64_t)value;
+    }
+    if(!p) return -1;
     if(p==1 ? pending || pts!=frame_pts : !pending || pts!=pending_pts || pts>=frame_pts) return -1;
     *pair_pts=pts;
     return p;

@@ -30,5 +30,26 @@ int main(void)
         assert(svp_mc_weave_phase("1",NULL,100,pending,100,audit,&pts)==-1);
         assert(svp_mc_weave_phase(NULL,"100",100,pending,100,audit,&pts)==-1);
     }
+    const struct { const char *text; int64_t value; } valid[]={
+        {"0",0},{"-0",0},{"+0",0},{" 100",100},
+        {"000000000000000000000000000100",100},
+        {"999999999999999999",INT64_C(999999999999999999)},
+        {"1000000000000000000",INT64_C(1000000000000000000)},
+        {"9223372036854775807",INT64_MAX}
+    };
+    for(unsigned i=0;i<sizeof(valid)/sizeof(*valid);i++) {
+        int64_t pts=-1;
+        errno=EDOM;
+        assert(svp_mc_weave_phase("1",valid[i].text,valid[i].value,false,0,false,&pts)==1);
+        assert(pts==valid[i].value && errno==0);
+        if(pts<INT64_MAX)
+            assert(svp_mc_weave_phase("2",valid[i].text,pts+1,true,pts,false,&pts)==2);
+    }
+    const char *overflow[]={"9223372036854775808","9999999999999999999","10000000000000000000"};
+    for(unsigned i=0;i<sizeof(overflow)/sizeof(*overflow);i++) {
+        int64_t pts=-42;
+        assert(svp_mc_weave_phase("1",overflow[i],INT64_MAX,false,0,false,&pts)==-1);
+        assert(pts==-42 && errno==ERANGE);
+    }
     return 0;
 }
