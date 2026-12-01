@@ -1,0 +1,104 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.ambient.tv.ui.player
+
+import android.content.Context
+import android.opengl.GLES20
+import android.opengl.GLES30
+import androidx.media3.common.util.GlUtil
+import androidx.media3.effect.BaseGlShaderProgram
+import androidx.media3.effect.GlEffect
+import java.nio.ByteBuffer
+
+/** Exercise production scalers in an offset output viewport, including resize and fallback. */
+internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -> Unit) {
+    if (!media3FragmentHighp()) {
+        log("SKIP scaler target audit: fragment highp unavailable")
+        return
+    }
+    val es3 = media3CurrentGlCapabilities().es3
+    val effects: List<Pair<String, GlEffect>> = listOf(
+        "ravu_lite_r2" to Media3RavuEffect("ravu_lite_r2", 32, 32),
+        "ravu_lite_r3" to Media3RavuEffect("ravu_lite_r3", 32, 32),
+        "ravu_lite_r4" to Media3RavuEffect("ravu_lite_r4", 32, 32),
+        "spline36" to Media3KernelEffect("spline36", 32, 32, antiring = 100),
+        "ewa_lanczos" to Media3KernelEffect("ewa_lanczos", 32, 32, antiring = 100),
+        "spline36 downscale" to Media3KernelEffect("spline36", 16, 16, antiring = 100, downscaling = true),
+    )
+    var comparisons = 0
+    for ((label, effect) in effects) {
+        val program = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
+        try {
+            for ((w, h) in listOf(11 to 9, 25 to 25, 16 to 16, 11 to 9)) {
+                val size = program.configure(w, h)
+                val ow = size.width
+                val oh = size.height
+                val owner = Media3ShaderResources()
+                try {
+                    owner.build {
+                        val input = acquire({ GlUtil.createTexture(w, h, false) }, GlUtil::deleteTexture)
+                        val output = acquire({ GlUtil.createTexture(ow + 6, oh + 4, false) }, GlUtil::deleteTexture)
+                        val fbo = acquire({ GlUtil.createFboForTexture(output) }, GlUtil::deleteFbo)
+                        val readFbo = if (es3) {
+                            val readTexture = acquire({ GlUtil.createTexture(1, 1, false) }, GlUtil::deleteTexture)
+                            acquire({ GlUtil.createFboForTexture(readTexture) }, GlUtil::deleteFbo)
+                        } else fbo
+                        val bytes = ByteBuffer.allocateDirect(w * h * 4)
+                        for (y in 0 until h) for (x in 0 until w) {
+                            bytes.put(((x * 31 + y * 17) and 255).toByte())
+                            bytes.put(((x * 11 + y * 79) and 255).toByte())
+                            bytes.put(((x * 53 + y * 7) and 255).toByte())
+                            bytes.put(255.toByte())
+                        }
+                        bytes.flip()
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+                        GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, w, h,
+                            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
+                        GlUtil.checkGlError()
+                        fun render(x: Int, y: Int): ByteArray {
+                            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
+                            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+                            GLES20.glClearColor(0f, 0f, 0f, 0f)
+                            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                            GLES20.glViewport(x, y, ow, oh)
+                            if (es3) GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, readFbo)
+                            program.drawFrame(input, comparisons.toLong() * 33_333L)
+                            val binding = IntArray(1)
+                            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, binding, 0)
+                            check(binding[0] == fbo) { "$label output framebuffer lost" }
+                            val viewport = IntArray(4)
+                            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewport, 0)
+                            check(viewport.contentEquals(intArrayOf(x, y, ow, oh))) { "$label output viewport lost" }
+                            if (es3) {
+                                GLES20.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, binding, 0)
+                                check(binding[0] == readFbo) { "$label independent read framebuffer lost" }
+                                GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
+                            }
+                            val actual = ByteBuffer.allocateDirect(ow * oh * 4)
+                            GLES20.glReadPixels(x, y, ow, oh, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, actual)
+                            val guard = ByteBuffer.allocateDirect(4)
+                            GLES20.glReadPixels(ow + 5, oh + 3, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, guard)
+                            GlUtil.checkGlError()
+                            check(guard.get(3) == 0.toByte()) { "$label wrote outside viewport" }
+                            actual.position(0)
+                            return ByteArray(actual.capacity()).also { actual.get(it) }
+                        }
+                        val reference = render(0, 0)
+                        val offset = render(3, 2)
+                        check(reference.contentEquals(offset)) { "$label output changed with viewport origin ($w x $h)" }
+                        check(reference.indices.filter { it % 4 == 3 }.all { reference[it] == 255.toByte() }) {
+                            "$label did not draw the full output"
+                        }
+                        comparisons++
+                    }
+                } finally {
+                    owner.release()
+                }
+            }
+        } finally {
+            program.release()
+        }
+        log("PASS $label production viewport and resize parity")
+    }
+    log("PASS scaler targets: $comparisons exact viewport comparisons; independent read framebuffer checked=$es3")
+}

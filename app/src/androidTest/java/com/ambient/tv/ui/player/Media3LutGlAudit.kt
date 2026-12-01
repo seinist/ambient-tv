@@ -2,6 +2,7 @@
 
 package com.ambient.tv.ui.player
 
+import android.content.Context
 import android.opengl.EGL14
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
@@ -9,7 +10,7 @@ import androidx.media3.common.util.GlUtil
 import java.nio.ByteBuffer
 
 /** Actual-driver qualification of the production batched LUT uploader and ownership. */
-internal fun auditMedia3LutResources(log: (String) -> Unit) {
+internal fun auditMedia3LutResources(androidContext: Context, log: (String) -> Unit) {
     val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     check(display != EGL14.EGL_NO_DISPLAY)
     check(EGL14.eglInitialize(display, IntArray(2), 0, IntArray(2), 0))
@@ -26,7 +27,12 @@ internal fun auditMedia3LutResources(log: (String) -> Unit) {
             EGL14.EGL_NONE), 0, configurations, 0, 1, count, 0) && count[0] > 0)
         val configuration = checkNotNull(configurations[0])
         context = EGL14.eglCreateContext(display, configuration, EGL14.EGL_NO_CONTEXT,
-            intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+            intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+        if (context == EGL14.EGL_NO_CONTEXT) {
+            EGL14.eglGetError()
+            context = EGL14.eglCreateContext(display, configuration, EGL14.EGL_NO_CONTEXT,
+                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+        }
         check(context != EGL14.EGL_NO_CONTEXT)
         surface = EGL14.eglCreatePbufferSurface(display, configuration,
             intArrayOf(EGL14.EGL_WIDTH, 16, EGL14.EGL_HEIGHT, 16, EGL14.EGL_NONE), 0)
@@ -95,6 +101,7 @@ void main() { gl_FragColor = vec4(vTexSamplingCoord, 0.0, 1.0); }
         GlUtil.checkGlError()
         log("PASS LUT GL resources: 32 exact plane readbacks, filters, release, 8 failure/recovery cycles")
         auditMedia3KernelAntiRingParity(log)
+        auditMedia3MultipassScalerTargets(androidContext, log)
     } finally {
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)

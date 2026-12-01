@@ -354,7 +354,7 @@ class PlaybackAuditInstrumentation : Instrumentation() {
                     return@thread
                 }
                 if (arguments.getString("media3LutResources") == "true") {
-                    auditMedia3LutResources(::log)
+                    auditMedia3LutResources(targetContext, ::log)
                     finish(Activity.RESULT_OK, Bundle().apply {
                         putString("stream", "MEDIA3 LUT GPU AUDIT FINISHED\n" + results)
                     })
