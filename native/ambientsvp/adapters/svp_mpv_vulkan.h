@@ -775,10 +775,6 @@ static bool svp_vk_eligible_mode(struct mp_image *img,int *mode_out)
     if (mode_out) *mode_out=mode;
     return true;
 }
-static bool svp_vk_eligible(struct mp_image *img)
-{
-    return svp_vk_eligible_mode(img,NULL);
-}
 
 /* Only empty AVFrame headers are cached; never keep a decoder or output
  * buffer alive merely for reuse. Return headers only after fence retirement. */
@@ -958,10 +954,11 @@ static bool svp_vk_sync_features(const AVVulkanDeviceContext *ctx)
     }
     return timeline && sync2;
 }
-static struct svp_vk_mpv *svp_vk_new(void *library,struct mp_image *img,double source,double target,const AmbientSvpQuality *quality)
+/* The caller has just validated this source with svp_vk_eligible_mode.
+ * Keep the admission result local to this synchronous processing step. */
+static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img,int mode,double source,double target,const AmbientSvpQuality *quality)
 {
-    int mode;
-    if (!library || !svp_vk_eligible_mode(img,&mode) || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
+    if (!library || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
         return NULL;
     struct svp_vk_mpv *s=calloc(1,sizeof(*s));
     if (!s) return NULL;
@@ -1095,12 +1092,18 @@ static bool svp_vk_scene_open(struct svp_vk_mpv *s,void *lib,const struct mp_ima
     s->capture_failed=false;
     s->scene_mode=s->scene_pass?mode:0;return s->scene_pass!=NULL;
 }
+/* Only call with a mode returned by svp_vk_eligible_mode for this image
+ * in the same synchronous input step. Session ownership is checked anew. */
+static bool svp_vk_matches_admitted(struct svp_vk_mpv *s,struct mp_image *img,int mode)
+{
+    if (img->w!=(int)s->width || img->h!=(int)s->height) return false;
+    AVHWFramesContext *fc=(AVHWFramesContext *)img->hwctx->data;
+    return fc->device_ctx==s->avdev && mode==(int)s->mode;
+}
 static bool svp_vk_matches(struct svp_vk_mpv *s,struct mp_image *img)
 {
     int mode;
-    if (!svp_vk_eligible_mode(img,&mode) || img->w!=(int)s->width || img->h!=(int)s->height) return false;
-    AVHWFramesContext *fc=(AVHWFramesContext *)img->hwctx->data;
-    return fc->device_ctx==s->avdev && mode==(int)s->mode;
+    return svp_vk_eligible_mode(img,&mode)&&svp_vk_matches_admitted(s,img,mode);
 }
 static bool svp_vk_ref(AVFrame *frame,bool write,struct svp_vk_ref *out)
 {
@@ -1605,9 +1608,9 @@ static bool svp_vk_pair_frames(struct svp_vk_mpv *s,struct mp_image *next,double
     return true;
 }
 // On success consumes img; on rejection caller still owns it.
-static bool svp_vk_feed(struct svp_vk_mpv *s,struct mp_image *img)
+static bool svp_vk_feed_admitted(struct svp_vk_mpv *s,struct mp_image *img,int mode)
 {
-    if (!s || s->gpu_stalled || !svp_vk_matches(s,img) || s->output_count) return false;
+    if (!s || s->gpu_stalled || !svp_vk_matches_admitted(s,img,mode) || s->output_count) return false;
     if (!s->previous) {
         s->previous=img;s->origin=img->pts;s->tick=0;s->previous_id=++s->input_frames;return true;
     }
@@ -1631,17 +1634,21 @@ static bool svp_vk_feed(struct svp_vk_mpv *s,struct mp_image *img)
 static bool svp_vk_can_prefetch(struct svp_vk_mpv *s)
 {
     if(!s||!s->metadata_job||s->queued_count>=SVP_VK_JOBS-1||!s->previous||
-        s->capture_failed||s->gpu_stalled||s->wait_fences(s->device,1,&s->metadata_job->fence,VK_TRUE,0)!=VK_TIMEOUT)return false;
-    for(unsigned i=0;i<SVP_VK_JOBS;i++)if(!s->jobs[i])return true;
+        s->capture_failed||s->gpu_stalled)return false;
+    // Do not enter the driver when there is no capacity to submit.
+    for(unsigned i=0;i<SVP_VK_JOBS;i++)if(!s->jobs[i])
+        return s->wait_fences(s->device,1,&s->metadata_job->fence,VK_TRUE,0)==VK_TIMEOUT;
     return false;
 }
 static bool svp_vk_prefetch(struct svp_vk_mpv *s,struct mp_image *img)
 {
-    if(!svp_vk_can_prefetch(s)||!svp_vk_matches(s,img))return false;
+    int mode;
+    if(!svp_vk_can_prefetch(s)||!svp_vk_eligible_mode(img,&mode)||
+        !svp_vk_matches_admitted(s,img,mode))return false;
     struct svp_vk_output_batch head={.metadata_job=s->metadata_job,.next=s->next_output,.count=s->output_count};
     memcpy(head.outputs,s->outputs,sizeof(head.outputs));
     memset(s->outputs,0,sizeof(s->outputs));s->metadata_job=NULL;s->next_output=s->output_count=0;
-    bool ok=svp_vk_feed(s,img);
+    bool ok=svp_vk_feed_admitted(s,img,mode);
     if(ok&&s->output_count){
         struct svp_vk_output_batch *q=&s->queued[s->queued_count++];
         memcpy(q->outputs,s->outputs,sizeof(q->outputs));q->metadata_job=s->metadata_job;

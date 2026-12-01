@@ -48,9 +48,11 @@ void mp_image_copy_attributes(struct mp_image *,struct mp_image *);
 // Keep entry points checked with the actual expected types.
 void svp_mpv_compile_entrypoints(void *lib,struct mp_image *img)
 {
-    struct svp_vk_mpv *s=svp_vk_new(lib,img,24,60,NULL);
+    int mode;
+    if(!svp_vk_eligible_mode(img,&mode))return;
+    struct svp_vk_mpv *s=svp_vk_new_admitted(lib,img,mode,24,60,NULL);
     if (!s) return;
-    if (svp_vk_feed(s,img)) svp_vk_eof(s);
+    if (svp_vk_feed_admitted(s,img,mode)) svp_vk_eof(s);
     struct mp_image *out=svp_vk_take_output(s);
     mp_image_unrefp(&out);
     svp_vk_destroy_state(s);
@@ -161,6 +163,54 @@ static void test_input_pair(void)
     for(unsigned i=0;i<j.nframes;i++)av_frame_free(&j.frames[i]);
     fixture_images[0]=fixture_images[1]=NULL;
 }
+static unsigned prefetch_waits;
+static VkResult prefetch_status;
+static VKAPI_ATTR VkResult VKAPI_CALL fixture_prefetch_wait(VkDevice device,uint32_t count,
+    const VkFence *fences,VkBool32 all,uint64_t timeout)
+{
+    (void)device;
+    assert(count==1&&fences&&all==VK_TRUE&&timeout==0);
+    prefetch_waits++;
+    return prefetch_status;
+}
+static void test_admission(void)
+{
+    AVVulkanFramesContext vfc={0};
+    vfc.nb_layers=1;vfc.tiling=VK_IMAGE_TILING_OPTIMAL;
+    vfc.usage=VK_IMAGE_USAGE_SAMPLED_BIT;
+    vfc.lock_frame=fixture_lock;vfc.unlock_frame=fixture_lock;
+    AVHWDeviceContext dev={.type=AV_HWDEVICE_TYPE_VULKAN},other={0};
+    AVBufferRef devref={0};
+    AVHWFramesContext fc={.sw_format=AV_PIX_FMT_RGBA,.format=AV_PIX_FMT_VULKAN,
+        .hwctx=&vfc,.device_ctx=&dev,.device_ref=&devref,.width=128,.height=64};
+    AVBufferRef hw={.data=(uint8_t *)&fc};
+    struct mp_image img={.imgfmt=IMGFMT_VULKAN,.w=128,.h=64,.hwctx=&hw};
+    img.params.repr.sys=PL_COLOR_SYSTEM_RGB;img.params.repr.levels=PL_COLOR_LEVELS_FULL;
+    img.params.color.transfer=3; // SDR, distinct from unknown/PQ/HLG fixture values
+    struct svp_vk_mpv s={.avdev=&dev,.width=128,.height=64,.mode=0,.wait_fences=fixture_prefetch_wait};
+    int mode=-1;
+    assert(svp_vk_eligible_mode(&img,&mode)&&mode==0);
+    assert(svp_vk_matches_admitted(&s,&img,mode)&&svp_vk_matches(&s,&img));
+    s.avdev=&other;assert(!svp_vk_matches_admitted(&s,&img,mode));s.avdev=&dev;
+    s.width++;assert(!svp_vk_matches_admitted(&s,&img,mode));s.width--;
+    s.mode=1;assert(!svp_vk_matches_admitted(&s,&img,mode));s.mode=0;
+    img.params.crop.x0=1;assert(!svp_vk_matches(&s,&img));img.params.crop.x0=0;
+    assert(svp_vk_matches(&s,&img));
+    // Full job budget must not enter the driver, even with pending metadata.
+    struct svp_vk_job jobs[SVP_VK_JOBS]={0};
+    s.previous=&img;s.metadata_job=&jobs[0];
+    for(unsigned i=0;i<SVP_VK_JOBS;i++)s.jobs[i]=&jobs[i];
+    prefetch_status=VK_TIMEOUT;
+    assert(!svp_vk_can_prefetch(&s)&&!prefetch_waits);
+    s.jobs[SVP_VK_JOBS-1]=NULL;
+    assert(svp_vk_can_prefetch(&s)&&prefetch_waits==1);
+    prefetch_status=VK_SUCCESS;
+    assert(!svp_vk_can_prefetch(&s)&&prefetch_waits==2);
+    prefetch_status=VK_ERROR_DEVICE_LOST;
+    assert(!svp_vk_can_prefetch(&s)&&prefetch_waits==3);
+    s.gpu_stalled=true;
+    assert(!svp_vk_can_prefetch(&s)&&prefetch_waits==3);
+}
 static unsigned metadata_allocs,metadata_frees;
 static bool metadata_fail_alloc;
 AVBufferRef *av_buffer_alloc(size_t size)
@@ -255,6 +305,7 @@ int main(void)
 {
     test_output_headers();
     test_input_pair();
+    test_admission();
     SvpHdrCurve low,high,bright;
     assert(svp_hdr_curve(5000,1000,4000,1000,&low)&&low.count==0);
     assert(svp_hdr_curve(40000,1000,30000,1000,&high)&&high.count==9);
