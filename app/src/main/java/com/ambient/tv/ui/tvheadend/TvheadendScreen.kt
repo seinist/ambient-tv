@@ -1345,7 +1345,11 @@ private fun RecordingDialog(
                 if (canManage) TvActionButton(text = stringResource(if (entry.isActivelyRecording()) R.string.player_record_stop else R.string.tvh_cancel_recording), onClick = onCancel, loading = busy, modifier = if (!canEdit && !busy) Modifier.focusRequester(initialFocus) else Modifier)
             }
             val actionTakesFocus = (finished && canPlay) || (!busy && (canManage || (canEdit && !finished)))
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = if (!connectionRequired && !actionTakesFocus) Modifier.focusRequester(initialFocus) else Modifier)
+            // The remote's Back key closes the dialog; keep a button on handhelds or when
+            // nothing else can take the focus.
+            val backTakesFocus = !connectionRequired && !actionTakesFocus
+            if (LocalHandheldUi.current || backTakesFocus) TvActionButton(text = stringResource(R.string.back), onClick = onDismiss,
+                modifier = if (backTakesFocus) Modifier.focusRequester(initialFocus) else Modifier)
         },
     ) {
         if (connectionRequired) Text(stringResource(R.string.offline_browse_saved_body), style = MaterialTheme.typography.bodyMedium)
