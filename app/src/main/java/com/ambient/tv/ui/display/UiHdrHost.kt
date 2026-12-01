@@ -167,7 +167,9 @@ internal class UiHdrState(
         // Preserve the actual cleanup failure across subsequent idle/reset calls.
         if (handle == null && failed && sdrToHdrStatus == SdrToHdrStatus.FAILED) return
         sdrToHdrStatus = SdrToHdrStatus.OFF
-        try { handle?.updateSdrToHdr(null) } catch (e: Exception) {
+        try {
+            check(handle?.updateSdrToHdr(null) != SdrToHdrStatus.FAILED) { "Renderer rejected HDR conversion cleanup" }
+        } catch (e: Exception) {
             failed = true
             // Roll back immediately, even when called outside the sample loop.
             // Never leave an HDR request alive after losing conversion ownership.
