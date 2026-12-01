@@ -1,0 +1,30 @@
+diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulkancolorcopy.cpp
+--- a/src/main/cpp/vulkan/vulkancolorcopy.cpp
++++ b/src/main/cpp/vulkan/vulkancolorcopy.cpp
+@@ -3,6 +3,7 @@
+ #include "vulkancolorcopy.h"
++#include "ordinary_image_memory.h"
+ 
+ #include <limits>
+ #include <utility>
+ 
+ namespace libretrodroid {
+@@ -250,14 +251,8 @@
+             VkPhysicalDeviceMemoryProperties memoryProperties {};
+             vk.memoryProperties(gpu, &memoryProperties);
+-            uint32_t memoryIndex = memoryProperties.memoryTypeCount;
+-            for (uint32_t i = 0; i < memoryProperties.memoryTypeCount; ++i) {
+-                if ((requirements.memoryTypeBits & (1u << i)) == 0) continue;
+-                if (memoryIndex == memoryProperties.memoryTypeCount) memoryIndex = i;
+-                if (memoryProperties.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
+-                    memoryIndex = i;
+-                    break;
+-                }
+-            }
+-            if (memoryIndex == memoryProperties.memoryTypeCount) {
++            const uint32_t memoryIndex = ambient::vulkan::ordinary_image_memory_type(
++                memoryProperties, requirements.memoryTypeBits,
++                ambient::vulkan::MemoryPreference::PreferDeviceLocal);
++            if (memoryIndex == VK_MAX_MEMORY_TYPES) {
+                 destroyCache();
+                 return fail("normalized image memory allocation failed");
