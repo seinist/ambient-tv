@@ -223,11 +223,7 @@ fn explicit_p010_requires_matching_storage_matrix_and_range(){
 }
 
 fn memory_type(core:&Core,bits:u32,local:bool)->Option<u32>{
-    (0..core.memory.memory_type_count).find(|&i|{
-        let flags=core.memory.memory_types[i as usize].property_flags;
-        bits&(1u32<<i)!=0 && !flags.contains(vk::MemoryPropertyFlags::PROTECTED)
-            && (!local || flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
-    })
+    crate::image_memory::select(&core.memory,bits,local)
 }
 
 /// The extension list and feature flag are the ACTUALLY ENABLED device
