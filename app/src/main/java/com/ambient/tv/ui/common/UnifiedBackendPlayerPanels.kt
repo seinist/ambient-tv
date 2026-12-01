@@ -72,6 +72,10 @@ import com.ambient.tv.ui.player.teletext.teletextSubtitleOptions
 import com.ambient.tv.ui.player.videoImagePreferences
 
 
+/** Only settings pages that actually display seek policy need native capability sampling. */
+internal fun playerPanelNeedsSeekSettings(panel: UnifiedPlayerPanel, advanced: Boolean): Boolean =
+    panel == UnifiedPlayerPanel.SEEK || (panel == UnifiedPlayerPanel.SETTINGS && advanced)
+
 private val missingPlayerInfoValues = setOf("—", "-", "N/A", "n/a")
 
 internal fun visiblePlayerInfoLines(infoLines: List<Pair<String, String>>): List<Pair<String, String>> =
@@ -133,16 +137,25 @@ fun UnifiedBackendPlayerPanel(
             id to com.ambient.tv.ui.player.expandAudioLanguageCodes(label, displayLocale)
         }
     }
-    val teletextOptions = if (isLive) teletextSubtitleOptions() else emptyList()
-    val subtitleSelection = playbackSubtitleSelection(
-        nativeOptions = subtitleOptions,
-        selectedNative = selectedSubtitle,
-        teletextOptions = teletextOptions,
-        teletextChoice = TeletextUi.subtitleChoice,
-        offLabel = stringResource(R.string.player_subtitles_off),
-    )
-    val subtitleSummary = subtitleSelection.options.first { it.first == subtitleSelection.selectedKey }.second
-    val teletextSelected = teletextSubtitleChoice(subtitleSelection.selectedKey) != null
+    val needsSubtitles = panel == UnifiedPlayerPanel.SETTINGS || panel == UnifiedPlayerPanel.SUBTITLES
+    val teletextOptions = if (needsSubtitles && isLive) teletextSubtitleOptions() else emptyList()
+    val subtitleSelection = if (needsSubtitles) {
+        val choice = TeletextUi.subtitleChoice
+        val offLabel = stringResource(R.string.player_subtitles_off)
+        remember(subtitleOptions, selectedSubtitle, teletextOptions, choice, offLabel) {
+            playbackSubtitleSelection(
+                nativeOptions = subtitleOptions,
+                selectedNative = selectedSubtitle,
+                teletextOptions = teletextOptions,
+                teletextChoice = choice,
+                offLabel = offLabel,
+            )
+        }
+    } else null
+    val subtitleSummary = subtitleSelection?.let { selection ->
+        selection.options.first { it.first == selection.selectedKey }.second
+    }.orEmpty()
+    val teletextSelected = subtitleSelection?.let { teletextSubtitleChoice(it.selectedKey) != null } == true
     val toolHandle = com.ambient.tv.ui.player.BackgroundPlaybackSession.activeHandle()
     val toolMetadata = if (panel == UnifiedPlayerPanel.SETTINGS || panel == UnifiedPlayerPanel.TOOLS ||
         panel == UnifiedPlayerPanel.SUBTITLES) {
@@ -165,8 +178,7 @@ fun UnifiedBackendPlayerPanel(
     val advancedLevel = settingsLevel.shows(com.ambient.tv.ui.common.SettingsLevel.ADVANCED)
     // Native canSeekNow is not necessarily observable. Preserve the existing raw tick
     // refresh on the two pages that display this capability, not every open panel.
-    val needsSeekSettings = panel == UnifiedPlayerPanel.SEEK ||
-        (panel == UnifiedPlayerPanel.SETTINGS && advancedLevel)
+    val needsSeekSettings = playerPanelNeedsSeekSettings(panel, advancedLevel)
     val seekSettings = if (needsSeekSettings) {
         remember(preferences) {
             preferences.changes().map { preferences.seekPlaybackSettings() }.distinctUntilChanged()
@@ -635,11 +647,12 @@ fun UnifiedBackendPlayerPanel(
             onBack = back,
         ) {
             if (isLive) ProbeTeletextSubtitlePages()
+            val selection = checkNotNull(subtitleSelection)
             PlayerDropUpSelector(
                 label = stringResource(R.string.player_subtitles),
                 value = subtitleSummary,
-                options = subtitleSelection.options,
-                selectedKey = subtitleSelection.selectedKey,
+                options = selection.options,
+                selectedKey = selection.selectedKey,
                 onSelected = { key ->
                     val teletextChoice = teletextSubtitleChoice(key)
                     if (teletextChoice != null) {
@@ -852,8 +865,8 @@ private fun BookmarkAddEntry(
     handle: com.ambient.tv.ui.player.PlaybackHandle,
 ) {
     val snapshots = com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot
-    val seconds = remember(snapshots) { snapshots.map { it.status.positionMs.coerceAtLeast(0L) / 1000L }.distinctUntilChanged() }
-        .collectAsState(initial = snapshots.value.status.positionMs.coerceAtLeast(0L) / 1000L).value
+    val seconds = remember(snapshots) { snapshots.map { com.ambient.tv.ui.player.bookmarkClockSecond(it.status.positionMs) }.distinctUntilChanged() }
+        .collectAsState(initial = com.ambient.tv.ui.player.bookmarkClockSecond(snapshots.value.status.positionMs)).value
     PlayerPanelEntry(
         icon = Icons.Filled.BookmarkAdd,
         title = stringResource(R.string.player_tools_bookmark_add),
