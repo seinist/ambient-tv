@@ -119,6 +119,19 @@ def main():
                 assert not p["nativeOnly"]
                 assert [(x["scale"], x["linear"], x["floatFramebuffer"]) for x in p["glesPasses"]] == [
                     (scale, linear, floating) for _, scale, linear, floating in original_chains()[original]]
+            # xSaL keeps its exact original kernel/geometry; only the two
+            # quarter-texel reciprocals are specialized in the GLES closure.
+            from import_game_upscalers import adapted_sources, adapt_glsl, originals
+            baseline = adapt_glsl(originals()["XSAL_2X"])
+            optimized = adapted_sources()["XSAL_2X"]
+            expected = baseline.replace("pow(texsize.x, -1.0) * 0.25",
+                                        "(1.0 / texsize.x) * 0.25").replace(
+                                            "pow(texsize.y, -1.0) * 0.25",
+                                            "(1.0 / texsize.y) * 0.25")
+            assert expected != baseline and optimized == expected
+            with zipfile.ZipFile(tmp / "v4.zip") as archive:
+                # The stock normalization pass precedes the original 2x kernel.
+                assert archive.read("gles/native-xsal-2x-1.glsl") == optimized.encode("utf-8")
             for graph in v4["native-scalefx"]["nativeGraphs"].values():
                 assert graph["passes"][-2]["scaleX"] == graph["passes"][-2]["scaleY"] == 3.0
                 assert graph["passes"][-1]["typeX"] == graph["passes"][-1]["typeY"] == "viewport"
