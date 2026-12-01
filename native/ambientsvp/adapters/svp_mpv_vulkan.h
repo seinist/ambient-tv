@@ -92,6 +92,7 @@ struct svp_vk_mpv {
     int (*release_unsealed)(AmbientSvpVkPair *,VkFence);
     int (*cancel)(AmbientSvpVkPair *);
     AVBufferRef *device_ref, *output_hwframes;
+    SvpVkPoolView output_view_storage[SVP_VK_JOBS*SVP_VK_PHASES*3];
     SvpVkPoolViews output_views;
     AVHWDeviceContext *avdev;
     AVVulkanDeviceContext *vkdev;
@@ -1016,6 +1017,10 @@ static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img
     if (!s->queue) goto fail;
     s->width=img->w;s->height=img->h;s->source_rate=source;s->target_rate=target;
     s->mode=mode;
+    // One cached view per possible outstanding output plane. The owner
+    // supplies fixed CPU storage; actual Vulkan views are created lazily.
+    unsigned output_planes=mode<4?1:mode==4?2:3;
+    s->output_views=(SvpVkPoolViews){s->output_view_storage,SVP_VK_JOBS*SVP_VK_PHASES*output_planes,0};
     if (s->mode>=4) {
         if (!s->vkdev->device_features.features.shaderStorageImageExtendedFormats) goto fail;
         s->render_raw=dlsym(library,"ambient_svp_vk_render_raw");

@@ -13,7 +13,9 @@ typedef struct {
     unsigned users;
     bool current;
 } SvpVkPoolView;
-typedef struct { SvpVkPoolView entries[SVP_VK_POOL_VIEWS]; unsigned next; } SvpVkPoolViews;
+/* Storage belongs to the owner and must remain at a stable address until
+ * every lease is retired. A zero-capacity cache safely bypasses reuse. */
+typedef struct { SvpVkPoolView *entries; unsigned capacity,next; } SvpVkPoolViews;
 typedef struct { VkImageView view; SvpVkPoolView *entry; } SvpVkViewLease;
 
 static inline void svp_vk_pool_view_drop(VkDevice device,PFN_vkDestroyImageView destroy,SvpVkPoolView *e)
@@ -25,8 +27,10 @@ static inline SvpVkViewLease svp_vk_pool_view_get(SvpVkPoolViews *cache,VkDevice
     PFN_vkCreateImageView create,PFN_vkDestroyImageView destroy,VkImage image,VkFormat format,VkImageAspectFlags aspect)
 {
     SvpVkPoolView *empty=NULL,*idle=NULL;
-    for(unsigned i=0;i<SVP_VK_POOL_VIEWS;i++) {
-        SvpVkPoolView *e=&cache->entries[(cache->next+i)%SVP_VK_POOL_VIEWS];
+    unsigned pos=cache->next;
+    for(unsigned i=0;i<cache->capacity;i++) {
+        SvpVkPoolView *e=&cache->entries[pos];
+        if(++pos==cache->capacity) pos=0;
         if(e->current && e->key.image==image && e->key.format==format && e->key.aspect==aspect) {
             e->users++;
             return (SvpVkViewLease){e->key.view,e};
@@ -40,7 +44,8 @@ static inline SvpVkViewLease svp_vk_pool_view_get(SvpVkPoolViews *cache,VkDevice
     if(e) {
         svp_vk_pool_view_drop(device,destroy,e);
         *e=(SvpVkPoolView){.key={image,format,aspect,view},.users=1,.current=true};
-        cache->next=((unsigned)(e-cache->entries)+1)%SVP_VK_POOL_VIEWS;
+        cache->next=(unsigned)(e-cache->entries)+1;
+        if(cache->next==cache->capacity) cache->next=0;
     }
     // Saturation is not an import failure: the lease owns an uncached view.
     return (SvpVkViewLease){view,e};
@@ -56,7 +61,7 @@ static inline void svp_vk_pool_view_release(VkDevice device,PFN_vkDestroyImageVi
 static inline void svp_vk_pool_views_invalidate(SvpVkPoolViews *cache,VkDevice device,PFN_vkDestroyImageView destroy)
 {
     cache->next=0;
-    for(unsigned i=0;i<SVP_VK_POOL_VIEWS;i++) {
+    for(unsigned i=0;i<cache->capacity;i++) {
         SvpVkPoolView *e=&cache->entries[i];
         e->current=false;
         if(!e->users) svp_vk_pool_view_drop(device,destroy,e);
