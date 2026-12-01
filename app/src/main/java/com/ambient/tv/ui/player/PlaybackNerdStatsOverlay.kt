@@ -312,14 +312,22 @@ internal fun buildMpvNerdOverlayModel(
         formatNerdBitrate(snapshot.audioBitrateBitsPerSecond)?.let {
             add(statsNerdRow("audioBitrate", labels.audioBitrate, it, graphValue = (snapshot.audioBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
-        snapshot.audioOutputFormat?.takeIf { it.isNotBlank() }?.let {
-            add(statsNerdRow("ao", labels.ao, it))
-        }
+        val outputFormat = snapshot.audioOutputFormat?.takeIf { it.isNotBlank() }
+        outputFormat?.let { add(statsNerdRow("ao", labels.ao, it)) }
         audioOutputModeLabel(labels, audioOutputMode)?.let {
             add(statsNerdRow("audioOutput", labels.audioOutput, it))
         }
-        if (audioOutputMode != null && audioOutputMode != AudioOutputMode.PCM) {
-            add(statsNerdRow("bitstream", labels.bitstream, labels.active))
+        // MPV's AO format is renderer evidence, not proof of receiver decoding.
+        val encoded = outputFormat?.startsWith("spdif", ignoreCase = true)
+        val plannedEncoded = audioOutputMode?.let { it != AudioOutputMode.PCM }
+        if (encoded == true || plannedEncoded == true) {
+            val value = when (encoded) {
+                true -> requireNotNull(outputFormat).substringBefore(" · ")
+                false -> labels.modePcm
+                null -> labels.active
+            }
+            add(statsNerdRow("bitstream", labels.bitstream, value,
+                warn = encoded != null && plannedEncoded != null && encoded != plannedEncoded))
         }
         formatNerdSeconds(snapshot.avSyncSeconds)?.let { sync ->
             val warn = snapshot.avSyncSeconds?.let { kotlin.math.abs(it) > 0.125 } == true
