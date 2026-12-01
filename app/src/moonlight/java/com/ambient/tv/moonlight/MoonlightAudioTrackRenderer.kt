@@ -234,6 +234,10 @@ class MoonlightAudioTrackRenderer internal constructor(
                         // Hold writes until the clock recovers or the existing bounded
                         // sink-recovery path replaces the inconsistent AudioTrack.
                         lastQueueSample = now
+                        timestampBacked = false
+                        queueReductionMs = 0
+                        snapshot = snapshot.copy(estimatedQueuedMs = null, nativeQueuedMs = -1,
+                            sampledAtNanos = 0L, timestampBacked = false, queueReductionMs = 0)
                         lostSamples.addAndGet(length.toLong())
                         discardPending()
                         if (++invalidHeadSamples >= 2) handleWriteError(AudioTrack.ERROR_DEAD_OBJECT)
@@ -386,6 +390,7 @@ class MoonlightAudioTrackRenderer internal constructor(
             if (closing || recovering) return
             if (recoveryAttempts >= 2) {
                 playing = false
+                snapshot = MoonlightAudioMetrics(droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
                 onError("Moonlight audio recovery exhausted")
                 return
             }
@@ -485,6 +490,9 @@ class MoonlightAudioTrackRenderer internal constructor(
         localQueuedMs = 0.0
         lastQueueEstimateNanos = 0L
         lastObservedHead = 0L
+        lastTuneNanos = 0L
+        lastUnderruns = 0
+        stableIntervals = 0
         playbackAdvancing = false
         nativeQueuedMs = -1
         timestampBacked = false
