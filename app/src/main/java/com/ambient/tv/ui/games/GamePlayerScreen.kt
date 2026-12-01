@@ -714,11 +714,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             if (next != GameAudioFocusState.GRANTED) {
                 retroView.suppressAutoResume = true
                 retroView.pauseEmulation()
+                if (next != GameAudioFocusState.IDLE)
+                    GameInputRouting.update(session, GameInputMode.BLOCKED)
             }
             if (next == GameAudioFocusState.UNAVAILABLE && !destroyed && !exiting) {
                 // A permanent loss or denied request is a user-visible pause, not an
                 // automatic resume when another app later abandons focus.
                 menuOpen = true
+                osd.expand()
+                message = context.getString(R.string.game_audio_focus_unavailable)
                 rewinding = false
                 companionRewinding = false
             }
@@ -899,6 +903,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val resume: () -> Unit = resume@ {
         if (stateBusy || rewindSeekPending || rewindSeekInFlight || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
         gamePanels.dismissForResume()
+        if (gameAudioFocusState == GameAudioFocusState.UNAVAILABLE)
+            gameAudioFocus.setWanted(false)
+        if (message == context.getString(R.string.game_audio_focus_unavailable)) message = null
         menuOpen = false
         osd.hideImmediately()
     }
@@ -1116,8 +1123,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // explicit menu pause, backgrounding, another playback owner or destruction.
     val wantsGameFocus = coreReady && activityResumed && !menuOpen && panel == null &&
         !exiting && !destroyed && !videoOwnsDisplay
-    LaunchedEffect(gameAudioFocus, wantsGameFocus) {
-        gameAudioFocus.setWanted(wantsGameFocus)
+    LaunchedEffect(gameAudioFocus, wantsGameFocus, gameAudioFocusState) {
+        // A new media owner must not silently resume this game when it stops.
+        // On initial launch, the existing media session is stopped by GamePlayerScreen.
+        if (videoOwnsDisplay && gameAudioFocusState != GameAudioFocusState.IDLE &&
+            !menuOpen && !destroyed && !exiting) {
+            openMenu()
+        }
+        gameAudioFocus.setWanted(wantsGameFocus && !menuOpen)
     }
     val running = wantsGameFocus && gameAudioFocusState == GameAudioFocusState.GRANTED &&
         !stateBusy && !stateRecoveryRequired && !netplay.synchronizing && !displayHold
@@ -1610,7 +1623,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         !coreReady || !loaded -> CompanionGamepadInteraction.LOADING
         gameDialogOpen -> CompanionGamepadInteraction.DIALOG
         menuOpen || panel != null -> CompanionGamepadInteraction.MENU
-        netplay.synchronizing -> CompanionGamepadInteraction.BUSY
+        netplay.synchronizing || !running -> CompanionGamepadInteraction.BUSY
         else -> CompanionGamepadInteraction.PLAYING
     }
     val gameInputMode = when {
