@@ -181,6 +181,7 @@ internal class MpvPlaybackEngine(
     /** Audio events are coalesced on the native worker; only a new source format replans. */
     private var appliedAudioSource: List<String?>? = null
     private var audioReplanPending = false
+    private var audioReplanIdlePolls = 0
     val bitstreamPermitted: Boolean get() = audioSession.bitstreamPermitted
     private val displayHdrStandards = com.ambient.tv.ui.player.HdrSupport.displayStandards(context)
     // Software DV cannot drive a vendor DV surface; output a deliberately tone-mapped picture.
@@ -2685,7 +2686,17 @@ internal class MpvPlaybackEngine(
 
     private fun replanObservedAudio() {
         if (!audioReplanPending || !fileReady || nativeCommandsBlocked()) return
-        val id = getPropertyString("current-tracks/audio/id")?.takeIf { it.isNotBlank() } ?: return
+        val id = getPropertyString("current-tracks/audio/id")?.takeIf { it.isNotBlank() } ?: run {
+            // No audio track is selected (disabled, video-only or still opening). A later
+            // aid/codec/AUDIO_RECONFIG event raises the flag again, so stop reading native
+            // properties on every idle pump once the absence is explicit or has persisted.
+            if (getPropertyString("aid") == "no" || ++audioReplanIdlePolls >= 50) {
+                audioReplanPending = false
+                audioReplanIdlePolls = 0
+            }
+            return
+        }
+        audioReplanIdlePolls = 0
         val codec = getPropertyString("audio-codec-name")?.takeIf { it.isNotBlank() } ?: return
         val channels = getPropertyString("audio-params/channel-count") ?: return
         val rate = getPropertyString("audio-params/samplerate") ?: return
