@@ -103,9 +103,30 @@ static void testStartFailureRecovery() {
     assert(!recovery.startFailed(true, now + 7s));
 }
 
+static void testStalledStartWatchdog() {
+    AudioRouteRecovery recovery;
+    const auto now = AudioRouteRecovery::TimePoint{};
+    // A successful requestStart does not prove that the callback is running.
+    assert(!recovery.startTimedOut(now));
+    for (int i = 250; i < 5000; i += 250)
+        assert(!recovery.startTimedOut(now + i * 1ms));
+    assert(recovery.startTimedOut(now + 5s));
+    recovery.retryLater(now + 5s);
+    assert(!recovery.shouldProbe(true, now + 5999ms));
+    assert(recovery.shouldProbe(true, now + 6s));
+    assert(!recovery.startTimedOut(now + 6s));
+    recovery.started();
+    assert(!recovery.startTimedOut(now + 20s));
+    recovery.reset();
+    assert(!recovery.startTimedOut(now + 30s));
+    assert(!recovery.startTimedOut(now + 34999ms));
+    assert(recovery.startTimedOut(now + 35s));
+}
+
 int main() {
     testGeneration();
     testRecoveryCadence();
     testStartFailureRecovery();
+    testStalledStartWatchdog();
     std::cout << "PASS: generation retirement, 100000 stale callback rejections, replacement isolation, control exclusion, route probe cadence and retry backoff\n";
 }
