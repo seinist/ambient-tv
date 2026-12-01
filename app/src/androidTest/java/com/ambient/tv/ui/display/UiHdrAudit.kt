@@ -208,6 +208,52 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
                 check(requests.last() == null && hdr.sdrToHdrStatus == SdrToHdrStatus.OFF)
             }
             log("PASS root suspension, renderer handoff and disposal revoke the video conversion request")
+            val isolatedHdr = UiHdrState(activity.window)
+            val isolatedRequests = mutableListOf<SdrToHdrRequest?>()
+            val isolatedHandle = object : PlaybackHandle {
+                override fun updateSdrToHdr(request: SdrToHdrRequest?): SdrToHdrStatus {
+                    isolatedRequests += request
+                    return if (request == null) SdrToHdrStatus.OFF else SdrToHdrStatus.ACTIVE
+                }
+                override fun status() = PlaybackStatus()
+                override fun play() = Unit
+                override fun pause() = Unit
+                override fun seekTo(positionMs: Long) = Unit
+                override fun release() = Unit
+            }
+            var overlayComposed = false
+            try {
+                main {
+                    isolatedHdr.updateVideoConversion(isolatedHandle, SdrToHdrRequest(400, 0, 1), true)
+                    activity.setContent {
+                        CompositionLocalProvider(LocalUiHdrState provides isolatedHdr) {
+                            AmbientTvTheme(themeModeKey = "oled", uiScale = .8f) {
+                                val rootColor = androidx.tv.material3.MaterialTheme.colorScheme.primary
+                                val rootDensity = androidx.compose.ui.platform.LocalDensity.current
+                                com.ambient.tv.ui.theme.IndependentSdrPopupContent {
+                                    val localHdr = LocalUiHdrState.current
+                                    val popupColor = androidx.tv.material3.MaterialTheme.colorScheme.primary
+                                    val popupDensity = androidx.compose.ui.platform.LocalDensity.current
+                                    SideEffect {
+                                        check(localHdr == null)
+                                        check(rootColor == popupColor && rootDensity == popupDensity)
+                                        overlayComposed = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                instrumentation.waitForIdleSync()
+                main {
+                    check(overlayComposed && !isolatedHdr.suspended)
+                    check(isolatedRequests.size == 1 && isolatedRequests.last() != null)
+                    check(isolatedHdr.sdrToHdrStatus == SdrToHdrStatus.ACTIVE)
+                }
+                log("PASS isolated SDR popup preserves exact SDR palette, density and active video conversion request")
+            } finally {
+                main { activity.setContent {}; isolatedHdr.reset() }
+            }
             if (android.os.Build.VERSION.SDK_INT >= 36) main { auditLinearArtworkFilter() }
             checkNativeConversionOptions()
             com.ambient.tv.ui.player.SdrHdrOutputAudit(instrumentation, log).run(activity)

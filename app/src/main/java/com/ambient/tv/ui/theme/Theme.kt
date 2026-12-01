@@ -91,13 +91,6 @@ fun AmbientTvTheme(
             playbackAccentColorFor(accentColorKey, customPlaybackAccentHex, customAccentHex)
         } else usableAccent
     }
-    // Design colors stay sRGB 0–1. While the HDR window is active, scale them into
-    // extended sRGB so text, surfaces and gradients sit above SDR white. Black stays black.
-    val headroom = com.ambient.tv.ui.display.LocalUiHdrState.current?.headroom ?: 1f
-    fun Color.lift() = com.ambient.tv.ui.display.uiHdrHighlight(this, headroom)
-    val materialAccent = remember(accent, usableAccent, raised, headroom) {
-        visibleMaterialAccent(accent, usableAccent, raised).lift()
-    }
     val tvTypography = remember(handheld) {
         if (handheld) androidx.tv.material3.Typography(
             displaySmall = androidx.compose.ui.text.TextStyle(fontSize = 28.sp, lineHeight = 34.sp),
@@ -113,6 +106,94 @@ fun AmbientTvTheme(
             labelSmall = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
             labelMedium = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
         )
+    }
+    val baseDensity = LocalDensity.current
+    val effectiveScale = com.ambient.tv.data.local.UiScalePolicy.normalize(uiScale)
+    val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, effectiveScale) {
+        Density(density = baseDensity.density * effectiveScale, fontScale = baseDensity.fontScale)
+    }
+    val tokens = remember(effectiveScale, handheld) {
+        if (handheld) UiTokens(screenPadding = 16.dp, sectionGap = 16.dp, itemGap = 10.dp) else UiTokens(
+            screenPadding = 32.dp,
+            sectionGap = if (effectiveScale < 0.8f) 20.dp else 24.dp,
+            itemGap = if (effectiveScale < 0.8f) 10.dp else 12.dp,
+        )
+    }
+
+    val accentStyle = AccentStyle.fromKey(accentStyleKey)
+    val design = remember(accent, usableAccent, onAccent, background, surface, raised, playback, accentStyle) {
+        AmbientPaletteDesign(accent, usableAccent, onAccent, background, surface, raised, playback, accentStyle)
+    }
+    val headroom = com.ambient.tv.ui.display.LocalUiHdrState.current?.headroom ?: 1f
+    val bringIntoViewSpec = if (handheld) LocalBringIntoViewSpec.current else TvBringIntoViewSpec
+    CompositionLocalProvider(
+        com.ambient.tv.ui.common.LocalScrollListActions provides remember { com.ambient.tv.ui.common.ScrollListActions() },
+        LocalDensity provides scaledDensity,
+        LocalUiTokens provides tokens,
+        LocalAccentModeKey provides accentColorKey,
+        LocalAccentStyle provides accentStyle,
+        LocalAmbientPaletteDesign provides design,
+        LocalAccentMotionMode provides AccentMotionMode.fromKey(accentMotionKey),
+        LocalBringIntoViewSpec provides bringIntoViewSpec,
+    ) {
+        AmbientPaletteTheme(design, headroom, tvTypography, content)
+    }
+}
+
+/** Exact SDR source colors, not a reconstruction from clipped HDR output. */
+@androidx.compose.runtime.Immutable
+private data class AmbientPaletteDesign(
+    val accent: Color,
+    val usableAccent: Color,
+    val onAccent: Color,
+    val background: Color,
+    val surface: Color,
+    val raised: Color,
+    val playback: Color,
+    val accentStyle: AccentStyle,
+)
+
+private val LocalAmbientPaletteDesign = staticCompositionLocalOf<AmbientPaletteDesign?> { null }
+
+/**
+ * A known SDR popup keeps its existing SDR design without resetting the owning
+ * Activity's HDR mode or video conversion. Retain the conservative global
+ * suspension for callers outside AmbientTvTheme, where exact colors are unknown.
+ * Only color providers are replaced: density, navigation and focus stay inherited.
+ */
+@Composable
+internal fun IndependentSdrPopupContent(content: @Composable () -> Unit) {
+    val design = LocalAmbientPaletteDesign.current
+    if (design == null) {
+        com.ambient.tv.ui.display.SuspendUiHdrForPopup()
+        content()
+        return
+    }
+    val typography = MaterialTheme.typography
+    CompositionLocalProvider(com.ambient.tv.ui.display.LocalUiHdrState provides null) {
+        AmbientPaletteTheme(design, 1f, typography) {
+            CompositionLocalProvider(
+                androidx.tv.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AmbientPaletteTheme(
+    design: AmbientPaletteDesign,
+    headroom: Float,
+    tvTypography: androidx.tv.material3.Typography,
+    content: @Composable () -> Unit,
+) {
+    val (accent, usableAccent, onAccent, background, surface, raised, playback, accentStyle) = design
+    // Design colors stay sRGB 0–1. While the HDR window is active, scale them into
+    // extended sRGB so text, surfaces and gradients sit above SDR white. Black stays black.
+    fun Color.lift() = com.ambient.tv.ui.display.uiHdrHighlight(this, headroom)
+    val materialAccent = remember(accent, usableAccent, raised, headroom) {
+        visibleMaterialAccent(accent, usableAccent, raised).lift()
     }
     // Parent/session recomposition must not recreate typography, color-space conversions or
     // theme objects when the effective design inputs and HDR headroom have not changed.
@@ -147,7 +228,6 @@ fun AmbientTvTheme(
             outline = AppOutline.lift(),
         )
     }
-    val accentStyle = AccentStyle.fromKey(accentStyleKey)
     val controls = remember(
         tvScheme.surface, tvScheme.surfaceVariant, tvScheme.onSurface, tvScheme.onSurfaceVariant,
         tvScheme.primary, materialAccent, accentStyle, headroom,
@@ -164,34 +244,13 @@ fun AmbientTvTheme(
         )
     }
 
-    val baseDensity = LocalDensity.current
-    val effectiveScale = com.ambient.tv.data.local.UiScalePolicy.normalize(uiScale)
-    val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, effectiveScale) {
-        Density(density = baseDensity.density * effectiveScale, fontScale = baseDensity.fontScale)
-    }
-    val tokens = remember(effectiveScale, handheld) {
-        if (handheld) UiTokens(screenPadding = 16.dp, sectionGap = 16.dp, itemGap = 10.dp) else UiTokens(
-            screenPadding = 32.dp,
-            sectionGap = if (effectiveScale < 0.8f) 20.dp else 24.dp,
-            itemGap = if (effectiveScale < 0.8f) 10.dp else 12.dp,
-        )
-    }
-
     val playbackColors = remember(playback, surface, headroom) {
         PlaybackAccent(indicator = playback.lift(), text = accessibleAccent(playback, surface).lift())
     }
-    val bringIntoViewSpec = if (handheld) LocalBringIntoViewSpec.current else TvBringIntoViewSpec
     CompositionLocalProvider(
-        com.ambient.tv.ui.common.LocalScrollListActions provides remember { com.ambient.tv.ui.common.ScrollListActions() },
-        LocalDensity provides scaledDensity,
-        LocalUiTokens provides tokens,
-        LocalAccentModeKey provides accentColorKey,
-        LocalAccentStyle provides accentStyle,
         LocalAccentMaterialColor provides materialAccent,
         LocalControlPalette provides controls,
-        LocalAccentMotionMode provides AccentMotionMode.fromKey(accentMotionKey),
         LocalPlaybackAccent provides playbackColors,
-        LocalBringIntoViewSpec provides bringIntoViewSpec,
     ) {
         androidx.compose.material3.MaterialTheme(colorScheme = materialScheme) {
             MaterialTheme(colorScheme = tvScheme, typography = tvTypography, content = content)

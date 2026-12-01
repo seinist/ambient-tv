@@ -46,13 +46,14 @@ internal fun PreviousPlayerClosingHint(waiting: Boolean) {
     val shape = RoundedCornerShape(12.dp)
     Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, 48),
         properties = PopupProperties(focusable = false)) {
-        com.ambient.tv.ui.display.SuspendUiHdrForPopup()
-        Box(Modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f), shape)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f), shape)
-            .padding(horizontal = 20.dp, vertical = 10.dp)) {
-            Text(stringResource(R.string.audio_output_release_pending),
-                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        com.ambient.tv.ui.theme.IndependentSdrPopupContent {
+            Box(Modifier
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f), shape)
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f), shape)
+                .padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Text(stringResource(R.string.audio_output_release_pending),
+                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            }
         }
     }
 }
