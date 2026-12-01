@@ -12,9 +12,6 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import com.ambient.tv.ui.player.backend.MPV_IMAGE_SHADERS
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.util.concurrent.ConcurrentHashMap
 
 /*
  * RAVU-Lite (bjin, LGPL-3.0) for Media3, built at runtime from the same bundled MPV shader files:
@@ -45,28 +42,108 @@ internal class Media3RavuZoomSource(val glsl: String, val lut: Media3RavuLut, va
 /** One `//!TEXTURE` block: width x height RGBA float32 values. */
 internal class Media3RavuLut(val width: Int, val height: Int, val values: FloatArray)
 
+private fun media3LutLineEnd(text: String, start: Int, end: Int): Int {
+    var i = start
+    while (i < end && text[i] != '\n' && text[i] != '\r') i++
+    return i
+}
+
+private fun media3LutNextLine(text: String, endOfLine: Int, end: Int): Int {
+    if (endOfLine >= end) return end
+    return if (text[endOfLine] == '\r' && endOfLine + 1 < end && text[endOfLine + 1] == '\n') endOfLine + 2 else endOfLine + 1
+}
+
+// Only ASCII uses the contiguous fast path. Other hexadecimal Unicode digits
+// and words split across lines keep the existing scalar decoder.
+private val MEDIA3_LUT_ASCII_HEX = IntArray(128) { it.toChar().digitToIntOrNull(16) ?: -1 }
+
+private val MEDIA3_LUT_SIZE = Regex("""//!SIZE (\d+) (\d+)""")
+
 /** Every `//!TEXTURE` block of an MPV shader by name; null if one is malformed. */
 internal fun media3RavuLuts(mpvShader: String): Map<String, Media3RavuLut>? {
-    val blocks = mpvShader.split("//!TEXTURE ").drop(1)
-    return blocks.associate { block ->
-        val name = block.lineSequence().first().trim()
-        val (width, height) = Regex("""//!SIZE (\d+) (\d+)""").find(block)?.destructured
-            ?.let { (w, h) -> w.toInt() to h.toInt() } ?: return null
-        val hex = block.lineSequence().drop(1).filterNot { it.startsWith("//!") }.joinToString("") { it.trim() }
-        // MPV stores LUTs as little-endian float32 and converts them on upload.
-        val count = width * height * 4
-        if (hex.length != count * 8) return null
-        val values = FloatArray(count) { i ->
-            var bits = 0
-            for (b in 3 downTo 0) {
-                val at = i * 8 + b * 2
-                bits = (bits shl 8) or hex.substring(at, at + 2).toInt(16)
+    val marker = "//!TEXTURE "
+    val result = linkedMapOf<String, Media3RavuLut>()
+    var start = mpvShader.indexOf(marker)
+    while (start >= 0) {
+        val nameStart = start + marker.length
+        val next = mpvShader.indexOf(marker, nameStart)
+        val end = if (next < 0) mpvShader.length else next
+        val nameEnd = media3LutLineEnd(mpvShader, nameStart, end)
+        val name = mpvShader.substring(nameStart, nameEnd).trim()
+        val size = MEDIA3_LUT_SIZE.find(mpvShader, nameStart)?.takeIf { it.range.last < end } ?: return null
+        val width = size.groupValues[1].toIntOrNull() ?: return null
+        val height = size.groupValues[2].toIntOrNull() ?: return null
+        val pixels = width.toLong() * height
+        // RGBA float32 is 32 hexadecimal characters per pixel; bound before allocating.
+        if (width <= 0 || height <= 0 || pixels > (end - nameEnd).toLong() / 32) return null
+        val values = FloatArray((pixels * 4).toInt())
+        var index = 0
+        var nibble = 0
+        var bits = 0
+        var line = media3LutNextLine(mpvShader, nameEnd, end)
+        while (line < end) {
+            val lineEnd = media3LutLineEnd(mpvShader, line, end)
+            if (!mpvShader.startsWith("//!", line)) {
+                var left = line
+                var right = lineEnd
+                while (left < right && mpvShader[left].isWhitespace()) left++
+                while (right > left && mpvShader[right - 1].isWhitespace()) right--
+                // Decode complete little-endian float words without updating the
+                // per-nibble state. Do not look across a trimmed line boundary.
+                while (nibble == 0 && right - left >= 8) {
+                    if (index >= values.size) return null
+                    val c0 = mpvShader[left].code
+                    val c1 = mpvShader[left + 1].code
+                    val c2 = mpvShader[left + 2].code
+                    val c3 = mpvShader[left + 3].code
+                    val c4 = mpvShader[left + 4].code
+                    val c5 = mpvShader[left + 5].code
+                    val c6 = mpvShader[left + 6].code
+                    val c7 = mpvShader[left + 7].code
+                    if ((c0 or c1 or c2 or c3 or c4 or c5 or c6 or c7) >= 128) break
+                    val d0 = MEDIA3_LUT_ASCII_HEX[c0]
+                    val d1 = MEDIA3_LUT_ASCII_HEX[c1]
+                    val d2 = MEDIA3_LUT_ASCII_HEX[c2]
+                    val d3 = MEDIA3_LUT_ASCII_HEX[c3]
+                    val d4 = MEDIA3_LUT_ASCII_HEX[c4]
+                    val d5 = MEDIA3_LUT_ASCII_HEX[c5]
+                    val d6 = MEDIA3_LUT_ASCII_HEX[c6]
+                    val d7 = MEDIA3_LUT_ASCII_HEX[c7]
+                    if ((d0 or d1 or d2 or d3 or d4 or d5 or d6 or d7) < 0) return null
+                    val value = Float.fromBits((d0 shl 4) or d1 or (d2 shl 12) or (d3 shl 8) or
+                        (d4 shl 20) or (d5 shl 16) or (d6 shl 28) or (d7 shl 24))
+                    if (!value.isFinite()) return null
+                    values[index++] = value
+                    left += 8
+                }
+                while (left < right) {
+                    if (index >= values.size) return null
+                    val ch = mpvShader[left++]
+                    val digit = when (ch) {
+                        in '0'..'9' -> ch - '0'
+                        in 'a'..'f' -> ch - 'a' + 10
+                        in 'A'..'F' -> ch - 'A' + 10
+                        else -> ch.digitToIntOrNull(16) ?: return null
+                    }
+                    // Each float is little-endian bytes, each byte is high nibble first.
+                    val shift = (nibble / 2) * 8 + (if (nibble % 2 == 0) 4 else 0)
+                    bits = bits or (digit shl shift)
+                    if (++nibble == 8) {
+                        val value = Float.fromBits(bits)
+                        if (!value.isFinite()) return null
+                        values[index++] = value
+                        nibble = 0
+                        bits = 0
+                    }
+                }
             }
-            Float.fromBits(bits)
+            line = media3LutNextLine(mpvShader, lineEnd, end)
         }
-        if (values.any { !it.isFinite() }) return null
-        name to Media3RavuLut(width, height, values)
+        if (index != values.size || nibble != 0) return null
+        result[name] = Media3RavuLut(width, height, values)
+        start = next
     }
+    return result
 }
 
 private fun ravuBoolMix(body: String): String? {
@@ -127,37 +204,38 @@ internal fun media3RavuZoomSource(mpvShader: String): Media3RavuZoomSource? {
     return Media3RavuZoomSource(body, luts[names] ?: return null, luts[arName] ?: return null)
 }
 
-/** The LUT as two RGBA8 planes (high and low byte of a 16-bit value) plus its range. */
-internal class Media3RavuLutPlanes(val high: ByteArray, val low: ByteArray, val min: Float, val range: Float)
+private sealed interface Media3RavuPackedSource
+private class Media3RavuPackedLite(step1: String, val lut: Media3PackedLut) : Media3RavuPackedSource {
+    val fragments = listOf(
+        RAVU_HEADER + RAVU_LUT_HEADER + step1 + RAVU_STEP1_MAIN,
+        RAVU_HEADER + RAVU_STEP2, RAVU_HEADER + RAVU_FIT,
+    )
+}
+private class Media3RavuPackedZoom(
+    glsl: String, val lut: Media3PackedLut, val lutAr: Media3PackedLut,
+) : Media3RavuPackedSource {
+    val fragments = listOf(RAVU_HEADER + RAVU_ZOOM_LUT_HEADER + glsl + RAVU_ZOOM_MAIN)
+}
 
-internal fun media3RavuLutPlanes(lut: FloatArray): Media3RavuLutPlanes {
-    val min = lut.min()
-    val range = (lut.max() - min).takeIf { it > 0f } ?: 1f
-    val high = ByteArray(lut.size)
-    val low = ByteArray(lut.size)
-    lut.forEachIndexed { i, v ->
-        val q = (((v - min) / range) * 65535f + 0.5f).toInt().coerceIn(0, 65535)
-        high[i] = (q ushr 8).toByte()
-        low[i] = (q and 0xff).toByte()
+private fun Media3RavuLut.pack() = Media3PackedLut(width, height, media3RavuLutPlanes(values))
+
+private val ravuSources = Media3ShaderResourceCache<String, Media3RavuPackedSource>()
+
+/** Translate and quantize once per bundled scaler; do not retain the original float arrays. */
+private fun ravuSource(context: Context, scaler: String): Media3RavuPackedSource? {
+    if (scaler !in MEDIA3_RAVU_SCALERS) return null
+    return ravuSources.getOrLoad(scaler) {
+        val resource = MPV_IMAGE_SHADERS[scaler]?.resourceId ?: return@getOrLoad null
+        val text = runCatching { context.resources.openRawResource(resource).bufferedReader().use { it.readText() } }.getOrNull()
+            ?: return@getOrLoad null
+        if (scaler.startsWith("ravu_zoom")) {
+            media3RavuZoomSource(text)?.let { Media3RavuPackedZoom(it.glsl, it.lut.pack(), it.lutAr.pack()) }
+        } else {
+            media3RavuSource(text)?.let {
+                Media3RavuPackedLite(it.step1, Media3PackedLut(it.lutWidth, it.lutHeight, media3RavuLutPlanes(it.lut)))
+            }
+        }
     }
-    return Media3RavuLutPlanes(high, low, min, range)
-}
-
-/** Decodes what the shader's `lut()` returns for one packed value (tests mirror the GLSL). */
-internal fun media3RavuLutDecode(planes: Media3RavuLutPlanes, index: Int): Float {
-    val q = (planes.high[index].toInt() and 0xff) * 256 + (planes.low[index].toInt() and 0xff)
-    return q / 65535f * planes.range + planes.min
-}
-
-private val ravuSources = ConcurrentHashMap<String, Any>()
-
-/** Translated once per scaler: a [Media3RavuSource] or a [Media3RavuZoomSource]. */
-private fun ravuSource(context: Context, scaler: String): Any? = ravuSources[scaler] ?: run {
-    val resource = MPV_IMAGE_SHADERS[scaler]?.resourceId ?: return null
-    val text = runCatching { context.resources.openRawResource(resource).bufferedReader().use { it.readText() } }.getOrNull()
-        ?: return null
-    val source: Any = (if (scaler.startsWith("ravu_zoom")) media3RavuZoomSource(text) else media3RavuSource(text)) ?: return null
-    source.also { ravuSources[scaler] = it }
 }
 
 /** RAVU-Lite 2x or RAVU-Zoom, fitted to the output size like the other Media3 upscalers. */
@@ -165,6 +243,11 @@ internal class Media3RavuEffect(
     private val scaler: String,
     private val outputWidth: Int,
     private val outputHeight: Int,
+    private val preferSingleChannelLuma: Boolean = true,
+    // Injectable only for the existing GL audit's same-filter setup-failure reference.
+    private val createDirectFit: () -> Media3SinglePassProgram = {
+        Media3SinglePassProgram.create(RAVU_HEADER + RAVU_DIRECT_FIT)
+    },
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) == (inputWidth to inputHeight)
@@ -175,107 +258,169 @@ internal class Media3RavuEffect(
         // network family with a 288-row LUT.
         val key = if (scaler.startsWith("ravu_zoom") && media3MaxTextureSize() < MEDIA3_RAVU_ZOOM_LUT_ROWS) "ravu_lite_r3" else scaler
         return when (val source = ravuSource(context, key)) {
-            is Media3RavuSource -> Media3RavuShaderProgram(useHdr, source, outputWidth, outputHeight)
-            is Media3RavuZoomSource -> Media3RavuZoomShaderProgram(useHdr, source, outputWidth, outputHeight)
-            else -> throw VideoFrameProcessingException("RAVU shader $scaler unavailable")
+            is Media3RavuPackedLite -> Media3RavuShaderProgram(useHdr, source, outputWidth, outputHeight, preferSingleChannelLuma, createDirectFit)
+            is Media3RavuPackedZoom -> Media3RavuZoomShaderProgram(useHdr, source, outputWidth, outputHeight)
+            null -> throw VideoFrameProcessingException("RAVU shader $scaler unavailable")
         }
     }
 }
 
+/** Configuration-time audit only; no GL queries or per-frame bookkeeping. */
+internal interface Media3RavuLumaFormat {
+    val lumaFormat: Media3IntermediateFormat?
+    val usesDirectFit: Boolean
+}
+
 private class Media3RavuShaderProgram(
     useHighPrecision: Boolean,
-    source: Media3RavuSource,
+    source: Media3RavuPackedLite,
     private val outputWidth: Int,
     private val outputHeight: Int,
-) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
+    private val preferSingleChannelLuma: Boolean,
+    private val createDirectFit: () -> Media3SinglePassProgram,
+) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1), Media3RavuLumaFormat {
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
-    private val step1 = media3GlProgram(RAVU_HEADER + RAVU_LUT_HEADER + source.step1 + RAVU_STEP1_MAIN)
-    private val step2 = media3GlProgram(RAVU_HEADER + RAVU_STEP2)
-    private val fit = media3GlProgram(RAVU_HEADER + RAVU_FIT)
-    private val planes = media3RavuLutPlanes(source.lut)
-    private val lutHigh = media3LutTexture(planes.high, source.lutWidth, source.lutHeight)
-    private val lutLow = media3LutTexture(planes.low, source.lutWidth, source.lutHeight)
+    private val planes = source.lut.planes
+    private val resources = media3LutGlResources(
+        source.fragments,
+        listOf(
+            Media3LutUpload(planes.high, source.lut.width, source.lut.height),
+            Media3LutUpload(planes.low, source.lut.width, source.lut.height),
+        ),
+    )
+    private val passes = Media3SinglePassProgram.forPasses(resources, listOf(
+        Media3FullscreenPassSpec(listOf("uLutHigh", "uLutLow")),
+        Media3FullscreenPassSpec(),
+        Media3FullscreenPassSpec(auxiliaryName = "uLuma"),
+    ))
+    private val step1 = passes[0]
+    private val step2 = passes[1]
+    private val fit = passes[2]
+    private var directFit: Media3SinglePassProgram? = null
+    private var directFitAttempted = false
+    private var downscale = 1f
+    private val step1Uniforms: () -> Unit = {
+        step1.setFloat("uLutMin", planes.min)
+        step1.setFloat("uLutRange", planes.range)
+    }
+    private val step2Uniforms: () -> Unit = {}
+    private val fitUniforms: () -> Unit = {
+        fit.setFloat("uRavu", if (ravuActive) 1f else 0f)
+        fit.setVec2("uLumaSize", inputWidth * 2f, inputHeight * 2f)
+        fit.setFloat("uDownscale", downscale)
+    }
     private var inputWidth = 1
     private var inputHeight = 1
     private var ravuActive = false
     private var intermediate: Media3Intermediate? = null
     private var luma: Media3Intermediate? = null
+    override val lumaFormat: Media3IntermediateFormat? get() = luma?.format
+    override val usesDirectFit: Boolean get() = configured && !ravuActive && directFit != null
+    private var configured = false
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        val (width, height) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
+        // Both the active two-target path and the no-intermediate fallback
+        // retain their configuration while geometry and the GL program agree.
+        if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
+            return Size(width, height)
         releaseIntermediates()
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
-        val (width, height) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
         ravuActive = minOf(width.toDouble() / inputWidth, height.toDouble() / inputHeight) >= MEDIA3_RAVU_MIN_SCALE
-        if (ravuActive) {
-            intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision)
-            luma = media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision)
-            step2.setSamplerTexIdUniform("uTexSampler", checkNotNull(intermediate).texture, 0)
+        try {
+            if (ravuActive) {
+                val capabilities = media3CurrentGlCapabilities()
+                intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision, capabilities)
+                // Step 2 stores replicated luminance; fit observes only .r.
+                // Keep the original high-precision path and compatible fallback.
+                luma = if (preferSingleChannelLuma && !useHighPrecision) {
+                    media3NeuralLumaIntermediate(inputWidth * 2, inputHeight * 2, allowCompatibleFallback = true)
+                } else media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision, capabilities)
+                es3 = capabilities.es3
+            }
+            // 2x grid texels per output pixel: above 1 the 2x luma is downscaled (MPV: dscale).
+            downscale = maxOf(1f, inputWidth * 2f / width)
+            step1.configure(inputWidth, inputHeight, 1f)
+            step2.configure(inputWidth, inputHeight, 1f)
+            fit.configure(inputWidth, inputHeight, 1f)
+            if (!ravuActive) {
+                // No extra link for active-only playback. A recoverable setup failure
+                // retains the original fit for this GL program's entire lifetime.
+                if (!directFitAttempted) {
+                    directFitAttempted = true
+                    directFit = try {
+                        createDirectFit()
+                    } catch (_: VideoFrameProcessingException) {
+                        null
+                    } catch (_: IllegalStateException) {
+                        null
+                    }
+                }
+                directFit?.configure(inputWidth, inputHeight, 1f)
+            }
+            configured = true
+        } catch (t: Throwable) {
+            media3ShaderRollback(t) { releaseIntermediates() }
+            throw t
         }
-        val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
-        step1.setSamplerTexIdUniform("uLutHigh", lutHigh, 1)
-        step1.setSamplerTexIdUniform("uLutLow", lutLow, 2)
-        step1.setFloatsUniformIfPresent("uInputSize", inputSize)
-        step1.setFloatsUniformIfPresent("uLutMin", floatArrayOf(planes.min))
-        step1.setFloatsUniformIfPresent("uLutRange", floatArrayOf(planes.range))
-        step2.setFloatsUniformIfPresent("uInputSize", inputSize)
-        fit.setFloatsUniformIfPresent("uInputSize", inputSize)
-        fit.setFloatsUniformIfPresent("uRavu", floatArrayOf(if (ravuActive) 1f else 0f))
-        fit.setFloatsUniformIfPresent("uLumaSize", floatArrayOf(inputWidth * 2f, inputHeight * 2f))
-        // 2x grid texels per output pixel: above 1 the 2x luma is downscaled (MPV: dscale).
-        fit.setFloatsUniformIfPresent("uDownscale", floatArrayOf(maxOf(1f, inputWidth * 2f / width)))
         return Size(width, height)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        check(configured)
         try {
-            val outputFbo = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0) }[0]
-            val viewport = IntArray(4).also { GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0) }
-            media3LinearFilter(inputTexId)
             val intermediate = intermediate
             val luma = luma
             if (ravuActive && intermediate != null && luma != null) {
-                // Pass 1: four 2x luma values per source pixel.
-                GlUtil.focusFramebufferUsingCurrentContext(intermediate.fbo, inputWidth, inputHeight)
-                step1.use()
-                step1.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-                media3DrawQuad(step1)
-                // Pass 2: each 2x pixel takes its quarter of the source pixel.
-                GlUtil.focusFramebufferUsingCurrentContext(luma.fbo, inputWidth * 2, inputHeight * 2)
-                step2.use()
-                media3DrawQuad(step2)
-                media3LinearFilter(luma.texture)
+                frameTargets.render(es3) {
+                    // Pass 1: four 2x luma values per source pixel.
+                    focus(intermediate.fbo, inputWidth, inputHeight)
+                    step1.draw(inputTexId, 0f, step1Uniforms)
+                    // Pass 2: each 2x pixel takes its quarter of the source pixel.
+                    focus(luma.fbo, inputWidth * 2, inputHeight * 2)
+                    step2.draw(intermediate.texture, 0f, step2Uniforms)
+                    output()
+                    drawFit(inputTexId, luma.texture)
+                }
+            } else {
+                // The inactive fit is plain clamped bilinear RGB. Keep the original
+                // fit as the same-filter fallback if the specialized link failed.
+                val direct = directFit?.takeUnless { ravuActive }
+                if (direct != null) direct.draw(inputTexId, 0f, step2Uniforms)
+                else drawFit(inputTexId, luma?.texture?.takeIf { ravuActive } ?: inputTexId)
             }
-            // Pass 3: bilinear RGB fitted to the output, plus the RAVU luma change.
-            GlUtil.focusFramebufferUsingCurrentContext(outputFbo, viewport[2], viewport[3])
-            fit.use()
-            fit.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            fit.setSamplerTexIdUniform("uLuma", luma?.texture?.takeIf { ravuActive } ?: inputTexId, 1)
-            media3DrawQuad(fit)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
     }
 
+    private fun drawFit(inputTexId: Int, lumaTexture: Int) {
+        // Bilinear RGB fitted to the output, plus the RAVU luma change.
+        fit.drawWithAuxiliary(inputTexId, lumaTexture, 0f, fitUniforms)
+    }
+
     override fun release() {
-        super.release()
         try {
-            releaseIntermediates()
-            GlUtil.deleteTexture(lutHigh)
-            GlUtil.deleteTexture(lutLow)
-            step1.delete()
-            step2.delete()
-            fit.delete()
+            media3ReleaseShaderResources({ super.release() }, { releaseIntermediates() }, {
+                val old = directFit
+                directFit = null
+                old?.release()
+            }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
     }
 
     private fun releaseIntermediates() {
-        intermediate?.release()
-        luma?.release()
+        configured = false
+        val oldIntermediate = intermediate
+        val oldLuma = luma
         intermediate = null
         luma = null
+        media3ReleaseShaderResources({ oldIntermediate?.release() }, { oldLuma?.release() })
     }
 
 }
@@ -288,8 +433,13 @@ internal fun media3DrawQuad(program: GlProgram) {
 }
 
 internal fun media3GlProgram(fragment: String, vertex: String = RAVU_VERTEX): GlProgram = try {
-    GlProgram(vertex, media3FragmentSamplerPrecision(fragment)).apply {
-        setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+    val program = GlProgram(vertex, media3FragmentSamplerPrecision(fragment))
+    try {
+        program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+        program
+    } catch (failure: Throwable) {
+        media3ShaderRollback(failure) { program.delete() }
+        throw failure
     }
 } catch (e: GlUtil.GlException) {
     throw VideoFrameProcessingException(e)
@@ -301,73 +451,55 @@ internal fun media3LinearFilter(texture: Int) {
     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
 }
 
-/**
- * RGBA8 LUT plane. NEAREST reads exact texel centers like MPV's `//!FILTER NEAREST`; LINEAR stays
- * exact across the two planes because the 16-bit decode is linear in both bytes.
- */
-internal fun media3LutTexture(bytes: ByteArray, width: Int, height: Int, filter: Int = GLES20.GL_NEAREST): Int {
-    val id = IntArray(1).also { GLES20.glGenTextures(1, it, 0) }[0]
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, filter)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, filter)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-    GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-    val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { position(0) }
-    GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer)
-    try { GlUtil.checkGlError() } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
-    return id
-}
-
 /** RAVU-Zoom: one pass at the fitted output size, luma change added to bilinear RGB. */
 private class Media3RavuZoomShaderProgram(
     useHighPrecision: Boolean,
-    source: Media3RavuZoomSource,
+    source: Media3RavuPackedZoom,
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
-    private val zoom = media3GlProgram(RAVU_HEADER + RAVU_ZOOM_LUT_HEADER + source.glsl + RAVU_ZOOM_MAIN)
-    private val planesA = media3RavuLutPlanes(source.lut.values)
-    private val planesB = media3RavuLutPlanes(source.lutAr.values)
-    private val textures = intArrayOf(
-        media3LutTexture(planesA.high, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
-        media3LutTexture(planesA.low, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
-        media3LutTexture(planesB.high, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
-        media3LutTexture(planesB.low, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
+    private val planesA = source.lut.planes
+    private val planesB = source.lutAr.planes
+    private val resources = media3LutGlResources(
+        source.fragments,
+        listOf(
+            Media3LutUpload(planesA.high, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
+            Media3LutUpload(planesA.low, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
+            Media3LutUpload(planesB.high, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
+            Media3LutUpload(planesB.low, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
+        ),
     )
+    private val zoom = Media3SinglePassProgram.forLuts(resources,
+        listOf("uLutAHigh", "uLutALow", "uLutBHigh", "uLutBLow"))
+    private val configureUniforms: () -> Unit = {
+        zoom.setVec2("uLutA", planesA.min, planesA.range)
+        zoom.setVec2("uLutB", planesB.min, planesB.range)
+    }
+
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        listOf("uLutAHigh", "uLutALow", "uLutBHigh", "uLutBLow").forEachIndexed { i, name ->
-            zoom.setSamplerTexIdUniform(name, textures[i], i + 1)
-        }
-        zoom.setFloatsUniformIfPresent("uInputSize", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
-        zoom.setFloatsUniformIfPresent("uLutA", floatArrayOf(planesA.min, planesA.range))
-        zoom.setFloatsUniformIfPresent("uLutB", floatArrayOf(planesB.min, planesB.range))
-        return media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight).let { Size(it.first, it.second) }
+        val (w, h) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
+        zoom.configure(inputWidth, inputHeight, 1f)
+        return Size(w, h)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
-            media3LinearFilter(inputTexId)
-            zoom.use()
-            zoom.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            media3DrawQuad(zoom)
+            zoom.draw(inputTexId, 0f, configureUniforms)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
     }
 
     override fun release() {
-        super.release()
         try {
-            textures.forEach(GlUtil::deleteTexture)
-            zoom.delete()
+            media3ReleaseShaderResources({ super.release() }, { zoom.release() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
     }
 }
 
-private const val RAVU_VERTEX = """#version 100
+internal const val RAVU_VERTEX = """#version 100
 attribute vec4 aFramePosition;
 varying vec2 vTexSamplingCoord;
 void main() {
@@ -448,6 +580,14 @@ void main() {
   float y = uDownscale > 1.001 ? downscaledLuma() : texture2D(uLuma, vTexSamplingCoord).r;
   vec3 color = base + uRavu * (y - lumaOf(base));
   gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}
+"""
+
+// Separate program: the active fit retains its exact original compiler input.
+private const val RAVU_DIRECT_FIT = """
+void main() {
+  vec3 base = texture2D(uTexSampler, vTexSamplingCoord).rgb;
+  gl_FragColor = vec4(clamp(base, 0.0, 1.0), 1.0);
 }
 """
 

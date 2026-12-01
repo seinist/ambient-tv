@@ -9,7 +9,8 @@ import org.junit.Test
 
 /** Fixes from the 26.10. audit: Media3 chain, filter budget, gamma fusion, audio restart and route reset. */
 class AuditFixes2610Test {
-    @After fun reset() = AudioCodecRejects.clear()
+    private val rejects = AudioCodecRejects()
+    @After fun reset() = rejects.clear()
 
     @Test fun automaticEmptyChainUpdatesInsteadOfRestarting() {
         // H1: ABR/SD-HD/mini-player/budget changes keep playing; only a user change restarts.
@@ -73,14 +74,14 @@ class AuditFixes2610Test {
     }
 
     @Test fun clearingOutputRejectsKeepsSourceFacts() {
-        AudioCodecRejects.reject("eac3")
-        AudioCodecRejects.markDtsCoreMissing()
-        val before = AudioCodecRejects.version
-        AudioCodecRejects.clearOutputRejects()
-        assertTrue(AudioCodecRejects.version > before)
-        assertTrue(AudioCodecRejects.dtsCoreMissing)
-        val after = AudioCodecRejects.version
-        AudioCodecRejects.clearOutputRejects()
-        assertEquals("nothing to clear, no re-plan", after, AudioCodecRejects.version)
+        rejects.reject("eac3")
+        rejects.markDtsCoreMissing()
+        val before = rejects.version
+        rejects.clearOutputRejects()
+        assertTrue(rejects.version > before)
+        assertTrue(rejects.dtsCoreMissing)
+        val after = rejects.version
+        rejects.clearOutputRejects()
+        assertEquals("nothing to clear, no re-plan", after, rejects.version)
     }
 }

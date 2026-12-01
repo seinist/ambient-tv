@@ -4,6 +4,8 @@
 #   pin_mpv_deps.sh prefetch <buildscripts>
 #       Before download-deps.sh: downloads the source tarballs its depinfo.sh names and checks
 #       their SHA-256 (MPV_DEP_SHA256_<file>). download-deps.sh skips directories that exist.
+#   pin_mpv_deps.sh verify <buildscripts>
+#       Verify all cached archive receipts without downloading (standalone/offline builds).
 #   pin_mpv_deps.sh pin <buildscripts>
 #       After download-deps.sh: moves the git dependencies it cloned from their default branch
 #       (mpv, libplacebo, dav1d, libass) and the freetype2 tag to the pinned commits
@@ -15,38 +17,59 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EXTERNAL_VERSIONS="$ROOT/gradle/external-versions.properties"
-external_version() { sed -n "s/^$1=//p" "$EXTERNAL_VERSIONS" | head -n 1; }
+external_version() {
+  # Pin keys contain dots and other literal filename characters, not regexes.
+  awk -v key="$1=" 'index($0,key)==1 { value=substr($0,length(key)+1); n++ }
+    END { if(n!=1) exit 1; print value }' "$EXTERNAL_VERSIONS"
+}
 fail() { echo "pin_mpv_deps: $*" >&2; exit 4; }
 
-usage="usage: pin_mpv_deps.sh prefetch|pin <mpv-android buildscripts dir>"
+usage="usage: pin_mpv_deps.sh prefetch|verify|pin <mpv-android buildscripts dir>"
 MODE="${1:?$usage}"
 BUILDSCRIPTS="${2:?$usage}"
 DEPS="$BUILDSCRIPTS/deps"
 [[ -f "$EXTERNAL_VERSIONS" ]] || fail "missing $EXTERNAL_VERSIONS"
 
-fetch_tarball() {
-  local dir="$1" url="$2" file expected actual download
-  [[ -d "$DEPS/$dir" ]] && return 0
+fetch_tarball() (
+  local dir="$1" url="$2" file expected actual target stage installed=0
   file="$(basename "$url")"
-  expected="$(external_version "MPV_DEP_SHA256_$file")"
-  [[ -n "$expected" ]] || fail "no SHA-256 pin for $file (add MPV_DEP_SHA256_$file to $EXTERNAL_VERSIONS)"
-  mkdir -p "$DEPS"
-  download="$DEPS/.$file.download"
-  echo "Fetching $file"
-  curl -fsSL --retry 3 --connect-timeout 20 "$url" -o "$download"
-  actual="$(sha256sum "$download" | cut -d ' ' -f1)"
-  if [[ "$actual" != "$expected" ]]; then
-    rm -f "$download"
-    fail "checksum mismatch for $file: expected $expected, got $actual"
+  expected="$(external_version "MPV_DEP_SHA256_$file")" || fail "missing or duplicate SHA-256 pin for $file"
+  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || fail "missing or invalid SHA-256 pin for $file"
+  target="$DEPS/$dir"
+  if [[ -L "$target" || ( -e "$target" && ! -d "$target" ) ]]; then
+    fail "invalid dependency directory: $target"
   fi
-  # Extract next to the target and move it in place: an interrupted run must not leave a
-  # directory that download-deps.sh would then accept as complete.
-  rm -rf "$DEPS/$dir.partial"
-  mkdir "$DEPS/$dir.partial"
-  tar -xf "$download" -C "$DEPS/$dir.partial" --strip-components=1
-  mv "$DEPS/$dir.partial" "$DEPS/$dir"
-  rm -f "$download"
-}
+  # A receipt records the verified source archive, not the current contents
+  # of the (intentionally patched/built) source tree. Old unmarked trees must
+  # be refreshed once; a changed pin must never reuse the previous sources.
+  if [[ -f "$target/.ambient-archive-sha256" && ! -L "$target/.ambient-archive-sha256" &&
+        "$(<"$target/.ambient-archive-sha256")" == "$expected" ]]; then
+    return 0
+  fi
+  [[ "$MODE" != verify ]] || fail "unverified cached archive for $dir; run prefetch first"
+  mkdir -p "$DEPS"
+  stage="$(mktemp -d "$DEPS/.${dir}.prefetch.XXXXXX")"
+  trap 'status=$?; if [[ -d "$stage/previous" && "$installed" == 0 ]]; then
+    if [[ -e "$target" || -L "$target" ]] || ! mv "$stage/previous" "$target"; then
+      echo "Dependency recovery needed: $stage/previous" >&2; exit 1
+    fi
+  fi; rm -rf -- "$stage"; exit "$status"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  echo "Fetching $file"
+  curl -fsSL --retry 3 --connect-timeout 20 "$url" -o "$stage/archive"
+  actual="$(sha256sum "$stage/archive" | cut -d ' ' -f1)"
+  [[ "$actual" == "$expected" ]] || fail "checksum mismatch for $file: expected $expected, got $actual"
+  # Verify and extract before moving any previous sources. The receipt is
+  # published together with the complete new tree, never before extraction.
+  mkdir "$stage/source"
+  tar -xf "$stage/archive" -C "$stage/source" --strip-components=1
+  rm -f -- "$stage/source/.ambient-archive-sha256"
+  printf '%s\n' "$expected" > "$stage/source/.ambient-archive-sha256"
+  if [[ -d "$target" ]]; then mv "$target" "$stage/previous"; fi
+  mv "$stage/source" "$target"
+  installed=1
+)
 
 prefetch() {
   [[ -f "$BUILDSCRIPTS/include/depinfo.sh" ]] || fail "missing $BUILDSCRIPTS/include/depinfo.sh"
@@ -66,7 +89,7 @@ prefetch() {
 pin_git() {
   local dir="$1" key want have
   key="MPV_DEP_$(printf '%s' "$dir" | tr 'a-z' 'A-Z')_COMMIT"
-  want="$(external_version "$key")"
+  want="$(external_version "$key")" || fail "missing or duplicate $key in $EXTERNAL_VERSIONS"
   [[ "$want" =~ ^[0-9a-f]{40}$ ]] || fail "missing or invalid $key in $EXTERNAL_VERSIONS"
   [[ -d "$DEPS/$dir/.git" ]] || fail "$DEPS/$dir is not a git checkout (did download-deps.sh run?)"
   have="$(git -C "$DEPS/$dir" rev-parse HEAD)"
@@ -83,11 +106,14 @@ pin_git() {
 }
 
 pin() {
+  # The ordinary build calls pin even when downloads are explicitly skipped.
+  local MODE=verify
+  prefetch
   for dir in mpv libplacebo dav1d libass freetype2; do pin_git "$dir"; done
 }
 
 case "$MODE" in
-  prefetch) prefetch ;;
+  prefetch|verify) prefetch ;;
   pin) pin ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac

@@ -923,15 +923,22 @@ internal fun LibraryContent(
             initialFirstVisibleItemIndex = middleStart + if (restoreArmed) restoreListIndex else 0,
         )
         com.ambient.tv.ui.common.BrowseStartupViewport(rowListState, state.rowKeys, followFirstItem, firstIndex = middleStart)
-        com.ambient.tv.ui.common.RegisterBrowseFocusRows(rowListState, state.rowKeys.map { rowKey ->
-            rowKey to when {
-                rowKey.startsWith(HOME_OFFLINE_ROW_PREFIX) -> listOf(rowKey.removePrefix(HOME_OFFLINE_ROW_PREFIX))
-                rowKey in state.tvRows -> listOf(if (rowKey.startsWith("recent-tv")) ChannelsTileKey else GuideTileKey) +
-                    state.tvRows[rowKey]?.items.orEmpty().map { "${it.channel.sourceId}:${it.channel.uuid}" }
-                rowKey.startsWith("shortcut:") -> listOf(rowKey.removePrefix("shortcut:"))
-                else -> state.rows.firstOrNull { it.id == rowKey }?.items.orEmpty().map { it.ratingKey }
+        // Focus/progress/hero updates must not reconstruct every row's key list.
+        val browseFocusRows = remember(state.rowKeys, state.rows, state.tvRows) {
+            // Preserve first-match semantics even if a provider supplies duplicate row IDs.
+            val mediaRowsById = HashMap<String, com.ambient.tv.ui.common.ContentRowData>(state.rows.size)
+            state.rows.forEach { row -> mediaRowsById.putIfAbsent(row.id, row) }
+            state.rowKeys.map { rowKey ->
+                rowKey to when {
+                    rowKey.startsWith(HOME_OFFLINE_ROW_PREFIX) -> listOf(rowKey.removePrefix(HOME_OFFLINE_ROW_PREFIX))
+                    rowKey in state.tvRows -> listOf(if (rowKey.startsWith("recent-tv")) ChannelsTileKey else GuideTileKey) +
+                        state.tvRows[rowKey]?.items.orEmpty().map { "${it.channel.sourceId}:${it.channel.uuid}" }
+                    rowKey.startsWith("shortcut:") -> listOf(rowKey.removePrefix("shortcut:"))
+                    else -> mediaRowsById[rowKey]?.items.orEmpty().map { it.ratingKey }
+                }
             }
-        }, firstIndex = middleStart)
+        }
+        com.ambient.tv.ui.common.RegisterBrowseFocusRows(rowListState, browseFocusRows, firstIndex = middleStart)
         val initialRow = state.rows.getOrNull(restoreRowIndex)
         // Seed the first actual tile before the sidebar's first focus handoff, not after it.
         // Cached startup state may still contain yesterday's focused key in Loaded.
@@ -2184,13 +2191,12 @@ private fun HomeStaticImage(
                     .requestHeaders(headers)
                     .build()
             }
-            AsyncImage(
+            com.ambient.tv.ui.display.HdrArtworkImage(
                 // Follows hero focus like the backdrop; must not evict the row cards.
                 imageLoader = com.ambient.tv.backdropImageLoader(context),
                 model = request,
                 contentDescription = null,
                 contentScale = contentScale,
-                colorFilter = com.ambient.tv.ui.display.rememberUiHdrBitmapColorFilter(),
                 modifier = Modifier.fillMaxSize(),
             )
         }

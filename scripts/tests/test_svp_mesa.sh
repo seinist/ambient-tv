@@ -11,6 +11,7 @@ case "$group" in
     tests=(
       'resident_vulkan::tests::resident_upstream_subpixel_filters_match_phase_planes'
       'resident_vulkan::synthesis_tests::coverage_and_sad_masks_match_upstream'
+      'resident_vulkan::synthesis_tests::quality_source_cache_matches_direct_samples_and_differences'
       'resident_vulkan::synthesis_tests::all_synthesis_equations_match_reference'
       'resident::tests::resident_motion_matches_unpruned_scalar_search'
       'motion::tests::vulkan_candidate_costs_match_cpu'
@@ -43,6 +44,9 @@ case "$group" in
   uploads)
     tests=(
       'gpu::tests::hd_staged_input_is_bounded_and_rejected_index_can_be_reused'
+      'gpu::tests::missed_readback_deadline_marks_stalled_and_retires_without_waiting'
+      'gpu::tests::identical_source_alias_survives_retirement_retry_and_reuse'
+      'gpu::tests::recycled_linear_prepass_matches_fresh_texture_with_new_pixels'
       'gpu::tests::texture_upload_round_trip_at_video_resolutions'
     ) ;;
   *) echo "Unknown Mesa test group: $group" >&2; exit 2 ;;
@@ -50,6 +54,27 @@ esac
 # Exact names must exist: cargo otherwise succeeds with zero tests.
 inventory="$(cargo "${cargo_args[@]}" -- --ignored --list)"
 failed=()
+# A software-Vulkan test that dies from a signal reports nothing but the signal.
+# Re-run it once under gdb, when available, so the log names the crashing frame.
+crash_backtrace() {
+    local name="$1" binary
+    command -v gdb >/dev/null || return 0
+    binary="$(cargo "${cargo_args[@]}" --no-run 2>&1 | sed -n 's/^ *Executable unittests src\/lib.rs (\(.*\))$/\1/p' | tail -n 1)"
+    [[ -n "$binary" && -x "$binary" ]] || binary="native/ambientsvp/$binary"
+    [[ -x "$binary" ]] || { echo "No test binary for a crash backtrace"; return 0; }
+    echo "Stack limit: $(ulimit -s) KiB; re-running $name under gdb"
+    gdb -q -batch -ex 'set pagination off' -ex 'handle SIGPIPE nostop noprint pass' -ex run \
+        -ex 'info threads' -ex 'bt 48' -ex 'print $_siginfo._sifields._sigfault.si_addr' \
+        -ex 'info registers' -ex 'x/12i $rip' \
+        --args "$binary" "$name" --ignored --exact --nocapture 2>&1 | tail -n 140 || true
+}
+run_test() {
+    local status=0
+    "$@" || status=$?
+    # 128+signal from the shell, or cargo's own failure after a signalled test binary.
+    if ((status != 0)); then crash_backtrace "$name"; fi
+    return "$status"
+}
 for spec in "${tests[@]}"; do
     name="${spec%%|*}"
     if ! grep -Fxq "$name: test" <<<"$inventory"; then
@@ -62,7 +87,7 @@ for spec in "${tests[@]}"; do
         if ! AMBIENT_SVP_BENCH_ALGORITHM="${spec#*|}" cargo "${cargo_args[@]}" "$name" -- --ignored --exact --nocapture; then
             failed+=("$spec")
         fi
-    elif ! cargo "${cargo_args[@]}" "$name" -- --ignored --exact --nocapture; then
+    elif ! run_test cargo "${cargo_args[@]}" "$name" -- --ignored --exact --nocapture; then
         failed+=("$spec")
     fi
     echo "::endgroup::"

@@ -8,14 +8,14 @@ import com.ambient.tv.R
 
 /**
  * Native Android vectors from RetroArch's XMB Monochrome theme (CC BY 4.0), with the original
- * Ambient TV C128 artwork retained because upstream provides no corresponding SVG source.
+ * Ambient TV C128 and original expanded-system icons retained alongside those assets.
  * Controller, handheld and computer silhouettes keep the source geometry and use the current
  * Ambient TV theme's tint. Provenance and reproduction instructions are recorded in
  * third_party_assets/game_system_icons; attribution is also available in the About settings.
  */
 object GameSystemIcons {
     val supportedSystemIds: Set<String> = setOf(
-        "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx", "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu", "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4", "pet", "cbm2", "a7800", "a5200", "sega32x"
+        "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx", "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu", "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4", "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision"
     )
 
     @DrawableRes
@@ -51,6 +51,16 @@ object GameSystemIcons {
         "a7800" -> R.drawable.game_system_a7800
         "a5200" -> R.drawable.game_system_a5200
         "sega32x" -> R.drawable.game_system_sega32x
+        "doom" -> R.drawable.game_system_doom
+        "quake" -> R.drawable.game_system_quake
+        "quake2" -> R.drawable.game_system_quake2
+        "pokemini" -> R.drawable.game_system_pokemini
+        "intellivision" -> R.drawable.game_system_intellivision
+        "jaguar" -> R.drawable.game_system_jaguar
+        "3do" -> R.drawable.game_system_3do
+        "vectrex" -> R.drawable.game_system_vectrex
+        "odyssey2" -> R.drawable.game_system_odyssey2
+        "colecovision" -> R.drawable.game_system_colecovision
         else -> R.drawable.game_library_console
     }
 }

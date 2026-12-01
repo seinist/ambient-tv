@@ -17,6 +17,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,8 @@ class GameLibraryWork @Inject constructor(
     private var active: Request? = null
     private var metadataFailedGames = 0
     private var firstMetadataFailureReason: String? = null
+
+    init { entryAdmission.ownerInitialized() }
 
     private fun persist() {
         // This is a tiny bounded queue of local IDs, not ROM paths or credentials.
@@ -98,6 +101,13 @@ class GameLibraryWork @Inject constructor(
     internal fun removeQueued(folderId: String) {
         requests.removeAll { it.folderId == folderId }
         persist()
+    }
+
+    /** A foreground entry is specifically for durable scans, not unrelated management jobs. */
+    private fun resumeEntry(ensureForeground: Boolean) {
+        if (requests.isEmpty()) return
+        resumePending()
+        if (ensureForeground) ensureForeground()
     }
 
     /** Called at application start and after every scan/management job, including cancellation. */
@@ -251,9 +261,31 @@ class GameLibraryWork @Inject constructor(
     companion object {
         private const val PREFS = "game_folder_work"
         private const val KEY = "requests"
+        private val entryAdmission = GameLibraryEntryAdmission()
 
         fun hasPending(context: Context): Boolean =
             decode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)).isNotEmpty()
+
+        /** SharedPreferences may still be loading from disk at cold start. Keep the
+         * durable queue probe off Main; the singleton and its mutations remain Main-owned.
+         * A newly enqueued request resumes itself, so a false probe cannot strand new work. */
+        suspend fun resumePersistedAtEntry(
+            context: Context,
+            work: () -> GameLibraryWork,
+        ) {
+            resumePersistedGameWorkIfPending(
+                probe = { entryAdmission.shouldAcquire { hasPending(context.applicationContext) } },
+                resume = { work().resumeEntry(ensureForeground = false) },
+            )
+        }
+
+        /** onResume owns Android's foreground-service start opportunity. If the cold IO
+         * preflight has not completed, use the original synchronous probe as a fallback.
+         * Once the sole queue writer exists, consult its current state, not cached disk data. */
+        fun resumePersistedAtForegroundEntry(context: Context, work: () -> GameLibraryWork) {
+            if (!entryAdmission.shouldAcquire { hasPending(context.applicationContext) }) return
+            work().resumeEntry(ensureForeground = true)
+        }
 
         internal fun retryDelay(error: Exception, attempt: Int): Long? {
             if (attempt >= 2 || error !is IOException) return null
@@ -287,5 +319,34 @@ class GameLibraryWork @Inject constructor(
                 }
             }.distinct()
         }.getOrDefault(emptyList())
+    }
+}
+
+/** A cancelled asynchronous preflight must not acquire the queue owner after its probe completes. */
+internal suspend fun resumePersistedGameWorkIfPending(
+    probe: () -> Boolean,
+    resume: () -> Unit,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+) {
+    if (!withContext(ioDispatcher) { probe() }) return
+    withContext(mainDispatcher) { resume() }
+}
+
+/** A cold probe is only reusable until the process singleton that owns all queue mutations
+ * is constructed. Never retain a Context, Activity, or dependency-injection owner here. */
+internal class GameLibraryEntryAdmission {
+    @Volatile private var ownerReady = false
+    @Volatile private var coldPending: Boolean? = null
+
+    fun ownerInitialized() { ownerReady = true }
+
+    fun shouldAcquire(probe: () -> Boolean): Boolean {
+        if (ownerReady) return true
+        val cached = coldPending
+        if (cached != null) return cached || ownerReady
+        val pending = probe()
+        coldPending = pending
+        return pending || ownerReady
     }
 }

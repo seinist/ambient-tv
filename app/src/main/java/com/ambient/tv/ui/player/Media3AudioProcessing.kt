@@ -83,12 +83,20 @@ object Media3AudioProcessing {
         }
         session.routeChanged = { _, _ -> reconfigure("route") }
         val listener = object : Player.Listener {
+            private var lastItem = player.currentMediaItem
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                val previous = lastItem
+                lastItem = mediaItem
+                if (previous != null && previous != mediaItem) session.resetAudioSource()
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 val format = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.firstNotNullOfOrNull { group ->
                     (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat)
                 } ?: playerRef.get()?.audioFormat ?: tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }?.getTrackFormat(0)
                 // Unsupported tracks are never selected. Keep their source codec/channels so
                 // local recovery and diagnostics can distinguish E-AC-3 from a silent file.
+                if (format != null) session.selectAudioStream(com.ambient.tv.ui.player.audio.media3AudioStreamKey(format))
                 session.sourceCodec = format?.let { codecKey(it.sampleMimeType) ?: normalizeSourceCodec(it.codecs) ?: it.sampleMimeType }
                 session.sourceChannels = format?.channelCount?.takeIf { it > 0 }
                 if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }) {
@@ -137,18 +145,15 @@ object Media3AudioProcessing {
                     override fun supportsFormat(format: Format): Boolean = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
                     override fun getFormatSupport(format: Format): Int {
                         if (format.sampleMimeType != MimeTypes.AUDIO_RAW) {
-                            if (session.audioOnly || session.forceStereoPcm) return AudioSink.SINK_FORMAT_UNSUPPORTED
+                            if (session.audioOnly) return AudioSink.SINK_FORMAT_UNSUPPORTED
                             val key = codecKey(format.sampleMimeType)
                             // Format support is queried on ExoPlayer's playback thread. Do not
                             // overwrite the monitored route here: that would hide the transition
                             // from the main-thread callback responsible for reconfiguring the sink.
                             val route = AudioPassthroughPolicy.probeCached(context).copy(mpvAvailable = session.route.mpvAvailable)
-                            val plan = planAudioOutput(
-                                if (session.forcedChannelsFailed) session.options.withoutForcing() else session.options,
-                                key, route, session.backend, session.sourcePassthrough,
-                                rejectedCodecs = AudioCodecRejects.snapshot(),
-                            )
-                            if (!plan.encoded || key == null || key !in plan.spdifCodecs) {
+                            val plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 },
+                                routeOverride = route, streamKey = com.ambient.tv.ui.player.audio.media3AudioStreamKey(format))
+                            if (plan.mode != AudioOutputMode.PASSTHROUGH || key == null || key !in plan.spdifCodecs) {
                                 return AudioSink.SINK_FORMAT_UNSUPPORTED
                             }
                         }

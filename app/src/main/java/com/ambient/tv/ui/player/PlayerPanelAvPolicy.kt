@@ -203,3 +203,8 @@ internal fun media3FiltersUnavailableReason(
     !sdrEffectsAllowed -> Media3FiltersUnavailableReason.SOURCE
     else -> null
 }
+
+/** One rule for every audio editor (global defaults, LiveTV profiles): VLC has night
+ * mode exactly where Android DynamicsProcessing is available; other renderers always. */
+internal fun audioEditorSupportsNight(backend: String, vlcNightAvailable: Boolean): Boolean =
+    backend != "vlc" || vlcNightAvailable

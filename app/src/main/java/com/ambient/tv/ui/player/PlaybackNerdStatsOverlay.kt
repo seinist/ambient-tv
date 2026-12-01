@@ -78,9 +78,9 @@ data class NerdStatsOverlayLabels(
     val decoderDrops: String = "Decoder drops",
     val fps: String = "FPS",
     val hardwareDecode: String = "Hardware decode",
-    val audioOutput: String = "Audio output",
+    val audioOutput: String = "Output plan",
     val bitstream: String = "Bitstream",
-    val active: String = "Active",
+    val active: String = "Planned (unconfirmed)",
     val audioUnderruns: String = "Audio underruns",
     val lostAudioBuffers: String = "Lost audio buffers",
     val playedAudioBuffers: String = "Played audio buffers",
@@ -129,9 +129,9 @@ internal fun nerdStatsOverlayLabels(context: Context): NerdStatsOverlayLabels = 
     decoderDrops = context.getString(R.string.player_nerd_decoder_drops),
     fps = context.getString(R.string.player_nerd_fps),
     hardwareDecode = context.getString(R.string.player_nerd_hardware_decode),
-    audioOutput = context.getString(R.string.player_info_audio_output),
+    audioOutput = context.getString(R.string.audio_route_output_plan),
     bitstream = context.getString(R.string.player_nerd_bitstream),
-    active = context.getString(R.string.player_nerd_bitstream_active),
+    active = context.getString(R.string.audio_route_bitstream_unconfirmed),
     audioUnderruns = context.getString(R.string.player_nerd_audio_underruns),
     lostAudioBuffers = context.getString(R.string.player_nerd_lost_audio_buffers),
     playedAudioBuffers = context.getString(R.string.player_nerd_played_audio_buffers),
@@ -312,14 +312,22 @@ internal fun buildMpvNerdOverlayModel(
         formatNerdBitrate(snapshot.audioBitrateBitsPerSecond)?.let {
             add(statsNerdRow("audioBitrate", labels.audioBitrate, it, graphValue = (snapshot.audioBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
-        snapshot.audioOutputFormat?.takeIf { it.isNotBlank() }?.let {
-            add(statsNerdRow("ao", labels.ao, it))
-        }
+        val outputFormat = snapshot.audioOutputFormat?.takeIf { it.isNotBlank() }
+        outputFormat?.let { add(statsNerdRow("ao", labels.ao, it)) }
         audioOutputModeLabel(labels, audioOutputMode)?.let {
             add(statsNerdRow("audioOutput", labels.audioOutput, it))
         }
-        if (audioOutputMode != null && audioOutputMode != AudioOutputMode.PCM) {
-            add(statsNerdRow("bitstream", labels.bitstream, labels.active))
+        // MPV's AO format is renderer evidence, not proof of receiver decoding.
+        val encoded = outputFormat?.startsWith("spdif", ignoreCase = true)
+        val plannedEncoded = audioOutputMode?.let { it != AudioOutputMode.PCM }
+        if (encoded == true || plannedEncoded == true) {
+            val value = when (encoded) {
+                true -> requireNotNull(outputFormat).substringBefore(" · ")
+                false -> labels.modePcm
+                null -> labels.active
+            }
+            add(statsNerdRow("bitstream", labels.bitstream, value,
+                warn = encoded != null && plannedEncoded != null && encoded != plannedEncoded))
         }
         formatNerdSeconds(snapshot.avSyncSeconds)?.let { sync ->
             val warn = snapshot.avSyncSeconds?.let { kotlin.math.abs(it) > 0.125 } == true
@@ -543,7 +551,7 @@ fun BoxScope.PlaybackNerdStatsOverlay(
         audioConversion?.let { statsNerdRow("audioConversion", stringResource(R.string.audio_conversion_location), it) },
     ) + settingRows.second)
     val systemRows = visible(model.system)
-    val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.NERDS, BackgroundPlaybackSession.activeHandle(),
+    val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.NERDS, BackgroundPlaybackSession.activeHandle()) {
         (model.video + model.audio + model.system).mapNotNull { row ->
             val unit = when (row.metricId) {
                 "videoBitrate", "audioBitrate", "networkThroughput" -> "Mbit/s"
@@ -561,7 +569,8 @@ fun BoxScope.PlaybackNerdStatsOverlay(
             StatisticsGraphValue(row.metricId, title = title, unit = unit, value = row.graphValue,
                 issue = row.warn || (row.metricId == "bufferHealth" && row.graphValue?.let { it < 0.5 } == true),
                 estimated = row.metricId == "networkThroughput")
-        })
+        }
+    }
     if (videoRows.isEmpty() && audioRows.isEmpty() && systemRows.isEmpty() && series.isEmpty()) return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.NERDS, prefs.statisticsCardPosition("nerds"))
     val allRows = videoRows.map { R.string.player_nerd_section_video to it } +

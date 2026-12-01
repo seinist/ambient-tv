@@ -33,6 +33,7 @@ internal class GameVulkanSurfaceHost(
     context: Context,
     private val retro: GLRetroView,
     private val outputTransfer: GameVulkanTransferMode,
+    private val vulkanCore: Boolean,
     private val onFormats: (GameVulkanSurfaceFormats) -> Unit,
     private val onNativeStatus: (GameVulkanSdrStatus) -> Unit,
     private val onFullscreenLost: () -> Unit,
@@ -43,17 +44,28 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var generation = 0L
     // Surface callbacks, unlike settings updates, invalidate actual native window ownership.
     @Volatile private var surfaceRevision = 0L
+    // Unlike a resize, destruction/recreation invalidates all format
+    // measurements, even if Android recycles the Surface wrapper object.
+    @Volatile private var windowRevision = 0L
     // A re-enabled diagnostic must attach even if a previous detach never ran.
     @Volatile private var diagnosticRevision = 0L
     @Volatile private var probeSerial = 0L
+    @Volatile private var windowRetirementRevision = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
+    private val fullscreenRequests = GameVulkanFullscreenRequests()
+    private val fullscreenGateFailures = GameVulkanGateFailureBarrier()
     @Volatile private var disposed = false
     // A rejected retirement may retain a live native window.
     @Volatile private var nativeAttached = false
     @Volatile private var nativeSdrDiagnostic = false
+    // UI thread: a disabled diagnostic may still have queued/in-flight
+    // GL attachment work. Keep destruction's retirement obligation for
+    // the lifetime of this host, not just while the toggle is enabled.
+    private var nativeDiagnosticEverEnabled = false
     @Volatile private var nativeIntegerScaling = false
     @Volatile private var nativeIntegerScalingAuto = false
     @Volatile private var nativeShaderPreset = ""
+    @Volatile private var softwareNormalizerPreset = ""
     // A previous preset's presenting status is not evidence for the next one.
     @Volatile private var presetRevision = 0L
     private val presentationEvidence = GameVulkanPresentationEvidence()
@@ -66,13 +78,20 @@ internal class GameVulkanSurfaceHost(
     fun readNativeStatus(): GameVulkanSdrStatus {
         if (!disposed && nativeSdrDiagnostic && !surfaceMatchesMode)
             return GameVulkanSdrStatus(1)
-        return presentationEvidence.read(::evidenceKey) {
+        if (fullscreenGateFailures.blocked() && evidenceKey() != null)
+            return GameVulkanSdrStatus(9)
+        val status = presentationEvidence.read(::evidenceKey) {
             LibretroDroid.getNativeSdrVulkanStatus()
         }
+        // A queue rejection on the UI thread or a driver exception on
+        // the GL thread may arrive while native status is being read.
+        return if (fullscreenGateFailures.blocked() && evidenceKey() != null)
+            GameVulkanSdrStatus(9) else status
     }
 
     private fun confirmed(status: GameVulkanSdrStatus): Boolean =
-        GameVulkanTransferGate.frameConfirmed(outputTransfer, status) &&
+        !fullscreenGateFailures.blocked() &&
+            GameVulkanTransferGate.frameConfirmed(outputTransfer, status) &&
             (nativeShaderPreset.isEmpty() || status.shaderPresenting) &&
             presentationEvidence.isAccepted(evidenceKey())
     // Never treat a manual PQ/HLG selection as core source evidence.
@@ -85,7 +104,9 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var fullscreenSurfaceReady = false
     @Volatile private var surfaceMatchesMode = false
     private val surfaceWatchdog = GameVulkanSurfaceWatchdog()
+    private var watchdogTimeout: Runnable? = null
     private var lastStatus = GameVulkanSdrStatus()
+    private var lastObservedHdrKey: GameVulkanPresentationEvidence.Key? = null
 
     private val probeSurface = SurfaceView(context).apply {
         isFocusable = false
@@ -104,6 +125,8 @@ internal class GameVulkanSurfaceHost(
         probeSurface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
                 if (disposed) return
+                windowRevision++
+                windowRetirementRevision++
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
@@ -119,6 +142,10 @@ internal class GameVulkanSurfaceHost(
                 if (disposed) return
                 // Resize revokes the old presentation before another frame may
                 // skip GLES. The tiny capability probe never qualifies.
+                if (activeSurface !== holder.surface) {
+                    windowRevision++
+                    windowRetirementRevision++
+                }
                 surfaceRevision++
                 generation++
                 surfaceMatchesMode = GameVulkanSurfaceWatchdog.matchesMode(fullscreenVisible, width, height)
@@ -132,6 +159,8 @@ internal class GameVulkanSurfaceHost(
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 if (disposed) return
+                windowRevision++
+                windowRetirementRevision++
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
@@ -162,6 +191,20 @@ internal class GameVulkanSurfaceHost(
     /** Sample the actual presentation for handheld ambient fill, including native Vulkan WSI. */
     fun presentationSurface(): SurfaceView = presentation
 
+    /**
+     * UI eligibility uses the confirmed full-size surface only. A 16px diagnostic,
+     * a requested swapchain or a stale result from a previous preset is not output.
+     * Reuse the game's existing status sample rather than issue a second JNI query.
+     */
+    fun confirmedUiHdrTransfer(): GameVulkanTransferMode? =
+        outputTransfer.takeIf {
+            !disposed && isAttachedToWindow && isShown && fullscreenRequested &&
+                fullscreenVisible && fullscreenSurfaceReady && presentation === probeSurface &&
+                activeSurface?.isValid == true && confirmedCoreTransfer == outputTransfer &&
+                outputTransfer != GameVulkanTransferMode.SDR &&
+                isCurrentGameHdrObservation(lastObservedHdrKey, evidenceKey()) && confirmed(lastStatus)
+        }
+
     fun updateDisplayHdr(info: GameHdrDisplayCapabilities) {
         if (disposed || displayHdr == info) return
         displayHdr = info
@@ -180,12 +223,14 @@ internal class GameVulkanSurfaceHost(
     }
 
     /** A known bundled Slang preset, or empty for the fast raw-Pixel output. */
-    fun updateShaderPreset(path: String?) {
+    fun updateShaderPreset(path: String?, normalizer: String? = null) {
         val selected = path.orEmpty()
-        if (disposed || nativeShaderPreset == selected) return
+        val normalization = normalizer.orEmpty()
+        if (disposed || (nativeShaderPreset == selected && softwareNormalizerPreset == normalization)) return
         presetRevision++
         generation++
         nativeShaderPreset = selected
+        softwareNormalizerPreset = normalization
         // Revoke both a visible surface and a previously armed promotion.
         // A new preset requires fresh proof and an explicit fullscreen choice.
         val wasRequested = fullscreenRequested || fullscreenVisible
@@ -220,13 +265,33 @@ internal class GameVulkanSurfaceHost(
 
     fun updateSourceContract(transfer: GameVulkanTransferMode?) {
         if (disposed || confirmedCoreTransfer == transfer) return
+        val transition = GameVulkanTransferGate.sourceTransition(
+            nativeSdrDiagnostic, outputTransfer, vulkanCore, confirmedCoreTransfer, transfer,
+        )
+        // Revoke the old generation before publishing the new source code.
+        // A queued GL event must not reuse the previous presentation proof.
+        if (transition == GameVulkanTransferGate.SourceTransition.RESET_PRESENTATION ||
+            transition == GameVulkanTransferGate.SourceTransition.DISABLE_DIAGNOSTIC) generation++
         confirmedCoreTransfer = transfer
-        if (nativeSdrDiagnostic && outputTransfer != GameVulkanTransferMode.SDR &&
-            confirmedCoreTransfer != outputTransfer) {
-            setNativeSdrDiagnostic(false)
-            onDiagnosticLost()
-        } else if (nativeSdrDiagnostic) {
-            tryProbe()
+        when (transition) {
+            GameVulkanTransferGate.SourceTransition.NONE -> Unit
+            GameVulkanTransferGate.SourceTransition.DISABLE_DIAGNOSTIC -> {
+                setNativeSdrDiagnostic(false)
+                onDiagnosticLost()
+            }
+            GameVulkanTransferGate.SourceTransition.REPROBE -> tryProbe()
+            GameVulkanTransferGate.SourceTransition.RESET_PRESENTATION -> {
+                val wasRequested = fullscreenRequested || fullscreenVisible
+                fullscreenRequested = false
+                // Retire on the GL thread before the next probe attaches.
+                // Keep the request pending if the native detach is rejected.
+                windowRetirementRevision++
+                demoteToProbe()
+                if (wasRequested) onFullscreenLost()
+                lastStatus = GameVulkanSdrStatus(1)
+                onNativeStatus(lastStatus)
+                tryProbe()
+            }
         }
     }
 
@@ -241,8 +306,10 @@ internal class GameVulkanSurfaceHost(
         // before exposing a newly enabled diagnostic.
         generation++
         diagnosticRevision++
+        if (enabled) nativeDiagnosticEverEnabled = true
         nativeSdrDiagnostic = enabled
         if (!enabled) {
+            windowRetirementRevision++
             setFullscreenRequested(false)
             detachNativeSdrSurface()
             onNativeStatus(GameVulkanSdrStatus())
@@ -271,8 +338,10 @@ internal class GameVulkanSurfaceHost(
     fun observeNativeStatus(@Suppress("UNUSED_PARAMETER") observed: GameVulkanSdrStatus) {
         // Any delayed observation (including OFF/fallback) belongs to its old
         // generation. Read current acknowledged evidence for every phase.
+        val observedKey = evidenceKey()
         val status = readNativeStatus()
         val frameConfirmed = confirmed(status)
+        lastObservedHdrKey = observedKey.takeIf { frameConfirmed && it == evidenceKey() }
         val lostPresentation = surfaceWatchdog.observeConfirmation(frameConfirmed)
         lastStatus = status
         if (fullscreenVisible && (GameVulkanFullscreenPolicy.mustFallback(status) ||
@@ -291,13 +360,13 @@ internal class GameVulkanSurfaceHost(
         }
         setNativeFullscreenGate(GameVulkanFullscreenPolicy.canSkipGles(
             fullscreenRequested, fullscreenVisible, fullscreenSurfaceReady && confirmed(lastStatus), lastStatus, outputTransfer,
-        ))
+        ), statusPoll = true)
     }
 
     private fun promoteToFullscreen() {
         if (fullscreenVisible || disposed || !nativeSdrDiagnostic ||
             !confirmed(lastStatus)) return
-        setNativeFullscreenGate(false)
+        if (!setNativeFullscreenGate(false)) return
         fullscreenSurfaceReady = false
         surfaceMatchesMode = false
         generation++
@@ -315,20 +384,30 @@ internal class GameVulkanSurfaceHost(
         onNativeStatus(lastStatus)
     }
 
+    private fun clearSurfaceWatchdogTimeout() {
+        watchdogTimeout?.let { main.removeCallbacks(it) }
+        watchdogTimeout = null
+    }
+
     private fun refreshSurfaceWatchdog() {
+        clearSurfaceWatchdogTimeout()
         val attempt = surfaceWatchdog.advance()
         if (!fullscreenVisible || disposed) return
-        main.postDelayed({
-            if (surfaceWatchdog.shouldDemote(attempt, !disposed && fullscreenVisible,
+        val timeout = Runnable {
+            watchdogTimeout = null
+            if (surfaceWatchdog.timeoutExpired(attempt, !disposed && fullscreenVisible,
                     fullscreenSurfaceReady && confirmed(readNativeStatus()))) {
                 fullscreenRequested = false
                 demoteToProbe()
                 onFullscreenLost()
             }
-        }, 5000L)
+        }
+        watchdogTimeout = timeout
+        main.postDelayed(timeout, 5000L)
     }
 
     private fun demoteToProbe() {
+        clearSurfaceWatchdogTimeout()
         setNativeFullscreenGate(false)
         fullscreenSurfaceReady = false
         if (!fullscreenVisible) return
@@ -341,15 +420,28 @@ internal class GameVulkanSurfaceHost(
         probeSurface.layoutParams = LayoutParams(1, 1, Gravity.BOTTOM or Gravity.END)
     }
 
+    /** Only the GL thread may retire the actual native window. */
+    private fun retireNativeAttachment(): Boolean {
+        presentationEvidence.revokeAccepted()
+        // A rejected detach cannot prove absence of ownership, even if
+        // the prior bookkeeping was false.
+        nativeAttached = true
+        val retired = surfaceWork.retireAttachment(
+            disableFullscreen = { LibretroDroid.setNativeVulkanFullscreenActive(false) },
+            detach = { LibretroDroid.setNativeSdrVulkanSurface(null) },
+        )
+        nativeAttached = !retired
+        if (!retired) Timber.w("Native Vulkan window retirement was rejected")
+        return retired
+    }
+
     private fun detachNativeSdrSurface(): CountDownLatch? {
         if (!canProbe) return null
         val done = CountDownLatch(1)
         return runCatching { retro.queueEvent {
             try {
-                LibretroDroid.setNativeVulkanFullscreenActive(false)
-                if (LibretroDroid.setNativeSdrVulkanSurface(null)) nativeAttached = false
+                retireNativeAttachment()
             } finally {
-                surfaceWork.detached()
                 done.countDown()
             }
         } }.map { done }.getOrNull()
@@ -357,9 +449,8 @@ internal class GameVulkanSurfaceHost(
 
     private fun awaitNativeDetach() {
         if (!canProbe) return
-        val mustWait = nativeAttached || nativeSdrDiagnostic
+        if (!nativeDiagnosticEverEnabled && !nativeAttached) return
         val done = detachNativeSdrSurface()
-        if (!mustWait) return
         val retired = done != null && runCatching {
             done.await(SURFACE_DETACH_WAIT_MS, TimeUnit.MILLISECONDS)
         }.getOrDefault(false) && !nativeAttached
@@ -367,18 +458,41 @@ internal class GameVulkanSurfaceHost(
             SURFACE_DETACH_WAIT_MS)
     }
 
-    private fun setNativeFullscreenGate(enabled: Boolean) {
-        if (!canProbe) return
-        val token = generation
-        runCatching { retro.queueEvent {
+    private fun setNativeFullscreenGate(enabled: Boolean, statusPoll: Boolean = false): Boolean {
+        if (!canProbe) return false
+        val admission = fullscreenGateFailures.admit(enabled)
+        val ticket = fullscreenRequests.request(generation, admission.enable, statusPoll) ?: return true
+        return runCatching { retro.queueEvent {
+            if (!fullscreenRequests.begin(ticket)) return@queueEvent
             // The native backend additionally checks success of the exact frame
             // being rendered. A delayed UI status never suppresses a failed frame.
-            LibretroDroid.setNativeVulkanFullscreenActive(
-                enabled && !disposed && token == generation && nativeSdrDiagnostic &&
-                    fullscreenRequested && fullscreenVisible && fullscreenSurfaceReady &&
-                    confirmed(readNativeStatus()),
+            val applied = presentationEvidence.applyFullscreenGate(
+                current = ::evidenceKey,
+                apply = {
+                    LibretroDroid.setNativeVulkanFullscreenActive(
+                        ticket.enable && !disposed && ticket.generation == generation && nativeSdrDiagnostic &&
+                            fullscreenRequested && fullscreenVisible && fullscreenSurfaceReady &&
+                            confirmed(readNativeStatus()),
+                    )
+                },
+                retire = ::retireNativeAttachment,
             )
-        } }
+            if (applied) {
+                fullscreenGateFailures.completed(admission)
+            } else {
+                fullscreenGateFailures.failed()
+                Timber.w("Native Vulkan fullscreen gate failed; presentation proof revoked")
+                main.post {
+                    if (!disposed) onNativeStatus(readNativeStatus())
+                }
+            }
+        } }.onFailure {
+            fullscreenRequests.enqueueFailed(ticket)
+            if (!ticket.enable) {
+                fullscreenGateFailures.failed()
+                Timber.w(it, "Native Vulkan fullscreen disable could not be queued")
+            }
+        }.isSuccess
     }
 
     private fun tryProbe() {
@@ -386,20 +500,40 @@ internal class GameVulkanSurfaceHost(
         val surface = activeSurface?.takeIf { it.isValid } ?: return
         val token = generation
         val revision = surfaceRevision
+        val window = windowRevision
         val diagnostic = diagnosticRevision
+        val retirement = windowRetirementRevision
         val serial = ++probeSerial
         val caps = displayHdr
         val shaderRevision = presetRevision
         val shaderPath = nativeShaderPreset
+        val normalizerPath = softwareNormalizerPreset
         val key = GameVulkanPresentationEvidence.Key(token, revision, shaderRevision)
         fun current() = !disposed && serial == probeSerial && token == generation &&
-            revision == surfaceRevision && activeSurface === surface && surface.isValid
+            revision == surfaceRevision && window == windowRevision && activeSurface === surface && surface.isValid
         runCatching {
             retro.queueEvent {
                 // Coalesce superseded probes while preserving the GL FIFO lifecycle boundary.
                 // A real SurfaceChanged is a new revision even if Android reuses its object.
                 if (!current()) return@queueEvent
-                val bits = surfaceWork.cachedFormats(revision, caps) ?: runCatching {
+                // A failed native detach may still own the old WSI
+                // surface. Do not query or attach it as the new source.
+                if (!surfaceWork.retireForSourceRevision(
+                        retirement, nativeAttached, ::retireNativeAttachment)) {
+                    // Even a superseded metadata poll may have attempted
+                    // native retirement for this same generation. Revoke
+                    // its positive proof immediately, not only when latest.
+                    presentationEvidence.finishAttempt(key, evidenceKey(), current(), false)
+                    main.post {
+                        if (current()) {
+                            onFormats(GameVulkanSurfaceFormats())
+                            onNativeStatus(readNativeStatus())
+                        }
+                    }
+                    return@queueEvent
+                }
+                if (!current()) return@queueEvent
+                var bits = surfaceWork.cachedFormats(revision, caps, window) ?: runCatching {
                     val eotfs = if (caps.hdr10 || caps.hlg || caps.hdr10Plus || caps.dolbyVision) {
                         1 or (if (caps.hdr10) 2 else 0) or (if (caps.hlg) 4 else 0)
                     } else 0
@@ -410,40 +544,45 @@ internal class GameVulkanSurfaceHost(
                         eotfs,
                     )
                     surfaceWork.rememberFormats(revision, caps,
-                        LibretroDroid.probeVulkanSurfaceFormats(surface))
+                        LibretroDroid.probeVulkanSurfaceFormats(surface), window)
                 }.getOrDefault(0)
                 if (nativeSdrDiagnostic && surfaceMatchesMode && current()) {
                     val accepted = runCatching {
-                        val attach = surfaceWork.needsAttachment(revision, diagnostic) ||
+                        val attach = surfaceWork.needsAttachment(revision, diagnostic, window) ||
                             LibretroDroid.getNativeSdrVulkanStatus() and 1 == 0
-                        if (attach) LibretroDroid.setNativeVulkanFullscreenActive(false)
+                        if (attach) {
+                            presentationEvidence.revokeAccepted()
+                            LibretroDroid.setNativeVulkanFullscreenActive(false)
+                        }
                         // The setters retain native compatibility/retirement checks. A
                         // shader, scaling or metadata change is not itself a new window.
-                        LibretroDroid.setNativeVulkanCoreSourceTransfer(
-                            confirmedCoreTransfer?.nativeCode ?: 0,
-                        )
+                        GameVulkanTransferGate.probeCoreSourceTransfer(vulkanCore, confirmedCoreTransfer)
+                            ?.let(LibretroDroid::setNativeVulkanCoreSourceTransfer)
                         LibretroDroid.setNativeVulkanIntegerScalingAuto(nativeIntegerScalingAuto)
                         LibretroDroid.setNativeVulkanIntegerScaling(nativeIntegerScaling)
                         LibretroDroid.setNativeVulkanOutputTransfer(outputTransfer.nativeCode)
-                        if (!LibretroDroid.setNativeVulkanShaderPreset(shaderPath) || !current()) {
+                        if (!LibretroDroid.setSoftwareVulkanNormalizerPreset(normalizerPath) ||
+                            !LibretroDroid.setNativeVulkanShaderPreset(shaderPath) || !current()) {
                             false
                         } else if (attach) {
                             // A failed replacement can retain the old window.
                             nativeAttached = true
                             val attached = LibretroDroid.setNativeSdrVulkanSurface(surface)
-                            if (attached) surfaceWork.attached(revision, diagnostic)
+                            if (attached) surfaceWork.attached(revision, diagnostic, window)
                             else surfaceWork.detached()
                             attached
                         } else {
                             true
                         }
                     }.getOrDefault(false)
-                    if (current() && evidenceKey() == key) {
-                        presentationEvidence.record(key, accepted)
-                        if (!accepted) {
-                            surfaceWork.detached()
-                            runCatching { LibretroDroid.setNativeVulkanFullscreenActive(false) }
-                        }
+                    val latest = current()
+                    if (presentationEvidence.finishAttempt(key, evidenceKey(), latest, accepted)) {
+                        // JNI may have changed native ownership even when a newer
+                        // Surface or probe superseded this operation during the call.
+                        // Retire before the next queued GL operation can attach.
+                        // A rejected retirement must not publish capabilities
+                        // from the window that may still be owned natively.
+                        if (!retireNativeAttachment()) bits = 0
                     }
                 }
                 main.post {
@@ -468,6 +607,6 @@ internal class GameVulkanSurfaceHost(
         activeSurface = null
         generation++
         surfaceWatchdog.advance()
-        if (nativeSdrDiagnostic || nativeAttached) awaitNativeDetach()
+        awaitNativeDetach()
     }
 }

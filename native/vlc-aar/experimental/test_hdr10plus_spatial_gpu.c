@@ -440,7 +440,8 @@ int main(void)
     uint16_t *yplane=calloc(width*height,sizeof(*yplane));
     uint16_t *uvplane=calloc(width*height/2,sizeof(*uvplane));
     float *expected_pixels=calloc(width*height*4,sizeof(*expected_pixels));
-    assert(yplane && uvplane && expected_pixels);
+    float *packed_pixels=calloc(width*height*4,sizeof(*packed_pixels));
+    assert(yplane && uvplane && expected_pixels && packed_pixels);
     m=(struct ambient_hdrplus){.window_count=3,.version=1,.target_nits=203.f};
     for(unsigned i=0;i<3;i++){
         m.windows[i]=(struct ambient_hdrplus_window){.tone_mapping=true,.knee_x=1.f,
@@ -504,6 +505,7 @@ int main(void)
             .planes={{.texture=yt,.components=1,.component_mapping={0,-1,-1,-1},.flipped=flipped},
                 {.texture=ct,.components=2,.component_mapping={1,2,-1,-1},.shift_x=shift_x,.shift_y=shift_y,.flipped=flipped}}};
         planar.color.hdr.max_luma=1000.f;
+        const struct pl_frame packed_source=planar;
         struct pl_frame invalid=planar;
         invalid.planes[1].component_mapping[0]=2;
         assert(!ambient_hdrplus_spatial_render(gpu,log,&state,&invalid,&target,&m));
@@ -518,6 +520,7 @@ int main(void)
         assert(pl_tex_download(gpu,pl_tex_transfer_params(.tex=readback,.ptr=pixels)));
         for(int i=0;i<width*height*4;i++)if(i%4!=3)
             assert(isfinite(pixels[i]) && fabsf(pixels[i]-expected_pixels[i])<0.003f);
+        memcpy(packed_pixels,pixels,width*height*4*sizeof(*pixels));
         // 10-bit planar FFmpeg Vulkan output (low bits), using identical
         // codewords and chroma positions. Verify the actual rendered pixels.
         uint16_t *up=calloc(width*height/4,sizeof(*up)),*vp=calloc(width*height/4,sizeof(*vp));
@@ -546,12 +549,22 @@ int main(void)
         assert(pl_tex_download(gpu,pl_tex_transfer_params(.tex=readback,.ptr=pixels)));
         for(int i=0;i<width*height*4;i++)if(i%4!=3)
             assert(isfinite(pixels[i]) && fabsf(pixels[i]-expected_pixels[i])<0.003f);
+        // Switch back to the two-plane layout with the same dispatch/LUT.
+        // The cached pipeline must not retain the separate V binding.
+        planar=packed_source;
+        assert(ambient_hdrplus_spatial_render(gpu,log,&state,&planar,&target,&m));
+        assert(planar.num_planes==1 && planar.planes[0].texture==state.output);
+        sh=pl_dispatch_begin(state.dispatch);
+        pl_shader_sample_direct(sh,pl_sample_src(.tex=state.output));
+        assert(pl_dispatch_finish(state.dispatch,pl_dispatch_params(.shader=&sh,.target=readback)));
+        assert(pl_tex_download(gpu,pl_tex_transfer_params(.tex=readback,.ptr=pixels)));
+        assert(!memcmp(pixels,packed_pixels,width*height*4*sizeof(*pixels)));
         pl_gpu_finish(gpu);
         pl_tex_destroy(gpu,&y3);pl_tex_destroy(gpu,&u3);pl_tex_destroy(gpu,&v3);
         free(up);free(vp);
         pl_tex_destroy(gpu,&yt);pl_tex_destroy(gpu,&ct);pl_tex_destroy(gpu,&rgb);
     }
-    free(yplane);free(uvplane);free(expected_pixels);
+    free(yplane);free(uvplane);free(expected_pixels);free(packed_pixels);
     // Swapchain metadata can be source mastering values. Require independent
     // display capability and a matching >=10-bit target surface.
     struct pl_frame characterized={.color=pl_color_space_hdr10};

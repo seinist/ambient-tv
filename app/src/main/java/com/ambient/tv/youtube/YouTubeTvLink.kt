@@ -34,10 +34,13 @@ import timber.log.Timber
 class YouTubeTvLink @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: AppPreferences,
-    private val engine: SmartTubeEngine,
+    private val engineProvider: dagger.Lazy<SmartTubeEngine>,
 ) : DefaultLifecycleObserver {
+    // The disabled receiver is still a lifecycle observer, but must not construct SmartTube
+    // and its local progress/database dependencies just to find out that it is disabled.
+    private val engine: SmartTubeEngine get() = engineProvider.get()
     private val main = Handler(Looper.getMainLooper())
-    private val control = Executors.newSingleThreadExecutor { Thread(it, "youtube-link-control").apply { isDaemon = true } }
+    private val control = com.ambient.tv.util.idleSerialExecutor("youtube-link-control")
     @Volatile private var foreground = false
     @Volatile private var running = false
     private var listener: Thread? = null

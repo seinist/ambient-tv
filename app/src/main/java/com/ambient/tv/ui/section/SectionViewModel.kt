@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.domain.model.MediaItem
-import com.ambient.tv.domain.model.MediaTag
 import com.ambient.tv.domain.repository.MediaRepository
 import com.ambient.tv.ui.common.PlexRefreshBus
 import com.ambient.tv.data.browse.BrowseWorkBudget
@@ -533,7 +532,7 @@ class SectionViewModel @Inject constructor(
         val rows = recommendationRows(sourceItems)
         val focusedRecommendationRow = (if (bufferedFocus != null) bufferedFocus.rowId else focusedRecommendationRowId ?: preferences.sectionFocusRow(focusStateKey()))
             ?.takeIf { rowId -> focused != null && rows.any { row -> row.id == rowId && row.items.any { focused in it.allRatingKeys } } }
-        val collections = collectionEntries(sourceItems, sort, order)
+        val collections = sectionCollectionEntries(sourceItems, sort, order)
         return SectionUiState.Loaded(
             title = title,
             page = page,
@@ -597,49 +596,18 @@ class SectionViewModel @Inject constructor(
 
 
     private fun recommendationRows(items: List<MediaItem>): List<RecommendationRow> {
-        val inProgress = sectionContinueWatching(onDeck, items).take(24)
-        val recentlyAdded = items.sortedByDescending { it.addedAt ?: 0L }.take(24)
-        val recentlyReleased = items.filter { !it.originallyAvailableAt.isNullOrBlank() }
-            .sortedByDescending { it.originallyAvailableAt }.take(24)
-        val unwatched = items.filterNot { it.isWatched }.sortedByDescending { it.rating ?: it.audienceRating ?: it.criticRating?.div(10.0) ?: 0.0 }.take(24)
+        val inProgress = sectionContinueWatching(onDeck, items, limit = 24)
+        val recentlyAdded = sectionTopRanked(items, 24) { it.addedAt ?: 0L }
+        val recentlyReleased = sectionTopRanked(items, 24) { it.originallyAvailableAt?.takeIf(String::isNotBlank) }
+        val unwatched = sectionTopRanked(items, 24) {
+            if (it.isWatched) null else it.rating ?: it.audienceRating ?: it.criticRating?.div(10.0) ?: 0.0
+        }
         return buildList {
             if (inProgress.isNotEmpty()) add(RecommendationRow("continue", context.getString(R.string.home_continue_watching), inProgress))
             if (recentlyAdded.isNotEmpty()) add(RecommendationRow("recent-added", context.getString(R.string.home_recently_added), recentlyAdded))
             if (recentlyReleased.isNotEmpty()) add(RecommendationRow("recent-released", context.getString(R.string.home_recently_released), recentlyReleased))
             if (unwatched.isNotEmpty()) add(RecommendationRow("unwatched", context.getString(R.string.library_recommend_unwatched), unwatched))
         }
-    }
-
-    private fun collectionEntries(items: List<MediaItem>, sort: SectionSort, order: SectionSortOrder): List<CollectionEntry> {
-        val groups = linkedMapOf<String, Pair<MediaTag, MutableList<MediaItem>>>()
-        items.forEach { item -> item.collections.forEach { tag ->
-            val id = tag.id ?: return@forEach
-            groups.getOrPut(id) { tag to mutableListOf() }.second += item
-        } }
-        val entries = groups.map { (id, pair) ->
-            val members = pair.second
-            CollectionEntry(
-                id = id,
-                title = pair.first.name,
-                itemCount = members.size,
-                representative = members.maxByOrNull { it.addedAt ?: 0L } ?: members.first(),
-                newestAddedAt = members.maxOfOrNull { it.addedAt ?: 0L },
-                lastViewedAt = members.maxOfOrNull { it.lastViewedAt ?: 0L }?.takeIf { it > 0L },
-                plays = members.sumOf { it.viewCount ?: 0 },
-            )
-        }
-        val comparator = when (sort) {
-            SectionSort.TITLE -> compareBy<CollectionEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
-            SectionSort.YEAR, SectionSort.RELEASE_DATE -> compareBy<CollectionEntry> { it.representative.year ?: Int.MIN_VALUE }
-            SectionSort.RECENTLY_ADDED -> compareBy<CollectionEntry> { it.newestAddedAt ?: 0L }
-            SectionSort.RECENTLY_VIEWED -> compareBy<CollectionEntry> { it.lastViewedAt ?: 0L }
-            SectionSort.RATING -> compareBy<CollectionEntry> { it.representative.librarySortRating() }
-            SectionSort.CRITIC_RATING -> compareBy<CollectionEntry> { it.representative.librarySortCritic() }
-            SectionSort.AUDIENCE_RATING -> compareBy<CollectionEntry> { it.representative.librarySortAudience() }
-            SectionSort.DURATION -> compareBy<CollectionEntry> { it.representative.durationMs ?: 0L }
-            SectionSort.PLAYS -> compareBy<CollectionEntry> { it.plays }
-        }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-        return entries.sortedWith(if (order == SectionSortOrder.ASCENDING) comparator else comparator.reversed())
     }
 
     companion object {

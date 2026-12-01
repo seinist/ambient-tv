@@ -34,6 +34,7 @@ struct Slot {
     std::optional<Submission> submission;
     Pool::Ticket ticket{};
     VkCommandBuffer cmd{};
+    RetiredCommandRecording recording;
     VkSemaphore reclaimed{};
     VkFence reclaim_fence{};
     void *texture{};
@@ -61,6 +62,11 @@ struct ambient_ahb_owner {
     VkCommandPool command_pool{};
     VkPipelineCache pipeline_cache{};
     Pool pool;
+    // Outlives all slots and their copied dispatch tables.
+    DeviceMemoryPropertiesCache memory_properties;
+    TargetFormatCache target_formats;
+    RawP010Capabilities raw_p010_capabilities;
+    ambient::vulkan::VideoImageAllocationLedger image_budget;
     std::array<Slot, slot_count> slots;
     bool failed{};
     bool retired{};
@@ -84,10 +90,17 @@ struct ambient_ahb_owner {
         D(images, create_sampler, CreateSampler); D(images, destroy_sampler, DestroySampler);
         I(targets, format_properties, GetPhysicalDeviceFormatProperties);
         I(targets, image_format_properties, GetPhysicalDeviceImageFormatProperties);
+        targets.shared_formats = &target_formats;
         images.format_properties = targets.format_properties;
         I(images, image_format_properties, GetPhysicalDeviceImageFormatProperties2);
+        images.shared_p010 = &raw_p010_capabilities;
         I(targets, memory_properties, GetPhysicalDeviceMemoryProperties);
         images.memory_properties = targets.memory_properties;
+        images.shared_memory = targets.shared_memory = &memory_properties;
+        // Track the actual allocation sizes, but do not reject valid active
+        // slots using an estimated fraction of the physical heap. The real
+        // allocator and existing bounded OOM recovery govern admission.
+        images.shared_budget = targets.shared_budget = &image_budget;
         targets.create_image = images.create_image; targets.destroy_image = images.destroy_image;
         targets.allocate_memory = images.allocate_memory; targets.free_memory = images.free_memory;
         targets.bind_image = images.bind_image; targets.create_view = images.create_view;
@@ -143,24 +156,58 @@ struct ambient_ahb_owner {
             pipeline_cache = VK_NULL_HANDLE;
         for (size_t i = 0; i < slot_count; ++i) {
             slots[i].cmd = buffers[i];
-            slots[i].cache.emplace(c.physical, c.device, images, targets, samples,
-                                   ShaderCode{c.vert_words, c.vert_bytes},
-                                   ShaderCode{c.frag_words, c.frag_bytes}, pipeline_cache);
+            init_cache(slots[i]);
         }
         return true;
     }
 
+    void init_cache(Slot &s) {
+        s.recording.invalidate();
+        s.cache.emplace(c.physical, c.device, images, targets, samples,
+                        ShaderCode{c.vert_words, c.vert_bytes},
+                        ShaderCode{c.frag_words, c.frag_bytes}, pipeline_cache);
+    }
+
     void clear_reclaim(Slot &s) {
-        if (s.reclaim_fence) sync.destroy_fence(c.device, s.reclaim_fence, nullptr);
-        if (s.reclaimed) sync.destroy_semaphore(c.device, s.reclaimed, nullptr);
-        s.reclaim_fence = VK_NULL_HANDLE;
-        s.reclaimed = VK_NULL_HANDLE;
+        clear_consumer_reclaim(c.device, sync, s.reclaimed, s.reclaim_fence);
     }
     bool clear_texture(Slot &s) {
         if (s.texture && !c.destroy_texture(c.opaque, s.texture)) return false;
+        s.recording.invalidate();
         s.texture = nullptr;
         return true;
     }
+    // First pressure tier: retire only other idle imports and their passes.
+    // Output images and held libplacebo wrappers are independent of these
+    // decoder imports; active slots and the selected picture remain intact.
+    bool trim_retired_imports(size_t selected) {
+        return pool.trim_other_retired(selected, [&](size_t i) {
+            auto &s = slots[i];
+            s.recording.invalidate();
+            return s.cache->evict_import_retired();
+        });
+    }
+
+    // Call only with all other slots Free and the selected slot Recording,
+    // before recording any new work. Destroy libplacebo wrappers first.
+    // A failed wrapper retirement leaves the entire slot intact.
+    bool evict_for_memory_pressure(size_t selected) {
+        for (size_t i = 0; i < slot_count; ++i)
+            if (i != selected && pool.state(i) != State::Free) return false;
+        if (pool.state(selected) != State::Recording) return false;
+        bool selected_cleared = false;
+        for (size_t i = 0; i < slot_count; ++i) {
+            auto &s = slots[i];
+            if (!clear_texture(s)) continue;
+            s.cache.reset();
+            init_cache(s);
+            s.width = s.height = 0;
+            s.format = VK_FORMAT_UNDEFINED;
+            if (i == selected) selected_cleared = true;
+        }
+        return selected_cleared;
+    }
+
     void quarantine(Slot &s) {
         pool.quarantine(s.ticket);
         failed = true;
@@ -217,17 +264,17 @@ struct ambient_ahb_owner {
         out = {};
         // Own the picture before any error path, including backpressure.
         if (failed || retired) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_ERROR_DEVICE_LOST;
         }
         if (!in.picture || !in.buffer || in.acquire_fd < -1 ||
             !in.width || !in.height) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_ERROR_INITIALIZATION_FAILED;
         }
         poll();
         if (failed) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_ERROR_DEVICE_LOST;
         }
         const VkFormat format = in.raw_yuv ? VK_FORMAT_R16G16B16A16_UNORM :
@@ -240,31 +287,43 @@ struct ambient_ahb_owner {
             // the same allocation. On API 29/30, or when ID lookup fails,
             // serialize conversion rather than relying on pointer identity.
             if (pool.state(i) != State::Free && (!in.buffer_id_valid ||
-                !slots[i].buffer_id_valid || slots[i].cache->same_buffer(
+                !slots[i].buffer_id_valid || slots[i].cache->may_alias(
                 in.buffer, in.buffer_id, in.buffer_id_valid))) {
-                in.release_picture(in.picture, in.acquire_fd);
+                in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
                 return VK_NOT_READY;
             }
         }
-        size_t preferred = slot_count;
-        for (size_t i = 0; i < slot_count; ++i) {
-            if (pool.state(i) == State::Free && slots[i].cache->matches(
-                in.buffer, in.width, in.height, format, c.descriptor_count,
-                in.buffer_id, in.buffer_id_valid, in.raw_yuv)) {
-                preferred = i;
-                break;
-            }
+        // A held target with incompatible geometry cannot be destroyed while
+        // another slot is active. Select an actually usable slot instead of
+        // reserving the round-robin slot and immediately returning NOT_READY.
+        const bool all_free = pool.drained();
+        const size_t preferred = pool.select_free([&](size_t i) {
+            const Slot &candidate = slots[i];
+            const bool compatible_target = candidate.texture &&
+                candidate.width == in.width && candidate.height == in.height &&
+                candidate.format == format;
+            if (candidate.texture && !compatible_target && !all_free) return -1;
+            if (candidate.cache->matches(in.buffer, in.width, in.height, format,
+                c.descriptor_count, in.buffer_id, in.buffer_id_valid, in.raw_yuv)) return 0;
+            if (candidate.cache->same_buffer(in.buffer, in.buffer_id, in.buffer_id_valid)) return 1;
+            if (compatible_target) return 2;
+            if (!candidate.texture) return 3;
+            return 4;
+        });
+        if (preferred == slot_count) {
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
+            return VK_NOT_READY;
         }
         auto ticket = pool.acquire(pool.epoch(), preferred);
         if (!ticket) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_NOT_READY;
         }
         Slot &s = slots[ticket.index];
         s.ticket = ticket;
         s.converted = false;
         s.buffer_id_valid = in.buffer_id_valid;
-        s.lease.emplace(in.picture, in.acquire_fd, in.release_picture, false);
+        s.lease.emplace(in.picture, in.acquire_fd, in.release_picture, false, in.acquire_fd_borrowed);
         if (s.texture && (s.width != in.width || s.height != in.height || s.format != format)) {
             // The held wrapper may still own image views; destroy it before
             // changing the target. GPU work for this slot is already retired.
@@ -281,8 +340,42 @@ struct ambient_ahb_owner {
                 return VK_NOT_READY;
             }
         }
+        // A resize or format change can move an allocation to another slot.
+        // Do not retain duplicate retired imports of that allocation, or
+        // potentially aliased imports when Android cannot supply a stable ID.
+        // Only fully retired slots are touched; keep their reusable targets.
+        for (size_t i = 0; i < slot_count; ++i) {
+            if (i != ticket.index && pool.state(i) == State::Free &&
+                slots[i].cache->may_alias(in.buffer, in.buffer_id, in.buffer_id_valid)) {
+                slots[i].recording.invalidate();
+                slots[i].cache->evict_import_retired();
+            }
+        }
+        // Cache matches implies prepare_retired cannot change any VkImage,
+        // descriptor set, pipeline or framebuffer referenced by the command.
+        // On every other path invalidate before the first possible mutation.
+        bool exact_cache_hit = s.cache->matches(in.buffer, in.width, in.height, format,
+            c.descriptor_count, in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+        if (!exact_cache_hit) s.recording.invalidate();
         VkResult result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
                                                     in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+        // On actual memory pressure, first discard only retired peer imports
+        // while preserving their output textures. Retry only after releasing
+        // resources; if still OOM, keep the previous all-free full-eviction
+        // fallback. No waiting, active eviction or retry on device loss.
+        if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) {
+            if (trim_retired_imports(ticket.index)) {
+                exact_cache_hit = false;
+                result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
+                                                   in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+            }
+            if ((result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) &&
+                evict_for_memory_pressure(ticket.index)) {
+                exact_cache_hit = false;
+                result = s.cache->prepare_retired(in.buffer, in.width, in.height, format, c.descriptor_count,
+                                                   in.buffer_id, in.buffer_id_valid, in.raw_yuv);
+            }
+        }
         if (result != VK_SUCCESS) return cancel_before_submit(s, result);
         if (in.raw_yuv ? !s.cache->imported()->raw_yuv() :
             !s.cache->imported()->color_matches(in.model, in.range, in.high_precision)) {
@@ -295,22 +388,38 @@ struct ambient_ahb_owner {
             if (!s.texture) { cancel(s); return VK_ERROR_FORMAT_NOT_SUPPORTED; }
             s.width = in.width; s.height = in.height; s.format = format;
         }
-        if ((result = commands.reset(s.cmd, 0)) != VK_SUCCESS) return cancel_before_submit(s, result);
-        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        if ((result = commands.begin(s.cmd, &begin)) != VK_SUCCESS) return cancel_before_submit(s, result);
-        auto image = s.cache->imported()->image();
-        if (!record_foreign_acquire(commands.barrier, s.cmd, image, c.family) ||
-            !s.cache->pass()->record(s.cmd, in.crop) ||
-            !record_foreign_release(commands.barrier, s.cmd, image, c.family)) {
-            cancel(s); return VK_ERROR_INITIALIZATION_FAILED;
+        // No consumer work may begin until the return synchronization pair
+        // exists. Allocation/reset failure is still a pre-submit rejection,
+        // not an uncertain handoff requiring owner quarantine.
+        result = prepare_consumer_reclaim(c.device, sync, s.reclaimed, s.reclaim_fence);
+        if (result != VK_SUCCESS) return cancel_before_submit(s, result);
+
+        // All previous conversion and consumer work has retired before this
+        // slot is acquired. Reuse an executable recording only for an exact
+        // cache/crop match. Fresh decoder fences still gate every submission.
+        if (!exact_cache_hit || !s.recording.matches(in.crop)) {
+            s.recording.invalidate();
+            if ((result = commands.reset(s.cmd, 0)) != VK_SUCCESS) return cancel_before_submit(s, result);
+            VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            // Preserve the driver's one-time recording hint for new resources.
+            // A repeat hit warrants a reusable (not simultaneous-use) recording.
+            begin.flags = exact_cache_hit ? 0 : VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            if ((result = commands.begin(s.cmd, &begin)) != VK_SUCCESS) return cancel_before_submit(s, result);
+            auto image = s.cache->imported()->image();
+            if (!record_foreign_acquire(commands.barrier, s.cmd, image, c.family) ||
+                !s.cache->pass()->record(s.cmd, in.crop) ||
+                !record_foreign_release(commands.barrier, s.cmd, image, c.family)) {
+                cancel(s); return VK_ERROR_INITIALIZATION_FAILED;
+            }
+            if ((result = commands.end(s.cmd)) != VK_SUCCESS) return cancel_before_submit(s, result);
+            s.recording.publish(exact_cache_hit, in.crop);
         }
-        if ((result = commands.end(s.cmd)) != VK_SUCCESS) return cancel_before_submit(s, result);
         if (!s.submission) s.submission.emplace(c.device, sync, true);
-        {
-            QueueLock lock(c);
-            result = s.submission->submit(queue, s.cmd, *s.lease);
-        }
+        result = s.submission->submit_with_queue_lock(queue, s.cmd, *s.lease,
+            [&](auto submit) {
+                QueueLock lock(c);
+                return submit();
+            });
         if (result != VK_SUCCESS) {
             if (s.submission->uncertain()) {
                 if (result == VK_ERROR_DEVICE_LOST) device_lost = true;
@@ -334,20 +443,10 @@ struct ambient_ahb_owner {
         Slot &s = slots[out.index];
         if (!s.ticket || s.ticket.generation != out.generation ||
             s.texture != out.texture || pool.state(out.index) != State::Rendering) return false;
-        VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-        VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        VkResult reclaim_result = VK_SUCCESS;
-        if (!s.reclaimed)
-            reclaim_result = sync.create_semaphore(c.device, &si, nullptr, &s.reclaimed);
-        if (reclaim_result == VK_SUCCESS) {
-            if (!s.reclaim_fence)
-                reclaim_result = sync.create_fence(c.device, &fi, nullptr, &s.reclaim_fence);
-            else
-                reclaim_result = sync.reset_fences(c.device, 1, &s.reclaim_fence);
-        }
-        if (reclaim_result != VK_SUCCESS ||
+        // prepare() has already allocated/reset both objects, before
+        // handing off the target. No fallible allocation/reset after handoff.
+        if (!s.reclaimed || !s.reclaim_fence ||
             !c.hold_and_flush(c.opaque, s.texture, s.reclaimed)) {
-            if (reclaim_result == VK_ERROR_DEVICE_LOST) device_lost = true;
             quarantine(s); return false;
         }
         // hold_and_flush submits the signal before this wait, including when
@@ -440,7 +539,7 @@ extern "C" VkResult ambient_ahb_prepare(ambient_ahb_owner *owner, const ambient_
     if (out) *out = {};
     if (!in || !in->release_picture) return VK_ERROR_INITIALIZATION_FAILED;
     if (!owner || !out) {
-        in->release_picture(in->picture, in->acquire_fd);
+        in->release_picture(in->picture, in->acquire_fd_borrowed ? -1 : in->acquire_fd);
         return VK_ERROR_INITIALIZATION_FAILED;
     }
     return owner->prepare(*in, *out);

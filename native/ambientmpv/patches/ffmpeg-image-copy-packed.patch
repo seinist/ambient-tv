@@ -1,0 +1,60 @@
+diff --git a/libavutil/imgutils.c b/libavutil/imgutils.c
+--- a/libavutil/imgutils.c
++++ b/libavutil/imgutils.c
+@@ -344,29 +344,52 @@
+-static void image_copy_plane(uint8_t       *dst, ptrdiff_t dst_linesize,
+-                             const uint8_t *src, ptrdiff_t src_linesize,
+-                             ptrdiff_t bytewidth, int height)
++static inline void image_copy_plane_internal(uint8_t       *dst, ptrdiff_t dst_linesize,
++                                             const uint8_t *src, ptrdiff_t src_linesize,
++                                             ptrdiff_t bytewidth, int height, int bulk)
+ {
+     if (!dst || !src)
+         return;
+     av_assert0(FFABS(src_linesize) >= bytewidth);
+     av_assert0(FFABS(dst_linesize) >= bytewidth);
++    if (bulk && height > 1 && bytewidth > 0 && dst_linesize == bytewidth &&
++        src_linesize == bytewidth && bytewidth <= PTRDIFF_MAX / height) {
++        const size_t bytes = (size_t)bytewidth * height;
++        const uintptr_t d = (uintptr_t)dst, s = (uintptr_t)src;
++        // Preserve the original ordered row-copy semantics for aliased
++        // planes, including cases with overlap between different rows.
++        // Leave small planes on the original path: host timing did not
++        // consistently favor bulk copies there.
++        if (bytes >= 65536 && (d > s ? d - s : s - d) >= bytes) {
++            memcpy(dst, src, bytes);
++            return;
++        }
++    }
+     for (;height > 0; height--) {
+         memcpy(dst, src, bytewidth);
+         dst += dst_linesize;
+         src += src_linesize;
+     }
+ }
+ 
++static void image_copy_plane(uint8_t       *dst, ptrdiff_t dst_linesize,
++                             const uint8_t *src, ptrdiff_t src_linesize,
++                             ptrdiff_t bytewidth, int height)
++{
++    image_copy_plane_internal(dst, dst_linesize, src, src_linesize,
++                              bytewidth, height, 1);
++}
++
+ void av_image_copy_plane_uc_from(uint8_t *dst, ptrdiff_t dst_linesize,
+                                  const uint8_t *src, ptrdiff_t src_linesize,
+                                  ptrdiff_t bytewidth, int height)
+ {
+     int ret = -1;
+ 
+ #if ARCH_X86 && HAVE_X86ASM
+     ret = ff_image_copy_plane_uc_from_x86(dst, dst_linesize, src, src_linesize,
+                                           bytewidth, height);
+ #endif
+ 
+     if (ret < 0)
+-        image_copy_plane(dst, dst_linesize, src, src_linesize, bytewidth, height);
++        // Uncacheable GPU-mapped memory retains its original fallback.
++        image_copy_plane_internal(dst, dst_linesize, src, src_linesize,
++                                  bytewidth, height, 0);
+ }

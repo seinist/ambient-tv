@@ -72,15 +72,23 @@ internal class SdrHdrGlSession(
     private var missedFrames = 0
     private var measurementStart = 0L
     private val matrix = FloatArray(16)
+    private val surfaceSize = IntArray(1)
+    private val drawState = SdrHdrDrawState()
     private val quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         .apply { put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)); position(0) }
 
-    private fun task(block: () -> Unit) {
-        handler.post {
-            if (!stopping.get()) runCatching(block).onFailure {
-                if (!stopping.getAndSet(true)) failed(it)
-            }
+    // Frame callbacks already run on the GL handler. Keep the deferred drain
+    // (for coalescing), but reuse its Runnable instead of wrapping every frame.
+    private val drainTask = Runnable { runTask { drain() } }
+
+    private inline fun runTask(block: () -> Unit) {
+        if (!stopping.get()) runCatching(block).onFailure {
+            if (!stopping.getAndSet(true)) failed(it)
         }
+    }
+
+    private fun task(block: () -> Unit) {
+        handler.post { runTask(block) }
     }
 
     override fun prepare() = task {
@@ -155,7 +163,7 @@ internal class SdrHdrGlSession(
             st.setDefaultBufferSize(width, height)
             st.setOnFrameAvailableListener({
                 if (!stopping.get()) {
-                    if (frameGate.available()) task { drain() }
+                    if (frameGate.available()) handler.post(drainTask)
                 }
             }, handler)
             input = Surface(st)
@@ -184,6 +192,16 @@ internal class SdrHdrGlSession(
             request.peakNits, sdrHdrStaticMetadata(request.peakNits.toFloat(), metadataExtensions).size)
         check(eglMakeCurrent(display, window, window, context))
         check(eglSwapInterval(display, 1))
+        // This EGL context belongs solely to the session and its GL thread.
+        glUseProgram(program)
+        glActiveTexture(GL_TEXTURE0)
+        glBindTexture(GL_TEXTURE_EXTERNAL_OES, textureId)
+        glUniform1i(videoLocation, 0)
+        glUniform1f(peakNitsLocation, request.peakNits.toFloat())
+        glEnableVertexAttribArray(positionLocation)
+        glVertexAttribPointer(positionLocation, 2, GL_FLOAT, false, 0, quad)
+        drawState.reset()
+        check(glGetError() == GL_NO_ERROR)
         drain()
     }
 
@@ -223,29 +241,27 @@ internal class SdrHdrGlSession(
         val dataSpace = st.dataSpace
         val transfer = checkNotNull(sdrHdrTransfer(dataSpace)) { "Unconfirmed SDR frame dataspace" }
         val primaries = checkNotNull(sdrHdrPrimaries(dataSpace)) { "Unconfirmed SDR frame primaries" }
-        if (!frameGate.acceptTimestamp(st.timestamp)) return
+        val stamp = st.timestamp
+        if (!frameGate.acceptTimestamp(stamp)) return
         // Inspect every frame, including adaptive format changes, BEFORE any HDR submission.
         st.getTransformMatrix(matrix)
-        val size = IntArray(1)
-        check(eglQuerySurface(display, window, EGL_WIDTH, size, 0))
-        val outputWidth = size[0]
-        check(eglQuerySurface(display, window, EGL_HEIGHT, size, 0))
-        check(sdrHdrOutputSizeAllowed(outputWidth, size[0], fps)) { "HDR output exceeds GPU budget" }
-        glViewport(0, 0, outputWidth, size[0])
-        glUseProgram(program)
-        glActiveTexture(GL_TEXTURE0)
-        glBindTexture(GL_TEXTURE_EXTERNAL_OES, textureId)
-        glUniform1i(videoLocation, 0)
-        glUniform1i(transferLocation, transfer)
-        glUniformMatrix3fv(primariesLocation, 1, false, primaries.toBt2020, 0)
-        glUniform1f(peakNitsLocation, request.peakNits.toFloat())
-        glUniform1f(referenceWhiteLocation, referenceWhiteNits)
-        glUniformMatrix4fv(matrixLocation, 1, false, matrix, 0)
-        glEnableVertexAttribArray(positionLocation)
-        glVertexAttribPointer(positionLocation, 2, GL_FLOAT, false, 0, quad)
+        check(eglQuerySurface(display, window, EGL_WIDTH, surfaceSize, 0))
+        val outputWidth = surfaceSize[0]
+        check(eglQuerySurface(display, window, EGL_HEIGHT, surfaceSize, 0))
+        val outputHeight = surfaceSize[0]
+        check(sdrHdrOutputSizeAllowed(outputWidth, outputHeight, fps)) { "HDR output exceeds GPU budget" }
+        if (drawState.viewportChanged(outputWidth, outputHeight)) {
+            glViewport(0, 0, outputWidth, outputHeight)
+        }
+        // updateTexImage binds the session's external texture to the active unit.
+        if (drawState.transferChanged(transfer)) glUniform1i(transferLocation, transfer)
+        if (drawState.primariesChanged(primaries)) glUniformMatrix3fv(primariesLocation, 1, false, primaries.toBt2020, 0)
+        val white = referenceWhiteNits
+        if (drawState.whiteChanged(white)) glUniform1f(referenceWhiteLocation, white)
+        if (drawState.matrixChanged(matrix)) glUniformMatrix4fv(matrixLocation, 1, false, matrix, 0)
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
         check(glGetError() == GL_NO_ERROR)
-        sdrHdrPresentationTimeNs(st.timestamp, System.nanoTime())?.let { presentAt ->
+        sdrHdrPresentationTimeNs(stamp, System.nanoTime())?.let { presentAt ->
             EGLExt.eglPresentationTimeANDROID(display, window, presentAt)
         }
         check(eglSwapBuffers(display, window))
@@ -257,7 +273,6 @@ internal class SdrHdrGlSession(
         // Sustained slow swaps OR skipped source frames revoke conversion, not playback.
         slowFrames = if (SystemClock.elapsedRealtime() - started > sdrHdrSlowFrameMs(fps)) slowFrames + 1 else 0
         check(slowFrames < 12) { "HDR GPU output is too slow" }
-        val stamp = st.timestamp
         if (started >= measurementStart && lastFrameNs > 0 && stamp > lastFrameNs) {
             val intervals = ((stamp - lastFrameNs) / (1_000_000_000.0 / fps)).roundToInt()
             // A seek/pause is not a GPU overload sample.
@@ -299,5 +314,68 @@ internal class SdrHdrGlSession(
             thread.quitSafely()
             done(success)
         }
+    }
+}
+
+/** GL-thread-only cache; reset whenever invariant draw state is re-established. */
+internal class SdrHdrDrawState {
+    private var width = -1
+    private var height = -1
+    private var transfer = Int.MIN_VALUE
+    private var primaries: SdrHdrPrimaries? = null
+    private var white = Float.NaN
+    private val lastMatrixBits = IntArray(16)
+    private var matrixValid = false
+
+    fun reset() {
+        width = -1
+        height = -1
+        transfer = Int.MIN_VALUE
+        primaries = null
+        white = Float.NaN
+        matrixValid = false
+    }
+
+    fun viewportChanged(width: Int, height: Int): Boolean {
+        if (this.width == width && this.height == height) return false
+        this.width = width
+        this.height = height
+        return true
+    }
+
+    fun transferChanged(transfer: Int): Boolean {
+        if (this.transfer == transfer) return false
+        this.transfer = transfer
+        return true
+    }
+
+    fun primariesChanged(primaries: SdrHdrPrimaries): Boolean {
+        if (this.primaries == primaries) return false
+        this.primaries = primaries
+        return true
+    }
+
+    /** SurfaceTexture supplies a 4x4 matrix. Compare exact bits and retain no caller alias. */
+    fun matrixChanged(matrix: FloatArray): Boolean {
+        require(matrix.size == 16)
+        if (matrixValid) {
+            var same = true
+            for (i in 0 until 16) {
+                if (lastMatrixBits[i] != matrix[i].toRawBits()) {
+                    same = false
+                    break
+                }
+            }
+            if (same) return false
+        }
+        for (i in 0 until 16) lastMatrixBits[i] = matrix[i].toRawBits()
+        matrixValid = true
+        return true
+    }
+
+    fun whiteChanged(white: Float): Boolean {
+        if (this.white == white) return false
+        this.white = white
+        return true
     }
 }

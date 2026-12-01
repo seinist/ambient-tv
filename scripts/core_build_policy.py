@@ -30,6 +30,8 @@ PROFILES = {
     "pgo-use": (("-O3", "-fprofile-instr-use=ambient.profdata", "-Werror=profile-instr-out-of-date", "-flto=thin"), ("-fprofile-instr-use=ambient.profdata", "-flto=thin")),
 }
 PUBLIC_EXPERIMENTS = {"optimized", "optimized-a57"}
+# These source corrections run even without an optimization profile.
+COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "pokemini", "sameboy", "pcsx_rearmed", "prosystem", "swanstation", "mednafen_psx_hw", "nestopia", "freeintv", "handy", "vecx", "race", "gambatte", "gearcoleco"}
 PGO_PROFILES = {"pgo-generate", "pgo-use"}
 ABIS = {"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}
 REQUIRED_EXPORTS = {
@@ -64,49 +66,90 @@ def validate_update_ref(ref):
         raise ValueError(f"Invalid core update ref: {ref}")
 
 
+CATALOG_FIELDS = frozenset({"abis", "cores", "comment"})
+RECIPE_FIELDS = frozenset({"core", "repo", "commit", "build", "jni", "args",
+                           "env", "cppflags", "melonds_engine", "abis",
+                           "abi_args", "extended", "update_ref"})
+MATRIX_RECIPE_FIELDS = RECIPE_FIELDS - {"abis", "abi_args", "extended", "update_ref", "melonds_engine"}
+
+
+def unique_catalog_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate core catalog JSON field: {key}")
+        result[key] = value
+    return result
+
+
 def validate_catalog(catalog):
     if not isinstance(catalog, dict) or not isinstance(catalog.get("abis"), list) or not isinstance(catalog.get("cores"), list):
         raise ValueError("Invalid core catalog structure")
+    if set(catalog) - CATALOG_FIELDS or ("comment" in catalog and not isinstance(catalog["comment"], str)):
+        raise ValueError("Unknown or invalid core catalog field")
     declared_abis = catalog["abis"]
-    if not declared_abis or len(set(declared_abis)) != len(declared_abis) or not set(declared_abis) <= ABIS:
+    if (not declared_abis or any(not isinstance(abi, str) for abi in declared_abis)
+            or len(set(declared_abis)) != len(declared_abis) or not set(declared_abis) <= ABIS):
         raise ValueError("Invalid ABI catalog")
     entries = catalog["cores"]
     if any(not isinstance(entry, dict) or not {"core", "repo", "commit", "build"} <= entry.keys() for entry in entries):
         raise ValueError("Incomplete core catalog entry")
     ids = [entry["core"] for entry in entries]
-    if not ids or len(set(ids)) != len(ids):
+    if not ids or any(not isinstance(core, str) for core in ids) or len(set(ids)) != len(ids):
         raise ValueError("Empty or duplicate core catalog")
     for entry in entries:
+        if set(entry) - RECIPE_FIELDS:
+            raise ValueError(f"Unknown core recipe field: {entry['core']}")
         if not re.fullmatch(r"[a-z0-9_]+", entry["core"]):
             raise ValueError("Unsafe core id")
-        if not re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", entry["repo"], re.ASCII):
+        if (not isinstance(entry["repo"], str) or not re.fullmatch(
+                r"https://github\.com/[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", entry["repo"], re.ASCII)):
             raise ValueError("Invalid upstream repository")
-        if not re.fullmatch(r"[0-9a-f]{40}", entry["commit"]):
+        if not isinstance(entry["commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", entry["commit"]):
             raise ValueError("Expected a full pinned commit")
         update_ref = entry.get("update_ref", "HEAD")
         validate_update_ref(update_ref)
+        engine = entry.get("melonds_engine")
+        if "melonds_engine" in entry or entry["core"] == "melondsds":
+            if (entry["core"] != "melondsds" or not isinstance(engine, dict)
+                    or set(engine) != {"repo", "update_ref", "commit"}
+                    or not isinstance(engine["repo"], str)
+                    or not re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*", engine["repo"], re.ASCII)
+                    or not isinstance(engine["commit"], str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", engine["commit"])):
+                raise ValueError("Invalid melonDS engine dependency")
+            validate_update_ref(engine["update_ref"])
         for field in ("args", "cppflags", "env", "jni"):
             if field in entry and (not isinstance(entry[field], str) or any(c in entry[field] for c in "\r\n\x00")):
                 raise ValueError(f"Invalid core build field: {field}")
         supported = entry.get("abis", declared_abis)
-        if not supported or len(set(supported)) != len(supported) or not set(supported) <= set(declared_abis):
+        if (not isinstance(supported, list) or not supported or any(not isinstance(abi, str) for abi in supported)
+                or len(set(supported)) != len(supported) or not set(supported) <= set(declared_abis)):
             raise ValueError("Invalid core ABI list")
         overrides = entry.get("abi_args", {})
         if not isinstance(overrides, dict) or any(not isinstance(x, str) or any(c in x for c in "\r\n\x00") for x in overrides.values()) or not set(overrides) <= set(supported):
             raise ValueError("Invalid ABI-specific build arguments")
-        if entry["build"] not in {"ndk", "cmake"}:
+        if engine is not None and ("MELONDS_REPOSITORY_" in entry.get("args", "") or any(
+                "MELONDS_REPOSITORY_" in value for value in overrides.values())):
+            raise ValueError("melonDS engine override must come from the catalog dependency")
+        if "extended" in entry and not isinstance(entry["extended"], bool):
+            raise ValueError("Invalid extended core flag")
+        if not isinstance(entry["build"], str) or entry["build"] not in {"ndk", "cmake"}:
             raise ValueError("Unknown build system")
         if entry["build"] == "ndk":
+            if not entry.get("jni", "").strip():
+                raise ValueError("Missing JNI path")
             jni = Path(entry["jni"])
             if jni.is_absolute() or ".." in jni.parts:
                 raise ValueError("Unsafe JNI path")
     return declared_abis, entries, ids
 
 
-def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", comparison="none"):
+def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", comparison="none", pr_diagnostics_only=False):
     if profile not in PROFILES:
         raise ValueError("Unknown build profile")
     declared_abis, entries, ids = validate_catalog(catalog)
+    by_id = {entry["core"]: entry for entry in entries}
     if event not in {"push", "pull_request", "workflow_dispatch"}:
         raise ValueError("Unsupported build event")
     if comparison not in {"none", "baseline-thinlto", "o3-o3-thinlto"}:
@@ -182,7 +225,7 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
         # The two dedicated candidates already apply the same source patches;
         # avoid duplicate source-only builds at the 256-job Actions limit.
         jobs += [(core, "arm64-v8a", variant) for core in sorted(HOTPATH_CORES - {"picodrive", "snes9x2010"})
-                 if not next(entry for entry in entries if entry["core"] == core).get("extended")
+                 if core not in by_id or not by_id[core].get("extended")
                  for variant in ("baseline", "core-hotpaths")]
         jobs += [("pcsx_rearmed", "x86_64", "baseline"),
                  ("gpsp", "x86", "baseline"),
@@ -207,7 +250,6 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
         jobs = [(core, abi, profile) for core in chosen_cores for abi in chosen_abis]
     # A baseline may already be included in the targeted smoke matrix.
     jobs = list(dict.fromkeys(jobs))
-    by_id = {entry["core"]: entry for entry in entries}
     matrix = []
     for core, abi, variant in jobs:
         if core not in by_id or abi not in declared_abis:
@@ -216,7 +258,12 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
         if abi not in entry.get("abis", declared_abis):
             continue
         cflags, ldflags = PROFILES[variant]
-        recipe = {k: v for k, v in entry.items() if k not in {"abis", "abi_args", "extended", "update_ref"}}
+        recipe = {k: v for k, v in entry.items() if k in MATRIX_RECIPE_FIELDS}
+        if entry.get("melonds_engine"):
+            engine = entry["melonds_engine"]
+            recipe["args"] = " ".join(filter(None, (recipe.get("args", ""),
+                "-DMELONDS_REPOSITORY_URL=" + engine["repo"],
+                "-DMELONDS_REPOSITORY_TAG=" + engine["commit"])))
         if entry.get("abi_args", {}).get(abi):
             recipe["args"] = " ".join(filter(None, (recipe.get("args", ""), entry["abi_args"][abi])))
         matrix.append({**recipe, "abi": abi, "profile": variant,
@@ -224,8 +271,13 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
                        "makevars": "use_sh2drc=1" if (variant == "picodrive-sh2" or (variant in PUBLIC_EXPERIMENTS | PGO_PROFILES and core == "picodrive" and abi == "arm64-v8a")) else "",
                        "artifact": ("core" if variant == "baseline" else "candidate-" + variant)
                                    + "-" + core + "-" + abi})
-    if not matrix or len(matrix) > 256:
-        raise ValueError("Build matrix is empty or exceeds the Actions limit")
+    if pr_diagnostics_only:
+        if event != "pull_request":
+            raise ValueError("Diagnostic-only matrix requires pull_request")
+        matrix = [job for job in matrix if job["profile"] not in {"baseline", "optimized", "optimized-a57"}]
+    # This is the logical catalog; Actions limits apply only to execution shards.
+    if not matrix:
+        raise ValueError("Build matrix is empty")
     return {"include": matrix}
 
 
@@ -873,6 +925,7 @@ def main():
     p.add_argument("--abis", default="")
     p.add_argument("--profile", choices=PROFILES, default="baseline")
     p.add_argument("--comparison", choices=("none", "baseline-thinlto", "o3-o3-thinlto"), default="none")
+    p.add_argument("--pr-diagnostics-only", action="store_true")
     p = sub.add_parser("prepare-cmake")
     p.add_argument("--root", type=Path, required=True)
     p.add_argument("--core", required=True)
@@ -910,18 +963,18 @@ def main():
     p.add_argument("--source-recipe", default="")
     args = parser.parse_args()
     if args.action == "plan":
-        print(json.dumps(plan(json.loads(args.catalog.read_text()), args.event, args.ref,
-                              args.publish == "true", args.cores, args.abis, args.profile, args.comparison),
+        print(json.dumps(plan(json.loads(args.catalog.read_text(encoding="utf-8"), object_pairs_hook=unique_catalog_object), args.event, args.ref,
+                              args.publish == "true", args.cores, args.abis, args.profile, args.comparison, args.pr_diagnostics_only),
                          separators=(",", ":")))
     elif args.action == "prepare-cmake":
         prepare_cmake(args.root, args.core, args.profile)
     elif args.action == "prepare-hotpaths":
         if args.profile in {"core-hotpaths", "citra-arm64-jit", "yabause-arm64-jit", "picodrive-sh2", "snes9x2010-threaded"} or (args.profile in PUBLIC_EXPERIMENTS | {"pgo-generate", "pgo-use"} and args.core in HOTPATH_CORES):
             prepare_hotpaths(args.root, args.core)
-        elif args.core == "noods":
+        elif args.core in COMPATIBILITY_HOTPATH_CORES:
             # Compatibility fixes are shared by every profile; optimization
             # remains opt-in. The full hotpath recipe already includes these.
-            prepare_remaining(args.root, "noods", replace_once, compatibility_only=True)
+            prepare_remaining(args.root, args.core, replace_once, compatibility_only=True)
     elif args.action == "prepare-ndk":
         prepare_ndk(args.root, args.core, args.profile)
     elif args.action == "ndk-flags":
