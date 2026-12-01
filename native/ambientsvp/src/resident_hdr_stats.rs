@@ -90,6 +90,12 @@ impl StatsPipelines{
     }
 }
 struct Buffer{device:ash::Device,buffer:vk::Buffer,memory:vk::DeviceMemory,size:u64}
+// A read-only mapping is scoped to the retired job. Always unmap on
+// validation error or unwind, before the owning buffer can be recycled.
+struct ReadMapping<'a>{buffer:&'a Buffer}
+impl Drop for ReadMapping<'_>{
+    fn drop(&mut self){unsafe{self.buffer.device.unmap_memory(self.buffer.memory);}}
+}
 impl Drop for Buffer{
     fn drop(&mut self){unsafe{
         self.device.destroy_buffer(self.buffer,None);
@@ -111,6 +117,15 @@ impl Buffer{
         Ok(b)
     }
     fn map(&self)->Result<*mut u32>{unsafe{self.device.map_memory(self.memory,0,self.size,vk::MemoryMapFlags::empty()).map(|p|p.cast()).map_err(err)}}
+    // Caller guarantees coherent host-visible memory, completed GPU writes
+    // and exclusive host access to this mapping. The slice cannot escape.
+    unsafe fn with_read_words<T>(&self,read:impl FnOnce(&[u32])->Result<T>)->Result<T>{
+        if self.size==0||self.size%4!=0||self.size>isize::MAX as u64{return Err("invalid HDR read mapping size".into());}
+        let pointer=self.map()?;
+        let _mapping=ReadMapping{buffer:self};
+        let words=unsafe{std::slice::from_raw_parts(pointer.cast_const(),(self.size/4) as usize)};
+        read(words)
+    }
 }
 // For static legacy geometry, precompute each ellipse/rectangle intersection
 // as one inclusive-exclusive integer span per scanline. This avoids
@@ -183,6 +198,85 @@ fn scene_histograms_copy_directly_into_independent_window_storage(){
             assert!(bin.is_empty());
         }
     }
+}
+
+// Keep the exact revision-2 serialized word order and FNV-1a hash.
+fn geometry_signature_rows(width:u32,height:u32,windows:&[HdrWindow],rows:&[u32])->Result<u64>{
+    if !(1..=MAX_WINDOWS).contains(&windows.len())||rows.len()<STRIDE*windows.len()||
+        windows.iter().any(|w|w.count>15){return Err("invalid replay summary layout".into());}
+    let mut hash=0xcbf29ce484222325u64;
+    let mut add=|value:u32|{
+        for b in value.to_le_bytes(){hash^=u64::from(b);hash=hash.wrapping_mul(0x100000001b3);}
+    };
+    add(2); // signature format revision
+    add(width);add(height);add(windows.len() as u32);
+    for (i,w) in windows.iter().enumerate(){
+        let row=&rows[i*STRIDE..(i+1)*STRIDE];
+        if row[39]==0||row[0]>=row[2]||row[1]>=row[3]||row[2]>width||row[3]>height||
+            row[39]>(row[2]-row[0])*(row[3]-row[1]){return Err("invalid replay geometry".into());}
+        for &v in &row[..4]{add(v);}
+        add(row[39]);add(w.count);
+        for &p in &w.percentages[..w.count as usize]{add(p);}
+        // Capture and replay must agree on quantized peak, distribution,
+        // brightest population and the unrounded fixed-point sum.
+        for &v in &row[20..23]{add(v);}
+        for &v in &row[24..24+w.count as usize]{add(v);}
+        add(row[40]);add(row[72]);add(row[73]);
+        if i>0{
+            let x=i64::from(row[52])+i64::from(row[41] as i32);
+            let y=i64::from(row[53])+i64::from(row[42] as i32);
+            if x<0||y<0||x>=i64::from(width)||y>=i64::from(height)||
+                row[67]!=1||row[68]==0||row[69]==0||row[69]>row[68]||row[68]>65535||row[70]>180{
+                return Err("invalid replay ellipse".into());
+            }
+            add(x as u32);add(y as u32);
+            for &v in &row[68..71]{add(v);}
+            let offset=row[71] as usize;
+            let len=2*height as usize;
+            if offset<STRIDE*windows.len()||offset.checked_add(len).is_none_or(|end|end>rows.len()){
+                return Err("invalid replay scanline offset".into());
+            }
+            let mut selected=0u64;
+            for (y,span) in rows[offset..offset+len].chunks_exact(2).enumerate(){
+                if span[0]>span[1]||span[1]>width||
+                    span[0]!=span[1]&&(y<(row[1] as usize)||y>=row[3] as usize||
+                        span[0]<row[0]||span[1]>row[2]){
+                    return Err("invalid replay scanline".into());
+                }
+                selected+=u64::from(span[1]-span[0]);
+                add(span[0]);add(span[1]);
+            }
+            if selected!=u64::from(row[39]){return Err("replay scanline population mismatch".into());}
+        }
+    }
+    Ok(hash)
+
+}
+
+#[cfg(test)]
+#[test]
+fn direct_geometry_hash_preserves_revision_two_and_rejects_bad_spans(){
+    let windows=[
+        HdrWindow{rect:[0,0,4,3],count:2,percentages:[1,99,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+        HdrWindow{rect:[1,0,4,3],count:1,percentages:[50,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},
+    ];
+    let mut rows=[0u32;2*STRIDE+6];
+    rows[..4].copy_from_slice(&windows[0].rect);
+    rows[20..23].copy_from_slice(&[5,7,9]);
+    rows[24..26].copy_from_slice(&[2,9]);
+    rows[39]=12;rows[40]=1;rows[72]=12345;
+    let local=&mut rows[STRIDE..2*STRIDE];
+    local[..4].copy_from_slice(&windows[1].rect);
+    local[20..23].copy_from_slice(&[5,7,9]);
+    local[24]=7;local[39]=4;local[40]=2;local[72]=4321;
+    local[52]=2;local[53]=1;local[67]=1;
+    local[68..71].copy_from_slice(&[3,2,45]);
+    local[71]=(2*STRIDE) as u32;
+    rows[2*STRIDE..].copy_from_slice(&[1,3,2,4,0,0]);
+    assert_eq!(geometry_signature_rows(4,3,&windows,&rows).unwrap(),0x70897a9794f957e4);
+    assert!(geometry_signature_rows(4,3,&windows,&rows[..2*STRIDE]).is_err());
+    rows[2*STRIDE+1]=4;
+    assert!(geometry_signature_rows(4,3,&windows,&rows).is_err());
 }
 
 fn reset_config_scratch(scratch:&mut Vec<u32>,len:usize)->&mut[u32]{
@@ -432,58 +526,10 @@ impl StatsJob{
     // Fingerprint selector inputs, actual scanline spans and compact measured
     // statistics. This is a replay consistency check, not authentication.
     pub(super) fn geometry_signature(&self)->Result<u64>{
-        let mut rows=vec![0u32;(self.summary.size/4) as usize];
-        unsafe{
-            let mapped=self.summary.map()?;
-            std::ptr::copy_nonoverlapping(mapped,rows.as_mut_ptr(),rows.len());
-            self.device.unmap_memory(self.summary.memory);
-        }
-        let mut hash=0xcbf29ce484222325u64;
-        let mut add=|value:u32|{
-            for b in value.to_le_bytes(){hash^=u64::from(b);hash=hash.wrapping_mul(0x100000001b3);}
-        };
-        add(2); // signature format revision
-        add(self.width);add(self.height);add(self.windows.len() as u32);
-        for (i,w) in self.windows.iter().enumerate(){
-            let row=&rows[i*STRIDE..(i+1)*STRIDE];
-            if row[39]==0||row[0]>=row[2]||row[1]>=row[3]||row[2]>self.width||row[3]>self.height||
-                row[39]>(row[2]-row[0])*(row[3]-row[1]){return Err("invalid replay geometry".into());}
-            for &v in &row[..4]{add(v);}
-            add(row[39]);add(w.count);
-            for &p in &w.percentages[..w.count as usize]{add(p);}
-            // Capture and replay must agree on quantized peak, distribution,
-            // brightest population and the unrounded fixed-point sum.
-            for &v in &row[20..23]{add(v);}
-            for &v in &row[24..24+w.count as usize]{add(v);}
-            add(row[40]);add(row[72]);add(row[73]);
-            if i>0{
-                let x=i64::from(row[52])+i64::from(row[41] as i32);
-                let y=i64::from(row[53])+i64::from(row[42] as i32);
-                if x<0||y<0||x>=i64::from(self.width)||y>=i64::from(self.height)||
-                    row[67]!=1||row[68]==0||row[69]==0||row[69]>row[68]||row[68]>65535||row[70]>180{
-                    return Err("invalid replay ellipse".into());
-                }
-                add(x as u32);add(y as u32);
-                for &v in &row[68..71]{add(v);}
-                let offset=row[71] as usize;
-                let len=2*self.height as usize;
-                if offset<STRIDE*self.windows.len()||offset.checked_add(len).is_none_or(|end|end>rows.len()){
-                    return Err("invalid replay scanline offset".into());
-                }
-                let mut selected=0u64;
-                for (y,span) in rows[offset..offset+len].chunks_exact(2).enumerate(){
-                    if span[0]>span[1]||span[1]>self.width||
-                        span[0]!=span[1]&&(y<(row[1] as usize)||y>=row[3] as usize||
-                            span[0]<row[0]||span[1]>row[2]){
-                        return Err("invalid replay scanline".into());
-                    }
-                    selected+=u64::from(span[1]-span[0]);
-                    add(span[0]);add(span[1]);
-                }
-                if selected!=u64::from(row[39]){return Err("replay scanline population mismatch".into());}
-            }
-        }
-        Ok(hash)
+        // Callers check the submission fence before reaching this readback.
+        // Hash and validate in place; no full summary/scanline staging Vec.
+        unsafe{self.summary.with_read_words(|rows|
+            geometry_signature_rows(self.width,self.height,&self.windows,rows))}
     }
     // Every statistics job has at most three windows. Copy only their
     // fixed-size rows, not optional scanline data, and keep them on the stack.
