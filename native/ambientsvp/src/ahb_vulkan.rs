@@ -13,17 +13,19 @@ use std::{ffi::{c_void,CStr,c_char},ptr,sync::{Arc,Mutex,atomic::{AtomicBool,Ato
 use std::os::fd::{FromRawFd,IntoRawFd,OwnedFd,AsRawFd};
 
 const MAX_JOBS:u32=4;
-// Count all retained AHB/import and owned-image bytes together. Never reserve
-// an extra full-frame allocation merely to populate the idle pool.
+// Count actual retained AHB/import and owned-image bytes. Never reserve an
+// extra full-frame allocation just to populate the idle pool. Preserve the
+// existing active 4/8-job limit and let the driver admit required allocations:
+// a fractional heap estimate must not reject an otherwise valid UHD frame.
 const MAX_IDLE_IMAGES:usize=4;
 const MAX_IDLE_IMAGE_BYTES:u64=64*1024*1024;
-const MAX_ACTIVE_AND_IDLE_BYTES:u64=512*1024*1024;
-const ERR_IMAGE_BUDGET:&str="AHB image byte budget";
+const MAX_CACHE_PRESSURE_TARGET:u64=512*1024*1024;
+const ERR_IMAGE_BUDGET:&str="AHB image byte accounting overflow";
 const ERR_SOURCE_BUSY:&str="AHB allocation still in use";
 // This is an importer-local policy, not VK_EXT_memory_budget telemetry.
 // Count actual Vulkan requirements/import sizes, not estimated pixel sizes.
-fn image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
-    crate::vulkan_memory::local_image_budget(memory,8,MAX_ACTIVE_AND_IDLE_BYTES)
+fn cache_pressure_target(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
+    crate::vulkan_memory::local_image_budget(memory,8,MAX_CACHE_PRESSURE_TARGET)
 }
 fn idle_image_budget(memory:&vk::PhysicalDeviceMemoryProperties)->u64{
     crate::vulkan_memory::local_image_budget(memory,64,MAX_IDLE_IMAGE_BYTES)
@@ -323,6 +325,7 @@ impl Drop for CachedImage{
 struct Resources{
     idle:IdlePool<ImageKey,CachedImage>,
     active:ActiveBudget<SourceIdentity>,
+    cache_pressure_target:u64,
 }
 // Conventional VkFormat and Android externalFormat features are independent.
 // This cache is only for the three explicit raw 4:2:0 source formats.
@@ -462,7 +465,7 @@ impl Core{
         let mut resources=self.resources.lock().unwrap_or_else(|e|e.into_inner());
         if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
         if !resources.active.reserve(bytes){return Err(ERR_IMAGE_BUDGET.into());}
-        let remaining=resources.active.remaining();
+        let remaining=resources.active.cache_headroom(resources.cache_pressure_target);
         resources.idle.trim_bytes(remaining);
         Ok(())
     }
@@ -471,9 +474,9 @@ impl Core{
         // Ownership and accounting move together; if the cache rejects an
         // entry, its allocation is destroyed under the same lock.
         resources.active.release(image.bytes);
-        if !self.lost.load(Ordering::Acquire){
+        let remaining=resources.active.cache_headroom(resources.cache_pressure_target);
+        if !self.lost.load(Ordering::Acquire)&&image.bytes<=remaining{
             resources.idle.insert(key,image.bytes,image,matches!(key,ImageKey::Source(_)));
-            let remaining=resources.active.remaining();
             resources.idle.trim_bytes(remaining);
         }else{drop(image);}
     }
@@ -659,7 +662,10 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
     let memory_properties=unsafe{instance.get_physical_device_memory_properties(physical)};
     let resources=Mutex::new(Resources{
         idle:IdlePool::new(MAX_IDLE_IMAGES,idle_image_budget(&memory_properties)),
-        active:ActiveBudget::new(8,image_budget(&memory_properties)),
+        // Checked accounting only. The original active job/claim limits
+        // and actual driver allocation results remain the admission gates.
+        active:ActiveBudget::new(8,u64::MAX),
+        cache_pressure_target:cache_pressure_target(&memory_properties),
     });
     let memory=OrdinaryMemoryTypes::new(&memory_properties);
     let converters=Mutex::new(ConverterCache::new(d.clone()));

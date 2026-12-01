@@ -131,7 +131,13 @@ impl<K: PartialEq> ActiveBudget<K> {
 
     pub(crate) fn reserve(&mut self, bytes: u64) -> bool { self.budget.reserve(bytes) }
     pub(crate) fn release(&mut self, bytes: u64) { self.budget.release(bytes); }
+    #[cfg(test)]
     pub(crate) fn remaining(&self) -> u64 { self.budget.remaining() }
+    // A soft owner-local pressure target applies only to optional idle
+    // allocations; active jobs still follow their separate admission gates.
+    pub(crate) fn cache_headroom(&self, target: u64) -> u64 {
+        target.saturating_sub(self.budget.used())
+    }
 }
 
 #[cfg(test)]
@@ -203,6 +209,45 @@ mod tests {
         idle.remove_matching(|key| *key != 2);
         assert_eq!(idle.bytes, 4);
         assert_eq!(idle.take(&2), Some("other"));
+    }
+
+    #[test]
+    fn small_heap_pressure_does_not_reject_required_uhd_history() {
+        const MIB: u64 = 1024 * 1024;
+        // Representative 512 MiB device-local heap, 1/8 pressure target.
+        // Sizes are illustrative; production uses exact Vulkan sizes.
+        let target = 64 * MIB;
+        let mut active = ActiveBudget::new(8, u64::MAX);
+        let mut idle = IdlePool::new(4, 64 * MIB);
+        idle.insert(0, 8 * MIB, "retired", true);
+        for id in 1..=4 {
+            assert!(active.claim(id, false));
+            assert!(active.reserve(64 * MIB));
+            idle.trim_bytes(active.cache_headroom(target));
+            assert_eq!(idle.bytes, 0);
+        }
+        assert!(!active.claim(1, false));
+        assert_eq!(active.cache_headroom(target), 0);
+        assert!(!active.reserve(u64::MAX));
+        for id in 1..=4 {
+            active.release(64 * MIB);
+            active.unclaim(&id);
+        }
+        assert_eq!(active.cache_headroom(target), target);
+        assert!(active.claim(5, true));
+        assert!(!active.claim(6, true));
+        active.unclaim(&5);
+        assert!(active.reserve(16 * MIB));
+        let remaining = active.cache_headroom(target);
+        idle.insert(0, 48 * MIB, "fits", true);
+        idle.trim_bytes(remaining);
+        assert_eq!(idle.bytes, 48 * MIB);
+        assert!(active.reserve(16 * MIB));
+        idle.trim_bytes(active.cache_headroom(target));
+        assert_eq!(idle.bytes, 0);
+        active.release(32 * MIB);
+        assert_eq!(active.cache_headroom(target), target);
+        assert_eq!(active.remaining(), u64::MAX);
     }
 
     #[test]
