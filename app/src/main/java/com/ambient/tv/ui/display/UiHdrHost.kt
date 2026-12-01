@@ -92,11 +92,13 @@ internal class UiHdrState(
         // Native game output is independent. Never request a video conversion or
         // change its swapchain, shader, resolution or core because UI HDR changes.
         stopVideoConversion()
+        if (failed) return
         update(facts, identity)
     }
 
     internal fun updateAmbient(facts: UiHdrEligibility, request: SdrToHdrRequest?, identity: Any?) {
         stopVideoConversion()
+        if (failed) return
         val owner = ambientOwner ?: return
         ambient.filter { it !== owner }.forEach { it.update(null) }
         // SurfaceControlViewHost's public API cannot request a Canvas HDR color mode.
@@ -143,6 +145,12 @@ internal class UiHdrState(
             return
         }
         if (conversionHandle !== handle) stopVideoConversion()
+        // A failed release cannot establish a second conversion owner. The old
+        // surface may still be routed through the failed conversion path.
+        if (failed) {
+            sdrToHdrStatus = SdrToHdrStatus.FAILED
+            return
+        }
         conversionHandle = handle
         // Enforce the opt-in at the output boundary, not only in the polling caller.
         val safeRequest = request.takeIf { !suspended && !failed && ambientOwner == null }
@@ -159,6 +167,11 @@ internal class UiHdrState(
         sdrToHdrStatus = SdrToHdrStatus.OFF
         try { handle?.updateSdrToHdr(null) } catch (e: Exception) {
             failed = true
+            // Roll back immediately, even when called outside the sample loop.
+            // Never leave an HDR request alive after losing conversion ownership.
+            controller.fail()
+            headroom = 1f
+            sdrToHdrStatus = SdrToHdrStatus.FAILED
             Timber.w(e, "SDR to HDR cleanup failed")
         }
     }
@@ -196,6 +209,7 @@ internal class UiHdrState(
     }
 
     internal fun update(eligibility: UiHdrEligibility, identity: Any?) {
+        if (failed) return
         val requestedHeadroom = controller.update(
             eligibility.copy(windowReady = eligibility.windowReady && popupCount == 0),
             identity, SystemClock.elapsedRealtime())
@@ -240,7 +254,11 @@ internal class UiHdrState(
     }
 
     // Compose Popup exposes no public Window API. Keep the entire UI in SDR while it is open.
-    internal fun openPopup() { popupCount++; reset() }
+    internal fun openPopup() {
+        // Only the first unknown popup suspends the host; nested menus must
+        // not repeat ambient/renderer cleanup or reset the window again.
+        if (popupCount++ == 0) reset()
+    }
     internal fun closePopup() { popupCount = (popupCount - 1).coerceAtLeast(0) }
 }
 
