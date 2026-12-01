@@ -30,19 +30,20 @@ class VlcAudioSelectionIntentTest {
         intent.submitted()
         intent.acknowledge(-1, -1)
         assertEquals(-1, intent.restorable(null, -1))
+        assertEquals(-1, intent.restorable(null, 2)) // default track on reopen
         intent.defer(5)
         assertEquals(5, intent.restorable(null, -1))
         intent.submitted()
         intent.acknowledge(5, 5)
         assertEquals(5, intent.restorable(null, 5))
-        assertNull(intent.restorable(null, -1))
+        assertEquals(5, intent.restorable(null, -1)) // demux lost the selected ID
     }
 
     @Test fun refusedDisablePreservesActualTrack() {
         val intent = VlcAudioSelectionIntent()
         intent.acknowledge(-1, 4)
         assertEquals(4, intent.restorable(null, 4))
-        assertNull(intent.restorable(null, -1))
+        assertEquals(4, intent.restorable(null, -1))
     }
 
     @Test fun pendingRequestSurvivesRepeatedOwnerReplacement() {
