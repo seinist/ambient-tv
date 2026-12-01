@@ -100,34 +100,37 @@ fun PlaybackSessionContent(
     val skipControls = remember(metadata.route, segments, metadata.nextUp != null, introSkipMode, creditsSkipMode,
         onIntroSkipModeChanged, onCreditsSkipModeChanged) {
         SegmentSkipControls(
-        introMode = introSkipMode,
-        creditsMode = creditsSkipMode,
-        onIntroModeChanged = onIntroSkipModeChanged?.let { persist ->
-            { value -> normalizedSkipMode(value).let { introSkipMode = it; persist(it) } }
-        },
-        onCreditsModeChanged = onCreditsSkipModeChanged?.let { persist ->
-            { value -> normalizedSkipMode(value).let { creditsSkipMode = it; persist(it) } }
-        },
-        hasIntro = segments.any { it.type == "intro" },
-        // Open-ended credits only matter when there is a next item to hand over to.
-        hasCredits = segments.any { it.type == "credits" && (it.endMs >= 0 || metadata.nextUp != null) },
-    )
+            introMode = introSkipMode,
+            creditsMode = creditsSkipMode,
+            onIntroModeChanged = onIntroSkipModeChanged?.let { persist ->
+                { value -> normalizedSkipMode(value).let { introSkipMode = it; persist(it) } }
+            },
+            onCreditsModeChanged = onCreditsSkipModeChanged?.let { persist ->
+                { value -> normalizedSkipMode(value).let { creditsSkipMode = it; persist(it) } }
+            },
+            hasIntro = segments.any { it.type == "intro" },
+            // Open-ended credits only matter when there is a next item to hand over to.
+            hasCredits = segments.any { it.type == "credits" && (it.endMs >= 0 || metadata.nextUp != null) },
+        )
     }
     val activeMetadata = remember(metadata, segments, introSkipMode, creditsSkipMode, autoplay, minimalNextUp) {
         metadata.copy(
-        playbackSegments = segments,
-        introSkipMode = introSkipMode,
-        creditsSkipMode = creditsSkipMode,
-        nextUpConfig = metadata.nextUpConfig.copy(autoplay = autoplay, minimal = minimalNextUp),
-    )
+            playbackSegments = segments,
+            introSkipMode = introSkipMode,
+            creditsSkipMode = creditsSkipMode,
+            nextUpConfig = metadata.nextUpConfig.copy(autoplay = autoplay, minimal = minimalNextUp),
+        )
     }
     SideEffect { BackgroundPlaybackSession.refreshMetadata(activeMetadata) }
     val audioSuccessor = metadata.companionNext.takeIf { !metadata.hasVideo && !metadata.isLive }
     val candidate = metadata.nextUp ?: audioSuccessor
     val transport = BackgroundPlaybackSession.snapshot.collectAsState()
-    // No successor means there is no countdown or early-credits handoff to display.
-    // The segment/seekbar children have their own raw clock; EOF/ownership remain observable.
-    val needsClock = candidate != null
+    // A title that has never had a successor has no countdown to display.
+    // Once a successor has appeared, retain the raw clock even if a metadata refresh
+    // removes it: resetting the clock could falsely cancel CreditsCountdown as a rewind.
+    var hadSuccessor by remember(metadata.route) { mutableStateOf(candidate != null) }
+    SideEffect { if (candidate != null) hadSuccessor = true }
+    val needsClock = candidate != null || hadSuccessor
     val observedSnapshot by rememberPlaybackSessionClock(transport, needsClock)
     // acquire() updates synchronously during composition; collectAsState may still hold the old item.
     val snapshot = remember(observedSnapshot, BackgroundPlaybackSession.activeHandle(), needsClock) {
