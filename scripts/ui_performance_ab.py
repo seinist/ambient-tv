@@ -83,10 +83,14 @@ def manifest(path, mode):
         need(paths[0] != paths[1] and not any(p in seen for p in paths), "Reused raw file")
         seen.update(paths)
         hashes.append([digest(p) for p in paths])
+        if "raw_sha256" in pair:
+            need(pair["raw_sha256"] == hashes[-1], "Captured raw CSV changed")
         a, b = map(metrics, paths)
         need(a.keys() == b.keys(), "Phase coverage mismatch inside pair")
         need(set(a) == phase_set, "Phase coverage mismatch across pairs")
         deltas.append({phase: {key: b[phase][key] - value for key, value in a[phase].items()} for phase in a})
+    if "artifacts_sha256" in data:
+        need(data["artifacts_sha256"] == digest(path.parent / "artifacts.json"), "Captured APK identity manifest changed")
     return data, hashes, deltas
 
 
