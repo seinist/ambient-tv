@@ -123,41 +123,63 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
         notifyAll();
     }
 
-    private synchronized void emit(byte[] bytes,long time,boolean eos,long epoch) throws InterruptedException {
+    private synchronized SimpleDecoderOutputBuffer reserveOutput(long epoch) throws InterruptedException {
         while(!released && generation==epoch &&
               (ready.size()>=READY_OUTPUT_LIMIT || freeOutput.isEmpty())) wait();
-        if(released || generation!=epoch) return;
-        int offset=0;
-        if(!eos && time<startTimeUs) {
-            // AC3 is an indivisible encoded access unit. PCM can retain the
-            // suffix at/after the seek target instead of dropping a full frame.
-            if(ac3) return;
+        return released || generation!=epoch ? null : freeOutput.remove();
+    }
+
+    private synchronized boolean publishOutput(SimpleDecoderOutputBuffer output, long epoch, boolean eos) {
+        if(released || generation!=epoch) return false;
+        if(!eos && output.timeUs<startTimeUs) {
+            // AC3 is an indivisible encoded access unit. PCM may retain the
+            // suffix at/after the seek target, using the direct buffer position.
+            if(ac3) return false;
             int frameBytes=channels*2;
-            if(bytes.length%frameBytes!=0) throw new IllegalStateException("Unaligned local PCM output");
+            if(output.data.remaining()%frameBytes!=0) throw new IllegalStateException("Unaligned local PCM output");
             long delta;
-            try { delta=Math.subtractExact(startTimeUs,time); }
-            catch(ArithmeticException overflow) { return; }
-            long frames=bytes.length/frameBytes;
-            // Bound before multiplication (native output packets are bounded).
-            if(delta>(frames*1000000L)/PCM_RATE) return;
+            try { delta=Math.subtractExact(startTimeUs,output.timeUs); }
+            catch(ArithmeticException overflow) { return false; }
+            long frames=output.data.remaining()/frameBytes;
+            if(delta>(frames*1000000L)/PCM_RATE) return false;
             long skip=(delta*PCM_RATE+999999L)/1000000L;
-            if(skip>=frames) return;
-            offset=(int)(skip*frameBytes);
-            time+=(skip*1000000L+PCM_RATE/2)/PCM_RATE;
+            if(skip>=frames) return false;
+            output.data.position(output.data.position()+(int)(skip*frameBytes));
+            output.timeUs+=(skip*1000000L+PCM_RATE/2)/PCM_RATE;
         }
-        SimpleDecoderOutputBuffer output=freeOutput.remove();
+        ready.add(output);
+        return true;
+    }
+
+    /** The worker owns a reserved buffer until publish; native copying never
+     * holds the decoder monitor, so release/seek can retire the generation. */
+    private boolean emitNative(long handle, int size, long epoch) throws InterruptedException, DecoderException {
+        SimpleDecoderOutputBuffer output=reserveOutput(epoch);
+        if(output==null) return false;
+        boolean published=false;
         try {
-            if(eos) {
-                output.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
-                if(output.data!=null) output.data.limit(0);
-            } else {
-                output.init(time,bytes.length-offset).put(bytes,offset,bytes.length-offset);
-                output.data.flip();
-            }
-            ready.add(output);
-        } catch(RuntimeException | OutOfMemoryError e) {
-            recycleOutput(output);
-            throw e;
+            java.nio.ByteBuffer data=output.init(0,size);
+            int written=LocalAudioBridge.receiveInto(handle,data,size);
+            if(written!=size) throw new DecoderException("Local audio output size changed: "+written+" != "+size);
+            output.timeUs=LocalAudioBridge.timestamp(handle);
+            published=publishOutput(output,epoch,false);
+            // A filtered preroll packet is consumed even when not published.
+            synchronized(this) { return !released && generation==epoch; }
+        } finally {
+            if(!published) recycleOutput(output);
+        }
+    }
+
+    private void emitEos(long epoch) throws InterruptedException {
+        SimpleDecoderOutputBuffer output=reserveOutput(epoch);
+        if(output==null) return;
+        boolean published=false;
+        try {
+            output.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
+            if(output.data!=null) output.data.limit(0);
+            published=publishOutput(output,epoch,true);
+        } finally {
+            if(!published) recycleOutput(output);
         }
     }
     private void run() {
@@ -198,10 +220,13 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                     int status=LocalAudioBridge.send(nativeHandle,data,
                         data==null?0:data.remaining(),input.timeUs);
                     if(status<0) throw new DecoderException("Local audio conversion failed: "+status);
-                    byte[] packet;
-                    while((packet=LocalAudioBridge.receive(nativeHandle))!=null)
-                        emit(packet,LocalAudioBridge.timestamp(nativeHandle),false,epoch);
-                    if(eos) emit(null,0,true,epoch);
+                    int size;
+                    boolean current=true;
+                    while((size=LocalAudioBridge.pendingOutputSize(nativeHandle))>0) {
+                        if(!(current=emitNative(nativeHandle,size,epoch))) break;
+                    }
+                    if(size<0) throw new DecoderException("Local audio output query failed: "+size);
+                    if(eos && current) emitEos(epoch);
                 } catch(Exception | LinkageError | OutOfMemoryError e) {
                     synchronized(this) {
                         if(released) return;
