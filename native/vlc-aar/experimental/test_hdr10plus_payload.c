@@ -71,7 +71,62 @@ static void test_bit_reader(void)
     assert(!ambient_hdrplus_read(&empty,1,&value) && value==0 && empty.pos==0);
 }
 
+static bool reference_grid(struct ambient_hdrplus_bits *r,
+                                        struct ambient_hdrplus_grid *g)
+{
+    uint32_t rows, cols, value;
+    if (!ambient_hdrplus_read(r, 5, &rows) || !ambient_hdrplus_read(r, 5, &cols) ||
+        rows < 2 || rows > 25 || cols < 2 || cols > 25) return false;
+    g->rows = rows; g->cols = cols;
+    for (uint32_t y = 0; y < rows; ++y)
+        for (uint32_t x = 0; x < cols; ++x) {
+            if (!ambient_hdrplus_read(r, 4, &value)) return false;
+            g->values[y][x] = value;
+        }
+    return true;
+}
+
+static void test_grid_reader(void)
+{
+    for(unsigned rows=0;rows<32;rows++) for(unsigned cols=0;cols<32;cols++)
+        for(unsigned offset=0;offset<8;offset++) {
+            struct writer w={{0},offset};
+            put(&w,5,rows);put(&w,5,cols);
+            for(unsigned i=0;i<rows*cols;i++)put(&w,4,(i*7+rows+cols+offset)%16);
+            const size_t payload=w.pos-offset;
+            // All short header/cell truncations, then sample the long span
+            // and include the exact final byte/bit boundaries.
+            for(size_t cut=0;cut<=payload;cut+=cut<16||payload-cut<16?1:17){
+                struct ambient_hdrplus_bits a={w.data,offset+cut,offset},b=a;
+                struct ambient_hdrplus_grid x,y;
+                memset(&x,0xa5,sizeof(x));y=x;
+                bool expected=reference_grid(&a,&x),actual=ambient_hdrplus_grid(&b,&y);
+                assert(expected==actual && a.pos==b.pos && !memcmp(&x,&y,sizeof(x)));
+            }
+            struct ambient_hdrplus_bits a={w.data,w.pos,offset},b=a;
+            struct ambient_hdrplus_grid x,y;
+            memset(&x,0xa5,sizeof(x));y=x;
+            assert(reference_grid(&a,&x)==ambient_hdrplus_grid(&b,&y));
+            assert(a.pos==b.pos && !memcmp(&x,&y,sizeof(x)));
+        }
+    // A shifted pair at the final physical byte boundary may not overread.
+    for(unsigned offset=0;offset<8;offset++){
+        struct writer w={{0},offset};
+        put(&w,5,2);put(&w,5,3);
+        for(unsigned i=0;i<6;i++)put(&w,4,i);
+        uint8_t bytes[6];
+        size_t size=(w.pos+7)/8;
+        assert(size<=sizeof(bytes));
+        memcpy(bytes,w.data,size);
+        struct ambient_hdrplus_bits r={bytes,w.pos,offset};
+        struct ambient_hdrplus_grid g;
+        assert(ambient_hdrplus_grid(&r,&g) && r.pos==w.pos);
+        assert(g.values[1][2]==5);
+    }
+}
+
 int main(void) {
+    test_grid_reader();
     test_bit_reader();
     struct ambient_hdrplus m;
     for(unsigned windows=1;windows<=3;++windows) {

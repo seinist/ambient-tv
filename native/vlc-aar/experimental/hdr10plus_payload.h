@@ -175,11 +175,38 @@ static inline bool ambient_hdrplus_grid(struct ambient_hdrplus_bits *r,
     if (!ambient_hdrplus_read(r, 5, &rows) || !ambient_hdrplus_read(r, 5, &cols) ||
         rows < 2 || rows > 25 || cols < 2 || cols > 25) return false;
     g->rows = rows; g->cols = cols;
-    for (uint32_t y = 0; y < rows; ++y)
-        for (uint32_t x = 0; x < cols; ++x) {
+    // Preserve the original partial cursor and cell writes for truncated grids.
+    if (r->bits - r->pos < 4u * rows * cols) {
+        for (uint32_t y = 0; y < rows; ++y)
+            for (uint32_t x = 0; x < cols; ++x) {
+                if (!ambient_hdrplus_read(r, 4, &value)) return false;
+                g->values[y][x] = value;
+            }
+        return true;
+    }
+    for (uint32_t y = 0; y < rows; ++y) {
+        const uint8_t *src = r->data + r->pos / 8;
+        unsigned shift = (unsigned)(r->pos & 7u);
+        uint32_t x = 0;
+        // Each pair consumes exactly eight bits; the offset stays constant.
+        if (shift) {
+            for (; x + 1 < cols; x += 2, ++src) {
+                unsigned pair = ((unsigned)src[0] << shift) | (src[1] >> (8u - shift));
+                g->values[y][x] = (pair >> 4) & 15u;
+                g->values[y][x + 1] = pair & 15u;
+            }
+        } else {
+            for (; x + 1 < cols; x += 2, ++src) {
+                g->values[y][x] = *src >> 4;
+                g->values[y][x + 1] = *src & 15u;
+            }
+        }
+        r->pos += 4u * x;
+        if (x < cols) {
             if (!ambient_hdrplus_read(r, 4, &value)) return false;
             g->values[y][x] = value;
         }
+    }
     return true;
 }
 static inline bool ambient_hdrplus_geometry(struct ambient_hdrplus_bits *r,
