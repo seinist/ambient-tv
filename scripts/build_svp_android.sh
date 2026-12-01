@@ -71,14 +71,30 @@ host_flags="$RUSTFLAGS"
 case "$(uname -m)" in x86_64|i?86) host_flags+=" -C target-feature=+ssse3";; esac
 RUSTFLAGS="$host_flags" \
     cargo test --release --locked --no-default-features --lib --tests
+# Stage new artifacts outside jniLibs. A failed build must not overwrite a
+# working payload or leave a stale same-key marker after a forced rebuild.
+mkdir -p "$ROOT/app/src/main/jniLibs"
+stage="$(mktemp -d "$ROOT/app/src/main/.svp-build-XXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+for abi in "${build_abis[@]}"; do
+    rm -f -- "$ROOT/app/src/main/jniLibs/$abi/.svp-engine"
+done
 for index in "${!build_abis[@]}"; do
     abi="${build_abis[$index]}"
     RUSTFLAGS="${build_flags[$index]}" cargo ndk --manifest-path "$ROOT/native/ambientsvp/Cargo.toml" -t "$abi" -P 29 \
-        -o "$ROOT/app/src/main/jniLibs" build --release --locked --lib
-    prune_svp_dep_libs "$ROOT/app/src/main/jniLibs/$abi"
+        -o "$stage" build --release --locked --lib
+    [[ -s "$stage/$abi/libambientsvp.so" ]] || { echo "Missing new SVP runtime: $abi" >&2; exit 1; }
+    prune_svp_dep_libs "$stage/$abi"
+    printf '%s\n' "${build_keys[$index]}" > "$stage/$abi/.svp-engine"
 done
 bash "$ROOT/scripts/vendor_svp_licenses.sh"
-# Never mark a build ready before the whole requested set and notices succeed.
-for index in "${!build_abis[@]}"; do
-    printf '%s\n' "${build_keys[$index]}" > "$ROOT/app/src/main/jniLibs/${build_abis[$index]}/.svp-engine"
+# Publish only the canonical library, then markers after every payload is in place.
+# If any move fails, the selected ABIs remain unmarked and will be rebuilt.
+for abi in "${build_abis[@]}"; do
+    dest="$ROOT/app/src/main/jniLibs/$abi"
+    mkdir -p "$dest"
+    mv -f -- "$stage/$abi/libambientsvp.so" "$dest/libambientsvp.so"
+done
+for abi in "${build_abis[@]}"; do
+    mv -f -- "$stage/$abi/.svp-engine" "$ROOT/app/src/main/jniLibs/$abi/.svp-engine"
 done
