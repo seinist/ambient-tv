@@ -6,13 +6,12 @@ package com.ambient.tv.ui.player.backend
 internal class VlcAudioSelectionIntent {
     var deferred: Int? = null
         private set
-    private var explicitlyDisabled = false
+    private var confirmed: Int? = null
 
     fun defer(id: Int) { deferred = id }
 
     fun restorable(pending: Int?, observed: Int?): Int? =
-        deferred ?: pending ?: observed?.takeIf { it >= 0 }
-            ?: (-1).takeIf { explicitlyDisabled }
+        deferred ?: pending ?: if (confirmed == -1) -1 else observed?.takeIf { it >= 0 } ?: confirmed
 
     fun remember(pending: Int?, observed: Int?) {
         deferred = restorable(pending, observed)
@@ -21,7 +20,7 @@ internal class VlcAudioSelectionIntent {
     fun submitted() { deferred = null }
 
     fun acknowledge(requested: Int, actual: Int) {
-        if (actual >= 0) explicitlyDisabled = false
-        else if (requested < 0) explicitlyDisabled = true
+        if (actual >= 0) confirmed = actual
+        else if (requested < 0) confirmed = -1
     }
 }
