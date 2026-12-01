@@ -383,7 +383,7 @@ fn collect(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_ind
 }
 var<workgroup> totals:array<u32,64>;
 var<workgroup> starts:array<u32,64>;
-var<workgroup> peaks:array<u32,64>;
+var<workgroup> histogram_limit:u32;
 var<workgroup> pixels:u32;
 @compute @workgroup_size(64)
 fn summarize(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32){
@@ -391,24 +391,36 @@ fn summarize(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lan
     if w>=params.z{return;}
     let o=w*STRIDE;
     let base=w*BINS;
-    let begin=lane*1563u;
-    let end=min(begin+1563u,BINS);
-    var n=0u;var peak=0u;
-    for(var i=begin;i<end;i++){
-        let count=atomicLoad(&hist[base+i]);
-        n+=count;
-        if count>0u{peak=i;}
+    // collect publishes exact channel maxima from the same selected
+    // pixels as the histogram. max(max(R),max(G),max(B)) is exactly the
+    // largest occupied MaxRGB bin (or zero for an empty window).
+    // Only one lane loads this bound and the brightest population.
+    if lane==0u{
+        let highest=min(BINS-1u,max(atomicLoad(&words[o+20u]),
+            max(atomicLoad(&words[o+21u]),atomicLoad(&words[o+22u]))));
+        histogram_limit=highest+1u;
+        atomicStore(&words[o+40u],atomicLoad(&hist[base+highest]));
     }
-    totals[lane]=n;peaks[lane]=peak;
+    workgroupBarrier();
+    // Distribute even a dark scene across all lanes instead of assigning
+    // its small occupied range to just the first few fixed-size chunks.
+    let limit=histogram_limit;
+    let chunk=(limit+63u)/64u;
+    let begin=min(lane*chunk,limit);
+    let end=min(begin+chunk,limit);
+    var n=0u;
+    for(var i=begin;i<end;i++){
+        n+=atomicLoad(&hist[base+i]);
+    }
+    totals[lane]=n;
     workgroupBarrier();
     if lane==0u{
-        var all=0u;var highest=0u;
+        var all=0u;
         for(var i=0u;i<64u;i++){
-            starts[i]=all;all+=totals[i];highest=max(highest,peaks[i]);
+            starts[i]=all;all+=totals[i];
         }
         pixels=all;
         atomicStore(&words[o+39u],all);
-        atomicStore(&words[o+40u],atomicLoad(&hist[base+highest]));
     }
     workgroupBarrier();
     let count=atomicLoad(&words[o+4u]);
