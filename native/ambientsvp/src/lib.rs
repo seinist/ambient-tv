@@ -528,8 +528,13 @@ impl AmbientSvp {
         }
         if self.origin.is_none() { self.origin = Some(pts); }
         let data = stored.as_slice();
+        // Compare all Y/U/V bytes once. The result is valid only for this
+        // accepted predecessor, never across reset or a rejected input.
+        let repeated = self.stats.bypass_reason == 0 && self.previous.is_some()
+            && self.frames.get(&(self.input - 1)).is_some_and(|frame| frame.data.as_slice() == data);
         #[cfg(feature = "vulkan")]
-        if self.stats.bypass_reason == 0 && self.gpu.as_mut().is_some_and(|gpu| gpu.stage_source(self.input, data).is_err()) {
+        if self.stats.bypass_reason == 0 && self.gpu.as_mut().is_some_and(|gpu|
+            gpu.stage_source(self.input, data, repeated).is_err()) {
             self.retire_gpu();
             self.stats.backend = 1;
         }
@@ -538,8 +543,6 @@ impl AmbientSvp {
             // Exact repeated source pictures can share the previous super
             // frame and the analysis of an identical pair. No sampled hashes,
             // luma-only comparison or guessed static vectors are used.
-            let repeated = self.previous.is_some()
-                && self.frames.get(&(self.input - 1)).is_some_and(|frame| frame.data.as_slice() == data);
             if repeated {
                 let previous = self.previous.as_ref().unwrap();
                 if self.repeated_vectors.is_none() {
