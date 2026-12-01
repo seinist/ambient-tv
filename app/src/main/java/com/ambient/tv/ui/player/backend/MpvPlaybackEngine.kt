@@ -1187,8 +1187,8 @@ internal class MpvPlaybackEngine(
 
     fun isConfirmedAudioOnly(): Boolean {
         if (!fileReady) return false
-        val all = allTracks()
-        return all.none { it.type == "video" } && all.any { it.type == "audio" }
+        val snapshot = trackSnapshot()
+        return snapshot.tracks("video").isEmpty() && snapshot.tracks("audio").isNotEmpty()
     }
 
     fun setDeinterlace(enabled: Boolean, filter: String = "auto", automatic: Boolean = false) {
@@ -2459,54 +2459,42 @@ internal class MpvPlaybackEngine(
         return next.label
     }
 
-    private fun tracks(type: String): List<MpvTrack> = allTracks().filter { it.type == type }
+    private fun tracks(type: String): List<MpvTrack> = trackSnapshot().tracks(type)
 
-    private var trackCache: List<MpvTrack> = emptyList()
-    private var trackCacheKey: String? = null
-    private var trackGeneration = 0
+    private val trackCache = MpvTrackSnapshotCache(TRACK_SELECTION_PROPERTIES)
 
-    /**
-     * The whole track list costs 1 + 8·N JNI reads and is asked for on every recomposition, every
-     * session tick and every audio-only check. Titles and languages do not change while a file is
-     * loaded, so it is re-read only when the file, the track count or a selection changes.
-     */
+    /** Reuse the read-only track lists until count, selection or file generation changes. */
     @Synchronized
-    private fun allTracks(): List<MpvTrack> {
+    private fun trackSnapshot(): MpvTrackSnapshot {
         val count = (observedDouble("track-list/count") ?: getPropertyDouble("track-list/count", 0.0)).toInt().coerceAtLeast(0)
-        val key = buildString {
-            append(trackGeneration).append('|').append(count)
-            for (property in TRACK_SELECTION_PROPERTIES) append('|').append(getPropertyString(property))
-        }
-        if (key == trackCacheKey) return trackCache
-        val tracks = buildList {
-            repeat(count) { i ->
-                val type = getPropertyString("track-list/$i/type") ?: return@repeat
-                val id = getPropertyDouble("track-list/$i/id", -1.0).toInt()
-                if (id < 0) return@repeat
-                add(
-                    MpvTrack(
-                        id = id,
-                        type = type,
-                        title = getPropertyString("track-list/$i/title"),
-                        channels = getPropertyDouble("track-list/$i/demux-channel-count", 0.0).toInt(),
-                        codec = getPropertyString("track-list/$i/codec"),
-                        language = getPropertyString("track-list/$i/lang"),
-                        selected = getPropertyString("track-list/$i/selected") == "yes",
-                        forced = getPropertyString("track-list/$i/forced") == "yes" ||
-                            getPropertyString("track-list/$i/title")?.contains("forced", ignoreCase = true) == true,
-                    ),
-                )
+        return trackCache.refresh(count, { getPropertyString(it) }) {
+            buildList {
+                repeat(count) { i ->
+                    val type = getPropertyString("track-list/$i/type") ?: return@repeat
+                    val id = getPropertyDouble("track-list/$i/id", -1.0).toInt()
+                    if (id < 0) return@repeat
+                    val title = getPropertyString("track-list/$i/title")
+                    add(
+                        MpvTrack(
+                            id = id,
+                            type = type,
+                            title = title,
+                            channels = getPropertyDouble("track-list/$i/demux-channel-count", 0.0).toInt(),
+                            codec = getPropertyString("track-list/$i/codec"),
+                            language = getPropertyString("track-list/$i/lang"),
+                            selected = getPropertyString("track-list/$i/selected") == "yes",
+                            forced = getPropertyString("track-list/$i/forced") == "yes" ||
+                                title?.contains("forced", ignoreCase = true) == true,
+                        ),
+                    )
+                }
             }
         }
-        trackCache = tracks
-        trackCacheKey = key
-        return tracks
     }
 
     @Synchronized
     private fun invalidateTracks() {
-        trackGeneration++
-        trackCacheKey = null
+        trackCache.invalidate()
     }
 
     fun positionMs(): Long {
@@ -2575,14 +2563,17 @@ internal class MpvPlaybackEngine(
         val surface = attachedSurface?.takeIf { it.isValid } ?: return
         if (!VulkanNativeProbe.available) return
         val vo = getPropertyString("current-vo")
-        val filtered = getPropertyString("video-out-params/gamma")
-        val targetTransfer = getPropertyString("video-target-params/gamma")
-        val targetPrimaries = getPropertyString("video-target-params/primaries")
-        val desired = mpvSdrSurfaceDataSpace(vo, getPropertyString("video-params/gamma"), filtered,
-            getPropertyString("video-params/primaries"), targetTransfer, targetPrimaries,
-            sdrToHdr.engaged || listOf("icc-profile", "image-lut", "target-lut")
-                .any { !getPropertyString(it).isNullOrBlank() },
-            toneMappedToSdr = gpuQualityMode && !hdrPassthroughActive && needsHdrToSdr(sourceHdrStandard ?: declaredHdr))
+        val desired = mpvSdrSurfaceDataSpaceLazy(
+            vo = vo,
+            sourceTransfer = { getPropertyString("video-params/gamma") },
+            filteredTransfer = { getPropertyString("video-out-params/gamma") },
+            primaries = { getPropertyString("video-params/primaries") },
+            targetTransfer = { getPropertyString("video-target-params/gamma") },
+            targetPrimaries = { getPropertyString("video-target-params/primaries") },
+            converting = sdrToHdr.engaged,
+            toneMappedToSdr = gpuQualityMode && !hdrPassthroughActive && needsHdrToSdr(sourceHdrStandard ?: declaredHdr),
+            hasCustomColorProfile = { mpvHasCustomColorProfile { getPropertyString(it) } },
+        )
         sdrSurfaceDataSpace = desired
         if (desired == null) {
             if (!restoreSdrSurface()) stopUnsafeConversionOutput()
@@ -2593,7 +2584,7 @@ internal class MpvPlaybackEngine(
             if (current == desired) return
             if (sdrSurfaceOriginal == null) sdrSurfaceOriginal = current
             if (!VulkanNativeProbe.restoreDataSpace(surface, desired)) error("Native window rejected BT.709")
-            Timber.i("HDR-AUDIT MPV SDR surface: %s, target-trc=%s vo=%s", mpvSdrSurfaceLabel(desired), targetTransfer, vo)
+            Timber.i("HDR-AUDIT MPV SDR surface: %s, vo=%s", mpvSdrSurfaceLabel(desired), vo)
         } catch (e: Exception) {
             if (!restoreSdrSurface()) stopUnsafeConversionOutput()
             sdrSurfaceFailed = true
@@ -3475,16 +3466,14 @@ internal class MpvPlaybackEngine(
         if (released) return SdrToHdrStatus.OFF
         // Do not change the selected renderer, decoder or acceleration mode for this option.
         // Check decoded AND filtered frames: HDR tone-mapped by another filter is not SDR input.
-        val decodedGamma = getPropertyString("video-dec-params/gamma")
-        val sourceGamma = getPropertyString("video-params/gamma")
-        val filteredGamma = getPropertyString("video-out-params/gamma")
         val supported = request != null && !conversionOutputUnsafe && attached && fileReady && !ended && errorMessage == null &&
             !performanceProfile(context).gateSdrToHdr && acceleration.vulkan && hdr10SwapchainSupported != false &&
             (isPlaying() || sdrToHdr.active) &&
             getPropertyString("current-gpu-context") == "androidvk" &&
             supportsMpvSdrToHdrInput(getPropertyString("current-vo"), getPropertyString("gpu-api"),
-                decodedGamma, sourceGamma, filteredGamma, getPropertyString("video-params/primaries")) &&
-            listOf("icc-profile", "image-lut", "target-lut").all { getPropertyString(it).isNullOrBlank() }
+                getPropertyString("video-dec-params/gamma"), getPropertyString("video-params/gamma"),
+                getPropertyString("video-out-params/gamma"), getPropertyString("video-params/primaries")) &&
+            !mpvHasCustomColorProfile { getPropertyString(it) }
         val now = SystemClock.elapsedRealtime()
         val status = sdrToHdr.update(request, supported, now)
         if (sdrToHdr.rollbackFailed) {
