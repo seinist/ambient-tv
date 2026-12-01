@@ -27,8 +27,21 @@ fn read(device:&wgpu::Device,queue:&wgpu::Queue,mut encoder:wgpu::CommandEncoder
     let slice=out.slice(..);
     let (tx,rx)=std::sync::mpsc::channel();
     slice.map_async(wgpu::MapMode::Read,move |r|{let _=tx.send(r);});
-    let _=device.poll(wgpu::Maintain::Wait);
-    rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap().unwrap();
+    // wgpu 24 abandons Maintain::Wait after 60 s and then treats the submission
+    // as complete. A software driver still compiling a large shader would have
+    // its buffers, bind group and pipeline destroyed underneath it (SIGSEGV in
+    // the JIT code) and the mapped buffer would read as unwritten zeroes.
+    // Observe the real fence instead, as the production paths do.
+    let deadline=std::time::Instant::now()+std::time::Duration::from_secs(900);
+    loop{
+        let _=device.poll(wgpu::Maintain::Poll);
+        match rx.try_recv(){
+            Ok(result)=>{result.unwrap();break;}
+            Err(std::sync::mpsc::TryRecvError::Disconnected)=>panic!("readback map disconnected"),
+            Err(_) if std::time::Instant::now()>=deadline=>panic!("GPU readback did not complete within 900 s"),
+            Err(_)=>std::thread::sleep(std::time::Duration::from_millis(2)),
+        }
+    }
     let data=slice.get_mapped_range();let result=words(&data);
     drop(data);out.unmap();result
 }
@@ -137,7 +150,9 @@ fn quality_source_cache_matches_direct_samples_and_differences(){
     let (device,queue)=device();
     let (width,height)=(38u32,34u32);
     let extent=wgpu::Extent3d{width,height,depth_or_array_layers:1};
-    for (mode,flags) in [(0,0),(0,0x30000),(0,0x40000),(3,0x40000)]{
+    // The transport flags are a uniform: planar, NV and RGB runs of one tuning
+    // share one compiled probe instead of rebuilding an identical shader.
+    for mode in [0,3]{
         // Mode 3 binds RGBA16F in production, not normalized 8-bit RGB.
         // Exercise real half-float sampling, including finite values outside
         // [0,1] which the scalar/vector code must clamp identically.
@@ -177,18 +192,15 @@ fn quality_source_cache_matches_direct_samples_and_differences(){
         let views=textures.each_ref().map(|t|t.create_view(&Default::default()));
         // Preserve the planar matrix; RGB exercises every distinct sub-pel FIR.
         // PEL=1 never evaluates FILTER, so one full-pel case is sufficient.
-        let cases = if flags & 0x40000 != 0 {
-            &[(8,1,0),(16,2,0),(16,2,1),(16,2,2),(32,4,0),(32,4,1),(32,4,2)][..]
-        } else {
-            &[(8,1,0),(16,2,1),(32,4,2)][..]
-        };
-        for &(block,pel,filter) in cases{
+        for &(block,pel,filter) in &[(8,1,0),(16,2,0),(16,2,1),(16,2,2),(32,4,0),(32,4,1),(32,4,2)]{
+            let planar=mode==0&&matches!((block,pel,filter),(8,1,0)|(16,2,1)|(32,4,2));
+            let transports:&[i32]=if planar{&[0,0x30000,0x40000]}else{&[0x40000]};
             for chroma in [0,1]{
                 let t=ResidentTuning{block,overlap:0,pel,radius:4,satd:1,chroma,
                     lambda:64,pnew:50,scene:50,artifacts:2};
                 let mut weights=ResidentSearchWeights::legacy(t);weights.filter=filter;
                 // Each case compiles a fully inlined probe; name it before a driver can fail.
-                eprintln!("cache probe mode={mode} flags={flags:#x} block={block} pel={pel} filter={filter} chroma={chroma}");
+                eprintln!("cache probe mode={mode} block={block} pel={pel} filter={filter} chroma={chroma} transports={transports:x?}");
                 let mut source=quality_source(mode,t,weights).unwrap();
                 source.push_str(r#"
 fn rgb_reference(t:texture_2d<f32>,p:vec2i,hi:vec2i,plane:u32)->i32{
@@ -237,9 +249,15 @@ fn cache_probe(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) l
         var delta=0;
         let mv=vec2i(i32(i%9u)-4,i32((i/9u)%9u)-4);
         if all(point<size){
-            reference=code_reference(point*PEL,plane,reverse);
             let v=select(mv,mv>>vec2u(1u),plane!=0u);
-            delta=reference-code_reference(point*PEL+v,plane,!reverse);
+            // One inlined reference sampler serves both directions; a second
+            // copy only multiplies the code a software driver must compile.
+            var moved=0;
+            for(var k=0u;k<2u;k++){
+                let value=code_reference(point*PEL+select(vec2i(0),v,k==1u),plane,reverse!=(k==1u));
+                if k==0u{reference=value;}else{moved=value;}
+            }
+            delta=reference-moved;
         }
         fields[group*u32(samples)+i]=vec4i(cached_source(offset,plane),reference,
             diff(start,offset,mv,plane,reverse),delta);
@@ -249,6 +267,7 @@ fn cache_probe(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) l
                 let module=device.create_shader_module(wgpu::ShaderModuleDescriptor{
                     label:None,source:wgpu::ShaderSource::Wgsl(source.into())});
                 let p=pipeline(&device,&module,None,"cache_probe");
+                for &flags in transports{
                 let samples=block*block+if chroma!=0{2*(block/2)*(block/2)}else{0};
                 let size=u64::from(samples)*8*16;
                 let output=device.create_buffer(&wgpu::BufferDescriptor{label:None,size,
@@ -275,9 +294,13 @@ fn cache_probe(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) l
                 }
                 let actual=read(&device,&queue,encoder,&output,size);
                 assert_eq!(actual.len(),(samples*8*4) as usize);
+                // Equal pairs alone would also accept a probe that never ran.
+                assert!(actual.chunks_exact(4).any(|pair|pair[0]!=0||pair[1]!=0),
+                    "probe wrote no samples: mode={mode} flags={flags} block={block} pel={pel} chroma={chroma}");
                 for (i,pair) in actual.chunks_exact(4).enumerate(){
                     assert_eq!(pair[0],pair[1],"cache mode={mode} flags={flags} block={block} pel={pel} chroma={chroma} sample={i}");
                     assert_eq!(pair[2],pair[3],"difference mode={mode} flags={flags} block={block} pel={pel} chroma={chroma} sample={i}");
+                }
                 }
             }
         }
