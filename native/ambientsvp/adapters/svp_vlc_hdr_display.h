@@ -496,15 +496,20 @@ static inline struct ambient_svp_hdr_phase *ambient_svp_hdr_find_phase(struct am
 }
 static inline struct ambient_svp_hdr_phase *ambient_svp_hdr_submit_phase(pl_gpu gpu,struct ambient_svp_hdr_display *s,
     const struct ambient_svp_pair *pair,struct ambient_svp_hdr_source *a,struct ambient_svp_hdr_source *b,
-    bool extended,bool legacy,unsigned slot,float phase,uint64_t index,int w,int h)
+    bool extended,bool legacy,unsigned slot,float phase,uint64_t index,int w,int h,
+    const struct ambient_hdrplus *prepared)
 {
     struct ambient_svp_hdr_phase *p=NULL;
     for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++)if(!s->phases[i].valid){p=&s->phases[i];break;}
     while(s->quality.pending_count&&svp_placebo_retire_one(gpu,&s->quality,0,0)){}
     if(!p||s->quality.pending_count>=SVP_PLACEBO_PENDING)return NULL;
-    p->metadata=a->hdrplus;p->token=0;
+    p->token=0;
     bool same=phase==0.f||a==b;
-    if(!same&&!ambient_svp_hdrplus_lerp(&p->metadata,&a->hdrplus,&b->hdrplus,phase,w,h))return NULL;
+    // The current non-endpoint phase may already have passed interpolation
+    // in render_pair. Prefetch must interpolate its own independent phase.
+    if(same)p->metadata=a->hdrplus;
+    else if(prepared)p->metadata=*prepared;
+    else if(!ambient_svp_hdrplus_lerp(&p->metadata,&a->hdrplus,&b->hdrplus,phase,w,h))return NULL;
     if(!ambient_svp_hdr_prepare_stats(&p->stats,&p->metadata,&a->hdrplus,same?&a->hdrplus:&b->hdrplus,w,h))return NULL;
     if(!svp_placebo_quality_render_pass_ex(gpu,&s->quality,a->texture,same?a->texture:b->texture,
         !same&&extended?ambient_svp_hdr_source_at(s,2)->texture:NULL,!same&&extended?ambient_svp_hdr_source_at(s,3)->texture:NULL,
@@ -513,7 +518,7 @@ static inline struct ambient_svp_hdr_phase *ambient_svp_hdr_submit_phase(pl_gpu 
 }
 static inline bool ambient_svp_hdr_measured_phase(pl_gpu gpu,struct ambient_svp_hdr_display *s,
     const struct ambient_svp_pair *pair,struct ambient_svp_hdr_source *a,struct ambient_svp_hdr_source *b,
-    bool extended,bool legacy,bool force_same,int w,int h,pl_tex *output)
+    bool extended,bool legacy,bool force_same,int w,int h,pl_tex *output,const struct ambient_hdrplus *prepared)
 {
     unsigned count=pair->phase_count,slot=pair->phase_slot;
     bool group=count>0&&count<=8&&slot<count&&pair->group_phases[slot]==pair->phase;
@@ -534,7 +539,7 @@ static inline bool ambient_svp_hdr_measured_phase(pl_gpu gpu,struct ambient_svp_
     }
     float phase=force_same?0.f:pair->phase;
     struct ambient_svp_hdr_phase *current=ambient_svp_hdr_find_phase(s,slot);
-    if(!current)current=ambient_svp_hdr_submit_phase(gpu,s,pair,a,b,extended,legacy,slot,phase,first+slot,w,h);
+    if(!current)current=ambient_svp_hdr_submit_phase(gpu,s,pair,a,b,extended,legacy,slot,phase,first+slot,w,h,prepared);
     if(!current)return false;
     // At a source-only tick B might not yet be imported. In that case
     // prefetch only if the whole group is deliberately repeated.
@@ -543,7 +548,7 @@ static inline bool ambient_svp_hdr_measured_phase(pl_gpu gpu,struct ambient_svp_
         float next=force_same?0.f:pair->group_phases[i];
         if(!isfinite(next)||next<0.f||next>=1.f||(!legacy&&next==0.f))break;
         if(!ambient_svp_hdr_find_phase(s,i)&&
-            !ambient_svp_hdr_submit_phase(gpu,s,pair,a,b,extended,legacy,i,next,first+i,w,h))break;
+            !ambient_svp_hdr_submit_phase(gpu,s,pair,a,b,extended,legacy,i,next,first+i,w,h,NULL))break;
     }
     bool ok=!current->token||svp_placebo_collect_stats(gpu,&s->quality,current->token,&current->stats,
         legacy?s->scene_pass:NULL,current->index);
@@ -613,7 +618,7 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
             }else{
                 if(s->scene_version==0){
                     pl_tex output=NULL;
-                    if(!ambient_svp_hdr_measured_phase(gpu,s,pair,a,a,false,true,repeat_group,w,h,&output))goto original;
+                    if(!ambient_svp_hdr_measured_phase(gpu,s,pair,a,a,false,true,repeat_group,w,h,&output,NULL))goto original;
                     *img=ambient_pl_rgb_frame(output,a->color);
                 }
                 if(!ambient_svp_hdr_scene_replay(s,pair->scene_index))goto original;
@@ -650,7 +655,7 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
     bool measured=per_frame||(legacy&&!capture);
     if(s->has_metadata&&(a->color.transfer!=PL_COLOR_TRC_PQ||a->color.primaries!=PL_COLOR_PRIM_BT_2020))goto original;
     if(measured){
-        if(!ambient_svp_hdr_measured_phase(gpu,s,pair,a,b,extended,legacy,false,w,h,&output))goto original;
+        if(!ambient_svp_hdr_measured_phase(gpu,s,pair,a,b,extended,legacy,false,w,h,&output,&s->metadata))goto original;
     }else if((s->has_metadata&&
             !ambient_svp_hdr_prepare_stats(&job,&s->metadata,&a->hdrplus,scene&&!legacy?&a->hdrplus:&b->hdrplus,w,h))||
         !svp_placebo_quality_render_pass(gpu,&s->quality,a->texture,b->texture,
