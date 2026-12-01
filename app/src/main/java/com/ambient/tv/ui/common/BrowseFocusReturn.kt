@@ -51,7 +51,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.TreeMap
 
 internal data class BrowseFocusSlot(val key: BrowseFocusKey, val index: Int)
 internal data class BrowseViewportPosition(val index: Int, val offset: Int, val scrolling: Boolean)
@@ -99,26 +98,34 @@ internal fun missingBrowseFocusFallback(lost: BrowseFocusKey, slots: List<Browse
  */
 internal class BrowseFocusTargetRegistry<T : Any> {
     private val registered = LinkedHashMap<T, Long>()
-    private val active = TreeMap<Long, T>()
+    // Usually one or two active targets; reuse storage instead of allocating a tree
+    // node or a new sorted snapshot on each focus transition.
+    private val active = ArrayList<T>(4)
     private var nextOrder = 0L
 
     val keys: Set<T> get() = registered.keys
-    val focused: Collection<T> get() = active.values
+    val focused: List<T> get() = active
     operator fun contains(target: T): Boolean = target in registered
 
     fun register(target: T, hasFocus: Boolean) {
-        val order = registered.getOrPut(target) { nextOrder++ }
-        if (hasFocus) active[order] = target else active.remove(order)
+        registered.getOrPut(target) { nextOrder++ }
+        focusChanged(target, hasFocus)
     }
 
     fun focusChanged(target: T, hasFocus: Boolean) {
         val order = registered[target] ?: return
-        if (hasFocus) active[order] = target else active.remove(order)
+        if (!hasFocus) {
+            active.remove(target)
+            return
+        }
+        if (target in active) return
+        var index = active.size
+        while (index > 0 && registered.getValue(active[index - 1]) > order) index--
+        active.add(index, target)
     }
 
     fun remove(target: T) {
-        val order = registered.remove(target) ?: return
-        active.remove(order)
+        if (registered.remove(target) != null) active.remove(target)
     }
 
     fun clear() {
