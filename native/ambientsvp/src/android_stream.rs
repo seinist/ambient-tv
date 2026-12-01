@@ -100,6 +100,28 @@ impl RecycledBuffer{
         (std::mem::take(&mut self.buffer) as *mut c_void,self.charge.take())
     }
 }
+// A batch can request at most eight returned buffers. Keep the temporary
+// ownership list on the stack, including rollback on allocation failure.
+struct RecycledSelection{
+    entries:[Option<RecycledBuffer>;MAX_RECYCLED_BUFFERS],
+    len:usize,
+}
+impl RecycledSelection{
+    fn new()->Self{Self{entries:std::array::from_fn(|_|None),len:0}}
+    fn len(&self)->usize{self.len}
+    #[cfg(test)]
+    fn is_empty(&self)->bool{self.len==0}
+    fn push(&mut self,buffer:RecycledBuffer){
+        assert!(self.len<MAX_RECYCLED_BUFFERS);
+        self.entries[self.len]=Some(buffer);
+        self.len+=1;
+    }
+    fn pop(&mut self)->Option<RecycledBuffer>{
+        if self.len==0{return None;}
+        self.len-=1;
+        self.entries[self.len].take()
+    }
+}
 #[derive(Default)]
 struct OutputPool{closed:bool,buffers:Vec<RecycledBuffer>,byte_target:u64}
 impl OutputPool{
@@ -113,8 +135,9 @@ impl OutputPool{
         if used<=self.byte_target{self.buffers.push(buffer);}
     }
     fn take_ready(&mut self,needed:usize,busy:impl Fn(&RecycledBuffer)->bool,
-        state:impl Fn(&mut RecycledBuffer)->FenceState)->Vec<RecycledBuffer>{
-        let mut ready=Vec::with_capacity(needed.min(MAX_RECYCLED_BUFFERS));
+        state:impl Fn(&mut RecycledBuffer)->FenceState)->RecycledSelection{
+        let mut ready=RecycledSelection::new();
+        let needed=needed.min(MAX_RECYCLED_BUFFERS);
         if self.closed{return ready;}
         let mut i=0;
         // Continue pruning failed entries even after satisfying this batch.
@@ -330,6 +353,8 @@ struct BatchCommands{
     // At most MAX_PHASES exported, retired binary semaphores per bundle.
     // No AHB reference, consumer fence or SurfaceControl object is cached.
     idle_signals:Vec<vk::Semaphore>,
+    // Empty while idle: retain allocation capacity, not GPU images.
+    spare_images:Vec<DisplayImage>,
 }
 impl Drop for BatchCommands{
     fn drop(&mut self){unsafe{
@@ -341,7 +366,7 @@ impl Drop for BatchCommands{
 impl BatchCommands{
     fn new(owner:Arc<DeviceOwner>)->Result<Self>{
         let mut s=Self{owner,pool:vk::CommandPool::null(),command:vk::CommandBuffer::null(),fence:vk::Fence::null(),
-            idle_signals:Vec::with_capacity(MAX_PHASES)};
+            idle_signals:Vec::with_capacity(MAX_PHASES),spare_images:Vec::with_capacity(MAX_PHASES)};
         let d=s.owner.d();
         unsafe{
             s.pool=d.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(s.owner.family)
@@ -410,14 +435,16 @@ impl Drop for Batch{
 impl Batch{
     fn record(owner:Arc<DeviceOwner>,resident:*mut VulkanResident,a:*mut Job,b:*mut Job,
         past:*mut Job,next:*mut Job,width:u32,height:u32,phases:&[f32],cached:Option<BatchCommands>,
-        preflight:Option<DisplayImage>,mut recycled:Vec<RecycledBuffer>,high:bool)->Result<Self>{
+        preflight:Option<DisplayImage>,mut recycled:RecycledSelection,high:bool)->Result<Self>{
         // The fixed submission scratch below is bounded by the existing phase ABI.
         if phases.is_empty() || phases.len()>MAX_PHASES{return Err("invalid compositor phase count".into());}
-        let commands=if let Some(cached)=cached{cached.reset()?;cached}
+        let mut commands=if let Some(cached)=cached{cached.reset()?;cached}
             else{BatchCommands::new(owner.clone())?};
         let cmd=commands.command;let fence=commands.fence;
+        let images=std::mem::take(&mut commands.spare_images);
+        debug_assert!(images.is_empty()&&images.capacity()>=MAX_PHASES);
         let mut s=Self{owner,commands:Some(commands),
-            pair:ptr::null_mut(),images:Vec::with_capacity(phases.len()),state:BatchState::Recording};
+            pair:ptr::null_mut(),images,state:BatchState::Recording};
         // The preflight image has never been submitted or exposed to
         // any consumer. Subsequent output images remain fresh.
         if let Some(img)=preflight{s.images.push(img);}
@@ -499,6 +526,11 @@ impl Batch{
         // a genuinely signaled fence; no exported or unexported signal is
         // transferred to idle storage on a status error.
         if !commands.cache_exported_signals(&mut self.images){return None;}
+        // Preserve the original retirement boundary: the pair and GPU
+        // fence have retired. Drop every Vulkan/AHB image, then retain only
+        // the vector's allocation. SurfaceControl still owns its own refs.
+        self.images.clear();
+        commands.spare_images=std::mem::take(&mut self.images);
         self.commands.take()
     }
 }
@@ -757,6 +789,28 @@ pub unsafe extern "C" fn ambient_svp_android_stream_destroy(stream:*mut Stream)-
 mod tests{
     use super::*;
     #[test]
+    fn recycled_selection_is_bounded_lifo_and_drops_unconsumed_fds(){
+        unsafe{
+            let mut selected=RecycledSelection::new();
+            assert!(selected.pop().is_none());
+            let mut fds=[-1;MAX_RECYCLED_BUFFERS];
+            for fd in &mut fds{
+                *fd=libc::eventfd(0,libc::EFD_CLOEXEC);
+                assert!(*fd>=0);
+                selected.push(RecycledBuffer{buffer:0,producer:-1,consumer:*fd,ready_proofs:0,charge:None});
+            }
+            assert_eq!(selected.len(),MAX_RECYCLED_BUFFERS);
+            let last=selected.pop().unwrap();
+            assert_eq!(last.consumer,fds[MAX_RECYCLED_BUFFERS-1]);
+            assert_eq!(selected.len(),MAX_RECYCLED_BUFFERS-1);
+            drop(selected);
+            for fd in &fds[..MAX_RECYCLED_BUFFERS-1]{assert_eq!(libc::fcntl(*fd,libc::F_GETFD),-1);}
+            assert!(libc::fcntl(last.consumer,libc::F_GETFD)>=0);
+            drop(last);
+            assert_eq!(libc::fcntl(fds[MAX_RECYCLED_BUFFERS-1],libc::F_GETFD),-1);
+        }
+    }
+    #[test]
     fn output_format_capabilities_cache_only_positive_device_local_results(){
         use std::cell::Cell;
         let caps=OutputFormatCapabilities::default();
@@ -924,7 +978,7 @@ mod tests{
             let state=|b:&mut RecycledBuffer|if b.consumer==failed{Failed}else if b.consumer==pending{Pending}else{Ready};
             let selected=pool.take_ready(2,|b|b.consumer==busy,state);
             assert_eq!(selected.len(),1);
-            assert_eq!(selected[0].consumer,ready);
+            assert_eq!(selected.entries[0].as_ref().unwrap().consumer,ready);
             assert_eq!(pool.buffers.len(),2);
             assert_eq!(libc::fcntl(failed,libc::F_GETFD),-1);
             for fd in [pending,busy,ready]{assert!(libc::fcntl(fd,libc::F_GETFD)>=0);}
