@@ -34,7 +34,7 @@ class StopCrashGuardsTest {
             "override fun restoreAfterRendererSwitch(", "private fun mediaTrackLanguages(",
             "private fun refreshSelectedAudioCodec(").forEach {
             assertTrue("$it lacks a released guard", body(it).contains("if (released") || body(it).contains("if (nativeCommandsBlocked()) return") ||
-                (it == "private fun refreshSelectedAudioCodec(" && body(it).contains("if (nativeCommandsBlocked() || pendingAudioTrackId != null) return")))
+                (it == "private fun refreshSelectedAudioCodec(" && body(it).contains("if (nativeCommandsBlocked() || pendingAudioTrackId != null || audioSelectionIntent.deferred != null) return")))
         }
         assertTrue(body("fun currentVideoTrackId(").contains("if (nativeCommandsBlocked()) -1"))
         assertTrue(body("fun isPlayingNow(").contains("!nativeCommandsBlocked()"))
@@ -63,7 +63,7 @@ class StopCrashGuardsTest {
         // Restore the intended track before discovering the codec; otherwise the default
         // track can provoke an incorrect restart. Recheck ownership after codec discovery.
         val restore = playing.indexOf("val restore = pendingImageTrackSelection")
-        val selection = playing.indexOf("requestAudioTrackSelection(restore.first)", restore)
+        val selection = playing.indexOf("wantedAudio?.let { requestAudioTrackSelection(it) }", restore)
         val apply = playing.indexOf("applyAudioLiveOptions()", recheck)
         val applyRecheck = playing.indexOf("if (nativeCommandsBlocked() || player !== eventPlayer)", apply)
         assertTrue(restore >= 0 && selection > restore && codec > selection && recheck > codec)
@@ -73,6 +73,21 @@ class StopCrashGuardsTest {
         assertTrue(attach.contains("if (attachedView === view) {"))
         assertTrue(attach.indexOf("pendingAttachView = null") < attach.indexOf("pendingAttachView = view"))
         assertTrue(attach.contains("if (vulkanFallbackPosted || restartStop != null || dvRetirementPending) return"))
+    }
+
+    @Test fun vlcAudioIntentSurvivesAllOutputReplacements() {
+        val vlc = source("ui/player/backend/VlcPlaybackView.kt")
+        val capture = vlc.substringAfter("internal fun captureOutputRestartState()").substringBefore("var audioVisualizationEnabled")
+        assertTrue(capture.contains("audioSelectionIntent.restorable(pendingAudioTrackId, selection?.first)"))
+        assertTrue(capture.contains("target.restoredOutputAudioSelection = intendedAudio != null"))
+        assertTrue(capture.contains("target.trackAccess.restoreIds(trackIds)"))
+        val select = vlc.substringAfter("fun selectAudioTrack(id: Int)").substringBefore("fun selectSubtitleTrack")
+        assertTrue(select.contains("audioSelectionIntent.defer(id)"))
+        assertTrue(select.contains("openingOrRestarting || !nativeMediaOpened"))
+        val detach = vlc.substringAfter("fun detach(view: SurfaceView)").substringBefore("override fun detachVideoOutput")
+        assertTrue(detach.contains("rememberTrackSelection()"))
+        val configure = vlc.substringAfter("private fun configurePlayer()").substringBefore("appliedAudioDevice = null")
+        assertTrue(configure.indexOf("audioSelectionIntent.remember") in 0 until configure.indexOf("cancelAudioTrackCheck()"))
     }
 
     @Test fun vlcTransportAndDiagnosticsRespectTheCompleteNativeOwnershipGate() {
