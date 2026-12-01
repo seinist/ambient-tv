@@ -49,14 +49,14 @@ class ProjectMAdaptiveQualityTest {
     fun `slow frames during a held preset transition do not lower the resolution`() {
         val controller = ProjectMAdaptiveQuality()
         var now = 1L
-        controller.hold(now + 10_000_000_000)
-        repeat(270) {
+        controller.hold(now + 8_500_000_000)
+        repeat(240) {
             now += 33_333_333
             assertNull(controller.observe(now, 60, true))
         }
         assertEquals(0, controller.level)
-        // After the hold the same sustained load is measured again.
-        repeat(150) {
+        // After the hold the same sustained load is measured again (two 2 s windows).
+        repeat(210) {
             now += 33_333_333
             controller.observe(now, 60, true)
         }

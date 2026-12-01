@@ -41,7 +41,7 @@ index b736d8d9..a5438a25 100644
  {
      auto projectMInstance = handle_to_instance(instance);
 diff --git a/src/libprojectM/Renderer/Shader.cpp b/src/libprojectM/Renderer/Shader.cpp
-index ec32c132..f34ce24c 100644
+index ec32c132..6d4deedf 100644
 --- a/src/libprojectM/Renderer/Shader.cpp
 +++ b/src/libprojectM/Renderer/Shader.cpp
 @@ -5,9 +5,16 @@
@@ -173,7 +173,7 @@ index ec32c132..f34ce24c 100644
  // GL program binaries are opaque driver data. Never share across different GL
  // implementations or source strings, and never cache unbounded preset source text.
  std::string BinaryKey(const std::string& vertex, const std::string& fragment) {
-@@ -113,6 +225,17 @@ Shader::Shader()
+@@ -113,6 +225,27 @@ Shader::Shader()
  {
  }
  
@@ -182,7 +182,17 @@ index ec32c132..f34ce24c 100644
 +#if defined(__ANDROID__) && defined(AMBIENT_PROJECTM_PROGRAM_CACHE)
 +    std::lock_guard<std::mutex> guard(DiskMutex());
 +    DiskDirectory() = directory;
-+    if (!directory.empty()) TrimDisk(directory);
++    if (directory.empty()) return;
++    // Called once at startup: any *.tmp is a write interrupted by an earlier process exit.
++    if (DIR* dir = opendir(directory.c_str())) {
++        while (auto* entry = readdir(dir)) {
++            std::string name = entry->d_name;
++            if (name.size() > 4 && name.compare(name.size() - 4, 4, ".tmp") == 0)
++                unlink((directory + "/" + name).c_str());
++        }
++        closedir(dir);
++    }
++    TrimDisk(directory);
 +#else
 +    (void)directory;
 +#endif
@@ -191,7 +201,7 @@ index ec32c132..f34ce24c 100644
  Shader::~Shader()
  {
      if (m_shaderProgram)
-@@ -127,8 +250,16 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+@@ -127,8 +260,16 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
  #if defined(__ANDROID__) && defined(AMBIENT_PROJECTM_PROGRAM_CACHE)
      const auto key = BinaryKey(vertexShaderSource, fragmentShaderSource);
      ProgramCache::Probe cached;
@@ -208,7 +218,7 @@ index ec32c132..f34ce24c 100644
          if (cached.binary) {
              m_uniformLocations.clear();
              glProgramBinary(m_shaderProgram, cached.binary->format, cached.binary->data.data(),
-@@ -138,9 +269,11 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+@@ -138,9 +279,11 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
              if (linked == GL_TRUE) return;
              BinaryCache().Reject(key, cached.binary);
          }
@@ -223,7 +233,7 @@ index ec32c132..f34ce24c 100644
              glProgramParameteri(m_shaderProgram, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
      }
  #endif
-@@ -164,7 +297,7 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+@@ -164,7 +307,7 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
      if (programLinked == GL_TRUE)
      {
  #if defined(__ANDROID__) && defined(AMBIENT_PROJECTM_PROGRAM_CACHE)
@@ -232,7 +242,7 @@ index ec32c132..f34ce24c 100644
              GLint bytes = 0;
              glGetProgramiv(m_shaderProgram, GL_PROGRAM_BINARY_LENGTH, &bytes);
              if (bytes > 0 && bytes <= 4 * 1024 * 1024) {
-@@ -174,7 +307,9 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+@@ -174,7 +317,9 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
                  glGetProgramBinary(m_shaderProgram, bytes, &written, &binary->format, binary->data.data());
                  if (written > 0 && written <= bytes) {
                      binary->data.resize(static_cast<size_t>(written));
