@@ -28,7 +28,7 @@ int main(void)
 {
     for(unsigned round=0;round<1000;round++) {
         SvpVkPoolView storage[SVP_VK_POOL_VIEWS]={0};
-        SvpVkPoolViews cache={storage,SVP_VK_POOL_VIEWS,0};
+        SvpVkPoolViews cache={.entries=storage,.capacity=SVP_VK_POOL_VIEWS};
         SvpVkViewLease old=get(&cache,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_PLANE_0_BIT);
         VkImageView old_view=old.view;
         for(unsigned i=0;i<100;i++) {
@@ -62,7 +62,7 @@ int main(void)
     // not repeatedly evict the same slot and leave old images stranded.
     for(unsigned round=0;round<1000;round++) {
         SvpVkPoolView storage[SVP_VK_POOL_VIEWS]={0};
-        SvpVkPoolViews cache={storage,SVP_VK_POOL_VIEWS,0};
+        SvpVkPoolViews cache={.entries=storage,.capacity=SVP_VK_POOL_VIEWS};
         VkImageView first[SVP_VK_POOL_VIEWS];
         for(unsigned i=0;i<SVP_VK_POOL_VIEWS;i++) {
             SvpVkViewLease lease=get(&cache,i+1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
@@ -84,7 +84,7 @@ int main(void)
     for(unsigned planes=1;planes<=3;planes++) {
         unsigned capacity=4*8*planes;
         SvpVkPoolView storage[4*8*3]={0};
-        SvpVkPoolViews cache={storage,capacity,0};
+        SvpVkPoolViews cache={.entries=storage,.capacity=capacity};
         SvpVkViewLease leases[4*8*3];
         unsigned before=created;
         for(unsigned round=0;round<1000;round++) {
@@ -96,6 +96,35 @@ int main(void)
             assert(created==before+capacity);
         }
         invalidate(&cache);assert(created==destroyed);
+    }
+    // Force direct-index collisions, stale eviction hints and generation changes.
+    for(unsigned round=0;round<1000;round++) {
+        SvpVkPoolView storage[2]={0};
+        SvpVkPoolViews cache={.entries=storage,.capacity=2};
+        unsigned bucket=svp_vk_pool_view_bucket((VkImage)(uintptr_t)1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+        unsigned other=2;
+        while(svp_vk_pool_view_bucket((VkImage)(uintptr_t)other,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT)!=bucket) other++;
+        SvpVkViewLease a=get(&cache,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+        VkImageView av=a.view;release(&a);
+        SvpVkViewLease b=get(&cache,other,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+        VkImageView bv=b.view;release(&b);
+        unsigned before=created;
+        for(unsigned i=0;i<32;i++) {
+            a=get(&cache,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+            assert(a.view==av);release(&a);
+            b=get(&cache,other,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+            assert(b.view==bv);release(&b);
+        }
+        assert(created==before);
+        // Force a stale hint after slot 0 was replaced, and verify exact match.
+        SvpVkViewLease c=get(&cache,other+1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+        assert(!live[(uintptr_t)av]);release(&c);
+        cache.hints[bucket]=1;
+        b=get(&cache,other,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+        assert(b.view==bv);release(&b);
+        invalidate(&cache);
+        assert(!cache.hints[bucket]);
+        assert(created==destroyed);
     }
     SvpVkPoolViews disabled={0};
     SvpVkViewLease uncached=get(&disabled,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);

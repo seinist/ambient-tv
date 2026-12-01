@@ -1021,7 +1021,7 @@ static struct svp_vk_mpv *svp_vk_new_admitted(void *library,struct mp_image *img
     // One cached view per possible outstanding output plane. The owner
     // supplies fixed CPU storage; actual Vulkan views are created lazily.
     unsigned output_planes=mode<4?1:mode==4?2:3;
-    s->output_views=(SvpVkPoolViews){s->output_view_storage,SVP_VK_JOBS*SVP_VK_PHASES*output_planes,0};
+    s->output_views=(SvpVkPoolViews){.entries=s->output_view_storage,.capacity=SVP_VK_JOBS*SVP_VK_PHASES*output_planes};
     if (s->mode>=4) {
         if (!s->vkdev->device_features.features.shaderStorageImageExtendedFormats) goto fail;
         s->render_raw=dlsym(library,"ambient_svp_vk_render_raw");

@@ -352,7 +352,7 @@ static AVBufferRef *svp_mc_create_device(AVBufferRef *vkref,JNIEnv *env,bool pla
 {
     struct svp_mc_state *s=calloc(1,sizeof(*s));
     if (!s) return NULL;
-    s->pool_views=(SvpVkPoolViews){s->pool_view_storage,SVP_VK_POOL_VIEWS,0};
+    s->pool_views=(SvpVkPoolViews){.entries=s->pool_view_storage,.capacity=SVP_VK_POOL_VIEWS};
     s->require_hdr10plus=hdrplus;s->require_dovi=dovi;s->raw_planes=planes;s->enhancement=enhancement;
     s->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
     if (!s->lib) goto fail;
