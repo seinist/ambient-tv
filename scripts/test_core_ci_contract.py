@@ -36,7 +36,22 @@ class CoreCIContract(unittest.TestCase):
                         workflow.index('gh release delete-asset "$LEGACY_TAG"'))
         self.assertIn('["shader-pack.zip","shader-pack.zip.manifest.json","shader-pack.zip.manifest.sig"]', workflow)
         self.assertIn('cmp -s "$archive.manifest.json"', workflow)
-        self.assertIn('release_tag="shader-packs-$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', workflow)
+        self.assertIn('release_date="$(date -u +%F)"', workflow)
+        self.assertIn('release_tag="shader-packs-${release_date//-/}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', workflow)
+        self.assertIn('scripts/release_titles.sh "$release_tag" "$release_date"', workflow)
+        self.assertIn("- 'scripts/release_titles.sh'", workflow)
+        self.assertIn('test("^shader-pack-v[234][.]zip([.]manifest[.](json|sig))?$")', workflow)
+        self.assertLess(workflow.index("Never remove historical assets"),
+                        workflow.index('gh release delete-asset "$LEGACY_TAG"'))
+        for filename in ("game-shaders.yml", "game-shader-pack-check.yml"):
+            content = (WORKFLOWS / filename).read_text()
+            with self.subTest(workflow=filename):
+                self.assertIn("shader_packs/advanced-catalog.json", content)
+                self.assertIn("ref: ${{ steps.shader_upstream.outputs.revision }}", content)
+                self.assertRegex(content, r"test\(\"\^\[0-9a-f\]\{40\}\$\"\)")
+        shell = textwrap.dedent(workflow.split("      - name: Sign bounded pack and publish", 1)[1]
+                                .split("        run: |\n", 1)[1])
+        subprocess.run(["bash", "-n"], input=shell, text=True, check=True)
         self.assertIn('--draft --latest=false', workflow)
         self.assertLess(workflow.index('verify_assets "$release_tag"'),
                         workflow.index('gh release edit "$release_tag" --draft=false'))
