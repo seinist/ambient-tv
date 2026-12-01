@@ -51,7 +51,7 @@ CASES = {
         "PASS fsrcnnx16 full-frame prediction format parity R16F",
         "PASS multipass framebuffer and viewport restoration",
         *[f"PASS fsrcnnx{model} {layer} MRT parity: {size}"
-          for model in (8, 16) for layer in ("feature", "mapping") for size in ("17 to 31", "16 to 32")],
+          for model in (8, 16) for layer in ("feature", "mapping", "residual") for size in ("17 to 31", "16 to 32")],
     ]),
     "nnedi3": ("media3Nnedi3Shaders", "NNEDI3", [
         *[f"PASS NNEDI3 {label} real GLES shader" for label in ("16", "32", "64", "128", "256", "256 win8x6")],
@@ -266,8 +266,10 @@ class Media3ShaderQualificationTest(unittest.TestCase):
         self.assertEqual(statuses["nnedi3"], "PASS")
         self.assert_all_dispatched(trace)
 
-    def test_fsrcnnx_both_mrt_layers_and_geometries_are_required(self):
-        for index in range(12, 20):
+    def test_fsrcnnx_all_mrt_layers_and_geometries_are_required(self):
+        indices = [index for index, marker in enumerate(CASES["fsrcnnx"][2]) if " MRT parity:" in marker]
+        self.assertEqual(len(indices), 12)
+        for index in indices:
             with self.subTest(index=index):
                 run, statuses, trace = self.run_suite(f"missing-mrt-{index}")
                 self.assertNotEqual(run.returncode, 0)
