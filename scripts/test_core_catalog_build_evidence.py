@@ -355,20 +355,20 @@ class CoreCatalogPlannerIntegrationTest(unittest.TestCase):
         self.assertIn("needs: [core-policy, catalog]", catalog)
         self.assertIn('test "$POLICY_RESULT" = success', catalog)
         self.assertIn('test "$CATALOG_RESULT" = success', catalog)
-        self.assertIn("artifact-ids: ${{ steps.catalog-inventory.outputs.ids }}", catalog)
-        self.assertIn("core_catalog_build_evidence.py proof-ids", catalog)
         self.assertIn("gh api --paginate --slurp", catalog)
         self.assertIn("--inventory catalog-artifacts.json", catalog)
-        self.assertLess(catalog.index("core_catalog_build_evidence.py proof-ids"),
-                        catalog.index("artifact-ids:"))
+        # Proofs are fetched by immutable REST ID from the one complete inventory:
+        # download-artifact's run listing stops at 1000 of the >1500 artifacts.
+        self.assertIn("python3 scripts/core_catalog_download.py", catalog)
+        self.assertNotIn("actions/download-artifact", catalog)
+        self.assertLess(catalog.index("gh api --paginate --slurp"),
+                        catalog.index("python3 scripts/core_catalog_download.py"))
+        self.assertLess(catalog.index("python3 scripts/core_catalog_download.py"),
+                        catalog.index("core_catalog_build_evidence.py reconcile"))
         self.assertIn("id: core-upload", worker)
         self.assertIn("steps.core-upload.outputs.artifact-id", worker)
         self.assertIn("steps.core-upload.outputs.artifact-digest", worker)
         self.assertEqual(worker.count("overwrite: ${{ inputs.catalog_validation }}"), 2)
-        self.assertIn("merge-multiple: false", catalog)
-        self.assertIn("actions/download-artifact@v8.0.2", catalog)
-        self.assertIn("skip-decompress: true", catalog)
-        self.assertIn("digest-mismatch: error", catalog)
         self.assertIn("proof_zip_digests_verified", catalog)
         self.assertIn("core_catalog_build_evidence.py reconcile", catalog)
         self.assertIn("catalog_validation: ${{ inputs.catalog_validation || false }}", caller)
