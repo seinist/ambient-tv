@@ -111,7 +111,7 @@ internal fun sessionRouteSummary(session: AudioSession): AudioRouteSummary = aud
     bitstreamPermitted = session.options.permitsBitstream(session.sourcePassthrough),
     sourceChannels = session.sourceChannels,
     forcedChannelsFailed = session.forcedChannelsFailed,
-    rejectedCodecs = AudioCodecRejects.snapshot(),
+    rejectedCodecs = session.codecRejects.snapshot(),
     plan = session.outputPlan(),
     forceStereoPcm = session.forceStereoPcm,
 )
