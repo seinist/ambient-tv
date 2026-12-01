@@ -486,10 +486,15 @@ internal fun GameLibraryGames(
     val cinematic = gameCinematicView(view)
     val rows = gameRowsView(view)
     val list = gameListView(view)
-    val refreshRows: List<Pair<Any?, List<Any>>> = remember(games, view) {
-        if (cinematic) listOf("cinematic" to gameIds)
+    // Layout and refresh-focus recovery share one ordered grouping of the same snapshot.
+    val grouped = remember(games, cinematic, rows, rowKey, rowTitle) {
+        if (cinematic) listOf("cinematic" to games)
         else if (rows) games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
-            .map { (key, entries) -> key to entries.map { it.fileId } }
+        else emptyList()
+    }
+    val refreshRows: List<Pair<Any?, List<Any>>> = remember(gameIds, grouped, cinematic, rows) {
+        if (cinematic) listOf("cinematic" to gameIds)
+        else if (rows) grouped.map { (key, entries) -> key to entries.map { it.fileId } }
         else listOf(null to gameIds)
     }
     com.ambient.tv.ui.common.BrowseFocusRefreshRecovery(refreshRows)
@@ -558,13 +563,7 @@ internal fun GameLibraryGames(
             } else if (rows || cinematic) {
                 // As on Home, each console has a horizontal row with its own lazy
                 // viewport. Entirely cached data means the NAS never wakes for layout.
-                val grouped = remember(games, cinematic) {
-                    if (cinematic) listOf("cinematic" to games)
-                    else games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
-                }
-                RegisterBrowseFocusRows(rowsState, remember(grouped) {
-                    grouped.map { (system, entries) -> system to entries.map { it.fileId } }
-                })
+                RegisterBrowseFocusRows(rowsState, refreshRows)
                 // Same row behavior as Home and the other libraries: Up/Down keep the column,
                 // Right on a row's last card returns to its first, shared section headings.
                 val rowFocus = rememberRowColumnFocus()
