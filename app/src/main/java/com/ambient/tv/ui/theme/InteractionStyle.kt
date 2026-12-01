@@ -303,6 +303,10 @@ fun Modifier.appControlSurface(
         )
         // Keep selected-only outlines slimmer than the active focus boundary.
         val selectedStrokePx = strokePx * .70f
+        val stroke = Stroke(strokePx)
+        // Preserve the original interpolation at both endpoints (including float rounding).
+        val selectedRestStroke = if (selected) Stroke(selectedStrokePx + (strokePx - selectedStrokePx) * 0f) else stroke
+        val selectedFocusStroke = if (selected) Stroke(selectedStrokePx + (strokePx - selectedStrokePx) * 1f) else stroke
         val motionStroke = Stroke(strokePx * 2f)
         val material = colors.palette.materialBrush()
         val focusBorder = colors.palette.focusBorderBrush()
@@ -316,8 +320,6 @@ fun Modifier.appControlSurface(
             AccentMotionPaints(colors.palette.input.materialAccent, materialStyle) else null
         onDrawBehind {
             val frame = transitionedAccentMotionFrame(motion?.value, motionHistory, focusReveal.value)
-            val stroke = Stroke(if (selected)
-                selectedStrokePx + (strokePx - selectedStrokePx) * focusReveal.value else strokePx)
             drawOutline(fill, colors.container.value)
             val wash = colors.washOpacity.value
             if (wash > 0f) {
@@ -327,6 +329,11 @@ fun Modifier.appControlSurface(
             motionPaints?.drawOutline(this, fill, frame, emphasis = CONTROL_ACCENT_MOTION_EMPHASIS)
             val outline = colors.outline.value
             if (outline.alpha > 0f && strokePx > 0f) {
+                val drawStroke = if (!selected) stroke else when (val fraction = focusReveal.value) {
+                    0f -> selectedRestStroke
+                    1f -> selectedFocusStroke
+                    else -> Stroke(selectedStrokePx + (strokePx - selectedStrokePx) * fraction)
+                }
                 translate(inset, inset) {
                     if (glowStroke != null) {
                         drawOutline(strokeOutline, material,
@@ -340,9 +347,9 @@ fun Modifier.appControlSurface(
                     if (enabled && materialStyle != AccentStyle.LIGHT) {
                         // Keep the material brush while the focus fades out; a direct
                         // switch to the plain stroke visibly cut off the transition.
-                        drawOutline(strokeOutline, focusBorder, alpha = outline.alpha, style = stroke)
+                        drawOutline(strokeOutline, focusBorder, alpha = outline.alpha, style = drawStroke)
                     } else {
-                        drawOutline(strokeOutline, outline, style = stroke)
+                        drawOutline(strokeOutline, outline, style = drawStroke)
                     }
                     if (materialStyle != AccentStyle.LIGHT) {
                         // A narrow traveling halo makes the opt-in gesture readable
@@ -351,7 +358,7 @@ fun Modifier.appControlSurface(
                             emphasis = outline.alpha * .30f, drawStyle = motionStroke)
                     }
                     motionPaints?.drawOutline(this, strokeOutline, frame,
-                        emphasis = outline.alpha, drawStyle = stroke)
+                        emphasis = outline.alpha, drawStyle = drawStroke)
                 }
             }
             // The selection marker expands/collapses inside its fixed geometry; its animation
@@ -566,6 +573,8 @@ fun Modifier.animatedFocusSurface(
         val selectedBorder = accentFocusBorderBrush(selectedBorderAccent, materialStyle)
         val accentOutline = focusBorderMaterial
         val stroke = Stroke(strokePx)
+        val selectedRestStroke = if (selected) Stroke(strokePx * .70f) else stroke
+        val selectedFocusStroke = if (selected) Stroke(strokePx * (.70f + .30f * 1f)) else stroke
         val motionStroke = Stroke(strokePx * 2f)
         val glowStroke = if (materialStyle == AccentStyle.GLOW && !reduced) Stroke(strokePx * 2.5f) else null
         val motionPaints = if (motion != null || motionHistory.lastFrame.strength > 0f)
@@ -589,13 +598,13 @@ fun Modifier.animatedFocusSurface(
                         if (fraction < 1f) {
                             if (selected) drawOutline(inner, selectedBorder,
                                 alpha = strokeColor.value.alpha * (1f - fraction),
-                                style = Stroke(strokePx * .70f))
+                                style = selectedRestStroke)
                             else drawOutline(inner, strokeColor.value,
                                 alpha = 1f - fraction, style = stroke)
                         }
                         if (fraction > 0f) {
-                            val focusStroke = Stroke(strokePx *
-                                (if (selected) .70f + .30f * fraction else 1f))
+                            val focusStroke = if (!selected) stroke else if (fraction == 1f) selectedFocusStroke
+                                else Stroke(strokePx * (.70f + .30f * fraction))
                             if (glowStroke != null) {
                                 drawOutline(inner, material,
                                     alpha = strokeColor.value.alpha *

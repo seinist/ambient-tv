@@ -12,5 +12,6 @@ for test in "${tests[@]}"; do
   echo "=== ${test##*/} ==="
   python3 -m unittest discover -s scripts -p "${test##*/}" || failed=1
 done
+python3 -m unittest discover -s scripts/tests -p "test_core_updates.py" || failed=1
 python3 scripts/test_game_rewind.py || failed=1
 exit "$failed"

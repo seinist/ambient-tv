@@ -44,11 +44,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.android.asCoroutineDispatcher
 
 private const val MPV_EVENT_END_FILE = 7
-/** Read on every track-list access; a change in any of them means a different selection. */
-private val TRACK_SELECTION_PROPERTIES = arrayOf(
-    "vid", "aid", "sid", "secondary-sid",
-    "current-tracks/video/id", "current-tracks/audio/id", "current-tracks/sub/id",
-)
 private const val MPV_EVENT_FILE_LOADED = 8
 private const val MPV_EVENT_SHUTDOWN = 1
 /** Poll timeout of the event waiter; also bounds how long release waits for it. */
@@ -179,8 +174,10 @@ internal class MpvPlaybackEngine(
     private val networkCacheEnabled = mpvUsesNetworkCache(url, networkCache)
     private var appliedAudioGraph = ""
     private var appliedAc3Filter = false
-    /** True after the first non-empty audio-codec-name has been planned. */
-    private var observedAudioCodecApplied = false
+    /** Audio events are coalesced on the native worker; only a new source format replans. */
+    private var appliedAudioSource: List<String?>? = null
+    private var audioReplanPending = false
+    private var audioReplanIdlePolls = 0
     val bitstreamPermitted: Boolean get() = audioSession.bitstreamPermitted
     private val displayHdrStandards = com.ambient.tv.ui.player.HdrSupport.displayStandards(context)
     // Software DV cannot drive a vendor DV surface; output a deliberately tone-mapped picture.
@@ -270,13 +267,19 @@ internal class MpvPlaybackEngine(
     private val _stateChanges = MutableStateFlow(0L)
     /** Ticks on every pushed property change or player event; the UI waits on it instead of polling. */
     val stateChanges: kotlinx.coroutines.flow.StateFlow<Long> = _stateChanges.asStateFlow()
-    /** True once the event pump runs; without it (no wakeup pipe) the UI keeps its poll loop. */
+    /** True once the event pump runs; without a wakeup fd the periodic sampling fallback remains. */
     @Volatile var eventDriven = false
         private set
     private val pumpRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private val drainPosted = java.util.concurrent.atomic.AtomicBoolean(false)
     private val eventHandler = workerHandler
     private var eventPump: Thread? = null
+    private var packedEventPollAvailable = true
+    private var nativeShaderListAvailable = true
+    private val geometryReader = MpvGeometryReader(::readNativeMpvGeometry, { name -> getPropertyDouble(name, 0.0) })
+    private val renderSampleReader = MpvRenderSampleReader(::readNativeRenderSample, ::getPropertyDouble)
+    private val textSampleReader = MpvTextSampleReader(::readNativeTextSample, ::getPropertyString)
+    private val trackReader = MpvTrackReader(::readNativeTrackSelection, ::readNativeTrackEntry, ::getPropertyString, ::getPropertyDouble)
     private val sdrToHdrProperties: MpvHdrProperties = object : MpvHdrProperties {
         override fun outputDataSpace(): Int = attachedSurface?.takeIf { it.isValid }?.let {
             if (VulkanNativeProbe.available) runCatching { VulkanNativeProbe.dataSpace(it) }.getOrDefault(0) else 0
@@ -286,10 +289,27 @@ internal class MpvPlaybackEngine(
     }
     private val sdrToHdr = MpvSdrToHdrController(sdrToHdrProperties)
     private var conversionSampleStarted = 0L
+    private var renderMeasurementGeneration = 0L
+    private val conversionCounterContinuity = MpvDropCounterContinuity()
+
+    /** All sampling runs on the MPV owner. Reset even for transitions between timer ticks. */
+    private fun invalidateRenderMeasurements() {
+        renderMeasurementGeneration++
+        conversionSampleStarted = 0L
+        conversionCounterContinuity.reset()
+        resetResidentVideoWatch()
+        zeroCopyFrameWatch.breakEvidence()
+    }
+
     private fun resetUnconfirmedZeroCopyWatch() {
         if (zeroCopyFrameCheckSinceNs == ZERO_COPY_CONFIRMED) return
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
+    }
+
+    private fun noteOutputTransition() {
+        invalidateRenderMeasurements()
+        onOutputTransition()
     }
     private val sdrToHdrDisplayWatch = SdrToHdrDisplayWatch()
     private var conversionSampleDrops = 0L
@@ -367,18 +387,8 @@ internal class MpvPlaybackEngine(
     private var deinterlaceGpuRejected = false
     private var pendingCpuDeinterlaceRestore = false
     private var residentVideoExpected = false
-    private var residentVideoMissingSinceNs = 0L
-    private var residentVideoClock = Double.NaN
-    private var residentQueuedFrames = Double.NaN
-    private var residentAudioClock = Double.NaN
-    private var residentClockStalledSinceNs = 0L
-    private fun resetResidentVideoWatch() {
-        residentVideoMissingSinceNs = 0L
-        residentVideoClock = Double.NaN
-        residentQueuedFrames = Double.NaN
-        residentAudioClock = Double.NaN
-        residentClockStalledSinceNs = 0L
-    }
+    private val residentVideoWatch = MpvResidentVideoWatch()
+    private fun resetResidentVideoWatch() = residentVideoWatch.reset()
     /** Live field-rate input (50/59.94 fps reported): the deinterlacer runs single-rate. */
     private var deinterlaceSingleRate = false
     /** Method actually in the chain, after reduced-effects mapping. */
@@ -431,7 +441,7 @@ internal class MpvPlaybackEngine(
     private var loadedShaderKeys = emptyList<String>()
     private var loadedShaderTransferKey: String? = null
     private val imageShaderCache by lazy {
-        MpvImageShaderCache(File(context.noBackupFilesDir, "mpv-shaders")) { resourceId, resourceName ->
+        MpvImageShaderCache(File(context.noBackupFilesDir, "mpv-shaders"), immutableResources = true) { resourceId, resourceName ->
             val resolvedResourceId = resourceId ?: resourceName
                 ?.let { name -> context.resources.getIdentifier(name, "raw", context.packageName) }
                 ?.takeIf { it != 0 }
@@ -441,7 +451,7 @@ internal class MpvPlaybackEngine(
     }
     private val activeCpuImageFilters = linkedMapOf<String, String>()
     private var lastImageTransfer: String? = null
-    private var lastSvpSignature: String? = null
+    private val lastSvpSignature = MpvSvpRefreshSignature()
     private var svpOverloaded = false
     /** The SVP filter decision was applied for the loaded file (see [mpvSvpInterpolationIntended]). */
     private var svpFilterDecided = false
@@ -455,7 +465,7 @@ internal class MpvPlaybackEngine(
     private var svpCopyBackSession = false
     private var lastImageUpscaling = true
     /** Geometry changes even when both sizes are above the same scaler //!WHEN threshold. */
-    private var lastImageGeometry: String? = null
+    private val lastImageGeometry = MpvGeometryRefreshState()
     /** Separate from [lastImageUpscaling]: NNEDI/RAVU need ~1.41×, not 1.01×. */
     private var lastLumaShaderEligible = true
     /**
@@ -469,7 +479,8 @@ internal class MpvPlaybackEngine(
      * when the saved shader keys have not changed. Reinstall exactly once on the owner thread.
      */
     private var nativeShaderRefreshRequired = false
-    private var lastShaderRoute: String? = null
+    private var lastShaderRouteVo: String? = null
+    private var lastShaderRouteApi: String? = null
     /** Avoid a tight retry/recompile loop for permanently unsupported shader sources. */
     private var shaderRetryAfterMs = 0L
     private var shaderReloadFailures = 0
@@ -833,7 +844,7 @@ internal class MpvPlaybackEngine(
     fun applyAudioOptions() {
         if (released) return
         audioSession.sourceChannels = getPropertyDouble("audio-params/channel-count", 0.0).toInt().takeIf { it > 0 }
-        audioSession.refreshRoute(context, audioCodec())
+        audioSession.refreshRoute(context, getPropertyString("audio-codec-name") ?: audioCodec())
         val plan = audioSession.outputPlan()
         val raw = audioSession.options
         val dsp = audioSession.optionsForPcm()
@@ -865,28 +876,50 @@ internal class MpvPlaybackEngine(
     }
 
     private fun syncAudioFilters(graph: String, encodeAc3: Boolean, rejected: MutableList<String>) {
-        val signature = graph + "|" + encodeAc3
-        if (signature == appliedAudioGraph) return
+        if (graph == appliedAudioGraph && encodeAc3 == appliedAc3Filter) return
+        val previousGraph = appliedAudioGraph
+        val previousEncoder = appliedAc3Filter
+        fun publish() {
+            audioSession.activeLocalConversion = if (appliedAc3Filter) com.ambient.tv.ui.player.audioConversionFormats(
+                audioSession.sourceCodec, audioSession.sourceChannels, "ac3", 6) else null
+        }
+        // Remove in reverse order. A rejected operation must not erase the last
+        // confirmed state or allow a duplicate label to be installed.
         if (appliedAc3Filter) {
-            if (!optionalCommand("af", "remove", "@plex-ac3")) rejected.add("af remove")
-            else appliedAc3Filter = false
+            if (!optionalCommand("af", "remove", "@plex-ac3")) {
+                rejected.add("af remove @plex-ac3")
+                publish()
+                return
+            }
+            appliedAc3Filter = false
         }
-        if (appliedAudioGraph.substringBefore("|").isNotEmpty()) {
-            if (!optionalCommand("af", "remove", "@plex-audio")) rejected.add("af remove")
+        if (appliedAudioGraph.isNotEmpty()) {
+            if (!optionalCommand("af", "remove", "@plex-audio")) {
+                rejected.add("af remove @plex-audio")
+                if (previousEncoder && optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
+                publish()
+                return
+            }
+            appliedAudioGraph = ""
         }
-        var appliedGraph = ""
         if (graph.isNotEmpty()) {
-            if (optionalCommand("af", "add", "@plex-audio:lavfi=[$graph]")) appliedGraph = graph
-            else rejected.add("af")
+            if (optionalCommand("af", "add", "@plex-audio:lavfi=[$graph]")) {
+                appliedAudioGraph = graph
+            } else {
+                rejected.add("af")
+                if (previousGraph.isNotEmpty() &&
+                    optionalCommand("af", "add", "@plex-audio:lavfi=[$previousGraph]")) appliedAudioGraph = previousGraph
+                if (encodeAc3 && previousEncoder &&
+                    optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
+                publish()
+                return
+            }
         }
         if (encodeAc3) {
             if (optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
             else rejected.add("lavcac3enc")
         }
-        val encoded = encodeAc3 && appliedAc3Filter
-        audioSession.activeLocalConversion = if (encoded) com.ambient.tv.ui.player.audioConversionFormats(
-            audioSession.sourceCodec, audioSession.sourceChannels, "ac3", 6) else null
-        appliedAudioGraph = if (appliedGraph == graph && encoded == encodeAc3) signature else appliedGraph + "|" + encoded
+        publish()
     }
 
     private fun setOption(name: String, value: String) {
@@ -897,6 +930,7 @@ internal class MpvPlaybackEngine(
     fun attachSurface(surface: Surface, width: Int = 0, height: Int = 0) {
         if (audioOnly || nativeCommandsBlocked() || filterRetirementFailed || conversionOutputUnsafe || !surface.isValid) return
         if (attachedSurface === surface) return
+        invalidateRenderMeasurements()
         resetUnconfirmedZeroCopyWatch()
         detachSurface()
         if (sdrToHdr.rollbackFailed) {
@@ -968,8 +1002,7 @@ internal class MpvPlaybackEngine(
         if (released) return
         val geometryChanged = surfaceWidth != width || surfaceHeight != height
         if (geometryChanged) {
-            conversionSampleStarted = 0L
-            onOutputTransition()
+            noteOutputTransition()
         }
         surfaceWidth = width
         surfaceHeight = height
@@ -996,12 +1029,14 @@ internal class MpvPlaybackEngine(
         // not source FPS or the requested mode (HDMI switching is asynchronous).
         if (MpvNativeBridge.nativeSetPropertyString(handle, "display-fps-override", refreshRate.toString()) >= 0) {
             outputRefreshRate = refreshRate
+            invalidateRenderMeasurements()
         }
     }
 
     fun detachSurface(surface: Surface? = null) {
         if (surface != null && attachedSurface !== surface) return
         if (!attached || released) return
+        invalidateRenderMeasurements()
         resetUnconfirmedZeroCopyWatch()
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePassAndRetireFilter()
         restoreSdrSurface()
@@ -1044,7 +1079,7 @@ internal class MpvPlaybackEngine(
 
     override fun play() {
         if (nativeCommandsBlocked() || filterRetirementFailed) { if (!released) reportUncertainNativeOutput(); return }
-        conversionSampleStarted = 0L
+        invalidateRenderMeasurements()
         desiredPlayWhenReady = true
         if (ended) { seekTo(0); ended = false }
         // Record intent immediately, but do not resume the visible decoder during capture.
@@ -1078,7 +1113,7 @@ internal class MpvPlaybackEngine(
     }
 
     override fun pause() {
-        conversionSampleStarted = 0L
+        invalidateRenderMeasurements()
         resetUnconfirmedZeroCopyWatch()
         desiredPlayWhenReady = false
         if (dvPrimeTarget == null) setProperty("pause", "yes")
@@ -1094,7 +1129,7 @@ internal class MpvPlaybackEngine(
             return
         }
         cancelHdrSceneForSeek()
-        conversionSampleStarted = 0L
+        invalidateRenderMeasurements()
         dvPrimeTarget?.let { seekTo((it + deltaMs).coerceAtLeast(0)); return }
         val seconds = deltaMs / 1000.0
         // Interactive seeks should land on the nearest keyframe. With MediaCodec, `exact`
@@ -1143,7 +1178,7 @@ internal class MpvPlaybackEngine(
                 return
             }
         } else positionMs.coerceAtLeast(0L)
-        conversionSampleStarted = 0L
+        invalidateRenderMeasurements()
         val wasEnded = ended
         val reopenEndedFile = ended && !fileReady
         awaitingEofReset = ended || awaitingEofReset
@@ -1196,8 +1231,8 @@ internal class MpvPlaybackEngine(
 
     fun isConfirmedAudioOnly(): Boolean {
         if (!fileReady) return false
-        val all = allTracks()
-        return all.none { it.type == "video" } && all.any { it.type == "audio" }
+        val snapshot = trackSnapshot()
+        return snapshot.tracks("video").isEmpty() && snapshot.tracks("audio").isNotEmpty()
     }
 
     fun setDeinterlace(enabled: Boolean, filter: String = "auto", automatic: Boolean = false) {
@@ -1211,7 +1246,7 @@ internal class MpvPlaybackEngine(
         // Reapplying the backoff result (TVH recomposition) must not forget the Yadif step.
         // A different manual choice does, so the next overload will not turn that choice off.
         if (requestedMode != deinterlaceModeKey || effectiveFilter != deinterlaceFilterKey) {
-            if (!released) onOutputTransition()
+            if (!released) noteOutputTransition()
             deinterlaceSteppedFromNnedi = false
             deinterlaceGpuRejected = false
         }
@@ -1336,7 +1371,7 @@ internal class MpvPlaybackEngine(
         if (next != imageOptions && deferHdrTransition("image-options") { updateImageOptions(next) }) return
         if (next != imageOptions) {
             if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePassAndRetireFilter()
-            onOutputTransition()
+            noteOutputTransition()
             // A new explicit panel selection must not inherit the last shader's retry backoff.
             shaderReloadFailures = 0
             shaderRetryAfterMs = 0L
@@ -1475,7 +1510,7 @@ internal class MpvPlaybackEngine(
         // shader is activated; if that removal fails, keep CPU and retry without loading GPU.
         val readyShaders = shaderKeys.filter { it in loadedShaderKeys || shaderFiles[it] != null }
         if ("plex-denoise" in activeCpuImageFilters && readyShaders.any { it.startsWith("denoise_") }) {
-            onOutputTransition()
+            noteOutputTransition()
             if (optionalCommand("vf", "remove", "@plex-denoise")) activeCpuImageFilters.remove("plex-denoise")
             else {
                 imageApplyStale = true
@@ -1484,7 +1519,7 @@ internal class MpvPlaybackEngine(
             }
         }
         if (mpvDeblockCpuMustRetireBeforeGpu(readyShaders, activeCpuImageFilters.keys)) {
-            onOutputTransition()
+            noteOutputTransition()
             if (optionalCommand("vf", "remove", "@plex-deblock")) {
                 activeCpuImageFilters.remove("plex-deblock")
             } else {
@@ -1501,12 +1536,17 @@ internal class MpvPlaybackEngine(
                     transferProfile?.suffix != loadedShaderTransferKey,
             )
         ) {
-            if (optionalCommand("change-list", "glsl-shaders", "clr", "")) {
-                loadedShaderKeys = shaderKeys.filter { shaderKey ->
-                    val path = shaderFiles[shaderKey]
-                    (path != null && optionalCommand("change-list", "glsl-shaders", "append", path.absolutePath))
-                        .also { if (!it) warnings += shaderKey }
-                }
+            val installed = mpvReplaceShaderList(
+                keys = shaderKeys,
+                files = shaderFiles,
+                setAll = ::trySetNativeShaderList,
+                clear = { optionalCommand("change-list", "glsl-shaders", "clr", "") },
+                append = { optionalCommand("change-list", "glsl-shaders", "append", it) },
+                rejected = { warnings += it },
+                forceReload = nativeShaderRefreshRequired || shaderKeys == loadedShaderKeys,
+            )
+            if (installed != null) {
+                loadedShaderKeys = installed
                 loadedShaderTransferKey = if (mpvTransferAwareShaderLoaded(loadedShaderKeys)) transferProfile?.suffix else null
                 nativeShaderRefreshRequired = loadedShaderKeys != shaderKeys
             } else {
@@ -1664,18 +1704,36 @@ internal class MpvPlaybackEngine(
             var steadySeconds = 0
             var baseline = 0L
             var costBaseline = 0L
+            var generation = renderMeasurementGeneration
+            val continuity = MpvDropCounterContinuity()
             while (true) {
                 delay(1_000)
+                if (generation != renderMeasurementGeneration) {
+                    generation = renderMeasurementGeneration
+                    steadySeconds = 0
+                    continuity.reset()
+                }
                 val svpNow = "plex-svp" in activeCpuImageFilters
                 val fps = if (svpNow) svpOutputFps(displayFps() ?: svpDisplayFps(context), imageOptions.svp) else pipelineFps()
-                if (fps == null || !isPlaying() || com.ambient.tv.ui.player.PlaybackOutputTransition.active() ||
+                if (!fileReady || !attached || fps == null || !isPlaying() || com.ambient.tv.ui.player.PlaybackOutputTransition.active() ||
                     getPropertyString("paused-for-cache") == "yes" || getPropertyString("seeking") == "yes") {
                     steadySeconds = 0
+                    continuity.reset()
                     continue
                 }
-                steadySeconds++
-                val dropped = (frameDropCount() ?: 0L) + (decoderFrameDropCount() ?: 0L)
-                val (bypass, nativeCost) = if (svpNow) svpNativeSignals() else 0 to 0L
+                renderSampleReader.read(if (svpNow) MPV_SAMPLE_DROPS_SVP else MPV_SAMPLE_DROPS)
+                val dropped = renderSampleReader.dropped
+                val bypass = renderSampleReader.bypass
+                val nativeCost = renderSampleReader.nativeCost
+                if (continuity.observe(renderSampleReader.renderDropCount, renderSampleReader.decoderDropCount)) {
+                    steadySeconds++
+                } else {
+                    // A reset of either counter or an unavailable sample cannot qualify a workload.
+                    // Keep the immediate native SVP bypass check below, independent of elapsed time.
+                    steadySeconds = 0
+                    baseline = dropped
+                    costBaseline = nativeCost
+                }
                 if (steadySeconds == warmup) {
                     baseline = dropped
                     costBaseline = nativeCost
@@ -1733,14 +1791,9 @@ internal class MpvPlaybackEngine(
         }
     }
 
-    /** Cumulative plex-svp cost and bypass. Missing metadata reads as idle. */
-    private fun svpNativeSignals(): Pair<Int, Long> {
-        val bypass = getPropertyDouble("vf-metadata/plex-svp/bypass", 0.0).toInt()
-        val analysis = getPropertyDouble("vf-metadata/plex-svp/analysis-us", 0.0)
-        val synthesis = getPropertyDouble("vf-metadata/plex-svp/synthesis-us", 0.0)
-        val cost = (analysis.takeIf { it.isFinite() && it > 0.0 } ?: 0.0) +
-            (synthesis.takeIf { it.isFinite() && it > 0.0 } ?: 0.0)
-        return bypass to cost.toLong()
+    private fun readNativeRenderSample(mode: Int, out: DoubleArray): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return !nativeCommandsBlocked() && MpvNativeBridge.nativeReadRenderSample(handle, mode, out)
     }
 
     private fun qualityProbePending(): Boolean =
@@ -1898,7 +1951,7 @@ internal class MpvPlaybackEngine(
                 else if (deinterlaceAutomatic) "auto" else "yes")
         }
 
-        onOutputTransition()
+        noteOutputTransition()
         // SVP is normally the last filter. Preserve an unchanged prefix when
         // toggling it so existing deinterlace/cleanup filters are not reopened.
         // If deinterlace changes, keep the full rebuild path below.
@@ -1973,7 +2026,7 @@ internal class MpvPlaybackEngine(
         // Zero-copy only from the start of a file: copy→opaque MediaCodec on a running vo=gpu
         // left a black video plane. Keep copy-back until the next open.
         if (desired == MPV_ZERO_COPY_HWDEC && current != null && current.isNotBlank()) return true
-        onOutputTransition()
+        noteOutputTransition()
         return trySetProperty("hwdec", desired)
     }
 
@@ -1994,8 +2047,15 @@ internal class MpvPlaybackEngine(
         // SDR profiles do not use levels; avoid native metadata reads on every CAS refresh.
         mpvCasTransferProfile(transfer, if (isMpvHdrTransfer(transfer)) currentMpvLevels() else null)
 
-    private fun currentMpvTransfer(): String? = getPropertyString("video-params/gamma")
-        ?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    private fun normalizeMpvTransfer(value: String?): String? =
+        value?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+
+    private fun currentMpvTransfer(): String? = normalizeMpvTransfer(getPropertyString("video-params/gamma"))
+
+    private fun readNativeTextSample(mode: Int, out: Array<String?>): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return !nativeCommandsBlocked() && MpvNativeBridge.nativeReadTextSample(handle, mode, out)
+    }
 
     private var hdrPassthroughCheckedAt = 0L
     private var lastHdrSurfaceDiagnostic: String? = null
@@ -2011,14 +2071,16 @@ internal class MpvPlaybackEngine(
         // Only readings while the surface is marked PQ count as proof of the ratio signal.
         com.ambient.tv.ui.display.DisplayHdrRatioEvidence.note(display, displayRatio, hdrOutput = hdrPassthroughMonitor.confirmed)
         val openGlRoute = acceleration.output == "gpu"
+        val playing = isPlaying() && getPropertyString("seeking") != "yes" &&
+            getPropertyString("paused-for-cache") != "yes" && !com.ambient.tv.ui.player.PlaybackOutputTransition.active()
+        textSampleReader.read(MPV_TEXT_HDR_TARGET)
         val facts = MpvHdrPassthroughFacts(
             fileReady = fileReady,
-            playing = isPlaying() && getPropertyString("seeking") != "yes" &&
-                getPropertyString("paused-for-cache") != "yes" && !com.ambient.tv.ui.player.PlaybackOutputTransition.active(),
+            playing = playing,
             sourceGamma = sourceGamma,
-            targetGamma = getPropertyString("video-target-params/gamma"),
-            targetPrimaries = getPropertyString("video-target-params/primaries"),
-            targetPixelFormat = getPropertyString("video-target-params/pixelformat"),
+            targetGamma = textSampleReader.first,
+            targetPrimaries = textSampleReader.second,
+            targetPixelFormat = textSampleReader.third,
             dataSpace = if (fileReady && isMpvHdrTransfer(sourceGamma)) sdrToHdrProperties.outputDataSpace() else 0,
             openGl = openGlRoute,
             dataSpaceReadable = VulkanNativeProbe.available,
@@ -2091,20 +2153,30 @@ internal class MpvPlaybackEngine(
         return mpvRuntimeHdrStandard(sourceGamma, profile.takeIf { hdrGpuPassthrough && isMpvHdrTransfer(sourceGamma) })
     }
 
-    private fun currentMpvSourceTransfer(): String? {
-        val decoded = getPropertyString("video-dec-params/gamma")?.trim()?.lowercase()
-        return decoded?.takeIf(::isMpvHdrTransfer) ?: currentMpvTransfer()
+    private fun decodedMpvHdrTransfer(): String? =
+        getPropertyString("video-dec-params/gamma")?.trim()?.lowercase()?.takeIf(::isMpvHdrTransfer)
+
+    private fun currentMpvSourceTransfer(): String? = decodedMpvHdrTransfer() ?: currentMpvTransfer()
+
+    private fun readNativeMpvGeometry(display: Boolean, values: DoubleArray): Boolean =
+        MpvNativeBridge.nativeReadGeometry(handle, display, values)
+
+    private fun readMpvGeometry(display: Boolean) {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        if (nativeCommandsBlocked()) geometryReader.clear() else geometryReader.read(display)
     }
 
     fun sourceDimensions(): Pair<Int, Int>? {
-        val width = getPropertyDouble("width", 0.0).toInt()
-        val height = getPropertyDouble("height", 0.0).toInt()
+        readMpvGeometry(display = false)
+        val width = geometryReader.width.toInt()
+        val height = geometryReader.height.toInt()
         return if (width > 0 && height > 0) width to height else null
     }
 
-    private fun currentMpvFittedScale(): Double = mpvFittedScale(
-        getPropertyDouble("video-params/dw", 0.0), getPropertyDouble("video-params/dh", 0.0), surfaceWidth, surfaceHeight,
-    )
+    private fun currentMpvFittedScale(): Double {
+        readMpvGeometry(display = true)
+        return mpvFittedScale(geometryReader.width, geometryReader.height, surfaceWidth, surfaceHeight)
+    }
 
     private fun currentMpvUpscaling(): Boolean = currentMpvFittedScale() > MPV_ANY_UPSCALE_SCALE
 
@@ -2271,8 +2343,11 @@ internal class MpvPlaybackEngine(
 
     private fun refreshImageSource() {
         if (released || hdrTransitions.waiting || filterRetirementFailed) return
-        val transfer = if (fileReady) currentMpvTransfer() else null
-        val sourceGamma = if (fileReady) currentMpvSourceTransfer() else null
+        if (fileReady) textSampleReader.read(MPV_TEXT_TRANSFER)
+        val transfer = if (fileReady) normalizeMpvTransfer(textSampleReader.first) else null
+        // Decoded HDR still takes precedence; no persistent source metadata cache.
+        val sourceGamma = if (fileReady) normalizeMpvTransfer(textSampleReader.second)
+            ?.takeIf(::isMpvHdrTransfer) ?: transfer else null
         val hdr = isMpvHdrTransfer(sourceGamma)
         if (hdrImageTransfer != hdr) hdrImageTransfer = hdr
         val sdrConfirmed = fileReady && isMpvSdrTransfer(sourceGamma)
@@ -2299,16 +2374,21 @@ internal class MpvPlaybackEngine(
             return
         }
         if (!gpuQualityMode) return
-        if (fileReady && deinterlaceGpu && !mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"), getPropertyString("video-codec-name"))) {
-            deinterlaceGpuRejected = true
-            applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)
+        if (fileReady && deinterlaceGpu) {
+            textSampleReader.read(MPV_TEXT_DECODER)
+            if (!mpvVulkanDeinterlaceDecoderEligible(acceleration, textSampleReader.first, textSampleReader.second)) {
+                deinterlaceGpuRejected = true
+                applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)
+            }
         }
         // current-vo / gpu-api arrive after the first decoded frame on some EGL/Vulkan paths.
         // Replan once they settle; gpu-next-only shaders need the confirmed Vulkan API.
-        val shaderRoute = (getPropertyString("current-vo") ?: configuredVo) + "/" +
-            (getPropertyString("gpu-api") ?: "pending")
-        if (shaderRoute != lastShaderRoute) {
-            lastShaderRoute = shaderRoute
+        textSampleReader.read(MPV_TEXT_ROUTE)
+        val shaderVo = textSampleReader.first ?: configuredVo
+        val shaderApi = textSampleReader.second ?: "pending"
+        if (shaderVo != lastShaderRouteVo || shaderApi != lastShaderRouteApi) {
+            lastShaderRouteVo = shaderVo
+            lastShaderRouteApi = shaderApi
             nativeShaderRefreshRequired = true
             shaderRetryAfterMs = 0L
         }
@@ -2330,9 +2410,10 @@ internal class MpvPlaybackEngine(
         }
         // Geometry only matters once SDR (or HDR-safe) shaders can load; skip the reads otherwise.
         val sdrTransfer = transfer != null && (isMpvSdrTransfer(transfer) || isMpvHdrTransfer(transfer))
-        // Reuse one geometry snapshot for all three decisions instead of six JNI reads.
-        val decodedWidth = if (sdrTransfer) getPropertyDouble("video-params/dw", 0.0) else 0.0
-        val decodedHeight = if (sdrTransfer) getPropertyDouble("video-params/dh", 0.0) else 0.0
+        // One JNI transition for the two live display dimensions, reused by all decisions.
+        if (sdrTransfer) readMpvGeometry(display = true)
+        val decodedWidth = if (sdrTransfer) geometryReader.width else 0.0
+        val decodedHeight = if (sdrTransfer) geometryReader.height else 0.0
         val fittedScale = if (sdrTransfer) {
             mpvFittedScale(decodedWidth, decodedHeight, surfaceWidth, surfaceHeight)
         } else 0.0
@@ -2343,28 +2424,38 @@ internal class MpvPlaybackEngine(
                 fittedScale,
             )
         } else lastLumaShaderEligible
-        val svpSignature = if (imageOptions.svpMode == "off") "off" else
-            "${svpAllowed(context)}:${pipelineFps()}:${displayFps() ?: svpDisplayFps(context)}:${sourceDimensions()}"
+        // Capture at the same point as the previous string signature. Off mode still skips
+        // all SVP-specific queries; avoid a formatted string and source-size Pair per refresh.
+        val svpEnabled = imageOptions.svpMode != "off"
+        val svpPermitted = svpEnabled && svpAllowed(context)
+        val svpSourceFps = if (svpEnabled) pipelineFps() else null
+        val svpTargetFps = if (svpEnabled) displayFps() ?: svpDisplayFps(context) else null
+        if (svpEnabled) readMpvGeometry(display = false)
+        val svpWidth = if (svpEnabled) geometryReader.width.toInt() else 0
+        val svpHeight = if (svpEnabled) geometryReader.height.toInt() else 0
         // Only a native compute overload removes SVP work; format/timing passthrough is reported, not escalated.
-        val svpBypass = if ("plex-svp" in activeCpuImageFilters)
-            getPropertyDouble("vf-metadata/plex-svp/bypass", 0.0).toInt() else 0
-        svpRuntimeReason = if ("plex-svp" in activeCpuImageFilters) svpRuntimeReason(svpBypass,
-            getPropertyDouble("vf-metadata/plex-svp/passthrough", 0.0).toInt()) else null
+        val svpInChain = "plex-svp" in activeCpuImageFilters
+        if (svpInChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
+        val svpBypass = if (svpInChain) renderSampleReader.bypass else 0
+        svpRuntimeReason = if (svpInChain) svpRuntimeReason(svpBypass, renderSampleReader.passthrough) else null
         // Do not wait out the frame sample when native already bypassed a heavy mode.
         if (mpvSvpNativeOverloaded(svpBypass, 0L, 0.0) && !svpOverloaded && !renderOverloaded &&
             (renderCheckSignature == null || renderCheckSignature != overloadSuspendedSignature)) {
             engageRenderOverload("plex-svp-bypass", 0L, 0.0, svpBypass, 0L, 0.0)
         }
-        val geometry = if (sdrTransfer) {
-            mpvUpscalerGeometrySignature(decodedWidth, decodedHeight, surfaceWidth, surfaceHeight)
-        } else null
+        val geometrySurfaceWidth = surfaceWidth
+        val geometrySurfaceHeight = surfaceHeight
         // Range metadata can settle after the first frame without changing gamma or geometry.
         // Rebuild a loaded CAS profile once it changes, respecting the normal retry backoff.
         val transferProfileChanged = mpvTransferAwareShaderLoaded(loadedShaderKeys) &&
             casTransferProfile(transfer)?.suffix != loadedShaderTransferKey
+        val svpSignatureChanged = lastSvpSignature.update(svpEnabled, svpPermitted, svpSourceFps,
+            svpTargetFps, svpWidth, svpHeight)
+        val geometryChanged = lastImageGeometry.update(sdrTransfer, decodedWidth, decodedHeight,
+            geometrySurfaceWidth, geometrySurfaceHeight)
         if (transfer != lastImageTransfer || upscaling != lastImageUpscaling ||
-            lumaEligible != lastLumaShaderEligible || svpSignature != lastSvpSignature ||
-            geometry != lastImageGeometry ||
+            lumaEligible != lastLumaShaderEligible || svpSignatureChanged ||
+            geometryChanged ||
             ((imageApplyStale || nativeShaderRefreshRequired || transferProfileChanged) &&
                 imageUpdateJob?.isActive != true &&
                 SystemClock.elapsedRealtime() >= shaderRetryAfterMs)
@@ -2372,8 +2463,6 @@ internal class MpvPlaybackEngine(
             lastImageTransfer = transfer
             lastImageUpscaling = upscaling
             lastLumaShaderEligible = lumaEligible
-            lastImageGeometry = geometry
-            lastSvpSignature = svpSignature
             updateImageOptions(imageOptions)
         }
     }
@@ -2429,15 +2518,14 @@ internal class MpvPlaybackEngine(
         setProperty("vid", id?.toString() ?: "auto")
     }
     fun selectAudio(id: Int?) {
-        setProperty("aid", id?.toString() ?: "auto")
-        // A new track gets its own passthrough retry.
+        val selection = id?.toString() ?: "auto"
+        if (!trySetProperty("aid", selection)) return
+        fallbackTrackSelection = fallbackTrackSelection?.mapIndexed { index, value -> if (index == 0) selection else value }
+        // The actual decoder format is asynchronous. Wait for native acknowledgement,
+        // never re-plan against the outgoing track or a fixed timer.
         audioAoInitRetried = false
-        // aid changes audio-codec-name asynchronously. Re-plan once immediately and once after
-        // mpv has switched the decoder so passthrough/DSP/speed reflect the selected track.
-        applyAudioOptions()
-        workerHandler.postDelayed({
-            if (!released) applyAudioOptions()
-        }, 120L)
+        audioDroppedSinceNs = 0L
+        audioReplanPending = true
     }
     fun selectSubtitle(id: Int?) {
         val selection = id?.toString() ?: "no"
@@ -2468,54 +2556,34 @@ internal class MpvPlaybackEngine(
         return next.label
     }
 
-    private fun tracks(type: String): List<MpvTrack> = allTracks().filter { it.type == type }
+    private fun tracks(type: String): List<MpvTrack> = trackSnapshot().tracks(type)
 
-    private var trackCache: List<MpvTrack> = emptyList()
-    private var trackCacheKey: String? = null
-    private var trackGeneration = 0
+    private val trackCache = MpvTrackSnapshotCache(MPV_TRACK_SELECTION_PROPERTIES)
 
-    /**
-     * The whole track list costs 1 + 8·N JNI reads and is asked for on every recomposition, every
-     * session tick and every audio-only check. Titles and languages do not change while a file is
-     * loaded, so it is re-read only when the file, the track count or a selection changes.
-     */
+    private fun readNativeTrackSelection(out: Array<String?>): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return !nativeCommandsBlocked() && MpvNativeBridge.nativeReadTrackSelection(handle, out)
+    }
+
+    private fun readNativeTrackEntry(index: Int, text: Array<String?>, numbers: DoubleArray): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return !nativeCommandsBlocked() && MpvNativeBridge.nativeReadTrackEntry(handle, index, text, numbers)
+    }
+
+    /** Reuse the read-only track lists until count, selection or file generation changes. */
     @Synchronized
-    private fun allTracks(): List<MpvTrack> {
+    private fun trackSnapshot(): MpvTrackSnapshot {
         val count = (observedDouble("track-list/count") ?: getPropertyDouble("track-list/count", 0.0)).toInt().coerceAtLeast(0)
-        val key = buildString {
-            append(trackGeneration).append('|').append(count)
-            for (property in TRACK_SELECTION_PROPERTIES) append('|').append(getPropertyString(property))
-        }
-        if (key == trackCacheKey) return trackCache
-        val tracks = buildList {
-            repeat(count) { i ->
-                val type = getPropertyString("track-list/$i/type") ?: return@repeat
-                val id = getPropertyDouble("track-list/$i/id", -1.0).toInt()
-                if (id < 0) return@repeat
-                add(
-                    MpvTrack(
-                        id = id,
-                        type = type,
-                        title = getPropertyString("track-list/$i/title"),
-                        channels = getPropertyDouble("track-list/$i/demux-channel-count", 0.0).toInt(),
-                        codec = getPropertyString("track-list/$i/codec"),
-                        language = getPropertyString("track-list/$i/lang"),
-                        selected = getPropertyString("track-list/$i/selected") == "yes",
-                        forced = getPropertyString("track-list/$i/forced") == "yes" ||
-                            getPropertyString("track-list/$i/title")?.contains("forced", ignoreCase = true) == true,
-                    ),
-                )
+        return trackCache.refreshBatch(count, trackReader::readSelection) {
+            buildList {
+                repeat(count) { i -> trackReader.readEntry(i)?.let { add(it) } }
             }
         }
-        trackCache = tracks
-        trackCacheKey = key
-        return tracks
     }
 
     @Synchronized
     private fun invalidateTracks() {
-        trackGeneration++
-        trackCacheKey = null
+        trackCache.invalidate()
     }
 
     fun positionMs(): Long {
@@ -2584,14 +2652,17 @@ internal class MpvPlaybackEngine(
         val surface = attachedSurface?.takeIf { it.isValid } ?: return
         if (!VulkanNativeProbe.available) return
         val vo = getPropertyString("current-vo")
-        val filtered = getPropertyString("video-out-params/gamma")
-        val targetTransfer = getPropertyString("video-target-params/gamma")
-        val targetPrimaries = getPropertyString("video-target-params/primaries")
-        val desired = mpvSdrSurfaceDataSpace(vo, getPropertyString("video-params/gamma"), filtered,
-            getPropertyString("video-params/primaries"), targetTransfer, targetPrimaries,
-            sdrToHdr.engaged || listOf("icc-profile", "image-lut", "target-lut")
-                .any { !getPropertyString(it).isNullOrBlank() },
-            toneMappedToSdr = gpuQualityMode && !hdrPassthroughActive && needsHdrToSdr(sourceHdrStandard ?: declaredHdr))
+        val desired = mpvSdrSurfaceDataSpaceLazy(
+            vo = vo,
+            sourceTransfer = { getPropertyString("video-params/gamma") },
+            filteredTransfer = { getPropertyString("video-out-params/gamma") },
+            primaries = { getPropertyString("video-params/primaries") },
+            targetTransfer = { getPropertyString("video-target-params/gamma") },
+            targetPrimaries = { getPropertyString("video-target-params/primaries") },
+            converting = sdrToHdr.engaged,
+            toneMappedToSdr = gpuQualityMode && !hdrPassthroughActive && needsHdrToSdr(sourceHdrStandard ?: declaredHdr),
+            hasCustomColorProfile = { mpvHasCustomColorProfile { getPropertyString(it) } },
+        )
         sdrSurfaceDataSpace = desired
         if (desired == null) {
             if (!restoreSdrSurface()) stopUnsafeConversionOutput()
@@ -2602,7 +2673,7 @@ internal class MpvPlaybackEngine(
             if (current == desired) return
             if (sdrSurfaceOriginal == null) sdrSurfaceOriginal = current
             if (!VulkanNativeProbe.restoreDataSpace(surface, desired)) error("Native window rejected BT.709")
-            Timber.i("HDR-AUDIT MPV SDR surface: %s, target-trc=%s vo=%s", mpvSdrSurfaceLabel(desired), targetTransfer, vo)
+            Timber.i("HDR-AUDIT MPV SDR surface: %s, vo=%s", mpvSdrSurfaceLabel(desired), vo)
         } catch (e: Exception) {
             if (!restoreSdrSurface()) stopUnsafeConversionOutput()
             sdrSurfaceFailed = true
@@ -2663,22 +2734,48 @@ internal class MpvPlaybackEngine(
     fun audioCodec(): String? = if (isObserved("audio-codec-name")) (observed["audio-codec-name"] as? String)?.takeIf(String::isNotEmpty)
         else getPropertyString("audio-codec-name")
 
-    /** Re-plan once when mpv first reports a codec. Init often runs before that name exists. */
+    /** Called by both the native event pump and the existing codec discovery path. */
     fun noteAudioCodecName(codec: String?) {
-        if (observedAudioCodecApplied || codec.isNullOrBlank()) return
-        observedAudioCodecApplied = true
+        if (codec.isNullOrBlank()) return
+        audioReplanPending = true
+        replanObservedAudio()
+    }
+
+    private fun replanObservedAudio() {
+        if (!audioReplanPending || !fileReady || nativeCommandsBlocked()) return
+        val id = getPropertyString("current-tracks/audio/id")?.takeIf { it.isNotBlank() } ?: run {
+            // No audio track is selected (disabled, video-only or still opening). A later
+            // aid/codec/AUDIO_RECONFIG event raises the flag again, so stop reading native
+            // properties on every idle pump once the absence is explicit or has persisted.
+            if (getPropertyString("aid") == "no" || ++audioReplanIdlePolls >= 50) {
+                audioReplanPending = false
+                audioReplanIdlePolls = 0
+            }
+            return
+        }
+        audioReplanIdlePolls = 0
+        val codec = getPropertyString("audio-codec-name")?.takeIf { it.isNotBlank() } ?: return
+        val channels = getPropertyString("audio-params/channel-count") ?: return
+        val rate = getPropertyString("audio-params/samplerate") ?: return
+        val signature = listOf(id, codec, channels, rate, getPropertyString("audio-params/format"))
+        audioReplanPending = false
+        if (signature == appliedAudioSource) return
+        appliedAudioSource = signature
+        audioSession.selectAudioStream(id)
         applyAudioOptions()
     }
     fun videoSize(): String? {
-        val w = getPropertyDouble("width", 0.0).toInt()
-        val h = getPropertyDouble("height", 0.0).toInt()
+        readMpvGeometry(display = false)
+        val w = geometryReader.width.toInt()
+        val h = geometryReader.height.toInt()
         return if (w > 0 && h > 0) "${w}×${h}" else null
     }
     fun videoAspectRatio(): Float? {
         val reported = getPropertyDouble("video-params/aspect", 0.0).toFloat()
         if (reported.isFinite() && reported > 0f) return reported
-        val width = getPropertyDouble("width", 0.0).toFloat()
-        val height = getPropertyDouble("height", 0.0).toFloat()
+        readMpvGeometry(display = false)
+        val width = geometryReader.width.toFloat()
+        val height = geometryReader.height.toFloat()
         return if (width > 0f && height > 0f) width / height else null
     }
     fun containerFps(): Double? = getPropertyDouble("container-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
@@ -2764,10 +2861,8 @@ internal class MpvPlaybackEngine(
             else -> null
         }
         val size = sourceDimensions()
-        val runtime = if (inChain) svpRuntimeReason(
-            getPropertyDouble("vf-metadata/plex-svp/bypass", 0.0).toInt(),
-            getPropertyDouble("vf-metadata/plex-svp/passthrough", 0.0).toInt(),
-        ) else null
+        if (inChain) renderSampleReader.read(MPV_SAMPLE_SVP_RUNTIME)
+        val runtime = if (inChain) svpRuntimeReason(renderSampleReader.bypass, renderSampleReader.passthrough) else null
         val backend = if (inChain) when (getPropertyString("vf-metadata/plex-svp/backend")) {
             "vulkan" -> 2; "cpu" -> 1; else -> 0
         } else 0
@@ -2828,14 +2923,14 @@ internal class MpvPlaybackEngine(
         private set
 
 
-    private fun observedFlag(name: String): Boolean? = if (name in observed) observed[name] as? Boolean else null
+    private fun observedFlag(name: String): Boolean? = observed[name] as? Boolean
     private fun observedString(name: String): String? = observed[name] as? String
-    private fun observedDouble(name: String): Double? = if (name in observed) observed[name] as? Double else null
+    private fun observedDouble(name: String): Double? = observed[name] as? Double
     private fun isObserved(name: String) = name in observed
 
     /**
      * Subscribes to [OBSERVED_PROPERTIES] and starts a waiter thread that blocks on mpv's wakeup
-     * pipe. Events are drained only on the MPV owner thread, never on the Android main looper.
+     * counter. Events are drained only on the MPV owner thread, never on the Android main looper.
      */
     private fun startEventPump() {
         OBSERVED_PROPERTIES.forEachIndexed { index, (name, format) ->
@@ -2863,7 +2958,7 @@ internal class MpvPlaybackEngine(
     }
 
     /**
-     * Ends the waiter before destroying its native wakeup pipe. This runs on the MPV owner,
+     * Ends the waiter before closing its native wakeup fd. This runs on the MPV owner,
      * never the UI thread. A slow waiter keeps ownership of the release gate until it exits;
      * freeing a live fd (or permanently leaking a context after one timeout) is unsafe.
      */
@@ -2889,22 +2984,23 @@ internal class MpvPlaybackEngine(
         }
     }
 
-    private fun recordPropertyChange() {
-        val index = MpvNativeBridge.nativeEventPropertyId(handle).toInt() - 1
+    private fun recordPropertyChange(packed: Long) {
+        val hasPacked = packed >= 0L
+        val id = if (hasPacked) mpvPackedPropertyId(packed) else MpvNativeBridge.nativeEventPropertyId(handle).toInt()
+        val index = id - 1
         val name = OBSERVED_PROPERTIES.getOrNull(index)?.first ?: return
-        observed[name] = when (MpvNativeBridge.nativeEventPropertyFormat(handle)) {
-            MpvNativeBridge.FORMAT_FLAG -> MpvNativeBridge.nativeEventPropertyFlag(handle)
+        val value = when (if (hasPacked) mpvPackedPropertyFormat(packed) else MpvNativeBridge.nativeEventPropertyFormat(handle)) {
+            MpvNativeBridge.FORMAT_FLAG -> if (hasPacked) mpvPackedPropertyFlag(packed) else MpvNativeBridge.nativeEventPropertyFlag(handle)
             MpvNativeBridge.FORMAT_DOUBLE -> MpvNativeBridge.nativeEventPropertyDouble(handle)
             MpvNativeBridge.FORMAT_STRING -> MpvNativeBridge.nativeEventPropertyString(handle)
             else -> null
         }
+        observed[name] = value
         if (name == "audio-codec-name" || name == "video-codec" || name == "hwdec-current") mediaInfoGeneration++
+        if (name == "audio-codec-name" || name == "aid") audioReplanPending = true
         // Observe even a short seek/cache pause which starts and ends between HDR polls.
-        if (observed[name] == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
-            conversionSampleStarted = 0L
-            resetResidentVideoWatch()
-            // Never bridge zero-copy startup evidence across a pause, seek or buffering gap.
-            zeroCopyFrameWatch.breakEvidence()
+        if (value == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
+            invalidateRenderMeasurements()
             if (name != "paused-for-cache") resetUnconfirmedZeroCopyWatch()
         }
     }
@@ -2964,7 +3060,7 @@ internal class MpvPlaybackEngine(
                 "(${audioSession.options.forceChannels}ch, ${audioSession.options.output}; $cause); using the reported output for this playback")
         } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
             audioAoInitRetried = true
-            com.ambient.tv.ui.player.AudioCodecRejects.reject(codec)
+            audioSession.codecRejects.reject(codec)
         } else {
             audioSession.forceStereoPcm = true
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); stereo PCM for this playback")
@@ -2976,17 +3072,32 @@ internal class MpvPlaybackEngine(
     fun pollEvents() {
         if (nativeCommandsBlocked()) return
         repeat(64) {
-            val event = MpvNativeBridge.nativePollEvent(handle)
+            // Old optional JNI builds retain the original event path. Missing symbols are
+            // detected once per engine; no event has been consumed when resolution fails.
+            val packed = if (packedEventPollAvailable) {
+                try {
+                    MpvNativeBridge.nativePollEventPacked(handle)
+                } catch (_: UnsatisfiedLinkError) {
+                    packedEventPollAvailable = false
+                    -1L
+                }
+            } else -1L
+            val event = if (packed >= 0L) mpvPackedEventType(packed)
+                else MpvNativeBridge.nativePollEvent(handle)
             if (event == MPV_EVENT_FILE_LOADED || event == MPV_EVENT_END_FILE ||
                 event == MPV_EVENT_VIDEO_RECONFIG || event == MPV_EVENT_AUDIO_RECONFIG) mediaInfoGeneration++
-            if (event == MPV_EVENT_AUDIO_RECONFIG) logAudioOutput()
+            if (event == MPV_EVENT_AUDIO_RECONFIG) {
+                logAudioOutput()
+                audioReplanPending = true
+            }
             if (event != 0) _stateChanges.value++
             if (event == MPV_EVENT_PROPERTY_CHANGE) {
-                recordPropertyChange()
+                recordPropertyChange(packed)
                 return@repeat
             }
             when (event) {
                 0 -> {
+                    replanObservedAudio()
                     refreshImageSource()
                     maybeStartHdrScenePass()
                     // mediacodec_embed cannot present software frames. MPV can drop an
@@ -3019,6 +3130,7 @@ internal class MpvPlaybackEngine(
                     return
                 }
                 MPV_EVENT_END_FILE -> {
+                    invalidateRenderMeasurements()
                     // Swallow only the END_FILE of our own "stop"; later failures must surface.
                     if (dvSurfaceRestart) { dvSurfaceRestart = false; return@repeat }
                     // Stop/loadfile/redirect are lifecycle events, not a completed episode.
@@ -3068,6 +3180,7 @@ internal class MpvPlaybackEngine(
                     if (endedEarly) errorMessage = "MPV: unexpected end of stream at ${lastPlaybackPositionMs / 1000}s of ${durationAtEnd / 1000}s"
                 }
                 MPV_EVENT_FILE_LOADED -> {
+                    invalidateRenderMeasurements()
                     reclaimRetiredHdrSources()
                     zeroCopyFrameCheckSinceNs = 0L
                     zeroCopyFrameWatch.reset()
@@ -3087,6 +3200,8 @@ internal class MpvPlaybackEngine(
                         return
                     }
                     fileReady = true
+                    appliedAudioSource = null
+                    audioReplanPending = true
                     deferredSeek.takePendingPosition()?.let(::seekTo)
                     if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore) {
                         pendingCpuDeinterlaceRestore = false
@@ -3114,8 +3229,12 @@ internal class MpvPlaybackEngine(
                         refreshImageSource()
                     }
                 }
-                MPV_EVENT_SEEK -> resetUnconfirmedZeroCopyWatch()
+                MPV_EVENT_SEEK -> {
+                    invalidateRenderMeasurements()
+                    resetUnconfirmedZeroCopyWatch()
+                }
                 MPV_EVENT_PLAYBACK_RESTART -> {
+                    invalidateRenderMeasurements()
                     // Native playback restart is not a display-present callback, but separates
                     // decoder/cache startup from the earlier FILE_LOADED event.
                     if (fileReady && startupRestartAt != 0L) {
@@ -3124,6 +3243,7 @@ internal class MpvPlaybackEngine(
                     }
                 }
                 MPV_EVENT_VIDEO_RECONFIG -> {
+                    invalidateRenderMeasurements()
                     // SmartTube adaptive format switches and MPV track changes may update the
                     // source dimensions while keeping the same transfer and upscale thresholds.
                     // A GLSL property update can itself emit VIDEO_RECONFIG. Replan here, but
@@ -3170,7 +3290,7 @@ internal class MpvPlaybackEngine(
         accelerationFallback = shieldSoftwareStatus
         Timber.i("%s SHIELD broadcast: reopen with hwdec=no, vo=%s, codec=%s fps=%s; CPU frames for GPU filters",
             HDR_AUDIT_TAG, configuredVo, videoCodec(), containerFps())
-        onOutputTransition()
+        noteOutputTransition()
         deinterlaceUpdateJob?.cancel()
         imageUpdateJob?.cancel()
         fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
@@ -3181,7 +3301,7 @@ internal class MpvPlaybackEngine(
         lastImageTransfer = null
         lastImageUpscaling = true
         lastLumaShaderEligible = true
-        lastSvpSignature = null
+        lastSvpSignature.reset()
         trySetProperty("glsl-shaders", "")
         trySetProperty("deinterlace", "no")
         setProperty("vo", "null")
@@ -3241,6 +3361,7 @@ internal class MpvPlaybackEngine(
         fileReady = false
         lastPlaybackPositionMs = resumePositionMs
         reopenGeneration++
+        invalidateRenderMeasurements()
         // Same watchdog allowance as the first open while loadfile and the first frames run.
         ownerStep?.reopening("reopen:loadfile")
         startupOpenedAt = System.nanoTime()
@@ -3283,44 +3404,27 @@ internal class MpvPlaybackEngine(
         else {
             val missing = getPropertyString("current-tracks/video/id").isNullOrBlank() ||
                 getPropertyString("video-out-params/w").isNullOrBlank()
-            if (missing) {
-                if (residentVideoMissingSinceNs == 0L) residentVideoMissingSinceNs = nowWatch
-                if (nowWatch - residentVideoMissingSinceNs >= 5_000_000_000L && !zeroCopyRetried) {
-                    failZeroCopy("resident_video_missing", remember = false)
-                    return true
-                }
-            } else residentVideoMissingSinceNs = 0L
+            if (residentVideoWatch.observeMissing(nowWatch, missing) && !zeroCopyRetried) {
+                failZeroCopy("resident_video_missing", remember = false)
+                return true
+            }
             val queued = getPropertyDouble("ambient-video-frames", Double.NaN)
-            val video = getPropertyDouble("ambient-video-pts", Double.NaN)
-                .takeIf { it.isFinite() } ?: getPropertyDouble("time-pos", Double.NaN)
-            val audio = getPropertyDouble("audio-pts", Double.NaN)
-            if (queued.isFinite()) {
-                // A video-only source has no independent audio clock. Observe
-                // frames actually queued by the player, with a larger grace
-                // period for low cadence sources and slow startup.
-                if (!residentQueuedFrames.isFinite() || queued != residentQueuedFrames) {
-                    residentQueuedFrames = queued
-                    residentClockStalledSinceNs = nowWatch
-                } else if ((containerFps() ?: 0.0) >= 1.0 &&
-                    nowWatch - residentClockStalledSinceNs >= 10_000_000_000L && !zeroCopyRetried) {
+            if (queued.isFinite() && queued >= 0.0) {
+                // A video-only source has no independent audio clock. Use actual queue
+                // progress without paying for unused PTS queries on every poll.
+                if (residentVideoWatch.observeQueue(nowWatch, queued) && !zeroCopyRetried &&
+                    (containerFps() ?: 0.0) >= 1.0) {
                     failZeroCopy("resident_frame_queue_stalled", remember = false)
                     return true
                 }
-            } else if (video.isFinite() && audio.isFinite()) {
-                if (!residentVideoClock.isFinite() || kotlin.math.abs(video - residentVideoClock) > 0.001 ||
-                    audio < residentAudioClock) {
-                    residentVideoClock = video
-                    residentAudioClock = audio
-                    residentClockStalledSinceNs = nowWatch
-                } else if (audio - residentAudioClock > 2.0 &&
-                    nowWatch - residentClockStalledSinceNs >= 5_000_000_000L && !zeroCopyRetried) {
+            } else {
+                val video = getPropertyDouble("ambient-video-pts", Double.NaN)
+                    .takeIf { it.isFinite() } ?: getPropertyDouble("time-pos", Double.NaN)
+                val audio = getPropertyDouble("audio-pts", Double.NaN)
+                if (residentVideoWatch.observeClocks(nowWatch, video, audio) && !zeroCopyRetried) {
                     failZeroCopy("resident_video_clock_stalled", remember = false)
                     return true
                 }
-            } else {
-                residentVideoClock = Double.NaN
-                residentAudioClock = Double.NaN
-                residentClockStalledSinceNs = 0L
             }
         }
         if (mpvZeroCopyInteropFailed(acceleration, current)) {
@@ -3387,7 +3491,7 @@ internal class MpvPlaybackEngine(
         val restoreDeinterlace = deinterlaceRequested || deinterlaceModeKey != "off"
         val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
         fallbackTrackSelection = captureOutputRestartState()
-        onOutputTransition()
+        noteOutputTransition()
         if (!clearNativeVideoFilters()) return
         deinterlaceGpuRejected = true
         deinterlaceGpu = false
@@ -3404,7 +3508,7 @@ internal class MpvPlaybackEngine(
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
         lastImageTransfer = null
-        lastImageGeometry = null
+        lastImageGeometry.reset()
         accelerationFallback = if (preserveDynamicHdr) "Dynamic HDR → ${acceleration.decoder}: $reason"
             else "MediaCodec zero-copy → copy-back: $reason"
         if (!trySetProperty("vo", "null") ||
@@ -3463,7 +3567,7 @@ internal class MpvPlaybackEngine(
         lastImageTransfer = null
         lastImageUpscaling = true
         lastLumaShaderEligible = true
-        lastSvpSignature = null
+        lastSvpSignature.reset()
         if (!trySetProperty("glsl-shaders", "") ||
             !trySetProperty("vo", "null") ||
             !trySetProperty("gpu-api", "opengl") ||
@@ -3494,16 +3598,14 @@ internal class MpvPlaybackEngine(
         if (released) return SdrToHdrStatus.OFF
         // Do not change the selected renderer, decoder or acceleration mode for this option.
         // Check decoded AND filtered frames: HDR tone-mapped by another filter is not SDR input.
-        val decodedGamma = getPropertyString("video-dec-params/gamma")
-        val sourceGamma = getPropertyString("video-params/gamma")
-        val filteredGamma = getPropertyString("video-out-params/gamma")
         val supported = request != null && !conversionOutputUnsafe && attached && fileReady && !ended && errorMessage == null &&
             !performanceProfile(context).gateSdrToHdr && acceleration.vulkan && hdr10SwapchainSupported != false &&
             (isPlaying() || sdrToHdr.active) &&
             getPropertyString("current-gpu-context") == "androidvk" &&
             supportsMpvSdrToHdrInput(getPropertyString("current-vo"), getPropertyString("gpu-api"),
-                decodedGamma, sourceGamma, filteredGamma, getPropertyString("video-params/primaries")) &&
-            listOf("icc-profile", "image-lut", "target-lut").all { getPropertyString(it).isNullOrBlank() }
+                getPropertyString("video-dec-params/gamma"), getPropertyString("video-params/gamma"),
+                getPropertyString("video-out-params/gamma"), getPropertyString("video-params/primaries")) &&
+            !mpvHasCustomColorProfile { getPropertyString(it) }
         val now = SystemClock.elapsedRealtime()
         val status = sdrToHdr.update(request, supported, now)
         if (sdrToHdr.rollbackFailed) {
@@ -3530,9 +3632,13 @@ internal class MpvPlaybackEngine(
             getPropertyString("seeking") == "yes" || getPropertyString("paused-for-cache") == "yes" ||
             com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
             conversionSampleStarted = 0L
+            conversionCounterContinuity.reset()
         } else {
-            val dropped = (frameDropCount() ?: 0L) + (decoderFrameDropCount() ?: 0L)
-            if (conversionSampleStarted == 0L) {
+            renderSampleReader.read(MPV_SAMPLE_DROPS)
+            val dropped = renderSampleReader.dropped
+            if (!conversionCounterContinuity.observe(renderSampleReader.renderDropCount, renderSampleReader.decoderDropCount)) {
+                conversionSampleStarted = 0L
+            } else if (conversionSampleStarted == 0L) {
                 // Leave mode-switch warmup out of the steady-playback sample.
                 conversionSampleStarted = now + 3_000L
                 conversionSampleDrops = dropped
@@ -3564,18 +3670,22 @@ internal class MpvPlaybackEngine(
     }
 
     override fun uiHdrStandard(): com.ambient.tv.ui.player.HdrStandard? {
-        if (!released && attached && fileReady && !ended && errorMessage == null && sdrToHdr.active)
-            return com.ambient.tv.ui.player.HdrStandard.HDR10
-        // GPU paths can tone-map to SDR. Trust an attached, ready native HDR output, including
-        // Vulkan/gpu-next, the same way as mediacodec_embed. Missing gamma leaves the UI in SDR.
-        if (released || !fileReady || !attached || ended || errorMessage != null) return null
+        if (released || !fileReady || !attached || ended || errorMessage != null ||
+            conversionOutputUnsafe || attachedSurface?.isValid != true) return null
+        // ACTIVE already requires a confirmed PQ target and producer tag.
+        if (sdrToHdr.active) return com.ambient.tv.ui.player.HdrStandard.HDR10
+        if (sdrToHdr.engaged) return null
         val vo = getPropertyString("current-vo")
         val gamma = mpvHdrOutputGamma(vo, getPropertyString("video-out-params/gamma"), getPropertyString("video-target-params/gamma"))
-        return when (mpvNativeHdrOutput(vo, gamma)) {
+        val target = when (mpvNativeHdrOutput(vo, gamma)) {
             "hdr10" -> com.ambient.tv.ui.player.HdrStandard.HDR10
             "hlg" -> com.ambient.tv.ui.player.HdrStandard.HLG
-            else -> null
+            else -> return null
         }
+        // A renderer target does not establish its negotiated Android surface format.
+        // Unknown/SDR/mismatching producer tags remain unverified, including GPU tone maps.
+        return com.ambient.tv.ui.player.compatibleHdrTransfer(target,
+            com.ambient.tv.ui.player.hdrSurfaceTransferStandard(sdrToHdrProperties.outputDataSpace()))
     }
 
     override fun sdrToHdrPath(): com.ambient.tv.ui.display.SdrToHdrPath {
@@ -3627,6 +3737,17 @@ internal class MpvPlaybackEngine(
         if (args.firstOrNull() == "loadfile" && (filterRetirementFailed || hdrSceneSession == null && activeCpuImageFilters["plex-svp"]?.contains(":hdr-pass=") == true)) { reportUncertainNativeOutput(); return }
         val rc = MpvNativeBridge.nativeCommand(handle, args)
         if (rc < 0) errorMessage = context.getString(com.ambient.tv.R.string.mpv_command_failed, rc)
+    }
+
+    private fun trySetNativeShaderList(paths: Array<String>): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        if (!nativeShaderListAvailable || nativeCommandsBlocked()) return false
+        return try {
+            MpvNativeBridge.nativeSetShaderList(handle, paths) >= 0
+        } catch (_: UnsatisfiedLinkError) {
+            nativeShaderListAvailable = false
+            false
+        }
     }
 
     private fun optionalCommand(vararg args: String): Boolean {

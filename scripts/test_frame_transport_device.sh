@@ -8,6 +8,222 @@ results="${3:?Missing results directory}"
 package=com.ambient.tv.renderaudit
 runner="$package.test/com.ambient.tv.ui.player.PlaybackAuditInstrumentation"
 mkdir -p "$results"
+# Require a single successful terminal result, not just a success message.
+instrumentation_result_ok() {
+    local log="$1"
+    ! grep -Eq 'FAIL:|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=' "$log" &&
+        awk '/^INSTRUMENTATION_CODE:/ {count++; if ($0 ~ /^INSTRUMENTATION_CODE: -1[[:space:]]*$/) ok++}
+             END {exit !(count == 1 && ok == 1)}' "$log"
+}
+# Require one complete shader terminal result; a status/progress line, negated
+# marker or truncated/suffixed completion cannot qualify a shader run.
+shader_completion_ok() {
+    local log="$1" marker="$2"
+    awk -v marker="$marker" '{sub(/[[:space:]]+$/, ""); if ($0 == marker || $0 == "INSTRUMENTATION_RESULT: stream=" marker) count++}
+        END {exit !(count == 1)}' "$log"
+}
+# Evidence lines can be repeated in status and final result streams. Accept
+# only the literal required assertion or its known emitted detail suffix.
+shader_evidence_ok() {
+    local log="$1" marker="$2"
+    awk -v marker="$marker" '
+        {sub(/[[:space:]]+$/, ""); sub(/^INSTRUMENTATION_(STATUS|RESULT): stream=/, "")}
+        $0 == marker {found=1; next}
+        index($0, marker) == 1 {
+            suffix=substr($0, length(marker)+1)
+            if (marker ~ / real GLES shader$/ && suffix ~ /^, [0-9]+ to [0-9]+$/) found=1
+            else if (marker ~ / real GLES$/ && suffix ~ /^ [0-9]+x[0-9]+ to [0-9]+x[0-9]+, [0-9]+ consecutive frames, max RGB error [0-9]+\/255$/) found=1
+            else if (marker ~ /^PASS GLES[23] (single-pass binder|[124] private LUTs)$/ && suffix == ", 5 full-frame comparisons") found=1
+            else if (marker == "PASS LUT GL resources: 32 exact plane readbacks" && suffix == ", filters, release, 8 failure/recovery cycles") found=1
+            else if (marker == "PASS kernel anti-ringing: 432 exact RGBA8 output comparisons" && suffix == " (FP16 intermediate when supported)") found=1
+        }
+        END {exit !found}' "$log"
+}
+# Run the existing Media3 GPU fixtures as one strict, separately recorded suite.
+# Unsupported capabilities are BLOCKED, never a successful qualification.
+if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
+    shader_cases=(single-pass ssim anime4k fsrcnnx nnedi3 lut neural-compute)
+    shader_summary="$results/media3-shader-qualification.tsv"
+    shader_properties="$results/media3-shader-device-properties.txt"
+    rm -f "$shader_summary" "$shader_properties"
+    for name in "${shader_cases[@]}"; do
+        rm -f "$results/media3-shader-$name.txt"
+    done
+    printf 'case\tstatus\n' > "$shader_summary"
+    if [[ "${TEST_AHB_FIELD_QUALIFICATION_ONLY:-0}" == 1 ]]; then
+        printf 'suite\tFAIL\n' >> "$shader_summary"
+        echo 'Shader-only and AHB-field-only modes are mutually exclusive.' >&2
+        exit 2
+    fi
+    shader_adb() { adb -s "$serial" "$@"; }
+    if ! shader_adb get-state | grep -qx device ||
+        ! shader_adb shell pm path "$package" | grep -q '^package:' ||
+        ! shader_adb shell pm path "$package.test" | grep -q '^package:' ||
+        ! shader_adb shell getprop > "$shader_properties"; then
+        printf 'suite\tFAIL\n' >> "$shader_summary"
+        echo 'Media3 shader qualification preflight failed.' >&2
+        exit 1
+    fi
+    shader_failed=0
+    shader_blocked=0
+    run_shader_audit() {
+        local name="$1" argument="$2" completion="$3"
+        shift 3
+        local log="$results/media3-shader-$name.txt" status=PASS rc=0 marker
+        local -a extra=()
+        case "$name" in
+            nnedi3) extra=(-e nnediFull true);;
+            neural-compute) extra=(-e computeFull true);;
+        esac
+        shader_adb shell am force-stop "$package" > "$log" 2>&1 || rc=$?
+        if (( rc == 0 )); then
+            shader_adb shell am instrument -w -e "$argument" true "${extra[@]}" "$runner" >> "$log" 2>&1 || rc=$?
+        fi
+        if (( rc != 0 )) || ! instrumentation_result_ok "$log" ||
+            ! shader_completion_ok "$log" "$completion"; then
+            status=FAIL
+        elif grep -Fq 'SKIP ' "$log" ||
+            { [[ "$name" == neural-compute ]] && grep -Fq 'PASS neural luma sampled RGBA parity: RGBA16F fallback' "$log"; }; then
+            status=BLOCKED
+        else
+            for marker in "$@"; do
+                if ! shader_evidence_ok "$log" "$marker"; then
+                    status=FAIL
+                    break
+                fi
+            done
+        fi
+        printf '%s\t%s\n' "$name" "$status" >> "$shader_summary"
+        echo "$status Media3 $name (see $log)"
+        case "$status" in
+            FAIL) shader_failed=$((shader_failed + 1));;
+            BLOCKED) shader_blocked=$((shader_blocked + 1));;
+        esac
+    }
+    run_shader_audit single-pass media3SinglePassShaders 'MEDIA3 SINGLE-PASS GPU AUDIT FINISHED' \
+        'PASS GLES2 single-pass binder' 'PASS GLES3 single-pass binder' \
+        'PASS GLES2 1 private LUTs' 'PASS GLES2 2 private LUTs' 'PASS GLES2 4 private LUTs' \
+        'PASS GLES3 1 private LUTs' 'PASS GLES3 2 private LUTs' 'PASS GLES3 4 private LUTs' \
+        'PASS GLES2 Deband neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES2 Deblock neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES2 Film Grain neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES2 Unsharp neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES2 CAS neutral gamma: 12 exact full-frame comparisons' \
+        'PASS GLES2 RCAS neutral gamma: 12 exact full-frame comparisons' \
+        'PASS GLES2 Denoise neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 Deband neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 Deblock neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 Film Grain neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 Unsharp neutral gamma: 36 exact full-frame comparisons' \
+        'PASS GLES3 CAS neutral gamma: 12 exact full-frame comparisons' \
+        'PASS GLES3 RCAS neutral gamma: 12 exact full-frame comparisons' \
+        'PASS GLES3 Denoise neutral gamma: 36 exact full-frame comparisons'
+    run_shader_audit ssim media3SsimShaders 'MEDIA3 SSIM GPU AUDIT FINISHED' \
+        'PASS shared intermediate allocation, binding restoration and terminal release' \
+        'PASS SSimDown compatible configure and terminal release lifecycle' \
+        'PASS SSimSuper Cubic compatible configure and terminal release lifecycle' \
+        'PASS SSimSuper Lanczos3 compatible configure and terminal release lifecycle' \
+        'PASS SSimDown specialized resize: 24 exact full-frame comparisons' \
+        'PASS SSimSuper Cubic specialized resize: 24 exact full-frame comparisons' \
+        'PASS SSimSuper Lanczos3 specialized resize: 24 exact full-frame comparisons' \
+        'PASS SSimSuper Cubic RG16F variance: 24 exact full-frame comparisons' \
+        'PASS SSimSuper Lanczos3 RG16F variance: 24 exact full-frame comparisons'
+    run_shader_audit anime4k media3Anime4kShaders 'MEDIA3 ANIME4K GPU AUDIT FINISHED' \
+        'PASS anime4k 2x real GLES' 'PASS anime4k reconfigured real GLES' 'PASS anime4k restored 2x real GLES' 'PASS anime4k recreated 1.5x real GLES' \
+        'PASS anime4k_denoise 2x real GLES' 'PASS anime4k_denoise reconfigured real GLES' 'PASS anime4k_denoise restored 2x real GLES' 'PASS anime4k_denoise recreated 1.5x real GLES' \
+        'PASS anime4k_m 2x real GLES' 'PASS anime4k_m reconfigured real GLES' 'PASS anime4k_m restored 2x real GLES' 'PASS anime4k_m recreated 1.5x real GLES' \
+        'PASS anime4k_denoise_m 2x real GLES' 'PASS anime4k_denoise_m reconfigured real GLES' 'PASS anime4k_denoise_m restored 2x real GLES' 'PASS anime4k_denoise_m recreated 1.5x real GLES'
+    run_shader_audit fsrcnnx media3FsrcnnxShaders 'MEDIA3 FSRCNNX GPU AUDIT FINISHED' \
+        'PASS FSRCNNX 8 real GLES shader' 'PASS FSRCNNX 16 real GLES shader' \
+        'PASS fsrcnnx8 full-frame prediction format parity R16F' \
+        'PASS fsrcnnx16 full-frame prediction format parity R16F' \
+        'PASS fsrcnnx8 feature MRT parity: 17 to 31' \
+        'PASS fsrcnnx8 feature MRT parity: 16 to 32' \
+        'PASS fsrcnnx8 mapping MRT parity: 17 to 31' \
+        'PASS fsrcnnx8 mapping MRT parity: 16 to 32' \
+        'PASS fsrcnnx8 residual MRT parity: 17 to 31' \
+        'PASS fsrcnnx8 residual MRT parity: 16 to 32' \
+        'PASS fsrcnnx16 feature MRT parity: 17 to 31' \
+        'PASS fsrcnnx16 feature MRT parity: 16 to 32' \
+        'PASS fsrcnnx16 mapping MRT parity: 17 to 31' \
+        'PASS fsrcnnx16 mapping MRT parity: 16 to 32' \
+        'PASS fsrcnnx16 residual MRT parity: 17 to 31' \
+        'PASS fsrcnnx16 residual MRT parity: 16 to 32' \
+        'PASS fsrcnnx8 transactional same-model fallback PROGRAM' \
+        'PASS fsrcnnx8 transactional same-model fallback TARGET' \
+        'PASS fsrcnnx8 transactional same-model fallback DRAW' \
+        'PASS fsrcnnx8 transactional resize fallback' \
+        'PASS fsrcnnx16 transactional same-model fallback PROGRAM' \
+        'PASS fsrcnnx16 transactional same-model fallback TARGET' \
+        'PASS fsrcnnx16 transactional same-model fallback DRAW' \
+        'PASS fsrcnnx16 transactional resize fallback' \
+        'PASS fsrcnnx8 whole-graph MRT parity: 160x90 to 240x135' \
+        'PASS fsrcnnx8 whole-graph MRT timing: 160x90 to 240x135' \
+        'PASS fsrcnnx8 whole-graph MRT parity: 640x360 to 1280x720' \
+        'PASS fsrcnnx8 whole-graph MRT timing: 640x360 to 1280x720' \
+        'PASS fsrcnnx8 whole-graph MRT material gain' \
+        'PASS fsrcnnx16 whole-graph MRT parity: 160x90 to 240x135' \
+        'PASS fsrcnnx16 whole-graph MRT timing: 160x90 to 240x135' \
+        'PASS fsrcnnx16 whole-graph MRT parity: 480x270 to 960x540' \
+        'PASS fsrcnnx16 whole-graph MRT timing: 480x270 to 960x540' \
+        'PASS fsrcnnx16 whole-graph MRT material gain' \
+        'PASS Mitchell separable real GLES shader' 'PASS Mitchell downscale real GLES shader' \
+        'PASS EWA Lanczos polar real GLES shader' 'PASS Oversample direct real GLES shader' \
+        'PASS RAVU Lite active real GLES shader' 'PASS RAVU Lite direct real GLES shader' \
+        'PASS graph binder 48 legacy-vs-retained/delta full-frame comparisons' \
+        'PASS multipass framebuffer and viewport restoration'
+    run_shader_audit nnedi3 media3Nnedi3Shaders 'MEDIA3 NNEDI3 GPU AUDIT FINISHED' \
+        'PASS NNEDI3 16 real GLES shader' 'PASS NNEDI3 32 real GLES shader' \
+        'PASS NNEDI3 64 real GLES shader' 'PASS NNEDI3 128 real GLES shader' \
+        'PASS NNEDI3 256 real GLES shader' 'PASS NNEDI3 256 win8x6 real GLES shader' \
+        'PASS nnedi3_nns16 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns32 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns64 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns128 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns256 full-frame intermediate format parity R16F x4' \
+        'PASS nnedi3_nns256_win8x6 full-frame intermediate format parity R16F x4'
+    run_shader_audit lut media3LutResources 'MEDIA3 LUT GPU AUDIT FINISHED' \
+        'PASS LUT GL resources: 32 exact plane readbacks' \
+        'PASS kernel anti-ringing: 432 exact RGBA8 output comparisons' \
+        'PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=true' \
+        'PASS NIS packed LUT: 120 exact RGBA8 output comparisons' \
+        'PASS ravu_lite_r2 luma R16F parity: 3 exact full-frame comparisons' \
+        'PASS ravu_lite_r3 luma R16F parity: 3 exact full-frame comparisons' \
+        'PASS ravu_lite_r4 luma R16F parity: 3 exact full-frame comparisons' \
+        'PASS ewa_robidoux full-frame polar anti-ringing candidate parity' \
+        'PASS ewa_robidouxsharp full-frame polar anti-ringing candidate parity' \
+        'PASS small polar anti-ringing candidate: 72 exact RGBA8 output comparisons' \
+        'PASS ewa_lanczos full-frame pruned polar support parity' \
+        'PASS ewa_lanczossharp full-frame pruned polar support parity' \
+        'PASS ewa_lanczossoft full-frame pruned polar support parity' \
+        'PASS wide polar support: 162 exact RGBA8 output comparisons'
+    run_shader_audit neural-compute media3NeuralComputeShaders 'MEDIA3 NEURAL COMPUTE GPU AUDIT FINISHED' \
+        'PASS neural compute FP16 storage-only image binding' 'PASS neural luma sampled RGBA parity: R16F' \
+        'PASS ArtCNN C4F16 real GLES shader' 'PASS CuNNy Veryfast SOFT real GLES shader' \
+        'PASS artcnn32 real GLES shader' 'PASS artcnn16_ds real GLES shader' \
+        'PASS artcnn16_dn real GLES shader' 'PASS artcnn32_ds real GLES shader' \
+        'PASS artcnn32_dn real GLES shader' 'PASS cunny_fast_ds real GLES shader' \
+        'PASS cunny_faster_ds real GLES shader' 'PASS cunny_fast_soft real GLES shader' \
+        'PASS cunny_faster_soft real GLES shader' 'PASS cunny_fast_soft_q real GLES shader' \
+        'PASS cunny_faster_soft_q real GLES shader' 'PASS cunny_veryfast_soft_q real GLES shader' \
+        'PASS artcnn16 full-frame repeated configure/resize parity' \
+        'PASS artcnn32 full-frame repeated configure/resize parity' \
+        'PASS cunny_faster_soft_q full-frame repeated configure/resize parity' \
+        'PASS artcnn16 terminal release and successor isolation' \
+        'PASS artcnn32 terminal release and successor isolation' \
+        'PASS cunny_faster_soft_q terminal release and successor isolation'
+    shader_status=PASS
+    if (( shader_failed > 0 )); then
+        shader_status=FAIL
+    elif (( shader_blocked > 0 )); then
+        shader_status=BLOCKED
+    fi
+    printf 'suite\t%s\n' "$shader_status" >> "$shader_summary"
+    echo "$shader_status Media3 shader audit suite ($shader_failed failed, $shader_blocked blocked)."
+    # This gate measures correctness only, not sustained playback performance.
+    [[ "$shader_status" == PASS ]]
+    exit
+fi
 # Invalidate earlier evidence before touching the device: even a disconnected
 # ADB session or missing audit APK must not leave a stale pass candidate.
 if [[ "${TEST_AHB_FIELD_QUALIFICATION_ONLY:-0}" == 1 ]]; then
@@ -31,6 +247,11 @@ old_level="$(adb_ shell getprop debug.ambienttv.mpv.log | tr -d '\r')"
 restore_log_level() { adb_ shell setprop debug.ambienttv.mpv.log "$old_level" >/dev/null 2>&1 || true; }
 trap restore_log_level EXIT
 adb_ shell setprop debug.ambienttv.mpv.log info
+renderer_matrix_passed() {
+    local log="$1"
+    [[ "$(grep -Ec $'^(INSTRUMENTATION_RESULT: stream=)?RENDERER MATRIX CASE PASSED[ \t]*\r?$' "$log")" == 1 ]] &&
+        instrumentation_result_ok "$log"
+}
 run_case() {
     local name="$1" file="$2" hdr="$3" decoder="$4" transport="$5" expect="$6" scaler="$7" denoise="$8"
     local required_format="${9:-}" width="${10:-3840}" height="${11:-2160}" deint="${12:-}" cadence="${13:-}"
@@ -83,8 +304,7 @@ run_case() {
         fi
     fi
     adb_ shell rm -f "$remote"
-    if (( rc != 0 )) || ! grep -q 'RENDERER MATRIX CASE PASSED' "$results/$name.txt" ||
-        grep -q 'FAIL:' "$results/$name.txt"; then
+    if (( rc != 0 )) || ! renderer_matrix_passed "$results/$name.txt"; then
         echo "FAIL $name (see $results/$name.txt)" >&2; return 1
     fi
     echo "PASS $name"

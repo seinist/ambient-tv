@@ -23,10 +23,31 @@ class LocalAudioPolicyTest {
         assertFalse(ac3.copy(channels = "stereo").transcodesAc3(true, 8, 2, true))
         assertFalse(ac3.copy(output = "source").transcodesAc3(false, 8, 2, true))
     }
+    @Test fun sourceCodecAliasesResolveToSupportedNativeDecoderNames() {
+        assertEquals("dca", localSourceDecoderName("dts-hd"))
+        assertEquals("dca", localSourceDecoderName("audio/vnd.dts"))
+        assertEquals("eac3", localSourceDecoderName("audio/eac3-joc"))
+        assertEquals("ac3", localSourceDecoderName("audio/ac3"))
+        assertEquals("mp2", localSourceDecoderName("audio/mpeg-l2"))
+        assertNull(localSourceDecoderName("aac"))
+        assertNull(localSourceDecoderName(null))
+    }
+
     @Test fun mainAudioWinsEvenWhenCommentaryIsListedFirst() {
         val tracks = listOf(AudioTrackMetadata("de", "Kommentar", 2),
             AudioTrackMetadata("de", "Hauptton EAC3", 8), AudioTrackMetadata("de", "Audiokommentar 2", 2))
         assertEquals(tracks[1], choosePreferredAudioTrack(tracks, "de", AudioTrackPreference("main")) { it })
         assertEquals(tracks[0], choosePreferredAudioTrack(tracks, "de", AudioTrackPreference("commentary")) { it })
+    }
+
+    @Test fun streamKeyIdentifiesTheStreamAndSeparatesTracks() {
+        // Media3 Format needs Android stubs; the key itself is plain values. Bitrate,
+        // label, metadata and initialization data are deliberately not part of it.
+        val track = audioStreamKey("2", "audio/eac3", null, 6, 48000, "de")
+        assertEquals(track, audioStreamKey("2", "audio/eac3", null, 6, 48000, "de"))
+        assertNotEquals(track, audioStreamKey("3", "audio/eac3", null, 6, 48000, "de"))
+        assertNotEquals(track, audioStreamKey("2", "audio/eac3", null, 2, 48000, "de"))
+        assertNotEquals(track, audioStreamKey("2", "audio/ac3", null, 6, 48000, "de"))
+        assertNotEquals(track, audioStreamKey("2", "audio/eac3", null, 6, 48000, "en"))
     }
 }

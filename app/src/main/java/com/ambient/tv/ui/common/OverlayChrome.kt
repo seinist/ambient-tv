@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -55,12 +57,11 @@ import com.ambient.tv.ui.theme.LocalAccentStyle
 import com.ambient.tv.ui.theme.accentBrush
 
 @Composable
-internal fun overlayPanelBrush(): Brush = Brush.verticalGradient(
-    listOf(
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f),
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.995f),
-    ),
-)
+internal fun overlayPanelBrush(): Brush {
+    val top = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f)
+    val bottom = MaterialTheme.colorScheme.surface.copy(alpha = 0.995f)
+    return remember(top, bottom) { Brush.verticalGradient(listOf(top, bottom)) }
+}
 
 @Composable
 internal fun overlayPanelBorder(): Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
@@ -71,21 +72,12 @@ internal fun overlayEdgeFade(): Color = MaterialTheme.colorScheme.surface.copy(a
 @Composable
 internal fun OverlayAccentStrip(modifier: Modifier = Modifier) {
     val tokens = LocalUiTokens.current
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(3.dp)
-            .clip(RoundedCornerShape(tokens.pillRadius))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                        Color.Transparent,
-                    ),
-                ),
-            ),
-    )
+    val accent = MaterialTheme.colorScheme.primary
+    val brush = remember(accent) {
+        Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.18f), Color.Transparent))
+    }
+    val shape = remember(tokens.pillRadius) { RoundedCornerShape(tokens.pillRadius) }
+    Box(modifier.fillMaxWidth().height(3.dp).clip(shape).background(brush))
 }
 
 @Composable
@@ -123,11 +115,16 @@ private fun DrawScope.drawOverlayScrollbar(scroll: Int, max: Int, topLeft: Offse
     }
 }
 
+// Input gesture state is not rendered and belongs to the event callbacks.
+private class ScrollbarInputState {
+    var horizontalPress: Key? = null
+}
+
 /** Horizontal entry only: Left returns to content, Right reaches adjacent or registered actions. */
 @Composable
 private fun InteractiveScrollbar(
-    scroll: Int,
-    max: Int,
+    canFocus: Boolean,
+    scrollGeometry: ScrollGeometryReader,
     modifier: Modifier,
     contentFocus: FocusRequester? = null,
     actionsFocus: FocusRequester? = null,
@@ -136,7 +133,7 @@ private fun InteractiveScrollbar(
     reverseLayout: () -> Boolean = { false },
 ) {
     var focused by remember { mutableStateOf(false) }
-    var horizontalPress by remember { mutableStateOf<Key?>(null) }
+    val input = remember { ScrollbarInputState() }
     val scope = rememberCoroutineScope()
     val scrollbarDescription = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.common_scrollbar)
     val currentViewportSize by rememberUpdatedState(viewportSize)
@@ -170,8 +167,8 @@ private fun InteractiveScrollbar(
         .focusGroup()
         .onFocusChanged {
             focused = it.isFocused
-            if (!focused) {
-                horizontalPress = null
+            if (!it.isFocused) {
+                input.horizontalPress = null
                 scrolling.stop()
             }
         }
@@ -180,11 +177,11 @@ private fun InteractiveScrollbar(
             // focus, so its release cannot accidentally close the newly focused option.
             if (event.key == Key.DirectionLeft) {
                 if (event.type == KeyEventType.KeyDown) {
-                    horizontalPress = event.key
+                    input.horizontalPress = event.key
                     scrolling.stop()
                 }
-                if (event.type == KeyEventType.KeyUp && horizontalPress == event.key) {
-                    horizontalPress = null
+                if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
+                    input.horizontalPress = null
                     if (contentFocus == null || !runCatching {
                             contentFocus.requestFocus(FocusDirection.Left)
                         }.getOrDefault(false)) focusManager.moveFocus(FocusDirection.Left)
@@ -195,11 +192,11 @@ private fun InteractiveScrollbar(
                 // The Right-down that entered the bar belongs to the list. Its release
                 // must not immediately skip the bar and continue to the footer.
                 if (event.type == KeyEventType.KeyDown) {
-                    horizontalPress = event.key
+                    input.horizontalPress = event.key
                     scrolling.stop()
                 }
-                if (event.type == KeyEventType.KeyUp && horizontalPress == event.key) {
-                    horizontalPress = null
+                if (event.type == KeyEventType.KeyUp && input.horizontalPress == event.key) {
+                    input.horizontalPress = null
                     // Prefer adjacent controls, then the owning modal footer/page header.
                     // An explicit modal target must never fall through to the page behind it.
                     if (!focusManager.moveFocus(FocusDirection.Right)) {
@@ -219,65 +216,111 @@ private fun InteractiveScrollbar(
             down = FocusRequester.Cancel
         }
         .semantics { contentDescription = scrollbarDescription }
-        .focusable(enabled = max > 0 && !handheld)
-    ) { drawOverlayScrollbar(scroll, max, Offset.Zero, size, focused, accent, thumbBrush) }
+        .focusable(enabled = canFocus && !handheld)
+    ) {
+        // Read scroll snapshots in draw, not composition. A lazy list can stop overflowing
+        // before the visibility recomposition runs; in that case skip the stale bar.
+        val geometry = scrollGeometry.read()
+        if (geometry != NO_SCROLL_GEOMETRY) {
+            drawOverlayScrollbar(scrollPosition(geometry), scrollRange(geometry), Offset.Zero, size, focused, accent, thumbBrush)
+        }
+    }
 }
 
 @Composable
 internal fun OverlayScrollbar(state: ScrollState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
+    val canFocus by remember(state) { derivedStateOf(structuralEqualityPolicy()) { state.maxValue > 0 } }
     InteractiveScrollbar(
-        state.value, state.maxValue, modifier, contentFocus, actionsFocus,
+        canFocus, { packScrollGeometry(state.value, state.maxValue) }, modifier, contentFocus, actionsFocus,
         scrollState = state,
         viewportSize = { state.viewportSize.toFloat() },
     )
 }
 
-/** Scroll offset and scroll range in pixels, estimated from the visible items; null while the list fits. */
-private fun LazyListState.estimatedScroll(): Pair<Int, Int>? {
+// Two Ints in one primitive value, avoiding a temporary Pair per draw. Negative
+// one is not a valid geometry: scroll positions/ranges are nonnegative.
+private fun interface ScrollGeometryReader { fun read(): Long }
+internal const val NO_SCROLL_GEOMETRY = -1L
+internal fun packScrollGeometry(scroll: Int, max: Int): Long =
+    (scroll.toLong() shl 32) or (max.toLong() and 0xffffffffL)
+internal fun scrollPosition(geometry: Long): Int = (geometry shr 32).toInt()
+internal fun scrollRange(geometry: Long): Int = geometry.toInt()
+
+internal fun estimateListScrollGeometry(
+    firstIndex: Int, firstOffset: Int, lastOffset: Int, lastSize: Int,
+    visibleCount: Int, total: Int, viewport: Int,
+): Long {
+    val covered = (lastOffset + lastSize - firstOffset).coerceAtLeast(1)
+    val average = covered.toFloat() / visibleCount
+    val content = average * total
+    val max = (content - viewport).coerceAtLeast(1f)
+    val scroll = (firstIndex * average - firstOffset).coerceIn(0f, max)
+    return packScrollGeometry(scroll.toInt(), max.toInt())
+}
+
+internal fun estimateGridScrollGeometry(
+    firstRow: Int, firstOffset: Int, lastRow: Int, lastIndex: Int,
+    columns: Int, bottom: Int, total: Int, viewport: Int,
+): Long {
+    val lines = (lastRow - firstRow + 1).coerceAtLeast(1)
+    val average = (bottom - firstOffset).coerceAtLeast(1).toFloat() / lines
+    // Lines after the last visible one, assuming full lines from there on.
+    val totalLines = lastRow + 1 + (total - 1 - lastIndex + columns - 1) / columns
+    val max = (average * totalLines - viewport).coerceAtLeast(1f)
+    val scroll = (firstRow * average - firstOffset).coerceIn(0f, max)
+    return packScrollGeometry(scroll.toInt(), max.toInt())
+}
+
+private fun LazyListState.hasScrollbarGeometry(): Boolean {
+    val info = layoutInfo
+    return info.visibleItemsInfo.isNotEmpty() && info.totalItemsCount > 0 &&
+        (canScrollForward || canScrollBackward)
+}
+
+/** Scroll offset/range estimated from the visible items; absent while the list fits. */
+private fun LazyListState.estimatedScroll(): Long {
     val info = layoutInfo
     val visible = info.visibleItemsInfo
     val total = info.totalItemsCount
     val viewport = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
-    if (visible.isEmpty() || total <= 0 || (!canScrollForward && !canScrollBackward)) return null
+    if (visible.isEmpty() || total <= 0 || (!canScrollForward && !canScrollBackward)) return NO_SCROLL_GEOMETRY
     val first = visible.first()
     val last = visible.last()
-    val covered = (last.offset + last.size - first.offset).coerceAtLeast(1)
-    val average = covered.toFloat() / visible.size
-    val content = average * total
-    val max = (content - viewport).coerceAtLeast(1f)
-    val scroll = (first.index * average - first.offset).coerceIn(0f, max)
-    return scroll.toInt() to max.toInt()
+    return estimateListScrollGeometry(first.index, first.offset, last.offset, last.size,
+        visible.size, total, viewport)
 }
 
 @Composable
 internal fun OverlayLazyScrollbar(state: LazyListState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
-    val (scroll, max) = state.estimatedScroll() ?: return
+    val visible by remember(state) { derivedStateOf(structuralEqualityPolicy()) { state.hasScrollbarGeometry() } }
+    if (!visible) return
     InteractiveScrollbar(
-        scroll, max, modifier, contentFocus, actionsFocus,
+        true, { state.estimatedScroll() }, modifier, contentFocus, actionsFocus,
         scrollState = state,
         viewportSize = { (state.layoutInfo.viewportEndOffset - state.layoutInfo.viewportStartOffset).toFloat() },
         reverseLayout = { state.layoutInfo.reverseLayout },
     )
 }
 
-/** Scroll offset and scroll range in pixels, estimated from the visible lines; null while the grid fits. */
-private fun LazyGridState.estimatedScroll(): Pair<Int, Int>? {
+private fun LazyGridState.hasScrollbarGeometry(): Boolean {
+    val info = layoutInfo
+    return info.visibleItemsInfo.isNotEmpty() && info.totalItemsCount > 0 &&
+        (canScrollForward || canScrollBackward)
+}
+
+/** Scroll offset/range estimated from the visible lines; absent while the grid fits. */
+private fun LazyGridState.estimatedScroll(): Long {
     val info = layoutInfo
     val visible = info.visibleItemsInfo
     val total = info.totalItemsCount
     val viewport = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
-    if (visible.isEmpty() || total <= 0 || (!canScrollForward && !canScrollBackward)) return null
+    if (visible.isEmpty() || total <= 0 || (!canScrollForward && !canScrollBackward)) return NO_SCROLL_GEOMETRY
     val first = visible.first()
     val last = visible.last()
     val columns = visible.count { it.row == first.row }.coerceAtLeast(1)
-    val lines = (last.row - first.row + 1).coerceAtLeast(1)
     val bottom = visible.maxOf { it.offset.y + it.size.height }
-    val average = (bottom - first.offset.y).coerceAtLeast(1).toFloat() / lines
-    // Lines after the last visible one, assuming full lines from there on.
-    val totalLines = last.row + 1 + (total - 1 - last.index + columns - 1) / columns
-    val max = (average * totalLines - viewport).coerceAtLeast(1f)
-    val scroll = (first.row * average - first.offset.y).coerceIn(0f, max)
-    return scroll.toInt() to max.toInt()
+    return estimateGridScrollGeometry(first.row, first.offset.y, last.row, last.index,
+        columns, bottom, total, viewport)
 }
 
 /** Consumed by the TV list shells so the bar is a real sibling focus target. */
@@ -294,9 +337,10 @@ internal fun Modifier.overlayLazyGridScrollbar(state: LazyGridState, gutter: Dp?
 
 @Composable
 internal fun OverlayLazyGridScrollbar(state: LazyGridState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
-    val (scroll, max) = state.estimatedScroll() ?: return
+    val visible by remember(state) { derivedStateOf(structuralEqualityPolicy()) { state.hasScrollbarGeometry() } }
+    if (!visible) return
     InteractiveScrollbar(
-        scroll, max, modifier, contentFocus, actionsFocus,
+        true, { state.estimatedScroll() }, modifier, contentFocus, actionsFocus,
         scrollState = state,
         viewportSize = { (state.layoutInfo.viewportEndOffset - state.layoutInfo.viewportStartOffset).toFloat() },
         reverseLayout = { state.layoutInfo.reverseLayout },
@@ -342,21 +386,23 @@ internal fun LazyScrollbarFrame(
 internal fun BoxScope.OverlayEdgeFades(canScrollBackward: Boolean, canScrollForward: Boolean) {
     val edgeFade = overlayEdgeFade()
     if (canScrollBackward) {
+        val brush = remember(edgeFade) { Brush.verticalGradient(listOf(edgeFade, Color.Transparent)) }
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(22.dp)
-                .background(Brush.verticalGradient(listOf(edgeFade, Color.Transparent))),
+                .background(brush),
         )
     }
     if (canScrollForward) {
+        val brush = remember(edgeFade) { Brush.verticalGradient(listOf(Color.Transparent, edgeFade)) }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height(22.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, edgeFade))),
+                .background(brush),
         )
     }
 }

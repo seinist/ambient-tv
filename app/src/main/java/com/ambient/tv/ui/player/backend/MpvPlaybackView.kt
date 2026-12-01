@@ -417,8 +417,16 @@ private class MpvSurfaceHost(
 fun rememberMpvPlaybackSnapshot(
     controller: MpvPlaybackController,
     nerdStatsEnabled: Boolean = false,
-): MpvPlaybackSnapshot {
-    var snapshot by remember(controller) { mutableStateOf(MpvPlaybackSnapshot(wantsToPlay = controller.wantsToPlay())) }
+): MpvPlaybackSnapshot = rememberMpvPlaybackSnapshotState(controller, nerdStatsEnabled).value
+
+/** Exposes the existing sampler without forcing its caller to read the entire snapshot. */
+@Composable
+internal fun rememberMpvPlaybackSnapshotState(
+    controller: MpvPlaybackController,
+    nerdStatsEnabled: Boolean = false,
+): androidx.compose.runtime.State<MpvPlaybackSnapshot> {
+    val snapshotState = remember(controller) { mutableStateOf(MpvPlaybackSnapshot(wantsToPlay = controller.wantsToPlay())) }
+    var snapshot by snapshotState
     val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
     val changingItem = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
     val sparsam by androidx.compose.runtime.rememberUpdatedState(
@@ -522,7 +530,7 @@ fun rememberMpvPlaybackSnapshot(
             }
         }
     }
-    return snapshot
+    return snapshotState
 }
 
 /** Shortest gap between two snapshot rebuilds, so a burst of property changes costs one. */

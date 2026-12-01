@@ -89,6 +89,65 @@ def main():
                 assert set(v4[ident]["nativeGraphs"]) == {"sdr", "pq", "hlg", "scrgb"}
             for ident in ("mmpx","ddt","jinc2","sharp-shimmerless","cleanedge","omniscale-legacy","scale2x","scale3x","bandlimit-pixel","fsr-easu","fsr1","nis","vectorscale","vectorscale-single-aa"):
                 assert all(v4[ident]["nativeGraphs"][x]["method"] == "direct" for x in ("pq","hlg","scrgb"))
+            # Jinc2 keeps the original distance, reconstruction, parameters
+            # and anti-ringing; only the four-lane weight calculation changes.
+            from build_advanced_game_shader_pack import optimize_jinc2, optimize_scale3x, expand
+            from game_shader_hdr_graphs import add_direct
+            root = args.upstream
+            jinc_original = expand(root, root / "interpolation/shaders/jinc2.slang")
+            jinc = optimize_jinc2(jinc_original)
+            assert hashlib.sha256(jinc.encode()).hexdigest() == "3434913e1a55f169c5b9d8d4d9346fefe15408886c16a0e5e6e1ddd9c58a2373"
+            assert jinc.split("#pragma stage vertex", 1)[1] == jinc_original.split("#pragma stage vertex", 1)[1]
+            assert jinc.count("texture(Source,") == 16
+            for changed in (jinc, jinc_original + "\n", jinc_original.replace("vec4 resampler", "vec4 resampler2"),
+                            jinc_original.replace("0.44", "0.45")):
+                try:
+                    optimize_jinc2(changed)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("Unexpected Jinc2 pin accepted")
+            with zipfile.ZipFile(tmp / "v4.zip") as archive:
+                sdr = archive.read("graph/jinc2-sdr-0.slang").decode("utf-8")
+                assert sdr == jinc + "\n\n"
+                for transfer in ("sdr", "pq", "hlg", "scrgb"):
+                    stages = v4["jinc2"]["nativeGraphs"][transfer]["passes"]
+                    assert len(stages) == 1
+                    stage = stages[0]
+                    assert (stage["typeX"], stage["typeY"], stage["scaleX"],
+                            stage["scaleY"], stage["linear"], stage["wrap"]) == (
+                                "viewport", "viewport", 1.0, 1.0, False, "clamp_to_edge")
+                    if transfer != "sdr":
+                        assert archive.read(f"graph/jinc2-{transfer}-0.slang") == add_direct(sdr, transfer, "jinc2").encode()
+            # The optimized native Scale3x first pass is generated only from
+            # the exact pin. All transfer variants retain its seven selected
+            # taps, and the original bicubic viewport pass remains unchanged.
+            original = expand(root, root / "edge-smoothing/scalenx/shaders/scale3x.slang")
+            optimized = optimize_scale3x(original)
+            assert hashlib.sha256(optimized.encode()).hexdigest() == "c3dda818cc8098e51bb852399d1ad8223e4a149b599bee0d47e6b3163dc19c3e"
+            assert optimized.count("tex2D(decal,") == 7
+            assert optimized.partition("#pragma stage fragment")[0] == original.partition("#pragma stage fragment")[0]
+            for changed in (optimized, original + "\n", original.replace("t1.xw", "t1.zw")):
+                try:
+                    optimize_scale3x(changed)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("Unexpected Scale3x pin accepted")
+            second = expand(root, root / "interpolation/shaders/bicubic.slang")
+            with zipfile.ZipFile(tmp / "v4.zip") as archive:
+                sdr = archive.read("graph/scale3x-sdr-0.slang").decode("utf-8")
+                assert sdr.startswith(optimized)
+                assert archive.read("graph/scale3x-sdr-1.slang") == second.encode()
+                for transfer in ("sdr", "pq", "hlg", "scrgb"):
+                    stages = v4["scale3x"]["nativeGraphs"][transfer]["passes"]
+                    assert len(stages) == 2
+                    assert (stages[0]["typeX"], stages[0]["typeY"], stages[0]["scaleX"],
+                            stages[0]["scaleY"], stages[0]["linear"], stages[0]["wrap"]) == (
+                                "source", "source", 3.0, 3.0, False, "clamp_to_edge")
+                    if transfer != "sdr":
+                        assert archive.read(f"graph/scale3x-{transfer}-0.slang") == add_direct(sdr, transfer, "scale3x").encode()
+                        assert archive.read(f"graph/scale3x-{transfer}-1.slang") == add_direct(second, transfer, "bicubic").encode()
             with zipfile.ZipFile(tmp / "v4.zip") as archive:
                 for transfer in ("pq","hlg","scrgb"):
                     for ident,count in (("vectorscale",14),("vectorscale-single-aa",13)):
@@ -119,6 +178,19 @@ def main():
                 assert not p["nativeOnly"]
                 assert [(x["scale"], x["linear"], x["floatFramebuffer"]) for x in p["glesPasses"]] == [
                     (scale, linear, floating) for _, scale, linear, floating in original_chains()[original]]
+            # xSaL keeps its exact original kernel/geometry; only the two
+            # quarter-texel reciprocals are specialized in the GLES closure.
+            from import_game_upscalers import adapted_sources, adapt_glsl, originals
+            baseline = adapt_glsl(originals()["XSAL_2X"])
+            optimized = adapted_sources()["XSAL_2X"]
+            expected = baseline.replace("pow(texsize.x, -1.0) * 0.25",
+                                        "(1.0 / texsize.x) * 0.25").replace(
+                                            "pow(texsize.y, -1.0) * 0.25",
+                                            "(1.0 / texsize.y) * 0.25")
+            assert expected != baseline and optimized == expected
+            with zipfile.ZipFile(tmp / "v4.zip") as archive:
+                # The stock normalization pass precedes the original 2x kernel.
+                assert archive.read("gles/native-xsal-2x-1.glsl") == optimized.encode("utf-8")
             for graph in v4["native-scalefx"]["nativeGraphs"].values():
                 assert graph["passes"][-2]["scaleX"] == graph["passes"][-2]["scaleY"] == 3.0
                 assert graph["passes"][-1]["typeX"] == graph["passes"][-1]["typeY"] == "viewport"

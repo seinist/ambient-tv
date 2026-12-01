@@ -29,14 +29,14 @@ javac -cp "$work/common.jar:$work/decoder.jar:$guava:$android" -d "$work/classes
 jar cf "$work/input.jar" -C "$work/classes" .
 "$sdk/build-tools/36.0.0/d8" --min-api 29 --lib "$android" --output "$work/check.jar" \
   "$work/input.jar" "$work/common.jar" "$work/decoder.jar" "$guava" 2>"$work/d8.log" || { cat "$work/d8.log"; exit 1; }
-ffmpeg -hide_banner -loglevel error -f lavfi -i 'aevalsrc=0.05*sin(2*PI*440*t):s=48000:c=5.1' -t 0.32 -c:a eac3 -b:a 640k "$work/test.eac3"
-ffmpeg -hide_banner -loglevel error -f lavfi -i 'aevalsrc=0.05*sin(2*PI*440*t):s=48000:c=7.1' -t 0.32 -c:a truehd -strict -2 "$work/test.thd"
-ffprobe -v error -show_entries packet=size -of csv=p=0 "$work/test.thd" > "$work/test.sizes"
+bash "$root/scripts/generate_local_audio_fixtures.sh" "$work"
 adb -s "$serial" shell mkdir -p "$device_dir"
-adb -s "$serial" push "$work/check.jar" "$work/test.eac3" "$work/test.thd" "$work/test.sizes" \
+adb -s "$serial" push "$work/check.jar" "$work/test.eac3" "$work/test.thd" "$work/test.sizes" "$work/test44.eac3" "$work/test44.sizes" "$work/test48.sizes" \
   "$work/native/$abi/libambientaudio.so" "$root/app/src/main/jniLibs/$abi/libavcodec.so" \
   "$root/app/src/main/jniLibs/$abi/libavutil.so" "$root/app/src/main/jniLibs/$abi/libswresample.so" "$device_dir/" >/dev/null
 runner="LD_LIBRARY_PATH=$device_dir CLASSPATH=$device_dir/check.jar app_process -Djava.library.path=$device_dir /system/bin"
 adb -s "$serial" shell "$runner LocalAudioNativeCheck $device_dir/test.eac3"
 adb -s "$serial" shell "$runner LocalAudioNativeCheck $device_dir/test.thd $device_dir/test.sizes"
 adb -s "$serial" shell "$runner LocalAudioWorkerCheck $device_dir/test.eac3"
+
+adb -s "$serial" shell "$runner LocalAudioNativeCheck --rate-switch $device_dir/test44.eac3 $device_dir/test44.sizes $device_dir/test.eac3 $device_dir/test48.sizes"

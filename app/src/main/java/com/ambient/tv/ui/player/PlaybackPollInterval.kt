@@ -3,8 +3,9 @@ package com.ambient.tv.ui.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -22,6 +23,15 @@ internal fun playbackPollInterval(visibleMs: Long, appVisible: Boolean): Long =
  */
 @Composable
 internal fun rememberAppVisible(): State<Boolean> {
-    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    return remember { derivedStateOf { lifecycleState.isAtLeast(Lifecycle.State.STARTED) } }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState = lifecycle.currentStateAsState()
+    // Long-running renderer effects keep the returned State, even when the owner changes.
+    // Keep that State stable while updating its backing lifecycle subscription.
+    val latestLifecycleState = rememberUpdatedState(lifecycleState)
+    // STARTED <-> RESUMED is not a visibility change.
+    return remember {
+        derivedStateOf(structuralEqualityPolicy()) {
+            latestLifecycleState.value.value.isAtLeast(Lifecycle.State.STARTED)
+        }
+    }
 }

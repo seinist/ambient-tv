@@ -322,18 +322,30 @@ static void process(struct mp_filter *f) {
     // Explicitly opt-in until the independent resident search has device
     // quality/performance validation. Never route MediaCodec surface handles
     // here; only actual FFmpeg Vulkan frames with supported plane views.
+    int resident_mode;
     if (p->opts->hwresident && !p->vk_disabled && !p->bypass
-        && p->api.lib && p->api.enabled() && svp_vk_eligible(img)) {
+        && p->api.lib && p->api.enabled() && svp_vk_eligible_mode(img,&resident_mode)) {
         if (p->engine || p->preparation) reset(f);
-        if (p->vk && !svp_vk_matches(p->vk, img) && !p->vk->previous
-            && !svp_vk_reap(p->vk, false)) {
+        // A normal format transition must drain the old source history
+        // before consuming the new frame. Unlike a failed submit, this alone
+        // does not disable the resident path for the rest of playback.
+        if (p->vk && !p->opts->hdr_pass &&
+            svp_vk_can_drain_transition(p->vk,img,resident_mode)) {
+            struct mp_image *previous=svp_vk_take_previous(p->vk);
+            mp_pin_out_unread(f->ppins[0],frame);
+            mp_pin_in_write(f->ppins[1],MAKE_FRAME(MP_FRAME_VIDEO,previous));
+            return;
+        }
+        if (p->vk && !svp_vk_matches_admitted(p->vk,img,resident_mode) && !p->vk->previous
+            && !p->vk->gpu_stalled && !p->vk->output_count && !p->vk->queued_count &&
+            !p->vk->metadata_job && !svp_vk_reap(p->vk, false) && !p->vk->gpu_stalled) {
             if (svp_vk_destroy_state(p->vk)) p->vk = NULL;
         }
         if (!p->vk) {
             AmbientSvpQuality quality={.preset=p->opts->preset,.block=p->opts->block,.overlap=p->opts->overlap,
                 .pel=p->opts->pel,.search=p->opts->search,.artifacts=p->opts->artifacts,.scene=p->opts->scene,
                 .algorithm=p->opts->algo};
-            p->vk=svp_vk_new(p->api.lib,img,p->opts->source,p->opts->fps,&quality);
+            p->vk=svp_vk_new_admitted(p->api.lib,img,resident_mode,p->opts->source,p->opts->fps,&quality);
             if(p->vk&&p->opts->hdr_pass&&!svp_vk_scene_open(p->vk,p->api.lib,img,&quality,p->opts->hdr_pass,
                 p->opts->hdr_plan,p->opts->hdr_cache,p->opts->hdr_key)){
                 svp_vk_scene_signal_abort(p->opts->hdr_cache);
@@ -343,7 +355,7 @@ static void process(struct mp_filter *f) {
             if (p->vk) MP_INFO(f, "SVP native Vulkan resident path %dx%d %.6f -> %.6f\n",
                                img->w, img->h, p->opts->source, p->opts->fps);
         }
-        if (p->vk && svp_vk_feed(p->vk, img)) {
+        if (p->vk && svp_vk_feed_admitted(p->vk,img,resident_mode)) {
             p->passthrough = PASS_NONE;
             mp_filter_internal_mark_progress(f); return;
         }

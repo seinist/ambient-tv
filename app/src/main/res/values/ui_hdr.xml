@@ -6,7 +6,10 @@
     <string name="settings_ui_hdr_force">Always HDR</string>
     <string name="settings_ui_hdr_sdr">Always SDR</string>
     <string name="settings_ui_hdr_requested">Interface: HDR requested</string>
+    <string name="settings_ui_hdr_requested_reported">Interface: HDR requested · reported display headroom %1$.2f× · UI gain %2$.2f× (HDMI unverified)</string>
+    <string name="settings_ui_hdr_requested_unknown">Interface: HDR requested · display headroom unknown</string>
     <string name="settings_ui_hdr_default">Interface: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Interface: SDR. The HDR interface is only available with “Interface resolution: System default”. Video output remains independent.</string>
     <string name="settings_ui_hdr_failed">Interface: HDR disabled after an error</string>
     <string name="settings_sdr_to_hdr">SDR video to HDR</string>
     <string name="settings_sdr_to_hdr_hint">Shows matching SDR video brighter on an HDR TV. Up to Full HD, not with Dolby Vision.</string>

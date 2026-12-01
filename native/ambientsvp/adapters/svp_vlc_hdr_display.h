@@ -25,7 +25,8 @@ struct ambient_svp_hdr_source {
     struct ambient_hdrplus hdrplus;
 };
 struct ambient_svp_hdr_phase {
-    bool valid;
+    bool valid,extended,legacy;
+    float phase;
     unsigned slot;
     uint64_t token,index;
     pl_tex texture;
@@ -34,6 +35,8 @@ struct ambient_svp_hdr_phase {
 };
 struct ambient_svp_hdr_display {
     struct ambient_svp_hdr_source sources[4];
+    unsigned source_order[4];
+    bool source_order_valid;
     struct ambient_fel_render fel;
     pl_dispatch dp;
     pl_tex output;
@@ -57,6 +60,31 @@ struct ambient_svp_hdr_display {
     bool phase_group_valid;
     int (*scene_lookup_legacy)(AmbientSvpHdrPass *,uint64_t,AmbientSvpHdrLegacyScene *);
 };
+static inline struct ambient_svp_hdr_source *ambient_svp_hdr_source_at(struct ambient_svp_hdr_display *s,unsigned slot)
+{
+    return &s->sources[s->source_order_valid?s->source_order[slot]:slot];
+}
+// Keep large HDR metadata and the texture owner at a stable physical address.
+// Only the logical temporal order changes; zero-initialized owners start in
+// identity order, and teardown always walks the four physical slots.
+static inline void ambient_svp_hdr_rotate_sources(struct ambient_svp_hdr_display *s,const uint64_t ids[4],unsigned count)
+{
+    if(!s->source_order_valid){
+        for(unsigned i=0;i<4;i++)s->source_order[i]=i;
+        s->source_order_valid=true;
+    }
+    uint64_t cached[4];unsigned swaps[4];
+    for(unsigned i=0;i<4;i++){
+        struct ambient_svp_hdr_source *src=ambient_svp_hdr_source_at(s,i);
+        cached[i]=src->texture?src->id:0;
+    }
+    svp_placebo_source_swaps(cached,ids,count,swaps);
+    for(unsigned i=0;i<count;i++){
+        unsigned j=swaps[i];
+        if(i==j)continue;
+        unsigned slot=s->source_order[i];s->source_order[i]=s->source_order[j];s->source_order[j]=slot;
+    }
+}
 static inline void ambient_svp_hdr_discard_phases(struct ambient_svp_hdr_display *s)
 {
     for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++){
@@ -230,6 +258,23 @@ static inline bool ambient_svp_hdr_source_load(pl_gpu gpu,pl_log log,
     dst->id=id;
     return true;
 }
+static inline bool ambient_svp_hdr_lerp_grid(struct ambient_hdrplus_grid *out,
+    const struct ambient_hdrplus_grid *x,const struct ambient_hdrplus_grid *y,float t)
+{
+    if(!isfinite(t)||t<0.f||t>1.f)return false;
+    if(x->rows!=y->rows||x->cols!=y->cols||x->rows>25||x->cols>25||
+        (!!x->rows!=!!x->cols)||(x->rows&&x->rows<2)||(x->cols&&x->cols<2))return false;
+    for(unsigned j=0;j<x->rows;j++)for(unsigned k=0;k<x->cols;k++){
+        uint8_t a=x->values[j][k],b=y->values[j][k];
+        if(a>15||b>15)return false;
+        // Valid phases and 4-bit endpoints constrain v to [0,15].
+        // Split the rounding instead of adding 0.5f (which can round twice).
+        float v=a+(b-(float)a)*t;
+        unsigned whole=(unsigned)v;
+        out->values[j][k]=(uint8_t)(whole+(v-whole>=0.5f));
+    }
+    return true;
+}
 static inline float ambient_svp_quant_lerp(float a,float b,float t,float scale)
 {
     return roundf((a+(b-a)*t)*scale)/scale;
@@ -237,6 +282,7 @@ static inline float ambient_svp_quant_lerp(float a,float b,float t,float scale)
 static inline bool ambient_svp_hdrplus_lerp(struct ambient_hdrplus *out,
     const struct ambient_hdrplus *a,const struct ambient_hdrplus *b,float t,int w,int h)
 {
+    if(!isfinite(t)||t<0.f||t>1.f)return false;
     if(!a->metadata_constraints_ok||!b->metadata_constraints_ok||a->version!=b->version||
         !a->window_count||a->window_count>3||a->window_count!=b->window_count)return false;
     *out=*a;
@@ -284,16 +330,8 @@ static inline bool ambient_svp_hdrplus_lerp(struct ambient_hdrplus *out,
     struct ambient_hdrplus_grid *grids[]={&out->targeted_grid,&out->mastering_grid};
     const struct ambient_hdrplus_grid *ag[]={&a->targeted_grid,&a->mastering_grid},
         *bg[]={&b->targeted_grid,&b->mastering_grid};
-    for(unsigned i=0;i<2;i++){
-        const struct ambient_hdrplus_grid *x=ag[i],*y=bg[i];
-        if(x->rows!=y->rows||x->cols!=y->cols||x->rows>25||x->cols>25||
-            (!!x->rows!=!!x->cols)||(x->rows&&x->rows<2)||(x->cols&&x->cols<2))return false;
-        for(unsigned j=0;j<x->rows;j++)for(unsigned k=0;k<x->cols;k++){
-            if(x->values[j][k]>15||y->values[j][k]>15)return false;
-            grids[i]->values[j][k]=(uint8_t)roundf(x->values[j][k]+
-                (y->values[j][k]-(float)x->values[j][k])*t);
-        }
-    }
+    for(unsigned i=0;i<2;i++)
+        if(!ambient_svp_hdr_lerp_grid(grids[i],ag[i],bg[i],t))return false;
     return true;
 }
 static inline void ambient_svp_hdr_rect(uint32_t r[4],const struct ambient_hdrplus_geometry *g)
@@ -322,50 +360,52 @@ static inline bool ambient_svp_hdr_prepare_stats(struct svp_placebo_hdr *job,
     }
     return true;
 }
+static inline void ambient_svp_hdr_store_curve(struct ambient_hdrplus_window *p,const SvpHdrCurve *curve)
+{
+    p->tone_mapping=curve->count!=0;p->anchor_count=curve->count;
+    p->knee_x=curve->knee_x/4095.f;p->knee_y=curve->knee_y/4095.f;
+    memset(p->anchors,0,sizeof(p->anchors));
+    for(unsigned j=0;j<curve->count;j++)p->anchors[j]=curve->anchors[j]/1023.f;
+}
+static inline bool ambient_svp_hdr_update_geometry(struct ambient_hdrplus_geometry *g,
+    const struct svp_placebo_hdr *job,unsigned i,int w,int h)
+{
+    const uint32_t *box=job->rects[i],*e=job->ellipses[i];
+    const uint64_t pixels=job->results[i].pixels;
+    int64_t x=(int64_t)g->center_x+job->shifts[i][0],y=(int64_t)g->center_y+job->shifts[i][1];
+    if(!pixels||w<2||h<2||w>65536||h>65536||box[0]>=box[2]||box[1]>=box[3]||
+        box[2]>(uint32_t)w||box[3]>(uint32_t)h||box[2]-box[0]<2||box[3]-box[1]<2||
+        x<0||y<0||x>=w||y>=h||!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||
+        !g->semimajor_outer||(uint64_t)(box[2]-box[0])*(box[3]-box[1])<pixels)return false;
+    int64_t inner=llround((double)g->semimajor_inner*e[0]/g->semimajor_outer);
+    if(inner<1||inner>e[0])return false;
+    g->left=box[0];g->top=box[1];g->right=box[2]-1;g->bottom=box[3]-1;
+    g->center_x=x;g->center_y=y;g->semimajor_inner=inner;g->semimajor_outer=e[0];g->semiminor_outer=e[1];g->angle=e[2];
+    return true;
+}
 static inline bool ambient_svp_hdr_apply_geometry(struct ambient_hdrplus *m,
     const struct svp_placebo_hdr *job,int w,int h)
 {
-    if(job->count!=m->window_count)return false;
-    struct ambient_hdrplus updated=*m;
+    if(job->count!=m->window_count||job->count<1||job->count>3)return false;
+    // Only the two spatial windows can change; leave window zero and both
+    // authored luminance grids untouched. Commit after all checks succeed.
+    struct ambient_hdrplus_geometry updated[2];
     for(unsigned i=1;i<job->count;i++){
-        struct ambient_hdrplus_window *p=&updated.windows[i];
-        const AmbientSvpHdrResult *r=&job->results[i];
-        if(!r->pixels)return false;
-        {
-            struct ambient_hdrplus_geometry *g=&p->geometry;
-            const uint32_t *box=job->rects[i],*e=job->ellipses[i];
-            int x=(int)g->center_x+job->shifts[i][0],y=(int)g->center_y+job->shifts[i][1];
-            if(box[0]+1>=box[2]||box[1]+1>=box[3]||box[2]>(uint32_t)w||box[3]>(uint32_t)h||
-                x<0||y<0||x>=w||y>=h||!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||
-                !g->semimajor_outer||(uint64_t)(box[2]-box[0])*(box[3]-box[1])<r->pixels)return false;
-            unsigned inner=(unsigned)lround((double)g->semimajor_inner*e[0]/g->semimajor_outer);
-            if(!inner||inner>e[0])return false;
-            g->left=box[0];g->top=box[1];g->right=box[2]-1;g->bottom=box[3]-1;
-            g->center_x=x;g->center_y=y;g->semimajor_inner=inner;g->semimajor_outer=e[0];g->semiminor_outer=e[1];g->angle=e[2];
-        }
+        updated[i-1]=m->windows[i].geometry;
+        if(!ambient_svp_hdr_update_geometry(&updated[i-1],job,i,w,h))return false;
     }
-    *m=updated;return true;
+    for(unsigned i=1;i<job->count;i++)m->windows[i].geometry=updated[i-1];
+    return true;
 }
 static inline bool ambient_svp_hdr_apply_stats(struct ambient_hdrplus *m,
     const struct svp_placebo_hdr *job,int w,int h)
 {
-    if(job->count!=m->window_count)return false;
+    if(job->count!=m->window_count||job->count<1||job->count>3)return false;
     for(unsigned i=0;i<job->count;i++){
         struct ambient_hdrplus_window *p=&m->windows[i];
         const AmbientSvpHdrResult *r=&job->results[i];
-        if(!r->pixels||r->average>100000||r->brightest>r->pixels)return false;
-        if(i){
-            struct ambient_hdrplus_geometry *g=&p->geometry;
-            const uint32_t *box=job->rects[i],*e=job->ellipses[i];
-            int x=(int)g->center_x+job->shifts[i][0],y=(int)g->center_y+job->shifts[i][1];
-            if(box[0]+1>=box[2]||box[1]+1>=box[3]||box[2]>(uint32_t)w||box[3]>(uint32_t)h||
-                x<0||y<0||x>=w||y>=h||!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||
-                !g->semimajor_outer||(uint64_t)(box[2]-box[0])*(box[3]-box[1])<r->pixels)return false;
-            unsigned inner=(unsigned)lround((double)g->semimajor_inner*e[0]/g->semimajor_outer);
-            if(!inner||inner>e[0])return false;
-            g->left=box[0];g->top=box[1];g->right=box[2]-1;g->bottom=box[3]-1;
-            g->center_x=x;g->center_y=y;g->semimajor_inner=inner;g->semimajor_outer=e[0];g->semiminor_outer=e[1];g->angle=e[2];
-        }
+        if(p->histogram_count>15||!r->pixels||r->average>100000||r->brightest>r->pixels)return false;
+        if(i&&!ambient_svp_hdr_update_geometry(&p->geometry,job,i,w,h))return false;
         uint32_t peak=0;
         for(unsigned c=0;c<3;c++){
             if(r->maxscl[c]>100000)return false;
@@ -383,10 +423,7 @@ static inline bool ambient_svp_hdr_apply_stats(struct ambient_hdrplus *m,
         }
         SvpHdrCurve curve;
         if(!svp_hdr_curve(peak,r->average,highlight,m->target_nits,&curve))return false;
-        p->tone_mapping=curve.count!=0;p->anchor_count=curve.count;
-        p->knee_x=curve.knee_x/4095.f;p->knee_y=curve.knee_y/4095.f;
-        memset(p->anchors,0,sizeof(p->anchors));
-        for(unsigned j=0;j<curve.count;j++)p->anchors[j]=curve.anchors[j]/1023.f;
+        ambient_svp_hdr_store_curve(p,&curve);
         if(!ambient_hdrplus_distribution_ordered(p,m->version)||
             (p->tone_mapping&&!ambient_hdrplus_usable_curve(p,m->target_nits)))return false;
     }
@@ -404,7 +441,7 @@ static inline bool ambient_svp_hdr_scene_compatible(const struct ambient_hdrplus
 static inline bool ambient_svp_hdr_apply_scene(struct ambient_hdrplus *m,const AmbientSvpHdrSceneResult *r)
 {
     if(!ambient_svp_hdr_scene_compatible(m)||m->version!=1||!r)return false;
-    struct ambient_hdrplus_window *p=&m->windows[0];
+    struct ambient_hdrplus_window updated=m->windows[0],*p=&updated;
     uint32_t schema[9];for(unsigned j=0;j<9;j++)schema[j]=p->histogram[j].percentage;
     if(!svp_hdr_scene_values_schema(r->maxscl,r->average,r->percentiles,r->fraction,schema))return false;
     uint32_t peak=0;
@@ -414,19 +451,19 @@ static inline bool ambient_svp_hdr_apply_scene(struct ambient_hdrplus *m,const A
     SvpHdrCurve curve={0};
     if(!isfinite(m->target_nits)||m->target_nits<0||(!m->target_nits&&p->tone_mapping)||
         (m->target_nits&&!svp_hdr_curve(peak,r->average,r->percentiles[8],m->target_nits,&curve)))return false;
-    p->tone_mapping=curve.count!=0;p->anchor_count=curve.count;
-    p->knee_x=curve.knee_x/4095.f;p->knee_y=curve.knee_y/4095.f;
-    memset(p->anchors,0,sizeof(p->anchors));
-    for(unsigned j=0;j<curve.count;j++)p->anchors[j]=curve.anchors[j]/1023.f;
-    return ambient_hdrplus_distribution_ordered(p,m->version)&&
-        (!p->tone_mapping||ambient_hdrplus_usable_curve(p,m->target_nits));
+    ambient_svp_hdr_store_curve(p,&curve);
+    if(!ambient_hdrplus_distribution_ordered(p,m->version)||
+        (p->tone_mapping&&!ambient_hdrplus_usable_curve(p,m->target_nits)))return false;
+    m->windows[0]=updated;return true;
 }
 static inline bool ambient_svp_hdr_apply_legacy_scene(struct ambient_hdrplus *m,const AmbientSvpHdrLegacyScene *r)
 {
     if(!ambient_svp_hdr_scene_compatible(m)||m->version!=0||!r||r->count!=m->window_count)return false;
-    struct ambient_hdrplus updated=*m;
+    struct ambient_hdrplus_window updated[3];
+    const size_t bytes=r->count*sizeof(*updated);
+    memcpy(updated,m->windows,bytes);
     for(unsigned w=0;w<r->count;w++){
-        struct ambient_hdrplus_window *p=&updated.windows[w];
+        struct ambient_hdrplus_window *p=&updated[w];
         const AmbientSvpHdrLegacyWindow *v=&r->windows[w];
         if(v->count>15||v->count!=p->histogram_count||v->fraction)return false;
         uint32_t peak=0,last=0;
@@ -442,15 +479,12 @@ static inline bool ambient_svp_hdr_apply_legacy_scene(struct ambient_hdrplus *m,
             last=v->percentiles[j];p->histogram[j].percentile=last/100000.f;
         }
         SvpHdrCurve curve={0};
-        if(!isfinite(updated.target_nits)||updated.target_nits<0||
-            (updated.target_nits&&!svp_hdr_curve(peak,v->average,v->count?last:peak,updated.target_nits,&curve)))return false;
-        p->tone_mapping=curve.count!=0;p->anchor_count=curve.count;
-        p->knee_x=curve.knee_x/4095.f;p->knee_y=curve.knee_y/4095.f;
-        memset(p->anchors,0,sizeof(p->anchors));
-        for(unsigned j=0;j<curve.count;j++)p->anchors[j]=curve.anchors[j]/1023.f;
-        if(!ambient_hdrplus_distribution_ordered(p,0)||(p->tone_mapping&&!ambient_hdrplus_usable_curve(p,updated.target_nits)))return false;
+        if(!isfinite(m->target_nits)||m->target_nits<0||
+            (m->target_nits&&!svp_hdr_curve(peak,v->average,v->count?last:peak,m->target_nits,&curve)))return false;
+        ambient_svp_hdr_store_curve(p,&curve);
+        if(!ambient_hdrplus_distribution_ordered(p,0)||(p->tone_mapping&&!ambient_hdrplus_usable_curve(p,m->target_nits)))return false;
     }
-    *m=updated;return true;
+    memcpy(m->windows,updated,bytes);return true;
 }
 static inline bool ambient_svp_hdr_scene_replay(struct ambient_svp_hdr_display *s,uint64_t index)
 {
@@ -473,24 +507,30 @@ static inline struct ambient_svp_hdr_phase *ambient_svp_hdr_find_phase(struct am
 }
 static inline struct ambient_svp_hdr_phase *ambient_svp_hdr_submit_phase(pl_gpu gpu,struct ambient_svp_hdr_display *s,
     const struct ambient_svp_pair *pair,struct ambient_svp_hdr_source *a,struct ambient_svp_hdr_source *b,
-    bool extended,bool legacy,unsigned slot,float phase,uint64_t index,int w,int h)
+    bool extended,bool legacy,unsigned slot,float phase,uint64_t index,int w,int h,
+    const struct ambient_hdrplus *prepared)
 {
     struct ambient_svp_hdr_phase *p=NULL;
     for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++)if(!s->phases[i].valid){p=&s->phases[i];break;}
     while(s->quality.pending_count&&svp_placebo_retire_one(gpu,&s->quality,0,0)){}
     if(!p||s->quality.pending_count>=SVP_PLACEBO_PENDING)return NULL;
-    p->metadata=a->hdrplus;p->token=0;
+    p->token=0;
     bool same=phase==0.f||a==b;
-    if(!same&&!ambient_svp_hdrplus_lerp(&p->metadata,&a->hdrplus,&b->hdrplus,phase,w,h))return NULL;
+    // The current non-endpoint phase may already have passed interpolation
+    // in render_pair. Prefetch must interpolate its own independent phase.
+    if(same)p->metadata=a->hdrplus;
+    else if(prepared)p->metadata=*prepared;
+    else if(!ambient_svp_hdrplus_lerp(&p->metadata,&a->hdrplus,&b->hdrplus,phase,w,h))return NULL;
     if(!ambient_svp_hdr_prepare_stats(&p->stats,&p->metadata,&a->hdrplus,same?&a->hdrplus:&b->hdrplus,w,h))return NULL;
     if(!svp_placebo_quality_render_pass_ex(gpu,&s->quality,a->texture,same?a->texture:b->texture,
-        !same&&extended?s->sources[2].texture:NULL,!same&&extended?s->sources[3].texture:NULL,
+        !same&&extended?ambient_svp_hdr_source_at(s,2)->texture:NULL,!same&&extended?ambient_svp_hdr_source_at(s,3)->texture:NULL,
         &p->texture,same?0.f:phase,&pair->quality,&p->stats,legacy?s->scene_pass:NULL,index,false,&p->token))return NULL;
+    p->phase=same?0.f:phase;p->extended=!same&&extended;p->legacy=legacy;
     p->valid=true;p->slot=slot;p->index=index;return p;
 }
 static inline bool ambient_svp_hdr_measured_phase(pl_gpu gpu,struct ambient_svp_hdr_display *s,
     const struct ambient_svp_pair *pair,struct ambient_svp_hdr_source *a,struct ambient_svp_hdr_source *b,
-    bool extended,bool legacy,bool force_same,int w,int h,pl_tex *output)
+    bool extended,bool legacy,bool force_same,int w,int h,pl_tex *output,const struct ambient_hdrplus *prepared)
 {
     unsigned count=pair->phase_count,slot=pair->phase_slot;
     bool group=count>0&&count<=8&&slot<count&&pair->group_phases[slot]==pair->phase;
@@ -504,14 +544,23 @@ static inline bool ambient_svp_hdr_measured_phase(pl_gpu gpu,struct ambient_svp_
     }
     for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++){
         struct ambient_svp_hdr_phase *p=&s->phases[i];
-        if(p->valid&&p->slot<slot){
+        if(!p->valid)continue;
+        bool match=p->slot>=slot&&p->slot<count&&p->index==first+p->slot;
+        if(match){
+            float expected=force_same||a==b?0.f:(group?pair->group_phases[p->slot]:pair->phase);
+            // A speculative phase may have been submitted with fewer source
+            // pictures if an extended source failed to import. Only consume
+            // statistics and pixels for the effective current contract.
+            match=p->phase==expected&&p->extended==(expected!=0.f&&extended)&&p->legacy==legacy;
+        }
+        if(!match){
             if(p->token)svp_placebo_discard_stats(&s->quality,p->token);
             p->token=0;p->valid=false;
         }
     }
     float phase=force_same?0.f:pair->phase;
     struct ambient_svp_hdr_phase *current=ambient_svp_hdr_find_phase(s,slot);
-    if(!current)current=ambient_svp_hdr_submit_phase(gpu,s,pair,a,b,extended,legacy,slot,phase,first+slot,w,h);
+    if(!current)current=ambient_svp_hdr_submit_phase(gpu,s,pair,a,b,extended,legacy,slot,phase,first+slot,w,h,prepared);
     if(!current)return false;
     // At a source-only tick B might not yet be imported. In that case
     // prefetch only if the whole group is deliberately repeated.
@@ -520,7 +569,7 @@ static inline bool ambient_svp_hdr_measured_phase(pl_gpu gpu,struct ambient_svp_
         float next=force_same?0.f:pair->group_phases[i];
         if(!isfinite(next)||next<0.f||next>=1.f||(!legacy&&next==0.f))break;
         if(!ambient_svp_hdr_find_phase(s,i)&&
-            !ambient_svp_hdr_submit_phase(gpu,s,pair,a,b,extended,legacy,i,next,first+i,w,h))break;
+            !ambient_svp_hdr_submit_phase(gpu,s,pair,a,b,extended,legacy,i,next,first+i,w,h,NULL))break;
     }
     bool ok=!current->token||svp_placebo_collect_stats(gpu,&s->quality,current->token,&current->stats,
         legacy?s->scene_pass:NULL,current->index);
@@ -547,13 +596,8 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
     bool extended=ambient_svp_quality_extended(&pair->quality)&&pair->past&&pair->future;
     uint64_t ids[4]={pair->a_id,pair->b_id,pair->past_id,pair->future_id};
     memcpy(s->quality.source_ids,ids,sizeof(ids));
-    for(unsigned i=0;i<(extended?4u:2u);i++){
-        for(unsigned j=i+1;j<4&&s->sources[i].id!=ids[i];j++){
-            if(s->sources[j].id!=ids[i])continue;
-            struct ambient_svp_hdr_source tmp=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=tmp;break;
-        }
-    }
-    struct ambient_svp_hdr_source *a=&s->sources[0],*b=&s->sources[1];
+    ambient_svp_hdr_rotate_sources(s,ids,extended?4u:2u);
+    struct ambient_svp_hdr_source *a=ambient_svp_hdr_source_at(s,0),*b=ambient_svp_hdr_source_at(s,1);
     if(!ambient_svp_hdr_source_load(gpu,log,s,owner,a,pair->a,pair->a_id,raw,dovi)){ambient_svp_scene_config_abort(pair->scene);ambient_svp_hdr_scene_close(gpu,s,true);return false;}
     bool same=pair->a_id==pair->b_id||pair->phase==0.f;
     bool may_discover=pair->scene&&pair->scene->mode==1&&pair->a_id!=pair->b_id;
@@ -595,7 +639,7 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
             }else{
                 if(s->scene_version==0){
                     pl_tex output=NULL;
-                    if(!ambient_svp_hdr_measured_phase(gpu,s,pair,a,a,false,true,repeat_group,w,h,&output))goto original;
+                    if(!ambient_svp_hdr_measured_phase(gpu,s,pair,a,a,false,true,repeat_group,w,h,&output,NULL))goto original;
                     *img=ambient_pl_rgb_frame(output,a->color);
                 }
                 if(!ambient_svp_hdr_scene_replay(s,pair->scene_index))goto original;
@@ -618,10 +662,11 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
         goto original;
     }
     if(extended){
-        extended=ambient_svp_hdr_source_load(gpu,log,s,owner,&s->sources[2],pair->past,pair->past_id,raw,dovi)&&
-            ambient_svp_hdr_source_load(gpu,log,s,owner,&s->sources[3],pair->future,pair->future_id,raw,dovi);
+        extended=ambient_svp_hdr_source_load(gpu,log,s,owner,ambient_svp_hdr_source_at(s,2),pair->past,pair->past_id,raw,dovi)&&
+            ambient_svp_hdr_source_load(gpu,log,s,owner,ambient_svp_hdr_source_at(s,3),pair->future,pair->future_id,raw,dovi);
         for(unsigned i=2;extended&&i<4;i++)
-            extended=s->sources[i].color.transfer==a->color.transfer&&s->sources[i].color.primaries==a->color.primaries;
+            extended=ambient_svp_hdr_source_at(s,i)->color.transfer==a->color.transfer&&
+                ambient_svp_hdr_source_at(s,i)->color.primaries==a->color.primaries;
     }
     struct svp_placebo_hdr job;
     bool capture=scene&&s->scene->mode==1;
@@ -631,11 +676,11 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
     bool measured=per_frame||(legacy&&!capture);
     if(s->has_metadata&&(a->color.transfer!=PL_COLOR_TRC_PQ||a->color.primaries!=PL_COLOR_PRIM_BT_2020))goto original;
     if(measured){
-        if(!ambient_svp_hdr_measured_phase(gpu,s,pair,a,b,extended,legacy,false,w,h,&output))goto original;
+        if(!ambient_svp_hdr_measured_phase(gpu,s,pair,a,b,extended,legacy,false,w,h,&output,&s->metadata))goto original;
     }else if((s->has_metadata&&
             !ambient_svp_hdr_prepare_stats(&job,&s->metadata,&a->hdrplus,scene&&!legacy?&a->hdrplus:&b->hdrplus,w,h))||
         !svp_placebo_quality_render_pass(gpu,&s->quality,a->texture,b->texture,
-        extended?s->sources[2].texture:NULL,extended?s->sources[3].texture:NULL,
+        extended?ambient_svp_hdr_source_at(s,2)->texture:NULL,extended?ambient_svp_hdr_source_at(s,3)->texture:NULL,
         &s->output,pair->phase,&pair->quality,(capture||legacy)?&job:NULL,(capture||legacy)?s->scene_pass:NULL,pair->scene_index,capture)){
         // Preserve the exact reconstructed picture and its metadata
         // if the renderer cannot share the native Vulkan queue.

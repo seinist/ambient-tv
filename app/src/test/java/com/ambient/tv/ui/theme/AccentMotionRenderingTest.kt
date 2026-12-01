@@ -202,6 +202,65 @@ class AccentMotionRenderingTest {
         }
     }
 
+    @Test fun cachedStrokeGradientsMatchFreshPaintAcrossPassesPhaseSizeAndDensityChanges() {
+        for (accent in listOf(gold, uiHdrHighlight(Color(0xFF5DA9FF), 2f))) for (style in AccentStyle.entries) {
+            val shared = AccentMotionPaints(accent, style)
+            fun drawPasses(paints: AccentMotionPaints?, phase: Float, width: Int, height: Int, density: Float): Bitmap =
+                renderSized(width, height, density) {
+                    val bounds = Outline.Rectangle(Rect(4f, 4f, size.width - 4f, size.height - 4f))
+                    val frame = AccentMotionFrame(phase, .8f)
+                    fun pass(emphasis: Float, drawStyle: DrawStyle) {
+                        (paints ?: AccentMotionPaints(accent, style)).drawOutline(
+                            this, bounds, frame, emphasis = emphasis, drawStyle = drawStyle,
+                        )
+                    }
+                    pass(.3f, Stroke(5f))
+                    pass(.4f, Fill) // Fill geometry must neither reuse nor replace the cached stroke.
+                    pass(.9f, Stroke(2f))
+                }
+            for ((width, height, density) in listOf(
+                Triple(80, 24, 1f), Triple(80, 24, 2f),
+                Triple(120, 36, 2f), Triple(80, 24, 1f),
+            )) {
+                for (phase in listOf(.2f, .7f, .2f)) {
+                    val actual = drawPasses(shared, phase, width, height, density)
+                    val expected = drawPasses(null, phase, width, height, density)
+                    try {
+                        assertTrue("$style cache must preserve phase, size, density and pass type", actual.sameAs(expected))
+                    } finally {
+                        actual.recycle()
+                        expected.recycle()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun sameAccentFillAndBorderCanSharePaintWithoutChangingPixels() {
+        for (accent in listOf(gold, uiHdrHighlight(Color(0xFF5DA9FF), 2f))) for (style in AccentStyle.entries) {
+            val shared = AccentMotionPaints(accent, style)
+            val fill = AccentMotionPaints(accent, style)
+            val border = AccentMotionPaints(accent, style)
+            fun badge(fillPaints: AccentMotionPaints, borderPaints: AccentMotionPaints, phase: Float): Bitmap = render {
+                val frame = AccentMotionFrame(phase, .8f)
+                val bounds = Outline.Rectangle(Rect(4f, 4f, 76f, 20f))
+                drawOutline(bounds, Color.Black)
+                fillPaints.drawOutline(this, bounds, frame, emphasis = .28f)
+                borderPaints.drawOutline(this, bounds, frame, emphasis = .6f, drawStyle = Stroke(2f))
+            }
+            for (phase in listOf(.2f, .8f, .2f)) {
+                val actual = badge(shared, shared, phase)
+                val expected = badge(fill, border, phase)
+                try {
+                    assertTrue("$style shared paints must match separate badge paints", actual.sameAs(expected))
+                } finally {
+                    actual.recycle()
+                    expected.recycle()
+                }
+            }
+        }
+    }
+
     @Test fun lightMotionChangesBrightnessWhileRemainingUniform() {
         val paints = AccentMotionPaints(gold, AccentStyle.LIGHT)
         val baseline = progress(gold, AccentStyle.LIGHT, paints, AccentMotionFrame.Rest, 1f)
@@ -304,11 +363,13 @@ class AccentMotionRenderingTest {
         if (paints != null) drawAccentProgressMotion(paints, frame, fraction, fromRight)
     }
 
-    private fun render(draw: DrawScope.() -> Unit): Bitmap {
-        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.RGBA_F16, true,
+    private fun render(draw: DrawScope.() -> Unit): Bitmap = renderSized(WIDTH, HEIGHT, 1f, draw)
+
+    private fun renderSized(width: Int, height: Int, density: Float, draw: DrawScope.() -> Unit): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGBA_F16, true,
             ColorSpace.get(ColorSpace.Named.LINEAR_EXTENDED_SRGB))
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap.asImageBitmap()),
-            Size(WIDTH.toFloat(), HEIGHT.toFloat()), draw)
+        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(bitmap.asImageBitmap()),
+            Size(width.toFloat(), height.toFloat()), draw)
         return bitmap
     }
 

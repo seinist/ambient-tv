@@ -19,6 +19,16 @@ data class MoonlightStreamStatus(
         MoonlightStreamPhase.CONNECTING, MoonlightStreamPhase.STREAMING, MoonlightStreamPhase.STOPPING)
 }
 
+/** HDR10 decoder color and presentation callbacks for the window's current stream generation. */
+internal fun moonlightHasPresentedHdr10(status: MoonlightStreamStatus, owner: Any, generation: Long): Boolean {
+    if (status.owner !== owner || status.generation != generation || status.phase != MoonlightStreamPhase.STREAMING) {
+        return false
+    }
+    val video = status.metrics.video
+    return video.hdrSignaled == true && video.hdrOutputEvidence == "confirmed" &&
+        video.presentationCallbacksInGeneration > 0L
+}
+
 /** Session-local statistics, sampled by the engine rather than recomposed per frame. */
 data class MoonlightVideoMetrics(
     val mime: String = "", val decoder: String = "", val width: Int = 0,
@@ -67,7 +77,7 @@ data class MoonlightAudioMetrics(
     val channels: Int = 0, val rate: Int = 0, val bufferFrames: Int = 0,
     val underruns: Int = 0, val droppedSamples: Long = 0,
     val estimatedQueuedMs: Double? = null,
-    val nativeQueuedMs: Int = 0,
+    val nativeQueuedMs: Int = -1, // Unknown until a successful native queue sample.
     val recovering: Boolean = false,
     val sampledAtNanos: Long = 0L,
     val timestampBacked: Boolean = false,

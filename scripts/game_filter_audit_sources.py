@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import textwrap
 
-from import_game_upscalers import presets, stage_sources
+from import_game_upscalers import adapt_glsl, originals, presets, stage_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 GAMES = ROOT / "app/src/main/java/com/ambient/tv/ui/games"
@@ -48,6 +48,34 @@ def native_defaults(kotlin_type):
         value = fields[field].strip()
         result[labels[constant]] = {"true": "1", "false": "0"}.get(value, value.removesuffix('f'))
     return result
+
+
+def scalar_pq_reference(body):
+    """Restore only the original scalar PQ channel evaluation for the audit."""
+    replacements = (
+        ("vec3 pqEotf(vec3 code)", "float pqEotf(float code)"),
+        ("vec3 p = pow(clamp(code, 0.0, 1.0), vec3(1.0 / m2));",
+         "float p = pow(clamp(code, 0.0, 1.0), 1.0 / m2);"),
+        ("0.00001), vec3(1.0 / m1));", "0.00001), 1.0 / m1);"),
+        ("return pqEotf(code);", "return vec3(pqEotf(code.r), pqEotf(code.g), pqEotf(code.b));"),
+    )
+    for vector, scalar in replacements:
+        assert body.count(vector) == 1, "Update the scalar PQ reference for changed production source"
+        body = body.replace(vector, scalar)
+    return body
+
+
+def xsal_reference_pass(upstream, stages):
+    """Use the verified, unoptimized xSaL source in the otherwise identical chain."""
+    chain = upstream["XSAL_2X"]
+    assert chain == [("STOCK", 1.0, False, False),
+                     ("XSAL_2X", 2.0, True, False),
+                     ("STOCK", 1.0, False, False)], "Update xSaL chain parity for changed pass geometry"
+    source = adapt_glsl(originals()["XSAL_2X"])
+    vertex = "#version 100\n#define VERTEX\n" + source
+    fragment = "#version 100\n#define FRAGMENT\n" + source
+    assert (vertex, fragment) != stages["XSAL_2X"], "xSaL optimization missing from production"
+    return shader_pass(vertex, fragment, True, 2.0, False)
 
 
 def write_audit_header(destination):
@@ -131,10 +159,14 @@ def write_audit_header(destination):
     lines += ["return result; }", "inline libretrodroid::ShaderManager::Pass gameAuditHdrPass(bool hlg, bool linear) {",
               "return {" + raw(hdr_vertex) + ",hlg ? " + raw(hdr_body.replace('$hlg', '1')) + " : " +
               raw(hdr_body.replace('$hlg', '0')) + ",linear,1.0f,false}; }",
+              "inline libretrodroid::ShaderManager::Pass gameAuditPqScalarReference(bool linear) {",
+              "return {" + raw(hdr_vertex) + "," + raw(scalar_pq_reference(hdr_body).replace('$hlg', '0')) + ",linear,1.0f,false}; }",
               "inline libretrodroid::ShaderManager::Pass gameAuditScRgbPass(bool linear) {",
               "return {" + raw(hdr_vertex) + "," + raw(hdr_body.replace('$hlg', '2')) + ",linear,1.0f,false}; }",
               "inline std::vector<std::string> gameAuditEffects() { return {" +
               ','.join('"' + name + '"' for name in effect_names) + "}; }",
               "inline std::vector<float> gameAuditIntensities() { return {" +
               ','.join(str(value) + 'f' for value in intensities) + "}; }"]
+    lines.append("inline libretrodroid::ShaderManager::Pass gameAuditXsalReferencePass() { return " +
+                 xsal_reference_pass(upstream, stages) + "; }")
     destination.write_text('\n'.join(lines) + '\n')

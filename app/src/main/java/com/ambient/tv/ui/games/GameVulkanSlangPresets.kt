@@ -23,6 +23,11 @@ internal object GameVulkanSlangPresets {
     // This is the complete dependency closure. No runtime imports, downloaded
     // presets or user-controlled shader paths are accepted by the native path.
     private val supported: Map<GameShader, Preset> = mapOf(
+        GameShader.GBA_COLOR to preset("frontend-gba-color.slangp", "frontend-gba-color.slang"),
+        GameShader.DS_LCD to preset("frontend-ds-lcd.slangp", "frontend-ds-lcd.slang"),
+        GameShader.SHARP to preset("frontend-sharp.slangp", "frontend-sharp.slang"),
+        GameShader.CRT to preset("frontend-crt.slangp", "frontend-crt.slang"),
+        GameShader.LCD to preset("frontend-lcd.slangp", "frontend-lcd.slang"),
         GameShader.CRT_LIGHT to preset("crt-light.slangp", "crt-light.slang"),
         GameShader.CRT_GEOMETRY to preset("crt-geometry.slangp", "crt-geometry.slang"),
         GameShader.CRT_APERTURE to preset("crt-aperture.slangp", "crt-aperture.slang"),
@@ -76,6 +81,8 @@ internal object GameVulkanSlangPresets {
             "upstream/interpolation/shaders/bicubic/bicubic-x.slang",
         ),
     )
+
+    private val softwarePixel = preset("software-pixel.slangp", "software-pixel.slang")
 
     private val pqSharpBilinear = preset("sharp-bilinear-pq.slangp", "sharp-bilinear-pq.slang")
     private val pqColorBoost = preset("color-boost-pq.slangp", "color-boost-pq.slang")
@@ -143,9 +150,10 @@ internal object GameVulkanSlangPresets {
         GameShader.GAMEBOY_DMG to scrgbGbDmg, GameShader.GBC_GRID to scrgbGbcGrid,
     )
 
-    fun supports(shader: GameShader, selectedPack: String?, transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): Boolean =
+    fun supports(shader: GameShader, selectedPack: String?, transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR,
+                 softwareSource: Boolean = false): Boolean =
         selectedPack == null && !com.ambient.tv.games.GameShaderPackMigration.isExternal(shader) && when (transfer) {
-            GameVulkanTransferMode.SDR -> shader in supported
+            GameVulkanTransferMode.SDR -> shader in supported || (softwareSource && shader == GameShader.PIXEL)
             GameVulkanTransferMode.PQ_BT2020 -> shader in pqPresets
             GameVulkanTransferMode.HLG_BT2020 -> shader in hlgPresets
             GameVulkanTransferMode.SCRGB_LINEAR -> shader in scrgbPresets
@@ -154,13 +162,14 @@ internal object GameVulkanSlangPresets {
     /** Returns null when a built-in preset is absent/damaged; GLES still plays the game. */
     @Synchronized
     fun prepare(context: Context, shader: GameShader, selectedPack: String?,
-                transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): String? {
-        if (!supports(shader, selectedPack, transfer)) return null
+                transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR,
+                softwareSource: Boolean = false): String? {
+        if (!supports(shader, selectedPack, transfer, softwareSource)) return null
         val preset = when (transfer) {
             GameVulkanTransferMode.PQ_BT2020 -> pqPresets[shader]
             GameVulkanTransferMode.HLG_BT2020 -> hlgPresets[shader]
             GameVulkanTransferMode.SCRGB_LINEAR -> scrgbPresets[shader]
-            GameVulkanTransferMode.SDR -> supported[shader]
+            GameVulkanTransferMode.SDR -> if (softwareSource && shader == GameShader.PIXEL) softwarePixel else supported[shader]
         } ?: return null
         return runCatching {
             val directory = File(context.noBackupFilesDir, "games/vulkan-slang/$VERSION")

@@ -24,6 +24,9 @@
 #undef private
 #include "utils/libretrodroidexception.h"
 #include "ambientgametrace.h"
+#include "vulkan/softwarevulkanimport.h"
+#include "vulkan/softwaretransfercontract.h"
+#include "vulkan/softwarevulkancanonicalimage.h"
 
 using libretrodroid::VulkanBackend;
 template<class T> T object(uintptr_t value) { return reinterpret_cast<T>(value); }
@@ -76,6 +79,10 @@ int AHardwareBuffer_allocate(const AHardwareBuffer_Desc* desc, AHardwareBuffer**
     *buffer = object<AHardwareBuffer*>(101);
     return bridgeAllocation.failure == 1 ? -1 : 0;
 }
+static AHardwareBuffer_Desc sourceDesc{};
+static unsigned sourceAcquires = 0;
+void AHardwareBuffer_describe(const AHardwareBuffer*, AHardwareBuffer_Desc* desc) { *desc = sourceDesc; }
+void AHardwareBuffer_acquire(AHardwareBuffer*) { ++sourceAcquires; }
 void AHardwareBuffer_release(AHardwareBuffer*) { assert(!driver.pending); ++driver.bufferFrees; }
 void ANativeWindow_release(ANativeWindow*) { ++driver.windowReleases; }
 int ANativeWindow_getWidth(ANativeWindow*) { return 640; }
@@ -1656,6 +1663,32 @@ void nativeWsiMissRevokesPresentedStatus() {
 }
 
 void nativeWsiAcknowledgementContracts() {
+    {
+        // The optional software Vulkan device starts only on a real attach.
+        // A null detach cannot require that device to have started already.
+        VulkanBackend backend;
+        assert(!backend.isStarted());
+        assert(backend.setNativeSdrSurface(nullptr));
+        assert(backend.getNativeSdrStatus() == 0u);
+        // An inactive device does not prove retirement of an owned window.
+        backend.nativeSdrWindow = object<ANativeWindow*>(18);
+        const auto releases = driver.windowReleases;
+        assert(!backend.setNativeSdrSurface(nullptr));
+        assert(backend.nativeSdrWindow == object<ANativeWindow*>(18));
+        assert(driver.windowReleases == releases);
+        backend.nativeSdrWindow = nullptr;
+        // A residual Vulkan handle is also an ownership barrier even
+        // without the Android window pointer. Never touch those handles.
+        backend.nativeSdrSurface = object<VkSurfaceKHR>(19);
+        assert(!backend.setNativeSdrSurface(nullptr));
+        assert(backend.nativeSdrSurface == object<VkSurfaceKHR>(19));
+        backend.nativeSdrSurface = VK_NULL_HANDLE;
+        backend.nativeSdrSwapchain = object<VkSwapchainKHR>(20);
+        assert(!backend.setNativeSdrSurface(nullptr));
+        assert(backend.nativeSdrSwapchain == object<VkSwapchainKHR>(20));
+        backend.nativeSdrSwapchain = VK_NULL_HANDLE;
+        assert(backend.setNativeSdrSurface(nullptr));
+    }
     for (bool changePreset : {false, true})
         for (auto idle : {VK_SUCCESS, VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_DEVICE_LOST}) {
         const bool fail = idle != VK_SUCCESS;
@@ -1740,8 +1773,12 @@ void borrowedCoreSourceContracts() {
     backend.pendingImage.descriptionPending = true;
     assert(backend.describePendingCoreImage(proof));
     assert(!backend.describePendingCoreImage(proof)); // one attestation per set_image
+    const auto coreReady = object<VkSemaphore>(702);
+    backend.pendingImage.waitSemaphores = {coreReady};
     assert(backend.presentFrame(256,224,4.0F/3.0F,true));
     assert(driver.slangInput == proof.image && driver.slangBorrowed == proof.view);
+    assert(driver.submittedWaits.size() == 2 && driver.submittedWaits[0] == coreReady);
+    assert(driver.submittedStages == std::vector<VkPipelineStageFlags>(2, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT));
     // Proof is single-use even when set_image is not repeated.
     assert(backend.presentFrame(256,224,4.0F/3.0F,true));
     assert(driver.slangInput == backend.frameSlot.bridgeImage.image && !driver.slangBorrowed);
@@ -1939,6 +1976,10 @@ void reusableSubmitStorage() {
             if (direct) expectedWaits.push_back(backend.nativeSdrAcquireSlots.get(0));
             if (coreSignal) expectedSignals.push_back(signal);
             if (direct) expectedSignals.push_back(backend.nativeSdrComplete[0]);
+            // Reused storage may contain the preceding frame's shader/foreign
+            // or imported GLES wait stages at any index. Every role must be
+            // reassigned, even if the new semaphore count is unchanged.
+            backend.submitWaitStages.assign(expectedWaits.size(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
             assert(backend.presentFrame(256, 224, 4.0F/3.0F, true));
             assert(driver.submittedCommands == expectedCommands);
             assert(driver.submittedWaits == expectedWaits);
@@ -2714,6 +2755,464 @@ struct FakeGameTraceBackend {
     static void end() noexcept { assert(depth > 0); ++ends; --depth; }
 };
 
+void softwareCanonicalHistoryContracts() {
+    using Canonical = libretrodroid::SoftwareVulkanCanonicalImage;
+    static_assert(!std::is_copy_constructible_v<Canonical>);
+    static unsigned creates, destroys, allocates, frees, failure;
+    static VkDeviceSize allocationSize;
+    static VkFormat expected;
+    static VkFormatFeatureFlags features;
+    static uint32_t memoryBits;
+    Canonical::Dispatch d{};
+    d.create = [](VkDevice, const VkImageCreateInfo* info, const VkAllocationCallbacks*, VkImage* image) {
+        assert(info->format == expected && info->extent.depth == 1 && info->mipLevels == 1);
+        assert(info->usage == (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT));
+        if (failure == 1 || failure == 4) {
+            *image = object<VkImage>(799); // failure output is not owned
+            return failure == 4 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+        *image = object<VkImage>(701); ++creates; return VK_SUCCESS;
+    };
+    d.destroy = [](VkDevice, VkImage image, const VkAllocationCallbacks*) {
+        assert(image == object<VkImage>(701)); ++destroys;
+    };
+    d.requirements = [](VkDevice, VkImage, VkMemoryRequirements* req) {
+        req->size = allocationSize; req->memoryTypeBits = memoryBits; req->alignment = 256;
+    };
+    d.memoryProperties = [](VkPhysicalDevice, VkPhysicalDeviceMemoryProperties* props) {
+        props->memoryTypeCount = 3;
+        props->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+        props->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        props->memoryTypes[2].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    };
+    d.formatProperties = [](VkPhysicalDevice, VkFormat f, VkFormatProperties* p) {
+        assert(f == expected); p->optimalTilingFeatures = features;
+    };
+    d.allocate = [](VkDevice, const VkMemoryAllocateInfo* alloc, const VkAllocationCallbacks*, VkDeviceMemory* memory) {
+        assert(alloc->allocationSize == allocationSize && alloc->memoryTypeIndex == 1);
+        if (failure == 2 || failure == 5) {
+            *memory = object<VkDeviceMemory>(799); // failure output is not owned
+            return failure == 5 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+        *memory = object<VkDeviceMemory>(702); ++allocates; return VK_SUCCESS;
+    };
+    d.free = [](VkDevice, VkDeviceMemory memory, const VkAllocationCallbacks*) {
+        assert(memory == object<VkDeviceMemory>(702) && destroys == creates); ++frees;
+    };
+    d.bind = [](VkDevice, VkImage image, VkDeviceMemory memory, VkDeviceSize offset) {
+        assert(image == object<VkImage>(701) && memory == object<VkDeviceMemory>(702) && !offset);
+        return failure == 3 ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+    };
+    auto reset = [&](VkFormat format) {
+        creates = destroys = allocates = frees = failure = 0;
+        allocationSize = 1024*1024; expected = format; memoryBits = 7;
+        features = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+            VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+    };
+    auto physical = object<VkPhysicalDevice>(703);
+    auto device = object<VkDevice>(704);
+    for (const auto format : {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+            VK_FORMAT_R16G16B16A16_SFLOAT}) {
+        reset(format);
+        Canonical image;
+        assert(!image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,false));
+        assert(image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,true));
+        assert(image.image() && image.bytes()==allocationSize && image.format()==format);
+        assert(image.lastResult() == VK_SUCCESS);
+        assert(image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,true) && creates==1);
+        assert(!image.ensure(physical,device,d,128,192,format,Canonical::maxBytes,false));
+        assert(!image.close(false) && destroys==0 && frees==0);
+        assert(image.ensure(physical,device,d,128,192,format,Canonical::maxBytes,true));
+        assert(creates==2 && destroys==1 && allocates==2 && frees==1);
+        assert(image.close(true) && image.close(true));
+        assert(creates==destroys && allocates==frees && !image.image());
+    }
+    for (unsigned fail=1;fail<=5;++fail) {
+        reset(VK_FORMAT_R8G8B8A8_UNORM); failure=fail;
+        Canonical image;
+        assert(!image.ensure(physical,device,d,256,384,expected,Canonical::maxBytes,true));
+        assert(image.lastResult() == (fail >= 3 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY));
+        assert(!image.image() && creates==destroys && allocates==frees);
+        failure = 0;
+        assert(image.ensure(physical,device,d,256,384,expected,Canonical::maxBytes,true));
+        assert(image.lastResult() == VK_SUCCESS);
+        assert(image.close(true) && creates==destroys && allocates==frees);
+    }
+    for (unsigned reject=0;reject<4;++reject) {
+        reset(VK_FORMAT_R8G8B8A8_UNORM);
+        if (reject==0) features &= ~VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
+        if (reject==1) memoryBits=1;
+        if (reject==2) allocationSize=Canonical::maxBytes+1;
+        Canonical image;
+        assert(!image.ensure(physical,device,d,256,384,expected,
+            reject==3 ? 100u : Canonical::maxBytes,true));
+        assert(!image.image() && creates==destroys && allocates==frees);
+    }
+    std::puts("PASS canonical history image usage, format, actual allocation budget and retired resizing");
+}
+
+void nativePresentDeviceLossBeforeFenceWait() {
+    for (bool presentFences : {false, true}) {
+        for (bool previousError : {false, true}) {
+            VulkanBackend backend;
+            setup(backend);
+            backend.nativePresentFencesEnabled = presentFences;
+            assert(backend.nativeAcquireState.markAcquired(0));
+            backend.nativeAcquireState.markSubmitted(0);
+            backend.frameSlot.inFlight = true;
+            if (previousError)
+                backend.fatalFrameError = VK_ERROR_OUT_OF_HOST_MEMORY;
+            backend.recordNativePresentResult(0, VK_ERROR_DEVICE_LOST);
+            assert(backend.hasFatalError());
+            assert(backend.getFatalError() == (previousError ?
+                VK_ERROR_OUT_OF_HOST_MEMORY : VK_ERROR_DEVICE_LOST));
+            assert(backend.nativeAcquireState.allIdle());
+            assert(!backend.waitForSlotFrame(backend.frameSlot));
+            assert(driver.waitCalls == 0 && backend.frameSlot.inFlight);
+        }
+    }
+    std::puts("PASS present device loss is latched before render fence wait regardless of present-fence support");
+}
+
+void softwareMappedConsumerAdmission() {
+    // All admission inputs are independent: a Vulkan device created by
+    // probing must not turn a normal GLES producer fence into a CPU wait.
+    for (unsigned bits = 0; bits < 128; ++bits) {
+        VulkanBackend backend;
+        setup(backend);
+        backend.softwarePresentation = (bits & 1u) != 0;
+        if (bits & 2u) window(backend);
+        if (bits & 4u) backend.nativeSlang.setPresetPath("preset");
+        backend.nativeSdrDisabled = (bits & 8u) != 0;
+        backend.shutdownReady = (bits & 16u) != 0;
+        backend.fatalFrameError = (bits & 32u) ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+        const bool compatible = (bits & 64u) != 0;
+        const bool expected = (bits & 7u) == 7u && !(bits & 56u) && compatible;
+        assert(backend.softwareMappedConsumerActive(true, compatible) == expected);
+        assert(!backend.softwareMappedConsumerActive(false, compatible));
+    }
+    std::puts("PASS software mapped consumer only waits for actual compatible WSI output");
+}
+
+void softwareVulkanTransferContracts() {
+    using C = libretrodroid::SoftwareVulkanTransferContract;
+    constexpr int packed = RETRO_PIXEL_FORMAT_HDR10_2101010;
+    constexpr int hlg = RETRO_PIXEL_FORMAT_HLG_2101010;
+    constexpr int fp16 = RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
+    constexpr int rgba8 = RETRO_PIXEL_FORMAT_XRGB8888;
+    constexpr int rgb565 = RETRO_PIXEL_FORMAT_RGB565;
+    for (unsigned bits = 0; bits < 64; ++bits) {
+        const unsigned accepted = bits & 42u;
+        assert(C::verify(1,packed,packed,bits,false) ==
+            (accepted == 2u && (bits & 1u) ? 1u : C::invalid));
+        assert(C::verify(2,packed,hlg,bits,false) ==
+            (accepted == 32u && (bits & 16u) ? 2u : C::invalid));
+        assert(C::verify(3,fp16,fp16,bits,false) ==
+            (accepted == 8u && (bits & 4u) ? 3u : C::invalid));
+        assert(C::verify(0,rgba8,rgba8,bits,false) == (!accepted ? 0u : C::invalid));
+        assert(C::verify(0,rgb565,RETRO_PIXEL_FORMAT_0RGB1555,bits,false) ==
+            (!accepted ? 0u : C::invalid));
+        assert(C::verify(0,-100,rgba8,bits,true) == (!accepted ? 0u : C::invalid));
+        assert(C::verify(1,packed,hlg,bits,false) == C::invalid);
+        assert(C::verify(2,packed,packed,bits,false) == C::invalid);
+        assert(C::verify(3,rgba8,fp16,bits,false) == C::invalid);
+        assert(C::verify(0,rgba8,rgb565,bits,false) == C::invalid);
+        assert(C::verify(1,packed,packed,bits,true) == C::invalid);
+    }
+    std::puts("PASS software Vulkan transfer ABI and exclusive current HDR acceptance");
+}
+
+void softwareImportMemoryTypeContracts() {
+    using Import = libretrodroid::SoftwareVulkanImportedImage;
+    const VkMemoryPropertyFlags flags[] = {
+        0, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+        VK_MEMORY_PROPERTY_PROTECTED_BIT, VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
+    };
+    for (auto a : flags) for (auto b : flags) for (auto c : flags) {
+        VkPhysicalDeviceMemoryProperties properties{};
+        properties.memoryTypeCount = 3;
+        properties.memoryTypes[0].propertyFlags = a;
+        properties.memoryTypes[1].propertyFlags = b;
+        properties.memoryTypes[2].propertyFlags = c;
+        for (uint32_t bits = 0; bits < 8; ++bits) {
+            uint32_t expected = VK_MAX_MEMORY_TYPES;
+            int bestRank = 0;
+            for (uint32_t i = 0; i < 3; ++i) {
+                const auto f = properties.memoryTypes[i].propertyFlags;
+                const int rank = !(bits & (1u << i)) ||
+                    (f & (VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT))
+                    ? 0 : (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) ? 2 : 1;
+                if (rank > bestRank) { bestRank = rank; expected = i; }
+            }
+            assert(Import::selectMemoryType(properties,bits) == expected);
+        }
+    }
+    VkPhysicalDeviceMemoryProperties properties{};
+    properties.memoryTypeCount = VK_MAX_MEMORY_TYPES + 1;
+    properties.memoryTypes[31].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    assert(Import::selectMemoryType(properties,1u << 31) == 31u);
+    properties.memoryTypeCount = 0;
+    assert(Import::selectMemoryType(properties,~0u) == VK_MAX_MEMORY_TYPES);
+    std::puts("PASS software AHB memory type rejects protected/lazy allocations");
+}
+
+void softwareVulkanImportContracts() {
+    using namespace libretrodroid;
+    static_assert(!std::is_copy_constructible_v<SoftwareVulkanImportedImage>);
+    const auto rgb = SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_RGB565);
+    const auto xrgb = SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_XRGB8888);
+    const auto fp16 = SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F);
+    assert(rgb.vk == VK_FORMAT_R5G6B5_UNORM_PACK16 && rgb.bytes == 2);
+    assert(xrgb.vk == VK_FORMAT_R8G8B8A8_UNORM && xrgb.bytes == 4);
+    assert(xrgb.components.r == VK_COMPONENT_SWIZZLE_B && xrgb.components.g == VK_COMPONENT_SWIZZLE_G &&
+           xrgb.components.b == VK_COMPONENT_SWIZZLE_R && xrgb.components.a == VK_COMPONENT_SWIZZLE_ONE);
+    assert(fp16.vk == VK_FORMAT_R16G16B16A16_SFLOAT && fp16.bytes == 8);
+    const auto pq = SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_HDR10_2101010);
+    assert(pq.ahb == AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM &&
+           pq.vk == VK_FORMAT_A2B10G10R10_UNORM_PACK32 && pq.bytes == 4);
+    assert(pq.components.r == VK_COMPONENT_SWIZZLE_B && pq.components.g == VK_COMPONENT_SWIZZLE_G &&
+           pq.components.b == VK_COMPONENT_SWIZZLE_R && pq.components.a == VK_COMPONENT_SWIZZLE_ONE);
+    assert(!SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_XRGB2101010).bytes);
+    const auto gles = SoftwareVulkanSourceFormat::forPixelFormat(SoftwareVulkanSourceFormat::GlesRgba8);
+    assert(gles.ahb == AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM &&
+           gles.vk == VK_FORMAT_R8G8B8A8_UNORM && gles.bytes == 4);
+    assert(gles.components.r == VK_COMPONENT_SWIZZLE_R && gles.components.g == VK_COMPONENT_SWIZZLE_G &&
+           gles.components.b == VK_COMPONENT_SWIZZLE_B && gles.components.a == VK_COMPONENT_SWIZZLE_ONE);
+
+    static unsigned failure, creates, allocs, binds, views, destroyedImages, freedMemory, destroyedViews;
+    static VkFormat expectedFormat;
+    static VkComponentMapping expectedComponents;
+    static VkDeviceSize allocationSize;
+    static uint32_t memoryBits;
+    static bool importable, sampled, linear, importedSampled, importedLinear;
+    const auto physical = object<VkPhysicalDevice>(510);
+    const auto device = object<VkDevice>(511);
+    const auto buffer = object<AHardwareBuffer*>(512);
+    SoftwareVulkanImportDispatch d{};
+    d.properties = [](VkDevice, const AHardwareBuffer*, VkAndroidHardwareBufferPropertiesANDROID* props) {
+        auto* format = static_cast<VkAndroidHardwareBufferFormatPropertiesANDROID*>(props->pNext);
+        assert(format && format->sType == VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID);
+        format->format = expectedFormat;
+        format->formatFeatures = (importedSampled ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT : 0u) |
+            (importedLinear ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT : 0u);
+        props->allocationSize = allocationSize;
+        props->memoryTypeBits = memoryBits;
+        return failure == 1 ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+    };
+    d.formatProperties = [](VkPhysicalDevice, VkFormat format, VkFormatProperties* p) {
+        assert(format == expectedFormat);
+        p->optimalTilingFeatures = (sampled ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT : 0u) |
+            (linear ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT : 0u);
+    };
+    d.imageProperties = [](VkPhysicalDevice, const VkPhysicalDeviceImageFormatInfo2* q, VkImageFormatProperties2* p) {
+        assert(q->format == expectedFormat && q->usage == VK_IMAGE_USAGE_SAMPLED_BIT);
+        const auto* ext = static_cast<const VkPhysicalDeviceExternalImageFormatInfo*>(q->pNext);
+        assert(ext->handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID);
+        auto* result = static_cast<VkExternalImageFormatProperties*>(p->pNext);
+        result->externalMemoryProperties.externalMemoryFeatures =
+            importable ? VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT : 0;
+        result->externalMemoryProperties.compatibleHandleTypes = ext->handleType;
+        p->imageFormatProperties.maxExtent = {4096,4096,1};
+        p->imageFormatProperties.maxMipLevels = p->imageFormatProperties.maxArrayLayers = 1;
+        p->imageFormatProperties.sampleCounts = VK_SAMPLE_COUNT_1_BIT;
+        return VK_SUCCESS;
+    };
+    d.memoryProperties = [](VkPhysicalDevice, VkPhysicalDeviceMemoryProperties* p) {
+        p->memoryTypeCount = 2;
+        p->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    };
+    d.createImage = [](VkDevice, const VkImageCreateInfo* info, const VkAllocationCallbacks*, VkImage* image) {
+        assert(info->format == expectedFormat && info->usage == VK_IMAGE_USAGE_SAMPLED_BIT);
+        assert(info->extent.width == 256 && info->extent.height == 384 && info->initialLayout == VK_IMAGE_LAYOUT_UNDEFINED);
+        if (failure == 2 || failure == 6) {
+            *image = object<VkImage>(599);
+            return failure == 6 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+        if (failure == 9) { *image = VK_NULL_HANDLE; return VK_SUCCESS; }
+        ++creates; *image = object<VkImage>(513); return VK_SUCCESS;
+    };
+    d.allocateMemory = [](VkDevice, const VkMemoryAllocateInfo* info, const VkAllocationCallbacks*, VkDeviceMemory* memory) {
+        assert(info->allocationSize == allocationSize && info->memoryTypeIndex == 1);
+        const auto* dedicated = static_cast<const VkMemoryDedicatedAllocateInfo*>(info->pNext);
+        assert(dedicated->image == object<VkImage>(513));
+        const auto* imported = static_cast<const VkImportAndroidHardwareBufferInfoANDROID*>(dedicated->pNext);
+        assert(imported->buffer == object<AHardwareBuffer*>(512));
+        if (failure == 3 || failure == 7) {
+            *memory = object<VkDeviceMemory>(599);
+            return failure == 7 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+        if (failure == 10) { *memory = VK_NULL_HANDLE; return VK_SUCCESS; }
+        ++allocs; *memory = object<VkDeviceMemory>(514); return VK_SUCCESS;
+    };
+    d.bindMemory = [](VkDevice, VkImage image, VkDeviceMemory memory, VkDeviceSize offset) {
+        assert(image == object<VkImage>(513) && memory == object<VkDeviceMemory>(514) && !offset);
+        ++binds;
+        return failure == 4 ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+    };
+    d.createView = [](VkDevice, const VkImageViewCreateInfo* info, const VkAllocationCallbacks*, VkImageView* view) {
+        assert(info->format == expectedFormat && info->image == object<VkImage>(513));
+        assert(info->components.r == expectedComponents.r && info->components.g == expectedComponents.g &&
+               info->components.b == expectedComponents.b && info->components.a == expectedComponents.a);
+        if (failure == 5 || failure == 8) {
+            *view = object<VkImageView>(599);
+            return failure == 8 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
+        if (failure == 11) { *view = VK_NULL_HANDLE; return VK_SUCCESS; }
+        ++views; *view = object<VkImageView>(515); return VK_SUCCESS;
+    };
+    d.destroyView = [](VkDevice, VkImageView view, const VkAllocationCallbacks*) {
+        assert(view == object<VkImageView>(515)); ++destroyedViews;
+    };
+    d.destroyImage = [](VkDevice, VkImage image, const VkAllocationCallbacks*) {
+        assert(image == object<VkImage>(513) && destroyedViews == views); ++destroyedImages;
+    };
+    d.freeMemory = [](VkDevice, VkDeviceMemory memory, const VkAllocationCallbacks*) {
+        assert(memory == object<VkDeviceMemory>(514) && destroyedImages == creates); ++freedMemory;
+    };
+    auto reset = [&](SoftwareVulkanSourceFormat f) {
+        failure = creates = allocs = binds = views = destroyedImages = freedMemory = destroyedViews = 0;
+        driver = {}; sourceAcquires = 0;
+        expectedFormat = f.vk; expectedComponents = f.components;
+        sourceDesc = {256,384,1,f.ahb,AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,272};
+        allocationSize = VkDeviceSize(272) * 384 * f.bytes + 4096;
+        memoryBits = 3; importable = sampled = linear = importedSampled = importedLinear = true;
+    };
+    for (const int pixel : {RETRO_PIXEL_FORMAT_RGB565, RETRO_PIXEL_FORMAT_XRGB8888,
+            RETRO_PIXEL_FORMAT_HDR10_2101010, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F}) {
+        const auto format = SoftwareVulkanSourceFormat::forPixelFormat(pixel);
+        reset(format);
+        SoftwareVulkanImportedImage image;
+        assert(image.open(physical, device, d, buffer, pixel,256,384,272*format.bytes,allocationSize) == VK_SUCCESS);
+        assert(image.image() && image.view() && image.format() == format.vk && image.allocationBytes() == allocationSize);
+        const size_t pitch = 272 * format.bytes;
+        assert(image.matches(buffer,pixel,256,384,pitch));
+        assert(!image.matches(nullptr,pixel,256,384,pitch));
+        assert(!image.matches(buffer,pixel == RETRO_PIXEL_FORMAT_RGB565 ?
+            RETRO_PIXEL_FORMAT_XRGB8888 : RETRO_PIXEL_FORMAT_RGB565,256,384,pitch));
+        assert(!image.matches(buffer,pixel,255,384,pitch));
+        assert(!image.matches(buffer,pixel,256,383,pitch));
+        assert(!image.matches(buffer,pixel,256,384,pitch+format.bytes));
+        VkImageMemoryBarrier acquire{}, release{};
+        assert(!image.beginRead(2,false,acquire));
+        assert(!image.beginRead(VK_QUEUE_FAMILY_IGNORED,true,acquire));
+        assert(image.beginRead(2,true,acquire));
+        assert(acquire.srcQueueFamilyIndex == VK_QUEUE_FAMILY_FOREIGN_EXT && acquire.dstQueueFamilyIndex == 2);
+        assert(acquire.oldLayout == VK_IMAGE_LAYOUT_GENERAL && acquire.newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        assert(!image.close() && !image.retireRead(true));
+        assert(image.endRead(release));
+        assert(release.srcQueueFamilyIndex == 2 && release.dstQueueFamilyIndex == VK_QUEUE_FAMILY_FOREIGN_EXT);
+        assert(release.newLayout == VK_IMAGE_LAYOUT_GENERAL);
+        assert(!image.close() && !image.retireRead(false) && !image.beginRead(2,true,acquire));
+        assert(image.retireRead(true));
+        assert(image.beginRead(2,true,acquire));
+        assert(image.retireRead(false,true)); // discarded recording
+        assert(image.close() && image.close() && !image.image());
+        assert(!image.matches(buffer,pixel,256,384,pitch));
+        assert(sourceAcquires == 1 && driver.bufferFrees == 1 && destroyedViews == 1 && destroyedImages == 1 && freedMemory == 1);
+    }
+    // Shutdown can destroy after proven idle/loss, even when shader
+    // recording never reached the foreign release barrier. It must not
+    // authorize normal producer reuse on the same incomplete ledger.
+    for (bool recordedRelease : {false, true}) {
+        reset(xrgb);
+        SoftwareVulkanImportedImage image;
+        assert(image.closeAfterDeviceRetired(false));
+        assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,
+                          256,384,1088,allocationSize) == VK_SUCCESS);
+        VkImageMemoryBarrier acquire{}, release{};
+        assert(image.beginRead(2,true,acquire));
+        if (recordedRelease) assert(image.endRead(release));
+        assert(!image.close() && !image.closeAfterDeviceRetired(false));
+        if (!recordedRelease) assert(!image.retireRead(true));
+        assert(!destroyedImages && !freedMemory && !destroyedViews && !driver.bufferFrees);
+        assert(image.closeAfterDeviceRetired(true));
+        assert(!image.image() && !image.view() && !image.buffer());
+        assert(sourceAcquires == 1 && driver.bufferFrees == 1 &&
+               destroyedImages == 1 && freedMemory == 1 && destroyedViews == 1);
+        assert(image.closeAfterDeviceRetired(false) && image.close());
+        assert(!image.beginRead(2,true,acquire));
+    }
+    // GPU-only inputs do not promise a linear CPU pitch, and must have
+    // been allocated as color-output + sampled images. Keep RGBA order.
+    for (unsigned bad=0;bad<4;++bad) {
+        reset(gles);
+        sourceDesc.stride=0;
+        sourceDesc.usage |= AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
+        size_t pitch=0;
+        if (bad==1) sourceDesc.usage &= ~AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
+        if (bad==2) pitch=1024;
+        if (bad==3) sourceDesc.usage |= AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT;
+        SoftwareVulkanImportedImage image;
+        const auto result = image.open(physical,device,d,buffer,SoftwareVulkanSourceFormat::GlesRgba8,
+            256,384,pitch,allocationSize);
+        if (!bad) {
+            assert(result==VK_SUCCESS);
+            assert(image.matches(buffer,SoftwareVulkanSourceFormat::GlesRgba8,256,384,0));
+            assert(!image.matches(buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,0));
+            assert(!image.matches(buffer,SoftwareVulkanSourceFormat::GlesRgba8,256,384,1024));
+            VkImageMemoryBarrier acquire{},release{};
+            assert(!image.beginRead(2,false,acquire));
+            assert(image.beginRead(2,true,acquire) && image.endRead(release));
+            assert(!image.close() && image.retireRead(true) && image.close());
+        } else {
+            assert(result!=VK_SUCCESS && !sourceAcquires && !creates);
+        }
+    }
+    for (unsigned fail=1; fail<=11; ++fail) {
+        reset(xrgb); failure=fail;
+        SoftwareVulkanImportedImage image;
+        const auto result = image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize);
+        assert(result == (fail == 1 || fail == 4 || (fail >= 6 && fail <= 8) ?
+            VK_ERROR_DEVICE_LOST : fail >= 9 ? VK_ERROR_INITIALIZATION_FAILED : VK_ERROR_OUT_OF_DEVICE_MEMORY));
+        assert(!image.image() && !image.view() && !image.allocationBytes());
+        assert(sourceAcquires == driver.bufferFrees && destroyedImages == creates &&
+               freedMemory == allocs && destroyedViews == views);
+        failure = 0;
+        assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize) == VK_SUCCESS);
+        assert(image.close() && sourceAcquires == driver.bufferFrees &&
+               destroyedImages == creates && freedMemory == allocs && destroyedViews == views);
+    }
+    // Budget-only rejection is distinguishable from unsupported import
+    // formats and does not acquire an AHB or create a Vulkan handle.
+    for (unsigned mode=0;mode<4;++mode) {
+        reset(xrgb);
+        if (mode==1) importable=false;
+        if (mode==2) failure=1;
+        if (mode==3) allocationSize=0;
+        SoftwareVulkanImportedImage image;
+        VkDeviceSize required=999;
+        const auto result=image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,
+            256,384,1088,1,&required);
+        assert(result!=VK_SUCCESS && !sourceAcquires && !creates);
+        assert(required==(mode==0 ? allocationSize : 0));
+        if (mode==0) {
+            assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,
+                256,384,1088,required)==VK_SUCCESS);
+            assert(image.close() && sourceAcquires==driver.bufferFrees);
+        }
+    }
+    for (unsigned bad=0;bad<9;++bad) {
+        reset(xrgb);
+        if (bad==0) sourceDesc.stride=255;
+        if (bad==1) sourceDesc.usage |= AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT;
+        if (bad==2) importable=false;
+        if (bad==3) sampled=false;
+        if (bad==4) memoryBits=4;
+        if (bad==5) allocationSize=0;
+        if (bad==6) linear=false;
+        if (bad==7) importedSampled=false;
+        if (bad==8) importedLinear=false;
+        SoftwareVulkanImportedImage image;
+        assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize) != VK_SUCCESS);
+        assert(!sourceAcquires && !creates);
+    }
+    std::puts("PASS software Vulkan AHB format, import admission, foreign ownership and partial-failure retirement");
+}
+
 void traceScopeContracts() {
     using Scope = libretrodroid::BasicGameTraceScope<FakeGameTraceBackend>;
     { Scope disabled("disabled"); }
@@ -2738,6 +3237,12 @@ void traceScopeContracts() {
 
 int main() {
     traceScopeContracts();
+    nativePresentDeviceLossBeforeFenceWait();
+    softwareMappedConsumerAdmission();
+    softwareVulkanTransferContracts();
+    softwareImportMemoryTypeContracts();
+    softwareVulkanImportContracts();
+    softwareCanonicalHistoryContracts();
     frameSlotAllocationContracts();
     bridgeBudgetAdmissionContracts();
     slotFenceAndClearContracts();

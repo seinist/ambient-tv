@@ -99,6 +99,34 @@ class CompanionLiveInputQueueTest {
         q.close()
     }
 
+    @Test fun senderAndMailboxDeliverRelativeMotionOnceAcrossPadAndMouseEdges() {
+        val q = CompanionLiveInputQueue()
+        val normal = Channel<CompanionFrame>(4)
+        val sender = CompanionInputFrame()
+        var last: CompanionGamepadState? = null
+        val offer: (CompanionGamepadState) -> Boolean = { state ->
+            q.offerGamepad(CompanionFrame(type = "gamepad_input", gamepadState = state),
+                companionGamepadCriticalEdge(last, state)).also { if (it) last = state }
+        }
+        fun mouse(dx: Float = 0f, buttons: Int = 0) =
+            CompanionPointerState(kind = "mouse", dx = dx, buttons = buttons)
+        sender.pointer(mouse(), offer)
+        sender.pointer(mouse(.25f), offer)
+        sender.value = sender.value.copy(buttons = 1)
+        assertTrue(sender.send(offer)) // Immediate gamepad edge consumes pending travel.
+        assertTrue(sender.send(offer)) // Periodic sample must not replay it.
+        sender.pointer(mouse(.25f), offer)
+        assertTrue(sender.send(offer))
+        sender.pointer(mouse(buttons = 1), offer)
+        sender.pointer(null, offer)
+        val received = generateSequence { q.poll(normal) }.map { it.gamepadState!! }.toList()
+        assertEquals(.5f, received.sumOf { (it.pointer?.dx ?: 0f).toDouble() }.toFloat(), 0f)
+        assertEquals(listOf(0, 0, 1, null), received.map { it.pointer?.buttons })
+        assertEquals(listOf(.25f, .25f, 0f, null), received.map { it.pointer?.dx })
+        assertTrue(received.all { it.buttons == 1 })
+        q.close()
+    }
+
     @Test fun boundedCriticalQueueFailsClosedRatherThanSilentlyDroppingRelease() {
         var overflows = 0
         val q = CompanionLiveInputQueue(onOverflow = { overflows++ }, edgeCapacity = 2)

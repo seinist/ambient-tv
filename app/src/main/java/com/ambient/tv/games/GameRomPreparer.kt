@@ -12,7 +12,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -36,9 +39,10 @@ data class PreparedGame(
     val remote: com.ambient.tv.romm.RommGameRef? = null,
     /** The selected experimental build profile; game data is shared across profiles. */
     val experimentalProfile: String? = null,
+    val cacheLease: GameCacheLease? = null,
 ) {
     val direct: Boolean get() = directContent != null
-    fun close() { directContent?.close() }
+    fun close() { try { directContent?.close() } finally { cacheLease?.close() } }
 }
 
 class UnknownGameException(val name: String) : IOException("No system for $name")
@@ -57,22 +61,46 @@ class GameRomPreparer @Inject constructor(
     private val directAccess: GameDirectAccess,
     private val remoteGames: javax.inject.Provider<com.ambient.tv.romm.RommGameData>,
 ) {
-    private val cache: File get() = File(context.cacheDir, "games/roms")
+    private val cacheMutex = Mutex()
+    private val cacheReservations = GameCacheReservations()
+    private val cache: File get() = checkedGameCacheDirectory(
+        checkedGameCacheDirectory(context.cacheDir.canonicalFile, "games"), "roms")
+    private fun gameFolder(key: String): File = checkedGameCacheDirectory(cache, key)
 
-    suspend fun prepare(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean = false, systemOverride: String? = null, coreOverride: String? = null): PreparedGame = withContext(Dispatchers.IO) {
+    suspend fun prepare(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean = false, systemOverride: String? = null, coreOverride: String? = null): PreparedGame {
+        var acquired: GameCacheLease? = null
+        var ready: PreparedGame? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                cacheMutex.withLock {
+                    val lease = cacheReservations.reserve(sha1(fileId))
+                    acquired = lease
+                    prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
+                        .copy(cacheLease = lease).also { ready = it }
+                }
+            }
+        } catch (failure: Throwable) {
+            // withContext may discard a completed result during dispatch back to a cancelled caller.
+            try { ready?.close() } finally { acquired?.close() }
+            throw failure
+        }
+    }
+
+    private suspend fun prepareInternal(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean, systemOverride: String?, coreOverride: String?): PreparedGame {
         // A RomM game is downloaded from its server into the same cache (see materialize).
-        if (com.ambient.tv.romm.RommKeys.owns(fileId)) return@withContext remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
+        if (com.ambient.tv.romm.RommKeys.owns(fileId)) return remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
         val (sourceId, path) = FileKeys.parse(fileId)
         val source = store.sources().firstOrNull { it.id == sourceId } ?: throw FileNotFoundException(path)
         access.prepare(source)
         val entry = access.stat(source, path)
         val key = sha1(fileId)
         // Find the system from the original source; even a multi-GB Wii ISO needs only its header.
-        val isoHeader = if (GameSystems.extension(entry.name) == "iso") runCatching {
+        val isoHeader = if (GameSystems.requiresHeaderProbe(entry.name)) {
+            val launchContext = currentCoroutineContext()
             access.open(source, path).use { media ->
-                ByteArray(0x20).takeIf { media.read(0L, it, it.size) == it.size }
+                readGameLaunchHeader(media, entry.name) { launchContext.ensureActive() }
             }
-        }.getOrNull() else null
+        } else null
         val detectedSystem = GameSystems.forSourceFile(entry.name, entry.path, isoHeader)
         val ext = GameSystems.extension(entry.name)
         // Use the same compatibility filter as the library. An explicit assignment never
@@ -84,6 +112,15 @@ class GameRomPreparer @Inject constructor(
                 systemFromHeader = GameSystems.forDiscHeader(entry.name, isoHeader) != null)
                 ?: if (assigned != null) throw UnknownGameException(entry.name) else null
         }
+        val doomPlaylist = sourceSystem?.id == "doom" && ext == "m3u"
+        if (sourceSystem?.directoryContent == true && ext !in GameSystems.archiveExtensions && !doomPlaylist) {
+            val playable = prepareEngineDirectory(source, entry, sourceSystem, key, onProgress)
+            return PreparedGame(
+                fileId = fileId, title = entry.name.substringBeforeLast('.'),
+                file = playable, system = sourceSystem, saveKey = key,
+                sourceName = source.name, entry = entry,
+            )
+        }
         val candidateCores = sourceSystem?.let { system ->
             if (coreOverride != null) listOfNotNull(system.core(coreOverride))
             else GameSettings.state.automaticCoreCandidates(system, key, ext)
@@ -93,128 +130,117 @@ class GameRomPreparer @Inject constructor(
         // descriptors (including each track through named VFS descriptors) need no cached copy.
         if (!forceCache && sourceSystem != null && directCompatible &&
             (ext in DIRECT_EXTENSIONS || ext == "gdi") && entry.size > 0L) {
-            val virtualPath = "/ambient-games/$key/${safeName(entry.name)}"
-            val parts = mutableListOf<GameDirectContent>()
             val mounted = try {
+                requireDirectGameFilename(entry.name)
                 val names = if (ext == "gdi") {
-                    val tracks = gdiFiles(access.readText(source, path, 256 * 1024))
-                    if (tracks.isEmpty() || tracks.size > MAX_DIRECT_GDI_TRACKS ||
-                        tracks.size != tracks.distinct().size) {
-                        throw IOException("Unsupported or oversized multi-track GDI descriptor")
+                    val launchContext = currentCoroutineContext()
+                    access.open(source, path).use { media ->
+                        readDirectGdiNames(media, entry.size, entry.name, MAX_DIRECT_GDI_TRACKS) {
+                            launchContext.ensureActive()
+                        }
                     }
-                    listOf(entry.name) + tracks
                 } else listOf(entry.name)
+                val launchContext = currentCoroutineContext()
                 val parent = path.substringBeforeLast('/', "")
-                names.forEach { name ->
+                val requests = names.map { name ->
+                    launchContext.ensureActive()
                     // Preserve exactly the names the core will request; no path traversal or
                     // silent filename rewrites inside a game's descriptor.
-                    if (name != safeName(name) || name == "." || name == ".." ||
-                        '/' in name || '\\' in name) {
-                        throw IOException("GDI track path is not a simple filename: $name")
-                    }
+                    requireDirectGameFilename(name)
                     val child = if (name == entry.name) path else FilePaths.child(parent, name)
-                    parts += directAccess.open(source, child, "/ambient-games/$key/$name")
+                    GameDirectRequest(child, "/ambient-games/$key/$name", entry.size.takeIf { name == entry.name })
                 }
-                if (parts.size == 1) parts.single() else GameDirectContent(
-                    parts.flatMap { it.virtualFiles }, parts.sumOf { it.bytes },
-                )
+                directAccess.openAll(source, requests) { launchContext.ensureActive() }
             } catch (error: Exception) {
-                parts.forEach(GameDirectContent::close)
+                rethrowDirectGameCancellation(error)
+                currentCoroutineContext().ensureActive()
                 throw GameDirectUnavailableException("Direct ROM access unavailable; choose a local cache fallback", error)
             }
-            return@withContext PreparedGame(
+            return PreparedGame(
                 fileId = fileId,
                 title = entry.name.substringBeforeLast('.'),
-                file = File(virtualPath), system = sourceSystem, saveKey = key,
+                file = File("/ambient-games/$key/${entry.name}"), system = sourceSystem, saveKey = key,
                 sourceName = source.name, entry = entry, directContent = mounted,
             )
         }
 
-        val folder = File(cache, key)
+        val folder = gameFolder(key)
+        fun preparedPath(file: File): String = if (ext in GameSystems.archiveExtensions)
+            GameArchives.preparedSourcePath(entry.path, File(folder, "content"), file) else entry.path
         val marker = File(folder, ".complete")
         val stamp = "${entry.size}:${entry.modified}"
-        val main = File(folder, safeName(entry.name))
-        val archiveCached = marker.isFile && marker.readText() == stamp &&
-            main.isFile && cachedCompanionsComplete(main)
+        val mainName = safeName(entry.name)
+        if (safeRelativePath(mainName) != mainName) throw IOException("Unsafe game cache filename")
+        val main = File(folder, mainName)
+        val descriptor = ext in setOf("cue", "gdi", "m3u")
+        val companionStamp = discCacheStamp(stamp, doomPlaylist)
+        val rootReferences: ((File) -> List<String>)? = if (doomPlaylist) ::doomPlaylistReferences else null
+        val archiveCached = main.isFile && (entry.size <= 0L || main.length() == entry.size) &&
+            if (descriptor) remoteDiscCacheMatches(marker, main, companionStamp, rootReferences) { relative ->
+                if (relative == mainName) entry
+                else access.stat(source, discSourceRequestPath(path, relative))
+            } else copiedGameCacheMatches(marker, main, stamp, entry.size)
         if (ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
-            val saved = runCatching {
-                singleMarker.readLines().takeIf { it.size == 3 && it[0] == stamp }
-                    ?.let { lines ->
-                        val relative = safeRelativePath(lines[1]) ?: return@let null
-                        File(folder, relative).takeIf { it.isFile && it.length().toString() == lines[2] &&
-                            GameSystems.forPreparedFile(it, entry.path, assignedId) != null }
-                    }
-            }.getOrNull()
+            val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId, entry.name)
+            val singleContent = File(folder, "content")
+            val saved = readSingleStageCacheRecord(singleMarker, singleContent, singleStamp)
+                ?.takeIf { GameSystems.forPreparedFile(it, preparedPath(it), assignedId) != null }
             // Do not re-copy already cached compressed archives or materialized single ROMs.
             val single = if (saved != null) saved else if (archiveCached) null else {
-                folder.deleteRecursively()
-                folder.mkdirs()
-                val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-                val budget = minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES, free)
+                if (!deleteGameCacheTree(folder) || !folder.mkdirs())
+                    throw IOException("Cannot recreate game cache")
+                val budget = cacheWriteBudget(folder, minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES), 1L)
                 if (budget <= 0) throw IOException("Insufficient cache space for ROM extraction")
-                val staged = access.open(source, path).use { media ->
-                    GameArchives.stageSingle(entry.name, media, File(folder, "content"),
-                        budget, systemId = assignedId, onProgress = onProgress)
+                val staged = runInterruptible {
+                    access.open(source, path).use { media ->
+                        GameArchives.stageSingle(entry.name, media, File(folder, "content"),
+                            budget, systemId = assignedId, originalPath = entry.path, onProgress = onProgress)
+                    }
                 }
                 if (staged != null) {
-                    singleMarker.writeText(
-                        "$stamp\n${staged.relativeTo(folder).invariantSeparatorsPath}\n${staged.length()}"
-                    )
+                    writeGameCacheManifest(singleMarker, singleContent, singleStamp, listOf(staged), 1)
                 }
                 staged
             }
             if (single != null) {
                 folder.setLastModified(System.currentTimeMillis())
                 trim(keep = folder)
-                val chosen = GameSystems.forPreparedFile(single, entry.path, assignedId)
+                val chosen = GameSystems.forPreparedFile(single, preparedPath(single), assignedId)
                     ?: throw UnknownGameException(entry.name)
-                return@withContext PreparedGame(fileId = fileId,
+                return PreparedGame(fileId = fileId,
                     title = entry.name.substringBeforeLast('.'), file = single, system = chosen,
                     saveKey = key, sourceName = source.name, entry = entry)
             }
         }
         if (!archiveCached) {
-            folder.deleteRecursively()
-            folder.mkdirs()
+            if (!deleteGameCacheTree(folder) || !folder.mkdirs())
+                throw IOException("Cannot recreate game cache")
             // A manual fallback is never allowed to exhaust the device or silently evict saves.
             if (entry.size > CACHE_LIMIT_BYTES) {
                 throw IOException("ROM exceeds the 4 GiB cache limit; direct access is required")
             }
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes
-            val copyBudget = minOf(CACHE_LIMIT_BYTES, free - CACHE_RESERVE_BYTES)
-            if (copyBudget <= 0 || entry.size > copyBudget) {
-                throw IOException("Insufficient free space for a local game copy")
-            }
-            copy(source, path, entry.size, main, onProgress, copyBudget)
-            when (GameSystems.extension(entry.name)) {
-                "cue" -> copyReferenced(source, path, cueFiles(main.readText()), folder)
-                "gdi" -> copyReferenced(source, path, gdiFiles(main.readText()), folder)
-                "m3u" -> {
-                    val discs = m3uFiles(main.readText())
-                    copyReferenced(source, path, discs, folder)
-                    discs.filter { GameSystems.extension(it) == "cue" }.forEach { disc ->
-                        val relative = safeRelativePath(disc)
-                            ?: throw IOException("Unsafe disc playlist entry: $disc")
-                        val localCue = File(folder, relative)
-                        if (!localCue.isFile) throw IOException("Missing playlist entry: $disc")
-                        val descriptorPath = FilePaths.relative(listOf(path.substringBeforeLast('/', ""), relative).filter(String::isNotEmpty).joinToString("/"))
-                        copyReferenced(
-                            source, descriptorPath, cueFiles(localCue.readText()), folder,
-                            relative.substringBeforeLast('/', ""),
-                        )
-                    }
+            val maximum = if (descriptor)
+                minOf(CACHE_LIMIT_BYTES, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else CACHE_LIMIT_BYTES
+            val mainBudget = cacheWriteBudget(folder, maximum, entry.size.coerceAtLeast(1L))
+            copy(source, path, entry.size, main, onProgress, mainBudget)
+            if (descriptor) {
+                val sourceEntries = copyDiscCompanions(source, path, entry, main, folder, doomPlaylist)
+                if (doomPlaylist) requireDoomPlaylist(main)
+                val publishContext = currentCoroutineContext()
+                writeRemoteDiscCacheManifest(marker, main, companionStamp, sourceEntries, rootReferences) {
+                    publishContext.ensureActive()
                 }
-            }
-            marker.writeText(stamp)
+            } else publishCopiedGameCache(marker, main, stamp)
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, assignedId) else main
+        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, assignedId, entry.path) else main
         trim(keep = folder)
-        val system = GameSystems.forPreparedFile(playable, entry.path, assignedId)
+        val system = GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
             ?: throw UnknownGameException(entry.name)
-        PreparedGame(
+        if (system.id == "doom" && GameSystems.extension(playable.name) == "m3u") requireDoomPlaylist(playable)
+        return PreparedGame(
             fileId = fileId,
             title = entry.name.substringBeforeLast('.'),
             file = playable,
@@ -225,100 +251,165 @@ class GameRomPreparer @Inject constructor(
         )
     }
 
+    /**
+     * Full-path engines resolve PAKs, WADs, music and other data using real sibling paths.
+     * Stage only the selected engine's data tree, with bounded entries/depth/bytes and a
+     * manifest that invalidates the cache when any companion changes.
+     */
+    private suspend fun prepareEngineDirectory(
+        source: FileSource, entry: FileEntry, system: GameSystem, key: String,
+        onProgress: (Float?) -> Unit,
+    ): File {
+        val plan = collectEngineContent(entry, system.id, CACHE_LIMIT_BYTES) { remote, limit ->
+            access.list(source, remote, limit) { true }
+        }
+        val assets = plan.assets
+        val selected = plan.selected
+        val total = plan.totalBytes
+        val folder = gameFolder(key)
+        val marker = File(folder, ".engine.complete")
+        val snapshot = EngineCacheSnapshot(assets.map { (name, asset) ->
+            EngineCacheAsset(name, asset.size, asset.modified)
+        })
+        val content = File(folder, "content")
+        val valid = snapshot.matches(marker, content)
+        if (!valid) {
+            if (!deleteGameCacheTree(folder) || !content.mkdirs())
+                throw IOException("Cannot recreate engine cache")
+            if (total <= 0) throw IOException("Invalid engine data size")
+            cacheWriteBudget(folder, CACHE_LIMIT_BYTES, total)
+            var copied = 0L
+            val outputPaths = GameArchivePaths(content)
+            for ((name, asset) in assets) {
+                currentCoroutineContext().ensureActive()
+                val target = outputPaths.file(name)
+                val budget = cacheWriteBudget(folder, CACHE_LIMIT_BYTES - copied, asset.size)
+                copy(source, asset.path, asset.size, target, { fraction ->
+                    onProgress(fraction?.let { ((copied + it * asset.size) / total).coerceIn(0f, 1f) })
+                }, minOf(budget, asset.size), exactSize = true)
+                val actual = target.length()
+                requireEngineContentSize(asset.size, actual)
+                copied += actual
+            }
+            requireEngineContentSize(total, copied)
+            // Backends can freeze a handle's reported size when opening it. Re-stat every
+            // staged source after all copies, so a change during a later companion copy
+            // cannot publish a manifest for the original listing.
+            for (asset in assets.values) {
+                currentCoroutineContext().ensureActive()
+                requireEngineAssetUnchanged(asset, access.stat(source, asset.path))
+            }
+            currentCoroutineContext().ensureActive()
+            snapshot.publish(marker, content)
+        }
+        folder.setLastModified(System.currentTimeMillis())
+        trim(keep = folder)
+        return File(content, selected)
+    }
+
     private suspend fun copy(source: FileSource, path: String, size: Long, target: File,
-                             onProgress: (Float?) -> Unit, maxBytes: Long = CACHE_LIMIT_BYTES) {
-        try {
-            access.open(source, path).use { media ->
-                val total = media.size.takeIf { it > 0 } ?: size
-                target.outputStream().buffered(256 * 1024).use { out ->
-                    val buffer = ByteArray(1024 * 1024)
-                    var position = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val count = media.read(position, buffer, buffer.size)
-                        if (count <= 0) break
-                        if (count.toLong() > maxBytes - position) {
-                            throw IOException("ROM copy exceeds available storage or cache budget")
-                        }
-                        out.write(buffer, 0, count)
-                        position += count
-                        onProgress(if (total > 0) (position.toFloat() / total).coerceIn(0f, 1f) else null)
-                    }
-                    if (total > 0 && position < total) throw IOException("Incomplete ROM copy: $path")
+                             onProgress: (Float?) -> Unit, maxBytes: Long = CACHE_LIMIT_BYTES,
+                             exactSize: Boolean = false) {
+        val copyContext = currentCoroutineContext()
+        publishGameCopy(target, { copyContext.ensureActive() }) { out ->
+            runInterruptible {
+                access.open(source, path).use { media ->
+                    copyGameMedia(media, size, maxBytes, exactSize, out,
+                        { copyContext.ensureActive() }, onProgress)
                 }
             }
-        } catch (error: Exception) {
-            target.delete()
-            throw error
         }
     }
 
-    /**
-     * Copy every named disc sidecar and keep relative subdirectories. Missing, unsafe or
-     * colliding files are errors, not silent partially playable CUE/GDI/M3U games.
-     */
-    private suspend fun copyReferenced(
-        source: FileSource, path: String, names: List<String>, folder: File,
-        relativeBase: String = "",
-    ) {
-        val parent = path.substringBeforeLast('/', "")
-        val seen = HashMap<String, String>()
-        names.forEach { name ->
-            val relative = safeRelativePath(name)
-                ?: throw IOException("Unsafe disc companion path: $name")
-            val targetRelative = if (relativeBase.isEmpty()) relative else "$relativeBase/$relative"
-            val key = targetRelative.lowercase(java.util.Locale.ROOT)
-            val previous = seen.putIfAbsent(key, targetRelative)
-            if (previous != null) {
-                if (previous != targetRelative) throw IOException("Colliding disc companion: $name")
-                return@forEach // CUE files may repeat the same FILE for several tracks.
+    /** Stage the complete bounded descriptor graph, including nested M3U, CUE and GDI. */
+    private suspend fun copyDiscCompanions(source: FileSource, path: String, entry: FileEntry, main: File,
+                                           folder: File, doomPlaylist: Boolean = false): List<Pair<String, FileEntry>> {
+        require(GameSystems.extension(main.name) in setOf("cue", "gdi", "m3u"))
+        val traversal = GameDiscCompanionTraversal()
+        val staged = mutableListOf(Triple(path, entry, main))
+        val scanContext = currentCoroutineContext()
+        var used = gameCacheTreeBytes(folder) { scanContext.ensureActive() }
+        suspend fun walk(relative: String, depth: Int) {
+            currentCoroutineContext().ensureActive()
+            if (!traversal.begin(relative, depth)) return
+            val target = File(folder, relative)
+            if (depth > 0) {
+                val childPath = discSourceRequestPath(path, relative)
+                val child = access.stat(source, childPath)
+                if (child.directory || target.exists()) throw IOException("Invalid disc companion: $relative")
+                if (GameSystems.extension(relative) in setOf("cue", "gdi", "m3u") &&
+                    child.size > GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES)
+                    throw IOException("Disc descriptor is too large: $relative")
+                target.parentFile?.mkdirs()
+                val maximum = (CACHE_LIMIT_BYTES - used).let {
+                    if (GameSystems.extension(relative) in setOf("cue", "gdi", "m3u"))
+                        minOf(it, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else it
+                }
+                val budget = cacheWriteBudget(folder, maximum, child.size.coerceAtLeast(1L))
+                copy(source, childPath, child.size, target, {}, budget)
+                used += target.length()
+                staged += Triple(childPath, child, target)
             }
-            val target = File(folder, targetRelative)
-            val childPath = FilePaths.relative(listOf(parent, relative).filter(String::isNotEmpty).joinToString("/"))
-            val child: FileEntry = access.stat(source, childPath)
-            if (target.isFile && target.length() == child.size && child.size > 0) return@forEach
-            target.parentFile?.mkdirs()
-            val used = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-            val budget = minOf(CACHE_LIMIT_BYTES - used, free)
-            if (budget <= 0 || child.size > budget) throw IOException("Insufficient cache for disc track $name")
-            copy(source, childPath, child.size, target, {}, budget)
+            val references = if (doomPlaylist && depth == 0) doomPlaylistReferences(target)
+                else discCompanionNames(target)
+            for (reference in references)
+                walk(discCompanionPath(relative, reference), depth + 1)
+            traversal.finish(relative)
+        }
+        walk(main.name, 0)
+        // A later track transfer may outlast a change to an earlier descriptor or track.
+        // Re-stat the entire bounded graph before allowing the completion marker.
+        for ((requestPath, expected, target) in staged) {
+            currentCoroutineContext().ensureActive()
+            val actual = access.stat(source, requestPath)
+            currentCoroutineContext().ensureActive()
+            requireDiscSourceSnapshot(expected, actual, target.length())
+        }
+        currentCoroutineContext().ensureActive()
+        return staged.map { (_, expected, target) ->
+            target.relativeTo(folder).invariantSeparatorsPath to expected
         }
     }
+
+    private fun discSourceRequestPath(path: String, relative: String): String =
+        FilePaths.relative(listOf(path.substringBeforeLast('/', ""), relative)
+            .filter(String::isNotEmpty).joinToString("/"))
 
     /**
      * Unpacks [archive] completely into "content" next to it (once per archive version; a disc needs
      * its tracks too) and returns the file to start: playlist, cue sheet, disc image or cartridge.
      */
-    private fun unpack(archive: File, folder: File, systemId: String?): File {
+    private suspend fun unpack(archive: File, folder: File, systemId: String?, originalPath: String): File = runInterruptible {
         val content = File(folder, "content")
         val done = File(folder, ".unpacked")
-        val recorded = runCatching { done.readLines() }.getOrNull()
-        val files = if (content.isDirectory && recorded != null && recorded.firstOrNull() == archive.length().toString() &&
-            recorded.size > 1 && recorded.drop(1).all { line ->
-                val parts = line.split('\t', limit = 2)
-                parts.size == 2 && safeRelativePath(parts[0]) == parts[0] &&
-                    File(content, parts[0]).let { it.isFile && it.length().toString() == parts[1] }
-            }
-        ) {
-            recorded.drop(1).map { line -> File(content, line.substringBefore('\t')) }
+        val extractionStamp = GameArchives.fullExtractionCacheStamp(archive.length(), archive.name)
+        val recorded = readGameCacheManifest(done, content, extractionStamp, GameArchives.MAX_EXTRACT_ENTRIES)
+        val files = if (recorded != null) {
+            recorded
         } else {
-            content.deleteRecursively()
-            done.delete()
-            val used = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-            val budget = minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES - used, free)
-            if (budget <= 0) throw IOException("Insufficient cache space for extracted game")
-            GameArchives.extract(archive, content, budget).also { extracted ->
-                done.writeText(
-                    (listOf(archive.length().toString()) +
-                        extracted.map { file -> "${file.relativeTo(content).invariantSeparatorsPath}\t${file.length()}" }
-                    ).joinToString("\n")
-                )
+            // A failed refresh must never leave the old completion marker next to new files.
+            if (done.exists() && !done.delete()) throw IOException("Cannot invalidate extracted game")
+            if (!deleteGameCacheTree(content)) throw IOException("Cannot clear extracted game")
+            val checkActive = {
+                if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Game extraction interrupted")
+            }
+            val used = gameCacheTreeBytes(folder, checkActive)
+            val budget = cacheWriteBudget(folder, minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES - used), 1L, checkActive)
+            try {
+                GameArchives.extract(archive, content, budget).also { extracted ->
+                    writeGameCacheManifest(done, content, extractionStamp, extracted,
+                        GameArchives.MAX_EXTRACT_ENTRIES)
+                }
+            } catch (failure: Exception) {
+                done.delete()
+                deleteGameCacheTree(content)
+                throw failure
             }
         }
-        return GameArchives.choose(files, systemId) { it.relativeTo(content).invariantSeparatorsPath }
+        val playable = GameArchives.choose(files, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }
             ?: throw UnknownGameException(archive.name)
+        if (!cachedCompanionsComplete(playable)) throw IOException("Incomplete or unsafe archived game")
+        playable
     }
 
     /**
@@ -337,51 +428,79 @@ class GameRomPreparer @Inject constructor(
         acceptCached: Boolean = false,
         fetch: suspend (target: File, maxBytes: Long, onProgress: (Float?) -> Unit) -> Unit,
     ): File = withContext(Dispatchers.IO) {
-        val folder = File(cache, sha1(fileId))
-        val marker = File(folder, ".complete")
-        // The marker records the file's name too: offline, the server's details may name it differently.
-        val recorded = runCatching { marker.readLines() }.getOrNull()
-            ?.takeIf { it.size == 2 && (it[0] == stamp || acceptCached) }
-            ?.let { lines -> safeRelativePath(lines[1])?.takeIf { '/' !in it }?.let { File(folder, it) } }
-            ?.takeIf { it.isFile && it.length() > 0 }
-        val main = recorded ?: File(folder, safeName(name))
+        val folder = gameFolder(sha1(fileId))
+        // The actual transfer length differs from the server's aggregate size for ZIP bundles.
+        val recorded = readRommGameCacheRecord(folder, stamp, acceptCached)
+        val main = recorded ?: File(folder, safeName(name).also {
+            if (safeRelativePath(it) != it || '/' in it) throw IOException("Unsafe RomM game filename")
+        })
         if (recorded == null) {
-            folder.deleteRecursively()
-            folder.mkdirs()
+            if (acceptCached) throw IOException("No complete cached RomM game is available offline")
+            if (!deleteGameCacheTree(folder) || !folder.mkdirs())
+                throw IOException("Cannot recreate RomM game cache")
             if (expectedBytes > CACHE_LIMIT_BYTES) throw IOException("Game exceeds the 4 GiB cache limit")
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-            val budget = minOf(CACHE_LIMIT_BYTES, free)
-            if (budget <= 0 || expectedBytes > budget) throw IOException("Insufficient free space for the game")
-            val partial = File(folder, main.name + ".partial")
+            val budget = cacheWriteBudget(folder, CACHE_LIMIT_BYTES, expectedBytes.coerceAtLeast(1L))
+            val partial = java.nio.file.Files.createTempFile(folder.toPath(), ".romm-download-", ".partial").toFile()
+            var published = false
             try {
                 fetch(partial, budget, onProgress)
-                if (!partial.renameTo(main)) throw IOException("Cannot store ${main.name}")
-            } finally { partial.delete() }
-            marker.writeText("$stamp\n${main.name}")
+                currentCoroutineContext().ensureActive()
+                if (!java.nio.file.Files.isRegularFile(partial.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                    partial.length() !in 1L..budget)
+                    throw IOException("Invalid RomM game download size")
+                java.nio.file.Files.move(partial.toPath(), main.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                if (!cachedCompanionsComplete(main)) throw IOException("Incomplete or unsafe downloaded game")
+                currentCoroutineContext().ensureActive()
+                publishRommGameCacheRecord(folder, stamp, main)
+                published = true
+            } finally {
+                partial.delete()
+                if (!published) main.delete()
+            }
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, systemId) else main
+        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, systemId, name) else main
+        if (!cachedCompanionsComplete(playable)) throw IOException("Incomplete or unsafe cached RomM game")
+        if (GameSystems.extension(playable.name) == "m3u" &&
+            GameSystems.forPreparedFile(playable, name, systemId)?.id == "doom") requireDoomPlaylist(playable)
         trim(keep = folder)
         playable
     }
 
-    /** Bytes the copied games take up. */
-    fun cacheBytes(): Long = cache.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-
-    /** Removes all copied games; saves and states stay. */
-    fun clearCache() { cache.deleteRecursively() }
-
-        /** Keeps the cache below [CACHE_LIMIT_BYTES], oldest games first. */
-    private fun trim(keep: File) {
-        val folders = cache.listFiles()?.filter { it.isDirectory } ?: return
-        var total = folders.sumOf { folder -> folder.walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
-        folders.filter { it != keep }.sortedBy { it.lastModified() }.forEach { folder ->
-            if (total <= CACHE_LIMIT_BYTES) return
-            val size = folder.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-            folder.deleteRecursively()
-            total -= size
+    /** Bytes the copied games take up; filesystem scans must not block the UI dispatcher. */
+    suspend fun cacheBytes(): Long = withContext(Dispatchers.IO) {
+        cacheMutex.withLock {
+            val scanContext = currentCoroutineContext()
+            gameCacheTreeBytes(cache) { scanContext.ensureActive() }
         }
+    }
+
+    /** Removes unreserved copies; saves, states and active content stay. */
+    suspend fun clearCache() = withContext(Dispatchers.IO) {
+        cacheMutex.withLock {
+            val clearContext = currentCoroutineContext()
+            clearGameCacheTree(cache, cacheReservations.protectedKeys()) { clearContext.ensureActive() }
+        }
+    }
+
+    /** Keeps the cache below [CACHE_LIMIT_BYTES], oldest games first when possible. */
+    private suspend fun trim(keep: File) {
+        val trimContext = currentCoroutineContext()
+        trimGameCacheTree(cache, keep, CACHE_LIMIT_BYTES, cacheReservations.protectedKeys()) { trimContext.ensureActive() }
+    }
+
+    private suspend fun cacheWriteBudget(keep: File, maximum: Long, required: Long): Long {
+        val copyContext = currentCoroutineContext()
+        return cacheWriteBudget(keep, maximum, required) { copyContext.ensureActive() }
+    }
+
+    /** Called under cacheMutex, including the blocking archive extraction worker. */
+    private fun cacheWriteBudget(keep: File, maximum: Long, required: Long, checkActive: () -> Unit): Long {
+        return gameCacheWriteBudget(cache, keep, maximum, required, cacheReservations.protectedKeys(),
+            reserveBytes = CACHE_RESERVE_BYTES,
+            availableBytes = { StatFs(context.cacheDir.absolutePath).availableBytes },
+            checkActive = checkActive)
     }
 
     companion object {
@@ -397,51 +516,12 @@ class GameRomPreparer @Inject constructor(
             MessageDigest.getInstance("SHA-1").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 
         /** Verify all referenced local files before trusting the completed cache marker. */
-        internal fun cachedCompanionsComplete(main: File): Boolean {
-            val visited = HashSet<String>()
-            val active = HashSet<String>()
-            fun check(descriptor: File): Boolean {
-                if (!descriptor.isFile) return false
-                val path = descriptor.canonicalPath
-                if (path in active || visited.size > 128) return false
-                if (path in visited) return true
-                active.add(path)
-                val names = when (GameSystems.extension(descriptor.name)) {
-                    "cue" -> cueFiles(descriptor.readText())
-                    "gdi" -> gdiFiles(descriptor.readText())
-                    "m3u" -> m3uFiles(descriptor.readText())
-                    else -> return descriptor.length() > 0
-                }
-                if (names.isEmpty()) return false
-                val complete = names.all { name ->
-                    val relative = safeRelativePath(name) ?: return@all false
-                    val child = File(descriptor.parentFile, relative)
-                    if (!child.isFile || child.length() <= 0) return@all false
-                    when (GameSystems.extension(child.name)) {
-                        "cue", "gdi", "m3u" -> check(child)
-                        else -> true
-                    }
-                }
-                active.remove(path)
-                if (complete) visited.add(path)
-                return complete
-            }
-            return runCatching { check(main) }.getOrDefault(false)
-        }
+        internal fun cachedCompanionsComplete(main: File): Boolean = validateDiscCompanions(main)
 
         /** Reject traversal and absolute paths, but preserve safe nested disc tracks. */
-        internal fun safeRelativePath(name: String): String? {
-            val normalized = name.replace('\\', '/')
-            if (normalized.isBlank() || normalized.startsWith('/') || ':' in normalized) return null
-            val parts = normalized.split('/')
-            if (parts.any { it.isBlank() || it == "." || it == ".." ||
-                    it.startsWith(".") || safeName(it) != it }) return null
-            return parts.joinToString("/")
-        }
+        internal fun safeRelativePath(name: String): String? = safeGameCacheRelativePath(name)
 
-        internal fun safeName(name: String): String =
-            name.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[\\u0000-\\u001f:*?\"<>|]"), "_")
-                .ifBlank { "game" }
+        internal fun safeName(name: String): String = safeGameCacheName(name)
 
         /** File names a CUE sheet refers to (`FILE "name.bin" BINARY`). */
         internal fun cueFiles(cue: String): List<String> = cue.lineSequence().mapNotNull { line ->
@@ -452,14 +532,59 @@ class GameRomPreparer @Inject constructor(
         }.filter { it.isNotBlank() }.toList()
 
         /** Dreamcast GDI: track number, LBA, type, sector size, filename, offset. */
-        internal fun gdiFiles(gdi: String): List<String> =
-            gdi.lineSequence().drop(1).mapNotNull { line ->
-                Regex("""^\s*\d+\s+\d+\s+\d+\s+\d+\s+("[^"]+"|\S+)\s+\d+\s*$""")
-                    .matchEntire(line.trim())?.groupValues?.get(1)?.trim('"')
-            }.filter(String::isNotBlank).toList()
+        internal fun gdiFiles(gdi: String): List<String> = legacyGdiTrackNames(gdi)
 
         /** Disc files an M3U playlist names (comments and blank lines skipped). */
         internal fun m3uFiles(m3u: String): List<String> =
             m3u.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
     }
+}
+
+
+/** Keep engine trees separate from unrelated ROM collections and executable content. */
+internal fun engineContentRoot(systemId: String, parentName: String): String? {
+    val name = parentName.lowercase(java.util.Locale.ROOT)
+    return when (systemId) {
+        "quake" -> when (name) {
+            "id1", "hipnotic", "rogue", "quoth", "dopa" -> name
+            "quake", "quake1", "quake 1" -> "id1"
+            else -> null
+        }
+        "quake2" -> if (name in setOf("baseq2", "quake2", "quake 2", "quake ii")) "baseq2" else null
+        "doom" -> ""
+        else -> null
+    }
+}
+private val quakeAssetDirectories = setOf("maps", "sound", "music", "progs", "models", "players", "pics",
+    "textures", "gfx", "env", "video", "cinematics", "scripts", "sprites", "particles",
+    "shaders", "locs", "demos")
+
+internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth: Int = 0): Boolean {
+    val lower = name.lowercase(java.util.Locale.ROOT)
+    return when (systemId) {
+        "doom" -> lower == "music"
+        // collect() reaches deeper levels only through an approved root directory.
+        // Names are path-validated before this check; file types and global limits still apply.
+        "quake", "quake2" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
+        else -> false
+    }
+}
+internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
+    val extension = GameSystems.extension(name)
+    return if (systemId == "doom") extension in setOf("wad", "iwad", "pwad", "pk3", "ipk3",
+        "deh", "bex", "mp3", "ogg", "flac", "wav", "mid")
+    else extension in setOf("pak", "pk3", "bsp", "mdl", "md2", "md3", "spr", "sp2", "lmp",
+        "wad", "wal", "pcx", "tga", "png", "jpg", "jpeg", "dds", "bmp", "wav", "ogg", "mp3",
+        "flac", "mid", "cfg", "rc", "dat", "ent", "vis", "lit", "loc", "dem", "dm2", "cin",
+        "roq", "shader", "txt")
+}
+internal fun requireEngineContentSize(expected: Long, actual: Long) {
+    if (expected < 0 || actual != expected) throw IOException("Engine content changed while copying; rescan the source")
+}
+
+internal fun requireEngineAssetUnchanged(expected: FileEntry, actual: FileEntry) {
+    if (expected.directory || actual.directory || expected.size < 0 ||
+        expected.sourceId != actual.sourceId || expected.path != actual.path ||
+        expected.name != actual.name || expected.size != actual.size || expected.modified != actual.modified)
+        throw IOException("Engine content changed while copying; rescan the source")
 }

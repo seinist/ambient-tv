@@ -17,30 +17,41 @@ import androidx.media3.effect.BaseGlShaderProgram
  * the SSim correction finishes. This avoids a race-prone global PREKERNEL frame cache and
  * retains the chosen scaler (including its internal multiple passes).
  */
-internal class Media3SsimSuperEffect(private val upscale: GlEffect) : GlEffect {
+internal class Media3SsimSuperEffect(
+    private val upscale: GlEffect,
+    private val forceReferenceResize: Boolean = false,
+    private val forceReferenceVariance: Boolean = false,
+) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         upscale.isNoOp(inputWidth, inputHeight)
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         media3RequireFragmentHighp("SSimSuperRes")
         if (useHdr) throw VideoFrameProcessingException("SSimSuperRes is SDR only")
-        val program = upscale.toGlShaderProgram(context, false)
-        // GlShaderProgram by itself exposes only queueInputFrame, not configure/drawFrame.
-        // All SSim-compatible scalers implement the synchronous Base subclass.
-        if (program !is BaseGlShaderProgram) {
-            program.release()
-            throw VideoFrameProcessingException("SSimSuperRes needs a synchronous scaler shader")
+        return Media3ShaderResources().build {
+            val program = acquire({ upscale.toGlShaderProgram(context, false) }, { it.release() })
+            // GlShaderProgram by itself exposes only queueInputFrame, not configure/drawFrame.
+            // All SSim-compatible scalers implement the synchronous Base subclass.
+            if (program !is BaseGlShaderProgram)
+                throw VideoFrameProcessingException("SSimSuperRes needs a synchronous scaler shader")
+            val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+            Media3SsimSuperShaderProgram(program, this, ssimResizeGraphShader(vertices, if (forceReferenceResize) SsimResizeMode.REFERENCE else SsimResizeMode.SUPER),
+                ssimGraphShader(vertices, SSIM_SUPER_VARIANCE, listOf("uOriginal", "uLow"),
+                    booleanArrayOf(true, false), "uTextureSize"),
+                ssimGraphShader(vertices, SSIM_SUPER_CORRECT, listOf("uEnlarged", "uOriginal", "uLow", "uVariance"),
+                    booleanArrayOf(false, true, false, false), "uSourceSize"), forceReferenceVariance)
         }
-        return Media3SsimSuperShaderProgram(program)
     }
 }
 
 private class Media3SsimSuperShaderProgram(
     private val upscale: BaseGlShaderProgram,
-) : Media3SsimProgram() {
-    private val resize = shader(SSIM_RESIZE_SHADER)
-    private val variance = shader(SSIM_SUPER_VARIANCE)
-    private val correct = shader(SSIM_SUPER_CORRECT)
+    resources: Media3ShaderResources,
+    private val resize: SsimResizeGraph,
+    private val variance: Media3GraphPass,
+    private val correct: Media3GraphPass,
+    private val forceReferenceVariance: Boolean,
+) : Media3SsimProgram(resources, resize.mode) {
     private var inputWidth = 1
     private var inputHeight = 1
     private var outWidth = 1
@@ -49,80 +60,92 @@ private class Media3SsimSuperShaderProgram(
     private lateinit var lowHorizontal: Media3Intermediate
     private lateinit var low: Media3Intermediate
     private lateinit var localVariance: Media3Intermediate
+    internal override val varianceFormat: Media3IntermediateFormat
+        get() {
+            check(configured)
+            return checkNotNull(localVariance.format)
+        }
+
+    private var configured = false
+    private var commands = emptyArray<SsimResizeCommand>()
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        clearTargets()
-        this.inputWidth = inputWidth
-        this.inputHeight = inputHeight
-        val result = upscale.configure(inputWidth, inputHeight)
-        outWidth = result.width
-        outHeight = result.height
-        if (outWidth <= inputWidth || outHeight <= inputHeight) {
-            throw VideoFrameProcessingException("SSimSuperRes requires enlargement on both axes")
+        checkOpen()
+        // Drop incompatible scratch before configuring the wrapped scaler so
+        // a resize does not retain both generations' peak GPU allocation.
+        if (configured && (this.inputWidth != inputWidth || this.inputHeight != inputHeight)) {
+            configured = false
+            commands = emptyArray()
+            clearTargets()
         }
-        enlarged = newTarget(outWidth, outHeight)
-        lowHorizontal = newTarget(outWidth, inputHeight)
-        low = newTarget(inputWidth, inputHeight)
-        localVariance = newTarget(inputWidth, inputHeight)
-        return result
+        // Always respect the wrapped scaler's configuration and actual output size.
+        try {
+            val result = upscale.configure(inputWidth, inputHeight)
+            if (result.width <= inputWidth || result.height <= inputHeight)
+                throw VideoFrameProcessingException("SSimSuperRes requires enlargement on both axes")
+            if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight &&
+                outWidth == result.width && outHeight == result.height) return result
+            configured = false
+            commands = emptyArray()
+            clearTargets()
+            this.inputWidth = inputWidth
+            this.inputHeight = inputHeight
+            outWidth = result.width
+            outHeight = result.height
+            val capabilities = media3CurrentGlCapabilities()
+            es3 = capabilities.es3
+            enlarged = newTarget(outWidth, outHeight, capabilities)
+            lowHorizontal = newTarget(outWidth, inputHeight, capabilities)
+            low = newTarget(inputWidth, inputHeight, capabilities)
+            localVariance = newTarget(inputWidth, inputHeight, capabilities,
+                varianceOnly = !forceReferenceVariance)
+            commands = arrayOf(
+                SsimResizeCommand(enlarged, lowHorizontal, outWidth, outHeight,
+                    outWidth, inputHeight, false, 0.334f, 0.333f, 0f, 1f),
+                SsimResizeCommand(lowHorizontal, low, outWidth, inputHeight,
+                    inputWidth, inputHeight, true, 0.334f, 0.333f, 0f, 2f),
+            )
+            variance.setTexture(1, low.texture)
+            variance.configure(inputWidth, inputHeight)
+            correct.setTexture(0, enlarged.texture)
+            correct.setTexture(2, low.texture)
+            correct.setTexture(3, localVariance.texture)
+            correct.configure(inputWidth, inputHeight)
+            configured = true
+            return result
+        } catch (t: Throwable) {
+            configured = false
+            commands = emptyArray()
+            media3ShaderRollback(t) { clearTargets() }
+            throw t
+        }
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val finalFbo = currentFramebuffer()
-        val (finalWidth, finalHeight) = currentViewport()
+        check(configured)
         try {
-            // The selected Media3 scaler (not a replacement bicubic) renders the baseline.
-            focus(enlarged, outWidth, outHeight)
-            upscale.drawFrame(inputTexId, presentationTimeUs)
-
-            // LOWRES moments: Mitchell-like B=0.334 / C=0.333, vertical then horizontal.
-            resizePass(enlarged.texture, outWidth, outHeight,
-                lowHorizontal, outWidth, inputHeight, horizontalAxis = false, varianceMode = 1f)
-            resizePass(lowHorizontal.texture, outWidth, inputHeight,
-                low, inputWidth, inputHeight, horizontalAxis = true, varianceMode = 2f)
-
-            focus(localVariance, inputWidth, inputHeight)
-            draw(variance, listOf("uOriginal" to inputTexId, "uLow" to low.texture),
-                listOf("uTextureSize" to dimensions(inputWidth, inputHeight)))
-
-            GlUtil.focusFramebufferUsingCurrentContext(finalFbo, finalWidth, finalHeight)
-            draw(correct, listOf(
-                "uEnlarged" to enlarged.texture,
-                "uOriginal" to inputTexId,
-                "uLow" to low.texture,
-                "uVariance" to localVariance.texture,
-            ), listOf("uSourceSize" to dimensions(inputWidth, inputHeight)))
+            frameTargets.render(es3) {
+                // Nested scaler can change the framebuffer/viewport independently.
+                focus(enlarged.fbo, outWidth, outHeight)
+                externalDraw { upscale.drawFrame(inputTexId, presentationTimeUs) }
+                // LOWRES moments, vertical then horizontal.
+                for (command in commands) command.draw(this, resize.program, inputTexId)
+                focus(localVariance.fbo, inputWidth, inputHeight)
+                variance.draw(inputTexId)
+                output()
+                correct.draw(inputTexId)
+            }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
-        } finally {
-            GlUtil.focusFramebufferUsingCurrentContext(finalFbo, finalWidth, finalHeight)
         }
     }
 
-    private fun resizePass(
-        input: Int, srcWidth: Int, srcHeight: Int,
-        dst: Media3Intermediate, width: Int, height: Int,
-        horizontalAxis: Boolean, varianceMode: Float,
-    ) {
-        focus(dst, width, height)
-        draw(resize, listOf("uSource" to input), listOf(
-            "uInputSize" to dimensions(srcWidth, srcHeight),
-            "uOutputSize" to dimensions(width, height),
-            "uDirection" to if (horizontalAxis) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f),
-            "uBC" to floatArrayOf(0.334f, 0.333f),
-            "uSquare" to floatArrayOf(0f),
-            "uVariance" to floatArrayOf(varianceMode),
-        ))
-    }
-
     override fun release() {
+        configured = false
+        commands = emptyArray()
         super.release()
-        upscale.release()
-        try {
-            resize.delete()
-            variance.delete()
-            correct.delete()
-        } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     }
 }
 
