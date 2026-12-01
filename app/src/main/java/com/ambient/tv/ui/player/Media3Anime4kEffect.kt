@@ -5,7 +5,6 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
@@ -161,18 +160,21 @@ private class Media3Anime4kProgram(
     private val inputSlots = media3TextureInputSlots(texturePasses, textureSlots, "MAIN")
     private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
     private val shaderResources = Media3ShaderResources()
-    private val programs: List<GlProgram> = shaderResources.build {
-        passes.map { acquire({ media3GlProgram(media3Anime4kFragment(it)) }, GlProgram::delete) }
+    private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+    private val programs: List<Media3GraphPass> = shaderResources.build {
+        passes.mapIndexed { index, pass ->
+            Media3GraphPass.create(this, vertices, media3Anime4kFragment(pass), samplerNames[index],
+                BooleanArray(inputSlots[index].size) { inputSlots[index][it] < 0 }, sizeName = "uInputSize")
+        }
     }
     private val finish = shaderResources.build {
-        acquire({ media3GlProgram(
+        Media3GraphPass.create(this, vertices,
             """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
 uniform highp sampler2D uImage;
 void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
-"""
-        ) }, GlProgram::delete)
+""", listOf("uImage"), booleanArrayOf(false))
     }
     private val featureTargets = mutableListOf<Media3Intermediate>()
     private var fitTarget: Media3Intermediate? = null
@@ -209,20 +211,20 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
             repeat(textureSlots.slotCount) {
                 featureTargets += owner.acquire({ media3SsimIntermediate(inputWidth, inputHeight, capabilities) }, Media3Intermediate::release)
             }
-            val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
             for (index in programs.indices) {
                 val program = programs[index]
-                program.setFloatsUniformIfPresent("uInputSize", inputSize)
+                program.configure(inputWidth, inputHeight)
                 for (unit in inputSlots[index].indices) {
                     val slot = inputSlots[index][unit]
-                    if (slot >= 0) program.setSamplerTexIdUniform(
-                        samplerNames[index][unit], featureTargets[slot].texture, unit)
+                    if (slot >= 0) program.setTexture(unit, featureTargets[slot].texture)
                 }
             }
             if (w != inputWidth * 2 || h != inputHeight * 2) {
                 // The model always predicts a 2x feature grid. Its result is fitted to the
                 // actual panel with linear RGB; this never forces the display past its mode.
                 fitTarget = owner.acquire({ media3Intermediate(inputWidth * 2, inputHeight * 2, false, capabilities) }, Media3Intermediate::release)
+                finish.configure(inputWidth, inputHeight)
+                finish.setTexture(0, checkNotNull(fitTarget).texture)
             }
             configured = true
         } catch (t: Throwable) {
@@ -248,20 +250,12 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
                         val t = featureTargets[textureSlots.slotByPass[index]]
                         focus(t.fbo, inputWidth, inputHeight)
                     }
-                    val program = programs[index]
-                    program.use()
-                    for (unit in inputSlots[index].indices) {
-                        if (inputSlots[index][unit] < 0) program.setSamplerTexIdUniform(
-                            samplerNames[index][unit], inputTexId, unit)
-                    }
-                    media3DrawQuad(program)
+                    programs[index].draw(inputTexId)
                 }
                 fitTarget?.let { target ->
                     output()
                     media3LinearFilter(target.texture)
-                    finish.use()
-                    finish.setSamplerTexIdUniform("uImage", target.texture, 0)
-                    media3DrawQuad(finish)
+                    finish.draw(inputTexId)
                 }
             }
         } catch (e: GlUtil.GlException) {
