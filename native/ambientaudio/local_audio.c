@@ -309,13 +309,37 @@ JNIEXPORT jint JNICALL JNI(send)(JNIEnv *env,jclass cls,jlong handle,jobject buf
     if (!buffer) return finish_segment(a);
     return 0;
 }
+static void consume_output(Audio *a) {
+    Output *o=a->head;
+    a->read_pts=o->pts; a->head=o->next; if (!a->head) a->tail=NULL;
+    a->queued_bytes-=o->size; av_free(o->data); av_free(o);
+}
+JNIEXPORT jint JNICALL JNI(pendingOutputSize)(JNIEnv *env,jclass cls,jlong handle) {
+    Audio *a=ctx(handle);
+    if (!a) return AVERROR(EINVAL);
+    return a->head?a->head->size:0;
+}
+JNIEXPORT jint JNICALL JNI(receiveInto)(JNIEnv *env,jclass cls,jlong handle,jobject destination,jint size) {
+    Audio *a=ctx(handle);
+    if (!a || !destination || size<0) return AVERROR(EINVAL);
+    if (!a->head) return 0;
+    Output *o=a->head;
+    void *data=(*env)->GetDirectBufferAddress(env,destination);
+    if (!data || size<o->size || size>(*env)->GetDirectBufferCapacity(env,destination))
+        return AVERROR(EINVAL);
+    int written=o->size;
+    memcpy(data,o->data,written);
+    consume_output(a);
+    return written;
+}
 JNIEXPORT jbyteArray JNICALL JNI(receive)(JNIEnv *env,jclass cls,jlong handle) {
     Audio *a=ctx(handle); if (!a || !a->head) return NULL;
     Output *o=a->head;
     jbyteArray result=(*env)->NewByteArray(env,o->size); if (!result) return NULL;
     (*env)->SetByteArrayRegion(env,result,0,o->size,(jbyte *)o->data);
-    a->read_pts=o->pts; a->head=o->next; if (!a->head) a->tail=NULL;
-    a->queued_bytes-=o->size; av_free(o->data); av_free(o); return result;
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    consume_output(a);
+    return result;
 }
 JNIEXPORT jlong JNICALL JNI(timestamp)(JNIEnv *env,jclass cls,jlong handle) { Audio *a=ctx(handle); return a ? a->read_pts : 0; }
 JNIEXPORT void JNICALL JNI(destroy)(JNIEnv *env,jclass cls,jlong handle) { close_audio(ctx(handle)); }
