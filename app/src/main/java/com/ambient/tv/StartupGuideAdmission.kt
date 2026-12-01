@@ -14,7 +14,7 @@ internal suspend fun awaitStartupGuideAdmission(
     configurationChanges: Flow<Unit>,
     configured: () -> Boolean,
     idle: () -> Boolean,
-    pause: suspend (Long) -> Unit = { delay(it) },
+    pause: (suspend (Long) -> Unit)? = null,
 ) {
     while (true) {
         if (!configured()) configurationChanges.first { configured() }
@@ -22,6 +22,8 @@ internal suspend fun awaitStartupGuideAdmission(
         if (!configured()) continue
         if (idle() && configured()) return
         // Preserve the existing configured-provider idle admission cadence.
-        if (configured()) pause(2_000L)
+        if (configured()) {
+            if (pause == null) delay(2_000L) else pause(2_000L)
+        }
     }
 }
