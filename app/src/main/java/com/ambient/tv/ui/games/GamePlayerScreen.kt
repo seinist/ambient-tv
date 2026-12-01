@@ -903,11 +903,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val resume: () -> Unit = resume@ {
         if (stateBusy || rewindSeekPending || rewindSeekInFlight || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
         gamePanels.dismissForResume()
-        if (gameAudioFocusState == GameAudioFocusState.UNAVAILABLE)
-            gameAudioFocus.setWanted(false)
+        gameAudioFocus.allowExplicitResume()
         if (message == context.getString(R.string.game_audio_focus_unavailable)) message = null
+        // Explicit Continue owns playback, just like launching a game.
+        if (BackgroundPlaybackSession.snapshot.value.active) BackgroundPlaybackSession.stop()
         menuOpen = false
         osd.hideImmediately()
+    }
+    val resumeAutomatically: () -> Unit = {
+        if (!gameAudioFocus.requiresExplicitResume && !BackgroundPlaybackSession.snapshot.value.active)
+            resume()
     }
     val openMenu: () -> Unit = {
         if (!menuOpen && !destroyed && !exiting) {
@@ -989,7 +994,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         GameStateRestoreResult.RESTORED -> {
                             stateRecoveryRequired = false
                             if (entry.kind == GameStateKind.UNDO && !wasRecoveryRequired) model.saveState(session, GameStateKind.UNDO, previous, preview)
-                            message = null; stateBusy = false; resume()
+                            if (!gameAudioFocus.requiresExplicitResume) message = null
+                            stateBusy = false
+                            resumeAutomatically()
                         }
                         GameStateRestoreResult.REJECTED -> message = context.getString(R.string.game_message_load_failed)
                         GameStateRestoreResult.RECOVERY_FAILED -> {
@@ -1052,7 +1059,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             } catch (_: Exception) {
                 message = context.getString(R.string.game_reset_failed)
             } finally { stateBusy = false }
-            if (reset) resume()
+            if (reset) resumeAutomatically()
         }
     }
 
@@ -1128,6 +1135,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         // On initial launch, the existing media session is stopped by GamePlayerScreen.
         if (videoOwnsDisplay && gameAudioFocusState != GameAudioFocusState.IDLE &&
             !menuOpen && !destroyed && !exiting) {
+            gameAudioFocus.requireExplicitResume()
             openMenu()
         }
         gameAudioFocus.setWanted(wantsGameFocus && !menuOpen)
@@ -1283,7 +1291,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     activityResumed = false
-                    gameAudioFocus.setWanted(false)
+                    gameAudioFocus.requireExplicitResume()
                     GameInputRouting.update(session, GameInputMode.BLOCKED)
                     // Gate frames immediately. Capture, native pause and resume then run FIFO
                     // on GL, with disk writes on IO; this callback performs no latch or IO wait.
@@ -1712,7 +1720,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (netplay.state is NetplayState.Connected) {
             rewinding = false
             applyCheats(cheats)
-            resume()
+            resumeAutomatically()
         } else if (loaded && !destroyed) {
             // A netplay session temporarily disables rewind and cheats. Restore both on
             // disconnect, rejected connection, timeout or cancel, without restarting a game.
@@ -1777,7 +1785,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     LaunchedEffect(osd.visible.value, stateRecoveryRequired, panel) {
         if (!osd.visible.value && panel == null) {
-            if (stateRecoveryRequired) osd.expand() else menuOpen = false
+            if (stateRecoveryRequired || menuOpen && gameAudioFocus.requiresExplicitResume) osd.expand()
+            else menuOpen = false
         }
     }
     RequestGameOsdFocus(menuOpen && activityResumed, gamePanels, playRequester, settingsRequester)
