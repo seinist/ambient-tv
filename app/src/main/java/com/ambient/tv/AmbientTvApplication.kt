@@ -243,7 +243,11 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
             com.ambient.tv.ui.player.backend.VideoAccelerationRuntime.refresh(this@AmbientTvApplication)
         }
         // Only a previously requested, unfinished ROM scan may resume at cold start.
-        if (com.ambient.tv.ui.games.GameLibraryWork.hasPending(this)) gameLibraryWork.get().resumePending()
+        // Do not block the first Activity on loading the durable scan queue.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtEntry(
+                this@AmbientTvApplication, { gameLibraryWork.get() })
+        }
         // Disabled providers must not load native libraries or restore accounts on cold start.
         // YouTube initializes itself on IO on its first actual request.
         if (preferences.spotifyEnabled &&
