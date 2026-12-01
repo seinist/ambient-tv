@@ -196,6 +196,30 @@ class DtsCoreHeaderTest {
         } finally { decoder.release() }
     }
 
+    @Test fun eosBeforeDataDoesNotLockCoreAcrossSeek() {
+        val local = FakeLocal()
+        var missing = 0
+        val decoder = DtsHdDecoder(ma71, { local }) { missing++ }
+        decoder.setCallback(callback) { it.run() }
+        try {
+            val eos = decoder.dequeueInputBuffer()!!
+            eos.addFlag(C.BUFFER_FLAG_END_OF_STREAM)
+            decoder.queueInputBuffer(eos)
+            assertTrue(decoder.delegate is DtsCoreDecoder)
+            assertEquals(0, missing)
+            decoder.flush()
+            assertNull(decoder.delegate)
+            decoder.setOutputStartTimeUs(5678)
+            queueFirst(decoder, extensionOnly)
+            assertSame(local, decoder.delegate)
+            assertEquals(1, missing)
+            assertEquals(5678L, local.startTimeUs)
+            assertTrue(local.callbackSet)
+            decoder.flush()
+            assertSame(local, decoder.delegate)
+        } finally { decoder.release() }
+    }
+
     @Test fun streamWithCoreUsesTheCorePath() {
         val decoder = DtsHdDecoder(ma71, { FakeLocal() }) { error("core is present") }
         queueFirst(decoder, frame() + extensionOnly)
