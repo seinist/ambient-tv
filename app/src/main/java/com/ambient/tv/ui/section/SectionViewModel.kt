@@ -597,11 +597,12 @@ class SectionViewModel @Inject constructor(
 
 
     private fun recommendationRows(items: List<MediaItem>): List<RecommendationRow> {
-        val inProgress = sectionContinueWatching(onDeck, items).take(24)
-        val recentlyAdded = items.sortedByDescending { it.addedAt ?: 0L }.take(24)
-        val recentlyReleased = items.filter { !it.originallyAvailableAt.isNullOrBlank() }
-            .sortedByDescending { it.originallyAvailableAt }.take(24)
-        val unwatched = items.filterNot { it.isWatched }.sortedByDescending { it.rating ?: it.audienceRating ?: it.criticRating?.div(10.0) ?: 0.0 }.take(24)
+        val inProgress = sectionContinueWatching(onDeck, items, limit = 24)
+        val recentlyAdded = sectionTopRanked(items, 24) { it.addedAt ?: 0L }
+        val recentlyReleased = sectionTopRanked(items, 24) { it.originallyAvailableAt?.takeIf(String::isNotBlank) }
+        val unwatched = sectionTopRanked(items, 24) {
+            if (it.isWatched) null else it.rating ?: it.audienceRating ?: it.criticRating?.div(10.0) ?: 0.0
+        }
         return buildList {
             if (inProgress.isNotEmpty()) add(RecommendationRow("continue", context.getString(R.string.home_continue_watching), inProgress))
             if (recentlyAdded.isNotEmpty()) add(RecommendationRow("recent-added", context.getString(R.string.home_recently_added), recentlyAdded))
