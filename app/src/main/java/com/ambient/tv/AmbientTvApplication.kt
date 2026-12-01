@@ -225,8 +225,11 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
         resumeConnectivityMonitor.start()
         if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) moonlightPreloader.get().start()
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            while (!preferences.isTvheadendConfigured || !com.ambient.tv.data.browse.BrowseWorkBudget.idle())
-                kotlinx.coroutines.delay(2000)
+            awaitStartupGuideAdmission(
+                configurationChanges = preferences.tvheadendConfigurationChanges(),
+                configured = { preferences.isTvheadendConfigured },
+                idle = com.ambient.tv.data.browse.BrowseWorkBudget::idle,
+            )
             tvheadendGuideRepository.get().startGuideSync()
         }
         // Video pauses and then stops, live TV stops when the app leaves the screen.
@@ -242,7 +245,11 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
             com.ambient.tv.ui.player.backend.VideoAccelerationRuntime.refresh(this@AmbientTvApplication)
         }
         // Only a previously requested, unfinished ROM scan may resume at cold start.
-        if (com.ambient.tv.ui.games.GameLibraryWork.hasPending(this)) gameLibraryWork.get().resumePending()
+        // Do not block the first Activity on loading the durable scan queue.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtEntry(
+                this@AmbientTvApplication, { gameLibraryWork.get() })
+        }
         // Disabled providers must not load native libraries or restore accounts on cold start.
         // YouTube initializes itself on IO on its first actual request.
         if (preferences.spotifyEnabled &&

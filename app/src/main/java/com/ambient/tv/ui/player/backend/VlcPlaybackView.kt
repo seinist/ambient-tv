@@ -634,7 +634,20 @@ class VlcPlaybackController(
         return hdrOutput.update(request, eligible, track?.width ?: 0, track?.height ?: 0, fps,
             playing = player.isPlaying && !com.ambient.tv.ui.player.PlaybackOutputTransition.active())
     }
-    override fun uiHdrStandard(): HdrStandard? = if (hdrOutput.active) HdrStandard.HDR10 else null
+    override fun uiHdrStandard(): HdrStandard? {
+        // Never consult a retiring/disabled/ended surface or infer HDR from source labels.
+        if (nativeCommandsBlocked() || !prepared || !nativeMediaOpened || openingOrRestarting ||
+            ended || errorMessage != null || audioOnly || userVideoDisabled || audioVisualizationEnabled) return null
+        if (hdrOutput.active) return HdrStandard.HDR10
+        if (hdrOutput.ownsSurface) return null
+        // A reused Surface may retain its previous producer tag. Only examine a route
+        // configured for HDR, never a known tone-mapped SDR/ordinary SDR route.
+        val configuredForHdr = nativeHdrPreferred || vulkanOutput && ahbExperimentActive && hdrPlusTarget != null
+        if (!configuredForHdr || !VulkanNativeProbe.available) return null
+        val surface = attachedView?.holder?.surface?.takeIf { it.isValid } ?: return null
+        val dataSpace = runCatching { VulkanNativeProbe.dataSpace(surface) }.getOrDefault(0)
+        return com.ambient.tv.ui.player.hdrSurfaceTransferStandard(dataSpace)
+    }
     override fun sdrToHdrPath(): com.ambient.tv.ui.display.SdrToHdrPath {
         val track = if (nativeCommandsBlocked()) null else runCatching { trackAccess.currentVideoTrack }.getOrNull()
         val fps = track?.takeIf { it.frameRateDen > 0 }?.let { it.frameRateNum.toFloat() / it.frameRateDen } ?: 0f
@@ -3080,10 +3093,18 @@ private class VlcSurfaceHost(context: Context) : VideoSurfaceLayout(context)
 fun rememberVlcPlaybackSnapshot(
     controller: VlcPlaybackController,
     nerdStatsEnabled: Boolean = false,
-): VlcPlaybackSnapshot {
-    var snapshot by remember(controller) { mutableStateOf(
+): VlcPlaybackSnapshot = rememberVlcPlaybackSnapshotState(controller, nerdStatsEnabled).value
+
+/** Exposes the existing sampler without forcing its caller to read the entire snapshot. */
+@Composable
+internal fun rememberVlcPlaybackSnapshotState(
+    controller: VlcPlaybackController,
+    nerdStatsEnabled: Boolean = false,
+): androidx.compose.runtime.State<VlcPlaybackSnapshot> {
+    val snapshotState = remember(controller) { mutableStateOf(
         VlcPlaybackSnapshot(isPlaying = controller.isPlayingNow(), wantsToPlay = controller.wantsToPlay()),
     ) }
+    var snapshot by snapshotState
     val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
     val changingItem = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
     LaunchedEffect(controller, nerdStatsEnabled, changingItem) {
@@ -3127,7 +3148,7 @@ fun rememberVlcPlaybackSnapshot(
             delay(com.ambient.tv.ui.player.playbackPollInterval(if (warmup) VLC_WARMUP_POLL_MS else 500L, appVisible))
         }
     }
-    return snapshot
+    return snapshotState
 }
 
 /** Faster stream-info polling for this long after the engine appeared, until VLC reports stats. */

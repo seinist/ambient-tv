@@ -9,20 +9,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.isDisplayed
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.LocalPlayerPanelNavigation
 import com.ambient.tv.ui.common.PlayerPanelNavigation
@@ -42,7 +47,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = PlaybackSeekStopTest.PreferencesApplication::class)
+@Config(sdk = [35], application = PlaybackSeekStopTest.PreferencesApplication::class, qualifiers = "w960dp-h1200dp-port-mdpi")
 class PlaybackFrameDropOverlayTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -56,6 +61,8 @@ class PlaybackFrameDropOverlayTest {
     private val dropTitle get() = rule.activity.getString(R.string.player_frame_drop_overlay)
 
     /** No decoder samples: a visible overlay must say unavailable instead of displaying zero. */
+    private val analytics = linkedSetOf<AnalyticsListener>()
+
     private fun playerFixture(): ExoPlayer = Proxy.newProxyInstance(
         ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java),
     ) { proxy, method, args ->
@@ -63,6 +70,8 @@ class PlaybackFrameDropOverlayTest {
             "hashCode" -> System.identityHashCode(proxy)
             "equals" -> proxy === args?.get(0)
             "toString" -> "Frame-drop overlay fixture"
+            "addAnalyticsListener" -> { check(analytics.add(args!![0] as AnalyticsListener)); null }
+            "removeAnalyticsListener" -> { check(analytics.remove(args!![0] as AnalyticsListener)); null }
             "getVideoDecoderCounters" -> { counterReads++; null }
             "getVideoFormat", "getAudioFormat", "getPlayerError" -> null
             "getCurrentTracks" -> Tracks.EMPTY
@@ -129,16 +138,39 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        val autoAdvance = rule.mainClock.autoAdvance
-        try {
-            // performScrollTo repeats until layout acknowledges each ScrollBy action.
-            rule.mainClock.autoAdvance = true
-            rule.onNodeWithText(title).performScrollTo()
-        } finally {
-            rule.mainClock.autoAdvance = autoAdvance
-        }
         settle()
-        rule.onNodeWithText(title).assertIsDisplayed().performClick()
+        // The live overlay can expose the same caption as the settings row.
+        val row = rule.onNode(hasText(title) and hasClickAction())
+        if (!row.isDisplayed()) {
+            // Keep the frame clock manual even while the live overlay is sampling.
+            // performScrollTo can retry without a bound when focus restoration or a
+            // popup layout changes the viewport during a scroll.
+            // Fully clipped rows may be omitted from the semantics tree. Select
+            // the fixture's single vertical scroll body independently of its children.
+            val viewport = rule.onNode(
+                hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+                useUnmergedTree = true,
+            )
+            fun scrollBy(pixels: Float) {
+                viewport.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
+                    action(0f, pixels)
+                }
+                settle()
+            }
+            val range = viewport.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+            val initial = range.value()
+            if (initial > 0f) scrollBy(-initial)
+            repeat(24) {
+                if (row.isDisplayed()) {
+                    row.performClick()
+                    return
+                }
+                val height = viewport.fetchSemanticsNode().boundsInRoot.height
+                check(height > 0f) { "Panel has no scroll viewport: $title" }
+                scrollBy(height * 0.75f)
+            }
+        }
+        row.assertIsDisplayed().performClick()
     }
 
     private fun openDropCard() {
@@ -162,6 +194,7 @@ class PlaybackFrameDropOverlayTest {
         rule.runOnUiThread {
             BackgroundPlaybackSession.stop()
             BackgroundPlaybackSession.takeCompleted()
+            assertTrue("HDR analytics listener must be removed on stop", analytics.isEmpty())
         }
     }
 

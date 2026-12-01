@@ -290,7 +290,7 @@ class PlaybackService : MediaLibraryService() {
                         playback.generation, youtubeState.sponsorSegments, playback.status.positionMs,
                         duration, playback.playing, preferences.youtubeSponsorBlockEffectiveModes,
                     )?.let { BackgroundPlaybackSession.seekTo(it, automatic = true) }
-                }
+                } else sponsorSkip.releasePreparedRanges()
                 for (finished in BackgroundPlaybackSession.takeCompleted()) enqueueReport(finished, stopped = true)
                 val state = BackgroundPlaybackSession.snapshot.value
                 if (!state.active) {

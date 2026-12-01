@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -35,6 +38,12 @@ import kotlin.math.ceil
 private val AlphabetBarEntryHeight = 22.dp
 /** The visible letter pill and handle: narrower than the touch/focus column around it. */
 private val AlphabetPillWidth = 22.dp
+
+/** Keep animated colors in draw rather than invalidating the rail/entry composition. */
+internal fun Modifier.alphabetAnimatedBackground(shape: Shape, color: () -> Color): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    onDrawBehind { drawOutline(outline, color()) }
+}
 
 /**
  * Finger-scrolling does not move DPAD focus. On handhelds, the A–Z marker therefore follows
@@ -96,7 +105,7 @@ fun AlphabetBar(
     SideEffect { focusMemory.observeSelection(selected, railFocused) }
     val entryFocusLetter = focusMemory.target(letters, selected)
     val reducedEffects = LocalPerformanceProfile.current.reducedEffects
-    val focusAlpha by animateFloatAsState(
+    val focusAlpha = animateFloatAsState(
         targetValue = if (!handheld && railFocused) 0.10f else 0f,
         animationSpec = tween(if (reducedEffects) 100 else 160),
         label = "Alphabet rail focus",
@@ -124,7 +133,7 @@ fun AlphabetBar(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(accent.copy(alpha = focusAlpha), RoundedCornerShape(9.dp))
+                    .alphabetAnimatedBackground(RoundedCornerShape(9.dp)) { accent.copy(alpha = focusAlpha.value) }
                     .onFocusChanged { railFocused = it.hasFocus }
                     .onPreviewKeyEvent { event ->
                         when (event.key) {
@@ -198,7 +207,7 @@ fun AlphabetBar(
                     val size = maxOf(64.dp, with(density) { 48.sp.toDp() } + 16.dp)
                     Box(
                         Modifier.size(size).shadow(8.dp, RoundedCornerShape(16.dp))
-                            .background(accent, RoundedCornerShape(16.dp)),
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(touchLetter.toString(), modifier = Modifier.testTag("alphabet-preview"),
@@ -267,7 +276,7 @@ private fun AlphabetBarEntry(
     }
     // A filled pill like the phone's handle: no outlines as selection marks, one centred
     // shape per letter instead of a box across the whole rail.
-    val fill by androidx.compose.animation.animateColorAsState(
+    val fill = androidx.compose.animation.animateColorAsState(
         targetValue = when {
             focused -> accent
             selected -> accent.copy(alpha = 0.24f)
@@ -280,7 +289,7 @@ private fun AlphabetBarEntry(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.width(AlphabetPillWidth).fillMaxHeight().padding(vertical = 1.dp)
-                    .background(fill, shape),
+                    .alphabetAnimatedBackground(shape) { fill.value },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

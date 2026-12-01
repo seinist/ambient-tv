@@ -779,7 +779,8 @@ private fun YouTubeMedia3Playback(
     var playbackStarted by remember(playback.videoId) { mutableStateOf(false) }
     var playbackState by remember { mutableIntStateOf(Player.STATE_BUFFERING) }
     var playWhenReady by remember { mutableStateOf(true) }
-    var position by remember(playback.videoId) { mutableLongStateOf(startPositionMs) }
+    val positionState = remember(playback.videoId) { mutableLongStateOf(startPositionMs) }
+    var position by positionState
     var duration by remember(playback.videoId) { mutableLongStateOf(playback.durationMs) }
     var speed by remember { mutableFloatStateOf(1f) }
     var tracks by remember { mutableStateOf<Tracks?>(null) }
@@ -1158,8 +1159,11 @@ private fun YouTubeMedia3Playback(
         }
     }
     val subtitleChoices = remember(tracks, context) { tracks?.let { ytTrackChoices(context, it, C.TRACK_TYPE_TEXT) }.orEmpty() }
-    val vf = player.videoFormat
-    val af = player.audioFormat
+    // Adaptive renderer format changes do not necessarily change Tracks or transport
+    // chrome state. Observe the shared renderer-event snapshot, not incidental clock ticks.
+    val runtime = com.ambient.tv.ui.player.rememberMedia3UiRuntime(player)
+    val vf = runtime.videoFormat
+    val af = runtime.audioFormat
     // Live streams and on-demand videos follow the Back setting on every device.
     val handheldUi = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val backMinimizes = com.ambient.tv.ui.player.rememberBackMinimizesPlayback()
@@ -1262,7 +1266,7 @@ private fun YouTubeMedia3Playback(
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
             fps = rememberMedia3PlaybackFps(player, showFpsOverlay),
-            cadenceFps = player.videoFormat?.frameRate?.toDouble(),
+            cadenceFps = vf?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -1271,7 +1275,7 @@ private fun YouTubeMedia3Playback(
                 controlsVisible = controls,
                 playback = playback,
                 backend = "Media3",
-                position = position,
+                position = positionState,
                 duration = duration,
                 playing = playing,
                 loading = media3WaitingForPlaybackPicture(playbackState, playWhenReady),
@@ -1301,7 +1305,7 @@ private fun YouTubeMedia3Playback(
                     onZoomChanged = { panX = 0f; panY = 0f; zoomFactor = it },
                     onSpeedChanged = if (playback.isLive || com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted == true) null else ({ value -> speed = value; player.setPlaybackSpeed(value) }),
                     qualityOptions = if (videoChoices.isEmpty()) emptyList() else
-                        listOf("auto" to stringResource(R.string.player_quality_auto, player.videoFormat?.let { f -> listOfNotNull(f.height.takeIf { it > 0 }?.let { "${com.ambient.tv.youtube.youtubeQualityHeight(f.width, it)}p" }, com.ambient.tv.youtube.youtubeFpsLabel(f.frameRate.toDouble())).joinToString(" · ") } ?: "–")) +
+                        listOf("auto" to stringResource(R.string.player_quality_auto, vf?.let { f -> listOfNotNull(f.height.takeIf { it > 0 }?.let { "${com.ambient.tv.youtube.youtubeQualityHeight(f.width, it)}p" }, com.ambient.tv.youtube.youtubeFpsLabel(f.frameRate.toDouble())).joinToString(" · ") } ?: "–")) +
                             videoChoices.sortedWith(compareByDescending<YtTrackChoice> { choice -> choice.group.getTrackFormat(choice.index).let { com.ambient.tv.youtube.youtubeQualityHeight(it.width, it.height) } }.thenByDescending { it.group.getTrackFormat(it.index).frameRate }).map { it.key to it.label },
                     selectedQuality = pinnedVideo,
                     onQualitySelected = { key ->
@@ -1375,7 +1379,7 @@ private fun YouTubeMedia3Playback(
                 liveDvrWindow = liveDvrWindow,
                 onGoLive = ::jumpToLive,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
-                canSeek = player.isCurrentMediaItemSeekable,
+                canSeek = runtime.canSeek,
             )
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(Alignment.TopCenter).padding(24.dp)) }
@@ -1469,7 +1473,8 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
     val resume = rememberYouTubePlaybackResume(playback.videoId, startPositionMs,
         BackgroundPlaybackSession.externalSeekVersion)
     var seekCommitVersion by remember(controller) { mutableIntStateOf(0) }
-    var displayedPosition by remember(controller) { mutableLongStateOf(startPositionMs.coerceAtLeast(0L)) }
+    val displayedPositionState = remember(controller) { mutableLongStateOf(startPositionMs.coerceAtLeast(0L)) }
+    var displayedPosition by displayedPositionState
     var resize by remember(controller, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeKey()) }
     var aspect by remember(controller, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
     var zoom by remember(controller, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
@@ -1677,7 +1682,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         Box(Modifier.fillMaxSize().zIndex(if (panelOpen) PLAYER_SETTINGS_PANEL_Z_INDEX else 0f)) {
             YouTubeControls(
                 controlsVisible = controls,
-                playback, "VLC", displayedPosition, snapshot.durationMs, snapshot.isPlaying,
+                playback, "VLC", displayedPositionState, snapshot.durationMs, snapshot.isPlaying,
                 waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
                 com.ambient.tv.ui.player.shouldShowPlayerPaused(snapshot.wantsToPlay,
                     changingItem = changingItem,
@@ -1832,7 +1837,8 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     val resume = rememberYouTubePlaybackResume(playback.videoId, startPositionMs,
         BackgroundPlaybackSession.externalSeekVersion)
     var seekCommitVersion by remember(controller) { mutableIntStateOf(0) }
-    var displayedPosition by remember(controller) { mutableLongStateOf(startPositionMs.coerceAtLeast(0L)) }
+    val displayedPositionState = remember(controller) { mutableLongStateOf(startPositionMs.coerceAtLeast(0L)) }
+    var displayedPosition by displayedPositionState
     var resize by remember(controller, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeKey()) }
     var aspect by remember(controller, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
     var zoom by remember(controller, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
@@ -2035,7 +2041,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         Box(Modifier.fillMaxSize().zIndex(if (panelOpen) PLAYER_SETTINGS_PANEL_Z_INDEX else 0f)) {
             YouTubeControls(
                 controlsVisible = controls,
-                playback, "MPV", displayedPosition, snapshot.durationMs, snapshot.isPlaying,
+                playback, "MPV", displayedPositionState, snapshot.durationMs, snapshot.isPlaying,
                 waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
                 com.ambient.tv.ui.player.shouldShowPlayerPaused(snapshot.wantsToPlay,
                     changingItem = changingItem,
@@ -2122,6 +2128,36 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
     }
 }
 
+/** Timeline consumers use window-relative time; actions retain decoder time. */
+internal fun youtubeOsdDisplayPosition(position: Long, isLive: Boolean, window: YouTubeLiveDvrWindow?): Long =
+    if (isLive) window?.displayPositionMs(position) ?: 0L else position
+
+internal data class YouTubeOsdSeekButtons(val back: Boolean, val forward: Boolean, val goLive: Boolean)
+
+internal fun youtubeOsdSeekButtons(
+    position: Long,
+    isLive: Boolean,
+    window: YouTubeLiveDvrWindow?,
+    duration: Long,
+    canSeek: Boolean,
+): YouTubeOsdSeekButtons {
+    val seekable = (!isLive || window != null) && canSeek
+    val shown = youtubeOsdDisplayPosition(position, isLive, window)
+    return YouTubeOsdSeekButtons(
+        back = seekable && shown > 0L,
+        forward = seekable && duration > 0L && shown < duration,
+        goLive = window?.canJumpToLive(position) == true,
+    )
+}
+
+/** Relative publication labels no longer depend on a 250 ms transport tick. */
+@Composable
+private fun rememberYouTubeOsdPublication(playback: YouTubePlayback): String? {
+    if (playback.isLive) return null
+    val epoch = playback.publishedAtMs ?: return com.ambient.tv.youtube.youtubePublicationText(playback.publishedDate)
+    return com.ambient.tv.ui.player.rememberPlayerPublicationLabel(epoch)
+}
+
 /** The YouTube OSD (Media3, VLC and MPV alike), drawn by PersistentPlayerOverlays above the engine. */
 internal data class YouTubeOsdModel(
     val playback: YouTubePlayback,
@@ -2148,6 +2184,8 @@ internal data class YouTubeOsdModel(
     val onPlayFromStart: (() -> Unit)? = null,
     val hasVideo: Boolean = true,
     val canSeek: Boolean = true,
+    /** The existing renderer-owned seek clock; legacy fixtures may supply a fixed position. */
+    val positionState: State<Long>? = null,
 ) : com.ambient.tv.ui.player.PlayerOsdSpec {
     override fun hasPendingSeek(): Boolean = pendingSeek()
 
@@ -2166,13 +2204,11 @@ internal data class YouTubeOsdModel(
             retainDuration = !playback.isLive,
             fallbackDurationMs = if (playback.isLive) 0L else playback.durationMs,
         )
-        val seekPositionMs = if (playback.isLive) liveDvrWindow?.displayPositionMs(position) ?: 0L else position
-        val canSeekBack = seekable && canSeek && seekPositionMs > 0L
-        val canSeekForward = seekable && canSeek && seekDurationMs > 0L && seekPositionMs < seekDurationMs
-        val publication = if (playback.isLive) null else playback.publishedAtMs?.let {
-            com.ambient.tv.ui.common.relativePublishedLabel(it)
-        } ?: com.ambient.tv.youtube.youtubePublicationText(playback.publishedDate)
-            ?.takeUnless { playback.isLive }
+        val seekButtons = remember(positionState, position, playback.isLive, liveDvrWindow, seekDurationMs, canSeek) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                youtubeOsdSeekButtons(positionState?.value ?: position, playback.isLive, liveDvrWindow, seekDurationMs, canSeek)
+            }
+        }
         // Shared visibility hides controls while panels own the screen and Back.
         PlayerOverlayVisibility(visible = visible) {
             ReferencePlayerOverlayBackground()
@@ -2181,6 +2217,7 @@ internal data class YouTubeOsdModel(
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = deviceDp(48.dp, 16.dp)),
             )
             ReferencePlayerBottomContent(onTogglePlayback = onToggle) {
+                val publication = rememberYouTubeOsdPublication(playback)
                 ReferencePlayerHeader(
                     title = playback.title,
                     artworkUrl = youtubePanelThumbnailUrls(playback.videoId).firstOrNull(),
@@ -2194,7 +2231,7 @@ internal data class YouTubeOsdModel(
                 PlayerTimelineSlot {
                     if (seekable) {
                         TvPlayerSeekBar(
-                            positionMs = seekPositionMs.coerceIn(0L, seekDurationMs),
+                            positionMs = youtubeOsdDisplayPosition(positionState?.value ?: position, playback.isLive, liveDvrWindow).coerceIn(0L, seekDurationMs),
                             durationMs = seekDurationMs,
                             timelineKey = timelineKey,
                             paused = paused,
@@ -2222,6 +2259,9 @@ internal data class YouTubeOsdModel(
                 PlayerControlBar(
                     player = com.ambient.tv.ui.player.OsdPlayer.YOUTUBE,
                     leftContent = {
+                        val buttons = seekButtons.value
+                        val canSeekBack = buttons.back
+                        val canSeekForward = buttons.forward
                         itemControls?.let { actions ->
                             PlayerIconButton(Icons.Filled.SkipPrevious,
                                 stringResource(R.string.player_previous_item),
@@ -2246,7 +2286,7 @@ internal data class YouTubeOsdModel(
                         if (liveDvrWindow != null && onGoLive != null) {
                             // Keep the button mounted while at the live edge so TV focus does not jump.
                             PlayerIconButton(Icons.Filled.LiveTv, stringResource(R.string.timeshift_go_live),
-                                onGoLive, enabled = liveDvrWindow.canJumpToLive(position),
+                                onGoLive, enabled = buttons.goLive,
                                 osd = com.ambient.tv.ui.player.OsdButton.GO_LIVE)
                         }
                         itemControls?.let { actions ->
@@ -2290,7 +2330,7 @@ private fun YouTubeControls(
     controlsVisible: Boolean,
     playback: YouTubePlayback,
     backend: String,
-    position: Long,
+    position: State<Long>,
     duration: Long,
     playing: Boolean,
     loading: Boolean,
@@ -2324,7 +2364,8 @@ private fun YouTubeControls(
     com.ambient.tv.ui.player.PublishPlayerOsd(YouTubeOsdModel(
         playback = playback,
         backend = backend,
-        position = position,
+        position = 0L,
+        positionState = position,
         duration = duration,
         playing = playing,
         loading = loading,

@@ -11,8 +11,13 @@ import com.ambient.tv.connectivity.matchingHostEndpoint
 import com.ambient.tv.data.browse.SourceAvailability
 import com.ambient.tv.data.browse.SourceHealth
 import com.ambient.tv.data.local.AppPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import okhttp3.HttpUrl
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Provider
@@ -37,6 +42,21 @@ internal fun artworkLoopbackHost(host: String): Boolean {
     return octets.size == 4 && octets.first() == "127" && octets.all { part -> part.toIntOrNull()?.let { it in 0..255 } == true }
 }
 
+/** Per-request classification only; no shared cache of signed URLs or credentials. */
+internal sealed interface ArtworkNetworkTarget {
+    data object Local : ArtworkNetworkTarget
+    data object Monogram : ArtworkNetworkTarget
+    data class Http(val url: HttpUrl) : ArtworkNetworkTarget
+}
+
+internal fun artworkNetworkTarget(model: Any?): ArtworkNetworkTarget {
+    val raw = model as? String ?: return ArtworkNetworkTarget.Local
+    if (raw.startsWith(com.ambient.tv.data.telegram.MONOGRAM_THUMB_SCHEME + "://") ||
+        raw.startsWith(com.ambient.tv.data.telegram.MONOGRAM_PHOTO_SCHEME + "://")) return ArtworkNetworkTarget.Monogram
+    val url = raw.toHttpUrlOrNull() ?: return ArtworkNetworkTarget.Local
+    return if (artworkLoopbackHost(url.host)) ArtworkNetworkTarget.Local else ArtworkNetworkTarget.Http(url)
+}
+
 /**
  * Display snapshots retain metadata; the existing bounded Coil disk cache retains the bytes.
  * A known outage permits those bytes, but no repeated socket timeouts for every visible card.
@@ -50,15 +70,25 @@ class MediaArtworkNetworkAccess @Inject constructor(
     private val hosts: HostConnectivity,
     private val serverGate: Provider<com.ambient.tv.connectivity.UnreachableServerGate>,
 ) {
-    val changes get() = combine(availability.changes,
-        serverGate.get().state.map { it.pendingSystems }.distinctUntilChanged()) { health, pending -> health to pending }
+    // The gate is a Provider to break an injection cycle. Initialize only on first observation.
+    val changes by lazy {
+        shareArtworkNetworkChanges(
+            combine(availability.changes,
+                serverGate.get().state.map { it.pendingSystems }.distinctUntilChanged()) { health, pending -> health to pending },
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        ).filterNotNull()
+    }
 
-    fun blocked(model: Any?, headers: Map<String, String> = emptyMap()): Boolean {
-        val raw = model as? String ?: return false
-        if (raw.startsWith(com.ambient.tv.data.telegram.MONOGRAM_THUMB_SCHEME + "://") ||
-            raw.startsWith(com.ambient.tv.data.telegram.MONOGRAM_PHOTO_SCHEME + "://")) return !availability.hasNetwork()
-        val url = raw.toHttpUrlOrNull() ?: return false
-        if (artworkLoopbackHost(url.host)) return false
+    fun blocked(model: Any?, headers: Map<String, String> = emptyMap()): Boolean =
+        blocked(artworkNetworkTarget(model), headers)
+
+    /** URL parsing is invariant for an observer; account, endpoint and health are not. */
+    internal fun blocked(target: ArtworkNetworkTarget, headers: Map<String, String>): Boolean {
+        val url = when (target) {
+            ArtworkNetworkTarget.Local -> return false
+            ArtworkNetworkTarget.Monogram -> return !availability.hasNetwork()
+            is ArtworkNetworkTarget.Http -> target.url
+        }
         if (!availability.hasNetwork()) return true
         val provider = mediaImageProvider(url, mediaImageEndpoints(preferences) + MediaImageEndpoint(
             "tvheadend", preferences.tvheadendHost, preferences.tvheadendPort, preferences.tvheadendUseHttps,

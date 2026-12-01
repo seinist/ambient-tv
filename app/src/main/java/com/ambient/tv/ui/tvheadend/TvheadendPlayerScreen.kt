@@ -55,6 +55,8 @@ import com.ambient.tv.ui.common.TvLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -565,7 +567,10 @@ private fun TvheadendPlaybackSurface(
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var playbackState by remember(player) { mutableIntStateOf(player.playbackState) }
     var playWhenReady by remember(player) { mutableStateOf(player.playWhenReady) }
-    var positionMs by remember(player) { mutableLongStateOf(0L) }
+    val livePosition = remember(player, source.url, source.startPositionMs) { mutableLongStateOf(0L) }
+    val osdPosition = remember(livePosition, seek, source.isLive) {
+        derivedStateOf(structuralEqualityPolicy()) { if (source.isLive) livePosition.longValue else seek.positionMs }
+    }
     var durationMs by remember(player) { mutableLongStateOf(0L) }
     var currentTracks by remember(player) { mutableStateOf(player.currentTracks) }
     var videoFormat by remember(player) { mutableStateOf(player.videoFormat) }
@@ -728,9 +733,9 @@ private fun TvheadendPlaybackSurface(
     }
 
 
-    LaunchedEffect(player, source.isLive) {
+    LaunchedEffect(player, source.isLive, livePosition) {
         while (true) {
-            if (source.isLive) positionMs = player.currentPosition.coerceAtLeast(0L)
+            if (source.isLive) livePosition.longValue = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.coerceAtLeast(0L)
             delay(500)
         }
@@ -769,7 +774,7 @@ private fun TvheadendPlaybackSurface(
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
         // Timeshift owns Rewind/Forward while it buffers a live channel; media keys act with a panel open too.
-        if (source.isLive && handleTimeshiftMediaKey(event, positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
+        if (source.isLive && handleTimeshiftMediaKey(event, livePosition.longValue, seekJumpMs) { osd.reveal() }) return@osdKeys true
         // Shared remote handling (PlayerOsdKeys); only the actions below are Media3's own.
         handlePlayerOsdKey(
             event.key, event.type == KeyEventType.KeyDown,
@@ -924,7 +929,8 @@ private fun TvheadendPlaybackSurface(
             artworkFallbackUrls = panelArtworkFallbackUrls,
             nowEvent = nowEvent,
             nextEvent = nextEvent,
-            positionMs = if (source.isLive) positionMs else seek.positionMs,
+            positionMs = 0L,
+            positionState = osdPosition,
             durationMs = durationMs,
             playing = isPlaying,
             loading = media3WaitingForPlaybackPicture(playbackState, playWhenReady),

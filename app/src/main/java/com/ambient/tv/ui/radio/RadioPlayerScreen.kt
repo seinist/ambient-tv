@@ -28,6 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -109,9 +112,14 @@ private fun RadioPlayerContent(
     onBack: () -> Unit,
     viewModel: RadioPlayerViewModel,
 ) {
-    val session by BackgroundPlaybackSession.snapshot.collectAsState()
+    val transport = BackgroundPlaybackSession.snapshot.collectAsState()
+    // Audio session/seekability can change during decoder setup. Observe those projections
+    // along with the transport snapshot, without making its advancing position a root read.
+    val session by rememberRadioPlayerChrome(transport)
     val metadata = session.metadata
-    val station = viewModel.currentStation()
+    val queueState by viewModel.queueState.collectAsState()
+    // Queue replacement/pagination is observable independently of transport ticks.
+    val station = remember(queueState) { queueState.stations.firstOrNull { it.id == queueState.currentId } }
     val switchingStation = viewModel.switchingStation
     // Artwork and OSD labels always come from the requested station, never the outgoing stream.
     val pendingStation = viewModel.pendingStation.takeIf { switchingStation }
@@ -129,8 +137,8 @@ private fun RadioPlayerContent(
     val osd = com.ambient.tv.ui.player.rememberPlayerOsdController()
     val rootFocusRequester = rememberPlayerEngineFocus()
     val playFocusRequester = rememberPlayerPlayFocus()
-    val audioSession = BackgroundPlaybackSession.currentAudioSession()
-    val radioSeekable = BackgroundPlaybackSession.canSeekCurrentRadioStream()
+    val audioSession = session.audioSession
+    val radioSeekable = session.seekable
     val projectMBrowser = rememberProjectMBrowser(viewModel.projectmPresetCategoryKey)
 
     // The stream's ICY title may update many times per station. Only a new station id
@@ -225,7 +233,7 @@ private fun RadioPlayerContent(
                 }
                 .focusable(),
         ) {
-            val analyzer = BackgroundPlaybackSession.currentAudioSpectrum()
+            val analyzer = session.analyzer
             when {
                 coverPresentation == null -> Unit
                 // Visualizers stay composed across every station change; a replacement
@@ -298,6 +306,15 @@ private fun RadioPlayerContent(
             }
 
             val radioOsdModel = osdStation?.let { target ->
+                val position = remember(transport, session.generation, metadata?.source, metadata?.mediaId, target.switching) {
+                    val generation = session.generation
+                    val source = metadata?.source
+                    val mediaId = metadata?.mediaId
+                    val switching = target.switching
+                    derivedStateOf(structuralEqualityPolicy()) {
+                        radioTimelinePosition(transport.value, generation, source, mediaId, switching)
+                    }
+                }
                 RadioOsdModel(
                         station = target.station,
                         stationId = target.stationId,
@@ -309,9 +326,9 @@ private fun RadioPlayerContent(
                         playing = session.playing,
                         paused = com.ambient.tv.ui.player.shouldShowPlayerPaused(session.wantsToPlay,
                             active = metadata?.source == "radio", changingItem = target.switching,
-                            ended = session.status.ended),
-                        positionMs = if (target.switching) 0L else session.status.positionMs,
-                        durationMs = if (target.switching) 0L else session.status.durationMs,
+                            ended = session.ended),
+                        position = position,
+                        durationMs = if (target.switching) 0L else session.durationMs,
                         seekable = !target.switching && radioSeekable,
                         favorite = if (target.switching) target.station?.let { viewModel.isFavorite(it.id) } == true else viewModel.favorite,
                         favoriteEnabled = !target.switching,
@@ -466,7 +483,7 @@ internal data class RadioOsdModel(
     val artworkHeaders: Map<String, String>,
     val playing: Boolean,
     val paused: Boolean = false,
-    val positionMs: Long,
+    val position: State<Long>,
     val durationMs: Long,
     val seekable: Boolean,
     val favorite: Boolean,
@@ -532,7 +549,7 @@ internal data class RadioOsdModel(
                 PlayerTimelineSlot {
                     if (hasSeekbar) {
                         TvPlayerSeekBar(
-                            positionMs = positionMs.coerceIn(0L, timelineDurationMs),
+                            positionMs = position.value.coerceIn(0L, timelineDurationMs),
                             durationMs = timelineDurationMs,
                             paused = paused,
                             onSeekBy = onSeekBy,
@@ -544,7 +561,7 @@ internal data class RadioOsdModel(
                         )
                     } else {
                         PlayerOsdProgressTrack(
-                            progress = radioTimelineAccentFill(positionMs, timelineDurationMs),
+                            progress = if (timelineDurationMs > 0L) radioTimelineAccentFill(position.value, timelineDurationMs) else 1f,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -628,5 +645,61 @@ internal data class RadioOsdModel(
                 )
             }
         }
+    }
+}
+
+/** The live transport clock is consumed by the visible timeline only. Runtime audio objects
+ * stay in this projection so a decoder swap or seekability update still refreshes the chrome. */
+internal data class RadioPlayerChromeState(
+    val metadata: com.ambient.tv.ui.player.PlaybackMetadata?,
+    val generation: Long,
+    val playing: Boolean,
+    val wantsToPlay: Boolean,
+    val ended: Boolean,
+    val durationMs: Long,
+    val audioSession: com.ambient.tv.ui.player.AudioSession?,
+    val analyzer: com.ambient.tv.ui.player.backend.AudioSpectrumAnalyzer?,
+    val seekable: Boolean,
+)
+
+internal fun radioPlayerChromeState(
+    snapshot: BackgroundPlaybackSession.Snapshot,
+    audioSession: com.ambient.tv.ui.player.AudioSession?,
+    analyzer: com.ambient.tv.ui.player.backend.AudioSpectrumAnalyzer?,
+    seekable: Boolean,
+): RadioPlayerChromeState = RadioPlayerChromeState(
+    metadata = snapshot.metadata,
+    generation = snapshot.generation,
+    playing = snapshot.playing,
+    wantsToPlay = snapshot.wantsToPlay,
+    ended = snapshot.status.ended,
+    durationMs = snapshot.status.durationMs,
+    audioSession = audioSession,
+    analyzer = analyzer,
+    seekable = seekable,
+)
+
+/** A retained OSD must not read the position of a newly acquired stream. */
+internal fun radioTimelinePosition(
+    snapshot: BackgroundPlaybackSession.Snapshot,
+    generation: Long,
+    source: String?,
+    mediaId: String?,
+    switching: Boolean,
+): Long = if (!switching && snapshot.generation == generation &&
+    snapshot.metadata?.source == source && snapshot.metadata?.mediaId == mediaId
+) snapshot.status.positionMs else 0L
+
+@Composable
+internal fun rememberRadioPlayerChrome(
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+): State<RadioPlayerChromeState> = remember(transport) {
+    derivedStateOf(structuralEqualityPolicy()) {
+        radioPlayerChromeState(
+            transport.value,
+            BackgroundPlaybackSession.currentAudioSession(),
+            BackgroundPlaybackSession.currentAudioSpectrum(),
+            BackgroundPlaybackSession.canSeekCurrentRadioStream(),
+        )
     }
 }

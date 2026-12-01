@@ -106,6 +106,7 @@ internal class GameVulkanSurfaceHost(
     private val surfaceWatchdog = GameVulkanSurfaceWatchdog()
     private var watchdogTimeout: Runnable? = null
     private var lastStatus = GameVulkanSdrStatus()
+    private var lastObservedHdrKey: GameVulkanPresentationEvidence.Key? = null
 
     private val probeSurface = SurfaceView(context).apply {
         isFocusable = false
@@ -189,6 +190,20 @@ internal class GameVulkanSurfaceHost(
 
     /** Sample the actual presentation for handheld ambient fill, including native Vulkan WSI. */
     fun presentationSurface(): SurfaceView = presentation
+
+    /**
+     * UI eligibility uses the confirmed full-size surface only. A 16px diagnostic,
+     * a requested swapchain or a stale result from a previous preset is not output.
+     * Reuse the game's existing status sample rather than issue a second JNI query.
+     */
+    fun confirmedUiHdrTransfer(): GameVulkanTransferMode? =
+        outputTransfer.takeIf {
+            !disposed && isAttachedToWindow && isShown && fullscreenRequested &&
+                fullscreenVisible && fullscreenSurfaceReady && presentation === probeSurface &&
+                activeSurface?.isValid == true && confirmedCoreTransfer == outputTransfer &&
+                outputTransfer != GameVulkanTransferMode.SDR &&
+                isCurrentGameHdrObservation(lastObservedHdrKey, evidenceKey()) && confirmed(lastStatus)
+        }
 
     fun updateDisplayHdr(info: GameHdrDisplayCapabilities) {
         if (disposed || displayHdr == info) return
@@ -323,8 +338,10 @@ internal class GameVulkanSurfaceHost(
     fun observeNativeStatus(@Suppress("UNUSED_PARAMETER") observed: GameVulkanSdrStatus) {
         // Any delayed observation (including OFF/fallback) belongs to its old
         // generation. Read current acknowledged evidence for every phase.
+        val observedKey = evidenceKey()
         val status = readNativeStatus()
         val frameConfirmed = confirmed(status)
+        lastObservedHdrKey = observedKey.takeIf { frameConfirmed && it == evidenceKey() }
         val lostPresentation = surfaceWatchdog.observeConfirmation(frameConfirmed)
         lastStatus = status
         if (fullscreenVisible && (GameVulkanFullscreenPolicy.mustFallback(status) ||

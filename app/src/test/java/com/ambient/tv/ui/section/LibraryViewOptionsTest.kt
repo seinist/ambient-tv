@@ -141,6 +141,48 @@ class LibraryViewOptionsTest {
         assertEquals(SectionViewMode.POSTER, recommendationViewMode(null))
     }
 
+    @Test fun collectionAggregationPreservesDuplicateMembershipsAndStableRepresentatives() {
+        val firstTag = com.ambient.tv.domain.model.MediaTag("one", "First name")
+        val duplicateTag = com.ambient.tv.domain.model.MediaTag("one", "Other name")
+        val secondTag = com.ambient.tv.domain.model.MediaTag("two", "Second")
+        val first = item("a", addedAt = 10, viewCount = Int.MAX_VALUE).copy(
+            lastViewedAt = -1, collections = listOf(firstTag, duplicateTag, secondTag),
+        )
+        val tied = item("b", addedAt = 10, viewCount = 3).copy(
+            lastViewedAt = 20, collections = listOf(duplicateTag, secondTag),
+        )
+        val older = item("c", addedAt = -1).copy(collections = listOf(firstTag, com.ambient.tv.domain.model.MediaTag(null, "Ignored")))
+        val input = listOf(first, tied, older)
+        val actual = sectionCollectionEntries(input, SectionSort.TITLE, SectionSortOrder.ASCENDING)
+        assertEquals(listOf("one", "two"), actual.map { it.id })
+        assertEquals("First name", actual[0].title)
+        assertEquals(4, actual[0].itemCount)
+        assertEquals(first, actual[0].representative)
+        assertEquals(10L, actual[0].newestAddedAt)
+        assertEquals(20L, actual[0].lastViewedAt)
+        assertEquals(listOf(Int.MAX_VALUE, Int.MAX_VALUE, 3, 0).sum(), actual[0].plays)
+        val negative = item("negative", addedAt = -8).copy(collections = listOf(firstTag), lastViewedAt = -4)
+        val unknown = item("unknown").copy(collections = listOf(firstTag))
+        assertEquals(unknown, sectionCollectionEntries(listOf(negative, unknown), SectionSort.YEAR, SectionSortOrder.ASCENDING).single().representative)
+        assertEquals(null, sectionCollectionEntries(listOf(negative), SectionSort.YEAR, SectionSortOrder.ASCENDING).single().lastViewedAt)
+        assertTrue(sectionCollectionEntries(emptyList(), SectionSort.TITLE, SectionSortOrder.ASCENDING).isEmpty())
+    }
+
+    @Test fun facetDeduplicationRetainsFirstSpellingAndQualityOrder() {
+        val input = listOf(
+            item("a", year = 2021, genres = listOf(" Drama ", "ÄCTION", ""), contentRating = " pg ",
+                versions = listOf(version("4k", null, "HDR10+"), version("480", null))),
+            item("b", year = 1999, genres = listOf("drama", "äction", "Comedy"), contentRating = "PG",
+                versions = listOf(version("720p", null, "sdr"))),
+        )
+        val facets = libraryFilterFacets(input)
+        assertEquals(listOf("Comedy", "Drama", "ÄCTION"), facets.genres)
+        assertEquals(listOf(2020, 1990), facets.decades)
+        assertEquals(listOf("pg"), facets.contentRatings)
+        assertEquals(listOf(SectionQualityFilter.UHD, SectionQualityFilter.HD, SectionQualityFilter.SD, SectionQualityFilter.HDR), facets.qualities)
+        assertEquals(listOf('A', '#', 'Ä'), libraryAlphabetLetters(listOf(item("  alpha"), item("\u00a080s"), item("Älpler"), item(""), item("Again"))))
+    }
+
     private fun titles(
         items: List<MediaItem>,
         sort: SectionSort = SectionSort.TITLE,

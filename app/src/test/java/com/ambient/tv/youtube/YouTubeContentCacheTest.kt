@@ -132,19 +132,22 @@ class YouTubeContentCacheTest {
     @Test
     fun mergeBoundsRowsAndItems() {
         val cache = YouTubeContentCache()
-        // The active scrollable feed may retain more sections than the
-        // on-disk first page. Exercise the actual in-memory limits.
+        // Memory intentionally retains more sections than the persisted first page.
+        // Exceed both actual in-memory limits, including a duplicate before truncation.
         val rows = (0 until YouTubeContentCache.MAX_MEMORY_ROWS + 6).map { row ->
-            YouTubeRow("Row $row", (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW + 20).map { item("$row-$it") })
+            val items = (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW + 20).map { item("$row-$it") }
+            YouTubeRow("Row $row", listOf(items.first()) + items)
         }
         for (preferIncomingOrder in listOf(false, true)) {
-            val cached = cache.merge("large-$preferIncomingOrder", rows, preferIncomingOrder = preferIncomingOrder)
-            assertEquals(96, cached.size)
-            assertEquals(rows.take(96).map { it.id }, cached.map { it.id })
+            val key = "large-$preferIncomingOrder"
+            val cached = cache.merge(key, rows, preferIncomingOrder = preferIncomingOrder)
+            assertEquals(YouTubeContentCache.MAX_MEMORY_ROWS, cached.size)
+            assertEquals(rows.take(YouTubeContentCache.MAX_MEMORY_ROWS).map { it.id }, cached.map { it.id })
             cached.forEachIndexed { index, row ->
-                assertEquals(120, row.items.size)
-                assertEquals(rows[index].items.take(120).map { it.videoId }, row.items.map { it.videoId })
+                assertEquals(YouTubeContentCache.MAX_ITEMS_PER_ROW, row.items.size)
+                assertEquals((0 until YouTubeContentCache.MAX_ITEMS_PER_ROW).map { "$index-$it" }, row.items.map { it.videoId })
             }
+            assertEquals(cached, cache.get(key))
         }
     }
 

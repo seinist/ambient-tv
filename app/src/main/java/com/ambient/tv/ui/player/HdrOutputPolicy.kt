@@ -7,6 +7,37 @@ enum class HdrStandard(val label: String) {
     DOLBY_VISION("Dolby Vision"),
 }
 
+/**
+ * Classify an explicitly tagged Android video buffer format. A producer dataspace
+ * is evidence of its configured transfer, not proof of a displayed frame or HDMI mode.
+ * PQ cannot distinguish HDR10+, HDR10 and Dolby Vision; return only the transfer class.
+ * Reject unknown, SDR, unqualified color primaries and unspecified/extended ranges.
+ */
+internal fun hdrSurfaceTransferStandard(dataSpace: Int): HdrStandard? {
+    val standard = (dataSpace ushr 16) and 63
+    val transfer = (dataSpace ushr 22) and 31
+    val range = (dataSpace ushr 27) and 7
+    if (standard != 6 && standard != 7 || range != 1 && range != 2) return null
+    return when (transfer) {
+        7 -> HdrStandard.HDR10 // ST 2084/PQ
+        8 -> HdrStandard.HLG
+        else -> null
+    }
+}
+
+/**
+ * PQ and HLG are transfer evidence, not proof of dynamic metadata or vendor DV.
+ * Require agreement with a known HDR input/target when available; DV may use a
+ * compatible PQ or HLG base layer. Never upgrade PQ to HDR10+ or Dolby Vision.
+ */
+internal fun compatibleHdrTransfer(expected: HdrStandard?, tagged: HdrStandard?): HdrStandard? =
+    when (expected) {
+        HdrStandard.HDR10, HdrStandard.HDR10_PLUS -> tagged.takeIf { it == HdrStandard.HDR10 }
+        HdrStandard.HLG -> tagged.takeIf { it == HdrStandard.HLG }
+        HdrStandard.DOLBY_VISION -> tagged.takeIf { it == HdrStandard.HDR10 || it == HdrStandard.HLG }
+        null -> null
+    }
+
 /** Dolby Vision profile from an RFC 6381 codec string such as `dvhe.08.06` or `dav1.10.09`. */
 internal fun dolbyVisionProfile(codecs: String?): Int? =
     codecs.orEmpty().split(',').map(String::trim).firstNotNullOfOrNull { codec ->

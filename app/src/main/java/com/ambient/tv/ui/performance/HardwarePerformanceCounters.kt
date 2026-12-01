@@ -4,16 +4,58 @@ import android.system.Os
 import android.system.OsConstants
 import java.io.File
 
+/** Same trimming and ASCII whitespace separators as the former trim().split(Regex("\\s+")),
+ * but scan only the fields needed by the counter, without building a token list. */
+private class CounterFields(private val text: String, from: Int = 0) {
+    private var cursor = from
+    private var limit = text.length
+    private var start = from
+    private var end = from
+
+    init {
+        while (cursor < limit && text[cursor].isWhitespace()) cursor++
+        while (limit > cursor && text[limit - 1].isWhitespace()) limit--
+    }
+
+    private fun separator(c: Char): Boolean = c == ' ' || c in '\t'..'\r'
+
+    fun next(): Boolean {
+        while (cursor < limit && separator(text[cursor])) cursor++
+        if (cursor >= limit) return false
+        start = cursor
+        while (cursor < limit && !separator(text[cursor])) cursor++
+        end = cursor
+        return true
+    }
+
+    fun token(): String = text.substring(start, end)
+    fun long(): Long? = token().toLongOrNull()
+}
+
 /** /proc/stat counts guest time inside user/nice; never add guest twice. */
 internal data class CpuTicks(val total: Long, val idle: Long)
-internal fun parseCpuTicks(text: String): Map<String, CpuTicks> = text.lineSequence().mapNotNull { line ->
-    val fields = line.trim().split(Regex("\\s+"))
-    val name = fields.firstOrNull() ?: return@mapNotNull null
-    if (!name.matches(Regex("cpu[0-9]*")) || fields.size < 5) return@mapNotNull null
-    val values = fields.drop(1).take(8).map { it.toLongOrNull() ?: return@mapNotNull null }
-    if (values.any { it < 0 }) return@mapNotNull null
-    name to CpuTicks(values.sum(), values[3] + (values.getOrNull(4) ?: 0))
-}.toMap()
+internal fun parseCpuTicks(text: String): Map<String, CpuTicks> {
+    val result = LinkedHashMap<String, CpuTicks>()
+    for (line in text.lineSequence()) {
+        val fields = CounterFields(line)
+        if (!fields.next()) continue
+        val name = fields.token()
+        if (!name.startsWith("cpu") || (3 until name.length).any { name[it] !in '0'..'9' }) continue
+        var count = 0
+        var total = 0L
+        var idle = 0L
+        var valid = true
+        while (count < 8 && fields.next()) {
+            val value = fields.long()
+            if (value == null || value < 0L) { valid = false; break }
+            total += value
+            if (count == 3 || count == 4) idle += value
+            count++
+        }
+        if (valid && count >= 4) result[name] = CpuTicks(total, idle)
+    }
+    return result
+}
 
 internal fun cpuTickPercent(previous: CpuTicks?, current: CpuTicks): Double? {
     previous ?: return null
@@ -30,11 +72,22 @@ internal fun parseThreadTicks(text: String): ThreadTicks? {
     val close = text.lastIndexOf(')')
     if (open <= 0 || close <= open) return null
     val id = text.substring(0, open).trim().toIntOrNull() ?: return null
-    val fields = text.substring(close + 1).trim().split(Regex("\\s+"))
-    val user = fields.getOrNull(11)?.toLongOrNull() ?: return null
-    val kernel = fields.getOrNull(12)?.toLongOrNull() ?: return null
-    val start = fields.getOrNull(19)?.toLongOrNull() ?: return null
-    if (user < 0 || kernel < 0 || start < 0) return null
+    val fields = CounterFields(text, close + 1)
+    var user = 0L
+    var kernel = 0L
+    var start = 0L
+    for (index in 0..19) {
+        if (!fields.next()) return null
+        if (index == 11 || index == 12 || index == 19) {
+            val value = fields.long() ?: return null
+            if (value < 0L) return null
+            when (index) {
+                11 -> user = value
+                12 -> kernel = value
+                19 -> start = value
+            }
+        }
+    }
     return ThreadTicks(id, text.substring(open + 1, close), user + kernel, start)
 }
 internal fun threadCpuPercent(previous: ThreadTicks?, current: ThreadTicks, elapsedMs: Long, ticksPerSecond: Long): Double? {
@@ -45,15 +98,39 @@ internal fun threadCpuPercent(previous: ThreadTicks?, current: ThreadTicks, elap
 
 internal data class CoreMetric(val id: Int, val busy: Double?, val khz: Long?, val maximumKhz: Long?)
 internal data class ThreadMetric(val name: String, val busy: Double, val id: Int = 0, val start: Long = 0)
+internal fun rankThreadMetrics(
+    current: Collection<ThreadTicks>, previous: Map<Int, ThreadTicks>, elapsedMs: Long,
+    ticksPerSecond: Long, allThreads: Boolean,
+): List<ThreadMetric> {
+    if (allThreads) return current.mapNotNull { thread ->
+        threadCpuPercent(previous[thread.id], thread, elapsedMs, ticksPerSecond)
+            ?.let { ThreadMetric(thread.name, it, thread.id, thread.start) }
+    }.sortedByDescending { it.busy }
+
+    val top = ArrayList<ThreadMetric>(6)
+    for (thread in current) {
+        val busy = threadCpuPercent(previous[thread.id], thread, elapsedMs, ticksPerSecond) ?: continue
+        // Strict comparison preserves the old stable sort's order for equal utilization.
+        if (top.size == 6 && busy.compareTo(top[5].busy) <= 0) continue
+        var insertion = top.size
+        while (insertion > 0 && busy.compareTo(top[insertion - 1].busy) > 0) insertion--
+        if (top.size == 6) top.removeAt(5)
+        top.add(insertion, ThreadMetric(thread.name, busy, thread.id, thread.start))
+    }
+    return top
+}
+
 internal data class DeviceCounters(val systemCpu: Double?, val cores: List<CoreMetric>, val threads: List<ThreadMetric>,
     val gpuBusy: Double?, val gpuKhz: Long?, val threadCount: Int? = null)
 private fun readText(path: String): String? = runCatching { File(path).readText() }.getOrNull()
 private fun positiveLong(path: String): Long? = readText(path)?.trim()?.toLongOrNull()?.takeIf { it > 0 }
 
 internal fun parseKgslBusy(text: String?): Double? {
-    val fields = text?.trim()?.split(Regex("\\s+")) ?: return null
-    val busy = fields.getOrNull(0)?.toLongOrNull() ?: return null
-    val total = fields.getOrNull(1)?.toLongOrNull() ?: return null
+    val fields = CounterFields(text ?: return null)
+    if (!fields.next()) return null
+    val busy = fields.long() ?: return null
+    if (!fields.next()) return null
+    val total = fields.long() ?: return null
     return if (total > 0 && busy in 0L..total) 100.0 * busy / total else null
 }
 
@@ -107,31 +184,36 @@ internal class HardwarePerformanceCounters {
 
     fun sample(nowMs: Long, detailed: Boolean, cpuRequested: Boolean = true,
         gpuRequested: Boolean = true, graphCore: Int? = null,
-        coresRequested: Boolean = detailed, threadsRequested: Boolean = detailed, allThreads: Boolean = false): DeviceCounters {
+        coresRequested: Boolean = detailed, threadsRequested: Boolean = detailed, allThreads: Boolean = false,
+        gpuClockRequested: Boolean = detailed, coreClocksRequested: Boolean = coresRequested): DeviceCounters {
         val cpu = if (cpuRequested || detailed || graphCore != null) readText("/proc/stat")?.let(::parseCpuTicks).orEmpty() else emptyMap()
-        val utilization = cpu.mapNotNull { (name, ticks) ->
-            cpuTickPercent(previousCpu[name], ticks)?.let { name to it }
-        }.toMap()
+        // Only calculate percentages consumed by this sample. Retain every CPU's raw
+        // ticks for the next sample, including when a graph changes its selected core.
+        val beforeCpu = previousCpu
+        fun utilization(name: String): Double? =
+            cpu[name]?.let { cpuTickPercent(beforeCpu[name], it) }
+        val systemCpu = utilization("cpu")
         previousCpu = cpu
         val cores = if (coresRequested) (cpuIds + cpu.keys.mapNotNull { it.removePrefix("cpu").toIntOrNull() }).distinct().sorted().mapNotNull { id ->
-            val busy = utilization["cpu$id"]
-            val clock = positiveLong("/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq")
-            val maximum = maximumClocks[id]
+            val busy = utilization("cpu$id")
+            val clock = if (coreClocksRequested) positiveLong("/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq") else null
+            val maximum = if (coreClocksRequested) maximumClocks[id] else null
             if (busy == null && clock == null && maximum == null) null else CoreMetric(id, busy, clock, maximum)
-        } else if (graphCore != null) listOfNotNull(utilization["cpu$graphCore"]?.let { CoreMetric(graphCore, it, null, null) }) else emptyList()
+        } else if (graphCore != null) listOfNotNull(utilization("cpu$graphCore")?.let { CoreMetric(graphCore, it, null, null) }) else emptyList()
         var threadCount: Int? = null
         val threads = if (threadsRequested && ticksPerSecond > 0) {
             val current = runCatching {
-                File("/proc/self/task").list().orEmpty().mapNotNull { id ->
-                    if (id.toIntOrNull() == null) null else readText("/proc/self/task/$id/stat")?.let(::parseThreadTicks)
-                }.associateBy { it.id }
+                val snapshot = LinkedHashMap<Int, ThreadTicks>()
+                for (id in File("/proc/self/task").list().orEmpty()) {
+                    if (id.toIntOrNull() == null) continue
+                    val thread = readText("/proc/self/task/$id/stat")?.let(::parseThreadTicks) ?: continue
+                    snapshot[thread.id] = thread
+                }
+                snapshot
             }.getOrDefault(emptyMap())
             threadCount = current.size.takeIf { it > 0 }
             val elapsed = previousThreadTime?.let { nowMs - it } ?: 0L
-            val result = current.values.mapNotNull { thread ->
-                threadCpuPercent(previousThreads[thread.id], thread, elapsed, ticksPerSecond)
-                    ?.let { ThreadMetric(thread.name, it, thread.id, thread.start) }
-            }.sortedByDescending { it.busy }.let { if (allThreads) it else it.take(6) }
+            val result = rankThreadMetrics(current.values, previousThreads, elapsed, ticksPerSecond, allThreads)
             previousThreads = current
             previousThreadTime = nowMs
             result
@@ -142,9 +224,9 @@ internal class HardwarePerformanceCounters {
         }
         val gpu = if (gpuRequested || detailed) (parseKgslBusy(readText("/sys/class/kgsl/kgsl-3d0/gpubusy"))
             ?: tegraLoads.firstNotNullOfOrNull { parseTegraLoad(readText(it)) }) else null
-        val gpuKhz = if (detailed) (positiveLong("/sys/class/kgsl/kgsl-3d0/gpuclk")
+        val gpuKhz = if (gpuClockRequested) (positiveLong("/sys/class/kgsl/kgsl-3d0/gpuclk")
             ?: gpuDevfreq.firstNotNullOfOrNull { positiveLong("$it/cur_freq") })?.div(1000L) else null
-        return DeviceCounters(utilization["cpu"], cores, threads, gpu, gpuKhz, threadCount)
+        return DeviceCounters(systemCpu, cores, threads, gpu, gpuKhz, threadCount)
     }
 }
 
