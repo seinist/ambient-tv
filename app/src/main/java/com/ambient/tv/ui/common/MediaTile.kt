@@ -489,20 +489,25 @@ private fun isUhd(item: MediaItem): Boolean = MediaItemStreamProperties(item).an
 
 /** HDR and object audio; 4K has its own corner badge. */
 private fun focusedTechnicalHighlights(item: MediaItem): String {
-    val highlights = MediaItemStreamProperties(item)
-        .mapNotNull { property ->
-            val label = property.label
-            when {
-                label.contains("DOLBY VISION", ignoreCase = true) -> label
-                label.startsWith("HDR", ignoreCase = true) -> label
-                label.equals("HLG", ignoreCase = true) -> label
-                label.contains("ATMOS", ignoreCase = true) -> "ATMOS"
-                else -> null
-            }
+    // At most three distinct visible labels, in original stream order. Stop as soon as
+    // the output is complete rather than mapping, deduplicating and slicing every property.
+    var first: String? = null
+    var second: String? = null
+    for (property in MediaItemStreamProperties(item)) {
+        val label = property.label
+        val highlight = when {
+            label.contains("DOLBY VISION", ignoreCase = true) -> label
+            label.startsWith("HDR", ignoreCase = true) -> label
+            label.equals("HLG", ignoreCase = true) -> label
+            label.contains("ATMOS", ignoreCase = true) -> "ATMOS"
+            else -> continue
         }
-        .distinct()
-        .take(3)
-    return highlights.joinToString(" · ")
+        if (highlight == first || highlight == second) continue
+        if (first == null) first = highlight
+        else if (second == null) second = highlight
+        else return "$first · $second · $highlight"
+    }
+    return if (second != null) "$first · $second" else first.orEmpty()
 }
 
 @Composable
@@ -516,7 +521,7 @@ private fun PosterLabels(item: MediaItem, focused: Boolean, reserveEpisodeLines:
     )
     // Episodes read like Plex: series title, episode name, then season and episode number.
     // Seasons carry the series poster title; their own name ("Season 1") is what tells them apart.
-    val episodeTitle = item.title.takeIf { item.type in setOf("episode", "season") && it.isNotBlank() && it != item.posterTitle }
+    val episodeTitle = item.title.takeIf { (item.type == "episode" || item.type == "season") && it.isNotBlank() && it != item.posterTitle }
     val secondary = buildList {
         when (item.type) {
             "episode" -> seasonEpisodeLabel(item)?.let(::add)
@@ -534,7 +539,7 @@ private fun PosterLabels(item: MediaItem, focused: Boolean, reserveEpisodeLines:
     if (secondary.isNotBlank()) MetadataLabel(secondary)
     if (reserveEpisodeLines) {
         // Keeps the row height stable while tiles with and without an episode line scroll past.
-        repeat(2 - listOfNotNull(episodeTitle, secondary.takeIf { it.isNotBlank() }).size) { SecondaryLabel("") }
+        repeat(2 - (if (episodeTitle != null) 1 else 0) - (if (secondary.isNotBlank()) 1 else 0)) { SecondaryLabel("") }
     }
 }
 

@@ -1,0 +1,27 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -480,4 +480,11 @@
+ void VulkanBackend::recordNativePresentResult(std::size_t index, VkResult result) {
++    // Both hardware and software WSI must latch device loss before waiting
++    // on a rendering fence. This also abandons both WSI payload ledgers.
++    // Present-fence support is not required for this fatal error handling.
++    if (result == VK_ERROR_DEVICE_LOST) {
++        checkFrameResult(result, "present frame");
++        return;
++    }
+     if (!nativePresentFencesEnabled) return;
+     // These results enqueue presentation queue operations even if the
+     // presentation engine rejects the image. OOM leaves the fence untouched.
+@@ -2280,8 +2287,8 @@
+         recordNativePresentResult(index, presented);
+     }
++    // On device loss, keep the imported source pinned until shutdown.
++    if (hasFatalError()) return false;
+     if (!waitForSlotFrame(slot) || !source->retireRead(true)) return false;
+     if (!recorded || (presented != VK_SUCCESS && presented != VK_SUBOPTIMAL_KHR)) {
+-        if (presented == VK_ERROR_DEVICE_LOST)
+-            return checkFrameResult(presented, "present software Vulkan frame");
+         disableNativeSdrSwapchain("software Vulkan shader or present failed; GLES retained");
+         return !hasFatalError();
+     }

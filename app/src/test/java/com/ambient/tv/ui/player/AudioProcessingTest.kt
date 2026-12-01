@@ -40,6 +40,24 @@ class AudioProcessingTest {
         assertTrue(frame[0] > 0.05f)
     }
 
+    @Test fun unrelatedProfileChangesDoNotResetActiveDspHistory() {
+        val options = AudioOptions(eqEnabled = true, eqDb = List(10) { if (it == 4) 6 else 0 },
+            night = true, normalize = true)
+        val reference = PcmAudioDsp(48000, 2)
+        val changed = PcmAudioDsp(48000, 2)
+        reference.configure(options)
+        changed.configure(options)
+        repeat(48000) { n ->
+            if (n == 24000) changed.configure(options.copy(maintainDownmixVolume = true, upmix = true))
+            val sample = (0.7 * sin(2 * PI * 1000 * n / 48000)).toFloat()
+            val expected = floatArrayOf(sample, -sample)
+            val actual = expected.copyOf()
+            reference.process(expected)
+            changed.process(actual)
+            assertArrayEquals(expected, actual, 0f)
+        }
+    }
+
     @Test fun eqBoostIsFrequencySelectiveAndStable() {
         fun rms(hz: Double): Double {
             val dsp = PcmAudioDsp(48000, 1)

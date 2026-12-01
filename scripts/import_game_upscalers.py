@@ -113,9 +113,27 @@ varying highp vec2 vTexCoord;
 """ + common + fragment + "\n#endif\n"
 
 
+def adapt_xsal_2x(source: str) -> str:
+    """Use reciprocals for xSaL's positive texture dimensions; retain all four taps."""
+    source = adapt_glsl(source)
+    # The pinned shader calculates quarter-texel offsets from TextureSize.
+    # A reciprocal avoids two general pow operations per fragment without
+    # adding varyings, changing the pixel grid, or reducing filter support.
+    for axis in ("x", "y"):
+        original = f"pow(texsize.{axis}, -1.0) * 0.25"
+        replacement = f"(1.0 / texsize.{axis}) * 0.25"
+        if source.count(original) != 1:
+            raise ValueError(f"xSaL quarter-texel expression changed: {axis}")
+        source = source.replace(original, replacement)
+    return source
+
+
 def adapted_sources() -> dict[str, str]:
     result = {}
     for name, source in originals().items():
+        if name == "XSAL_2X":
+            result[name] = adapt_xsal_2x(source)
+            continue
         result[name] = adapt_super_2xsai(source) if name == "SUPER_2XSAI" else adapt_glsl(source)
     result["STOCK"] = STOCK
     return result

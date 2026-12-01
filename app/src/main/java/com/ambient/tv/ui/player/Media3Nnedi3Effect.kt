@@ -5,7 +5,6 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
@@ -31,17 +30,15 @@ internal fun media3Nnedi3Stages(source: String): List<Media3Nnedi3Stage>? {
     if (positions.size != 4) return null
     val expected = listOf("double_y", "combine_y", "double_x", "combine_x")
     val stages = positions.mapIndexed { i, pos ->
-        val block = source.substring(pos, positions.getOrNull(i + 1) ?: source.length)
-        val lines = block.lines()
-        val desc = lines.first()
+        val block = media3HookBlock(source, pos, positions.getOrNull(i + 1) ?: source.length, rawSaves = true)
+        val desc = block.firstLine
         if (!desc.contains("(" + expected[i] + ",")) return null
-        val bindings = lines.filter { it.startsWith("//!BIND ") }
-            .map { it.removePrefix("//!BIND ").trim() }
-        val save = lines.filter { it.startsWith("//!SAVE ") }
+        val bindings = block.bindings
+        val save = block.saves
         val expectedBindings = if (i % 2 == 0) listOf("HOOKED") else listOf("HOOKED", "nnedi3_int")
         if (bindings != expectedBindings || save !=
             (if (i % 2 == 0) listOf("//!SAVE nnedi3_int") else emptyList<String>())) return null
-        val body = lines.filterNot { it.startsWith("//!") }.joinToString("\n").trim()
+        val body = block.body
         if (!body.contains("vec4 hook()") || (i % 2 == 0) != body.contains("intBitsToFloat") ||
             "gl_FragColor" in body || "#version" in body) return null
         Media3Nnedi3Stage(expected[i], body)
@@ -120,6 +117,8 @@ internal class Media3Nnedi3Effect(
     private val key: String,
     private val outputWidth: Int,
     private val outputHeight: Int,
+    // Keep an explicit reference path for the same-device GPU parity audit.
+    private val preferSingleChannel: Boolean = true,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) ==
@@ -140,19 +139,28 @@ internal class Media3Nnedi3Effect(
             throw VideoFrameProcessingException("Invalid NNEDI3 model " + key)
         val stages = media3Nnedi3Stages(text)
             ?: throw VideoFrameProcessingException("Unrecognized NNEDI3 hooks " + key)
-        return Media3Nnedi3Program(stages, outputWidth, outputHeight)
+        return Media3Nnedi3Program(stages, outputWidth, outputHeight, preferSingleChannel)
     }
 }
 
-private class Media3Nnedi3Program(
+internal class Media3Nnedi3Program(
     stages: List<Media3Nnedi3Stage>,
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val preferSingleChannel: Boolean,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
-    private val programs: List<GlProgram> = stages.map { stage ->
-        media3GlProgram(media3Nnedi3Fragment(stage), NNEDI3_VERTEX_ES3)
+    private val shaderResources = Media3ShaderResources()
+    private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+    private val programs: List<Media3GraphPass> = shaderResources.build {
+        stages.mapIndexed { i, stage ->
+            val names = if (i % 2 == 0) listOf("uHooked") else listOf("uHooked", "uPredict")
+            Media3GraphPass.create(this, vertices, media3Nnedi3Fragment(stage), names,
+                BooleanArray(names.size) { it == 0 && i < 2 }, vertex = NNEDI3_VERTEX_ES3,
+                sizeName = "uHookedSize", encodedName = "uEncodedRgb")
+        }
     }
-    private val composition = media3GlProgram("""#version 300 es
+    private val composition = shaderResources.build {
+        Media3GraphPass.create(this, vertices,"""#version 300 es
 precision highp float;
 in vec2 vTexSamplingCoord;
 uniform sampler2D uSource;
@@ -165,36 +173,63 @@ void main() {
     float prediction = texture(uNnedi, vTexSamplingCoord).r;
     nnColor = vec4(pow(clamp(encoded + vec3(prediction - base), 0.0, 1.0), vec3(2.2)), 1.0);
 }
-""", NNEDI3_VERTEX_ES3)
-
+""", listOf("uSource", "uNnedi"), booleanArrayOf(true, false), vertex = NNEDI3_VERTEX_ES3)
+    }
     private val targets = mutableListOf<Media3Intermediate>()
+    internal val intermediateFormats: List<Media3IntermediateFormat>
+        get() {
+            check(targets.size == 4)
+            return targets.map { checkNotNull(it.format) }
+        }
     private var width = 1
     private var height = 1
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
+    private var targetResources: Media3ShaderResources? = null
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        // The GL program owns its targets for this context. Same-geometry
+        // configure calls do not invalidate them; every pass rewrites its output.
+        if (targets.size == 4 && width == inputWidth && height == inputHeight) {
+            val (outW, outH) = media3FitSize(width, height, targetWidth, targetHeight)
+            return Size(outW, outH)
+        }
         clearTargets()
         width = inputWidth
         height = inputHeight
         val max = media3MaxTextureSize()
         if (inputWidth.toLong() * 2L > max || inputHeight.toLong() * 2L > max)
             throw VideoFrameProcessingException("NNEDI3 2x target exceeds GPU texture limit")
+        val owner = Media3ShaderResources()
+        targetResources = owner
         try {
-            targets += media3Intermediate(width, height, false)       // predict missing Y rows
-            targets += media3Intermediate(width, height * 2, false)   // interleaved Y
-            targets += media3Intermediate(width, height * 2, false)   // predict missing X columns
-            targets += media3Intermediate(width * 2, height * 2, false) // interleaved X
+            val capabilities = media3CurrentGlCapabilities()
+            es3 = capabilities.es3
+            // The pinned LUMA hooks only consume red: inference reads .x, the
+            // combine passes forward a sample unchanged, and composition reads .r.
+            // R16F retains the exact red precision and filtering contract, while
+            // dropping the three channels that no downstream consumer observes.
+            // If unavailable, keep the same RGBA16F / RGBA8 allocation policy.
+            fun allocate(w: Int, h: Int) = owner.acquire({
+                if (preferSingleChannel) media3NeuralLumaIntermediate(w, h, allowCompatibleFallback = true)
+                else media3Intermediate(w, h, false, capabilities)
+            }, Media3Intermediate::release)
+            targets += allocate(width, height)         // predict missing Y rows
+            targets += allocate(width, height * 2)     // interleaved Y
+            targets += allocate(width, height * 2)     // predict missing X columns
+            targets += allocate(width * 2, height * 2) // interleaved X
             programs.forEachIndexed { i, program ->
                 val sourceHeight = if (i < 2) height else height * 2
-                program.setFloatsUniformIfPresent("uHookedSize", floatArrayOf(width.toFloat(), sourceHeight.toFloat()))
-                program.setFloatsUniformIfPresent("uEncodedRgb", floatArrayOf(if (i < 2) 1f else 0f))
-                if (i >= 2) program.setSamplerTexIdUniform("uHooked", targets[1].texture, 0)
+                program.configure(width, sourceHeight, if (i < 2) 1f else 0f)
+                if (i >= 2) program.setTexture(0, targets[1].texture)
                 if (i == 1 || i == 3) {
-                    program.setSamplerTexIdUniform("uPredict", targets[if (i == 1) 0 else 2].texture, 1)
+                    program.setTexture(1, targets[if (i == 1) 0 else 2].texture)
                 }
             }
-            composition.setSamplerTexIdUniform("uNnedi", targets[3].texture, 1)
+            composition.configure(width, height)
+            composition.setTexture(1, targets[3].texture)
         } catch (t: Throwable) {
-            clearTargets()
+            media3ShaderRollback(t) { clearTargets() }
             throw t
         }
         val (outW, outH) = media3FitSize(width, height, targetWidth, targetHeight)
@@ -202,46 +237,36 @@ void main() {
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val originalFbo = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0)
-        }[0]
-        val viewport = IntArray(4).also {
-            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0)
-        }
         try {
-            media3LinearFilter(inputTexId)
-            targets.forEachIndexed { i, out ->
-                val outWidth = if (i == 3) width * 2 else width
-                val outHeight = if (i == 0) height else height * 2
-                GlUtil.focusFramebufferUsingCurrentContext(out.fbo, outWidth, outHeight)
-                val p = programs[i]
-                p.use()
-                if (i < 2) p.setSamplerTexIdUniform("uHooked", inputTexId, 0)
-                media3DrawQuad(p)
+            frameTargets.render(es3) {
+                media3LinearFilter(inputTexId)
+                targets.forEachIndexed { i, out ->
+                    val outWidth = if (i == 3) width * 2 else width
+                    val outHeight = if (i == 0) height else height * 2
+                    focus(out.fbo, outWidth, outHeight)
+                    programs[i].draw(inputTexId)
+                }
+                output()
+                media3LinearFilter(targets[3].texture)
+                composition.draw(inputTexId)
             }
-            GlUtil.focusFramebufferUsingCurrentContext(originalFbo, viewport[2], viewport[3])
-            media3LinearFilter(targets[3].texture)
-            composition.use()
-            composition.setSamplerTexIdUniform("uSource", inputTexId, 0)
-            media3DrawQuad(composition)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
-        } finally {
-            GlUtil.focusFramebufferUsingCurrentContext(originalFbo, viewport[2], viewport[3])
         }
     }
 
     private fun clearTargets() {
-        targets.forEach(Media3Intermediate::release)
+        val old = targetResources
+        targetResources = null
         targets.clear()
+        old?.release()
     }
 
     override fun release() {
-        super.release()
         try {
-            clearTargets()
-            programs.forEach(GlProgram::delete)
-            composition.delete()
-        } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
+            media3ReleaseShaderResources({ super.release() }, { clearTargets() }, { shaderResources.release() })
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
     }
 }

@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
@@ -101,13 +104,9 @@ fun BoxScope.TvhReferencePlayerChrome(
     visualizerSelected: Boolean = false,
     sleepSelected: Boolean = false,
     settingsSelected: Boolean = false,
+    positionState: State<Long>? = null,
 ) {
     val osd = com.ambient.tv.ui.player.rememberPlayerOsdController()
-    val nowSeconds = System.currentTimeMillis() / 1000L
-    val liveEventDurationMs = nowEvent?.durationSeconds?.times(1000L) ?: 0L
-    val liveEventPositionMs = nowEvent?.let {
-        ((nowSeconds - it.startEpochSeconds).coerceAtLeast(0L) * 1000L)
-    } ?: 0L
     val title = nowEvent?.title ?: source.title
     val subtitle = nowEvent?.subtitle?.takeIf { it.isNotBlank() }
         ?: source.subtitle?.takeIf { it.isNotBlank() }
@@ -121,9 +120,11 @@ fun BoxScope.TvhReferencePlayerChrome(
     val resolvedArtwork = androidx.compose.runtime.remember(primaryArtwork, context) {
         com.ambient.tv.ui.common.preferCachedTmdbCardVariant(context, primaryArtwork)
     }
-    val fallbacks = (listOfNotNull(primaryArtwork) + artworkFallbackUrls + listOfNotNull(nowEvent?.imageUrl, channel?.iconUrl))
-        .filter { it.isNotBlank() && it != resolvedArtwork }
-        .distinct()
+    val fallbacks = remember(primaryArtwork, artworkFallbackUrls, nowEvent?.imageUrl, channel?.iconUrl, resolvedArtwork) {
+        (listOfNotNull(primaryArtwork) + artworkFallbackUrls + listOfNotNull(nowEvent?.imageUrl, channel?.iconUrl))
+            .filter { it.isNotBlank() && it != resolvedArtwork }
+            .distinct()
+    }
 
     ReferencePlayerOverlayBackground()
     ReferencePlayerClock(
@@ -147,8 +148,20 @@ fun BoxScope.TvhReferencePlayerChrome(
         )
 
         // The same controls serve local Timeshift and the growing server recording.
-        val timeshiftAnchor = com.ambient.tv.livetv.LiveTimeshift.anchor.collectAsState().value
-        val timeshiftSeek = com.ambient.tv.livetv.LiveTimeshift.seekHandler
+        val livePositionMs = if (source.isLive) positionState?.value ?: positionMs else 0L
+        val timeshiftAnchor = if (source.isLive) com.ambient.tv.livetv.LiveTimeshift.anchor.collectAsState().value else null
+        // The visible live timeline must advance even when the decoder reports the same
+        // position (pause, buffering, or a stream with no meaningful transport clock).
+        val liveClock = if (source.isLive && (nowEvent != null || timeshiftAnchor != null))
+            rememberTvhLiveClock(source.url, timeshiftAnchor).value else null
+        // The timer triggers recomposition; actual transport ticks still use the precise wall time.
+        val nowMs = System.currentTimeMillis()
+        val nowSeconds = nowMs / 1000L
+        val liveEventDurationMs = nowEvent?.durationSeconds?.times(1000L) ?: 0L
+        val liveEventPositionMs = nowEvent?.let {
+            ((nowSeconds - it.startEpochSeconds).coerceAtLeast(0L) * 1000L)
+        } ?: 0L
+        val timeshiftSeek = if (source.isLive) com.ambient.tv.livetv.LiveTimeshift.seekHandler else null
         val shiftable = source.isLive && timeshiftAnchor != null && timeshiftSeek != null
         val changingChannel = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
         val hadTimeshift = remember { mutableStateOf(shiftable) }
@@ -158,19 +171,24 @@ fun BoxScope.TvhReferencePlayerChrome(
         val showTimeshift = shiftable || (source.isLive && changingChannel && hadTimeshift.value)
         // A player that reports stream timestamps instead of time since start would put the picture
         // in the future: the position is bounded by the time since the stream was opened.
-        val sinceAnchor = (System.currentTimeMillis() - (timeshiftAnchor ?: 0L)).coerceAtLeast(0L)
-        val watchedWallMs = (timeshiftAnchor ?: 0L) + positionMs.coerceIn(0L, sinceAnchor)
+        val sinceAnchor = (nowMs - (timeshiftAnchor ?: 0L)).coerceAtLeast(0L)
+        val watchedWallMs = (timeshiftAnchor ?: 0L) + livePositionMs.coerceIn(0L, sinceAnchor)
         val seekBuffer = com.ambient.tv.livetv.LiveTimeshift.current
         val recordingPlayback = seekBuffer?.recordingId != null
-        val behindMs = if (shiftable) ((seekBuffer?.liveWallMs ?: System.currentTimeMillis()) - watchedWallMs).coerceAtLeast(0L) else 0L
+        val behindMs = if (shiftable) ((seekBuffer?.liveWallMs ?: nowMs) - watchedWallMs).coerceAtLeast(0L) else 0L
         val shifted = behindMs > TIMESHIFT_LIVE_TOLERANCE_MS
         // Ticks with the buffer, so the button turns active while playback is paused.
-        val liveJumpAvailable = jumpToLiveAvailable(source.isLive, positionMs)
+        val liveJumpAvailable = canJumpToLive(source.isLive, timeshiftAnchor, livePositionMs,
+            liveClock?.edgeMs, timeshiftSeek != null, liveClock?.finished == true)
         val liveJumpActive = shiftable && liveJumpAvailable && !changingChannel
+        // For recordings, the buttons depend only on crossing a timeline endpoint.
+        val recordingSeek = if (!source.isLive) {
+            rememberRecordingSeekAvailability(positionState, positionMs, durationMs).value
+        } else RecordingSeekAvailability.NONE
         val canSeekBack = if (source.isLive) shiftable && !changingChannel &&
-            watchedWallMs > (seekBuffer?.oldestWallMs ?: watchedWallMs) else durationMs > 0L && positionMs > 0L
+            watchedWallMs > (seekBuffer?.oldestWallMs ?: watchedWallMs) else recordingSeek.back
         val canSeekForward = if (source.isLive) shiftable && !changingChannel &&
-            watchedWallMs < (seekBuffer?.liveWallMs ?: watchedWallMs) else durationMs > 0L && positionMs < durationMs
+            watchedWallMs < (seekBuffer?.liveWallMs ?: watchedWallMs) else recordingSeek.forward
         PlayerTimelineSlot {
             Column(verticalArrangement = Arrangement.spacedBy(com.ambient.tv.ui.mobile.deviceDp(13.dp, 6.dp))) {
                 if (source.isLive) {
@@ -224,7 +242,7 @@ fun BoxScope.TvhReferencePlayerChrome(
                     }
                 } else {
                     TvPlayerSeekBar(
-                        positionMs = positionMs,
+                        positionMs = positionState?.value ?: positionMs,
                         durationMs = durationMs,
                         onSeekBy = onSeekBy,
                         onInteraction = osd::interact,
@@ -243,7 +261,7 @@ fun BoxScope.TvhReferencePlayerChrome(
                         positionMs = watchedWallMs.coerceIn(oldest, edge) - oldest,
                         durationMs = (edge - oldest).coerceAtLeast(0L),
                         interactive = shiftable,
-                        onSeekBy = { delta -> if (shiftable) seekLiveTimeshiftBy(positionMs, delta) },
+                        onSeekBy = { delta -> if (shiftable) seekLiveTimeshiftBy(positionState?.value ?: positionMs, delta) },
                         onInteraction = osd::interact,
                         onTogglePlayback = onTogglePlayback,
                         onPlay = { if (!playing) onTogglePlayback() },
@@ -301,7 +319,7 @@ fun BoxScope.TvhReferencePlayerChrome(
                 if (source.isLive) {
                     PlayerIconButton(Icons.Filled.SkipPrevious, stringResource(R.string.tvh_previous_channel), { onZap(-1) }, enabled = canZap && !changingChannel, osd = com.ambient.tv.ui.player.OsdButton.ZAP)
                     if (showTimeshift) PlayerIconButton(Icons.Filled.FastRewind, stringResource(R.string.player_seek_back, seekJumpSeconds), {
-                        if (canSeekBack) seekLiveTimeshiftBy(positionMs, -com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(seekJumpMs))
+                        if (canSeekBack) seekLiveTimeshiftBy(positionState?.value ?: positionMs, -com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(seekJumpMs))
                     }, enabled = canSeekBack, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
                 } else {
                     PlayerIconButton(Icons.Filled.FastRewind, stringResource(R.string.player_seek_back, seekJumpSeconds), { if (canSeekBack) onSeekBy(-com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(seekJumpMs)) }, enabled = canSeekBack, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
@@ -333,7 +351,7 @@ fun BoxScope.TvhReferencePlayerChrome(
                 if (source.isLive) {
                     if (showTimeshift) {
                         PlayerIconButton(Icons.Filled.FastForward, stringResource(R.string.player_seek_forward, seekJumpSeconds), {
-                            if (canSeekForward) seekLiveTimeshiftBy(positionMs, com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(seekJumpMs))
+                            if (canSeekForward) seekLiveTimeshiftBy(positionState?.value ?: positionMs, com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(seekJumpMs))
                         }, enabled = canSeekForward, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
                         // Stays in place while live (dimmed), so the row does not shift and focus is kept.
                         PlayerIconButton(
@@ -374,6 +392,30 @@ fun BoxScope.TvhReferencePlayerChrome(
     }
 }
 
+/** A recording's button availability changes only at an endpoint, not on normal ticks. */
+internal enum class RecordingSeekAvailability(val back: Boolean, val forward: Boolean) {
+    NONE(false, false), BACK(true, false), FORWARD(false, true), BOTH(true, true),
+}
+
+internal fun recordingSeekAvailability(positionMs: Long, durationMs: Long): RecordingSeekAvailability =
+    when {
+        durationMs <= 0L -> RecordingSeekAvailability.NONE
+        positionMs <= 0L -> RecordingSeekAvailability.FORWARD
+        positionMs >= durationMs -> RecordingSeekAvailability.BACK
+        else -> RecordingSeekAvailability.BOTH
+    }
+
+@Composable
+internal fun rememberRecordingSeekAvailability(
+    positionState: State<Long>?,
+    positionMs: Long,
+    durationMs: Long,
+): State<RecordingSeekAvailability> = remember(positionState, positionMs, durationMs) {
+    derivedStateOf(structuralEqualityPolicy()) {
+        recordingSeekAvailability(positionState?.value ?: positionMs, durationMs)
+    }
+}
+
 private fun formatTvhChromeClock(epochSeconds: Long): String =
     java.time.Instant.ofEpochSecond(epochSeconds)
         .atZone(java.time.ZoneId.systemDefault())
@@ -406,6 +448,7 @@ internal fun liveOsdHandover(
         nowEvent = programme?.first,
         nextEvent = programme?.second,
         positionMs = 0L,
+        positionState = null,
         durationMs = 0L,
         playing = false,
         loading = true,
@@ -458,6 +501,8 @@ internal data class LiveOsdModel(
     val settingsSelected: Boolean = false,
     /** VLC: a short note about a track change, shown at the top of the OSD. */
     val message: String? = null,
+    /** A clock owned by this renderer/source; a pending channel handover clears it. */
+    val positionState: State<Long>? = null,
 ) : com.ambient.tv.ui.player.PlayerOsdSpec {
     override val sourceIdentity: String? get() = channel?.uuid
 
@@ -485,6 +530,7 @@ internal data class LiveOsdModel(
                 nowEvent = nowEvent,
                 nextEvent = nextEvent,
                 positionMs = positionMs,
+                positionState = positionState,
                 durationMs = timelineDurationMs,
                 playing = playing,
                 loading = loading,

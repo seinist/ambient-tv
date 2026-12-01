@@ -22,6 +22,7 @@ set -euo pipefail
 #   ./scripts/build_mpv_android.sh --clean
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$ROOT_DIR/scripts/mpv_runtime_stamp.sh"
 EXTERNAL_VERSIONS="$ROOT_DIR/gradle/external-versions.properties"
 external_version() { local key="$1"; sed -n "s/^${key}=//p" "$EXTERNAL_VERSIONS" | head -n 1; }
 [[ -f "$EXTERNAL_VERSIONS" ]] || { echo "Missing $EXTERNAL_VERSIONS" >&2; exit 1; }
@@ -194,7 +195,7 @@ bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" mpv "$BUILDSCRIPTS/deps/mpv"
 # The Vulkan pass patches these reusable upstream scripts in place. Restore the
 # bootstrap configuration before rebuilding dependencies (including after --clean),
 # when glslang/SPIRV may not yet exist in the architecture's prefix.
-sed -i 's/--enable-vulkan/--disable-vulkan/' "$BUILDSCRIPTS/scripts/ffmpeg.sh"
+python3 "$ROOT_DIR/scripts/prepare_mpv_build_mode.py" "$BUILDSCRIPTS" bootstrap
 sed -i 's/build=_vulkan\$ndk_suffix/build=_build$ndk_suffix/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
 sed -i 's/-Dvulkan=.*-Ddemos=false/-Dvulkan=disabled -Dglslang=disabled -Dshaderc=disabled -Ddemos=false/' \
@@ -205,62 +206,15 @@ sed -i 's/-Dmanpage-build=disabled.*/-Dmanpage-build=disabled -Dvulkan=disabled/
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
 MPV_ANDROID_ABIS="${MPV_ANDROID_ABIS:-arm64 armv7l x86 x86_64}"
+. "$ROOT_DIR/scripts/mpv_ndk_toolchain.sh"
+mpv_ndk_resolve "$BUILDSCRIPTS" "$ANDROID_API" $MPV_ANDROID_ABIS
+NDK_DIR="$MPV_NDK_DIR"
+TOOLCHAIN="$MPV_NDK_TOOLCHAIN"
+export ANDROID_NDK_HOME="$NDK_DIR" ANDROID_NDK_ROOT="$NDK_DIR"
 for arch in $MPV_ANDROID_ABIS; do
   case "$arch" in arm64|armv7l|x86|x86_64) ;; *) echo "Invalid MPV architecture: $arch" >&2; exit 1 ;; esac
   (cd "$BUILDSCRIPTS"; ./buildall.sh --arch "$arch" mpv)
 done
-
-find_ndk() {
-  local sdk_root="$BUILDSCRIPTS/sdk"
-  local sdk="$sdk_root/android-sdk-linux"
-  local candidate
-
-  if [[ -n "${ANDROID_NDK_HOME:-}" && -d "$ANDROID_NDK_HOME" ]]; then
-    printf '%s\n' "$ANDROID_NDK_HOME"
-    return 0
-  fi
-  if [[ -n "${ANDROID_NDK_ROOT:-}" && -d "$ANDROID_NDK_ROOT" ]]; then
-    printf '%s\n' "$ANDROID_NDK_ROOT"
-    return 0
-  fi
-
-  # mpv-android creates sdk/android-ndk-<rev> either as a real directory or
-  # as a symlink to android-sdk-linux/ndk/<version>. `find -type d` does not
-  # match a symlink, which made the old detection miss a perfectly valid NDK.
-  for candidate in "$sdk_root"/android-ndk-*; do
-    if [[ -d "$candidate" ]]; then
-      readlink -f "$candidate" 2>/dev/null || printf '%s\n' "$candidate"
-      return 0
-    fi
-  done
-
-  if [[ -d "$sdk/ndk" ]]; then
-    candidate="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-    if [[ -n "$candidate" ]]; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
-  fi
-
-  return 1
-}
-
-NDK_DIR="$(find_ndk || true)"
-[[ -n "$NDK_DIR" && -d "$NDK_DIR" ]] || {
-  echo "Android NDK not found after upstream SDK download. Looked under: $BUILDSCRIPTS/sdk" >&2
-  find "$BUILDSCRIPTS/sdk" -maxdepth 4 -type d -o -type l 2>/dev/null | sed -n '1,120p' >&2 || true
-  exit 1
-}
-
-case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64) HOST_TAG="linux-x86_64" ;;
-  Darwin-x86_64) HOST_TAG="darwin-x86_64" ;;
-  Darwin-arm64) HOST_TAG="darwin-arm64" ;;
-  *) echo "Unsupported NDK host architecture: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
-esac
-
-TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/$HOST_TAG"
-[[ -d "$TOOLCHAIN" ]] || { echo "NDK LLVM toolchain not found: $TOOLCHAIN" >&2; exit 1; }
 
 install_arch() {
   local upstream_arch="$1"
@@ -278,6 +232,7 @@ install_arch() {
   [[ -f "$prefix/include/mpv/client.h" ]] || { echo "libmpv headers missing: $prefix/include/mpv/client.h" >&2; exit 1; }
 
   mkdir -p "$dest"
+  mpv_runtime_invalidate "$dest"
   # Replace previous MPV/FFmpeg payloads only — leave projectM/Spotify libs intact.
   rm -f "$dest"/libmpv.so "$dest"/libambientmpv.so     "$dest"/libavcodec.so "$dest"/libavdevice.so "$dest"/libavfilter.so     "$dest"/libavformat.so "$dest"/libavutil.so     "$dest"/libswresample.so "$dest"/libswscale.so "$dest"/libpostproc.so
 
@@ -292,7 +247,7 @@ install_arch() {
     -I"$prefix/include" \
     "$ROOT_DIR/native/ambientmpv/ambientmpv.c" \
     -L"$prefix/lib" -lmpv -lavcodec -lavutil -ldl -llog \
-    -Wl,-z,defs -Wl,-soname,libambientmpv.so \
+    -Wl,-z,defs,-z,max-page-size=16384 -Wl,-soname,libambientmpv.so \
     -o "$dest/libambientmpv.so"
 
   [[ -f "$dest/libmpv.so" && -f "$dest/libambientmpv.so" ]] || {
@@ -301,11 +256,8 @@ install_arch() {
   }
 
   echo "Installed $android_abi native runtime:"
-  bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" --hash mpv > "$dest/.svp-mpv"
-  # build.sh rebuilds the shim when its source changes (see mpv_libs_ready).
-  sha256sum "$ROOT_DIR/native/ambientmpv/ambientmpv.c" | cut -d ' ' -f1 > "$dest/.ambientmpv-src"
-  bash "$ROOT_DIR/scripts/mpv_patch_hash.sh" > "$dest/.mpv-patches"
-    touch "$dest/.projectm-pcm"
+  python3 "$ROOT_DIR/scripts/verify_mpv_runtime_elf.py" "$dest" "$android_abi" "$TOOLCHAIN/bin/llvm-readelf"
+  mpv_runtime_publish "$ROOT_DIR" "$dest" 0 "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT"
   find "$dest" -maxdepth 1 -type f -name '*.so' -printf '  %f\n' 2>/dev/null || ls -1 "$dest"/*.so
 }
 
@@ -323,7 +275,9 @@ fi
 
 # Rendering and decoding support must survive the next normal native rebuild.
 if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
-  ANDROID_NDK_HOME="$NDK_DIR" MPV_BUILD_ROOT="$MPV_BUILD_ROOT" MPV_VULKAN_ABIS="${MPV_VULKAN_ABIS:-$MPV_ANDROID_ABIS}" bash "$ROOT_DIR/scripts/build_mpv_vulkan.sh"
+  ANDROID_NDK_HOME="$NDK_DIR" MPV_BUILD_ROOT="$MPV_BUILD_ROOT" MPV_ANDROID_REF="$MPV_ANDROID_REF" \
+    FFMPEG_REF="$FFMPEG_REF" MPV_FFMPEG_BUILD_COMMIT="$FFMPEG_COMMIT" \
+    MPV_VULKAN_ABIS="${MPV_VULKAN_ABIS:-$MPV_ANDROID_ABIS}" bash "$ROOT_DIR/scripts/build_mpv_vulkan.sh"
 fi
 
 echo

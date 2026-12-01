@@ -15,12 +15,7 @@ fn pq_index(v:f32)->u32{
 fn pq(v:vec3f)->vec3f{
     return vec3f(bitcast<f32>(pq_table[pq_index(v.x)].z),bitcast<f32>(pq_table[pq_index(v.y)].z),bitcast<f32>(pq_table[pq_index(v.z)].z));
 }
-fn pq_bin(v:vec3f)->vec3u{
-    return vec3u(pq_table[pq_index(v.x)].x,pq_table[pq_index(v.y)].x,pq_table[pq_index(v.z)].x);
-}
-fn pq_linear_max(v:vec3f)->u32{
-    return max(pq_table[pq_index(v.x)].y,max(pq_table[pq_index(v.y)].y,pq_table[pq_index(v.z)].y));
-}
+
 // Window tracking stays on the resident motion field. For each endpoint
 // use only blocks whose forward/reverse displacement agrees at the
 // displaced coordinate. Blend the two predictions according to their
@@ -316,36 +311,79 @@ fn ellipse_scanlines(@builtin(global_invocation_id) id:vec3u){
     }
     atomicStore(&words[dest+1u],right);
 }
+// Accumulate the quantized histogram and exact 1e-9 linear MaxRGB
+// from the same image load, LUT fetches and window selection.
+// Out-of-image lanes participate in the barriers with zero contribution.
+var<workgroup> selected_values:array<vec4u,64>;
 @compute @workgroup_size(8,8)
-fn collect(@builtin(global_invocation_id) id:vec3u){
-    if any(id.xy>=params.xy){return;}
-    let c=pq_bin(textureLoad(source,vec2i(id.xy),0).rgb);
+fn collect(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_index) lane:u32){
+    let valid=all(id.xy<params.xy);
+    var c=vec3u(0u);
+    var linear=0u;
+    if valid{
+        let rgb=textureLoad(source,vec2i(id.xy),0).rgb;
+        let r=pq_table[pq_index(rgb.x)];
+        let g=pq_table[pq_index(rgb.y)];
+        let b=pq_table[pq_index(rgb.z)];
+        c=vec3u(r.x,g.x,b.x);
+        linear=max(r.y,max(g.y,b.y));
+    }
     let bin=max(c.x,max(c.y,c.z));
     for(var w=0u;w<params.z;w++){
         let o=w*STRIDE;
-        let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
-        let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
-        var inside=true;
-        let span_base=atomicLoad(&words[o+71u]);
-        if span_base!=0u{
-            let span=span_base+2u*id.y;
-            inside=id.x>=atomicLoad(&words[span])&&id.x<atomicLoad(&words[span+1u]);
-        }else if atomicLoad(&words[o+67u])==1u{
-            // Every ellipse job allocates spans. Fail closed if its contract
-            // is broken; never inline the wide selector into pixel kernels.
-            inside=false;
+        var value=vec4u(0u);
+        if valid{
+            // Host validation requires the first window to cover the
+            // entire picture; tracking and ellipse geometry never alter it.
+            var inside=true;
+            if w!=0u{
+                let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
+                let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
+                inside=all(id.xy>=lo)&&all(id.xy<hi);
+                let span_base=atomicLoad(&words[o+71u]);
+                if inside&&span_base!=0u{
+                    let span=span_base+2u*id.y;
+                    inside=id.x>=atomicLoad(&words[span])&&id.x<atomicLoad(&words[span+1u]);
+                }else if span_base==0u&&atomicLoad(&words[o+67u])==1u{
+                    // Fail closed on missing ellipse spans.
+                    inside=false;
+                }
+            }
+            if inside{
+                atomicAdd(&hist[w*BINS+bin],1u);
+                value=vec4u(c,linear);
+            }
         }
-        if inside&&all(id.xy>=lo)&&all(id.xy<hi){
-            atomicMax(&words[o+20u],c.x);
-            atomicMax(&words[o+21u],c.y);
-            atomicMax(&words[o+22u],c.z);
-            atomicAdd(&hist[w*BINS+bin],1u);
+        selected_values[lane]=value;
+        workgroupBarrier();
+        if lane==0u{
+            var low=0u;var high=0u;
+            var peak=vec3u(0u);
+            for(var i=0u;i<64u;i++){
+                let v=selected_values[i];
+                peak=max(peak,v.xyz);
+                if low>0xffffffffu-v.w{high+=1u;}
+                low+=v.w;
+            }
+            // Combine MaxSCL with the same reduction. Empty/black groups
+            // need no global maximum update; zero is the initialized value.
+            if peak.x!=0u{atomicMax(&words[o+20u],peak.x);}
+            if peak.y!=0u{atomicMax(&words[o+21u],peak.y);}
+            if peak.z!=0u{atomicMax(&words[o+22u],peak.z);}
+            // Preserve the previous two-word unsigned accumulation,
+            // including carries between independently scheduled groups.
+            if low!=0u||high!=0u{
+                let old=atomicAdd(&words[o+72u],low);
+                let carry=select(0u,1u,old>0xffffffffu-low);
+                atomicAdd(&words[o+73u],high+carry);
+            }
         }
+        workgroupBarrier();
     }
 }
 var<workgroup> totals:array<u32,64>;
 var<workgroup> starts:array<u32,64>;
-var<workgroup> peaks:array<u32,64>;
+var<workgroup> histogram_limit:u32;
 var<workgroup> pixels:u32;
 @compute @workgroup_size(64)
 fn summarize(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32){
@@ -353,27 +391,43 @@ fn summarize(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lan
     if w>=params.z{return;}
     let o=w*STRIDE;
     let base=w*BINS;
-    let begin=lane*1563u;
-    let end=min(begin+1563u,BINS);
-    var n=0u;var peak=0u;
-    for(var i=begin;i<end;i++){
-        let count=atomicLoad(&hist[base+i]);
-        n+=count;
-        if count>0u{peak=i;}
-    }
-    totals[lane]=n;peaks[lane]=peak;
-    workgroupBarrier();
+    // collect publishes exact channel maxima from the same selected
+    // pixels as the histogram. max(max(R),max(G),max(B)) is exactly the
+    // largest occupied MaxRGB bin (or zero for an empty window).
+    // Only one lane loads this bound and the brightest population.
     if lane==0u{
-        var all=0u;var highest=0u;
-        for(var i=0u;i<64u;i++){
-            starts[i]=all;all+=totals[i];highest=max(highest,peaks[i]);
-        }
-        pixels=all;
-        atomicStore(&words[o+39u],all);
+        let highest=min(BINS-1u,max(atomicLoad(&words[o+20u]),
+            max(atomicLoad(&words[o+21u]),atomicLoad(&words[o+22u]))));
+        histogram_limit=highest+1u;
         atomicStore(&words[o+40u],atomicLoad(&hist[base+highest]));
     }
     workgroupBarrier();
+    // Distribute even a dark scene across all lanes instead of assigning
+    // its small occupied range to just the first few fixed-size chunks.
+    let limit=histogram_limit;
+    let chunk=(limit+63u)/64u;
+    let begin=min(lane*chunk,limit);
+    let end=min(begin+chunk,limit);
+    var n=0u;
+    for(var i=begin;i<end;i++){
+        n+=atomicLoad(&hist[base+i]);
+    }
+    totals[lane]=n;
+    workgroupBarrier();
+    if lane==0u{
+        var all=0u;
+        for(var i=0u;i<64u;i++){
+            starts[i]=all;all+=totals[i];
+        }
+        pixels=all;
+        atomicStore(&words[o+39u],all);
+    }
+    workgroupBarrier();
     let count=atomicLoad(&words[o+4u]);
+    // Authored percentages are strictly increasing. The special 99.98%
+    // rank also preserves order. Each lane scans its range only once.
+    var cursor=begin;
+    var acc=starts[lane];
     for(var j=0u;j<count;j++){
         let pct=atomicLoad(&words[o+5u+j]);
         // ST 2094-40 section 8.5: 99 denotes the 99.98th percentile.
@@ -381,11 +435,11 @@ fn summarize(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lan
         let ordinary=(pixels/100u)*pct+((pixels%100u)*pct+99u)/100u;
         let rank=max(1u,select(ordinary,pixels-pixels/5000u,pct==99u));
         if rank>starts[lane]&&rank<=starts[lane]+n{
-            var acc=starts[lane];
-            for(var i=begin;i<end;i++){
-                acc+=atomicLoad(&hist[base+i]);
-                if acc>=rank{atomicStore(&words[o+24u+j],i);break;}
+            while acc<rank&&cursor<end{
+                acc+=atomicLoad(&hist[base+cursor]);
+                cursor+=1u;
             }
+            if acc>=rank{atomicStore(&words[o+24u+j],cursor-1u);}
         }
     }
 }
@@ -417,10 +471,25 @@ fn pq_luminance(v:vec3f)->u32{
     return min(1000000000u,pq_table[pq_index(v.x)+1u].x+
         pq_table[pq_index(v.y)+1u].y+pq_table[pq_index(v.z)+1u].z);
 }
-@compute @workgroup_size(8,8)
-fn bright_proxy(@builtin(global_invocation_id) id:vec3u){
-    let size=(params.xy+vec2u(4u))/5u;
-    if any(id.xy>=size){return;}
+fn proxy_luminance(id:vec2u,size:vec2u)->u32{
+    // Common HD/UHD geometry: both dimensions are exact multiples
+    // of five. Every source pixel in a proxy cell has equal area.
+    // Cancel the common area factor before summing, then divide by 25.
+    if all(params.xy%vec2u(5u)==vec2u(0u)){
+        let origin=id.xy*5u;
+        var sum=vec2u(0u);
+        for(var y=0u;y<5u;y++){
+            for(var x=0u;x<5u;x++){
+                let v=pq_luminance(textureLoad(source,vec2i(origin+vec2u(x,y)),0).rgb);
+                sum=wide_add(sum,vec2u(v,0u));
+            }
+        }
+        // 2^32 = 25*171798691 + 21. The high word is at most 5,
+        // so the remainder combination and rounded quotient fit u32.
+        let luminance=sum.y*171798691u+sum.x/25u+
+            (sum.x%25u+sum.y*21u+12u)/25u;
+        return luminance;
+    }
     // Rational boundaries expressed in units of proxy dimensions.
     let lo=id.xy*params.xy;
     let hi=(id.xy+vec2u(1u))*params.xy;
@@ -433,38 +502,63 @@ fn bright_proxy(@builtin(global_invocation_id) id:vec3u){
             total=wide_add(total,wide_mul(luminance,wx*wy));
         }
     }
-    let luminance=min(1000000000u,wide_div_round(total,params.x*params.y));
-    atomicStore(&hist[params.z*BINS+id.y*size.x+id.x],luminance);
+    return min(1000000000u,wide_div_round(total,params.x*params.y));
 }
+// The last histogram word, after the fully overwritten proxy cells,
+// holds the global proxy peak. The host clears just this word before use.
+// Both passes use bounded workgroup-local partials. No shaderInt64 or
+// subgroup-size assumptions; integer addition is order independent.
 var<workgroup> proxy_sums:array<vec2u,64>;
 var<workgroup> proxy_peaks:array<u32,64>;
-var<workgroup> proxy_peak:u32;
+fn add_summary_sum(o:u32,value:vec2u){
+    if value.x!=0u||value.y!=0u{
+        let old=atomicAdd(&words[o],value.x);
+        let carry=select(0u,1u,old>0xffffffffu-value.x);
+        atomicAdd(&words[o+1u],value.y+carry);
+    }
+}
+@compute @workgroup_size(8,8)
+fn bright_proxy(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_index) lane:u32){
+    let size=(params.xy+vec2u(4u))/5u;
+    let base=params.z*BINS;
+    var luminance=0u;
+    if all(id.xy<size){
+        luminance=proxy_luminance(id.xy,size);
+        atomicStore(&hist[base+id.y*size.x+id.x],luminance);
+    }
+    proxy_sums[lane]=vec2u(luminance,0u);
+    proxy_peaks[lane]=luminance;
+    workgroupBarrier();
+    for(var stride=32u;stride>0u;stride/=2u){
+        if lane<stride{
+            proxy_sums[lane]=wide_add(proxy_sums[lane],proxy_sums[lane+stride]);
+            proxy_peaks[lane]=max(proxy_peaks[lane],proxy_peaks[lane+stride]);
+        }
+        workgroupBarrier();
+    }
+    if lane==0u{
+        add_summary_sum(58u,proxy_sums[0]);
+        if proxy_peaks[0]!=0u{
+            atomicMax(&hist[base+size.x*size.y],proxy_peaks[0]);
+        }
+    }
+}
+
+// 256 proxy cells per group (four coalesced 64-lane stripes).
+// Dispatch ceil(proxy_count/256) groups after the host compute barrier.
 @compute @workgroup_size(64)
-fn bright_reduce(@builtin(local_invocation_index) lane:u32){
+fn bright_reduce(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32){
     let size=(params.xy+vec2u(4u))/5u;
     let n=size.x*size.y;
     let base=params.z*BINS;
-    var sum=vec2u(0u);var peak=0u;
-    for(var i=lane;i<n;i+=64u){
-        let v=atomicLoad(&hist[base+i]);
-        sum=wide_add(sum,vec2u(v,0u));peak=max(peak,v);
-    }
-    proxy_sums[lane]=sum;proxy_peaks[lane]=peak;
-    workgroupBarrier();
-    if lane==0u{
-        var all=vec2u(0u);var highest=0u;
-        for(var j=0u;j<64u;j++){all=wide_add(all,proxy_sums[j]);highest=max(highest,proxy_peaks[j]);}
-        proxy_peak=highest;
-        atomicStore(&words[58u],all.x);atomicStore(&words[59u],all.y);
-    }
-    workgroupBarrier();
+    let peak=atomicLoad(&hist[base+n]);
+    let first=group.x*256u+lane;
     var weight=vec2u(0u);
-    for(var i=lane;i<n;i+=64u){
+    for(var i=first;i<min(group.x*256u+256u,n);i+=64u){
         let v=atomicLoad(&hist[base+i]);
-        let eps=proxy_peak-v;
+        let eps=peak-v;
         // Exact weight numerator over 4e9: full through 1/255,
-        // zero from 5/255. The middle expression is modulo 2^32;
-        // its true nonnegative result fits u32.
+        // zero from 5/255. The middle expression is modulo 2^32.
         var w=0u;
         if eps<=3921568u{w=4000000000u;}
         else if eps<19607844u{w=705032704u-eps*255u;}
@@ -472,57 +566,14 @@ fn bright_reduce(@builtin(local_invocation_index) lane:u32){
     }
     proxy_sums[lane]=weight;
     workgroupBarrier();
+    for(var stride=32u;stride>0u;stride/=2u){
+        if lane<stride{
+            proxy_sums[lane]=wide_add(proxy_sums[lane],proxy_sums[lane+stride]);
+        }
+        workgroupBarrier();
+    }
     if lane==0u{
-        var all=vec2u(0u);
-        for(var j=0u;j<64u;j++){all=wide_add(all,proxy_sums[j]);}
-        atomicStore(&words[61u],all.x);atomicStore(&words[62u],all.y);
-        atomicStore(&words[63u],n);
-    }
-}
-
-// Section 8.4: accumulate linear MaxRGB before quantization to the
-// 1e-5 metadata grid. One 64-bit fixed-point sum per workgroup,
-// represented by two 32-bit words for devices without shaderInt64.
-var<workgroup> linear_values:array<u32,64>;
-@compute @workgroup_size(8,8)
-fn scene_linear_sum(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_index) lane:u32){
-    let valid=all(id.xy<params.xy);
-    var linear=0u;
-    if valid{
-        linear=pq_linear_max(textureLoad(source,vec2i(id.xy),0).rgb);
-    }
-    for(var w=0u;w<params.z;w++){
-        let o=w*STRIDE;
-        let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
-        let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
-        var value=0u;
-        if valid{
-        var inside=true;
-        let span_base=atomicLoad(&words[o+71u]);
-        if span_base!=0u{
-            let span=span_base+2u*id.y;
-            inside=id.x>=atomicLoad(&words[span])&&id.x<atomicLoad(&words[span+1u]);
-        }else if atomicLoad(&words[o+67u])==1u{
-            // Every ellipse job allocates spans. Fail closed if its contract
-            // is broken; never inline the wide selector into pixel kernels.
-            inside=false;
-        }
-        if inside&&all(id.xy>=lo)&&all(id.xy<hi){value=linear;}
-
-        }
-        linear_values[lane]=value;
-        workgroupBarrier();
-        if lane==0u{
-            var low=0u;var high=0u;
-            for(var i=0u;i<64u;i++){
-                let v=linear_values[i];
-                if low>0xffffffffu-v{high+=1u;}
-                low+=v;
-            }
-            let old=atomicAdd(&words[o+72u],low);
-            let carry=select(0u,1u,old>0xffffffffu-low);
-            atomicAdd(&words[o+73u],high+carry);
-        }
-        workgroupBarrier();
+        add_summary_sum(61u,proxy_sums[0]);
+        if group.x==0u{atomicStore(&words[63u],n);}
     }
 }

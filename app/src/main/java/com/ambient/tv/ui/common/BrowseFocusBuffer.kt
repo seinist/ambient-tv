@@ -8,9 +8,9 @@ internal class BrowseFocusBuffer {
     private val dirty = linkedSetOf<String>()
 
     @Synchronized fun update(page: String, itemKey: String, rowId: String?) {
-        val next = BrowseFocusSnapshot(itemKey, rowId)
-        if (latest[page] == next) return
-        latest[page] = next
+        val previous = latest[page]
+        if (previous?.itemKey == itemKey && previous.rowId == rowId) return
+        latest[page] = BrowseFocusSnapshot(itemKey, rowId)
         dirty += page
     }
 

@@ -74,8 +74,7 @@ fun TitleLogo(
     val maxHeightPx = with(density) { slotHeight.roundToPx() }
     val network = rememberArtworkNetworkAccess(logoUrl)
     val refresh = (context.applicationContext as? com.ambient.tv.AmbientTvApplication)?.mediaArtworkRefresh
-    val sourceVersion = refresh?.sources?.collectAsState()?.value
-    val address = remember(logoUrl, sourceVersion, refresh) { logoUrl?.let { refresh?.address(it) } }
+    val address = rememberArtworkAddress(logoUrl, emptyMap(), refresh)
     val refreshRevision = rememberArtworkRefresh(logoUrl, refresh, address)
     var successfulNetwork by remember(logoUrl, address?.imageKey, refreshRevision) {
         mutableStateOf<com.ambient.tv.network.ArtworkNetworkState?>(null)

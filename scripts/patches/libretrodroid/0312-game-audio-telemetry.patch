@@ -1,0 +1,280 @@
+diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
+--- a/src/main/cpp/audio.cpp
++++ b/src/main/cpp/audio.cpp
+@@ -20,3 +20,4 @@
+ #include "audio.h"
++#include "gameaudiotelemetry.h"
+ #include <algorithm>
+ #include <cmath>
+@@ -43,4 +44,6 @@
+ bool Audio::initializeStream() {
++    // Construct telemetry on the control owner, not the first data callback.
++    (void)gameAudioTelemetry();
+     LOGI("Using low latency stream: %d", audioLatencySettings->useLowLatencyStream);
+ 
+     int32_t audioBufferSize = computeAudioBufferSize();
+@@ -130,5 +133,6 @@
+ void Audio::stop() {
+     startRequested = false;
++    gameAudioTelemetry().inactive();
+     if (stream != nullptr)
+         stream->requestStop();
+ }
+@@ -145,4 +149,5 @@
+     if (streamCallback) streamCallback->generation.retire();
+     routeRecovery.retired();
++    gameAudioTelemetry().retire();
+     if (stream != nullptr) {
+         stream->stop();
+@@ -174,4 +179,20 @@
+         } else if (state == oboe::StreamState::Started) {
+             routeRecovery.started();
++            // Device queries stay on the control owner at its bounded probe cadence.
++            auto xruns = stream->getXRunCount();
++            int64_t delayUs = -1;
++            if (gameAudioTelemetry().timingEnabled()) {
++                const auto estimate = stream->calculateLatencyMillis();
++                if (estimate && std::isfinite(estimate.value()) &&
++                    estimate.value() >= 0.0 && estimate.value() <= 60000.0)
++                    delayUs = static_cast<int64_t>(std::llround(estimate.value() * 1000.0));
++            }
++            gameAudioTelemetry().publish(inputSampleRate, stream->getSampleRate(),
++                stream->getChannelCount(), stream->getFramesPerBurst(),
++                stream->getAudioApi() == oboe::AudioApi::AAudio ? 1 :
++                stream->getAudioApi() == oboe::AudioApi::OpenSLES ? 2 : 0,
++                stream->getDeviceId(), fifoBuffer->getBufferCapacityInFrames(),
++                fifoBuffer->getFullFramesAvailable(), stream->getBufferSizeInFrames(),
++                xruns ? xruns.value() : -1, delayUs);
+             return;
+         } else if (state == oboe::StreamState::Starting) {
+@@ -216,3 +237,6 @@
+     // inside retro_run. Keep emulating until the owner can recover the route.
+-    if (fifoBuffer) writeStereoPcm(*fifoBuffer, data, frames);
++    if (fifoBuffer && data && frames) {
++        const auto written = writeStereoPcm(*fifoBuffer, data, frames);
++        gameAudioTelemetry().recordWrite(frames, written);
++    }
+ }
+@@ -287,3 +311,4 @@
+ void Audio::processAudioBlock(void* audioData, int32_t numFrames) {
++    GameAudioCallbackTimer timing(gameAudioTelemetry());
+     const auto controls = callbackControls.snapshot();
+     const double playbackSpeed = controls.speed;
+@@ -332,6 +357,9 @@
+     // The unity resampler is an exact PCM copy. Read into the sink directly
+     // when the frame budgets agree and SoundTouch is bypassed.
++    int32_t actualRead = 0;
+     if (readUnityStereoPcm(*fifoBuffer, outputArray, currentFramesToSubmit,
+-                           numFrames, stretchActive)) {
++                           numFrames, stretchActive, &actualRead)) {
++        gameAudioTelemetry().recordRead(currentFramesToSubmit, actualRead, numFrames);
++        gameAudioTelemetry().recordResampleRatio(numFrames, numFrames);
+         applyAudioCallbackVolume(outputArray, numFrames, controls.volume);
+         latencyTuner->tune();
+@@ -342,5 +370,6 @@
+     // Oboe zero-pads underruns in readNow(); also clear on a negative error
+     // rather than exposing the previous callback's samples.
+-    readStereoPcm(*fifoBuffer, temporaryAudioBuffer.get(), currentFramesToSubmit);
++    actualRead = readStereoPcm(*fifoBuffer, temporaryAudioBuffer.get(), currentFramesToSubmit);
++    gameAudioTelemetry().recordRead(currentFramesToSubmit, actualRead, numFrames);
+ 
+     if (stretchActive) {
+@@ -360,5 +389,6 @@
+         currentFramesToSubmit = wantedOutputFrames;
+     }
+ 
++    gameAudioTelemetry().recordResampleRatio(currentFramesToSubmit, numFrames);
+     resampler.resample(temporaryAudioBuffer.get(), currentFramesToSubmit, outputArray, numFrames);
+ 
+diff --git a/src/main/cpp/audiocallbackcontrols.h b/src/main/cpp/audiocallbackcontrols.h
+--- a/src/main/cpp/audiocallbackcontrols.h
++++ b/src/main/cpp/audiocallbackcontrols.h
+@@ -90,7 +90,8 @@
+ inline bool readUnityStereoPcm(Fifo& fifo, int16_t* output,
+                               int32_t sourceFrames, int32_t outputFrames,
+-                              bool stretchActive) {
++                              bool stretchActive, int32_t* actualRead = nullptr) {
+     if (!output || stretchActive || outputFrames <= 0 || sourceFrames != outputFrames) return false;
+-    readStereoPcm(fifo, output, outputFrames);
++    const auto read = readStereoPcm(fifo, output, outputFrames);
++    if (actualRead) *actualRead = read;
+     return true;
+ }
+diff --git a/src/main/cpp/gameaudiotelemetry.h b/src/main/cpp/gameaudiotelemetry.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/gameaudiotelemetry.h
+@@ -0,0 +1,129 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <array>
++#include <atomic>
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++#include <chrono>
++
++namespace libretrodroid {
++// Single Libretro owner publishes metadata; callbacks only update counters.
++// Retire after draining the generation gate. UI never dereferences Audio.
++class GameAudioTelemetry {
++public:
++    // Fields 0..14 preserve the original snapshot prefix. Then: estimated
++    // sink delay us, ratio ppm, 12 callback-duration histogram buckets.
++    static constexpr size_t histogramSize = 12;
++    using Snapshot = std::array<int64_t, 17 + histogramSize>;
++    static_assert(std::atomic<uint64_t>::is_always_lock_free, "Audio counters must be lock-free");
++    GameAudioTelemetry() noexcept {
++        for (auto& field : metadata) field.store(0, std::memory_order_relaxed);
++        for (auto& bucket : histogram) bucket.store(0, std::memory_order_relaxed);
++    }
++    void inactive() noexcept {
++        begin();
++        active.store(false, std::memory_order_relaxed);
++        end();
++    }
++    void retire() noexcept {
++        begin();
++        active.store(false, std::memory_order_relaxed);
++        generation.fetch_add(1, std::memory_order_relaxed);
++        missing.store(0, std::memory_order_relaxed);
++        dropped.store(0, std::memory_order_relaxed);
++        callbackFrames.store(0, std::memory_order_relaxed);
++        ratioPpm.store(-1, std::memory_order_relaxed);
++        for (auto& bucket : histogram) bucket.store(0, std::memory_order_relaxed);
++        end();
++    }
++    void publish(int source, int sink, int channels, int burst, int backend,
++                 int device, int capacity, int queued, int sinkBuffer, int xruns,
++                 int64_t delayUs = -1) noexcept {
++        begin();
++        const int fields[] = {source, sink, channels, burst, backend, device, capacity, queued, sinkBuffer, xruns};
++        for (size_t i = 0; i < metadata.size(); ++i) metadata[i].store(fields[i], std::memory_order_relaxed);
++        estimatedDelayUs.store(delayUs, std::memory_order_relaxed);
++        active.store(true, std::memory_order_relaxed);
++        end();
++    }
++    void recordRead(int wanted, int actual, int output) noexcept {
++        if (wanted > 0 && actual < wanted)
++            missing.fetch_add(static_cast<uint64_t>(wanted - std::max(actual, 0)), std::memory_order_relaxed);
++        callbackFrames.store(output, std::memory_order_relaxed);
++    }
++    void recordWrite(size_t wanted, int actual) noexcept {
++        const auto accepted = static_cast<size_t>(std::max(actual, 0));
++        if (wanted > accepted) dropped.fetch_add(wanted - accepted, std::memory_order_relaxed);
++    }
++    void setTimingEnabled(bool enabled) noexcept {
++        timing.store(enabled, std::memory_order_relaxed);
++    }
++    bool timingEnabled() const noexcept { return timing.load(std::memory_order_relaxed); }
++    void recordResampleRatio(int input, int output) noexcept {
++        if (timingEnabled() && input >= 0 && output > 0)
++            ratioPpm.store(static_cast<int64_t>(input) * 1000000 / output, std::memory_order_relaxed);
++    }
++    void recordDuration(uint64_t ns) noexcept {
++        // Upper bounds: 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128 ms;
++        // final bucket means greater than 128 ms, not an invented number.
++        size_t bucket = 0;
++        uint64_t limit = 125000;
++        while (bucket + 1 < histogramSize && ns > limit) { ++bucket; limit *= 2; }
++        histogram[bucket].fetch_add(1, std::memory_order_relaxed);
++    }
++    Snapshot snapshot() const noexcept {
++        for (int attempt = 0; attempt < 3; ++attempt) {
++            const auto prior = seq.load(std::memory_order_acquire);
++            if (prior & 1u) continue;
++            Snapshot values{};
++            values[0] = generation.load(std::memory_order_relaxed);
++            values[1] = active.load(std::memory_order_relaxed) ? 1 : 0;
++            for (size_t i = 0; i < metadata.size(); ++i) values[i+2] = metadata[i].load(std::memory_order_relaxed);
++            values[12] = static_cast<int64_t>(missing.load(std::memory_order_relaxed));
++            values[13] = static_cast<int64_t>(dropped.load(std::memory_order_relaxed));
++            values[14] = callbackFrames.load(std::memory_order_relaxed);
++            values[15] = estimatedDelayUs.load(std::memory_order_relaxed);
++            values[16] = ratioPpm.load(std::memory_order_relaxed);
++            for (size_t i = 0; i < histogramSize; ++i)
++                values[17+i] = static_cast<int64_t>(histogram[i].load(std::memory_order_relaxed));
++            std::atomic_thread_fence(std::memory_order_acquire);
++            if (prior == seq.load(std::memory_order_relaxed)) return values;
++        }
++        return {};
++    }
++private:
++    void begin() noexcept { seq.fetch_add(1, std::memory_order_acq_rel); }
++    void end() noexcept { seq.fetch_add(1, std::memory_order_release); }
++    std::atomic<uint64_t> seq{0}, generation{0}, missing{0}, dropped{0};
++    std::atomic<bool> active{false};
++    std::atomic<int> callbackFrames{0};
++    std::array<std::atomic<int>, 10> metadata{};
++    std::atomic<bool> timing{false};
++    std::atomic<int64_t> estimatedDelayUs{-1}, ratioPpm{-1};
++    std::array<std::atomic<uint64_t>, histogramSize> histogram{};
++};
++// Timing is opt-in. The disabled path never reads the clock. This scope is
++// inside the callback-generation gate and includes DSP and sink tuning work.
++class GameAudioCallbackTimer {
++public:
++    explicit GameAudioCallbackTimer(GameAudioTelemetry& telemetry) noexcept :
++        metrics(telemetry), enabled(telemetry.timingEnabled()),
++        start(enabled ? Clock::now() : Clock::time_point{}) {}
++    ~GameAudioCallbackTimer() {
++        if (enabled) {
++            const auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
++            if (duration >= 0) metrics.recordDuration(static_cast<uint64_t>(duration));
++        }
++    }
++private:
++    using Clock = std::chrono::steady_clock;
++    GameAudioTelemetry& metrics;
++    const bool enabled;
++    const Clock::time_point start;
++};
++inline GameAudioTelemetry& gameAudioTelemetry() {
++    static GameAudioTelemetry metrics;
++    return metrics;
++}
++} // namespace libretrodroid
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -16,2 +16,3 @@
+ #include <jni.h>
++#include "gameaudiotelemetry.h"
+ #include "coreperformancecounters.h"
+@@ -66,6 +67,24 @@
+ extern "C" {
+ 
+ 
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setGameAudioTimingEnabled(
++    JNIEnv*, jclass, jboolean enabled
++) {
++    gameAudioTelemetry().setTimingEnabled(enabled == JNI_TRUE);
++}
++
++JNIEXPORT jlongArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getGameAudioTelemetry(
++    JNIEnv* env, jclass
++) {
++    const auto snapshot = gameAudioTelemetry().snapshot();
++    jlong values[GameAudioTelemetry::Snapshot{}.size()];
++    for (size_t i = 0; i < snapshot.size(); ++i) values[i] = static_cast<jlong>(snapshot[i]);
++    const auto count = static_cast<jsize>(snapshot.size());
++    jlongArray result = env->NewLongArray(count);
++    if (result) env->SetLongArrayRegion(result, 0, count, values);
++    return result;
++}
++
+ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setCorePerformanceEnabled(
+     JNIEnv*, jclass, jboolean enabled
+ ) {
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -22,5 +22,8 @@
+ public class LibretroDroid {
+ 
++    /** Owner-published PCM route/queue and cumulative per-stream counters. */
++    public static native long[] getGameAudioTelemetry();
++    public static native void setGameAudioTimingEnabled(boolean enabled);
+     public static native void setCorePerformanceEnabled(boolean enabled);
+     /** Cumulative core cadence/work, GLES draw and Vulkan WSI submission counters; no scanout proof. */
+     public static native long[] getCorePerformanceCounters();

@@ -16,6 +16,12 @@ mod gpu;
 pub mod resident;
 #[cfg(feature = "vulkan")]
 mod resident_vulkan;
+#[cfg(feature = "vulkan")]
+mod vulkan_memory;
+#[cfg(feature = "vulkan")]
+mod vulkan_submit;
+#[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
+mod vulkan_idle_pool;
 #[cfg(all(target_os="android",feature="vulkan"))]
 mod mediacodec_reader;
 #[cfg(all(target_os="android",feature="vulkan"))]
@@ -155,6 +161,57 @@ struct Source {
     pts: i64,
 }
 
+// Capacity (rather than length) is the amount of retained CPU storage.
+// Only owned, retired frame allocations enter the spare pool.
+#[derive(Default)]
+struct FramePool {
+    frames: Vec<Vec<u8>>,
+    bytes: usize,
+}
+impl FramePool {
+    fn pop(&mut self) -> Option<Vec<u8>> {
+        let frame=self.frames.pop()?;
+        self.bytes-=frame.capacity();
+        Some(frame)
+    }
+    fn recycle(&mut self,frame:Vec<u8>) {
+        let bytes=frame.capacity();
+        if bytes!=0 && self.frames.len()<MAX_QUEUE
+            && bytes<=MAX_RECYCLED_FRAME_BYTES-self.bytes {
+            self.bytes+=bytes;
+            self.frames.push(frame);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn frame_pool_accounts_capacity_on_reuse_and_rejection(){
+    let mut pool=FramePool::default();
+    for _ in 0..MAX_QUEUE+2 {
+        let mut frame=Vec::with_capacity(4096);
+        frame.resize(1,0);
+        pool.recycle(frame);
+    }
+    assert_eq!(pool.frames.len(),MAX_QUEUE);
+    assert_eq!(pool.bytes,pool.frames.iter().map(Vec::capacity).sum::<usize>());
+    let mut frame=pool.pop().unwrap();
+    frame.reserve_exact(8192);
+    pool.recycle(frame);
+    assert_eq!(pool.bytes,pool.frames.iter().map(Vec::capacity).sum::<usize>());
+    while pool.pop().is_some(){}
+    assert_eq!(pool.bytes,0);
+    pool.recycle(Vec::new());
+    assert!(pool.frames.is_empty());
+    let large=Vec::with_capacity(MAX_RECYCLED_FRAME_BYTES/2+1);
+    pool.recycle(large);
+    pool.recycle(Vec::with_capacity(MAX_RECYCLED_FRAME_BYTES/2+1));
+    assert_eq!(pool.frames.len(),1);
+    assert!(pool.bytes<=MAX_RECYCLED_FRAME_BYTES);
+    pool.pop().unwrap();
+    assert_eq!(pool.bytes,0);
+}
+
 pub struct AmbientSvp {
     config: Config,
     builder: SuperBuilder,
@@ -177,7 +234,7 @@ pub struct AmbientSvp {
     #[cfg(feature = "vulkan")]
     experimental_motion_failures: u64,
     frames: BTreeMap<i32, Source>,
-    recycled_frames: Vec<Vec<u8>>,
+    recycled_frames: FramePool,
     input: i32,
     output: i32,
     origin: Option<i64>,
@@ -310,7 +367,7 @@ impl AmbientSvp {
             #[cfg(feature = "vulkan")]
             experimental_motion_failures: 0,
             frames: BTreeMap::new(),
-            recycled_frames: Vec::new(),
+            recycled_frames: FramePool::default(),
             input: 0,
             output: 0,
             origin: None,
@@ -402,11 +459,7 @@ impl AmbientSvp {
     }
 
     fn recycle_frame(&mut self, data: Vec<u8>) {
-        let bytes: usize = self.recycled_frames.iter().map(Vec::capacity).sum();
-        if self.recycled_frames.len() < MAX_QUEUE
-            && bytes.saturating_add(data.capacity()) <= MAX_RECYCLED_FRAME_BYTES {
-            self.recycled_frames.push(data);
-        }
+        self.recycled_frames.recycle(data);
     }
 
     pub fn reset(&mut self) -> Result<(), String> {
@@ -522,8 +575,13 @@ impl AmbientSvp {
         }
         if self.origin.is_none() { self.origin = Some(pts); }
         let data = stored.as_slice();
+        // Compare all Y/U/V bytes once. The result is valid only for this
+        // accepted predecessor, never across reset or a rejected input.
+        let repeated = self.stats.bypass_reason == 0 && self.previous.is_some()
+            && self.frames.get(&(self.input - 1)).is_some_and(|frame| frame.data.as_slice() == data);
         #[cfg(feature = "vulkan")]
-        if self.stats.bypass_reason == 0 && self.gpu.as_mut().is_some_and(|gpu| gpu.stage_source(self.input, data).is_err()) {
+        if self.stats.bypass_reason == 0 && self.gpu.as_mut().is_some_and(|gpu|
+            gpu.stage_source(self.input, data, repeated).is_err()) {
             self.retire_gpu();
             self.stats.backend = 1;
         }
@@ -532,8 +590,6 @@ impl AmbientSvp {
             // Exact repeated source pictures can share the previous super
             // frame and the analysis of an identical pair. No sampled hashes,
             // luma-only comparison or guessed static vectors are used.
-            let repeated = self.previous.is_some()
-                && self.frames.get(&(self.input - 1)).is_some_and(|frame| frame.data.as_slice() == data);
             if repeated {
                 let previous = self.previous.as_ref().unwrap();
                 if self.repeated_vectors.is_none() {
@@ -860,13 +916,16 @@ impl AmbientSvp {
                     }
                     OutputTarget::Visit(visit) => {
                         let mut scratch = self.recycled_frames.pop().unwrap_or_default();
-                        scratch.resize(self.frame_len(), 0);
-                        let result = self.pool.install(|| self.smoother.render_into(self.output, &mut scratch, &self.frames, &self.builder));
-                        if result.is_ok() {
-                            novel = is_novel(&scratch);
-                            visit(&scratch);
-                        }
-                        self.recycle_frame(scratch);
+                        let result = self.pool.install(|| self.smoother.render_borrowed(
+                            self.output, &mut scratch, &self.frames, &self.builder));
+                        // Keep the foreign callback on the original caller
+                        // thread. Retained source or scratch is borrowed only
+                        // until the synchronous callback returns.
+                        let result = result.map(|data| {
+                            novel = is_novel(data);
+                            visit(data);
+                        });
+                        if scratch.capacity()!=0 { self.recycle_frame(scratch); }
                         result?;
                     }
                 }

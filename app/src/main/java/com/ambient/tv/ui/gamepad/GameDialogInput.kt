@@ -67,16 +67,72 @@ internal class GameDialogInputHandler(
     fun motion(event: MotionEvent, dispatch: () -> Boolean): Boolean =
         if (!disposed && GameInputRouting.active && controller.handleMotion(event)) true else dispatch()
 
-    fun focusLost() = controller.releaseAll()
+    fun focusLost() {
+        if (disposed) return
+        if (GameInputRouting.active) GameInputRouting.transitions.quarantineHeld()
+        controller.releaseAll()
+    }
     fun dispose() {
+        if (disposed) return
         disposed = true
         GameInputRouting.removeObserver(observer)
         controller.releaseAll()
     }
 }
 
-private data class GameDialogInputRegistration(val input: GameDialogInputHandler, val callback: Window.Callback)
+/** A single native callback per Window, even during overlapping Compose/embedded roots. */
+private class GameDialogInputRegistration(val callback: Window.Callback) {
+    private val inputs = mutableListOf<GameDialogInputHandler>()
+    val input: GameDialogInputHandler? get() = inputs.lastOrNull()
+
+    val bridge = object : Window.Callback by callback {
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+            input?.key(event) { callback.dispatchKeyEvent(event) } ?: callback.dispatchKeyEvent(event)
+        override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+            input?.motion(event) { callback.dispatchGenericMotionEvent(event) } ?: callback.dispatchGenericMotionEvent(event)
+        override fun onWindowFocusChanged(hasFocus: Boolean) {
+            if (!hasFocus) input?.focusLost()
+            callback.onWindowFocusChanged(hasFocus)
+        }
+    }
+
+    fun add(next: GameDialogInputHandler) {
+        input?.focusLost()
+        inputs += next
+    }
+
+    fun remove(old: GameDialogInputHandler): Boolean {
+        val wasActive = input === old
+        if (!inputs.remove(old)) return false
+        if (wasActive && GameInputRouting.active) GameInputRouting.transitions.quarantineHeld()
+        old.dispose()
+        return inputs.isEmpty()
+    }
+}
+
 private val gameDialogInputs = mutableMapOf<Window, GameDialogInputRegistration>()
+
+/** The newest root owns input; disposal order must not resurrect a disposed callback. */
+internal fun registerGameDialogInput(
+    window: Window,
+    create: (Window.Callback) -> GameDialogInputHandler,
+): (() -> Unit)? {
+    val existing = gameDialogInputs[window]
+    val registration = existing ?: GameDialogInputRegistration(window.callback ?: return null)
+    val input = create(registration.callback)
+    registration.add(input)
+    if (existing == null) {
+        gameDialogInputs[window] = registration
+        window.callback = registration.bridge
+    }
+    return {
+        if (registration.remove(input) && gameDialogInputs[window] === registration) {
+            gameDialogInputs.remove(window)
+            // Do not overwrite another subsystem's newer native callback.
+            if (window.callback === registration.bridge) window.callback = registration.callback
+        }
+    }
+}
 
 /** Embedded windows use the same bridge before their own Back/text-input dispatch. */
 internal fun dispatchGameDialogKey(window: Window, event: KeyEvent, dispatch: () -> Boolean): Boolean =
@@ -96,36 +152,21 @@ internal fun GameDialogInputSurface() {
     val view = LocalView.current
     val window = remember(view) { view.findUiRenderWindow() }
     DisposableEffect(window, view) {
-        val delegate = window?.callback
-        if (window == null || delegate == null) return@DisposableEffect onDispose { }
+        if (window == null) return@DisposableEffect onDispose { }
         // Re-evaluate ancestry: a render-resolution fallback can move this same ComposeView.
         fun embeddedRoot() = generateSequence(view) { it.parent as? View }
             .filterIsInstance<UiRenderInputRoot>().firstOrNull()
             ?.takeIf { it.isAttachedToWindow && it.isShown }
-        val input = GameDialogInputHandler(
-            dispatchTranslatedKey = { event ->
-                embeddedRoot()?.dispatchKeyEvent(event) ?: delegate.dispatchKeyEvent(event)
-            },
-            prepareUiKeyEvent = { event ->
-                (embeddedRoot() ?: window.decorView).prepareForUiKeyEvent(event)
-            },
-        )
-        val bridge = object : Window.Callback by delegate {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-                input.key(event) { delegate.dispatchKeyEvent(event) }
-            override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-                input.motion(event) { delegate.dispatchGenericMotionEvent(event) }
-            override fun onWindowFocusChanged(hasFocus: Boolean) {
-                if (!hasFocus) input.focusLost()
-                delegate.onWindowFocusChanged(hasFocus)
-            }
+        val dispose = registerGameDialogInput(window) { delegate ->
+            GameDialogInputHandler(
+                dispatchTranslatedKey = { event ->
+                    embeddedRoot()?.dispatchKeyEvent(event) ?: delegate.dispatchKeyEvent(event)
+                },
+                prepareUiKeyEvent = { event ->
+                    (embeddedRoot() ?: window.decorView).prepareForUiKeyEvent(event)
+                },
+            )
         }
-        gameDialogInputs[window] = GameDialogInputRegistration(input, delegate)
-        window.callback = bridge
-        onDispose {
-            input.dispose()
-            if (gameDialogInputs[window]?.input === input) gameDialogInputs.remove(window)
-            if (window.callback === bridge) window.callback = delegate
-        }
+        onDispose { dispose?.invoke() }
     }
 }

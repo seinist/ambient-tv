@@ -6,7 +6,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +30,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -171,16 +171,28 @@ private fun AmbientBackground(brightness: Float) {
             delay(32)
         }
     }
-    Canvas(Modifier.fillMaxSize()) {
-        val t = phase.floatValue
-        drawRect(Color(0xFF080B10).copy(alpha = brightness))
+    Box(Modifier.fillMaxSize().ambientScreensaverLights(primary, secondary, brightness) { phase.floatValue })
+}
+
+/** Cache only phase-independent drawing resources. The moving radial shader uses its
+ * original absolute center: native pixel comparison showed that the translated
+ * fixed-origin shader is not interchangeable on every rasterizer.
+ */
+internal fun Modifier.ambientScreensaverLights(
+    primary: Color,
+    secondary: Color,
+    brightness: Float,
+    phase: () -> Float,
+): Modifier = drawWithCache {
+    val radius1 = (size.minDimension * 0.85f).coerceAtLeast(1f)
+    val radius2 = (size.minDimension * 0.78f).coerceAtLeast(1f)
+    val base = Color(0xFF080B10).copy(alpha = brightness)
+    val shade = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.40f))
+    onDrawBehind {
+        val t = phase()
+        drawRect(base)
         val p1 = Offset(size.width * (0.28f + 0.14f * sin(t)), size.height * (0.42f + 0.18f * cos(t)))
         val p2 = Offset(size.width * (0.72f + 0.12f * cos(t)), size.height * (0.56f + 0.15f * sin(t * 2)))
-        // Draw the light only inside its soft circular footprint rather than shading the
-        // full-screen rect with a small off-centre radial shader. This avoids diagonal
-        // primitive artefacts on some Android GPU drivers and shades fewer pixels.
-        val radius1 = (size.minDimension * 0.85f).coerceAtLeast(1f)
-        val radius2 = (size.minDimension * 0.78f).coerceAtLeast(1f)
         drawCircle(
             Brush.radialGradient(
                 0f to primary.copy(alpha = 0.24f * brightness),
@@ -201,7 +213,7 @@ private fun AmbientBackground(brightness: Float) {
             ),
             radius = radius2, center = p2,
         )
-        drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.40f)))
+        drawRect(shade)
     }
 }
 
@@ -281,8 +293,14 @@ private fun PhotoBackground(intervalSeconds: Int, brightness: Float, hdrHeadroom
         val zoom = remember(entry.id) { androidx.compose.animation.core.Animatable(1f) }
         LaunchedEffect(entry.id) { zoom.animateTo(1.12f, tween((holdMs + 2000).toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
         val drift = if (entry.id.hashCode() and 1 == 0) 1f else -1f
+        // URL builders can observe renewed credentials even for the same photo ID.
+        // Resolve the current model first; reuse only an actually identical request.
+        val model = entry.imageModel(widthPx, heightPx)
+        val request = remember(context, model, widthPx, heightPx) {
+            coil3.request.ImageRequest.Builder(context).data(model).size(widthPx, heightPx).build()
+        }
         AsyncImage(
-            model = coil3.request.ImageRequest.Builder(context).data(entry.imageModel(widthPx, heightPx)).size(widthPx, heightPx).build(),
+            model = request,
             contentDescription = null,
             imageLoader = com.ambient.tv.backdropImageLoader(context),
             contentScale = ContentScale.Crop,

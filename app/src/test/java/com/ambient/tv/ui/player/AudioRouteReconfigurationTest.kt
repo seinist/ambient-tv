@@ -10,7 +10,7 @@ import org.junit.Test
 
 class AudioRouteReconfigurationTest {
     @Test fun ac3PreferenceSurvivesHotplugAndEncoderFailureWithoutForcingUnsupportedOutput() {
-        AudioCodecRejects.clear()
+
         val session = AudioSession(AppPreferences(memoryPreferences()), "mpv", false)
         session.sourceCodec = "eac3"
         session.sourceChannels = 6
@@ -100,12 +100,113 @@ class AudioRouteReconfigurationTest {
         session.update(AudioOptions(output = "pcm", channels = "7.1"))
         assertEquals("stereo", session.optionsForPcm().channels)
     }
+    @Test fun ambiguousLegacyCandidatesAreNotPhysicalRouteEvidence() {
+        val first = hdmi.copy(deviceId = 11)
+        val second = hdmi.copy(deviceId = 12)
+        assertEquals(emptySet<Int>(), audioRouteDeviceIds(listOf(first, second), false))
+        assertEquals(setOf(11), audioRouteDeviceIds(listOf(first), false))
+        assertEquals(setOf(11, 12), audioRouteDeviceIds(listOf(first, second), true))
+        assertEquals(emptySet<Int>(), audioRouteDeviceIds(emptyList(), true))
+    }
+
+    @Test fun physicalDeviceReplacementReopensIdenticalPlanExactlyOnce() {
+        val session = AudioSession(AppPreferences(memoryPreferences()), "mpv", false)
+        val first = AudioRouteCapabilities(pcmChannels = 2, outputDeviceIds = setOf(11, 12))
+        val second = first.copy(outputDeviceIds = setOf(21, 22))
+        var changes = 0
+        var normalChanges = 0
+        session.routeDeviceChanged = { before, after ->
+            assertEquals(before, after)
+            changes++
+        }
+        session.routeChanged = { _, _ -> normalChanges++ }
+        session.updateRoute(first)
+        assertEquals(0, changes)
+        session.updateRoute(first.copy(outputDeviceIds = setOf(12, 11)))
+        assertEquals(0, changes)
+        session.updateRoute(second)
+        assertEquals(1, changes)
+        session.updateRoute(second)
+        assertEquals(1, changes)
+        assertEquals(0, normalChanges)
+        assertFalse(audioRouteDeviceChanged(second, second.copy(outputDeviceIds = emptySet())))
+    }
+
+    @Test fun replacementUsesOrdinaryReconfigurationWhenNoSpecialHandlerExists() {
+        val session = AudioSession(AppPreferences(memoryPreferences()), "media3", false)
+        val first = AudioRouteCapabilities(outputDeviceIds = setOf(1))
+        session.updateRoute(first)
+        var changes = 0
+        session.routeChanged = { before, after ->
+            assertEquals(before, after)
+            changes++
+        }
+        session.updateRoute(first.copy(outputDeviceIds = setOf(2)))
+        assertEquals(1, changes)
+        session.release()
+        session.updateRoute(first)
+        assertEquals(1, changes)
+    }
+
+    @Test fun fallbackResetReportsPreviousEffectiveTransport() {
+
+        val session = AudioSession(AppPreferences(memoryPreferences()), "vlc", true)
+        val route = AudioRouteCapabilities(setOf("ac3"), 8, true, outputDeviceIds = setOf(1))
+        session.updateRoute(route)
+        session.sourceCodec = "ac3"
+        session.encodedOutputRejected = true
+        assertEquals(AudioOutputMode.PCM, session.outputPlan().mode)
+        var change: Pair<AudioOutputMode, AudioOutputMode>? = null
+        session.routeChanged = { before, after -> change = before.mode to after.mode }
+        session.routeDevicesChanged(route)
+        assertEquals(AudioOutputMode.PCM to AudioOutputMode.PASSTHROUGH, change)
+    }
+
+    @Test fun codecRejectionAndStereoFallbackDoNotPoisonOtherTracksOrOwners() {
+        val prefs = AppPreferences(memoryPreferences())
+        val route = AudioRouteCapabilities(setOf("ac3", "dts"), 8, true, outputDeviceIds = setOf(1))
+        val session = AudioSession(prefs, "media3", true)
+        session.updateRoute(route)
+        session.selectAudioStream("old")
+        session.sourceCodec = "ac3"
+        session.sourceChannels = 6
+        session.codecRejects.reject("ac3")
+        session.forceStereoPcm = true
+        assertEquals(AudioOutputMode.PCM, session.outputPlan().mode)
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlanFor("ac3", 6, streamKey = "new").mode)
+        val unrelated = AudioSession(prefs, "media3", true)
+        unrelated.updateRoute(route)
+        assertEquals(AudioOutputMode.PASSTHROUGH, unrelated.outputPlanFor("ac3", 6).mode)
+        session.selectAudioStream("new")
+        assertFalse(session.forceStereoPcm)
+        assertTrue(session.codecRejects.snapshot().isEmpty())
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlan().mode)
+    }
+
+    @Test fun newPhysicalOutputRetriesTransportWithoutLosingDtsSourceFact() {
+        val prefs = AppPreferences(memoryPreferences())
+        val route = AudioRouteCapabilities(setOf("dts"), 2, true, outputDeviceIds = setOf(1))
+        val session = AudioSession(prefs, "media3", true)
+        session.updateRoute(route)
+        session.selectAudioStream("lossless")
+        session.sourceCodec = "dts-hd"
+        val token = session.codecRejects.beginDecoder("lossless")
+        session.codecRejects.markDtsCoreMissing("lossless", token)
+        session.codecRejects.reject("dts")
+        session.forceStereoPcm = true
+        session.updateRoute(route.copy(outputDeviceIds = setOf(2)))
+        assertFalse(session.forceStereoPcm)
+        assertTrue(session.codecRejects.snapshot().isEmpty())
+        assertTrue(session.codecRejects.dtsCoreMissing)
+        assertEquals(AudioOutputMode.PCM, session.outputPlan().mode)
+    }
+
     @Test fun aFreshPlaybackCanRedirectAgainButOnePlaybackCannotLoop() {
-        AudioEngineRedirectGuard.reset()
-        assertTrue(AudioEngineRedirectGuard.once("same-channel"))
-        assertFalse(AudioEngineRedirectGuard.once("same-channel"))
-        AudioEngineRedirectGuard.reset()
-        assertTrue(AudioEngineRedirectGuard.once("same-channel"))
-        AudioEngineRedirectGuard.reset()
+        val redirects = AudioEngineRedirectGuard()
+        assertTrue(redirects.once("same-channel"))
+        assertFalse(redirects.once("same-channel"))
+        assertTrue(AudioEngineRedirectGuard().once("same-channel"))
+        redirects.reset()
+        assertTrue(redirects.once("same-channel"))
     }
 }

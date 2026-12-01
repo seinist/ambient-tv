@@ -1,7 +1,13 @@
 package com.ambient.tv.games.library
 
+import com.ambient.tv.games.GameDiscCompanionTraversal
 import com.ambient.tv.games.GameRomPreparer
 import com.ambient.tv.games.GameSystems
+import com.ambient.tv.games.parseGdiTrackNames
+import com.ambient.tv.games.parseCueTrackNames
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.Locale
 
 /**
  * A .m3u is a playable multi-disc game, not one extra game per listed disc.
@@ -11,44 +17,199 @@ import com.ambient.tv.games.GameSystems
 internal object GameDiscGrouping {
     private val types = setOf("m3u", "cue", "gdi")
 
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    }
+
+    // Doom playlists describe mod combinations, not alternative discs. Keep
+    // standalone WAD titles visible even when a playlist references them.
+    fun groupsDiscTitles(system: com.ambient.tv.games.GameSystem): Boolean =
+        system.id != "doom" && GameSystems.acceptsFile(system, "playlist.m3u")
+
     /** Relative, bounded references; malformed descriptors never hide a real game. */
     fun referenced(descriptor: String, text: String): Set<String> {
+        checkInterrupted()
         val ext = GameSystems.extension(descriptor)
         if (ext !in types || text.length > 256 * 1024) return emptySet()
-        val relatives = when (ext) {
-            "m3u" -> GameRomPreparer.m3uFiles(text)
-            "cue" -> GameRomPreparer.cueFiles(text)
-            else -> GameRomPreparer.gdiFiles(text)
+        val relatives = try {
+            when (ext) {
+                "m3u" -> GameRomPreparer.m3uFiles(text)
+                "cue" -> parseCueTrackNames(text)
+                else -> parseGdiTrackNames(text)
+            }
+        } catch (error: InterruptedIOException) {
+            throw error
+        } catch (_: IOException) {
+            checkInterrupted()
+            return emptySet()
         }
+        checkInterrupted()
         if (relatives.size !in 1..128) return emptySet()
-        val parent = descriptor.substringBeforeLast('/', "")
-        val safe = relatives.map { GameRomPreparer.safeRelativePath(it) }
+        val prefix = descriptor.substring(0, descriptor.lastIndexOf('/') + 1)
+        val safe = relatives.map {
+            checkInterrupted()
+            GameRomPreparer.safeRelativePath(it)
+        }
+        checkInterrupted()
         // Reject the entire descriptor on any unsafe entry. Dropping only that
         // entry could incorrectly hide a playable disc under a broken playlist.
         if (safe.any { it == null }) return emptySet()
-        return safe.filterNotNull()
-            .map { if (parent.isBlank()) it else "$parent/$it" }
+        val result = safe.filterNotNull()
+            .map { prefix + it }
             .toSet()
+        checkInterrupted()
+        return result
     }
 
-    /** A higher-level playlist hides its referenced disc entries in this Games index. */
-    fun visiblePaths(paths: Set<String>, references: Map<String, Set<String>>): Set<String> {
+    private val companionPak = Regex("pak[1-9][0-9]*\\.pak")
+
+    private fun basename(path: String) = path.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+    private fun parent(path: String) = path.replace('\\', '/').substringBeforeLast('/', "")
+
+    /** Numbered companions need the complete directory snapshot before publication. */
+    fun isNumberedEngineCompanion(path: String): Boolean = companionPak.matches(basename(path))
+
+    /** A higher-level playlist or engine primary hides only its own companion entries. */
+    fun visiblePaths(paths: Set<String>, references: Map<String, Set<String>>,
+                     engineSystems: Map<String, String> = emptyMap(),
+                     modPlaylists: Set<String> = emptySet(),
+                     systems: Map<String, String> = emptyMap(),
+                     protectedPaths: Set<String> = emptySet(),
+                     checkActive: () -> Unit = {}): Set<String> {
+        fun checkpoint() {
+            checkActive()
+            checkInterrupted()
+        }
+        checkpoint()
         val hidden = hashSetOf<String>()
-        // Suppress only references whose parent descriptor is actually in the scan results.
-        // A broken missing playlist never deletes independent games from the library.
+        // Do not hide children under a cyclic or incomplete descriptor graph. Tracks of
+        // CUE/GDI files need not appear in the catalog (unlike direct M3U children).
+        // Validate independently of map iteration order; nested descriptors must have
+        // been parsed successfully and obey the same traversal bounds as launch.
         references.forEach { (descriptor, children) ->
-            // Explicitly assigned systems also accept raw .bin ROMs. A CUE/GDI owns its
-            // matching tracks; those are not separate game tiles beside the descriptor.
-            if (descriptor in paths && GameSystems.extension(descriptor) in setOf("cue", "gdi")) {
-                hidden += children.filter { it != descriptor }
-            }
-            // A partial playlist is not playable as a complete multi-disc title.
-            // Retain each standalone disc if any referenced disc is missing.
-            if (GameSystems.extension(descriptor) == "m3u" && descriptor in paths &&
-                children.isNotEmpty() && children.all { it in paths }) {
-                hidden += children.filter { it != descriptor }
+            checkpoint()
+            if (descriptor in paths && descriptor !in modPlaylists &&
+                validGroup(descriptor, paths, references, modPlaylists, systems, protectedPaths, ::checkpoint)) {
+                hidden.addAll(children)
             }
         }
-        return paths - hidden
+        // Each Quake engine folder is one launch entry; separate mission-pack folders
+        // remain independent. Missing pak0 or a different system must never hide a file.
+        val primaries = hashSetOf<Pair<String, String>>()
+        engineSystems.forEach { (path, system) ->
+            checkpoint()
+            if (path in paths && (system == "quake" || system == "quake2") && basename(path) == "pak0.pak")
+                primaries += parent(path) to system
+        }
+        engineSystems.forEach { (path, system) ->
+            checkpoint()
+            if (path in paths && isNumberedEngineCompanion(path) && (parent(path) to system) in primaries)
+                hidden += path
+        }
+        val visible = LinkedHashSet<String>()
+        for (path in paths) {
+            checkpoint()
+            if (path !in hidden || path in protectedPaths) visible += path
+        }
+        checkpoint()
+        return visible
+    }
+
+    private fun validGroup(root: String, paths: Set<String>, references: Map<String, Set<String>>,
+                           modPlaylists: Set<String>, systems: Map<String, String>,
+                           protectedPaths: Set<String>, checkpoint: () -> Unit): Boolean {
+        if (GameSystems.extension(root) !in types) return false
+        val traversal = GameDiscCompanionTraversal()
+        val prefix = root.substring(0, root.lastIndexOf('/') + 1)
+        val rootSystem = systems[root]
+        fun walk(path: String, depth: Int): Boolean {
+            checkpoint()
+            if (!path.startsWith(prefix) || path in modPlaylists) return false
+            val ext = GameSystems.extension(path)
+            // A nested descriptor must launch with the same core family. Raw CUE/GDI
+            // tracks can be auto-detected as cartridges; only explicit mappings are
+            // authoritative for those files.
+            val system = systems[path]
+            if (rootSystem != null && system != null && system != rootSystem &&
+                (ext in types || path in protectedPaths)) return false
+            val relative = path.substring(prefix.length)
+            if (!traversal.begin(relative, depth)) return true
+            if (ext in types) {
+                val children = references[path] ?: return false
+                if (path !in paths || children.isEmpty() || children.size > 128) return false
+                for (child in children) {
+                    checkpoint()
+                    if (ext == "m3u") {
+                        if (child !in paths) return false
+                        val childSystem = systems[child]
+                        if (rootSystem != null && childSystem != null && childSystem != rootSystem) return false
+                    }
+                    if (!walk(child, depth + 1)) return false
+                }
+            }
+            traversal.finish(relative)
+            return true
+        }
+        return try {
+            walk(root, 0)
+        } catch (error: InterruptedIOException) {
+            throw error
+        } catch (_: IOException) {
+            checkpoint()
+            false
+        }
+    }
+}
+
+/** A scanner may encounter the same item through overlapping backend listings.
+ * Equal observations coalesce; contradictory identities must not publish a
+ * truncated or arbitrarily chosen catalog snapshot. */
+internal class GameScanIdentity<T : Any>(
+    private val id: (T) -> String,
+    private val path: (T) -> String,
+) {
+    private val byId = LinkedHashMap<String, T>()
+    private val byPath = HashMap<String, String>()
+
+    /** True only for a newly discovered observation. */
+    fun add(value: T): Boolean {
+        val key = id(value)
+        val location = path(value)
+        val previous = byId[key]
+        val previousId = byPath[location]
+        if ((previous != null && previous != value) || (previousId != null && previousId != key))
+            throw IOException("Conflicting game scan identity: $location")
+        if (previous != null) return false
+        byId[key] = value
+        byPath[location] = key
+        return true
+    }
+
+    fun values(): ArrayList<T> = ArrayList(byId.values)
+}
+
+/** Empty references also constitute an observation (a malformed descriptor). */
+internal fun recordGameScanDescriptor(
+    target: MutableMap<String, Set<String>>,
+    path: String,
+    references: Set<String>,
+) {
+    val previous = target[path]
+    if (previous != null && previous != references)
+        throw IOException("Conflicting disc descriptor observations: $path")
+    if (previous == null) target[path] = references
+}
+
+/** Revalidate only when the portable preference revision changes. Metadata-only
+ * edits can advance the revision without changing the scan's system mappings. */
+internal class GameScanSystemSnapshot(initialRevision: String, initialSystems: Map<String, String>) {
+    private val systems = initialSystems.toMap()
+    private var validatedRevision = initialRevision
+
+    fun matches(revision: String, currentSystems: () -> Map<String, String>): Boolean {
+        if (revision == validatedRevision) return true
+        if (systems != currentSystems()) return false
+        validatedRevision = revision
+        return true
     }
 }

@@ -11,6 +11,9 @@ import com.ambient.tv.ui.player.backend.AudioSpectrumAnalyzer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -30,6 +33,11 @@ class SpotifyPlayerViewModel @Inject constructor(
     val projectmQualityKey: String get() = preferences.projectmQualityKey
     val projectmPresetCategoryKey: String get() = preferences.projectmPresetCategoryKey
     val seekJumpMs: Long get() = preferences.bigSeekJumpSeconds * 1000L
+    internal fun projectmSettings() = SpotifyProjectmSettings(
+        projectmPresetIntervalSeconds, projectmTransitionSeconds, projectmQualityKey, projectmPresetCategoryKey,
+    )
+    internal val projectmSettingsChanges = preferences.changes().onStart { emit(Unit) }
+        .map { projectmSettings() }.distinctUntilChanged()
 
     init {
         repo.start()
@@ -66,3 +74,5 @@ class SpotifyPlayerViewModel @Inject constructor(
 }
 
 private const val URI_STARTED_KEY = "spotify_uri_started"
+
+internal data class SpotifyProjectmSettings(val intervalSeconds: Int, val transitionSeconds: Int, val qualityKey: String, val categoryKey: String)

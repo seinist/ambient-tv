@@ -81,17 +81,37 @@ internal fun rememberPlayingBookmarks(): List<Long> {
     val context = LocalContext.current
     val metadataFlow = remember { BackgroundPlaybackSession.snapshot.map { it.metadata }.distinctUntilChanged() }
     val metadata by metadataFlow.collectAsState(BackgroundPlaybackSession.snapshot.value.metadata)
-    val key = PlaybackBookmarks.keyFor(metadata)
+    val key = remember(metadata) { PlaybackBookmarks.keyFor(metadata) }
     val revision = PlaybackBookmarks.revision.intValue
-    return remember(key, revision) { key?.let { PlaybackBookmarks.list(context, it) }.orEmpty() }
+    return remember(context, key, revision) { key?.let { PlaybackBookmarks.list(context, it) }.orEmpty() }
 }
 
+/** Only whole seconds are visible in the add-mark row; actions still read raw milliseconds. */
+internal fun bookmarkClockSecond(positionMs: Long): Long = positionMs.coerceAtLeast(0L) / 1000L
+
+/** Keep the same clamped positions, including marks at either endpoint. */
+internal fun bookmarkTickFractions(marks: List<Long>, durationMs: Long): FloatArray {
+    if (durationMs <= 0L || marks.isEmpty()) return FloatArray(0)
+    val result = FloatArray(marks.size)
+    var index = 0
+    for (mark in marks) result[index++] = (mark.toDouble() / durationMs).toFloat().coerceIn(0f, 1f)
+    return result
+}
+
+@Composable
+internal fun rememberBookmarkTickFractions(marks: List<Long>, durationMs: Long): FloatArray =
+    remember(marks, durationMs) { bookmarkTickFractions(marks, durationMs) }
+
 /** Slim light ticks a little taller than the track, so they read apart from chapter gaps. */
-internal fun DrawScope.drawBookmarkTicks(marks: List<Long>, durationMs: Long, top: Float, bottom: Float) {
-    if (durationMs <= 0L) return
+internal fun DrawScope.drawBookmarkTicks(fractions: FloatArray, top: Float, bottom: Float) {
+    if (fractions.isEmpty()) return
     val overhang = 3.dp.toPx()
-    marks.forEach { mark ->
-        val x = (mark.toDouble() / durationMs).toFloat().coerceIn(0f, 1f) * size.width
-        drawLine(Color.White.copy(alpha = 0.9f), Offset(x, top - overhang), Offset(x, bottom + overhang), 2.dp.toPx(), StrokeCap.Round)
+    val strokeWidth = 2.dp.toPx()
+    val color = Color.White.copy(alpha = 0.9f)
+    val startY = top - overhang
+    val endY = bottom + overhang
+    for (fraction in fractions) {
+        val x = fraction * size.width
+        drawLine(color, Offset(x, startY), Offset(x, endY), strokeWidth, StrokeCap.Round)
     }
 }

@@ -94,6 +94,50 @@ int main() {
         assert(lost.returned == 1 && lost.fence == lost_pipe[0]);
     }
     close(lost_pipe[1]);
+    // Borrowed VLC fences remain owned by the picture context. Exercise
+    // rejection, submit failure/terminal retirement, successful retirement,
+    // a ready image and a failed duplication without closing the original.
+    for (int mode = 0; mode < 5; ++mode) {
+        int fds[2];
+        assert(pipe(fds) == 0);
+        Image borrowed;
+        const int source = mode == 3 ? -1 : fds[0];
+        if (mode == 4) close(fds[0]);
+        {
+            FrameLease lease(&borrowed, source, release, true, true);
+            assert(!lease.allows_early_return());
+            UniqueFd duplicate;
+            if (mode == 4) {
+                assert(!lease.duplicate_acquire(duplicate));
+                assert(lease.discard());
+            } else {
+                assert(lease.duplicate_acquire(duplicate));
+                if (source >= 0) {
+                    assert(duplicate.get() >= 0 && duplicate.get() != source);
+                    assert(fcntl(duplicate.get(), F_GETFD) & FD_CLOEXEC);
+                } else assert(duplicate.get() == -1);
+                if (mode == 0) assert(lease.discard());
+                else {
+                    assert(lease.begin_submit());
+                    UniqueFd early;
+                    assert(!lease.return_with_fence(early, true));
+                    assert(!lease.discard() && borrowed.returned == 0);
+                    if (mode == 1) assert(lease.abandon_after_gpu_retired());
+                    else {
+                        assert(!lease.complete(true, false));
+                        assert(lease.complete(true, true));
+                    }
+                }
+            }
+            assert(borrowed.returned == 1 && borrowed.fence == -1);
+            if (mode != 4) assert(fcntl(fds[0], F_GETFD) >= 0);
+        }
+        if (mode != 4) {
+            assert(fcntl(fds[0], F_GETFD) >= 0);
+            close(fds[0]);
+        }
+        close(fds[1]);
+    }
     // Unknown submission: never silently return the potentially in-use image.
     Image uncertain;
     {

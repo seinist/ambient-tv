@@ -14,6 +14,21 @@ use svpflow1_vs::{SuperBuilder,SuperFrame};
 use crate::Source;
 
 type Expanded = Arc<[Vec<u8>;3]>;
+type BandWork<'a> = (Range<i32>, [&'a mut [u8]; 3]);
+// The production session permits at most eight Rayon workers and two
+// bands per worker. External/test pools can be larger: retain a fallback.
+const STACK_BANDS: usize = 16;
+
+fn forget_before<V>(map: &mut BTreeMap<i32, V>, k: i32) {
+    while map.first_key_value().is_some_and(|(&index, _)| index < k) {
+        map.pop_first();
+    }
+}
+
+fn band_range(blocks: &Range<i32>, total: usize, parts: usize, i: usize) -> Range<i32> {
+    let at = |i: usize| blocks.start + i32::try_from(i * total / parts).unwrap_or(0);
+    at(i)..at(i + 1)
+}
 
 pub(super) struct Smoother {
     engine: Engine,
@@ -78,8 +93,8 @@ impl Smoother {
     }
 
     pub fn forget_before(&mut self,k:i32){
-        self.vectors.retain(|&index,_|index>=k);
-        self.expanded.retain(|&index,_|index>=k);
+        forget_before(&mut self.vectors,k);
+        forget_before(&mut self.expanded,k);
     }
 
     #[cfg(feature="vulkan")]
@@ -128,19 +143,42 @@ impl Smoother {
     pub fn render_into(&mut self,frame:i32,out:&mut [u8],frames:&BTreeMap<i32,Source>,
                        builder:&SuperBuilder)->Result<(),String>{
         if out.len()!=self.width*self.height*3/2{return Err("invalid output buffer length".into());}
-        if !self.engine.cpu_supported(){return Err("overlap must be even with CPU rendering".into());}
-        let last=self.last;
-        let vectors=&self.vectors;
-        match self.engine.prepare(frame,|k|vectors.get(&k.clamp(0,last)).map(|data|data.as_slice())){
+        match self.prepare_cpu(frame)?{
             Output::Copy(k)=>{out.copy_from_slice(self.source(frames,k)?);Ok(())}
+            Output::Render(job)=>self.render_prepared(&job,out,frames,builder),
+            Output::Gpu(_)=>Err("unexpected GPU job".into()),
+        }
+    }
+
+    // Only the visitor output contract may borrow a retained source directly.
+    // The returned slice is tied to both owners, not to the temporary job.
+    // The caller executes its callback after the session pool returns.
+    pub fn render_borrowed<'a>(&mut self,frame:i32,scratch:&'a mut Vec<u8>,
+        frames:&'a BTreeMap<i32,Source>,builder:&SuperBuilder)->Result<&'a [u8],String>{
+        match self.prepare_cpu(frame)?{
+            Output::Copy(k)=>self.source(frames,k),
             Output::Render(job)=>{
-                self.ensure_super(frames,builder,job.n)?;
-                self.ensure_super(frames,builder,job.n+1)?;
-                self.render_job(&job,self.view(frames,job.n)?,self.view(frames,job.n+1)?,out);
-                Ok(())
+                scratch.resize(self.width*self.height*3/2,0);
+                self.render_prepared(&job,scratch,frames,builder)?;
+                Ok(scratch.as_slice())
             }
             Output::Gpu(_)=>Err("unexpected GPU job".into()),
         }
+    }
+
+    fn prepare_cpu(&mut self,frame:i32)->Result<Output,String>{
+        if !self.engine.cpu_supported(){return Err("overlap must be even with CPU rendering".into());}
+        let last=self.last;
+        let vectors=&self.vectors;
+        Ok(self.engine.prepare(frame,|k|vectors.get(&k.clamp(0,last)).map(|data|data.as_slice())))
+    }
+
+    fn render_prepared(&mut self,job:&Job,out:&mut[u8],frames:&BTreeMap<i32,Source>,
+        builder:&SuperBuilder)->Result<(),String>{
+        self.ensure_super(frames,builder,job.n)?;
+        self.ensure_super(frames,builder,job.n+1)?;
+        self.render_job(job,self.view(frames,job.n)?,self.view(frames,job.n+1)?,out);
+        Ok(())
     }
 
     fn render_job(&self, job: &Job, current: Frame<'_>, next: Frame<'_>, out: &mut [u8]) {
@@ -148,22 +186,25 @@ impl Smoother {
         let total = usize::try_from(blocks.end - blocks.start)
             .unwrap_or(1)
             .max(1);
-        let parts = (rayon::current_num_threads() * 2).clamp(1, total);
-        let bands: Vec<Range<i32>> = (0..parts)
-            .map(|i| {
-                let at = |i: usize| blocks.start + i32::try_from(i * total / parts).unwrap_or(0);
-                at(i)..at(i + 1)
-            })
-            .filter(|band| !band.is_empty())
-            .collect();
+        let threads = rayon::current_num_threads();
+        let parts = (threads * 2).clamp(1, total);
         let luma = self.width * self.height;
         let (y, chroma) = out.split_at_mut(luma);
         let (u, v) = chroma.split_at_mut(luma / 4);
         let mut rest = [y, u, v];
         let mut offsets = [0usize; 3];
         let pitches = [self.width, self.width / 2, self.width / 2];
-        let mut work = Vec::with_capacity(bands.len());
-        for band in bands {
+        let mut stack: [Option<BandWork<'_>>; STACK_BANDS] = std::array::from_fn(|_| None);
+        let mut overflow = Vec::new();
+        let work: &mut [Option<BandWork<'_>>] = if parts <= STACK_BANDS {
+            &mut stack[..parts]
+        } else {
+            overflow.resize_with(parts, || None);
+            &mut overflow
+        };
+        for (i, slot) in work.iter_mut().enumerate() {
+            let band = band_range(&blocks, total, parts, i);
+            if band.is_empty() { continue; }
             let [luma_rows, chroma_rows] = job.band_rows(band.clone());
             let rows = [&luma_rows, &chroma_rows, &chroma_rows];
             let slices: [&mut [u8]; 3] = std::array::from_fn(|p| {
@@ -177,9 +218,9 @@ impl Smoother {
                 offsets[p] = end.max(offsets[p]);
                 band
             });
-            work.push((band, slices));
+            *slot = Some((band, slices));
         }
-        work.into_par_iter().for_each(|(band, [y, u, v])| {
+        let render = |(band, [y, u, v]): BandWork<'_>| {
             let mut dst = FrameMut {
                 y: PlaneMut {
                     data: y,
@@ -195,7 +236,12 @@ impl Smoother {
                 },
             };
             job.render_band(&mut dst, current, next, band);
-        });
+        };
+        if threads == 1 || parts == 1 {
+            work.iter_mut().filter_map(Option::take).for_each(render);
+        } else {
+            work.par_iter_mut().filter_map(Option::take).for_each(render);
+        }
     }
 }
 
@@ -203,9 +249,33 @@ impl Smoother {
 mod tests{
     use super::*;
     #[test]
+    fn band_ranges_and_prefix_retirement_preserve_previous_contract(){
+        for start in [-1,0,1,7]{
+            for total in 1..=128{
+                let blocks=start..start+total as i32;
+                for threads in 1..=16{
+                    let parts=(threads*2).clamp(1,total);
+                    let ranges:Vec<_>=(0..parts).map(|i|band_range(&blocks,total,parts,i)).collect();
+                    assert!(ranges.iter().all(|r|!r.is_empty()));
+                    assert_eq!(ranges.into_iter().flatten().collect::<Vec<_>>(),blocks.clone().collect::<Vec<_>>());
+                }
+            }
+        }
+        for cutoff in -4..=12{
+            let mut active:BTreeMap<_,_>=(-2..10).map(|k|(k,Arc::new(k))).collect();
+            let mut reference=active.clone();
+            reference.retain(|&k,_|k>=cutoff);
+            forget_before(&mut active,cutoff);
+            assert_eq!(active,reference);
+            assert!(active.iter().all(|(k,v)|Arc::ptr_eq(v,&reference[k])));
+        }
+    }
+
+    #[test]
     fn borrowed_and_lazy_sources_match_pinned_upstream_smoother(){
         use svpflow1_vs::Analyser;
-        let pool=rayon::ThreadPoolBuilder::new().num_threads(2).build().unwrap();
+        for threads in [1,2,8]{
+        let pool=rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
         pool.install(||{
         for pel in [1,2,4]{
             let builder=SuperBuilder::new(96,66,pel).unwrap();
@@ -238,7 +308,7 @@ mod tests{
                     previous=Some(sf);
                 }
                 assert!(lazy.expanded.is_empty());
-                let (mut a,mut b,mut c)=(vec![0;builder.source_len()],vec![0;builder.source_len()],vec![0;builder.source_len()]);
+                let (mut a,mut b,mut scratch)=(vec![0;builder.source_len()],vec![0;builder.source_len()],Vec::new());
                 for n in 0..reference.output_frames(){
                     assert_eq!(lazy.plan(n),reference.plan(n));
                     // Simulate switching from GPU planning to CPU rendering
@@ -255,9 +325,13 @@ mod tests{
                     }
                     reference.render_into(n,&mut a).unwrap();
                     lazy.render_into(n,&mut b,&frames,&builder).unwrap();
-                    eager.render_into(n,&mut c,&frames,&builder).unwrap();
+                    let before=scratch.capacity();
+                    let c=eager.render_borrowed(n,&mut scratch,&frames,&builder).unwrap();
                     assert_eq!(a,b,"lazy pel={pel} algo={algo} output={n}");
-                    assert_eq!(a,c,"eager pel={pel} algo={algo} output={n}");
+                    assert_eq!(a.as_slice(),c,"eager borrowed pel={pel} algo={algo} output={n}");
+                    if frames.values().any(|source|std::ptr::eq(source.data.as_ptr(),c.as_ptr())){
+                        assert_eq!(scratch.capacity(),before,"copy path must not allocate");
+                    }
                 }
                 if pel==1{assert!(lazy.expanded.is_empty());}
                 lazy.forget_before(8);
@@ -265,6 +339,21 @@ mod tests{
             }
         }
         });
+        }
+    }
+
+    #[test]
+    fn first_cpu_copy_borrows_original_picture_without_scratch(){
+        let builder=SuperBuilder::new(96,66,1).unwrap();
+        let analyser=svpflow1_vs::Analyser::new(&builder,16,16,2,3).unwrap();
+        let mut smoother=Smoother::new(96,66,24,1,8,
+            "{rate:{abs:true,num:60,den:1},algo:13,gpu:false}",&analyser.vector_header()).unwrap();
+        let frames=BTreeMap::from([(0,Source{data:vec![128;builder.source_len()],pts:0})]);
+        let mut scratch=Vec::new();
+        let picture=smoother.render_borrowed(0,&mut scratch,&frames,&builder).unwrap();
+        assert_eq!(picture.as_ptr(),frames[&0].data.as_ptr());
+        assert_eq!(picture,&frames[&0].data[..]);
+        assert_eq!(scratch.capacity(),0);
     }
 
     #[test]

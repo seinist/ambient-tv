@@ -1,6 +1,152 @@
 #include "hdr10plus_spatial_geometry.h"
 #include <assert.h>
+/* Compare the admission path against the original per-window validation
+ * order. Standalone factor validation remains independent of scene admission. */
+static bool reference_spatial_supported(const struct ambient_hdrplus *m,
+    unsigned width, unsigned height, struct ambient_hdrplus_mask masks[2], bool *layering)
+{
+    if (!m || !masks || !layering || m->window_count<1 || m->window_count>3 ||
+        !isfinite(m->target_nits) || m->target_nits<0.f || m->target_nits>10000.f) return false;
+    memset(masks,0,2*sizeof(*masks));
+    *layering=m->window_count>1 && m->windows[1].geometry.overlap==1;
+    for (unsigned i=0;i<m->window_count;++i) {
+        const struct ambient_hdrplus_window *w=&m->windows[i];
+        // A missing authored OOTF uses scene-statistics-based mapping.
+        float source_factor,target_factor;
+        if (!ambient_hdrplus_grid_factor(&m->mastering_grid,w,&source_factor) ||
+            !ambient_hdrplus_grid_factor(&m->targeted_grid,w,&target_factor) ||
+            (w->saturation_mapping && w->saturation_weight>63) ||
+            ambient_hdrplus_normalization_nits(m,w)<=0.f) return false;
+        if(w->tone_mapping && !ambient_hdrplus_usable_curve(w,m->target_nits))return false;
+        if (i && !ambient_hdrplus_mask_init(&masks[i-1],&w->geometry,width,height))
+            return false;
+    }
+    // SMPTE ST 2094-40:2020 section 6.7.1: overlapping selectors must
+    // use the same mode. Different modes are legal for disjoint selected
+    // pixels; AABB-only rejection incorrectly excluded rotated windows.
+    if(m->window_count==3 && m->windows[1].geometry.overlap!=m->windows[2].geometry.overlap &&
+        !ambient_hdrplus_masks_disjoint(masks))return false;
+    return true;
+}
+
+static bool reference_curve_key_equal(const struct ambient_hdrplus *a,
+    const struct ambient_hdrplus *b)
+{
+    if (!a || !b || a->window_count<1 || a->window_count>3 ||
+        a->window_count != b->window_count || a->target_nits != b->target_nits)
+        return false;
+    for (unsigned i=0; i<a->window_count; ++i) {
+        const struct ambient_hdrplus_window *x=&a->windows[i], *y=&b->windows[i];
+        float xp=ambient_hdrplus_normalization_nits(a,x);
+        float yp=ambient_hdrplus_normalization_nits(b,y);
+        float am,at,bm,bt;
+        if (!ambient_hdrplus_grid_factor(&a->mastering_grid,x,&am) ||
+            !ambient_hdrplus_grid_factor(&a->targeted_grid,x,&at) ||
+            !ambient_hdrplus_grid_factor(&b->mastering_grid,y,&bm) ||
+            !ambient_hdrplus_grid_factor(&b->targeted_grid,y,&bt) || am!=bm || at!=bt)
+            return false;
+        if (xp!=yp || x->tone_mapping!=y->tone_mapping || x->average!=y->average || x->knee_x!=y->knee_x ||
+            x->knee_y!=y->knee_y || x->anchor_count!=y->anchor_count ||
+            x->anchor_count>15)
+            return false;
+        for (unsigned j=0; j<x->anchor_count; ++j)
+            if (x->anchors[j]!=y->anchors[j]) return false;
+    }
+    return true;
+}
+
+static uint32_t grid_rng=613;
+static uint32_t grid_random(void)
+{
+    grid_rng^=grid_rng<<13;grid_rng^=grid_rng>>17;grid_rng^=grid_rng<<5;
+    return grid_rng;
+}
+static void test_shared_grid_admission(void)
+{
+    for(unsigned trial=0;trial<4096;trial++){
+        struct ambient_hdrplus m={.window_count=1+trial%3,.target_nits=1000};
+        struct ambient_hdrplus_grid *grids[]={&m.mastering_grid,&m.targeted_grid};
+        for(unsigned k=0;k<2;k++){
+            struct ambient_hdrplus_grid *g=grids[k];
+            g->rows=2+grid_random()%24;g->cols=2+grid_random()%24;
+            for(unsigned i=0;i<25;i++)for(unsigned j=0;j<25;j++)
+                g->values[i][j]=grid_random()%16;
+            if(trial%13==0)g->rows=g->cols=0;
+            if(trial%17==0)g->rows=26;
+            if(trial%19==0)g->values[0][0]=16;
+            if(trial%23==0)memset(g->values,0,sizeof(g->values));
+        }
+        for(unsigned i=0;i<m.window_count;i++){
+            struct ambient_hdrplus_window *w=&m.windows[i];
+            w->maxscl[0]=0.1f;w->fraction=(grid_random()%1001)/1000.f;
+            w->average=(grid_random()%1001)/1000.f;
+            w->geometry=(struct ambient_hdrplus_geometry){
+                .left=0,.top=0,.right=199,.bottom=199,.center_x=100,.center_y=100,
+                .semimajor_inner=20,.semimajor_outer=40,.semiminor_outer=20};
+            if(trial%29==0)w->fraction=0;
+            if(trial%31==0)w->average=NAN;
+            if(trial%37==0)w->fraction=INFINITY;
+            if(trial%41==0)w->maxscl[0]=0;
+            if(trial%43==0)w->saturation_weight=64,w->saturation_mapping=true;
+        }
+        struct ambient_hdrplus changed=m;
+        unsigned wi=grid_random()%m.window_count;
+        switch(trial%8){
+        case 0: changed.windows[wi].average=0.25f;break;
+        case 1: changed.windows[wi].fraction=0.f;break;
+        case 2: changed.mastering_grid.values[0][0]=16;break;
+        case 3: changed.windows[wi].maxscl[0]=0.2f;break;
+        case 4: changed.target_nits=2000;break;
+        case 5: changed.windows[wi].knee_x=0.5f;break;
+        default: break;
+        }
+        assert(reference_curve_key_equal(&m,&changed)==ambient_hdrplus_curve_key_equal(&m,&changed));
+        struct ambient_hdrplus_factors prepared;
+        if(ambient_hdrplus_prepare_factors(&m,&prepared)){
+            for(unsigned i=0;i<m.window_count;i++){
+                float sm,tm,ss,ts,ps,pt;
+                const struct ambient_hdrplus_window *w=&m.windows[i];
+                assert(ambient_hdrplus_grid_factor(&m.mastering_grid,w,&sm));
+                assert(ambient_hdrplus_grid_factor(&m.targeted_grid,w,&tm));
+                assert(sm==prepared.mastering[i] && tm==prepared.targeted[i]);
+                assert(ambient_hdrplus_normalization_nits(&m,w)==prepared.normalization[i]);
+                assert(ambient_hdrplus_saturation_scales(&m,w,1000,203,&ss,&ts));
+                assert(ambient_hdrplus_saturation_scales_prepared(&m,w,1000,203,sm,tm,&ps,&pt));
+                assert(ss==ps && ts==pt);
+            }
+        }
+        struct ambient_hdrplus_mask a[2],b[2];bool la,lb;
+        bool old=reference_spatial_supported(&m,200,200,a,&la);
+        bool now=ambient_hdrplus_spatial_supported(&m,200,200,b,&lb);
+        assert(old==now);
+        if(now){
+            assert(la==lb);
+            for(unsigned i=0;i<2;i++){
+                for(unsigned j=0;j<4;j++){
+                    assert(a[i].rect[j]==b[i].rect[j]);
+                    assert(a[i].ellipse[j]==b[i].ellipse[j]);
+                    assert(a[i].rotation[j]==b[i].rotation[j]);
+                }
+                for(unsigned j=0;j<2;j++){
+                    assert(a[i].scan_axes[j]==b[i].scan_axes[j]);
+                    assert(a[i].scan_rotation[j]==b[i].scan_rotation[j]);
+                }
+            }
+        }
+    }
+    // Even when FBP is unavailable, every authored cell must be legal.
+    struct ambient_hdrplus_grid g={.rows=25,.cols=25};
+    struct ambient_hdrplus_window w={.fraction=0,.average=0.5f};
+    float factor=0;
+    assert(ambient_hdrplus_grid_factor(&g,&w,&factor)&&factor==1.f);
+    g.values[24][24]=16;
+    assert(!ambient_hdrplus_grid_factor(&g,&w,&factor));
+    g.rows=24; // Outside the active grid must not be read.
+    assert(ambient_hdrplus_grid_factor(&g,&w,&factor)&&factor==1.f);
+}
+
 int main(void) {
+    test_shared_grid_admission();
     // Independent analytic vectors for equations 3-5 of ST2094-40.
     struct ambient_hdrplus_window curve={.tone_mapping=true,.knee_x=0.f,
         .knee_y=0.25f,.anchor_count=1,.anchors={0.25f}};

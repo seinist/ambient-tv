@@ -249,6 +249,7 @@ class PlayerViewModel @Inject constructor(
         val state = _uiState.value as? PlayerUiState.Ready ?: return
         val index = key.toIntOrNull() ?: return
         if (state.companionVersions.none { it.first == key } || index == state.selectedVersionIndex) return
+        cancelServerAudioFallback()
         cancelRecovery()
         resetVideoRecovery()
         BackgroundPlaybackSession.cancelResumeRewind()
@@ -370,6 +371,7 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (nextId != current.nextAudioTrack?.ratingKey && nextId != current.nextVideoItem?.ratingKey) return
         if (current.sourceAccessIdentity != playbackAvailability.mediaIdentity(ratingKey)) return
+        cancelServerAudioFallback()
         cancelRecovery()
         changingItem = true
         clearGaplessNext()
@@ -410,7 +412,18 @@ class PlayerViewModel @Inject constructor(
 
     private val audioFallbackBackends = mutableSetOf<String>()
     private var serverAudioFallbackCodec: String? = null
-    private var serverAudioFallbackInFlight = false
+    /** Server refused the conversion URL for this load; try the original/local paths instead. */
+    private var serverAudioConversionRejected = false
+    private val serverAudioRequests = ServerAudioRequestOwner()
+    private val serverAudioFallbackInFlight: Boolean get() = serverAudioRequests.inFlight
+    private var serverAudioJob: Job? = null
+
+    private fun cancelServerAudioFallback() {
+        serverAudioRequests.invalidate()
+        val previous = serverAudioJob
+        serverAudioJob = null
+        previous?.cancel()
+    }
     private var lastReadyForAudioRecovery: PlayerUiState.Ready? = null
     private var lastAudioRecoveryPositionMs = 0L
     private var serverUnreachableRetryAttempted = false
@@ -464,6 +477,7 @@ class PlayerViewModel @Inject constructor(
 
     private suspend fun loadPlayback(mayPublish: () -> Boolean = { true }, reuseActive: Boolean = true) {
         if (!mayPublish()) return
+        cancelServerAudioFallback()
         val ratingKey = ratingKey
         val reopenRoute = reopenRoute
         val transitionToken = itemTransitionToken
@@ -510,7 +524,7 @@ class PlayerViewModel @Inject constructor(
             return
         }
         serverAudioFallbackCodec = null
-        serverAudioFallbackInFlight = false
+        serverAudioConversionRejected = false
         mediaRepository.getMetadata(ratingKey).fold(
             onSuccess = { item ->
                 currentCoroutineContext().ensureActive()
@@ -634,9 +648,9 @@ class PlayerViewModel @Inject constructor(
                 val conversionSettings = conversionRestart?.settings ?: TitleVideoSettingsStore.load(context, conversionMetadata)?.audio
                     ?: ResolutionVideoProfileStore.load(context, conversionMetadata)?.audio ?: appPreferences.audioSettings
                 val conversionOptions = conversionSettings.currentForRoute(route.profile)
-                val preferredAudio = conversionRestart?.streamId?.let { id -> version.tracks.firstOrNull { it.type == MediaTrackType.AUDIO && it.id == id } }
-                    ?: com.ambient.tv.data.local.audioTrackForConversion(version.tracks,
-                    appPreferences.playbackAudioLanguage, conversionSettings.tracks)
+                val conversionSelection = com.ambient.tv.data.local.audioConversionSelection(version.tracks,
+                    appPreferences.playbackAudioLanguage, conversionSettings.tracks, conversionRestart?.streamId)
+                val preferredAudio = conversionSelection.track
                 // Android's MediaCodec inventory is not the codec inventory of libmpv/libVLC.
                 // Resolve the original source renderer before requesting any server video conversion.
                 val requestedRenderer = TitleVideoSettingsStore.rendererFor(context,
@@ -644,8 +658,13 @@ class PlayerViewModel @Inject constructor(
                         appPreferences.playbackBackendKey)).also { requestedBackendKey = it }
                 val sourceVideoProfile = version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }?.profile
                 val audioOnly = audioOnlyPlaybackHint(ratingKey, item.type, version.videoCodec)
-                val originalBackend = resolvedPlaybackBackend(audioOnly, requestedRenderer, assessment.audioCodec,
-                    version.selectedAudioTrack?.channels, assessment.audioSupported, version.videoCodec,
+                val selectedAudioCodec = preferredAudio?.codec ?: assessment.audioCodec
+                val selectedAudioChannels = preferredAudio?.channels ?: version.selectedAudioTrack?.channels
+                val selectedAudioSupported = if (selectedAudioCodec == assessment.audioCodec &&
+                    selectedAudioChannels == version.selectedAudioTrack?.channels) assessment.audioSupported
+                else codecCapabilities.audioSupported(selectedAudioCodec, selectedAudioChannels)
+                val originalBackend = resolvedPlaybackBackend(audioOnly, requestedRenderer, selectedAudioCodec,
+                    selectedAudioChannels, selectedAudioSupported, version.videoCodec,
                     version.videoDynamicRange, sourceVideoProfile, videoTranscoded = false)
                 val av1Dv = RendererCapabilityPolicy.nativeDolbyVisionAllowed(version.videoCodec, version.videoDynamicRange, sourceVideoProfile)
                 val directBackend = if (av1Dv && MpvBackendAvailability.isAvailable &&
@@ -674,24 +693,31 @@ class PlayerViewModel @Inject constructor(
                     else -> PlaybackPlanner.directPlay(version)
                 }
 
+                val conversionRoute = rendererAudioRoute(route, directBackend, conversionOptions.normalized())
+                val conversionSourceSupported = serverAudioPreflightSupported(directBackend, selectedAudioSupported,
+                    com.ambient.tv.ui.player.audio.localSourceDecoderAvailable(selectedAudioCodec))
                 var convertedStreamId: Long? = null
                 if (plan?.mode == PlaybackMode.DIRECT_PLAY && supportsServerAudioConversion(playbackRatingKey) &&
                     ((conversionRestart?.wasServerConverted == true && conversionOptions.conversionLocation == "server" && conversionOptions.localFallback != "off") ||
-                    shouldConvertAudioOnServer(conversionOptions, preferredAudio?.codec ?: assessment.audioCodec,
-                        preferredAudio?.channels, route, assessment.audioSupported))) {
-                    val codec = serverAudioTarget(conversionOptions, route, preferredAudio?.channels, appPreferences.mediaAudioPassthroughEnabled)
-                    val channels = serverAudioChannels(conversionOptions, route, preferredAudio?.channels, codec)
+                    shouldConvertAudioOnServer(conversionOptions, selectedAudioCodec,
+                        selectedAudioChannels, conversionRoute, conversionSourceSupported, appPreferences.mediaAudioPassthroughEnabled))) {
+                    val codec = serverAudioTarget(conversionOptions, conversionRoute, selectedAudioChannels, appPreferences.mediaAudioPassthroughEnabled)
+                    val channels = serverAudioChannels(conversionOptions, conversionRoute, selectedAudioChannels, codec)
                     Timber.i("Server audio conversion target=%s channels=%d", codec, channels)
                     val result = mediaRepository.getAudioCompatibleStreamUrl(playbackRatingKey, playbackMediaIndex,
-                        startPositionMs, codec, preferredAudio?.id, channels)
+                        startPositionMs, codec, conversionSelection.streamId, channels)
                     if (!currentLoad()) return@fold
                     if (result.isFailure) {
-                        _uiState.value = PlayerUiState.Error(context.getString(R.string.player_audio_conversion_failed))
-                        return@fold
+                        // This plan is still the original Direct Play URL. Keep the video/HDR
+                        // and the absolute timeline; runtime recovery can try local renderers.
+                        serverAudioConversionRejected = true
+                        Timber.w(result.exceptionOrNull(), "Server audio conversion refused; keeping Direct Play")
+                        postAudioRecoveryNotice(R.string.notice_audio_conversion_failed, failed = true)
+                    } else {
+                        plan = PlaybackPlanner.audioFallback(result.getOrThrow(), selectedAudioCodec, codec)
+                        serverAudioFallbackCodec = codec
+                        convertedStreamId = conversionSelection.streamId
                     }
-                    plan = PlaybackPlanner.audioFallback(result.getOrThrow(), assessment.audioCodec, codec)
-                    serverAudioFallbackCodec = codec
-                    convertedStreamId = preferredAudio?.id
                 }
 
                 val selectedPlan = plan
@@ -1034,6 +1060,7 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return false
         if (changingItem) return false
         val fromRoute = current.playbackRoute ?: reopenRoute
+        cancelServerAudioFallback()
         cancelRecovery()
         clearGaplessNext()
         successorsJob?.cancel()
@@ -1052,6 +1079,7 @@ class PlayerViewModel @Inject constructor(
         restoreConversionSettings = false
         audioFallbackBackends.clear()
         serverAudioFallbackCodec = null
+        serverAudioConversionRejected = false
         serverUnreachableRetryAttempted = false
         videoFallbackAttempted = false
         localDvFallbackBackends.clear()
@@ -1096,6 +1124,13 @@ class PlayerViewModel @Inject constructor(
         activeAudioSession()?.let { serverConversionOptions(it.options, it.forceStereoPcm, it.forcedChannelsFailed) }
             ?: routedAudioOptions()
 
+    /** Use the active renderer's transport capability, not a generic compressed-format probe. */
+    private fun activeServerConversionRoute(current: PlayerUiState.Ready): AudioRouteCapabilities {
+        val session = activeAudioSession()
+        return rendererAudioRoute(session?.effectiveRoute ?: AudioPassthroughPolicy.probeCached(context),
+            session?.backend ?: current.playbackBackendKey, activeConversionOptions().normalized())
+    }
+
     /** Audio width of the current H.264/AAC video fallback; reused when a seek re-requests it. */
     private var videoFallbackChannels = 2
 
@@ -1109,7 +1144,7 @@ class PlayerViewModel @Inject constructor(
         val track = current.audioTracks.firstOrNull { it.id == streamId } ?: return
         if (!supportsServerAudioConversion(current.sourceRatingKey)) return
         startServerAudioFallback(current, positionMs,
-            serverAudioTarget(activeConversionOptions(), AudioPassthroughPolicy.probeCached(context), track.channels, appPreferences.mediaAudioPassthroughEnabled), streamId,
+            serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), track.channels, appPreferences.mediaAudioPassthroughEnabled, activeAudioSession()?.codecRejects?.snapshot().orEmpty()), streamId,
             sourceChannels = track.channels)
     }
 
@@ -1127,6 +1162,7 @@ class PlayerViewModel @Inject constructor(
     fun audioConversionLocationChanged(session: AudioSession, positionMs: Long): Boolean {
         val current = _uiState.value as? PlayerUiState.Ready ?: return false
         if (changingItem || !supportsServerAudioConversion(current.sourceRatingKey)) return false
+        cancelServerAudioFallback()
         cancelRecovery()
         val restart = session.conversionRestart(current.serverAudioStreamId ?: conversionRestart?.streamId,
             positionMs, current.timelineOffsetMs, current.serverAudioConversionCodec != null)
@@ -1163,7 +1199,6 @@ class PlayerViewModel @Inject constructor(
         videoProfile: String?,
         videoTranscoded: Boolean,
     ): String {
-        AudioCodecRejects.clear()
         val route = runCatching {
             AudioPassthroughPolicy.probeCached(context).copy(mpvAvailable = MpvBackendAvailability.isAvailable)
         }.getOrDefault(AudioRouteCapabilities(mpvAvailable = MpvBackendAvailability.isAvailable))
@@ -1180,13 +1215,12 @@ class PlayerViewModel @Inject constructor(
             sourcePassthrough = appPreferences.mediaAudioPassthroughEnabled,
             media3CanDecode = media3CanDecode,
             sourceChannels = audioChannels,
-            media3LocalAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
-                com.ambient.tv.ui.player.audio.localDecodableSourceCodec(audioCodec),
+            media3LocalAvailable = com.ambient.tv.ui.player.audio.localSourceDecoderAvailable(audioCodec),
+            media3LocalEncoderAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.canEncodeAc3(),
         )
         val resolved = when {
             requested in setOf("auto", "media3") &&
-                com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
-                com.ambient.tv.ui.player.audio.localDecodableSourceCodec(audioCodec) -> requested
+                com.ambient.tv.ui.player.audio.localSourceDecoderAvailable(audioCodec) -> requested
             // DTS-HD → DTS core needs no native library; Media3 strips the extension itself.
             requested in setOf("auto", "media3") && audioPlan.mode == AudioOutputMode.DTS_CORE -> requested
             audioPlan.needsMpv && MpvBackendAvailability.isAvailable -> "mpv"
@@ -1217,14 +1251,16 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (!mpvAudioAllowed(current)) return
         if (current.playbackBackendKey == "mpv" || "mpv" in audioFallbackBackends) return
-        if (!AudioEngineRedirectGuard.once(current.streamUrl)) return
-        val plan = when (val handle = BackgroundPlaybackSession.activeHandle()) {
+        val handle = BackgroundPlaybackSession.activeHandle()
+        if (BackgroundPlaybackSession.snapshot.value.metadata?.route != (current.playbackRoute ?: reopenRoute)) return
+        val plan = when (handle) {
             is Media3PlaybackHandle -> Media3AudioProcessing.session(handle.player)?.outputPlan()
             is com.ambient.tv.ui.player.backend.VlcPlaybackController -> handle.audioSession.outputPlan()
             else -> null
         }
+        if (plan?.needsMpv != true || !BackgroundPlaybackSession.tryAudioRedirect(handle, current.streamUrl)) return
         switchPlaybackBackend("mpv", positionMs, makeGlobal = false, persistForTitle = false)
-        if (plan?.mode == AudioOutputMode.LOCAL_AC3) postAudioRecoveryNotice(R.string.notice_audio_local_ac3_conversion)
+        if (plan.mode == AudioOutputMode.LOCAL_AC3) postAudioRecoveryNotice(R.string.notice_audio_local_ac3_conversion)
     }
 
     private fun plexStreamHeaders(): Map<String, String> = buildMap {
@@ -1272,6 +1308,7 @@ class PlayerViewModel @Inject constructor(
         if (changingItem || !stillCurrent()) { onComplete?.invoke(false); return }
         val current = _uiState.value as? PlayerUiState.Ready ?: run { onComplete?.invoke(false); return }
         val target = positionMs.coerceIn(0L, current.durationMs?.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        if (timelineSeekJob != null && timelineSeekJob === serverAudioJob) cancelServerAudioFallback()
         timelineSeekJob?.cancel()
         val vlcCannotSeekTranscode = current.playbackMode == PlaybackMode.TRANSCODE &&
             (BackgroundPlaybackSession.activeHandle() as? com.ambient.tv.ui.player.backend.VlcPlaybackController)
@@ -1293,7 +1330,9 @@ class PlayerViewModel @Inject constructor(
         }
         if (current.playbackMode == PlaybackMode.DIRECT_STREAM && serverAudioFallbackCodec != null) {
             timelineSeekJob = startServerAudioFallback(current, target - current.timelineOffsetMs,
-                serverAudioFallbackCodec!!, onComplete = onComplete, stillCurrent = stillCurrent)
+                serverAudioFallbackCodec!!,
+                sourceChannels = current.audioTracks.firstOrNull { it.id == current.serverAudioStreamId }?.channels,
+                onComplete = onComplete, stillCurrent = stillCurrent)
             return
         }
         if (current.playbackMode != PlaybackMode.TRANSCODE) { onComplete?.invoke(false); return }
@@ -1324,15 +1363,16 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun requestAudioFallback(positionMs: Long, cause: String) {
-        if (changingItem) return
+        if (changingItem || serverAudioFallbackInFlight) return
         val current = _uiState.value as? PlayerUiState.Ready ?: return
-        if (activeAudioOptions().conversionLocation == "server" && supportsServerAudioConversion(current.sourceRatingKey) &&
-            serverAudioFallbackCodec == null && !serverAudioFallbackInFlight) {
-            val track = com.ambient.tv.data.local.audioTrackForConversion(current.audioTracks,
-                current.preferredAudioLanguage, appPreferences.audioSettings.tracks)
+        if (shouldAttemptServerAudioRecovery(activeAudioOptions(), supportsServerAudioConversion(current.sourceRatingKey),
+                serverAudioFallbackCodec != null, serverAudioConversionRejected)) {
+            val selection = com.ambient.tv.data.local.audioConversionSelection(current.audioTracks,
+                current.preferredAudioLanguage, activeAudioSession()?.settings?.tracks ?: appPreferences.audioSettings.tracks,
+                current.serverAudioStreamId)
             startServerAudioFallback(current, positionMs,
-                serverAudioTarget(activeConversionOptions(), AudioPassthroughPolicy.probeCached(context), track?.channels, appPreferences.mediaAudioPassthroughEnabled), track?.id,
-                sourceChannels = track?.channels)
+                serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), selection.track?.channels, appPreferences.mediaAudioPassthroughEnabled, activeAudioSession()?.codecRejects?.snapshot().orEmpty()), selection.streamId,
+                sourceChannels = selection.track?.channels)
             return
         }
         val active = if (current.playbackBackendKey == "auto") "media3" else current.playbackBackendKey
@@ -1366,7 +1406,7 @@ class PlayerViewModel @Inject constructor(
             is com.ambient.tv.ui.player.backend.VlcPlaybackController -> handle.audioSession.sourceCodec
             else -> null
         } ?: current.audioCodec
-        AudioCodecRejects.reject(sourceCodec)
+        activeAudioSession()?.codecRejects?.reject(sourceCodec)
         Timber.w("Audio recovery keeps original URL and switches %s to %s: %s", active, localBackend, cause)
         switchPlaybackBackend(localBackend, positionMs, makeGlobal = false, persistForTitle = false)
         com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
@@ -1396,10 +1436,17 @@ class PlayerViewModel @Inject constructor(
             onComplete?.invoke(false)
             return null
         }
-        serverAudioFallbackInFlight = true
+        val ticket = serverAudioRequests.begin() ?: run { onComplete?.invoke(false); return null }
+        val accessIdentity = requestSourceIdentity
+        fun ownsRequest(): Boolean = serverAudioRequests.current(ticket) && stillCurrent() &&
+            ratingKey == current.requestedRatingKey && !changingItem &&
+            accessIdentity == requestSourceIdentity &&
+            accessIdentity == playbackAvailability.mediaIdentity(current.requestedRatingKey)
         lastReadyForAudioRecovery = current.copy(serverAudioStreamId = streamId)
         lastAudioRecoveryPositionMs = positionMs
         val absolutePosition = (positionMs + current.timelineOffsetMs).coerceAtLeast(0L)
+        // Snapshot the active route/profile before Loading can detach the playback handle.
+        val channels = serverAudioChannels(activeConversionOptions(), activeServerConversionRoute(current), sourceChannels, codec)
         // Keep the paused source and its controls during an automatic rewind request. A
         // newer pause/seek can cancel it without leaving the screen stuck in Loading.
         if (onComplete == null) _uiState.value = PlayerUiState.Loading
@@ -1408,9 +1455,8 @@ class PlayerViewModel @Inject constructor(
             "eac3" -> R.string.notice_audio_eac3_conversion
             else -> R.string.notice_audio_aac_conversion
         })
-        val channels = serverAudioChannels(activeConversionOptions(), AudioPassthroughPolicy.probeCached(context), sourceChannels, codec)
         Timber.i("Server audio conversion target=%s channels=%d", codec, channels)
-        return viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var applied = false
             try {
                 suspendResult {
@@ -1419,21 +1465,22 @@ class PlayerViewModel @Inject constructor(
                 }.fold(
                     onSuccess = { url ->
                         currentCoroutineContext().ensureActive()
-                        if (!stillCurrent() || ratingKey != current.requestedRatingKey || changingItem) return@fold
+                        if (!ownsRequest()) return@fold
+                        if (onComplete == null && _uiState.value !is PlayerUiState.Loading) return@fold
                         val latest = if (onComplete != null) {
                             (_uiState.value as? PlayerUiState.Ready)?.takeIf {
                                 it.streamUrl == current.streamUrl && it.playbackBackendKey == current.playbackBackendKey
                             } ?: return@fold
                         } else current
                         serverAudioFallbackCodec = codec
-                        AudioCodecRejects.clear()
                         if (onComplete != null) BackgroundPlaybackSession.beginSourceReplacement(playWhenReadyOverride = true)
                         _uiState.value = latest.copy(
                             streamUrl = url,
                             runtimeHdrStandard = null, runtimeHdrKnown = false,
                             playbackMode = PlaybackMode.DIRECT_STREAM,
                             playbackReason = PlaybackPlanner.audioFallback(url, current.audioCodec, codec).reason,
-                            playbackBackendKey = if (onComplete != null) latest.playbackBackendKey else "media3",
+                            // Audio-only conversion does not change the video codec or its HDR requirements.
+                            playbackBackendKey = latest.playbackBackendKey,
                             audioCodec = codec,
                             serverAudioStreamId = streamId,
                             serverAudioConversionCodec = codec,
@@ -1445,10 +1492,20 @@ class PlayerViewModel @Inject constructor(
                     },
                     onFailure = { error ->
                         currentCoroutineContext().ensureActive()
-                        if (!stillCurrent() || ratingKey != current.requestedRatingKey || changingItem) return@fold
+                        if (!ownsRequest()) return@fold
+                        if (onComplete == null && _uiState.value !is PlayerUiState.Loading) return@fold
                         Timber.w(error, "Server audio conversion to %s failed", codec)
                         if (onComplete != null) {
                             notifyResult("playback:seek", success = false, kind = NoticeKind.PLAYBACK, failureMessage = R.string.player_seek_failed)
+                        } else if (current.playbackMode == PlaybackMode.DIRECT_PLAY && serverAudioFallbackCodec == null) {
+                            // Return to the original source and use the bounded local recovery
+                            // policy. Do not retry the same rejected server conversion.
+                            serverAudioConversionRejected = true
+                            serverAudioRequests.finish(ticket)
+                            serverAudioJob = null
+                            _uiState.value = current
+                            postAudioRecoveryNotice(R.string.notice_audio_conversion_failed, failed = true)
+                            requestAudioFallback(positionMs, "server audio conversion rejected")
                         } else {
                             serverAudioFallbackCodec = codec
                             _uiState.value = PlayerUiState.Error(context.getString(R.string.player_audio_conversion_failed))
@@ -1457,10 +1514,13 @@ class PlayerViewModel @Inject constructor(
                     },
                 )
             } finally {
-                serverAudioFallbackInFlight = false
+                if (serverAudioRequests.finish(ticket)) serverAudioJob = null
                 onComplete?.invoke(applied)
             }
         }
+        serverAudioJob = job
+        job.start()
+        return job
     }
 
     fun requestVideoFallback(positionMs: Long, cause: String) {
@@ -1827,7 +1887,9 @@ class PlayerViewModel @Inject constructor(
 
     fun onPlaybackScreenDisposed() {
         cancelVideoFallback()
-        val interrupted = recoveryTicket != null || playbackLoadJob?.isActive == true
+        val interrupted = recoveryTicket != null || playbackLoadJob?.isActive == true ||
+            (serverAudioFallbackInFlight && _uiState.value is PlayerUiState.Loading)
+        cancelServerAudioFallback()
         playbackLoadJob?.cancel()
         cancelRecovery()
         if (interrupted) _uiState.value = PlayerUiState.Error(context.getString(R.string.player_server_unreachable))
@@ -1838,6 +1900,7 @@ class PlayerViewModel @Inject constructor(
         else context.getString(R.string.offline_playback_unavailable, result.name)
 
     private fun recoverServerPlayback(manual: Boolean) {
+        cancelServerAudioFallback()
         cancelVideoFallback()
         cancelRecovery()
         playbackLoadJob?.cancel()
@@ -1981,6 +2044,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        cancelServerAudioFallback()
         videoFallbackJob?.cancel()
         cancelRecovery()
         itemTransitionToken?.let(BackgroundPlaybackSession::cancelSourceReplacement)

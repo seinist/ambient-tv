@@ -100,11 +100,19 @@ ambient_display_open(pl_gpu gpu, const video_format_t *fmt, vlc_video_context *c
     return ambient_ahb_open(&config);
 }
 
+static inline VkResult ambient_display_reject(struct ambient_ahb_owner *owner, picture_t *held)
+{
+    // Rejected input never reaches the owner prepare poll. Keep decoder
+    // retirement progressing even if the incoming format is unsupported.
+    if (owner) ambient_ahb_poll(owner);
+    if (held) ambient_vlc_release_picture(held, -1);
+    return VK_ERROR_FORMAT_NOT_SUPPORTED;
+}
+
 static inline VkResult ambient_display_prepare(struct ambient_ahb_owner *owner,
                                               picture_t *pic, struct ambient_ahb_output *out,
                                               bool raw_p010, bool dovi)
 {
-    if (owner) ambient_ahb_poll(owner);
     if (!owner || !pic ||
         (!dovi && !ambient_display_sdr(&pic->format) && !ambient_display_hdr(&pic->format)) ||
         (dovi ? (!raw_p010 || !ambient_dovi_format(&pic->format) ||
@@ -115,9 +123,9 @@ static inline VkResult ambient_display_prepare(struct ambient_ahb_owner *owner,
                  picture_GetAncillary(pic, VLC_ANCILLARY_ID_DOVI))) ||
         (picture_GetAncillary(pic, VLC_ANCILLARY_ID_HDR10PLUS) &&
          pic->format.transfer != TRANSFER_FUNC_SMPTE_ST2084))
-        return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        return ambient_display_reject(owner, NULL);
     struct ambient_vlc_picture held;
-    if (!ambient_vlc_hold_picture(pic, &held)) return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    if (!ambient_vlc_hold_picture(pic, &held)) return ambient_display_reject(owner, NULL);
     const bool hdr = dovi || ambient_display_hdr(&pic->format);
     const bool ipt = dovi && pic->format.dovi.profile == 5;
     const int32_t standard = hdr ? ADATASPACE_STANDARD_BT2020 : ADATASPACE_STANDARD_BT709;
@@ -138,8 +146,7 @@ static inline VkResult ambient_display_prepare(struct ambient_ahb_owner *owner,
         (held.data_space_valid && (!standard_ok ||
           (held.data_space & ADATASPACE_TRANSFER_MASK) != transfer ||
           (held.data_space & ADATASPACE_RANGE_MASK) != range))) {
-        ambient_vlc_release_picture(held.held, held.acquire_fd);
-        return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        return ambient_display_reject(owner, held.held);
     }
     uint32_t width = held.crop.right - held.crop.left;
     uint32_t height = held.crop.bottom - held.crop.top;
@@ -165,8 +172,7 @@ static inline VkResult ambient_display_prepare(struct ambient_ahb_owner *owner,
         width != pic->format.i_visible_width || height != pic->format.i_visible_height ||
         (pic->format.i_x_offset && pic->format.i_x_offset != (unsigned)held.crop.left) ||
         (pic->format.i_y_offset && pic->format.i_y_offset != (unsigned)held.crop.top)) {
-        ambient_vlc_release_picture(held.held, held.acquire_fd);
-        return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        return ambient_display_reject(owner, held.held);
     }
     const struct ambient_ahb_input input = {
         .picture = held.held, .acquire_fd = held.acquire_fd,
@@ -179,12 +185,16 @@ static inline VkResult ambient_display_prepare(struct ambient_ahb_owner *owner,
             VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709,
         .high_precision = hdr,
         .raw_yuv = dovi || (raw_p010 && hdr),
+        .acquire_fd_borrowed = true,
         .range = pic->format.color_range == COLOR_RANGE_FULL ?
             VK_SAMPLER_YCBCR_RANGE_ITU_FULL : VK_SAMPLER_YCBCR_RANGE_ITU_NARROW,
     };
     const bool metadata_origin_aligned=ambient_hdrplus_origin_aligned(
         pic->format.i_width,pic->format.i_height,width,height,
         pic->format.i_x_offset,pic->format.i_y_offset,held.crop.left,held.crop.top);
+    // A valid prepare polls inside the owner. The null-output rejection in
+    // the C API does not enter the owner, so retain its retirement poll here.
+    if (!out) ambient_ahb_poll(owner);
     VkResult result=ambient_ahb_prepare(owner, &input, out);
     if(result==VK_SUCCESS){
         out->metadata_origin_aligned=metadata_origin_aligned;

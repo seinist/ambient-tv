@@ -1,0 +1,199 @@
+name: melonDS GPU candidates
+on:
+  pull_request:
+    paths:
+      - cores/cores.json
+      - scripts/core_melonds_gles.py
+      - scripts/test_melonds_shared_headers.py
+      - scripts/test_melonds_frame_contract.py
+      - scripts/test_melonds_raster_contract.py
+      - scripts/test_melonds_candidate_provenance.py
+      - scripts/core_melonds_vulkan.py
+      - scripts/core_melonds_vulkan_wrapper.py
+      - scripts/native_melonds/**
+      - scripts/build_melonds_gles_candidate.py
+      - scripts/core_build_policy.py
+      - scripts/check_elf_pages.py
+      - .github/workflows/melonds-gles-candidate.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: melonds-gles-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  host-raster-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify native draw, 2D batching and input upload contracts
+        run: python3 scripts/test_melonds_raster_contract.py --sanitize
+  vulkan-raster-shaders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install SPIR-V compiler and validator
+        run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+      - name: Verify shared DS polygon geometry and packed vertex ABI
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_geometry_test.cpp -o /tmp/melonds-geometry
+          /tmp/melonds-geometry
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_scene_test.cpp -o /tmp/melonds-scene
+          /tmp/melonds-scene
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_scanline_test.cpp -o /tmp/melonds-scanline
+          /tmp/melonds-scanline
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_layers_test.cpp -o /tmp/melonds-layers
+          /tmp/melonds-layers
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_capture_range_test.cpp -o /tmp/melonds-capture-range
+          /tmp/melonds-capture-range
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_capture_test.cpp -o /tmp/melonds-capture
+          /tmp/melonds-capture
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_vram_test.cpp -o /tmp/melonds-vram
+          /tmp/melonds-vram
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_capture_pixels_test.cpp -o /tmp/melonds-capture-pixels
+          /tmp/melonds-capture-pixels
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_descriptor_budget_test.cpp -o /tmp/melonds-descriptor-budget
+          /tmp/melonds-descriptor-budget
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_queue_retirement_test.cpp -o /tmp/melonds-queue-retirement
+          /tmp/melonds-queue-retirement
+          python3 scripts/test_melonds_frame_contract.py --sanitize
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_descriptor_cache_test.cpp -o /tmp/melonds-descriptor-cache
+          /tmp/melonds-descriptor-cache
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_mapped_range_test.cpp -o /tmp/melonds-mapped-range
+          /tmp/melonds-mapped-range
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_upload_budget_test.cpp -o /tmp/melonds-upload-budget
+          /tmp/melonds-upload-budget
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_layer_writes_test.cpp -o /tmp/melonds-layer-writes
+          /tmp/melonds-layer-writes
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_array_budget_test.cpp -o /tmp/melonds-texture-array-budget
+          /tmp/melonds-texture-array-budget
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_loader_test.cpp -o /tmp/melonds-texture-loader
+          /tmp/melonds-texture-loader
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_clear_bitmap_test.cpp -o /tmp/melonds-clear-bitmap
+          /tmp/melonds-clear-bitmap
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_prune_test.cpp -o /tmp/melonds-texture-prune
+          /tmp/melonds-texture-prune
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
+          /tmp/melonds-display
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/smoke_pixel_evidence_test.cpp -o /tmp/melonds-smoke-pixels
+          /tmp/melonds-smoke-pixels
+          AMBIENT_RASTER_CONTRACTS_SEPARATE=1 python3 scripts/native_melonds/test_capture_remap.py
+          python3 scripts/test_melonds_shared_headers.py
+          python3 scripts/test_melonds_candidate_provenance.py
+      - name: Port and validate current catalog engine raster shaders
+        run: python3 scripts/core_melonds_vulkan.py --output candidate/vulkan-shaders
+      - name: Checkout the core's pinned libretro API headers
+        run: |
+          git init /tmp/melonds-libretro-common
+          git -C /tmp/melonds-libretro-common fetch --depth=1 https://github.com/libretro/libretro-common.git fa8a1b572a444fcb552007019f8caf68281108aa
+          git -C /tmp/melonds-libretro-common checkout --detach FETCH_HEAD
+      - name: Create all native DS graphics pipelines on Vulkan
+        env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Werror -I scripts/native_melonds -I candidate/vulkan-shaders -I /tmp/melonds-libretro-common/include scripts/native_melonds/ambient_vulkan_raster_test.cpp -lvulkan -o /tmp/melonds-vulkan-raster
+          /tmp/melonds-vulkan-raster 2>&1 | tee /tmp/melonds-vulkan-raster.log
+          ! grep -E 'Validation Error|VUID-|SYNC-HAZARD' /tmp/melonds-vulkan-raster.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melonds-vulkan-raster-shaders
+          path: candidate/vulkan-shaders
+          if-no-files-found: error
+          retention-days: 7
+  capture-neon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install ARM cross-compilers and user-mode emulators
+        run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu g++-arm-linux-gnueabihf qemu-user
+      - name: Execute the same pixel parity fixture on ARM64 and ARMv7 NEON
+        run: |
+          set -euo pipefail
+          source=scripts/native_melonds/ambient_ds_capture_pixels_test.cpp
+          aarch64-linux-gnu-g++ -std=c++17 -Wall -Wextra -Werror -O2 -mcpu=cortex-a57 -static "$source" -o /tmp/capture-a57
+          arm-linux-gnueabihf-g++ -std=c++17 -Wall -Wextra -Werror -O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -static "$source" -o /tmp/capture-armv7
+          qemu-aarch64 -cpu cortex-a57 /tmp/capture-a57
+          qemu-arm -cpu cortex-a15 /tmp/capture-armv7
+          source=scripts/native_melonds/ambient_ds_clear_bitmap_test.cpp
+          aarch64-linux-gnu-g++ -std=c++17 -Wall -Wextra -Werror -O2 -mcpu=cortex-a57 -static "$source" -o /tmp/bitmap-a57
+          arm-linux-gnueabihf-g++ -std=c++17 -Wall -Wextra -Werror -O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -static "$source" -o /tmp/bitmap-armv7
+          qemu-aarch64 -cpu cortex-a57 /tmp/bitmap-a57
+          qemu-arm -cpu cortex-a15 /tmp/bitmap-armv7
+          source=scripts/native_melonds/ambient_ds_vram_test.cpp
+          aarch64-linux-gnu-g++ -std=c++17 -Wall -Wextra -Werror -O2 -mcpu=cortex-a57 -static "$source" -o /tmp/vram-a57
+          arm-linux-gnueabihf-g++ -std=c++17 -Wall -Wextra -Werror -O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -static "$source" -o /tmp/vram-armv7
+          qemu-aarch64 -cpu cortex-a57 /tmp/vram-a57
+          qemu-arm -cpu cortex-a15 /tmp/vram-armv7
+  driver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install host EGL and GLES
+        run: sudo apt-get update && sudo apt-get install -y libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dri
+      - name: Verify real GLES32 packed texture and capture roundtrip
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_gles_driver_test.cpp -lEGL -lGLESv2 -o /tmp/melonds-gles-driver
+          /tmp/melonds-gles-driver
+  libretro-rom-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install host Vulkan and GLES build dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build glslang-tools spirv-tools libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dri pkg-config libglib2.0-dev
+      - name: Execute upstream homebrew through native Vulkan Libretro core
+        env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          MELONDSDS_SKIP_ERROR_SCREEN: "1"
+        run: |
+          set -euo pipefail
+          python3 scripts/build_melonds_gles_candidate.py --abi x86_64 --host-smoke 2>&1 | tee /tmp/melonds-rom-smoke.log
+          ! grep -E 'Validation Error|VUID-|SYNC-HAZARD' /tmp/melonds-rom-smoke.log
+  raster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
+        mode: [gles, vulkan]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build glslang-tools spirv-tools
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$sdkmanager" ] || sdkmanager="$(command -v sdkmanager)"
+          yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" "ndk;30.0.16248370" ||
+            "$sdkmanager" --channel=3 "ndk;30.0.16248370"
+      - name: Build unpublished ${{ matrix.mode }} raster core and verify libretro ABI
+        env:
+          ABI: ${{ matrix.abi }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [ "$MODE" = vulkan ]; then flags+=(--validate-vulkan); fi
+          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI" "${flags[@]}"
+          python3 scripts/build_melonds_gles_candidate.py --verify-output "candidate/$ABI" --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" "${flags[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.mode == 'vulkan' && format('melonds-gpu-candidate-{0}', matrix.abi) || format('melonds-gles-candidate-{0}', matrix.abi) }}
+          path: candidate/${{ matrix.abi }}
+          if-no-files-found: error
+          retention-days: 7
