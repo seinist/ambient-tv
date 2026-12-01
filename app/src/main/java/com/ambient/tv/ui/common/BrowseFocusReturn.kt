@@ -51,6 +51,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.TreeMap
 
 internal data class BrowseFocusSlot(val key: BrowseFocusKey, val index: Int)
 internal data class BrowseViewportPosition(val index: Int, val offset: Int, val scrolling: Boolean)
@@ -82,8 +83,49 @@ internal class BrowseFocusSlotIndex(private val slots: () -> List<BrowseFocusSlo
 
 /** A removed selection stays in its row when possible, otherwise at the top of the content. */
 internal fun missingBrowseFocusFallback(lost: BrowseFocusKey, slots: List<BrowseFocusSlot>): BrowseFocusKey? {
-    val available = slots.map { it.key }.filter { it.content }
-    return available.firstOrNull { it.row == lost.row } ?: available.firstOrNull()
+    var first: BrowseFocusKey? = null
+    for (slot in slots) {
+        val key = slot.key
+        if (!key.content) continue
+        if (key.row == lost.row) return key
+        if (first == null) first = key
+    }
+    return first
+}
+
+/** Registration order, not callback order, decides between simultaneous focused targets.
+ * Focus changes traverse only the small active subset (typically a tile and its enclosing group).
+ * All calls are confined to the composition dispatcher, like the surrounding focus registry.
+ */
+internal class BrowseFocusTargetRegistry<T : Any> {
+    private val registered = LinkedHashMap<T, Long>()
+    private val active = TreeMap<Long, T>()
+    private var nextOrder = 0L
+
+    val keys: Set<T> get() = registered.keys
+    val focused: Collection<T> get() = active.values
+    operator fun contains(target: T): Boolean = target in registered
+
+    fun register(target: T, hasFocus: Boolean) {
+        val order = registered.getOrPut(target) { nextOrder++ }
+        if (hasFocus) active[order] = target else active.remove(order)
+    }
+
+    fun focusChanged(target: T, hasFocus: Boolean) {
+        val order = registered[target] ?: return
+        if (hasFocus) active[order] = target else active.remove(order)
+    }
+
+    fun remove(target: T) {
+        val order = registered.remove(target) ?: return
+        active.remove(order)
+    }
+
+    fun clear() {
+        active.clear()
+        registered.clear()
+        nextOrder = 0L
+    }
 }
 
 /** One destination's return address; neither Android saved state nor preferences retain its nodes. */
@@ -128,7 +170,7 @@ internal class BrowseFocusReturnState(
             requestScroll(slot.index)
         }
     }
-    private val targets = linkedMapOf<Target, Unit>()
+    private val targets = BrowseFocusTargetRegistry<Target>()
     private val collections = linkedMapOf<Any, Collection>()
     private var last: Target? = null
     private var lastKey: BrowseFocusKey? = null
@@ -158,7 +200,7 @@ internal class BrowseFocusReturnState(
     private var disposed = false
     private val active: Boolean get() = !disposed && isNavigationActive()
 
-    fun register(target: Target) { targets[target] = Unit }
+    fun register(target: Target) { targets.register(target, target.hasFocus) }
     fun unregister(target: Target) {
         if (target.hasFocus && last === target && target.key.content) recoverMissingContent(target.key)
         targets.remove(target)
@@ -171,11 +213,11 @@ internal class BrowseFocusReturnState(
     fun focusChanged(target: Target, hasFocus: Boolean) {
         if (!hasFocus && target.hasFocus && last === target && target.key.content) recoverMissingContent(target.key)
         target.hasFocus = hasFocus
+        targets.focusChanged(target, hasFocus)
         // A shared MediaTile may also have a precise row/item modifier supplied by its
         // caller (for example Detail). Prefer that address regardless of callback order.
         var selected: Target? = null
-        for (candidate in targets.keys) {
-            if (!candidate.hasFocus) continue
+        for (candidate in targets.focused) {
             if (candidate.key == playbackReturnTarget) {
                 selected = candidate
                 break
@@ -267,13 +309,13 @@ internal class BrowseFocusReturnState(
     }
 
     fun hasFocus(target: BrowseFocusKey): Boolean =
-        targets.keys.any { it.key == target && it.hasFocus && it.visible }
+        targets.focused.any { it.key == target && it.visible }
 
     /** Focus acceptance can start a second, animated TV comfort-zone relocation. Await it
      * while the return is still hidden, including any outer row's concurrent centering. */
     suspend fun settlePlaybackViewport(address: BrowseFocusKey): Boolean {
         if (!active || holdEntry || !hasFocus(address)) return false
-        val target = targets.keys.firstOrNull { it.key == address && it.hasFocus && it.visible } ?: return false
+        val target = targets.focused.firstOrNull { it.key == address && it.visible } ?: return false
         try {
             target.bringIntoView.bringIntoView()
             fun viewport(): Map<Any, BrowseViewportPosition>? {
@@ -316,8 +358,8 @@ internal class BrowseFocusReturnState(
 
     /** Actual content ownership, excluding the remembered tile while a header owns focus. */
     val focusedContentKey: BrowseFocusKey?
-        get() = (targets.keys.firstOrNull { it.key.content && it.hasFocus && it.key.row != null }
-            ?: targets.keys.firstOrNull { it.key.content && it.hasFocus })?.key
+        get() = (targets.focused.firstOrNull { it.key.content && it.key.row != null }
+            ?: targets.focused.firstOrNull { it.key.content })?.key
 
     /**
      * While true, entering the page waits (requestFocus answers null, so the Sidebar and the
@@ -550,7 +592,7 @@ internal class BrowseFocusReturnState(
         ) {
             // A container can accept entry before its leaf's focus event arrives. An explicit
             // return must never mistake a still-focused old child for the requested tile.
-            return if (requested == null || targets.keys.any { it.key == wanted && it.hasFocus }) true else null
+            return if (requested == null || targets.focused.any { it.key == wanted }) true else null
         }
         // A prepared row still needs a new frame before it exposes its inner tile.
         if (prepared == wanted && requested == null) return if (contentOnly) null else false
