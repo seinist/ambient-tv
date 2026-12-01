@@ -23,7 +23,7 @@ class CardImageSizeTest {
     @Test fun repeatedMeasureConstraintsDoNotPublishOrAllocateAnotherProjection() {
         for (density in listOf(1f, 2f, 2.5f, 4f)) {
             val projection = CardImageSizeProjection(density)
-            val constraints = listOf(0 to 0, 568 to 320, 568 to 320,
+            val constraints = listOf(Int.MIN_VALUE to Int.MIN_VALUE, 0 to 0, 568 to 320, 568 to 320,
                 1136 to 640, Constraints.Infinity to 200, 300 to Constraints.Infinity,
                 300 to Constraints.Infinity, 568 to 320)
             var previous: Pair<Int, Int>? = null
