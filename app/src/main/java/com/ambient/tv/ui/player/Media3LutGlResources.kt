@@ -4,7 +4,6 @@ package com.ambient.tv.ui.player
 
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -22,7 +21,7 @@ internal class Media3LutUpload(
 /** Programs and textures belong to one current GL context, never the CPU LUT cache. */
 internal class Media3LutGlResources(
     private val owner: Media3ShaderResources,
-    val programs: List<GlProgram>,
+    val programs: List<Int>,
     val textures: IntArray,
 ) {
     fun release() = owner.release()
@@ -34,7 +33,18 @@ internal fun media3LutGlResources(fragments: List<String>, uploads: List<Media3L
         // glTexImage2D consumes client memory synchronously. Reuse a single direct staging
         // buffer within this construction, never across GL contexts or concurrent uploads.
         val staging = ByteBuffer.allocateDirect(uploads.maxOfOrNull { it.bytes.size } ?: 0).order(ByteOrder.nativeOrder())
-        val programs = fragments.map { fragment -> acquire<GlProgram>({ media3GlProgram(fragment) }, { it.delete() }) }
+        val programs = fragments.map { fragment ->
+            try {
+                val program = acquire({ media3CompileOwnedFullscreenProgram(RAVU_VERTEX, media3FragmentSamplerPrecision(fragment)) },
+                    ::media3DeleteOwnedFullscreenProgram)
+                // Preserve the current-program contract of the former GlProgram constructor.
+                GLES20.glUseProgram(program)
+                GlUtil.checkGlError()
+                program
+            } catch (failure: GlUtil.GlException) {
+                throw VideoFrameProcessingException(failure)
+            }
+        }
         val textures = IntArray(uploads.size) { i ->
             acquire<Int>({ media3LutTexture(uploads[i], staging) }, { GlUtil.deleteTexture(it) })
         }

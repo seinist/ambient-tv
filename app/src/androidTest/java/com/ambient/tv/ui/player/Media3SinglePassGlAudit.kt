@@ -172,7 +172,7 @@ void main() {
         val uploads = List(count) { i ->
             Media3LutUpload(ByteArray(16) { j -> ((j * 17 + i * 41) and 255).toByte() }, 2, 2)
         }
-        val legacy = media3LutGlResources(listOf(fragment), uploads)
+        val legacy = media3LegacyLutAuditResources(listOf(fragment), uploads)
         try {
             val resources = media3LutGlResources(listOf(fragment), uploads)
             try {

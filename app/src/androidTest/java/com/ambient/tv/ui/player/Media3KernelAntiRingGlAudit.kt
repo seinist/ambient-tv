@@ -21,7 +21,7 @@ internal fun auditMedia3KernelAntiRingParity(log: (String) -> Unit) {
         val widePolar = media3UsePrunedPolarSupport(kernel, false)
         if (kernel.polar && !widePolar && !media3ReusePolarCenter(kernel, false, 100)) continue
         val packed = kernel.packedLut
-        val resources = media3LutGlResources(
+        val resources = media3LegacyLutAuditResources(
             listOf(media3KernelShader(kernel, antiring = 100.takeIf { kernel.polar } ?: 0, referencePolar = true),
                 media3KernelShader(kernel, antiring = 100)),
             listOf(Media3LutUpload(packed.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, GLES20.GL_LINEAR)),

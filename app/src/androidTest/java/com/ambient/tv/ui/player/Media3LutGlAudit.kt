@@ -5,6 +5,7 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
+import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.ByteBuffer
 
@@ -27,7 +28,8 @@ void main() { gl_FragColor = vec4(vTexSamplingCoord, 0.0, 1.0); }
             val resources = media3LutGlResources(listOf(fragment), uploads)
             val ids = resources.textures.copyOf()
             try {
-                resources.programs.single().use()
+                GLES20.glUseProgram(resources.programs.single())
+                GlUtil.checkGlError()
                 GLES20.glUseProgram(0)
                 for (i in ids.indices) {
                     val upload = uploads[i]
@@ -58,6 +60,7 @@ void main() { gl_FragColor = vec4(vTexSamplingCoord, 0.0, 1.0); }
             }
             resources.release() // owned names must not be deleted twice
             check(ids.none { GLES20.glIsTexture(it) })
+            if (android.os.Build.VERSION.SDK_INT != 28) check(resources.programs.none { GLES20.glIsProgram(it) })
             // Invalid filter injects a real GL error after an earlier successful upload.
             val invalid = Media3LutUpload(ByteArray(4), 1, 1, -1)
             val failure = runCatching {
@@ -68,6 +71,20 @@ void main() { gl_FragColor = vec4(vTexSamplingCoord, 0.0, 1.0); }
             GlUtil.checkGlError()
             // The next loop must allocate successfully in the same context.
         }
+        // Fail after one successful link, then check that the batch retired it.
+        GLES20.glUseProgram(0)
+        GlUtil.checkGlError()
+        val compileFailure = runCatching {
+            media3LutGlResources(listOf(fragment, fragment + "\ninvalid_shader_token\n"), emptyList()).release()
+        }.exceptionOrNull()
+        check(compileFailure is VideoFrameProcessingException)
+        val current = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
+        GlUtil.checkGlError()
+        check(current[0] != 0)
+        GLES20.glUseProgram(0)
+        GlUtil.checkGlError()
+        if (android.os.Build.VERSION.SDK_INT != 28) check(!GLES20.glIsProgram(current[0]))
         // Confirm recovery after the final injected failure as well.
         val recovered = media3LutGlResources(listOf(fragment), listOf(Media3LutUpload(ByteArray(4), 1, 1)))
         recovered.release()
@@ -76,5 +93,26 @@ void main() { gl_FragColor = vec4(vTexSamplingCoord, 0.0, 1.0); }
         auditMedia3KernelAntiRingParity(log)
         auditMedia3MultipassScalerTargets(androidContext, log)
         auditMedia3NisPackedParity(androidContext, log)
+    }
+}
+
+// Explicit test-only legacy reference. Share the actual LUT uploader, but keep
+// the previous GlProgram draw path independent of the production binder.
+internal class Media3LegacyLutAuditResources(
+    private val owner: Media3ShaderResources,
+    val programs: List<GlProgram>,
+    val textures: IntArray,
+) {
+    fun release() = owner.release()
+}
+
+internal fun media3LegacyLutAuditResources(
+    fragments: List<String>, uploads: List<Media3LutUpload>,
+): Media3LegacyLutAuditResources {
+    val owner = Media3ShaderResources()
+    return owner.build {
+        val programs = fragments.map { fragment -> acquire({ media3GlProgram(fragment) }, GlProgram::delete) }
+        val textures = acquire({ media3LutGlResources(emptyList(), uploads) }, Media3LutGlResources::release)
+        Media3LegacyLutAuditResources(owner, programs, textures.textures)
     }
 }

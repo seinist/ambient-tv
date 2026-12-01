@@ -4,7 +4,6 @@ package com.ambient.tv.ui.player
 
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.FloatBuffer
 
@@ -130,14 +129,11 @@ internal class Media3SinglePassProgram private constructor(
     }
 
     companion object {
-        // GlProgram remains the owner of borrowed LUT programs. Read its linked
-        // name via the existing public GL query; never delete it from this binder.
-        private fun borrowedProgramName(gl: GlProgram): Int {
-            gl.use()
-            val current = IntArray(1)
-            GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
+        // The LUT resource batch owns these linked names, not this binder.
+        private fun borrowedProgramName(program: Int): Int {
+            GLES20.glUseProgram(program)
             GlUtil.checkGlError()
-            return current[0]
+            return program
         }
 
         private fun fromLinked(
