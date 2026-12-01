@@ -1,10 +1,19 @@
 package com.ambient.tv.ui.player.teletext
 
 import com.ambient.tv.livetv.teletext.LiveTeletext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** Only service availability and the announced application determine the action rows. */
 internal fun sameTeletextServiceAvailability(previous: LiveTeletext.Status, next: LiveTeletext.Status): Boolean =
     previous.hasTeletext == next.hasTeletext && previous.hbbtv == next.hbbtv
+
+internal fun Flow<LiveTeletext.Status>.teletextServiceChanges(): Flow<LiveTeletext.Status> =
+    distinctUntilChanged(::sameTeletextServiceAvailability)
+
+internal fun Flow<LiveTeletext.Status>.teletextAvailabilityChanges(): Flow<Boolean> =
+    map { it.hasTeletext }.distinctUntilChanged()
 
 /** Native subtitle policy depends on availability, manual choice and current playback. */
 internal fun teletextNeedsNativeSubtitleDisable(hasTeletext: Boolean, choice: String, isLive: Boolean): Boolean =
