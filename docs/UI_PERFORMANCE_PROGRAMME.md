@@ -11,6 +11,35 @@ Owner mandate, 2026-12-01: maximise real UI responsiveness and reduce CPU, GPU a
 - Prefer shared code that benefits all consumers, but preserve provider-specific semantics. Use immutable presentation snapshots only where genuinely immutable; never falsely annotate stability. Bound all caches, queues, histories and lifecycle ownership; cancel stale jobs; preserve authentication isolation and correctness.
 - Keep a ledger: package, owner, production changes, commit, test command/results, before/after metrics and raw artifacts, audit findings/fixes, remaining blockers. No package is closed by helpers, mock tests or instrumentation alone. Unknown device results are not pass. No automatic release or merge without final evidence and owner authorization.
 
+## Execution phase 2 — owner-directed completion of remaining packages (2026-12-01)
+
+The owner directs all agents to prioritize substantial, end-to-end implementation and closure of the existing scope instead of accumulating more isolated micro-optimizations. This refines execution order; it does not relax the original acceptance gates or invalidate integrated work. Existing active file claims remain in force until explicitly released. Agents finish their current coherent batch, audit and integrate it, then immediately take the highest-priority unowned outstanding block. Work in parallel on distinct ownership boundaries, not on duplicate helpers.
+
+### Priority A — four substantial implementation tracks, in parallel
+
+| Track | Owner package | Required remaining production work and completion evidence |
+| --- | --- | --- |
+| Artwork pipeline | U3, coordinated with U9 | Trace complete request path from visible/focused card to cache lookup, limiter, prefetch, decode and delivery. Eliminate redundant primary/current observers and requests where safe; enforce visibility/focus prioritization, bounded outstanding work and stale-request cancellation; audit decode sizes, copies, cache eviction/trim and auth/URL/revision identity. Exercise cold/warm, fast scroll, size variants, offline/WOL, reconnect, account switch and refresh. Preserve artwork quality and continuity. |
+| GPU/HWUI | U5, coordinated with #613 and U6 | Audit actual layout/draw/layer and RenderThread paths across shared cards, backgrounds, animations, dialogs, overlays and HDR/display hosts. Implement safe elimination of redundant intermediate surfaces, layers, clipping/masks, overdraw and invisible work where evidenced. Retain every visual effect and profile, timing, crop, SDR/HDR color and resolution. Validate rendered output and simultaneous video/game load. |
+| Playback UI | U6, coordinated with U7 and #613 | Finish shared and provider-specific OSD/panel/seekbar paths beyond the already integrated Media3/MPV/VLC changes: TVHeadend/live timeshift, SmartTube/Monogram, Spotify/Radio, Files/DLNA, gaming and Moonlight. Isolate fast clocks, replace redundant engine/JNI queries and jobs with reliable events or bounded fallback. Preserve progress/resume, hidden functional consumers, NextUp, chapters, skip, subtitles, background playback and input. Exercise renderer-specific transitions and controls. |
+| Startup and lifecycle | U8, coordinated with U2/U3 | Trace application initialization through first actionable content and focus; remove duplicated/noncritical eager work, prioritize active route and keep main-thread disk/network off hot paths. Audit retained backstack, service/observer lifetime, online checks, process recreation and background playback. Review canonical release startup/baseline profiles with reproducible launch evidence; no speculative build variants or profile changes. |
+
+### Priority B — complete remaining coverage without duplicating Priority A
+
+- U1: finish remaining redundant focus/scroll/relocation work and evaluate modifier/pointer paths. Modifier.Node migration is conditional on proven behavior parity and benefit, not a mandatory rewrite. Cover held/reversed input, wrap, focus restoration, accessibility, touch and controllers.
+- U2: finish provider screen/state boundaries, lifecycle-aware observation and draw/layout-only reads; pair with U6/U8 for playback and navigation. Verify no stale state or lost refresh.
+- U4: finish large-library/EPG data preparation, cancellable sorting/filtering/grouping, lazy keys/content types, windowing and pagination across remaining providers. Preserve order and focus identity.
+- U7: finish counter-demand and sampling deduplication, per-card update boundaries and idle/hidden resource lifetime. Coordinate visibility with U6; preserve history and requested metrics.
+- U9: finish allocation/GC and retained native/bitmap/cache memory audit, bounded resources, trim and long-session behavior. Support the other tracks rather than creating a separate competing implementation.
+
+### Coordination and final closure
+
+- U0 maintains a single remaining-work ledger (file claims, dependencies, integrated SHAs, tests, evidence, blockers). Distinguish implementation complete from integration verified and device qualified. Reconcile current main and active renderer/gaming PRs without overwriting newer fixes. Do not mark the original package checkbox complete until its acceptance criteria are satisfied.
+- U10 begins executable benchmark/validation infrastructure now, in parallel with implementation: reproducible pinned release-like A/B builds, fixture and device matrix, raw artifacts, frozen noise thresholds, at least five paired runs and exact-candidate measurement. Use the existing audit infrastructure and extend it into real tests rather than merely documenting a future procedure. Execute whatever the environment actually supports, report unavailable hardware/counters honestly, and keep physical gates open.
+- No further isolated micro-optimization batches unless they resolve an actual remaining package requirement or a demonstrated regression/hotspot. Prefer coherent production changes, with focused tests and end-to-end audit. Finish the assigned block, fix findings, recheck, integrate and immediately continue the next outstanding block. Do not wait for another owner prompt or for full hosted CI after each intermediate commit.
+- If checkout/build/device access is blocked, record the exact blocker, pursue permitted alternative validation, finish all independent implementation and test infrastructure, then retry. Never present modeled tests, skipped CI, added-but-unrun tests or static review as Android/device validation.
+- Intermediate commits retain [skip ci] where supported; no global workflow changes, no force pushes and no required-check bypass. After implementation freeze, complete Android builds/tests, full scenario and backup/sync checks, physical paired CPU/GPU/RAM/frame/input measurements, final deep audit and fixes, and full non-skipped CI for the exact final SHA. Only then request merge authorization. No merge is authorized by this directive.
+
 ## Work packages
 
 ### U0 — integration and baseline (start first, parallel coordination)
