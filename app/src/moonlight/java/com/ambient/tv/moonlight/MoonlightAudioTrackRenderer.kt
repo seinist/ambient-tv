@@ -54,7 +54,8 @@ class MoonlightAudioTrackRenderer internal constructor(
     private var timestampBacked = false
     @Volatile private var queueReductionMs = 0
     private val nominalBudgetMs get() = when (pacing) { "latency" -> 35; "smooth" -> 80; else -> 55 }
-    private val targetBudgetMs get() = (nominalBudgetMs - queueReductionMs).coerceAtLeast(25)
+    private val appliedQueueReductionMs get() = if (nativeQueuedMs >= 0) queueReductionMs else 0
+    private val targetBudgetMs get() = (nominalBudgetMs - appliedQueueReductionMs).coerceAtLeast(25)
 
     internal fun setQueueReduction(ms: Int) { queueReductionMs = ms.coerceIn(0, 20) }
 
@@ -217,7 +218,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                 // head instead of taking a JNI/native lock for every decoded PCM callback.
                 if (lastQueueSample == 0L || now - lastQueueSample >= 20_000_000L) {
                     // An unavailable diagnostic must not turn a healthy PCM sink into a
-                    // recovery loop. Retain the last estimate until the next sample.
+                    // recovery loop or keep dropping PCM against a stale native estimate.
                     nativeQueuedMs = runCatching { MoonBridge.getPendingAudioDuration() }.getOrDefault(-1)
                         .coerceAtLeast(-1)
                     val head = t.playbackHeadPosition.toLong() and 0xffffffffL
@@ -325,7 +326,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                         if (target > buffer) t.setBufferSizeInFrames(target)
                     } else {
                         val adaptiveCap = max(minimumFrames, rate * targetBudgetMs / 1000)
-                        if (queueReductionMs > 0 && buffer > adaptiveCap) {
+                        if (appliedQueueReductionMs > 0 && buffer > adaptiveCap) {
                             t.setBufferSizeInFrames((buffer - frameSamples).coerceAtLeast(adaptiveCap))
                             stableIntervals = 0
                         } else if (++stableIntervals >= 10) {
@@ -474,7 +475,7 @@ class MoonlightAudioTrackRenderer internal constructor(
         runCatching {
             snapshot = MoonlightAudioMetrics(outputChannels, rate, t.bufferSizeInFrames,
                 t.underrunCount, lostSamples.get(), localQueuedMs, nativeQueuedMs, recovering,
-                sampledAt, timestampBacked, queueReductionMs, audioGeneration)
+                sampledAt, timestampBacked, appliedQueueReductionMs, audioGeneration)
         }
     }
 
