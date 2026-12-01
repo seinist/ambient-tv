@@ -456,79 +456,77 @@ private fun SelectorListPopup(
     ) {
         com.ambient.tv.ui.sound.SilenceSystemMenuSounds()
         ReportPlayerPanelPopupWindow()
-        com.ambient.tv.ui.theme.IndependentSdrPopupContent {
-            // The independent UI dialog preserves the theme scale and can recover to native pixels.
-            val popupDensity = if (embeddedUi) LocalDensity.current else density
-            CompositionLocalProvider(LocalDensity provides popupDensity, LocalPlayerPanelNavigation provides panelNavigation) {
-                LaunchedEffect(optionKeys) {
-                    scroll.scrollToItem(rowIndices.getOrElse(initialIndex) { 0 }.coerceAtLeast(0))
-                    repeat(12) {
-                        withFrameNanos { }
-                        if (runCatching { optionFocus[initialIndex].requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+        // The independent UI dialog preserves the theme scale and can recover to native pixels.
+        val popupDensity = if (embeddedUi) LocalDensity.current else density
+        CompositionLocalProvider(LocalDensity provides popupDensity, LocalPlayerPanelNavigation provides panelNavigation) {
+            LaunchedEffect(optionKeys) {
+                scroll.scrollToItem(rowIndices.getOrElse(initialIndex) { 0 }.coerceAtLeast(0))
+                repeat(12) {
+                    withFrameNanos { }
+                    if (runCatching { optionFocus[initialIndex].requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                }
+            }
+            Box(
+                Modifier.playerPanelInput(panelNavigation).navigationSoundInput()
+                    .requiredWidth(width)
+                    .heightIn(max = maxHeight)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), shape)
+                    .padding(1.dp)
+                    .focusProperties { onExit = { cancelFocusChange() } }
+                    .focusGroup(),
+            ) {
+                LazyColumn(
+                    state = scroll,
+                    modifier = Modifier.focusRequester(scrollbarContentFocus).focusGroup().fillMaxWidth().padding(end = SelectMenuScrollbarClearance),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                ) {
+                    items(entries.size) { rowIndex ->
+                        val (key, text) = entries[rowIndex]
+                        if (key == null) {
+                            Text(text, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(start = 14.dp, top = 9.dp, end = 14.dp, bottom = 4.dp))
+                        } else {
+                            val index = optionKeys.indexOf(key)
+                            PlayerDropUpOptionRow(index, key, text, selectedKeys, disabledKeys,
+                                optionKeys, optionFocus, true, sections.isNotEmpty(),
+                                optionSwatches[key].orEmpty(), closeOnSelection, close, onSelected,
+                                moveFocus = move@{ target ->
+                                    // Already composed options can receive focus immediately.
+                                    // Only offscreen targets need a layout/scroll coroutine.
+                                    if (runCatching { optionFocus[target].requestFocus() }.getOrDefault(false)) return@move
+                                    scope.launch {
+                                        val targetRow = rowIndices[target]
+                                        val info = scroll.layoutInfo
+                                        val visible = info.visibleItemsInfo.firstOrNull { it.index == targetRow }
+                                        if (visible == null) {
+                                            // Reveal forward targets at the bottom, rather than
+                                            // jumping a whole viewport for a single Down press.
+                                            val rowHeight = info.visibleItemsInfo.firstOrNull { it.index == rowIndex }?.size ?: 0
+                                            val offset = if (target > index) {
+                                                -(info.viewportEndOffset - info.afterContentPadding - rowHeight).coerceAtLeast(0)
+                                            } else 0
+                                            scroll.scrollToItem(targetRow, offset)
+                                        }
+                                        repeat(12) {
+                                            withFrameNanos { }
+                                            if (runCatching { optionFocus[target].requestFocus() }.getOrDefault(false)) return@launch
+                                        }
+                                    }
+                                },
+                                focusScrollbar = {
+                                    if (scroll.canScrollForward || scroll.canScrollBackward) runCatching { barFocus.requestFocus() }
+                                },
+                            )
+                        }
                     }
                 }
-                Box(
-                    Modifier.playerPanelInput(panelNavigation).navigationSoundInput()
-                        .requiredWidth(width)
-                        .heightIn(max = maxHeight)
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), shape)
-                        .padding(1.dp)
-                        .focusProperties { onExit = { cancelFocusChange() } }
-                        .focusGroup(),
-                ) {
-                    LazyColumn(
-                        state = scroll,
-                        modifier = Modifier.focusRequester(scrollbarContentFocus).focusGroup().fillMaxWidth().padding(end = SelectMenuScrollbarClearance),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                    ) {
-                        items(entries.size) { rowIndex ->
-                            val (key, text) = entries[rowIndex]
-                            if (key == null) {
-                                Text(text, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(start = 14.dp, top = 9.dp, end = 14.dp, bottom = 4.dp))
-                            } else {
-                                val index = optionKeys.indexOf(key)
-                                PlayerDropUpOptionRow(index, key, text, selectedKeys, disabledKeys,
-                                    optionKeys, optionFocus, true, sections.isNotEmpty(),
-                                    optionSwatches[key].orEmpty(), closeOnSelection, close, onSelected,
-                                    moveFocus = move@{ target ->
-                                        // Already composed options can receive focus immediately.
-                                        // Only offscreen targets need a layout/scroll coroutine.
-                                        if (runCatching { optionFocus[target].requestFocus() }.getOrDefault(false)) return@move
-                                        scope.launch {
-                                            val targetRow = rowIndices[target]
-                                            val info = scroll.layoutInfo
-                                            val visible = info.visibleItemsInfo.firstOrNull { it.index == targetRow }
-                                            if (visible == null) {
-                                                // Reveal forward targets at the bottom, rather than
-                                                // jumping a whole viewport for a single Down press.
-                                                val rowHeight = info.visibleItemsInfo.firstOrNull { it.index == rowIndex }?.size ?: 0
-                                                val offset = if (target > index) {
-                                                    -(info.viewportEndOffset - info.afterContentPadding - rowHeight).coerceAtLeast(0)
-                                                } else 0
-                                                scroll.scrollToItem(targetRow, offset)
-                                            }
-                                            repeat(12) {
-                                                withFrameNanos { }
-                                                if (runCatching { optionFocus[target].requestFocus() }.getOrDefault(false)) return@launch
-                                            }
-                                        }
-                                    },
-                                    focusScrollbar = {
-                                        if (scroll.canScrollForward || scroll.canScrollBackward) runCatching { barFocus.requestFocus() }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    if (scroll.canScrollForward || scroll.canScrollBackward) {
-                        Box(Modifier.matchParentSize().padding(top = 6.dp, end = 3.dp, bottom = 6.dp),
-                            contentAlignment = Alignment.CenterEnd) {
-                            OverlayLazyScrollbar(scroll, Modifier.fillMaxHeight().focusRequester(barFocus), contentFocus = scrollbarContentFocus)
-                        }
+                if (scroll.canScrollForward || scroll.canScrollBackward) {
+                    Box(Modifier.matchParentSize().padding(top = 6.dp, end = 3.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.CenterEnd) {
+                        OverlayLazyScrollbar(scroll, Modifier.fillMaxHeight().focusRequester(barFocus), contentFocus = scrollbarContentFocus)
                     }
                 }
             }
