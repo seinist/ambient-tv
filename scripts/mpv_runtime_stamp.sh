@@ -7,8 +7,21 @@ mpv_runtime_invalidate() {
 # Hash the actual installed bytes, using fixed relative names for a portable
 # receipt. This is cache integrity, not a substitute for ELF/ABI validation.
 mpv_runtime_receipt() {
-    local dir=$1 pipeline=$2 mpv_ref=$3 ffmpeg_ref=$4 ffmpeg_commit=$5 payload
-    payload=$(cd "$dir" && sha256sum -- libmpv.so libambientmpv.so) || return 1
+    local dir=$1 pipeline=$2 mpv_ref=$3 ffmpeg_ref=$4 ffmpeg_commit=$5 payload lib
+    local -a files=(libmpv.so libambientmpv.so)
+    payload=$(
+        cd "$dir" || exit 1
+        # Fresh publication verifies the required ELF set first. Bind every
+        # verified dependency, including optional libraries, to the receipt.
+        for lib in libavcodec.so libavformat.so libavfilter.so libavutil.so \
+                   libswresample.so libswscale.so libavdevice.so libpostproc.so libplacebo.so; do
+            if [[ -e "$lib" || -L "$lib" ]]; then
+                [[ -s "$lib" ]] || exit 1
+                files+=("$lib")
+            fi
+        done
+        sha256sum -- "${files[@]}"
+    ) || return 1
     printf 'vulkan_pipeline=%s\nmpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\n%s\n' \
         "$pipeline" "$mpv_ref" "$ffmpeg_ref" "$ffmpeg_commit" "$payload"
 }

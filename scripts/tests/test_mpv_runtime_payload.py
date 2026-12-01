@@ -65,6 +65,21 @@ done
 a="$root/arm64-v8a"; b="$root/x86_64"
 cp "$b/.mpv-runtime" "$a/.mpv-runtime"; reject ready "$a" 1 "$commit"
 ready "$b" 1 "$commit"; publish "$a" 1 "$commit"
+# All verified FFmpeg/libplacebo dependencies must participate in the receipt.
+for lib in libavcodec.so libavformat.so libavfilter.so libavutil.so \
+           libswresample.so libswscale.so libavdevice.so libpostproc.so libplacebo.so; do
+    printf 'dependency-%s' "$lib" > "$a/$lib"
+    reject ready "$a" 1 "$commit" # New optional file also changes the receipt.
+    publish "$a" 1 "$commit"; ready "$a" 1 "$commit"
+    cp "$a/$lib" "$a/saved"
+    printf X | dd of="$a/$lib" bs=1 count=1 conv=notrunc status=none
+    reject ready "$a" 1 "$commit"
+    : > "$a/$lib"; reject ready "$a" 1 "$commit"
+    rm "$a/$lib"; reject ready "$a" 1 "$commit"
+    ln -s missing "$a/$lib"; reject ready "$a" 1 "$commit"
+    rm "$a/$lib"; cp "$a/saved" "$a/$lib"; ready "$a" 1 "$commit"
+done
+ready "$b" 1 "$commit"
 # Inject only payload hashing failure, not the existing shim hash.
 real_sha=$(command -v sha256sum)
 mkdir "$root/bin"
