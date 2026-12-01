@@ -247,21 +247,118 @@ internal fun media3ComputeDispatches(
     )
 }.toTypedArray()
 
+/** A physical RGBA16F slot has one immutable size for the entire configuration. */
+internal class Media3NeuralTargetPlan(val slotByPass: IntArray, val slotSizes: List<Pair<Int, Int>>)
+
+/**
+ * The admitted compute models have unique named outputs and no cross-frame feedback.
+ * Reuse the shared lifetime planner separately for each extent; keep all consumers
+ * (including the final pass and consumers at other extents) in every projection.
+ * LUMA and the final prediction have separate storage.
+ */
+internal fun media3NeuralTargetPlan(passes: List<Media3ComputePass>): Media3NeuralTargetPlan {
+    val slots = IntArray(passes.size) { -1 }
+    val sizes = mutableListOf<Pair<Int, Int>>()
+    val extents = passes.filter { it.save != null }
+        .map { it.widthMultiplier to it.heightMultiplier }.distinct()
+    for (extent in extents) {
+        val plan = media3TextureSlotPlan(passes.map { pass ->
+            Media3TexturePass(pass.bindings, pass.save.takeIf {
+                (pass.widthMultiplier to pass.heightMultiplier) == extent
+            })
+        })
+        val offset = sizes.size
+        for (i in slots.indices) {
+            if (plan.slotByPass[i] >= 0) slots[i] = offset + plan.slotByPass[i]
+        }
+        repeat(plan.slotCount) { sizes += extent }
+    }
+    return Media3NeuralTargetPlan(slots, sizes)
+}
+
+/** Compute outputs are storage images and samplers, never framebuffer attachments. */
+private class Media3NeuralStorage private constructor(val texture: Int) {
+    fun release() = GlUtil.deleteTexture(texture)
+
+    companion object {
+        fun create(width: Int, height: Int): Media3NeuralStorage {
+            val names = IntArray(1)
+            GLES20.glGenTextures(1, names, 0)
+            val texture = names[0]
+            try {
+                GlUtil.checkGlError()
+                if (texture == 0) throw VideoFrameProcessingException("Neural storage texture allocation failed")
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, width, height)
+                GlUtil.checkGlError()
+                return Media3NeuralStorage(texture)
+            } catch (failure: Throwable) {
+                if (texture != 0) {
+                    try {
+                        GlUtil.deleteTexture(texture)
+                    } catch (cleanup: Throwable) {
+                        if (cleanup !== failure) failure.addSuppressed(cleanup)
+                    }
+                }
+                throw failure
+            }
+        }
+    }
+}
+
 private class Media3LinkedComputeProgram(val id: Int, val uniforms: Media3ComputeUniformLocations)
 
-private class Media3NeuralComputeProgram(
-    private val passes: List<Media3ComputePass>,
-    private val targetWidth: Int,
-    private val targetHeight: Int,
-) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
-    private val compute = passes.map { pass ->
-        val id = compileCompute(media3ComputeShader(pass))
-        Media3LinkedComputeProgram(id, Media3ComputeUniformLocations(pass.bindings) { name ->
-            GLES20.glGetUniformLocation(id, name)
-        })
-    }.toTypedArray()
-    private val prepareLuma: GlProgram = media3GlProgram(
-        """#version 100
+private class Media3NeuralPrograms(
+    val compute: Array<Media3LinkedComputeProgram>,
+    val prepareLuma: GlProgram,
+    val combineLuma: GlProgram,
+)
+
+/** Roll back only handles acquired by this construction, preserving the original failure. */
+private inline fun neuralRollback(failure: Throwable, cleanup: () -> Unit) {
+    try {
+        cleanup()
+    } catch (cleanupFailure: Throwable) {
+        if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
+    }
+}
+
+/** Keep the first failure, while attempting each independently owned GL deletion. */
+private class Media3NeuralCleanup {
+    private var failure: Throwable? = null
+    fun run(action: () -> Unit) {
+        try {
+            action()
+        } catch (t: Throwable) {
+            val primary = failure
+            if (primary == null) failure = t
+            else if (primary !== t) primary.addSuppressed(t)
+        }
+    }
+    fun finish() { failure?.let { throw it } }
+}
+
+private fun createNeuralPrograms(passes: List<Media3ComputePass>): Media3NeuralPrograms {
+    // Allocate bookkeeping before acquiring any GL object. Record each linked ID
+    // before querying uniforms, which can fail independently of compilation.
+    val acquired = IntArray(passes.size)
+    var prepare: GlProgram? = null
+    var combine: GlProgram? = null
+    try {
+        val compute = Array(passes.size) { index ->
+            val pass = passes[index]
+            val id = compileCompute(media3ComputeShader(pass))
+            acquired[index] = id
+            Media3LinkedComputeProgram(id, Media3ComputeUniformLocations(pass.bindings) { name ->
+                GLES20.glGetUniformLocation(id, name)
+            }).also { GlUtil.checkGlError() }
+        }
+        prepare = media3GlProgram(
+            """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
 uniform sampler2D uRgb;
@@ -271,9 +368,9 @@ void main() {
     float y = dot(encoded, vec3(0.2126, 0.7152, 0.0722));
     gl_FragColor = vec4(y, 0.0, 0.0, 1.0);
 }"""
-    )
-    private val combineLuma: GlProgram = media3GlProgram(
-        """#version 100
+        )
+        combine = media3GlProgram(
+            """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
 uniform sampler2D uRgb;
@@ -286,15 +383,44 @@ void main() {
     vec3 corrected = clamp(encoded + vec3(enhancedY - originalY), 0.0, 1.0);
     gl_FragColor = vec4(pow(corrected, vec3(2.2)), 1.0);
 }"""
-    )
-    private val targets = mutableMapOf<String, Media3Intermediate>()
+        )
+        return Media3NeuralPrograms(compute, prepare, combine)
+    } catch (failure: Throwable) {
+        combine?.let { neuralRollback(failure) { it.delete() } }
+        prepare?.let { neuralRollback(failure) { it.delete() } }
+        for (index in acquired.indices.reversed()) {
+            val id = acquired[index]
+            if (id != 0) neuralRollback(failure) { GLES31.glDeleteProgram(id) }
+        }
+        throw failure
+    }
+}
+
+private class Media3NeuralComputeProgram(
+    private val passes: List<Media3ComputePass>,
+    private val targetWidth: Int,
+    private val targetHeight: Int,
+) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
+    private val programs = createNeuralPrograms(passes)
+    private val compute = programs.compute
+    private val prepareLuma = programs.prepareLuma
+    private val combineLuma = programs.combineLuma
+    private val targetPlan = media3NeuralTargetPlan(passes)
+    private val targets = mutableListOf<Media3NeuralStorage>()
     private var dispatches = emptyArray<Media3ComputeDispatch>()
     private var width = 1
     private var height = 1
     private var luma: Media3Intermediate? = null
-    private var finalImage: Media3Intermediate? = null
+    private var finalImage: Media3NeuralStorage? = null
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        // A linked shader program owns one GL context. Media3 recreates the
+        // program on context replacement; repeated configuration of this
+        // instance with the same geometry needs no new immutable textures.
+        if (dispatches.isNotEmpty() && width == inputWidth && height == inputHeight) {
+            val (outW, outH) = media3FitSize(width, height, targetWidth, targetHeight)
+            return Size(outW, outH)
+        }
         clearBuffers()
         width = inputWidth
         height = inputHeight
@@ -310,24 +436,31 @@ void main() {
         try {
             val textures = mutableMapOf<String, Media3ComputeTexture>()
             val lumaTarget = media3SsimIntermediate(width, height)
-            targets["LUMA"] = lumaTarget
             luma = lumaTarget
             textures["LUMA"] = Media3ComputeTexture(lumaTarget.texture, width, height)
-            var finalTexture: Media3ComputeTexture? = null
-            passes.forEach { pass ->
-                val w = width * pass.widthMultiplier
-                val h = height * pass.heightMultiplier
-                val target = media3SsimIntermediate(w, h)
-                val texture = Media3ComputeTexture(target.texture, w, h)
-                pass.save?.let { name ->
-                    targets[name] = target
-                    textures[name] = texture
-                } ?: run { finalImage = target; finalTexture = texture }
+            // The existing image-access + texture-fetch barrier after each
+            // dispatch orders all previous readers/writers before the next
+            // dispatch overwrites a dead slot. No pass aliases its own inputs.
+            for ((w, h) in targetPlan.slotSizes) {
+                targets += Media3NeuralStorage.create(width * w, height * h)
             }
-            val configured = media3ComputeDispatches(passes, textures, checkNotNull(finalTexture))
+            passes.forEachIndexed { index, pass ->
+                pass.save?.let { name ->
+                    val target = targets[targetPlan.slotByPass[index]]
+                    textures[name] = Media3ComputeTexture(target.texture,
+                        width * pass.widthMultiplier, height * pass.heightMultiplier)
+                }
+            }
+            val last = passes.last()
+            val finalWidth = width * last.widthMultiplier
+            val finalHeight = height * last.heightMultiplier
+            val prediction = Media3NeuralStorage.create(finalWidth, finalHeight)
+            finalImage = prediction
+            val configured = media3ComputeDispatches(passes, textures,
+                Media3ComputeTexture(prediction.texture, finalWidth, finalHeight))
             configureUniforms(configured)
             dispatches = configured
-        } catch (t: Throwable) { clearBuffers(); throw t }
+        } catch (t: Throwable) { neuralRollback(t) { clearBuffers() }; throw t }
         val (outW, outH) = media3FitSize(width, height, targetWidth, targetHeight)
         return Size(outW, outH)
     }
@@ -398,47 +531,75 @@ void main() {
         }
     }
 
+    // Continue independent destruction even when a GL call reports an error.
+    // Detach ownership before disposal: a failed delete may already have
+    // consumed the name and a subsequent allocation could reuse that name.
     private fun clearBuffers() {
         dispatches = emptyArray()
+        val oldLuma = luma
+        val oldFinal = finalImage
         luma = null
-        targets.values.forEach(Media3Intermediate::release)
-        targets.clear()
-        finalImage?.release()
         finalImage = null
+        val cleanup = Media3NeuralCleanup()
+        oldLuma?.let {
+            cleanup.run { GlUtil.deleteFbo(it.fbo) }
+            cleanup.run { GlUtil.deleteTexture(it.texture) }
+        }
+        targets.forEach { target -> cleanup.run { target.release() } }
+        targets.clear()
+        oldFinal?.let { cleanup.run { it.release() } }
+        cleanup.finish()
     }
 
     override fun release() {
-        super.release()
+        val cleanup = Media3NeuralCleanup()
+        cleanup.run { super.release() }
+        cleanup.run { clearBuffers() }
+        compute.forEach { program -> cleanup.run { GLES31.glDeleteProgram(program.id) } }
+        cleanup.run { prepareLuma.delete() }
+        cleanup.run { combineLuma.delete() }
         try {
-            clearBuffers()
-            compute.forEach { GLES31.glDeleteProgram(it.id) }
-            prepareLuma.delete()
-            combineLuma.delete()
+            cleanup.finish()
         } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     }
 }
 
 private fun compileCompute(source: String): Int {
-    val shader = GLES31.glCreateShader(GLES31.GL_COMPUTE_SHADER)
-    if (shader == 0) throw VideoFrameProcessingException("Compute shader allocation failed")
-    GLES31.glShaderSource(shader, source)
-    GLES31.glCompileShader(shader)
-    val ok = IntArray(1)
-    GLES31.glGetShaderiv(shader, GLES31.GL_COMPILE_STATUS, ok, 0)
-    if (ok[0] == 0) {
-        val info = GLES31.glGetShaderInfoLog(shader).take(1200)
+    var shader = 0
+    var program = 0
+    try {
+        shader = GLES31.glCreateShader(GLES31.GL_COMPUTE_SHADER)
+        GlUtil.checkGlError()
+        if (shader == 0) throw VideoFrameProcessingException("Compute shader allocation failed")
+        GLES31.glShaderSource(shader, source)
+        GLES31.glCompileShader(shader)
+        val ok = IntArray(1)
+        GLES31.glGetShaderiv(shader, GLES31.GL_COMPILE_STATUS, ok, 0)
+        GlUtil.checkGlError()
+        if (ok[0] == 0) {
+            val info = GLES31.glGetShaderInfoLog(shader).take(1200)
+            throw VideoFrameProcessingException("Neural compute compile failed: " + info)
+        }
+        program = GLES31.glCreateProgram()
+        GlUtil.checkGlError()
+        if (program == 0) throw VideoFrameProcessingException("Compute program allocation failed")
+        GLES31.glAttachShader(program, shader)
+        GLES31.glLinkProgram(program)
+        GLES31.glGetProgramiv(program, GLES31.GL_LINK_STATUS, ok, 0)
+        GlUtil.checkGlError()
+        if (ok[0] == 0) {
+            val info = GLES31.glGetProgramInfoLog(program).take(1200)
+            throw VideoFrameProcessingException("Neural compute link failed: " + info)
+        }
+        // Deleting an attached shader marks it for deletion; the linked program
+        // keeps it alive until the program is deleted, as before.
         GLES31.glDeleteShader(shader)
-        throw VideoFrameProcessingException("Neural compute compile failed: " + info)
+        shader = 0
+        GlUtil.checkGlError()
+        return program
+    } catch (failure: Throwable) {
+        if (program != 0) neuralRollback(failure) { GLES31.glDeleteProgram(program) }
+        if (shader != 0) neuralRollback(failure) { GLES31.glDeleteShader(shader) }
+        throw failure
     }
-    val program = GLES31.glCreateProgram()
-    GLES31.glAttachShader(program, shader)
-    GLES31.glLinkProgram(program)
-    GLES31.glGetProgramiv(program, GLES31.GL_LINK_STATUS, ok, 0)
-    GLES31.glDeleteShader(shader)
-    if (ok[0] == 0) {
-        val info = GLES31.glGetProgramInfoLog(program).take(1200)
-        GLES31.glDeleteProgram(program)
-        throw VideoFrameProcessingException("Neural compute link failed: " + info)
-    }
-    return program
 }
