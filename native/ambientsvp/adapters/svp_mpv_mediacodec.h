@@ -703,7 +703,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     VkImageView view=VK_NULL_HANDLE,uv_view=VK_NULL_HANDLE;
     AmbientSvpMediaFrame *frame=NULL;
     AmbientSvpAhbJob *job=NULL;
-    if (!out || !retained || av_hwframe_get_buffer(s->frames,out,0)<0 || av_frame_copy_props(out,src)<0) goto fail;
+    if (!out || !retained || av_hwframe_get_buffer(s->frames,out,0)<0) goto fail;
     AVHWFramesContext *fc=(AVHWFramesContext *)out->hw_frames_ctx->data;
     AVVulkanFramesContext *v=fc->hwctx;
     AVVkFrame *vkf=(AVVkFrame *)out->data[0];
@@ -718,7 +718,10 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         uv_view=svp_vk_create_2d_view(s->vkdev->act_dev,s->create_view,vkf->img[1],uv_format,VK_IMAGE_ASPECT_COLOR_BIT);
         if (!uv_view) goto fail;
     }
-    if (av_frame_ref(retained,out)<0) goto fail;
+    // The job only pins hardware storage and views until GPU retirement.
+    // Attach decoder metadata to the published output, not the retained frame.
+    // Both operations must succeed before releasing the decoder picture.
+    if (av_frame_ref(retained,out)<0 || av_frame_copy_props(out,src)<0) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
     AmbientSvpMediaInfo info;
     for (int i=0;i<200;i++) {

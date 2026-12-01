@@ -269,7 +269,7 @@ internal class MpvPlaybackEngine(
     private val _stateChanges = MutableStateFlow(0L)
     /** Ticks on every pushed property change or player event; the UI waits on it instead of polling. */
     val stateChanges: kotlinx.coroutines.flow.StateFlow<Long> = _stateChanges.asStateFlow()
-    /** True once the event pump runs; without it (no wakeup pipe) the UI keeps its poll loop. */
+    /** True once the event pump runs; without a wakeup fd the periodic sampling fallback remains. */
     @Volatile var eventDriven = false
         private set
     private val pumpRunning = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2817,7 +2817,7 @@ internal class MpvPlaybackEngine(
 
     /**
      * Subscribes to [OBSERVED_PROPERTIES] and starts a waiter thread that blocks on mpv's wakeup
-     * pipe. Events are drained only on the MPV owner thread, never on the Android main looper.
+     * counter. Events are drained only on the MPV owner thread, never on the Android main looper.
      */
     private fun startEventPump() {
         OBSERVED_PROPERTIES.forEachIndexed { index, (name, format) ->
@@ -2845,7 +2845,7 @@ internal class MpvPlaybackEngine(
     }
 
     /**
-     * Ends the waiter before destroying its native wakeup pipe. This runs on the MPV owner,
+     * Ends the waiter before closing its native wakeup fd. This runs on the MPV owner,
      * never the UI thread. A slow waiter keeps ownership of the release gate until it exits;
      * freeing a live fd (or permanently leaking a context after one timeout) is unsafe.
      */

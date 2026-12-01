@@ -17,7 +17,7 @@
 #include <sys/system_properties.h>
 #include "ambient_mc_woven_contract.h"
 #include <errno.h>
-#include <fcntl.h>
+#include <sys/eventfd.h>
 #include <poll.h>
 #include <unistd.h>
 
@@ -26,9 +26,9 @@ typedef struct {
     jobject surface;
     int playback_error;
     int end_reason;
-    /* Self-pipe written by mpv's wakeup callback; a Java thread waits on the read end so the
-     * UI thread only drains events when mpv actually has some. -1 when unavailable. */
-    int wakeup_pipe[2];
+    /* Counter signaled by mpv's callback; Java waits for readiness and the owner drains
+     * mpv events. -1 when unavailable. No EFD_SEMAPHORE: one read consumes pending signals. */
+    int wakeup_fd;
     /* Copy of the last MPV_EVENT_PROPERTY_CHANGE, read by Java right after nativePollEvent. */
     uint64_t prop_id;
     int prop_format;
@@ -103,20 +103,22 @@ static void redact_url_queries(char *text) {
 }
 
 static void on_mpv_wakeup(void *data) {
-    /* Called from arbitrary mpv threads; must not call back into mpv. Never blocks (O_NONBLOCK). */
+    /* Called from arbitrary mpv threads; never call back into mpv or block on the counter. */
     ambient_mpv_context *ctx = data;
-    if (ctx && ctx->wakeup_pipe[1] >= 0) {
-        char byte = 1;
-        ssize_t ignored = write(ctx->wakeup_pipe[1], &byte, 1);
-        (void) ignored;
+    if (ctx && ctx->wakeup_fd >= 0) {
+        const uint64_t one = 1;
+        ssize_t n;
+        do {
+            n = write(ctx->wakeup_fd, &one, sizeof(one));
+        } while (n < 0 && errno == EINTR);
+        /* EAGAIN means the counter is already readable. The waiter needs readiness,
+         * not a one-to-one mapping between notifications and mpv events. */
     }
 }
 
-static void close_wakeup_pipe(ambient_mpv_context *ctx) {
-    for (int i = 0; i < 2; ++i) {
-        if (ctx->wakeup_pipe[i] >= 0) close(ctx->wakeup_pipe[i]);
-        ctx->wakeup_pipe[i] = -1;
-    }
+static void close_wakeup_fd(ambient_mpv_context *ctx) {
+    if (ctx->wakeup_fd >= 0) close(ctx->wakeup_fd);
+    ctx->wakeup_fd = -1;
 }
 
 static jstring new_utf(JNIEnv *env, const char *value) {
@@ -256,15 +258,13 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCreate(JNIEnv *env, 
         return 0;
     ambient_mpv_context *ctx = calloc(1, sizeof(*ctx));
     if (!ctx) return 0;
-    ctx->wakeup_pipe[0] = ctx->wakeup_pipe[1] = -1;
+    ctx->wakeup_fd = -1;
     ctx->mpv = mpv_create();
     if (!ctx->mpv) { free(ctx); return 0; }
-    int fds[2];
-    // Atomic nonblocking/CLOEXEC creation: the wakeup callback must never block, even
-    // when a flag-setting operation would have failed on a separately created pipe.
-    if (pipe2(fds, O_NONBLOCK | O_CLOEXEC) == 0) {
-        ctx->wakeup_pipe[0] = fds[0];
-        ctx->wakeup_pipe[1] = fds[1];
+    // Atomic creation preserves the nonblocking callback and CLOEXEC contract.
+    // Counter allocation failure leaves the existing Java polling fallback active.
+    ctx->wakeup_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (ctx->wakeup_fd >= 0) {
         mpv_set_wakeup_callback(ctx->mpv, on_mpv_wakeup, ctx);
     }
     // Level and redaction: see requested_log_level()/redact_credentials(). HDR/AV diagnostics
@@ -291,7 +291,7 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeDestroy(JNIEnv *env,
         mpv_terminate_destroy(ctx->mpv);
     }
     // The Java owner joins the waiter before this call; do not close a still-polled fd.
-    close_wakeup_pipe(ctx);
+    close_wakeup_fd(ctx);
     if (ctx->surface) {
         (*env)->DeleteGlobalRef(env, ctx->surface);
         ctx->surface = NULL;
@@ -520,10 +520,10 @@ JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeWakeupFd(JNIEnv *env, jobject thiz, jlong handle) {
     (void) env; (void) thiz;
     ambient_mpv_context *ctx = ctx_from(handle);
-    return ctx ? ctx->wakeup_pipe[0] : -1;
+    return ctx ? ctx->wakeup_fd : -1;
 }
 
-/* Blocks up to timeout_ms for mpv activity on [fd]. 1 = woken (pipe drained), 0 = timeout,
+/* Blocks up to timeout_ms for mpv activity on [fd]. 1 = woken (counter consumed), 0 = timeout,
  * -1 = fd closed or invalid (the player was destroyed). Touches only the fd, never the context. */
 JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeWaitWakeup(JNIEnv *env, jobject thiz, jint fd, jint timeout_ms) {
@@ -534,13 +534,13 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeWaitWakeup(JNIEnv *e
     if (ready < 0) return errno == EINTR ? 0 : -1;
     if (ready == 0) return 0;
     if (pfd.revents & (POLLNVAL | POLLERR | POLLHUP)) return -1;
-    // Bound a drain even under an event flood; Java must regain control to observe stop.
-    char buffer[256];
-    for (int i = 0; i < 16; ++i) {
-        ssize_t n = read(fd, buffer, sizeof(buffer));
-        if (n <= 0) break;
-    }
-    return 1;
+    // A non-semaphore eventfd consumes all pending notifications in one read.
+    // A write racing after the read leaves the fd readable for the next poll.
+    uint64_t count;
+    ssize_t n = read(fd, &count, sizeof(count));
+    if (n == (ssize_t)sizeof(count)) return 1;
+    if (n < 0 && (errno == EINTR || errno == EAGAIN)) return 0;
+    return -1;
 }
 
 /* Wakes the Java waiter immediately (used before destroy so it can exit). */
