@@ -89,6 +89,38 @@ def main():
                 assert set(v4[ident]["nativeGraphs"]) == {"sdr", "pq", "hlg", "scrgb"}
             for ident in ("mmpx","ddt","jinc2","sharp-shimmerless","cleanedge","omniscale-legacy","scale2x","scale3x","bandlimit-pixel","fsr-easu","fsr1","nis","vectorscale","vectorscale-single-aa"):
                 assert all(v4[ident]["nativeGraphs"][x]["method"] == "direct" for x in ("pq","hlg","scrgb"))
+            # The optimized native Scale3x first pass is generated only from
+            # the exact pin. All transfer variants retain its seven selected
+            # taps, and the original bicubic viewport pass remains unchanged.
+            from build_advanced_game_shader_pack import optimize_scale3x, expand
+            from game_shader_hdr_graphs import add_direct
+            root = args.upstream
+            original = expand(root, root / "edge-smoothing/scalenx/shaders/scale3x.slang")
+            optimized = optimize_scale3x(original)
+            assert hashlib.sha256(optimized.encode()).hexdigest() == "c3dda818cc8098e51bb852399d1ad8223e4a149b599bee0d47e6b3163dc19c3e"
+            assert optimized.count("tex2D(decal,") == 7
+            assert optimized.partition("#pragma stage fragment")[0] == original.partition("#pragma stage fragment")[0]
+            for changed in (optimized, original + "\n", original.replace("t1.xw", "t1.zw")):
+                try:
+                    optimize_scale3x(changed)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError("Unexpected Scale3x pin accepted")
+            second = expand(root, root / "interpolation/shaders/bicubic.slang")
+            with zipfile.ZipFile(tmp / "v4.zip") as archive:
+                sdr = archive.read("graph/scale3x-sdr-0.slang").decode("utf-8")
+                assert sdr.startswith(optimized)
+                assert archive.read("graph/scale3x-sdr-1.slang") == second.encode()
+                for transfer in ("sdr", "pq", "hlg", "scrgb"):
+                    stages = v4["scale3x"]["nativeGraphs"][transfer]["passes"]
+                    assert len(stages) == 2
+                    assert (stages[0]["typeX"], stages[0]["typeY"], stages[0]["scaleX"],
+                            stages[0]["scaleY"], stages[0]["linear"], stages[0]["wrap"]) == (
+                                "source", "source", 3.0, 3.0, False, "clamp_to_edge")
+                    if transfer != "sdr":
+                        assert archive.read(f"graph/scale3x-{transfer}-0.slang") == add_direct(sdr, transfer, "scale3x").encode()
+                        assert archive.read(f"graph/scale3x-{transfer}-1.slang") == add_direct(second, transfer, "bicubic").encode()
             with zipfile.ZipFile(tmp / "v4.zip") as archive:
                 for transfer in ("pq","hlg","scrgb"):
                     for ident,count in (("vectorscale",14),("vectorscale-single-aa",13)):
