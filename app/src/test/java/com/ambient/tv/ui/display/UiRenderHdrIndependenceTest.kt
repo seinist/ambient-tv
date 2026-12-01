@@ -99,6 +99,24 @@ class UiRenderHdrIndependenceTest {
                 state.updateVideoConversion(next, request, enabled = true)
                 assertEquals(emptyList<SdrToHdrRequest?>(), next.requests)
                 assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, window.colorMode)
+                state.reset()
+                assertEquals(SdrToHdrStatus.FAILED, state.sdrToHdrStatus)
+            } finally { state.reset() }
+        }
+    }
+
+    @Test fun reportedConversionCleanupFailureAlsoBlocksReplacement() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val state = UiHdrState(activity.get().window)
+            val previous = RecordingPlayer(reportFailedRevoke = true)
+            val next = RecordingPlayer()
+            try {
+                state.updateVideoConversion(previous, request, enabled = true)
+                state.updateVideoConversion(next, request, enabled = true)
+                assertEquals(listOf(request, null), previous.requests)
+                assertEquals(emptyList<SdrToHdrRequest?>(), next.requests)
+                assertEquals(SdrToHdrStatus.FAILED, state.sdrToHdrStatus)
+                org.junit.Assert.assertTrue(state.failed)
             } finally { state.reset() }
         }
     }
@@ -250,11 +268,15 @@ class UiRenderHdrIndependenceTest {
             if (request == null) SdrToHdrStatus.OFF else SdrToHdrStatus.ACTIVE
         }
 
-    private class RecordingPlayer(private val failOnRevoke: Boolean = false) : PlaybackHandle {
+    private class RecordingPlayer(
+        private val failOnRevoke: Boolean = false,
+        private val reportFailedRevoke: Boolean = false,
+    ) : PlaybackHandle {
         val requests = mutableListOf<SdrToHdrRequest?>()
         override fun updateSdrToHdr(request: SdrToHdrRequest?): SdrToHdrStatus {
             requests += request
             if (request == null && failOnRevoke) error("Conversion cleanup failed")
+            if (request == null && reportFailedRevoke) return SdrToHdrStatus.FAILED
             return if (request == null) SdrToHdrStatus.OFF else SdrToHdrStatus.ACTIVE
         }
         override fun status() = PlaybackStatus(playing = true, positionMs = 30_000L, durationMs = 300_000L)
