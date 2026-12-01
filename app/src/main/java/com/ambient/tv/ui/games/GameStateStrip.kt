@@ -48,6 +48,7 @@ import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.common.retryFocusFor
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
+import com.ambient.tv.ui.mobile.isHandheldLandscape
 import com.ambient.tv.ui.theme.LocalUiTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -317,7 +318,7 @@ internal fun GameStateActionsDialog(
         } else {
             val shape = RoundedCornerShape(LocalUiTokens.current.panelRadius / 2)
             Box(
-                Modifier.fillMaxWidth().height(deviceDp(260.dp, 200.dp)).clip(shape).background(Color.Black),
+                Modifier.fillMaxWidth().height(if (isHandheldLandscape()) 132.dp else deviceDp(260.dp, 200.dp)).clip(shape).background(Color.Black),
                 contentAlignment = Alignment.Center,
             ) {
                 if (file != null) AsyncImage(
