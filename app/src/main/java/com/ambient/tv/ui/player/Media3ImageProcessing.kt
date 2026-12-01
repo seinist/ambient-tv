@@ -195,8 +195,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     private var appliedWorkloadSignature: String? = null
     /** Chain which passed its sample, or which the user is adjusting by hand: not sampled again. */
     private var settledSignature: String? = null
-    private var steadySeconds = 0
-    private var baselineCounters: Pair<Long, Long>? = null
+    private val renderSample = Media3RenderSample(MEDIA3_RENDER_WARMUP_SECONDS)
 
     fun restoreOverloadContinue(signature: String?) {
         overloadContinueSignature = signature?.takeIf { it.isNotBlank() }
@@ -226,8 +225,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     }
 
     private fun resetRenderSample() {
-        steadySeconds = 0
-        baselineCounters = null
+        renderSample.reset()
     }
 
     /** Re-evaluate only on workload/acceptance changes or an active sample. */
@@ -259,20 +257,20 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             resetRenderSample()
             return
         }
-        val counters = player.videoDecoderCounters ?: return
+        val counters = player.videoDecoderCounters
+        if (counters == null) {
+            resetRenderSample()
+            return
+        }
         counters.ensureUpdated()
-        val dropped = counters.droppedBufferCount.toLong()
-        val rendered = counters.renderedOutputBufferCount.toLong()
-        steadySeconds++
-        if (steadySeconds == MEDIA3_RENDER_WARMUP_SECONDS) baselineCounters = dropped to rendered
-        val (startDropped, startRendered) = baselineCounters ?: return
+        // Counter instances belong to a decoder generation; numeric monotonicity
+        // alone cannot establish that the samples came from the same decoder.
+        if (!renderSample.observe(counters, counters.droppedBufferCount.toLong(),
+                counters.renderedOutputBufferCount.toLong())) return
         val sampleSeconds = mpvRenderSampleSeconds(false, videoImagePreferences(appContext).frameDropTestSeconds)
-        if (steadySeconds < MEDIA3_RENDER_WARMUP_SECONDS + sampleSeconds.toInt()) return
-        val droppedInSample = dropped - startDropped
-        val renderedInSample = rendered - startRendered
-        resetRenderSample()
-        // Counters restart with the renderer; that sample says nothing.
-        if (droppedInSample < 0 || renderedInSample < 0) return
+        val result = renderSample.finishIfReady(sampleSeconds.toInt()) ?: return
+        val droppedInSample = result.dropped
+        val renderedInSample = result.rendered
         if (!media3RenderOverloaded(droppedInSample, renderedInSample)) {
             settledSignature = signature
             return
@@ -304,6 +302,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         if (released) return
         released = true
         renderWatchdog.close()
+        resetRenderSample()
         chainPlanning.clear()
         handler.removeCallbacksAndMessages(null)
         updatePosted = false
