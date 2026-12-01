@@ -476,10 +476,11 @@ internal fun BoxScope.PerformanceOsd(
     }
     }
     if (coreVisible) {
-        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.CORES, context,
+        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.CORES, context) {
             current.counters.cores.flatMap { core -> listOf(
                 StatisticsGraphValue("usage:${core.id}", "coreUsage", "CPU ${core.id}", "%", core.busy, issue = (core.busy ?: 0.0) >= 90.0),
-                StatisticsGraphValue("clock:${core.id}", "coreClock", "CPU ${core.id}", "GHz", core.khz?.div(1_000_000.0))) })
+                StatisticsGraphValue("clock:${core.id}", "coreClock", "CPU ${core.id}", "GHz", core.khz?.div(1_000_000.0))) }
+        }
         val visibleCores = current.counters.cores.filter { core ->
             (coreSelection.shows("coreUsage") && core.busy != null) ||
             (coreSelection.shows("coreClock") && core.khz != null) ||
@@ -506,10 +507,11 @@ internal fun BoxScope.PerformanceOsd(
         }
     }
     if (threadVisible) {
-        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.THREADS, context,
+        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.THREADS, context) {
             current.counters.threads.take(if (threadSelection.level in 3..4) 64 else 6).map { thread ->
                 StatisticsGraphValue("thread:${thread.id}:${thread.start}", "threadUsage", "${thread.name} · ${thread.id}", "%", thread.busy, issue = thread.busy >= 90.0)
-            } + StatisticsGraphValue("count", "threadCount", stringResource(R.string.statistics_graph_thread_count), "", current.counters.threadCount?.toDouble()))
+            } + StatisticsGraphValue("count", "threadCount", stringResource(R.string.statistics_graph_thread_count), "", current.counters.threadCount?.toDouble())
+        }
         if (current.counters.threads.isNotEmpty() && threadSelection.hasMetrics || series.isNotEmpty()) {
         val threadPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.THREADS, prefs.statisticsCardPosition("threads"),
             avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)

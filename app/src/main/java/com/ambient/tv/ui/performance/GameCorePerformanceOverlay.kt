@@ -265,9 +265,10 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         if (selection.shows("deficit")) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }
     }
-    val transportSeries = if (transportRequested) rememberStatisticsGraphSeries(prefs, StatisticsCardKind.TRANSPORT, sessionKey,
+    val transportSeries = if (transportRequested) rememberStatisticsGraphSeries(prefs, StatisticsCardKind.TRANSPORT, sessionKey, active = running) {
         listOf(StatisticsGraphValue("bridge", title = stringResource(R.string.statistics_graph_bridge_frame), unit = "", value = transport.vulkanBridgeCopies?.toDouble(), issue = (transport.vulkanBridgeCopies ?: 0) > 0),
-            StatisticsGraphValue("gles", title = stringResource(R.string.statistics_gles_draws), unit = "1/s", value = current.glesDrawsPerSecond)), active = running) else emptyList()
+            StatisticsGraphValue("gles", title = stringResource(R.string.statistics_gles_draws), unit = "1/s", value = current.glesDrawsPerSecond))
+    } else emptyList()
     if (transportRequested && ((transportSelection.shows("bridge") && transport.vulkanBridgeCopies != null) ||
             (transportSelection.shows("transport") && (transport.directNativeSource || transport.softwarePath in 1..2)) ||
             (transportSelection.shows("gles") && current.glesDrawsPerSecond != null) || transportSeries.isNotEmpty())) {

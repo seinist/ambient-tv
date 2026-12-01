@@ -543,7 +543,7 @@ fun BoxScope.PlaybackNerdStatsOverlay(
         audioConversion?.let { statsNerdRow("audioConversion", stringResource(R.string.audio_conversion_location), it) },
     ) + settingRows.second)
     val systemRows = visible(model.system)
-    val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.NERDS, BackgroundPlaybackSession.activeHandle(),
+    val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.NERDS, BackgroundPlaybackSession.activeHandle()) {
         (model.video + model.audio + model.system).mapNotNull { row ->
             val unit = when (row.metricId) {
                 "videoBitrate", "audioBitrate", "networkThroughput" -> "Mbit/s"
@@ -561,7 +561,8 @@ fun BoxScope.PlaybackNerdStatsOverlay(
             StatisticsGraphValue(row.metricId, title = title, unit = unit, value = row.graphValue,
                 issue = row.warn || (row.metricId == "bufferHealth" && row.graphValue?.let { it < 0.5 } == true),
                 estimated = row.metricId == "networkThroughput")
-        })
+        }
+    }
     if (videoRows.isEmpty() && audioRows.isEmpty() && systemRows.isEmpty() && series.isEmpty()) return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.NERDS, prefs.statisticsCardPosition("nerds"))
     val allRows = videoRows.map { R.string.player_nerd_section_video to it } +

@@ -47,18 +47,21 @@ internal fun appendStatisticsGraphSamples(
 @Composable
 internal fun rememberStatisticsGraphSeries(
     prefs: AppPreferences, kind: StatisticsCardKind, owner: Any?,
-    values: List<StatisticsGraphValue>, active: Boolean = true,
+    active: Boolean = true,
+    values: @Composable () -> List<StatisticsGraphValue>,
 ): List<StatisticsGraphSeries> {
     val mode = prefs.statisticsGraphMode(kind.key, 0)
+    // A disabled graph needs neither numeric projections nor a lifecycle observer/job.
+    // Leaving this branch disposes its old history and collector.
+    if (mode == 0) return emptyList()
     val interval = prefs.statisticsCardInterval(kind.key, 1000L)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-    val eligible = values.filter { mode >= 3 || (mode != 0 && prefs.statisticsGraphSelected(kind.key, it.group, it.group == statisticsAdditionalGraphDefault(kind))) }
+    val eligible = values().filter { mode >= 3 || prefs.statisticsGraphSelected(kind.key, it.group, it.group == statisticsAdditionalGraphDefault(kind)) }
         .let { candidates -> if (mode == 1) candidates.filter { it.value?.let { v -> v.isFinite() && v >= 0.0 } == true }.take(1) else candidates }
     val observed by rememberUpdatedState(eligible)
     var history by remember(owner, kind, mode, interval) { mutableStateOf<Map<String, StatisticsGraphSeries>>(emptyMap()) }
     LaunchedEffect(owner, kind, mode, interval, active, lifecycleState) {
-        if (mode == 0) { history = emptyMap(); return@LaunchedEffect }
         if (!active || !lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
             // Retain the last real sample during a paused game drawer; insert a gap on resume.
             if (active) history = appendStatisticsGraphSamples(history, emptyList(), SystemClock.elapsedRealtime())
