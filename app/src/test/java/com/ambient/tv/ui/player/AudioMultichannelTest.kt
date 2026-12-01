@@ -116,6 +116,18 @@ class AudioMultichannelTest {
         assertEquals(6, session.options.forceChannels)
     }
 
+    @Test fun stereoRecoveryReportsTwoChannelsEvenOnMultichannelRoute() {
+        val session = AudioSession(AppPreferences(memoryPreferences()), "mpv", false)
+        session.updateRoute(AudioRouteCapabilities(emptySet(), 8, true))
+        session.update(session.options.copy(output = "pcm", forceChannels = 6))
+        assertEquals(6, session.outputPcmChannels)
+        session.forceStereoPcm = true
+        assertEquals(2, session.outputPcmChannels)
+        assertEquals("stereo", session.outputPlan().channels)
+        session.forceStereoPcm = false
+        assertEquals(6, session.outputPcmChannels)
+    }
+
     @Test fun outputFailuresDoNotFollowToAnotherRenderer() {
         val preferences = AppPreferences(memoryPreferences())
         val failed = AudioSession(preferences, "mpv", sourcePassthrough = false).apply {
