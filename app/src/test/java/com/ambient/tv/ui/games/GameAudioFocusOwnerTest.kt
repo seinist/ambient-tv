@@ -1,0 +1,75 @@
+package com.ambient.tv.ui.games
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class GameAudioFocusOwnerTest {
+    private class Transport : GameAudioFocusTransport {
+        var result = GameAudioFocusState.GRANTED
+        var abandoned = 0
+        val listeners = mutableListOf<(GameAudioFocusEvent) -> Unit>()
+        override fun request(listener: (GameAudioFocusEvent) -> Unit): GameAudioFocusState {
+            listeners += listener
+            return result
+        }
+        override fun abandon() { abandoned++ }
+    }
+
+    @Test fun delayedAndTransientFocusResumeOnlyTheCurrentIntent() {
+        val transport = Transport().apply { result = GameAudioFocusState.WAITING }
+        val events = mutableListOf<GameAudioFocusState>()
+        val owner = GameAudioFocusOwner(transport) { events.add(it) }
+        owner.setWanted(true)
+        assertEquals(GameAudioFocusState.WAITING, owner.state)
+        owner.setWanted(true)
+        assertEquals(1, transport.listeners.size)
+        val listener = transport.listeners.single()
+        listener(GameAudioFocusEvent.GAIN)
+        assertEquals(GameAudioFocusState.GRANTED, owner.state)
+        listener(GameAudioFocusEvent.TRANSIENT_LOSS)
+        assertEquals(GameAudioFocusState.WAITING, owner.state)
+        listener(GameAudioFocusEvent.GAIN)
+        assertEquals(GameAudioFocusState.GRANTED, owner.state)
+        assertEquals(listOf(GameAudioFocusState.WAITING, GameAudioFocusState.GRANTED,
+            GameAudioFocusState.WAITING, GameAudioFocusState.GRANTED), events)
+    }
+
+    @Test fun menuPauseAndReplacementInvalidateOldCallbacks() {
+        val transport = Transport()
+        val owner = GameAudioFocusOwner(transport) {}
+        owner.setWanted(true)
+        val old = transport.listeners.single()
+        old(GameAudioFocusEvent.TRANSIENT_LOSS)
+        owner.setWanted(false)
+        old(GameAudioFocusEvent.GAIN)
+        assertEquals(GameAudioFocusState.IDLE, owner.state)
+        assertEquals(1, transport.abandoned)
+        transport.result = GameAudioFocusState.WAITING
+        owner.setWanted(true)
+        old(GameAudioFocusEvent.GAIN)
+        old(GameAudioFocusEvent.LOSS)
+        assertEquals(GameAudioFocusState.WAITING, owner.state)
+        transport.listeners.last()(GameAudioFocusEvent.GAIN)
+        assertEquals(GameAudioFocusState.GRANTED, owner.state)
+    }
+
+    @Test fun deniedOrPermanentLossRequiresExplicitNewIntent() {
+        val transport = Transport().apply { result = GameAudioFocusState.UNAVAILABLE }
+        val owner = GameAudioFocusOwner(transport) {}
+        owner.setWanted(true)
+        assertEquals(GameAudioFocusState.UNAVAILABLE, owner.state)
+        owner.setWanted(true)
+        assertEquals(1, transport.listeners.size)
+        transport.listeners.single()(GameAudioFocusEvent.GAIN)
+        assertEquals(GameAudioFocusState.UNAVAILABLE, owner.state)
+        owner.setWanted(false)
+        transport.result = GameAudioFocusState.GRANTED
+        owner.setWanted(true)
+        val latest = transport.listeners.last()
+        latest(GameAudioFocusEvent.LOSS)
+        latest(GameAudioFocusEvent.GAIN)
+        owner.setWanted(true)
+        assertEquals(GameAudioFocusState.UNAVAILABLE, owner.state)
+        assertEquals(2, transport.listeners.size)
+    }
+}
