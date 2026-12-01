@@ -44,6 +44,15 @@ on:
       - 'scripts/tests/test_svp_mesa.sh'
       - 'scripts/vendor_svp_licenses.sh'
       - 'gradle/external-versions.properties'
+      - 'scripts/tests/test_mpv_runtime_payload.py'
+      - 'scripts/tests/test_mpv_ndk_toolchain.py'
+      - 'scripts/tests/test_svp_shader_fingerprint.py'
+      - 'scripts/tests/test_svp_android_publication.py'
+      - 'scripts/tests/test_elf_page_alignment.py'
+      - 'scripts/tests/test_svp_resident_benchmark.py'
+      - 'scripts/mpv_ndk_toolchain.sh'
+      - 'scripts/check_elf_page_alignment.py'
+      - 'scripts/benchmark_svp_resident_android.sh'
       - '.github/workflows/svp-native.yml'
   push:
     branches: [main]
@@ -87,6 +96,17 @@ on:
       - 'scripts/tests/test_svp_mesa.sh'
       - 'scripts/vendor_svp_licenses.sh'
       - 'gradle/external-versions.properties'
+      - 'scripts/tests/test_mpv_runtime_payload.py'
+      - 'scripts/tests/test_mpv_ndk_toolchain.py'
+      - 'scripts/tests/test_svp_shader_fingerprint.py'
+      - 'scripts/tests/test_svp_android_publication.py'
+      - 'scripts/tests/test_elf_page_alignment.py'
+      - 'scripts/tests/test_svp_resident_benchmark.py'
+      - 'scripts/mpv_ndk_toolchain.sh'
+      - 'scripts/check_elf_page_alignment.py'
+      - 'scripts/benchmark_svp_resident_android.sh'
+      - 'scripts/prepare_mpv_fel_libplacebo.py'
+      - 'scripts/prepare_ahb_field_reference.py'
       - '.github/workflows/svp-native.yml'
   workflow_dispatch:
 
@@ -111,6 +131,12 @@ jobs:
           python3 scripts/svp_dependency.py
           bash scripts/tests/test_svp_pgo_metadata.sh
           python3 -m unittest discover -s scripts/tests -p test_mpv_runtime_stamp.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_runtime_payload.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_ndk_toolchain.py
+          python3 -m unittest discover -s scripts/tests -p test_svp_shader_fingerprint.py
+          python3 -m unittest discover -s scripts/tests -p test_svp_android_publication.py
+          python3 -m unittest discover -s scripts/tests -p test_elf_page_alignment.py
+          python3 -m unittest discover -s scripts/tests -p test_svp_resident_benchmark.py
           python3 -m unittest discover -s scripts/tests -p test_mpv_build_mode.py
           bash scripts/tests/test_mpv_tarball_pins.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
