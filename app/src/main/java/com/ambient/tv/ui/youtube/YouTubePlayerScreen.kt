@@ -2152,19 +2152,7 @@ internal fun youtubeOsdSeekButtons(
 private fun rememberYouTubeOsdPublication(playback: YouTubePlayback): String? {
     if (playback.isLive) return null
     val epoch = playback.publishedAtMs ?: return com.ambient.tv.youtube.youtubePublicationText(playback.publishedDate)
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val initial = remember(epoch, configuration) { com.ambient.tv.ui.common.relativePublishedLabel(epoch) }
-    val label by produceState(initialValue = initial, epoch, configuration) {
-        while (true) {
-            val now = System.currentTimeMillis()
-            value = com.ambient.tv.ui.common.relativePublishedLabel(epoch, now)
-            // Relative age and local date transitions can occur at different minute boundaries.
-            val ageBoundary = 60_000L - Math.floorMod(now - epoch, 60_000L)
-            val wallBoundary = 60_000L - Math.floorMod(now, 60_000L)
-            delay(minOf(ageBoundary, wallBoundary))
-        }
-    }
-    return label
+    return com.ambient.tv.ui.player.rememberPlayerPublicationLabel(epoch)
 }
 
 /** The YouTube OSD (Media3, VLC and MPV alike), drawn by PersistentPlayerOverlays above the engine. */
