@@ -35,4 +35,7 @@ internal fun BackgroundPlaybackSession.Snapshot.teletextPlaybackOwner(): Teletex
     TeletextPlaybackOwner(generation, metadata?.isLive == true, replacingSource)
 
 internal fun Flow<BackgroundPlaybackSession.Snapshot>.teletextPlaybackOwnerChanges(): Flow<TeletextPlaybackOwner> =
-    map { it.teletextPlaybackOwner() }.distinctUntilChanged()
+    distinctUntilChanged { previous, next ->
+        previous.generation == next.generation && previous.replacingSource == next.replacingSource &&
+            (previous.metadata?.isLive == true) == (next.metadata?.isLive == true)
+    }.map { it.teletextPlaybackOwner() }
