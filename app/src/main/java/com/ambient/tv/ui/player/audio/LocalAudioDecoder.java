@@ -85,21 +85,43 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                     if(released) return;
                     input=pending.remove(); epoch=generation;
                 }
-                if(nativeGeneration!=epoch) {
-                    if(nativeHandle!=0) LocalAudioBridge.destroy(nativeHandle);
-                    nativeHandle=LocalAudioBridge.create(codec,extra,channels,ac3);
-                    if(nativeHandle==0) throw new DecoderException("Local audio codec initialization failed");
-                    nativeGeneration=epoch;
+                try {
+                    if(nativeGeneration!=epoch) {
+                        // Clear ownership before destruction; failed recreation must not double-free.
+                        long retired=nativeHandle;
+                        nativeHandle=0;
+                        nativeGeneration=-1;
+                        if(retired!=0) LocalAudioBridge.destroy(retired);
+                        nativeHandle=LocalAudioBridge.create(codec,extra,channels,ac3);
+                        if(nativeHandle==0) throw new DecoderException("Local audio codec initialization failed");
+                        nativeGeneration=epoch;
+                    }
+                    boolean eos=input.isEndOfStream();
+                    // JNI sees the base address, not ByteBuffer.position().
+                    // Slice only when necessary; no packet copy is introduced.
+                    java.nio.ByteBuffer data=eos?null:input.data;
+                    if(data!=null && data.position()!=0) data=data.slice();
+                    int status=LocalAudioBridge.send(nativeHandle,data,
+                        data==null?0:data.remaining(),input.timeUs);
+                    if(status<0) throw new DecoderException("Local audio conversion failed: "+status);
+                    byte[] packet;
+                    while((packet=LocalAudioBridge.receive(nativeHandle))!=null)
+                        emit(packet,LocalAudioBridge.timestamp(nativeHandle),false,epoch);
+                    if(eos) emit(null,0,true,epoch);
+                } catch(Exception e) {
+                    synchronized(this) {
+                        if(released) return;
+                        if(generation==epoch) {
+                            failure=e instanceof DecoderException?(DecoderException)e:new DecoderException("Local audio worker failed",e);
+                            return;
+                        }
+                        // A seek retired the failing packet. Recreate the codec on the
+                        // next packet instead of terminating the new playback generation.
+                        nativeGeneration=-1;
+                    }
+                } finally {
+                    synchronized(this) { input.clear(); free.add(input); }
                 }
-                boolean eos=input.isEndOfStream();
-                int status=LocalAudioBridge.send(nativeHandle,eos?null:input.data,
-                    eos?0:input.data.remaining(),input.timeUs);
-                if(status<0) throw new DecoderException("Local audio conversion failed: "+status);
-                byte[] packet;
-                while((packet=LocalAudioBridge.receive(nativeHandle))!=null)
-                    emit(packet,LocalAudioBridge.timestamp(nativeHandle),false,epoch);
-                if(eos) emit(null,0,true,epoch);
-                synchronized(this) { input.clear(); free.add(input); }
             }
         } catch(Exception e) {
             synchronized(this) { failure=e instanceof DecoderException?(DecoderException)e:new DecoderException("Local audio worker failed",e); }

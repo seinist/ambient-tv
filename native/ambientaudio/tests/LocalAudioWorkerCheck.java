@@ -32,7 +32,14 @@ public final class LocalAudioWorkerCheck {
                     DecoderInputBuffer buffer=sent<=10?decoder.dequeueInputBuffer():null;
                     if(buffer!=null) {
                         if(sent==10) buffer.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
-                        else { buffer.ensureSpaceForWrite(2560); buffer.data.put(input,sent*2560,2560); buffer.flip(); }
+                        else { // The direct buffer base contains a prefix that is not part of the access unit.
+                            // The decoder must pass the remaining slice, not the base address.
+                            int prefix=sent%2==0?13:0;
+                            buffer.ensureSpaceForWrite(2560+prefix);
+                            for(int i=0;i<prefix;i++) buffer.data.put((byte)0x55);
+                            buffer.data.put(input,sent*2560,2560);
+                            buffer.flip();
+                            buffer.data.position(prefix); }
                         buffer.timeUs=start+sent*32000; decoder.queueInputBuffer(buffer); sent++;
                     }
                     SimpleDecoderOutputBuffer output=decoder.dequeueOutputBuffer();
