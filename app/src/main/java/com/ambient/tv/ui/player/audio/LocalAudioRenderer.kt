@@ -30,11 +30,11 @@ internal class LocalAudioRenderer(
 
     /** DTS-HD whose plan is DTS core: strip the extension instead of decoding. */
     private fun dtsCore(format: Format): Boolean = format.sampleMimeType == MimeTypes.AUDIO_DTS_HD &&
-        session.outputPlanFor("dts-hd", format.channelCount.takeIf { it > 0 }).mode == AudioOutputMode.DTS_CORE
+        session.outputPlanFor("dts-hd", format.channelCount.takeIf { it > 0 }, streamKey = format).mode == AudioOutputMode.DTS_CORE
 
     private fun encode(format: Format): Boolean = session.outputPlanFor(
         com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType),
-        format.channelCount.takeIf { it > 0 },
+        format.channelCount.takeIf { it > 0 }, streamKey = format,
     ).let { it.mode == AudioOutputMode.LOCAL_AC3 && !it.needsMpv }
 
     private fun output(format: Format): Format {
@@ -51,7 +51,7 @@ internal class LocalAudioRenderer(
     private fun pcmChannels(format: Format): Int {
         val plan = session.pcmPlanForFormat(
             com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType) ?: format.sampleMimeType,
-            format.channelCount.takeIf { it > 0 },
+            format.channelCount.takeIf { it > 0 }, streamKey = format,
         )
         // Keep center/surround samples until ProfileAudioProcessor applies the selected
         // downmix and limiter. The native bridge remaps named FFmpeg positions to this
@@ -78,7 +78,7 @@ internal class LocalAudioRenderer(
         if (format.drmInitData != null) return C.FORMAT_UNSUPPORTED_DRM
         // Leave confirmed original bitstream to MediaCodecAudioRenderer.
         val key = com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType)
-        if (session.outputPlanFor(key, format.channelCount.takeIf { it > 0 }).mode == AudioOutputMode.PASSTHROUGH)
+        if (session.outputPlanFor(key, format.channelCount.takeIf { it > 0 }, streamKey = format).mode == AudioOutputMode.PASSTHROUGH)
             return C.FORMAT_UNSUPPORTED_TYPE
         return if (sinkSupportsFormat(output(format))) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_SUBTYPE
     }
@@ -86,10 +86,10 @@ internal class LocalAudioRenderer(
     override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException> {
         if (dtsCore(format)) {
             val local = session.options.localFallback != "off" && LocalAudioBridge.canDecode("dca")
+            val token = session.codecRejects.beginDecoder(format)
             return DtsHdDecoder(format, if (local) ({ localDecoder(format) }) else null) {
-                // The plan follows on the playback thread at once; Compose state stays on main.
-                com.ambient.tv.ui.player.AudioCodecRejects.markDtsCoreMissing()
-            }
+                session.codecRejects.markDtsCoreMissing(format, token)
+            }.also { decoder -> decoder.onReleased = { session.codecRejects.finishDecoder(token) } }
         }
         return localDecoder(format)
     }
