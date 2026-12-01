@@ -19,6 +19,9 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -587,7 +590,15 @@ private fun TelegramPlaybackContent(
     }
     val renderer by viewModel.renderer.collectAsState()
     val startPositionMs by viewModel.startPositionMs.collectAsState()
-    val audioPassthrough = viewModel.audioPassthroughEnabled
+    fun audioConfig() = MonogramPlayerAudioConfig(
+        viewModel.audioPassthroughEnabled, preferences.audioVisualizerModeKey,
+        preferences.projectmPresetIntervalSeconds, preferences.projectmTransitionSeconds,
+        preferences.projectmQualityKey, preferences.projectmPresetCategoryKey,
+    )
+    val audioConfig by remember(preferences, viewModel) {
+        preferences.changes().onStart { emit(Unit) }.map { audioConfig() }.distinctUntilChanged()
+    }.collectAsState(initial = audioConfig())
+    val audioPassthrough = audioConfig.passthrough
     val streamUnavailable = stringResource(R.string.monogram_error_stream)
     val rendererUnavailable = stringResource(R.string.monogram_error_renderer)
     val playbackFailed = stringResource(R.string.monogram_error_playback)
@@ -617,8 +628,8 @@ private fun TelegramPlaybackContent(
     var media3Player by remember(media.mediaKey, renderer) {
         mutableStateOf<androidx.media3.exoplayer.ExoPlayer?>(null)
     }
-    val projectMBrowser = com.ambient.tv.ui.common.projectm.rememberProjectMBrowser(preferences.projectmPresetCategoryKey)
-    val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
+    val projectMBrowser = com.ambient.tv.ui.common.projectm.rememberProjectMBrowser(audioConfig.categoryKey)
+    val snapshotState = BackgroundPlaybackSession.snapshot.collectAsState()
     val presentation by BackgroundPlaybackSession.videoPresentation.collectAsState()
     val controls = rememberPlayerControlsVisible()
     var controlsVisible by controls
@@ -627,6 +638,14 @@ private fun TelegramPlaybackContent(
     val playFocus = rememberPlayerPlayFocus()
     val panelNavigation = rememberPlayerPanelNavigation()
     var panel by panelNavigation
+    // Keep native track polling dependencies while the OSD or a panel is visible.
+    val keepClock = controlsVisible || panel != UnifiedPlayerPanel.NONE
+    val snapshot by rememberMonogramChromeSnapshot(snapshotState, keepClock)
+    val mediaPosition = remember(snapshotState, media.mediaKey) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            monogramSessionPosition(snapshotState.value, media.mediaKey)
+        }
+    }
 
     // Same rule as the other players: Back stops playback, except where playback may continue
     // in the background (phone audio, or "Back minimizes" switched on).
@@ -727,9 +746,10 @@ private fun TelegramPlaybackContent(
                     // Everything else: the shared remote handling of all players, so Left/Right
                     // seek and Up/Down jump with the OSD hidden instead of only opening it.
                     val photo = media.kind == TelegramMediaKind.PHOTO
-                    val owns = snapshot.metadata?.mediaId == media.mediaKey
-                    val now = if (owns) snapshot.status.positionMs else 0L
-                    val length = (if (owns) snapshot.status.durationMs.takeIf { it > 0 } else null) ?: metadata.durationMs
+                    val current = BackgroundPlaybackSession.snapshot.value
+                    val owns = monogramOwnsSession(current, media.mediaKey)
+                    val now = if (owns) current.status.positionMs else 0L
+                    val length = (if (owns) current.status.durationMs.takeIf { it > 0 } else null) ?: metadata.durationMs
                     com.ambient.tv.ui.player.handlePlayerOsdKey(
                         event.key, event.type == KeyEventType.KeyDown,
                         com.ambient.tv.ui.player.OsdKeyState(
@@ -742,7 +762,7 @@ private fun TelegramPlaybackContent(
                         com.ambient.tv.ui.player.progressiveOsdSeekSteps(
                             BackgroundPlaybackSession.seekJumpMs(10_000L), now, if (photo) 0L else length, osd),
                         object : com.ambient.tv.ui.player.OsdKeyTarget {
-                            override fun isPlaying() = snapshot.playing
+                            override fun isPlaying() = current.playing
                             override fun togglePlayback() { BackgroundPlaybackSession.userToggle() }
                             override fun play() { BackgroundPlaybackSession.userPlay() }
                             override fun pause() { BackgroundPlaybackSession.userPause() }
@@ -767,15 +787,15 @@ private fun TelegramPlaybackContent(
             // Audio posts: projectM or the spectrum, as in the other players (Media3 only).
             val audioPlayer = media3Player
             if (media.kind == TelegramMediaKind.AUDIO && audioPlayer != null) {
-                val mode = preferences.audioVisualizerModeKey
+                val mode = audioConfig.mode
                 when {
                     mode == "projectm" && com.ambient.tv.ui.common.projectm.ProjectMAvailability.isAvailable ->
                         com.ambient.tv.ui.common.projectm.ProjectMVisualizer(
                             analyzer = PlaybackEngineFactory.audioSpectrum(audioPlayer),
-                            intervalSeconds = preferences.projectmPresetIntervalSeconds,
-                            transitionSeconds = preferences.projectmTransitionSeconds,
-                            qualityKey = preferences.projectmQualityKey,
-                            categoryKey = preferences.projectmPresetCategoryKey,
+                            intervalSeconds = audioConfig.intervalSeconds,
+                            transitionSeconds = audioConfig.transitionSeconds,
+                            qualityKey = audioConfig.qualityKey,
+                            categoryKey = audioConfig.categoryKey,
                             showControls = controlsVisible,
                             browser = projectMBrowser,
                             modifier = Modifier.fillMaxSize(),
@@ -807,8 +827,7 @@ private fun TelegramPlaybackContent(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
-            val ownsSession = snapshot.metadata?.mediaId == media.mediaKey
-            val position = if (ownsSession) snapshot.status.positionMs else 0L
+            val ownsSession = monogramOwnsSession(snapshot, media.mediaKey)
             val duration = if (ownsSession) snapshot.status.durationMs.takeIf { it > 0 }
                 ?: metadata.durationMs else metadata.durationMs
             val playing = ownsSession && snapshot.playing
@@ -823,13 +842,13 @@ private fun TelegramPlaybackContent(
                     controlsVisible = true
                 },
                 onSeekBack = if (media.kind == TelegramMediaKind.PHOTO) null else ({
-                    if (ownsSession && duration > 0) BackgroundPlaybackSession.seekTo(
-                        (position - BackgroundPlaybackSession.seekJumpMs(10_000L)).coerceIn(0, duration))
+                    monogramSeekTarget(BackgroundPlaybackSession.snapshot.value, media.mediaKey, metadata.durationMs,
+                        -BackgroundPlaybackSession.seekJumpMs(10_000L))?.let { BackgroundPlaybackSession.seekTo(it) }
                     controlsVisible = true
                 }),
                 onSeekForward = if (media.kind == TelegramMediaKind.PHOTO) null else ({
-                    if (ownsSession && duration > 0) BackgroundPlaybackSession.seekTo(
-                        (position + BackgroundPlaybackSession.seekJumpMs(10_000L)).coerceIn(0, duration))
+                    monogramSeekTarget(BackgroundPlaybackSession.snapshot.value, media.mediaKey, metadata.durationMs,
+                        BackgroundPlaybackSession.seekJumpMs(10_000L))?.let { BackgroundPlaybackSession.seekTo(it) }
                     controlsVisible = true
                 }),
                 pinchZoom = if (ownsSession && media.kind == TelegramMediaKind.VIDEO) com.ambient.tv.ui.common.PlayerPinchZoom(
@@ -853,14 +872,13 @@ private fun TelegramPlaybackContent(
                 TelegramOsd(
                     media = media,
                     playing = playing,
-                    positionMs = position,
+                    positionMs = 0L,
+                    positionState = mediaPosition,
                     durationMs = duration,
                     onToggle = BackgroundPlaybackSession::userToggle,
                     onSeekBy = { delta ->
-                        if (ownsSession && duration > 0)
-                            BackgroundPlaybackSession.seekTo(
-                                (position + delta).coerceIn(0, duration),
-                            )
+                        monogramSeekTarget(BackgroundPlaybackSession.snapshot.value, media.mediaKey, metadata.durationMs, delta)
+                            ?.let { BackgroundPlaybackSession.seekTo(it) }
                     },
                     onPlayFromStart = if (media.kind == TelegramMediaKind.VIDEO) ({
                         val current = BackgroundPlaybackSession.snapshot.value
@@ -980,6 +998,7 @@ internal data class TelegramOsd(
     val onOpenSettings: () -> Unit,
     val onOpenSleep: () -> Unit,
     val onPlayFromStart: (() -> Unit)? = null,
+    val positionState: State<Long>? = null,
 ) : PlayerOsdSpec {
     override val sourceIdentity: String get() = media.mediaKey
 
@@ -1008,7 +1027,7 @@ internal data class TelegramOsd(
                     // relative date formatting as its cards and details, beside the channel
                     // below the title, matching SmartTube's OSD.
                     subtitleTrailingText = media.publishedAtMs.takeIf { it > 0L }?.let {
-                        com.ambient.tv.ui.common.relativePublishedLabel(it)
+                        com.ambient.tv.ui.player.rememberPlayerPublicationLabel(it)
                     },
                     description = media.summary,
                     artworkUrl = media.cardImageUrl ?: media.thumbnailUrl,
@@ -1016,7 +1035,7 @@ internal data class TelegramOsd(
                 if (media.kind != TelegramMediaKind.PHOTO) {
                     PlayerTimelineSlot {
                         TvPlayerSeekBar(
-                            positionMs = positionMs.coerceIn(0L, timelineDurationMs),
+                            positionMs = (positionState?.value ?: positionMs).coerceIn(0L, timelineDurationMs),
                             durationMs = timelineDurationMs,
                             onSeekBy = onSeekBy,
                             onInteraction = osd::interact,
@@ -1048,7 +1067,12 @@ internal data class TelegramOsd(
                             onToggle, modifier = Modifier.focusRequester(playFocus), primary = true,
                         )
                         if (media.kind == TelegramMediaKind.VIDEO) onPlayFromStart?.let { restart ->
-                            com.ambient.tv.ui.common.PlayerPlayFromStartButton(restart, enabled = timelineDurationMs > 0L && positionMs > 0L)
+                            val enabled = remember(positionState, positionMs, timelineDurationMs) {
+                                derivedStateOf(structuralEqualityPolicy()) {
+                                    timelineDurationMs > 0L && (positionState?.value ?: positionMs) > 0L
+                                }
+                            }.value
+                            com.ambient.tv.ui.common.PlayerPlayFromStartButton(restart, enabled = enabled)
                         }
                         PlayerIconButton(
                             Icons.Filled.SkipNext,
@@ -1123,4 +1147,40 @@ internal fun telegramPlaybackErrorMessage(
     }
     return causes.lastOrNull { !it.message.isNullOrBlank() && it !is java.io.IOException }?.message
         ?: causes.lastOrNull { !it.message.isNullOrBlank() }?.message
+}
+
+private data class MonogramPlayerAudioConfig(
+    val passthrough: Boolean, val mode: String, val intervalSeconds: Int,
+    val transitionSeconds: Int, val qualityKey: String, val categoryKey: String,
+)
+
+internal fun monogramOwnsSession(snapshot: BackgroundPlaybackSession.Snapshot, mediaKey: String): Boolean =
+    snapshot.metadata?.source == "telegram" && snapshot.metadata.mediaId == mediaKey
+
+internal fun monogramSessionPosition(snapshot: BackgroundPlaybackSession.Snapshot, mediaKey: String): Long =
+    if (monogramOwnsSession(snapshot, mediaKey)) snapshot.status.positionMs else 0L
+
+/** Actions resolve the current owner and clock at invocation, never a retained OSD's old value. */
+internal fun monogramSeekTarget(
+    snapshot: BackgroundPlaybackSession.Snapshot,
+    mediaKey: String,
+    fallbackDurationMs: Long,
+    deltaMs: Long,
+): Long? {
+    if (!monogramOwnsSession(snapshot, mediaKey)) return null
+    val duration = snapshot.status.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
+    if (duration <= 0L) return null
+    return (snapshot.status.positionMs + deltaMs).coerceIn(0L, duration)
+}
+
+internal fun projectMonogramChrome(snapshot: BackgroundPlaybackSession.Snapshot): BackgroundPlaybackSession.Snapshot =
+    if (snapshot.status.positionMs == 0L) snapshot else snapshot.copy(status = snapshot.status.copy(positionMs = 0L))
+
+@Composable
+internal fun rememberMonogramChromeSnapshot(
+    snapshot: State<BackgroundPlaybackSession.Snapshot>,
+    keepClock: Boolean,
+): State<BackgroundPlaybackSession.Snapshot> {
+    if (keepClock) return snapshot
+    return remember(snapshot) { derivedStateOf(structuralEqualityPolicy()) { projectMonogramChrome(snapshot.value) } }
 }
