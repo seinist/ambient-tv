@@ -143,12 +143,9 @@ object Media3AudioProcessing {
                             // overwrite the monitored route here: that would hide the transition
                             // from the main-thread callback responsible for reconfiguring the sink.
                             val route = AudioPassthroughPolicy.probeCached(context).copy(mpvAvailable = session.route.mpvAvailable)
-                            val plan = planAudioOutput(
-                                if (session.forcedChannelsFailed) session.options.withoutForcing() else session.options,
-                                key, route, session.backend, session.sourcePassthrough,
-                                rejectedCodecs = AudioCodecRejects.snapshot(),
-                            )
-                            if (!plan.encoded || key == null || key !in plan.spdifCodecs) {
+                            val plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 },
+                                routeOverride = route)
+                            if (plan.mode != AudioOutputMode.PASSTHROUGH || key == null || key !in plan.spdifCodecs) {
                                 return AudioSink.SINK_FORMAT_UNSUPPORTED
                             }
                         }
