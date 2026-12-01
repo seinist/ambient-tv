@@ -50,13 +50,43 @@ uniform float uOutGamma;
 vec4 finish(vec3 c) { return uOutGamma == 1.0 ? vec4(c, 1.0) : vec4(pow(max(c, vec3(0.0)), vec3(uOutGamma)), 1.0); }
 """
 
+private val FRAGMENT_HEADER_NEUTRAL = FRAGMENT_HEADER.replace(
+    "uniform float uOutGamma;\nvec4 finish(vec3 c) { return uOutGamma == 1.0 ? vec4(c, 1.0) : vec4(pow(max(c, vec3(0.0)), vec3(uOutGamma)), 1.0); }",
+    "vec4 finish(vec3 c) { return vec4(c, 1.0); }",
+)
+
+/** Only specialize the qualified, immutable neutral-gamma filter bodies. */
+internal fun <T> media3CreateFragmentEffectProgram(
+    fragmentBody: String, outGamma: Float, forceReference: Boolean = false,
+    create: (String) -> T,
+): Pair<T, Boolean> {
+    val reference = FRAGMENT_HEADER + fragmentBody
+    val neutral = !forceReference && outGamma == 1f &&
+        (fragmentBody == MEDIA3_DEBAND_SHADER || fragmentBody == MEDIA3_DEBLOCK_SHADER ||
+            fragmentBody == MEDIA3_FILM_GRAIN_SHADER || fragmentBody == MEDIA3_UNSHARP_SHADER)
+    if (!neutral) return create(reference) to false
+    try {
+        return create(FRAGMENT_HEADER_NEUTRAL + fragmentBody) to true
+    } catch (failure: VideoFrameProcessingException) {
+        if (failure.suppressed.isNotEmpty() || failure.cause?.suppressed?.isNotEmpty() == true) throw failure
+        try {
+            return create(reference) to false
+        } catch (fallback: Throwable) {
+            if (fallback !== failure) fallback.addSuppressed(failure)
+            throw fallback
+        }
+    }
+}
+
 private abstract class Media3FragmentShaderProgram(
     useHighPrecision: Boolean,
     fragmentBody: String,
     /** Gamma exponent fused into this pass (1 = none), saving the separate gamma texture. */
     private val outGamma: Float = 1f,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
-    private val program = Media3SinglePassProgram.create(VERTEX_SHADER, FRAGMENT_HEADER + fragmentBody)
+    private val program = media3CreateFragmentEffectProgram(fragmentBody, outGamma) { fragment ->
+        Media3SinglePassProgram.create(VERTEX_SHADER, fragment)
+    }.first
     // Allocate the callback once, not for each frame.
     private val configureUniforms: () -> Unit = { setUniforms(program) }
 
@@ -103,7 +133,7 @@ private fun Media3SinglePassProgram.float(name: String, value: Float) = setFloat
 /** Spatial deblocker for 8x8 transform-grid artifacts; not FFmpeg's CPU deblock. */
 internal class Media3DeblockEffect(private val strength: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        object : Media3FragmentShaderProgram(useHdr, DEBLOCK, media3GammaExponent(gamma)) {
+        object : Media3FragmentShaderProgram(useHdr, MEDIA3_DEBLOCK_SHADER, media3GammaExponent(gamma)) {
             override fun setUniforms(program: Media3SinglePassProgram) =
                 program.float("uDeblockStrength", media3DeblockStrength(strength))
         }
@@ -141,7 +171,7 @@ internal fun media3DenoiseSigmas(strength: String): Pair<Float, Float> = when (s
 /** Smooths 8-bit color steps in flat areas; edges above the threshold stay untouched. */
 internal class Media3DebandEffect(private val strength: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        object : Media3FragmentShaderProgram(useHdr, DEBAND, media3GammaExponent(gamma)) {
+        object : Media3FragmentShaderProgram(useHdr, MEDIA3_DEBAND_SHADER, media3GammaExponent(gamma)) {
             override fun setUniforms(program: Media3SinglePassProgram) {
                 val (range, threshold, grain) = when (strength) {
                     "medium" -> Triple(16f, 0.008f, 0.003f)
@@ -206,7 +236,7 @@ internal class Media3SharpenEffect(private val kind: String, private val gamma: 
             // Same strength as the MPV FSR shader (0.2 stops below maximum).
             override fun setUniforms(program: Media3SinglePassProgram) = program.float("uSharpnessStops", 0.2f)
         }
-        else -> object : Media3FragmentShaderProgram(useHdr, UNSHARP, media3GammaExponent(gamma)) {
+        else -> object : Media3FragmentShaderProgram(useHdr, MEDIA3_UNSHARP_SHADER, media3GammaExponent(gamma)) {
             override fun setUniforms(program: Media3SinglePassProgram) = program.float("uAmount", when (kind) { "medium" -> 0.8f; "strong" -> 1.2f; else -> 0.4f })
         }
     }
@@ -218,7 +248,7 @@ internal class Media3SharpenEffect(private val kind: String, private val gamma: 
  */
 internal class Media3FilmGrainEffect(private val strength: String, private val gamma: Int = 0) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        object : Media3FragmentShaderProgram(useHdr, FILM_GRAIN, media3GammaExponent(gamma)) {
+        object : Media3FragmentShaderProgram(useHdr, MEDIA3_FILM_GRAIN_SHADER, media3GammaExponent(gamma)) {
             override fun setUniforms(program: Media3SinglePassProgram) =
                 program.float("uIntensity", media3GrainIntensity(strength))
 
@@ -253,7 +283,7 @@ internal class Media3GammaEffect(private val gamma: Int) : GlEffect {
 /** Exponent applied to each channel: 1 / (1 + gamma / 100). */
 internal fun media3GammaExponent(gamma: Int): Float = 1f / (1f + gamma.coerceIn(-20, 20) / 100f)
 
-private const val DEBAND = """
+internal const val MEDIA3_DEBAND_SHADER = """
 uniform float uRange;
 uniform float uThreshold;
 uniform float uGrain;
@@ -517,7 +547,7 @@ void main() {
 }
 """
 
-private const val UNSHARP = """
+internal const val MEDIA3_UNSHARP_SHADER = """
 uniform float uAmount;
 void main() {
   vec2 pos = floor(vTexSamplingCoord * uInputSize);
@@ -539,7 +569,7 @@ void main() {
 
 // Ambient TV film grain (CC0 1.0), the MPV shader on RGB: per-frame triangular noise smoothed
 // over 3x3, the same value added to all channels.
-private const val FILM_GRAIN = """
+internal const val MEDIA3_FILM_GRAIN_SHADER = """
 uniform float uIntensity;
 uniform float uSeed;
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -722,7 +752,7 @@ void main() {
 // Bilateral filter, 21 taps (5x5 without the corners). uSpatial and uRange are 1 / (2 sigma^2).
 // Only smooth within 1 pixel of 8x8 boundaries when the boundary is a relatively small
 // discontinuity. Preserve true image edges by comparing against neighbouring gradients.
-private const val DEBLOCK = """
+internal const val MEDIA3_DEBLOCK_SHADER = """
 uniform float uDeblockStrength;
 void main() {
   vec2 pos = floor(vTexSamplingCoord * uInputSize);

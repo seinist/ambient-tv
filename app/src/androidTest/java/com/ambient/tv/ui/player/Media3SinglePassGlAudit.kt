@@ -133,6 +133,7 @@ void main() {
                     legacy.delete()
                 }
                 auditMedia3FixedLutBinding(version, log)
+                auditMedia3NeutralGamma(version, vertex, log)
             } finally {
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
@@ -242,5 +243,95 @@ void main() {
         } finally {
             legacy.release()
         }
+    }
+}
+
+/** Real production bodies, actual binder and automatic setup fallback, with exact neutral-gamma parity. */
+private fun auditMedia3NeutralGamma(version: Int, vertex: String, log: (String) -> Unit) {
+    data class Filter(val label: String, val body: String, val levels: List<List<Pair<String, Float>>>)
+    val filters = listOf(
+        Filter("Deband", MEDIA3_DEBAND_SHADER, listOf(
+            listOf("uRange" to 8f, "uThreshold" to 0.004f, "uGrain" to 0.002f),
+            listOf("uRange" to 16f, "uThreshold" to 0.008f, "uGrain" to 0.003f),
+            listOf("uRange" to 24f, "uThreshold" to 0.012f, "uGrain" to 0.004f),
+        )),
+        Filter("Deblock", MEDIA3_DEBLOCK_SHADER, listOf(0.25f, 0.5f, 0.75f).map {
+            listOf("uDeblockStrength" to it)
+        }),
+        Filter("Film Grain", MEDIA3_FILM_GRAIN_SHADER, listOf(0.03f, 0.06f, 0.10f).map {
+            listOf("uIntensity" to it)
+        }),
+        Filter("Unsharp", MEDIA3_UNSHARP_SHADER, listOf(0.4f, 0.8f, 1.2f).map {
+            listOf("uAmount" to it)
+        }),
+    )
+    for ((label, body, levels) in filters) {
+        var comparisons = 0
+        var fallback = false
+        for (level in levels) {
+            val (reference, referenceSpecialized) = media3CreateFragmentEffectProgram(body, 1f, forceReference = true) {
+                Media3SinglePassProgram.create(vertex, it)
+            }
+            try {
+                check(!referenceSpecialized)
+                val (candidate, specialized) = media3CreateFragmentEffectProgram(body, 1f) {
+                    Media3SinglePassProgram.create(vertex, it)
+                }
+                try {
+                    fallback = fallback || !specialized
+                    for ((width, height) in listOf(16 to 12, 19 to 13, 1 to 17, 16 to 12)) {
+                        val input = GlUtil.createTexture(width, height, false)
+                        try {
+                            for (frame in 0..2) {
+                                val pixels = ByteBuffer.allocateDirect(width * height * 4)
+                                for (y in 0 until height) for (x in 0 until width) {
+                                    val rgb = when (frame) {
+                                        0 -> intArrayOf(91, 91, 91)
+                                        1 -> intArrayOf((x * 17 + y * 31) and 255, (x * 43 + y * 11) and 255,
+                                            (x * 7 + y * 53) and 255)
+                                        else -> intArrayOf((x / 8 % 2) * 255, (y / 8 % 2) * 255, ((x + y) / 8 % 2) * 255)
+                                    }
+                                    rgb.forEach { pixels.put(it.toByte()) }
+                                    pixels.put(255.toByte())
+                                }
+                                pixels.position(0)
+                                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+                                GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
+                                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+                                GlUtil.checkGlError()
+                                fun render(program: Media3SinglePassProgram): ByteArray {
+                                    GlUtil.focusFramebufferUsingCurrentContext(0, width, height)
+                                    GLES20.glClearColor(0f, 0f, 0f, 0f)
+                                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                                    program.configure(width, height, 1f)
+                                    program.draw(input, listOf(0f, 499.123f, 999.5f)[frame]) {
+                                        level.forEach { (name, value) -> program.setFloat(name, value) }
+                                    }
+                                    val output = ByteBuffer.allocateDirect(width * height * 4)
+                                    GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, output)
+                                    GlUtil.checkGlError()
+                                    val bytes = ByteArray(output.capacity()).also { output.position(0); output.get(it) }
+                                    check((3 until bytes.size step 4).all { bytes[it] == 255.toByte() })
+                                    return bytes
+                                }
+                                check(render(reference).contentEquals(render(candidate))) {
+                                    "GLES$version $label neutral gamma differs at ${width}x$height frame $frame"
+                                }
+                                comparisons++
+                            }
+                        } finally {
+                            GlUtil.deleteTexture(input)
+                        }
+                    }
+                } finally {
+                    candidate.release()
+                }
+            } finally {
+                reference.release()
+            }
+        }
+        check(comparisons == 36)
+        if (fallback) log("SKIP GLES$version $label neutral gamma qualification: compile fallback")
+        else log("PASS GLES$version $label neutral gamma: $comparisons exact full-frame comparisons")
     }
 }
