@@ -554,15 +554,21 @@ fun ArtworkImage(
             .filter { it != null && (it !is String || it.isNotBlank()) }
             .distinct()
     }
-    val primaryNetwork = rememberArtworkNetworkAccess(candidates.firstOrNull(), artworkHeadersForModel(candidates.firstOrNull(), headers))
-    val sharpModel = (candidates.firstOrNull() as? String)?.takeIf {
+    val primaryModel = candidates.firstOrNull()
+    val primaryHeaders = remember(primaryModel, headers) { artworkHeadersForModel(primaryModel, headers) }
+    val primaryNetwork = rememberArtworkNetworkAccess(primaryModel, primaryHeaders)
+    val sharpModel = (primaryModel as? String)?.takeIf {
         it.startsWith(com.ambient.tv.data.telegram.MONOGRAM_THUMB_SCHEME + "://")
     }
     val sharpKey = rememberMonogramArtworkKey(sharpModel)
     var candidateIndex by remember(candidates, primaryNetwork.recovery, sharpKey) { mutableStateOf(0) }
     val currentModel = candidates.getOrNull(candidateIndex)
-    val effectiveHeaders = remember(currentModel, headers) { artworkHeadersForModel(currentModel, headers) }
-    val network = rememberArtworkNetworkAccess(currentModel, effectiveHeaders)
+    // The usual case is the first candidate. Its observer already owns the exact
+    // account-scoped headers and recovery state; only a fallback needs another collector.
+    val effectiveHeaders = if (candidateIndex == 0) primaryHeaders else
+        remember(currentModel, headers) { artworkHeadersForModel(currentModel, headers) }
+    val network = if (candidateIndex == 0) primaryNetwork else
+        rememberArtworkNetworkAccess(currentModel, effectiveHeaders)
     val headerKey = remember(effectiveHeaders) { com.ambient.tv.network.mediaArtworkHeadersKey(effectiveHeaders) }
     val refresh = (context.applicationContext as? com.ambient.tv.AmbientTvApplication)?.mediaArtworkRefresh
     val address = rememberArtworkAddress(currentModel, effectiveHeaders, refresh)
