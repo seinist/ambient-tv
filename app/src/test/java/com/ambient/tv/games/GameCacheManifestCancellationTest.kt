@@ -5,7 +5,6 @@ import org.junit.Test
 import java.io.File
 import java.io.InterruptedIOException
 import java.nio.file.Files
-import java.nio.file.Path
 
 class GameCacheManifestCancellationTest {
     @Test fun invalidRootOrMarkerCannotSwallowCancellation() {
@@ -20,8 +19,10 @@ class GameCacheManifestCancellationTest {
                     return super.getAbsoluteFile()
                 }
             }
+            // Production resolves the marker through absoluteFile, which returns a plain
+            // File; inject the failure there so the overridden access is actually reached.
             val invalidMarker = object : File(marker.path) {
-                override fun toPath(): Path {
+                override fun getAbsoluteFile(): File {
                     Thread.currentThread().interrupt()
                     throw SecurityException("Injected marker access failure")
                 }

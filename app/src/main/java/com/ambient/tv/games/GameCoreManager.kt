@@ -499,7 +499,9 @@ class GameCoreManager @Inject constructor(
         const val BUILDBOT = "https://buildbot.libretro.com/nightly/android/latest"
         val BUILDBOT_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
-        fun pageSize(): Long = runCatching { Os.sysconf(OsConstants._SC_PAGESIZE) }.getOrDefault(4096L)
+        /** Device page size; a non-power-of-two answer (e.g. a JVM test runtime's 0) means 4 KiB. */
+        fun pageSize(): Long = runCatching { Os.sysconf(OsConstants._SC_PAGESIZE) }.getOrNull()
+            ?.takeIf { it > 0 && (it and (it - 1)) == 0L } ?: 4096L
 
         /**
          * Checks that [file] is an ELF shared object whose loadable segments fit [pageSize]: a core

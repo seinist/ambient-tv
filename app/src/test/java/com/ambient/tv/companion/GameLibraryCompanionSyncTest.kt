@@ -14,6 +14,7 @@ import com.ambient.tv.games.library.GameLibraryFolder
 import com.ambient.tv.games.library.GamePortableState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -221,12 +222,14 @@ class GameLibraryCompanionSyncTest {
             CompanionBackupPolicy.prepare(sender, credentials = true, mode = "settings"))
         assertTrue(prepared.fileSources.isEmpty())
         assertTrue(prepared.smbPasswords.isEmpty())
-        for (overwrite in listOf(false, true)) {
-            val merged = json.decodeFromString<SettingsBackup>(
-                CompanionBackupPolicy.merge(sender, target, "settings", overwrite, true))
-            assertEquals(target.fileSources, merged.fileSources)
-            assertEquals(target.smbPasswords, merged.smbPasswords)
+        // Settings replacement requires the explicit TV confirmation (overwrite).
+        assertThrows(IllegalArgumentException::class.java) {
+            CompanionBackupPolicy.merge(sender, target, "settings", false, true)
         }
+        val merged = json.decodeFromString<SettingsBackup>(
+            CompanionBackupPolicy.merge(sender, target, "settings", true, true))
+        assertEquals(target.fileSources, merged.fileSources)
+        assertEquals(target.smbPasswords, merged.smbPasswords)
     }
 
     @Test fun ambiguousReceiverEndpointsAndIdsAreNeverCredentialTargets() {
@@ -237,13 +240,11 @@ class GameLibraryCompanionSyncTest {
         for (other in listOf(videoSource.copy(id = "another"), videoSource.copy(host = "other-nas.home"))) {
             val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
                 fileSources = listOf(videoSource, other), smbPasswords = mapOf(videoSource.id to "original"))
-            for (overwrite in listOf(false, true)) {
-                val merged = json.decodeFromString<SettingsBackup>(
-                    CompanionBackupPolicy.merge(sender, target, "settings", overwrite, true))
-                assertEquals(target.fileSources, merged.fileSources)
-                assertEquals(target.smbPasswords, merged.smbPasswords)
-                assertTrue(merged.extras?.portable?.gameLibraryFolders.orEmpty().isEmpty())
-            }
+            val merged = json.decodeFromString<SettingsBackup>(
+                CompanionBackupPolicy.merge(sender, target, "settings", true, true))
+            assertEquals(target.fileSources, merged.fileSources)
+            assertEquals(target.smbPasswords, merged.smbPasswords)
+            assertTrue(merged.extras?.portable?.gameLibraryFolders.orEmpty().isEmpty())
         }
     }
 
@@ -278,7 +279,8 @@ class GameLibraryCompanionSyncTest {
         assertTrue(prepared.jellyfinServers.isEmpty())
         assertTrue(prepared.embyServers.isEmpty())
         for (mode in listOf("accounts", "settings")) {
-            for (overwrite in listOf(false, true)) {
+            // Settings mode only merges after the explicit TV confirmation.
+            for (overwrite in if (mode == "settings") listOf(true) else listOf(false, true)) {
                 val merged = json.decodeFromString<SettingsBackup>(
                     CompanionBackupPolicy.merge(sender, target, mode, overwrite, true))
                 assertEquals(target.servers, merged.servers)

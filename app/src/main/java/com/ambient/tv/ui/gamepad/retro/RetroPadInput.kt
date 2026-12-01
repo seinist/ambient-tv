@@ -216,6 +216,18 @@ class RetroPadInput(
         for (axis in 0 until 4) remoteAnalog[port * 4 + axis] = 0
     }
 
+    /** Source buttons that [profile] binds to OSD/rewind/fast-forward actions instead of the game. */
+    private fun companionHotkeySources(profile: RetroInputProfile?): Int {
+        if (profile == null) return 0
+        var mask = 0
+        for (source in RetroPadButton.entries) {
+            val code = companionControllerKey(source)
+            if (profile.opensMenu(code) || profile.holdOpensMenu(code) ||
+                profile.rewinds(code) || profile.fastForwards(code)) mask = mask or source.mask
+        }
+        return mask
+    }
+
     private fun companionProfile(port: Int, settings: RetroInputConfig = config()): RetroInputProfile? {
         val descriptor = remoteDescriptors[port] ?: return null
         if (remoteProfiles[port] == null || remoteProfileSettings[port] !== settings) {
@@ -659,8 +671,20 @@ class RetroPadInput(
         }
         for (port in 0 until RetroPorts.COUNT) if (remoteReserved[port]) {
             val next = companionProfile(port, settings)
-            if (remoteAppliedProfiles[port] != next) {
-                resetRemotePortState(port, suppressHeld = true)
+            val previous = remoteAppliedProfiles[port]
+            if (previous != next) {
+                // A remap applies to held game buttons on the next packet. Only a key
+                // that is a menu/rewind/fast-forward hotkey in the old or new profile
+                // must be released first: a hold never becomes a game press or an
+                // OSD/rewind action halfway through.
+                val heldHotkeys = remoteRawButtons[port] and
+                    (companionHotkeySources(previous) or companionHotkeySources(next))
+                val heldLeft = remoteRawTriggers[port * 2] > 0
+                val heldRight = remoteRawTriggers[port * 2 + 1] > 0
+                resetRemotePortState(port, suppressHeld = false)
+                remoteSuppressed[port] = heldHotkeys
+                remoteSuppressedTriggers[port * 2] = heldLeft && heldHotkeys and RetroPadButton.L2.mask != 0
+                remoteSuppressedTriggers[port * 2 + 1] = heldRight && heldHotkeys and RetroPadButton.R2.mask != 0
                 remoteAppliedProfiles[port] = next
                 changed = true
             }

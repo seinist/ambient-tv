@@ -242,9 +242,15 @@ class GameCoreChannelTest {
         org.junit.Assert.assertFalse(GameCoreChannel.matchesChannel(tag, false, "core-hotpaths"))
         org.junit.Assert.assertFalse(GameCoreChannel.matchesChannel("cores-1", false, "core-hotpaths"))
         val manifest = GameCoreManifest(tag = tag, profile = "core-hotpaths")
-        org.junit.Assert.assertTrue(GameCoreChannel.matchesManifest(manifest, tag, "core-hotpaths"))
+        // core-hotpaths is retired: only baseline/optimized/optimized-a57 manifests are indexed.
+        org.junit.Assert.assertFalse(GameCoreChannel.matchesManifest(manifest, tag, "core-hotpaths"))
         org.junit.Assert.assertFalse(GameCoreChannel.matchesManifest(manifest, tag, "baseline"))
         org.junit.Assert.assertFalse(GameCoreChannel.matchesManifest(manifest, "other", "core-hotpaths"))
+        val optimizedTag = "core-experiments-optimized--20261127-1-1"
+        val optimized = GameCoreManifest(tag = optimizedTag, profile = "optimized")
+        org.junit.Assert.assertTrue(GameCoreChannel.matchesManifest(optimized, optimizedTag, "optimized"))
+        org.junit.Assert.assertFalse(GameCoreChannel.matchesManifest(optimized, optimizedTag, "baseline"))
+        org.junit.Assert.assertFalse(GameCoreChannel.matchesManifest(optimized, "cores-1", "optimized"))
         assertEquals(GameCoreSource.OPTIMIZED, GameSettingsState().withCoreSource(GameCoreSource.HOTPATHS).coreSource)
         assertEquals(listOf(GameCoreSource.OPTIMIZED, GameCoreSource.OPTIMIZED_A57), GameCoreSource.publicExperiments)
         org.junit.Assert.assertFalse(GameCoreChannel.matchesChannel(tag, true, "optimized"))

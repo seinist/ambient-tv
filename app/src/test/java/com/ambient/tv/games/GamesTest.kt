@@ -412,6 +412,9 @@ class GamesTest {
         buffer.putShort(0x36, 0x38) // e_phentsize
         buffer.putShort(0x38, 1) // e_phnum
         buffer.putInt(0x40, 1) // PT_LOAD
+        // A nonempty segment covering the file: the guard rejects images without loadable memory.
+        buffer.putLong(0x40 + 0x20, 0x40L + 0x38) // p_filesz
+        buffer.putLong(0x40 + 0x28, 0x40L + 0x38) // p_memsz
         buffer.putLong(0x40 + 0x30, align)
         return folder.newFile().also { it.writeBytes(buffer.array()) }
     }

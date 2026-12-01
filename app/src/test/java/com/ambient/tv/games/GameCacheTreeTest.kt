@@ -161,6 +161,8 @@ class GameCacheTreeTest {
             val next = game("next", 4000)
             val recent = game("recent", 5000)
             Files.createLink(File(old, "hardlink").toPath(), outside.toPath())
+            // Adding the link updates the folder's mtime; restore the oldest LRU position.
+            assertTrue(old.setLastModified(1000))
             val reads = mutableListOf<Long>()
             val free = {
                 // Model a deletion that releases no physical blocks (e.g. a hardlink).
