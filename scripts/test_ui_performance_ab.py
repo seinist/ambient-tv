@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from ui_performance_ab import FIELDS, compare, freeze, manifest
+from ui_performance_ab import FIELDS, VSYNC_FIELDS, compare, freeze, manifest
 
 
 class PairedGateTest(unittest.TestCase):
@@ -23,14 +23,16 @@ class PairedGateTest(unittest.TestCase):
         self.seq += 1
         path = self.root / f"run-{self.seq}.csv"
         with path.open("w", newline="") as dest:
-            writer = csv.DictWriter(dest, fieldnames=["phase", "budget_ns", "dropped_reports", "vsync", *FIELDS])
+            writer = csv.DictWriter(dest, fieldnames=["phase", "budget_ns", "dropped_reports", *VSYNC_FIELDS, *FIELDS])
             writer.writeheader()
-            for phase in self.phases if phases is None else phases:
+            for index, phase in enumerate(self.phases if phases is None else phases):
                 for i in range(count):
                     row = dict.fromkeys(FIELDS, 1000 + i + delta)
                     if phase.endswith("/up"):
                         row["draw_ns"] += phase_delta
-                    writer.writerow(dict(row, phase=phase, budget_ns=2000, dropped_reports=dropped, vsync=self.seq))
+                    vsync = self.seq * 1_000_000 + index * 10_000 + i * 10
+                    writer.writerow(dict(row, phase=phase, budget_ns=2000, dropped_reports=dropped,
+                                         intended_vsync_ns=vsync, actual_vsync_ns=vsync + 1))
         return path.name
 
     def make_manifest(self, mode, deltas, **kwargs):
@@ -73,6 +75,41 @@ class PairedGateTest(unittest.TestCase):
         data["pairs"][1]["a"] = data["pairs"][0]["a"]
         path.write_text(json.dumps(data))
         with self.assertRaises(ValueError):
+            manifest(path, "ab")
+
+    def test_renamed_copies_and_edited_overlapping_captures_rejected(self):
+        path = self.make_manifest("ab", [-20] * 5)
+        data = json.loads(path.read_text())
+        source = self.root / data["pairs"][0]["a"]
+        target = self.root / data["pairs"][1]["a"]
+        target.write_bytes(source.read_bytes())
+        with self.assertRaisesRegex(ValueError, "Reused raw capture content"):
+            manifest(path, "ab")
+        target.write_bytes(source.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "Overlapping VSYNC"):
+            manifest(path, "ab")
+
+    def test_edited_calibration_capture_cannot_be_reused(self):
+        path = self.make_manifest("ab", [-20] * 5)
+        data = json.loads(path.read_text())
+        calibration = json.loads(self.calibration.read_text())
+        source = self.root / calibration["pairs"][0]["a"]
+        target = self.root / data["pairs"][0]["a"]
+        target.write_bytes(source.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "Overlapping VSYNC"):
+            compare(path, self.frozen)
+
+    def test_missing_and_invalid_vsync_rejected(self):
+        path = self.make_manifest("ab", [-20] * 5)
+        data = json.loads(path.read_text())
+        target = self.root / data["pairs"][0]["a"]
+        original = target.read_text()
+        target.write_text(original.replace("intended_vsync_ns", "missing"))
+        with self.assertRaisesRegex(ValueError, "Missing CSV columns"):
+            manifest(path, "ab")
+        target.write_text(original.replace("11000000", "0", 1))
+        # This fixture starts A/B after ten calibration captures.
+        with self.assertRaisesRegex(ValueError, "Unavailable VSYNC timestamp"):
             manifest(path, "ab")
 
     def test_unstable_calibration_and_baseline_drift(self):

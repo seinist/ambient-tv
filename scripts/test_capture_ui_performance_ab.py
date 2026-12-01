@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from capture_ui_performance_ab import PACKAGE, TEST, RUNNER, artifacts, capture
-from ui_performance_ab import FIELDS, digest, freeze, compare
+from ui_performance_ab import FIELDS, VSYNC_FIELDS, digest, freeze, compare
 
 
 class CaptureTest(unittest.TestCase):
@@ -29,6 +29,7 @@ class CaptureTest(unittest.TestCase):
         self.current = None
         self.run_id = 0
         self.failed = False
+        self.replay_frames = False
         calibration = argparse.Namespace(**vars(self.args))
         calibration.mode = "aa"
         calibration.candidate_sha = calibration.candidate_app = calibration.candidate_test = None
@@ -67,11 +68,13 @@ class CaptureTest(unittest.TestCase):
             return b"FAIL: fixture" if self.failed else b"UI PERFORMANCE AUDIT PASSED"
         if parts[0] == "exec-out":
             text = io.StringIO()
-            writer = csv.DictWriter(text, fieldnames=["phase", "budget_ns", "dropped_reports", "vsync", *FIELDS])
+            writer = csv.DictWriter(text, fieldnames=["phase", "budget_ns", "dropped_reports", *VSYNC_FIELDS, *FIELDS])
             writer.writeheader()
             for i in range(25):
                 row = dict.fromkeys(FIELDS, 1000+i-(50 if self.current == "b" else 0))
-                writer.writerow(dict(row, phase="home-depth/down", budget_ns=2000, dropped_reports=0, vsync=self.run_id))
+                vsync = (1 if self.replay_frames else self.run_id) * 1_000_000 + i * 10
+                writer.writerow(dict(row, phase="home-depth/down", budget_ns=2000, dropped_reports=0,
+                                     intended_vsync_ns=vsync, actual_vsync_ns=vsync + 1))
             return text.getvalue().encode()
         return b"fixture"
 
@@ -148,6 +151,14 @@ class CaptureTest(unittest.TestCase):
         for i, clear in enumerate(clears):
             self.assertLess(instruments[2*i], clear)
             self.assertLess(clear, instruments[2*i+1])
+
+    def test_replayed_frames_do_not_publish_completed_manifest(self):
+        self.replay_frames = True
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            with self.assertRaisesRegex(ValueError, "Reused raw capture content|Overlapping VSYNC"):
+                capture(self.args, self.root/"replayed", run=self.fake_adb, sleep=lambda _: None)
+        self.assertTrue((self.root/"replayed"/"manifest.pending.json").is_file())
+        self.assertFalse((self.root/"replayed"/"manifest.json").exists())
 
     def test_failure_retains_log_but_not_completed_manifest(self):
         self.failed = True

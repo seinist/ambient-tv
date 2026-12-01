@@ -7,6 +7,7 @@ Input files are the raw ui-frames.csv files produced by UiPerformanceAudit.
 import argparse
 import csv
 import hashlib
+import io
 import json
 import math
 import re
@@ -17,7 +18,8 @@ from pathlib import Path
 MIN_PAIRS = 5
 MIN_FRAMES = 20
 FIELDS = ("total_ns", "layout_ns", "draw_ns", "delay_ns", "sync_ns", "command_ns", "swap_ns")
-SCHEMA = 2
+SCHEMA = 3
+VSYNC_FIELDS = ("intended_vsync_ns", "actual_vsync_ns")
 
 
 def need(condition, message):
@@ -33,11 +35,14 @@ def percentile(values, fraction):
     return sorted(values)[math.ceil(len(values) * fraction) - 1]
 
 
-def metrics(path):
+def read_metrics(path):
+    # Parse and hash the same immutable byte snapshot, not two separate file reads.
+    raw = path.read_bytes()
     groups = {}
-    with path.open(newline="", encoding="utf-8") as source:
+    first_vsync = last_vsync = None
+    with io.StringIO(raw.decode("utf-8"), newline="") as source:
         rows = csv.DictReader(source)
-        required = {"phase", "budget_ns", "dropped_reports", *FIELDS}
+        required = {"phase", "budget_ns", "dropped_reports", *FIELDS, *VSYNC_FIELDS}
         need(required <= set(rows.fieldnames or ()), f"Missing CSV columns: {path}")
         for row in rows:
             need(None not in row and all(row.get(key) is not None for key in required), f"Malformed CSV row: {path}")
@@ -47,6 +52,10 @@ def metrics(path):
             need(values["total_ns"] > 0 and values["budget_ns"] > 0, f"Invalid timing: {path}")
             need(values["dropped_reports"] == 0, f"Dropped FrameMetrics reports: {path}")
             need(all(values[key] >= 0 for key in FIELDS), f"Unavailable timing: {path}")
+            timestamps = [values[key] for key in VSYNC_FIELDS]
+            need(min(timestamps) > 0, f"Unavailable VSYNC timestamp: {path}")
+            first_vsync = min(timestamps) if first_vsync is None else min(first_vsync, *timestamps)
+            last_vsync = max(timestamps) if last_vsync is None else max(last_vsync, *timestamps)
             groups.setdefault(phase, []).append(values)
     need(bool(groups), f"Empty CSV: {path}")
     result = {}
@@ -59,7 +68,24 @@ def metrics(path):
         values["over_budget_fraction"] = sum(f["total_ns"] > f["budget_ns"] for f in frames) / len(frames)
         values["budget_ns"] = statistics.median(budgets)
         result[phase] = values
-    return result
+    return result, [first_vsync, last_vsync], hashlib.sha256(raw).hexdigest()
+
+
+def metrics(path):
+    return read_metrics(path)[0]
+
+
+def validate_intervals(intervals):
+    # FrameMetrics uses a device-monotonic clock. Separate sequential captures must
+    # occupy disjoint intervals, even when a copied CSV has been renamed or edited.
+    need(isinstance(intervals, list) and bool(intervals), "Missing capture intervals")
+    for interval in intervals:
+        need(isinstance(interval, list) and len(interval) == 2
+             and all(type(value) is int and value > 0 for value in interval)
+             and interval[0] <= interval[1], "Invalid capture interval")
+    ordered = sorted(intervals)
+    need(all(previous[1] < current[0] for previous, current in zip(ordered, ordered[1:])),
+         "Overlapping VSYNC capture intervals")
 
 
 def manifest(path, mode):
@@ -79,6 +105,8 @@ def manifest(path, mode):
     need(isinstance(pairs, list) and len(pairs) >= MIN_PAIRS, "At least five independent pairs required")
     seen = set()
     hashes = []
+    intervals = []
+    seen_hashes = set()
     deltas = []
     runs = []
     phase_set = set(phases)
@@ -87,10 +115,16 @@ def manifest(path, mode):
         paths = [(path.parent / pair[key]).resolve() for key in ("a", "b")]
         need(paths[0] != paths[1] and not any(p in seen for p in paths), "Reused raw file")
         seen.update(paths)
-        hashes.append([digest(p) for p in paths])
+        captured = [read_metrics(p) for p in paths]
+        pair_hashes = [item[2] for item in captured]
+        need(len(set(pair_hashes)) == 2 and not seen_hashes.intersection(pair_hashes),
+             "Reused raw capture content")
+        seen_hashes.update(pair_hashes)
+        hashes.append(pair_hashes)
+        intervals.extend(item[1] for item in captured)
         if "raw_sha256" in pair:
             need(pair["raw_sha256"] == hashes[-1], "Captured raw CSV changed")
-        a, b = map(metrics, paths)
+        a, b = (item[0] for item in captured)
         need(a.keys() == b.keys(), "Phase coverage mismatch inside pair")
         need(set(a) == phase_set, "Phase coverage mismatch across pairs")
         runs.extend((a, b))
@@ -100,11 +134,12 @@ def manifest(path, mode):
     for phase in phases:
         budgets = [run[phase]["budget_ns"] for run in runs]
         need(max(budgets) / min(budgets) <= 1.05, f"Frame budget changed across runs: {phase}")
-    return data, hashes, deltas, runs
+    validate_intervals(intervals)
+    return data, hashes, deltas, runs, intervals
 
 
 def freeze(path):
-    data, hashes, deltas, runs = manifest(path, "aa")
+    data, hashes, deltas, runs, intervals = manifest(path, "aa")
     noise, centers, budgets, caps = {}, {}, {}, {}
     for phase, values in deltas[0].items():
         noise[phase], centers[phase], caps[phase] = {}, {}, {}
@@ -118,12 +153,13 @@ def freeze(path):
             noise[phase][key], centers[phase][key], caps[phase][key] = spread, center, cap
     return {"schema": SCHEMA, "baseline_sha": data["baseline_sha"], "configuration": data["configuration"],
             "calibration_manifest_sha256": digest(path), "calibration_raw_sha256": hashes,
+            "calibration_vsync_intervals": intervals,
             "pairs": len(deltas), "noise": noise, "centers": centers, "budgets": budgets, "caps": caps}
 
 
 def compare(path, frozen_path):
     frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
-    data, hashes, deltas, runs = manifest(path, "ab")
+    data, hashes, deltas, runs, intervals = manifest(path, "ab")
     if "frozen_sha256" in data:
         need(data["frozen_sha256"] == digest(frozen_path), "Frozen calibration differs from capture")
     need(frozen.get("schema") == SCHEMA and frozen.get("pairs", 0) >= MIN_PAIRS, "Invalid calibration")
@@ -131,6 +167,10 @@ def compare(path, frozen_path):
          "Calibration baseline or configuration differs")
     need(not ({h for pair in hashes for h in pair} & {h for pair in frozen["calibration_raw_sha256"] for h in pair}),
          "Calibration and comparison samples must be independent")
+    calibration_intervals = frozen["calibration_vsync_intervals"]
+    need(isinstance(calibration_intervals, list) and len(calibration_intervals) == 2 * frozen["pairs"],
+         "Missing calibration capture intervals")
+    validate_intervals(calibration_intervals + intervals)
     noise = frozen["noise"]
     need(noise.keys() == deltas[0].keys(), "Calibration phase coverage differs")
     results = []
@@ -159,6 +199,7 @@ def compare(path, frozen_path):
     return {"schema": SCHEMA, "verdict": verdict, "release_qualified": False, "baseline_sha": data["baseline_sha"],
             "candidate_sha": data["other_sha"], "configuration": data["configuration"], "pairs": len(deltas),
             "manifest_sha256": digest(path), "frozen_sha256": digest(frozen_path), "raw_sha256": hashes,
+            "vsync_intervals": intervals,
             "results": results, "unqualified": ["input_to_present", "GPU", "CPU", "RAM", "visual_parity", "full_device_matrix"]}
 
 

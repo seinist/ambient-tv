@@ -137,8 +137,11 @@ def capture(args, output, run=command, sleep=time.sleep):
         need(digest(args.frozen) == frozen_sha, "Frozen calibration changed during capture")
         result["frozen_sha256"] = frozen_sha
     target = output / "manifest.json"
-    target.write_text(json.dumps(result, indent=2) + "\n")
-    manifest(target, args.mode)
+    # Do not publish a completed manifest until the complete capture validates.
+    pending = output / "manifest.pending.json"
+    pending.write_text(json.dumps(result, indent=2) + "\n")
+    manifest(pending, args.mode)
+    pending.replace(target)
     return target
 
 
