@@ -190,6 +190,8 @@ internal fun media3NeuralComputeBudgetAllows(
     return width.toLong() * height * rate <= maxPixels * 24L
 }
 
+private val preparedNeuralModels = Media3PreparedComputeCache()
+
 internal class Media3NeuralComputeEffect(
     private val key: String,
     private val targetWidth: Int,
@@ -207,12 +209,13 @@ internal class Media3NeuralComputeEffect(
         media3RequireFragmentHighp("Neural compute")
         val res = MPV_IMAGE_SHADERS[key]?.resourceId
             ?: throw VideoFrameProcessingException("Missing compute shader model " + key)
-        val source = context.resources.openRawResource(res)
-            .bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val passes = media3ComputePasses(key, source)
-            ?: throw VideoFrameProcessingException("Unsupported MPV compute model " + key)
+        val model = preparedNeuralModels.getOrLoad(key, res) {
+            val source = context.resources.openRawResource(res)
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            media3ComputePasses(key, source)?.let(::media3PrepareComputeModel)
+        } ?: throw VideoFrameProcessingException("Unsupported MPV compute model " + key)
         return Media3ShaderResources().build {
-            Media3NeuralComputeProgram(passes, targetWidth, targetHeight, this, createNeuralPrograms(passes))
+            Media3NeuralComputeProgram(model.passes, targetWidth, targetHeight, this, createNeuralPrograms(model))
         }
     }
 }
@@ -319,10 +322,10 @@ private class Media3NeuralPrograms(
     val combineLuma: GlProgram,
 )
 
-private fun Media3ShaderResources.createNeuralPrograms(passes: List<Media3ComputePass>): Media3NeuralPrograms {
-    val compute = Array(passes.size) { index ->
-        val pass = passes[index]
-        val id = acquire({ compileCompute(media3ComputeShader(pass)) }, { GLES31.glDeleteProgram(it) })
+private fun Media3ShaderResources.createNeuralPrograms(model: Media3PreparedComputeModel): Media3NeuralPrograms {
+    val compute = Array(model.passes.size) { index ->
+        val pass = model.passes[index]
+        val id = acquire({ compileCompute(model.sources[index]) }, { GLES31.glDeleteProgram(it) })
         Media3LinkedComputeProgram(id, Media3ComputeUniformLocations(pass.bindings) { name ->
             GLES20.glGetUniformLocation(id, name)
         }).also { GlUtil.checkGlError() }
