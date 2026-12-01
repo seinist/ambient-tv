@@ -98,9 +98,10 @@ static inline struct mp_image *svp_fel_previous(struct svp_fel_schedule *s)
 /* Never interpolate across a change of decoded color or layer geometry.
  * Per-frame RPU coefficients may vary: both originals are reconstructed
  * independently; only the interpretation contract must be stable. */
-static inline bool svp_fel_compatible(const struct mp_image *a,const struct mp_image *b)
+// b was admitted by svp_fel_push and cannot change during scheduling.
+static inline bool svp_fel_compatible_admitted(const struct mp_image *a,const struct mp_image *b)
 {
-    if(!svp_fel_eligible(a)||!svp_fel_eligible(b))return false;
+    if(!svp_fel_eligible(a))return false;
     const struct mp_image *ae=a->enhancement_layer,*be=b->enhancement_layer;
     return a->w==b->w&&a->h==b->h&&a->imgfmt==b->imgfmt&&
         a->params.repr.sys==b->params.repr.sys&&a->params.repr.levels==b->params.repr.levels&&
@@ -121,7 +122,7 @@ static inline bool svp_fel_push(struct svp_fel_schedule *s,struct mp_image *img,
     }
     struct mp_image *last=s->lookahead?s->lookahead:s->previous;
     double delta=img->pts-last->pts;
-    if(!svp_fel_compatible(last,img)||delta<=0||fabs(delta-1/source)>fmax(.003,.25/source))return false;
+    if(!svp_fel_compatible_admitted(last,img)||delta<=0||fabs(delta-1/source)>fmax(.003,.25/source))return false;
     bool extended=ambient_svp_quality_extended(quality);
     if(extended&&!s->lookahead){s->lookahead=img;s->lookahead_id=id;return true;}
     if(!extended&&s->lookahead)return false;

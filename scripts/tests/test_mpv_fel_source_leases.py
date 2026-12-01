@@ -166,6 +166,48 @@ int main(void){normal(false);normal(true);failures(false);failures(true);single_
 '''
 
 
+ELIGIBILITY_STUB = r'''
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <math.h>
+#include <assert.h>
+#define PL_API_VER 367
+#define PL_HAVE_DOVI 1
+#define PL_HAVE_VULKAN 1
+#define PL_COLOR_SYSTEM_DOLBYVISION 3
+#define MP_IMGFIELD_INTERLACED 1
+#define MP_NOPTS_VALUE (-1e20)
+#define IMGFMT_VULKAN 8
+struct dovi {bool nlq_active;};
+struct mp_image {struct mp_image *enhancement_layer;void *dovi,*ambient_svp_pair,*film_grain,*icc_profile;struct {bool no_dovi,no_enhancement_layer;struct {int sys,levels;struct dovi *dovi;}repr;struct {int primaries,transfer;}color;int rotate;bool vflip;struct {int x0,y0,x1,y1;}crop;}params;int fields,w,h,imgfmt;double pts;bool ambient_mc_fel,ambient_mc_el;};
+'''
+
+ELIGIBILITY_MAIN = r'''
+static inline bool svp_fel_compatible(const struct mp_image *a,const struct mp_image *b)
+{
+    if(!svp_fel_eligible(a)||!svp_fel_eligible(b))return false;
+    const struct mp_image *ae=a->enhancement_layer,*be=b->enhancement_layer;
+    return a->w==b->w&&a->h==b->h&&a->imgfmt==b->imgfmt&&
+        a->params.repr.sys==b->params.repr.sys&&a->params.repr.levels==b->params.repr.levels&&
+        a->params.color.primaries==b->params.color.primaries&&a->params.color.transfer==b->params.color.transfer&&
+        ae->w==be->w&&ae->h==be->h&&ae->imgfmt==be->imgfmt&&
+        ae->params.repr.sys==be->params.repr.sys&&ae->params.repr.levels==be->params.repr.levels&&
+        ae->params.color.primaries==be->params.color.primaries&&ae->params.color.transfer==be->params.color.transfer;
+}
+#define NOINLINE __attribute__((noinline))
+static atomic_uint_fast64_t ids1=1,ids2=1;
+NOINLINE bool oldcheck(const struct mp_image *a,const struct mp_image *b){if(!svp_fel_eligible(b))return false;if(!atomic_fetch_add_explicit(&ids1,1,memory_order_relaxed))return false;return svp_fel_compatible(a,b);}
+NOINLINE bool newcheck(const struct mp_image *a,const struct mp_image *b){if(!svp_fel_eligible(b))return false;if(!atomic_fetch_add_explicit(&ids2,1,memory_order_relaxed))return false;return svp_fel_compatible_admitted(a,b);}
+static struct dovi d={true},bad={false};
+static void init(struct mp_image *a,struct mp_image *el,bool hw){*el=(struct mp_image){.w=960,.h=540,.pts=.125,.imgfmt=hw?8:9,.ambient_mc_el=hw,.params={.repr={.sys=1,.levels=2},.color={3,4}}};*a=(struct mp_image){.enhancement_layer=el,.dovi=&d,.w=1920,.h=1080,.pts=.125,.imgfmt=hw?8:9,.ambient_mc_fel=hw,.params={.repr={.sys=3,.levels=1,.dovi=&d},.color={3,4}}};}
+static void mutate(struct mp_image *a,struct mp_image *e,unsigned m){switch(m){case 0:break;case 1:a->enhancement_layer=NULL;break;case 2:a->dovi=NULL;break;case 3:a->ambient_svp_pair=a;break;case 4:a->film_grain=a;break;case 5:a->icc_profile=a;break;case 6:a->params.no_dovi=true;break;case 7:a->params.no_enhancement_layer=true;break;case 8:a->params.repr.sys=1;break;case 9:a->params.repr.dovi=NULL;break;case 10:a->params.repr.dovi=&bad;break;case 11:a->params.rotate=90;break;case 12:a->params.vflip=true;break;case 13:a->fields=1;break;case 14:a->pts=NAN;break;case 15:a->pts=MP_NOPTS_VALUE;break;case 16:a->w=31;break;case 17:a->h=31;break;case 18:a->w=1921;break;case 19:a->w=3840;break;case 20:a->params.crop.x0=1;break;case 21:a->params.crop.y0=1;break;case 22:a->params.crop.x1=1900;break;case 23:a->params.crop.y1=1000;break;case 24:a->ambient_mc_el=true;break;case 25:a->ambient_mc_fel=!a->ambient_mc_fel;break;case 26:e->ambient_mc_el=!e->ambient_mc_el;break;case 27:e->ambient_mc_fel=true;break;case 28:a->imgfmt=10;break;case 29:e->imgfmt=10;break;case 30:e->dovi=&d;break;case 31:e->pts+=.0001;break;case 32:e->w=0;break;case 33:e->h=0;break;case 34:e->enhancement_layer=a;break;case 35:e->ambient_svp_pair=a;break;case 36:e->film_grain=a;break;case 37:e->fields=1;break;case 38:e->pts=INFINITY;break;case 39:e->pts=MP_NOPTS_VALUE;break;case 40:e->w=959;break;case 41:e->h=539;break;case 42:a->params.repr.levels=2;break;case 43:a->params.color.primaries=2;break;case 44:a->params.color.transfer=2;break;case 45:e->params.repr.sys=2;break;case 46:e->params.repr.levels=3;break;case 47:e->params.color.primaries=4;break;case 48:e->params.color.transfer=5;break;case 49:e->w=a->w;e->h=a->h;break;case 50:a->pts=e->pts=.5;break;case 51:a->params.crop.x1=a->w;a->params.crop.y1=a->h;break;case 52:e->pts+=.0000001;break;default:abort();}}
+int main(void){unsigned count=0;for(int ah=0;ah<2;ah++)for(int bh=0;bh<2;bh++)for(unsigned i=0;i<53;i++)for(unsigned j=0;j<53;j++){struct mp_image a,ae,b,be;init(&a,&ae,ah);init(&b,&be,bh);mutate(&a,&ae,i);mutate(&b,&be,j);assert(oldcheck(&a,&b)==newcheck(&a,&b));count++;}printf("%u exact parity cases\n",count);return 0;}
+'''
+
+
 class FelSourceLeaseTest(unittest.TestCase):
     def test_schedule(self):
         source = SOURCE.read_text()
@@ -174,11 +216,22 @@ class FelSourceLeaseTest(unittest.TestCase):
         a = source[source.index("#define SVP_FEL_PHASES"):source.index("static inline bool svp_fel_eligible(")]
         b = source[source.index("struct svp_fel_schedule {"):source.index("/* Never interpolate across")]
         c = source[source.index("static inline bool svp_fel_push("):source.rindex("#endif")]
-        code = STUB + a + b + "\nstatic bool svp_fel_eligible(const struct mp_image *a){return a!=NULL;}\nstatic bool svp_fel_compatible(const struct mp_image *a,const struct mp_image *b){return a&&b;}\n" + c + MAIN
+        code = STUB + a + b + "\nstatic bool svp_fel_eligible(const struct mp_image *a){return a!=NULL;}\nstatic bool svp_fel_compatible_admitted(const struct mp_image *a,const struct mp_image *b){return a&&b;}\n" + c + MAIN
         with tempfile.TemporaryDirectory() as directory:
             p = pathlib.Path(directory)
             (p / "test.c").write_text(code)
             subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", str(p / "test.c"), "-lm", "-o", str(p / "test")], check=True)
+            subprocess.run([str(p / "test")], check=True, timeout=10)
+
+    def test_eligibility(self):
+        source = SOURCE.read_text()
+        eligible = source[source.index("static inline bool svp_fel_eligible("):source.index("struct svp_fel_schedule {")]
+        compatible = source[source.index("static inline bool svp_fel_compatible_admitted("):source.index("static inline bool svp_fel_push(")]
+        code = ELIGIBILITY_STUB + eligible + compatible + ELIGIBILITY_MAIN
+        with tempfile.TemporaryDirectory() as directory:
+            p = pathlib.Path(directory)
+            (p / "test.c").write_text(code)
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", str(p / "test.c"), "-lm", "-o", str(p / "test")], check=True)
             subprocess.run([str(p / "test")], check=True, timeout=10)
 
 
