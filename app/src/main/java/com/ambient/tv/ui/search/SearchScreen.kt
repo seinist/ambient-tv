@@ -146,7 +146,7 @@ fun SearchScreen(
     val playbackReturn = remember(navigationReturn) {
         navigationReturn.takeIf { externalQuery == null && prepareSearchPlaybackReturn(storedState, it) != null }
     }
-    val preparedReturn = prepareSearchPlaybackReturn(storedState, playbackReturn)
+    val preparedReturn = remember(storedState, playbackReturn) { prepareSearchPlaybackReturn(storedState, playbackReturn) }
     val uiState = preparedReturn?.state ?: storedState
     val filterFocusState = rememberFilterFocusState(viewModel)
     // Capture once for this content identity. Ordinary focus only updates session memory.
@@ -206,7 +206,11 @@ fun SearchScreen(
         BrowseFocusContentIdentity(listOf(uiState.query, uiState.selectedSources, uiState.viewMode,
             uiState.resultResetRevision, uiState.playbackReturnRevision), restoreInitialTarget = true)
         val returnToken = playbackReturn?.revision?.takeIf { it == uiState.playbackReturnRevision }
-        val returnTarget = preparedReturn?.target ?: searchResultFocusAddress(uiState, resultFocus.itemKey)
+        val returnTarget = if (returnToken != null) {
+            preparedReturn?.target ?: remember(uiState, resultFocus.itemKey) {
+                searchResultFocusAddress(uiState, resultFocus.itemKey)
+            }
+        } else null
         if (returnToken != null) BrowseFocusInitialTarget(returnTarget?.item, returnTarget?.row)
         val playbackFocus = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
             token = returnToken,
@@ -402,11 +406,7 @@ private fun SearchRows(
     val trailerGroups = remember(state.trailerResults) { searchMediaGroups(state.trailerResults) }
     val rommGroups = remember(state.rommResults) { rommSearchGroups(state.rommResults) }
     val telegramGroups = remember(state.telegramResults) { telegramSearchGroups(state.telegramResults) }
-    val spotifyGroups = remember(state.spotifyResults) {
-        SpotifyEntityType.entries.mapNotNull { type ->
-            state.spotifyResults.filter { it.type == type }.takeIf { it.isNotEmpty() }?.let { type to it }
-        }
-    }
+    val spotifyGroups = remember(state.spotifyResults) { spotifySearchGroups(state.spotifyResults) }
     val channelsBySource = remember(state.tvheadendResults.channels) { state.tvheadendResults.channels.groupBy { it.sourceId } }
     val programsBySource = remember(state.tvheadendResults.programs) { state.tvheadendResults.programs.groupBy { it.sourceId } }
     val recordingsBySource = remember(state.tvheadendResults.recordings) { state.tvheadendResults.recordings.groupBy { it.sourceId } }
@@ -1150,11 +1150,7 @@ private fun SearchList(
     val trailerGroups = remember(state.trailerResults) { searchMediaGroups(state.trailerResults) }
     val rommGroups = remember(state.rommResults) { rommSearchGroups(state.rommResults) }
     val telegramGroups = remember(state.telegramResults) { telegramSearchGroups(state.telegramResults) }
-    val spotifyGroups = remember(state.spotifyResults) {
-        SpotifyEntityType.entries.mapNotNull { type ->
-            state.spotifyResults.filter { it.type == type }.takeIf { it.isNotEmpty() }?.let { type to it }
-        }
-    }
+    val spotifyGroups = remember(state.spotifyResults) { spotifySearchGroups(state.spotifyResults) }
     val channelsBySource = remember(state.tvheadendResults.channels) { state.tvheadendResults.channels.groupBy { it.sourceId } }
     val programsBySource = remember(state.tvheadendResults.programs) { state.tvheadendResults.programs.groupBy { it.sourceId } }
     val recordingsBySource = remember(state.tvheadendResults.recordings) { state.tvheadendResults.recordings.groupBy { it.sourceId } }
@@ -1428,23 +1424,6 @@ private fun SearchList(
         }
     }
 }
-
-internal fun searchMediaGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> = listOf(
-    R.string.search_movies to items.filter { it.type == "movie" },
-    R.string.search_shows to items.filter { it.type == "show" },
-    R.string.search_episodes to items.filter { it.type == "episode" },
-    R.string.search_other to items.filter { it.type !in setOf("movie", "show", "episode") },
-).filter { it.second.isNotEmpty() }
-
-/** RomM search lists games only, in one row of game cards. */
-internal fun rommSearchGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> =
-    if (items.isEmpty()) emptyList() else listOf(R.string.game_library_title to items)
-
-/** Telegram search returns only playable posts: videos first, then audio. */
-internal fun telegramSearchGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> = listOf(
-    R.string.search_telegram_videos to items.filter { it.type != "track" },
-    R.string.search_telegram_audio to items.filter { it.type == "track" },
-).filter { it.second.isNotEmpty() }
 
 private fun spotifyTypeTitleRes(type: SpotifyEntityType): Int = when (type) {
     SpotifyEntityType.TRACK -> R.string.search_tracks
