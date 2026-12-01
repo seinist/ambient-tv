@@ -1103,10 +1103,12 @@ class VlcPlaybackController(
         }
     }
 
-    fun updateSourceCodec(codec: String?, channels: Int? = audioSession.sourceChannels) {
+    fun updateSourceCodec(codec: String?, channels: Int? = audioSession.sourceChannels, trackId: Int? = null) {
         val normalized = com.ambient.tv.ui.player.normalizeSourceCodec(codec) ?: codec?.trim()?.lowercase()
-        if (audioSession.sourceCodec == normalized && audioSession.sourceChannels == channels) return
         val before = audioSession.outputPlan()
+        val selectionChanged = trackId != null && audioSession.codecRejects.current().sourceKey != trackId
+        if (trackId != null) audioSession.selectAudioStream(trackId)
+        if (!selectionChanged && audioSession.sourceCodec == normalized && audioSession.sourceChannels == channels) return
         audioSession.sourceCodec = normalized
         audioSession.sourceChannels = channels
         audioSession.refreshRoute(context)
@@ -1128,7 +1130,7 @@ class VlcPlaybackController(
         // During opening VLC may not have selected any audio track yet. Only an
         // acknowledged explicit disable (below) can clear the retained codec facts.
         if (selected < 0) return
-        trackAccess.mediaTracks(0).firstOrNull { it.id == selected }?.let { updateSourceCodec(it.codec, it.channels) }
+        trackAccess.mediaTracks(0).firstOrNull { it.id == selected }?.let { updateSourceCodec(it.codec, it.channels, selected) }
     }
 
     fun refreshAudioCodec() = refreshSelectedAudioCodec()
@@ -2664,7 +2666,7 @@ class VlcPlaybackController(
                     if (selected != id) {
                         Timber.w("VLC audio track selection refused or timed out: requested=%d actual=%d accepted=%s", id, selected, accepted)
                     }
-                    if (id < 0 && selected < 0) updateSourceCodec(null, null)
+                    if (id < 0 && selected < 0) updateSourceCodec(null, null, selected)
                     else refreshSelectedAudioCodec(selected)
                     return
                 }
