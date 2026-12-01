@@ -2,9 +2,14 @@ package com.ambient.tv.ui.player
 
 import com.ambient.tv.data.local.AudioOptions
 import org.junit.Assert.*
+import org.junit.Before
+import org.junit.After
 import org.junit.Test
 
 class AudioRecoveryPolicyTest {
+    @Before fun clearCodecRejections() { AudioCodecRejects.clear() }
+    @After fun resetCodecRejections() { AudioCodecRejects.clear() }
+
     private val arc = AudioRouteCapabilities(passthrough = setOf("ac3"), pcmChannels = 2)
     @Test fun localIsTheDefaultEvenWhenTheVideoMustStayOnMedia3() {
         assertEquals("media3", RendererCapabilityPolicy.effectiveBackend("mpv", "hevc", "Dolby Vision", null))
