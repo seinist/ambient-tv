@@ -81,7 +81,7 @@ internal class BrowseFocusSlotIndex(private val slots: () -> List<BrowseFocusSlo
 }
 
 /** A removed selection stays in its row when possible, otherwise at the top of the content. */
-internal fun missingBrowseFocusFallback(lost: BrowseFocusKey, slots: List<BrowseFocusSlot>): BrowseFocusKey? {
+internal fun missingBrowseFocusFallback(lost: BrowseFocusKey, slots: Iterable<BrowseFocusSlot>): BrowseFocusKey? {
     var first: BrowseFocusKey? = null
     for (slot in slots) {
         val key = slot.key
@@ -489,7 +489,11 @@ internal class BrowseFocusReturnState(
             // nested Rows (Home/SmartTube). Ordinary focus moves retain the old item, so check
             // cached membership before allocating/scanning a full merged fallback list.
             if (contentStillPresent(lost) || sources.any { !it.allowRecovery() }) return@launch
-            val defaultDestination = if (anchor == null) missingBrowseFocusFallback(lost, sources.flatMap { it.slots() }) else null
+            val defaultDestination = if (anchor == null) {
+                // Recovery is rare, but merging all nested catalog slots can be very large.
+                // Visit them in their original order and stop at the first matching row.
+                missingBrowseFocusFallback(lost, sources.asSequence().flatMap { it.slots().asSequence() }.asIterable())
+            } else null
             repeat(12) {
                 if (!active || holdEntry || generation != recoveryGeneration || identity != contentIdentity ||
                     NavReselect.restoreTop.value || collections.values.any { !it.allowRecovery() } ||
