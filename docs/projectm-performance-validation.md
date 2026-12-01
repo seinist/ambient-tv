@@ -23,7 +23,9 @@ the reference fallback if a device-specific rendering issue is found.
   HDR peak (300–600 nits) and a one-step 10-bit dither. There is no second GL context and no
   SurfaceTexture hop any more. Entering/leaving HDR recreates the view's EGL context. MaxCLL is
   the peak, MaxFALL the SDR reference white. Sustained dropped frames (two 6 s windows >10 %)
-  revoke HDR; preset loads and transitions are excluded.
+  revoke HDR; preset loads and transitions are excluded. Optional "Vivid HDR colours"
+  (`projectm_hdr_vivid`, off by default): the BT.709 values are read 70 % as Display-P3
+  primaries, so saturated colours leave the SDR gamut while greys stay neutral.
 - **Program cache.** Linked programs are persisted in `cacheDir/projectm-programs` (64 MiB,
   keyed by GL vendor/renderer/version and full source, verified on load). The next rotation
   preset is compiled in the background by a 64×36 projectM instance on its own offscreen
@@ -46,7 +48,9 @@ bash scripts/test_projectm_target_fbo.sh
 
 `test_projectm_target_fbo.sh` renders through the public C API into caller-owned FBOs, checks the
 default framebuffer stays untouched and compares the 10-bit composite against the 8-bit picture
-(relative to projectM's run-to-run spread) and for sub-8-bit precision.
+(bounded well below the flipped-picture difference) and for sub-8-bit precision. It also runs the
+JNI bridge's PQ pass on known colours against a CPU reference (with and without the vivid look)
+and renders projectM through `nativeRender` with HDR on and off.
 
 The latter compiles the actual projectM code twice and compares the reference and
 direct classic composite outputs on Mesa GLES, including echo orientations, filters,

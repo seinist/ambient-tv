@@ -8,7 +8,7 @@ internal object ProjectMNativeBridge {
     /** 0 = frame rendered; 1 = the direct HDR output could not be prepared (HDR must be revoked). */
     external fun nativeRender(handle: Long): Int
     /** GL thread only. Direct BT.2020 PQ output into the current (10-bit, PQ) window surface. */
-    external fun nativeSetHdrOutput(handle: Long, enabled: Boolean, peakNits: Float, referenceWhiteNits: Float)
+    external fun nativeSetHdrOutput(handle: Long, enabled: Boolean, peakNits: Float, referenceWhiteNits: Float, vivid: Float)
     /** Process-wide persistent GL program-binary cache; null disables persistence. */
     external fun nativeSetProgramCacheDir(path: String?)
     external fun nativeSetFps(handle: Long, fps: Int)

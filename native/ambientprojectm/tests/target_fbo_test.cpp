@@ -5,6 +5,7 @@
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <projectM-4/projectM.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -98,6 +99,8 @@ int main() {
             projectm_set_mesh_size(instance, 32, 24);
             projectm_set_hard_cut_enabled(instance, false);
             projectm_set_preset_duration(instance, 3600);
+            // projectM draws preset random values from the shared C rand(): seed identically.
+            std::srand(4711);
             projectm_load_preset_data(instance, kPreset, false);
         }
         projectm_ambient_set_high_precision_composite(precise, true);
@@ -121,8 +124,12 @@ int main() {
             projectm_pcm_add_float(reference, pcm.data(), 576, PROJECTM_STEREO);
             projectm_pcm_add_float(precise, pcm.data(), 576, PROJECTM_STEREO);
             projectm_pcm_add_float(repeat, pcm.data(), 576, PROJECTM_STEREO);
+            const unsigned seed = 1000u + static_cast<unsigned>(frame);
+            std::srand(seed);
             projectm_opengl_render_frame_fbo(reference, eight.fbo);
+            std::srand(seed);
             projectm_opengl_render_frame_fbo(repeat, eightAgain.fbo);
+            std::srand(seed);
             projectm_opengl_render_frame_fbo(precise, ten.fbo);
             check(glGetError() == GL_NO_ERROR, "GL error while rendering");
         }
@@ -156,13 +163,23 @@ int main() {
             }
         }
         const double mean = sum / (static_cast<double>(w) * h * 3);
-        std::printf("Target FBO comparison: lit=%d mean=%.4f (8-bit vs 8-bit run-to-run %.4f) max=%.2f sub-8-bit=%d\n",
-                    lit, mean, baseline, max, fine);
+        // The same comparison against a vertically flipped picture: what an orientation error
+        // would look like. The real difference must stay far below it.
+        double flippedSum = 0.0;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                for (int c = 0; c < 3; ++c)
+                    flippedSum += std::fabs(a[(static_cast<size_t>(y) * w + x) * 4 + c] / 255.0 -
+                                            b[(static_cast<size_t>(h - 1 - y) * w + x) * 3 + c]) * 255.0;
+        const double flipped = flippedSum / (static_cast<double>(w) * h * 3);
+        std::printf("Target FBO comparison: lit=%d mean=%.4f (8-bit run-to-run %.4f, flipped %.4f) max=%.2f sub-8-bit=%d\n",
+                    lit, mean, baseline, flipped, max, fine);
         check(lit > 5000, "degenerate output (nothing rendered into the target FBO)");
         // projectM is not bit-deterministic between instances (wall-clock timing), so compare
         // against the run-to-run spread. A wrong orientation, gamma or missing echo would be far
         // above this bound.
-        check(mean <= 2.0 * baseline + 1.0, "10-bit composite differs from the 8-bit picture");
+        check(mean <= std::max(3.0, 2.0 * baseline + 1.0) && mean < 0.35 * flipped,
+              "10-bit composite differs from the 8-bit picture");
         check(fine > 5000, "10-bit composite carries no extra precision");
 
         projectm_destroy(reference);

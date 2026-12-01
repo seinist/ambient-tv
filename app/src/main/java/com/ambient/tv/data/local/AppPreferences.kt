@@ -1755,6 +1755,11 @@ class AppPreferences @Inject constructor(
         get() = prefs.getBoolean(KEY_PROJECTM_HDR_4K, false)
         set(value) = prefs.edit { putBoolean(KEY_PROJECTM_HDR_4K, value) }
 
+    /** projectM HDR only: widen BT.709 preset colours towards P3 (stylistic, off by default). */
+    var projectmHdrVivid: Boolean
+        get() = prefs.getBoolean(KEY_PROJECTM_HDR_VIVID, false)
+        set(value) = prefs.edit { putBoolean(KEY_PROJECTM_HDR_VIVID, value) }
+
     var projectmPresetCategoryKey: String
         get() = prefs.getString(KEY_PROJECTM_CATEGORY, "all") ?: "all"
         set(value) = prefs.edit { putString(KEY_PROJECTM_CATEGORY, value) }
@@ -3067,6 +3072,7 @@ class AppPreferences @Inject constructor(
         const val KEY_PROJECTM_QUALITY = "projectm_quality"
         const val KEY_PROJECTM_RESOLUTION = "projectm_resolution"
         const val KEY_PROJECTM_HDR_4K = "projectm_hdr_4k"
+        const val KEY_PROJECTM_HDR_VIVID = "projectm_hdr_vivid"
         const val KEY_PROJECTM_CATEGORY = "projectm_category"
         const val KEY_BIG_SEEK_JUMP_SECONDS = "big_seek_jump_seconds"
         const val KEY_PAUSE_REWIND_SECONDS = "pause_rewind_seconds"

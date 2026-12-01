@@ -59,6 +59,13 @@ class ProjectMBrowser(
             hdr4kAllowedState = value
             preferences.projectmHdr4kAllowed = value
         }
+    private var hdrVividState by mutableStateOf(preferences.projectmHdrVivid)
+    var hdrVivid: Boolean
+        get() = hdrVividState
+        set(value) {
+            hdrVividState = value
+            preferences.projectmHdrVivid = value
+        }
     var currentPath by mutableStateOf<String?>(null)
     var locked by mutableStateOf(false)
     var pendingPath by mutableStateOf<String?>(null)

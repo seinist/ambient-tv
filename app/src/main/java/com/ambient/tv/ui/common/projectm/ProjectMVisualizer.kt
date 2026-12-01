@@ -212,6 +212,10 @@ fun ProjectMVisualizer(
         }
     }
 
+    LaunchedEffect(glView, browser.hdrVivid) {
+        (glView as? ProjectMHdrView)?.hdrVivid = browser.hdrVivid
+    }
+
     LaunchedEffect(glView, throttleProjectM) {
         (glView as? ProjectMHdrView)?.frameRateHint = if (throttleProjectM) 24f else 60f
     }

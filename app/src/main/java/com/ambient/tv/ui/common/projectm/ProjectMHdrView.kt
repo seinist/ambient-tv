@@ -40,6 +40,8 @@ internal class ProjectMHdrView(context: Context) : GLSurfaceView(context) {
     private var unsafe = false
     /** Full HD unless the user opted into 4K HDR for projectM; read on every HDR update. */
     @Volatile var hdrBudget: SdrHdrSizeBudget = SdrHdrSizeBudget.FULL_HD
+    /** Optional wide-gamut look for the PQ output (0 = faithful BT.709 colours). */
+    @Volatile var hdrVivid: Boolean = false
     /** Display refresh preference for this surface; applied only where switching is seamless. */
     var frameRateHint: Float = 60f
         set(value) {
@@ -56,7 +58,8 @@ internal class ProjectMHdrView(context: Context) : GLSurfaceView(context) {
     @Volatile private var tenBit = false
     // GL thread state.
     private var appliedHandle = 0L
-    private var appliedHdr: Triple<DirectHdrSession?, Float, Float>? = null
+    private data class AppliedHdr(val session: Any?, val peak: Float, val white: Float, val vivid: Float)
+    private var appliedHdr: AppliedHdr? = null
     private var metadataSurface: android.opengl.EGLSurface? = null
     @Volatile private var samplingHoldUntilNs = 0L
 
@@ -209,9 +212,10 @@ internal class ProjectMHdrView(context: Context) : GLSurfaceView(context) {
      */
     fun renderFrame(handle: Long) {
         val session = direct
-        val state = Triple(session, session?.peakNits ?: 0f, session?.referenceWhiteNits ?: 0f)
+        val state = AppliedHdr(session, session?.peakNits ?: 0f, session?.referenceWhiteNits ?: 0f,
+            if (session != null && hdrVivid) VIVID_STRENGTH else 0f)
         if (handle != appliedHandle || state != appliedHdr) {
-            ProjectMNativeBridge.nativeSetHdrOutput(handle, session != null, state.second, state.third)
+            ProjectMNativeBridge.nativeSetHdrOutput(handle, session != null, state.peak, state.white, state.vivid)
             appliedHandle = handle
             appliedHdr = state
         }
@@ -390,6 +394,8 @@ internal class ProjectMHdrView(context: Context) : GLSurfaceView(context) {
 
     private companion object {
         const val SRGB = (1 shl 16) or (2 shl 22) or (1 shl 27)
+        /** Share of the Display-P3 interpretation; full P3 shifts skin/orange hues too much. */
+        const val VIVID_STRENGTH = 0.7f
         const val EGL_OPENGL_ES3_BIT = 0x40
         const val EGL_GL_COLORSPACE_KHR = 0x309D
         const val EGL_GL_COLORSPACE_BT2020_PQ_EXT = 0x3340

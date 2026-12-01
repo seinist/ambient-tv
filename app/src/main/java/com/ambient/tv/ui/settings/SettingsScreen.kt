@@ -1427,6 +1427,14 @@ fun SettingsScreen(
                                                 onCheckedChange = viewModel::onProjectmHdr4kChanged,
                                             )
                                         }
+                                        if (projectmHdrSupported) {
+                                            TvSettingRow(
+                                                title = stringResource(R.string.settings_projectm_hdr_vivid),
+                                                body = stringResource(R.string.settings_projectm_hdr_vivid_hint),
+                                                checked = uiState.projectmHdrVivid,
+                                                onCheckedChange = viewModel::onProjectmHdrVividChanged,
+                                            )
+                                        }
 
                                     }
                                 }

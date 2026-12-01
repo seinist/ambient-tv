@@ -31,6 +31,7 @@ struct AmbientProjectM {
     bool hdr = false;
     float hdrPeakNits = 300.f;
     float hdrReferenceWhite = 203.f;
+    float hdrVivid = 0.f;
     GLuint hdrFbo = 0;
     GLuint hdrTexture = 0;
     int hdrWidth = 0;
@@ -41,6 +42,7 @@ struct AmbientProjectM {
     GLint hdrPeak = -1;
     GLint hdrWhite = -1;
     GLint hdrSeed = -1;
+    GLint hdrVividLocation = -1;
     uint32_t hdrFrame = 0;
 };
 
@@ -67,6 +69,7 @@ uniform sampler2D image;
 uniform float peakNits;
 uniform float referenceWhite;
 uniform vec2 seed;
+uniform float vivid;
 in vec2 uv;
 out vec4 color;
 float linearize(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
@@ -82,6 +85,12 @@ void main() {
     vec3 wide = mat3(0.627404, 0.069097, 0.016391,
                      0.329283, 0.919540, 0.088013,
                      0.043313, 0.011362, 0.895595) * linear;
+    // Optional "vivid" look: read the BT.709 values partly as Display-P3 primaries. Neutral greys
+    // are unchanged (rows sum to 1); saturated colours move outside the SDR gamut.
+    vec3 p3 = mat3(0.753833, 0.045744, -0.001210,
+                   0.198597, 0.941777, 0.017601,
+                   0.047570, 0.012479, 0.983608) * linear;
+    wide = mix(wide, max(p3, vec3(0.0)), vivid);
     float highlight = smoothstep(0.5, 1.0, max(max(linear.r, linear.g), linear.b));
     float scale = referenceWhite + max(peakNits - referenceWhite, 0.0) * highlight * highlight;
     vec2 p = gl_FragCoord.xy + seed;
@@ -138,6 +147,7 @@ bool ensureHdr(AmbientProjectM* state) {
         state->hdrPeak = glGetUniformLocation(program, "peakNits");
         state->hdrWhite = glGetUniformLocation(program, "referenceWhite");
         state->hdrSeed = glGetUniformLocation(program, "seed");
+        state->hdrVividLocation = glGetUniformLocation(program, "vivid");
         glGenVertexArrays(1, &state->hdrVao);
     }
     if (state->hdrFbo && state->hdrWidth == state->width && state->hdrHeight == state->height) return true;
@@ -180,6 +190,7 @@ void drawHdr(AmbientProjectM* state) {
     glUniform1i(state->hdrImage, 0);
     glUniform1f(state->hdrPeak, state->hdrPeakNits);
     glUniform1f(state->hdrWhite, state->hdrReferenceWhite);
+    glUniform1f(state->hdrVividLocation, state->hdrVivid);
     const uint32_t frame = state->hdrFrame++;
     glUniform2f(state->hdrSeed, static_cast<float>(frame % 61u) * 7.31f, static_cast<float>(frame % 37u) * 3.17f);
     glBindVertexArray(state->hdrVao);
@@ -330,13 +341,14 @@ Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeSetLocked(JNIE
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeSetHdrOutput(JNIEnv*, jobject, jlong handle, jboolean enabled, jfloat peakNits, jfloat referenceWhiteNits) {
+Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeSetHdrOutput(JNIEnv*, jobject, jlong handle, jboolean enabled, jfloat peakNits, jfloat referenceWhiteNits, jfloat vivid) {
     auto* state = ptr(handle);
     if (!state || !state->instance) return;
     // GL thread only (same as nativeRender).
     state->hdr = enabled == JNI_TRUE;
     state->hdrPeakNits = std::clamp(peakNits, 100.f, 10000.f);
     state->hdrReferenceWhite = std::clamp(referenceWhiteNits, 80.f, state->hdrPeakNits);
+    state->hdrVivid = std::clamp(vivid, 0.f, 1.f);
     projectm_ambient_set_high_precision_composite(state->instance, state->hdr);
     if (!state->hdr) releaseHdr(state);
 }
