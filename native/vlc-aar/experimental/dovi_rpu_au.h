@@ -147,26 +147,31 @@ static inline bool ambient_rpu_unescape(const uint8_t *src, size_t size,
 // Caller serializes access under decoder lock; duplicates/full queue fail closed.
 #define AMBIENT_RPU_PTS_CAPACITY 64
 struct ambient_rpu_pts_entry { int64_t pts; void *metadata; };
-struct ambient_rpu_pts_queue { struct ambient_rpu_pts_entry entries[AMBIENT_RPU_PTS_CAPACITY]; };
+// Zero-initialize the queue. The mask tracks exactly the slots that own metadata.
+struct ambient_rpu_pts_queue {
+    struct ambient_rpu_pts_entry entries[AMBIENT_RPU_PTS_CAPACITY];
+    uint64_t occupied;
+};
 static inline bool ambient_rpu_pts_insert(struct ambient_rpu_pts_queue *q, int64_t pts, void *metadata)
 {
-    if (!q || !metadata || pts <= 0) return false;
-    size_t free_slot = AMBIENT_RPU_PTS_CAPACITY;
-    for (size_t i = 0; i < AMBIENT_RPU_PTS_CAPACITY; ++i) {
-        if (q->entries[i].metadata && q->entries[i].pts == pts) return false;
-        if (!q->entries[i].metadata && free_slot == AMBIENT_RPU_PTS_CAPACITY) free_slot = i;
-    }
-    if (free_slot == AMBIENT_RPU_PTS_CAPACITY) return false;
-    q->entries[free_slot] = (struct ambient_rpu_pts_entry){pts, metadata};
+    if (!q || !metadata || pts <= 0 || q->occupied==UINT64_MAX) return false;
+    unsigned extent=q->occupied ? 64u-(unsigned)__builtin_clzll(q->occupied) : 0;
+    for(unsigned i=0;i<extent;++i)
+        if(q->entries[i].pts==pts)return false;
+    unsigned slot=(unsigned)__builtin_ctzll(~q->occupied);
+    q->entries[slot]=(struct ambient_rpu_pts_entry){pts,metadata};
+    q->occupied|=UINT64_C(1)<<slot;
     return true;
 }
 static inline void *ambient_rpu_pts_take(struct ambient_rpu_pts_queue *q, int64_t pts)
 {
     if (!q || pts <= 0) return NULL;
-    for (size_t i = 0; i < AMBIENT_RPU_PTS_CAPACITY; ++i) {
-        if (q->entries[i].metadata && q->entries[i].pts == pts) {
-            void *m = q->entries[i].metadata;
-            q->entries[i] = (struct ambient_rpu_pts_entry){0};
+    unsigned extent=q->occupied ? 64u-(unsigned)__builtin_clzll(q->occupied) : 0;
+    for(unsigned i=0;i<extent;++i){
+        if(q->entries[i].pts==pts){
+            void *m=q->entries[i].metadata;
+            q->entries[i]=(struct ambient_rpu_pts_entry){0};
+            q->occupied&=~(UINT64_C(1)<<i);
             return m;
         }
     }
@@ -175,9 +180,11 @@ static inline void *ambient_rpu_pts_take(struct ambient_rpu_pts_queue *q, int64_
 static inline void ambient_rpu_pts_clear(struct ambient_rpu_pts_queue *q, void (*release)(void *))
 {
     if (!q || !release) return;
-    for (size_t i = 0; i < AMBIENT_RPU_PTS_CAPACITY; ++i) {
-        if (q->entries[i].metadata) release(q->entries[i].metadata);
-        q->entries[i] = (struct ambient_rpu_pts_entry){0};
+    while(q->occupied){
+        unsigned i=(unsigned)__builtin_ctzll(q->occupied);
+        release(q->entries[i].metadata);
+        q->entries[i]=(struct ambient_rpu_pts_entry){0};
+        q->occupied&=q->occupied-1;
     }
 }
 
