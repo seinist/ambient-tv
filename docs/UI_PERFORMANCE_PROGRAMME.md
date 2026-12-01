@@ -170,3 +170,18 @@ The earlier [PR checks run 46615051706](https://github.com/seinist/ambient-tv/ac
 The current main base `a6f98647a5579696afe219697669ae9b1596ab94` (#643) was integrated in `3d55396`, preserving the new save-state dialog and the UI performance changes. The implementation/test tree at `af4b8d5e0e835b2f3c559574d6d7fd3617b01f45` is the frozen candidate before this documentation-only checkpoint. The original historical baseline remains pinned; use the updated base for like-for-like current-feature qualification and freeze its calibration before evaluating candidate metrics.
 
 This non-skipped documentation commit requests complete hosted validation of the frozen implementation/test tree, without modifying workflow filters or acceptance thresholds. Rerunning the failed job on the earlier SHA would not validate the correction. The Android JVM/Compose suites, exact-SHA CI, release-like physical measurements and all acceptance checkboxes remain open. No merge authorization; no inference of physical performance from host results. If CI identifies another concrete failure, coordinate targeted corrections before the next final validation.
+
+
+### U0 hosted regression triage — second candidate
+
+[PR checks 46617628410](https://github.com/seinist/ambient-tv/actions/runs/46617628410) on `54053b1` compiled the application and its JVM tests, then reported 7,107 app tests with 14 failures. Its other 11 jobs passed. [SmartTube 46617628431](https://github.com/seinist/ambient-tv/actions/runs/46617628431) passed 443/444 app tests, with the same pre-existing cache assertion also present in the full app suite. ProjectM and the applicable VLC jobs passed. No skipped VLC release/seek job is counted as validated.
+
+All 14 reported failure cases have candidate corrections:
+- `2356219`: existing SmartTube test distinguishes the 96-row memory cap from the 24-row disk cap and tests actual truncation and deduplication.
+- `f597f1c`, `12ebc25`, `7a7e2b2`, `c1cda84`: statistics Hilt fixture, independent focus-background composition scope, live-clock owner settlement, and frame-drop lifetime test viewport/manual clock.
+- `1762b0d`: restore original absolute-center moving screensaver radial shaders after native pixel mismatch; retain static draw resources. `9c1db08`/`bdf2d96`: same-origin comparison with the candidate mounted throughout.
+- `0bd6776`: assert real executor-thread identity instead of coroutine-debug thread names (3,001 host checks with actual coroutines passed).
+- `b078a39`, `38a6ad6`, `b377e98`, `4dcdc9b` and follow-ups through `bdf2d96`: compare both mounted renderers in the identical tagged viewport for all three shared backdrop tests, intro, mini-player and teletext. Preserve pixel equality assertions and existing thresholds; no feature removal.
+- `435dc9c`/`f9dc95f`: bounded manual playhead frame advancement with Android idleness and real fade boundaries; retain re-composition and exit-position assertions.
+
+These corrections are not yet Android-CI-verified. The implementation/test tree at `f9dc95fab5864f7538200c9f2362ffa5d965fb7b` is the candidate before this documentation-only checkpoint. No temporary test filter or workflow edits; request complete validation on the new exact commit only after consolidating all known failures. Do not rerun previous-SHA failed jobs as evidence for newer code. Physical device qualification, all programme acceptance gates and merge authorization remain open.
