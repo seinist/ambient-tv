@@ -23,6 +23,8 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
         "ravu_lite_r4" to Media3RavuEffect("ravu_lite_r4", 32, 32),
         "spline36" to Media3KernelEffect("spline36", 32, 32, antiring = 100),
         "ewa_lanczos" to Media3KernelEffect("ewa_lanczos", 32, 32, antiring = 100),
+        "cubic weight hoist" to Media3CubicScaleEffect(32, 32, 1f, 0f, antiring = 0, hoistWeights = true),
+        "catmull weight hoist" to Media3CubicScaleEffect(32, 32, 0f, 0.5f, antiring = 100, hoistWeights = true),
         "spline36 downscale" to Media3KernelEffect("spline36", 16, 16, antiring = 100, downscaling = true),
     )
     var comparisons = 0
@@ -94,6 +96,22 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
                             "$label did not draw the full output"
                         }
                         comparisons++
+                        if (label.endsWith("weight hoist")) {
+                            val original = if (label.startsWith("cubic"))
+                                Media3CubicScaleEffect(32, 32, 1f, 0f, antiring = 0)
+                            else Media3CubicScaleEffect(32, 32, 0f, 0.5f, antiring = 100)
+                            val baseline = original.toGlShaderProgram(context, false) as BaseGlShaderProgram
+                            try {
+                                val originalSize = baseline.configure(w, h)
+                                check(originalSize.width == ow && originalSize.height == oh)
+                                check(reference.contentEquals(render(0, 0, baseline))) {
+                                    "$label invariant weight hoist changed output pixels"
+                                }
+                            } finally {
+                                baseline.release()
+                            }
+                            log("PASS $label exact full-frame reference parity at ${w}x$h")
+                        }
                         if (label.startsWith("ravu_lite_")) {
                             val active = minOf(ow.toDouble() / w, oh.toDouble() / h) >= MEDIA3_RAVU_MIN_SCALE
                             val candidateFormat = (program as Media3RavuLumaFormat).lumaFormat
