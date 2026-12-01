@@ -4,16 +4,24 @@
 
 namespace ambient::vlc_ahb {
 
-// Import must use an AHB-advertised memory type compatible with an
-// unprotected, non-transient sampled image. No device-local assumption:
-// a valid imported allocation may be host visible on unified-memory GPUs.
-inline uint32_t ahb_memory_type(uint32_t bits, const VkPhysicalDeviceMemoryProperties &memory) {
-    for (uint32_t i = 0; i < memory.memoryTypeCount && i < VK_MAX_MEMORY_TYPES; ++i)
-        if ((bits & (uint32_t{1} << i)) &&
-            !(memory.memoryTypes[i].propertyFlags &
-              (VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT)))
+// Common policy for ordinary (not protected, not transient) GPU images.
+// Required flags are explicit: imported AHBs may be host-visible, while a
+// renderer-owned conversion target requires device-local backing.
+inline uint32_t non_transient_memory_type(uint32_t bits,
+    const VkPhysicalDeviceMemoryProperties &memory, VkMemoryPropertyFlags required = 0) {
+    constexpr VkMemoryPropertyFlags forbidden =
+        VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+    for (uint32_t i = 0; i < memory.memoryTypeCount && i < VK_MAX_MEMORY_TYPES; ++i) {
+        const auto flags = memory.memoryTypes[i].propertyFlags;
+        if ((bits & (uint32_t{1} << i)) && (flags & required) == required &&
+            !(flags & forbidden))
             return i;
+    }
     return VK_MAX_MEMORY_TYPES;
+}
+
+inline uint32_t ahb_memory_type(uint32_t bits, const VkPhysicalDeviceMemoryProperties &memory) {
+    return non_transient_memory_type(bits, memory);
 }
 
 // Known Vulkan formats also have a nonzero Android external format identifier.

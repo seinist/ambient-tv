@@ -5,6 +5,10 @@ using namespace ambient::vlc_ahb;
 
 namespace {
 int image_creates;
+int memory_queries;
+int memory_allocations;
+bool create_success;
+uint32_t image_memory_bits = 8;
 VkImageFormatProperties image_limits{};
 VkResult format_result = VK_SUCCESS;
 VKAPI_ATTR void VKAPI_CALL format_properties(VkPhysicalDevice, VkFormat, VkFormatProperties *out) {
@@ -16,22 +20,37 @@ VKAPI_ATTR VkResult VKAPI_CALL image_format_properties(VkPhysicalDevice, VkForma
     *out = image_limits;
     return format_result;
 }
-VKAPI_ATTR void VKAPI_CALL memory_properties(VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *) {}
-VKAPI_ATTR VkResult VKAPI_CALL create_image(VkDevice, const VkImageCreateInfo *, const VkAllocationCallbacks *, VkImage *) {
+VKAPI_ATTR void VKAPI_CALL memory_properties(VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *out) {
+    ++memory_queries;
+    out->memoryTypeCount = 4;
+    out->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    out->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT;
+    out->memoryTypes[2].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+    out->memoryTypes[3].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+}
+VKAPI_ATTR VkResult VKAPI_CALL create_image(VkDevice, const VkImageCreateInfo *, const VkAllocationCallbacks *, VkImage *out) {
     ++image_creates;
-    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    if (!create_success) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    *out = (VkImage)uintptr_t(image_creates);
+    return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL destroy_image(VkDevice, VkImage, const VkAllocationCallbacks *) {}
-VKAPI_ATTR void VKAPI_CALL memory_requirements(VkDevice, VkImage, VkMemoryRequirements *) {}
-VKAPI_ATTR VkResult VKAPI_CALL allocate_memory(VkDevice, const VkMemoryAllocateInfo *, const VkAllocationCallbacks *, VkDeviceMemory *) {
-    assert(false); return VK_ERROR_INITIALIZATION_FAILED;
+VKAPI_ATTR void VKAPI_CALL memory_requirements(VkDevice, VkImage, VkMemoryRequirements *out) {
+    out->size = 4096;
+    out->alignment = 256;
+    out->memoryTypeBits = image_memory_bits;
+}
+VKAPI_ATTR VkResult VKAPI_CALL allocate_memory(VkDevice, const VkMemoryAllocateInfo *info, const VkAllocationCallbacks *, VkDeviceMemory *out) {
+    assert(create_success && info->memoryTypeIndex == 3 && info->allocationSize == 4096);
+    *out = (VkDeviceMemory)uintptr_t(++memory_allocations);
+    return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL free_memory(VkDevice, VkDeviceMemory, const VkAllocationCallbacks *) {}
 VKAPI_ATTR VkResult VKAPI_CALL bind_image(VkDevice, VkImage, VkDeviceMemory, VkDeviceSize) {
-    assert(false); return VK_ERROR_INITIALIZATION_FAILED;
+    assert(create_success); return VK_SUCCESS;
 }
-VKAPI_ATTR VkResult VKAPI_CALL create_view(VkDevice, const VkImageViewCreateInfo *, const VkAllocationCallbacks *, VkImageView *) {
-    assert(false); return VK_ERROR_INITIALIZATION_FAILED;
+VKAPI_ATTR VkResult VKAPI_CALL create_view(VkDevice, const VkImageViewCreateInfo *, const VkAllocationCallbacks *, VkImageView *out) {
+    assert(create_success); *out = (VkImageView)uintptr_t(memory_allocations); return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL destroy_view(VkDevice, VkImageView, const VkAllocationCallbacks *) {}
 void test_target_extent() {
@@ -53,9 +72,38 @@ void test_target_extent() {
     assert(target.ensure(3840,2160,VK_FORMAT_R16G16B16A16_UNORM) == VK_ERROR_OUT_OF_DEVICE_MEMORY);
     assert(image_creates == 1);
 }
+void test_target_memory_reuse() {
+    TargetDispatch d{format_properties,memory_properties,create_image,destroy_image,memory_requirements,
+        allocate_memory,free_memory,bind_image,create_view,destroy_view,image_format_properties};
+    create_success = true;
+    memory_queries = memory_allocations = 0;
+    image_limits.maxExtent = {3840,2160,1};
+    image_limits.maxMipLevels = image_limits.maxArrayLayers = 1;
+    image_limits.sampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    format_result = VK_SUCCESS;
+    RgbTarget target(reinterpret_cast<VkPhysicalDevice>(1),reinterpret_cast<VkDevice>(1),d);
+    image_memory_bits = 15;
+    assert(target.ensure(1920,1080,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(target.image() && target.view() && memory_queries == 1 && memory_allocations == 1);
+    // Identical extent/format needs neither allocation nor a device query.
+    assert(target.ensure(1920,1080,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(memory_queries == 1 && memory_allocations == 1);
+    // Requirements belong to each image, never to the cached device properties.
+    image_memory_bits = 7;
+    assert(target.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_ERROR_FEATURE_NOT_PRESENT);
+    assert(!target.image() && !target.view() && memory_queries == 1 && memory_allocations == 1);
+    image_memory_bits = 8;
+    assert(target.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(memory_queries == 1 && memory_allocations == 2);
+    // A different physical/device pair must establish its own cache.
+    RgbTarget other(reinterpret_cast<VkPhysicalDevice>(2),reinterpret_cast<VkDevice>(2),d);
+    assert(other.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(memory_queries == 2 && memory_allocations == 3);
+}
 }
 int main() {
     test_target_extent();
+    test_target_memory_reuse();
     VkPhysicalDeviceMemoryProperties memory{};
     memory.memoryTypeCount = 4;
     memory.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
@@ -67,8 +115,16 @@ int main() {
     assert(ahb_memory_type(3, memory) == VK_MAX_MEMORY_TYPES);
     assert(ahb_memory_type(1u << 31, memory) == VK_MAX_MEMORY_TYPES);
     assert(ahb_memory_type(0, memory) == VK_MAX_MEMORY_TYPES);
+    assert(non_transient_memory_type(15, memory, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 3);
+    assert(non_transient_memory_type(7, memory, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == VK_MAX_MEMORY_TYPES);
+    assert(non_transient_memory_type(15, memory, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) == 2);
+    assert(non_transient_memory_type(15, memory, VK_MEMORY_PROPERTY_PROTECTED_BIT) == VK_MAX_MEMORY_TYPES);
     memory.memoryTypeCount = VK_MAX_MEMORY_TYPES;
     assert(ahb_memory_type(1u << 31, memory) == 31);
+    memory.memoryTypes[31].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    assert(non_transient_memory_type(1u << 31, memory, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == 31);
+    memory.memoryTypes[31].propertyFlags |= VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
+    assert(non_transient_memory_type(1u << 31, memory, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) == VK_MAX_MEMORY_TYPES);
     VkAndroidHardwareBufferFormatPropertiesANDROID a{};
     a.sType = VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID;
     a.format = VK_FORMAT_UNDEFINED;

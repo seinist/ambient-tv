@@ -1,5 +1,6 @@
 #pragma once
 #include <vulkan/vulkan.h>
+#include "conversion_key.h"
 
 namespace ambient::vlc_ahb {
 
@@ -79,18 +80,15 @@ public:
         if (result != VK_SUCCESS) return fail(result);
         VkMemoryRequirements req{};
         d_.memory_requirements(device_, image_, &req);
-        VkPhysicalDeviceMemoryProperties memory{};
-        d_.memory_properties(physical_, &memory);
-        uint32_t index = memory.memoryTypeCount;
-        for (uint32_t i = 0; i < memory.memoryTypeCount && i < VK_MAX_MEMORY_TYPES; ++i) {
-            if ((req.memoryTypeBits & (uint32_t{1} << i)) &&
-                (memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) &&
-                !(memory.memoryTypes[i].propertyFlags & (VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT))) {
-                index = i;
-                break;
-            }
+        // The physical device is immutable for this target's lifetime.
+        // Never cache per-image requirements or share them across formats.
+        if (!memory_properties_valid_) {
+            d_.memory_properties(physical_, &memory_properties_);
+            memory_properties_valid_ = memory_properties_.memoryTypeCount > 0;
         }
-        if (index >= memory.memoryTypeCount || index >= VK_MAX_MEMORY_TYPES)
+        const uint32_t index = non_transient_memory_type(req.memoryTypeBits,
+            memory_properties_, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (index == VK_MAX_MEMORY_TYPES)
             return fail(VK_ERROR_FEATURE_NOT_PRESENT);
         VkMemoryDedicatedAllocateInfo dedicated{};
         dedicated.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
@@ -135,6 +133,8 @@ private:
     VkPhysicalDevice physical_{};
     VkDevice device_{};
     TargetDispatch d_{};
+    VkPhysicalDeviceMemoryProperties memory_properties_{};
+    bool memory_properties_valid_ = false;
     VkImage image_{};
     VkDeviceMemory memory_{};
     VkImageView view_{};
