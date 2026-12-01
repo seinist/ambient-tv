@@ -2693,6 +2693,7 @@ internal class MpvPlaybackEngine(
         audioReplanPending = false
         if (signature == appliedAudioSource) return
         appliedAudioSource = signature
+        audioSession.selectAudioStream(id)
         applyAudioOptions()
     }
     fun videoSize(): String? {
@@ -2988,7 +2989,7 @@ internal class MpvPlaybackEngine(
                 "(${audioSession.options.forceChannels}ch, ${audioSession.options.output}; $cause); using the reported output for this playback")
         } else if (!audioAoInitRetried && mpvBitstreamCodec(codec)) {
             audioAoInitRetried = true
-            com.ambient.tv.ui.player.AudioCodecRejects.reject(codec)
+            audioSession.codecRejects.reject(codec)
         } else {
             audioSession.forceStereoPcm = true
             com.ambient.tv.ui.player.logAudioRouteLine("MPV audio output failed ($cause); stereo PCM for this playback")
