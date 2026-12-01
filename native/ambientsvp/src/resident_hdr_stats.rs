@@ -73,7 +73,7 @@ fn pq_table()->&'static Vec<u32>{
         table
     })
 }
-pub(super) struct StatsPipelines{collect:Pipeline,reduce:Pipeline,track:Pipeline,proxy:Pipeline,bright:Pipeline,linear:Pipeline,scanlines:Pipeline,pq:Buffer}
+pub(super) struct StatsPipelines{collect:Pipeline,reduce:Pipeline,track:Pipeline,proxy:Pipeline,bright:Pipeline,scanlines:Pipeline,pq:Buffer}
 impl StatsPipelines{
     pub(super) fn new(core:&Core)->Result<Self>{
         let types=[vk::DescriptorType::SAMPLED_IMAGE,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER,vk::DescriptorType::STORAGE_BUFFER];
@@ -86,7 +86,6 @@ impl StatsPipelines{
             track:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"track")?.as_ref(),c"track")?,
             proxy:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"bright_proxy")?.as_ref(),c"bright_proxy")?,
             bright:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"bright_reduce")?.as_ref(),c"bright_reduce")?,
-            linear:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"scene_linear_sum")?.as_ref(),c"scene_linear_sum")?,
             scanlines:Pipeline::new(&core.device,&types,spirv(SHADER,UNIFORM,"ellipse_scanlines")?.as_ref(),c"ellipse_scanlines")?})
     }
 }
@@ -378,7 +377,6 @@ impl StatsJob{
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::COMPUTE_SHADER,
                 vk::DependencyFlags::empty(),&between,&[],&[]);
             self.pipelines.reduce.dispatch(cmd,self.set,params,self.windows.len() as u32,1);
-            self.pipelines.linear.dispatch(cmd,self.set,params,w.div_ceil(8),h.div_ceil(8));
             if let Some(hist)=&self.scene_hist{
                 self.pipelines.proxy.dispatch(cmd,self.set,params,w.div_ceil(5).div_ceil(8),h.div_ceil(5).div_ceil(8));
                 d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::COMPUTE_SHADER,
@@ -603,7 +601,7 @@ impl StatsJob{
 #[cfg(test)]
 #[test]
 fn hdr_statistics_shaders_compile(){
-    for entry in ["collect","summarize","track","bright_proxy","bright_reduce","scene_linear_sum","ellipse_scanlines"]{assert_eq!(spirv(SHADER,UNIFORM,entry).unwrap()[0],0x07230203);}
+    for entry in ["collect","summarize","track","bright_proxy","bright_reduce","ellipse_scanlines"]{assert_eq!(spirv(SHADER,UNIFORM,entry).unwrap()[0],0x07230203);}
 }
 
 // ST 2094-40:2020 section 10.4. Scene-level reducer. A caller must

@@ -15,12 +15,7 @@ fn pq_index(v:f32)->u32{
 fn pq(v:vec3f)->vec3f{
     return vec3f(bitcast<f32>(pq_table[pq_index(v.x)].z),bitcast<f32>(pq_table[pq_index(v.y)].z),bitcast<f32>(pq_table[pq_index(v.z)].z));
 }
-fn pq_bin(v:vec3f)->vec3u{
-    return vec3u(pq_table[pq_index(v.x)].x,pq_table[pq_index(v.y)].x,pq_table[pq_index(v.z)].x);
-}
-fn pq_linear_max(v:vec3f)->u32{
-    return max(pq_table[pq_index(v.x)].y,max(pq_table[pq_index(v.y)].y,pq_table[pq_index(v.z)].y));
-}
+
 // Window tracking stays on the resident motion field. For each endpoint
 // use only blocks whose forward/reverse displacement agrees at the
 // displaced coordinate. Blend the two predictions according to their
@@ -316,31 +311,63 @@ fn ellipse_scanlines(@builtin(global_invocation_id) id:vec3u){
     }
     atomicStore(&words[dest+1u],right);
 }
+// Accumulate the quantized histogram and exact 1e-9 linear MaxRGB
+// from the same image load, LUT fetches and window selection.
+// Out-of-image lanes participate in the barriers with zero contribution.
+var<workgroup> linear_values:array<u32,64>;
 @compute @workgroup_size(8,8)
-fn collect(@builtin(global_invocation_id) id:vec3u){
-    if any(id.xy>=params.xy){return;}
-    let c=pq_bin(textureLoad(source,vec2i(id.xy),0).rgb);
+fn collect(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_index) lane:u32){
+    let valid=all(id.xy<params.xy);
+    var c=vec3u(0u);
+    var linear=0u;
+    if valid{
+        let rgb=textureLoad(source,vec2i(id.xy),0).rgb;
+        let r=pq_table[pq_index(rgb.x)];
+        let g=pq_table[pq_index(rgb.y)];
+        let b=pq_table[pq_index(rgb.z)];
+        c=vec3u(r.x,g.x,b.x);
+        linear=max(r.y,max(g.y,b.y));
+    }
     let bin=max(c.x,max(c.y,c.z));
     for(var w=0u;w<params.z;w++){
         let o=w*STRIDE;
-        let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
-        let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
-        var inside=true;
-        let span_base=atomicLoad(&words[o+71u]);
-        if span_base!=0u{
-            let span=span_base+2u*id.y;
-            inside=id.x>=atomicLoad(&words[span])&&id.x<atomicLoad(&words[span+1u]);
-        }else if atomicLoad(&words[o+67u])==1u{
-            // Every ellipse job allocates spans. Fail closed if its contract
-            // is broken; never inline the wide selector into pixel kernels.
-            inside=false;
+        var value=0u;
+        if valid{
+            let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
+            let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
+            var inside=true;
+            let span_base=atomicLoad(&words[o+71u]);
+            if span_base!=0u{
+                let span=span_base+2u*id.y;
+                inside=id.x>=atomicLoad(&words[span])&&id.x<atomicLoad(&words[span+1u]);
+            }else if atomicLoad(&words[o+67u])==1u{
+                // Fail closed on missing ellipse spans.
+                inside=false;
+            }
+            if inside&&all(id.xy>=lo)&&all(id.xy<hi){
+                atomicMax(&words[o+20u],c.x);
+                atomicMax(&words[o+21u],c.y);
+                atomicMax(&words[o+22u],c.z);
+                atomicAdd(&hist[w*BINS+bin],1u);
+                value=linear;
+            }
         }
-        if inside&&all(id.xy>=lo)&&all(id.xy<hi){
-            atomicMax(&words[o+20u],c.x);
-            atomicMax(&words[o+21u],c.y);
-            atomicMax(&words[o+22u],c.z);
-            atomicAdd(&hist[w*BINS+bin],1u);
+        linear_values[lane]=value;
+        workgroupBarrier();
+        if lane==0u{
+            var low=0u;var high=0u;
+            for(var i=0u;i<64u;i++){
+                let v=linear_values[i];
+                if low>0xffffffffu-v{high+=1u;}
+                low+=v;
+            }
+            // Preserve the previous two-word unsigned accumulation,
+            // including carries between independently scheduled groups.
+            let old=atomicAdd(&words[o+72u],low);
+            let carry=select(0u,1u,old>0xffffffffu-low);
+            atomicAdd(&words[o+73u],high+carry);
         }
+        workgroupBarrier();
     }
 }
 var<workgroup> totals:array<u32,64>;
@@ -374,6 +401,10 @@ fn summarize(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lan
     }
     workgroupBarrier();
     let count=atomicLoad(&words[o+4u]);
+    // Authored percentages are strictly increasing. The special 99.98%
+    // rank also preserves order. Each lane scans its range only once.
+    var cursor=begin;
+    var acc=starts[lane];
     for(var j=0u;j<count;j++){
         let pct=atomicLoad(&words[o+5u+j]);
         // ST 2094-40 section 8.5: 99 denotes the 99.98th percentile.
@@ -381,11 +412,11 @@ fn summarize(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lan
         let ordinary=(pixels/100u)*pct+((pixels%100u)*pct+99u)/100u;
         let rank=max(1u,select(ordinary,pixels-pixels/5000u,pct==99u));
         if rank>starts[lane]&&rank<=starts[lane]+n{
-            var acc=starts[lane];
-            for(var i=begin;i<end;i++){
-                acc+=atomicLoad(&hist[base+i]);
-                if acc>=rank{atomicStore(&words[o+24u+j],i);break;}
+            while acc<rank&&cursor<end{
+                acc+=atomicLoad(&hist[base+cursor]);
+                cursor+=1u;
             }
+            if acc>=rank{atomicStore(&words[o+24u+j],cursor-1u);}
         }
     }
 }
@@ -477,52 +508,5 @@ fn bright_reduce(@builtin(local_invocation_index) lane:u32){
         for(var j=0u;j<64u;j++){all=wide_add(all,proxy_sums[j]);}
         atomicStore(&words[61u],all.x);atomicStore(&words[62u],all.y);
         atomicStore(&words[63u],n);
-    }
-}
-
-// Section 8.4: accumulate linear MaxRGB before quantization to the
-// 1e-5 metadata grid. One 64-bit fixed-point sum per workgroup,
-// represented by two 32-bit words for devices without shaderInt64.
-var<workgroup> linear_values:array<u32,64>;
-@compute @workgroup_size(8,8)
-fn scene_linear_sum(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_index) lane:u32){
-    let valid=all(id.xy<params.xy);
-    var linear=0u;
-    if valid{
-        linear=pq_linear_max(textureLoad(source,vec2i(id.xy),0).rgb);
-    }
-    for(var w=0u;w<params.z;w++){
-        let o=w*STRIDE;
-        let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
-        let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
-        var value=0u;
-        if valid{
-        var inside=true;
-        let span_base=atomicLoad(&words[o+71u]);
-        if span_base!=0u{
-            let span=span_base+2u*id.y;
-            inside=id.x>=atomicLoad(&words[span])&&id.x<atomicLoad(&words[span+1u]);
-        }else if atomicLoad(&words[o+67u])==1u{
-            // Every ellipse job allocates spans. Fail closed if its contract
-            // is broken; never inline the wide selector into pixel kernels.
-            inside=false;
-        }
-        if inside&&all(id.xy>=lo)&&all(id.xy<hi){value=linear;}
-
-        }
-        linear_values[lane]=value;
-        workgroupBarrier();
-        if lane==0u{
-            var low=0u;var high=0u;
-            for(var i=0u;i<64u;i++){
-                let v=linear_values[i];
-                if low>0xffffffffu-v{high+=1u;}
-                low+=v;
-            }
-            let old=atomicAdd(&words[o+72u],low);
-            let carry=select(0u,1u,old>0xffffffffu-low);
-            atomicAdd(&words[o+73u],high+carry);
-        }
-        workgroupBarrier();
     }
 }
