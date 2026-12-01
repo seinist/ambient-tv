@@ -317,17 +317,17 @@ fun RegisterRowColumnFocus(
 fun Modifier.rowColumnFocusTarget(focus: RowColumnFocus?, rowKey: Any, itemKey: Any, soundsOnFocus: Boolean = false): Modifier =
     if (focus == null) this else with(focus) { target(rowKey, itemKey, soundsOnFocus) }
 
-/**
- * On a horizontal row's last enabled card, Right returns to its first card.
- * Left at the first card opens the sidebar on every browse view, Home and the hero pages
- * included. [wrapLeft] makes Left wrap to the last card instead; no screen uses it at present.
- */
 private class HorizontalRowMoveState {
     var wrapJob: Job? = null
     var pending: RowColumnFocus.HorizontalWrapRequest? = null
     var consumedWrapDown = false
 }
 
+/**
+ * On a horizontal row's last enabled card, Right returns to its first card.
+ * Left at the first card opens the sidebar on every browse view, Home and the hero pages
+ * included. [wrapLeft] makes Left wrap to the last card instead; no screen uses it at present.
+ */
 fun Modifier.rowColumnFocusWrapRight(focus: RowColumnFocus, wrapLeft: Boolean = false): Modifier = composed {
     if (LocalHandheldUi.current) return@composed Modifier
     val uiSounds = LocalUiSoundPlayer.current
