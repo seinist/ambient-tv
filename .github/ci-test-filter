@@ -1,0 +1,9 @@
+com.ambient.tv.ui.display.*
+com.ambient.tv.ui.settings.HdrControl*
+com.ambient.tv.ui.theme.ThemeProjectionTest
+com.ambient.tv.ui.moonlight.*
+com.ambient.tv.moonlight.MoonlightDisplayPolicyTest
+com.ambient.tv.moonlight.MoonlightUiHdrEvidenceTest
+com.ambient.tv.ui.common.Artwork*
+com.ambient.tv.ui.player.Media3FrameDropIntegrationTest
+com.ambient.tv.ui.player.PlaybackFrameDropOverlayTest
