@@ -135,7 +135,11 @@ class PlayerTimelineAnimationTest {
         rule.mainClock.autoAdvance = false
         try {
             rule.runOnIdle { target.value = .6f }
-            rule.mainClock.advanceTimeBy(80)
+            // The first animation frame follows snapshot delivery and effect launch.
+            // Advance until the actual positive-opacity boundary rather than assuming
+            // that a fixed count of virtual frames schedules all three stages.
+            rule.mainClock.advanceTimeUntil(1_000L) { latest?.fraction == .6f && latest?.hasAlpha == true }
+            rule.mainClock.advanceTimeByFrame()
             rule.onNodeWithTag("animated-playhead").assertExists()
             var stable = 0
             rule.runOnIdle {
@@ -146,12 +150,13 @@ class PlayerTimelineAnimationTest {
                 rule.mainClock.advanceTimeBy(16)
                 rule.runOnIdle { assertEquals(stable, passes) }
             }
-            rule.mainClock.advanceTimeBy(500)
+            rule.mainClock.advanceTimeUntil(1_000L) { latest?.alpha == 1f }
             rule.runOnIdle { target.value = null }
-            rule.mainClock.advanceTimeBy(48)
+            rule.mainClock.advanceTimeUntil(1_000L) { latest?.alpha?.let { it > 0f && it < 1f } == true }
             rule.onNodeWithTag("animated-playhead").assertExists()
             rule.runOnIdle { assertEquals(.6f, checkNotNull(latest).fraction, 0f) }
-            rule.mainClock.advanceTimeBy(500)
+            rule.mainClock.advanceTimeUntil(1_000L) { latest?.hasAlpha == false }
+            rule.mainClock.advanceTimeByFrame()
             rule.onNodeWithTag("animated-playhead").assertDoesNotExist()
         } finally {
             rule.mainClock.autoAdvance = true
