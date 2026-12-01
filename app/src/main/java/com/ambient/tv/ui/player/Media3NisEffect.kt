@@ -129,24 +129,20 @@ private class Media3NisShaderProgram(
             Media3LutUpload(planes.low, coefficients.width, coefficients.height),
         ),
     )
-    private val program = resources.programs[0]
-    private val coefHigh = resources.textures[0]
-    private val coefLow = resources.textures[1]
+    private val program = Media3SinglePassProgram.forLuts(resources, listOf("uCoefHigh", "uCoefLow"))
+    private val configureUniforms: () -> Unit = {
+        program.setVec2("uCoef", planes.min, planes.range)
+    }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        program.setSamplerTexIdUniform("uCoefHigh", coefHigh, 1)
-        program.setSamplerTexIdUniform("uCoefLow", coefLow, 2)
-        program.setFloatsUniformIfPresent("uInputSize", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
-        program.setFloatsUniformIfPresent("uCoef", floatArrayOf(planes.min, planes.range))
-        return media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight).let { Size(it.first, it.second) }
+        val (w, h) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
+        program.configure(inputWidth, inputHeight, 1f)
+        return Size(w, h)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
-            media3LinearFilter(inputTexId)
-            program.use()
-            program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            media3DrawQuad(program)
+            program.draw(inputTexId, 0f, configureUniforms)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
@@ -154,7 +150,7 @@ private class Media3NisShaderProgram(
 
     override fun release() {
         try {
-            media3ReleaseShaderResources({ super.release() }, { resources.release() })
+            media3ReleaseShaderResources({ super.release() }, { program.release() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }

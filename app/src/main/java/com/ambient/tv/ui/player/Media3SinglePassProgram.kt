@@ -8,7 +8,7 @@ import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import java.nio.FloatBuffer
 
-/** Single-input fullscreen effects own their program uniforms, but not shared texture/vertex state. */
+/** Fullscreen effects own their program uniforms and private LUTs, but not shared texture/vertex state. */
 internal class Media3SinglePassProgram private constructor(
     private val program: GlProgram,
     private val vertices: FloatBuffer,
@@ -17,10 +17,14 @@ internal class Media3SinglePassProgram private constructor(
     private val inputSize: Int,
     private val gamma: Int,
     private val seed: Int,
+    private val lutTextures: IntArray,
+    private val lutLocations: IntArray,
+    private val ownsProgram: Boolean,
 ) {
     private val uniformLocations = mutableMapOf<String, Int>()
     private var configured = false
     private var uniformsDirty = true
+    private var lutSamplingInitialized = false
     private var width = 0
     private var height = 0
     private var outGamma = 1f
@@ -39,6 +43,11 @@ internal class Media3SinglePassProgram private constructor(
     fun setFloat(name: String, value: Float) {
         val location = uniformLocations.getOrPut(name) { program.getUniformLocation(name) }
         if (location >= 0) GLES20.glUniform1f(location, value)
+    }
+
+    fun setVec2(name: String, x: Float, y: Float) {
+        val location = uniformLocations.getOrPut(name) { program.getUniformLocation(name) }
+        if (location >= 0) GLES20.glUniform2f(location, x, y)
     }
 
     fun draw(inputTexId: Int, frameSeed: Float, uniforms: () -> Unit) {
@@ -63,6 +72,23 @@ internal class Media3SinglePassProgram private constructor(
         // Same LINEAR / CLAMP_TO_EDGE sampling as Media3's default sampler. Do not
         // cache texture IDs or their mutable sampling state across frames.
         GlUtil.bindTexture(GLES20.GL_TEXTURE_2D, inputTexId, GLES20.GL_LINEAR)
+        // The LUT textures belong exclusively to this effect; only their unit bindings
+        // are shared context state. Match GlProgram's actual legacy LINEAR/CLAMP_TO_EDGE
+        // sampling, even for LUTs whose initial upload requested NEAREST.
+        for (i in lutTextures.indices) {
+            val unit = i + 1
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+            if (!lutSamplingInitialized) {
+                GlUtil.bindTexture(GLES20.GL_TEXTURE_2D, lutTextures[i], GLES20.GL_LINEAR)
+                GLES20.glUniform1i(lutLocations[i], unit)
+            } else {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTextures[i])
+            }
+        }
+        if (lutTextures.isNotEmpty()) {
+            GlUtil.checkGlError()
+            lutSamplingInitialized = true
+        }
         if (seed >= 0) GLES20.glUniform1f(seed, frameSeed)
         GlUtil.checkGlError()
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
@@ -71,27 +97,43 @@ internal class Media3SinglePassProgram private constructor(
 
     fun release() {
         configured = false
-        program.delete()
+        if (ownsProgram) program.delete()
     }
 
     companion object {
+        private fun fromLinked(
+            gl: GlProgram,
+            vertices: FloatBuffer,
+            lutTextures: IntArray,
+            lutNames: List<String>,
+            ownsProgram: Boolean,
+        ): Media3SinglePassProgram {
+            require(lutTextures.size == lutNames.size && lutNames.distinct().size == lutNames.size)
+            require(lutTextures.all { it != 0 })
+            gl.use()
+            val current = IntArray(1)
+            // Use public GL queries for the attribute, without changing vertex-array state.
+            GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
+            val position = GLES20.glGetAttribLocation(current[0], "aFramePosition")
+            val sampler = gl.getUniformLocation("uTexSampler")
+            val inputSize = gl.getUniformLocation("uInputSize")
+            val gamma = gl.getUniformLocation("uOutGamma")
+            val seed = gl.getUniformLocation("uSeed")
+            val locations = IntArray(lutNames.size) { gl.getUniformLocation(lutNames[it]) }
+            GlUtil.checkGlError()
+            check(current[0] != 0 && position >= 0 && sampler >= 0 && locations.all { it >= 0 }) {
+                "Invalid fullscreen shader"
+            }
+            return Media3SinglePassProgram(gl, vertices, position, sampler, inputSize, gamma, seed,
+                lutTextures, locations, ownsProgram)
+        }
+
         fun create(vertex: String, fragment: String): Media3SinglePassProgram {
             val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
-            val current = IntArray(1)
             try {
                 val gl = GlProgram(vertex, media3FragmentSamplerPrecision(fragment))
                 try {
-                    // GlProgram 1.11.1 links and makes itself current. Use the public GL
-                    // query for the attribute, without changing vertex-array state at setup.
-                    GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
-                    val position = GLES20.glGetAttribLocation(current[0], "aFramePosition")
-                    val sampler = gl.getUniformLocation("uTexSampler")
-                    val inputSize = gl.getUniformLocation("uInputSize")
-                    val gamma = gl.getUniformLocation("uOutGamma")
-                    val seed = gl.getUniformLocation("uSeed")
-                    GlUtil.checkGlError()
-                    check(current[0] != 0 && position >= 0 && sampler >= 0) { "Invalid fullscreen shader" }
-                    return Media3SinglePassProgram(gl, vertices, position, sampler, inputSize, gamma, seed)
+                    return fromLinked(gl, vertices, IntArray(0), emptyList(), true)
                 } catch (failure: Throwable) {
                     try { gl.delete() } catch (cleanup: Throwable) {
                         if (cleanup !== failure) failure.addSuppressed(cleanup)
@@ -100,6 +142,19 @@ internal class Media3SinglePassProgram private constructor(
                 }
             } catch (e: GlUtil.GlException) {
                 throw VideoFrameProcessingException(e)
+            }
+        }
+
+        /** Borrow the linked program and private textures; the resource owner deletes them. */
+        fun forLuts(resources: Media3LutGlResources, samplerNames: List<String>): Media3SinglePassProgram {
+            try {
+                val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+                return fromLinked(resources.programs.single(), vertices, resources.textures.copyOf(), samplerNames, false)
+            } catch (failure: Throwable) {
+                // The caller is still constructing the effect. Do not leak its acquired resources.
+                media3ShaderRollback(failure) { resources.release() }
+                if (failure is GlUtil.GlException) throw VideoFrameProcessingException(failure)
+                throw failure
             }
         }
     }

@@ -388,54 +388,30 @@ private class Media3RavuZoomShaderProgram(
             Media3LutUpload(planesB.low, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
         ),
     )
-    private val zoom = resources.programs[0]
-    private val textures = resources.textures
-    private var lutConfigured = false
-    private var configuredWidth = 0
-    private var configuredHeight = 0
-    private var configuredSize: Size? = null
+    private val zoom = Media3SinglePassProgram.forLuts(resources,
+        listOf("uLutAHigh", "uLutALow", "uLutBHigh", "uLutBLow"))
+    private val configureUniforms: () -> Unit = {
+        zoom.setVec2("uLutA", planesA.min, planesA.range)
+        zoom.setVec2("uLutB", planesB.min, planesB.range)
+    }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
-        if (configuredWidth == inputWidth && configuredHeight == inputHeight) {
-            configuredSize?.let { return it }
-        }
-        // GlProgram keeps these values for this GL program's entire lifetime.
-        // A resize changes only the source geometry, not the four LUTs.
-        // Invalidate before setting any uniforms so a failed update is retried.
-        configuredSize = null
-        if (!lutConfigured) {
-            listOf("uLutAHigh", "uLutALow", "uLutBHigh", "uLutBLow").forEachIndexed { i, name ->
-                zoom.setSamplerTexIdUniform(name, textures[i], i + 1)
-            }
-            zoom.setFloatsUniformIfPresent("uLutA", floatArrayOf(planesA.min, planesA.range))
-            zoom.setFloatsUniformIfPresent("uLutB", floatArrayOf(planesB.min, planesB.range))
-            lutConfigured = true
-        }
-        zoom.setFloatsUniformIfPresent("uInputSize", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
         val (w, h) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
-        val result = Size(w, h)
-        configuredWidth = inputWidth
-        configuredHeight = inputHeight
-        configuredSize = result
-        return result
+        zoom.configure(inputWidth, inputHeight, 1f)
+        return Size(w, h)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
-            media3LinearFilter(inputTexId)
-            zoom.use()
-            zoom.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            media3DrawQuad(zoom)
+            zoom.draw(inputTexId, 0f, configureUniforms)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
     }
 
     override fun release() {
-        configuredSize = null
-        lutConfigured = false
         try {
-            media3ReleaseShaderResources({ super.release() }, { resources.release() })
+            media3ReleaseShaderResources({ super.release() }, { zoom.release() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }

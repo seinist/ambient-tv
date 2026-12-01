@@ -132,6 +132,7 @@ void main() {
                 } finally {
                     legacy.delete()
                 }
+                auditMedia3FixedLutBinding(version, log)
             } finally {
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
@@ -141,5 +142,105 @@ void main() {
     } finally {
         EGL14.eglTerminate(display)
         EGL14.eglReleaseThread()
+    }
+}
+
+/** Exercise the same two/four private sampler layouts used by NIS and RAVU-Zoom. */
+private fun auditMedia3FixedLutBinding(version: Int, log: (String) -> Unit) {
+    for (count in listOf(2, 4)) {
+        val names = List(count) { "uLut$it" }
+        val declarations = names.joinToString("\n") { "uniform sampler2D $it;" }
+        val taps = names.joinToString(" + ") { "texture2D($it, uv).rgb" }
+        val fragment = """#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTexSampler;
+uniform vec2 uInputSize;
+uniform vec2 uCoef;
+$declarations
+varying vec2 vTexSamplingCoord;
+void main() {
+    vec2 uv = vTexSamplingCoord + vec2(0.25, -0.25) / uInputSize;
+    vec3 lut = ($taps) / ${count}.0;
+    gl_FragColor = vec4(clamp(texture2D(uTexSampler, uv).rgb * uCoef.x + lut * uCoef.y, 0.0, 1.0), 1.0);
+}
+"""
+        val uploads = List(count) { i ->
+            Media3LutUpload(ByteArray(16) { j -> ((j * 17 + i * 41) and 255).toByte() }, 2, 2)
+        }
+        val legacy = media3LutGlResources(listOf(fragment), uploads)
+        try {
+            val resources = media3LutGlResources(listOf(fragment), uploads)
+            try {
+                val optimized = Media3SinglePassProgram.forLuts(resources, names)
+                val program = legacy.programs.single()
+                var setups = 0
+                val setup: () -> Unit = {
+                    setups++
+                    optimized.setVec2("uCoef", 0.75f, 0.25f)
+                }
+                val sequence = listOf(16 to 12, 16 to 12, 19 to 13, 19 to 13, 16 to 12)
+                for ((index, size) in sequence.withIndex()) {
+                    val (width, height) = size
+                    val input = GlUtil.createTexture(width, height, false)
+                    try {
+                        val bytes = ByteBuffer.allocateDirect(width * height * 4)
+                        repeat(width * height * 4) { i -> bytes.put(((i * 13 + index * 29) and 255).toByte()) }
+                        bytes.position(0)
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+                        GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
+                            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
+                        GlUtil.checkGlError()
+                        fun readOutput(): ByteArray {
+                            val output = ByteBuffer.allocateDirect(width * height * 4)
+                            GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, output)
+                            GlUtil.checkGlError()
+                            return ByteArray(output.capacity()).also { output.position(0); output.get(it) }
+                        }
+                        GlUtil.focusFramebufferUsingCurrentContext(0, width, height)
+                        program.use()
+                        program.setSamplerTexIdUniform("uTexSampler", input, 0)
+                        names.forEachIndexed { i, name -> program.setSamplerTexIdUniform(name, legacy.textures[i], i + 1) }
+                        program.setFloatsUniformIfPresent("uInputSize", floatArrayOf(width.toFloat(), height.toFloat()))
+                        program.setFloatsUniformIfPresent("uCoef", floatArrayOf(0.75f, 0.25f))
+                        media3DrawQuad(program)
+                        val expected = readOutput()
+                        // Another effect can disturb every unit binding, but cannot mutate private LUT objects.
+                        for (unit in 0..count) {
+                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+                        }
+                        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+                        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+                        GLES20.glClearColor(0f, 0f, 0f, 0f)
+                        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                        optimized.configure(width, height, 1f)
+                        optimized.draw(input, 0f, setup)
+                        check(expected.contentEquals(readOutput())) {
+                            "GLES$version $count-LUT output differs at frame $index"
+                        }
+                        val value = IntArray(1)
+                        for (unit in 1..count) {
+                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                            GLES20.glGetTexParameteriv(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, value, 0)
+                            check(value[0] == GLES20.GL_LINEAR)
+                        }
+                        GlUtil.checkGlError()
+                    } finally {
+                        GlUtil.deleteTexture(input)
+                    }
+                }
+                check(setups == 3)
+                optimized.release()
+                log("PASS GLES$version $count private LUTs, 5 full-frame comparisons")
+            } finally {
+                resources.release()
+            }
+        } finally {
+            legacy.release()
+        }
     }
 }
