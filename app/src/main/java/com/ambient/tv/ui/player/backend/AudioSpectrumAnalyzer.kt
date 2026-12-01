@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -33,7 +34,9 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
     companion object {
         const val BAND_COUNT = 32
         private const val FFT_SIZE = 1024
-        private val executor = com.ambient.tv.util.idleSerialExecutor("audio-spectrum")
+        // Keep the worker warm after first use: a PCM callback must not create a replacement
+        // thread after every long pause just to submit its next analysis window.
+        private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "audio-spectrum").apply { isDaemon = true } }
     }
 
     private val pending = AtomicBoolean(false)
@@ -216,7 +219,7 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
     }
 
     private class SpectrumWorkspace {
-        init { FftTables.window } // Force table initialization before the consumer is visible.
+        private val tables = FftTables // Initialize shared tables before the consumer is visible.
         val accumulator = FloatArray(FFT_SIZE)
         val fftInput = FloatArray(FFT_SIZE)
         private var analysedGeneration = -1L
@@ -235,7 +238,7 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
                 analysedGeneration = generation
             }
             val samples = fftInput
-            val window = FftTables.window
+            val window = tables.window
             imag.fill(0.0)
             for (i in samples.indices) {
                 real[i] = samples[i] * window[i]
@@ -280,9 +283,9 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
         }
 
         private fun fft(real: DoubleArray, imag: DoubleArray) {
-            val bitReverse = FftTables.bitReverse
-            val twiddleReal = FftTables.twiddleReal
-            val twiddleImag = FftTables.twiddleImag
+            val bitReverse = tables.bitReverse
+            val twiddleReal = tables.twiddleReal
+            val twiddleImag = tables.twiddleImag
             for (i in 1 until FFT_SIZE) {
                 val j = bitReverse[i]
                 if (i < j) {
