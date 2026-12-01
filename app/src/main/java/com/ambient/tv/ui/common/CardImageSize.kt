@@ -28,14 +28,16 @@ internal fun cardImage1080Size(maxWidth: Int, maxHeight: Int, density: Float): S
 
 /** Avoid constructing a new Coil Size when layout repeats the same constraints. */
 internal class CardImageSizeProjection(private val density: Float) {
-    private var width = Int.MIN_VALUE
-    private var height = Int.MIN_VALUE
+    private var initialized = false
+    private var width = 0
+    private var height = 0
 
     fun update(maxWidth: Int, maxHeight: Int): Size? {
-        if (width == maxWidth && height == maxHeight) return null
+        if (initialized && width == maxWidth && height == maxHeight) return null
         val projected = cardImage1080Size(maxWidth, maxHeight, density)
         width = maxWidth
         height = maxHeight
+        initialized = true
         return projected
     }
 }
