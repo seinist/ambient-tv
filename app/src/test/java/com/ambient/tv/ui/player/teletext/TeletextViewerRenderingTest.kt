@@ -55,7 +55,7 @@ class TeletextViewerRenderingTest {
         var passes = 0
         val onCompose: () -> Unit = { passes++ }
         rule.setContent {
-            Box {
+            Box(Modifier.testTag("comparison")) {
                 Candidate(rows.value, mix.value, tick, referenceVisible, onCompose)
                 Original(rows.value, mix.value, tick,
                     Modifier.size(400.dp, 300.dp).drawWithContent {
@@ -74,9 +74,9 @@ class TeletextViewerRenderingTest {
                 rule.runOnIdle { stable = passes }
                 for (value in listOf(0, 1, 2, 3)) {
                     rule.runOnIdle { tick.intValue = value; referenceVisible.value = false }
-                    val actual = rule.onNodeWithTag("cached").captureToImage().asAndroidBitmap()
+                    val actual = rule.onNodeWithTag("comparison").captureToImage().asAndroidBitmap()
                     rule.runOnIdle { referenceVisible.value = true }
-                    val expected = rule.onNodeWithTag("reference").captureToImage().asAndroidBitmap()
+                    val expected = rule.onNodeWithTag("comparison").captureToImage().asAndroidBitmap()
                     assertTrue("mix=$mixed change=$change blink=$value", expected.sameAs(actual))
                     rule.runOnIdle { assertEquals(stable, passes) }
                 }
