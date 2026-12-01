@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -433,6 +435,9 @@ internal fun VlcTvheadendPlaybackSurface(
         val selectedAudioLabel = controller.audioTracks()
             .firstOrNull { it.first == controller.currentAudioTrackId() }
             ?.second
+        val recordingPosition = remember(seek) {
+            derivedStateOf(structuralEqualityPolicy()) { seek.positionMs }
+        }
         com.ambient.tv.ui.player.PublishPlayerOsd(LiveOsdModel(
             source = source,
             channel = channel,
@@ -441,7 +446,8 @@ internal fun VlcTvheadendPlaybackSurface(
             artworkFallbackUrls = panelArtworkFallbackUrls,
             nowEvent = nowEvent,
             nextEvent = nextEvent,
-            positionMs = if (source.isLive) snapshot.positionMs else seek.positionMs,
+            positionMs = if (source.isLive) snapshot.positionMs else 0L,
+            positionState = if (source.isLive) null else recordingPosition,
             durationMs = snapshot.durationMs,
             playing = snapshot.isPlaying,
             loading = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
