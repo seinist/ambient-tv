@@ -96,9 +96,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
     val lifecycleOwner = LocalLifecycleOwner.current
     val playback = viewModel.state.collectAsState()
     // Transport position ticks belong to the seekbar, not to the full visualizer/OSD tree.
-    val state by remember(playback) {
-        derivedStateOf(structuralEqualityPolicy()) { spotifyPlayerChromeState(playback.value) }
-    }
+    val state by rememberSpotifyPlayerChrome(playback)
     val operationFeedback by viewModel.operationFeedback.collectAsState()
     val track = state.current
     val timelineDurationMs = rememberPlayerTimelineDuration(
@@ -402,3 +400,10 @@ internal fun spotifyPlayerChromeState(state: com.ambient.tv.spotify.SpotifyPlayb
         volume = state.volume,
         error = state.error,
     )
+
+@Composable
+internal fun rememberSpotifyPlayerChrome(
+    playback: State<com.ambient.tv.spotify.SpotifyPlaybackState>,
+): State<SpotifyPlayerChromeState> = remember(playback) {
+    derivedStateOf(structuralEqualityPolicy()) { spotifyPlayerChromeState(playback.value) }
+}
