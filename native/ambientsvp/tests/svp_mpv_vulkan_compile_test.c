@@ -310,6 +310,17 @@ int main(void)
     h2.targeted_system_display_actual_peak_luminance[1][1]=(AVRational){10,15};
     AVDynamicHDRPlus mid;
     assert(svp_hdrplus_lerp(&mid,&x,&y,.5,128,64));
+    assert(!svp_hdrplus_lerp(NULL,&x,&y,.5,128,64));
+    // The validation path uses exactly the same geometry, rational and
+    // curve checks without materializing the full result.
+    AVDynamicHDRPlus validation_out;
+    for(unsigned i=0;i<=256;i++){
+        double phase=i/256.0;
+        assert(svp_hdrplus_can_lerp(&x,&y,phase,128,64)==
+            svp_hdrplus_lerp(&validation_out,&x,&y,phase,128,64));
+    }
+    assert(!svp_hdrplus_can_lerp(&x,&y,NAN,128,64));
+    assert(!svp_hdrplus_can_lerp(&x,&y,.5,1,64));
     assert(mid.num_windows==3 && mid.params[1].maxscl[0].num==20000);
     assert(mid.params[2].center_of_ellipse_x==h.params[2].center_of_ellipse_x+2);
     assert(mid.params[2].bezier_curve_anchors[0].num==600);
@@ -357,6 +368,7 @@ int main(void)
     h2.params[1].overlap_process_option=h.params[1].overlap_process_option;
     h2.num_cols_targeted_system_display_actual_peak_luminance=3;
     assert(!svp_hdrplus_lerp(&mid,&x,&y,.5,128,64));
+    assert(!svp_hdrplus_can_lerp(&x,&y,.5,128,64));
     // Version-zero two-pass replay preserves all selected geometries and
     // old optional display descriptors, while measuring every window.
     a.w=128;a.h=64;a.params.color.transfer=PL_COLOR_TRC_PQ;a.params.color.primaries=PL_COLOR_PRIM_BT_2020;

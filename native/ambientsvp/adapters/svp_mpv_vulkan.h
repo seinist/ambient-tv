@@ -261,9 +261,9 @@ static bool svp_hdr_window_lerp(AVHDRPlusColorTransformParams *o,
 #undef Q
     return true;
 }
-static bool svp_hdrplus_lerp(AVDynamicHDRPlus *out,const AVBufferRef *x,const AVBufferRef *y,double t,int width,int height)
+static bool svp_hdrplus_lerp_impl(AVDynamicHDRPlus *out,const AVBufferRef *x,const AVBufferRef *y,double t,int width,int height)
 {
-    if(!out||!x||!y||!x->data||!y->data||x->size!=sizeof(*out)||y->size!=sizeof(*out)||
+    if(!x||!y||!x->data||!y->data||x->size!=sizeof(AVDynamicHDRPlus)||y->size!=sizeof(AVDynamicHDRPlus)||
         !isfinite(t)||t<0||t>1)return false;
     const AVDynamicHDRPlus *a=(const AVDynamicHDRPlus *)x->data,*b=(const AVDynamicHDRPlus *)y->data;
     if(a->num_windows<1||a->num_windows>3||a->num_windows!=b->num_windows||
@@ -281,23 +281,39 @@ static bool svp_hdrplus_lerp(AVDynamicHDRPlus *out,const AVBufferRef *x,const AV
         b->params[0].num_distribution_maxrgb_percentiles!=9 ||
         a->params[0].num_bezier_curve_anchors>9 || b->params[0].num_bezier_curve_anchors>9))
         return false;
-    *out=*a;
-    if(!svp_hdr_lerp_q(&out->targeted_system_display_maximum_luminance,
+    // Validation-only callers need one window and one rational, not a
+    // complete copy of both 25x25 authored peak-luminance grids.
+    if(out)*out=*a;
+    AVRational scratch_q;
+    if(!svp_hdr_lerp_q(out?&out->targeted_system_display_maximum_luminance:&scratch_q,
         a->targeted_system_display_maximum_luminance,b->targeted_system_display_maximum_luminance,t,1,10000))return false;
-    for(unsigned i=0;i<a->num_windows;i++)if(!svp_hdr_window_lerp(&out->params[i],&a->params[i],&b->params[i],t,i!=0,width,height))return false;
+    for(unsigned i=0;i<a->num_windows;i++){
+        AVHDRPlusColorTransformParams scratch_window;
+        if(!out)scratch_window=a->params[i];
+        if(!svp_hdr_window_lerp(out?&out->params[i]:&scratch_window,
+            &a->params[i],&b->params[i],t,i!=0,width,height))return false;
+    }
 #define GRID(prefix) do{ \
     if(a->prefix##_flag){ \
         unsigned rows=a->num_rows_##prefix,cols=a->num_cols_##prefix; \
         if(a->prefix##_flag!=1||rows<2||rows>25||cols<2||cols>25|| \
             rows!=b->num_rows_##prefix||cols!=b->num_cols_##prefix)return false; \
         for(unsigned row=0;row<rows;row++)for(unsigned col=0;col<cols;col++) \
-            if(!svp_hdr_lerp_q(&out->prefix[row][col],a->prefix[row][col],b->prefix[row][col],t,15,1))return false; \
+            if(!svp_hdr_lerp_q(out?&out->prefix[row][col]:&scratch_q,a->prefix[row][col],b->prefix[row][col],t,15,1))return false; \
     } \
 }while(0)
     GRID(targeted_system_display_actual_peak_luminance);
     GRID(mastering_display_actual_peak_luminance);
 #undef GRID
     return true;
+}
+static bool svp_hdrplus_lerp(AVDynamicHDRPlus *out,const AVBufferRef *x,const AVBufferRef *y,double t,int width,int height)
+{
+    return out&&svp_hdrplus_lerp_impl(out,x,y,t,width,height);
+}
+static bool svp_hdrplus_can_lerp(const AVBufferRef *x,const AVBufferRef *y,double t,int width,int height)
+{
+    return svp_hdrplus_lerp_impl(NULL,x,y,t,width,height);
 }
 static const AVBufferRef *svp_vk_side_data(const struct mp_image *img,int type)
 {
@@ -368,9 +384,8 @@ static bool svp_vk_hdrplus_pair(const struct mp_image *a,const struct mp_image *
     memset(x.scene_max,0,sizeof(x.scene_max));memset(y.scene_max,0,sizeof(y.scene_max));
     x.scene_avg=y.scene_avg=x.max_pq_y=y.max_pq_y=x.avg_pq_y=y.avg_pq_y=0;
     memset(&x.ootf,0,sizeof(x.ootf));memset(&y.ootf,0,sizeof(y.ootf));
-    AVDynamicHDRPlus scratch;
     return pl_hdr_metadata_equal(&x,&y) &&
-        svp_hdrplus_lerp(&scratch,svp_vk_hdr10plus(a),svp_vk_hdr10plus(b),0.5,a->w,a->h);
+        svp_hdrplus_can_lerp(svp_vk_hdr10plus(a),svp_vk_hdr10plus(b),0.5,a->w,a->h);
 }
 static bool svp_vk_hdrplus_apply(struct mp_image *out,const struct mp_image *a,const struct mp_image *b,float phase)
 {
@@ -541,8 +556,7 @@ static bool svp_vk_scene_compatible(const struct mp_image *img)
     if(!ref||!ref->data||ref->size!=sizeof(AVDynamicHDRPlus)||img->dovi||
         img->params.color.transfer!=PL_COLOR_TRC_PQ||img->params.color.primaries!=PL_COLOR_PRIM_BT_2020)return false;
     const AVDynamicHDRPlus *m=(const AVDynamicHDRPlus *)ref->data;
-    AVDynamicHDRPlus checked;
-    if(!svp_hdrplus_lerp(&checked,ref,ref,0,img->w,img->h))return false;
+    if(!svp_hdrplus_can_lerp(ref,ref,0,img->w,img->h))return false;
     if(m->application_version==0)return true;
     if(m->application_version!=1||m->num_windows!=1||m->params[0].num_distribution_maxrgb_percentiles!=9)return false;
     for(unsigned j=0;j<9;j++)if(m->params[0].distribution_maxrgb[j].percentage>100||
