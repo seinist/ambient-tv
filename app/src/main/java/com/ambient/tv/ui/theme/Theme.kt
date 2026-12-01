@@ -192,9 +192,10 @@ private fun AmbientPaletteTheme(
     // Design colors stay sRGB 0–1. While the HDR window is active, scale them into
     // extended sRGB so text, surfaces and gradients sit above SDR white. Black stays black.
     fun Color.lift() = com.ambient.tv.ui.display.uiHdrHighlight(this, headroom)
-    val materialAccent = remember(accent, usableAccent, raised, headroom) {
-        visibleMaterialAccent(accent, usableAccent, raised).lift()
+    val materialDesign = remember(accent, usableAccent, raised) {
+        visibleMaterialAccent(accent, usableAccent, raised)
     }
+    val materialAccent = remember(materialDesign, headroom) { materialDesign.lift() }
     // Parent/session recomposition must not recreate typography, color-space conversions or
     // theme objects when the effective design inputs and HDR headroom have not changed.
     val tvScheme = remember(usableAccent, onAccent, background, surface, raised, headroom) {
@@ -230,7 +231,7 @@ private fun AmbientPaletteTheme(
     }
     val controls = remember(
         tvScheme.surface, tvScheme.surfaceVariant, tvScheme.onSurface, tvScheme.onSurfaceVariant,
-        tvScheme.primary, materialAccent, accentStyle, headroom,
+        tvScheme.primary, materialAccent, accentStyle, headroom, design, materialDesign,
     ) {
         controlPalette(
             surface = tvScheme.surface,
@@ -241,6 +242,7 @@ private fun AmbientPaletteTheme(
             style = accentStyle,
             headroom = headroom,
             materialAccent = materialAccent,
+            design = ControlDesignColors(surface, raised, AppOnSurface, usableAccent, materialDesign),
         )
     }
 

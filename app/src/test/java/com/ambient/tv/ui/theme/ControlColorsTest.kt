@@ -151,6 +151,45 @@ class ControlColorsTest {
         }
     }
 
+    @Test fun exactDesignInputsKeepEveryHdrControlStateAndGradientAlignedWithSdr() {
+        for ((base, raised) in surfaces) for (raw in accents) for (style in AccentStyle.entries) {
+            val accent = accessibleAccent(raw, base)
+            val material = visibleMaterialAccent(raw, accent, raised)
+            val sdr = controlPalette(base, raised, AppOnSurface, AppOnSurfaceMuted, accent, style,
+                materialAccent = material)
+            val design = ControlDesignColors(base, raised, AppOnSurface, accent, material)
+            for (gain in listOf(1.1f, 1.25f, 1.5f, 2f)) {
+                fun Color.lift() = uiHdrHighlight(this, gain)
+                val hdr = controlPalette(base.lift(), raised.lift(), AppOnSurface.lift(), AppOnSurfaceMuted.lift(),
+                    accent.lift(), style, gain, material.lift(), design)
+                for (index in 0..15) {
+                    val reference = sdr.state(index)
+                    val actual = hdr.state(index)
+                    assertEquals(reference.container.lift(), actual.container)
+                    assertEquals(reference.content.lift(), actual.content)
+                    assertEquals(reference.washOpacity, actual.washOpacity, 0f)
+                    if (reference.outline.alpha > 0f) {
+                        val expected = reference.outline.copy(alpha = 1f).lift().copy(alpha = reference.outline.alpha)
+                        assertEquals(expected, actual.outline)
+                    }
+                }
+                assertEquals(liftControlStops(sdr.materialStops, gain), hdr.materialStops)
+                assertEquals(liftControlStops(sdr.focusBorderStops, gain), hdr.focusBorderStops)
+                assertTrue(hdr.focusBorderStops.all { it.second.colorSpace == ColorSpaces.LinearExtendedSrgb })
+            }
+        }
+    }
+
+    @Test fun blackGradientStopsShareHdrColorSpaceWithoutChangingBlackOrAlpha() {
+        val stops = listOf(0f to Color.Black.copy(alpha = .25f), 1f to Color.White)
+        assertEquals(stops, liftControlStops(stops, 1f))
+        val hdr = liftControlStops(stops, 2f)
+        assertEquals(ColorSpaces.LinearExtendedSrgb, hdr[0].second.colorSpace)
+        assertEquals(0f, hdr[0].second.red, 0f)
+        assertEquals(.25f, hdr[0].second.alpha, .002f)
+        assertEquals(2f, hdr[1].second.red, .002f)
+    }
+
     @Test fun hdrFocusIsLiftedOnceAndMaterialStopsRemainInsideTheDisplayHeadroom() {
         for (headroom in listOf(1.25f, 1.5f, 2f)) for (style in AccentStyle.entries) {
             val palette = palette(surfaces.last(), Color.Cyan, style, headroom)
