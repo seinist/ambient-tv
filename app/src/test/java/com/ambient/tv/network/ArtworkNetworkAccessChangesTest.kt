@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import java.util.concurrent.atomic.AtomicInteger
@@ -68,7 +70,7 @@ class ArtworkNetworkAccessChangesTest {
             withTimeout(5_000) {
                 val channels = List(24) { Channel<Boolean>(Channel.UNLIMITED) }
                 val observers = channels.map { channel ->
-                    launch { artworkNetworkAccessChanges(shared) { state.value }.collect { channel.send(it) } }
+                    launch { artworkNetworkAccessChanges(shared.filterNotNull()) { state.value }.collect { channel.send(it) } }
                 }
                 try {
                     channels.forEach { assertEquals(false, it.receive()) }
@@ -80,10 +82,44 @@ class ArtworkNetworkAccessChangesTest {
                 } finally {
                     observers.forEach { it.cancelAndJoin() }
                 }
-                while (stops.get() != 1 || shared.replayCache.isNotEmpty()) delay(1)
+                while (stops.get() != 1 || shared.value != null) delay(1)
                 state.value = true
-                assertEquals(true, artworkNetworkAccessChanges(shared) { state.value }.first())
+                assertEquals(true, artworkNetworkAccessChanges(shared.filterNotNull()) { state.value }.first())
                 assertEquals(2, starts.get())
+            }
+        } finally { scope.cancel() }
+    }
+
+    @Test fun suspendedTileDoesNotDelayOtherTilesRecovery() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val state = MutableStateFlow(false)
+        val shared = shareArtworkNetworkChanges(state, scope)
+        val slowEntered = CompletableDeferred<Unit>()
+        val releaseSlow = CompletableDeferred<Unit>()
+        val fastValues = Channel<Boolean>(Channel.UNLIMITED)
+        try {
+            withTimeout(5_000) {
+                val slow = launch {
+                    artworkNetworkAccessChanges(shared.filterNotNull()) { state.value }.collect {
+                        slowEntered.complete(Unit)
+                        releaseSlow.await()
+                    }
+                }
+                val fast = launch {
+                    artworkNetworkAccessChanges(shared.filterNotNull()) { state.value }.collect { fastValues.send(it) }
+                }
+                try {
+                    slowEntered.await()
+                    assertEquals(false, fastValues.receive())
+                    repeat(10) {
+                        state.value = !state.value
+                        assertEquals(state.value, fastValues.receive())
+                    }
+                } finally {
+                    releaseSlow.complete(Unit)
+                    slow.cancelAndJoin()
+                    fast.cancelAndJoin()
+                }
             }
         } finally { scope.cancel() }
     }
