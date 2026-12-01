@@ -7,8 +7,9 @@ import org.junit.After
 import org.junit.Test
 
 class AudioRecoveryPolicyTest {
-    @Before fun clearCodecRejections() { AudioCodecRejects.clear() }
-    @After fun resetCodecRejections() { AudioCodecRejects.clear() }
+    private val rejects = AudioCodecRejects()
+    @Before fun clearCodecRejections() { rejects.clear() }
+    @After fun resetCodecRejections() { rejects.clear() }
 
     private val arc = AudioRouteCapabilities(passthrough = setOf("ac3"), pcmChannels = 2)
     @Test fun localIsTheDefaultEvenWhenTheVideoMustStayOnMedia3() {
@@ -78,8 +79,8 @@ class AudioRecoveryPolicyTest {
         assertEquals("aac", serverAudioTarget(options.copy(localFallback = "off"), quad, 6))
         assertEquals("aac", serverAudioTarget(options.copy(channels = "stereo"), quad, 6))
         assertEquals("eac3", serverAudioTarget(options, quad.copy(passthrough = setOf("ac3", "eac3")), 6))
-        AudioCodecRejects.reject("ac3")
-        assertEquals("aac", serverAudioTarget(options, quad, 6))
+        rejects.reject("ac3")
+        assertEquals("aac", serverAudioTarget(options, quad, 6, rejectedCodecs = rejects.snapshot()))
     }
 
     @Test fun serverFallbackRespectsNormalizedLegacyPcmLimits() {
@@ -112,14 +113,14 @@ class AudioRecoveryPolicyTest {
         val options = AudioOptions(conversionLocation = "server", output = "auto")
         val route = arc.copy(passthrough = setOf("ac3", "eac3"))
         assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
-        AudioCodecRejects.reject("E-AC3")
-        assertTrue(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
-        assertEquals("ac3", serverAudioTarget(options, route, 6))
-        AudioCodecRejects.reject("AC-3")
-        assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
-        assertEquals("aac", serverAudioTarget(options, route, 6))
-        AudioCodecRejects.clearOutputRejects()
-        assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
+        rejects.reject("E-AC3")
+        assertTrue(shouldConvertAudioOnServer(options, "eac3", 6, route, true, rejectedCodecs = rejects.snapshot()))
+        assertEquals("ac3", serverAudioTarget(options, route, 6, rejectedCodecs = rejects.snapshot()))
+        rejects.reject("AC-3")
+        assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true, rejectedCodecs = rejects.snapshot()))
+        assertEquals("aac", serverAudioTarget(options, route, 6, rejectedCodecs = rejects.snapshot()))
+        rejects.clearOutputRejects()
+        assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true, rejectedCodecs = rejects.snapshot()))
     }
 
     @Test fun serverFallbackUsesTheSameSpeakerTransportConstraintAsTheRenderer() {
@@ -165,8 +166,8 @@ class AudioRecoveryPolicyTest {
         }
         assertTrue(shouldConvertAudioOnServer(options.copy(output = "pcm"), "ac3", 6, arc, false))
         assertTrue(shouldConvertAudioOnServer(options.copy(allowedCodecs = emptyList()), "ac3", 6, arc, false))
-        AudioCodecRejects.reject("ac3")
-        assertTrue(shouldConvertAudioOnServer(options, "ac3", 6, arc, false))
+        rejects.reject("ac3")
+        assertTrue(shouldConvertAudioOnServer(options, "ac3", 6, arc, false, rejectedCodecs = rejects.snapshot()))
     }
 
     @Test fun runtimeServerRecoveryIsBoundedAndRespectsFallbackOff() {
