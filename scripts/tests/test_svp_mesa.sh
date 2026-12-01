@@ -11,6 +11,7 @@ case "$group" in
     tests=(
       'resident_vulkan::tests::resident_upstream_subpixel_filters_match_phase_planes'
       'resident_vulkan::synthesis_tests::coverage_and_sad_masks_match_upstream'
+      'resident_vulkan::synthesis_tests::quality_source_cache_matches_direct_samples_and_differences'
       'resident_vulkan::synthesis_tests::all_synthesis_equations_match_reference'
       'resident::tests::resident_motion_matches_unpruned_scalar_search'
       'motion::tests::vulkan_candidate_costs_match_cpu'
@@ -43,6 +44,9 @@ case "$group" in
   uploads)
     tests=(
       'gpu::tests::hd_staged_input_is_bounded_and_rejected_index_can_be_reused'
+      'gpu::tests::missed_readback_deadline_marks_stalled_and_retires_without_waiting'
+      'gpu::tests::identical_source_alias_survives_retirement_retry_and_reuse'
+      'gpu::tests::recycled_linear_prepass_matches_fresh_texture_with_new_pixels'
       'gpu::tests::texture_upload_round_trip_at_video_resolutions'
     ) ;;
   *) echo "Unknown Mesa test group: $group" >&2; exit 2 ;;
