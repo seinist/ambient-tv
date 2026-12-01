@@ -154,7 +154,8 @@ fun BoxScope.TvhReferencePlayerChrome(
         // position (pause, buffering, or a stream with no meaningful transport clock).
         val liveClock = if (source.isLive && (nowEvent != null || timeshiftAnchor != null))
             rememberTvhLiveClock(source.url, timeshiftAnchor).value else null
-        val nowMs = liveClock?.wallMs ?: System.currentTimeMillis()
+        // The timer triggers recomposition; actual transport ticks still use the precise wall time.
+        val nowMs = System.currentTimeMillis()
         val nowSeconds = nowMs / 1000L
         val liveEventDurationMs = nowEvent?.durationSeconds?.times(1000L) ?: 0L
         val liveEventPositionMs = nowEvent?.let {
