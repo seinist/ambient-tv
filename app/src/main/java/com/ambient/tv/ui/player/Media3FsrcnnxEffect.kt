@@ -150,6 +150,75 @@ internal fun media3FsrcnnxFusedFeatures(passes: List<Media3FsrcnnxPass>): Pair<I
     return count to fragment
 }
 
+/** Share taps only within one independent mapping layer; retain original FP16 boundaries. */
+internal fun media3FsrcnnxFusedMapping(passes: List<Media3FsrcnnxPass>, layer: Int): Pair<Int, String>? {
+    val count = when (passes.size) { 14 -> 2; 26 -> 4; else -> return null }
+    if (layer !in 1..4) return null
+    val start = layer * count
+    val group = passes.subList(start, start + count)
+    val bindings = group.first().bindings
+    val expectedInputs = List(count) { i ->
+        (when (layer) { 1 -> "FEATURE"; 2, 4 -> "MODEL2"; else -> "MODEL" }) + (i + 1)
+    }
+    if (bindings != expectedInputs) return null
+    val number = """-?\d+\.\d+"""
+    val vec = List(4) { number }.joinToString(",")
+    val matrix = List(16) { number }.joinToString(",")
+    val biasPattern = Regex("""vec4 res = vec4\(($vec)\);""")
+    val tapPattern = Regex("""res \+= mat4\(($matrix)\) \* ([A-Z][A-Z0-9]*)_texOff\(vec2\((-?\d+),(-?\d+)\)\);""")
+    val activationPattern = Regex("""res = max\(res, vec4\(0\.0\)\) \+ vec4\(($vec)\) \* min\(res, vec4\(0\.0\)\);""")
+    val taps = count * 9
+    val biases = ArrayList<String>(count)
+    val terms = ArrayList<List<String>>(count)
+    val activations = ArrayList<String>(count)
+    for ((i, pass) in group.withIndex()) {
+        val expectedSave = (if (layer % 2 == 1) "MODEL2" else "MODEL") + (i + 1)
+        if (pass.description != "mapping " + layer + "_" + (i + 1) ||
+            pass.save != expectedSave || pass.bindings != bindings || expectedSave in bindings) return null
+        val lines = pass.body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (lines.size != taps + 6 || lines[0] != "vec4 hook()" || lines[1] != "{" ||
+            lines[taps + 4] != "return res;" || lines[taps + 5] != "}") return null
+        biases += biasPattern.matchEntire(lines[2])?.groupValues?.get(1) ?: return null
+        val coefficients = ArrayList<String>(taps)
+        for (tap in 0 until taps) {
+            val m = tapPattern.matchEntire(lines[3 + tap]) ?: return null
+            val pos = tap / count
+            if (m.groupValues[2] != bindings[tap % count] ||
+                m.groupValues[3].toIntOrNull() != pos / 3 - 1 ||
+                m.groupValues[4].toIntOrNull() != pos % 3 - 1) return null
+            coefficients += m.groupValues[1]
+        }
+        terms += coefficients
+        activations += activationPattern.matchEntire(lines[taps + 3])?.groupValues?.get(1) ?: return null
+    }
+    return count to buildString {
+        append(media3FsrcnnxFragment(group.first()).substringBefore("#define")
+            .replace("#version 100", "#version 300 es").replace("varying vec2", "in vec2"))
+        for (i in 0 until count) append("layout(location = ").append(i)
+            .append(") out vec4 feature").append(i).append(";\n")
+        append("void main() {\n")
+        for (i in 0 until count) append("vec4 res").append(i)
+            .append(" = vec4(").append(biases[i]).append(");\n")
+        append("vec4 sampleFeature;\n")
+        for (tap in 0 until taps) {
+            val pos = tap / count
+            append("sampleFeature = texture(u").append(bindings[tap % count])
+                .append(", clamp(vTexSamplingCoord + vec2(vec2(")
+                .append(pos / 3 - 1).append(",").append(pos % 3 - 1)
+                .append(")) / uInputSize, vec2(0.0), vec2(1.0)));\n")
+            for (i in 0 until count) append("res").append(i).append(" += mat4(")
+                .append(terms[i][tap]).append(") * sampleFeature;\n")
+        }
+        for (i in 0 until count) {
+            append("res").append(i).append(" = max(res").append(i)
+                .append(", vec4(0.0)) + vec4(").append(activations[i])
+                .append(") * min(res").append(i).append(", vec4(0.0));\n")
+            append("feature").append(i).append(" = res").append(i).append(";\n")
+        }
+        append("}\n")
+    }
+}
+
 /** Candidate MRT FBO owns no textures. Only the draw binding changes, even on failure. */
 private fun media3FsrcnnxFeatureFbo(textures: IntArray): Int {
     require(textures.size in 2..4 && textures.distinct().size == textures.size)
@@ -214,6 +283,7 @@ internal class Media3FsrcnnxEffect(
     private val preferRedPrediction: Boolean = true,
     // Qualification-only until same-device pixel parity and sustained GPU gain are established.
     private val preferFusedFeatures: Boolean = false,
+    private val preferFusedMapping: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) ==
@@ -227,7 +297,8 @@ internal class Media3FsrcnnxEffect(
         val source = context.resources.openRawResource(resource).bufferedReader().use { it.readText() }
         val passes = media3FsrcnnxPasses(source)
             ?: throw VideoFrameProcessingException("Invalid FSRCNNX shader: " + key)
-        return Media3FsrcnnxShaderProgram(passes, outputWidth, outputHeight, preferRedPrediction, preferFusedFeatures)
+        return Media3FsrcnnxShaderProgram(passes, outputWidth, outputHeight, preferRedPrediction,
+            preferFusedFeatures, preferFusedMapping)
     }
 }
 
@@ -237,6 +308,7 @@ internal class Media3FsrcnnxShaderProgram(
     private val targetHeight: Int,
     private val preferRedPrediction: Boolean,
     preferFusedFeatures: Boolean = false,
+    preferFusedMapping: Boolean = false,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
     private val texturePasses = passes.map { Media3TexturePass(it.bindings, it.save) }
     private val textureSlots = media3TextureSlotPlan(texturePasses)
@@ -244,19 +316,43 @@ internal class Media3FsrcnnxShaderProgram(
     private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
     private val shaderResources = Media3ShaderResources()
     private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
-    private val fused = if (preferFusedFeatures) {
-        check(media3CurrentGlCapabilities().es3) { "FSRCNNX MRT needs GLES3" }
-        requireNotNull(media3FsrcnnxFusedFeatures(passes)) { "Unrecognized FSRCNNX feature layer" }
-    } else null
-    private val fusedCount = fused?.first ?: 0
-    private val fusedProgram = fused?.let { (_, fragment) ->
-        Media3GraphPass.create(shaderResources, vertices, fragment, listOf("uLUMA"),
-            booleanArrayOf(true), vertex = NNEDI3_VERTEX_ES3, sizeName = "uInputSize")
+    private class FusedGroup(val start: Int, val count: Int, val program: Media3GraphPass) {
+        var fbo = 0
     }
-    internal val usesFusedFeatures: Boolean get() = fusedProgram != null && featureFbo != 0
+
+    private val fusedGroups: Map<Int, FusedGroup> = shaderResources.build {
+        if (preferFusedFeatures || preferFusedMapping) {
+            check(media3CurrentGlCapabilities().es3) { "FSRCNNX MRT needs GLES3" }
+        }
+        val groups = linkedMapOf<Int, FusedGroup>()
+        fun add(start: Int, candidate: Pair<Int, String>) {
+            val (count, fragment) = candidate
+            val inputs = inputSlots[start]
+            val outputs = IntArray(count) { textureSlots.slotByPass[start + it] }
+            check(outputs.distinct().size == count && outputs.all { it >= 0 && it !in inputs })
+            check((start until start + count).all { inputSlots[it].contentEquals(inputs) })
+            val program = Media3GraphPass.create(this, vertices, fragment, samplerNames[start],
+                BooleanArray(inputs.size) { inputs[it] < 0 }, vertex = NNEDI3_VERTEX_ES3,
+                sizeName = "uInputSize")
+            groups[start] = FusedGroup(start, count, program)
+        }
+        if (preferFusedFeatures) add(0, requireNotNull(media3FsrcnnxFusedFeatures(passes)))
+        if (preferFusedMapping) {
+            val count = if (passes.size == 14) 2 else 4
+            for (layer in 1..4) add(layer * count, requireNotNull(media3FsrcnnxFusedMapping(passes, layer)))
+        }
+        groups
+    }
+    private val groupedPasses = BooleanArray(passes.size).also { covered ->
+        for (group in fusedGroups.values) for (index in group.start until group.start + group.count) {
+            covered[index] = true
+        }
+    }
+    internal val usesFusedFeatures: Boolean get() = fusedGroups[0]?.fbo?.let { it != 0 } == true
+    internal val fusedMappingLayers: Int get() = fusedGroups.values.count { it.start != 0 && it.fbo != 0 }
     private val programs: List<Media3GraphPass?> = shaderResources.build {
         passes.mapIndexed { index, pass ->
-            if (index < fusedCount) null else Media3GraphPass.create(this, vertices, media3FsrcnnxFragment(pass), samplerNames[index],
+            if (groupedPasses[index]) null else Media3GraphPass.create(this, vertices, media3FsrcnnxFragment(pass), samplerNames[index],
                 BooleanArray(inputSlots[index].size) { inputSlots[index][it] < 0 }, sizeName = "uInputSize")
         }
     }
@@ -280,7 +376,6 @@ void main() {
     }
     private val targets = mutableListOf<Media3Intermediate>()
     private var prediction: Media3Intermediate? = null
-    private var featureFbo = 0
     // Read only during qualification, after successful configure on this GL thread.
     internal val predictionFormat: Media3IntermediateFormat
         get() = checkNotNull(checkNotNull(prediction).format)
@@ -325,23 +420,22 @@ void main() {
                     allowCompatibleFallback = true)
                 else media3Intermediate(width * 2, height * 2, false, capabilities)
             }, Media3Intermediate::release)
-            if (fusedProgram != null) {
-                val slots = IntArray(fusedCount) { textureSlots.slotByPass[it] }
-                check(slots.distinct().size == fusedCount)
+            for (group in fusedGroups.values) {
+                val slots = IntArray(group.count) { textureSlots.slotByPass[group.start + it] }
                 check(slots.all { targets[it].format == Media3IntermediateFormat.RGBA16F })
-                featureFbo = owner.acquire({
-                    media3FsrcnnxFeatureFbo(IntArray(fusedCount) { targets[slots[it]].texture })
+                group.fbo = owner.acquire({
+                    media3FsrcnnxFeatureFbo(IntArray(group.count) { targets[slots[it]].texture })
                 }, GlUtil::deleteFbo)
-                fusedProgram.configure(width, height)
             }
-            for (index in fusedCount until programs.size) {
-                val program = checkNotNull(programs[index])
+            fun configurePass(index: Int, program: Media3GraphPass) {
                 program.configure(width, height)
                 for (unit in inputSlots[index].indices) {
                     val slot = inputSlots[index][unit]
                     if (slot >= 0) program.setTexture(unit, targets[slot].texture)
                 }
             }
+            for (group in fusedGroups.values) configurePass(group.start, group.program)
+            for (index in programs.indices) programs[index]?.let { configurePass(index, it) }
             compose.configure(width, height)
             compose.setTexture(1, checkNotNull(prediction).texture)
         } catch (t: Throwable) {
@@ -355,16 +449,18 @@ void main() {
         try {
             frameTargets.render(es3) {
                 media3LinearFilter(inputTexId)
-                if (fusedProgram != null) {
-                    focus(featureFbo, width, height)
-                    fusedProgram.draw(inputTexId)
-                }
-                for (index in fusedCount until programs.size) {
+                for (index in programs.indices) {
+                    val group = fusedGroups[index]
+                    if (group != null) {
+                        focus(group.fbo, width, height)
+                        group.program.draw(inputTexId)
+                        continue
+                    }
+                    val program = programs[index] ?: continue
                     val last = index == passes.lastIndex
                     val out = if (last) checkNotNull(prediction) else targets[textureSlots.slotByPass[index]]
-                    focus(out.fbo,
-                        if (last) width * 2 else width, if (last) height * 2 else height)
-                    checkNotNull(programs[index]).draw(inputTexId)
+                    focus(out.fbo, if (last) width * 2 else width, if (last) height * 2 else height)
+                    program.draw(inputTexId)
                 }
                 output()
                 media3LinearFilter(checkNotNull(prediction).texture)
@@ -380,7 +476,7 @@ void main() {
         targetResources = null
         targets.clear()
         prediction = null
-        featureFbo = 0
+        for (group in fusedGroups.values) group.fbo = 0
         old?.release()
     }
 

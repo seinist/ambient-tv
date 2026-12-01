@@ -47,7 +47,9 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             val size = program.configure(width, width)
             val predictionFormat = (program as? Media3FsrcnnxShaderProgram)?.predictionFormat
             if (label.endsWith("MRT candidate")) {
-                check((program as Media3FsrcnnxShaderProgram).usesFusedFeatures)
+                val graph = program as Media3FsrcnnxShaderProgram
+                check(graph.usesFusedFeatures)
+                check(graph.fusedMappingLayers == if ("mapping" in label) 4 else 0)
             }
             check(size.width == expected && size.height == expected) {
                 label + " output " + size.width + "x" + size.height + ", expected " + expected
@@ -140,6 +142,14 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                             "$key feature MRT changed output pixels"
                         }
                         log("PASS $key feature MRT parity: $sourceSize to $outputSize")
+                        val full = execute("$key feature and mapping MRT candidate",
+                            Media3FsrcnnxEffect(key, outputSize, outputSize, preferRedPrediction = false,
+                                preferFusedFeatures = true, preferFusedMapping = true),
+                            sourceSize, outputSize, patterned = true)
+                        check(reference.second == full.second && reference.first.contentEquals(full.first)) {
+                            "$key mapping MRT changed output pixels"
+                        }
+                        log("PASS $key mapping MRT parity: $sourceSize to $outputSize")
                     }
                 }
             } else log("SKIP FSRCNNX feature MRT: needs GLES3")

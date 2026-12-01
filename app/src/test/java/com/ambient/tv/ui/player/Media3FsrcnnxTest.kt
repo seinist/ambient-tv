@@ -87,6 +87,44 @@ class Media3FsrcnnxTest {
         assertNull(media3FsrcnnxFusedFeatures(requireNotNull(media3FsrcnnxPasses(model(14)))))
     }
 
+    @Test fun fusedMappingRetainsAllFourLayersAndIndependentPRelu() {
+        val files = requireNotNull(File("src/main/res/raw").listFiles())
+            .filter { it.name.startsWith("quality_fsrcnnx") && it.name.endsWith(".glsl") }
+        assertEquals(2, files.size)
+        for (file in files) {
+            val passes = requireNotNull(media3FsrcnnxPasses(file.readText()))
+            val count = if (passes.size == 14) 2 else 4
+            val plan = passes.map { Media3TexturePass(it.bindings, it.save) }
+            val slots = media3TextureSlotPlan(plan)
+            val inputs = media3TextureInputSlots(plan, slots, "LUMA")
+            for (layer in 1..4) {
+                val (actualCount, shader) = requireNotNull(media3FsrcnnxFusedMapping(passes, layer))
+                assertEquals(count, actualCount)
+                assertEquals(count * 9, Regex("sampleFeature = texture\\(").findAll(shader).count())
+                val start = layer * count
+                val outputSlots = (start until start + count).map { slots.slotByPass[it] }
+                assertEquals(count, outputSlots.distinct().size)
+                assertTrue(outputSlots.none { it in inputs[start] })
+                for (i in 0 until count) {
+                    val original = passes[start + i].body.lineSequence().filter { it.startsWith("res += ") }
+                        .map { it.substringBefore(" * ") }.toList()
+                    val generated = shader.lineSequence().filter { it.startsWith("res" + i + " += ") }
+                        .map { it.substringBefore(" * sampleFeature").replaceFirst("res" + i, "res") }.toList()
+                    assertEquals(original, generated)
+                    val activation = passes[start + i].body.lineSequence().single { it.startsWith("res = max") }
+                    assertTrue(shader.contains(activation.replace(Regex("\\bres\\b"), "res" + i)))
+                    assertTrue(inputs[start + i].contentEquals(inputs[start]))
+                }
+                val malformed = passes.toMutableList()
+                malformed[start] = malformed[start].copy(body = malformed[start].body
+                    .replaceFirst("vec2(-1,-1)", "vec2(0,-1)"))
+                assertNull(media3FsrcnnxFusedMapping(malformed, layer))
+            }
+            assertNull(media3FsrcnnxFusedMapping(passes, 0))
+            assertNull(media3FsrcnnxFusedMapping(passes, 5))
+        }
+    }
+
     @Test fun invalidBindOrderOrMalformedShaderFailsClosed() {
         val valid = model(14)
         assertNull(media3FsrcnnxPasses(valid.replace("//!BIND MODEL1", "//!BIND UNKNOWN")))
