@@ -12,7 +12,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from prepare_mpv_placebo_fbo import transform, prepare, REPLACEMENTS
+from prepare_mpv_placebo_fbo import transform, prepare, REPLACEMENTS, LEGACY_REPLACEMENTS
 
 STUB = r'''
 #define _POSIX_C_SOURCE 200809L
@@ -302,6 +302,19 @@ static void check_edges(void){
     fail_next=1;assert(!old_get_fbo(&p,640,360,NULL,0,0));
     fail_next=1;assert(!new_get_fbo(&q,640,360,NULL,0,0));
     assert(a.fbos[0].num==5&&b.fbos[0].num==5&&q.ambient_fbo_first_unused==4&&!ub[4]);
+    // The pinned implementation dereferences the empty entry on retry.
+    // The optimized pool must remain bounded and recover without changing
+    // the selection of valid textures.
+    fail_next=1;assert(!new_get_fbo(&q,640,360,NULL,0,0));
+    assert(b.fbos[0].num==5&&q.ambient_fbo_first_unused==4&&!ub[4]);
+    assert(new_get_fbo(&q,640,360,NULL,0,0)==b.fbos[0].elem[4]);
+    assert(b.fbos[0].num==5&&q.ambient_fbo_first_unused==5&&ub[4]);
+    new_begin(&q,sizeof(ub));
+    free(b.fbos[0].elem[0]);b.fbos[0].elem[0]=NULL;
+    assert(new_get_fbo(&q,640,360,NULL,0,0)==b.fbos[0].elem[3]);
+    assert(q.ambient_fbo_first_unused==0);
+    for(int i=0;i<4;i++)assert(new_get_fbo(&q,640,360,NULL,0,0));
+    assert(b.fbos[0].num==5&&q.ambient_fbo_first_unused==5&&ub[0]);
     clear(&a);clear(&b);
     puts("format owner/cache and failed append edges passed");
 }
@@ -338,6 +351,12 @@ class MpvPlaceboFboTest(unittest.TestCase):
             before = path.stat().st_mtime_ns
             prepare(source)
             self.assertEqual(path.stat().st_mtime_ns, before)
+            legacy = PINNED
+            for old, new in LEGACY_REPLACEMENTS:
+                legacy = legacy.replace(old, new)
+            path.write_text(legacy)
+            prepare(source)
+            self.assertEqual(path.read_text(), transform(PINNED))
             for old, new in REPLACEMENTS:
                 for broken in (PINNED.replace(old, ''), PINNED + old,
                                transform(PINNED).replace(new, old)):
