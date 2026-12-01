@@ -14,8 +14,6 @@ import org.junit.Test
 
 /** Multichannel/passthrough fixes: TV routes, forced channels, summaries and server targets. */
 class AudioMultichannelTest {
-    @Before fun clearCodecRejections() { AudioCodecRejects.clear() }
-    @After fun resetCodecRejections() { AudioCodecRejects.clear() }
 
     private val ac3 = AudioFormat.ENCODING_AC3
     private val eac3 = AudioFormat.ENCODING_E_AC3
@@ -253,7 +251,7 @@ class AudioMultichannelTest {
     }
 
     @Test fun serverPrefersEac3WhenPcmWouldDownmixAndTheOutputConfirmsIt() {
-        AudioCodecRejects.clear()
+
         val arc = AudioRouteCapabilities(setOf("eac3"), 2, false, "tv")
         assertEquals("eac3", serverAudioTarget(AudioOptions(output = "source"), arc, 6, sourcePassthrough = true))
         // Passthrough switched off: stays PCM.
