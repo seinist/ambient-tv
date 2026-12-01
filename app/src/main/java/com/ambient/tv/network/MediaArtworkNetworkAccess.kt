@@ -17,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import okhttp3.HttpUrl
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Provider
@@ -75,7 +76,7 @@ class MediaArtworkNetworkAccess @Inject constructor(
             combine(availability.changes,
                 serverGate.get().state.map { it.pendingSystems }.distinctUntilChanged()) { health, pending -> health to pending },
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        )
+        ).filterNotNull()
     }
 
     fun blocked(model: Any?, headers: Map<String, String> = emptyMap()): Boolean =
