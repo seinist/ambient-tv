@@ -231,6 +231,9 @@ internal class Media3ComputeDispatch(
     val output: Media3ComputeTexture,
     val groupsX: Int,
     val groupsY: Int,
+    // Texture bindings are context state, not program state. Only the units
+    // whose texture differs from the preceding dispatch need a new bind.
+    val bindUnits: IntArray,
 )
 
 /** Resolve the model's names and dispatch geometry once for the newly allocated targets. */
@@ -238,14 +241,28 @@ internal fun media3ComputeDispatches(
     passes: List<Media3ComputePass>,
     textures: Map<String, Media3ComputeTexture>,
     finalImage: Media3ComputeTexture,
-): Array<Media3ComputeDispatch> = passes.map { pass ->
-    val output = pass.save?.let(textures::getValue) ?: finalImage
-    Media3ComputeDispatch(
-        pass.bindings.map(textures::getValue).toTypedArray(), output,
-        ceil(output.width.toDouble() / pass.tileWidth).toInt(),
-        ceil(output.height.toDouble() / pass.tileHeight).toInt(),
-    )
-}.toTypedArray()
+): Array<Media3ComputeDispatch> {
+    // Start unknown for every frame: prepareLuma and other Media3 effects may
+    // have changed any binding since the previous frame. This plan is valid
+    // only inside the uninterrupted compute loop.
+    val bound = IntArray(passes.maxOfOrNull { it.bindings.size } ?: 0) { -1 }
+    return passes.map { pass ->
+        val output = pass.save?.let(textures::getValue) ?: finalImage
+        val inputs = pass.bindings.map(textures::getValue).toTypedArray()
+        val bindUnits = inputs.indices.filter { unit ->
+            val texture = inputs[unit].texture
+            val changed = bound[unit] != texture
+            bound[unit] = texture
+            changed
+        }.toIntArray()
+        Media3ComputeDispatch(
+            inputs, output,
+            ceil(output.width.toDouble() / pass.tileWidth).toInt(),
+            ceil(output.height.toDouble() / pass.tileHeight).toInt(),
+            bindUnits,
+        )
+    }.toTypedArray()
+}
 
 /** A physical RGBA16F slot has one immutable size for the entire configuration. */
 internal class Media3NeuralTargetPlan(val slotByPass: IntArray, val slotSizes: List<Pair<Int, Int>>)
@@ -412,6 +429,9 @@ private class Media3NeuralComputeProgram(
     private var height = 1
     private var luma: Media3Intermediate? = null
     private var finalImage: Media3NeuralStorage? = null
+    // BaseGlShaderProgram invokes the GL lifecycle on its processing thread.
+    private val framebufferState = IntArray(1)
+    private val viewportState = IntArray(4)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         // A linked shader program owns one GL context. Media3 recreates the
@@ -492,10 +512,10 @@ private class Media3NeuralComputeProgram(
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val framebuffer = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0)
-        }[0]
-        val viewport = IntArray(4).also { GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0) }
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
+        val framebuffer = framebufferState[0]
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewportState, 0)
+        val viewport = viewportState
         try {
             val lumaTarget = checkNotNull(luma)
             val prediction = checkNotNull(finalImage)
@@ -503,11 +523,15 @@ private class Media3NeuralComputeProgram(
             prepareLuma.use()
             prepareLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
             media3DrawQuad(prepareLuma)
+            var activeUnit = -1
             for (i in dispatches.indices) {
                 val dispatch = dispatches[i]
                 GLES31.glUseProgram(compute[i].id)
-                for (unit in dispatch.inputs.indices) {
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                for (unit in dispatch.bindUnits) {
+                    if (activeUnit != unit) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                        activeUnit = unit
+                    }
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dispatch.inputs[unit].texture)
                 }
                 GLES31.glBindImageTexture(0, dispatch.output.texture, 0, false, 0,
@@ -516,6 +540,12 @@ private class Media3NeuralComputeProgram(
                 GLES31.glMemoryBarrier(GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
                     GLES31.GL_TEXTURE_FETCH_BARRIER_BIT)
                 GlUtil.checkGlError()
+            }
+            // Preserve the previous loop's final active texture unit for the
+            // following fragment pass, even when its last bind was redundant.
+            val lastUnit = dispatches.lastOrNull()?.inputs?.lastIndex ?: -1
+            if (lastUnit >= 0 && activeUnit != lastUnit) {
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + lastUnit)
             }
             GlUtil.focusFramebufferUsingCurrentContext(framebuffer, viewport[2], viewport[3])
             media3LinearFilter(prediction.texture)

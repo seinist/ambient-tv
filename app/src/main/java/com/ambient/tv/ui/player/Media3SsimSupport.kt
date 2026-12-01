@@ -22,8 +22,8 @@ internal abstract class Media3SsimProgram : BaseGlShaderProgram(
     /* useHighPrecisionColorComponents= */ false, /* texturePoolCapacity= */ 1,
 ) {
     private val targets = mutableListOf<Media3Intermediate>()
-    protected fun newTarget(width: Int, height: Int): Media3Intermediate =
-        media3SsimIntermediate(width, height).also { targets.add(it) }
+    protected fun newTarget(width: Int, height: Int, capabilities: Media3GlCapabilities): Media3Intermediate =
+        media3SsimIntermediate(width, height, capabilities).also { targets.add(it) }
 
     protected fun clearTargets() {
         targets.forEach(Media3Intermediate::release)

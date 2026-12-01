@@ -186,12 +186,13 @@ void main() {
         if (inputWidth.toLong() * 2L > maxTex || inputHeight.toLong() * 2L > maxTex)
             throw VideoFrameProcessingException("FSRCNNX prediction exceeds maximum texture size")
         try {
+            val capabilities = media3CurrentGlCapabilities()
             repeat(textureSlots.slotCount) {
-                targets += media3SsimIntermediate(width, height)
+                targets += media3SsimIntermediate(width, height, capabilities)
             }
             // SUBCONV1 predicts a true 2x luma plane; interpolation to the display happens
             // only after the learned subpixel shuffle, never inside its feature maps.
-            prediction = media3Intermediate(width * 2, height * 2, false)
+            prediction = media3Intermediate(width * 2, height * 2, false, capabilities)
             val inputSize = floatArrayOf(width.toFloat(), height.toFloat())
             for (index in programs.indices) {
                 val program = programs[index]

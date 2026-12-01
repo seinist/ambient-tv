@@ -64,10 +64,11 @@ private class Media3SsimDownShaderProgram(
         outWidth = width
         outHeight = height
         try {
-            horizontal = newTarget(outWidth, inputHeight)
-            baseline = newTarget(outWidth, outHeight)
-            moment = newTarget(outWidth, outHeight)
-            localStats = newTarget(outWidth, outHeight)
+            val capabilities = media3CurrentGlCapabilities()
+            horizontal = newTarget(outWidth, inputHeight, capabilities)
+            baseline = newTarget(outWidth, outHeight, capabilities)
+            moment = newTarget(outWidth, outHeight, capabilities)
+            localStats = newTarget(outWidth, outHeight, capabilities)
             commands = arrayOf(
                 SsimResizeCommand(null, horizontal, inputWidth, inputHeight,
                     outWidth, inputHeight, true, 0f, 0.5f, 1f, 0f),

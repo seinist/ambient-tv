@@ -78,10 +78,11 @@ private class Media3SsimSuperShaderProgram(
             this.inputHeight = inputHeight
             outWidth = result.width
             outHeight = result.height
-            enlarged = newTarget(outWidth, outHeight)
-            lowHorizontal = newTarget(outWidth, inputHeight)
-            low = newTarget(inputWidth, inputHeight)
-            localVariance = newTarget(inputWidth, inputHeight)
+            val capabilities = media3CurrentGlCapabilities()
+            enlarged = newTarget(outWidth, outHeight, capabilities)
+            lowHorizontal = newTarget(outWidth, inputHeight, capabilities)
+            low = newTarget(inputWidth, inputHeight, capabilities)
+            localVariance = newTarget(inputWidth, inputHeight, capabilities)
             commands = arrayOf(
                 SsimResizeCommand(enlarged, lowHorizontal, outWidth, outHeight,
                     outWidth, inputHeight, false, 0.334f, 0.333f, 0f, 1f),

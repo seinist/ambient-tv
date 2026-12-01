@@ -198,8 +198,9 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
         this.inputHeight = inputHeight
         val (w, h) = media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight)
         try {
+            val capabilities = media3CurrentGlCapabilities()
             repeat(textureSlots.slotCount) {
-                featureTargets += media3SsimIntermediate(inputWidth, inputHeight)
+                featureTargets += media3SsimIntermediate(inputWidth, inputHeight, capabilities)
             }
             val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
             for (index in programs.indices) {
@@ -214,7 +215,7 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
             if (w != inputWidth * 2 || h != inputHeight * 2) {
                 // The model always predicts a 2x feature grid. Its result is fitted to the
                 // actual panel with linear RGB; this never forces the display past its mode.
-                fitTarget = media3Intermediate(inputWidth * 2, inputHeight * 2, false)
+                fitTarget = media3Intermediate(inputWidth * 2, inputHeight * 2, false, capabilities)
             }
             configured = true
         } catch (t: Throwable) {

@@ -51,75 +51,137 @@ internal fun media3HalfFloatPasses(passCount: Int, lowEndDevice: Boolean, reduce
 internal fun media3IntermediatePrecision(useHdr: Boolean): Boolean =
     useHdr || (Media3ChainPrecision.halfFloatPasses && media3HalfFloatRenderable())
 
-@Volatile private var halfFloatRenderable: Boolean? = null
+/** Immutable capability snapshot for one allocation batch on the current GL thread. */
+internal data class Media3GlCapabilities(
+    val es3: Boolean,
+    val halfFloatPool: Boolean,
+    val halfFloatTarget: Boolean,
+)
 
-/** GL thread only; one GPU per process, so the answer is cached. */
-internal fun media3HalfFloatRenderable(): Boolean = halfFloatRenderable ?: run {
-    val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
-    val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
+internal fun media3GlCapabilities(version: String, extensions: String): Media3GlCapabilities {
     val es3 = version.contains("OpenGL ES 3")
-    (es3 && ("GL_EXT_color_buffer_half_float" in extensions || "GL_EXT_color_buffer_float" in extensions))
-        .also { halfFloatRenderable = it }
+    // Extension strings are space-delimited. Do not accept partial extension names.
+    val tokens = " $extensions "
+    val half = " GL_EXT_color_buffer_half_float " in tokens
+    val float = " GL_EXT_color_buffer_float " in tokens
+    val renderable = half || (es3 && float)
+    val filterable = es3 || (" GL_OES_texture_half_float " in tokens &&
+        " GL_OES_texture_half_float_linear " in tokens)
+    return Media3GlCapabilities(es3, es3 && renderable, renderable && filterable)
 }
+
+internal fun media3CurrentGlCapabilities(): Media3GlCapabilities = media3GlCapabilities(
+    GLES20.glGetString(GLES20.GL_VERSION).orEmpty(),
+    GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty(),
+)
+
+/** Read the current context, not a process-wide result from a possibly destroyed context. */
+internal fun media3HalfFloatRenderable(): Boolean = media3CurrentGlCapabilities().halfFloatPool
 
 /** A render target between passes: texture and its framebuffer. */
 internal class Media3Intermediate(val texture: Int, val fbo: Int) {
     fun release() {
-        GlUtil.deleteFbo(fbo)
-        GlUtil.deleteTexture(texture)
+        try {
+            GlUtil.deleteFbo(fbo)
+        } finally {
+            GlUtil.deleteTexture(texture)
+        }
     }
 }
 
 /**
  * Half-float target where the context can render to and filter it (MPV keeps its intermediate
  * passes at 16 bit too), else RGBA8. [highPrecision] (HDR chains) always uses Media3's own.
+ * Share [capabilities] only within a synchronous allocation batch in the same context.
  */
-internal fun media3Intermediate(width: Int, height: Int, highPrecision: Boolean): Media3Intermediate {
-    if (!highPrecision) halfFloatTexture(width, height)?.let { return it }
+internal fun media3Intermediate(
+    width: Int, height: Int, highPrecision: Boolean,
+    capabilities: Media3GlCapabilities = media3CurrentGlCapabilities(),
+): Media3Intermediate {
+    if (!highPrecision) halfFloatTexture(width, height, capabilities)?.let { return it }
     return try {
         val texture = GlUtil.createTexture(width, height, highPrecision)
-        Media3Intermediate(texture, GlUtil.createFboForTexture(texture))
+        var transferred = false
+        try {
+            val fbo = media3CreateFramebuffer(texture, capabilities.es3)
+                ?: throw VideoFrameProcessingException("Intermediate framebuffer incomplete")
+            val result = Media3Intermediate(texture, fbo)
+            transferred = true
+            result
+        } finally {
+            if (!transferred) GlUtil.deleteTexture(texture)
+        }
     } catch (e: GlUtil.GlException) {
         throw VideoFrameProcessingException(e)
     }
 }
 
 /** SSim correction stores variances and contrast ratios which cannot be represented in RGBA8. */
-internal fun media3SsimIntermediate(width: Int, height: Int): Media3Intermediate =
-    halfFloatTexture(width, height)
+internal fun media3SsimIntermediate(
+    width: Int, height: Int,
+    capabilities: Media3GlCapabilities = media3CurrentGlCapabilities(),
+): Media3Intermediate =
+    halfFloatTexture(width, height, capabilities)
         ?: throw VideoFrameProcessingException("SSim needs a renderable half-float texture")
 
-private fun halfFloatTexture(width: Int, height: Int): Media3Intermediate? {
-    val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
-    val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
-    val es3 = version.contains("OpenGL ES 3")
-    val renderable = "GL_EXT_color_buffer_half_float" in extensions || (es3 && "GL_EXT_color_buffer_float" in extensions)
-    val usable = renderable && (es3 || ("GL_OES_texture_half_float" in extensions && "GL_OES_texture_half_float_linear" in extensions))
-    if (!usable) return null
-    val texture = IntArray(1).also { GLES20.glGenTextures(1, it, 0) }[0]
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-    if (es3) {
-        // Neural compute passes bind these targets as writable images. GLES requires
-        // immutable storage for image bindings; every resize creates a fresh texture.
-        GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, width, height)
-    } else {
-        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GL_HALF_FLOAT_OES, null)
+private fun halfFloatTexture(
+    width: Int, height: Int, capabilities: Media3GlCapabilities,
+): Media3Intermediate? {
+    if (!capabilities.halfFloatTarget) return null
+    val name = IntArray(1)
+    GLES20.glGenTextures(1, name, 0)
+    val texture = name[0]
+    var transferred = false
+    try {
+        // Never attach texture zero, or accept a generation error as a valid target.
+        val generated = GLES20.glGetError() == GLES20.GL_NO_ERROR
+        if (texture == 0 || !generated) return null
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        if (capabilities.es3) {
+            // Compute image bindings require immutable storage.
+            GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, width, height)
+        } else {
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0,
+                GLES20.GL_RGBA, GL_HALF_FLOAT_OES, null)
+        }
+        if (GLES20.glGetError() != GLES20.GL_NO_ERROR) return null
+        val fbo = media3CreateFramebuffer(texture, capabilities.es3) ?: return null
+        val result = Media3Intermediate(texture, fbo)
+        transferred = true
+        return result
+    } finally {
+        if (!transferred && texture != 0) GLES20.glDeleteTextures(1, name, 0)
     }
-    val previousFbo = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0) }[0]
-    val fbo = IntArray(1).also { GLES20.glGenFramebuffers(1, it, 0) }[0]
-    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
-    GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, texture, 0)
-    val complete = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE &&
-        GLES20.glGetError() == GLES20.GL_NO_ERROR
-    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, previousFbo)
-    if (complete) return Media3Intermediate(texture, fbo)
-    GLES20.glDeleteFramebuffers(1, intArrayOf(fbo), 0)
-    GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
-    return null
+}
+
+/** Allocate only a draw FBO on ES3; leave an independently bound read FBO untouched. */
+private fun media3CreateFramebuffer(texture: Int, es3: Boolean): Int? {
+    val target = if (es3) GLES30.GL_DRAW_FRAMEBUFFER else GLES20.GL_FRAMEBUFFER
+    val previous = IntArray(1)
+    GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, previous, 0)
+    val name = IntArray(1)
+    GLES20.glGenFramebuffers(1, name, 0)
+    val fbo = name[0]
+    var transferred = false
+    try {
+        val generated = GLES20.glGetError() == GLES20.GL_NO_ERROR
+        if (fbo == 0 || !generated) return null
+        GLES20.glBindFramebuffer(target, fbo)
+        GLES20.glFramebufferTexture2D(target, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, texture, 0)
+        val complete = GLES20.glCheckFramebufferStatus(target) == GLES20.GL_FRAMEBUFFER_COMPLETE
+        // Consume an attachment/status error even when the framebuffer is incomplete.
+        val noError = GLES20.glGetError() == GLES20.GL_NO_ERROR
+        if (!complete || !noError) return null
+        transferred = true
+        return fbo
+    } finally {
+        GLES20.glBindFramebuffer(target, previous[0])
+        if (!transferred && fbo != 0) GLES20.glDeleteFramebuffers(1, name, 0)
+    }
 }
 
 private const val GL_HALF_FLOAT_OES = 0x8D61
