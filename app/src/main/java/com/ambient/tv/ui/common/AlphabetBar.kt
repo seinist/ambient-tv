@@ -207,7 +207,7 @@ fun AlphabetBar(
                     val size = maxOf(64.dp, with(density) { 48.sp.toDp() } + 16.dp)
                     Box(
                         Modifier.size(size).shadow(8.dp, RoundedCornerShape(16.dp))
-                            .background(accent, RoundedCornerShape(16.dp)),
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(touchLetter.toString(), modifier = Modifier.testTag("alphabet-preview"),
