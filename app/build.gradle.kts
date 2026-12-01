@@ -1,4 +1,6 @@
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.net.URI
 import java.util.Properties
@@ -1007,7 +1009,7 @@ val verifyAppNativeMediaInputs = tasks.register("verifyAppNativeMediaInputs") {
             )
         }
         // Direct Gradle packaging can bypass the native publisher. Reject an
-        // invalid ELF or the wrong ABI without requiring a private build receipt.
+        // invalid ELF header or the wrong ABI without requiring a private build receipt.
         fun slangElfMatchesAbi(file: File, abi: String): Boolean {
             val (elfClass, machine) = when (abi) {
                 "arm64-v8a" -> 2 to 183
@@ -1019,7 +1021,7 @@ val verifyAppNativeMediaInputs = tasks.register("verifyAppNativeMediaInputs") {
             val headerSize = if (elfClass == 2) 64 else 52
             val header = file.inputStream().use { it.readNBytes(headerSize) }
             if (header.size != headerSize || file.length() <= headerSize) return false
-            val data = java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            val data = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
             return data.getInt(0) == 0x464c457f && header[4].toInt() == elfClass &&
                 header[5].toInt() == 1 && header[6].toInt() == 1 &&
                 data.getShort(16).toInt() == 3 && data.getShort(18).toInt() == machine &&
