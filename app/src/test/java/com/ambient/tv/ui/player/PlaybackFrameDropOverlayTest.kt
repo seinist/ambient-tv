@@ -26,6 +26,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.LocalPlayerPanelNavigation
 import com.ambient.tv.ui.common.PlayerPanelNavigation
@@ -59,6 +60,8 @@ class PlaybackFrameDropOverlayTest {
     private val dropTitle get() = rule.activity.getString(R.string.player_frame_drop_overlay)
 
     /** No decoder samples: a visible overlay must say unavailable instead of displaying zero. */
+    private val analytics = linkedSetOf<AnalyticsListener>()
+
     private fun playerFixture(): ExoPlayer = Proxy.newProxyInstance(
         ExoPlayer::class.java.classLoader, arrayOf(ExoPlayer::class.java),
     ) { proxy, method, args ->
@@ -66,6 +69,8 @@ class PlaybackFrameDropOverlayTest {
             "hashCode" -> System.identityHashCode(proxy)
             "equals" -> proxy === args?.get(0)
             "toString" -> "Frame-drop overlay fixture"
+            "addAnalyticsListener" -> { check(analytics.add(args!![0] as AnalyticsListener)); null }
+            "removeAnalyticsListener" -> { check(analytics.remove(args!![0] as AnalyticsListener)); null }
             "getVideoDecoderCounters" -> { counterReads++; null }
             "getVideoFormat", "getAudioFormat", "getPlayerError" -> null
             "getCurrentTracks" -> Tracks.EMPTY
@@ -188,6 +193,7 @@ class PlaybackFrameDropOverlayTest {
         rule.runOnUiThread {
             BackgroundPlaybackSession.stop()
             BackgroundPlaybackSession.takeCompleted()
+            assertTrue("HDR analytics listener must be removed on stop", analytics.isEmpty())
         }
     }
 
