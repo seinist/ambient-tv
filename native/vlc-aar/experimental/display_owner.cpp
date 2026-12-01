@@ -63,6 +63,7 @@ struct ambient_ahb_owner {
     Pool pool;
     // Outlives all slots and their copied dispatch tables.
     DeviceMemoryPropertiesCache memory_properties;
+    TargetFormatCache target_formats;
     std::optional<ambient::vulkan::VideoImageBudget> image_budget;
     std::array<Slot, slot_count> slots;
     bool failed{};
@@ -87,6 +88,7 @@ struct ambient_ahb_owner {
         D(images, create_sampler, CreateSampler); D(images, destroy_sampler, DestroySampler);
         I(targets, format_properties, GetPhysicalDeviceFormatProperties);
         I(targets, image_format_properties, GetPhysicalDeviceImageFormatProperties);
+        targets.shared_formats = &target_formats;
         images.format_properties = targets.format_properties;
         I(images, image_format_properties, GetPhysicalDeviceImageFormatProperties2);
         I(targets, memory_properties, GetPhysicalDeviceMemoryProperties);

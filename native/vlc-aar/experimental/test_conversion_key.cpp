@@ -8,16 +8,19 @@ namespace {
 int image_creates;
 int memory_queries;
 int memory_allocations;
+int format_queries, image_format_queries;
 bool create_success;
 uint32_t image_memory_bits = 8;
 VkImageFormatProperties image_limits{};
 VkResult format_result = VK_SUCCESS;
 VKAPI_ATTR void VKAPI_CALL format_properties(VkPhysicalDevice, VkFormat, VkFormatProperties *out) {
+    ++format_queries;
     out->optimalTilingFeatures = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
 }
 VKAPI_ATTR VkResult VKAPI_CALL image_format_properties(VkPhysicalDevice, VkFormat, VkImageType type,
     VkImageTiling tiling, VkImageUsageFlags usage, VkImageCreateFlags flags, VkImageFormatProperties *out) {
     assert(type == VK_IMAGE_TYPE_2D && tiling == VK_IMAGE_TILING_OPTIMAL && usage == RgbTarget::usage && flags == 0);
+    ++image_format_queries;
     *out = image_limits;
     return format_result;
 }
@@ -136,6 +139,40 @@ void test_target_memory_reuse() {
     assert(other.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
     assert(memory_queries == 2 && memory_allocations == 3);
 }
+void test_shared_target_formats() {
+    TargetFormatCache shared;
+    TargetDispatch d{format_properties,memory_properties,create_image,destroy_image,memory_requirements,
+        allocate_memory,free_memory,bind_image,create_view,destroy_view,image_format_properties};
+    d.shared_formats = &shared;
+    auto physical = reinterpret_cast<VkPhysicalDevice>(1);
+    auto device = reinterpret_cast<VkDevice>(1);
+    create_success = true;
+    image_memory_bits = 8;
+    image_limits.maxExtent = {3840,2160,1};
+    image_limits.maxMipLevels = image_limits.maxArrayLayers = 1;
+    image_limits.sampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    format_result = VK_SUCCESS;
+    format_queries = image_format_queries = 0;
+    RgbTarget first(physical, device, d), second(physical, device, d), third(physical, device, d);
+    assert(first.ensure(1920,1080,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(second.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(third.ensure(3841,2160,VK_FORMAT_R16G16B16A16_UNORM) == VK_ERROR_FORMAT_NOT_SUPPORTED);
+    assert(third.ensure(3840,2160,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(format_queries == 1 && image_format_queries == 1);
+    assert(first.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(format_queries == 1 && image_format_queries == 1);
+    format_result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    assert(first.ensure(1280,720,VK_FORMAT_R16G16B16A16_SFLOAT) == VK_ERROR_OUT_OF_HOST_MEMORY);
+    assert(first.format() == VK_FORMAT_R16G16B16A16_UNORM);
+    format_result = VK_SUCCESS;
+    assert(first.ensure(1280,720,VK_FORMAT_R16G16B16A16_SFLOAT) == VK_SUCCESS);
+    assert(format_queries == 3 && image_format_queries == 3);
+    RgbTarget other(reinterpret_cast<VkPhysicalDevice>(2),reinterpret_cast<VkDevice>(2),d);
+    assert(other.ensure(1280,720,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(format_queries == 4 && image_format_queries == 4);
+    assert(second.ensure(640,480,VK_FORMAT_R16G16B16A16_UNORM) == VK_SUCCESS);
+    assert(format_queries == 5 && image_format_queries == 5);
+}
 void test_shared_device_memory_cache() {
     DeviceMemoryPropertiesCache shared;
     TargetDispatch d{format_properties,memory_properties,create_image,destroy_image,memory_requirements,
@@ -167,6 +204,7 @@ int main() {
     test_target_extent();
     test_target_memory_reuse();
     test_shared_device_memory_cache();
+    test_shared_target_formats();
     VkPhysicalDeviceMemoryProperties memory{};
     memory.memoryTypeCount = 4;
     memory.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
