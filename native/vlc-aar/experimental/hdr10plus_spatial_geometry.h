@@ -50,17 +50,24 @@ static inline float ambient_hdrplus_weight(const struct ambient_hdrplus_mask *m,
 /* ST 2094-40 sections 7.2/8.2 and ST 2094-1: row axis is
  * FractionBrightPixels, column axis AverageMaxRGB. Never use pixel x/y.
  * A zero fraction indicates unavailable statistics (section 8.6). */
-static inline bool ambient_hdrplus_grid_factor(const struct ambient_hdrplus_grid *g,
-    const struct ambient_hdrplus_window *w, float *factor)
+static inline bool ambient_hdrplus_grid_valid(const struct ambient_hdrplus_grid *g)
 {
-    if (!g || !w || !factor) return false;
-    *factor=1.f;
+    if (!g) return false;
     if (!g->rows && !g->cols) return true;
-    if (g->rows<2 || g->rows>25 || g->cols<2 || g->cols>25 ||
-        !(w->fraction>=0.f && w->fraction<=1.f) ||
-        !(w->average>=0.f && w->average<=1.f)) return false;
+    if (g->rows<2 || g->rows>25 || g->cols<2 || g->cols>25) return false;
     for(unsigned i=0;i<g->rows;++i) for(unsigned j=0;j<g->cols;++j)
         if(g->values[i][j]>15) return false;
+    return true;
+}
+/* Call only after validating the immutable authored grid. Window statistics
+ * and a nonzero interpolated factor remain independently checked per window. */
+static inline bool ambient_hdrplus_grid_factor_validated(const struct ambient_hdrplus_grid *g,
+    const struct ambient_hdrplus_window *w, float *factor)
+{
+    *factor=1.f;
+    if (!g->rows && !g->cols) return true;
+    if (!(w->fraction>=0.f && w->fraction<=1.f) ||
+        !(w->average>=0.f && w->average<=1.f)) return false;
     if(w->fraction==0.f) return true;
     float x=w->fraction*(g->rows-1),y=w->average*(g->cols-1);
     unsigned i=(unsigned)x,j=(unsigned)y;
@@ -70,6 +77,14 @@ static inline bool ambient_hdrplus_grid_factor(const struct ambient_hdrplus_grid
     float q=g->values[i1][j]*(1.f-b)+g->values[i1][j1]*b;
     *factor=(p*(1.f-a)+q*a)/15.f;
     return *factor>0.f;
+}
+static inline bool ambient_hdrplus_grid_factor(const struct ambient_hdrplus_grid *g,
+    const struct ambient_hdrplus_window *w, float *factor)
+{
+    if (!g || !w || !factor) return false;
+    *factor=1.f;
+    return ambient_hdrplus_grid_valid(g) &&
+        ambient_hdrplus_grid_factor_validated(g,w,factor);
 }
 /* ST 2094-40:2020 section 8.7.4, equations 1, 3-5. A stable de
  * Casteljau evaluation handles degree 1 through 16 and exact knee endpoints.
@@ -115,14 +130,19 @@ static inline float ambient_hdrplus_source_peak(const struct ambient_hdrplus_win
  * when available, otherwise by scene MaxSCL / the highest percentile.
  * Multiplying the two values would apply the scene range twice.
  * A zero/unknown FBP means the LUT cannot be evaluated reliably. */
+static inline float ambient_hdrplus_normalization_from_factor(const struct ambient_hdrplus *m,
+    const struct ambient_hdrplus_window *w,float factor)
+{
+    float normalized=m->mastering_grid.rows&&w->fraction>0.f?factor:
+        ambient_hdrplus_source_peak(w,m->version);
+    return 10000.f*normalized;
+}
 static inline float ambient_hdrplus_normalization_nits(const struct ambient_hdrplus *m,
     const struct ambient_hdrplus_window *w)
 {
     float factor;
     if(!m||!w||!ambient_hdrplus_grid_factor(&m->mastering_grid,w,&factor))return 0.f;
-    float normalized=m->mastering_grid.rows&&w->fraction>0.f?factor:
-        ambient_hdrplus_source_peak(w,m->version);
-    return 10000.f*normalized;
+    return ambient_hdrplus_normalization_from_factor(m,w,factor);
 }
 
 /* Annex B.11 luminance scales for saturation: both actual-peak factors
@@ -204,14 +224,18 @@ static inline bool ambient_hdrplus_spatial_supported(const struct ambient_hdrplu
         !isfinite(m->target_nits) || m->target_nits<0.f || m->target_nits>10000.f) return false;
     memset(masks,0,2*sizeof(*masks));
     *layering=m->window_count>1 && m->windows[1].geometry.overlap==1;
+    // Each grid belongs to the scene, not an individual processing window.
+    // Validate its authored samples once, then interpolate for each window.
+    if (!ambient_hdrplus_grid_valid(&m->mastering_grid) ||
+        !ambient_hdrplus_grid_valid(&m->targeted_grid)) return false;
     for (unsigned i=0;i<m->window_count;++i) {
         const struct ambient_hdrplus_window *w=&m->windows[i];
         // A missing authored OOTF uses scene-statistics-based mapping.
         float source_factor,target_factor;
-        if (!ambient_hdrplus_grid_factor(&m->mastering_grid,w,&source_factor) ||
-            !ambient_hdrplus_grid_factor(&m->targeted_grid,w,&target_factor) ||
+        if (!ambient_hdrplus_grid_factor_validated(&m->mastering_grid,w,&source_factor) ||
+            !ambient_hdrplus_grid_factor_validated(&m->targeted_grid,w,&target_factor) ||
             (w->saturation_mapping && w->saturation_weight>63) ||
-            ambient_hdrplus_normalization_nits(m,w)<=0.f) return false;
+            ambient_hdrplus_normalization_from_factor(m,w,source_factor)<=0.f) return false;
         if(w->tone_mapping && !ambient_hdrplus_usable_curve(w,m->target_nits))return false;
         if (i && !ambient_hdrplus_mask_init(&masks[i-1],&w->geometry,width,height))
             return false;
