@@ -37,7 +37,7 @@ class StopCrashGuardsTest {
                 (it == "private fun refreshSelectedAudioCodec(" && body(it).contains("if (nativeCommandsBlocked() || pendingAudioTrackId != null) return")))
         }
         assertTrue(body("fun currentVideoTrackId(").contains("if (nativeCommandsBlocked()) -1"))
-        assertTrue(body("fun isPlayingNow(").contains("!released"))
+        assertTrue(body("fun isPlayingNow(").contains("!nativeCommandsBlocked()"))
         assertTrue(vlc.contains("VlcPlaybackSnapshot(isPlaying = controller.isPlayingNow()"))
         // The player remains privately settable and construction must use
         // the failure-safe factory, including the initial player.
@@ -73,6 +73,24 @@ class StopCrashGuardsTest {
         assertTrue(attach.contains("if (attachedView === view) {"))
         assertTrue(attach.indexOf("pendingAttachView = null") < attach.indexOf("pendingAttachView = view"))
         assertTrue(attach.contains("if (vulkanFallbackPosted || restartStop != null || dvRetirementPending) return"))
+    }
+
+    @Test fun vlcTransportAndDiagnosticsRespectTheCompleteNativeOwnershipGate() {
+        val vlc = source("ui/player/backend/VlcPlaybackView.kt")
+        fun section(start: String, end: String): String {
+            val begin = vlc.indexOf(start)
+            val finish = vlc.indexOf(end, begin + 1)
+            assertTrue("missing section: $start", begin >= 0 && finish > begin)
+            return vlc.substring(begin, finish)
+        }
+        assertTrue(section("private fun confirmedPlaybackTimeMs()", "private var pendingTimeshiftKeepMs").contains("if (nativeCommandsBlocked())"))
+        assertTrue(section("override fun setSubtitleDelay(", "private fun requestedAudioDevice()").contains("if (!nativeCommandsBlocked())"))
+        assertTrue(section("override fun play()", "override fun pause()").contains("if (nativeCommandsBlocked()) return"))
+        assertTrue(section("override fun pause()", "override fun wantsToPlay()").contains("if (!dvPrimeActive && !nativeCommandsBlocked()) player.pause()"))
+        val status = section("override fun status(): PlaybackStatus", "fun seekBy(")
+        assertEquals(3, Regex("if \\(nativeCommandsBlocked\\(\\)\\)").findAll(status).count())
+        assertTrue(section("private fun retryPendingSeekWhenReady()", "private fun ",).contains("nativeCommandsBlocked()"))
+        assertTrue(section("fun runtimeStats(", "override fun release()").contains("if (nativeCommandsBlocked()) return@runCatching null"))
     }
 
     // 4 VLC: LibVLC outlives retiring DV-surface players ----------------------------------------
