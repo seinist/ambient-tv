@@ -2,6 +2,7 @@
 //! for players whose Android output is a compositor surface, not a
 //! renderer-owned Vulkan device (VLC). No CPU pixel copies.
 use ash::vk;
+use crate::vulkan_memory::select_nontransient_memory_type;
 use crate::{ahb_vulkan::*,mediacodec_reader::{Frame,Crop,Desc,AHardwareBuffer_acquire,AHardwareBuffer_release},
     resident_vulkan::*};
 use std::{ffi::c_void,ptr,panic::{catch_unwind,AssertUnwindSafe},sync::{Arc,Mutex},time::{Duration,Instant}};
@@ -61,6 +62,7 @@ fn range()->vk::ImageSubresourceRange{
 struct DeviceOwner{
     _entry:ash::Entry,instance:ash::Instance,device:Option<ash::Device>,
     physical:vk::PhysicalDevice,queue:vk::Queue,family:u32,
+    memory:vk::PhysicalDeviceMemoryProperties,
 }
 impl Drop for DeviceOwner{
     fn drop(&mut self){unsafe{
@@ -74,7 +76,7 @@ impl DeviceOwner{
         let entry=unsafe{ash::Entry::load()}.map_err(|e|e.to_string())?;
         let app=vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_1);
         let instance=unsafe{entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app),None)}.map_err(err)?;
-        let mut owner=Self{_entry:entry,instance,device:None,physical:vk::PhysicalDevice::null(),queue:vk::Queue::null(),family:0};
+        let mut owner=Self{_entry:entry,instance,device:None,physical:vk::PhysicalDevice::null(),queue:vk::Queue::null(),family:0,memory:Default::default()};
         let names=[c"VK_ANDROID_external_memory_android_hardware_buffer",c"VK_EXT_queue_family_foreign",c"VK_KHR_external_semaphore_fd"];
         let (p,family)=unsafe{owner.instance.enumerate_physical_devices()}.map_err(err)?.into_iter().find_map(|p|unsafe{
             let props=owner.instance.get_physical_device_properties(p);
@@ -96,6 +98,8 @@ impl DeviceOwner{
             .enabled_extension_names(&pointers).push_next(&mut y),None)}.map_err(err)?;
         owner.queue=unsafe{device.get_device_queue(family,0)};
         owner.physical=p;owner.family=family;owner.device=Some(device);
+        // Memory types are immutable for this physical-device generation.
+        owner.memory=unsafe{owner.instance.get_physical_device_memory_properties(p)};
         Ok(Arc::new(owner))
     }
 }
@@ -147,9 +151,7 @@ impl DisplayImage{
                 .extent(vk::Extent3D{width,height,depth:1}).mip_levels(1).array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1).tiling(vk::ImageTiling::OPTIMAL)
                 .usage(usage).sharing_mode(vk::SharingMode::EXCLUSIVE).initial_layout(vk::ImageLayout::UNDEFINED),None).map_err(err)?;
-            let mem=s.owner.instance.get_physical_device_memory_properties(s.owner.physical);
-            let index=(0..mem.memory_type_count).find(|&i|bits&(1u32<<i)!=0 &&
-                !mem.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::PROTECTED))
+            let index=select_nontransient_memory_type(&s.owner.memory,bits,false)
                 .ok_or("no compositor AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(s.image);
             let mut import=vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(s.buffer);

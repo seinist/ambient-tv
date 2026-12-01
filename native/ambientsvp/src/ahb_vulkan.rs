@@ -4,6 +4,7 @@
 //! a GPU-local RGB texture for resident motion/synthesis. There is no
 //! AHardwareBuffer_lock, host image upload or pixel readback.
 use ash::vk;
+use crate::vulkan_memory::select_nontransient_memory_type;
 use crate::mediacodec_reader::{Frame,FrameInfo,Desc,AHardwareBuffer_describe,AHardwareBuffer_acquire,AHardwareBuffer_release};
 use std::{ffi::{c_void,CStr,c_char},ptr,sync::{Arc,Mutex,atomic::{AtomicU32,Ordering}},
     panic::{catch_unwind,AssertUnwindSafe}};
@@ -223,11 +224,7 @@ fn explicit_p010_requires_matching_storage_matrix_and_range(){
 }
 
 fn memory_type(core:&Core,bits:u32,local:bool)->Option<u32>{
-    (0..core.memory.memory_type_count).find(|&i|{
-        let flags=core.memory.memory_types[i as usize].property_flags;
-        bits&(1u32<<i)!=0 && !flags.contains(vk::MemoryPropertyFlags::PROTECTED)
-            && (!local || flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
-    })
+    select_nontransient_memory_type(&core.memory,bits,local)
 }
 
 /// The extension list and feature flag are the ACTUALLY ENABLED device
@@ -442,7 +439,7 @@ impl Job{
             // AHB allocation size and memory type bits come directly from
             // vkGetAndroidHardwareBufferPropertiesANDROID; no pre-bind
             // vkGetImageMemoryRequirements call on an external image.
-            let index=memory_type(&self.core,bits,true).or_else(||memory_type(&self.core,bits,false))
+            let index=memory_type(&self.core,bits,false)
                 .ok_or("no compatible AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(self.source);
             let mut import=vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(self.buffer);
