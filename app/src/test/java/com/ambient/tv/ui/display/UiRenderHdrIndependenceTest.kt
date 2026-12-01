@@ -71,6 +71,29 @@ class UiRenderHdrIndependenceTest {
         }
     }
 
+    @Test fun forcedHdrIsNotResetByAmbientLeaseChanges() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val window = activity.get().window
+            val state = UiHdrState(window)
+            val requests = mutableListOf<SdrToHdrRequest?>()
+            val lease = recordingLease(false, requests)
+            try {
+                state.configureMode("force")
+                val force = eligible.copy(forced = true)
+                state.update(force, "force")
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+                state.update(force, "force")
+                assertEquals(ActivityInfo.COLOR_MODE_HDR, window.colorMode)
+                state.attachAmbient(lease)
+                assertEquals(ActivityInfo.COLOR_MODE_HDR, window.colorMode)
+                assertEquals(2f, state.headroom, 0f)
+                state.detachAmbient(lease)
+                assertEquals(ActivityInfo.COLOR_MODE_HDR, window.colorMode)
+                assertEquals(listOf<SdrToHdrRequest?>(null), requests)
+            } finally { state.reset() }
+        }
+    }
+
     @Test fun nativeCanvasUsesMeasuredGainButKeepsStableWindowRequest() {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val window = activity.get().window

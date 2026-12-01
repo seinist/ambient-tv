@@ -56,6 +56,7 @@ class MpvPlaybackController(
     private val preparationState = com.ambient.tv.ui.player.PlaybackPreparationState()
     private var ownedSurface: Surface? = null // independent Surface reference; owner thread only
     private var ownedHdrSurfaceGeneration: Long? = null // owner thread, set only after native attach
+    @Volatile private var hdrSurfaceObservation: MpvHdrSurfaceSample? = null // not Compose telemetry
     private var surfaceIdentity: Surface? = null // UI's SurfaceHolder identity
     private var retiringSurfaceIdentity: Surface? = null // last requested detach, UI thread only
     @Volatile private var surfaceGeneration = 0L // main writes, owner validates before attaching
@@ -682,14 +683,16 @@ class MpvPlaybackController(
     override fun uiHdrStandard(): HdrStandard? {
         if (released || audioOnly || surfaceIdentity?.isValid != true ||
             state.status.ended || state.status.error != null || backendUnresponsive) return null
-        val observation = read<MpvHdrSurfaceSample?>("uiHdrStandard", null, 250L) {
-            // Tag with the native owner's generation, never a newer UI request that
-            // may still be queued behind a detach or delayed HDR-analysis retirement.
-            ownedHdrSurfaceGeneration?.let {
+        read<HdrStandard?>("uiHdrStandard", null, 250L) {
+            // Keep freshness out of Compose's readings map. Equal transfers must
+            // not advance valuesRevision on every background timestamp.
+            val observation = ownedHdrSurfaceGeneration?.let {
                 MpvHdrSurfaceSample(it, SystemClock.elapsedRealtime(), uiHdrStandard())
             }
+            hdrSurfaceObservation = observation
+            observation?.standard
         }
-        return observation?.current(surfaceGeneration, SystemClock.elapsedRealtime())
+        return hdrSurfaceObservation?.current(surfaceGeneration, SystemClock.elapsedRealtime())
     }
     override fun sdrToHdrPath(): SdrToHdrPath = read("sdrToHdrPath", SdrToHdrPath(SdrToHdrPlayerKind.MPV_UNSUPPORTED, blocked = true), 250L) { sdrToHdrPath() }
 }

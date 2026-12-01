@@ -43,6 +43,7 @@ internal class UiHdrState(
     private val windows = linkedSetOf(mainWindow)
     private val controller = UiHdrController(this)
     private var popupCount = 0
+    private var ambientAutomatic = true
     private val ambient = mutableStateListOf<AmbientHdrLease>()
     private val ambientFailures = mutableSetOf<AmbientHdrLease>()
     private var ambientWindowSince = 0L
@@ -52,16 +53,23 @@ internal class UiHdrState(
     }
     internal val suspended: Boolean get() = popupCount > 0
 
+    internal fun configureMode(mode: String) {
+        ambientAutomatic = normalizedUiHdrMode(mode) == "auto"
+        reset()
+    }
+
     internal fun attachAmbient(lease: AmbientHdrLease) {
         if (lease in ambient) return
-        reset()
+        val oldOwner = ambientOwner
+        if (ambientAutomatic && (oldOwner == null || lease.priority >= oldOwner.priority)) reset()
         ambient.add(lease)
     }
 
     internal fun detachAmbient(lease: AmbientHdrLease) {
+        val wasOwner = ambientOwner === lease
         if (!ambient.remove(lease)) return
         ambientFailures.remove(lease)
-        try { lease.update(null) } finally { reset() }
+        try { lease.update(null) } finally { if (ambientAutomatic && wasOwner) reset() }
     }
 
     internal fun updateAmbient(facts: UiHdrEligibility, request: SdrToHdrRequest?, identity: Any?) {
@@ -227,8 +235,8 @@ internal fun rememberUiHdrState(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(state, mode, sdrToHdrEnabled, sdrToHdrPeakNits, lifecycle) {
         // Mode changes, recreation and background transitions always start from the SDR baseline.
-        state.reset()
         val modeKey = normalizedUiHdrMode(mode)
+        state.configureMode(modeKey)
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 // SDR never enters the request loop. Force does, even with no HDR video playing.
@@ -269,7 +277,7 @@ internal fun rememberUiHdrState(
                                     if (snapshot.hdrDiagnosticDemand() == null) {
                                         state.reset()
                                         if (!state.failed) state.updateVideoConversion(null, null, conversionEnabled())
-                                        return@sample false
+                                        return@sample !state.failed
                                     }
                                     val handle = BackgroundPlaybackSession.activeHandle()
                                     val enabled = conversionEnabled()
