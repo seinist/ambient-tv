@@ -1145,7 +1145,7 @@ class PlayerViewModel @Inject constructor(
         val track = current.audioTracks.firstOrNull { it.id == streamId } ?: return
         if (!supportsServerAudioConversion(current.sourceRatingKey)) return
         startServerAudioFallback(current, positionMs,
-            serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), track.channels, appPreferences.mediaAudioPassthroughEnabled), streamId,
+            serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), track.channels, appPreferences.mediaAudioPassthroughEnabled, activeAudioSession()?.codecRejects?.snapshot().orEmpty()), streamId,
             sourceChannels = track.channels)
     }
 
@@ -1200,7 +1200,6 @@ class PlayerViewModel @Inject constructor(
         videoProfile: String?,
         videoTranscoded: Boolean,
     ): String {
-        AudioCodecRejects.clear()
         val route = runCatching {
             AudioPassthroughPolicy.probeCached(context).copy(mpvAvailable = MpvBackendAvailability.isAvailable)
         }.getOrDefault(AudioRouteCapabilities(mpvAvailable = MpvBackendAvailability.isAvailable))
@@ -1372,7 +1371,7 @@ class PlayerViewModel @Inject constructor(
                 current.preferredAudioLanguage, activeAudioSession()?.settings?.tracks ?: appPreferences.audioSettings.tracks,
                 current.serverAudioStreamId)
             startServerAudioFallback(current, positionMs,
-                serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), selection.track?.channels, appPreferences.mediaAudioPassthroughEnabled), selection.streamId,
+                serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), selection.track?.channels, appPreferences.mediaAudioPassthroughEnabled, activeAudioSession()?.codecRejects?.snapshot().orEmpty()), selection.streamId,
                 sourceChannels = selection.track?.channels)
             return
         }
@@ -1407,7 +1406,7 @@ class PlayerViewModel @Inject constructor(
             is com.ambient.tv.ui.player.backend.VlcPlaybackController -> handle.audioSession.sourceCodec
             else -> null
         } ?: current.audioCodec
-        AudioCodecRejects.reject(sourceCodec)
+        activeAudioSession()?.codecRejects?.reject(sourceCodec)
         Timber.w("Audio recovery keeps original URL and switches %s to %s: %s", active, localBackend, cause)
         switchPlaybackBackend(localBackend, positionMs, makeGlobal = false, persistForTitle = false)
         com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
@@ -1474,7 +1473,6 @@ class PlayerViewModel @Inject constructor(
                             } ?: return@fold
                         } else current
                         serverAudioFallbackCodec = codec
-                        AudioCodecRejects.clear()
                         if (onComplete != null) BackgroundPlaybackSession.beginSourceReplacement(playWhenReadyOverride = true)
                         _uiState.value = latest.copy(
                             streamUrl = url,
