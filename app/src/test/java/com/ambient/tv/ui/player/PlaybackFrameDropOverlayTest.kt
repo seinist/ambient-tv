@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -44,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = PlaybackSeekStopTest.PreferencesApplication::class)
+@Config(sdk = [35], application = PlaybackSeekStopTest.PreferencesApplication::class, qualifiers = "w960dp-h1200dp-port-mdpi")
 class PlaybackFrameDropOverlayTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -131,7 +132,9 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        val row = rule.onNodeWithText(title)
+        settle()
+        // The live overlay can expose the same caption as the settings row.
+        val row = rule.onNode(hasText(title) and hasClickAction())
         if (!row.isDisplayed()) {
             // Keep the frame clock manual even while the live overlay is sampling.
             // performScrollTo can retry without a bound when focus restoration or a
