@@ -117,6 +117,46 @@ class HdrControlDisplayObserverTest {
         }
     }
 
+    @Test fun rawInvalidationIncludesEqualFactsAndFencesRemovedDisplayUntilAdded() {
+        Robolectric.buildActivity(Activity::class.java).setup().visible().use { activity ->
+            val root = FrameLayout(activity.get())
+            val view = View(activity.get())
+            activity.get().setContentView(root)
+            root.addView(view)
+            idle()
+            val display = checkNotNull(view.display)
+            var signals = 0
+            val published = mutableListOf<HdrControlDisplayFacts>()
+            val observer = HdrControlDisplayObserver(view, { published += it }) {
+                if (it == null) sdr else hdr
+            }
+            observer.onInvalidated = { signals++ }
+            observer.use {
+                assertNull(observer.currentDisplay())
+                observer.start()
+                assertEquals(display.displayId, observer.currentDisplay()?.displayId)
+                val before = signals
+                observer.onDisplayChanged(display.displayId)
+                assertEquals(before + 1, signals)
+                assertEquals(listOf(hdr), published)
+                observer.onDisplayRemoved(display.displayId)
+                assertNull(observer.currentDisplay())
+                observer.refresh()
+                assertNull(observer.currentDisplay())
+                observer.onDisplayAdded(display.displayId)
+                assertEquals(display.displayId, observer.currentDisplay()?.displayId)
+                root.removeView(view)
+                idle()
+                assertNull(observer.currentDisplay())
+                observer.close()
+                val closed = signals
+                observer.refresh()
+                observer.onDisplayChanged(display.displayId)
+                assertEquals(closed, signals)
+            }
+        }
+    }
+
     @Test fun missingDisplayDoesNotInventHdrCapabilities() {
         assertEquals(sdr, readHdrControlDisplayFacts(null))
     }
