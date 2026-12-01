@@ -59,6 +59,103 @@ void svp_mpv_compile_entrypoints(void *lib,struct mp_image *img)
 #ifdef SVP_METADATA_TEST
 #include <assert.h>
 #include <stddef.h>
+static unsigned header_allocs,header_frees,header_unrefs;
+AVFrame *av_frame_alloc(void)
+{
+    header_allocs++;
+    return calloc(1,sizeof(AVFrame));
+}
+void av_frame_unref(AVFrame *frame)
+{
+    assert(frame);
+    header_unrefs++;
+    memset(frame,0,sizeof(*frame));
+}
+void av_frame_free(AVFrame **frame)
+{
+    if (!*frame) return;
+    av_frame_unref(*frame);
+    free(*frame);*frame=NULL;header_frees++;
+}
+static void test_output_headers(void)
+{
+    struct svp_vk_mpv s={0};
+    AVFrame *frames[SVP_VK_JOBS*SVP_VK_PHASES+1];
+    const unsigned capacity=SVP_VK_JOBS*SVP_VK_PHASES;
+    for (unsigned i=0;i<=capacity;i++) {
+        frames[i]=svp_vk_output_header_get(&s);
+        assert(frames[i]);
+        frames[i]->width=1920;
+        frames[i]->data[0]=(uint8_t *)&s;
+    }
+    AVFrame *last=frames[capacity-1];
+    for (unsigned i=0;i<=capacity;i++) {
+        svp_vk_output_header_put(&s,&frames[i]);
+        assert(!frames[i]);
+    }
+    assert(s.output_header_count==capacity&&header_allocs==capacity+1&&header_frees==1);
+    AVFrame *reused=svp_vk_output_header_get(&s);
+    assert(reused==last&&!reused->data[0]&&!reused->width);
+    assert(s.output_header_count==capacity-1&&!s.output_headers[capacity-1]);
+    svp_vk_output_header_put(&s,&reused);
+    svp_vk_output_header_put(&s,&reused);
+    assert(s.output_header_count==capacity&&header_allocs==capacity+1);
+    svp_vk_output_headers_clear(&s);
+    svp_vk_output_headers_clear(&s);
+    assert(!s.output_header_count&&header_frees==header_allocs);
+    for (unsigned i=0;i<capacity;i++) assert(!s.output_headers[i]);
+}
+static struct mp_image *fixture_images[2];
+static AVVkFrame fixture_vkframes[2];
+static unsigned fixture_conversions,fixture_views;
+static void fixture_lock(AVHWFramesContext *fc,AVVkFrame *frame){(void)fc;(void)frame;}
+AVFrame *mp_image_to_av_frame(struct mp_image *img)
+{
+    unsigned i=img==fixture_images[0]?0:1;
+    assert(img==fixture_images[i]);
+    AVFrame *frame=av_frame_alloc();
+    if (frame) {
+        fixture_conversions++;
+        frame->hw_frames_ctx=img->hwctx;
+        frame->data[0]=(uint8_t *)&fixture_vkframes[i];
+    }
+    return frame;
+}
+static VKAPI_ATTR VkResult VKAPI_CALL fixture_create_view(VkDevice device,
+    const VkImageViewCreateInfo *info,const VkAllocationCallbacks *allocator,VkImageView *view)
+{
+    (void)device;(void)allocator;
+    assert(info->format==VK_FORMAT_R8G8B8A8_UNORM);
+    *view=(VkImageView)(uintptr_t)(++fixture_views);
+    return VK_SUCCESS;
+}
+static void test_input_pair(void)
+{
+    AVVulkanFramesContext vfc={0};
+    vfc.format[0]=VK_FORMAT_R8G8B8A8_UNORM;
+    vfc.lock_frame=fixture_lock;vfc.unlock_frame=fixture_lock;
+    AVHWFramesContext fc={.sw_format=AV_PIX_FMT_RGBA,.hwctx=&vfc};
+    AVBufferRef hw={.data=(uint8_t *)&fc};
+    struct mp_image a={.hwctx=&hw},b={.hwctx=&hw};
+    a.params.repr.sys=b.params.repr.sys=PL_COLOR_SYSTEM_RGB;
+    fixture_images[0]=&a;fixture_images[1]=&b;
+    fixture_vkframes[0].img[0]=(VkImage)(uintptr_t)1;
+    fixture_vkframes[1].img[0]=(VkImage)(uintptr_t)2;
+    struct svp_vk_mpv s={.create_view=fixture_create_view};
+    struct svp_vk_job j={0};
+    struct svp_vk_ref refs[SVP_VK_FRAMES];
+    AmbientSvpVkPicture src[4];
+    assert(svp_vk_input_pair(&s,&j,&a,&a,refs,src));
+    assert(j.nframes==1&&j.nviews==1&&fixture_conversions==1&&fixture_views==1);
+    assert(src[0].y==src[1].y);
+    av_frame_free(&j.frames[0]);
+    j=(struct svp_vk_job){0};
+    assert(svp_vk_input_pair(&s,&j,&a,&b,refs,src));
+    assert(j.nframes==2&&j.nviews==2&&fixture_conversions==3&&fixture_views==3);
+    assert(src[0].y!=src[1].y&&refs[0].frame!=refs[1].frame);
+    for(unsigned i=0;i<j.nframes;i++)av_frame_free(&j.frames[i]);
+    fixture_images[0]=fixture_images[1]=NULL;
+}
 int av_buffer_is_writable(const AVBufferRef *ref){return ref&&ref->data;}
 void pl_map_hdr_metadata(struct pl_hdr_metadata *hdr,const struct pl_av_hdr_metadata *meta){
     if(meta&&meta->dhp)hdr->scene_avg=(float)meta->dhp->params[0].average_maxrgb.num/meta->dhp->params[0].average_maxrgb.den;
@@ -85,6 +182,8 @@ static struct dovi_fixture make_dovi(void)
 }
 int main(void)
 {
+    test_output_headers();
+    test_input_pair();
     SvpHdrCurve low,high,bright;
     assert(svp_hdr_curve(5000,1000,4000,1000,&low)&&low.count==0);
     assert(svp_hdr_curve(40000,1000,30000,1000,&high)&&high.count==9);
@@ -190,6 +289,14 @@ int main(void)
         percentages[j],{j==1?0:j==2?255:500,100000}};
     a.w=128;a.h=64;a.params.color.transfer=PL_COLOR_TRC_PQ;a.params.color.primaries=PL_COLOR_PRIM_BT_2020;
     assert(svp_vk_scene_compatible(&a));
+    struct svp_vk_mpv policy={.mode=1,.scene_version=1};
+    policy.scene_pass=(AmbientSvpHdrPass *)&policy; /* identity only; never dereferenced */
+    assert(svp_vk_dynamic_pair(&policy,&a,&a));
+    policy.scene_version=0;
+    assert(!svp_vk_dynamic_pair(&policy,&a,&a));
+    policy.scene_version=1;policy.mode=4;
+    assert(!svp_vk_dynamic_pair(&policy,&a,&a));
+    policy.mode=0;assert(!svp_vk_dynamic_pair(&policy,&a,&a));
     AmbientSvpHdrSceneResult measured={.first=0,.end=2,.brightest_frame=1,
         .maxscl={1200,1100,1000},.average=600,.percentiles={100,0,255,200,400,600,800,900,1100},.fraction=321};
     assert(svp_vk_scene_metadata(&a,&measured));

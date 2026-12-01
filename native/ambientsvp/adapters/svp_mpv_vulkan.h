@@ -34,7 +34,7 @@ struct svp_vk_job {
     AmbientSvpVkPair *pair;
     AVFrame *frames[SVP_VK_FRAMES];
     SvpVkJobView views[SVP_VK_IMAGES];
-    unsigned nframes, nviews, capture_count;
+    unsigned nframes, input_count, nviews, capture_count;
     uint64_t capture_tick;
     bool submitted, sealed, metadata_pending, metadata_scene;
     unsigned metadata_count;
@@ -112,6 +112,8 @@ struct svp_vk_mpv {
     struct svp_vk_job *jobs[SVP_VK_JOBS];
     struct svp_vk_job *idle_commands[SVP_VK_JOBS];
     unsigned idle_count;
+    AVFrame *output_headers[SVP_VK_JOBS*SVP_VK_PHASES];
+    unsigned output_header_count;
     struct svp_vk_job *metadata_job;
     struct mp_image *previous,*older,*lookahead;
     unsigned algorithm;
@@ -723,6 +725,33 @@ static bool svp_vk_eligible(struct mp_image *img)
         && vfc->lock_frame && vfc->unlock_frame;
 }
 
+/* Only empty AVFrame headers are cached; never keep a decoder or output
+ * buffer alive merely for reuse. Return headers only after fence retirement. */
+static AVFrame *svp_vk_output_header_get(struct svp_vk_mpv *s)
+{
+    if (!s->output_header_count) return av_frame_alloc();
+    unsigned slot=--s->output_header_count;
+    AVFrame *frame=s->output_headers[slot];
+    s->output_headers[slot]=NULL;
+    return frame;
+}
+static void svp_vk_output_header_put(struct svp_vk_mpv *s,AVFrame **frame)
+{
+    if (!*frame) return;
+    if (s->output_header_count>=SVP_VK_JOBS*SVP_VK_PHASES) {
+        av_frame_free(frame);
+        return;
+    }
+    av_frame_unref(*frame);
+    s->output_headers[s->output_header_count++]=*frame;
+    *frame=NULL;
+}
+static void svp_vk_output_headers_clear(struct svp_vk_mpv *s)
+{
+    while (s->output_header_count)
+        av_frame_free(&s->output_headers[--s->output_header_count]);
+}
+
 static void svp_vk_job_free(struct svp_vk_mpv *s,struct svp_vk_job *j)
 {
     // Only after completion/device loss, or before any successful submit.
@@ -776,7 +805,9 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
             if(status==VK_ERROR_DEVICE_LOST)s->gpu_stalled=true;
             if(j->sealed&&s->idle_count<SVP_VK_JOBS&&status==VK_SUCCESS){
                 svp_vk_job_views_clear(s->device,s->destroy_view,j->views,&j->nviews);
-                for(unsigned k=0;k<j->nframes;k++)av_frame_free(&j->frames[k]);
+                for(unsigned k=0;k<j->input_count;k++)av_frame_free(&j->frames[k]);
+                for(unsigned k=j->input_count;k<j->nframes;k++)
+                    svp_vk_output_header_put(s,&j->frames[k]);
                 mp_image_unrefp(&j->fallback);
                 VkCommandPool pool=j->pool;VkCommandBuffer cmd=j->cmd;VkFence fence=j->fence;
                 *j=(struct svp_vk_job){.pool=pool,.cmd=cmd,.fence=fence};
@@ -838,6 +869,7 @@ static bool svp_vk_destroy_state(struct svp_vk_mpv *s)
     // On a stuck driver the owner must retain this state and library.
     if (svp_vk_reap(s,true)) return false;
     while(s->idle_count)svp_vk_job_free(s,s->idle_commands[--s->idle_count]);
+    svp_vk_output_headers_clear(s);
     if (s->engine) s->destroy(s->engine);
     av_buffer_unref(&s->output_hwframes);
     av_buffer_unref(&s->device_ref);
@@ -1051,6 +1083,27 @@ static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     return true;
 }
 
+/* Keep one frame lease and one set of read-only views when the two
+ * source arguments are the exact same MPV image (e.g. the EOF hold). */
+static bool svp_vk_input_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
+    struct mp_image *img,struct svp_vk_ref *refs,AmbientSvpVkPicture *picture)
+{
+    unsigned k=j->nframes++;
+    j->frames[k]=mp_image_to_av_frame(img);
+    return svp_vk_ref(j->frames[k],false,&refs[k]) &&
+        svp_vk_picture(s,j,&refs[k],svp_vk_chroma(img),picture);
+}
+static bool svp_vk_input_pair(struct svp_vk_mpv *s,struct svp_vk_job *j,
+    struct mp_image *a,struct mp_image *b,struct svp_vk_ref *refs,AmbientSvpVkPicture *src)
+{
+    if (!svp_vk_input_picture(s,j,a,refs,&src[0])) return false;
+    if (a==b) {
+        src[1]=src[0];
+        return true;
+    }
+    return svp_vk_input_picture(s,j,b,refs,&src[1]);
+}
+
 /* Record and submit actual hardware frames. All descriptors and frame refs
  * are retained by a bounded job until its fence signals. The output AVVkFrame
  * timeline semaphore is advanced before returning it to MPV's renderer. */
@@ -1100,17 +1153,22 @@ static bool svp_vk_complete_metadata(struct svp_vk_mpv *s,struct svp_vk_job *j,s
     return true;
 }
 
+static bool svp_vk_dynamic_pair(const struct svp_vk_mpv *s,const struct mp_image *a,const struct mp_image *b)
+{
+    return s->mode>0 && s->mode<4 &&
+        (s->scene_pass?svp_vk_scene_version(a,s->scene_version)&&svp_vk_scene_version(b,s->scene_version):svp_vk_hdrplus_pair(a,b));
+}
 static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp_image *b,
-    struct mp_image *past,struct mp_image *future,const double *times,const float *phases,unsigned count,struct mp_image **outputs)
+    struct mp_image *past,struct mp_image *future,const double *times,const float *phases,unsigned count,struct mp_image **outputs,bool dynamic)
 {
     if (!count || count>SVP_VK_PHASES || !svp_vk_matches(s,a) || !svp_vk_matches(s,b)
         || (a->params.repr.sys==PL_COLOR_SYSTEM_RGB)!=(b->params.repr.sys==PL_COLOR_SYSTEM_RGB)
         || svp_vk_matrix(a)!=svp_vk_matrix(b) || a->params.color.transfer!=b->params.color.transfer
         || a->params.color.primaries!=b->params.color.primaries) return false;
     if (s->mode>=4 && a->params.chroma_location!=b->params.chroma_location) return false;
-    bool dynamic=s->mode>0 && s->mode<4 && (s->scene_pass?svp_vk_scene_version(a,s->scene_version)&&svp_vk_scene_version(b,s->scene_version):svp_vk_hdrplus_pair(a,b));
-    if(dynamic && (!s->hdr_stats||!s->hdr_read))return false;
-    if(s->scene_pass&&(!dynamic||!svp_vk_scene_version(a,s->scene_version)||!svp_vk_scene_version(b,s->scene_version)))return false;
+    // With no readback API, preserve the original rejection of dynamic pairs.
+    if((!s->hdr_stats||!s->hdr_read) && svp_vk_dynamic_pair(s,a,b))return false;
+    if(s->scene_pass&&!dynamic)return false;
     uint32_t hdr_counts[SVP_VK_PHASES]={0};
     bool tracked[SVP_VK_PHASES]={0},affine[SVP_VK_PHASES]={0},elliptic[SVP_VK_PHASES]={0};
     if (s->mode && (s->mode>=4 || a->params.color.transfer==PL_COLOR_TRC_PQ || a->params.color.transfer==PL_COLOR_TRC_HLG) &&
@@ -1142,14 +1200,10 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     uint64_t waits[SVP_VK_IMAGES],signals[SVP_VK_IMAGES];
     VkPipelineStageFlags stages[SVP_VK_IMAGES];
     VkImageMemoryBarrier2 barriers[SVP_VK_IMAGES];
+    unsigned semaphore_index[SVP_VK_IMAGES];
     unsigned nsem=0,nbar=0;
 
-    j->frames[j->nframes++]=mp_image_to_av_frame(a);
-    j->frames[j->nframes++]=mp_image_to_av_frame(b);
-    for (unsigned i=0;i<2;i++) {
-        if (!svp_vk_ref(j->frames[i],false,&refs[i])
-            || !svp_vk_picture(s,j,&refs[i],svp_vk_chroma(i?b:a),&src[i])) goto fail;
-    }
+    if (!svp_vk_input_pair(s,j,a,b,refs,src)) goto fail;
     bool extended=s->algorithm==23&&s->begin_extended&&past&&future&&
         svp_vk_matches(s,past)&&svp_vk_matches(s,future)&&
         svp_vk_matrix(past)==svp_vk_matrix(a)&&svp_vk_matrix(future)==svp_vk_matrix(b)&&
@@ -1159,15 +1213,12 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     if(extended){
         struct mp_image *adjacent[]={past,future};
         for(unsigned i=0;i<2;i++){
-            unsigned k=j->nframes++;
-            j->frames[k]=mp_image_to_av_frame(adjacent[i]);
-            if(!svp_vk_ref(j->frames[k],false,&refs[k])||
-               !svp_vk_picture(s,j,&refs[k],svp_vk_chroma(adjacent[i]),&src[2+i]))goto fail;
+            if(!svp_vk_input_picture(s,j,adjacent[i],refs,&src[2+i]))goto fail;
         }
     }
-    unsigned input_count=j->nframes;
+    unsigned input_count=j->input_count=j->nframes;
     for (unsigned i=0;i<count;i++) {
-        AVFrame *frame=av_frame_alloc();
+        AVFrame *frame=svp_vk_output_header_get(s);
         j->frames[j->nframes++]=frame;
         if (!frame || av_hwframe_get_buffer(s->output_hwframes,frame,0)<0
             || !svp_vk_ref(frame,true,&refs[input_count+i])) goto fail;
@@ -1248,6 +1299,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
                 stages[sem]=VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;nsem++;
             } else if (waits[sem]<v->sem_value[i]) waits[sem]=v->sem_value[i];
             signals[sem]=waits[sem]+1;
+            semaphore_index[nbar]=sem;
             barriers[nbar++]=(VkImageMemoryBarrier2){.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
                 .srcStageMask=VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 // The timeline wait provides producer availability.
@@ -1330,12 +1382,13 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     j->sealed=s->seal(j->pair,j->fence)==0;
     // The GPU now owns these resources. Publish its exact synchronization
     // state while FFmpeg's locks are still held.
+    // The locked frame/plane traversal matches the barrier recording above.
+    unsigned published=0;
     for (unsigned k=0;k<unique;k++) {
         struct svp_vk_ref *r=&refs[order[k]];
         for (unsigned i=0;i<r->count;i++) {
             AVVkFrame *v=r->frame;
-            unsigned sem=0;while(sem<nsem && sems[sem]!=v->sem[i]) sem++;
-            v->sem_value[i]=signals[sem];
+            v->sem_value[i]=signals[semaphore_index[published++]];
             v->layout[i]=VK_IMAGE_LAYOUT_GENERAL;
             v->access[i]=r->write?VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT:VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         }
@@ -1445,11 +1498,11 @@ static bool svp_vk_pair_frames(struct svp_vk_mpv *s,struct mp_image *next,double
     bool compatible=a->params.color.transfer==next->params.color.transfer &&
         a->params.color.primaries==next->params.color.primaries &&
         svp_vk_matrix(s->previous)==svp_vk_matrix(next);
-    bool has_hdrplus=svp_vk_hdr10plus(a)||svp_vk_hdr10plus(next);
-    bool measured_hdrplus=s->mode>0 && s->mode<4 && s->hdr_stats && s->hdr_read &&
-        (s->scene_pass?svp_vk_scene_version(a,s->scene_version)&&svp_vk_scene_version(next,s->scene_version):svp_vk_hdrplus_pair(a,next));
-    if (s->mode && hdr && compatible && ((has_hdrplus && !measured_hdrplus) ||
-        (!svp_vk_hdr_metadata_same(a,next) && !measured_hdrplus) ||
+    // Validate the immutable source metadata once per pair. The submit path
+    // uses this same decision before any reap or output metadata mutation.
+    bool dynamic=s->hdr_stats && s->hdr_read && svp_vk_dynamic_pair(s,a,next);
+    if (s->mode && hdr && compatible && ((!dynamic &&
+        (svp_vk_hdr10plus(a)||svp_vk_hdr10plus(next)||!svp_vk_hdr_metadata_same(a,next))) ||
         (s->mode>=4 && a->params.chroma_location!=next->params.chroma_location))) {
         if(s->scene_pass){svp_vk_scene_abort(s);return false;}
         // Do not interpolate across dynamic/static HDR metadata changes.
@@ -1466,7 +1519,7 @@ static bool svp_vk_pair_frames(struct svp_vk_mpv *s,struct mp_image *next,double
             s->outputs[i]=out;
         }
     } else {
-        if (!svp_vk_interpolate(s,s->previous,next,s->older,future,times,phases,count,s->outputs)) return false;
+        if (!svp_vk_interpolate(s,s->previous,next,s->older,future,times,phases,count,s->outputs,dynamic)) return false;
         s->generated_frames+=count;
     }
     s->tick=tick;s->output_count=count;s->next_output=0;
