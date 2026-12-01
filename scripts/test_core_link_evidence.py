@@ -10,6 +10,37 @@ from core_link_evidence import depfile_prerequisites, source_dependencies, targe
 
 
 class CoreLinkEvidenceTests(unittest.TestCase):
+    def test_ninja_target_order_and_response_file_expansion(self):
+        from verify_libretro_native_profile import ninja_target_commands
+        ninja = shutil.which("ninja")
+        clang = shutil.which("clang")
+        ar = shutil.which("llvm-ar")
+        if not all((ninja, clang, ar)):
+            self.skipTest("Ninja and Clang/llvm-ar required")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "main.c").write_text("extern int dep(void); int mainfunc(void) { return dep(); }")
+            (root / "dep.c").write_text("int dep(void) { return 7; }")
+            # Deliberately declare the consumer before the archive. Ninja
+            # compdb returns this declaration order, not execution order.
+            (root / "build.ninja").write_text(
+                "rule cc\n  command = " + shlex.quote(clang) + " -fPIC -c $in -o $out\n"
+                "rule ar\n  command = " + shlex.quote(ar) + " qc $out $in\n"
+                "rule link\n  command = " + shlex.quote(clang) + " -shared @$out.rsp -o $out\n"
+                "  rspfile = $out.rsp\n  rspfile_content = $in\n"
+                "build liblibretrodroid.so: link main.o dep.a\n"
+                "build dep.a: ar dep.o\n"
+                "build dep.o: cc dep.c\n"
+                "build main.o: cc main.c\n")
+            subprocess.run([ninja, "liblibretrodroid.so"], cwd=root, check=True, capture_output=True)
+            self.assertFalse((root / "liblibretrodroid.so.rsp").exists())
+            commands = ninja_target_commands(Path(ninja), root, root)
+            self.assertNotIn("@liblibretrodroid.so.rsp", commands)
+            _, evidence = target_commands(commands, root, root, root / "liblibretrodroid.so")
+            self.assertEqual(evidence["unresolved_local_inputs"], [])
+            self.assertEqual(evidence["linked_source_files"], ["dep.c", "main.c"])
+            self.assertEqual(evidence["linked_archives"], 1)
+
     def test_make_filename_escaping(self):
         rule = ("target\\ with\\ space.o: src/a.c src/a\\ b.h src/a\\#b.h "
                 "src/a$$b.h src/a'b.h src/a\\b.h src/a:b.h \\\n"

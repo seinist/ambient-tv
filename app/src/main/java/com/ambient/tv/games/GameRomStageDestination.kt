@@ -95,7 +95,7 @@ internal class GameRomStageDestination(target: File, prefix: String) : Closeable
         return object : OutputStream() {
             private var closed = false
             private fun requireOpen() = check(!closed && state == State.OPEN)
-            private inline fun perform(action: () -> Unit) {
+            private fun perform(action: () -> Unit) {
                 requireOpen()
                 try { action() } catch (error: Throwable) {
                     state = State.FAILED

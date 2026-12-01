@@ -670,6 +670,17 @@ class ManifestSyntaxTests(unittest.TestCase):
                     descriptor.write_text('{"elf": {"load_alignments": [' + value + ']}}')
                     with self.assertRaises(ValueError):
                         read_candidate_manifest(descriptor)
+            for levels in (1, 63):
+                value = 'quoted " and ' + '[' * 100 + '}' * 100 + '\\'
+                descriptor.write_bytes(b'{"x":' + b"[" * levels + json.dumps(value).encode()
+                                       + b"]" * levels + b"}")
+                nested = read_candidate_manifest(descriptor)["x"]
+                for _ in range(levels):
+                    nested = nested[0]
+                self.assertEqual(nested, value)
+            descriptor.write_bytes(b'{"x":' + b"[" * 64 + b"0" + b"]" * 64 + b"}")
+            with self.assertRaisesRegex(ValueError, "nesting"):
+                read_candidate_manifest(descriptor)
             descriptor.write_bytes(b'{"x":' + b"[" * 10000 + b"0" + b"]" * 10000 + b"}")
             with self.assertRaisesRegex(ValueError, "nesting"):
                 read_candidate_manifest(descriptor)

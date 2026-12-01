@@ -230,6 +230,29 @@ def read_candidate_manifest(descriptor):
         raw = stream.read(MAX_MANIFEST_BYTES + 1)
     if len(raw) > MAX_MANIFEST_BYTES:
         raise ValueError("Candidate manifest exceeds 256 KiB")
+    # Python's parser recursion limit is version-dependent (newer versions
+    # accept deeply nested arrays). Enforce a fixed schema-independent bound
+    # before decoding; brackets in quoted or escaped strings are not structure.
+    depth = 0
+    quoted = escaped = False
+    for byte in raw:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif byte == 92:  # backslash
+                escaped = True
+            elif byte == 34:  # quote
+                quoted = False
+        elif byte == 34:
+            quoted = True
+        elif byte in (91, 123):  # [ {
+            depth += 1
+            if depth > 64:
+                raise ValueError("Candidate manifest nesting exceeds 64 containers")
+        elif byte in (93, 125):  # ] }
+            depth -= 1
+            if depth < 0:
+                raise ValueError("Invalid candidate manifest nesting")
     try:
         manifest = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys,
                               parse_constant=reject_constant, parse_float=reject_constant)
