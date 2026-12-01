@@ -8,6 +8,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -87,10 +91,15 @@ fun PlaybackSessionContent(
     }
     LaunchedEffect(metadata.introSkipMode) { introSkipMode = metadata.introSkipMode }
     LaunchedEffect(metadata.creditsSkipMode) { creditsSkipMode = metadata.creditsSkipMode }
-    fun normalizedSkipMode(value: String) = value.takeIf { it in setOf("off", "button", "auto") } ?: "button"
+    fun normalizedSkipMode(value: String) = when (value) {
+        "off", "button", "auto" -> value
+        else -> "button"
+    }
     val navigation = remember(timelineKey) { PlaybackNavigationState() }
     val segments = navigation.timeline.segments
-    val skipControls = SegmentSkipControls(
+    val skipControls = remember(metadata.route, segments, metadata.nextUp != null, introSkipMode, creditsSkipMode,
+        onIntroSkipModeChanged, onCreditsSkipModeChanged) {
+        SegmentSkipControls(
         introMode = introSkipMode,
         creditsMode = creditsSkipMode,
         onIntroModeChanged = onIntroSkipModeChanged?.let { persist ->
@@ -103,16 +112,27 @@ fun PlaybackSessionContent(
         // Open-ended credits only matter when there is a next item to hand over to.
         hasCredits = segments.any { it.type == "credits" && (it.endMs >= 0 || metadata.nextUp != null) },
     )
-    val activeMetadata = metadata.copy(
+    }
+    val activeMetadata = remember(metadata, segments, introSkipMode, creditsSkipMode, autoplay, minimalNextUp) {
+        metadata.copy(
         playbackSegments = segments,
         introSkipMode = introSkipMode,
         creditsSkipMode = creditsSkipMode,
         nextUpConfig = metadata.nextUpConfig.copy(autoplay = autoplay, minimal = minimalNextUp),
     )
+    }
     SideEffect { BackgroundPlaybackSession.refreshMetadata(activeMetadata) }
-    val observedSnapshot by BackgroundPlaybackSession.snapshot.collectAsState()
+    val audioSuccessor = metadata.companionNext.takeIf { !metadata.hasVideo && !metadata.isLive }
+    val candidate = metadata.nextUp ?: audioSuccessor
+    val transport = BackgroundPlaybackSession.snapshot.collectAsState()
+    // No successor means there is no countdown or early-credits handoff to display.
+    // The segment/seekbar children have their own raw clock; EOF/ownership remain observable.
+    val needsClock = candidate != null
+    val observedSnapshot by rememberPlaybackSessionClock(transport, needsClock)
     // acquire() updates synchronously during composition; collectAsState may still hold the old item.
-    val snapshot = remember(observedSnapshot, BackgroundPlaybackSession.activeHandle()) { BackgroundPlaybackSession.snapshot.value }
+    val snapshot = remember(observedSnapshot, BackgroundPlaybackSession.activeHandle(), needsClock) {
+        projectPlaybackSessionClock(BackgroundPlaybackSession.snapshot.value, needsClock)
+    }
     // A decoder may still report EOF/the old end position while a seek is being applied.
     // Timers armed before that user request must not stop or advance the current title.
     val seekVersion = BackgroundPlaybackSession.externalSeekVersion
@@ -129,8 +149,6 @@ fun PlaybackSessionContent(
         }
         return
     }
-    val audioSuccessor = metadata.companionNext.takeIf { !metadata.hasVideo && !metadata.isLive }
-    val candidate = metadata.nextUp ?: audioSuccessor
     val config = activeMetadata.nextUpConfig
     val candidateKey = candidate?.let { "${it.source}:${it.mediaId}" }
     var knownDurationMs by remember(metadata.route) { mutableStateOf(0L) }
@@ -365,18 +383,35 @@ fun PlaybackSessionContent(
     }
 
     val itemActionsReady = ownsSnapshot && !changingItem && !queuePending
-    val restartAction = if (itemActionsReady && (onTimelineSeek != null || BackgroundPlaybackSession.activeHandle()?.canSeekNow() == true)) ::restart else null
+    // Native canSeekNow() is not necessarily a snapshot state. Keep sampling on the
+    // existing transport updates, but invalidate chrome only if its capability changes.
+    val canSeek by remember(transport) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            transport.value
+            BackgroundPlaybackSession.activeHandle()?.canSeekNow() == true
+        }
+    }
+    val restartAction = if (itemActionsReady && (onTimelineSeek != null || canSeek)) ::restart else null
     val hasTrailerNavigation = candidate != null || onPlayPrevious != null
-    val itemControls = if (metadata.hasVideo && !metadata.isLive && (!metadata.isTrailer || hasTrailerNavigation)) PlaybackItemControls(
-        restart = restartAction,
-        next = if (itemActionsReady && candidate != null) ({ playNext(automatic = false) }) else null,
-        previous = when {
-            onPlayPrevious != null -> if (itemActionsReady && !previousHandled) ::playPrevious else null
-            metadata.source == "youtube" -> null
-            else -> restartAction
-        },
-        hasPreviousItem = onPlayPrevious != null,
-    ) else null
+    val itemControls = if (metadata.hasVideo && !metadata.isLive && (!metadata.isTrailer || hasTrailerNavigation)) {
+        rememberPlaybackItemControls(metadata.route, snapshot.generation, acquisitionKey, candidateKey,
+            restart = restartAction,
+            next = if (itemActionsReady && candidate != null) ({ playNext(automatic = false) }) else null,
+            previous = when {
+                onPlayPrevious != null -> if (itemActionsReady && !previousHandled) ::playPrevious else null
+                metadata.source == "youtube" -> null
+                else -> restartAction
+            },
+            hasPreviousItem = onPlayPrevious != null,
+        )
+    } else null
+    val segmentNext = if (candidate != null) {
+        // A retained skip action may outlive its renderer; never retarget it to another item.
+        key(metadata.route, snapshot.generation, acquisitionKey, candidateKey) {
+            val currentNext by rememberUpdatedState<(Boolean) -> Unit>({ automatic -> playNext(automatic) })
+            remember { { automatic: Boolean -> currentNext(automatic) } }
+        }
+    } else null
 
     // Key bindings (Settings → Keys & remote) for the item and chapter controls.
     com.ambient.tv.ui.keyboard.RegisterKeyAction(com.ambient.tv.ui.keyboard.KeyAction.NEXT_ITEM) {
@@ -471,7 +506,7 @@ fun PlaybackSessionContent(
         }) {
             PlaybackNavigationProvider(activeMetadata, timelineKey, timeline, timelineLoader, onTimelineSeek,
                 nextUpVisible = nextUpPresented,
-                onPlayNext = if (candidate != null) ({ automatic -> playNext(automatic) }) else null,
+                onPlayNext = segmentNext,
                 // With Next Up enabled, open-ended credits must not bypass its autoplay/confirmation rules.
                 canAutoAdvance = !metadata.isTrailer && !changingItem && !queuePending && !linkCreditsToNextUp && !BackgroundPlaybackSession.shouldConfirmNextUp(config.stillWatchingEvery) &&
                     BackgroundPlaybackSession.sleepTimer.kind != SleepTimerKind.END_OF_ITEM,
@@ -535,6 +570,53 @@ fun PlaybackSessionContent(
             acquired = true
             BackgroundPlaybackSession.updateMetadata(activeMetadata)
         }
+    }
+}
+
+/** Keep ownership, play intent, EOF, duration and every other field; only remove unused clock ticks. */
+internal fun projectPlaybackSessionClock(
+    snapshot: BackgroundPlaybackSession.Snapshot,
+    needsClock: Boolean,
+): BackgroundPlaybackSession.Snapshot =
+    if (needsClock || snapshot.status.positionMs == 0L) snapshot
+    else snapshot.copy(status = snapshot.status.copy(positionMs = 0L))
+
+@Composable
+internal fun rememberPlaybackSessionClock(
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+    needsClock: Boolean,
+): State<BackgroundPlaybackSession.Snapshot> {
+    if (needsClock) return transport
+    return remember(transport) {
+        derivedStateOf(structuralEqualityPolicy()) { projectPlaybackSessionClock(transport.value, false) }
+    }
+}
+
+/** A stable composition-local value across ticks, but never a callback retargeted to a new session. */
+@Composable
+internal fun rememberPlaybackItemControls(
+    route: String,
+    generation: Long,
+    acquisitionKey: Any,
+    candidateKey: String?,
+    restart: (() -> Unit)?,
+    next: (() -> Unit)?,
+    previous: (() -> Unit)?,
+    hasPreviousItem: Boolean,
+): PlaybackItemControls = key(route, generation, acquisitionKey, candidateKey) {
+    val latestRestart by rememberUpdatedState(restart)
+    val latestNext by rememberUpdatedState(next)
+    val latestPrevious by rememberUpdatedState(previous)
+    val hasRestart = restart != null
+    val hasNext = next != null
+    val hasPrevious = previous != null
+    remember(hasRestart, hasNext, hasPrevious, hasPreviousItem) {
+        PlaybackItemControls(
+            restart = if (hasRestart) ({ latestRestart?.invoke() }) else null,
+            next = if (hasNext) ({ latestNext?.invoke() }) else null,
+            previous = if (hasPrevious) ({ latestPrevious?.invoke() }) else null,
+            hasPreviousItem = hasPreviousItem,
+        )
     }
 }
 
