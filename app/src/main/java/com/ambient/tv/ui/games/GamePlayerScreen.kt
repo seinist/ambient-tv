@@ -903,15 +903,17 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val resume: () -> Unit = resume@ {
         if (stateBusy || rewindSeekPending || rewindSeekInFlight || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
         gamePanels.dismissForResume()
-        gameAudioFocus.allowExplicitResume()
         if (message == context.getString(R.string.game_audio_focus_unavailable)) message = null
-        // Explicit Continue owns playback, just like launching a game.
+        // Explicit Continue owns playback, just like launching a game. Acknowledge the
+        // resulting generation only after stopping the competing media owner.
         if (BackgroundPlaybackSession.snapshot.value.active) BackgroundPlaybackSession.stop()
+        gameAudioFocus.allowExplicitResume(BackgroundPlaybackSession.snapshot.value.generation)
         menuOpen = false
         osd.hideImmediately()
     }
     val resumeAutomatically: () -> Unit = {
-        if (!gameAudioFocus.requiresExplicitResume && !BackgroundPlaybackSession.snapshot.value.active)
+        val media = BackgroundPlaybackSession.snapshot.value
+        if (gameAudioFocus.canResumeAutomatically(media.generation, media.active))
             resume()
     }
     val openMenu: () -> Unit = {
@@ -1130,15 +1132,17 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // explicit menu pause, backgrounding, another playback owner or destruction.
     val wantsGameFocus = coreReady && activityResumed && !menuOpen && panel == null &&
         !exiting && !destroyed && !videoOwnsDisplay
-    LaunchedEffect(gameAudioFocus, wantsGameFocus, gameAudioFocusState) {
-        // A new media owner must not silently resume this game when it stops.
-        // On initial launch, the existing media session is stopped by GamePlayerScreen.
-        if (videoOwnsDisplay && gameAudioFocusState != GameAudioFocusState.IDLE &&
-            !menuOpen && !destroyed && !exiting) {
-            gameAudioFocus.requireExplicitResume()
-            openMenu()
+    LaunchedEffect(gameAudioFocus, wantsGameFocus, gameAudioFocusState, coreReady,
+        backgroundVideo.generation, videoOwnsDisplay) {
+        // A media takeover also invalidates automatic continuation while the game
+        // is already in its menu. Before core readiness the initial launch itself
+        // stops the previous media owner in GamePlayerScreen.
+        val media = BackgroundPlaybackSession.snapshot.value
+        if (coreReady && !destroyed && !exiting) {
+            gameAudioFocus.observeMediaOwner(media.generation, media.active)
+            if (media.active && !menuOpen) openMenu()
         }
-        gameAudioFocus.setWanted(wantsGameFocus && !menuOpen)
+        gameAudioFocus.setWanted(wantsGameFocus && !menuOpen && !media.active)
     }
     val running = wantsGameFocus && gameAudioFocusState == GameAudioFocusState.GRANTED &&
         !stateBusy && !stateRecoveryRequired && !netplay.synchronizing && !displayHold
