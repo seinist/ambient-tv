@@ -18,4 +18,6 @@
     <string name="audio_route_output">Ausgaberoute und Planung</string>
     <string name="audio_route_stereo_mix_hint">Der PCM-Ausgabeplan begrenzt Mehrkanalton auf Stereo.</string>
     <string name="notice_audio_eac3_conversion">Der Medienserver wandelt die ausgewählte Tonspur in E-AC3 5.1 um. Das Video wird nicht neu kodiert.</string>
+    <string name="audio_route_output_plan">Ausgabeplan</string>
+    <string name="audio_route_bitstream_unconfirmed">Geplant (unbestätigt)</string>
 </resources>
