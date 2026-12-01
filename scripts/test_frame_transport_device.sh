@@ -51,7 +51,8 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
         if (( rc != 0 )) || grep -Eq 'FAIL:|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=' "$log" ||
             ! grep -Fq "$completion" "$log" || ! grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$log"; then
             status=FAIL
-        elif grep -Fq 'SKIP ' "$log"; then
+        elif grep -Fq 'SKIP ' "$log" ||
+            { [[ "$name" == neural-compute ]] && grep -Fq 'PASS neural luma sampled RGBA parity: RGBA16F fallback' "$log"; }; then
             status=BLOCKED
         else
             for marker in "$@"; do
@@ -78,9 +79,16 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
         'PASS SSimSuper Cubic compatible configure and terminal release lifecycle' \
         'PASS SSimSuper Lanczos3 compatible configure and terminal release lifecycle'
     run_shader_audit anime4k media3Anime4kShaders 'MEDIA3 ANIME4K GPU AUDIT FINISHED' \
-        'restored 2x real GLES' 'recreated 1.5x real GLES'
+        'PASS anime4k 2x real GLES' 'PASS anime4k reconfigured real GLES' 'PASS anime4k restored 2x real GLES' 'PASS anime4k recreated 1.5x real GLES' \
+        'PASS anime4k_denoise 2x real GLES' 'PASS anime4k_denoise reconfigured real GLES' 'PASS anime4k_denoise restored 2x real GLES' 'PASS anime4k_denoise recreated 1.5x real GLES' \
+        'PASS anime4k_m 2x real GLES' 'PASS anime4k_m reconfigured real GLES' 'PASS anime4k_m restored 2x real GLES' 'PASS anime4k_m recreated 1.5x real GLES' \
+        'PASS anime4k_denoise_m 2x real GLES' 'PASS anime4k_denoise_m reconfigured real GLES' 'PASS anime4k_denoise_m restored 2x real GLES' 'PASS anime4k_denoise_m recreated 1.5x real GLES'
     run_shader_audit fsrcnnx media3FsrcnnxShaders 'MEDIA3 FSRCNNX GPU AUDIT FINISHED' \
         'PASS FSRCNNX 8 real GLES shader' 'PASS FSRCNNX 16 real GLES shader' \
+        'PASS Mitchell separable real GLES shader' 'PASS Mitchell downscale real GLES shader' \
+        'PASS EWA Lanczos polar real GLES shader' 'PASS Oversample direct real GLES shader' \
+        'PASS RAVU Lite active real GLES shader' 'PASS RAVU Lite direct real GLES shader' \
+        'PASS graph binder 48 legacy-vs-retained/delta full-frame comparisons' \
         'PASS multipass framebuffer and viewport restoration'
     run_shader_audit nnedi3 media3Nnedi3Shaders 'MEDIA3 NNEDI3 GPU AUDIT FINISHED' \
         'PASS NNEDI3 16 real GLES shader' 'PASS NNEDI3 32 real GLES shader' \
@@ -89,9 +97,19 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
     run_shader_audit lut media3LutResources 'MEDIA3 LUT GPU AUDIT FINISHED' \
         'PASS LUT GL resources: 32 exact plane readbacks' \
         'PASS kernel anti-ringing: 432 exact RGBA8 output comparisons' \
-        'PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons'
+        'PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=true'
     run_shader_audit neural-compute media3NeuralComputeShaders 'MEDIA3 NEURAL COMPUTE GPU AUDIT FINISHED' \
-        'PASS neural compute FP16 storage-only image binding' 'PASS neural luma sampled RGBA parity:' \
+        'PASS neural compute FP16 storage-only image binding' 'PASS neural luma sampled RGBA parity: R16F' \
+        'PASS ArtCNN C4F16 real GLES shader' 'PASS CuNNy Veryfast SOFT real GLES shader' \
+        'PASS artcnn32 real GLES shader' 'PASS artcnn16_ds real GLES shader' \
+        'PASS artcnn16_dn real GLES shader' 'PASS artcnn32_ds real GLES shader' \
+        'PASS artcnn32_dn real GLES shader' 'PASS cunny_fast_ds real GLES shader' \
+        'PASS cunny_faster_ds real GLES shader' 'PASS cunny_fast_soft real GLES shader' \
+        'PASS cunny_faster_soft real GLES shader' 'PASS cunny_fast_soft_q real GLES shader' \
+        'PASS cunny_faster_soft_q real GLES shader' 'PASS cunny_veryfast_soft_q real GLES shader' \
+        'PASS artcnn16 full-frame repeated configure/resize parity' \
+        'PASS artcnn32 full-frame repeated configure/resize parity' \
+        'PASS cunny_faster_soft_q full-frame repeated configure/resize parity' \
         'PASS artcnn16 terminal release and successor isolation' \
         'PASS artcnn32 terminal release and successor isolation' \
         'PASS cunny_faster_soft_q terminal release and successor isolation'
