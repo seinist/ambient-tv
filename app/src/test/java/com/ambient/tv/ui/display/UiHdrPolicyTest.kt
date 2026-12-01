@@ -149,7 +149,8 @@ class UiHdrPolicyTest {
         assertEquals(UI_HDR_HEADROOM_CAP, maxOf(white.red, white.green, white.blue), .02f)
         assertEquals(Color.Black, uiHdrHighlight(Color.Black, UI_HDR_HEADROOM_CAP))
         assertNull(uiHdrBitmapColorFilter(1f))
-        assertNotNull(uiHdrBitmapColorFilter(UI_HDR_HEADROOM_CAP))
+        // RuntimeColorFilter is API 36+ and cannot be constructed by a plain JVM test.
+        // UiHdrAudit verifies the real filter and pixel values on API 36+ devices.
         val dark = uiHdrHighlight(Color(0xFF101010), 1.25f)
         assertTrue("Dim animation frames must remain dim", dark.red < .02f)
     }
@@ -238,4 +239,15 @@ class UiHdrPolicyTest {
     }
 
 
+}
+
+/** The API 35 path uses a direct bitmap shader rather than a RuntimeColorFilter. */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35], application = android.app.Application::class)
+class UiHdrArtworkApi35Test {
+    @Test fun runtimeColorFilterIsUnavailableBeforeApi36() {
+        assertEquals(35, android.os.Build.VERSION.SDK_INT)
+        assertNull(uiHdrBitmapColorFilter(1f))
+        assertNull(uiHdrBitmapColorFilter(UI_HDR_HEADROOM_CAP))
+    }
 }
