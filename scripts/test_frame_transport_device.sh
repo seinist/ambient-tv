@@ -8,6 +8,13 @@ results="${3:?Missing results directory}"
 package=com.ambient.tv.renderaudit
 runner="$package.test/com.ambient.tv.ui.player.PlaybackAuditInstrumentation"
 mkdir -p "$results"
+# Require a single successful terminal result, not just a success message.
+instrumentation_result_ok() {
+    local log="$1"
+    ! grep -Eq 'FAIL:|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=' "$log" &&
+        awk '/^INSTRUMENTATION_CODE:/ {count++; if ($0 ~ /^INSTRUMENTATION_CODE: -1[[:space:]]*$/) ok++}
+             END {exit !(count == 1 && ok == 1)}' "$log"
+}
 # Run the existing Media3 GPU fixtures as one strict, separately recorded suite.
 # Unsupported capabilities are BLOCKED, never a successful qualification.
 if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
@@ -48,8 +55,8 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
         if (( rc == 0 )); then
             shader_adb shell am instrument -w -e "$argument" true "${extra[@]}" "$runner" >> "$log" 2>&1 || rc=$?
         fi
-        if (( rc != 0 )) || grep -Eq 'FAIL:|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=' "$log" ||
-            ! grep -Fq "$completion" "$log" || ! grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$log"; then
+        if (( rc != 0 )) || ! instrumentation_result_ok "$log" ||
+            ! grep -Fq "$completion" "$log"; then
             status=FAIL
         elif grep -Fq 'SKIP ' "$log" ||
             { [[ "$name" == neural-compute ]] && grep -Fq 'PASS neural luma sampled RGBA parity: RGBA16F fallback' "$log"; }; then
@@ -151,13 +158,9 @@ old_level="$(adb_ shell getprop debug.ambienttv.mpv.log | tr -d '\r')"
 restore_log_level() { adb_ shell setprop debug.ambienttv.mpv.log "$old_level" >/dev/null 2>&1 || true; }
 trap restore_log_level EXIT
 adb_ shell setprop debug.ambienttv.mpv.log info
-# Require a single successful terminal result, not just a success message.
 renderer_matrix_passed() {
     local log="$1"
-    grep -Fq 'RENDERER MATRIX CASE PASSED' "$log" &&
-        ! grep -Eq 'FAIL:|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=' "$log" &&
-        awk '/^INSTRUMENTATION_CODE:/ {count++; if ($0 ~ /^INSTRUMENTATION_CODE: -1[[:space:]]*$/) ok++}
-             END {exit !(count == 1 && ok == 1)}' "$log"
+    grep -Fq 'RENDERER MATRIX CASE PASSED' "$log" && instrumentation_result_ok "$log"
 }
 run_case() {
     local name="$1" file="$2" hdr="$3" decoder="$4" transport="$5" expect="$6" scaler="$7" denoise="$8"

@@ -116,6 +116,12 @@ case "$*" in
         esac
         for marker in "${markers[@]}"; do echo "INSTRUMENTATION_STATUS: stream=$marker"; done
         if [[ "$completion" == true ]]; then echo "INSTRUMENTATION_RESULT: stream=MEDIA3 $title GPU AUDIT FINISHED"; fi
+        if [[ "$name" == lut ]]; then
+            case "$MOCK_SCENARIO" in
+                duplicate-code) echo 'INSTRUMENTATION_CODE: -1';;
+                conflicting-code) echo 'INSTRUMENTATION_CODE: 0';;
+            esac
+        fi
         echo "INSTRUMENTATION_CODE: $code";;
     *) exit 99;;
 esac
@@ -177,7 +183,8 @@ class Media3ShaderQualificationTest(unittest.TestCase):
         self.assert_all_dispatched(trace)
 
     def test_failure_overrides_skip_and_later_audits_still_run(self):
-        for scenario in ("failure-and-skip", "missing-evidence", "missing-completion", "bad-code", "transport-failure"):
+        for scenario in ("failure-and-skip", "missing-evidence", "missing-completion", "bad-code",
+                         "duplicate-code", "conflicting-code", "transport-failure"):
             with self.subTest(scenario=scenario):
                 run, statuses, trace = self.run_suite(scenario)
                 self.assertNotEqual(run.returncode, 0)
