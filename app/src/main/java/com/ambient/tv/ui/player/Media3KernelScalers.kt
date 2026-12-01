@@ -56,6 +56,9 @@ internal class Media3Kernel(
 
     /** Taps per side the shader loops over. */
     val taps: Int get() = ceil(support).toInt().coerceAtLeast(1)
+
+    /** The fixed catalog kernel has one context-independent packed table. */
+    val packedLut: Media3PackedRgLut by lazy { media3PackRgLut(media3KernelLut(this)) }
 }
 
 internal const val JINC_R3 = 3.2383154841662362
@@ -198,10 +201,10 @@ private class Media3KernelShaderProgram(
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
     private val program = media3GlProgram(media3KernelShader(kernel, downscaling))
-    private val planes = media3RavuLutPlanes(media3KernelLut(kernel))
+    private val packedLut = kernel.packedLut
     /** r = high byte, g = low byte; LINEAR stays exact because the decode is linear in both. */
     private val lut = media3LutTexture(
-        ByteArray(MEDIA3_KERNEL_LUT_SIZE * 4) { i -> when (i % 4) { 0 -> planes.high[i / 4]; 1 -> planes.low[i / 4]; else -> 0 } },
+        packedLut.rgba,
         MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR,
     )
     private var inputWidth = 1
@@ -230,7 +233,7 @@ private class Media3KernelShaderProgram(
             if (!kernel.polar) mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision)
             if (!lutConfigured) {
                 program.setSamplerTexIdUniform("uLut", lut, 1)
-                program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(planes.min, planes.range))
+                program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(packedLut.min, packedLut.range))
                 lutConfigured = true
             }
             firstPass = passUniforms(inputWidth, inputHeight,

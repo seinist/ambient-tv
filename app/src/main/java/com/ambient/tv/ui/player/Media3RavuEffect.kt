@@ -14,7 +14,6 @@ import androidx.media3.effect.GlShaderProgram
 import com.ambient.tv.ui.player.backend.MPV_IMAGE_SHADERS
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.ConcurrentHashMap
 
 /*
  * RAVU-Lite (bjin, LGPL-3.0) for Media3, built at runtime from the same bundled MPV shader files:
@@ -175,37 +174,31 @@ internal fun media3RavuZoomSource(mpvShader: String): Media3RavuZoomSource? {
     return Media3RavuZoomSource(body, luts[names] ?: return null, luts[arName] ?: return null)
 }
 
-/** The LUT as two RGBA8 planes (high and low byte of a 16-bit value) plus its range. */
-internal class Media3RavuLutPlanes(val high: ByteArray, val low: ByteArray, val min: Float, val range: Float)
+private sealed interface Media3RavuPackedSource
+private class Media3RavuPackedLite(val step1: String, val lut: Media3PackedLut) : Media3RavuPackedSource
+private class Media3RavuPackedZoom(
+    val glsl: String, val lut: Media3PackedLut, val lutAr: Media3PackedLut,
+) : Media3RavuPackedSource
 
-internal fun media3RavuLutPlanes(lut: FloatArray): Media3RavuLutPlanes {
-    val min = lut.min()
-    val range = (lut.max() - min).takeIf { it > 0f } ?: 1f
-    val high = ByteArray(lut.size)
-    val low = ByteArray(lut.size)
-    lut.forEachIndexed { i, v ->
-        val q = (((v - min) / range) * 65535f + 0.5f).toInt().coerceIn(0, 65535)
-        high[i] = (q ushr 8).toByte()
-        low[i] = (q and 0xff).toByte()
+private fun Media3RavuLut.pack() = Media3PackedLut(width, height, media3RavuLutPlanes(values))
+
+private val ravuSources = Media3ShaderResourceCache<String, Media3RavuPackedSource>()
+
+/** Translate and quantize once per bundled scaler; do not retain the original float arrays. */
+private fun ravuSource(context: Context, scaler: String): Media3RavuPackedSource? {
+    if (scaler !in MEDIA3_RAVU_SCALERS) return null
+    return ravuSources.getOrLoad(scaler) {
+        val resource = MPV_IMAGE_SHADERS[scaler]?.resourceId ?: return@getOrLoad null
+        val text = runCatching { context.resources.openRawResource(resource).bufferedReader().use { it.readText() } }.getOrNull()
+            ?: return@getOrLoad null
+        if (scaler.startsWith("ravu_zoom")) {
+            media3RavuZoomSource(text)?.let { Media3RavuPackedZoom(it.glsl, it.lut.pack(), it.lutAr.pack()) }
+        } else {
+            media3RavuSource(text)?.let {
+                Media3RavuPackedLite(it.step1, Media3PackedLut(it.lutWidth, it.lutHeight, media3RavuLutPlanes(it.lut)))
+            }
+        }
     }
-    return Media3RavuLutPlanes(high, low, min, range)
-}
-
-/** Decodes what the shader's `lut()` returns for one packed value (tests mirror the GLSL). */
-internal fun media3RavuLutDecode(planes: Media3RavuLutPlanes, index: Int): Float {
-    val q = (planes.high[index].toInt() and 0xff) * 256 + (planes.low[index].toInt() and 0xff)
-    return q / 65535f * planes.range + planes.min
-}
-
-private val ravuSources = ConcurrentHashMap<String, Any>()
-
-/** Translated once per scaler: a [Media3RavuSource] or a [Media3RavuZoomSource]. */
-private fun ravuSource(context: Context, scaler: String): Any? = ravuSources[scaler] ?: run {
-    val resource = MPV_IMAGE_SHADERS[scaler]?.resourceId ?: return null
-    val text = runCatching { context.resources.openRawResource(resource).bufferedReader().use { it.readText() } }.getOrNull()
-        ?: return null
-    val source: Any = (if (scaler.startsWith("ravu_zoom")) media3RavuZoomSource(text) else media3RavuSource(text)) ?: return null
-    source.also { ravuSources[scaler] = it }
 }
 
 /** RAVU-Lite 2x or RAVU-Zoom, fitted to the output size like the other Media3 upscalers. */
@@ -223,16 +216,16 @@ internal class Media3RavuEffect(
         // network family with a 288-row LUT.
         val key = if (scaler.startsWith("ravu_zoom") && media3MaxTextureSize() < MEDIA3_RAVU_ZOOM_LUT_ROWS) "ravu_lite_r3" else scaler
         return when (val source = ravuSource(context, key)) {
-            is Media3RavuSource -> Media3RavuShaderProgram(useHdr, source, outputWidth, outputHeight)
-            is Media3RavuZoomSource -> Media3RavuZoomShaderProgram(useHdr, source, outputWidth, outputHeight)
-            else -> throw VideoFrameProcessingException("RAVU shader $scaler unavailable")
+            is Media3RavuPackedLite -> Media3RavuShaderProgram(useHdr, source, outputWidth, outputHeight)
+            is Media3RavuPackedZoom -> Media3RavuZoomShaderProgram(useHdr, source, outputWidth, outputHeight)
+            null -> throw VideoFrameProcessingException("RAVU shader $scaler unavailable")
         }
     }
 }
 
 private class Media3RavuShaderProgram(
     useHighPrecision: Boolean,
-    source: Media3RavuSource,
+    source: Media3RavuPackedLite,
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
@@ -240,9 +233,9 @@ private class Media3RavuShaderProgram(
     private val step1 = media3GlProgram(RAVU_HEADER + RAVU_LUT_HEADER + source.step1 + RAVU_STEP1_MAIN)
     private val step2 = media3GlProgram(RAVU_HEADER + RAVU_STEP2)
     private val fit = media3GlProgram(RAVU_HEADER + RAVU_FIT)
-    private val planes = media3RavuLutPlanes(source.lut)
-    private val lutHigh = media3LutTexture(planes.high, source.lutWidth, source.lutHeight)
-    private val lutLow = media3LutTexture(planes.low, source.lutWidth, source.lutHeight)
+    private val planes = source.lut.planes
+    private val lutHigh = media3LutTexture(planes.high, source.lut.width, source.lut.height)
+    private val lutLow = media3LutTexture(planes.low, source.lut.width, source.lut.height)
     private var inputWidth = 1
     private var inputHeight = 1
     private var ravuActive = false
@@ -392,13 +385,13 @@ internal fun media3LutTexture(bytes: ByteArray, width: Int, height: Int, filter:
 /** RAVU-Zoom: one pass at the fitted output size, luma change added to bilinear RGB. */
 private class Media3RavuZoomShaderProgram(
     useHighPrecision: Boolean,
-    source: Media3RavuZoomSource,
+    source: Media3RavuPackedZoom,
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
     private val zoom = media3GlProgram(RAVU_HEADER + RAVU_ZOOM_LUT_HEADER + source.glsl + RAVU_ZOOM_MAIN)
-    private val planesA = media3RavuLutPlanes(source.lut.values)
-    private val planesB = media3RavuLutPlanes(source.lutAr.values)
+    private val planesA = source.lut.planes
+    private val planesB = source.lutAr.planes
     private val textures = intArrayOf(
         media3LutTexture(planesA.high, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
         media3LutTexture(planesA.low, source.lut.width, source.lut.height, GLES20.GL_LINEAR),

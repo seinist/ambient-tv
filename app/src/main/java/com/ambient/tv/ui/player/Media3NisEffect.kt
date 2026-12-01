@@ -91,12 +91,15 @@ internal fun media3NisCoefficients(mpvShader: String): Media3NisCoefficients? {
     return Media3NisCoefficients(values)
 }
 
-@Volatile private var cachedNisCoefficients: Media3NisCoefficients? = null
+private val nisPackedCache = Media3ShaderResourceCache<Int, Media3PackedLut>()
 
-private fun nisCoefficients(context: Context): Media3NisCoefficients? = cachedNisCoefficients ?: run {
+private fun nisCoefficients(context: Context): Media3PackedLut? {
     val resource = MPV_IMAGE_SHADERS["nis"]?.resourceId ?: return null
-    val text = runCatching { context.resources.openRawResource(resource).bufferedReader().use { it.readText() } }.getOrNull()
-    text?.let(::media3NisCoefficients)?.also { cachedNisCoefficients = it }
+    return nisPackedCache.getOrLoad(resource) {
+        val text = runCatching { context.resources.openRawResource(resource).bufferedReader().use { it.readText() } }.getOrNull()
+            ?: return@getOrLoad null
+        media3NisCoefficients(text)?.let { Media3PackedLut(it.width, it.height, media3RavuLutPlanes(it.values)) }
+    }
 }
 
 /** NVScaler fitted to the output size; includes its own sharpening like FSR's RCAS. */
@@ -114,12 +117,12 @@ internal class Media3NisEffect(private val outputWidth: Int, private val outputH
 
 private class Media3NisShaderProgram(
     useHighPrecision: Boolean,
-    coefficients: Media3NisCoefficients,
+    coefficients: Media3PackedLut,
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
     private val program = media3GlProgram(media3NisFragmentShader(media3NisConstants()))
-    private val planes = media3RavuLutPlanes(coefficients.values)
+    private val planes = coefficients.planes
     private val coefHigh = media3LutTexture(planes.high, coefficients.width, coefficients.height)
     private val coefLow = media3LutTexture(planes.low, coefficients.width, coefficients.height)
 

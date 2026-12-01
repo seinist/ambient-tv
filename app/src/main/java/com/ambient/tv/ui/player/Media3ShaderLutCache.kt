@@ -1,0 +1,50 @@
+package com.ambient.tv.ui.player
+
+import java.util.concurrent.ConcurrentHashMap
+
+/** Cache successful CPU-side resource loads only; never retain GL context-owned handles. */
+internal class Media3ShaderResourceCache<K : Any, V : Any> {
+    private val values = ConcurrentHashMap<K, V>()
+
+    fun getOrLoad(key: K, load: () -> V?): V? = values[key] ?: synchronized(values) {
+        values[key] ?: load()?.also { values[key] = it }
+    }
+}
+
+/** The LUT as two RGBA8 planes (high and low byte of a 16-bit value) plus its range. */
+internal class Media3RavuLutPlanes(val high: ByteArray, val low: ByteArray, val min: Float, val range: Float)
+
+internal fun media3RavuLutPlanes(lut: FloatArray): Media3RavuLutPlanes {
+    val min = lut.min()
+    val range = (lut.max() - min).takeIf { it > 0f } ?: 1f
+    val high = ByteArray(lut.size)
+    val low = ByteArray(lut.size)
+    lut.forEachIndexed { i, v ->
+        val q = (((v - min) / range) * 65535f + 0.5f).toInt().coerceIn(0, 65535)
+        high[i] = (q ushr 8).toByte()
+        low[i] = (q and 0xff).toByte()
+    }
+    return Media3RavuLutPlanes(high, low, min, range)
+}
+
+/** Decodes what the shader's `lut()` returns for one packed value (tests mirror the GLSL). */
+internal fun media3RavuLutDecode(planes: Media3RavuLutPlanes, index: Int): Float {
+    val q = (planes.high[index].toInt() and 0xff) * 256 + (planes.low[index].toInt() and 0xff)
+    return q / 65535f * planes.range + planes.min
+}
+
+/** CPU-only packed RGBA planes. Arrays are read-only after construction; uploads copy their bytes. */
+internal class Media3PackedLut(val width: Int, val height: Int, val planes: Media3RavuLutPlanes)
+
+/** Kernel LUT stores the high/low bytes in R/G of one RGBA8 texel. */
+internal class Media3PackedRgLut(val rgba: ByteArray, val min: Float, val range: Float)
+
+internal fun media3PackRgLut(values: FloatArray): Media3PackedRgLut {
+    val planes = media3RavuLutPlanes(values)
+    val rgba = ByteArray(values.size * 4)
+    for (i in values.indices) {
+        rgba[i * 4] = planes.high[i]
+        rgba[i * 4 + 1] = planes.low[i]
+    }
+    return Media3PackedRgLut(rgba, planes.min, planes.range)
+}
