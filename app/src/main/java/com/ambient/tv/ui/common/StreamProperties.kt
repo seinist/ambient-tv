@@ -265,8 +265,8 @@ fun MediaItemStreamProperties(item: MediaItem): List<StreamProperty> {
     val versions = item.mediaVersions
     if (versions.isEmpty()) return emptyList()
 
-    val resolutionLabels = versions.mapNotNull { formatResolution(it.resolution) }.distinct()
     if (versions.size > 1) {
+        val resolutionLabels = versions.mapNotNull { formatResolution(it.resolution) }.distinct()
         // A merged title can represent physically different files. Only advertise values that
         // are true for the logical title as a whole; codec/audio details belong to a selected
         // version and are shown once that version is known (detail version buttons/player info).
@@ -286,18 +286,22 @@ fun MediaItemStreamProperties(item: MediaItem): List<StreamProperty> {
 }
 
 fun MediaVersionStreamProperties(version: MediaVersion): List<StreamProperty> {
+    // At most five entries; avoid a second list and hash set for label deduplication.
     val videoTrack = version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }
     val audio = version.selectedAudioTrack
     val subtitleCount = version.tracks.count { it.type == MediaTrackType.SUBTITLE }
-    return buildList {
+    return buildList<StreamProperty> {
+        fun addUnique(property: StreamProperty) {
+            if (none { it.label == property.label }) add(property)
+        }
         formatResolution(version.resolution)?.let {
-            add(StreamProperty(Icons.Filled.Tv, it, emphasized = it == "4K"))
+            addUnique(StreamProperty(Icons.Filled.Tv, it, emphasized = it == "4K"))
         }
         formatHdrMetadata(version.videoDynamicRange, videoTrack?.profile)?.let {
-            add(StreamProperty(Icons.Filled.Movie, it, emphasized = true))
+            addUnique(StreamProperty(Icons.Filled.Movie, it, emphasized = true))
         }
         normalizeStreamVideoCodec(version.videoCodec)?.let {
-            add(StreamProperty(Icons.Filled.Movie, it))
+            addUnique(StreamProperty(Icons.Filled.Movie, it))
         }
         val audioCodec = audio?.codec ?: version.audioCodec
         val audioProfile = audio?.profile
@@ -306,9 +310,9 @@ fun MediaVersionStreamProperties(version: MediaVersion): List<StreamProperty> {
             if (isAtmosAudio(audioCodec, audioProfile)) add("ATMOS")
             audio?.channels?.let { add(formatChannels(it)) }
         }.joinToString(" ")
-        if (audioLabel.isNotBlank()) add(StreamProperty(Icons.AutoMirrored.Filled.VolumeUp, audioLabel))
-        if (subtitleCount > 0) add(StreamProperty(Icons.Filled.Subtitles, "SUB $subtitleCount"))
-    }.distinctBy { it.label }
+        if (audioLabel.isNotBlank()) addUnique(StreamProperty(Icons.AutoMirrored.Filled.VolumeUp, audioLabel))
+        if (subtitleCount > 0) addUnique(StreamProperty(Icons.Filled.Subtitles, "SUB $subtitleCount"))
+    }
 }
 
 
@@ -338,8 +342,8 @@ private fun normalizeStreamAudioCodec(codec: String?, profile: String?): String?
     val p = profile?.lowercase().orEmpty()
     return when {
         "truehd" in c || "truehd" in p -> "TRUEHD"
-        c in setOf("eac3", "e-ac-3", "ec-3") -> "E-AC3"
-        c in setOf("ac3", "ac-3") -> "AC3"
+        c == "eac3" || c == "e-ac-3" || c == "ec-3" -> "E-AC3"
+        c == "ac3" || c == "ac-3" -> "AC3"
         "dts" in c && ("ma" in p || "hd" in p) -> "DTS-HD"
         "dts" in c || c == "dca" -> "DTS"
         c == "aac" -> "AAC"
