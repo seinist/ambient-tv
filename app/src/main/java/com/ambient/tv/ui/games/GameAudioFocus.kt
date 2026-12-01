@@ -57,8 +57,12 @@ internal class GameAudioFocusOwner(
             return
         }
         publish(GameAudioFocusState.WAITING)
+        // A status observer may synchronously cancel or replace this intent.
+        if (!wanted || owner != epoch) return
+        var eventObserved = false
         val result = transport.request { event ->
             if (!wanted || owner != epoch) return@request
+            eventObserved = true
             when (event) {
                 GameAudioFocusEvent.GAIN -> publish(GameAudioFocusState.GRANTED)
                 GameAudioFocusEvent.TRANSIENT_LOSS -> publish(GameAudioFocusState.WAITING)
@@ -67,7 +71,8 @@ internal class GameAudioFocusOwner(
         }
         if (!wanted || owner != epoch) return
         if (result == GameAudioFocusState.UNAVAILABLE) unavailable()
-        else publish(result)
+        // An inline focus event is newer than the initial request result.
+        else if (!eventObserved) publish(result)
     }
 
     private fun unavailable() {
