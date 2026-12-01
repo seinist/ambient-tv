@@ -7,6 +7,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class HdrOutputPolicyTest {
+    @Test fun surfaceHdrTransferNeedsExplicitWideColorAndPqOrHlg() {
+        fun data(standard: Int, transfer: Int, range: Int) =
+            (standard shl 16) or (transfer shl 22) or (range shl 27)
+        for (standard in 0..63) for (transfer in 0..31) for (range in 0..7) {
+            val expected = if (standard in 6..7 && range in 1..2) when (transfer) {
+                7 -> HdrStandard.HDR10
+                8 -> HdrStandard.HLG
+                else -> null
+            } else null
+            assertEquals("dataspace $standard/$transfer/$range", expected,
+                hdrSurfaceTransferStandard(data(standard, transfer, range)))
+        }
+        assertNull(hdrSurfaceTransferStandard(0))
+    }
+
     @Test fun nativeSurfaceOnlyWhenTheDisplaySupportsTheHdrTransfer() {
         assertTrue(nativeHdrSurfacePreferred(HdrStandard.HDR10, setOf(HdrStandard.HDR10)))
         assertTrue(nativeHdrSurfacePreferred(HdrStandard.HDR10_PLUS, setOf(HdrStandard.HDR10)))

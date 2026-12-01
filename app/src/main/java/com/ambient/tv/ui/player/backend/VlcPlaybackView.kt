@@ -633,7 +633,20 @@ class VlcPlaybackController(
             imageOptions.svpMode == "off" && track?.orientation == 0 && track.projection == 0
         return hdrOutput.update(request, eligible, track?.width ?: 0, track?.height ?: 0, fps)
     }
-    override fun uiHdrStandard(): HdrStandard? = if (hdrOutput.active) HdrStandard.HDR10 else null
+    override fun uiHdrStandard(): HdrStandard? {
+        // Never consult a retiring/disabled/ended surface or infer HDR from source labels.
+        if (nativeCommandsBlocked() || !prepared || !nativeMediaOpened || openingOrRestarting ||
+            ended || errorMessage != null || audioOnly || userVideoDisabled || audioVisualizationEnabled) return null
+        if (hdrOutput.active) return HdrStandard.HDR10
+        if (hdrOutput.ownsSurface) return null
+        // A reused Surface may retain its previous producer tag. Only examine a route
+        // configured for HDR, never a known tone-mapped SDR/ordinary SDR route.
+        val configuredForHdr = nativeHdrPreferred || vulkanOutput && ahbExperimentActive && hdrPlusTarget != null
+        if (!configuredForHdr || !VulkanNativeProbe.available) return null
+        val surface = attachedView?.holder?.surface?.takeIf { it.isValid } ?: return null
+        val dataSpace = runCatching { VulkanNativeProbe.dataSpace(surface) }.getOrDefault(0)
+        return com.ambient.tv.ui.player.hdrSurfaceTransferStandard(dataSpace)
+    }
     override fun sdrToHdrPath(): com.ambient.tv.ui.display.SdrToHdrPath {
         val track = if (nativeCommandsBlocked()) null else runCatching { trackAccess.currentVideoTrack }.getOrNull()
         val fps = track?.takeIf { it.frameRateDen > 0 }?.let { it.frameRateNum.toFloat() / it.frameRateDen } ?: 0f
