@@ -48,6 +48,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +61,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -371,11 +375,14 @@ private fun TeletextViewer(onClose: () -> Unit) {
         val readingFocus = remember { FocusRequester() }
         val pageFocus = remember { FocusRequester() }
         val listFocus = remember { FocusRequester() }
-        var blinkOn by remember { mutableStateOf(true) }
-        var tick by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) { while (true) { delay(500); blinkOn = !blinkOn; tick++ } }
-        val page = remember(status.revision, number, subcode, tick / 2) { LiveTeletext.page(number, subcode) }
-        val header = remember(status.revision, tick / 2) { LiveTeletext.lastHeader() }
+        val tick = remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) { while (true) { delay(500); tick.intValue++ } }
+        val refresh = remember(tick) {
+            derivedStateOf(structuralEqualityPolicy()) { tick.intValue / 2 }
+        }.value
+        val page = remember(status.revision, number, subcode, refresh) { LiveTeletext.page(number, subcode) }
+        val header = remember(status.revision, refresh) { LiveTeletext.lastHeader() }
+        val viewerLayout = remember { TeletextViewerLayout() }
         val subcodes = remember(status.revision, number) { LiveTeletext.subcodes(number) }
         val received = remember(status.revision) { LiveTeletext.pageNumbers() }
         val links = page?.links?.take(4).orEmpty()
@@ -470,8 +477,8 @@ private fun TeletextViewer(onClose: () -> Unit) {
                         val pageHeight = minOf(maxHeight * 0.96f, maxWidth * 0.75f)
                         val shown = page ?: header?.let { TeletextPage(number, 0, it.nationalOption, false, false, it.header) }
                         if (shown != null) {
-                            val rows = remember(shown, number) { layoutTeletextPage(shown, number) }
-                            TeletextPageCanvas(rows, mix, blinkOn, Modifier.size(width = pageHeight * (4f / 3f), height = pageHeight))
+                            val rows = remember(shown, number) { viewerLayout.layout(shown, number) }
+                            TeletextPageCanvas(rows, mix, tick, Modifier.size(width = pageHeight * (4f / 3f), height = pageHeight))
                         }
                         val message = when {
                             status.noTeletext -> stringResource(R.string.player_teletext_none)
@@ -717,47 +724,57 @@ private fun TeletextPageList(
 
 /** Draws 40 × 25 cells: background, text (double height stretched), mosaics as sixels. */
 @Composable
-private fun TeletextPageCanvas(rows: List<TeletextRow>, mix: Boolean, blinkOn: Boolean, modifier: Modifier) {
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; textAlign = Paint.Align.CENTER } }
-    Canvas(modifier) {
+private fun TeletextPageCanvas(rows: List<TeletextRow>, mix: Boolean, tick: IntState, modifier: Modifier) {
+    val hasFlash = remember(rows) { teletextViewerHasVisibleFlash(rows) }
+    Spacer(modifier.drawWithCache {
         val cellW = size.width / 40f
         val cellH = size.height / 25f
-        paint.textScaleX = 1f
-        paint.textSize = cellH * 0.92f
-        val glyph = paint.measureText("M").takeIf { it > 0f } ?: cellW
-        paint.textScaleX = (cellW * 0.98f / glyph).coerceIn(0.5f, 2f)
-        rows.forEachIndexed { r, row ->
-            if (row.hidden) return@forEachIndexed
-            val rowHeight = if (row.doubleHeight) cellH * 2 else cellH
-            val top = r * cellH
-            row.cells.forEachIndexed { c, cell ->
-                val left = c * cellW
-                if (!mix) drawRect(Color(0xFF000000.toInt() or TELETEXT_COLORS[cell.background]), Offset(left, top), Size(cellW + 0.6f, rowHeight + 0.6f))
-                if ((cell.flash && !blinkOn) || cell.conceal) return@forEachIndexed
-                val fg = Color(0xFF000000.toInt() or TELETEXT_COLORS[cell.foreground])
-                val height = if (cell.doubleHeight) cellH * 2 else cellH
-                if (cell.mosaic >= 0) {
-                    val sw = cellW / 2f
-                    val sh = height / 3f
-                    val gap = if (cell.separated) cellW / 8f else 0f
-                    for (bit in 0 until 6) if (cell.mosaic and (1 shl bit) != 0) {
-                        drawRect(fg, Offset(left + (bit % 2) * sw + gap, top + (bit / 2) * sh + gap),
-                            Size(sw - gap + 0.4f, sh - gap + 0.4f))
-                    }
-                } else if (cell.char != ' ') {
-                    paint.color = android.graphics.Color.rgb(TELETEXT_COLORS[cell.foreground] shr 16 and 0xFF,
-                        TELETEXT_COLORS[cell.foreground] shr 8 and 0xFF, TELETEXT_COLORS[cell.foreground] and 0xFF)
-                    if (mix) paint.setShadowLayer(cellH * 0.12f, 0f, 0f, android.graphics.Color.BLACK) else paint.clearShadowLayer()
-                    drawIntoCanvas { canvas ->
-                        val native = canvas.nativeCanvas
-                        native.save()
-                        native.translate(left + cellW / 2f, top)
-                        if (cell.doubleHeight) native.scale(1f, 2f)
-                        native.drawText(cell.char.toString(), 0f, cellH * 0.8f, paint)
-                        native.restore()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.MONOSPACE
+            textAlign = Paint.Align.CENTER
+            textScaleX = 1f
+            textSize = cellH * 0.92f
+            val glyph = measureText("M").takeIf { it > 0f } ?: cellW
+            textScaleX = (cellW * 0.98f / glyph).coerceIn(0.5f, 2f)
+            if (mix) setShadowLayer(cellH * 0.12f, 0f, 0f, android.graphics.Color.BLACK)
+        }
+        // A single UTF-16 code unit, exactly like the previous one-character String.
+        val glyphBuffer = CharArray(1)
+        onDrawBehind {
+            val blinkOn = !hasFlash || tick.intValue % 2 == 0
+            rows.forEachIndexed { r, row ->
+                if (row.hidden) return@forEachIndexed
+                val rowHeight = if (row.doubleHeight) cellH * 2 else cellH
+                val top = r * cellH
+                row.cells.forEachIndexed { c, cell ->
+                    val left = c * cellW
+                    if (!mix) drawRect(Color(0xFF000000.toInt() or TELETEXT_COLORS[cell.background]), Offset(left, top), Size(cellW + 0.6f, rowHeight + 0.6f))
+                    if ((cell.flash && !blinkOn) || cell.conceal) return@forEachIndexed
+                    val fg = Color(0xFF000000.toInt() or TELETEXT_COLORS[cell.foreground])
+                    val height = if (cell.doubleHeight) cellH * 2 else cellH
+                    if (cell.mosaic >= 0) {
+                        val sw = cellW / 2f
+                        val sh = height / 3f
+                        val gap = if (cell.separated) cellW / 8f else 0f
+                        for (bit in 0 until 6) if (cell.mosaic and (1 shl bit) != 0) {
+                            drawRect(fg, Offset(left + (bit % 2) * sw + gap, top + (bit / 2) * sh + gap),
+                                Size(sw - gap + 0.4f, sh - gap + 0.4f))
+                        }
+                    } else if (cell.char != ' ') {
+                        paint.color = android.graphics.Color.rgb(TELETEXT_COLORS[cell.foreground] shr 16 and 0xFF,
+                            TELETEXT_COLORS[cell.foreground] shr 8 and 0xFF, TELETEXT_COLORS[cell.foreground] and 0xFF)
+                        glyphBuffer[0] = cell.char
+                        drawIntoCanvas { canvas ->
+                            val native = canvas.nativeCanvas
+                            native.save()
+                            native.translate(left + cellW / 2f, top)
+                            if (cell.doubleHeight) native.scale(1f, 2f)
+                            native.drawText(glyphBuffer, 0, 1, 0f, cellH * 0.8f, paint)
+                            native.restore()
+                        }
                     }
                 }
             }
         }
-    }
+    })
 }
