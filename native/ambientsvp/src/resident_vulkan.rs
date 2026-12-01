@@ -4,6 +4,7 @@
 //! All command submission, image transitions and external-memory acquire/
 //! release remain the caller's responsibility. See ambientsvp_vulkan.h.
 use ash::vk;
+use crate::vulkan_memory::select_ordinary_memory_type;
 use std::{sync::{Arc,Mutex,atomic::{AtomicBool,AtomicU32,Ordering}},panic::{catch_unwind,AssertUnwindSafe},ptr};
 use crate::resident::{MOTION,SYNTHESIS};
 #[path="resident_hdr_stats.rs"]
@@ -506,8 +507,8 @@ impl HeldField{
             s.buffer=s.device.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
                 .usage(vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
             let req=s.device.get_buffer_memory_requirements(s.buffer);
-            let ty=(0..c.memory.memory_type_count).find(|&i|req.memory_type_bits&(1<<i)!=0&&
-                c.memory.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+            let ty=select_ordinary_memory_type(&c.memory,req.memory_type_bits,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,vk::MemoryPropertyFlags::empty())
                 .ok_or("held field memory")?;
             s.memory=s.device.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(ty),None).map_err(err)?;
             s.device.bind_buffer_memory(s.buffer,s.memory,0).map_err(err)?;
@@ -657,9 +658,8 @@ impl VulkanPair{
             p.field=d.create_buffer(&vk::BufferCreateInfo::default().size(c.field_size)
                 .usage(vk::BufferUsageFlags::STORAGE_BUFFER|vk::BufferUsageFlags::TRANSFER_SRC|vk::BufferUsageFlags::TRANSFER_DST).sharing_mode(vk::SharingMode::EXCLUSIVE),None).map_err(err)?;
             let req=d.get_buffer_memory_requirements(p.field);
-            let memory_type=(0..c.memory.memory_type_count).find(|&i|
-                req.memory_type_bits&(1u32<<i)!=0 &&
-                c.memory.memory_types[i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+            let memory_type=select_ordinary_memory_type(&c.memory,req.memory_type_bits,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,vk::MemoryPropertyFlags::empty())
                 .ok_or("no device-local motion field memory")?;
             p.memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
                 .memory_type_index(memory_type),None).map_err(err)?;

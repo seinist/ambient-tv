@@ -18,7 +18,7 @@ pub mod resident;
 mod resident_vulkan;
 #[cfg(all(target_os="android",feature="vulkan"))]
 mod mediacodec_reader;
-#[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
+#[cfg(feature = "vulkan")]
 mod vulkan_memory;
 #[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
 mod vulkan_submit;
