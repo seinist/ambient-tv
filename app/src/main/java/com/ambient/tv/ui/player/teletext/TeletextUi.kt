@@ -102,6 +102,7 @@ import com.ambient.tv.ui.player.OsdButton
 import com.ambient.tv.ui.player.applySubtitle
 import com.ambient.tv.ui.player.videoImagePreferences
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** UI state of live teletext, shared by the host, the panel entries and the OSD buttons. */
 object TeletextUi {
@@ -283,11 +284,20 @@ internal fun ProbeTeletextSubtitlePages() {
     }
 }
 
+/** Page-content revisions and unrelated HbbTV/probe fields cannot change subtitle choices. */
+internal fun sameTeletextSubtitleOptions(previous: LiveTeletext.Status, next: LiveTeletext.Status): Boolean =
+    previous.hasTeletext == next.hasTeletext && (!next.hasTeletext ||
+        (previous.announced == next.announced && previous.subtitlePagesSeen == next.subtitlePagesSeen &&
+            previous.subtitlePage == next.subtitlePage))
+
 /** Raw teletext choices for the shared subtitle selector; its native entry supplies "Off". */
 @Composable
 internal fun teletextSubtitleOptions(): List<Pair<String, String>> {
     if (!TeletextUi.hostActive) return emptyList()
-    val status by LiveTeletext.status.collectAsState()
+    val optionsStatus = remember {
+        LiveTeletext.status.distinctUntilChanged(::sameTeletextSubtitleOptions)
+    }
+    val status by optionsStatus.collectAsState(initial = LiveTeletext.status.value)
     if (!status.hasTeletext) return emptyList()
     val teletextLabel = stringResource(R.string.player_teletext)
     val pageLabel = stringResource(R.string.player_teletext_subtitle_page)
