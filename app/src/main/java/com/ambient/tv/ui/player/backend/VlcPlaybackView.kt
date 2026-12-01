@@ -995,8 +995,7 @@ class VlcPlaybackController(
                             pendingRestorePositionMs != null || lastPlaybackSeekable,
                         )
                         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                            if (released || player !== eventPlayer || restartStopFailed || vulkanFallbackPosted ||
-                                restartStop != null || dvRetirementPending) return@postDelayed
+                            if (player !== eventPlayer || nativeCommandsBlocked()) return@postDelayed
                             restartAfterStop(pendingRestorePositionMs ?: resumePosition, desiredPlayWhenReady)
                         }, 350L)
                     } else errorMessage = context.getString(com.ambient.tv.R.string.vlc_playback_error)
@@ -1138,7 +1137,7 @@ class VlcPlaybackController(
 
     /** Prefer the live clock; during async seeks/teardown fall back to the last confirmed time. */
     private fun confirmedPlaybackTimeMs(): Long = pendingRestorePositionMs
-        ?: if (released || restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending)
+        ?: if (nativeCommandsBlocked())
             lastPlaybackTimeMs
         else player.time.takeIf { it > 0L } ?: lastPlaybackTimeMs
 
@@ -1180,7 +1179,7 @@ class VlcPlaybackController(
 
     override fun setSubtitleDelay(delayMs: Int) {
         subtitleDelayMs = delayMs.coerceIn(-com.ambient.tv.ui.player.SubtitleDelayTarget.LIMIT_MS, com.ambient.tv.ui.player.SubtitleDelayTarget.LIMIT_MS)
-        if (!released && !restartStopFailed && !vulkanFallbackPosted && restartStop == null && !dvRetirementPending)
+        if (!nativeCommandsBlocked())
             runCatching { player.setSpuDelay(subtitleDelayMs * 1000L) }
     }
 
@@ -2135,7 +2134,7 @@ class VlcPlaybackController(
         desiredPlayWhenReady = true
         // Keep the intent for replay/fallback; the separate analysis owns the hold.
         if (hdrSceneHold.active || hdrTransitions.waiting) return
-        if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending) return
+        if (nativeCommandsBlocked()) return
         if (!dvPrimeActive) restorePausedSeekVolume()
         hdrOutput.discontinuity()
         pauseAfterRestorePositionMs = null
@@ -2153,16 +2152,14 @@ class VlcPlaybackController(
         hdrOutput.discontinuity()
         desiredPlayWhenReady = false
         pauseAfterRestorePositionMs = null
-        if (!released && !dvPrimeActive && !restartStopFailed && !vulkanFallbackPosted &&
-            restartStop == null && !dvRetirementPending) player.pause()
+        if (!dvPrimeActive && !nativeCommandsBlocked()) player.pause()
     }
 
     override fun wantsToPlay(): Boolean = !released && desiredPlayWhenReady && !ended && errorMessage == null
     override fun requestedPlayIntent(): Boolean = !released && desiredPlayWhenReady && !ended
 
     /** Native playing flag for UI snapshots; false once released (the native player may be gone). */
-    fun isPlayingNow(): Boolean = !released && !restartStopFailed && !vulkanFallbackPosted &&
-        restartStop == null && !dvRetirementPending && runCatching { player.isPlaying }.getOrDefault(false)
+    fun isPlayingNow(): Boolean = !nativeCommandsBlocked() && runCatching { player.isPlaying }.getOrDefault(false)
 
     /** A transcoded HTTP response may have no VLC seek index despite having a server start offset. */
     override fun canSeekNow(): Boolean = !nativeCommandsBlocked() && prepared && !openingOrRestarting && player.isSeekable
@@ -2231,7 +2228,7 @@ class VlcPlaybackController(
             refreshEffectiveOverrides()
             return PlaybackStatus(lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         }
-        if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending)
+        if (nativeCommandsBlocked())
             return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         if (imageOptions.svpMode != "off" || configuredSvpMode != "off") {
             if (measuredSourceFps == null) measuredSourceFps = currentSourceFps()
@@ -2267,10 +2264,10 @@ class VlcPlaybackController(
         checkVulkanOutput()
         // Effective-option refresh can itself initiate native stop before the
         // watchdog runs. Never read the old player after either transition.
-        if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending)
+        if (nativeCommandsBlocked())
             return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         checkExpectedPicture()
-        if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending)
+        if (nativeCommandsBlocked())
             return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         return PlaybackStatus(confirmedPlaybackTimeMs().coerceAtLeast(0), player.length.coerceAtLeast(0), player.isPlaying && errorMessage == null && (!dvPrimeActive || desiredPlayWhenReady), ended, errorMessage)
     }
@@ -2409,8 +2406,7 @@ class VlcPlaybackController(
         val task = object : Runnable {
             override fun run() {
                 pendingSeekTask = null
-                if (released || !prepared || restartStopFailed || vulkanFallbackPosted ||
-                    restartStop != null || dvRetirementPending || errorMessage != null || pendingRestorePositionMs == null) return
+                if (!prepared || nativeCommandsBlocked() || errorMessage != null || pendingRestorePositionMs == null) return
                 observePendingSeek()
                 if (pendingRestorePositionMs == null) return
                 if (seekState.expired(android.os.SystemClock.elapsedRealtime())) {
@@ -2812,7 +2808,7 @@ class VlcPlaybackController(
     fun runtimeStats(includeCounters: Boolean = true): VlcRuntimeStats? = runCatching {
         // Compose polling can outlive session release until its disposal is applied.
         // LibVLC's Media.getStats JNI dereferences the native handle even after release.
-        if (released || restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending) return@runCatching null
+        if (nativeCommandsBlocked()) return@runCatching null
         fun member(instance: Any, name: String): Any? = ReflectiveMembers.value(instance, name)
 
         var result = VlcRuntimeStats()
