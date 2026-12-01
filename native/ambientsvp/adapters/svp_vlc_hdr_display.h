@@ -34,6 +34,8 @@ struct ambient_svp_hdr_phase {
 };
 struct ambient_svp_hdr_display {
     struct ambient_svp_hdr_source sources[4];
+    unsigned source_order[4];
+    bool source_order_valid;
     struct ambient_fel_render fel;
     pl_dispatch dp;
     pl_tex output;
@@ -57,6 +59,31 @@ struct ambient_svp_hdr_display {
     bool phase_group_valid;
     int (*scene_lookup_legacy)(AmbientSvpHdrPass *,uint64_t,AmbientSvpHdrLegacyScene *);
 };
+static inline struct ambient_svp_hdr_source *ambient_svp_hdr_source_at(struct ambient_svp_hdr_display *s,unsigned slot)
+{
+    return &s->sources[s->source_order_valid?s->source_order[slot]:slot];
+}
+// Keep large HDR metadata and the texture owner at a stable physical address.
+// Only the logical temporal order changes; zero-initialized owners start in
+// identity order, and teardown always walks the four physical slots.
+static inline void ambient_svp_hdr_rotate_sources(struct ambient_svp_hdr_display *s,const uint64_t ids[4],unsigned count)
+{
+    if(!s->source_order_valid){
+        for(unsigned i=0;i<4;i++)s->source_order[i]=i;
+        s->source_order_valid=true;
+    }
+    uint64_t cached[4];unsigned swaps[4];
+    for(unsigned i=0;i<4;i++){
+        struct ambient_svp_hdr_source *src=ambient_svp_hdr_source_at(s,i);
+        cached[i]=src->texture?src->id:0;
+    }
+    svp_placebo_source_swaps(cached,ids,count,swaps);
+    for(unsigned i=0;i<count;i++){
+        unsigned j=swaps[i];
+        if(i==j)continue;
+        unsigned slot=s->source_order[i];s->source_order[i]=s->source_order[j];s->source_order[j]=slot;
+    }
+}
 static inline void ambient_svp_hdr_discard_phases(struct ambient_svp_hdr_display *s)
 {
     for(unsigned i=0;i<SVP_PLACEBO_PENDING;i++){
@@ -484,7 +511,7 @@ static inline struct ambient_svp_hdr_phase *ambient_svp_hdr_submit_phase(pl_gpu 
     if(!same&&!ambient_svp_hdrplus_lerp(&p->metadata,&a->hdrplus,&b->hdrplus,phase,w,h))return NULL;
     if(!ambient_svp_hdr_prepare_stats(&p->stats,&p->metadata,&a->hdrplus,same?&a->hdrplus:&b->hdrplus,w,h))return NULL;
     if(!svp_placebo_quality_render_pass_ex(gpu,&s->quality,a->texture,same?a->texture:b->texture,
-        !same&&extended?s->sources[2].texture:NULL,!same&&extended?s->sources[3].texture:NULL,
+        !same&&extended?ambient_svp_hdr_source_at(s,2)->texture:NULL,!same&&extended?ambient_svp_hdr_source_at(s,3)->texture:NULL,
         &p->texture,same?0.f:phase,&pair->quality,&p->stats,legacy?s->scene_pass:NULL,index,false,&p->token))return NULL;
     p->valid=true;p->slot=slot;p->index=index;return p;
 }
@@ -547,16 +574,8 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
     bool extended=ambient_svp_quality_extended(&pair->quality)&&pair->past&&pair->future;
     uint64_t ids[4]={pair->a_id,pair->b_id,pair->past_id,pair->future_id};
     memcpy(s->quality.source_ids,ids,sizeof(ids));
-    unsigned count=extended?4u:2u,swaps[4];
-    uint64_t cached[4];
-    for(unsigned i=0;i<4;i++)cached[i]=s->sources[i].texture?s->sources[i].id:0;
-    svp_placebo_source_swaps(cached,ids,count,swaps);
-    for(unsigned i=0;i<count;i++){
-        unsigned j=swaps[i];
-        if(i==j)continue;
-        struct ambient_svp_hdr_source tmp=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=tmp;
-    }
-    struct ambient_svp_hdr_source *a=&s->sources[0],*b=&s->sources[1];
+    ambient_svp_hdr_rotate_sources(s,ids,extended?4u:2u);
+    struct ambient_svp_hdr_source *a=ambient_svp_hdr_source_at(s,0),*b=ambient_svp_hdr_source_at(s,1);
     if(!ambient_svp_hdr_source_load(gpu,log,s,owner,a,pair->a,pair->a_id,raw,dovi)){ambient_svp_scene_config_abort(pair->scene);ambient_svp_hdr_scene_close(gpu,s,true);return false;}
     bool same=pair->a_id==pair->b_id||pair->phase==0.f;
     bool may_discover=pair->scene&&pair->scene->mode==1&&pair->a_id!=pair->b_id;
@@ -621,10 +640,11 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
         goto original;
     }
     if(extended){
-        extended=ambient_svp_hdr_source_load(gpu,log,s,owner,&s->sources[2],pair->past,pair->past_id,raw,dovi)&&
-            ambient_svp_hdr_source_load(gpu,log,s,owner,&s->sources[3],pair->future,pair->future_id,raw,dovi);
+        extended=ambient_svp_hdr_source_load(gpu,log,s,owner,ambient_svp_hdr_source_at(s,2),pair->past,pair->past_id,raw,dovi)&&
+            ambient_svp_hdr_source_load(gpu,log,s,owner,ambient_svp_hdr_source_at(s,3),pair->future,pair->future_id,raw,dovi);
         for(unsigned i=2;extended&&i<4;i++)
-            extended=s->sources[i].color.transfer==a->color.transfer&&s->sources[i].color.primaries==a->color.primaries;
+            extended=ambient_svp_hdr_source_at(s,i)->color.transfer==a->color.transfer&&
+                ambient_svp_hdr_source_at(s,i)->color.primaries==a->color.primaries;
     }
     struct svp_placebo_hdr job;
     bool capture=scene&&s->scene->mode==1;
@@ -638,7 +658,7 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
     }else if((s->has_metadata&&
             !ambient_svp_hdr_prepare_stats(&job,&s->metadata,&a->hdrplus,scene&&!legacy?&a->hdrplus:&b->hdrplus,w,h))||
         !svp_placebo_quality_render_pass(gpu,&s->quality,a->texture,b->texture,
-        extended?s->sources[2].texture:NULL,extended?s->sources[3].texture:NULL,
+        extended?ambient_svp_hdr_source_at(s,2)->texture:NULL,extended?ambient_svp_hdr_source_at(s,3)->texture:NULL,
         &s->output,pair->phase,&pair->quality,(capture||legacy)?&job:NULL,(capture||legacy)?s->scene_pass:NULL,pair->scene_index,capture)){
         // Preserve the exact reconstructed picture and its metadata
         // if the renderer cannot share the native Vulkan queue.
