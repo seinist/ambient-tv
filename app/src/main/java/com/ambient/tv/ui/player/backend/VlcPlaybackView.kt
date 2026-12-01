@@ -908,6 +908,7 @@ class VlcPlaybackController(
     var imageProcessingFallback by mutableStateOf(false)
         private set
     private var pendingImageTrackSelection: Triple<Int, Int, Float>? = null
+    private val audioSelectionIntent = VlcAudioSelectionIntent()
     private var requestedSubtitleId: Int? = null
     private var pendingAudioTrackId: Int? = null
     private var audioTrackCheck: Runnable? = null
@@ -921,14 +922,15 @@ class VlcPlaybackController(
         private set
 
     internal fun captureOutputRestartState(): (VlcPlaybackController) -> Unit {
-        val selection = pendingImageTrackSelection ?: run {
-            if (nativeCommandsBlocked()) return {}
-            Triple(trackAccess.audioTrack, trackAccess.spuTrack, player.rate)
-        }
-        val intendedSelection = selection.copy(first = pendingAudioTrackId ?: selection.first)
+        val selection = pendingImageTrackSelection ?: if (!nativeCommandsBlocked() && nativeMediaOpened)
+            Triple(trackAccess.audioTrack, trackAccess.spuTrack, player.rate) else null
+        val intendedAudio = audioSelectionIntent.restorable(pendingAudioTrackId, selection?.first)
+        val trackIds = trackAccess.snapshotIds()
         return { target ->
-            target.pendingImageTrackSelection = intendedSelection
-            target.restoredOutputAudioSelection = intendedSelection.first >= 0
+            target.trackAccess.restoreIds(trackIds)
+            target.pendingImageTrackSelection = selection
+            intendedAudio?.let(target.audioSelectionIntent::defer)
+            target.restoredOutputAudioSelection = intendedAudio != null
         }
     }
     var audioVisualizationEnabled by mutableStateOf(initialAudioVisualization && !bitstreamPermitted)
@@ -942,6 +944,7 @@ class VlcPlaybackController(
     private var appliedAudioDevice: String? = null
 
     private fun configurePlayer() {
+        audioSelectionIntent.remember(pendingAudioTrackId, pendingImageTrackSelection?.first)
         cancelAudioTrackCheck()
         appliedAudioDevice = null
         // Android's AudioTrack backend has an explicit encoded-output gate. --spdif alone
@@ -1052,14 +1055,14 @@ class VlcPlaybackController(
                     resumeVideoSeekMs = null
                     // Restore transport intent before evaluating the selected codec. Otherwise
                     // the default track on reopen can trigger a second, incorrect audio restart.
+                    if (nativeCommandsBlocked() || player !== eventPlayer) return@setEventListener
                     val restore = pendingImageTrackSelection
                     val wantedSubtitle = requestedSubtitleId ?: restore?.second
+                    val wantedAudio = if (restore != null || audioSelectionIntent.deferred != null)
+                        audioSelectionIntent.restorable(pendingAudioTrackId, restore?.first) else null
                     pendingImageTrackSelection = null
-                    if (restore != null) {
-                        if (restore.first < 0 || audioTracks().any { it.first == restore.first })
-                            requestAudioTrackSelection(restore.first)
-                        player.setRate(restore.third)
-                    }
+                    wantedAudio?.let { requestAudioTrackSelection(it) }
+                    if (restore != null) player.setRate(restore.third)
                     if (wantedSubtitle != null && (wantedSubtitle < 0 || subtitleTracks().any { it.first == wantedSubtitle }))
                         trackAccess.setSpuTrack(wantedSubtitle)
                     // While selection is pending, the acknowledgement will replan for the
@@ -1125,7 +1128,7 @@ class VlcPlaybackController(
     }
 
     private fun refreshSelectedAudioCodec(trackId: Int? = null) {
-        if (nativeCommandsBlocked() || pendingAudioTrackId != null) return
+        if (nativeCommandsBlocked() || pendingAudioTrackId != null || audioSelectionIntent.deferred != null) return
         val selected = trackId ?: currentAudioTrackId()
         // During opening VLC may not have selected any audio track yet. Only an
         // acknowledged explicit disable (below) can clear the retained codec facts.
@@ -1163,14 +1166,10 @@ class VlcPlaybackController(
     }
 
     private fun rememberTrackSelection() {
-        val previous = pendingImageTrackSelection ?: run {
-            if (nativeCommandsBlocked()) return
-            Triple(trackAccess.audioTrack, trackAccess.spuTrack, player.rate)
-        }
-        pendingImageTrackSelection = previous.copy(
-            first = pendingAudioTrackId ?: previous.first,
-            third = if (bitstreamPermitted) 1f else previous.third,
-        )
+        val previous = pendingImageTrackSelection ?: if (!nativeCommandsBlocked() && nativeMediaOpened)
+            Triple(trackAccess.audioTrack, trackAccess.spuTrack, player.rate) else null
+        audioSelectionIntent.remember(pendingAudioTrackId, previous?.first)
+        pendingImageTrackSelection = previous?.copy(third = if (bitstreamPermitted) 1f else previous.third)
         cancelAudioTrackCheck()
     }
 
@@ -1433,8 +1432,7 @@ class VlcPlaybackController(
         if (!hdrSceneReattaching && (hdrSceneSession != null || hdrSceneJob != null)) cancelHdrScenePass()
         if (dvResumeWorkaround && prepared && nativeMediaOpened && !nativeCommandsBlocked()) {
             dvSurfacePosition = confirmedPlaybackTimeMs()
-            pendingImageTrackSelection = pendingImageTrackSelection ?:
-                Triple(trackAccess.audioTrack, trackAccess.spuTrack, player.rate)
+            rememberTrackSelection()
         }
         finishDvPrime()
         hdrOutput.detach()
@@ -2532,7 +2530,8 @@ class VlcPlaybackController(
         trackAccess.setVideoTrack(id)
     }
 
-    fun currentAudioTrackId(): Int = if (nativeCommandsBlocked()) pendingImageTrackSelection?.first ?: -1 else trackAccess.audioTrack
+    fun currentAudioTrackId(): Int = if (nativeCommandsBlocked())
+        audioSelectionIntent.restorable(pendingAudioTrackId, pendingImageTrackSelection?.first) ?: -1 else trackAccess.audioTrack
     private val externalSubtitleRequests = mutableSetOf<String>()
     private var pendingExternalSubtitle: com.ambient.tv.domain.model.MediaTrack? = null
     private var manualExternalSubtitleUrl: String? = null
@@ -2646,18 +2645,32 @@ class VlcPlaybackController(
     }
 
     private fun requestAudioTrackSelection(id: Int) {
+        if (nativeCommandsBlocked()) {
+            audioSelectionIntent.defer(id)
+            cancelAudioTrackCheck()
+            return
+        }
+        audioSelectionIntent.submitted()
         cancelAudioTrackCheck()
         val selectedPlayer = player
         val epoch = audioTrackRequestEpoch
         pendingAudioTrackId = id
-        val accepted = trackAccess.setAudioTrack(id)
+        // Populate VLC 4's opaque-ID map before selecting a restored track.
+        trackAccess.getAudioTracks()
+        var accepted = trackAccess.setAudioTrack(id)
         var attempts = 0
         val check = object : Runnable {
             override fun run() {
                 if (epoch != audioTrackRequestEpoch || player !== selectedPlayer || released) return
-                if (nativeCommandsBlocked()) return
+                if (nativeCommandsBlocked()) {
+                    audioSelectionIntent.defer(id)
+                    cancelAudioTrackCheck()
+                    return
+                }
                 val selected = currentAudioTrackId()
                 if (vlcAudioTrackSelectionSettled(id, selected, ++attempts)) {
+                    audioSelectionIntent.acknowledge(id, selected)
+                    pendingImageTrackSelection = pendingImageTrackSelection?.copy(first = selected)
                     cancelAudioTrackCheck()
                     if (selected != id) {
                         Timber.w("VLC audio track selection refused or timed out: requested=%d actual=%d accepted=%s", id, selected, accepted)
@@ -2666,6 +2679,8 @@ class VlcPlaybackController(
                     else refreshSelectedAudioCodec(selected)
                     return
                 }
+                if (!accepted && id >= 0 && trackAccess.getAudioTracks().any { it.id == id })
+                    accepted = trackAccess.setAudioTrack(id)
                 pendingSeekHandler.postDelayed(this, 100L)
             }
         }
@@ -2677,8 +2692,9 @@ class VlcPlaybackController(
 
     fun selectAudioTrack(id: Int) {
         if (released) return
-        if (nativeCommandsBlocked()) {
-            pendingImageTrackSelection = pendingImageTrackSelection?.copy(first = id)
+        if (nativeCommandsBlocked() || openingOrRestarting || !nativeMediaOpened) {
+            audioSelectionIntent.defer(id)
+            cancelAudioTrackCheck()
             return
         }
         requestAudioTrackSelection(id)
