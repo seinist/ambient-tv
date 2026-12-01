@@ -254,8 +254,8 @@ private class Media3RavuShaderProgram(
     private var intermediate: Media3Intermediate? = null
     private var luma: Media3Intermediate? = null
     private var configured = false
-    private val framebufferState = IntArray(1)
-    private val viewportState = IntArray(4)
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         val (width, height) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
@@ -272,6 +272,7 @@ private class Media3RavuShaderProgram(
                 val capabilities = media3CurrentGlCapabilities()
                 intermediate = media3Intermediate(inputWidth, inputHeight, useHighPrecision, capabilities)
                 luma = media3Intermediate(inputWidth * 2, inputHeight * 2, useHighPrecision, capabilities)
+                es3 = capabilities.es3
                 step2.setSamplerTexIdUniform("uTexSampler", checkNotNull(intermediate).texture, 0)
             }
             val inputSize = floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat())
@@ -295,40 +296,41 @@ private class Media3RavuShaderProgram(
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
-        val outputFbo = framebufferState[0]
-        val viewport = viewportState
-        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewport, 0)
+        check(configured)
         try {
             media3LinearFilter(inputTexId)
             val intermediate = intermediate
             val luma = luma
             if (ravuActive && intermediate != null && luma != null) {
-                // Pass 1: four 2x luma values per source pixel.
-                GlUtil.focusFramebufferUsingCurrentContext(intermediate.fbo, inputWidth, inputHeight)
-                step1.use()
-                step1.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-                media3DrawQuad(step1)
-                // Pass 2: each 2x pixel takes its quarter of the source pixel.
-                GlUtil.focusFramebufferUsingCurrentContext(luma.fbo, inputWidth * 2, inputHeight * 2)
-                step2.use()
-                media3DrawQuad(step2)
-                media3LinearFilter(luma.texture)
+                frameTargets.render(es3) {
+                    // Pass 1: four 2x luma values per source pixel.
+                    focus(intermediate.fbo, inputWidth, inputHeight)
+                    step1.use()
+                    step1.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+                    media3DrawQuad(step1)
+                    // Pass 2: each 2x pixel takes its quarter of the source pixel.
+                    focus(luma.fbo, inputWidth * 2, inputHeight * 2)
+                    step2.use()
+                    media3DrawQuad(step2)
+                    media3LinearFilter(luma.texture)
+                    output()
+                    drawFit(inputTexId, luma.texture)
+                }
+            } else {
+                // The fallback is a single pass in the already bound output.
+                drawFit(inputTexId, luma?.texture?.takeIf { ravuActive } ?: inputTexId)
             }
-            // Pass 3: bilinear RGB fitted to the output, plus the RAVU luma change.
-            GlUtil.focusFramebufferUsingCurrentContext(outputFbo, viewport[2], viewport[3])
-            fit.use()
-            fit.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            fit.setSamplerTexIdUniform("uLuma", luma?.texture?.takeIf { ravuActive } ?: inputTexId, 1)
-            media3DrawQuad(fit)
         } catch (e: GlUtil.GlException) {
-            try {
-                GlUtil.focusFramebufferUsingCurrentContext(outputFbo, viewport[2], viewport[3])
-            } catch (restore: GlUtil.GlException) {
-                e.addSuppressed(restore)
-            }
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
+    }
+
+    private fun drawFit(inputTexId: Int, lumaTexture: Int) {
+        // Bilinear RGB fitted to the output, plus the RAVU luma change.
+        fit.use()
+        fit.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+        fit.setSamplerTexIdUniform("uLuma", lumaTexture, 1)
+        media3DrawQuad(fit)
     }
 
     override fun release() {

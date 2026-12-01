@@ -228,7 +228,8 @@ private class Media3KernelShaderProgram(
     private var secondPass: Media3KernelPassUniforms? = null
     private var configured = false
     private var lutConfigured = false
-    private val framebufferState = IntArray(1)
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
@@ -242,7 +243,11 @@ private class Media3KernelShaderProgram(
         fitHeight = height
         try {
             // Horizontal pass result: output width, source height.
-            if (!kernel.polar) mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision)
+            if (!kernel.polar) {
+                val capabilities = media3CurrentGlCapabilities()
+                mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision, capabilities)
+                es3 = capabilities.es3
+            }
             if (!lutConfigured) {
                 program.setSamplerTexIdUniform("uLut", lut, 1)
                 program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(packedLut.min, packedLut.range))
@@ -272,23 +277,12 @@ private class Media3KernelShaderProgram(
                 return
             }
             val mid = checkNotNull(mid)
-            android.opengl.GLES20.glGetIntegerv(android.opengl.GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
-            val outputFbo = framebufferState[0]
-            try {
-                GlUtil.focusFramebufferUsingCurrentContext(mid.fbo, fitWidth, inputHeight)
+            frameTargets.render(es3) {
+                focus(mid.fbo, fitWidth, inputHeight)
                 pass(inputTexId, firstPass)
-            } catch (t: Throwable) {
-                // Restore the output even if the horizontal pass fails. Do not
-                // hide the original error if restoration fails as well.
-                try {
-                    GlUtil.focusFramebufferUsingCurrentContext(outputFbo, fitWidth, fitHeight)
-                } catch (restore: Throwable) {
-                    if (restore !== t) t.addSuppressed(restore)
-                }
-                throw t
+                output()
+                pass(mid.texture, checkNotNull(secondPass))
             }
-            GlUtil.focusFramebufferUsingCurrentContext(outputFbo, fitWidth, fitHeight)
-            pass(mid.texture, checkNotNull(secondPass))
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
