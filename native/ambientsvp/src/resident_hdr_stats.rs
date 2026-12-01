@@ -620,24 +620,86 @@ pub struct SceneResult{
 // independently accumulated 1e-9 sum must be consistent with those
 // bin intervals, including saturation endpoints. Allow one fixed-point
 // unit at each half-bin boundary for independent LUT rounding.
-fn validate_frame_population(frame:&SceneFrame,n:u64)->Result<()>{
+fn validate_frame_population(frame:&SceneFrame)->Result<u64>{
     let peak=*frame.maxscl.iter().max().ok_or("missing frame maximum")? as usize;
-    if frame.bins.len()!=BINS as usize||peak>=frame.bins.len()||
-        frame.bins.iter().rposition(|&v|v!=0)!=Some(peak){
+    if frame.bins.len()!=BINS as usize||peak>=frame.bins.len(){
         return Err("histogram peak disagrees with MaxSCL".into());
     }
     let(mut count,mut lower,mut upper)=(0u64,0u128,0u128);
+    // Verify the peak, population and fixed-point sum in one traversal.
+    // Do not mutate the accumulator until all checks have succeeded.
+    let mut last=None;
     for (i,&v) in frame.bins.iter().enumerate(){
         if v==0{continue;}
+        last=Some(i);
         count+=u64::from(v);
         let q=i as u128*10_000;
         lower+=q.saturating_sub(5_001)*u128::from(v);
         upper+=(q+5_001).min(1_000_000_000)*u128::from(v);
     }
-    if count!=n||u128::from(frame.linear_sum)<lower||u128::from(frame.linear_sum)>upper{
+    if last!=Some(peak){return Err("histogram peak disagrees with MaxSCL".into());}
+    if u128::from(frame.linear_sum)<lower||u128::from(frame.linear_sum)>upper{
         return Err("histogram disagrees with selected population or linear sum".into());
     }
-    Ok(())
+    Ok(count)
+}
+
+// Zero denotes a reserved metadata slot; all active ranks are at least one.
+// Sorted percentile indices (including the special 99.98% rank) produce
+// nondecreasing ranks, so each histogram bin is visited at most once.
+fn percentile_rank(n:u64,pct:u32,bright_tail:bool)->u64{
+    if bright_tail&&pct==99{n-n/5000}
+    else{((u128::from(n)*u128::from(pct)+99)/100) as u64}.max(1)
+}
+fn resolve_percentile_ranks(bins:&[u64],ranks:&[u64],out:&mut[u32]){
+    debug_assert_eq!(ranks.len(),out.len());
+    if ranks.is_empty(){return;}
+    debug_assert!(ranks.iter().copied().filter(|&r|r!=0).is_sorted());
+    let mut next=0;
+    let mut cumulative=0u64;
+    for (i,&count) in bins.iter().enumerate(){
+        cumulative+=count;
+        while next<ranks.len(){
+            let rank=ranks[next];
+            if rank!=0{
+                if cumulative<rank{break;}
+                out[next]=i as u32;
+            }
+            next+=1;
+        }
+        if next==ranks.len(){break;}
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn single_scan_percentiles_match_independent_rank_search(){
+    let mut state=613u32;
+    let mut random=||{state^=state<<13;state^=state>>17;state^=state<<5;state};
+    for case in 0..2000{
+        let mut bins=vec![0u64;1+(random()%128) as usize];
+        for v in &mut bins{*v=if random()%4==0{u64::from(random()%1_000_000)}else{0};}
+        let n=bins.iter().sum::<u64>();
+        if n==0{bins[0]=1;}
+        let n=n.max(1);
+        let mut ranks=[0u64;15];
+        let mut out=[255u32;15];
+        let mut expected=out;
+        let mut pct=0u32;
+        for j in 0..15{
+            pct=(pct+random()%12).min(100);
+            if j==14&&case%2==0{pct=100;}
+            if case%3==0&&(j==1||j==2){continue;}
+            let tail=pct==99;
+            let rank=if tail{n-n/5000}else{((u128::from(n)*u128::from(pct)+99)/100) as u64}.max(1);
+            ranks[j]=percentile_rank(n,pct,tail);
+            assert_eq!(ranks[j],rank);
+            let mut cumulative=0;
+            expected[j]=bins.iter().position(|&v|{cumulative+=v;cumulative>=rank}).unwrap() as u32;
+        }
+        resolve_percentile_ranks(&bins,&ranks,&mut out);
+        assert_eq!(out,expected);
+    }
 }
 pub struct HdrScene{
     first:u64,end:u64,next:u64,width:u32,height:u32,
@@ -654,13 +716,15 @@ impl HdrScene{
     }
     pub(super) fn push(&mut self,index:u64,frame:SceneFrame)->Result<()>{
         if index!=self.next||index>=self.end||frame.width!=self.width||frame.height!=self.height||
-            frame.bins.len()!=self.bins.len()||frame.bins.iter().map(|&v|u64::from(v)).sum::<u64>()!=u64::from(self.width)*u64::from(self.height)||
+            frame.bins.len()!=self.bins.len()||
             !frame.average.is_finite()||!(0.0..=1.0).contains(&frame.average)||
             !frame.fraction.is_finite()||!(0.0..=1.0).contains(&frame.fraction)||
             frame.maxscl.iter().any(|&v|v>100000)||frame.linear_sum>u64::from(self.width)*u64::from(self.height)*1_000_000_000{
             return Err("incompatible or out-of-order scene frame".into());
         }
-        validate_frame_population(&frame,u64::from(self.width)*u64::from(self.height))?;
+        if validate_frame_population(&frame)?!=u64::from(self.width)*u64::from(self.height){
+            return Err("histogram disagrees with selected population or linear sum".into());
+        }
         for (sum,&v) in self.bins.iter_mut().zip(&frame.bins){*sum+=u64::from(v);}
         self.linear_sum+=u128::from(frame.linear_sum);
         for (peak,v) in self.maxscl.iter_mut().zip(frame.maxscl){*peak=(*peak).max(v);}
@@ -678,15 +742,12 @@ impl HdrScene{
             fraction:(fraction*1000.0).round().clamp(1.0,1000.0) as u32,
             ..Default::default()};
         let reserved=self.percentages[1]==5&&self.percentages[2]==10;
+        let mut ranks=[0u64;9];
         for (j,&pct) in self.percentages.iter().enumerate(){
             if reserved&&(j==1||j==2){result.percentiles[j]=if j==1{0}else{255};continue;}
-            let rank=if j==8&&pct==99{n-n/5000}else{((u128::from(n)*u128::from(pct)+99)/100) as u64}.max(1);
-            let mut cumulative=0u64;
-            for (i,&count) in self.bins.iter().enumerate(){
-                cumulative+=count;
-                if cumulative>=rank{result.percentiles[j]=i as u32;break;}
-            }
+            ranks[j]=percentile_rank(n,pct,j==8);
         }
+        resolve_percentile_ranks(&self.bins,&ranks,&mut result.percentiles);
         Ok(result)
     }
 }
@@ -820,15 +881,16 @@ impl LegacyWindow{
         Ok(Self{count:f.count,percentages:f.percentages,bins:vec![0;BINS as usize],maxscl:[0;3],linear_sum:0})
     }
     fn push(&mut self,f:SceneWindowFrame,w:u32,h:u32,global:bool)->Result<()>{
-        let n=f.frame.bins.iter().map(|&v|u64::from(v)).sum::<u64>();
         let area=u64::from(w)*u64::from(h);
         if f.count!=self.count||f.percentages[..f.count.min(15) as usize]!=self.percentages[..self.count as usize]||
             f.frame.width!=w||f.frame.height!=h||f.frame.bins.len()!=BINS as usize||
-            n==0||n>area||global&&n!=area||f.frame.linear_sum>n*1_000_000_000||
             f.frame.maxscl.iter().any(|&v|v>100000){
             return Err("invalid legacy selected pixel population".into());
         }
-        validate_frame_population(&f.frame,n)?;
+        let n=validate_frame_population(&f.frame)?;
+        if n==0||n>area||global&&n!=area||f.frame.linear_sum>n*1_000_000_000{
+            return Err("invalid legacy selected pixel population".into());
+        }
         for (sum,v) in self.bins.iter_mut().zip(f.frame.bins){*sum=sum.checked_add(u64::from(v)).ok_or("legacy histogram overflow")?;}
         for (peak,v) in self.maxscl.iter_mut().zip(f.frame.maxscl){*peak=(*peak).max(v);}
         self.linear_sum+=u128::from(f.frame.linear_sum);
@@ -840,11 +902,12 @@ impl LegacyWindow{
         let d=u128::from(n)*10000;
         let mut r=LegacyWindowResult{count:self.count,percentages:self.percentages,maxscl:self.maxscl,
             average:((self.linear_sum+d/2)/d) as u32,..Default::default()};
-        for (j,&pct) in self.percentages[..self.count as usize].iter().enumerate(){
-            let rank=if pct==99{n-n/5000}else{((u128::from(n)*u128::from(pct)+99)/100) as u64}.max(1);
-            let mut total=0;
-            for (i,&v) in self.bins.iter().enumerate(){total+=v;if total>=rank{r.percentiles[j]=i as u32;break;}}
+        let count=self.count as usize;
+        let mut ranks=[0u64;15];
+        for (j,&pct) in self.percentages[..count].iter().enumerate(){
+            ranks[j]=percentile_rank(n,pct,true);
         }
+        resolve_percentile_ranks(&self.bins,&ranks[..count],&mut r.percentiles[..count]);
         // Section 10.3: newly generated version-0 FBP is not measured.
         if !valid_legacy_window(&r){return Err("invalid legacy scene result".into());}
         Ok(r)
