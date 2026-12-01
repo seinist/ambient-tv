@@ -37,7 +37,10 @@ internal class LocalAudioRenderer(
         format.channelCount.takeIf { it > 0 },
     ).let { it.mode == AudioOutputMode.LOCAL_AC3 && !it.needsMpv }
 
-    private fun output(format: Format): Format = output(encode(format), if (encode(format)) 6 else pcmChannels(format))
+    private fun output(format: Format): Format {
+        val ac3 = encode(format)
+        return output(ac3, if (ac3) 6 else pcmChannels(format))
+    }
 
     private fun output(ac3: Boolean, channels: Int): Format = Format.Builder()
         .setSampleMimeType(if (ac3) "audio/ac3" else "audio/raw")
@@ -46,7 +49,10 @@ internal class LocalAudioRenderer(
 
     /** Planned PCM channel count; the native decoder accepts 2, 6 or 8. */
     private fun pcmChannels(format: Format): Int {
-        val plan = session.pcmOptionsForAudioThread()
+        val plan = session.pcmPlanForFormat(
+            com.ambient.tv.ui.player.Media3AudioProcessing.codecKey(format.sampleMimeType) ?: format.sampleMimeType,
+            format.channelCount.takeIf { it > 0 },
+        )
         // Keep center/surround samples until ProfileAudioProcessor applies the selected
         // downmix and limiter. The native bridge remaps named FFmpeg positions to this
         // canonical layout; decoding straight to S16 stereo would lose peak headroom.
