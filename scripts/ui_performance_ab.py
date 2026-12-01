@@ -17,7 +17,7 @@ from pathlib import Path
 MIN_PAIRS = 5
 MIN_FRAMES = 20
 FIELDS = ("total_ns", "layout_ns", "draw_ns", "delay_ns", "sync_ns", "command_ns", "swap_ns")
-SCHEMA = 1
+SCHEMA = 2
 
 
 def need(condition, message):
@@ -40,6 +40,7 @@ def metrics(path):
         required = {"phase", "budget_ns", "dropped_reports", *FIELDS}
         need(required <= set(rows.fieldnames or ()), f"Missing CSV columns: {path}")
         for row in rows:
+            need(None not in row and all(row.get(key) is not None for key in required), f"Malformed CSV row: {path}")
             phase = row["phase"]
             need(bool(phase) and phase != "idle", f"Invalid phase: {path}")
             values = {key: int(row[key]) for key in required - {"phase"}}
@@ -51,9 +52,12 @@ def metrics(path):
     result = {}
     for phase, frames in sorted(groups.items()):
         need(len(frames) >= MIN_FRAMES, f"Insufficient frames for {phase}: {path}")
+        budgets = [f["budget_ns"] for f in frames]
+        need(max(budgets) / min(budgets) <= 1.05, f"Variable frame budget: {path}/{phase}")
         values = {f"{field}.p{p}": percentile([f[field] for f in frames], p / 100)
                   for field in FIELDS for p in (50, 95, 99)}
         values["over_budget_fraction"] = sum(f["total_ns"] > f["budget_ns"] for f in frames) / len(frames)
+        values["budget_ns"] = statistics.median(budgets)
         result[phase] = values
     return result
 
@@ -76,6 +80,7 @@ def manifest(path, mode):
     seen = set()
     hashes = []
     deltas = []
+    runs = []
     phase_set = set(phases)
     for index, pair in enumerate(pairs):
         need(pair.get("order") == ("ab" if index % 2 == 0 else "ba"), "Alternate AB/BA run order")
@@ -88,24 +93,37 @@ def manifest(path, mode):
         a, b = map(metrics, paths)
         need(a.keys() == b.keys(), "Phase coverage mismatch inside pair")
         need(set(a) == phase_set, "Phase coverage mismatch across pairs")
-        deltas.append({phase: {key: b[phase][key] - value for key, value in a[phase].items()} for phase in a})
+        runs.extend((a, b))
+        deltas.append({phase: {key: b[phase][key] - value for key, value in a[phase].items() if key != "budget_ns"} for phase in a})
     if "artifacts_sha256" in data:
         need(data["artifacts_sha256"] == digest(path.parent / "artifacts.json"), "Captured APK identity manifest changed")
-    return data, hashes, deltas
+    for phase in phases:
+        budgets = [run[phase]["budget_ns"] for run in runs]
+        need(max(budgets) / min(budgets) <= 1.05, f"Frame budget changed across runs: {phase}")
+    return data, hashes, deltas, runs
 
 
 def freeze(path):
-    data, hashes, deltas = manifest(path, "aa")
-    noise = {phase: {key: max(abs(pair[phase][key]) for pair in deltas) for key in values}
-             for phase, values in deltas[0].items()}
+    data, hashes, deltas, runs = manifest(path, "aa")
+    noise, centers, budgets, caps = {}, {}, {}, {}
+    for phase, values in deltas[0].items():
+        noise[phase], centers[phase], caps[phase] = {}, {}, {}
+        budgets[phase] = statistics.median(run[phase]["budget_ns"] for run in runs)
+        for key in values:
+            series = [run[phase][key] for run in runs]
+            center = statistics.median(series)
+            cap = .03 if key == "over_budget_fraction" else max(500_000, center * .15)
+            spread = max(series) - min(series)
+            need(spread <= cap, f"Unstable baseline {phase}/{key}: {spread} > {cap}")
+            noise[phase][key], centers[phase][key], caps[phase][key] = spread, center, cap
     return {"schema": SCHEMA, "baseline_sha": data["baseline_sha"], "configuration": data["configuration"],
             "calibration_manifest_sha256": digest(path), "calibration_raw_sha256": hashes,
-            "pairs": len(deltas), "noise": noise}
+            "pairs": len(deltas), "noise": noise, "centers": centers, "budgets": budgets, "caps": caps}
 
 
 def compare(path, frozen_path):
     frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
-    data, hashes, deltas = manifest(path, "ab")
+    data, hashes, deltas, runs = manifest(path, "ab")
     if "frozen_sha256" in data:
         need(data["frozen_sha256"] == digest(frozen_path), "Frozen calibration differs from capture")
     need(frozen.get("schema") == SCHEMA and frozen.get("pairs", 0) >= MIN_PAIRS, "Invalid calibration")
@@ -118,19 +136,27 @@ def compare(path, frozen_path):
     results = []
     for phase, values in deltas[0].items():
         need(noise[phase].keys() == values.keys(), "Calibration metric coverage differs")
+        budget = frozen["budgets"][phase]
+        need(math.isfinite(budget) and budget > 0 and all(abs(run[phase]["budget_ns"] / budget - 1) <= .05 for run in runs),
+             f"Frame budget changed since calibration: {phase}")
         for key in values:
             threshold = noise[phase][key]
             need(isinstance(threshold, (int, float)) and math.isfinite(threshold) and threshold >= 0, "Invalid noise threshold")
             samples = [pair[phase][key] for pair in deltas]
             median = statistics.median(samples)
-            status = ("regression" if median > threshold else "inconclusive" if max(samples) > threshold
+            baseline = [run[phase][key] for run in runs[::2]]
+            center, cap = frozen["centers"][phase][key], frozen["caps"][phase][key]
+            need(math.isfinite(center) and math.isfinite(cap) and 0 <= threshold <= cap, "Invalid calibration bounds")
+            unstable = abs(statistics.median(baseline) - center) > threshold or max(baseline) - min(baseline) > cap
+            status = ("unstable_baseline" if unstable else "regression" if median > threshold
+                      else "inconclusive" if max(samples) > threshold
                       else "improved" if median < -threshold else "within_noise")
             results.append({"phase": phase, "metric": key, "noise": threshold,
                             "paired_deltas": samples, "median_delta": median, "status": status})
     statuses = {result["status"] for result in results}
-    verdict = ("regression" if "regression" in statuses else "inconclusive" if "inconclusive" in statuses
+    verdict = ("regression" if "regression" in statuses else "inconclusive" if statuses & {"inconclusive", "unstable_baseline"}
                or "improved" not in statuses else "partial_pass")
-    return {"schema": SCHEMA, "verdict": verdict, "baseline_sha": data["baseline_sha"],
+    return {"schema": SCHEMA, "verdict": verdict, "release_qualified": False, "baseline_sha": data["baseline_sha"],
             "candidate_sha": data["other_sha"], "configuration": data["configuration"], "pairs": len(deltas),
             "manifest_sha256": digest(path), "frozen_sha256": digest(frozen_path), "raw_sha256": hashes,
             "results": results, "unqualified": ["input_to_present", "GPU", "CPU", "RAM", "visual_parity", "full_device_matrix"]}
