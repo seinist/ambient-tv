@@ -29,6 +29,16 @@ class AudioRecoveryPolicyTest {
         assertFalse(shouldConvertAudioOnServer(options, "truehd", 8, arc.copy(passthrough = emptySet()), true))
     }
 
+    @Test fun runtimeServerRecoveryIsBoundedAndRespectsFallbackOff() {
+        val options = AudioOptions(conversionLocation = "server")
+        assertTrue(shouldAttemptServerAudioRecovery(options, true, false, false))
+        assertFalse(shouldAttemptServerAudioRecovery(options, true, false, true))
+        assertFalse(shouldAttemptServerAudioRecovery(options, true, true, false))
+        assertFalse(shouldAttemptServerAudioRecovery(options, false, false, false))
+        assertFalse(shouldAttemptServerAudioRecovery(options.copy(localFallback = "off"), true, false, false))
+        assertFalse(shouldAttemptServerAudioRecovery(options.copy(conversionLocation = "local"), true, false, false))
+    }
+
     @Test fun explicitServerChoiceCoversTrueHdAndEac3WithoutVideoRestrictions() {
         for (codec in listOf("truehd", "eac3", "dts-hd")) {
             assertTrue(shouldConvertAudioOnServer(AudioOptions(conversionLocation = "server"), codec, 8, arc, false))
