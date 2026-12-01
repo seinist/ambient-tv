@@ -145,7 +145,6 @@ data class SettingsBackup(
     val projectmQualityKey: String = "balanced",
     val projectmResolutionKey: String = "auto",
     val projectmHdr4kAllowed: Boolean = false,
-    val projectmHdrVivid: Boolean = false,
     val projectmPresetCategoryKey: String = "all",
     val bigSeekJumpSeconds: Int = 60,
     /** Absent in older backups: keep the receiving device's current choice. */
@@ -496,7 +495,6 @@ class SettingsBackupManager @Inject constructor(
             projectmQualityKey = preferences.projectmQualityKey,
             projectmResolutionKey = preferences.projectmResolutionKey,
             projectmHdr4kAllowed = preferences.projectmHdr4kAllowed,
-            projectmHdrVivid = preferences.projectmHdrVivid,
             projectmPresetCategoryKey = preferences.projectmPresetCategoryKey,
             bigSeekJumpSeconds = preferences.bigSeekJumpSeconds,
             pauseRewindSeconds = preferences.pauseRewindSeconds,
@@ -683,6 +681,7 @@ class SettingsBackupManager @Inject constructor(
                     cardImages1080 = preferences.cardImages1080,
                     vlcExperimentalFeaturesEnabled = preferences.vlcExperimentalFeaturesEnabled,
                     vlcHdrGpuEnabled = preferences.vlcHdrGpuEnabled,
+                    projectmHdrVivid = preferences.projectmHdrVivid,
                 ),
                 connections = ConnectionSettingsExtras(
                     tvheadendHtspPort = preferences.tvheadendHtspPort,
@@ -1003,7 +1002,6 @@ class SettingsBackupManager @Inject constructor(
         preferences.projectmQualityKey = backup.projectmQualityKey
         preferences.projectmResolutionKey = backup.projectmResolutionKey
         preferences.projectmHdr4kAllowed = backup.projectmHdr4kAllowed
-        preferences.projectmHdrVivid = backup.projectmHdrVivid
         preferences.projectmPresetCategoryKey = backup.projectmPresetCategoryKey
         preferences.bigSeekJumpSeconds = backup.bigSeekJumpSeconds
         backup.pauseRewindSeconds?.let { preferences.pauseRewindSeconds = it }
@@ -1280,6 +1278,7 @@ class SettingsBackupManager @Inject constructor(
             settings.cardImages1080?.let { preferences.cardImages1080 = it }
             settings.vlcExperimentalFeaturesEnabled?.let { preferences.vlcExperimentalFeaturesEnabled = it }
             settings.vlcHdrGpuEnabled?.let { preferences.vlcHdrGpuEnabled = it }
+            settings.projectmHdrVivid?.let { preferences.projectmHdrVivid = it }
         }
         extras?.connections?.tvheadendHtspPort?.let { preferences.tvheadendHtspPort = it }
         extras?.connections?.let { connections ->

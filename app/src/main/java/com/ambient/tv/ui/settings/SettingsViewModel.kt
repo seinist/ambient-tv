@@ -515,6 +515,7 @@ class SettingsViewModel @Inject constructor(
             mousePointerHideSeconds = appPreferences.mousePointerHideSeconds,
             vlcExperimentalFeaturesEnabled = appPreferences.vlcExperimentalFeaturesEnabled,
             vlcHdrGpuEnabled = appPreferences.vlcHdrGpuEnabled,
+            projectmHdrVivid = appPreferences.projectmHdrVivid,
         ),
         accentColorKey = appPreferences.accentColorKey,
         customAccentHex = appPreferences.customAccentHex,
@@ -556,7 +557,6 @@ class SettingsViewModel @Inject constructor(
         projectmQualityKey = appPreferences.projectmQualityKey,
         projectmResolutionKey = appPreferences.projectmResolutionKey,
         projectmHdr4kAllowed = appPreferences.projectmHdr4kAllowed,
-        projectmHdrVivid = appPreferences.projectmHdrVivid,
         projectmShowPresetName = appPreferences.projectmShowPresetName,
         projectmPresetCategoryKey = appPreferences.projectmPresetCategoryKey,
         seekPlayback = com.ambient.tv.data.local.SeekPlaybackSettings(
@@ -2657,7 +2657,7 @@ class SettingsViewModel @Inject constructor(
     }
     fun onProjectmShowPresetNameChanged(value: Boolean) = _uiState.update { it.copy(projectmShowPresetName = value) }
     fun onProjectmHdr4kChanged(value: Boolean) = _uiState.update { it.copy(projectmHdr4kAllowed = value) }
-    fun onProjectmHdrVividChanged(value: Boolean) = _uiState.update { it.copy(projectmHdrVivid = value) }
+    fun onProjectmHdrVividChanged(value: Boolean) = _uiState.update { it.copy(uiDisplay = it.uiDisplay.copy(projectmHdrVivid = value)) }
     fun onProjectmCategoryChanged(value: String) = _uiState.update { it.copy(projectmPresetCategoryKey = value) }
     fun onBigSeekJumpChanged(value: Int) = _uiState.update {
         it.copy(seekPlayback = it.seekPlayback.copy(bigSeekJumpSeconds = value.coerceIn(10, 300)))

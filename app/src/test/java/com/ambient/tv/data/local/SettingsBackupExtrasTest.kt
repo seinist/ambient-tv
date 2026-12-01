@@ -144,6 +144,18 @@ class SettingsBackupExtrasTest {
         }
     }
 
+    @Test fun projectMHdrVividTravelsAsDeviceExtraAndOldBackupsKeepTheReceiver() {
+        val source = AppPreferences(memoryPreferences()).apply { projectmHdrVivid = true }
+        val document = manager(source).exportJson()
+        val target = AppPreferences(memoryPreferences())
+        manager(target).importJson(document)
+        assertTrue(target.projectmHdrVivid)
+        manager(target).importJson("""{"schemaVersion":80,"exportedAtEpochMs":0,"extras":{"device":{"imageCacheMb":64}}}""")
+        assertTrue(target.projectmHdrVivid)
+        manager(target).importJson("""{"schemaVersion":80,"exportedAtEpochMs":0,"extras":{"device":{"projectmHdrVivid":false}}}""")
+        assertFalse(target.projectmHdrVivid)
+    }
+
     @Test fun explicitEmptyZeroAndFalseValuesReplaceTheReceiverWithoutResettingMissingFields() {
         val target = configured()
         manager(target).importJson("""{
