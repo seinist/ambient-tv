@@ -236,6 +236,31 @@ class AccentMotionRenderingTest {
         }
     }
 
+    @Test fun sameAccentFillAndBorderCanSharePaintWithoutChangingPixels() {
+        for (accent in listOf(gold, uiHdrHighlight(Color(0xFF5DA9FF), 2f))) for (style in AccentStyle.entries) {
+            val shared = AccentMotionPaints(accent, style)
+            val fill = AccentMotionPaints(accent, style)
+            val border = AccentMotionPaints(accent, style)
+            fun badge(fillPaints: AccentMotionPaints, borderPaints: AccentMotionPaints, phase: Float): Bitmap = render {
+                val frame = AccentMotionFrame(phase, .8f)
+                val bounds = Outline.Rectangle(Rect(4f, 4f, 76f, 20f))
+                drawOutline(bounds, Color.Black)
+                fillPaints.drawOutline(this, bounds, frame, emphasis = .28f)
+                borderPaints.drawOutline(this, bounds, frame, emphasis = .6f, drawStyle = Stroke(2f))
+            }
+            for (phase in listOf(.2f, .8f, .2f)) {
+                val actual = badge(shared, shared, phase)
+                val expected = badge(fill, border, phase)
+                try {
+                    assertTrue("$style shared paints must match separate badge paints", actual.sameAs(expected))
+                } finally {
+                    actual.recycle()
+                    expected.recycle()
+                }
+            }
+        }
+    }
+
     @Test fun lightMotionChangesBrightnessWhileRemainingUniform() {
         val paints = AccentMotionPaints(gold, AccentStyle.LIGHT)
         val baseline = progress(gold, AccentStyle.LIGHT, paints, AccentMotionFrame.Rest, 1f)
