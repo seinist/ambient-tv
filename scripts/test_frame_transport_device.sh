@@ -148,6 +148,14 @@ old_level="$(adb_ shell getprop debug.ambienttv.mpv.log | tr -d '\r')"
 restore_log_level() { adb_ shell setprop debug.ambienttv.mpv.log "$old_level" >/dev/null 2>&1 || true; }
 trap restore_log_level EXIT
 adb_ shell setprop debug.ambienttv.mpv.log info
+# Require a single successful terminal result, not just a success message.
+renderer_matrix_passed() {
+    local log="$1"
+    grep -Fq 'RENDERER MATRIX CASE PASSED' "$log" &&
+        ! grep -Eq 'FAIL:|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=' "$log" &&
+        awk '/^INSTRUMENTATION_CODE:/ {count++; if ($0 ~ /^INSTRUMENTATION_CODE: -1[[:space:]]*$/) ok++}
+             END {exit !(count == 1 && ok == 1)}' "$log"
+}
 run_case() {
     local name="$1" file="$2" hdr="$3" decoder="$4" transport="$5" expect="$6" scaler="$7" denoise="$8"
     local required_format="${9:-}" width="${10:-3840}" height="${11:-2160}" deint="${12:-}" cadence="${13:-}"
@@ -200,8 +208,7 @@ run_case() {
         fi
     fi
     adb_ shell rm -f "$remote"
-    if (( rc != 0 )) || ! grep -q 'RENDERER MATRIX CASE PASSED' "$results/$name.txt" ||
-        grep -q 'FAIL:' "$results/$name.txt"; then
+    if (( rc != 0 )) || ! renderer_matrix_passed "$results/$name.txt"; then
         echo "FAIL $name (see $results/$name.txt)" >&2; return 1
     fi
     echo "PASS $name"

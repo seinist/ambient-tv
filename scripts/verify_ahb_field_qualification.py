@@ -6,6 +6,13 @@ from pathlib import Path
 import re
 
 
+def renderer_matrix_passed(run: str) -> bool:
+    codes = re.findall(r"^INSTRUMENTATION_CODE:[^\r\n]*", run, re.MULTILINE)
+    return ("RENDERER MATRIX CASE PASSED" in run and
+            not re.search(r"FAIL:|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=", run) and
+            len(codes) == 1 and re.fullmatch(r"INSTRUMENTATION_CODE: -1[ \t]*", codes[0]) is not None)
+
+
 def verify(results: Path, codec: str, mode: str = "woven") -> dict:
     if mode not in {"woven", "separate"}:
         raise ValueError("Unsupported qualification mode")
@@ -37,7 +44,7 @@ def verify(results: Path, codec: str, mode: str = "woven") -> dict:
             name = f"{stem}-{rate}"
             run = (results / f"{name}.txt").read_text()
             log = (results / f"{name}.native.txt").read_text()
-            if "RENDERER MATRIX CASE PASSED" not in run or "FAIL:" in run:
+            if not renderer_matrix_passed(run):
                 raise ValueError(f"{name}: renderer audit failed")
             if "woven field reference mismatch" in log or "separate field reference mismatch" in log:
                 raise ValueError(f"{name}: GPU readback mismatch")
