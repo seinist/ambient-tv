@@ -48,7 +48,7 @@ class MoonlightAudioTrackRenderer internal constructor(
     private var lastQueueEstimateNanos = 0L
     private var lastObservedHead = 0L
     private var playbackAdvancing = false
-    private var nativeQueuedMs = 0
+    private var nativeQueuedMs = -1
     @Volatile private var snapshot = MoonlightAudioMetrics()
     private val audioTimestamp = android.media.AudioTimestamp()
     private var timestampBacked = false
@@ -218,8 +218,8 @@ class MoonlightAudioTrackRenderer internal constructor(
                 if (lastQueueSample == 0L || now - lastQueueSample >= 20_000_000L) {
                     // An unavailable diagnostic must not turn a healthy PCM sink into a
                     // recovery loop. Retain the last estimate until the next sample.
-                    runCatching { MoonBridge.getPendingAudioDuration() }.getOrNull()
-                        ?.takeIf { it >= 0 }?.let { nativeQueuedMs = it }
+                    nativeQueuedMs = runCatching { MoonBridge.getPendingAudioDuration() }.getOrDefault(-1)
+                        .coerceAtLeast(-1)
                     val head = t.playbackHeadPosition.toLong() and 0xffffffffL
                     if (head < lastHead && lastHead - head > 0x80000000L) headEpoch += 0x100000000L
                     lastHead = head
@@ -254,7 +254,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                 // rather than letting a second PCM queue accumulate behind common-c.
                 val packetMs = frameSamples * 1000.0 / rate
                 val budget = max(targetBudgetMs.toDouble(), minimumFrames * 1000.0 / rate + packetMs * 2)
-                val total = nativeQueuedMs + localQueuedMs + pendingLength * 1000.0 / outputChannels / rate
+                val total = nativeQueuedMs.coerceAtLeast(0) + localQueuedMs + pendingLength * 1000.0 / outputChannels / rate
                 if (total >= budget || (pendingLength > 0 && now - pendingSince > 20_000_000L))
                     discardPending()
                 if (moonlightAudioBudgetExhausted(nativeQueuedMs, localQueuedMs, budget)) {
@@ -464,7 +464,7 @@ class MoonlightAudioTrackRenderer internal constructor(
         lastQueueEstimateNanos = 0L
         lastObservedHead = 0L
         playbackAdvancing = false
-        nativeQueuedMs = 0
+        nativeQueuedMs = -1
         timestampBacked = false
         queueReductionMs = 0
     }
