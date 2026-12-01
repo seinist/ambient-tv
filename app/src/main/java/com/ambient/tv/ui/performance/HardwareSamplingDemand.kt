@@ -59,3 +59,12 @@ internal class PssSampleCache {
         return value
     }
 }
+
+/** Native playback telemetry has separate demand from process/OS counters. */
+private val mediaPerformanceMetricIds = listOf(
+    "output", "target", "dropped", "buffer", "audioCodec", "audioBitrate", "decoder",
+    "source", "bandwidth", "cache", "underruns", "lostAudio", "avSync", "processing",
+)
+
+internal fun hardwareMediaMetricsRequested(hardwareVisible: Boolean, shows: (String) -> Boolean): Boolean =
+    hardwareVisible && mediaPerformanceMetricIds.any(shows)
