@@ -251,6 +251,63 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
                     check(isolatedHdr.sdrToHdrStatus == SdrToHdrStatus.ACTIVE)
                 }
                 log("PASS isolated SDR popup preserves exact SDR palette, density and active video conversion request")
+                // Exercise both public popup overloads, not just the palette helper. A native
+                // Popup owns a separate ViewRoot and must not suspend the Activity conversion.
+                val popupMode = mutableIntStateOf(0)
+                val popupSeen = mutableListOf<Int>()
+                val popupDisposed = mutableListOf<Int>()
+                main {
+                    activity.setContent {
+                        CompositionLocalProvider(LocalUiHdrState provides isolatedHdr) {
+                            AmbientTvTheme(themeModeKey = "oled", uiScale = .8f) {
+                                val expected = androidx.tv.material3.MaterialTheme.colorScheme.primary
+                                val mode = popupMode.intValue
+                                val content: @Composable () -> Unit = {
+                                    val localHdr = LocalUiHdrState.current
+                                    val color = androidx.tv.material3.MaterialTheme.colorScheme.primary
+                                    SideEffect {
+                                        check(localHdr == null && color == expected)
+                                        if (mode !in popupSeen) popupSeen += mode
+                                    }
+                                    DisposableEffect(mode) { onDispose { popupDisposed += mode } }
+                                    Box(Modifier.size(64.dp).background(color))
+                                }
+                                Box(Modifier.fillMaxSize()) {
+                                    when (mode) {
+                                        1 -> UiResolutionPopup(
+                                            alignment = Alignment.Center,
+                                            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                                            content = content,
+                                        )
+                                        2 -> UiResolutionPopup(
+                                            popupPositionProvider = remember {
+                                                UiPopupAlignmentPositionProvider(Alignment.Center, androidx.compose.ui.unit.IntOffset.Zero)
+                                            },
+                                            properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+                                            content = content,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                for (mode in 1..2) {
+                    main { popupMode.intValue = mode }
+                    instrumentation.waitForIdleSync()
+                    main {
+                        check(mode in popupSeen && !isolatedHdr.suspended)
+                        check(isolatedRequests.size == 1 && isolatedRequests.last() != null)
+                        check(isolatedHdr.sdrToHdrStatus == SdrToHdrStatus.ACTIVE)
+                        popupMode.intValue = 0
+                    }
+                    instrumentation.waitForIdleSync()
+                    main {
+                        check(mode in popupDisposed)
+                        check(!isolatedHdr.suspended && isolatedRequests.size == 1)
+                    }
+                }
+                log("PASS actual native popup overloads preserve SDR palette and active video conversion through open/close")
             } finally {
                 main { activity.setContent {}; isolatedHdr.reset() }
             }
