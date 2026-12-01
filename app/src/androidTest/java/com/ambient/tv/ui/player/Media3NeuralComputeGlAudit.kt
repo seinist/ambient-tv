@@ -87,7 +87,7 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
     // a freshly linked instance. Repeated configure, changing input pixels, odd
     // resize and return to the original dimensions must not expose stale targets.
     fun patternedFrame(program: BaseGlShaderProgram, width: Int, height: Int,
-                       seed: Int, pts: Long): Pair<Pair<Int, Int>, ByteArray> {
+                       seed: Int, pts: Long, offset: Boolean = false): Pair<Pair<Int, Int>, ByteArray> {
         val size = program.configure(width, height)
         val input = GlUtil.createTexture(width, height, false)
         textures += input
@@ -102,14 +102,30 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
         GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
             GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
-        val output = GlUtil.createTexture(size.width, size.height, false)
+        val x = if (offset) 1 else 0
+        val y = if (offset) 2 else 0
+        val output = GlUtil.createTexture(size.width + x * 2, size.height + y * 2, false)
         textures += output
         val fbo = GlUtil.createFboForTexture(output)
         fbos += fbo
-        GlUtil.focusFramebufferUsingCurrentContext(fbo, size.width, size.height)
+        GlUtil.focusFramebufferUsingCurrentContext(fbo, size.width + x * 2, size.height + y * 2)
+        GLES20.glViewport(x, y, size.width, size.height)
+        GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
         program.drawFrame(input, pts)
+        val state = IntArray(4)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, state, 0)
+        check(state[0] == fbo) { "Neural compute changed the output framebuffer" }
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, state, 0)
+        check(state.contentEquals(intArrayOf(x, y, size.width, size.height))) {
+            "Neural compute changed the output viewport"
+        }
+        GLES20.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, state, 0)
+        check(state[0] == 0) { "Neural compute changed the independent read framebuffer" }
+        GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, state, 0)
+        check(state[0] == 0) { "Neural compute left its program bound" }
+        GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
         val pixels = ByteBuffer.allocateDirect(size.width * size.height * 4)
-        GLES20.glReadPixels(0, 0, size.width, size.height,
+        GLES20.glReadPixels(x, y, size.width, size.height,
             GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
         GlUtil.checkGlError()
         val result = ByteArray(pixels.capacity())
@@ -131,7 +147,7 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
                 try {
                     val pts = index * 33_333L
                     val expected = patternedFrame(fresh, width, height, index, pts)
-                    val actual = patternedFrame(reused, width, height, index, pts)
+                    val actual = patternedFrame(reused, width, height, index, pts, offset = true)
                     check(actual.first == expected.first && actual.second.contentEquals(expected.second)) {
                         "$key stale or divergent output after configure $index ($width x $height)"
                     }

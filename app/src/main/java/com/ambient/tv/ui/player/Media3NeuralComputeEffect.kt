@@ -430,8 +430,7 @@ private class Media3NeuralComputeProgram(
     private var luma: Media3Intermediate? = null
     private var finalImage: Media3NeuralStorage? = null
     // BaseGlShaderProgram invokes the GL lifecycle on its processing thread.
-    private val framebufferState = IntArray(1)
-    private val viewportState = IntArray(4)
+    private val frameTargets = Media3FrameTargets()
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         // A linked shader program owns one GL context. Media3 recreates the
@@ -512,52 +511,51 @@ private class Media3NeuralComputeProgram(
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
-        val framebuffer = framebufferState[0]
-        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewportState, 0)
-        val viewport = viewportState
         try {
-            val lumaTarget = checkNotNull(luma)
-            val prediction = checkNotNull(finalImage)
-            GlUtil.focusFramebufferUsingCurrentContext(lumaTarget.fbo, width, height)
-            prepareLuma.use()
-            prepareLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
-            media3DrawQuad(prepareLuma)
-            var activeUnit = -1
-            for (i in dispatches.indices) {
-                val dispatch = dispatches[i]
-                GLES31.glUseProgram(compute[i].id)
-                for (unit in dispatch.bindUnits) {
-                    if (activeUnit != unit) {
-                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
-                        activeUnit = unit
+            // Neural compute requires GLES 3.1+. Keep the independent read FBO
+            // untouched and restore the caller's exact viewport on every exit.
+            frameTargets.render(es3 = true) {
+                val lumaTarget = checkNotNull(luma)
+                val prediction = checkNotNull(finalImage)
+                focus(lumaTarget.fbo, width, height)
+                prepareLuma.use()
+                prepareLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
+                media3DrawQuad(prepareLuma)
+                var activeUnit = -1
+                for (i in dispatches.indices) {
+                    val dispatch = dispatches[i]
+                    GLES31.glUseProgram(compute[i].id)
+                    for (unit in dispatch.bindUnits) {
+                        if (activeUnit != unit) {
+                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                            activeUnit = unit
+                        }
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dispatch.inputs[unit].texture)
                     }
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dispatch.inputs[unit].texture)
+                    GLES31.glBindImageTexture(0, dispatch.output.texture, 0, false, 0,
+                        GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
+                    GLES31.glDispatchCompute(dispatch.groupsX, dispatch.groupsY, 1)
+                    GLES31.glMemoryBarrier(GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
+                        GLES31.GL_TEXTURE_FETCH_BARRIER_BIT)
+                    GlUtil.checkGlError()
                 }
-                GLES31.glBindImageTexture(0, dispatch.output.texture, 0, false, 0,
-                    GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
-                GLES31.glDispatchCompute(dispatch.groupsX, dispatch.groupsY, 1)
-                GLES31.glMemoryBarrier(GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
-                    GLES31.GL_TEXTURE_FETCH_BARRIER_BIT)
-                GlUtil.checkGlError()
+                // Preserve the previous loop's final active texture unit for the
+                // following fragment pass, even when its last bind was redundant.
+                val lastUnit = dispatches.lastOrNull()?.inputs?.lastIndex ?: -1
+                if (lastUnit >= 0 && activeUnit != lastUnit) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + lastUnit)
+                }
+                output()
+                media3LinearFilter(prediction.texture)
+                combineLuma.use()
+                combineLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
+                combineLuma.setSamplerTexIdUniform("uPrediction", prediction.texture, 1)
+                media3DrawQuad(combineLuma)
             }
-            // Preserve the previous loop's final active texture unit for the
-            // following fragment pass, even when its last bind was redundant.
-            val lastUnit = dispatches.lastOrNull()?.inputs?.lastIndex ?: -1
-            if (lastUnit >= 0 && activeUnit != lastUnit) {
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + lastUnit)
-            }
-            GlUtil.focusFramebufferUsingCurrentContext(framebuffer, viewport[2], viewport[3])
-            media3LinearFilter(prediction.texture)
-            combineLuma.use()
-            combineLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
-            combineLuma.setSamplerTexIdUniform("uPrediction", prediction.texture, 1)
-            media3DrawQuad(combineLuma)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         } finally {
             GLES31.glUseProgram(0)
-            GlUtil.focusFramebufferUsingCurrentContext(framebuffer, viewport[2], viewport[3])
         }
     }
 
