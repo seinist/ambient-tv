@@ -40,7 +40,7 @@ class YouTubeTvLink @Inject constructor(
     // and its local progress/database dependencies just to find out that it is disabled.
     private val engine: SmartTubeEngine get() = engineProvider.get()
     private val main = Handler(Looper.getMainLooper())
-    private val control = Executors.newSingleThreadExecutor { Thread(it, "youtube-link-control").apply { isDaemon = true } }
+    private val control = com.ambient.tv.util.idleSerialExecutor("youtube-link-control")
     @Volatile private var foreground = false
     @Volatile private var running = false
     private var listener: Thread? = null
