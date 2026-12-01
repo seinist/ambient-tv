@@ -97,7 +97,8 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
     run_shader_audit lut media3LutResources 'MEDIA3 LUT GPU AUDIT FINISHED' \
         'PASS LUT GL resources: 32 exact plane readbacks' \
         'PASS kernel anti-ringing: 432 exact RGBA8 output comparisons' \
-        'PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=true'
+        'PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=true' \
+        'PASS NIS packed LUT: 120 exact RGBA8 output comparisons'
     run_shader_audit neural-compute media3NeuralComputeShaders 'MEDIA3 NEURAL COMPUTE GPU AUDIT FINISHED' \
         'PASS neural compute FP16 storage-only image binding' 'PASS neural luma sampled RGBA parity: R16F' \
         'PASS ArtCNN C4F16 real GLES shader' 'PASS CuNNy Veryfast SOFT real GLES shader' \
