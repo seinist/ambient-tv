@@ -2,6 +2,8 @@
 # Vulkan-only librashader C API, pinned and built separately for each Android ABI.
 # MPL-2.0 OR GPL-3.0-only; native artifacts are included in ABI-specific app APKs.
 set -euo pipefail
+# Cargo encoded flags override RUSTFLAGS, even when set to an empty string.
+[[ -z "${CARGO_ENCODED_RUSTFLAGS+x}" ]] || { echo "Unset CARGO_ENCODED_RUSTFLAGS to preserve required Android link flags" >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 prop() { sed -n "s/^$1=//p" "$ROOT/gradle/external-versions.properties" | head -1; }
 REPO="$(prop LIBRASHADER_REPO)"
@@ -32,11 +34,16 @@ command -v cargo >/dev/null && command -v rustup >/dev/null ||
 WORK="$ROOT/third_party/.librashader-src"
 CARGO_CACHE="$ROOT/third_party/.librashader-target"
 OUTPUT="$ROOT/app/src/main/jniLibs"
+PUBLISH="$ROOT/scripts/librashader_publication.py"
 PATCH_HASH="$(python3 -E "$ROOT/scripts/apply_librashader_patches.py" --fingerprint)"
 SOURCE_STAMP="$PIN patches=$PATCH_HASH"
 # Cache the actual build recipe and toolchain, not just the source pin.
-TOOLCHAIN_STAMP="$( { sha256sum "${BASH_SOURCE[0]}" "$NDK/source.properties"; rustc -Vv; cargo -V; printf '%s\n' "$NDK"; } | sha256sum | cut -d ' ' -f1)"
+TOOLCHAIN_STAMP="$( { sha256sum "${BASH_SOURCE[0]}" "$PUBLISH" "$ROOT/scripts/check_elf_page_alignment.py" "$NDK/source.properties"; rustc -Vv; cargo -V; printf '%s\n' "$NDK"; } | sha256sum | cut -d ' ' -f1)"
 mkdir -p "$ROOT/third_party" "$CARGO_CACHE"
+# One writer for the shared source, Cargo target, and canonical outputs.
+command -v flock >/dev/null || { echo "flock required for librashader builds" >&2; exit 1; }
+exec 9>"$CARGO_CACHE/.ambient-build.lock"
+flock -x 9
 if [[ ! -f "$WORK/.ambient-pin" || "$(cat "$WORK/.ambient-pin")" != "$SOURCE_STAMP" ]]; then
     rm -rf "$WORK"
     mkdir -p "$WORK"
@@ -68,7 +75,8 @@ for abi in ${LIBRASHADER_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     dest="$OUTPUT/$abi/liblibrashader_capi.so"
     stamp="$OUTPUT/$abi/.librashader-vulkan-pin"
     expected="$SOURCE_STAMP runtime-vulkan api5 abi2 lto 16k toolchain=$TOOLCHAIN_STAMP"
-    if [[ "${REBUILD_LIBRASHADER:-0}" != 1 && -s "$dest" && -f "$stamp" && "$(cat "$stamp")" == "$expected" ]]; then
+    if [[ "${REBUILD_LIBRASHADER:-0}" != 1 ]] &&
+        python3 -E "$PUBLISH" cached "$abi" "$dest" "$stamp" "$expected"; then
         echo "Pinned librashader $abi already built"
         continue
     fi
@@ -86,10 +94,7 @@ for abi in ${LIBRASHADER_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     esac
     cargo build --manifest-path "$WORK/Cargo.toml" -p librashader-capi \
         --locked --release --target "$target" --no-default-features --features runtime-vulkan
-    mkdir -p "$OUTPUT/$abi"
-    cp "$CARGO_CACHE/$target/release/liblibrashader_capi.so" "$dest"
-    "$BIN/llvm-strip" --strip-unneeded "$dest"
-    python3 -E "$ROOT/scripts/check_elf_page_alignment.py" "$BIN/llvm-readelf" "$dest"
-    printf '%s' "$expected" > "$stamp"
+    python3 -E "$PUBLISH" publish "$abi" "$dest" "$stamp" "$expected" \
+        "$CARGO_CACHE/$target/release/liblibrashader_capi.so" "$BIN/llvm-strip" "$BIN/llvm-readelf"
     printf '%s: %s bytes\n' "$abi" "$(stat -c%s "$dest")"
 done
