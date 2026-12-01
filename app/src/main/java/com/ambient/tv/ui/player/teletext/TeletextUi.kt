@@ -107,6 +107,7 @@ import com.ambient.tv.ui.player.applySubtitle
 import com.ambient.tv.ui.player.videoImagePreferences
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** UI state of live teletext, shared by the host, the panel entries and the OSD buttons. */
 object TeletextUi {
@@ -199,10 +200,13 @@ fun LiveTeletextHost(
     LaunchedEffect(TeletextUi.subtitleChoice) {
         LiveTeletext.setSubtitleChoice(TeletextUi.subtitleChoice, subtitleLanguages(context))
     }
-    val status by LiveTeletext.status.collectAsState()
+    val hasTeletext = rememberTeletextAvailability()
+    val playback = BackgroundPlaybackSession.snapshot
+    val isLive by remember(playback) {
+        playback.map { it.metadata?.isLive == true }.distinctUntilChanged()
+    }.collectAsState(initial = playback.value.metadata?.isLive == true)
     val handle = BackgroundPlaybackSession.activeHandle()
-    val subtitlesActive = status.hasTeletext && TeletextUi.subtitleChoice != "off" &&
-        BackgroundPlaybackSession.snapshot.value.metadata?.isLive == true
+    val subtitlesActive = teletextNeedsNativeSubtitleDisable(hasTeletext, TeletextUi.subtitleChoice, isLive)
     LaunchedEffect(handle, subtitlesActive) {
         // Restoring a choice or replacing the renderer must also disable its native subtitles.
         // Recheck after start(): composition may still have seen the previous channel's status.
@@ -233,8 +237,9 @@ fun liveServiceKey(context: Context, keyCode: Int): Boolean {
 
 @Composable
 private fun TeletextSubtitleOverlay() {
+    if (!teletextSubtitleOverlayVisible(TeletextUi.subtitleChoice, TeletextUi.viewerOpen)) return
     val lines by LiveTeletext.subtitles.collectAsState()
-    if (TeletextUi.subtitleChoice == "off" || TeletextUi.viewerOpen || lines.isEmpty()) return
+    if (lines.isEmpty()) return
     Box(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, bottom = 56.dp), contentAlignment = Alignment.BottomCenter) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             lines.forEach { line ->
@@ -253,12 +258,26 @@ private fun TeletextSubtitleOverlay() {
     }
 }
 
+@Composable
+private fun rememberTeletextAvailability(): Boolean {
+    val statuses = LiveTeletext.status
+    return remember(statuses) { statuses.map { it.hasTeletext }.distinctUntilChanged() }
+        .collectAsState(initial = statuses.value.hasTeletext).value
+}
+
+@Composable
+private fun rememberTeletextServiceStatus(): LiveTeletext.Status {
+    val statuses = LiveTeletext.status
+    return remember(statuses) { statuses.distinctUntilChanged(::sameTeletextServiceAvailability) }
+        .collectAsState(initial = statuses.value).value
+}
+
 /** Live-TV panel rows: open teletext and the broadcaster's HbbTV application. */
 @Composable
 fun TeletextPanelEntries() {
     if (!TeletextUi.hostActive) return
     val context = LocalContext.current
-    val status by LiveTeletext.status.collectAsState()
+    val status = rememberTeletextServiceStatus()
     val navigation = LocalPlayerPanelNavigation.current
     if (status.hasTeletext) PlayerPanelEntry(
         icon = Icons.AutoMirrored.Filled.Article,
@@ -280,8 +299,7 @@ fun TeletextPanelEntries() {
 @Composable
 internal fun ProbeTeletextSubtitlePages() {
     if (!TeletextUi.hostActive) return
-    val status by LiveTeletext.status.collectAsState()
-    if (!status.hasTeletext) return
+    if (!rememberTeletextAvailability()) return
     DisposableEffect(Unit) {
         TeletextUi.probing = true
         onDispose { TeletextUi.probing = false }
@@ -336,7 +354,7 @@ internal fun teletextSubtitleOptions(): List<Pair<String, String>> {
 fun TeletextOsdButtons() {
     if (!TeletextUi.hostActive) return
     val context = LocalContext.current
-    val status by LiveTeletext.status.collectAsState()
+    val status = rememberTeletextServiceStatus()
     status.hbbtv?.let { app ->
         PlayerIconButton(Icons.Filled.ConnectedTv, stringResource(R.string.player_hbbtv),
             { HbbtvUi.request(context, app) }, osd = OsdButton.HBBTV)
