@@ -214,7 +214,7 @@ internal fun AudioProfileEditor(
                 } else AudioCodecRows(codecs, o, change)
                 ImageHint(stringResource(R.string.audio_dts_fallback_hint))
             }
-            BitstreamRouteHint(route)
+            BitstreamRouteHint(route, rejectedCodecs)
             if (backend == "vlc") ImageHint(stringResource(R.string.audio_vlc_output_hint))
             val ac3Options = withUnsupportedAudio(o, "ac3")
             val ac3Unavailable = when {
@@ -247,7 +247,7 @@ internal fun AudioProfileEditor(
                 AudioCodecRows(codecs, o, change)
             }
             ImageHint(stringResource(R.string.audio_dts_fallback_hint))
-            BitstreamRouteHint(route)
+            BitstreamRouteHint(route, rejectedCodecs)
         }
         "sound", "eq" -> {
             val suspended = (actualPlan ?: planAudioOutput(
@@ -389,7 +389,7 @@ internal fun bitstreamRouteSummary(route: AudioRouteCapabilities, rejected: Set<
 }
 
 @Composable
-private fun BitstreamRouteHint(route: AudioRouteCapabilities) {
+private fun BitstreamRouteHint(route: AudioRouteCapabilities, rejectedCodecs: Set<String>) {
     val summary = bitstreamRouteSummary(route, rejectedCodecs)
     if (summary.confirmed.isEmpty()) {
         ImageHint(stringResource(R.string.audio_route_none))
