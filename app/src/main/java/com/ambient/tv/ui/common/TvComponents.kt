@@ -258,9 +258,8 @@ fun MetaBadgeRow(
     ) {
         var shown = 0
         for (badge in badges) {
-            if (shown == 6) break
             MetaBadge(badge)
-            shown++
+            if (++shown == 6) break
         }
         contentRating?.takeIf { it.isNotBlank() }?.let { ContentRatingBadge(it) }
         rating?.let { RatingScoreBadge(it) }
