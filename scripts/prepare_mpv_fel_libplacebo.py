@@ -126,6 +126,89 @@ static size_t upload_vertex_data(const gl_funcs *gl, struct vertex_upload_cache 
 """),
 ]
 
+# The pinned VLC libplacebo 5.264.1 contains the exact same GLES upload path.
+# Emit its contrib patch from the same three edits used for MPV; do not
+# maintain a second copy of the optimization or apply the MPV HDR changes.
+def stage_vlc_vertex_cache(contrib):
+    import difflib
+    import re
+
+    rules = contrib / "rules.mak"
+    source = rules.read_text()
+    version = "PLACEBO_VERSION := 5.264.1\n"
+    anchor = "\t$(APPLY) $(SRC)/libplacebo/0001-vulkan-utils_gen-fix-for-python-3.14.patch\n"
+    line = "\t$(APPLY) $(SRC)/libplacebo/ambient-vertex-upload-cache.patch\n"
+    if source.count(version) != 1 or source.count(anchor) != 1 or source.count(line) > 1:
+        raise SystemExit("Unexpected pinned VLC libplacebo contrib recipe")
+    if line in source and anchor + line not in source:
+        raise SystemExit("Unexpected VLC libplacebo vertex cache patch order")
+
+    changes = edits["src/opengl/gpu_pass.c"]
+    # Context excerpts from v5.264.1, blob ab99615ff516c9319205665295ba2def1108d1b2.
+    old_struct = """    gl->DeleteProgram(prog);
+    PL_ERR(gpu, "Failed compiling/linking GLSL program");
+    return 0;
+}
+
+// For pl_pass.priv
+struct pl_pass_gl {
+    GLuint program;
+    GLuint vao;         // the VAO object
+    uint64_t vao_id;    // buf_gl.id of VAO
+    size_t vao_offset;  // VBO offset of VAO
+    GLuint buffer;      // VBO for raw vertex pointers
+    GLuint index_buffer;
+    GLint *var_locs;
+};
+
+void gl_pass_destroy(pl_gpu gpu, pl_pass pass)
+{
+"""
+    old_update = ("            gl_check_err(gpu, \"gl_pass_run: enabling blend\");\n"
+                  "        }\n\n" + changes[2][0] +
+                  "\n        static const GLenum map_prim[PL_PRIM_TYPE_COUNT] = {\n"
+                  "            [PL_PRIM_TRIANGLE_LIST]     = GL_TRIANGLES,\n")
+    patch = ["diff --git a/src/opengl/gpu_pass.c b/src/opengl/gpu_pass.c\n",
+             "--- a/src/opengl/gpu_pass.c\n", "+++ b/src/opengl/gpu_pass.c\n"]
+    offset = 0
+    for start, old, selected in ((163, old_struct, changes[:2]),
+                                 (614, old_update, changes[2:])):
+        new = old
+        for before, after in selected:
+            if new.count(before) != 1:
+                raise SystemExit("Unexpected shared libplacebo vertex cache anchor")
+            new = new.replace(before, after, 1)
+        old_lines = old.splitlines(keepends=True)
+        new_lines = new.splitlines(keepends=True)
+        diff = list(difflib.unified_diff(old_lines, new_lines, n=3))
+        if len(diff) < 4:
+            raise SystemExit("Missing VLC libplacebo vertex cache changes")
+        for entry in diff[2:]:
+            if entry.startswith("@@ "):
+                match = re.fullmatch(r"@@ -(\d+)(,\d+)? \+(\d+)(,\d+)? @@\n", entry)
+                if not match:
+                    raise SystemExit("Unexpected unified diff header")
+                a, ac, b, bc = match.groups()
+                entry = f"@@ -{int(a) + start - 1}{ac or ''} +{int(b) + start - 1 + offset}{bc or ''} @@\n"
+            patch.append(entry)
+        offset += len(new_lines) - len(old_lines)
+
+    # The source-keyed VLC build verifies staged bytes before reuse. Install
+    # the complete patch before publishing the recipe that consumes it.
+    output = contrib / "ambient-vertex-upload-cache.patch"
+    payload = "".join(patch)
+    if not output.exists() or output.read_text() != payload:
+        output.write_text(payload)
+    if line not in source:
+        rules.write_text(source.replace(anchor, anchor + line))
+
+
+if sys.argv[1] == "--stage-vlc-vertex-cache":
+    if len(sys.argv) != 3:
+        raise SystemExit("Usage: --stage-vlc-vertex-cache <libplacebo contrib directory>")
+    stage_vlc_vertex_cache(Path(sys.argv[2]))
+    sys.exit(0)
+
 # Validate every anchor before writing any file; repeat builds are no-ops.
 staged = {}
 for path, changes in edits.items():

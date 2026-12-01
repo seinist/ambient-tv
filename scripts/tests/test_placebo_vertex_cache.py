@@ -147,5 +147,75 @@ int main(void) {
             subprocess.run([str(exe)], check=True)
 
 
+    def test_pinned_vlc_contrib_patch(self):
+        changes = gles_edits()
+        version = "PLACEBO_VERSION := 5.264.1\n"
+        anchor = "\t$(APPLY) $(SRC)/libplacebo/0001-vulkan-utils_gen-fix-for-python-3.14.patch\n"
+        line = "\t$(APPLY) $(SRC)/libplacebo/ambient-vertex-upload-cache.patch\n"
+        # Context excerpts from the actual VLC-pinned libplacebo source.
+        first = """    gl->DeleteProgram(prog);
+    PL_ERR(gpu, "Failed compiling/linking GLSL program");
+    return 0;
+}
+
+// For pl_pass.priv
+struct pl_pass_gl {
+    GLuint program;
+    GLuint vao;         // the VAO object
+    uint64_t vao_id;    // buf_gl.id of VAO
+    size_t vao_offset;  // VBO offset of VAO
+    GLuint buffer;      // VBO for raw vertex pointers
+    GLuint index_buffer;
+    GLint *var_locs;
+};
+
+void gl_pass_destroy(pl_gpu gpu, pl_pass pass)
+{
+"""
+        second = ('            gl_check_err(gpu, "gl_pass_run: enabling blend");\n'
+                  '        }\n\n' + changes[2][0] +
+                  '\n        static const GLenum map_prim[PL_PRIM_TYPE_COUNT] = {\n'
+                  '            [PL_PRIM_TRIANGLE_LIST]     = GL_TRIANGLES,\n')
+        baseline = "\n" * 162 + first
+        baseline += "\n" * (613 - baseline.count("\n")) + second + "\n"
+        expected = baseline
+        for old, new in changes:
+            self.assertEqual(expected.count(old), 1)
+            expected = expected.replace(old, new, 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            contrib = root / "contrib"
+            contrib.mkdir()
+            rules = contrib / "rules.mak"
+            recipe = version + anchor + "\t$(MOVE)\n"
+            rules.write_text(recipe)
+            cmd = ["python3", str(STAGER), "--stage-vlc-vertex-cache", str(contrib)]
+            patch = contrib / "ambient-vertex-upload-cache.patch"
+            subprocess.run(cmd, check=True)
+            self.assertEqual(rules.read_text(), recipe.replace(anchor, anchor + line))
+            emitted = patch.read_bytes()
+            subprocess.run(cmd, check=True)
+            self.assertEqual(patch.read_bytes(), emitted)
+            self.assertEqual(rules.read_text().count(line), 1)
+            gpu = root / "src/opengl/gpu_pass.c"
+            gpu.parent.mkdir(parents=True)
+            gpu.write_text(baseline)
+            subprocess.run(["git", "apply", "--check", str(patch)], cwd=root, check=True)
+            subprocess.run(["patch", "-p1", "--fuzz=0", "-i", str(patch)], cwd=root, check=True)
+            self.assertEqual(gpu.read_text(), expected)
+            subprocess.run(["git", "apply", "--reverse", "--check", str(patch)], cwd=root, check=True)
+            # Unreviewed recipes fail closed without modifying the patch or recipe.
+            for bad in (recipe.replace(version, "PLACEBO_VERSION := 6.0\n"),
+                        recipe.replace(anchor, ""), recipe + anchor,
+                        recipe + line, recipe.replace(anchor, anchor + line + line)):
+                rules.write_text(bad)
+                self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+                self.assertEqual(rules.read_text(), bad)
+                self.assertEqual(patch.read_bytes(), emitted)
+            # A different source anchor must not be accepted by the contrib patch.
+            gpu.write_text(baseline.replace("GLuint index_buffer;", "GLuint other_buffer;"))
+            self.assertNotEqual(subprocess.run(["git", "apply", "--check", str(patch)], cwd=root,
+                                               capture_output=True).returncode, 0)
+
 if __name__ == "__main__":
     unittest.main()
