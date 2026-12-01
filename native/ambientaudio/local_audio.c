@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <stdint.h>
+#include <limits.h>
 #include <string.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/audio_fifo.h>
@@ -13,8 +14,13 @@ typedef struct Output {
     int size;
     int64_t pts;
 } Output;
+enum { MAX_OUTPUT_BYTES = 4*1024*1024, MAX_INPUT_BYTES = 16*1024*1024, MAX_CHANNELS = 8 };
 typedef struct {
     AVCodecContext *decoder, *encoder;
+    AVFrame *decoded_frame, *encoder_frame;
+    AVPacket *input_packet, *encoded_packet;
+    uint8_t *scratch[MAX_CHANNELS];
+    int scratch_capacity;
     SwrContext *swr;
     AVAudioFifo *fifo;
     AVChannelLayout layout, input_layout;
@@ -32,12 +38,15 @@ static void close_audio(Audio *a) {
     if (!a) return;
     while (a->head) { Output *o=a->head; a->head=o->next; av_free(o->data); av_free(o); }
     avcodec_free_context(&a->decoder); avcodec_free_context(&a->encoder);
+    av_frame_free(&a->decoded_frame); av_frame_free(&a->encoder_frame);
+    av_packet_free(&a->input_packet); av_packet_free(&a->encoded_packet);
+    av_freep(&a->scratch[0]);
     swr_free(&a->swr); av_audio_fifo_free(a->fifo);
     av_channel_layout_uninit(&a->layout); av_channel_layout_uninit(&a->input_layout);
     av_free(a);
 }
 static int enqueue(Audio *a, const uint8_t *data, int size, int64_t pts) {
-    if (size < 0 || size > 4*1024*1024 - a->queued_bytes) return AVERROR(ENOMEM);
+    if (size <= 0 || size > MAX_OUTPUT_BYTES - a->queued_bytes) return AVERROR(ENOMEM);
     Output *o=av_mallocz(sizeof(*o));
     if (!o) return AVERROR(ENOMEM);
     o->data=av_memdup(data,size);
@@ -59,8 +68,7 @@ static int open_encoder(Audio *a) {
     return avcodec_open2(a->encoder,enc,NULL);
 }
 static int drain_encoder(Audio *a) {
-    AVPacket *p=av_packet_alloc();
-    if (!p) return AVERROR(ENOMEM);
+    AVPacket *p=a->encoded_packet;
     int r;
     while ((r=avcodec_receive_packet(a->encoder,p))>=0) {
         int64_t time=a->base_us+av_rescale_q(p->pts+a->encoder->initial_padding,
@@ -68,22 +76,32 @@ static int drain_encoder(Audio *a) {
         r=enqueue(a,p->data,p->size,time); av_packet_unref(p);
         if (r<0) break;
     }
-    av_packet_free(&p);
+    av_packet_unref(p);
     return r==AVERROR(EAGAIN)||r==AVERROR_EOF ? 0:r;
 }
 static int encode_fifo(Audio *a, int final) {
     int r=0, count=a->encoder->frame_size;
     if (count<=0) return AVERROR(EINVAL);
     while (av_audio_fifo_size(a->fifo)>=count || (final && av_audio_fifo_size(a->fifo)>0)) {
-        AVFrame *f=av_frame_alloc(); if (!f) return AVERROR(ENOMEM);
-        f->format=a->encoder->sample_fmt; f->sample_rate=48000; f->nb_samples=count;
-        r=av_channel_layout_copy(&f->ch_layout,&a->layout);
-        if (r>=0) r=av_frame_get_buffer(f,0);
-        if (r>=0) r=av_samples_set_silence(f->extended_data,0,count,a->channels,f->format);
+        AVFrame *f=a->encoder_frame;
+        if (!f->buf[0] || f->nb_samples!=count) {
+            av_frame_unref(f);
+            f->format=a->encoder->sample_fmt; f->sample_rate=48000; f->nb_samples=count;
+            r=av_channel_layout_copy(&f->ch_layout,&a->layout);
+            if (r>=0) r=av_frame_get_buffer(f,0);
+        } else {
+            // The encoder may retain a reference. FFmpeg performs COW only
+            // when needed; never overwrite storage still owned by the codec.
+            r=av_frame_make_writable(f);
+        }
         if (r>=0) {
             int n=FFMIN(count,av_audio_fifo_size(a->fifo));
             r=av_audio_fifo_read(a->fifo,(void **)f->extended_data,n);
             if (r>=0 && r!=n) r=AVERROR(EIO);
+            // Full access units overwrite every sample, so only EOS padding
+            // needs to be zeroed.
+            if (r>=0 && n<count)
+                r=av_samples_set_silence(f->extended_data,n,count-n,a->channels,f->format);
             f->pts=a->samples;
             if (r>=0) {
                 r=avcodec_send_frame(a->encoder,f);
@@ -94,12 +112,29 @@ static int encode_fifo(Audio *a, int final) {
                 if (r>=0) a->samples+=count;
             }
         }
-        av_frame_free(&f);
         if (r<0) return r;
         if ((r=drain_encoder(a))<0) return r;
     }
     return r;
 }
+/* Reuse aligned conversion storage for the lifetime of the worker. The output
+ * format/channel count is fixed by the sink contract, including rate switches.
+ * Cap even malformed decoder frames before allocating or multiplying sizes. */
+static int reserve_scratch(Audio *a, int capacity) {
+    enum AVSampleFormat format=a->ac3?AV_SAMPLE_FMT_FLTP:AV_SAMPLE_FMT_S16;
+    int bytes=av_samples_get_buffer_size(NULL,a->channels,capacity,format,0);
+    if (bytes<0) return bytes;
+    if (bytes>MAX_OUTPUT_BYTES) return AVERROR(ENOMEM);
+    if (capacity<=a->scratch_capacity) return 0;
+    uint8_t *next[MAX_CHANNELS]={0};
+    int r=av_samples_alloc(next,NULL,a->channels,capacity,format,0);
+    if (r<0) return r;
+    av_freep(&a->scratch[0]);
+    memcpy(a->scratch,next,sizeof(next));
+    a->scratch_capacity=capacity;
+    return 0;
+}
+
 static int convert(Audio *a, AVFrame *input) {
     int r;
     if (input && a->swr && (a->input_rate!=input->sample_rate ||
@@ -120,10 +155,9 @@ static int convert(Audio *a, AVFrame *input) {
     }
     int capacity=swr_get_out_samples(a->swr,input?input->nb_samples:0);
     if (capacity<=0) return capacity;
-    uint8_t **data=NULL; int linesize;
-    r=av_samples_alloc_array_and_samples(&data,&linesize,a->channels,capacity,
-        a->ac3?AV_SAMPLE_FMT_FLTP:AV_SAMPLE_FMT_S16,0);
+    r=reserve_scratch(a,capacity);
     if (r<0) return r;
+    uint8_t **data=a->scratch;
     int n=swr_convert(a->swr,data,capacity,input?(const uint8_t **)input->extended_data:NULL,input?input->nb_samples:0);
     r=n;
     if (n>0) {
@@ -136,7 +170,6 @@ static int convert(Audio *a, AVFrame *input) {
             a->samples+=n;
         }
     }
-    av_freep(&data[0]); av_freep(&data);
     /* A positive result tells the caller to keep draining. */
     return r<0?r:n;
 }
@@ -175,6 +208,7 @@ static int convert_timed(Audio *a, AVFrame *f, int64_t fallback) {
             swr_free(&a->swr); av_channel_layout_uninit(&a->input_layout);
             if (a->ac3) {
                 avcodec_free_context(&a->encoder);
+                av_frame_unref(a->encoder_frame);
                 if ((r=open_encoder(a))<0) return r;
             }
             a->base_us=pts; a->samples=0;
@@ -194,15 +228,14 @@ static int convert_timed(Audio *a, AVFrame *f, int64_t fallback) {
 /* Keep decoder backpressure distinct from errors returned by the resampler,
  * FIFO or encoder; a conversion failure must never be treated as decoder EAGAIN. */
 static int drain_decoder(Audio *a, int64_t fallback) {
-    AVFrame *f=av_frame_alloc();
-    if (!f) return AVERROR(ENOMEM);
+    AVFrame *f=a->decoded_frame;
     int r;
     while ((r=avcodec_receive_frame(a->decoder,f))>=0) {
         int converted=convert_timed(a,f,fallback);
         av_frame_unref(f);
-        if (converted<0) { av_frame_free(&f); return converted; }
+        if (converted<0) return converted;
     }
-    av_frame_free(&f);
+    av_frame_unref(f);
     return r==AVERROR(EAGAIN)||r==AVERROR_EOF ? 0:r;
 }
 JNIEXPORT jboolean JNICALL JNI(supports)(JNIEnv *env,jclass cls,jstring name) {
@@ -224,11 +257,13 @@ JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env,jclass cls,jstring name,jbyteArr
     a->channels=channels; a->ac3=ac3; a->base_us=AV_NOPTS_VALUE;
     a->last_packet_pts=AV_NOPTS_VALUE;
     av_channel_layout_default(&a->layout,channels);
+    a->decoded_frame=av_frame_alloc(); a->input_packet=av_packet_alloc();
+    if (!a->decoded_frame || !a->input_packet) goto fail;
     a->decoder=avcodec_alloc_context3(codec); if (!a->decoder) goto fail;
     a->decoder->pkt_timebase=(AVRational){1,1000000};
     a->decoder->thread_count=1;
     int size=extra?(*env)->GetArrayLength(env,extra):0;
-    if (size>16*1024*1024) goto fail;
+    if (size>MAX_INPUT_BYTES) goto fail;
     if (size>0) {
         a->decoder->extradata=av_mallocz(size+AV_INPUT_BUFFER_PADDING_SIZE);
         if (!a->decoder->extradata) goto fail;
@@ -238,7 +273,8 @@ JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env,jclass cls,jstring name,jbyteArr
     }
     if (avcodec_open2(a->decoder,codec,NULL)<0) goto fail;
     if (ac3) {
-        if (open_encoder(a)<0) goto fail;
+        a->encoder_frame=av_frame_alloc(); a->encoded_packet=av_packet_alloc();
+        if (!a->encoder_frame || !a->encoded_packet || open_encoder(a)<0) goto fail;
         a->fifo=av_audio_fifo_alloc(AV_SAMPLE_FMT_FLTP,channels,1536);
         if (!a->fifo) goto fail;
     }
@@ -252,9 +288,12 @@ JNIEXPORT jint JNICALL JNI(send)(JNIEnv *env,jclass cls,jlong handle,jobject buf
     AVPacket *p=NULL; int r;
     if (buffer) {
         void *data=(*env)->GetDirectBufferAddress(env,buffer);
-        if (!data || size<0 || size>16*1024*1024 || size>(*env)->GetDirectBufferCapacity(env,buffer)) return AVERROR(EINVAL);
-        p=av_packet_alloc(); if (!p) return AVERROR(ENOMEM);
-        if ((r=av_new_packet(p,size))<0) { av_packet_free(&p); return r; }
+        if (size<0 || size>MAX_INPUT_BYTES || size>(*env)->GetDirectBufferCapacity(env,buffer)) return AVERROR(EINVAL);
+        if (!size) return 0;
+        if (!data) return AVERROR(EINVAL);
+        p=a->input_packet;
+        av_packet_unref(p);
+        if ((r=av_new_packet(p,size))<0) return r;
         memcpy(p->data,data,size); p->pts=time;
     }
     r=avcodec_send_packet(a->decoder,p);
@@ -262,7 +301,7 @@ JNIEXPORT jint JNICALL JNI(send)(JNIEnv *env,jclass cls,jlong handle,jobject buf
         r=drain_decoder(a,a->last_packet_pts);
         if (r>=0) r=avcodec_send_packet(a->decoder,p);
     }
-    av_packet_free(&p);
+    if (p) av_packet_unref(p);
     if (r<0) return r;
     if (buffer) a->last_packet_pts=time;
     r=drain_decoder(a,a->last_packet_pts);
