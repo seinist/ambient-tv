@@ -694,6 +694,8 @@ impl Drop for VulkanPair{
     }}
 }
 impl VulkanPair{
+    #[cfg(target_os="android")]
+    pub(crate) fn mark_device_lost(&self){self.core.lost.store(true,Ordering::Release);}
     fn new(core:Arc<Core>,command:vk::CommandBuffer,a:VulkanPicture,b:VulkanPicture)->Result<Self>{
         Self::new_kind(core,command,a,b,false)
     }
@@ -1162,6 +1164,9 @@ unsafe fn retire_held_with(job:*mut HeldSubmission,wait:u32,consume:impl FnOnce(
     let d=&j.core.device;
     let fence=j.commands.as_ref().unwrap().fence;
     let lost=loop{
+        // A confirmed loss in another submission of this same core is
+        // terminal; neither a fence query nor readback can recover it.
+        if j.core.lost.load(Ordering::Acquire){break true;}
         #[cfg(test)]
         if wait==0{j.core.held_test_stage.store(3,Ordering::SeqCst);} // inside vkGetFenceStatus
         let status=if wait!=0{unsafe{d.wait_for_fences(&[fence],true,if wait==2{250_000_000}else{u64::MAX})}.map(|_|true)}

@@ -446,7 +446,10 @@ impl Drop for Batch{
         // Discard the unsubmitted command buffer before canceling its
         // pair. Submitted batches only reach Drop after retirement.
         drop(self.commands.take());
-        if !self.pair.is_null()&&self.state==BatchState::Recording{ambient_svp_vk_cancel(self.pair);}
+        if !self.pair.is_null()&&self.state==BatchState::Recording{
+            if self.owner.device_lost(){(&*self.pair).mark_device_lost();}
+            ambient_svp_vk_cancel(self.pair);
+        }
     }}
 }
 impl Batch{
@@ -618,7 +621,7 @@ impl Stream{
         // No cache callback may publish another reference after loss.
         {let mut pool=self.output_pool.lock().unwrap_or_else(|e|e.into_inner());pool.closed=true;pool.buffers.clear();}
         self.idle_commands.clear();
-        self.preflight.take();
+        drop(self.preflight.take());
         true
     }
     fn reap(&mut self){
@@ -631,6 +634,8 @@ impl Stream{
             // any compositor resource can enter the idle command cache.
             if !self.sync_device_loss()&&self.idle_commands.len()<MAX_BATCHES{
                 if let Some(commands)=batch.take_retired_commands(){self.idle_commands.push(commands);}
+                // The positive fence check may itself discover loss.
+                self.sync_device_loss();
             }
         }
         self.retired.retain(|&p|unsafe{ambient_svp_ahb_release(p,vk::Fence::null())}!=1);
@@ -679,13 +684,17 @@ impl Stream{
             }
             ready
         };
-        let batch=Batch::record(self.owner.clone(),self.resident,a,b,past,next,self.width,self.height,phases,
-            self.idle_commands.pop(),self.preflight.take(),recycled,self.mode!=0)?;
+        let batch=match Batch::record(self.owner.clone(),self.resident,a,b,past,next,self.width,self.height,phases,
+            self.idle_commands.pop(),self.preflight.take(),recycled,self.mode!=0){
+            Ok(batch)=>batch,
+            Err(e)=>{self.sync_device_loss();return Err(e);}
+        };
         // Capacity is reserved at stream creation and bounded above. Record
         // ownership before FD export; a publication failure must not drop
         // the successfully submitted GPU work or its retained picture leases.
         self.batches.push(batch);
         let result=self.batches.last_mut().unwrap().outputs(out);
+        if result.is_err(){self.sync_device_loss();}
         if result.is_ok(){
             crate::ANDROID_RESIDENT_OUTPUTS.fetch_add(phases.len() as u64,std::sync::atomic::Ordering::Relaxed);
         }
@@ -741,12 +750,15 @@ pub unsafe extern "C" fn ambient_svp_android_stream_push(stream:*mut Stream,buff
             else{submit_high_local(s.importer,&mut frame,s.mode,&mut next)}};
         if submitted!=0{
             if !frame.is_null(){unsafe{drop(Box::from_raw(frame))};}
+            s.sync_device_loss();
             return -4;
         }
         if !unsafe{(&mut *next).ensure_external_handoff()}{
             // Original picture must not be presented; the retained token
             // will be returned safely when this conversion retires.
-            s.retired.push(next);return -5;
+            s.retired.push(next);
+            s.sync_device_loss();
+            return -5;
         }
         if s.extended{
             if s.previous.is_null(){s.previous=next;return 0;}
@@ -842,8 +854,11 @@ mod tests{
             let mut stream=Stream::new(64,64,0,None).unwrap();
             assert!(!stream.sync_device_loss());
             assert!(stream.preflight.is_some());
+            let _=stream.owner.vk_error(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY);
+            let _=stream.owner.vk_error(vk::Result::TIMEOUT);
+            assert!(!stream.sync_device_loss(),"nonterminal errors must not mark loss");
             match origin{
-                0=>stream.owner.mark_device_lost(),
+                0=>{let _=stream.owner.vk_error(vk::Result::ERROR_DEVICE_LOST);},
                 1=>unsafe{(&*stream.importer).mark_device_lost()},
                 _=>unsafe{(&*stream.resident).mark_device_lost()},
             }
