@@ -99,6 +99,7 @@ internal fun NetworkSourceDialog(
     // What the last test ran against: its result is only shown while the form still matches.
     var tested by remember(source.id) { mutableStateOf<Triple<FileSource, String, String?>?>(null) }
     val current = Triple(form, password, keyForForm)
+    var showWake by remember(source.id) { mutableStateOf(source.wolMac.isNotBlank()) }
     AppDialog(
         onDismiss = onDismiss,
         title = if (networkOnly) source.name + " · " + source.host else stringResource(R.string.files_network_source),
@@ -216,21 +217,25 @@ internal fun NetworkSourceDialog(
             TvSettingRow(stringResource(R.string.files_wireguard), stringResource(R.string.files_wireguard_hint), wireGuard,
                 { if (!busy) wireGuard = it })
         }
-        Text(stringResource(R.string.files_wol_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.files_wol_hint), style = MaterialTheme.typography.bodySmall)
-        SourceField(R.string.files_mac, mac, { mac = it }, !busy)
-        if (mac.isNotBlank() && !isUsableWakeMac(mac)) {
-            Text(stringResource(R.string.settings_status_mac_invalid), color = MaterialTheme.colorScheme.error)
+        // Wake-on-LAN is rarely needed when adding a source: it opens on request and stays
+        // open for a source that already has a MAC address.
+        TvActionButton(stringResource(R.string.files_wol_title), { showWake = !showWake }, selected = showWake, enabled = !busy)
+        if (showWake) {
+            Text(stringResource(R.string.files_wol_hint), style = MaterialTheme.typography.bodySmall)
+            SourceField(R.string.files_mac, mac, { mac = it }, !busy)
+            if (mac.isNotBlank() && !isUsableWakeMac(mac)) {
+                Text(stringResource(R.string.settings_status_mac_invalid), color = MaterialTheme.colorScheme.error)
+            }
+            if (mac.isNotBlank()) {
+                SourceField(R.string.files_broadcast, broadcast, { broadcast = it }, !busy)
+                SourceField(R.string.files_wol_port, wolPort, { wolPort = it }, !busy)
+                SourceField(R.string.files_wait_seconds, waitSeconds, { waitSeconds = it }, !busy)
+            }
+            val macValid = isUsableWakeMac(mac)
+            TvSettingRow(stringResource(R.string.files_auto_wake),
+                stringResource(if (macValid) R.string.files_auto_wake_hint else R.string.settings_auto_wake_needs_mac),
+                autoWake && macValid, { if (!busy) autoWake = it }, enabled = macValid)
         }
-        if (mac.isNotBlank()) {
-            SourceField(R.string.files_broadcast, broadcast, { broadcast = it }, !busy)
-            SourceField(R.string.files_wol_port, wolPort, { wolPort = it }, !busy)
-            SourceField(R.string.files_wait_seconds, waitSeconds, { waitSeconds = it }, !busy)
-        }
-        val macValid = isUsableWakeMac(mac)
-        TvSettingRow(stringResource(R.string.files_auto_wake),
-            stringResource(if (macValid) R.string.files_auto_wake_hint else R.string.settings_auto_wake_needs_mac),
-            autoWake && macValid, { if (!busy) autoWake = it }, enabled = macValid)
     }
     val acceptKey: (String?) -> Unit = { loaded -> if (loaded != null) { sshKey = loaded; keyRejected = false } else keyRejected = true }
     if (keyBrowser && sshKeys != null) {
