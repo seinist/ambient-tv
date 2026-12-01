@@ -1242,7 +1242,7 @@ private fun YouTubeMedia3Playback(
         )
         val ytPlan = ytAudio?.outputPlan()
         LaunchedEffect(ytPlan?.needsMpv, ytPlan?.mode) {
-            if (ytPlan?.needsMpv == true && com.ambient.tv.ui.player.AudioEngineRedirectGuard.once(playback.uri)) {
+            if (ytPlan?.needsMpv == true && BackgroundPlaybackSession.tryAudioRedirect(Media3PlaybackHandle.forPlayer(player), playback.uri)) {
                 onRenderer("mpv", player.currentPosition.coerceAtLeast(0L), false)
             }
         }
@@ -1652,7 +1652,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         )
         val ytVlcPlan = controller.audioSession.outputPlan()
         LaunchedEffect(ytVlcPlan.needsMpv, ytVlcPlan.mode) {
-            if (ytVlcPlan.needsMpv && com.ambient.tv.ui.player.AudioEngineRedirectGuard.once(playback.uri)) {
+            if (ytVlcPlan.needsMpv && BackgroundPlaybackSession.tryAudioRedirect(Media3PlaybackHandle.forPlayer(player), playback.uri)) {
                 onRenderer("mpv", snapshot.positionMs, false)
             }
         }
