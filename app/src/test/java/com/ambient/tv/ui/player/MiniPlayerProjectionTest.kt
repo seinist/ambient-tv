@@ -2,7 +2,7 @@ package com.ambient.tv.ui.player
 
 import android.app.Application
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -10,6 +10,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -140,21 +141,23 @@ class MiniPlayerProjectionTest {
 
     @Test fun stateDrivenStatusBarDrawsSamePixelsWithoutPerTickComposition() {
         val progress = mutableFloatStateOf(0f)
+        val showScalar = mutableStateOf(false)
         var passes = 0
         val onCompose: () -> Unit = { passes++ }
         rule.setContent {
             AmbientTvTheme {
-                Column(Modifier.width(137.dp)) {
-                    StateBar(progress, onCompose)
-                    PlaybackStatusBar(progress.floatValue, Modifier.testTag("scalar"))
+                Box(Modifier.width(137.dp)) {
+                    StateBar(progress, showScalar, onCompose)
+                    ScalarBar(progress, showScalar)
                 }
             }
         }
         var stable = 0
         rule.runOnIdle { stable = passes }
         for (value in listOf(.1f, .5f, 1f, Float.NaN, -.1f, 0f)) {
-            rule.runOnIdle { progress.floatValue = value }
+            rule.runOnIdle { progress.floatValue = value; showScalar.value = false }
             val state = rule.onNodeWithTag("state").captureToImage().asAndroidBitmap()
+            rule.runOnIdle { showScalar.value = true }
             val scalar = rule.onNodeWithTag("scalar").captureToImage().asAndroidBitmap()
             assertTrue("Visual mismatch at progress $value", state.sameAs(scalar))
             rule.runOnIdle { assertEquals(stable, passes) }
@@ -162,8 +165,17 @@ class MiniPlayerProjectionTest {
     }
 
     @Composable
-    private fun StateBar(progress: State<Float>, onCompose: () -> Unit) {
+    private fun StateBar(progress: State<Float>, showScalar: State<Boolean>, onCompose: () -> Unit) {
         SideEffect { onCompose() }
-        PlaybackStatusBar(progress, Modifier.testTag("state"))
+        PlaybackStatusBar(progress, Modifier.drawWithContent {
+            if (!showScalar.value) drawContent()
+        }.testTag("state"))
+    }
+
+    @Composable
+    private fun ScalarBar(progress: State<Float>, showScalar: State<Boolean>) {
+        PlaybackStatusBar(progress.value, Modifier.drawWithContent {
+            if (showScalar.value) drawContent()
+        }.testTag("scalar"))
     }
 }
