@@ -56,27 +56,48 @@ public:
             return VK_SUCCESS;
         }
 
-        // Different AHB, same output geometry and exact conversion format:
-        // import just the replacement image and update its descriptor, not
-        // the immutable sampler, render pass, framebuffer or graphics pipeline.
-        if (raw_yuv_ == raw_yuv && pass_ && imported_ && !same_buffer(buffer, id, id_valid) && width_ == width &&
-            height_ == height && format_ == format && descriptors_ == descriptors) {
-            bool reused = false;
-            // A different wrapper is not necessarily a different allocation.
-            // Keep the immutable sampler and pipeline even on old Android,
-            // but never overlap imports whose distinctness is unproven.
-            const bool allow_overlap = !may_alias(buffer, id, id_valid);
-            VkResult result = imported_->try_rebind(buffer, reused, allow_overlap);
-            if (result != VK_SUCCESS) {
-                if (!allow_overlap) evict_import_retired();
-                return result;
+        // A compatible conversion and output format permit pipeline reuse
+        // even across target geometry changes. Only a new input descriptor
+        // and/or framebuffer is needed; viewport and scissor are dynamic.
+        if (raw_yuv_ == raw_yuv && pass_ && imported_ &&
+            format_ == format && descriptors_ == descriptors) {
+            const bool same = same_buffer(buffer, id, id_valid);
+            bool reused = same;
+            if (!same) {
+                // A different wrapper is not necessarily a different allocation.
+                // Never overlap imports whose distinctness is unproven.
+                const bool allow_overlap = !may_alias(buffer, id, id_valid);
+                VkResult result = imported_->try_rebind(buffer, reused, allow_overlap);
+                if (result != VK_SUCCESS) {
+                    if (!allow_overlap) evict_import_retired();
+                    return result;
+                }
+                if (reused) {
+                    buffer_ = buffer;
+                    buffer_id_ = id; buffer_id_valid_ = id_valid;
+                    if (!pass_->rebind_input(imported_->view())) {
+                        pass_.reset();
+                        return VK_ERROR_INITIALIZATION_FAILED;
+                    }
+                }
             }
             if (reused) {
-                buffer_ = buffer;
-                buffer_id_ = id; buffer_id_valid_ = id_valid;
-                if (pass_->rebind_input(imported_->view())) return VK_SUCCESS;
-                pass_.reset();
-                return VK_ERROR_INITIALIZATION_FAILED;
+                if (id_valid) { buffer_id_ = id; buffer_id_valid_ = true; }
+                if (width_ != width || height_ != height) {
+                    // The owner has retired the libplacebo wrapper before
+                    // reaching here. Destroy the framebuffer before the image.
+                    pass_->detach_output_retired();
+                    VkResult result = target_.ensure(width, height, format);
+                    if (result == VK_SUCCESS)
+                        result = pass_->attach_output_retired(target_.view(), width, height);
+                    if (result != VK_SUCCESS) {
+                        pass_.reset();
+                        return result;
+                    }
+                    width_ = width;
+                    height_ = height;
+                }
+                return VK_SUCCESS;
             }
         }
 
