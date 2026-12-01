@@ -118,6 +118,7 @@ fun planAudioOutput(
     /** The current DTS-HD stream has no core frame (lossless only); it cannot become DTS core. */
     dtsCoreMissing: Boolean = false,
     media3LocalAvailable: Boolean = false,
+    media3LocalEncoderAvailable: Boolean = media3LocalAvailable,
 ): AudioOutputPlan {
     val requested = options.normalized()
     val blocked = rejectedCodecs.mapNotNull(::normalizeSourceCodec).toSet()
@@ -175,7 +176,7 @@ fun planAudioOutput(
 
     // PCM preserves the decoded channels without another lossy encode. AC3 is useful for
     // routes such as ARC/SPDIF that accept compressed surround but only stereo PCM.
-    val nativeAc3 = media3Core && media3LocalAvailable
+    val nativeAc3 = media3Core && media3LocalAvailable && media3LocalEncoderAvailable
     val encodePossible = requested.transcodesAc3(sourcePassthrough, sourceChannels,
         liveRoute.pcmChannels, "ac3" in confirmed) && (mpv || nativeAc3)
     if (encodePossible) {
