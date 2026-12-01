@@ -166,7 +166,7 @@ object AudioPassthroughPolicy {
         val devices = manager?.let { candidateDevices(it, attrs, isTelevisionDevice(context)) }.orEmpty()
         return AudioRouteCapabilities(passthrough = passthrough, pcmChannels = routedPcmChannels(devices),
             profile = routedAudioProfile(devices), outputTypes = devices.map { it.type },
-            outputDeviceIds = devices.mapNotNull { it.deviceId }.toSet())
+            outputDeviceIds = audioRouteDeviceIds(devices, android.os.Build.VERSION.SDK_INT >= 33))
             .also { routeCache.store(started, generation, it) }
             .also { logRoute(it, devices) }
     }
@@ -323,6 +323,10 @@ internal data class AudioRouteDevice(
     val detail: String = "",
     val deviceId: Int? = null,
 )
+
+/** Legacy connected-device lists are not actual routing when several candidates remain. */
+internal fun audioRouteDeviceIds(devices: List<AudioRouteDevice>, routingKnown: Boolean): Set<Int> =
+    if (routingKnown || devices.size == 1) devices.mapNotNull { it.deviceId }.toSet() else emptySet()
 
 internal fun digitalAudioDevice(type: Int): Boolean = type in setOf(
     AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC,
