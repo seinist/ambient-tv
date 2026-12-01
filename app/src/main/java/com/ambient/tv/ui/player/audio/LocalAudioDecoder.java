@@ -21,10 +21,15 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
     private static final Semaphore WORKER_SLOTS = new Semaphore(4);
     private static final long RELEASE_WAIT_MS = 2000;
     private static final int PCM_RATE = 48000;
+    private static final int READY_OUTPUT_LIMIT = 16;
+    // Keep room for the renderer-held output and one further handoff.
+    private static final int OUTPUT_POOL_SIZE = READY_OUTPUT_LIMIT + 2;
+    private static final int MAX_RETAINED_OUTPUT_BYTES = 256 * 1024;
 
     private final ArrayDeque<DecoderInputBuffer> free = new ArrayDeque<>();
     private final ArrayDeque<DecoderInputBuffer> pending = new ArrayDeque<>();
-    private final ArrayDeque<SimpleDecoderOutputBuffer> ready = new ArrayDeque<>();
+    private final ArrayDeque<SimpleDecoderOutputBuffer> ready = new ArrayDeque<>(READY_OUTPUT_LIMIT);
+    private final ArrayDeque<SimpleDecoderOutputBuffer> freeOutput = new ArrayDeque<>(OUTPUT_POOL_SIZE);
     private final Thread worker;
     private final String codec;
     private final byte[] extra;
@@ -47,6 +52,9 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
         // TrueHD packets can contain only 40 samples. Keep more than one renderer tick
         // queued even for those packets; eight buffers cover less than 7 ms at 48 kHz.
         for (int i=0;i<32;i++) free.add(new DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_DIRECT));
+        // Media3 init() reuses its native-order direct buffer whenever capacity
+        // is sufficient. A fixed pool bounds both ready and renderer-held output.
+        for (int i=0;i<OUTPUT_POOL_SIZE;i++) freeOutput.add(new SimpleDecoderOutputBuffer(this::recycleOutput));
         if (!WORKER_SLOTS.tryAcquire()) throw new DecoderException("Local audio worker capacity exhausted");
         try {
             worker=new Thread(this::run,"LocalAudioCodec");
@@ -78,14 +86,15 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
         generation++; startTimeUs=Long.MIN_VALUE;
         if(dequeued!=null) { dequeued.clear(); free.add(dequeued); dequeued=null; }
         while(!pending.isEmpty()) { DecoderInputBuffer input=pending.remove(); input.clear(); free.add(input); }
-        ready.clear(); notifyAll();
+        while(!ready.isEmpty()) recycleOutput(ready.remove());
+        notifyAll();
     }
     @Override public void release() {
         final Runnable callback;
         synchronized(this) {
             if(released) return;
             released=true; generation++;
-            dequeued=null; pending.clear(); ready.clear(); free.clear();
+            dequeued=null; pending.clear(); ready.clear(); free.clear(); freeOutput.clear();
             callback=onReleased;
             onReleased=() -> {};
             notifyAll();
@@ -104,8 +113,19 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
         if(interrupted) Thread.currentThread().interrupt();
         callback.run();
     }
+    /** Only the renderer may recycle a dequeued buffer; flush only recycles
+     * queued buffers. A late release remains local to this decoder instance. */
+    private synchronized void recycleOutput(SimpleDecoderOutputBuffer output) {
+        output.clear();
+        // Keep ordinary audio packets warm, not exceptional multi-megabyte buffers.
+        if(output.data!=null && output.data.capacity()>MAX_RETAINED_OUTPUT_BYTES) output.data=null;
+        if(!released) freeOutput.add(output);
+        notifyAll();
+    }
+
     private synchronized void emit(byte[] bytes,long time,boolean eos,long epoch) throws InterruptedException {
-        while(!released && generation==epoch && ready.size()>=16) wait();
+        while(!released && generation==epoch &&
+              (ready.size()>=READY_OUTPUT_LIMIT || freeOutput.isEmpty())) wait();
         if(released || generation!=epoch) return;
         int offset=0;
         if(!eos && time<startTimeUs) {
@@ -125,10 +145,20 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
             offset=(int)(skip*frameBytes);
             time+=(skip*1000000L+PCM_RATE/2)/PCM_RATE;
         }
-        SimpleDecoderOutputBuffer output=new SimpleDecoderOutputBuffer(buffer -> {});
-        if(eos) output.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
-        else { output.init(time,bytes.length-offset).put(bytes,offset,bytes.length-offset); output.data.flip(); }
-        ready.add(output);
+        SimpleDecoderOutputBuffer output=freeOutput.remove();
+        try {
+            if(eos) {
+                output.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
+                if(output.data!=null) output.data.limit(0);
+            } else {
+                output.init(time,bytes.length-offset).put(bytes,offset,bytes.length-offset);
+                output.data.flip();
+            }
+            ready.add(output);
+        } catch(RuntimeException | OutOfMemoryError e) {
+            recycleOutput(output);
+            throw e;
+        }
     }
     private void run() {
         long nativeHandle=0, nativeGeneration=-1;
@@ -172,7 +202,7 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                     while((packet=LocalAudioBridge.receive(nativeHandle))!=null)
                         emit(packet,LocalAudioBridge.timestamp(nativeHandle),false,epoch);
                     if(eos) emit(null,0,true,epoch);
-                } catch(Exception | LinkageError e) {
+                } catch(Exception | LinkageError | OutOfMemoryError e) {
                     synchronized(this) {
                         if(released) return;
                         if(generation==epoch || retirementUncertain) {
@@ -187,7 +217,7 @@ public final class LocalAudioDecoder implements Decoder<DecoderInputBuffer, Simp
                     synchronized(this) { if(!released) { input.clear(); free.add(input); } }
                 }
             }
-        } catch(Exception | LinkageError e) {
+        } catch(Exception | LinkageError | OutOfMemoryError e) {
             synchronized(this) {
                 if(!released) failure=e instanceof DecoderException?(DecoderException)e:new DecoderException("Local audio worker failed",e);
             }
