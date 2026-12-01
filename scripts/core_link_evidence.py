@@ -388,7 +388,15 @@ def source_dependencies(args, cwd, *, pch_prefix=(), ordered=False):
                 or (pch_prefix and (primary in pch_prefix or
                     Counter(dependencies[:index]) != Counter(pch_prefix)))
                 or dependencies[index] != primary):
-            raise ValueError(f"Compiler dependency rule does not name its primary source: {file}")
+            # Name the observed structure so toolchain-specific depfile layouts
+            # can be diagnosed from CI logs without the build directory.
+            observed = [str(value) for value in dependencies[:index + 2]]
+            raise ValueError(f"Compiler dependency rule does not name its primary source: {file} "
+                             f"(primary={primary}, pch_prefix={len(pch_prefix)}, "
+                             f"entries={len(dependencies)}, head={observed[:3]}, "
+                             f"at_prefix_end={observed[max(0, index - 1):index + 2]}, "
+                             f"missing_from_prefix={[str(v) for v in (Counter(pch_prefix) - Counter(dependencies[:index]))][:5]}, "
+                             f"unexpected_in_prefix={[str(v) for v in (Counter(dependencies[:index]) - Counter(pch_prefix))][:5]})")
         output = output_file(args, cwd)
         if (output is not None and not custom_dependency_target(args)
                 and output not in {(cwd / value).resolve() for value in targets}):
