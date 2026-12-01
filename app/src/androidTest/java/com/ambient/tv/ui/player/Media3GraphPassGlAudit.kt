@@ -51,6 +51,11 @@ void main() {
             GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds()), fragment,
             listOf("uA", "uB"), booleanArrayOf(true, false),
             sizeName = "uInputSize", encodedName = "uEncodedRgb")
+        val delta = Media3GraphPass.create(owner,
+            GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds()), fragment,
+            listOf("uA", "uB"), booleanArrayOf(true, false),
+            extraUniforms = listOf("uInputSize" to 2, "uEncodedRgb" to 1))
+        delta.configure(0, 0)
         val pixels = ByteBuffer.allocateDirect(8 * 8 * 4)
         fun read(): ByteArray {
             pixels.clear()
@@ -67,9 +72,10 @@ void main() {
         for (geometry in 0..3) {
             val width = 4 + geometry
             val height = 8
-            val blend = geometry / 4f
-            graph.configure(width, height, blend)
             repeat(6) { frame ->
+                // Repeated and alternating scalar/vector values exercise each delta independently.
+                val blend = (geometry + (frame / 2) % 2) / 5f
+                graph.configure(width, height, blend)
                 val input = if (frame % 2 == 0) a else c
                 val fixed = if (frame % 3 == 0) b else a
                 graph.setTexture(1, fixed)
@@ -91,6 +97,16 @@ void main() {
                 check(expected.contentEquals(read())) {
                     "Graph binder pixel mismatch at geometry " + geometry + " frame " + frame
                 }
+                clear()
+                for (unit in 0..1) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                }
+                delta.setTexture(1, fixed)
+                delta.draw(input, floatArrayOf(width.toFloat(), height.toFloat(), blend))
+                check(expected.contentEquals(read())) {
+                    "Graph delta mismatch at geometry " + geometry + " frame " + frame
+                }
             }
         }
     } catch (failure: Throwable) {
@@ -98,5 +114,5 @@ void main() {
         throw failure
     }
     owner.release()
-    log("PASS graph binder 24 legacy-vs-retained full-frame comparisons")
+    log("PASS graph binder 48 legacy-vs-retained/delta full-frame comparisons")
 }
