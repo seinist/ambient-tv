@@ -66,7 +66,7 @@ fun AmbientTvTheme(
     content: @Composable () -> Unit,
 ) {
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
-    val accent = accentColorFor(accentColorKey, customAccentHex)
+    val accent = remember(accentColorKey, customAccentHex) { accentColorFor(accentColorKey, customAccentHex) }
     val mode = AppThemeMode.fromKey(themeModeKey)
     val background = when (mode) {
         AppThemeMode.DARK -> AppBackground
@@ -84,57 +84,69 @@ fun AmbientTvTheme(
         AppThemeMode.DIM -> Color(0xFF252930)
     }
 
-    val usableAccent = accessibleAccent(accent, surface)
-    val onAccent = contentOnAccent(usableAccent)
-    val playback = if (complementaryPlayback) {
-        playbackAccentColorFor(accentColorKey, customPlaybackAccentHex, customAccentHex)
-    } else usableAccent
+    val usableAccent = remember(accent, surface) { accessibleAccent(accent, surface) }
+    val onAccent = remember(usableAccent) { contentOnAccent(usableAccent) }
+    val playback = remember(complementaryPlayback, accentColorKey, customPlaybackAccentHex, customAccentHex, usableAccent) {
+        if (complementaryPlayback) {
+            playbackAccentColorFor(accentColorKey, customPlaybackAccentHex, customAccentHex)
+        } else usableAccent
+    }
     // Design colors stay sRGB 0–1. While the HDR window is active, scale them into
     // extended sRGB so text, surfaces and gradients sit above SDR white. Black stays black.
     val headroom = com.ambient.tv.ui.display.LocalUiHdrState.current?.headroom ?: 1f
     fun Color.lift() = com.ambient.tv.ui.display.uiHdrHighlight(this, headroom)
-    val materialAccent = visibleMaterialAccent(accent, usableAccent, raised).lift()
-    val tvTypography = if (handheld) androidx.tv.material3.Typography(
-        displaySmall = androidx.compose.ui.text.TextStyle(fontSize = 28.sp, lineHeight = 34.sp),
-        headlineLarge = androidx.compose.ui.text.TextStyle(fontSize = 28.sp, lineHeight = 34.sp),
-        headlineMedium = androidx.compose.ui.text.TextStyle(fontSize = 24.sp, lineHeight = 30.sp),
-        headlineSmall = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, lineHeight = 28.sp),
-        bodyLarge = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-        bodySmall = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-        labelSmall = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-        labelMedium = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
-    ) else androidx.tv.material3.Typography(
-        bodySmall = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-        labelSmall = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-        labelMedium = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
-    )
-    val tvScheme = darkColorScheme(
-        primary = usableAccent.lift(),
-        onPrimary = onAccent.lift(),
-        primaryContainer = usableAccent.lift(),
-        onPrimaryContainer = onAccent.lift(),
-        secondary = usableAccent.lift(),
-        onSecondary = onAccent.lift(),
-        background = background.lift(),
-        surface = surface.lift(),
-        surfaceVariant = raised.lift(),
-        onSurface = AppOnSurface.lift(),
-        onSurfaceVariant = AppOnSurfaceMuted.lift(),
-    )
-    val materialScheme = androidx.compose.material3.darkColorScheme(
-        primary = usableAccent.lift(),
-        onPrimary = onAccent.lift(),
-        primaryContainer = usableAccent.lift(),
-        onPrimaryContainer = onAccent.lift(),
-        secondary = usableAccent.lift(),
-        onSecondary = onAccent.lift(),
-        background = background.lift(),
-        surface = surface.lift(),
-        surfaceVariant = raised.lift(),
-        onSurface = AppOnSurface.lift(),
-        onSurfaceVariant = AppOnSurfaceMuted.lift(),
-        outline = AppOutline.lift(),
-    )
+    val materialAccent = remember(accent, usableAccent, raised, headroom) {
+        visibleMaterialAccent(accent, usableAccent, raised).lift()
+    }
+    val tvTypography = remember(handheld) {
+        if (handheld) androidx.tv.material3.Typography(
+            displaySmall = androidx.compose.ui.text.TextStyle(fontSize = 28.sp, lineHeight = 34.sp),
+            headlineLarge = androidx.compose.ui.text.TextStyle(fontSize = 28.sp, lineHeight = 34.sp),
+            headlineMedium = androidx.compose.ui.text.TextStyle(fontSize = 24.sp, lineHeight = 30.sp),
+            headlineSmall = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, lineHeight = 28.sp),
+            bodyLarge = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+            bodySmall = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+            labelSmall = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+            labelMedium = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
+        ) else androidx.tv.material3.Typography(
+            bodySmall = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+            labelSmall = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+            labelMedium = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
+        )
+    }
+    // Parent/session recomposition must not recreate typography, color-space conversions or
+    // theme objects when the effective design inputs and HDR headroom have not changed.
+    val tvScheme = remember(usableAccent, onAccent, background, surface, raised, headroom) {
+        darkColorScheme(
+            primary = usableAccent.lift(),
+            onPrimary = onAccent.lift(),
+            primaryContainer = usableAccent.lift(),
+            onPrimaryContainer = onAccent.lift(),
+            secondary = usableAccent.lift(),
+            onSecondary = onAccent.lift(),
+            background = background.lift(),
+            surface = surface.lift(),
+            surfaceVariant = raised.lift(),
+            onSurface = AppOnSurface.lift(),
+            onSurfaceVariant = AppOnSurfaceMuted.lift(),
+        )
+    }
+    val materialScheme = remember(usableAccent, onAccent, background, surface, raised, headroom) {
+        androidx.compose.material3.darkColorScheme(
+            primary = usableAccent.lift(),
+            onPrimary = onAccent.lift(),
+            primaryContainer = usableAccent.lift(),
+            onPrimaryContainer = onAccent.lift(),
+            secondary = usableAccent.lift(),
+            onSecondary = onAccent.lift(),
+            background = background.lift(),
+            surface = surface.lift(),
+            surfaceVariant = raised.lift(),
+            onSurface = AppOnSurface.lift(),
+            onSurfaceVariant = AppOnSurfaceMuted.lift(),
+            outline = AppOutline.lift(),
+        )
+    }
     val accentStyle = AccentStyle.fromKey(accentStyleKey)
     val controls = remember(
         tvScheme.surface, tvScheme.surfaceVariant, tvScheme.onSurface, tvScheme.onSurfaceVariant,
@@ -165,6 +177,9 @@ fun AmbientTvTheme(
         )
     }
 
+    val playbackColors = remember(playback, surface, headroom) {
+        PlaybackAccent(indicator = playback.lift(), text = accessibleAccent(playback, surface).lift())
+    }
     val bringIntoViewSpec = if (handheld) LocalBringIntoViewSpec.current else TvBringIntoViewSpec
     CompositionLocalProvider(
         com.ambient.tv.ui.common.LocalScrollListActions provides remember { com.ambient.tv.ui.common.ScrollListActions() },
@@ -175,10 +190,7 @@ fun AmbientTvTheme(
         LocalAccentMaterialColor provides materialAccent,
         LocalControlPalette provides controls,
         LocalAccentMotionMode provides AccentMotionMode.fromKey(accentMotionKey),
-        LocalPlaybackAccent provides PlaybackAccent(
-            indicator = playback.lift(),
-            text = accessibleAccent(playback, surface).lift(),
-        ),
+        LocalPlaybackAccent provides playbackColors,
         LocalBringIntoViewSpec provides bringIntoViewSpec,
     ) {
         androidx.compose.material3.MaterialTheme(colorScheme = materialScheme) {
