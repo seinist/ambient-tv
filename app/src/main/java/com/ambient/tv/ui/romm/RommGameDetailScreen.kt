@@ -82,7 +82,7 @@ fun RommGameDetailScreen(
     val primaryFocus = remember { FocusRequester() }
     val handheld = LocalHandheldUi.current
     val listState = rememberLazyListState()
-    BackHandler(enabled = !confirmFresh, onBack = onBack)
+    BackHandler(enabled = !confirmFresh, onBack = com.ambient.tv.ui.navigation.LocalDetailMenuBack.current ?: onBack)
     LaunchedEffect(state.game?.fileId, handheld) {
         if (handheld || state.game == null) return@LaunchedEffect
         repeat(4) {
