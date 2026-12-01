@@ -21,8 +21,8 @@ class PlaybackNerdStatsOverlayTest {
                 if (mode == null || mode == AudioOutputMode.PCM) {
                     assertEquals(null, bitstream)
                 } else {
-                    assertEquals("Active", bitstream?.value)
-                    assertTrue(model.audio.any { it.label == "Audio output" })
+                    assertEquals("Planned (unconfirmed)", bitstream?.value)
+                    assertTrue(model.audio.any { it.label == "Output plan" })
                 }
             }
         }
@@ -61,7 +61,7 @@ class PlaybackNerdStatsOverlayTest {
         assertTrue(model.audio.any { it.label == "Audio underruns" && it.warn })
         assertTrue(model.system.any { it.value == "Media3" })
         assertTrue(model.system.any { it.label == "Display refresh" })
-        assertTrue(model.audio.any { it.label == "Audio output" && it.value == "PCM" })
+        assertTrue(model.audio.any { it.label == "Output plan" && it.value == "PCM" })
     }
 
     @Test
