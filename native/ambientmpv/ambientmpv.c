@@ -432,6 +432,46 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadTextSample(JNIEn
     return JNI_TRUE;
 }
 
+/* The pinned MPV path-list option accepts a node array of strings. Submit the
+ * complete ordered chain once; no separator escaping or intermediate chains.
+ * Large lists and older binaries keep the existing command-by-command fallback.
+ */
+JNIEXPORT jint JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeSetShaderList(JNIEnv *env, jobject thiz, jlong handle, jobjectArray paths) {
+    (void) thiz;
+    ambient_mpv_context *ctx = ctx_from(handle);
+    if (!ctx || !ctx->mpv || !paths) return MPV_ERROR_INVALID_PARAMETER;
+    enum { MAX_SHADER_LIST = 32 };
+    jsize count = (*env)->GetArrayLength(env, paths);
+    if (count > MAX_SHADER_LIST) return MPV_ERROR_INVALID_PARAMETER;
+    mpv_node values[MAX_SHADER_LIST] = {0};
+    jstring refs[MAX_SHADER_LIST] = {0};
+    jint result = MPV_ERROR_INVALID_PARAMETER;
+    jsize filled = 0;
+    for (; filled < count; ++filled) {
+        jstring ref = (jstring)(*env)->GetObjectArrayElement(env, paths, filled);
+        if (!ref) goto cleanup;
+        const char *path = (*env)->GetStringUTFChars(env, ref, NULL);
+        if (!path) {
+            (*env)->DeleteLocalRef(env, ref);
+            result = MPV_ERROR_NOMEM;
+            goto cleanup;
+        }
+        refs[filled] = ref;
+        values[filled].format = MPV_FORMAT_STRING;
+        values[filled].u.string = (char *)path;
+    }
+    mpv_node_list list = {.num = count, .values = values, .keys = NULL};
+    mpv_node node = {.format = MPV_FORMAT_NODE_ARRAY, .u.list = &list};
+    result = mpv_set_property(ctx->mpv, "glsl-shaders", MPV_FORMAT_NODE, &node);
+cleanup:
+    for (jsize i = 0; i < filled; ++i) {
+        (*env)->ReleaseStringUTFChars(env, refs[i], values[i].u.string);
+        (*env)->DeleteLocalRef(env, refs[i]);
+    }
+    return result;
+}
+
 JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCommand(JNIEnv *env, jobject thiz, jlong handle, jobjectArray args) {
     (void) thiz;

@@ -277,6 +277,7 @@ internal class MpvPlaybackEngine(
     private val eventHandler = workerHandler
     private var eventPump: Thread? = null
     private var packedEventPollAvailable = true
+    private var nativeShaderListAvailable = true
     private val geometryReader = MpvGeometryReader(::readNativeMpvGeometry, { name -> getPropertyDouble(name, 0.0) })
     private val renderSampleReader = MpvRenderSampleReader(::readNativeRenderSample, ::getPropertyDouble)
     private val textSampleReader = MpvTextSampleReader(::readNativeTextSample, ::getPropertyString)
@@ -1497,12 +1498,16 @@ internal class MpvPlaybackEngine(
                     transferProfile?.suffix != loadedShaderTransferKey,
             )
         ) {
-            if (optionalCommand("change-list", "glsl-shaders", "clr", "")) {
-                loadedShaderKeys = shaderKeys.filter { shaderKey ->
-                    val path = shaderFiles[shaderKey]
-                    (path != null && optionalCommand("change-list", "glsl-shaders", "append", path.absolutePath))
-                        .also { if (!it) warnings += shaderKey }
-                }
+            val installed = mpvReplaceShaderList(
+                keys = shaderKeys,
+                files = shaderFiles,
+                setAll = ::trySetNativeShaderList,
+                clear = { optionalCommand("change-list", "glsl-shaders", "clr", "") },
+                append = { optionalCommand("change-list", "glsl-shaders", "append", it) },
+                rejected = { warnings += it },
+            )
+            if (installed != null) {
+                loadedShaderKeys = installed
                 loadedShaderTransferKey = if (mpvTransferAwareShaderLoaded(loadedShaderKeys)) transferProfile?.suffix else null
                 nativeShaderRefreshRequired = loadedShaderKeys != shaderKeys
             } else {
@@ -3650,6 +3655,17 @@ internal class MpvPlaybackEngine(
         if (args.firstOrNull() == "loadfile" && (filterRetirementFailed || hdrSceneSession == null && activeCpuImageFilters["plex-svp"]?.contains(":hdr-pass=") == true)) { reportUncertainNativeOutput(); return }
         val rc = MpvNativeBridge.nativeCommand(handle, args)
         if (rc < 0) errorMessage = context.getString(com.ambient.tv.R.string.mpv_command_failed, rc)
+    }
+
+    private fun trySetNativeShaderList(paths: Array<String>): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        if (!nativeShaderListAvailable || nativeCommandsBlocked()) return false
+        return try {
+            MpvNativeBridge.nativeSetShaderList(handle, paths) >= 0
+        } catch (_: UnsatisfiedLinkError) {
+            nativeShaderListAvailable = false
+            false
+        }
     }
 
     private fun optionalCommand(vararg args: String): Boolean {
