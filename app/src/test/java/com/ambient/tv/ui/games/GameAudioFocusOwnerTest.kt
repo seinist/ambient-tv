@@ -145,6 +145,31 @@ class GameAudioFocusOwnerTest {
         assertEquals(2, transport.listeners.size)
     }
 
+    @Test fun conflatedMediaTakeoverRetiresAlreadyGrantedGameFocus() {
+        val transport = Transport()
+        val owner = GameAudioFocusOwner(transport) {}
+        owner.observeMediaOwner(10L, active = false)
+        owner.setWanted(true)
+        assertEquals(GameAudioFocusState.GRANTED, owner.state)
+        val old = transport.listeners.single()
+
+        // Only the final idle generation is delivered to the running game.
+        owner.observeMediaOwner(12L, active = false)
+        assertTrue(owner.requiresExplicitResume)
+        assertEquals(GameAudioFocusState.IDLE, owner.state)
+        assertEquals(1, transport.abandoned)
+        old(GameAudioFocusEvent.GAIN)
+        owner.setWanted(true)
+        assertEquals(1, transport.listeners.size)
+        assertEquals(GameAudioFocusState.IDLE, owner.state)
+
+        owner.allowExplicitResume(12L)
+        owner.observeMediaOwner(12L, active = false)
+        owner.setWanted(true)
+        assertEquals(GameAudioFocusState.GRANTED, owner.state)
+        assertEquals(2, transport.listeners.size)
+    }
+
     @Test fun conflatedMediaStartAndStopCannotResumeRetiredOperation() {
         val owner = GameAudioFocusOwner(Transport()) {}
         owner.observeMediaOwner(40L, active = false)
