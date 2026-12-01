@@ -7,7 +7,6 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.GLES31
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
@@ -392,8 +391,8 @@ private class Media3LinkedComputeProgram(val id: Int, val uniforms: Media3Comput
 
 private class Media3NeuralPrograms(
     val compute: Array<Media3LinkedComputeProgram>,
-    val prepareLuma: GlProgram,
-    val combineLuma: GlProgram,
+    val prepareLuma: Media3GraphPass,
+    val combineLuma: Media3GraphPass,
 )
 
 private fun Media3ShaderResources.createNeuralPrograms(model: Media3PreparedComputeModel): Media3NeuralPrograms {
@@ -404,7 +403,8 @@ private fun Media3ShaderResources.createNeuralPrograms(model: Media3PreparedComp
             GLES20.glGetUniformLocation(id, name)
         }).also { GlUtil.checkGlError() }
     }
-    val prepare = acquire({ media3GlProgram(
+    val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+    val prepare = Media3GraphPass.create(this, vertices,
         """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
@@ -414,9 +414,8 @@ void main() {
     vec3 encoded = pow(clamp(linear, 0.0, 1.0), vec3(1.0 / 2.2));
     float y = dot(encoded, vec3(0.2126, 0.7152, 0.0722));
     gl_FragColor = vec4(y, 0.0, 0.0, 1.0);
-}"""
-    ) }, GlProgram::delete)
-    val combine = acquire({ media3GlProgram(
+}""", listOf("uRgb"), booleanArrayOf(true))
+    val combine = Media3GraphPass.create(this, vertices,
         """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
@@ -429,8 +428,7 @@ void main() {
     float enhancedY = texture2D(uPrediction, vTexSamplingCoord).r;
     vec3 corrected = clamp(encoded + vec3(enhancedY - originalY), 0.0, 1.0);
     gl_FragColor = vec4(pow(corrected, vec3(2.2)), 1.0);
-}"""
-    ) }, GlProgram::delete)
+}""", listOf("uRgb", "uPrediction"), booleanArrayOf(true, false))
     return Media3NeuralPrograms(compute, prepare, combine)
 }
 
@@ -503,6 +501,9 @@ private class Media3NeuralComputeProgram(
             val configured = media3ComputeDispatches(passes, textures,
                 Media3ComputeTexture(prediction.texture, finalWidth, finalHeight))
             configureUniforms(configured)
+            prepareLuma.configure(width, height)
+            combineLuma.configure(width, height)
+            combineLuma.setTexture(1, prediction.texture)
             dispatches = configured
         } catch (t: Throwable) {
             media3ShaderRollback(t) { clearBuffers() }
@@ -550,9 +551,7 @@ private class Media3NeuralComputeProgram(
                 val lumaTarget = checkNotNull(luma)
                 val prediction = checkNotNull(finalImage)
                 focus(lumaTarget.fbo, width, height)
-                prepareLuma.use()
-                prepareLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
-                media3DrawQuad(prepareLuma)
+                prepareLuma.draw(inputTexId)
                 var activeUnit = -1
                 for (i in dispatches.indices) {
                     val dispatch = dispatches[i]
@@ -579,10 +578,7 @@ private class Media3NeuralComputeProgram(
                 }
                 output()
                 media3LinearFilter(prediction.texture)
-                combineLuma.use()
-                combineLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
-                combineLuma.setSamplerTexIdUniform("uPrediction", prediction.texture, 1)
-                media3DrawQuad(combineLuma)
+                combineLuma.draw(inputTexId)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
