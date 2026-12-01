@@ -111,6 +111,26 @@ internal fun media3SsimIntermediate(
     halfFloatTexture(width, height, capabilities)
         ?: throw VideoFrameProcessingException("SSim needs a renderable half-float texture")
 
+/**
+ * The neural prepare pass writes (Y, 0, 0, 1). Sampling R16F supplies exactly the
+ * same RGBA components, including the default alpha, with one quarter of the
+ * nominal texel storage. Require the current context's renderable red-float
+ * capability and a complete FBO; keep the existing RGBA16F fallback.
+ */
+internal fun media3NeuralLumaIntermediate(width: Int, height: Int): Media3Intermediate {
+    val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
+    val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
+    val capabilities = media3GlCapabilities(version, extensions)
+    if (capabilities.es3 && " GL_EXT_color_buffer_float " in " $extensions ") {
+        val texture = media3AllocateHalfFloatTexture(width, height, es3 = true,
+            strict = false, internalFormat = GLES30.GL_R16F)
+        if (texture != null) {
+            media3AttachIntermediate(texture, es3 = true)?.let { return it }
+        }
+    }
+    return media3SsimIntermediate(width, height, capabilities)
+}
+
 /** Takes ownership of the texture on entry, including on an incomplete FBO or exception. */
 private fun media3AttachIntermediate(texture: Int, es3: Boolean): Media3Intermediate? {
     var fbo = 0
@@ -140,7 +160,10 @@ internal fun media3CreateHalfFloatStorage(width: Int, height: Int): Int =
     checkNotNull(media3AllocateHalfFloatTexture(width, height, es3 = true, strict = true))
 
 /** Same texture layout and sampling for framebuffer targets and storage-only images. */
-private fun media3AllocateHalfFloatTexture(width: Int, height: Int, es3: Boolean, strict: Boolean): Int? =
+private fun media3AllocateHalfFloatTexture(
+    width: Int, height: Int, es3: Boolean, strict: Boolean,
+    internalFormat: Int = GLES30.GL_RGBA16F,
+): Int? =
     media3AllocateTextureName(if (strict) "Neural storage texture allocation failed" else null) { texture ->
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
@@ -148,7 +171,7 @@ private fun media3AllocateHalfFloatTexture(width: Int, height: Int, es3: Boolean
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         if (es3) {
-            GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, GLES30.GL_RGBA16F, width, height)
+            GLES30.glTexStorage2D(GLES20.GL_TEXTURE_2D, 1, internalFormat, width, height)
         } else {
             GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0,
                 GLES20.GL_RGBA, GL_HALF_FLOAT_OES, null)
