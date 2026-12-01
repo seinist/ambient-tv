@@ -5,6 +5,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -24,11 +25,13 @@ internal fun playbackPollInterval(visibleMs: Long, appVisible: Boolean): Long =
 internal fun rememberAppVisible(): State<Boolean> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState = lifecycle.currentStateAsState()
-    // A replacement lifecycle must not leave the polling gate bound to its old owner.
-    // STARTED <-> RESUMED is not a visibility change and should not invalidate consumers.
-    return remember(lifecycle, lifecycleState) {
+    // Long-running renderer effects keep the returned State, even when the owner changes.
+    // Keep that State stable while updating its backing lifecycle subscription.
+    val latestLifecycleState = rememberUpdatedState(lifecycleState)
+    // STARTED <-> RESUMED is not a visibility change.
+    return remember {
         derivedStateOf(structuralEqualityPolicy()) {
-            lifecycleState.value.isAtLeast(Lifecycle.State.STARTED)
+            latestLifecycleState.value.value.isAtLeast(Lifecycle.State.STARTED)
         }
     }
 }
