@@ -187,11 +187,18 @@ internal class SdrHdrGlSession(
         drain()
     }
 
-    /** One render per coalesced burst; [render] latches every buffer of the burst first. */
+    /**
+     * Coalesced callbacks, but one latch + draw + swap per queued buffer, in queue order. Each
+     * buffer carries its own present time (Media3 releases frames ahead of time), so drawing only
+     * the newest of a burst would drop frames that were still due. A latch without a new buffer
+     * repeats the timestamp and is skipped by [SdrHdrFrameGate.acceptTimestamp].
+     */
     private fun drain() {
         if (stopping.get()) return
-        val latches = frameGate.consume(window != EGL_NO_SURFACE)
-        if (latches > 0) render(latches)
+        repeat(frameGate.consume(window != EGL_NO_SURFACE)) {
+            if (stopping.get()) return
+            render()
+        }
     }
 
     /** Picked up by the next rendered frame; no session restart and no HDR renegotiation. */
@@ -208,12 +215,11 @@ internal class SdrHdrGlSession(
         measurementStart = SystemClock.elapsedRealtime() + 3000L
     }
 
-    private fun render(latches: Int) {
+    private fun render() {
         if (stopping.get()) return
         val started = SystemClock.elapsedRealtime()
         val st = checkNotNull(texture)
-        // Drain the queue up to the newest buffer; only that one is drawn (catch-up, no backlog).
-        repeat(latches) { st.updateTexImage() }
+        st.updateTexImage()
         val dataSpace = st.dataSpace
         val transfer = checkNotNull(sdrHdrTransfer(dataSpace)) { "Unconfirmed SDR frame dataspace" }
         val primaries = checkNotNull(sdrHdrPrimaries(dataSpace)) { "Unconfirmed SDR frame primaries" }

@@ -4,11 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SdrHdrFrameGateTest {
-    @Test fun callbackBurstSubmitsOneRenderButLatchesEveryQueuedBuffer() {
+    @Test fun callbackBurstIsOneTaskButEveryQueuedBufferIsPresented() {
         val gate = SdrHdrFrameGate()
         assertTrue(gate.available())
         assertFalse(gate.available())
-        // Two buffers were queued: both must be latched so none stays behind in the queue.
+        // Two buffers were queued: both are latched and shown in order, none stays behind or is dropped.
         assertEquals(2, gate.consume(connected = true))
         // Replaying the queued callback cannot submit further copies of that image.
         repeat(30) { assertEquals(0, gate.consume(connected = true)) }
