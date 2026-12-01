@@ -35,6 +35,9 @@ done
 "${CXX:-clang++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
     "$ROOT/native/vulkan/test_ordinary_image_memory.cpp" -o "$TMP/test_ordinary_image_memory"
 "$TMP/test_ordinary_image_memory"
+"${CXX:-clang++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
+    "$ROOT/native/vulkan/test_sync_file_semaphore.cpp" -o "$TMP/test_sync_file_semaphore"
+"$TMP/test_sync_file_semaphore"
 "${CC:-clang}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
     "$SRC/test_hdr10plus_payload.c" -lm -o "$TMP/test_hdr10plus_payload"
 "$TMP/test_hdr10plus_payload"

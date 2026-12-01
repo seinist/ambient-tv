@@ -10,6 +10,7 @@ on:
       - scripts/core_link_evidence.py
       - scripts/fetch_libretrodroid.sh
       - native/vulkan/ordinary_image_memory.h
+      - native/vulkan/sync_file_semaphore.h
       - scripts/instrument_libretro_trace.py
       - scripts/patches/libretrodroid/**
       - scripts/native_rewind/**

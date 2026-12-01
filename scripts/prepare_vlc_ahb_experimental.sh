@@ -80,6 +80,7 @@ for file in ahb_import.h conversion_cache.h conversion_key.h display_bridge.h di
     cp "$SRC/$file" "$dest/$file"
 done
 cp "$ROOT/native/vulkan/ordinary_image_memory.h" "$dest/ordinary_image_memory.h"
+cp "$ROOT/native/vulkan/sync_file_semaphore.h" "$dest/sync_file_semaphore.h"
 cp "$TMP/ambient_sample_spv.h" "$dest/ambient_sample_spv.h"
 cp "$SRC/hdr10plus_payload.h" "$VLC/modules/codec/omxil/hdr10plus_payload.h"
 cp "$SRC/dovi_rpu_au.h" "$VLC/modules/codec/omxil/dovi_rpu_au.h"
