@@ -29,7 +29,7 @@ fun PlaybackStatusBar(
     modifier: Modifier = Modifier,
     trackColor: Color = Color.Black.copy(alpha = 0.58f),
 ) {
-    PlaybackStatusBar(rememberUpdatedState(progress), modifier, trackColor)
+    PlaybackStatusBar(rememberUpdatedState(if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f), modifier, trackColor)
 }
 
 /** A continuously updated transport value invalidates drawing, not browse composition. */
