@@ -92,6 +92,30 @@ class ProfileAudioProcessorTest {
         assertTrue(output[0] in 1..16383)
     }
 
+    @Test fun sixPointOnePlacementWithDiscreteBackSpeakersLimitsCoherentPeaks() {
+        val options = AudioOptions(output = "pcm", channels = "7.1")
+        // FL FR FC LFE BL BR BC: the back centre is added to both occupied rear channels.
+        val (channels, output) = process(shortArrayOf(16384, -16384, 8192, 0, 32767, 32767, 32767),
+            7, options, channelMask = 0x4fc)
+        assertEquals(8, channels)
+        assertEquals(8, output.size)
+        assertTrue(output.all { kotlin.math.abs(it.toInt()) <= 31130 })
+        assertEquals(31130, output[4].toInt())
+        assertEquals(output[4], output[5])
+        assertEquals(-output[0].toInt(), output[1].toInt())
+        assertEquals(output[0] / 2f, output[2].toFloat(), 1f)
+        assertTrue(output[0] in 1..16383)
+        assertEquals(0, output[6].toInt())
+        assertEquals(0, output[7].toInt())
+    }
+
+    @Test fun nonOverlappingSurroundPlacementPreservesFullScale() {
+        val (channels, output) = process(shortArrayOf(32767, -32768, 0, 0, 0),
+            5, AudioOptions(output = "pcm", channels = "5.1"))
+        assertEquals(6, channels)
+        assertArrayEquals(shortArrayOf(32767, -32768, 0, 0, 0, 0), output)
+    }
+
     @Test fun fivePointOneRemainsCompleteWithSevenPointOneAndUpmixEnabled() {
         val input = shortArrayOf(100, 200, 300, 400, 500, 600, 10, 20, 30, 40, 50, 60)
         for (upmix in listOf(false, true)) {
