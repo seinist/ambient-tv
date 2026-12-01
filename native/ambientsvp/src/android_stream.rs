@@ -220,6 +220,8 @@ impl Batch{
     fn record(owner:Arc<DeviceOwner>,resident:*mut VulkanResident,a:*mut Job,b:*mut Job,
         past:*mut Job,next:*mut Job,width:u32,height:u32,phases:&[f32],cached:Option<BatchCommands>,
         preflight:Option<DisplayImage>,mut recycled:Vec<RecycledBuffer>,high:bool)->Result<Self>{
+        // The fixed submission scratch below is bounded by the existing phase ABI.
+        if phases.is_empty() || phases.len()>MAX_PHASES{return Err("invalid compositor phase count".into());}
         let commands=if let Some(cached)=cached{cached.reset()?;cached}
             else{BatchCommands::new(owner.clone())?};
         let cmd=commands.command;let fence=commands.fence;
@@ -232,27 +234,34 @@ impl Batch{
         let d=s.owner.d();
         unsafe{
             d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(err)?;
-            let barriers=s.images.iter().map(|img|vk::ImageMemoryBarrier::default().image(img.image)
-                .subresource_range(range()).old_layout(vk::ImageLayout::UNDEFINED).new_layout(vk::ImageLayout::GENERAL)
-                .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT).dst_queue_family_index(s.owner.family)
-                .dst_access_mask(vk::AccessFlags::SHADER_WRITE)).collect::<Vec<_>>();
+            let mut barriers=[vk::ImageMemoryBarrier::default();MAX_PHASES];
+            let count=s.images.len();
+            for (barrier,img) in barriers.iter_mut().zip(&s.images){
+                *barrier=vk::ImageMemoryBarrier::default().image(img.image)
+                    .subresource_range(range()).old_layout(vk::ImageLayout::UNDEFINED).new_layout(vk::ImageLayout::GENERAL)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT).dst_queue_family_index(s.owner.family)
+                    .dst_access_mask(vk::AccessFlags::SHADER_WRITE);
+            }
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::TOP_OF_PIPE,vk::PipelineStageFlags::COMPUTE_SHADER,
-                vk::DependencyFlags::empty(),&[],&[],&barriers);
+                vk::DependencyFlags::empty(),&[],&[],&barriers[..count]);
             if !past.is_null()&&!next.is_null(){s.pair=begin_ahb_extended(resident,cmd,s.owner.queue,past,a,b,next);}
             if s.pair.is_null(){s.pair=ambient_svp_vk_begin_ahb(resident,cmd,s.owner.queue,a,b);}
             if s.pair.is_null(){return Err("resident pair rejected".into());}
             for (&phase,img) in phases.iter().zip(&s.images){
                 if ambient_svp_vk_render(s.pair,phase,3,img.view)!=0{return Err("resident synthesis rejected".into());}
             }
-            let barriers=s.images.iter().map(|img|vk::ImageMemoryBarrier::default().image(img.image)
-                .subresource_range(range()).old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
-                .src_queue_family_index(s.owner.family).dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
-                .src_access_mask(vk::AccessFlags::SHADER_WRITE)).collect::<Vec<_>>();
+            let mut signals=[vk::Semaphore::null();MAX_PHASES];
+            for ((barrier,signal),img) in barriers.iter_mut().zip(signals.iter_mut()).zip(&s.images){
+                *barrier=vk::ImageMemoryBarrier::default().image(img.image)
+                    .subresource_range(range()).old_layout(vk::ImageLayout::GENERAL).new_layout(vk::ImageLayout::GENERAL)
+                    .src_queue_family_index(s.owner.family).dst_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE);
+                *signal=img.signal;
+            }
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::BOTTOM_OF_PIPE,
-                vk::DependencyFlags::empty(),&[],&[],&barriers);
+                vk::DependencyFlags::empty(),&[],&[],&barriers[..count]);
             d.end_command_buffer(cmd).map_err(err)?;
-            let signals=s.images.iter().map(|i|i.signal).collect::<Vec<_>>();
-            d.queue_submit(s.owner.queue,&[vk::SubmitInfo::default().command_buffers(&[cmd]).signal_semaphores(&signals)],fence).map_err(err)?;
+            d.queue_submit(s.owner.queue,&[vk::SubmitInfo::default().command_buffers(&[cmd]).signal_semaphores(&signals[..count])],fence).map_err(err)?;
             s.submitted=true;
             // A non-null pair with at least one render and a valid fence
             // necessarily seals. Keep the batch in flight even on error.
