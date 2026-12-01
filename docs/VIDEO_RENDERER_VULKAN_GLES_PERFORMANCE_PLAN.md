@@ -219,6 +219,28 @@ Both existing test executables compiled and ran with `clang++ -I. -std=c++17 -O2
 
 Source wiring also verified at that snapshot: both headers are copied by `scripts/prepare_vlc_ahb_experimental.sh` and `scripts/fetch_libretrodroid.sh`; both are inputs to their respective cache keys; LibretroDroid cache hits compare staged copies, VLC host test runner includes both fixtures, and VLC/Gaming workflow paths include both headers. The full runners, pinned upstream patch application and actual native linking were not executed here. Local checkout attempt failed with `Could not resolve host: github.com`; local Vulkan headers and adb unavailable. No hosted CI requested for this development checkpoint.
 
+### A3 independent native host closure check — 2026-12-01
+
+Evidence snapshot `f29b6bffa8cb22e386db1d215d582b09fea30b6b`. This closes the scoped host re-check, not A3/B7 device qualification. Stop expanding individual MPV cache/parser changes absent a material regression. Representative integrated work: bounded AHB acquisition/submission and job view leases (`c9c9fecf`, `02d6f95a`, `ceb14d35`); certified field preflight (`93ca34c5`); shared pool view lifetime/size/index (`c2aaca9`, `741bcf2`, `9f87d66`, `4b68fc3`); explicit frame buffer ownership (`1383ba9`); native fixture and staging audit (`57d3620`, `815ea5a`, `4f6f525`); Android EGL/Vulkan extent recovery (`13400a3`); existing deferred FEL output reuse (`db6496c`, other owner). No additional production variant or idle texture pool.
+
+Independently recompiled and executed the following five exact host source/test pairs, each with GCC C11 `-O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all` and Clang with the same flags plus ASan. All ten runs passed. Git blob hashes checked against the snapshot, including the later field parser change:
+
+| Native host contract | Header blob | Test blob |
+|---|---|---|
+| Pool image-view cache | `04c5a3dce1ee73de20d67ada9aaa4817e5fc76bf` | `5c5eab9bcddf879830a3f42c1f6550eec06145a9` |
+| Reader admission | `4b00eaf4c54ab84271691ad97b621bb8696e27c6` | `fde526918c8cd583c40dfadcedb9be41ac0b5969` |
+| Submit retry | `8f2d5f38f3f022c8d94e0862769beb1ce0be7188` | `fbb46a181c19e8c8c2acf566c33a73700062972f` |
+| Weave contract / decimal boundary handling | `887dd119d4e2021e2b2baa7944b9512e0b0d92ec` | `26470fa2bf8785584a02f9e7469b1644fec03d72` |
+| Frame buffer ownership | `56929fc368b3f6cb103ea4708e17a9be95e6cf83` | `2e753f099d064d7018853afb882a4f837247e6e4` |
+
+Shared view header `4454d9f94c0116a70a2df4a0c8edf4cdfb17bb69` also matched. Tests use minimal modeled Android/Vulkan declarations; frame ownership uses real host libavutil.so.59 buffer functions with a modeled AVFrame declaration and linker-injected reference failures, not pinned FFmpeg 61 ABI execution. No measured device throughput is inferred.
+
+Also reran exact Python staging fixture (`bb51c422ab9dd77ac75623f8b82e74b0a0903c22`, helper `6e7c081bc00268d2e370483157009d9e0f589b90`) using real Git on synthetic tracked files: all 24 file-reset/stamp combinations and existing retry/idempotence/backup cases passed. Exact surface patch `9fefd0134c33912277ba1b4ddc57efab08361a4f` and fixture `dbbf44674935bd14ad4ebded944f3a56f7a52d0d`: 6,400 geometry and 6,400 deferred-resize cases passed. Independently reran the local FEL reaper/retirement model under both sanitizer builds, matching the actual remote function FNV hashes e9b6bb86/25771602: 16,384 collection cases plus 10,000 sequential transfers and compatibility/loss cleanup per compiler passed. This last model does not exercise the entire upstream map callback; the owner's separate production-map fixture evidence is in the PR.
+
+Source audit: certified field preflight uses original color/geometry/PTS; raw-plane import preserves these via av_frame_copy_props and the owned same-size pool. Both image-view leases release before buffer/pool refs. Pinned MPV legacy gpu resize changes renderer crop/OSD, gpu-next acquired-frame resize does not resize its swapchain, and androidvk context name matches the extent guard. The original source pins are unchanged. No new material finding in these inspected contracts; not an exhaustive audit.
+
+**Remaining A3 acceptance:** actual pinned MPV/libplacebo/FFmpeg build and linked JNI/ABI, all decoder transports including direct surface/GLES/copy-back/native Vulkan and experimental NV12/P010, HDR/DV/FEL and separately coded fields (pixel/cadence/PTS), seek/flush/reopen/pause/surface-generation/device-loss, weak-GPU A/B frame timing/drop/memory/allocation measurements, integrated A9 independent audit. Local `git ls-remote https://github.com/seinist/ambient-tv.git HEAD` again failed `Could not resolve host: github.com`; adb, Android NDK, actual Vulkan headers and physical devices unavailable. Final native workflow and device runs remain unexecuted here. Coordinate A11 remaining library scope and A0/A8/A9 final candidate rather than adding speculative hotpath work. No new branch, PR, main merge or per-commit hosted CI.
+
 ### Remaining completion order (not a new backlog)
 
 1. A1–A7/A10: finish already-claimed high-impact production changes and report exact integrated head/evidence; prioritize full-frame copies, pass count, synchronization, intermediate memory and native-plane/precision retention. Coordinate constrained GPUs using actual limits, not model names. Reject marginal changes and regressions rather than expanding scope.
