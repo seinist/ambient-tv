@@ -20,6 +20,7 @@ import kotlin.math.abs
  */
 internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
     Media3AuditEglSession.create(64, 64, log).use {
+        auditMedia3GraphProgramRollback(log)
         fun uploadFrame(texture: Int, width: Int, height: Int, rgb: IntArray?) {
             val bytes = ByteBuffer.allocateDirect(width * height * 4)
             for (y in 0 until height) for (x in 0 until width) {
@@ -257,4 +258,59 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
             Media3SsimSuperEffect(Media3KernelEffect("ssim_lanczos3", 32, 24, sigmoid = false),
                 forceReferenceResize = true, forceReferenceVariance = true))
     }
+}
+
+/** A failed graph pass must retire its earlier linked passes before reference fallback. */
+private fun auditMedia3GraphProgramRollback(log: (String) -> Unit) {
+    val vertex = """#version 100
+attribute vec4 aFramePosition;
+varying mediump vec2 vTexSamplingCoord;
+void main() { gl_Position = aFramePosition; vTexSamplingCoord = aFramePosition.xy * 0.5 + 0.5; }
+"""
+    val fragment = """#version 100
+precision mediump float;
+uniform sampler2D uTexSampler;
+varying mediump vec2 vTexSamplingCoord;
+void main() { gl_FragColor = texture2D(uTexSampler, vTexSamplingCoord); }
+"""
+    val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+    fun linked(owner: Media3ShaderResources, source: String = fragment, sampler: String = "uTexSampler"): Int {
+        Media3GraphPass.create(owner, vertices, source, listOf(sampler), booleanArrayOf(true), vertex = vertex)
+        val current = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
+        GlUtil.checkGlError()
+        check(current[0] != 0 && GLES20.glIsProgram(current[0]))
+        return current[0]
+    }
+    for (compileFailure in listOf(true, false)) {
+        val owner = Media3ShaderResources()
+        try {
+            val previous = linked(owner)
+            if (compileFailure) {
+                val error = runCatching { linked(owner, fragment + "\ninvalid_shader_token\n") }.exceptionOrNull()
+                check(error is androidx.media3.common.VideoFrameProcessingException)
+            } else {
+                val error = runCatching { linked(owner, sampler = "uMissingRequiredSampler") }.exceptionOrNull()
+                check(error is IllegalStateException)
+            }
+            // A deleted current program survives until unbound. Match Media3's API 28
+            // workaround, where actual program deletion is deferred to context teardown.
+            GLES20.glUseProgram(0)
+            GlUtil.checkGlError()
+            if (android.os.Build.VERSION.SDK_INT != 28) check(!GLES20.glIsProgram(previous))
+            check(runCatching { owner.build { Unit } }.isFailure)
+        } finally {
+            GLES20.glUseProgram(0)
+            owner.release()
+        }
+        val successor = Media3ShaderResources()
+        try {
+            linked(successor)
+        } finally {
+            GLES20.glUseProgram(0)
+            successor.release()
+        }
+        GlUtil.checkGlError()
+    }
+    log("PASS graph program construction rollback and successor isolation")
 }
