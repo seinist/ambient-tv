@@ -1,5 +1,9 @@
 package com.ambient.tv.companion
 
+import com.ambient.tv.domain.model.ServerProfile
+import com.ambient.tv.domain.model.JellyfinServerProfile
+import com.ambient.tv.domain.model.EmbyServerProfile
+
 internal const val BROWSE_LIBRARY = 1
 internal const val BROWSE_FILES = 2
 internal const val BROWSE_DLNA = 4
@@ -40,12 +44,29 @@ internal class BrowseSourceMemo<K> {
     }
 }
 
+internal data class LibraryBrowseInputs(
+    val plex: ServerProfile?,
+    val jellyfin: JellyfinServerProfile?,
+    val emby: EmbyServerProfile?,
+)
+
+internal data class TvhBrowseInput(val historyScope: String, val host: String, val port: Int)
+
+internal data class LiveBrowseInputs(
+    val plex: List<ServerProfile>,
+    val jellyfin: List<JellyfinServerProfile>,
+    val emby: List<EmbyServerProfile>,
+    val tvh: TvhBrowseInput?,
+) {
+    fun retained() = copy(plex = plex.toList(), jellyfin = jellyfin.toList(), emby = emby.toList())
+}
+
 /** Owned by one presentation composition, never used to authorize remote commands. */
 internal class PlaybackBrowseSourceCache {
-    val library = BrowseSourceMemo<Any>()
+    val library = BrowseSourceMemo<LibraryBrowseInputs>()
     val files = BrowseSourceMemo<List<com.ambient.tv.data.files.FileSource>>()
     val dlna = BrowseSourceMemo<List<com.ambient.tv.data.dlna.DlnaServer>>()
-    val live = BrowseSourceMemo<Any>()
+    val live = BrowseSourceMemo<LiveBrowseInputs>()
     private var last = PlaybackBrowseSources()
 
     fun publish(
