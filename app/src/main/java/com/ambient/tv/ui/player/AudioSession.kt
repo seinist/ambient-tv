@@ -305,8 +305,9 @@ class AudioSession(
             effective, sourceCodec, planningRoute, backend, sourcePassthrough, media3CanDecode,
             rejects.rejected, sourceChannels,
             dtsCoreMissing = rejects.dtsCoreMissing,
-            media3LocalAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
-                com.ambient.tv.ui.player.audio.localDecodableSourceCodec(sourceCodec),
+            media3LocalAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.canDecode(
+                com.ambient.tv.ui.player.audio.localSourceDecoderName(sourceCodec)),
+            media3LocalEncoderAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.canEncodeAc3(),
         )
     }
 
