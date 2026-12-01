@@ -95,12 +95,19 @@ internal fun auditMedia3Nnedi3Shaders(context: Context, log: (String) -> Unit, f
                     val size = program.configure(width, height)
                     check(size.width == outW && size.height == outH)
                     GlUtil.focusFramebufferUsingCurrentContext(fbo, outW, outH)
+                    // Prevent a no-op or partial candidate draw from matching stale reference pixels.
+                    GLES20.glClearColor(0f, 0f, 0f, 0f)
+                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                    GlUtil.checkGlError()
                     program.drawFrame(input, 0L)
                     val readback = ByteBuffer.allocateDirect(outW * outH * 4)
                     GLES20.glReadPixels(0, 0, outW, outH, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, readback)
                     GlUtil.checkGlError()
-                    return ByteArray(outW * outH * 4).also { readback.position(0); readback.get(it) } to
-                        program.intermediateFormats
+                    val pixels = ByteArray(outW * outH * 4).also { readback.position(0); readback.get(it) }
+                    check((3 until pixels.size step 4).all { pixels[it] == 255.toByte() }) {
+                        "$key frame not fully rendered"
+                    }
+                    return pixels to program.intermediateFormats
                 } finally {
                     program.release()
                 }
