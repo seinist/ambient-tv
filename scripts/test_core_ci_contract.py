@@ -58,6 +58,28 @@ class CoreCIContract(unittest.TestCase):
         self.assertLess(workflow.index("openssl dgst -sha256 -verify"),
                         workflow.index('gh release create "$release_tag"'))
 
+    def test_shader_legacy_migration_only_when_obsolete_assets_exist(self):
+        import json
+        workflow = (WORKFLOWS / "game-shaders.yml").read_text()
+        predicate = next(line.split("'")[1] for line in workflow.splitlines()
+                         if "jq -e 'any(.assets[]; .name | test(" in line)
+        replacement = next(line.split("'")[1] for line in workflow.splitlines()
+                           if "as $names | all(" in line)
+        canonical = ["shader-pack.zip", "shader-pack.zip.manifest.json",
+                     "shader-pack.zip.manifest.sig"]
+        for names, obsolete, complete in (
+            (canonical, False, True),
+            (canonical + ["shader-pack-v4.zip"], True, True),
+            (["shader-pack-v4.zip"], True, False),
+            (canonical[:2] + ["shader-pack-v3.zip.manifest.sig"], True, False),
+        ):
+            with self.subTest(names=names):
+                payload = json.dumps({"assets": [{"name": name} for name in names]})
+                for expression, expected in ((predicate, obsolete), (replacement, complete)):
+                    result = subprocess.run(["jq", "-e", expression], input=payload, text=True,
+                                            capture_output=True)
+                    self.assertEqual(result.returncode, 0 if expected else 1, result.stderr)
+
     def workflow_block(self, label):
         content = (WORKFLOWS / "cores.yml").read_text()
         return textwrap.dedent(content.split(f"# BEGIN {label}\n", 1)[1]
