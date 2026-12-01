@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.player.backend
 
 import androidx.media3.common.C
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.PI
@@ -122,5 +124,63 @@ class AudioSpectrumAnalyzerTest {
             first.removeSpectrumConsumer()
             second.removeSpectrumConsumer()
         }
+    }
+
+    @Test fun allPcmEncodingsRetainDownmixAndBufferOwnership() {
+        val formats = listOf(C.ENCODING_PCM_8BIT to 1, C.ENCODING_PCM_16BIT to 2,
+            C.ENCODING_PCM_24BIT to 3, C.ENCODING_PCM_32BIT to 4, C.ENCODING_PCM_FLOAT to 4)
+        for ((encoding, bytes) in formats) for (channels in listOf(1, 2, 6, 8))
+            for (direct in listOf(false, true)) for (spectrum in listOf(false, true)) {
+                val analyzer = AudioSpectrumAnalyzer()
+                val packets = mutableListOf<FloatArray>()
+                val sink = AudioPcmSink { packets.add(it.copyOf()) }
+                analyzer.addPcmSink(sink)
+                if (spectrum) analyzer.addSpectrumConsumer()
+                try {
+                    analyzer.flush(48000, channels, encoding)
+                    val prefix = 3
+                    val frameBytes = bytes * channels
+                    val tail = frameBytes - 1
+                    val limit = prefix + 1024 * frameBytes + tail
+                    val buffer = (if (direct) ByteBuffer.allocateDirect(limit + 7) else ByteBuffer.allocate(limit + 7))
+                        .order(ByteOrder.nativeOrder())
+                    val expected = FloatArray(1024)
+                    buffer.position(prefix)
+                    for (frame in expected.indices) {
+                        var sum = 0f
+                        for (channel in 0 until channels) {
+                            // Exactly representable signed quarter-scale samples.
+                            val quarter = ((frame / 12 + channel) % 8) - 4
+                            val sample = quarter / 4f
+                            when (encoding) {
+                                C.ENCODING_PCM_8BIT -> buffer.put((128 + quarter * 32).toByte())
+                                C.ENCODING_PCM_16BIT -> buffer.putShort((quarter * 8192).toShort())
+                                C.ENCODING_PCM_24BIT -> {
+                                    val value = quarter * 2_097_152
+                                    buffer.put(value.toByte()).put((value shr 8).toByte()).put((value shr 16).toByte())
+                                }
+                                C.ENCODING_PCM_32BIT -> buffer.putInt(quarter * 536_870_912)
+                                C.ENCODING_PCM_FLOAT -> buffer.putFloat(sample)
+                            }
+                            sum += sample
+                        }
+                        expected[frame] = sum / channels
+                    }
+                    buffer.position(prefix).limit(limit)
+                    analyzer.handleBuffer(buffer)
+                    assertEquals(prefix, buffer.position())
+                    assertEquals(limit, buffer.limit())
+                    assertEquals(ByteOrder.nativeOrder(), buffer.order())
+                    assertEquals(2, packets.size)
+                    assertArrayEquals(expected, packets[0] + packets[1], 0f)
+                    assertEquals(spectrum, analyzer.spectrumWorkspaceAllocated)
+                    if (!spectrum) assertTrue(analyzer.snapshot().all { it == 0f })
+                    analyzer.flush(48000, channels, encoding)
+                    assertTrue(analyzer.snapshot().all { it == 0f })
+                } finally {
+                    if (spectrum) analyzer.removeSpectrumConsumer()
+                    analyzer.removePcmSink(sink)
+                }
+            }
     }
 }
