@@ -8,6 +8,8 @@ import com.limelight.nvstream.jni.MoonBridge
 import kotlin.math.max
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** Non-blocking PCM sink. Only a single owner may write, stop or release the AudioTrack. */
 class MoonlightAudioTrackRenderer internal constructor(
@@ -15,7 +17,7 @@ class MoonlightAudioTrackRenderer internal constructor(
     private val focusIntent: MoonlightAudioFocusIntent,
     private val onError: (String) -> Unit,
 ) : AudioRenderer {
-    private val lock = Any()
+    private val lock = ReentrantLock()
     private var track: AudioTrack? = null
     private var playing = false
     private var inputChannels = 2
@@ -60,11 +62,11 @@ class MoonlightAudioTrackRenderer internal constructor(
     internal fun setQueueReduction(ms: Int) { queueReductionMs = ms.coerceIn(0, 20) }
 
     override fun setup(configuration: MoonBridge.AudioConfiguration, sampleRate: Int, samplesPerFrame: Int): Int =
-        synchronized(lock) {
-            if (closing || focusIntent.retired || recovering || !releaseLocked()) return@synchronized -1
-            if (sampleRate !in 8000..192000 || samplesPerFrame !in 1..8192) return@synchronized -1
+        lock.withLock {
+            if (closing || focusIntent.retired || recovering || !releaseLocked()) return@withLock -1
+            if (sampleRate !in 8000..192000 || samplesPerFrame !in 1..8192) return@withLock -1
             inputChannels = configuration.channelCount
-            if (inputChannels !in setOf(2, 6, 8)) return@synchronized -1
+            if (inputChannels !in setOf(2, 6, 8)) return@withLock -1
             rate = sampleRate
             frameSamples = samplesPerFrame
             for (count in listOf(inputChannels, 2).distinct()) {
@@ -79,7 +81,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                 pendingLength = 0
                 resetQueue()
                 publishSnapshot(candidate)
-                return@synchronized 0
+                return@withLock 0
             }
             -1
         }
@@ -142,7 +144,7 @@ class MoonlightAudioTrackRenderer internal constructor(
     }
 
     override fun start() {
-        synchronized(lock) {
+        lock.withLock {
             if (closing || focusIntent.retired || sinkFailed) return
             muted = focusIntent.muted
             val t = track ?: return
@@ -155,11 +157,11 @@ class MoonlightAudioTrackRenderer internal constructor(
         }
     }
 
-    override fun wantsNativeStereoDownmix(): Boolean = synchronized(lock) {
+    override fun wantsNativeStereoDownmix(): Boolean = lock.withLock {
         inputChannels != outputChannels && outputChannels == 2 && track != null
     }
 
-    override fun supportsDirectPcm(channels: Int): Boolean = synchronized(lock) {
+    override fun supportsDirectPcm(channels: Int): Boolean = lock.withLock {
         track != null && channels == outputChannels
     }
 
@@ -169,7 +171,9 @@ class MoonlightAudioTrackRenderer internal constructor(
             if (samples in 1..(8192 * 8)) lostSamples.addAndGet(samples.toLong())
             return
         }
-        synchronized(lock) {
+        lock.withMoonlightPcmOwner(onBusy = {
+            if (samples in 1..(8192 * 8) && !focusIntent.muted) lostSamples.addAndGet(samples.toLong())
+        }) {
             val t = track ?: return
             if (closing || recovering || sinkFailed || !playing || muted || focusIntent.muted ||
                 !moonlightValidPcmPacket(samples, frameSamples, outputChannels) ||
@@ -187,7 +191,9 @@ class MoonlightAudioTrackRenderer internal constructor(
             if (audioData.size in 1..(8192 * 8)) lostSamples.addAndGet(audioData.size.toLong())
             return
         }
-        synchronized(lock) {
+        lock.withMoonlightPcmOwner(onBusy = {
+            if (audioData.size in 1..(8192 * 8) && !focusIntent.muted) lostSamples.addAndGet(audioData.size.toLong())
+        }) {
             val t = track ?: return
             if (closing || recovering || sinkFailed || !playing || muted || focusIntent.muted || audioData.isEmpty()) return
             val nativeStereo = inputChannels != outputChannels && outputChannels == 2 && audioData.size == frameSamples * 2
@@ -378,7 +384,7 @@ class MoonlightAudioTrackRenderer internal constructor(
                 val released = runCatching { old?.release() }.isSuccess
                 val rebuilt = if (released) runCatching { createTrack(outputChannels, rate, frameSamples) }.getOrNull() else null
                 var failed = false
-                val report = synchronized(lock) {
+                val report = lock.withLock {
                     try {
                         if (!released) {
                             track = old // preserve failed release for explicit teardown
@@ -429,13 +435,13 @@ class MoonlightAudioTrackRenderer internal constructor(
     }
 
     /** A transient focus loss mutes the local sink; the remote game and video continue. */
-    internal fun applyFocusIntent() = synchronized(lock) {
-        if (closing) return@synchronized
+    internal fun applyFocusIntent() = lock.withLock {
+        if (closing) return@withLock
         val value = focusIntent.muted
-        if (muted == value) return@synchronized
+        if (muted == value) return@withLock
         muted = value
-        val t = track ?: return@synchronized
-        if (!playing || sinkFailed) return@synchronized
+        val t = track ?: return@withLock
+        if (!playing || sinkFailed) return@withLock
         try {
             if (value) {
                 discardPending()
@@ -483,7 +489,7 @@ class MoonlightAudioTrackRenderer internal constructor(
     internal fun metrics(): MoonlightAudioMetrics = snapshot.copy(droppedSamples = lostSamples.get(), recovering = recovering)
 
     override fun stop() {
-        synchronized(lock) {
+        lock.withLock {
             closing = true
             playing = false
             discardPending()
@@ -494,13 +500,13 @@ class MoonlightAudioTrackRenderer internal constructor(
     override fun cleanup() { finishCleanup() }
 
     internal fun finishCleanup(): Boolean {
-        val worker = synchronized(lock) { closing = true; playing = false; recoveryThread }
+        val worker = lock.withLock { closing = true; playing = false; recoveryThread }
         if (worker != null) {
             if (worker === Thread.currentThread()) return false
             runCatching { worker.join(1500L) }
             if (worker.isAlive) return false
         }
-        return synchronized(lock) { recoveryThread = null; releaseLocked() }
+        return lock.withLock { recoveryThread = null; releaseLocked() }
     }
 
     private fun releaseLocked(): Boolean {
