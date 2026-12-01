@@ -354,7 +354,10 @@ impl StatsJob{
         let d=&self.device;
         let params=[w,h,self.windows.len() as u32,self.step];
         unsafe{
-            d.cmd_fill_buffer(cmd,self.hist.buffer,0,self.hist.size,0);
+            // Only the histogram bins use atomic accumulation. Every
+            // proxy cell is overwritten exactly once before bright_reduce;
+            // the fence-retired buffer needs no clear of that suffix.
+            d.cmd_fill_buffer(cmd,self.hist.buffer,0,BINS*4*self.windows.len() as u64,0);
             let read=vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE;
             // Image storage writes from synthesis, transfer clear and
             // host-written window configuration must all be visible.

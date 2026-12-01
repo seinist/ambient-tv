@@ -333,18 +333,23 @@ fn collect(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_ind
         let o=w*STRIDE;
         var value=vec4u(0u);
         if valid{
-            let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
-            let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
+            // Host validation requires the first window to cover the
+            // entire picture; tracking and ellipse geometry never alter it.
             var inside=true;
-            let span_base=atomicLoad(&words[o+71u]);
-            if span_base!=0u{
-                let span=span_base+2u*id.y;
-                inside=id.x>=atomicLoad(&words[span])&&id.x<atomicLoad(&words[span+1u]);
-            }else if atomicLoad(&words[o+67u])==1u{
-                // Fail closed on missing ellipse spans.
-                inside=false;
+            if w!=0u{
+                let lo=vec2u(atomicLoad(&words[o]),atomicLoad(&words[o+1u]));
+                let hi=vec2u(atomicLoad(&words[o+2u]),atomicLoad(&words[o+3u]));
+                inside=all(id.xy>=lo)&&all(id.xy<hi);
+                let span_base=atomicLoad(&words[o+71u]);
+                if inside&&span_base!=0u{
+                    let span=span_base+2u*id.y;
+                    inside=id.x>=atomicLoad(&words[span])&&id.x<atomicLoad(&words[span+1u]);
+                }else if span_base==0u&&atomicLoad(&words[o+67u])==1u{
+                    // Fail closed on missing ellipse spans.
+                    inside=false;
+                }
             }
-            if inside&&all(id.xy>=lo)&&all(id.xy<hi){
+            if inside{
                 atomicAdd(&hist[w*BINS+bin],1u);
                 value=vec4u(c,linear);
             }
@@ -458,6 +463,25 @@ fn pq_luminance(v:vec3f)->u32{
 fn bright_proxy(@builtin(global_invocation_id) id:vec3u){
     let size=(params.xy+vec2u(4u))/5u;
     if any(id.xy>=size){return;}
+    // Common HD/UHD geometry: both dimensions are exact multiples
+    // of five. Every source pixel in a proxy cell has equal area.
+    // Cancel the common area factor before summing, then divide by 25.
+    if all(params.xy%vec2u(5u)==vec2u(0u)){
+        let origin=id.xy*5u;
+        var sum=vec2u(0u);
+        for(var y=0u;y<5u;y++){
+            for(var x=0u;x<5u;x++){
+                let v=pq_luminance(textureLoad(source,vec2i(origin+vec2u(x,y)),0).rgb);
+                sum=wide_add(sum,vec2u(v,0u));
+            }
+        }
+        // 2^32 = 25*171798691 + 21. The high word is at most 5,
+        // so the remainder combination and rounded quotient fit u32.
+        let luminance=sum.y*171798691u+sum.x/25u+
+            (sum.x%25u+sum.y*21u+12u)/25u;
+        atomicStore(&hist[params.z*BINS+id.y*size.x+id.x],luminance);
+        return;
+    }
     // Rational boundaries expressed in units of proxy dimensions.
     let lo=id.xy*params.xy;
     let hi=(id.xy+vec2u(1u))*params.xy;
