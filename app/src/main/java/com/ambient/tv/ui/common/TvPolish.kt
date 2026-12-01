@@ -722,20 +722,18 @@ fun ArtworkImage(
     var focusRevision by remember(currentModel, headers, refreshRevision, address?.imageKey) { mutableStateOf<String?>(null) }
     val focusModel = (currentModel as? String)?.takeIf { focusCrop && contentScale == ContentScale.Crop }
     val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, artworkHeadersForModel(focusModel, headers), visibleFraction, focusRevision) else null
-    val hdrFilter = com.ambient.tv.ui.display.rememberUiHdrBitmapColorFilter()
     Box(modifier = if (focusCrop) modifier.onSizeChanged { containerSize = it } else modifier) {
         if (hasModel) {
             if (progressivePreview != null && showProgressiveArtworkPreview(loadAdmitted, loading, fadeBackground, failed)) {
                 ArtworkImage(progressivePreview, title, Modifier.matchParentSize(), contentScale,
                     alignment = alignment, crossfadeOnLoad = false)
             } else if (loadAdmitted && placeholder && (loading || fadeBackground)) PulsingArtworkPlaceholder()
-            if (request != null) AsyncImage(
+            if (request != null) com.ambient.tv.ui.display.HdrArtworkImage(
                 model = request,
                 contentDescription = title,
                 imageLoader = imageLoader,
                 contentScale = contentScale,
                 alignment = focus?.alignment ?: alignment,
-                colorFilter = hdrFilter,
                 modifier = Modifier.fillMaxSize().then(cardSize?.modifier() ?: Modifier)
                     .then(if (monogramDecodeHint != null) Modifier.onSizeChanged {
                         monogramDecodeHint.record(it, constrainDecode)
@@ -897,15 +895,13 @@ fun CrossfadeBackdropImage(
                     val index = layers.indexOf(layer)
                     if (index > 0) layers.removeRange(0, index)
                 }
-                val hdrFilter = com.ambient.tv.ui.display.rememberUiHdrBitmapColorFilter()
-                AsyncImage(
+                com.ambient.tv.ui.display.HdrArtworkImage(
                     model = request,
                     contentDescription = contentDescription,
                     // Own memory budget: backdrops must never evict the browse cards' bitmaps.
                     imageLoader = com.ambient.tv.backdropImageLoader(context),
                     contentScale = contentScale,
                     alignment = focus?.alignment ?: alignment,
-                    colorFilter = hdrFilter,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         // A single image draw has no overlapping children. Modulating it avoids
                         // a full-screen intermediate texture for every crossfade layer.

@@ -2191,13 +2191,12 @@ private fun HomeStaticImage(
                     .requestHeaders(headers)
                     .build()
             }
-            AsyncImage(
+            com.ambient.tv.ui.display.HdrArtworkImage(
                 // Follows hero focus like the backdrop; must not evict the row cards.
                 imageLoader = com.ambient.tv.backdropImageLoader(context),
                 model = request,
                 contentDescription = null,
                 contentScale = contentScale,
-                colorFilter = com.ambient.tv.ui.display.rememberUiHdrBitmapColorFilter(),
                 modifier = Modifier.fillMaxSize(),
             )
         }

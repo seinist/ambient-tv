@@ -389,17 +389,10 @@ private class CachedHdrFilter(val gain: Float, val filter: androidx.compose.ui.g
 /** Same headroom gain for poster bitmaps. SDR (headroom ≤ 1) stays bit-exact, with no filter.
  * Equal headroom returns the same instance. */
 fun uiHdrBitmapColorFilter(headroom: Float): androidx.compose.ui.graphics.ColorFilter? {
-    if (!headroom.isFinite() || headroom <= 1f) return null
+    if (Build.VERSION.SDK_INT < 36 || !headroom.isFinite() || headroom <= 1f) return null
     val gain = minOf(headroom, UI_HDR_HEADROOM_CAP)
     cachedHdrFilter?.takeIf { it.gain == gain }?.let { return it.filter }
-    return newHdrFilter(gain).also { cachedHdrFilter = CachedHdrFilter(gain, it) }
-}
-
-/** [uiHdrBitmapColorFilter] for [LocalUiHdrState], stable across recompositions. */
-@androidx.compose.runtime.Composable
-fun rememberUiHdrBitmapColorFilter(): androidx.compose.ui.graphics.ColorFilter? {
-    val headroom = LocalUiHdrState.current?.headroom ?: 1f
-    return androidx.compose.runtime.remember(headroom) { uiHdrBitmapColorFilter(headroom) }
+    return newHdrFilter(gain)?.also { cachedHdrFilter = CachedHdrFilter(gain, it) }
 }
 
 /**
@@ -427,26 +420,17 @@ private fun linearHdrArtworkFilter(gain: Float): androidx.compose.ui.graphics.Co
         setFloatUniform("headroom", gain)
     }.asComposeColorFilter()
 
-private fun newHdrFilter(gain: Float): androidx.compose.ui.graphics.ColorFilter {
-    if (Build.VERSION.SDK_INT >= 36 && !runtimeArtworkFilterFailed) {
-        try {
-            return linearHdrArtworkFilter(gain)
-        } catch (error: Exception) {
-            runtimeArtworkFilterFailed = true
-            Timber.w(error, "Linear artwork HDR filter unavailable; retaining legacy filter")
-        } catch (error: LinkageError) {
-            runtimeArtworkFilterFailed = true
-            Timber.w(error, "Linear artwork HDR filter unavailable; retaining legacy filter")
-        }
+private fun newHdrFilter(gain: Float): androidx.compose.ui.graphics.ColorFilter? {
+    if (Build.VERSION.SDK_INT < 36 || runtimeArtworkFilterFailed) return null
+    return try {
+        linearHdrArtworkFilter(gain)
+    } catch (error: Exception) {
+        runtimeArtworkFilterFailed = true
+        Timber.w(error, "Linear artwork color filter unavailable; using direct shader")
+        null
+    } catch (error: LinkageError) {
+        runtimeArtworkFilterFailed = true
+        Timber.w(error, "Linear artwork color filter unavailable; using direct shader")
+        null
     }
-    // API 35 has no public RuntimeColorFilter. Retain the existing rendering
-    // path until a color-correct alternative is qualified without extra layers.
-    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-        androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
-            gain, 0f, 0f, 0f, 0f,
-            0f, gain, 0f, 0f, 0f,
-            0f, 0f, gain, 0f, 0f,
-            0f, 0f, 0f, 1f, 0f,
-        )),
-    )
 }

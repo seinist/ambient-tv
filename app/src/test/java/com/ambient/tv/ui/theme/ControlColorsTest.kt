@@ -170,7 +170,14 @@ class ControlColorsTest {
                     assertEquals(reference.washOpacity, actual.washOpacity, 0f)
                     if (reference.outline.alpha > 0f) {
                         val expected = reference.outline.copy(alpha = 1f).lift().copy(alpha = reference.outline.alpha)
-                        assertEquals(expected, actual.outline)
+                        // SDR packs alpha in 8 bits, extended colors use 10.
+                        // Compare the actual HDR channels and permit only that alpha quantization.
+                        val linear = expected.convert(ColorSpaces.LinearExtendedSrgb)
+                        val actualLinear = actual.outline.convert(ColorSpaces.LinearExtendedSrgb)
+                        assertEquals(linear.red, actualLinear.red, .002f)
+                        assertEquals(linear.green, actualLinear.green, .002f)
+                        assertEquals(linear.blue, actualLinear.blue, .002f)
+                        assertEquals(expected.alpha, actual.outline.alpha, .003f)
                     }
                 }
                 assertEquals(liftControlStops(sdr.materialStops, gain), hdr.materialStops)

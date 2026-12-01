@@ -32,12 +32,57 @@ import java.io.File
 
 /** Exercises the production HDR UI on either an SDR TV emulator or a physical handset. */
 class UiHdrAudit(private val instrumentation: Instrumentation, private val log: (String) -> Unit) {
+    @androidx.annotation.RequiresApi(35)
+    private fun auditDirectArtworkShader() {
+        val input = android.graphics.Bitmap.createBitmap(
+            intArrayOf(0xff808080.toInt(), 0x80996633.toInt(), 0xff000000.toInt()), 3, 1,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val space = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.LINEAR_EXTENDED_SRGB)
+        val output = android.graphics.Bitmap.createBitmap(3, 1, android.graphics.Bitmap.Config.RGBA_F16, true, space)
+        val gain = 1.5f
+        try {
+            check(canLiftArtwork(input))
+            check(!canLiftArtwork(output)) { "Extended bitmap must retain native painter" }
+            val draw = DirectHdrArtworkPaint(input)
+            check(draw.draw(android.graphics.Canvas(output), 3, 1, gain, 1f))
+            fun linear(v: Int): Float {
+                val s = v / 255f
+                return if (s <= .04045f) s / 12.92f else
+                    Math.pow(((s + .055f) / 1.055f).toDouble(), 2.4).toFloat()
+            }
+            fun near(actual: Float, expected: Float) = check(kotlin.math.abs(actual - expected) < .02f) {
+                "Direct artwork patch expected $expected, got $actual"
+            }
+            val grey = output.getColor(0, 0)
+            near(grey.red(), linear(128) * gain); near(grey.green(), grey.red()); near(grey.alpha(), 1f)
+            val translucent = output.getColor(1, 0)
+            near(translucent.red(), linear(153) * gain)
+            near(translucent.green(), linear(102) * gain)
+            near(translucent.blue(), linear(51) * gain)
+            near(translucent.alpha(), 128 / 255f)
+            near(output.getColor(2, 0).red(), 0f)
+            // Gainmap images are decoded/drawn by the original painter, not sampled as SDR.
+            val map = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                input.setGainmap(android.graphics.Gainmap(map))
+                check(!canLiftArtwork(input))
+                input.setGainmap(null)
+            } finally { map.recycle() }
+            log("PASS API35+ direct HDR artwork shader: linear gain, alpha and HDR source preservation")
+        } finally { input.recycle(); output.recycle() }
+    }
+
     @androidx.annotation.RequiresApi(36)
     private fun auditLinearArtworkFilter() {
         val space = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.LINEAR_EXTENDED_SRGB)
         val bitmap = android.graphics.Bitmap.createBitmap(3, 1, android.graphics.Bitmap.Config.RGBA_F16, true, space)
         try {
-            val filter = checkNotNull(uiHdrBitmapColorFilter(2f)).asAndroidColorFilter()
+            val shared = checkNotNull(uiHdrBitmapColorFilter(2f))
+            check(shared === uiHdrBitmapColorFilter(2f))
+            check(shared !== uiHdrBitmapColorFilter(1.5f))
+            check(uiHdrBitmapColorFilter(1f) == null)
+            val filter = shared.asAndroidColorFilter()
             check(filter is android.graphics.RuntimeColorFilter) { "Linear artwork filter not available" }
             val canvas = android.graphics.Canvas(bitmap)
             val paint = android.graphics.Paint().apply { colorFilter = filter }
@@ -320,6 +365,7 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
             } finally {
                 main { activity.setContent {}; isolatedHdr.reset() }
             }
+            if (android.os.Build.VERSION.SDK_INT >= 35) main { auditDirectArtworkShader() }
             if (android.os.Build.VERSION.SDK_INT >= 36) main { auditLinearArtworkFilter() }
             checkNativeConversionOptions()
             com.ambient.tv.ui.player.SdrHdrOutputAudit(instrumentation, log).run(activity)

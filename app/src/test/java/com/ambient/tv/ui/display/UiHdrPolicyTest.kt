@@ -141,11 +141,12 @@ class UiHdrPolicyTest {
         assertEquals(Color.Unspecified, uiHdrHighlight(Color.Unspecified, 2f))
     }
 
-    @Test fun bitmapFilterIsStableForEqualHeadroom() {
-        val first = uiHdrBitmapColorFilter(1.5f)
-        assertSame("Equal headroom must not invalidate image painters", first, uiHdrBitmapColorFilter(1.5f))
-        assertNotSame(first, uiHdrBitmapColorFilter(1.8f))
-        assertNull(uiHdrBitmapColorFilter(0.8f))
+    @Test fun artworkGainIsFiniteBoundedAndNeverDarkensSdr() {
+        for (invalid in listOf(Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, -1f, 0f, .8f, 1f)) {
+            assertEquals(1f, hdrArtworkGain(invalid), 0f)
+        }
+        assertEquals(1.5f, hdrArtworkGain(1.5f), 0f)
+        assertEquals(2f, hdrArtworkGain(10f), 0f)
     }
 
     @Test fun renderGainIsIndependentOfFixedWindowRequest() {
