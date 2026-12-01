@@ -563,9 +563,13 @@ static bool svp_vk_scene_legacy_metadata(struct mp_image *img,const AmbientSvpHd
         if(!av_buffer_is_writable(ref))return false;
         AVDynamicHDRPlus *m=(AVDynamicHDRPlus *)ref->data;
         if(r->count!=m->num_windows||r->count<1||r->count>3)return false;
-        AVDynamicHDRPlus updated=*m;
+        // Only active window parameters change; the two authored display
+        // grids and inactive windows need no transactional scratch copy.
+        AVHDRPlusColorTransformParams updated[3];
+        const size_t bytes=r->count*sizeof(*updated);
+        memcpy(updated,m->params,bytes);
         for(unsigned w=0;w<r->count;w++){
-            AVHDRPlusColorTransformParams *p=&updated.params[w];
+            AVHDRPlusColorTransformParams *p=&updated[w];
             const AmbientSvpHdrLegacyWindow *v=&r->windows[w];
             if(v->count>15||v->count!=p->num_distribution_maxrgb_percentiles||v->fraction)return false;
             uint32_t peak=0,last=0;
@@ -582,14 +586,14 @@ static bool svp_vk_scene_legacy_metadata(struct mp_image *img,const AmbientSvpHd
             }
             // Keep authored optional grids and saturation, but avoid
             // publishing a curve derived from incomplete old statistics.
-            SvpHdrCurve curve={0};AVRational target=updated.targeted_system_display_maximum_luminance;
+            SvpHdrCurve curve={0};AVRational target=m->targeted_system_display_maximum_luminance;
             if(target.den<=0||target.num<0||(target.num&&!svp_hdr_curve(peak,v->average,v->count?last:peak,(double)target.num/target.den,&curve)))return false;
             p->tone_mapping_flag=curve.count!=0;p->num_bezier_curve_anchors=curve.count;
             p->knee_point_x=(AVRational){curve.knee_x,4095};p->knee_point_y=(AVRational){curve.knee_y,4095};
             memset(p->bezier_curve_anchors,0,sizeof(p->bezier_curve_anchors));
             for(unsigned j=0;j<curve.count;j++)p->bezier_curve_anchors[j]=(AVRational){curve.anchors[j],1023};
         }
-        *m=updated;
+        memcpy(m->params,updated,bytes);
         struct pl_hdr_metadata *hdr=&img->params.color.hdr;
         memset(hdr->scene_max,0,sizeof(hdr->scene_max));hdr->scene_avg=hdr->max_pq_y=hdr->avg_pq_y=0;
         memset(&hdr->ootf,0,sizeof(hdr->ootf));
@@ -605,11 +609,16 @@ static bool svp_vk_scene_geometry(struct mp_image *img,const AmbientSvpHdrResult
 {
     const AVBufferRef *ref=svp_vk_hdr10plus(img);
     if(!ref||!ref->data||ref->size!=sizeof(AVDynamicHDRPlus)||!av_buffer_is_writable(ref))return false;
-    AVDynamicHDRPlus *m=(AVDynamicHDRPlus *)ref->data,updated=*m;
+    AVDynamicHDRPlus *m=(AVDynamicHDRPlus *)ref->data;
     if(count!=m->num_windows||count<1||count>3)return false;
+    if(count==1)return true;
+    // Window zero and authored display grids are never modified here.
+    AVHDRPlusColorTransformParams updated[2];
+    const size_t bytes=(count-1)*sizeof(*updated);
+    memcpy(updated,m->params+1,bytes);
     for(unsigned w=1;w<count;w++){
         const AmbientSvpHdrResult *r=&results[w];
-        AVHDRPlusColorTransformParams *p=&updated.params[w];
+        AVHDRPlusColorTransformParams *p=&updated[w-1];
         const bool elliptic=true;
             if(shifts&&!svp_vk_hdrplus_shift(p,shifts[w],img->w,img->h))return false;
             if(rectangles){
@@ -635,7 +644,7 @@ static bool svp_vk_scene_geometry(struct mp_image *img,const AmbientSvpHdrResult
             }
 
     }
-    *m=updated;return true;
+    memcpy(m->params+1,updated,bytes);return true;
 }
 static bool svp_vk_hdrplus_measured(struct mp_image *img,const AmbientSvpHdrResult results[3],
     const int32_t (*shifts)[2],const float (*gradients)[4],const uint32_t (*rectangles)[4],const uint32_t (*ellipses)[3],bool elliptic,float phase,uint32_t count)

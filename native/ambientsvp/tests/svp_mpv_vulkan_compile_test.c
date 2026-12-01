@@ -368,12 +368,38 @@ int main(void)
         legacy.windows[w].average=500+100*w;legacy.windows[w].percentiles[0]=900+100*w;
     }
     const unsigned center=h.params[1].center_of_ellipse_x;
+    // Both scene operations must preserve authored grid bytes, even on a
+    // late validation failure after writing an earlier window to scratch.
+    unsigned char grid_before[sizeof(h.targeted_system_display_actual_peak_luminance)];
+    unsigned char mastering_before[sizeof(h.mastering_display_actual_peak_luminance)];
+    memcpy(grid_before,h.targeted_system_display_actual_peak_luminance,sizeof(grid_before));
+    memcpy(mastering_before,h.mastering_display_actual_peak_luminance,sizeof(mastering_before));
     assert(svp_vk_scene_legacy_metadata(&a,&legacy));
+    assert(!memcmp(grid_before,h.targeted_system_display_actual_peak_luminance,sizeof(grid_before)));
+    assert(!memcmp(mastering_before,h.mastering_display_actual_peak_luminance,sizeof(mastering_before)));
     assert(h.num_windows==3&&h.application_version==0&&h.targeted_system_display_actual_peak_luminance_flag);
     assert(h.params[1].center_of_ellipse_x==center&&h.params[2].average_maxrgb.num==700);
     assert(h.params[0].fraction_bright_pixels.num==0&&h.params[1].fraction_bright_pixels.num==0);
+    unsigned char before[sizeof(h)];
+    memcpy(before,&h,sizeof(before));
+    legacy.windows[0].average=321;
     legacy.windows[1].fraction=1;
     assert(!svp_vk_scene_legacy_metadata(&a,&legacy));
+    assert(!memcmp(before,&h,sizeof(before)));
+    AmbientSvpHdrResult geometry_results[3]={0};
+    uint32_t boxes[3][4]={{0},{2,2,16,16},{4,4,24,24}};
+    unsigned char global_before[sizeof(h.params[0])];
+    memcpy(global_before,&h.params[0],sizeof(global_before));
+    boxes[2][2]=boxes[2][0];
+    assert(!svp_vk_scene_geometry(&a,geometry_results,NULL,boxes,NULL,3));
+    assert(!memcmp(before,&h,sizeof(before)));
+    boxes[2][2]=24;
+    assert(svp_vk_scene_geometry(&a,geometry_results,NULL,boxes,NULL,3));
+    assert(h.params[1].window_upper_left_corner_x.num==2);
+    assert(h.params[2].window_lower_right_corner_x.num==23);
+    assert(!memcmp(global_before,&h.params[0],sizeof(global_before)));
+    assert(!memcmp(grid_before,h.targeted_system_display_actual_peak_luminance,sizeof(grid_before)));
+    assert(!memcmp(mastering_before,h.mastering_display_actual_peak_luminance,sizeof(mastering_before)));
     const uint16_t nonascending[]={600,400};
     const uint16_t invalid[]={1023,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
     assert(svp_hdr_anchors_monotone(nonascending,2));
