@@ -1078,6 +1078,9 @@ class PlaybackService : MediaLibraryService() {
         // Media3 already handles audio focus. The native backends use the same policy here.
         // Focus belongs to the listening session, not to a decoder generation. Rebuffering and
         // native renderer/source hand-offs retain it; Stop, user Pause and Media3 release it.
+        // A pending request from an explicitly paused or replaced owner is not a held
+        // focus grant for the next stream. Retire its listener and retry before planning.
+        if (focusResumeOwner != null && !resumeOnFocus) abandonFocus()
         when (audioFocusAction(state.active, state.backend, state.wantsToPlay, resumeOnFocus, focusRequest != null)) {
             AudioFocusAction.REQUEST -> requestFocus()
             AudioFocusAction.KEEP -> Unit
