@@ -1146,7 +1146,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         val media = BackgroundPlaybackSession.snapshot.value
         if (coreReady && !destroyed && !exiting) {
             gameAudioFocus.observeMediaOwner(media.generation, media.active)
-            if (media.active && !menuOpen) openMenu()
+            if (gameAudioFocus.requiresExplicitResume && !menuOpen) openMenu()
         }
         gameAudioFocus.setWanted(wantsGameFocus && !menuOpen && !media.active)
     }
