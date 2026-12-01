@@ -1,0 +1,66 @@
+package com.ambient.tv.ui.games
+
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class GameLibraryEntryResumeTest {
+    @Test fun onlyPositiveProbeAcquiresOwnerAndRunsOnMainDispatcher() = runBlocking {
+        Executors.newSingleThreadExecutor { Thread(it, "entry-probe") }.asCoroutineDispatcher().use { io ->
+            Executors.newSingleThreadExecutor { Thread(it, "entry-owner") }.asCoroutineDispatcher().use { main ->
+                var acquisitions = 0
+                repeat(100) { index ->
+                    resumePersistedGameWorkIfPending(
+                        probe = {
+                            assertEquals("entry-probe", Thread.currentThread().name)
+                            index % 2 == 0
+                        },
+                        resume = {
+                            assertEquals("entry-owner", Thread.currentThread().name)
+                            acquisitions++
+                        },
+                        ioDispatcher = io,
+                        mainDispatcher = main,
+                    )
+                }
+                assertEquals(50, acquisitions)
+            }
+        }
+    }
+
+    @Test fun cancelledEntryDoesNotAcquireOwnerAfterDiskRead() = runBlocking {
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { io ->
+            Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { main ->
+                val entered = CompletableDeferred<Unit>()
+                val release = CountDownLatch(1)
+                val entry = launch {
+                    resumePersistedGameWorkIfPending(
+                        probe = {
+                            entered.complete(Unit)
+                            check(release.await(5, TimeUnit.SECONDS))
+                            true
+                        },
+                        resume = { fail("Cancelled entry acquired the queue owner") },
+                        ioDispatcher = io,
+                        mainDispatcher = main,
+                    )
+                }
+                try {
+                    entered.await()
+                    entry.cancel()
+                } finally {
+                    release.countDown()
+                    entry.cancelAndJoin()
+                }
+                assertTrue(entry.isCancelled)
+            }
+        }
+    }
+}
