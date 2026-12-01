@@ -200,13 +200,14 @@ private class Media3KernelShaderProgram(
     private val downscaling: Boolean,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
-    private val program = media3GlProgram(media3KernelShader(kernel, downscaling))
     private val packedLut = kernel.packedLut
     /** r = high byte, g = low byte; LINEAR stays exact because the decode is linear in both. */
-    private val lut = media3LutTexture(
-        packedLut.rgba,
-        MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR,
+    private val resources = media3LutGlResources(
+        listOf(media3KernelShader(kernel, downscaling)),
+        listOf(Media3LutUpload(packedLut.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR)),
     )
+    private val program = resources.programs[0]
+    private val lut = resources.textures[0]
     private var inputWidth = 1
     private var inputHeight = 1
     private var fitWidth = 1
@@ -247,7 +248,7 @@ private class Media3KernelShaderProgram(
             configured = true
             return Size(width, height)
         } catch (t: Throwable) {
-            releaseIntermediate()
+            media3ShaderRollback(t) { releaseIntermediate() }
             throw t
         }
     }
@@ -315,11 +316,8 @@ private class Media3KernelShaderProgram(
     }
 
     override fun release() {
-        super.release()
         try {
-            releaseIntermediate()
-            GlUtil.deleteTexture(lut)
-            program.delete()
+            media3ReleaseShaderResources({ super.release() }, { releaseIntermediate() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
@@ -328,8 +326,9 @@ private class Media3KernelShaderProgram(
     private fun releaseIntermediate() {
         configured = false
         secondPass = null
-        mid?.release()
+        val old = mid
         mid = null
+        old?.release()
     }
 }
 
@@ -360,8 +359,11 @@ private class Media3OversampleShaderProgram(
     }
 
     override fun release() {
-        super.release()
-        try { program.delete() } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
+        try {
+            media3ReleaseShaderResources({ super.release() }, { program.delete() })
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
     }
 }
 

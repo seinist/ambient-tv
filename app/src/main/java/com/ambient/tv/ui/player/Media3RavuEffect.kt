@@ -12,8 +12,6 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 import com.ambient.tv.ui.player.backend.MPV_IMAGE_SHADERS
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /*
  * RAVU-Lite (bjin, LGPL-3.0) for Media3, built at runtime from the same bundled MPV shader files:
@@ -230,12 +228,20 @@ private class Media3RavuShaderProgram(
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
-    private val step1 = media3GlProgram(RAVU_HEADER + RAVU_LUT_HEADER + source.step1 + RAVU_STEP1_MAIN)
-    private val step2 = media3GlProgram(RAVU_HEADER + RAVU_STEP2)
-    private val fit = media3GlProgram(RAVU_HEADER + RAVU_FIT)
     private val planes = source.lut.planes
-    private val lutHigh = media3LutTexture(planes.high, source.lut.width, source.lut.height)
-    private val lutLow = media3LutTexture(planes.low, source.lut.width, source.lut.height)
+    private val resources = media3LutGlResources(
+        listOf(RAVU_HEADER + RAVU_LUT_HEADER + source.step1 + RAVU_STEP1_MAIN,
+            RAVU_HEADER + RAVU_STEP2, RAVU_HEADER + RAVU_FIT),
+        listOf(
+            Media3LutUpload(planes.high, source.lut.width, source.lut.height),
+            Media3LutUpload(planes.low, source.lut.width, source.lut.height),
+        ),
+    )
+    private val step1 = resources.programs[0]
+    private val step2 = resources.programs[1]
+    private val fit = resources.programs[2]
+    private val lutHigh = resources.textures[0]
+    private val lutLow = resources.textures[1]
     private var inputWidth = 1
     private var inputHeight = 1
     private var ravuActive = false
@@ -276,7 +282,7 @@ private class Media3RavuShaderProgram(
             fit.setFloatsUniformIfPresent("uDownscale", floatArrayOf(maxOf(1f, inputWidth * 2f / width)))
             configured = true
         } catch (t: Throwable) {
-            releaseIntermediates()
+            media3ShaderRollback(t) { releaseIntermediates() }
             throw t
         }
         return Size(width, height)
@@ -320,14 +326,8 @@ private class Media3RavuShaderProgram(
     }
 
     override fun release() {
-        super.release()
         try {
-            releaseIntermediates()
-            GlUtil.deleteTexture(lutHigh)
-            GlUtil.deleteTexture(lutLow)
-            step1.delete()
-            step2.delete()
-            fit.delete()
+            media3ReleaseShaderResources({ super.release() }, { releaseIntermediates() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
@@ -335,10 +335,11 @@ private class Media3RavuShaderProgram(
 
     private fun releaseIntermediates() {
         configured = false
-        intermediate?.release()
-        luma?.release()
+        val oldIntermediate = intermediate
+        val oldLuma = luma
         intermediate = null
         luma = null
+        media3ReleaseShaderResources({ oldIntermediate?.release() }, { oldLuma?.release() })
     }
 
 }
@@ -351,8 +352,13 @@ internal fun media3DrawQuad(program: GlProgram) {
 }
 
 internal fun media3GlProgram(fragment: String, vertex: String = RAVU_VERTEX): GlProgram = try {
-    GlProgram(vertex, media3FragmentSamplerPrecision(fragment)).apply {
-        setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+    val program = GlProgram(vertex, media3FragmentSamplerPrecision(fragment))
+    try {
+        program.setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+        program
+    } catch (failure: Throwable) {
+        media3ShaderRollback(failure) { program.delete() }
+        throw failure
     }
 } catch (e: GlUtil.GlException) {
     throw VideoFrameProcessingException(e)
@@ -364,24 +370,6 @@ internal fun media3LinearFilter(texture: Int) {
     GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
 }
 
-/**
- * RGBA8 LUT plane. NEAREST reads exact texel centers like MPV's `//!FILTER NEAREST`; LINEAR stays
- * exact across the two planes because the 16-bit decode is linear in both bytes.
- */
-internal fun media3LutTexture(bytes: ByteArray, width: Int, height: Int, filter: Int = GLES20.GL_NEAREST): Int {
-    val id = IntArray(1).also { GLES20.glGenTextures(1, it, 0) }[0]
-    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, filter)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, filter)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-    GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-    val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { position(0) }
-    GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buffer)
-    try { GlUtil.checkGlError() } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
-    return id
-}
-
 /** RAVU-Zoom: one pass at the fitted output size, luma change added to bilinear RGB. */
 private class Media3RavuZoomShaderProgram(
     useHighPrecision: Boolean,
@@ -389,15 +377,19 @@ private class Media3RavuZoomShaderProgram(
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
-    private val zoom = media3GlProgram(RAVU_HEADER + RAVU_ZOOM_LUT_HEADER + source.glsl + RAVU_ZOOM_MAIN)
     private val planesA = source.lut.planes
     private val planesB = source.lutAr.planes
-    private val textures = intArrayOf(
-        media3LutTexture(planesA.high, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
-        media3LutTexture(planesA.low, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
-        media3LutTexture(planesB.high, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
-        media3LutTexture(planesB.low, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
+    private val resources = media3LutGlResources(
+        listOf(RAVU_HEADER + RAVU_ZOOM_LUT_HEADER + source.glsl + RAVU_ZOOM_MAIN),
+        listOf(
+            Media3LutUpload(planesA.high, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
+            Media3LutUpload(planesA.low, source.lut.width, source.lut.height, GLES20.GL_LINEAR),
+            Media3LutUpload(planesB.high, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
+            Media3LutUpload(planesB.low, source.lutAr.width, source.lutAr.height, GLES20.GL_LINEAR),
+        ),
     )
+    private val zoom = resources.programs[0]
+    private val textures = resources.textures
     private var lutConfigured = false
     private var configuredWidth = 0
     private var configuredHeight = 0
@@ -442,10 +434,8 @@ private class Media3RavuZoomShaderProgram(
     override fun release() {
         configuredSize = null
         lutConfigured = false
-        super.release()
         try {
-            textures.forEach(GlUtil::deleteTexture)
-            zoom.delete()
+            media3ReleaseShaderResources({ super.release() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }

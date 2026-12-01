@@ -121,10 +121,17 @@ private class Media3NisShaderProgram(
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
-    private val program = media3GlProgram(media3NisFragmentShader(media3NisConstants()))
     private val planes = coefficients.planes
-    private val coefHigh = media3LutTexture(planes.high, coefficients.width, coefficients.height)
-    private val coefLow = media3LutTexture(planes.low, coefficients.width, coefficients.height)
+    private val resources = media3LutGlResources(
+        listOf(media3NisFragmentShader(media3NisConstants())),
+        listOf(
+            Media3LutUpload(planes.high, coefficients.width, coefficients.height),
+            Media3LutUpload(planes.low, coefficients.width, coefficients.height),
+        ),
+    )
+    private val program = resources.programs[0]
+    private val coefHigh = resources.textures[0]
+    private val coefLow = resources.textures[1]
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         program.setSamplerTexIdUniform("uCoefHigh", coefHigh, 1)
@@ -146,11 +153,8 @@ private class Media3NisShaderProgram(
     }
 
     override fun release() {
-        super.release()
         try {
-            GlUtil.deleteTexture(coefHigh)
-            GlUtil.deleteTexture(coefLow)
-            program.delete()
+            media3ReleaseShaderResources({ super.release() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
