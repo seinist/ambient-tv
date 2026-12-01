@@ -90,7 +90,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
  }
  
  void Audio::stop() {
-@@ -127,14 +134,76 @@
+@@ -127,14 +134,77 @@
  }
  
  Audio::~Audio() {
@@ -101,6 +101,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
 +    // Reject new data callbacks and drain an active block before changing any
 +    // Audio storage. The shared callback object can outlive this Audio owner.
 +    if (streamCallback) streamCallback->generation.retire();
++    routeRecovery.retired();
      if (stream != nullptr) {
          stream->stop();
          stream->close();
@@ -168,7 +169,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
  }
  
  void Audio::setPlaybackSpeed(const double newPlaybackSpeed) {
-@@ -153,7 +222,7 @@
+@@ -153,7 +223,7 @@
  }
  
  void Audio::resetBufferState() {
@@ -177,7 +178,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
      errorIntegral = 0.0;
      framesToSubmit = 0.0;
      if (fifoBuffer) {
-@@ -166,7 +235,7 @@
+@@ -166,7 +236,7 @@
  }
  
  void Audio::updateTiming(int32_t newSampleRate, double newRefreshRate) {
@@ -186,7 +187,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
      LOGI("Audio timing update: sampleRate %d -> %d, refreshRate %f -> %f",
           inputSampleRate, newSampleRate, contentRefreshRate, newRefreshRate);
      inputSampleRate = newSampleRate;
-@@ -188,28 +257,29 @@
+@@ -188,28 +258,29 @@
      LOGI("Audio latency change: %d -> %d ms", requestedLatencyMs, latencyMs);
      requestedLatencyMs = latencyMs;
  
@@ -231,7 +232,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
      const auto controls = callbackControls.snapshot();
      const double playbackSpeed = controls.speed;
      double dynamicBufferFactor = computeDynamicBufferConversionFactor(0.001 * numFrames);
-@@ -276,8 +346,6 @@
+@@ -276,8 +347,6 @@
      applyAudioCallbackVolume(outputArray, numFrames, controls.volume);
  
      latencyTuner->tune();
@@ -240,7 +241,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
  }
  
  // To prevent audio buffer overruns or underruns we set up a PI controller. The idea is to run the
-@@ -310,17 +378,4 @@
+@@ -310,17 +379,4 @@
      return (x / 2) * 2;
  }
  
@@ -357,7 +358,7 @@ diff --git a/src/main/cpp/audiostreamrecovery.h b/src/main/cpp/audiostreamrecove
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/audiostreamrecovery.h
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,87 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +
@@ -428,10 +429,11 @@ new file mode 100644
 +        }
 +        return false;
 +    }
-+    void started() noexcept {
++    void retired() noexcept {
 +        startFailures = 0;
 +        startingSince.reset();
 +    }
++    void started() noexcept { retired(); }
 +    void reset() noexcept {
 +        started();
 +        nextProbe = TimePoint::min();
