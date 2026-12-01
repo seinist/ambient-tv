@@ -18,6 +18,16 @@ const MAX_HELD_IMAGES:usize=5;
 const MAX_IN_FLIGHT:u32=4;
 const MAX_PIXELS:u64=3840*2160;
 const HD_PIXELS:u64=1920*1080;
+// Keep in step with family_blend: algorithms 21/22/23 alone use mask.y/z.
+fn uses_coverage_masks(algorithm:u32)->bool{
+    matches!(algorithm,21|22|23)
+}
+#[cfg(test)]
+#[test]
+fn coverage_mask_requirements_follow_synthesis_family(){
+    for algorithm in [0,1,2,11,13]{assert!(!uses_coverage_masks(algorithm));}
+    for algorithm in [21,22,23]{assert!(uses_coverage_masks(algorithm));}
+}
 // A causal wave contains precisely the cells x+2*y == wave. The
 // shader derives the same first row from the unchanged push constants.
 fn causal_wave_groups(gw:u32,gh:u32,wave:u32)->u32{
@@ -835,7 +845,10 @@ impl VulkanPair{
         let Some(masks)=&c.masks else{return 0;};
         let set=self.sets[MAX_PHASES+1];
         let n=c.gw*c.gh;
-        let words=[c.gw,c.gh,(phase*256.0).round() as u32,0];
+        // Only the coverage-dependent family members consume the two
+        // spatial masks. All other algorithms still require their SAD masks.
+        let coverage=uses_coverage_masks(algo);
+        let words=[c.gw,c.gh,(phase*256.0).round() as u32,u32::from(coverage)];
         let barrier=[vk::BufferMemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE)
             .dst_access_mask(vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE)
@@ -843,7 +856,9 @@ impl VulkanPair{
             .buffer(self.field).offset(0).size(c.field_size)];
         unsafe{
             // A previous output phase may still be reading these masks.
-            for (p,groups) in masks.iter().zip([n.div_ceil(64),(2*n).div_ceil(64),n.div_ceil(64)]){
+            let first=if coverage{0}else{2};
+            let groups=[n.div_ceil(64),(2*n).div_ceil(64),n.div_ceil(64)];
+            for (p,&groups) in masks[first..].iter().zip(&groups[first..]){
                 c.device.cmd_pipeline_barrier(self.command,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::COMPUTE_SHADER,vk::DependencyFlags::empty(),&[],&barrier,&[]);
                 p.dispatch(self.command,set,words,groups,1);
