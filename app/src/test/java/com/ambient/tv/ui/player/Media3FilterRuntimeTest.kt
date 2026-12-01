@@ -12,6 +12,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.ambient.tv.data.local.AppPreferences
@@ -58,6 +59,7 @@ class Media3FilterRuntimeTest {
         var positionMs = 90_000L
         var prepareCount = 0
         var counterReads = 0
+        var counters: DecoderCounters? = null
         val effects = mutableListOf<List<Effect>>()
         val analyticsListeners = linkedSetOf<AnalyticsListener>()
         lateinit var processing: Media3ImageProcessing
@@ -76,7 +78,7 @@ class Media3FilterRuntimeTest {
                 "getVideoFormat" -> format
                 "addAnalyticsListener" -> { analyticsListeners += args!![0] as AnalyticsListener; null }
                 "removeAnalyticsListener" -> { analyticsListeners -= args!![0] as AnalyticsListener; null }
-                "getVideoDecoderCounters" -> { counterReads++; null }
+                "getVideoDecoderCounters" -> { counterReads++; counters }
                 "getMediaItemCount" -> 1
                 "getCurrentMediaItem" -> MediaItem.EMPTY
                 "getCurrentMediaItemIndex" -> 0
@@ -94,6 +96,7 @@ class Media3FilterRuntimeTest {
                 }
                 "seekTo" -> { positionMs = args!!.last() as Long; null }
                 "setPlayWhenReady" -> { playWhenReady = args!![0] as Boolean; null }
+                "pause" -> { playWhenReady = false; null }
                 "prepare" -> { playbackState = Player.STATE_READY; prepareCount++; null }
                 else -> error("Unexpected player call: ${method.name}")
             }
@@ -333,6 +336,45 @@ class Media3FilterRuntimeTest {
         assertEquals(3, fixture.effects.size)
         // The initialized video sink still follows its existing live-update policy.
         assertEquals(1, fixture.prepareCount)
+    }
+
+
+    @Test fun watchdogRejectsEmptyAndCrossDecoderWindows() {
+        val fixture = start(sdr(), Media3ImageOptions(enabled = true, sharpening = "cas"))
+        val context = RuntimeEnvironment.getApplication() as PreferencesApplication
+        context.testPreferences.frameDropTestSeconds = 6
+        val looper = shadowOf(Looper.getMainLooper())
+        PlaybackOutputTransition.clear()
+        fixture.counters = DecoderCounters()
+        // A stalled decoder's empty window is not a successful performance sample.
+        looper.idleFor(9, TimeUnit.SECONDS)
+        assertFalse(fixture.processing.renderOverloaded)
+        assertEquals(9, fixture.counterReads)
+
+        fun tick(dropped: Int, rendered: Int) {
+            checkNotNull(fixture.counters).apply {
+                droppedBufferCount += dropped
+                renderedOutputBufferCount += rendered
+            }
+            looper.idleFor(1, TimeUnit.SECONDS)
+        }
+
+        repeat(3) { tick(0, 60) } // Establish the original decoder's baseline.
+        fixture.counters = DecoderCounters().apply {
+            droppedBufferCount = 100_000
+            renderedOutputBufferCount = 100_000
+        }
+        // Larger cumulative counts from a new decoder must not contaminate the old sample.
+        repeat(8) { tick(12, 48) }
+        assertFalse(fixture.processing.renderOverloaded)
+        assertTrue(fixture.playWhenReady)
+        tick(12, 48) // A complete new 6-second window, excluding the warm-up.
+        assertTrue(fixture.processing.renderOverloaded)
+        assertFalse(fixture.playWhenReady)
+        assertEquals(20.0, fixture.processing.overloadDropPercent!!, 0.001)
+        val reads = fixture.counterReads
+        looper.idleFor(5, TimeUnit.SECONDS)
+        assertEquals(reads, fixture.counterReads)
     }
 
 }
