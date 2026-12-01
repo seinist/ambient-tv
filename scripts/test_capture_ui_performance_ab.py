@@ -2,11 +2,12 @@ import argparse
 import csv
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
-from capture_ui_performance_ab import PACKAGE, TEST, RUNNER, artifacts, capture
+from unittest.mock import Mock, patch
+from capture_ui_performance_ab import PACKAGE, TEST, RUNNER, artifacts, boot_identity, capture
 from ui_performance_ab import FIELDS, VSYNC_FIELDS, digest, freeze, compare
 
 
@@ -28,6 +29,8 @@ class CaptureTest(unittest.TestCase):
         self.installed = {"com.ambient.tv"}
         self.current = None
         self.run_id = 0
+        self.boot_id = "12345678-abcd-1234-abcd-123456789abc"
+        self.boot_count = "42"
         self.failed = False
         self.replay_frames = False
         self.replay_calibration = False
@@ -48,6 +51,10 @@ class CaptureTest(unittest.TestCase):
     def fake_adb(self, args, timeout=180):
         self.calls.append(args[3:])
         parts = args[3:]
+        if parts == ["shell", "cat", "/proc/sys/kernel/random/boot_id"]:
+            return self.boot_id.encode()
+        if parts == ["shell", "settings", "get", "global", "boot_count"]:
+            return self.boot_count.encode()
         if parts[:3] == ["shell", "pm", "list"]:
             if parts[3] == "packages":
                 return "\n".join("package:" + p for p in self.installed).encode()
@@ -88,6 +95,7 @@ class CaptureTest(unittest.TestCase):
         self.assertIn("com.ambient.tv", self.installed)
         data = json.loads(path.read_text())
         self.assertEqual(digest(self.args.baseline_app), data["configuration"]["baseline_app_sha256"])
+        self.assertEqual("uuid:" + self.boot_id, data["configuration"]["boot_identity"])
         self.assertEqual(5, len(data["pairs"]))
         self.assertTrue((path.parent/"pair-01-a"/"before-thermalservice.txt").is_file())
 
@@ -170,6 +178,30 @@ class CaptureTest(unittest.TestCase):
         self.assertTrue((self.root/"calibration-replay"/"manifest.pending.json").is_file())
         self.assertFalse((self.root/"calibration-replay"/"manifest.json").exists())
 
+    def test_reboot_before_ab_does_not_reset_packages(self):
+        self.boot_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            with self.assertRaisesRegex(ValueError, "Frozen calibration does not match"):
+                capture(self.args, self.root/"reboot", run=self.fake_adb, sleep=lambda _: None)
+        self.assertFalse(any(c[0] in ("install", "uninstall") for c in self.calls))
+
+    def test_unknown_boot_identity_does_not_reset_packages(self):
+        self.boot_id = "Permission denied"
+        self.boot_count = "null"
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            with self.assertRaisesRegex(ValueError, "Cannot verify device boot identity"):
+                capture(self.args, self.root/"unknown-boot", run=self.fake_adb, sleep=lambda _: None)
+        self.assertFalse(any(c[0] in ("install", "uninstall") for c in self.calls))
+
+    def test_reboot_during_cooldown_does_not_publish_manifest(self):
+        def reboot(_):
+            self.boot_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        with patch("capture_ui_performance_ab.command", self.fake_aapt):
+            with self.assertRaisesRegex(ValueError, "Device configuration changed"):
+                capture(self.args, self.root/"reboot-mid-run", run=self.fake_adb, sleep=reboot)
+        self.assertFalse((self.root/"reboot-mid-run"/"manifest.json").exists())
+        self.assertFalse(any(c[:3] == ["shell", "am", "instrument"] for c in self.calls))
+
     def test_failure_retains_log_but_not_completed_manifest(self):
         self.failed = True
         with patch("capture_ui_performance_ab.command", self.fake_aapt):
@@ -177,6 +209,33 @@ class CaptureTest(unittest.TestCase):
                 capture(self.args, self.root/"failed", run=self.fake_adb, sleep=lambda _: None)
         self.assertTrue((self.root/"failed"/"pair-01-a"/"instrumentation.txt").is_file())
         self.assertFalse((self.root/"failed"/"manifest.json").exists())
+
+
+class BootIdentityTest(unittest.TestCase):
+    def test_uuid(self):
+        shell = Mock(return_value="12345678-ABCD-1234-ABCD-123456789ABC")
+        self.assertEqual("uuid:12345678-abcd-1234-abcd-123456789abc", boot_identity(shell))
+        shell.assert_called_once_with("cat", "/proc/sys/kernel/random/boot_id")
+
+    def test_fallback(self):
+        for first in ("", "Permission denied", subprocess.CalledProcessError(1, "adb")):
+            with self.subTest(first=first):
+                shell = Mock(side_effect=[first, "0042"])
+                self.assertEqual("count:42", boot_identity(shell))
+
+    def test_unknown(self):
+        for count in ("null", "", "-1", "12.0", "abc", "١٢"):
+            with self.subTest(count=count):
+                with self.assertRaisesRegex(ValueError, "Cannot verify"):
+                    boot_identity(Mock(side_effect=["", count]))
+
+    def test_timeout_not_hidden(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            boot_identity(Mock(side_effect=subprocess.TimeoutExpired("adb", 1)))
+
+    def test_changed_boot(self):
+        shell = Mock(side_effect=["", "12", "", "13"])
+        self.assertNotEqual(boot_identity(shell), boot_identity(shell))
 
 
 if __name__ == "__main__":
