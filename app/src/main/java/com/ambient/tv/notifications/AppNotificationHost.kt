@@ -49,6 +49,8 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private object NotificationWindows {
@@ -106,9 +108,12 @@ fun AppNotificationHost(
             }
         }
     }
-    val snapshot by AppNotifications.store.state.collectAsState()
-    val status = snapshot.connectivity
-    val visible = if (ownsPresentation && !hidden && displayDuration.enabled) snapshot.visible else emptyList()
+    val notices = AppNotifications.store.state
+    val presentation = remember(notices) { notices.map { it.visible to it.connectivity }.distinctUntilChanged() }
+    // Pending/history-only changes cannot alter the visible overlay or its focus targets.
+    val snapshot by presentation.collectAsState(initial = notices.value.let { it.visible to it.connectivity })
+    val status = snapshot.second
+    val visible = if (ownsPresentation && !hidden && displayDuration.enabled) snapshot.first else emptyList()
     val queuedOthers = visible.filterNot { it.notice.kind in CONNECTIVITY_KINDS }
     val reduced = LocalPerformanceProfile.current.reducedEffects || rememberAnimationsDisabled()
     val handheld = LocalHandheldUi.current
@@ -143,7 +148,11 @@ fun AppNotificationHost(
         }
         kind?.let { sounds?.play(it) }
         if (announced.size > 128) {
-            val retainedIds = (snapshot.history + snapshot.pending + snapshot.visible).map { it.id }.toSet()
+            val latest = notices.value
+            val retainedIds = HashSet<Long>()
+            latest.history.forEach { retainedIds.add(it.id) }
+            latest.pending.forEach { retainedIds.add(it.id) }
+            latest.visible.forEach { retainedIds.add(it.id) }
             announced.removeAll { it.first !in retainedIds }
         }
     }
