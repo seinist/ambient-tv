@@ -25,6 +25,7 @@ class GameArtworkFile internal constructor(
     internal val stamp: ArtworkStageStamp,
     private val digest: ByteArray,
 ) {
+    internal val digestKey: String = digest.joinToString("") { "%02x".format(it.toInt() and 255) }
     internal fun matchesDigest(candidate: ByteArray): Boolean = MessageDigest.isEqual(digest, candidate)
 }
 
@@ -39,12 +40,20 @@ internal class GameArtworkValidationException(val kind: GameArtworkFailure) : IO
 
 /**
  * Images are owned by a ROM identity. Two overlapping folders share that identity; different
- * ROMs own separate copies, so removal never deletes a user's original or another ROM's image.
+ * ROMs own separate paths; identical verified bytes may share blocks through hard links,
+ * without sharing deletion ownership.
  * No directories or files are touched by construction. Call all methods from an IO worker.
  */
 class GameArtworkFiles(context: Context) {
     private val root = File(context.filesDir, "game_artwork")
     private val staging = File(context.cacheDir, "game_artwork_staging")
+
+    private val recentContent = object : LinkedHashMap<String, File>(256, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, File>?): Boolean = size > 4096
+    }
+
+    internal fun budgetBytes(configuredMb: Int, existingBytes: Long): Long =
+        gameArtworkBudgetBytes(configuredMb, root.parentFile?.usableSpace ?: 0L, existingBytes)
 
     fun stage(input: InputStream): GameArtworkFile {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
@@ -101,7 +110,7 @@ class GameArtworkFiles(context: Context) {
         return ownedRomDirectory(directory) && artworkOwnedFile(directory, file)
     }
 
-    internal fun commit(fileId: String, kind: GameArtworkKind, staged: GameArtworkFile): String {
+    @Synchronized internal fun commit(fileId: String, kind: GameArtworkKind, staged: GameArtworkFile): String {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
         require(staged.extension in setOf("png", "jpg", "webp"))
         ensureArtworkDirectory(root)
@@ -116,7 +125,43 @@ class GameArtworkFiles(context: Context) {
             throw IOException("Artwork location changed before commit")
         val target = File(directory, "${kind.key}-${UUID.randomUUID()}.${staged.extension}")
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
-        if (!staged.file.renameTo(target)) throw IOException("Cannot commit artwork")
+        // Only reuse an owned, currently verified payload. A stale digest-cache entry
+        // is not authority to link a replaced or modified file.
+        val existing = recentContent[staged.digestKey]
+        var linked = false
+        if (existing != null && ownedImage(existing)) {
+            var created = false
+            try {
+                val parent = existing.parentFile ?: throw IOException("Missing artwork directory")
+                val stamp = artworkStageStamp(parent, existing)
+                if (stamp.bytes == staged.bytes &&
+                    staged.matchesDigest(artworkStageDigest(parent, existing, stamp, MAX_IMAGE_BYTES)) &&
+                    ownedImage(existing) && ownedRomDirectory(directory)) {
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                    Files.createLink(target.toPath(), existing.toPath())
+                    created = true
+                    val targetStamp = artworkStageStamp(directory, target)
+                    linked = targetStamp.bytes == staged.bytes &&
+                        staged.matchesDigest(artworkStageDigest(directory, target, targetStamp, MAX_IMAGE_BYTES))
+                }
+            } catch (_: IOException) {
+                // A stale candidate or unsupported filesystem is a cache miss.
+            } catch (_: UnsupportedOperationException) {
+                // Hard links are optional; retain the validated staged image.
+            } finally {
+                if (created && !linked && artworkOwnedFile(directory, target) && !target.delete())
+                    throw IOException("Cannot discard failed artwork link")
+            }
+        }
+        if (!linked) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            if (!ownedRomDirectory(directory) || artworkStageStamp(staging, staged.file) != staged.stamp ||
+                Files.exists(target.toPath(), NOFOLLOW_LINKS) || !staged.file.renameTo(target))
+                throw IOException("Cannot commit artwork")
+        } else {
+            discard(staged)
+        }
+        recentContent[staged.digestKey] = target
         return target.absolutePath
     }
 
@@ -200,7 +245,7 @@ class GameArtworkFiles(context: Context) {
         private val directoryKeyPattern = Regex("[0-9a-f]{64}")
         const val MAX_IMAGE_BYTES = 8L * 1024 * 1024
         const val MAX_IMAGE_PIXELS = 16_777_216L
-        const val CACHE_BYTES = 128L * 1024 * 1024
+        const val CACHE_BYTES = 2L * 1024 * 1024 * 1024
 
         fun validDimensions(width: Int?, height: Int?): Boolean =
             width != null && height != null && width in 1..8192 && height in 1..8192 &&
@@ -228,4 +273,15 @@ internal fun copyGameArtwork(input: InputStream, output: OutputStream): Long {
         output.write(buffer, 0, read)
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
     }
+}
+
+/** Conservative logical-byte budget (shared hard-link blocks may use less actual space). */
+internal fun gameArtworkBudgetBytes(configuredMb: Int, usableBytes: Long, existingBytes: Long): Long {
+    val mib = 1024L * 1024L
+    val preferred = if (configuredMb > 0) configuredMb.toLong() * mib else GameArtworkFiles.CACHE_BYTES
+    if (usableBytes <= 0L) return minOf(preferred, 128L * mib)
+    val available = usableBytes.coerceAtMost(Long.MAX_VALUE - existingBytes.coerceAtLeast(0L)) +
+        existingBytes.coerceAtLeast(0L)
+    val desired = if (configuredMb > 0) preferred else minOf(preferred, maxOf(128L * mib, available / 5 * 2))
+    return minOf(desired, (available - 128L * mib).coerceAtLeast(0L))
 }

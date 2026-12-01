@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Verify the actual packaged native libraries, including stripped ELF build IDs."""
-import hashlib
+import argparse
 import pathlib
 import struct
-import sys
+import subprocess
+import tempfile
 import zipfile
 
 ABIS = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40), "x86": (1, 3), "x86_64": (2, 62)}
@@ -39,7 +40,19 @@ def elf_identity(data):
             start = nxt
     return cls, machine, None
 
-def verify(apk, source, expected_abis=None):
+def matches_stripped_library(packaged, original, strip_tool):
+    if not strip_tool:
+        return False
+    with tempfile.TemporaryDirectory() as directory:
+        stripped = pathlib.Path(directory) / original.name
+        result = subprocess.run(
+            [strip_tool, "--strip-unneeded", "-o", str(stripped), str(original)],
+            capture_output=True, text=True,
+        )
+        return result.returncode == 0 and stripped.read_bytes() == packaged
+
+
+def verify(apk, source, expected_abis=None, strip_tool=None):
     with zipfile.ZipFile(apk) as z:
         names = z.namelist()
         abis = {name.split("/")[1] for name in names if name.startswith("lib/") and name.endswith(".so")}
@@ -53,21 +66,26 @@ def verify(apk, source, expected_abis=None):
                 if names.count(name) != 1:
                     raise ValueError(f"missing/duplicate {name}")
                 packaged = z.read(name)
-                original = (source / abi / lib).read_bytes()
+                original_path = source / abi / lib
+                original = original_path.read_bytes()
                 actual, expected = elf_identity(packaged), elf_identity(original)
                 if actual[:2] != ABIS[abi] or expected[:2] != ABIS[abi]:
                     raise ValueError(f"wrong ABI: {name}")
                 if actual[2] is not None and expected[2] is not None:
                     if actual[2] != expected[2]:
                         raise ValueError(f"stale build ID: {name}")
-                elif hashlib.sha256(packaged).digest() != hashlib.sha256(original).digest():
+                elif packaged != original and not matches_stripped_library(packaged, original_path, strip_tool):
                     raise ValueError(f"cannot prove build identity (missing build ID): {name}")
             print(f"Verified APK native MPV/SVP build identities: {abi}")
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (3, 4):
-        raise SystemExit("usage: verify_frame_transport_apk.py APK SOURCE_JNILIBS [ABI,ABI...]")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk")
+    parser.add_argument("source", type=pathlib.Path)
+    parser.add_argument("abis", nargs="?")
+    parser.add_argument("--strip-tool")
+    args = parser.parse_args()
     try:
-        verify(sys.argv[1], pathlib.Path(sys.argv[2]), set(sys.argv[3].split(",")) if len(sys.argv) == 4 else None)
+        verify(args.apk, args.source, set(args.abis.split(",")) if args.abis else None, args.strip_tool)
     except (OSError, ValueError, struct.error, zipfile.BadZipFile) as exc:
         raise SystemExit(f"APK native verification failed: {exc}")

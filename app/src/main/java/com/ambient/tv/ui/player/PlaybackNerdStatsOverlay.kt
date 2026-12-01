@@ -335,7 +335,7 @@ internal fun buildMpvNerdOverlayModel(
         snapshot.accelerationFallback?.let { add(statsNerdRow("fallback", "Fallback", it, warn = true)) }
         snapshot.shieldSoftwareStatus?.let { add(statsNerdRow("decoderStatus", "Decoder", it, warn = true)) }
         formatNerdSeconds(snapshot.cacheDurationSeconds)?.let {
-            add(statsNerdRow("bufferHealth", labels.bufferHealth, it, graphValue = (snapshot.cacheDurationSeconds)?.toDouble()?.div(1.0)))
+            add(statsNerdRow("bufferHealth", labels.bufferHealth, it, graphValue = snapshot.cacheDurationSeconds))
         }
         formatNerdByteRate(snapshot.cacheSpeedBytesPerSecond)?.let {
             add(statsNerdRow("cacheSpeed", labels.cacheSpeed, it, graphValue = (snapshot.cacheSpeedBytesPerSecond)?.toDouble()?.div(1_000_000.0)))

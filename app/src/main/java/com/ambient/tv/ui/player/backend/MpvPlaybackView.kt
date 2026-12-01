@@ -173,7 +173,7 @@ fun rememberMpvPlaybackController(
         VideoAccelerationRuntime.current(context)
     } else capabilities
     val hdrGpu = if (softwareDvAv1) mpvSoftwareDvHdr10Decision(
-        ready?.let { com.ambient.tv.ui.player.dolbyVision10CompatibleBase(it.videoCodec, it.videoDynamicRange, it.videoProfile) },
+        com.ambient.tv.ui.player.dolbyVision10CompatibleBase(ready.videoCodec, ready.videoDynamicRange, ready.videoProfile),
         displayHdr, softwareCaps, settings.mpvOutput, hdrFailure)
     else decide(mpvHdrGpuSourceStandard(declaredHdr, MpvHdrGpuSession.detectedHdr(mediaKey),
         dolbyVisionRuntime = activeSame?.dolbyVisionDetected == true))

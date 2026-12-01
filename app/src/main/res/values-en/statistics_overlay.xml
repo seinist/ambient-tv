@@ -85,4 +85,15 @@
     <string name="statistics_graph_bridge_frame">Bridge copies per frame</string>
     <string name="statistics_graph_thread_usage">Individual thread load</string>
     <string name="statistics_graph_thread_count">Observed threads</string>
+    <string name="statistics_overlays_title">Statistics overlays</string>
+    <string name="statistics_layout_title">Display and layout</string>
+    <string name="statistics_metrics_title">Metrics</string>
+    <string name="statistics_metrics_for">%1$s · Metrics</string>
+    <string name="statistics_graphs_title">Graphs</string>
+    <string name="statistics_activation_title">Activation</string>
+    <string name="statistics_configured_count">%1$d of %2$d configured</string>
+    <string name="statistics_inherited_hardware">Follow hardware overlay</string>
+    <string name="statistics_group_playback">Playback</string>
+    <string name="statistics_group_game">Gaming</string>
+    <string name="statistics_group_system">System &amp; hardware</string>
 </resources>

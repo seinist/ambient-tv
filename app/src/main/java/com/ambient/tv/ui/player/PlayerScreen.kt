@@ -401,10 +401,12 @@ private fun PlayerContent(
     var playerResizeMode by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.playerResizeMode()) }
     var aspectPreset by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.playerAspectPreset()) }
     var videoZoom by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.zoom) }
+    var panX by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.panX) }
+    var panY by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.panY) }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(exoPlayer)
     val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(exoPlayer, playerResizeMode, aspectPreset, videoZoom) {
+    LaunchedEffect(exoPlayer, playerResizeMode, aspectPreset, videoZoom, panX, panY) {
         (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)
             ?.takeIf { it.player === exoPlayer }
             ?.setVideoPresentation(
@@ -415,6 +417,7 @@ private fun PlayerContent(
                 },
                 aspectRatio = aspectPreset.ratio,
                 zoom = videoZoom,
+                panX = panX, panY = panY,
             )
     }
 
@@ -730,6 +733,7 @@ private fun PlayerContent(
             },
             aspectRatio = aspectPreset.ratio,
             zoom = videoZoom,
+                panX = panX, panY = panY,
             modifier = Modifier.fillMaxSize(),
             sourceAspectRatioHint = state.sourceAspectRatioHint,
         )
@@ -777,12 +781,14 @@ private fun PlayerContent(
                     },
                     aspectRatio = aspectPreset.ratio,
                     zoom = videoZoom,
+                panX = panX, panY = panY,
                 ),
                 sourceAspectRatio = { exoPlayer.pinchVideoAspectRatio(state.sourceAspectRatioHint) },
                 onChanged = {
                     playerResizeMode = it.playerResizeMode()
                     aspectPreset = it.playerAspectPreset()
                     videoZoom = it.zoom
+                    panX = it.panX; panY = it.panY
                 },
             ),
         )
@@ -845,9 +851,9 @@ private fun PlayerContent(
             resizeMode = playerResizeMode,
             aspectPreset = aspectPreset,
             videoZoom = videoZoom,
-            onResizeModeChange = { playerResizeMode = it },
-            onAspectPresetChange = { aspectPreset = it },
-            onVideoZoomChange = { videoZoom = it },
+            onResizeModeChange = { playerResizeMode = it; panX = 0f; panY = 0f },
+            onAspectPresetChange = { aspectPreset = it; panX = 0f; panY = 0f },
+            onVideoZoomChange = { videoZoom = it; panX = 0f; panY = 0f },
             sleepTimer = sleepTimer,
             onSleepTimerChange = { sleepTimer = it },
             onTogglePlayback = {

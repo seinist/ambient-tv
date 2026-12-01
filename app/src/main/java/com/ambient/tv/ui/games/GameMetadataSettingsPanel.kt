@@ -115,7 +115,37 @@ internal fun GameMetadataSettingsDialog(
                 enabled = options.enabled,
                 onCheckedChange = { options = options.copy(automatic = it) },
             )
+            TvSettingRow(
+                title = stringResource(R.string.game_library_global_progress_setting),
+                body = stringResource(R.string.game_library_global_progress_hint),
+                checked = options.showScanProgress,
+                onCheckedChange = { options = options.copy(showScanProgress = it) },
+            )
+            SettingsSelect(
+                label = stringResource(R.string.game_metadata_artwork_cache),
+                options = GameMetadataOptions.ARTWORK_CACHE_OPTIONS.map { mb ->
+                    SettingsSelectOption(if (mb == 0) stringResource(R.string.game_metadata_artwork_cache_auto)
+                        else if (mb >= 1024) "${mb / 1024} GiB" else "$mb MiB",
+                        options.artworkCacheMb == mb, onClick = { options = options.copy(artworkCacheMb = mb) })
+                },
+            )
             if (options.enabled) {
+                if (options.provider == GameMetadataProviderIds.LIBRETRO) TvSettingRow(
+                    title = stringResource(R.string.game_metadata_thumbnail_packs),
+                    body = stringResource(R.string.game_metadata_thumbnail_packs_hint),
+                    checked = options.downloadThumbnailPacks,
+                    onCheckedChange = { options = options.copy(downloadThumbnailPacks = it) },
+                )
+                TvSettingRow(
+                    title = stringResource(R.string.game_metadata_download_backdrops),
+                    checked = options.downloadBackdrops,
+                    onCheckedChange = { options = options.copy(downloadBackdrops = it) },
+                )
+                TvSettingRow(
+                    title = stringResource(R.string.game_metadata_download_title_screens),
+                    checked = options.downloadTitleScreens,
+                    onCheckedChange = { options = options.copy(downloadTitleScreens = it) },
+                )
                 SettingsSelect(
                     label = stringResource(R.string.game_metadata_settings_region),
                     options = listOf("eu" to R.string.game_metadata_region_eu,

@@ -39,6 +39,13 @@ internal class GameProviderThrottle(private val now: () -> Long = providerMonoto
     }
 
     @Synchronized
+    fun cooldownRemaining(scope: String): Long {
+        val time = now()
+        val cooldown = states[scope]?.cooldown ?: return 0L
+        return if (cooldown > time) cooldown - time else 0L
+    }
+
+    @Synchronized
     fun recordInterval(scope: String, millis: Long) {
         require(millis in 250..60_000)
         val state = states.getOrPut(scope) { State() }

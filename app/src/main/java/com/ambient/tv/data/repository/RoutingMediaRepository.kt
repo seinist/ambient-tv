@@ -1,5 +1,7 @@
 package com.ambient.tv.data.repository
 
+import kotlinx.coroutines.launch
+
 import com.ambient.tv.data.emby.EmbyBackend
 import com.ambient.tv.data.emby.EmbyRepository
 import com.ambient.tv.data.dlna.DlnaKeys
@@ -37,7 +39,12 @@ class RoutingMediaRepository @Inject constructor(
     }
     private fun forIds(ids: List<String>): MediaRepository = ids.firstOrNull()?.let(::forId) ?: plex
 
-    override suspend fun restoreCache() { plex.restoreCache(); jellyfin.restoreCache(); emby.restoreCache() }
+    override suspend fun restoreCache() = kotlinx.coroutines.coroutineScope {
+        launch { plex.restoreCache() }
+        launch { jellyfin.restoreCache() }
+        launch { emby.restoreCache() }
+        Unit
+    }
     override fun refreshCaches() { plex.refreshCaches(); jellyfin.refreshCaches(); emby.refreshCaches() }
     override fun cachedSectionPreview(sectionKey: String, sort: String, limit: Int) = forId(sectionKey).cachedSectionPreview(sectionKey, sort, limit)
     override fun cachedChildren(ratingKey: String) = forId(ratingKey).cachedChildren(ratingKey)

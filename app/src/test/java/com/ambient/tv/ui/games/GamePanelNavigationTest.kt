@@ -45,6 +45,31 @@ class GamePanelNavigationTest {
         assertEquals("entry:osd", nav.restoreKey)
     }
 
+    @Test fun gameStatisticsPagesKeepTheCardAndGraphOrigins() {
+        val nav = PlayerPanelNavigation()
+        val game = GamePanelNavigation(nav)
+        val root = com.ambient.tv.ui.player.StatisticsPanelDestination()
+        val card = com.ambient.tv.ui.player.StatisticsPanelDestination(
+            com.ambient.tv.ui.player.StatisticsPanelSection.CARD, com.ambient.tv.ui.player.StatisticsCardKind.GAME)
+        val graphs = card.child(com.ambient.tv.ui.player.StatisticsPanelSection.GRAPHS)
+        game.open(GamePanel.OSD_INFO)
+        nav.fromOrigin("entry:statistics", false) { game.openStatistics(root) }
+        nav.fromOrigin("entry:game", false) { game.openStatistics(card) }
+        nav.fromOrigin("entry:graphs", false) { game.openStatistics(graphs) }
+        assertEquals(4, nav.depth)
+        val old = game.page
+        game.back()
+        assertEquals(card, game.page?.statistics)
+        game.back(old)
+        assertEquals(card, game.page?.statistics)
+        assertEquals("entry:graphs", nav.restoreKey)
+        game.back()
+        assertEquals(root, game.page?.statistics)
+        game.back()
+        assertEquals(GamePanel.OSD_INFO, game.panel)
+        assertEquals("entry:statistics", nav.restoreKey)
+    }
+
     @Test fun directPictureDoesNotInventASettingsParent() {
         val navigation = PlayerPanelNavigation()
         val game = GamePanelNavigation(navigation)

@@ -105,6 +105,33 @@ class CompanionSettingsCompletenessTest {
         assertEquals(60, accounts.performanceGraphWindowSeconds)
     }
 
+    @Test fun combinedStatisticsCardsTravelThroughPortableOptions() {
+        val sender = preferences().apply { statisticsCardsCombined = true }
+        val receiver = preferences()
+        send(snapshot(sender), receiver, "preferences")
+        assertTrue(receiver.statisticsCardsCombined)
+        sender.statisticsCardsCombined = false
+        send(snapshot(sender), receiver, "preferences")
+        assertFalse(receiver.statisticsCardsCombined)
+    }
+
+    @Test fun handheldZoomPreferencesTravelWithPortableSettings() {
+        val target = preferences()
+        val incoming = source().copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras(
+            handheldVideoZoomGestures = false, handheldVideoZoomSnap = false,
+            handheldVideoAutoFill = true, handheldVideoKeepZoom = true)))
+        send(incoming, target, "preferences")
+        assertFalse(target.handheldVideoZoomGestures)
+        assertFalse(target.handheldVideoZoomSnap)
+        assertTrue(target.handheldVideoAutoFill)
+        assertTrue(target.handheldVideoKeepZoom)
+        val exported = snapshot(target).extras?.portable
+        assertEquals(false, exported?.handheldVideoZoomGestures)
+        assertEquals(true, exported?.handheldVideoKeepZoom)
+        receive("""{"schemaVersion":79,"exportedAtEpochMs":0}""", target)
+        assertTrue(target.handheldVideoAutoFill)
+    }
+
     @Test fun minimalNextUpLayoutTravelsAsAPortablePreferenceAndOmittedValuesStayOmitted() {
         val target = preferences()
         fun incoming(minimal: Boolean) = source().copy(extras = SettingsBackupExtras(
@@ -236,8 +263,18 @@ class CompanionSettingsCompletenessTest {
 
         for (device in listOf(false, true)) {
             val target = preferences().apply { imageCacheMb = 256; tvheadendHtspPort = 10002 }
+            val before = requireNotNull(snapshot(target).extras?.portable)
             val restored = send(incoming, target, device = device)
-            assertEquals(portable.copy(gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList()), restored.extras?.portable)
+            assertEquals(portable.copy(
+                handheldVideoZoomGestures = before.handheldVideoZoomGestures, handheldVideoZoomSnap = before.handheldVideoZoomSnap,
+                handheldVideoAutoFill = before.handheldVideoAutoFill, handheldVideoKeepZoom = before.handheldVideoKeepZoom,
+                statisticsCardPositions = before.statisticsCardPositions, statisticsCardLevels = before.statisticsCardLevels,
+                statisticsCardMetrics = before.statisticsCardMetrics, statisticsCardActivation = before.statisticsCardActivation,
+                statisticsCardOptions = before.statisticsCardOptions, statisticsProfiles = before.statisticsProfiles,
+                youtubeNextUpStillWatching = before.youtubeNextUpStillWatching,
+                nextUpConfirmationTimeoutSeconds = before.nextUpConfirmationTimeoutSeconds,
+                smartTubeNextUp = before.smartTubeNextUp, monogramNextUp = before.monogramNextUp,
+                gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList()), restored.extras?.portable)
             assertEquals(setOf("jellyfin"), target.allContinueSystems)
             assertFalse(target.filterBarShown)
             assertTrue(target.launcherIntegrationEnabled)

@@ -175,19 +175,28 @@ internal fun statisticsCardSelection(prefs: AppPreferences, kind: StatisticsCard
     StatisticsCardSelection(prefs.statisticsCardLevel(kind.key), statisticsMetrics(kind), prefs.statisticsCardMetricIds(kind.key))
 
 @Composable
-internal fun StatisticsCardDetailControl(prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false) {
+internal fun StatisticsCardDetailControl(
+    prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false,
+    onOpenMetrics: (() -> Unit)? = null, metricsOnly: Boolean = false,
+) {
     val level = prefs.statisticsCardLevel(kind.key)
     val levels = listOf(R.string.performance_osd_compact, R.string.performance_osd_normal,
         R.string.performance_osd_detailed, R.string.statistics_detail_full, R.string.statistics_detail_custom)
     val options = levels.mapIndexed { i, label -> i.toString() to stringResource(label) }
     val label = stringResource(R.string.statistics_detail_for, stringResource(kind.title))
     val change: (String) -> Unit = { key -> key.toIntOrNull()?.let { prefs.setStatisticsCardLevel(kind.key, it) } }
-    if (inSettings) SettingsSelect(label = label, icon = Icons.Filled.Tune,
-        options = options.map { (key, text) -> SettingsSelectOption(text, key == level.toString(), { change(key) }) })
-    else PlayerDropUpSelector(icon = Icons.Filled.Tune, label = label,
-        value = options.first { it.first == level.toString() }.second, options = options,
-        selectedKey = level.toString(), onSelected = change)
+    if (!metricsOnly) {
+        if (inSettings) SettingsSelect(label = label, icon = Icons.Filled.Tune,
+            options = options.map { (key, text) -> SettingsSelectOption(text, key == level.toString(), { change(key) }) })
+        else PlayerDropUpSelector(icon = Icons.Filled.Tune, label = label,
+            value = options.first { it.first == level.toString() }.second, options = options,
+            selectedKey = level.toString(), onSelected = change)
+    }
     if (level != 4) return
+    if (!metricsOnly && onOpenMetrics != null) {
+        StatisticsNavigationEntry(stringResource(R.string.statistics_metrics_title), "", inSettings, onOpenMetrics)
+        return
+    }
     val selection = statisticsCardSelection(prefs, kind)
     val specs = statisticsMetrics(kind)
     val selected = specs.filter { selection.shows(it.id) }.map { it.id }.toSet()
@@ -203,8 +212,7 @@ internal fun StatisticsCardDetailControl(prefs: AppPreferences, kind: Statistics
 }
 
 /** New cards can be enabled independently; missing settings follow the legacy overlay. */
-@Composable
-internal fun StatisticsAuxiliaryCardControls(prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false) {
+internal fun statisticsAuxiliaryEnabled(prefs: AppPreferences, kind: StatisticsCardKind): Boolean {
     val legacy = when (kind) {
         StatisticsCardKind.MOONLIGHT -> prefs.performanceOsdMode != 0
         StatisticsCardKind.CORES -> prefs.performanceOsdMode != 0 && prefs.statisticsCardLevel("hardware") in 2..3
@@ -213,12 +221,19 @@ internal fun StatisticsAuxiliaryCardControls(prefs: AppPreferences, kind: Statis
         StatisticsCardKind.TRANSPORT -> prefs.performanceOsdMode != 0
         else -> false
     }
-    val enabled = prefs.statisticsCardEnabled(kind.key, legacy)
-    val title = stringResource(kind.title)
+    return prefs.statisticsCardEnabled(kind.key, legacy)
+}
+
+@Composable
+internal fun StatisticsAuxiliaryCardControls(
+    prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false, activationOnly: Boolean = false,
+) {
+    val enabled = statisticsAuxiliaryEnabled(prefs, kind)
+    val title = stringResource(if (activationOnly) R.string.statistics_activation_title else kind.title)
     val change = { prefs.setStatisticsCardEnabled(kind.key, !enabled) }
     if (inSettings) TvSettingRow(title = title, body = "", checked = enabled, onCheckedChange = { change() })
     else PlayerPanelEntry(Icons.Filled.Tune, title, stringResource(if (enabled) R.string.player_on else R.string.player_off), change)
-    if (enabled) {
+    if (enabled && !activationOnly) {
         StatisticsCardPositionControl(prefs, kind, inSettings)
         StatisticsCardDetailControl(prefs, kind, inSettings)
         StatisticsAdditionalGraphControls(prefs, kind, inSettings)

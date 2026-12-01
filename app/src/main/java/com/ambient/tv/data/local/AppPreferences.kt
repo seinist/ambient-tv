@@ -112,7 +112,6 @@ class AppPreferences @Inject constructor(
         }
 
     init {
-        migrateSourceNextUp()
         if (!prefs.getBoolean(KEY_SYSTEM_NAMES_LABEL_CLEANUP, false)) {
             val stored = systemNames
             val cleaned = SystemNameOverrides.withoutLegacyLabelCopies(stored)
@@ -1893,14 +1892,6 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt("next_up_confirmation_timeout_seconds", 60).takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60
         set(value) = prefs.edit { putInt("next_up_confirmation_timeout_seconds", value.takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60) }
 
-    private fun migrateSourceNextUp() {
-        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
-        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
-        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
-            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
-        )
-    }
-
     private fun legacySourceNextUp() = SourceNextUpSettings(
         enabled = nextUpEnabled, overlayEnabled = nextUpOverlayEnabled,
         minimalEnabled = nextUpMinimalEnabled, leadSeconds = nextUpLeadSeconds,
@@ -1916,6 +1907,14 @@ class AppPreferences @Inject constructor(
         get() = runCatching { json.decodeFromString<MonogramNextUpSettings>(prefs.getString("monogram_next_up", "{}") ?: "{}") }
             .getOrDefault(MonogramNextUpSettings()).normalized()
         set(value) = prefs.edit { putString("monogram_next_up", json.encodeToString(value.normalized())) }
+
+    init {
+        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
+        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
+        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
+            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
+        )
+    }
 
     fun nextUpMinimalForSource(source: String): Boolean = when (source) {
         "youtube" -> smartTubeNextUp.minimalEnabled
@@ -2084,6 +2083,22 @@ class AppPreferences @Inject constructor(
     var playerBackMinimizes: Boolean
         get() = prefs.getBoolean(KEY_PLAYER_BACK_MINIMIZES, false)
         set(value) = prefs.edit { putBoolean(KEY_PLAYER_BACK_MINIMIZES, value) }
+
+    var handheldVideoZoomGestures: Boolean
+        get() = prefs.getBoolean("handheld_video_zoom_gestures", true)
+        set(value) = prefs.edit { putBoolean("handheld_video_zoom_gestures", value) }
+
+    var handheldVideoZoomSnap: Boolean
+        get() = prefs.getBoolean("handheld_video_zoom_snap", true)
+        set(value) = prefs.edit { putBoolean("handheld_video_zoom_snap", value) }
+
+    var handheldVideoAutoFill: Boolean
+        get() = prefs.getBoolean("handheld_video_auto_fill", false)
+        set(value) = prefs.edit { putBoolean("handheld_video_auto_fill", value) }
+
+    var handheldVideoKeepZoom: Boolean
+        get() = prefs.getBoolean("handheld_video_keep_zoom", false)
+        set(value) = prefs.edit { putBoolean("handheld_video_keep_zoom", value) }
 
     /** Live TV teletext subtitles: "off", "auto" or a decimal page such as "150". */
     var teletextSubtitleChoice: String

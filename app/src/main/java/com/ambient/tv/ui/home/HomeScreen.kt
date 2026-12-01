@@ -261,7 +261,7 @@ fun HomeScreen(
     val parkInitialFocus = when (val state = uiState) {
         HomeUiState.LoadingLibrary, is HomeUiState.Waking -> true
         is HomeUiState.Loaded -> state.initialFocusTarget == HomeInitialFocusTarget.RESOLVING ||
-            (state.loading && (state.rowKeys.isEmpty() || state.initialFocusTarget != HomeInitialFocusTarget.NONE))
+            (state.loading && state.rowKeys.isEmpty())
         else -> false
     }
     com.ambient.tv.ui.common.BrowseFocusContentIdentity((uiState as? HomeUiState.Loaded)?.playbackReturnRevision ?: 0,
@@ -365,8 +365,8 @@ fun HomeScreen(
     // The overview's focus backdrop runs behind its header too, like the library pages: no dark
     // strip above the rows, the header actions sit on the artwork beside the title.
     val overviewRowsScrolling = remember { MutableStateFlow(false) }
-    // Offline sources are marked on the hero badges and row titles; nothing is inserted above
-    // the hero, so a source going offline never moves Home's layout.
+    // System overviews retain offline badges; Home omits unavailable shelves. The shared
+    // connection status remains independent of the hero and visible rows.
     val offlineMarkers = rememberOfflineMarkers(
         (uiState as? HomeUiState.Loaded)?.savedLiveSources?.keys.orEmpty())
     Box(Modifier.fillMaxSize().claimBrowseStartupFocusOnInput(startupFocus)) {
@@ -737,8 +737,8 @@ internal fun LibraryContent(
     startupFocus: com.ambient.tv.ui.common.BrowseStartupFocusGate? = null,
     onGameInfo: ((String) -> Unit)? = null,
 ) {
-    // Keep partial rows out of the focus tree until the initial library load settles.
-    if (state.loading && (state.rowKeys.isEmpty() || state.initialFocusTarget != HomeInitialFocusTarget.NONE)) {
+    // A pending focus target or connection must not keep an available cached shelf uncomposed.
+    if (state.loading && state.rowKeys.isEmpty()) {
         LoadingRows(loadingRowStyles, loadingRowsMonogram)
         return
     }

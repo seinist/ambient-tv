@@ -832,6 +832,22 @@ private fun TelegramPlaybackContent(
                         (position + BackgroundPlaybackSession.seekJumpMs(10_000L)).coerceIn(0, duration))
                     controlsVisible = true
                 }),
+                pinchZoom = if (ownsSession && media.kind == TelegramMediaKind.VIDEO) com.ambient.tv.ui.common.PlayerPinchZoom(
+                    key = media.mediaKey,
+                    enabled = panel == UnifiedPlayerPanel.NONE,
+                    presentation = presentation,
+                    sourceAspectRatio = {
+                        when (val active = BackgroundPlaybackSession.activeHandle()) {
+                            is com.ambient.tv.ui.player.Media3PlaybackHandle -> active.player.videoSize.let { size ->
+                                if (size.width > 0 && size.height > 0) size.width * size.pixelWidthHeightRatio / size.height else metadata.sourceAspectRatioHint
+                            }
+                            is com.ambient.tv.ui.player.backend.MpvPlaybackController -> active.videoAspectRatio()
+                            is com.ambient.tv.ui.player.backend.VlcPlaybackController -> active.videoAspectRatio()
+                            else -> metadata.sourceAspectRatioHint
+                        }
+                    },
+                    onChanged = BackgroundPlaybackSession::setVideoPresentation,
+                ) else null,
             )
             PublishPlayerOsd(
                 TelegramOsd(
@@ -892,11 +908,11 @@ private fun TelegramPlaybackContent(
                     zoomFactor = presentation.zoom,
                     speed = trackControls.speed,
                     onScalingChanged = { next -> BackgroundPlaybackSession.setVideoPresentation(
-                        presentation.copy(resizeMode = videoResizeMode(next))) },
+                        presentation.copy(resizeMode = videoResizeMode(next), panX = 0f, panY = 0f)) },
                     onAspectChanged = { next -> BackgroundPlaybackSession.setVideoPresentation(
-                        presentation.copy(aspectRatio = videoAspectRatio(next))) },
+                        presentation.copy(aspectRatio = videoAspectRatio(next), panX = 0f, panY = 0f)) },
                     onZoomChanged = { next -> BackgroundPlaybackSession.setVideoPresentation(
-                        presentation.copy(zoom = next)) },
+                        BackgroundPlaybackSession.videoPresentation.value.copy(zoom = next, panX = 0f, panY = 0f)) },
                     onSpeedChanged = trackControls.onSpeedChanged,
                     audioOptions = trackControls.audio,
                     selectedAudio = trackControls.selectedAudio,

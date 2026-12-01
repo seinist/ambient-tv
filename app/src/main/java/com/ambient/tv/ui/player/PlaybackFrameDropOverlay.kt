@@ -142,15 +142,19 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val playback by BackgroundPlaybackSession.snapshot.collectAsState()
     val handle = BackgroundPlaybackSession.activeHandle()
     val session = playbackProfileAudio(handle)
+    val visibility = remember { MutableTransitionState(false) }
+    val supported = playback.metadata?.hasVideo == true && session?.audioOnly != true &&
+        (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
+    // The host also exists without a playback session. Do not initialize diagnostics (or
+    // resolve application preferences) in that case; retain only an already-running fade.
+    if (!supported && !visibility.currentState && !visibility.targetState) return
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val selection = statisticsCardSelection(prefs, StatisticsCardKind.DROPS)
     val graphMode = prefs.statisticsGraphMode("drops", if (session?.showFrameDropHistory == true) 1 else 0)
     val graphRequested = graphMode != 0
-    val visibility = remember { MutableTransitionState(false) }
-    visibility.targetState = (selection.hasMetrics || graphRequested) && (visible || session?.showFrameDropOverlay == true) &&
-        playback.metadata?.hasVideo == true && session?.audioOnly != true &&
-        (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
+    visibility.targetState = supported && (selection.hasMetrics || graphRequested) &&
+        (visible || session?.showFrameDropOverlay == true)
     if (!visibility.currentState && !visibility.targetState) return
     val frameSource = rememberSharedFrameDropSource()
     DisposableEffect(frameSource) {
@@ -191,8 +195,11 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         val deviation = (if (smoothed?.estimated == true) "≈" else "") + formatFrameFpsDeviation(smoothed?.deviationFps, locale)
         stringResource(R.string.player_frame_drop_fps_deviation, deviation, formatFrameTargetFps(targetFps, locale))
     }
-    val availableGraphs = listOfNotNull("drops".takeIf { historyPoints.any { it.percent != null } },
-        "deficit".takeIf { deficitPoints.any { it.percent != null } })
+    // An explicitly selected graph remains visible during warm-up or missing decoder counters,
+    // showing gaps rather than zero. Automatic/issue modes still use measured availability.
+    val availableGraphs = if (graphMode == 1 || graphMode == 2) listOf("drops", "deficit")
+        else listOfNotNull("drops".takeIf { historyPoints.any { it.percent != null } },
+            "deficit".takeIf { deficitPoints.any { it.percent != null } })
     val graphs = selectedStatisticsGraphs(graphMode, availableGraphs,
         availableGraphs.filter { prefs.statisticsGraphSelected("drops", it, it == "drops") }.toSet(),
         availableGraphs.toSet(), setOfNotNull("drops".takeIf { (smoothed?.counterDropPercent ?: 0.0) >= 1.0 },
