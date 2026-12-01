@@ -26,6 +26,7 @@
 #include "svp_ahb_field_reference.h"
 #include "svp_avframe_reuse.h"
 #include "svp_vk_job_views.h"
+#include "svp_vk_pool_views.h"
 #include "svp_mc_acquire_match.h"
 #include "svp_mc_submit_retry.h"
 #include "svp_mc_weave_key.h"
@@ -39,7 +40,7 @@
 struct svp_mc_job {
     AmbientSvpAhbJob *job;
     AVFrame *frame;
-    VkImageView view,uv_view;
+    SvpVkViewLease view,uv_view;
 };
 struct svp_mc_state {
     void *lib;
@@ -81,6 +82,7 @@ struct svp_mc_state {
     PFN_vkDestroyImageView destroy_view;
     // Bounded reusable FFmpeg headers, not extra GPU frames or decoder pictures.
     AVFrame *out_scratch;
+    SvpVkPoolViews pool_views;
     struct svp_mc_job jobs[MC_SLOTS];
 };
 struct svp_mc_driver {
@@ -96,11 +98,11 @@ static unsigned svp_mc_reap(struct svp_mc_state *s,unsigned *retired)
         struct svp_mc_job *j=&s->jobs[i];
         if (!j->job) continue;
         if (s->release(j->job,VK_NULL_HANDLE)==1) {
-            s->destroy_view(s->vkdev->act_dev,j->view,NULL);
-            if (j->uv_view) s->destroy_view(s->vkdev->act_dev,j->uv_view,NULL);
+            svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&j->view);
+            svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&j->uv_view);
             // Only confirmed retirement allows dropping the retained image reference.
             svp_avframe_reset(j->frame);
-            j->job=NULL;j->view=VK_NULL_HANDLE;j->uv_view=VK_NULL_HANDLE;
+            j->job=NULL;
             done++;
         } else n++;
     }
@@ -203,6 +205,15 @@ bool mp_svp_mediacodec_weave_incomplete(AVBufferRef *device)
     svp_mc_weave_reset(s);
     return true;
 }
+static void svp_mc_drop_pool(struct svp_mc_state *s)
+{
+    if(!s->frames) return;
+    // The pinned FFmpeg internal AVBufferPool owns every allocated image
+    // until its destruction. Busy entries survive only with job frame refs;
+    // destroy idle views BEFORE releasing the pool, even on failed reconfigure.
+    svp_vk_pool_views_invalidate(&s->pool_views,s->vkdev->act_dev,s->destroy_view);
+    av_buffer_unref(&s->frames);
+}
 static void svp_mc_free_state(struct svp_mc_state *s)
 {
     if (!s) return;
@@ -219,7 +230,7 @@ static void svp_mc_free_state(struct svp_mc_state *s)
     // The stuck-job early return above deliberately keeps all frame refs alive.
     for (unsigned i=0;i<MC_SLOTS;i++) av_frame_free(&s->jobs[i].frame);
     av_frame_free(&s->out_scratch);
-    av_buffer_unref(&s->frames);
+    svp_mc_drop_pool(s);
     if (s->surface && s->vm) {
         JNIEnv *env=NULL;
         bool detach=false;
@@ -293,7 +304,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
         }
     }
     uint8_t *path=NULL;
-    if(s && s->field_reference){free(s->field_reference);s->field_reference=NULL;av_buffer_unref(&s->frames);}
+    if(s && s->field_reference){free(s->field_reference);s->field_reference=NULL;svp_mc_drop_pool(s);}
     if(avctx->priv_data && av_opt_get(avctx->priv_data,"ambient_field_reference",0,&path)>=0){
         if(path && *path){
             if(!s){
@@ -304,7 +315,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
             if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement || (s->certified_fields && !s->half_field_audit)){
                 av_free(path);return -1;
             }
-            av_buffer_unref(&s->frames);
+            svp_mc_drop_pool(s);
             FILE *f=fopen((const char*)path,"rb");
             s->field_reference=svp_field_reference_read(f);
             if(f)fclose(f);
@@ -495,7 +506,7 @@ static bool svp_mc_pool(struct svp_mc_state *s,unsigned w,unsigned h,bool high)
     if (av_hwframe_ctx_init(ref)<0 || !v->lock_frame || !v->unlock_frame) {
         av_buffer_unref(&ref);return false;
     }
-    av_buffer_unref(&s->frames);
+    svp_mc_drop_pool(s);
     s->frames=ref;s->width=w;s->height=h;s->high_depth=high;s->transport_reported=false;
     return true;
 }
@@ -778,7 +789,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     struct svp_mc_job *pending=&s->jobs[slot];
     AVFrame *out=svp_avframe_empty(&s->out_scratch);
     AVFrame *retained=svp_avframe_empty(&pending->frame);
-    VkImageView view=VK_NULL_HANDLE,uv_view=VK_NULL_HANDLE;
+    SvpVkViewLease view={0},uv_view={0};
     AmbientSvpMediaFrame *frame=NULL;
     AmbientSvpAhbJob *job=NULL;
     if (!out || !retained || av_hwframe_get_buffer(s->frames,out,0)<0) goto fail;
@@ -790,11 +801,13 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     VkFormat uv_format=high?VK_FORMAT_R16G16_UNORM:VK_FORMAT_R8G8_UNORM;
     if (!vkf || !vkf->img[0] || v->format[0]!=format ||
         (s->raw_planes?(!vkf->img[1] || vkf->img[2] || v->format[1]!=uv_format):vkf->img[1]!=VK_NULL_HANDLE)) goto fail;
-    view=svp_vk_create_2d_view(s->vkdev->act_dev,s->create_view,vkf->img[0],format,VK_IMAGE_ASPECT_COLOR_BIT);
-    if (!view) goto fail;
+    view=svp_vk_pool_view_get(&s->pool_views,s->vkdev->act_dev,s->create_view,s->destroy_view,
+        vkf->img[0],format,VK_IMAGE_ASPECT_COLOR_BIT);
+    if (!view.view) goto fail;
     if (s->raw_planes) {
-        uv_view=svp_vk_create_2d_view(s->vkdev->act_dev,s->create_view,vkf->img[1],uv_format,VK_IMAGE_ASPECT_COLOR_BIT);
-        if (!uv_view) goto fail;
+        uv_view=svp_vk_pool_view_get(&s->pool_views,s->vkdev->act_dev,s->create_view,s->destroy_view,
+            vkf->img[1],uv_format,VK_IMAGE_ASPECT_COLOR_BIT);
+        if (!uv_view.view) goto fail;
     }
     // The job only pins hardware storage and views until GPU retirement.
     // Attach decoder metadata to the published output, not the retained frame.
@@ -807,7 +820,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         svp_mc_backpressure,s,svp_mc_sleep,200,expected,tolerance,s->width,s->height,s->certified_fields);
     if (!frame) goto fail;
     struct svp_mc_submit_context submission={
-        .s=s,.fc=fc,.v=v,.vkf=vkf,.view=view,.uv_view=uv_view,
+        .s=s,.fc=fc,.v=v,.vkf=vkf,.view=view.view,.uv_view=uv_view.view,
         .frame=&frame,.job=&job,.depth=depth,.siting=siting,.high=high,
         .full_range=src->color_range==AVCOL_RANGE_JPEG,
     };
@@ -855,8 +868,8 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     return role;
 fail:
     if (frame) s->discard(frame);
-    if (view) s->destroy_view(s->vkdev->act_dev,view,NULL);
-    if (uv_view) s->destroy_view(s->vkdev->act_dev,uv_view,NULL);
+    svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&view);
+    svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&uv_view);
     // This label is reachable only before successful submission. Do not retain
     // failed acquisitions, metadata or GPU frame references in reusable headers.
     svp_avframe_reset(retained);svp_avframe_reset(out);

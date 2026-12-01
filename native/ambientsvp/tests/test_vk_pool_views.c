@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+#include <assert.h>
+#include <stdint.h>
+#include "svp_vk_pool_views.h"
+
+static unsigned created,destroyed;
+static bool live[50000],fail;
+static VKAPI_ATTR VkResult VKAPI_CALL create(VkDevice device,const VkImageViewCreateInfo *info,
+    const VkAllocationCallbacks *allocator,VkImageView *out)
+{
+    (void)device;assert(!allocator && info->image);
+    if(fail)return VK_ERROR_OUT_OF_HOST_MEMORY;
+    assert(++created<sizeof(live)/sizeof(*live));
+    live[created]=true;*out=(VkImageView)(uintptr_t)created;return VK_SUCCESS;
+}
+static VKAPI_ATTR void VKAPI_CALL destroy(VkDevice device,VkImageView view,const VkAllocationCallbacks *allocator)
+{
+    (void)device;assert(!allocator && live[(uintptr_t)view]);
+    live[(uintptr_t)view]=false;destroyed++;
+}
+static SvpVkViewLease get(SvpVkPoolViews *cache,unsigned image,VkFormat format,VkImageAspectFlags aspect)
+{ return svp_vk_pool_view_get(cache,VK_NULL_HANDLE,create,destroy,(VkImage)(uintptr_t)image,format,aspect); }
+static void release(SvpVkViewLease *lease)
+{ svp_vk_pool_view_release(VK_NULL_HANDLE,destroy,lease);assert(!lease->view && !lease->entry); }
+static void invalidate(SvpVkPoolViews *cache)
+{ svp_vk_pool_views_invalidate(cache,VK_NULL_HANDLE,destroy); }
+int main(void)
+{
+    for(unsigned round=0;round<1000;round++) {
+        SvpVkPoolViews cache={0};
+        SvpVkViewLease old=get(&cache,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_PLANE_0_BIT);
+        VkImageView old_view=old.view;
+        for(unsigned i=0;i<100;i++) {
+            SvpVkViewLease hit=get(&cache,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_PLANE_0_BIT);
+            assert(hit.view==old_view);release(&hit);
+        }
+        SvpVkViewLease plane=get(&cache,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_PLANE_1_BIT);
+        assert(plane.view!=old_view);release(&plane);
+        SvpVkViewLease depth=get(&cache,1,VK_FORMAT_R16_UNORM,VK_IMAGE_ASPECT_PLANE_0_BIT);
+        assert(depth.view!=old_view);release(&depth);
+        invalidate(&cache);assert(live[(uintptr_t)old_view]);
+        SvpVkViewLease fresh=get(&cache,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_PLANE_0_BIT);
+        assert(fresh.view!=old_view);release(&old);assert(!live[(uintptr_t)old_view]);
+        release(&fresh);
+        unsigned before=created;
+        fresh=get(&cache,1,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_PLANE_0_BIT);
+        assert(created==before);release(&fresh);
+        SvpVkViewLease leases[SVP_VK_POOL_VIEWS+1];
+        for(unsigned i=0;i<SVP_VK_POOL_VIEWS+1;i++) {
+            leases[i]=get(&cache,i+2,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_PLANE_0_BIT);
+            assert(leases[i].view && (!!leases[i].entry==(i<SVP_VK_POOL_VIEWS)));
+        }
+        fail=true;assert(!get(&cache,100,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_PLANE_0_BIT).view);fail=false;
+        invalidate(&cache);
+        for(unsigned i=0;i<SVP_VK_POOL_VIEWS+1;i++) {
+            assert(live[(uintptr_t)leases[i].view]);release(&leases[i]);release(&leases[i]);
+        }
+        invalidate(&cache);assert(created==destroyed);
+    }
+    return 0;
+}

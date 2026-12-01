@@ -220,7 +220,7 @@ jobs:
           # The host fixture calls no Android API; only the opaque window type is needed.
           printf 'typedef struct ANativeWindow ANativeWindow;\n' > "$tmp/android/native_window.h"
           jdk="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
-          for test in test_vk_job_views test_mc_acquire_match test_mc_submit_retry test_mc_weave_key; do
+          for test in test_vk_job_views test_vk_pool_views test_mc_acquire_match test_mc_submit_retry test_mc_weave_key; do
             cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
               -I native/ambientsvp/include -I "$tmp" -I "$jdk/include" -I "$jdk/include/linux" \
               "native/ambientsvp/tests/$test.c" -o "$tmp/$test"
