@@ -1946,37 +1946,23 @@ class VlcPlaybackController(
         val sampleSeconds = mpvRenderSampleSeconds(false, videoImagePreferences(context).frameDropTestSeconds)
         val keepChecking = effective.svpMode != "off"
         val task = object : Runnable {
-            var steadySeconds = 0
-            var baselineLostPictures: Long? = null
+            val window = VlcRenderSampleWindow(sampleSeconds.toInt())
 
             override fun run() {
                 if (!desiredPlayWhenReady || !isPlayingNow() || renderCheckSignature != signature) {
                     renderCheckTask = null
                     return
                 }
-                if (com.ambient.tv.ui.player.PlaybackOutputTransition.active() || openingOrRestarting) {
-                    steadySeconds = 0
-                    baselineLostPictures = null
+                if (com.ambient.tv.ui.player.PlaybackOutputTransition.active() || !frameDropSampleEligible()) {
+                    window.reset()
                     renderCheckHandler.postDelayed(this, 1_000L)
                     return
                 }
                 val sourceFps = runCatching { VlcMediaCounterReader.videoFps(trackAccess.currentVideoTrack) }.getOrNull()
                 val fps = vlcRenderSampleFps(sourceFps, configuredSvpMode, configuredSvpRate)
                 val lost = readRuntimeCounters { VlcMediaCounterReader.int(it, "lostPictures") }?.toLong()
-                if (fps == null || lost == null) {
-                    renderCheckHandler.postDelayed(this, 1_000L)
-                    return
-                }
-                steadySeconds++
-                if (steadySeconds == 3) baselineLostPictures = lost
-                if (steadySeconds < 3 + sampleSeconds.toInt()) {
-                    renderCheckHandler.postDelayed(this, 1_000L)
-                    return
-                }
-                val dropped = lost - (baselineLostPictures ?: lost)
-                if (dropped < 0L) {
-                    steadySeconds = 0
-                    baselineLostPictures = null
+                val dropped = window.observe(frameDropSampleGeneration(), lost.takeIf { fps != null })
+                if (fps == null || dropped == null) {
                     renderCheckHandler.postDelayed(this, 1_000L)
                     return
                 }
@@ -1992,8 +1978,6 @@ class VlcPlaybackController(
                     renderCheckTask = null
                     return
                 }
-                steadySeconds = 3
-                baselineLostPictures = lost
                 renderCheckHandler.postDelayed(this, 1_000L)
             }
         }
@@ -2115,9 +2099,11 @@ class VlcPlaybackController(
     internal fun frameDropSampleGeneration(): Int = frameDropSamples.generation
 
     /** Reopens and priming can move counters before ordinary playback has resumed. */
-    fun frameDropSampleReady(): Boolean = !released && prepared && !openingOrRestarting &&
+    private fun frameDropSampleEligible(): Boolean = !released && prepared && !openingOrRestarting &&
         pendingRestorePositionMs == null && pauseAfterRestorePositionMs == null && !dvPrimeActive &&
-        !frameDropSamples.buffering && !ended && errorMessage == null && isPlayingNow()
+        !frameDropSamples.buffering && !ended && errorMessage == null
+
+    fun frameDropSampleReady(): Boolean = frameDropSampleEligible() && isPlayingNow()
 
     internal fun liveSyncSample(): com.ambient.tv.ui.player.LiveSyncSample? {
         if (!liveStream || audioOnly || userVideoDisabled || !frameDropSampleReady() ||
