@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,11 +124,16 @@ private fun DrawScope.drawOverlayScrollbar(scroll: Int, max: Int, topLeft: Offse
     }
 }
 
+// Input gesture state is not rendered and belongs to the event callbacks.
+private class ScrollbarInputState {
+    var horizontalPress: Key? = null
+}
+
 /** Horizontal entry only: Left returns to content, Right reaches adjacent or registered actions. */
 @Composable
 private fun InteractiveScrollbar(
-    scroll: Int,
-    max: Int,
+    canFocus: Boolean,
+    scrollGeometry: () -> Long,
     modifier: Modifier,
     contentFocus: FocusRequester? = null,
     actionsFocus: FocusRequester? = null,
@@ -136,7 +142,7 @@ private fun InteractiveScrollbar(
     reverseLayout: () -> Boolean = { false },
 ) {
     var focused by remember { mutableStateOf(false) }
-    var horizontalPress by remember { mutableStateOf<Key?>(null) }
+    val input = remember { ScrollbarInputState() }
     val scope = rememberCoroutineScope()
     val scrollbarDescription = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.common_scrollbar)
     val currentViewportSize by rememberUpdatedState(viewportSize)
@@ -170,8 +176,8 @@ private fun InteractiveScrollbar(
         .focusGroup()
         .onFocusChanged {
             focused = it.isFocused
-            if (!focused) {
-                horizontalPress = null
+            if (!it.isFocused) {
+                input.horizontalPress = null
                 scrolling.stop()
             }
         }
@@ -180,11 +186,11 @@ private fun InteractiveScrollbar(
             // focus, so its release cannot accidentally close the newly focused option.
             if (event.key == Key.DirectionLeft) {
                 if (event.type == KeyEventType.KeyDown) {
-                    horizontalPress = event.key
+                    input.horizontalPress = event.key
                     scrolling.stop()
                 }
-                if (event.type == KeyEventType.KeyUp && horizontalPress == event.key) {
-                    horizontalPress = null
+                if (event.type == KeyEventType.KeyUp && input.input.horizontalPress == event.key) {
+                    input.horizontalPress = null
                     if (contentFocus == null || !runCatching {
                             contentFocus.requestFocus(FocusDirection.Left)
                         }.getOrDefault(false)) focusManager.moveFocus(FocusDirection.Left)
@@ -195,11 +201,11 @@ private fun InteractiveScrollbar(
                 // The Right-down that entered the bar belongs to the list. Its release
                 // must not immediately skip the bar and continue to the footer.
                 if (event.type == KeyEventType.KeyDown) {
-                    horizontalPress = event.key
+                    input.horizontalPress = event.key
                     scrolling.stop()
                 }
-                if (event.type == KeyEventType.KeyUp && horizontalPress == event.key) {
-                    horizontalPress = null
+                if (event.type == KeyEventType.KeyUp && input.input.horizontalPress == event.key) {
+                    input.horizontalPress = null
                     // Prefer adjacent controls, then the owning modal footer/page header.
                     // An explicit modal target must never fall through to the page behind it.
                     if (!focusManager.moveFocus(FocusDirection.Right)) {
@@ -219,26 +225,48 @@ private fun InteractiveScrollbar(
             down = FocusRequester.Cancel
         }
         .semantics { contentDescription = scrollbarDescription }
-        .focusable(enabled = max > 0 && !handheld)
-    ) { drawOverlayScrollbar(scroll, max, Offset.Zero, size, focused, accent, thumbBrush) }
+        .focusable(enabled = canFocus && !handheld)
+    ) {
+        // Read scroll snapshots in draw, not composition. A lazy list can stop overflowing
+        // before the visibility recomposition runs; in that case skip the stale bar.
+        val geometry = scrollGeometry()
+        if (geometry != NO_SCROLL_GEOMETRY) {
+            drawOverlayScrollbar(scrollPosition(geometry), scrollRange(geometry), Offset.Zero, size, focused, accent, thumbBrush)
+        }
+    }
 }
 
 @Composable
 internal fun OverlayScrollbar(state: ScrollState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
+    val canFocus by remember(state) { derivedStateOf { state.maxValue > 0 } }
     InteractiveScrollbar(
-        state.value, state.maxValue, modifier, contentFocus, actionsFocus,
+        canFocus, { packScrollGeometry(state.value, state.maxValue) }, modifier, contentFocus, actionsFocus,
         scrollState = state,
         viewportSize = { state.viewportSize.toFloat() },
     )
 }
 
-/** Scroll offset and scroll range in pixels, estimated from the visible items; null while the list fits. */
-private fun LazyListState.estimatedScroll(): Pair<Int, Int>? {
+// Two Ints in one primitive value, avoiding a temporary Pair per draw. Negative
+// one is not a valid geometry: scroll positions/ranges are nonnegative.
+internal const val NO_SCROLL_GEOMETRY = -1L
+internal fun packScrollGeometry(scroll: Int, max: Int): Long =
+    (scroll.toLong() shl 32) or (max.toLong() and 0xffffffffL)
+internal fun scrollPosition(geometry: Long): Int = (geometry shr 32).toInt()
+internal fun scrollRange(geometry: Long): Int = geometry.toInt()
+
+private fun LazyListState.hasScrollbarGeometry(): Boolean {
+    val info = layoutInfo
+    return info.visibleItemsInfo.isNotEmpty() && info.totalItemsCount > 0 &&
+        (canScrollForward || canScrollBackward)
+}
+
+/** Scroll offset/range estimated from the visible items; absent while the list fits. */
+private fun LazyListState.estimatedScroll(): Long {
     val info = layoutInfo
     val visible = info.visibleItemsInfo
     val total = info.totalItemsCount
     val viewport = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
-    if (visible.isEmpty() || total <= 0 || (!canScrollForward && !canScrollBackward)) return null
+    if (visible.isEmpty() || total <= 0 || (!canScrollForward && !canScrollBackward)) return NO_SCROLL_GEOMETRY
     val first = visible.first()
     val last = visible.last()
     val covered = (last.offset + last.size - first.offset).coerceAtLeast(1)
@@ -246,27 +274,34 @@ private fun LazyListState.estimatedScroll(): Pair<Int, Int>? {
     val content = average * total
     val max = (content - viewport).coerceAtLeast(1f)
     val scroll = (first.index * average - first.offset).coerceIn(0f, max)
-    return scroll.toInt() to max.toInt()
+    return packScrollGeometry(scroll.toInt(), max.toInt())
 }
 
 @Composable
 internal fun OverlayLazyScrollbar(state: LazyListState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
-    val (scroll, max) = state.estimatedScroll() ?: return
+    val visible by remember(state) { derivedStateOf { state.hasScrollbarGeometry() } }
+    if (!visible) return
     InteractiveScrollbar(
-        scroll, max, modifier, contentFocus, actionsFocus,
+        true, { state.estimatedScroll() }, modifier, contentFocus, actionsFocus,
         scrollState = state,
         viewportSize = { (state.layoutInfo.viewportEndOffset - state.layoutInfo.viewportStartOffset).toFloat() },
         reverseLayout = { state.layoutInfo.reverseLayout },
     )
 }
 
-/** Scroll offset and scroll range in pixels, estimated from the visible lines; null while the grid fits. */
-private fun LazyGridState.estimatedScroll(): Pair<Int, Int>? {
+private fun LazyGridState.hasScrollbarGeometry(): Boolean {
+    val info = layoutInfo
+    return info.visibleItemsInfo.isNotEmpty() && info.totalItemsCount > 0 &&
+        (canScrollForward || canScrollBackward)
+}
+
+/** Scroll offset/range estimated from the visible lines; absent while the grid fits. */
+private fun LazyGridState.estimatedScroll(): Long {
     val info = layoutInfo
     val visible = info.visibleItemsInfo
     val total = info.totalItemsCount
     val viewport = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
-    if (visible.isEmpty() || total <= 0 || (!canScrollForward && !canScrollBackward)) return null
+    if (visible.isEmpty() || total <= 0 || (!canScrollForward && !canScrollBackward)) return NO_SCROLL_GEOMETRY
     val first = visible.first()
     val last = visible.last()
     val columns = visible.count { it.row == first.row }.coerceAtLeast(1)
@@ -277,7 +312,7 @@ private fun LazyGridState.estimatedScroll(): Pair<Int, Int>? {
     val totalLines = last.row + 1 + (total - 1 - last.index + columns - 1) / columns
     val max = (average * totalLines - viewport).coerceAtLeast(1f)
     val scroll = (first.row * average - first.offset.y).coerceIn(0f, max)
-    return scroll.toInt() to max.toInt()
+    return packScrollGeometry(scroll.toInt(), max.toInt())
 }
 
 /** Consumed by the TV list shells so the bar is a real sibling focus target. */
@@ -294,9 +329,10 @@ internal fun Modifier.overlayLazyGridScrollbar(state: LazyGridState, gutter: Dp?
 
 @Composable
 internal fun OverlayLazyGridScrollbar(state: LazyGridState, modifier: Modifier = Modifier, contentFocus: FocusRequester? = null, actionsFocus: FocusRequester? = null) {
-    val (scroll, max) = state.estimatedScroll() ?: return
+    val visible by remember(state) { derivedStateOf { state.hasScrollbarGeometry() } }
+    if (!visible) return
     InteractiveScrollbar(
-        scroll, max, modifier, contentFocus, actionsFocus,
+        true, { state.estimatedScroll() }, modifier, contentFocus, actionsFocus,
         scrollState = state,
         viewportSize = { (state.layoutInfo.viewportEndOffset - state.layoutInfo.viewportStartOffset).toFloat() },
         reverseLayout = { state.layoutInfo.reverseLayout },
