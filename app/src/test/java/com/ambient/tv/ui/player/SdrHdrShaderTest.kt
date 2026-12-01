@@ -7,7 +7,7 @@ class SdrHdrShaderTest {
     private fun data(standard: Int = 1, transfer: Int = 3, range: Int = 2) =
         (standard shl 16) or (transfer shl 22) or (range shl 27)
 
-    @Test fun onlyExplicit709SdrIsAccepted() {
+    @Test fun explicitSdrWith709Or601PrimariesIsAccepted() {
         for (range in 1..2) for (transfer in 2..6) {
             assertNotNull(sdrHdrTransfer(data(transfer = transfer, range = range)))
         }
@@ -15,12 +15,49 @@ class SdrHdrShaderTest {
         assertEquals(2, sdrHdrTransfer(data(transfer = 3)))
     }
 
-    @Test fun unknownPqHlgLinear601AndWideColorNeverConverted() {
+    @Test fun unknownPqHlgLinearAndWideColorNeverConverted() {
         assertNull(sdrHdrTransfer(0))
         assertNull(sdrHdrTransfer(-1))
         for (transfer in listOf(0, 1, 7, 8, 9, 31)) assertNull(sdrHdrTransfer(data(transfer = transfer)))
-        for (standard in 0..12) if (standard != 1) assertNull(sdrHdrTransfer(data(standard = standard)))
+        for (standard in 0..12) if (standard !in 1..5) {
+            assertNull(sdrHdrTransfer(data(standard = standard)))
+            assertNull(sdrHdrPrimaries(data(standard = standard)))
+        }
         for (range in listOf(0, 3, 4, 7)) assertNull(sdrHdrTransfer(data(range = range)))
+        assertNull(sdrHdrPrimaries(data(transfer = 7)))
+    }
+
+    @Test fun primariesMatchMpvsSdrSetAndConvertWhiteToWhite() {
+        assertEquals(SdrHdrPrimaries.BT709, sdrHdrPrimaries(data(standard = 1)))
+        assertEquals(SdrHdrPrimaries.BT601_625, sdrHdrPrimaries(data(standard = 2)))
+        assertEquals(SdrHdrPrimaries.BT601_625, sdrHdrPrimaries(data(standard = 3)))
+        assertEquals(SdrHdrPrimaries.BT601_525, sdrHdrPrimaries(data(standard = 4)))
+        assertEquals(SdrHdrPrimaries.BT601_525, sdrHdrPrimaries(data(standard = 5)))
+        for (primaries in SdrHdrPrimaries.values()) {
+            val m = primaries.toBt2020
+            // Column-major: row sums are D65 white -> D65 white; all coefficients positive (no clipping).
+            for (row in 0..2) assertEquals(1f, m[row] + m[row + 3] + m[row + 6], 2e-4f)
+            assertTrue(m.all { it > 0f })
+        }
+        assertEquals(0.627404f, SdrHdrPrimaries.BT709.toBt2020[0], 1e-6f)
+    }
+
+    @Test fun outputWindowMayExceedTheInputBudgetUpToUhd() {
+        // Phone in landscape, tablet and 4K UI windows draw a 1080p video.
+        assertTrue(sdrHdrOutputSizeAllowed(2400, 1080, 60f))
+        assertTrue(sdrHdrOutputSizeAllowed(1080, 2400, 30f))
+        assertTrue(sdrHdrOutputSizeAllowed(3200, 1440, 60f))
+        assertTrue(sdrHdrOutputSizeAllowed(3840, 2160, 24f))
+        assertFalse(sdrHdrOutputSizeAllowed(5120, 2160, 24f))
+        assertFalse(sdrHdrOutputSizeAllowed(2400, 1080, 120f))
+        assertFalse(sdrHdrOutputSizeAllowed(0, 1080, 24f))
+    }
+
+    @Test fun slowFrameThresholdLeavesRoomForSwapPacing() {
+        assertEquals(1000f / 60f * 1.5f + 20f, sdrHdrSlowFrameMs(60f), 1e-3f)
+        // 60 fps: ~45 ms, i.e. more than two refreshes, not one ordinary paced swap.
+        assertTrue(sdrHdrSlowFrameMs(60f) > 2 * 1000f / 60f)
+        assertTrue(sdrHdrSlowFrameMs(24f) > sdrHdrSlowFrameMs(60f))
     }
 
     @Test fun conservativeGpuBudgetRejectsUnknownRates4kAndHighFrameRates() {
@@ -36,7 +73,8 @@ class SdrHdrShaderTest {
     @Test fun shadersUseExternalRgbLinearLightPrimariesAndAbsolutePq() {
         assertTrue(SdrHdrShader.fragment.contains("samplerExternalOES"))
         assertTrue(SdrHdrShader.fragment.contains("linearize(s.r)"))
-        assertTrue(SdrHdrShader.fragment.contains("0.627404"))
+        assertTrue(SdrHdrShader.fragment.contains("toBt2020 * linear"))
+        assertTrue(SdrHdrShader.fragment.contains("0.2627, 0.6780, 0.0593"))
         assertTrue(SdrHdrShader.fragment.contains("10000.0"))
         assertTrue(SdrHdrShader.vertex.contains("textureMatrix *"))
         assertFalse(SdrHdrShader.fragment.contains("16.0 / 255.0")) // external sampling already expands video range

@@ -1,23 +1,29 @@
 package com.ambient.tv.ui.player
 
-/** GL-thread gate: frame callbacks announce availability, not a queue of distinct buffers. */
+/**
+ * GL-thread gate. Each frame callback stands for one buffer queued on the SurfaceTexture;
+ * callbacks are coalesced into one render, but every announced buffer must still be latched.
+ * SurfaceTexture.updateTexImage acquires buffers in queue order (one per call), so a single call
+ * after a burst would leave older buffers queued: a permanent frame of extra latency that can
+ * grow until the decoder blocks on the full queue. A call without a new buffer is a no-op.
+ */
 internal class SdrHdrFrameGate {
-    private var pending = false
+    private var pending = 0
     private var scheduled = false
     private var lastTimestampNs: Long? = null
 
     fun available(): Boolean {
-        pending = true
+        pending = (pending + 1).coerceAtMost(MAX_LATCHES)
         if (scheduled) return false
         scheduled = true
         return true
     }
 
-    fun consume(connected: Boolean): Boolean {
+    /** Number of buffers to latch before the one render; 0 = nothing to draw. */
+    fun consume(connected: Boolean): Int {
         scheduled = false
-        if (!connected || !pending) return false
-        pending = false
-        return true
+        if (!connected || pending == 0) return 0
+        return pending.also { pending = 0 }
     }
 
     /** Zero/unknown timestamps cannot identify duplicates; a backwards seek remains valid. */
@@ -29,4 +35,9 @@ internal class SdrHdrFrameGate {
     }
 
     fun discontinuity() { lastTimestampNs = null }
+
+    private companion object {
+        /** Above any BufferQueue depth; surplus updateTexImage calls are harmless no-ops. */
+        const val MAX_LATCHES = 8
+    }
 }

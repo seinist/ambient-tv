@@ -57,6 +57,7 @@ internal class SdrHdrGlSession(
     private var metadataExtensions: Set<String> = emptySet()
     private var videoLocation = -1
     private var transferLocation = -1
+    private var primariesLocation = -1
     private var peakNitsLocation = -1
     private var referenceWhiteLocation = -1
     @Volatile private var referenceWhiteNits = request.effectiveReferenceWhiteNits.toFloat()
@@ -83,6 +84,8 @@ internal class SdrHdrGlSession(
     }
 
     override fun prepare() = task {
+        // Decode-side budget; the (possibly larger) window is checked per frame in render().
+        check(sdrHdrSizeAllowed(width, height, fps, budget)) { "HDR input exceeds GPU budget" }
         display = eglGetDisplay(EGL_DEFAULT_DISPLAY)
         check(display != EGL_NO_DISPLAY)
         check(eglInitialize(display, IntArray(2), 0, IntArray(2), 0))
@@ -135,6 +138,7 @@ internal class SdrHdrGlSession(
         check(linked[0] != 0) { glGetProgramInfoLog(program) }
         videoLocation = glGetUniformLocation(program, "video")
         transferLocation = glGetUniformLocation(program, "transfer")
+        primariesLocation = glGetUniformLocation(program, "toBt2020")
         peakNitsLocation = glGetUniformLocation(program, "peakNits")
         referenceWhiteLocation = glGetUniformLocation(program, "referenceWhite")
         matrixLocation = glGetUniformLocation(program, "textureMatrix")
@@ -183,9 +187,11 @@ internal class SdrHdrGlSession(
         drain()
     }
 
-    /** updateTexImage latches the latest available buffer. Coalesce notifications before it. */
+    /** One render per coalesced burst; [render] latches every buffer of the burst first. */
     private fun drain() {
-        if (!stopping.get() && frameGate.consume(window != EGL_NO_SURFACE)) render()
+        if (stopping.get()) return
+        val latches = frameGate.consume(window != EGL_NO_SURFACE)
+        if (latches > 0) render(latches)
     }
 
     /** Picked up by the next rendered frame; no session restart and no HDR renegotiation. */
@@ -202,12 +208,15 @@ internal class SdrHdrGlSession(
         measurementStart = SystemClock.elapsedRealtime() + 3000L
     }
 
-    private fun render() {
+    private fun render(latches: Int) {
         if (stopping.get()) return
         val started = SystemClock.elapsedRealtime()
         val st = checkNotNull(texture)
-        st.updateTexImage()
-        val transfer = checkNotNull(sdrHdrTransfer(st.dataSpace)) { "Unconfirmed SDR frame dataspace" }
+        // Drain the queue up to the newest buffer; only that one is drawn (catch-up, no backlog).
+        repeat(latches) { st.updateTexImage() }
+        val dataSpace = st.dataSpace
+        val transfer = checkNotNull(sdrHdrTransfer(dataSpace)) { "Unconfirmed SDR frame dataspace" }
+        val primaries = checkNotNull(sdrHdrPrimaries(dataSpace)) { "Unconfirmed SDR frame primaries" }
         if (!frameGate.acceptTimestamp(st.timestamp)) return
         // Inspect every frame, including adaptive format changes, BEFORE any HDR submission.
         st.getTransformMatrix(matrix)
@@ -215,13 +224,14 @@ internal class SdrHdrGlSession(
         check(eglQuerySurface(display, window, EGL_WIDTH, size, 0))
         val outputWidth = size[0]
         check(eglQuerySurface(display, window, EGL_HEIGHT, size, 0))
-        check(sdrHdrSizeAllowed(outputWidth, size[0], fps, budget)) { "HDR output exceeds GPU budget" }
+        check(sdrHdrOutputSizeAllowed(outputWidth, size[0], fps)) { "HDR output exceeds GPU budget" }
         glViewport(0, 0, outputWidth, size[0])
         glUseProgram(program)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_EXTERNAL_OES, textureId)
         glUniform1i(videoLocation, 0)
         glUniform1i(transferLocation, transfer)
+        glUniformMatrix3fv(primariesLocation, 1, false, primaries.toBt2020, 0)
         glUniform1f(peakNitsLocation, request.peakNits.toFloat())
         glUniform1f(referenceWhiteLocation, referenceWhiteNits)
         glUniformMatrix4fv(matrixLocation, 1, false, matrix, 0)
@@ -239,8 +249,7 @@ internal class SdrHdrGlSession(
             presented()
         }
         // Sustained slow swaps OR skipped source frames revoke conversion, not playback.
-        val frameBudget = 1000f / fps
-        slowFrames = if (SystemClock.elapsedRealtime() - started > frameBudget * 1.5f) slowFrames + 1 else 0
+        slowFrames = if (SystemClock.elapsedRealtime() - started > sdrHdrSlowFrameMs(fps)) slowFrames + 1 else 0
         check(slowFrames < 12) { "HDR GPU output is too slow" }
         val stamp = st.timestamp
         if (started >= measurementStart && lastFrameNs > 0 && stamp > lastFrameNs) {
