@@ -52,6 +52,9 @@ CASES = {
         "PASS multipass framebuffer and viewport restoration",
         *[f"PASS fsrcnnx{model} {layer} MRT parity: {size}"
           for model in (8, 16) for layer in ("feature", "mapping", "residual") for size in ("17 to 31", "16 to 32")],
+        *[f"PASS fsrcnnx{model} transactional same-model fallback {stage}"
+          for model in (8, 16) for stage in ("PROGRAM", "TARGET", "DRAW")],
+        *[f"PASS fsrcnnx{model} transactional resize fallback" for model in (8, 16)],
     ]),
     "nnedi3": ("media3Nnedi3Shaders", "NNEDI3", [
         *[f"PASS NNEDI3 {label} real GLES shader" for label in ("16", "32", "64", "128", "256", "256 win8x6")],
@@ -338,6 +341,18 @@ class Media3ShaderQualificationTest(unittest.TestCase):
         self.assertEqual(statuses["suite"], "BLOCKED")
         self.assertEqual(statuses["nnedi3"], "PASS")
         self.assert_all_dispatched(trace)
+
+    def test_fsrcnnx_requires_transactional_same_model_fallbacks(self):
+        indices = [index for index, marker in enumerate(CASES["fsrcnnx"][2])
+                   if " transactional " in marker]
+        self.assertEqual(len(indices), 8)
+        for index in indices:
+            with self.subTest(index=index):
+                run, statuses, trace = self.run_suite(f"missing-mrt-{index}")
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(statuses["fsrcnnx"], "FAIL")
+                self.assertEqual(statuses["suite"], "FAIL")
+                self.assert_all_dispatched(trace)
 
     def test_nnedi3_all_six_models_require_four_r16f_targets(self):
         for index in range(6, 12):

@@ -149,6 +149,14 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
         'PASS fsrcnnx16 mapping MRT parity: 16 to 32' \
         'PASS fsrcnnx16 residual MRT parity: 17 to 31' \
         'PASS fsrcnnx16 residual MRT parity: 16 to 32' \
+        'PASS fsrcnnx8 transactional same-model fallback PROGRAM' \
+        'PASS fsrcnnx8 transactional same-model fallback TARGET' \
+        'PASS fsrcnnx8 transactional same-model fallback DRAW' \
+        'PASS fsrcnnx8 transactional resize fallback' \
+        'PASS fsrcnnx16 transactional same-model fallback PROGRAM' \
+        'PASS fsrcnnx16 transactional same-model fallback TARGET' \
+        'PASS fsrcnnx16 transactional same-model fallback DRAW' \
+        'PASS fsrcnnx16 transactional resize fallback' \
         'PASS Mitchell separable real GLES shader' 'PASS Mitchell downscale real GLES shader' \
         'PASS EWA Lanczos polar real GLES shader' 'PASS Oversample direct real GLES shader' \
         'PASS RAVU Lite active real GLES shader' 'PASS RAVU Lite direct real GLES shader' \
