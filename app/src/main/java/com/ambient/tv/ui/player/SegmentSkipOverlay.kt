@@ -118,17 +118,23 @@ private fun BoxScope.SegmentSkipActions(
         currentSeek?.invoke(seekTarget)
             ?: BackgroundPlaybackSession.seekTo((seekTarget - metadata.timelineOffsetMs).coerceAtLeast(0))
     }
+    val duration = metadata.durationMs.takeIf { it > 0 }
+        ?: snapshot.status.durationMs.takeIf { it > 0 }?.plus(metadata.timelineOffsetMs) ?: 0L
+    val finalMarker = remember(duration, segments) { finalCreditsMarker(duration, segments) }
+    val automaticCandidates = remember(segments, metadata.introSkipMode, metadata.creditsSkipMode, sponsorModes, canAutoAdvance) {
+        segments.filter { mode(it) == "auto" && (it.endMs >= 0 || canAutoAdvance) }
+    }
+    val automaticWithoutFinal = remember(automaticCandidates, finalMarker) {
+        if (finalMarker == null || finalMarker !in automaticCandidates) automaticCandidates
+        else automaticCandidates.filter { it != finalMarker }
+    }
+    val nextUpOwnsEnd = creditsHandledByNextUp &&
+        metadata.nextUpConfig.creditsDelaySeconds > 0 &&
+        metadata.nextUpConfig.autoplay && metadata.nextUpConfig.showOverlay
     LaunchedEffect(mediaKey, valid, position, snapshot.status.playing, segments, metadata.introSkipMode, metadata.creditsSkipMode, canAutoAdvance, creditsHandledByNextUp) {
         if (valid) {
-            val duration = metadata.durationMs.takeIf { it > 0 }
-                ?: snapshot.status.durationMs.takeIf { it > 0 }?.plus(metadata.timelineOffsetMs) ?: 0L
-            val finalCredits = finalCreditsAt(position, duration, segments)
-            val automatic = segments.filter {
-                val nextUpOwnsEnd = creditsHandledByNextUp && it == finalCredits &&
-                    metadata.nextUpConfig.creditsDelaySeconds > 0 &&
-                    metadata.nextUpConfig.autoplay && metadata.nextUpConfig.showOverlay
-                !nextUpOwnsEnd && mode(it) == "auto" && (it.endMs >= 0 || canAutoAdvance)
-            }
+            val automatic = if (nextUpOwnsEnd && activeFinalCreditsAt(position, duration, finalMarker) != null)
+                automaticWithoutFinal else automaticCandidates
             policy.automaticTarget(automatic, position, snapshot.status.playing)?.let { skip(it, automatic = true) }
         }
     }
