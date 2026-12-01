@@ -51,9 +51,9 @@ class SharedBackdropDrawTest {
 
     private fun assertSamePixels() {
         rule.runOnIdle { referenceVisible.value = true }
-        val reference = rule.onNodeWithTag("reference").captureToImage().toPixelMap()
+        val reference = rule.onNodeWithTag("comparison").captureToImage().toPixelMap()
         rule.runOnIdle { referenceVisible.value = false }
-        val candidate = rule.onNodeWithTag("candidate").captureToImage().toPixelMap()
+        val candidate = rule.onNodeWithTag("comparison").captureToImage().toPixelMap()
         assertEquals(reference.width, candidate.width)
         assertEquals(reference.height, candidate.height)
         for (y in 0 until reference.height) for (x in 0 until reference.width) {
@@ -71,7 +71,7 @@ class SharedBackdropDrawTest {
             val bg = background.value
             val primary = accent.value
             val (w, h) = dimensions.value
-            Box {
+            Box(Modifier.testTag("comparison")) {
                 Canvas(Modifier.size(w, h).referenceFrame(true).testTag("reference")) {
                     drawRect(bg)
                     if (bg != Color.Black) {
@@ -107,7 +107,7 @@ class SharedBackdropDrawTest {
         val dim = mutableFloatStateOf(.6f)
         val backing = Color(0xFFDD8643)
         rule.setContent {
-            Box {
+            Box(Modifier.testTag("comparison")) {
                 Canvas(Modifier.size(180.dp, 100.dp).referenceFrame(true).background(backing).testTag("reference")) {
                     val alpha = opacity.floatValue
                     val darkness = dim.floatValue
@@ -135,7 +135,7 @@ class SharedBackdropDrawTest {
         val dimensions = mutableStateOf(180.dp to 100.dp)
         rule.setContent {
             val (w, h) = dimensions.value
-            Box {
+            Box(Modifier.testTag("comparison")) {
                 Canvas(Modifier.size(w, h).referenceFrame(true).testTag("reference")) {
                     drawRect(Brush.verticalGradient(listOf(Color(0xFF090B10), Color.Black)))
                     val values = bands.value
