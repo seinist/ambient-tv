@@ -257,6 +257,23 @@ static inline bool ambient_svp_hdr_source_load(pl_gpu gpu,pl_log log,
     dst->id=id;
     return true;
 }
+static inline bool ambient_svp_hdr_lerp_grid(struct ambient_hdrplus_grid *out,
+    const struct ambient_hdrplus_grid *x,const struct ambient_hdrplus_grid *y,float t)
+{
+    if(!isfinite(t)||t<0.f||t>1.f)return false;
+    if(x->rows!=y->rows||x->cols!=y->cols||x->rows>25||x->cols>25||
+        (!!x->rows!=!!x->cols)||(x->rows&&x->rows<2)||(x->cols&&x->cols<2))return false;
+    for(unsigned j=0;j<x->rows;j++)for(unsigned k=0;k<x->cols;k++){
+        uint8_t a=x->values[j][k],b=y->values[j][k];
+        if(a>15||b>15)return false;
+        // Valid phases and 4-bit endpoints constrain v to [0,15].
+        // Split the rounding instead of adding 0.5f (which can round twice).
+        float v=a+(b-(float)a)*t;
+        unsigned whole=(unsigned)v;
+        out->values[j][k]=(uint8_t)(whole+(v-whole>=0.5f));
+    }
+    return true;
+}
 static inline float ambient_svp_quant_lerp(float a,float b,float t,float scale)
 {
     return roundf((a+(b-a)*t)*scale)/scale;
@@ -264,6 +281,7 @@ static inline float ambient_svp_quant_lerp(float a,float b,float t,float scale)
 static inline bool ambient_svp_hdrplus_lerp(struct ambient_hdrplus *out,
     const struct ambient_hdrplus *a,const struct ambient_hdrplus *b,float t,int w,int h)
 {
+    if(!isfinite(t)||t<0.f||t>1.f)return false;
     if(!a->metadata_constraints_ok||!b->metadata_constraints_ok||a->version!=b->version||
         !a->window_count||a->window_count>3||a->window_count!=b->window_count)return false;
     *out=*a;
@@ -311,16 +329,8 @@ static inline bool ambient_svp_hdrplus_lerp(struct ambient_hdrplus *out,
     struct ambient_hdrplus_grid *grids[]={&out->targeted_grid,&out->mastering_grid};
     const struct ambient_hdrplus_grid *ag[]={&a->targeted_grid,&a->mastering_grid},
         *bg[]={&b->targeted_grid,&b->mastering_grid};
-    for(unsigned i=0;i<2;i++){
-        const struct ambient_hdrplus_grid *x=ag[i],*y=bg[i];
-        if(x->rows!=y->rows||x->cols!=y->cols||x->rows>25||x->cols>25||
-            (!!x->rows!=!!x->cols)||(x->rows&&x->rows<2)||(x->cols&&x->cols<2))return false;
-        for(unsigned j=0;j<x->rows;j++)for(unsigned k=0;k<x->cols;k++){
-            if(x->values[j][k]>15||y->values[j][k]>15)return false;
-            grids[i]->values[j][k]=(uint8_t)roundf(x->values[j][k]+
-                (y->values[j][k]-(float)x->values[j][k])*t);
-        }
-    }
+    for(unsigned i=0;i<2;i++)
+        if(!ambient_svp_hdr_lerp_grid(grids[i],ag[i],bg[i],t))return false;
     return true;
 }
 static inline void ambient_svp_hdr_rect(uint32_t r[4],const struct ambient_hdrplus_geometry *g)
