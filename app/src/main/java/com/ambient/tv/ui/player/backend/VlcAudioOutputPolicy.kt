@@ -28,6 +28,10 @@ internal fun vlcAudioDeviceFallback(rejectedDevice: String, fallbackEnabled: Boo
         else -> VlcAudioDeviceFallback.NONE
     }
 
+/** Acknowledgement uses the selected ID, not the native setter's return value alone. */
+internal fun vlcAudioTrackSelectionSettled(requested: Int, actual: Int, checks: Int): Boolean =
+    requested == actual || checks >= 20
+
 /** Worst coherent peak of VLC simple.c's unnormalised channel matrices. */
 internal fun vlcDownmixHeadroomDb(channels: Int?): Float {
     val peak = when (channels) {
