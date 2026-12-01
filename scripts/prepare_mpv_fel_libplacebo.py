@@ -34,6 +34,98 @@ edits = {
          "color.rgb = clamp(color.rgb + clamp(sign(el_centered) * (abs(el_centered) * $slp + $thr), -$lim, $lim), vec3(0.0), vec3(1.0));"),
     ],
 }
+# Cache only private, small, non-indexed quad uploads in the actual GLES backend.
+# Retain the existing GL error boundary and all caller-owned buffer semantics.
+edits["src/opengl/gpu_pass.c"] = [
+    ("// For pl_pass.priv\n", """struct vertex_upload_cache {
+    size_t size;
+    uint8_t data[256];
+};
+
+// Return the pending cache size. The caller commits it only after the
+// existing GL error boundary; a failed/large upload invalidates old bytes.
+static size_t upload_vertex_data(const gl_funcs *gl, struct vertex_upload_cache *cache,
+                                 const void *data, size_t size, bool cacheable)
+{
+    cacheable = cacheable && data && size && size <= sizeof(cache->data);
+    if (cacheable && size == cache->size && !memcmp(data, cache->data, size))
+        return 0;
+
+    cache->size = 0;
+    gl->BufferData(GL_ARRAY_BUFFER, size, data, GL_STREAM_DRAW);
+    if (!cacheable)
+        return 0;
+    memcpy(cache->data, data, size);
+    return size;
+}
+
+// For pl_pass.priv
+"""),
+    ("    GLuint index_buffer;\n    GLint *var_locs;\n",
+     "    GLuint index_buffer;\n    struct vertex_upload_cache vertex_cache;\n    GLint *var_locs;\n"),
+    ("""        // Update VBO and VAO
+        pl_buf vert = params->vertex_buf;
+        struct pl_buf_gl *vert_gl = vert ? PL_PRIV(vert) : NULL;
+        gl->BindBuffer(GL_ARRAY_BUFFER, vert ? vert_gl->buffer : pass_gl->buffer);
+
+        if (!vert) {
+            // Update the buffer directly. In theory we could also do a memcmp
+            // cache here to avoid unnecessary updates.
+            gl->BufferData(GL_ARRAY_BUFFER, pl_vertex_buf_size(params),
+                           params->vertex_data, GL_STREAM_DRAW);
+        }
+
+        if (pass_gl->vao)
+            gl->BindVertexArray(pass_gl->vao);
+
+        uint64_t vert_id = vert ? vert_gl->id : 0;
+        size_t vert_offset = vert ? params->buf_offset : 0;
+        if (!pass_gl->vao || pass_gl->vao_id != vert_id ||
+             pass_gl->vao_offset != vert_offset)
+        {
+            // We need to update the VAO when the buffer ID or offset changes
+            gl_update_va(gpu, pass, vert_offset);
+            pass_gl->vao_id = vert_id;
+            pass_gl->vao_offset = vert_offset;
+        }
+
+        gl_check_err(gpu, "gl_pass_run: update/bind vertex buffer");
+""", """        // Update VBO and VAO
+        pl_buf vert = params->vertex_buf;
+        struct pl_buf_gl *vert_gl = vert ? PL_PRIV(vert) : NULL;
+        gl->BindBuffer(GL_ARRAY_BUFFER, vert ? vert_gl->buffer : pass_gl->buffer);
+
+        size_t pending_vertex_cache = 0;
+        if (!vert) {
+            // Generated fullscreen quads commonly repeat unchanged across
+            // frames. Only cache small non-indexed quads in our private VBO.
+            bool cacheable = params->vertex_count == 4 &&
+                             !params->index_data && !params->index_buf;
+            pending_vertex_cache = upload_vertex_data(gl, &pass_gl->vertex_cache,
+                params->vertex_data, pl_vertex_buf_size(params), cacheable);
+        }
+
+        if (pass_gl->vao)
+            gl->BindVertexArray(pass_gl->vao);
+
+        uint64_t vert_id = vert ? vert_gl->id : 0;
+        size_t vert_offset = vert ? params->buf_offset : 0;
+        if (!pass_gl->vao || pass_gl->vao_id != vert_id ||
+             pass_gl->vao_offset != vert_offset)
+        {
+            // We need to update the VAO when the buffer ID or offset changes
+            gl_update_va(gpu, pass, vert_offset);
+            pass_gl->vao_id = vert_id;
+            pass_gl->vao_offset = vert_offset;
+        }
+
+        if (!gl_check_err(gpu, "gl_pass_run: update/bind vertex buffer"))
+            pass_gl->vertex_cache.size = 0;
+        else if (pending_vertex_cache)
+            pass_gl->vertex_cache.size = pending_vertex_cache;
+"""),
+]
+
 # Validate every anchor before writing any file; repeat builds are no-ops.
 staged = {}
 for path, changes in edits.items():
