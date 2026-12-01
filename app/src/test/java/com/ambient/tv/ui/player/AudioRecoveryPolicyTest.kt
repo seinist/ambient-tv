@@ -108,6 +108,20 @@ class AudioRecoveryPolicyTest {
         assertEquals("aac", serverAudioTarget(options, arc, 6, sourcePassthrough = false))
     }
 
+    @Test fun serverConversionReplansWhenTheSourceOrReplacementCodecIsRejected() {
+        val options = AudioOptions(conversionLocation = "server", output = "auto")
+        val route = arc.copy(passthrough = setOf("ac3", "eac3"))
+        assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
+        AudioCodecRejects.reject("E-AC3")
+        assertTrue(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
+        assertEquals("ac3", serverAudioTarget(options, route, 6))
+        AudioCodecRejects.reject("AC-3")
+        assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
+        assertEquals("aac", serverAudioTarget(options, route, 6))
+        AudioCodecRejects.clearOutputRejects()
+        assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
+    }
+
     @Test fun runtimeServerRecoveryIsBoundedAndRespectsFallbackOff() {
         val options = AudioOptions(conversionLocation = "server")
         assertTrue(shouldAttemptServerAudioRecovery(options, true, false, false))
