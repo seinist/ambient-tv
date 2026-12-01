@@ -155,8 +155,13 @@ internal fun localDecoderName(mime: String?): String? = when (mime) {
  * track group, the decoder input and the sink query of the same stream. A mismatch would
  * drop that stream's own failure state and retry a rejected transport.
  */
-internal fun media3AudioStreamKey(format: Format): Any = listOf(
+internal fun media3AudioStreamKey(format: Format): Any = audioStreamKey(
     format.id, format.sampleMimeType, format.codecs, format.channelCount, format.sampleRate, format.language)
+
+/** Plain-value form of [media3AudioStreamKey]; no bitrate, label, metadata or init data. */
+internal fun audioStreamKey(
+    id: String?, mime: String?, codecs: String?, channels: Int, sampleRate: Int, language: String?,
+): Any = listOf(id, mime, codecs, channels, sampleRate, language)
 
 /** Server/container codec names the local renderer can take over from Media3. */
 internal fun localSourceDecoderName(codec: String?): String? =
