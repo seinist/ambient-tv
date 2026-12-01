@@ -1159,8 +1159,11 @@ private fun YouTubeMedia3Playback(
         }
     }
     val subtitleChoices = remember(tracks, context) { tracks?.let { ytTrackChoices(context, it, C.TRACK_TYPE_TEXT) }.orEmpty() }
-    val vf = player.videoFormat
-    val af = player.audioFormat
+    // Adaptive renderer format changes do not necessarily change Tracks or transport
+    // chrome state. Observe the shared renderer-event snapshot, not incidental clock ticks.
+    val runtime = com.ambient.tv.ui.player.rememberMedia3UiRuntime(player)
+    val vf = runtime.videoFormat
+    val af = runtime.audioFormat
     // Live streams and on-demand videos follow the Back setting on every device.
     val handheldUi = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val backMinimizes = com.ambient.tv.ui.player.rememberBackMinimizesPlayback()
@@ -1263,7 +1266,7 @@ private fun YouTubeMedia3Playback(
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
             fps = rememberMedia3PlaybackFps(player, showFpsOverlay),
-            cadenceFps = player.videoFormat?.frameRate?.toDouble(),
+            cadenceFps = vf?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -1302,7 +1305,7 @@ private fun YouTubeMedia3Playback(
                     onZoomChanged = { panX = 0f; panY = 0f; zoomFactor = it },
                     onSpeedChanged = if (playback.isLive || com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted == true) null else ({ value -> speed = value; player.setPlaybackSpeed(value) }),
                     qualityOptions = if (videoChoices.isEmpty()) emptyList() else
-                        listOf("auto" to stringResource(R.string.player_quality_auto, player.videoFormat?.let { f -> listOfNotNull(f.height.takeIf { it > 0 }?.let { "${com.ambient.tv.youtube.youtubeQualityHeight(f.width, it)}p" }, com.ambient.tv.youtube.youtubeFpsLabel(f.frameRate.toDouble())).joinToString(" · ") } ?: "–")) +
+                        listOf("auto" to stringResource(R.string.player_quality_auto, vf?.let { f -> listOfNotNull(f.height.takeIf { it > 0 }?.let { "${com.ambient.tv.youtube.youtubeQualityHeight(f.width, it)}p" }, com.ambient.tv.youtube.youtubeFpsLabel(f.frameRate.toDouble())).joinToString(" · ") } ?: "–")) +
                             videoChoices.sortedWith(compareByDescending<YtTrackChoice> { choice -> choice.group.getTrackFormat(choice.index).let { com.ambient.tv.youtube.youtubeQualityHeight(it.width, it.height) } }.thenByDescending { it.group.getTrackFormat(it.index).frameRate }).map { it.key to it.label },
                     selectedQuality = pinnedVideo,
                     onQualitySelected = { key ->
@@ -1376,7 +1379,7 @@ private fun YouTubeMedia3Playback(
                 liveDvrWindow = liveDvrWindow,
                 onGoLive = ::jumpToLive,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
-                canSeek = player.isCurrentMediaItemSeekable,
+                canSeek = runtime.canSeek,
             )
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(Alignment.TopCenter).padding(24.dp)) }
