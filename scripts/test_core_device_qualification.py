@@ -428,6 +428,11 @@ class WorkflowTest(unittest.TestCase):
                 '''))
             gh.chmod(0o755)
             summaries = QualificationTest().complete()
+            # The trusted workflow requires current runner receipts (see core_device_qualification).
+            from test_core_device_receipts import attach_receipts
+            for item in summaries:
+                for core, entry in item["results"].items():
+                    attach_receipts(entry["comparison"], entry["profiles"], f"{item['device_run_id']}/{core}")
             def metadata(workflow_name):
                 return {"head_branch": "main", "run_attempt": 2, "status": "completed", "conclusion": "success", "event": "workflow_dispatch", "head_sha": sha, "head_repository": {"full_name": "owner/repo"}, "repository": {"full_name": "owner/repo"}, "path": ".github/workflows/" + workflow_name}
             for run, workflow_name in (("10", "core-catalog-validation.yml"), ("20", "core-benchmark-runner.yml")):

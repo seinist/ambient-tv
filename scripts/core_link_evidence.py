@@ -572,5 +572,8 @@ def target_commands(log, cwd, root, library, required_sources=()):
         "linked_source_files": sorted(linked_sources),
         "linked_archives": len(visited & archives.keys()),
         "unresolved_local_inputs": sorted(unresolved),
-        "unrelated_compile_commands": len(objects) - len(selected),
+        # Count against the whole log, not the link-time snapshot: compiles after
+        # the selected link are still unrelated to it. Every selected object is
+        # verified above to be the final producer of its path.
+        "unrelated_compile_commands": len(final_objects) - len(selected),
     }

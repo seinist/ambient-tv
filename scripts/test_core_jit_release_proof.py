@@ -73,6 +73,7 @@ class JitPromotionEvidenceTest(unittest.TestCase):
 
     def fixture(self, core, jit):
         from test_core_device_qualification import ABIS, HASH, SHA, proof, summary
+        from test_core_device_receipts import attach_receipts
         item = summary(1, ABIS[0], 16384, [core])
         item["jit_run_id"] = "30"
         record = item["results"][core]
@@ -82,11 +83,13 @@ class JitPromotionEvidenceTest(unittest.TestCase):
             "binary_sha256": HASH,
             "runs": [dict(row) for row in comparison["profiles"]["baseline"]["runs"]]}
         comparison["output_correctness"][jit] = proof(False)
+        comparison["state_interchange"][jit] = proof(True)
+        comparison["reverse_state_interchange"][jit] = {"baseline": proof(True), jit: proof(True)}
+        # Release proofs require current runner receipts with independent captures per profile.
+        attach_receipts(comparison, record["profiles"], f"jit/{core}")
         comparison["output_correctness"][jit]["jit_counters"] = {
             k: 1 for k in ("native_ticks_events", "jit_runs", "fastmem_mapped", "compiled_blocks",
                            "fastmem_blocks", "fastmem_direct_reads", "fastmem_direct_writes", "native_blocks")}
-        comparison["state_interchange"][jit] = proof(True)
-        comparison["reverse_state_interchange"][jit] = {"baseline": proof(True), jit: proof(True)}
         item["app_process"] = {core: {
             "verified": True, "source_sha": SHA, "binary_sha256": HASH,
             "page_size": 16384, "fixture_sha256": HASH, "renderer": "auto",

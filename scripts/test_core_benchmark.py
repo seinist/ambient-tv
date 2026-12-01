@@ -111,7 +111,10 @@ class BenchmarkTests(unittest.TestCase):
                 input_sha256="2"*64, settings_sha256="3"*64, renderer="gles", fps=60)
             runs = []
             for n in range(3):
-                for profile, dur, digest in (("baseline",10000000,"4"*64),("optimized",8000000,"5"*64)):
+                # Each round is an independent capture: identical frame rows are rejected
+                # as a copied run. Keep the optimized/baseline ratio exactly 0.8.
+                for profile, dur, digest in (("baseline",10000000+1000*n,"4"*64),
+                                             ("optimized",8000000+800*n,"5"*64)):
                     name = f"{profile}-{n}"
                     (path/(name+".csv")).write_text("name,ts,dur\n"+"".join(
                         f"AmbientGame core run,{i*16000000},{dur}\n" for i in range(65)))

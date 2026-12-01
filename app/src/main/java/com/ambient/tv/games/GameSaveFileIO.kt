@@ -190,7 +190,8 @@ internal class GameSaveFileIO(root: File) {
         checkActive()
     }
 
-    /** Unique private stage; failed writes or moves cannot replace a complete previous save. */
+    /** Unique private stage; failed writes or moves cannot replace a complete previous save.
+     * An empty payload is never published: it must not replace a complete previous save. */
     fun write(file: File, bytes: ByteArray) {
         publish(file, bytes) { true }
     }
@@ -208,7 +209,7 @@ internal class GameSaveFileIO(root: File) {
         val parent = attributes(path.parent)
         val stage = Files.createTempFile(path.parent, ".save-", ".partial")
         var published = false
-        try {
+        val result = try {
             val original = attributes(stage)
             if (!original.isRegularFile) throw IOException("Unsafe save stage")
             FileChannel.open(stage, WRITE, NOFOLLOW_LINKS).use { channel ->
@@ -225,7 +226,7 @@ internal class GameSaveFileIO(root: File) {
                 channel.force(true)
             }
             checkActive()
-            return synchronized(PUBLICATION_LOCKS[(path.hashCode() and Int.MAX_VALUE) % PUBLICATION_LOCKS.size]) {
+            synchronized(PUBLICATION_LOCKS[(path.hashCode() and Int.MAX_VALUE) % PUBLICATION_LOCKS.size]) {
                 target(file)
                 val after = attributes(stage)
                 if (!sameIdentity(parent, attributes(path.parent)) ||
@@ -251,6 +252,20 @@ internal class GameSaveFileIO(root: File) {
                 val current = optionalAttributes(path.parent)
                 if (current?.isDirectory == true && sameIdentity(parent, current)) Files.deleteIfExists(stage)
             }
+        }
+        // Persist the rename itself (power loss on TV boxes). Best effort: the new save is
+        // already published, and some filesystems/runtimes cannot open or sync a directory.
+        if (published) syncDirectory(path.parent)
+        return result
+    }
+
+    private fun syncDirectory(directory: Path) {
+        try {
+            FileChannel.open(directory, READ).use { it.force(true) }
+        } catch (error: ClosedByInterruptException) {
+            Thread.currentThread().interrupt()
+        } catch (_: IOException) {
+        } catch (_: UnsupportedOperationException) {
         }
     }
 

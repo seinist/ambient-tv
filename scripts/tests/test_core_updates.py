@@ -579,6 +579,7 @@ class CoreUpdateTest(unittest.TestCase):
 
     def test_paired_preflight_executes_both_native_and_gles_recipes(self):
         from core_melonds_gles import ENGINE_SOURCES, WRAPPER_SOURCES
+        from core_melonds_vulkan import RASTER_SOURCES
         from core_melonds_vulkan_wrapper import NATIVE_ENGINE_SOURCES, NATIVE_WRAPPER_SOURCES
         core = next(c for c in json.loads(self.cores.read_text())["cores"] if c["core"] == "melondsds")
         wrapper = "c"*40
@@ -594,14 +595,17 @@ class CoreUpdateTest(unittest.TestCase):
                            side_effect=check("gles-wrapper", WRAPPER_SOURCES)), \
                 mock.patch("core_melonds_vulkan_wrapper.prepare_native_wrapper",
                            side_effect=check("native-wrapper", NATIVE_WRAPPER_SOURCES)), \
+                mock.patch("core_melonds_vulkan.preflight_raster_sources",
+                           side_effect=check("engine-shaders", RASTER_SOURCES)), \
                 mock.patch("core_melonds_gles.prepare_engine_sources",
                            side_effect=check("gles-engine", ENGINE_SOURCES)), \
                 mock.patch("core_melonds_vulkan_wrapper.prepare_native_engine",
                            side_effect=check("native-engine", NATIVE_ENGINE_SOURCES)) as native:
             updater.preflight_melonds_pair(core, wrapper, engine)
-            self.assertEqual(seen, ["gles-wrapper", "native-wrapper", "gles-engine", "native-engine"])
+            self.assertEqual(seen, ["gles-wrapper", "native-wrapper", "engine-shaders",
+                                    "gles-engine", "native-engine"])
             for rev, paths in ((wrapper, set(WRAPPER_SOURCES) | set(NATIVE_WRAPPER_SOURCES)),
-                               (engine, set(ENGINE_SOURCES) | set(NATIVE_ENGINE_SOURCES))):
+                               (engine, set(ENGINE_SOURCES) | set(NATIVE_ENGINE_SOURCES) | set(RASTER_SOURCES))):
                 self.assertEqual({call.args[0].split(rev + "/", 1)[1] for call in get.call_args_list
                                   if rev + "/" in call.args[0]}, paths)
             native.side_effect = ValueError("native engine anchor drift")
@@ -674,9 +678,16 @@ class CoreUpdateTest(unittest.TestCase):
             expected = [(shader, shader, wbuffer)
                         for _, vs, fs, wbuffer in PROGRAMS for shader in (vs, fs)]
             abi = {"bindings": {0: "uniform-buffer"}, "descriptor_counts": {0: 1}}
+            # Stage interface contracts are covered by test_melonds_raster_interface_contract;
+            # this test covers translation coverage and descriptor ABI merging.
+            interfaces = mock.patch("core_melonds_vulkan.validate_raster_interfaces")
+            validate = interfaces.start()
+            self.addCleanup(interfaces.stop)
             with mock.patch("core_melonds_vulkan.translate", return_value=("", abi)) as translate:
                 preflight_raster_sources(root)
                 self.assertEqual([call.args for call in translate.call_args_list], expected)
+            self.assertEqual([call.args[:2] for call in validate.call_args_list],
+                             [(program, vs) for program, vs, _, _ in PROGRAMS])
             with mock.patch("core_melonds_vulkan.translate", side_effect=[("", abi),
                     ("", {"bindings": {0: "sampler"}, "descriptor_counts": {0: 1}})]):
                 with self.assertRaisesRegex(ValueError, "conflicting stage descriptor ABI"):
@@ -689,6 +700,21 @@ class CoreUpdateTest(unittest.TestCase):
             with mock.patch("core_melonds_vulkan.translate", return_value=("", abi)):
                 with self.assertRaises(FileNotFoundError):
                     preflight_raster_sources(root)
+
+    def test_melonds_raster_interface_contract(self):
+        from core_melonds_vulkan import validate_raster_interfaces
+
+        def stage(inputs, outputs):
+            return {"interfaces": {"in": {i: {} for i in inputs}, "out": {o: {} for o in outputs}}}
+
+        vertex, fragment = stage([0], [0, 1]), stage([0, 1], [0])
+        self.assertEqual(validate_raster_interfaces("p", "unknown", vertex, fragment), [0])
+        with self.assertRaisesRegex(ValueError, "packed vertex ABI mismatch"):
+            validate_raster_interfaces("p", "unknown", stage([0, 1], [0, 1]), fragment)
+        with self.assertRaisesRegex(ValueError, "vertex/fragment interface mismatch"):
+            validate_raster_interfaces("p", "unknown", vertex, stage([0], [0]))
+        with self.assertRaisesRegex(ValueError, "sparse output attachments"):
+            validate_raster_interfaces("p", "unknown", vertex, stage([0, 1], [0, 2]))
 
     def test_github_repo_parsing(self):
         self.assertEqual(updater.github_repo("https://github.com/rommapp/argosy-launcher"), "rommapp/argosy-launcher")

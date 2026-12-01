@@ -269,6 +269,9 @@
     <string name="game_info_hdr_core_rejects_pq">Core requested HDR10, but the frontend rejected the source format. Native HDR is unavailable.</string>
     <string name="game_info_hdr_core_rejects_scrgb">Core requested scRGB FP16; source format negotiation was rejected.</string>
     <string name="game_info_hdr_core_accepts_scrgb">Linear scRGB FP16 source negotiated (not proof of an HDR display signal).</string>
+    <string name="game_info_hdr_core_accepts_hlg">HLG source format negotiated (not proof of an HDR display signal).</string>
+    <string name="game_info_hdr_core_rejects_hlg">Core requested HLG; source format negotiation was rejected.</string>
+    <string name="game_info_hdr_core_inconsistent">Inconsistent HDR source format negotiation. No verified HDR source.</string>
     <string name="game_info_hdr_core_not_negotiated">Core has not negotiated an HDR source format. Source transfer remains unknown.</string>
     <string name="game_shader_cut2">CUT2 upscale</string>
     <string name="game_shader_cut2_hint">Sharper edges when scaling up (moderate cost)</string>

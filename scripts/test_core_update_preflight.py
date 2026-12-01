@@ -96,15 +96,20 @@ class CoreUpdatePreflightTest(unittest.TestCase):
             (root / "CMakeLists.txt").write_text("cmake")
             script = root / preflight.ARMSX2_DEPENDENCIES
             script.parent.mkdir(parents=True)
-            with mock.patch("core_build_policy.prepare_cmake") as prepare:
+            # armsx2 has optimized hotpath recipes; this test covers only the entrypoint
+            # contract, so neither hotpath patching nor CMake preparation may execute.
+            with mock.patch("core_build_policy.prepare_cmake") as prepare, \
+                    mock.patch("core_hotpath_patches.prepare_hotpaths") as hotpaths:
                 for payload in (None, b"", b"   "):
                     if payload is not None:
                         script.write_bytes(payload)
                     with self.assertRaisesRegex(ValueError, "required upstream file"):
                         preflight.prepare_public_source(root, core, "optimized")
                 prepare.assert_not_called()
+                hotpaths.assert_not_called()
                 script.write_text("#!/bin/sh\nexit 99\n")
                 preflight.prepare_public_source(root, core, "optimized")
+                hotpaths.assert_called_once_with(root, "armsx2")
                 prepare.assert_called_once_with(root, "armsx2", "optimized")
 
     def test_outside_symlink_entrypoint_fails(self):
