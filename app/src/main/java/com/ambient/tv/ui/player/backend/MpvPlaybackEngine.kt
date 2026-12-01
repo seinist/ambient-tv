@@ -860,28 +860,50 @@ internal class MpvPlaybackEngine(
     }
 
     private fun syncAudioFilters(graph: String, encodeAc3: Boolean, rejected: MutableList<String>) {
-        val signature = graph + "|" + encodeAc3
-        if (signature == appliedAudioGraph) return
+        if (graph == appliedAudioGraph && encodeAc3 == appliedAc3Filter) return
+        val previousGraph = appliedAudioGraph
+        val previousEncoder = appliedAc3Filter
+        fun publish() {
+            audioSession.activeLocalConversion = if (appliedAc3Filter) com.ambient.tv.ui.player.audioConversionFormats(
+                audioSession.sourceCodec, audioSession.sourceChannels, "ac3", 6) else null
+        }
+        // Remove in reverse order. A rejected operation must not erase the last
+        // confirmed state or allow a duplicate label to be installed.
         if (appliedAc3Filter) {
-            if (!optionalCommand("af", "remove", "@plex-ac3")) rejected.add("af remove")
-            else appliedAc3Filter = false
+            if (!optionalCommand("af", "remove", "@plex-ac3")) {
+                rejected.add("af remove @plex-ac3")
+                publish()
+                return
+            }
+            appliedAc3Filter = false
         }
-        if (appliedAudioGraph.substringBefore("|").isNotEmpty()) {
-            if (!optionalCommand("af", "remove", "@plex-audio")) rejected.add("af remove")
+        if (appliedAudioGraph.isNotEmpty()) {
+            if (!optionalCommand("af", "remove", "@plex-audio")) {
+                rejected.add("af remove @plex-audio")
+                if (previousEncoder && optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
+                publish()
+                return
+            }
+            appliedAudioGraph = ""
         }
-        var appliedGraph = ""
         if (graph.isNotEmpty()) {
-            if (optionalCommand("af", "add", "@plex-audio:lavfi=[$graph]")) appliedGraph = graph
-            else rejected.add("af")
+            if (optionalCommand("af", "add", "@plex-audio:lavfi=[$graph]")) {
+                appliedAudioGraph = graph
+            } else {
+                rejected.add("af")
+                if (previousGraph.isNotEmpty() &&
+                    optionalCommand("af", "add", "@plex-audio:lavfi=[$previousGraph]")) appliedAudioGraph = previousGraph
+                if (encodeAc3 && previousEncoder &&
+                    optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
+                publish()
+                return
+            }
         }
         if (encodeAc3) {
             if (optionalCommand("af", "add", "@plex-ac3:$MPV_LOCAL_AC3_FILTER")) appliedAc3Filter = true
             else rejected.add("lavcac3enc")
         }
-        val encoded = encodeAc3 && appliedAc3Filter
-        audioSession.activeLocalConversion = if (encoded) com.ambient.tv.ui.player.audioConversionFormats(
-            audioSession.sourceCodec, audioSession.sourceChannels, "ac3", 6) else null
-        appliedAudioGraph = if (appliedGraph == graph && encoded == encodeAc3) signature else appliedGraph + "|" + encoded
+        publish()
     }
 
     private fun setOption(name: String, value: String) {
