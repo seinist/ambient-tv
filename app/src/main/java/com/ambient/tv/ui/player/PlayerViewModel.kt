@@ -688,12 +688,13 @@ class PlayerViewModel @Inject constructor(
                     else -> PlaybackPlanner.directPlay(version)
                 }
 
+                val conversionRoute = rendererAudioRoute(route, directBackend, conversionOptions.normalized())
                 var convertedStreamId: Long? = null
                 if (plan?.mode == PlaybackMode.DIRECT_PLAY && supportsServerAudioConversion(playbackRatingKey) &&
                     ((conversionRestart?.wasServerConverted == true && conversionOptions.conversionLocation == "server" && conversionOptions.localFallback != "off") ||
                     shouldConvertAudioOnServer(conversionOptions, preferredAudio?.codec ?: assessment.audioCodec,
-                        preferredAudio?.channels, route, assessment.audioSupported, appPreferences.mediaAudioPassthroughEnabled))) {
-                    val codec = serverAudioTarget(conversionOptions, route, preferredAudio?.channels, appPreferences.mediaAudioPassthroughEnabled)
+                        preferredAudio?.channels, conversionRoute, assessment.audioSupported, appPreferences.mediaAudioPassthroughEnabled))) {
+                    val codec = serverAudioTarget(conversionOptions, conversionRoute, preferredAudio?.channels, appPreferences.mediaAudioPassthroughEnabled)
                     val channels = serverAudioChannels(conversionOptions, route, preferredAudio?.channels, codec)
                     Timber.i("Server audio conversion target=%s channels=%d", codec, channels)
                     val result = mediaRepository.getAudioCompatibleStreamUrl(playbackRatingKey, playbackMediaIndex,
@@ -1116,6 +1117,13 @@ class PlayerViewModel @Inject constructor(
         activeAudioSession()?.let { serverConversionOptions(it.options, it.forceStereoPcm, it.forcedChannelsFailed) }
             ?: routedAudioOptions()
 
+    /** Use the active renderer's transport capability, not a generic compressed-format probe. */
+    private fun activeServerConversionRoute(current: PlayerUiState.Ready): AudioRouteCapabilities {
+        val session = activeAudioSession()
+        return rendererAudioRoute(session?.effectiveRoute ?: AudioPassthroughPolicy.probeCached(context),
+            session?.backend ?: current.playbackBackendKey, activeConversionOptions().normalized())
+    }
+
     /** Audio width of the current H.264/AAC video fallback; reused when a seek re-requests it. */
     private var videoFallbackChannels = 2
 
@@ -1129,7 +1137,7 @@ class PlayerViewModel @Inject constructor(
         val track = current.audioTracks.firstOrNull { it.id == streamId } ?: return
         if (!supportsServerAudioConversion(current.sourceRatingKey)) return
         startServerAudioFallback(current, positionMs,
-            serverAudioTarget(activeConversionOptions(), AudioPassthroughPolicy.probeCached(context), track.channels, appPreferences.mediaAudioPassthroughEnabled), streamId,
+            serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), track.channels, appPreferences.mediaAudioPassthroughEnabled), streamId,
             sourceChannels = track.channels)
     }
 
@@ -1355,7 +1363,7 @@ class PlayerViewModel @Inject constructor(
             val track = com.ambient.tv.data.local.audioTrackForConversion(current.audioTracks,
                 current.preferredAudioLanguage, appPreferences.audioSettings.tracks)
             startServerAudioFallback(current, positionMs,
-                serverAudioTarget(activeConversionOptions(), AudioPassthroughPolicy.probeCached(context), track?.channels, appPreferences.mediaAudioPassthroughEnabled), track?.id,
+                serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), track?.channels, appPreferences.mediaAudioPassthroughEnabled), track?.id,
                 sourceChannels = track?.channels)
             return
         }
