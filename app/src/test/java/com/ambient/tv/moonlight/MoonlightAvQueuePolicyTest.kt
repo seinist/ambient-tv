@@ -15,6 +15,19 @@ class MoonlightAvQueuePolicyTest {
         assertNull(moonlightProjectAudioHead(10000, now, 0, 100, 48000, now))
     }
 
+    @Test fun unsignedPlaybackHeadRejectsResetAndFramesNotWrittenByOwner() {
+        val cycle = 0x1_0000_0000L
+        assertEquals(480L, moonlightUnwrapAudioHead(480L, 240L, 0L, 960L))
+        assertEquals(cycle + 20L, moonlightUnwrapAudioHead(20L, cycle - 10L, 0L, cycle + 100L))
+        assertEquals(cycle + 40L, moonlightUnwrapAudioHead(40L, 20L, cycle, cycle + 100L))
+        assertNull(moonlightUnwrapAudioHead(0L, 240L, 0L, 960L))
+        assertNull(moonlightUnwrapAudioHead(500L, 240L, 0L, 480L))
+        assertNull(moonlightUnwrapAudioHead(20L, cycle - 10L, 0L, cycle - 1L))
+        assertNull(moonlightUnwrapAudioHead(-1L, 0L, 0L, 960L))
+        // A newly opened or intentionally flushed owner restarts from zero.
+        assertEquals(0L, moonlightUnwrapAudioHead(0L, 0L, 0L, 0L))
+    }
+
     private fun audio(now: Long, delay: Double = 75.0, underruns: Int = 0, timestamp: Boolean = true) =
         MoonlightAudioMetrics(rate = 48000, estimatedQueuedMs = delay, nativeQueuedMs = 10,
             underruns = underruns, sampledAtNanos = now, timestampBacked = timestamp)
