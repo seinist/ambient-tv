@@ -259,4 +259,12 @@ class AudioAuditFixesTest {
         assertEquals("pass", sorted.last())
         assertTrue(tvheadendFallbackProfileRank("h264-stereo", null) > tvheadendFallbackProfileRank("matroska-ac3", null))
     }
+
+    // A4: LiveTV profile editor and global editor must offer night mode identically.
+    @Test fun audioEditorsShareVlcNightAvailability() {
+        assertTrue(audioEditorSupportsNight("mpv", vlcNightAvailable = false))
+        assertTrue(audioEditorSupportsNight("media3", vlcNightAvailable = false))
+        assertTrue(audioEditorSupportsNight("vlc", vlcNightAvailable = true))
+        assertTrue(!audioEditorSupportsNight("vlc", vlcNightAvailable = false))
+    }
 }
