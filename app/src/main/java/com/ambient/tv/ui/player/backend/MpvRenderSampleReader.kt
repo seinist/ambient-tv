@@ -20,7 +20,9 @@ internal class MpvRenderSampleReader(
     private val values = DoubleArray(6)
     private var nativeAvailable = true
 
-    val dropped: Long get() = drop(values[0]) + drop(values[1])
+    val renderDropCount: Double get() = values[0]
+    val decoderDropCount: Double get() = values[1]
+    val dropped: Long get() = drop(renderDropCount) + drop(decoderDropCount)
     val bypass: Int get() = values[2].toInt()
     val nativeCost: Long get() = (cost(values[3]) + cost(values[4])).toLong()
     val passthrough: Int get() = values[5].toInt()
