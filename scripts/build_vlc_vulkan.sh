@@ -15,6 +15,7 @@ fi
 # Include pins, build flags and both patch sets in the per-ABI cache identity.
 if [[ "${1:-}" == "--hash" ]]; then
     (cd "$ROOT"; sha256sum gradle/external-versions.properties scripts/build_vlc_vulkan.sh scripts/vlc_ccache_compiler.sh native/vlc-aar/patches/*.patch native/vlc-aar/jni-patches/*.patch
+        sha256sum native/ambientmpv/patches/ffmpeg-image-copy-packed.patch
         bash scripts/prepare_svp_sources.sh --hash vlc
         sha256sum native/vlc-aar/build.gradle.kts native/vlc-aar/settings.gradle.kts native/vlc-aar/consumer-rules.pro gradle/libs.versions.toml gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar gradle.properties
         if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
@@ -181,6 +182,19 @@ fi
 ffmpeg_commit="$(sed -n 's/^FFMPEG_COMMIT=//p' "$ROOT/gradle/external-versions.properties")"
 [[ "$ffmpeg_commit" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid FFmpeg commit' >&2; exit 1; }
 sed -i "s/^FFMPEG_HASH=.*/FFMPEG_HASH=$ffmpeg_commit/" "$JNI/vlc/contrib/src/ffmpeg/rules.mak"
+# Both renderers use exactly the same pinned upstream optimization.
+cp "$ROOT/native/ambientmpv/patches/ffmpeg-image-copy-packed.patch" "$JNI/vlc/contrib/src/ffmpeg/ambient-image-copy-packed.patch"
+python3 - "$JNI/vlc/contrib/src/ffmpeg/rules.mak" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+anchor = "\t$(APPLY) $(SRC)/ffmpeg/0010-restore-v308-v408-v410-decoders.patch\n"
+line = "\t$(APPLY) $(SRC)/ffmpeg/ambient-image-copy-packed.patch\n"
+if s.count(anchor) != 1 or s.count(line) > 1:
+    raise SystemExit("Unexpected pinned FFmpeg contrib patch recipe")
+if line not in s:
+    p.write_text(s.replace(anchor, anchor + line))
+PY
 # The app minimum is API 29. Vulkan's system loader is available from API 24.
 sed -i 's/ANDROID_API=21/ANDROID_API=29/' "$JNI"/buildsystem/{compile-libvlc,build-libvlc,build-libvlcjni}.sh
 perl -i -pe 's/\[ "\$REL" != 29 \](?: && \[ "\$REL" != 30 \])*/[ "\$REL" != 29 ] && [ "\$REL" != 30 ]/' "$JNI"/buildsystem/{compile-libvlc,build-libvlc,build-libvlcjni}.sh

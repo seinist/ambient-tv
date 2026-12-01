@@ -372,6 +372,10 @@ jobs:
             native/ambientsvp/tests/test_mpv_avframe_reuse.c "$tmp/ffmpeg/libavutil/libavutil.a" \
             -pthread -lm -ldl -o "$tmp/test_mpv_avframe_reuse"
           "$tmp/test_mpv_avframe_reuse"
+          cc -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -I "$tmp/ffmpeg" \
+            native/ambientmpv/tests/test_ffmpeg_image_copy.c "$tmp/ffmpeg/libavutil/libavutil.a" \
+            -pthread -lm -ldl -o "$tmp/test_ffmpeg_image_copy"
+          "$tmp/test_ffmpeg_image_copy"
           cc -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -DSVP_TEST_REF_FAILURE -I "$tmp/ffmpeg" -I native/ambientsvp/include \
             native/ambientsvp/tests/test_mc_frame_storage.c "$tmp/ffmpeg/libavutil/libavutil.a" \
             -pthread -lm -ldl -Wl,--wrap=av_buffer_ref -o "$tmp/test_mc_frame_storage"
