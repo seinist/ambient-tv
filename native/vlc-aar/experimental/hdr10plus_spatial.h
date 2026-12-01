@@ -314,7 +314,7 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
         {.desc={.name="ahp_chroma_v",.type=PL_DESC_SAMPLED_TEX},.binding={.object=planar?v_plane->texture:input}},
     };
     float rect[2][4],ellipse[2][4],rotation[2][4],size[2]={(float)w,(float)h};
-    int layer=layering?1:0, flipped=plane->flipped?1:0, split=separate?1:0;
+    int layer=layering?1:0, flipped=plane->flipped?1:0;
     float chroma_shift[2]={planar?uv_plane->shift_x:0.f,planar?uv_plane->shift_y:0.f};
     float sat[3]={0},sat_peak[3]={0},sat_source_scale[3]={0},sat_target_scale[3]={0};
     for(unsigned i=0;i<3;++i) {
@@ -348,7 +348,6 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
         {.var=pl_var_vec2("ahp_size"),.data=size,.dynamic=true},
         {.var=pl_var_int("ahp_layering"),.data=&layer,.dynamic=true},
         {.var=pl_var_int("ahp_flipped"),.data=&flipped,.dynamic=true},
-        {.var=pl_var_int("ahp_separate_chroma"),.data=&split,.dynamic=true},
         {.var=pl_var_vec3("ahp_sat"),.data=sat,.dynamic=true},
         {.var=pl_var_vec3("ahp_sat_peak"),.data=sat_peak,.dynamic=true},
         {.var=pl_var_vec3("ahp_sat_source_scale"),.data=sat_source_scale,.dynamic=true},
@@ -363,7 +362,12 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
     if (!pl_shader_custom(sh,&(struct pl_custom_shader){
         .description="Ambient HDR10+ spatial source",.input=PL_SHADER_SIG_NONE,
         .output=PL_SHADER_SIG_COLOR,
-        .header=planar ? "vec2 ahp_fetch_chroma(ivec2 p){vec2 c=texelFetch(ahp_chroma,p,0).rg; if(ahp_separate_chroma!=0)c.g=texelFetch(ahp_chroma_v,p,0).r; return c;}" : NULL,
+        // The layout is fixed for this dispatch. Do not bind a duplicate V
+        // sampler or branch on the plane layout for each of the four taps.
+        // Keep manual interpolation and its precision on every backend.
+        .header=!planar ? NULL : separate ?
+            "vec2 ahp_fetch_chroma(ivec2 p){return vec2(texelFetch(ahp_chroma,p,0).r,texelFetch(ahp_chroma_v,p,0).r);}" :
+            "vec2 ahp_fetch_chroma(ivec2 p){return texelFetch(ahp_chroma,p,0).rg;}",
         .body=planar ?
             "ivec2 pos=clamp(ivec2(ahp_uv*ahp_size),ivec2(0),ivec2(ahp_size)-1);"
             "ivec2 lim=ivec2(ahp_size)/2-1;"
@@ -382,7 +386,7 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
             "ivec2 pos=clamp(ivec2(ahp_uv*ahp_size),ivec2(0),ivec2(ahp_size)-1);"
             "if(ahp_flipped!=0) pos.y=int(ahp_size.y)-1-pos.y;"
             "color=texelFetch(ahp_input,pos,0);",
-        .descriptors=desc,.num_descriptors=planar?4:2,.variables=vars,.num_variables=sizeof(vars)/sizeof(vars[0]),
+        .descriptors=desc,.num_descriptors=separate?4:planar?3:2,.variables=vars,.num_variables=sizeof(vars)/sizeof(vars[0]),
         .vertex_attribs=&va,.num_vertex_attribs=1,.output_w=w,.output_h=h,
     })) goto fail;
     if(raw){
