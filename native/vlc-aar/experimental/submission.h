@@ -38,7 +38,9 @@ public:
     VkResult submit(VkQueue queue, VkCommandBuffer cmd, FrameLease &lease) {
         if (!device_ || !queue || !cmd || !d_.valid() || submitted_ ||
             (reuse_after_handoff_ ? !d_.reset_fences : !d_.export_fd)) return VK_ERROR_INITIALIZATION_FAILED;
-        if ((acquire_ || release_ || done_) && !(acquire_ && release_ && done_ && reusable_))
+        // The producer semaphore is optional; the ready signal and done
+        // fence must always form a complete retired pair before reuse.
+        if (reusable_ ? (!release_ || !done_) : (acquire_ || release_ || done_))
             return VK_ERROR_INITIALIZATION_FAILED;
         UniqueFd producer;
         if (!lease.duplicate_acquire(producer)) return VK_ERROR_INITIALIZATION_FAILED;
@@ -52,9 +54,6 @@ public:
             reusable_ = false;
             if (result != VK_SUCCESS) return fail_before_submit(result);
         } else {
-            VkSemaphoreCreateInfo plain{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-            result = d_.create_semaphore(device_, &plain, nullptr, &acquire_);
-            if (result != VK_SUCCESS) return fail_before_submit(result);
             VkExportSemaphoreCreateInfo external{VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO};
             external.handleTypes = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
             VkSemaphoreCreateInfo exportable{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -73,6 +72,14 @@ public:
         // reuse_after_handoff_ permits another submission.
         const bool wait_for_producer = producer.get() >= 0;
         if (wait_for_producer) {
+            // Ready-only decoder streams never need a producer semaphore.
+            // Lazily allocate one on the first actual fence, then retain it
+            // across submissions only after the existing retirement gate.
+            if (!acquire_) {
+                VkSemaphoreCreateInfo plain{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+                result = d_.create_semaphore(device_, &plain, nullptr, &acquire_);
+                if (result != VK_SUCCESS) return fail_before_submit(result);
+            }
             result = import_acquire_fd(device_, d_.import_fd, acquire_, producer);
             if (result != VK_SUCCESS) return fail_before_submit(result);
         }

@@ -12,11 +12,13 @@ template<class T> T handle(uintptr_t value) {
 int sem_created, sem_destroyed, fence_destroyed, released, fence_resets;
 bool completed;
 VkResult submit_result = VK_SUCCESS, import_result = VK_SUCCESS;
+bool fail_create_sem;
 int queue_submissions, fd_imports;
 bool expect_wait;
 int last_released_fd = -2;
 VKAPI_ATTR VkResult VKAPI_CALL create_sem(VkDevice, const VkSemaphoreCreateInfo *,
     const VkAllocationCallbacks *, VkSemaphore *out) {
+    if (fail_create_sem) return VK_ERROR_OUT_OF_HOST_MEMORY;
     *out = handle<VkSemaphore>(++sem_created + 10);
     return VK_SUCCESS;
 }
@@ -88,7 +90,7 @@ int main() {
         assert(released == 1 && sem_destroyed == 0 && fence_destroyed == 0);
         assert(!submit.can_retire() && !submit.retire_after_consumer(false));
         assert(submit.retire_after_consumer(true));
-        assert(submit.can_retire() && sem_destroyed == 2 && fence_destroyed == 1);
+        assert(submit.can_retire() && sem_destroyed == 1 && fence_destroyed == 1);
     }
     {
         FrameLease lease(&picture, -1, release, false);
@@ -99,7 +101,7 @@ int main() {
         assert(!submit.drain_after_idle(false) && released == 1);
         // Model the distinct terminal device-lost teardown, not success.
         assert(submit.drain_after_device_lost());
-        assert(submit.can_retire() && released == 2 && sem_destroyed == 4 && fence_destroyed == 2);
+        assert(submit.can_retire() && released == 2 && sem_destroyed == 2 && fence_destroyed == 2);
     }
     {
         FrameLease lease(&picture, -1, release, false);
@@ -108,7 +110,7 @@ int main() {
         assert(submit.submit(queue, cmd, lease) == VK_SUCCESS);
         assert(submit.handoff_ready_semaphore());
         assert(submit.drain_after_device_lost());
-        assert(submit.can_retire() && released == 3 && sem_destroyed == 6 && fence_destroyed == 3);
+        assert(submit.can_retire() && released == 3 && sem_destroyed == 3 && fence_destroyed == 3);
     }
     {
         submit_result = VK_SUCCESS;
@@ -135,7 +137,7 @@ int main() {
             assert(submit.poll() == VK_SUCCESS);
             assert(!submit.retire_after_consumer(false));
             assert(submit.retire_after_consumer(true));
-            assert(sem_created == before + 2 && sem_destroyed == destroyed);
+            assert(sem_created == before + (i == 0 ? 1 : 2) && sem_destroyed == destroyed);
             assert(fence_destroyed == fences);
         }
         assert(fence_resets == 9 && fd_imports == imports_before + 5);
@@ -198,5 +200,48 @@ int main() {
         assert(submit.poll() == VK_SUCCESS && released == returned + 1);
         assert(submit.retire_after_consumer(true));
         import_result = VK_SUCCESS;
+    }
+    {
+        // A retired ready-only slot has no producer semaphore. A failed
+        // lazy allocation must preserve the original producer FD and allow
+        // the next frame to rebuild the complete synchronization state.
+        const int before = sem_created, destroyed = sem_destroyed;
+        const int imports_before = fd_imports;
+        Submission submit(device, dispatch, true);
+        completed = false;
+        {
+            FrameLease ready(&picture, -1, release, false);
+            assert(submit.submit(queue, cmd, ready) == VK_SUCCESS);
+            assert(submit.handoff_ready_semaphore());
+            completed = true;
+            assert(submit.poll() == VK_SUCCESS && submit.retire_after_consumer(true));
+        }
+        assert(sem_created == before + 1);
+        int fds[2];
+        assert(pipe(fds) == 0);
+        const int returned = released, submits = queue_submissions;
+        {
+            FrameLease fenced(&picture, fds[0], release, false);
+            expect_wait = true;
+            fail_create_sem = true;
+            assert(submit.submit(queue, cmd, fenced) == VK_ERROR_OUT_OF_HOST_MEMORY);
+            assert(!submit.uncertain() && submit.can_retire());
+            assert(queue_submissions == submits && fd_imports == imports_before);
+            assert(released == returned && sem_destroyed == destroyed + 1);
+            fail_create_sem = false;
+        }
+        assert(released == returned + 1 && last_released_fd == fds[0]);
+        close(fds[1]);
+        expect_wait = false;
+        {
+            FrameLease ready(&picture, -1, release, false);
+            assert(submit.submit(queue, cmd, ready) == VK_SUCCESS);
+            assert(submit.handoff_ready_semaphore());
+            completed = true;
+            assert(submit.poll() == VK_SUCCESS && submit.retire_after_consumer(true));
+        }
+        assert(sem_created == before + 2 && fd_imports == imports_before);
+        assert(submit.drain_after_idle(true));
+        assert(sem_destroyed == destroyed + 2);
     }
 }
