@@ -56,7 +56,7 @@ private const val TRACK_MOTION_SHARE = .6f
  * - Ceramic: a soft lamp reflection wanders along the top of the glaze.
  * - Facet: the border's corners and a few planes sparkle one after another.
  * Geometry is in dp, independent of the control's aspect ratio. Brushes that depend on the
- * phase are created when needed; repeated Pearl border passes reuse the same gradient.
+ * phase are created when needed; repeated border passes reuse the same gradient.
  * Only the focused control (or its card) owns a clock.
  * All gradient stops, including transparent ones, retain the accent's color space.
  */
@@ -75,12 +75,32 @@ internal class AccentMotionPaints(private val accent: Color, val style: AccentSt
     // These colors depend only on the owning paint's immutable accent, not the arc position.
     private val pearlColors = if (style == AccentStyle.PEARL)
         listOf(cool.copy(alpha = 0f), cool, light, warm, warm.copy(alpha = 0f)) else emptyList()
-    // Draw-cache-owned, bounded to one sweep. Repeated halo/border passes commonly share
-    // the same phase and scope size; alpha and stroke width are applied by the caller.
-    private var pearlSweep: Brush? = null
-    private var pearlSweepPhase = Float.NaN
-    private var pearlSweepWidth = Float.NaN
-    private var pearlSweepHeight = Float.NaN
+    // Draw-cache-owned, bounded to one stroke gradient. Repeated halo/border passes
+    // share phase, size and density; alpha and stroke width are applied by the caller.
+    private var strokeBrush: Brush? = null
+    private var strokePhase = Float.NaN
+    private var strokeWidth = Float.NaN
+    private var strokeHeight = Float.NaN
+    private var strokeDensity = Float.NaN
+
+    private inline fun motionBrush(
+        stroke: Boolean, phase: Float, width: Float, height: Float, density: Float,
+        build: () -> Brush,
+    ): Brush {
+        if (!stroke) return build()
+        val cached = strokeBrush
+        if (cached != null && phase.toRawBits() == strokePhase.toRawBits() &&
+            width.toRawBits() == strokeWidth.toRawBits() && height.toRawBits() == strokeHeight.toRawBits() &&
+            density.toRawBits() == strokeDensity.toRawBits()
+        ) return cached
+        return build().also {
+            strokeBrush = it
+            strokePhase = phase
+            strokeWidth = width
+            strokeHeight = height
+            strokeDensity = density
+        }
+    }
 
     private fun passes(
         scope: DrawScope,
@@ -104,14 +124,18 @@ internal class AccentMotionPaints(private val accent: Color, val style: AccentSt
             AccentStyle.SATIN -> {
                 val band = maxOf(60f * dp, w * .6f)
                 val x = -band + phase * (w + band)
-                draw(Brush.linearGradient(0f to clearLight, .5f to light, 1f to clearLight,
-                    start = Offset(x, 0f), end = Offset(x + band, 0f)), alpha)
+                draw(motionBrush(stroke, phase, w, h, dp) {
+                    Brush.linearGradient(0f to clearLight, .5f to light, 1f to clearLight,
+                        start = Offset(x, 0f), end = Offset(x + band, 0f))
+                }, alpha)
             }
             AccentStyle.GLASS -> {
                 val radius = 17f * dp
                 val x = -radius + phase * (w + 2f * radius)
-                draw(Brush.radialGradient(0f to glint, 1f to clearGlint,
-                    center = Offset(x, 0f), radius = radius), alpha)
+                draw(motionBrush(stroke, phase, w, h, dp) {
+                    Brush.radialGradient(0f to glint, 1f to clearGlint,
+                        center = Offset(x, 0f), radius = radius)
+                }, alpha)
             }
             AccentStyle.CHROME -> {
                 val band = 12f * dp
@@ -121,14 +145,16 @@ internal class AccentMotionPaints(private val accent: Color, val style: AccentSt
                 val x = -2f * band + phase * (w + 4f * band)
                 val cx = x
                 val cy = h / 2f
-                draw(Brush.linearGradient(0f to clearGlint, .5f to glint, 1f to clearGlint,
-                    start = Offset(cx - nx * band / 2f, cy - ny * band / 2f),
-                    end = Offset(cx + nx * band / 2f, cy + ny * band / 2f)), alpha)
+                draw(motionBrush(stroke, phase, w, h, dp) {
+                    Brush.linearGradient(0f to clearGlint, .5f to glint, 1f to clearGlint,
+                        start = Offset(cx - nx * band / 2f, cy - ny * band / 2f),
+                        end = Offset(cx + nx * band / 2f, cy + ny * band / 2f))
+                }, alpha)
             }
             AccentStyle.GLOW -> Unit
             AccentStyle.PEARL -> if (stroke) {
                 // One iridescent arc travels once around the outline.
-                draw(pearlSweepBrush(phase, w, h), alpha)
+                draw(motionBrush(stroke, phase, w, h, dp) { pearlSweepBrush(phase, w, h) }, alpha)
             } else {
                 val span = w * 2f
                 val shift = phase * span
@@ -142,8 +168,10 @@ internal class AccentMotionPaints(private val accent: Color, val style: AccentSt
                 val radius = minOf(32f * dp, maxOf(h * .65f, 16f * dp))
                 val x = -radius + phase * (w + 2f * radius)
                 val y = h * .05f - radius * .35f * sin(PI.toFloat() * phase)
-                draw(Brush.radialGradient(0f to light, 1f to clearLight,
-                    center = Offset(x, y), radius = radius), alpha)
+                draw(motionBrush(stroke, phase, w, h, dp) {
+                    Brush.radialGradient(0f to light, 1f to clearLight,
+                        center = Offset(x, y), radius = radius)
+                }, alpha)
             }
             AccentStyle.FACET -> {
                 val count = if (stroke) 4 else 3
@@ -161,29 +189,22 @@ internal class AccentMotionPaints(private val accent: Color, val style: AccentSt
                     else -> Offset(w * .8f, h * .6f)
                 }
                 val flash = sin(PI.toFloat() * (k - index)).let { it * it }
-                draw(Brush.radialGradient(0f to glint, 1f to clearGlint,
-                    center = point, radius = radius), alpha * flash)
+                draw(motionBrush(stroke, phase, w, h, dp) {
+                    Brush.radialGradient(0f to glint, 1f to clearGlint,
+                        center = point, radius = radius)
+                }, alpha * flash)
             }
         }
     }
 
     private fun pearlSweepBrush(phase: Float, width: Float, height: Float): Brush {
-        val cached = pearlSweep
-        if (cached != null && phase.toRawBits() == pearlSweepPhase.toRawBits() &&
-            width.toRawBits() == pearlSweepWidth.toRawBits() && height.toRawBits() == pearlSweepHeight.toRawBits()
-        ) return cached
         val steps = 24
         val stops = Array(steps + 1) { i ->
             val position = i / steps.toFloat()
             val t = ((position - phase) % 1f + 1f) % 1f
             position to pearlArc(t)
         }
-        val brush = Brush.sweepGradient(*stops, center = Offset(width / 2f, height / 2f))
-        pearlSweep = brush
-        pearlSweepPhase = phase
-        pearlSweepWidth = width
-        pearlSweepHeight = height
-        return brush
+        return Brush.sweepGradient(*stops, center = Offset(width / 2f, height / 2f))
     }
 
     /** Pearl's travelling arc: transparent, cool hue, light, warm hue, transparent. */
