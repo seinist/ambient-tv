@@ -47,11 +47,45 @@ public final class LocalAudioNativeCheck {
         System.out.println("PASS resampler rate switch bytes="+mixed);
     }
 
+    // Real discontinuities must remain visible in packet timestamps, including
+    // the backwards jump and missing PTS. The content is still ten full frames.
+    private static void discontinuities(byte[] input) {
+        long[] pts={5000000,5032000,5064000,5296000,5328000,5360000,5392000,5192000,5224000,5256000};
+        for(boolean ac3:new boolean[]{false,true}) {
+            long h=LocalAudioBridge.create("eac3",new byte[0],ac3?6:2,ac3);
+            if(h==0) throw new AssertionError("Discontinuity create failed");
+            int received=0;
+            try {
+                for(int i=0;i<=pts.length;i++) {
+                    ByteBuffer packet=null;
+                    if(i<pts.length) {
+                        packet=ByteBuffer.allocateDirect(2560);
+                        packet.put(input,i*2560,2560).flip();
+                    }
+                    long time=i==5?Long.MIN_VALUE+1:i==pts.length?pts[i-1]+32000:pts[i];
+                    int status=LocalAudioBridge.send(h,packet,packet==null?0:2560,time);
+                    if(status<0) throw new AssertionError("Discontinuity decode failed: "+status);
+                    byte[] output;
+                    while((output=LocalAudioBridge.receive(h))!=null) {
+                        if(received>=pts.length || LocalAudioBridge.timestamp(h)!=pts[received])
+                            throw new AssertionError("Unexpected segment PTS at "+received+": "+LocalAudioBridge.timestamp(h));
+                        if(output.length!=(ac3?2560:1536*2*2))
+                            throw new AssertionError("Unexpected segment access unit size");
+                        received++;
+                    }
+                }
+                if(received!=pts.length) throw new AssertionError("Lost discontinuity frames: "+received);
+                System.out.println("PASS "+(ac3?"AC3":"PCM")+" forward/backward PTS and missing timestamps");
+            } finally { LocalAudioBridge.destroy(h); }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         if(args.length==5 && args[0].equals("--rate-switch")) { rateSwitch(args); return; }
         if (!LocalAudioBridge.AVAILABLE || !LocalAudioBridge.supports("eac3")) throw new AssertionError("Codec unavailable");
         byte[] input=Files.readAllBytes(Paths.get(args[0]));
         String codec=args.length>1?"truehd":"eac3";
+        if(codec.equals("eac3")) discontinuities(input);
         int[] sizes=args.length>1?Files.readAllLines(Paths.get(args[1])).stream().filter(line -> !line.isEmpty()).mapToInt(Integer::parseInt).toArray():new int[]{2560,2560,2560,2560,2560,2560,2560,2560,2560,2560};
         for (boolean ac3 : new boolean[]{true,false,true}) {
             long h=LocalAudioBridge.create(codec,new byte[0],ac3?6:2,ac3);
@@ -62,7 +96,7 @@ public final class LocalAudioNativeCheck {
                 for(int i=0;i<=sizes.length;i++) {
                     ByteBuffer buffer=null;
                     if(i<sizes.length) { buffer=ByteBuffer.allocateDirect(sizes[i]); buffer.put(input,offset,sizes[i]).flip(); offset+=sizes[i]; }
-                    int status=LocalAudioBridge.send(h,buffer,i<sizes.length?sizes[i]:0,5000000+i*32000);
+                    int status=LocalAudioBridge.send(h,buffer,i<sizes.length?sizes[i]:0,5000000L+i*(codec.equals("truehd")?40L:1536L)*1000000/48000);
                     if(status<0) throw new AssertionError("Decode failed: "+status);
                     byte[] output;
                     while((output=LocalAudioBridge.receive(h))!=null) {
