@@ -80,6 +80,60 @@ public final class LocalAudioNativeCheck {
         }
     }
 
+    private static void directOutput(byte[] input, String codec, int[] sizes) {
+        for(boolean ac3:new boolean[]{false,true}) {
+            long array=LocalAudioBridge.create(codec,new byte[0],ac3?6:2,ac3);
+            long direct=LocalAudioBridge.create(codec,new byte[0],ac3?6:2,ac3);
+            try {
+                if(array==0 || direct==0) throw new AssertionError("Direct comparison create failed");
+                int offset=0, received=0;
+                ByteBuffer storage=ByteBuffer.allocateDirect(65536);
+                for(int i=0;i<=sizes.length;i++) {
+                    ByteBuffer packet=null;
+                    int length=i<sizes.length?sizes[i]:0;
+                    if(length>0) {
+                        packet=ByteBuffer.allocateDirect(length);
+                        packet.put(input,offset,length).flip(); offset+=length;
+                    }
+                    long pts=5000000L+i*(codec.equals("truehd")?40L:1536L)*1000000/48000;
+                    if(LocalAudioBridge.send(array,packet,length,pts)<0 ||
+                       LocalAudioBridge.send(direct,packet,length,pts)<0)
+                        throw new AssertionError("Direct comparison send failed");
+                    byte[] expected;
+                    while((expected=LocalAudioBridge.receive(array))!=null) {
+                        int n=LocalAudioBridge.pendingOutputSize(direct);
+                        if(n!=expected.length || n+2>storage.capacity())
+                            throw new AssertionError("Direct output size mismatch: "+n);
+                        storage.clear(); storage.put(0,(byte)0x5a); storage.put(n+1,(byte)0x5a);
+                        storage.position(1); storage.limit(n+1);
+                        ByteBuffer slice=storage.slice();
+                        // Rejected destinations must not consume the packet.
+                        if(LocalAudioBridge.receiveInto(direct,slice,n-1)>=0 ||
+                           LocalAudioBridge.receiveInto(direct,ByteBuffer.allocate(n),n)>=0 ||
+                           LocalAudioBridge.pendingOutputSize(direct)!=n)
+                            throw new AssertionError("Invalid direct destination accepted");
+                        if(LocalAudioBridge.receiveInto(direct,slice,n)!=n ||
+                           LocalAudioBridge.timestamp(array)!=LocalAudioBridge.timestamp(direct))
+                            throw new AssertionError("Direct timestamp/length mismatch");
+                        for(int k=0;k<n;k++) if(slice.get(k)!=expected[k])
+                            throw new AssertionError("Direct PCM/AC3 content mismatch at "+k);
+                        storage.clear();
+                        if(storage.get(0)!=(byte)0x5a || storage.get(n+1)!=(byte)0x5a)
+                            throw new AssertionError("Direct output wrote outside destination");
+                        received++;
+                    }
+                    if(LocalAudioBridge.pendingOutputSize(direct)!=0)
+                        throw new AssertionError("Unmatched direct output");
+                }
+                if(received==0) throw new AssertionError("No direct output");
+                System.out.println("PASS "+codec+" direct "+(ac3?"AC3":"PCM")+" access units="+received);
+            } finally {
+                if(array!=0) LocalAudioBridge.destroy(array);
+                if(direct!=0) LocalAudioBridge.destroy(direct);
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         if(args.length==5 && args[0].equals("--rate-switch")) { rateSwitch(args); return; }
         if (!LocalAudioBridge.AVAILABLE || !LocalAudioBridge.canDecode("eac3") || !LocalAudioBridge.canEncodeAc3())
@@ -92,6 +146,7 @@ public final class LocalAudioNativeCheck {
         String codec=args.length>1?"truehd":"eac3";
         if(codec.equals("eac3")) discontinuities(input);
         int[] sizes=args.length>1?Files.readAllLines(Paths.get(args[1])).stream().filter(line -> !line.isEmpty()).mapToInt(Integer::parseInt).toArray():new int[]{2560,2560,2560,2560,2560,2560,2560,2560,2560,2560};
+        directOutput(input,codec,sizes);
         for (boolean ac3 : new boolean[]{true,false,true}) {
             long h=LocalAudioBridge.create(codec,new byte[0],ac3?6:2,ac3);
             if(h==0) throw new AssertionError("Create failed");
