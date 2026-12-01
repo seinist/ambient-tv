@@ -160,7 +160,18 @@ case "$*" in
             luma-fallback:neural-compute) markers[1]='PASS neural luma sampled RGBA parity: RGBA16F fallback';;
         esac
         for marker in "${markers[@]}"; do echo "INSTRUMENTATION_STATUS: stream=$marker"; done
-        if [[ "$completion" == true ]]; then echo "INSTRUMENTATION_RESULT: stream=MEDIA3 $title GPU AUDIT FINISHED"; fi
+        if [[ "$completion" == true ]]; then
+            marker="MEDIA3 $title GPU AUDIT FINISHED"
+            case "$MOCK_SCENARIO:$name" in
+                negated-completion:lut) echo "INSTRUMENTATION_RESULT: stream=NOT $marker";;
+                suffixed-completion:lut) echo "INSTRUMENTATION_RESULT: stream=$marker incomplete";;
+                duplicate-completion:lut) echo "INSTRUMENTATION_RESULT: stream=$marker"; echo "$marker";;
+                status-completion:lut) echo "INSTRUMENTATION_STATUS: stream=$marker";;
+                bare-completion:lut) echo "$marker";;
+                crlf-completion:lut) printf '%s\\r\\n' "INSTRUMENTATION_RESULT: stream=$marker";;
+                *) echo "INSTRUMENTATION_RESULT: stream=$marker";;
+            esac
+        fi
         if [[ "$name" == lut ]]; then
             case "$MOCK_SCENARIO" in
                 duplicate-code) echo 'INSTRUMENTATION_CODE: -1';;
@@ -236,6 +247,23 @@ class Media3ShaderQualificationTest(unittest.TestCase):
                 self.assertEqual(statuses["lut"], "FAIL")
                 self.assertEqual(statuses["suite"], "FAIL")
                 self.assertEqual(statuses["neural-compute"], "PASS")
+                self.assert_all_dispatched(trace)
+
+    def test_shader_completion_requires_one_complete_result_line(self):
+        for scenario in ("negated-completion", "suffixed-completion", "duplicate-completion",
+                         "status-completion"):
+            with self.subTest(scenario=scenario):
+                run, statuses, trace = self.run_suite(scenario)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(statuses["lut"], "FAIL")
+                self.assertEqual(statuses["suite"], "FAIL")
+                self.assertEqual(statuses["neural-compute"], "PASS")
+                self.assert_all_dispatched(trace)
+        for scenario in ("bare-completion", "crlf-completion"):
+            with self.subTest(scenario=scenario):
+                run, statuses, trace = self.run_suite(scenario)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(statuses, dict.fromkeys([*CASES, "suite"], "PASS"))
                 self.assert_all_dispatched(trace)
 
     def test_full_catalog_and_es3_evidence_are_required(self):

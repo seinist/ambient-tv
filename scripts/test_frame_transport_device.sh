@@ -15,6 +15,13 @@ instrumentation_result_ok() {
         awk '/^INSTRUMENTATION_CODE:/ {count++; if ($0 ~ /^INSTRUMENTATION_CODE: -1[[:space:]]*$/) ok++}
              END {exit !(count == 1 && ok == 1)}' "$log"
 }
+# Require one complete shader terminal result; a status/progress line, negated
+# marker or truncated/suffixed completion cannot qualify a shader run.
+shader_completion_ok() {
+    local log="$1" marker="$2"
+    awk -v marker="$marker" '{sub(/[[:space:]]+$/, ""); if ($0 == marker || $0 == "INSTRUMENTATION_RESULT: stream=" marker) count++}
+        END {exit !(count == 1)}' "$log"
+}
 # Run the existing Media3 GPU fixtures as one strict, separately recorded suite.
 # Unsupported capabilities are BLOCKED, never a successful qualification.
 if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
@@ -56,7 +63,7 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
             shader_adb shell am instrument -w -e "$argument" true "${extra[@]}" "$runner" >> "$log" 2>&1 || rc=$?
         fi
         if (( rc != 0 )) || ! instrumentation_result_ok "$log" ||
-            ! grep -Fq "$completion" "$log"; then
+            ! shader_completion_ok "$log" "$completion"; then
             status=FAIL
         elif grep -Fq 'SKIP ' "$log" ||
             { [[ "$name" == neural-compute ]] && grep -Fq 'PASS neural luma sampled RGBA parity: RGBA16F fallback' "$log"; }; then
