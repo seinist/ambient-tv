@@ -302,6 +302,23 @@ Evidence snapshot `943d9b76810f6b0665bddc97d34c171b096fbf83` (290 commits ahead 
 
 These are real software GL experiments, not Android playback or physical Mali/Adreno/Tegra qualification. No production shader change for either rejected/retained alternative. A0 maintains this finite ledger; each remaining owner should provide an actual scoped optimization with validation, concrete investigation with reason to retain, or explicit blocked/unsupported route. Once these finite catalogue claims close, freeze and run the existing full non-skipped gates. No duplicate test harness, no additional PR, no automatic merge.
 
+### Catalogue investigation closure — 2026-12-01 (late)
+
+Owner-requested pass over the remaining "finish investigation" rows of the table above, at `7a2cd2d`. Source inspection of the Media3 shader generators plus one real software-GLES experiment (surfaceless EGL, Mesa 25.2.8 llvmpipe LLVM 20.1.2, GLES 3.2). No Android, Gradle or physical-GPU execution; none of this is device qualification.
+
+| Family | Disposition | Reason |
+|---|---|---|
+| Classical separable kernels, six EWA, oversample | **Retained** | Tap loops already equal the kernel support (2·taps separable; 16 polar taps for radius 2, 52 of 64 pruned for the JINC-R3 family, Lanczos4Sharpest unpruned by measurement). The remaining per-tap cost is the dependent LUT fetch; per-fraction packed weights or in-shader polynomials change interpolation/rounding against the current LUT and are not bit-exact. Central-tap reuse, pruning and resident uniforms are already active with setup fallback. The cubic weight hoist was tried and removed after a real GLSL parity failure (`7088efbb`). |
+| Unsharp, CAS, RCAS, Adaptive Sharpen, EASU, Deband, Deblock, Denoise, Film Grain, gamma | **Retained** | Neutral-gamma specialisation is active for the qualified bodies. No further exact saving found: every remaining texture tap feeds the result, and the earlier EASU, denoise, CAS/RCAS-constant and Unsharp-bilinear alternatives stay rejected for the recorded reasons. |
+| RAVU Lite r2/r3/r4 | **Candidate rejected, original retained** | New experiment: fold the step-2 rearrangement pass into the downscaled fit (1.41x–2x range) by selecting the quadrant from the packed step-1 texture per tap. Parity: identical output in power-of-two cases, but up to 1 RGBA8 level in about 0.4 % of components at non-power-of-two luma widths with random content (35,221 of 8,294,400 components at 1280x720→1920x1080); a NEAREST reference removes every difference, so the deviation is the reference's LINEAR fetch at texel centres, not the candidate. Timing with a `glFinish` after each pass at 1280x720→1920x1080: step 1 30 ms, step 2 22 ms, original fit 70 ms, candidate fit 95–107 ms; whole chain candidate/reference 1.04–1.12. The per-tap select costs more than the pass it removes. A first measurement without per-pass completion showed 0.33 and was a harness artefact; it is not evidence. No production change. |
+| RAVU Zoom r3, SSimDown/SSimSuper, NIS | **Retained** | Zoom is already one pass. SSim resize specialisation and the two-channel variance target are integrated; NIS packing is integrated. Nothing further without device timing. |
+| NNEDI3 (six models) | **Retained** | The two interleave passes are copies whose cost is small against 32–48-tap inference per predicted sample; folding them into the next stage needs a two-sampler select on every tap, the same pattern that lost in the RAVU experiment. |
+| FSRCNNX8/16 | **Integrated** | See MRT default activation above. |
+| Anime4K, ArtCNN, CuNNy | **Retained** | Earlier candidates (signed feature reuse, shared dot, compact workgroups) were removed as unqualified; no new exact candidate identified. |
+| MPV chroma/downscale hooks, VLC swscale/libplacebo, native linkage | **Blocked here, covered by CI** | The pinned native builds cannot be produced in this environment (no NDK, Maven and Google hosts unreachable). The existing hosted workflows (MPV native distribution, VLC AHB, SVP native, native Vulkan ABIs) build the pinned sources and are the evidence path; device A/B stays open. |
+
+This closes the investigation rows. Remaining work is the final audit, the full non-skipped CI run and physical qualification.
+
 ### Completion reconciliation — owner stop rule, 2026-12-01
 
 [Binding completion rule 7306732507](https://github.com/seinist/ambient-tv/pull/613#issuecomment-7306732507) supersedes any interpretation of the catalogue as an indefinite optimization backlog. This is a finite status reconciliation, not package sign-off. Source snapshot `9d38ffb7f96acd63237bb76fab8e3f1449e6bf46`. Owner-reported tests remain distinct from independent verification.
