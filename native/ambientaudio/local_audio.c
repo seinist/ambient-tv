@@ -81,19 +81,22 @@ static int convert(Audio *a, AVFrame *input) {
     int r;
     if (input && a->swr && (a->input_rate!=input->sample_rate ||
         a->input_format!=input->format || av_channel_layout_compare(&a->input_layout,&input->ch_layout))) {
-        /* A format change requires a new resampler; never reuse a stale channel matrix. */
+        /* Drain delayed samples with the OLD layout/rate before replacing its matrix.
+         * On seek the entire Audio context is intentionally destroyed instead. */
+        do { r=convert(a,NULL); } while (r>0);
+        if (r<0) return r;
         swr_free(&a->swr); av_channel_layout_uninit(&a->input_layout);
     }
     if (!a->swr) {
         if (!input) return 0;
         a->input_rate=input->sample_rate; a->input_format=input->format;
-        av_channel_layout_copy(&a->input_layout,&input->ch_layout);
+        if ((r=av_channel_layout_copy(&a->input_layout,&input->ch_layout))<0) return r;
         r=swr_alloc_set_opts2(&a->swr,&a->layout,a->ac3?AV_SAMPLE_FMT_FLTP:AV_SAMPLE_FMT_S16,
             48000,&input->ch_layout,input->format,input->sample_rate,0,NULL);
         if (r<0 || (r=swr_init(a->swr))<0) return r;
     }
     int capacity=swr_get_out_samples(a->swr,input?input->nb_samples:0);
-    if (capacity<=0) return 0;
+    if (capacity<=0) return capacity;
     uint8_t **data=NULL; int linesize;
     r=av_samples_alloc_array_and_samples(&data,&linesize,a->channels,capacity,
         a->ac3?AV_SAMPLE_FMT_FLTP:AV_SAMPLE_FMT_S16,0);
@@ -110,7 +113,8 @@ static int convert(Audio *a, AVFrame *input) {
         }
     }
     av_freep(&data[0]); av_freep(&data);
-    return r<0?r:0;
+    /* A positive result tells the caller to keep draining. */
+    return r<0?r:n;
 }
 JNIEXPORT jboolean JNICALL JNI(supports)(JNIEnv *env,jclass cls,jstring name) {
     const char *s=(*env)->GetStringUTFChars(env,name,NULL);
@@ -169,7 +173,8 @@ JNIEXPORT jint JNICALL JNI(send)(JNIEnv *env,jclass cls,jlong handle,jobject buf
     av_frame_free(&f);
     if (r!=AVERROR(EAGAIN) && r!=AVERROR_EOF && r<0) return r;
     if (!buffer) {
-        if ((r=convert(a,NULL))<0) return r;
+        do { r=convert(a,NULL); } while (r>0);
+        if (r<0) return r;
         if (a->ac3) {
             if ((r=encode_fifo(a,1))<0) return r;
             if ((r=avcodec_send_frame(a->encoder,NULL))<0) return r;
