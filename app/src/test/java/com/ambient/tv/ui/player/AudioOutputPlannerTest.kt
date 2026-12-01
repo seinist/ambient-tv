@@ -29,6 +29,19 @@ class AudioOutputPlannerTest {
             sourceChannels = 6).pcmLimitFallback)
     }
 
+    @Test fun hyphenatedEac3MetadataAndRejectionUseTheSameCodecKey() {
+        val route = AudioRouteCapabilities(setOf("ac3", "eac3"), 2, true)
+        val options = AudioOptions(output = "auto")
+        for (alias in listOf("E-AC3", "e-ac-3", "e_ac3", "E-AC3 JOC", "ec-3", "eac3")) {
+            assertEquals(alias, "eac3", normalizeSourceCodec(alias))
+            assertEquals(alias, AudioOutputMode.PASSTHROUGH,
+                planAudioOutput(options, alias, route, "mpv", true).mode)
+            assertEquals(alias, AudioOutputMode.PCM,
+                planAudioOutput(options, "eac3", route, "mpv", true, rejectedCodecs = setOf(alias)).mode)
+        }
+        assertEquals("ac3", normalizeSourceCodec("AC-3"))
+    }
+
     @Test fun mpvDoesNotBitstreamToTelevisionSpeakers() {
         val speaker = android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         val route = AudioRouteCapabilities(setOf("ac3", "eac3"), 2, true, outputTypes = listOf(speaker))
