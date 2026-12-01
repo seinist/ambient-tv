@@ -27,7 +27,7 @@ import timber.log.Timber
 /** Requested UI mode only. This is not a measurement of the TV's HDMI output. */
 internal class UiHdrState(
     private val mainWindow: Window,
-    private val canvasHdrSupported: Boolean = true,
+    internal val canvasHdrSupported: Boolean = true,
 ) : UiHdrOutput {
     internal val conversionExperiment = com.ambient.tv.ui.player.PlayerHdrWindowExperiment(mainWindow)
     /** Requested window budget is not proof of HDR pixels or HDMI output. */

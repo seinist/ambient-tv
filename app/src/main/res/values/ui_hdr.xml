@@ -7,6 +7,7 @@
     <string name="settings_ui_hdr_sdr">Always SDR</string>
     <string name="settings_ui_hdr_requested">Interface: HDR requested</string>
     <string name="settings_ui_hdr_default">Interface: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Interface: SDR. HDR is not currently supported at the selected UI render resolution. Video output remains independent.</string>
     <string name="settings_ui_hdr_failed">Interface: HDR disabled after an error</string>
     <string name="settings_sdr_to_hdr">SDR video to HDR</string>
     <string name="settings_sdr_to_hdr_hint">Shows matching SDR video brighter on an HDR TV. Up to Full HD, not with Dolby Vision.</string>

@@ -60,6 +60,7 @@ internal fun UiHdrSettings(
             ))
             Text(stringResource(when {
                 state?.failed == true -> R.string.settings_ui_hdr_failed
+                mode != "sdr" && state?.canvasHdrSupported == false -> R.string.settings_ui_hdr_embedded_sdr
                 state != null && state.headroom > 1f -> R.string.settings_ui_hdr_requested
                 else -> R.string.settings_ui_hdr_default
             }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
