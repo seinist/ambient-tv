@@ -96,8 +96,13 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p test_dovi_external_rules.py
       - name: Validate MPV distribution build scripts
         run: |
-          for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh; do
+          for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh scripts/prepare_svp_sources.sh; do
             bash -n "$script"
+          done
+          test -x scripts/prepare_svp_sources.sh
+          for player in mpv vlc; do
+            hash="$(scripts/prepare_svp_sources.sh --hash "$player")"
+            [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
           done
           python3 -m py_compile scripts/prepare_mpv_weave_vulkan.py scripts/prepare_ahb_field_reference.py scripts/prepare_mpv_fel_libplacebo.py scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py scripts/prepare_svp_mpv_fel.py
           test "$(grep -c '^for arch in ' scripts/build_mpv_vulkan.sh)" = 1
@@ -155,6 +160,10 @@ jobs:
             bash scripts/prepare_svp_sources.sh "$player" "$tmp/$player"
             second="$(find "$tmp/$player" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
             [[ "$first" == "$second" ]]
+          done
+          for name in svp_vk_job_views.h svp_vk_pool_views.h; do
+            cmp "native/ambientsvp/include/$name" "$tmp/mpv/video/filter/$name"
+            cmp "native/ambientsvp/include/$name" "$tmp/mpv/video/out/hwdec/$name"
           done
       - name: Check independent HDR10+ numeric reference
         run: python3 native/ambientsvp/tests/hdr10plus_reference.py -v
@@ -232,12 +241,19 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           python3 scripts/prepare_svp_mpv_mediacodec.py "$tmp" --headers-only
-          for name in svp_mpv_mediacodec.h svp_ahb_field_reference.h ambientsvp_android_vulkan.h ambientsvp_vulkan.h ambientsvp_quality.h; do
-            test -s "$tmp/video/out/hwdec/$name"
+          for name in svp_ahb_field_reference.h ambientsvp_android_vulkan.h ambientsvp_vulkan.h ambientsvp_quality.h \
+            svp_vk_job_views.h svp_vk_pool_views.h svp_mc_acquire_match.h svp_mc_submit_retry.h svp_mc_weave_key.h svp_mc_frame_storage.h; do
+            cmp "native/ambientsvp/include/$name" "$tmp/video/out/hwdec/$name"
           done
-          first="$(sha256sum "$tmp"/video/out/hwdec/*.h)"
+          for name in svp_mpv_mediacodec.h svp_avframe_reuse.h svp_mpv_hdr_metadata.h; do
+            cmp "native/ambientsvp/adapters/$name" "$tmp/video/out/hwdec/$name"
+          done
+          for name in hdr10plus_payload.h hdr10plus_spatial_geometry.h; do
+            cmp "native/vlc-aar/experimental/$name" "$tmp/video/out/hwdec/hdr10plus/$name"
+          done
+          first="$(find "$tmp/video/out/hwdec" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
           python3 scripts/prepare_svp_mpv_mediacodec.py "$tmp" --headers-only
-          [[ "$first" == "$(sha256sum "$tmp"/video/out/hwdec/*.h)" ]]
+          [[ "$first" == "$(find "$tmp/video/out/hwdec" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)" ]]
       - name: Cross-check MPV native Vulkan adapter against pinned FFmpeg headers
         if: ${{ !cancelled() }}
         run: |

@@ -241,7 +241,7 @@ static void test_device_loss(void)
         {.key={.view=(VkImageView)(uintptr_t)2},.users=1,.current=true}
     };
     SvpVkViewLease live={entries[1].key.view,&entries[1]};
-    struct svp_vk_mpv s={.output_views={entries,2,0},.destroy_view=fixture_loss_destroy};
+    struct svp_vk_mpv s={.output_views={.entries=entries,.capacity=2},.destroy_view=fixture_loss_destroy};
     assert(svp_vk_record_result(&s,VK_TIMEOUT)==VK_TIMEOUT&&!s.gpu_stalled);
     assert(svp_vk_record_result(&s,VK_ERROR_OUT_OF_HOST_MEMORY)==VK_ERROR_OUT_OF_HOST_MEMORY&&!s.gpu_stalled);
     s.gpu_stalled=true; // A prior bounded wait may have timed out.
@@ -252,6 +252,58 @@ static void test_device_loss(void)
     svp_vk_pool_view_release(s.device,s.destroy_view,&live);
     assert(loss_destroyed==2&&!entries[1].key.view&&!live.view);
     assert(svp_vk_record_result(&s,VK_SUCCESS)==VK_SUCCESS&&s.gpu_stalled&&s.device_lost);
+}
+static unsigned created,destroyed;
+static bool alive[100000],fail;
+static VKAPI_ATTR VkResult VKAPI_CALL fixture_output_create(VkDevice device,
+    const VkImageViewCreateInfo *info,const VkAllocationCallbacks *allocator,VkImageView *view)
+{
+    (void)device;assert(info->image && !allocator);
+    if(fail)return VK_ERROR_OUT_OF_HOST_MEMORY;
+    assert(++created<sizeof(alive)/sizeof(*alive));
+    alive[created]=true;*view=(VkImageView)(uintptr_t)created;return VK_SUCCESS;
+}
+static VKAPI_ATTR void VKAPI_CALL fixture_output_destroy(VkDevice device,VkImageView view,const VkAllocationCallbacks *allocator)
+{
+    (void)device;assert(!allocator && alive[(uintptr_t)view]);
+    alive[(uintptr_t)view]=false;destroyed++;
+}
+static void test_output_views(void)
+{
+    AVHWFramesContext own={0},foreign={0};
+    AVBufferRef pool={.data=(uint8_t *)&own};
+    struct svp_vk_ref writable={.fc=&own,.write=true},reader={.fc=&foreign},wrong={.fc=&foreign,.write=true};
+    for(unsigned round=0;round<1000;round++){
+        SvpVkPoolView storage[4]={0};
+        struct svp_vk_mpv s={.output_hwframes=&pool,.output_views={.entries=storage,.capacity=4},
+            .create_view=fixture_output_create,.destroy_view=fixture_output_destroy};
+        struct svp_vk_job a={0},b={0};
+        VkImage img=(VkImage)(uintptr_t)1;
+        unsigned start=created;
+        assert(!svp_vk_view(&s,&a,&wrong,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT));
+        assert(!a.noutput_views && created==start);
+        fail=true;
+        assert(!svp_vk_view(&s,&a,&writable,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT));
+        assert(!a.noutput_views && created==start);fail=false;
+        VkImageView out=svp_vk_view(&s,&a,&writable,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+        assert(out && a.noutput_views==1 && !a.nviews);
+        VkImageView in=svp_vk_view(&s,&a,&reader,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+        assert(in && in!=out && a.nviews==1);
+        svp_vk_job_clear_views(&s,&a);
+        assert(alive[(uintptr_t)out] && !alive[(uintptr_t)in] && !a.nviews && !a.noutput_views);
+        assert(svp_vk_view(&s,&b,&writable,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT)==out);
+        VkImageView in2=svp_vk_view(&s,&b,&reader,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT);
+        assert(in2 && in2!=in && in2!=out);
+        for(unsigned i=1;i<3*SVP_VK_PHASES;i++)
+            assert(svp_vk_view(&s,&b,&writable,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT)==out);
+        assert(!svp_vk_view(&s,&b,&writable,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT));
+        assert(b.noutput_views==3*SVP_VK_PHASES && created==start+3);
+        assert(svp_vk_record_result(&s,VK_ERROR_DEVICE_LOST)==VK_ERROR_DEVICE_LOST);
+        assert(alive[(uintptr_t)out]);
+        assert(!svp_vk_view(&s,&a,&writable,img,VK_FORMAT_R8_UNORM,VK_IMAGE_ASPECT_COLOR_BIT));
+        svp_vk_job_clear_views(&s,&b);svp_vk_job_clear_views(&s,&b);
+        assert(!alive[(uintptr_t)out] && !alive[(uintptr_t)in2] && created==destroyed);
+    }
 }
 static unsigned metadata_allocs,metadata_frees;
 static bool metadata_fail_alloc;
@@ -349,6 +401,7 @@ int main(void)
     test_input_pair();
     test_admission();
     test_device_loss();
+    test_output_views();
     SvpHdrCurve low,high,bright;
     assert(svp_hdr_curve(5000,1000,4000,1000,&low)&&low.count==0);
     assert(svp_hdr_curve(40000,1000,30000,1000,&high)&&high.count==9);
