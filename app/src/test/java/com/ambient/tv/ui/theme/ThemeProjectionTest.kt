@@ -42,6 +42,7 @@ class ThemeProjectionTest {
         var surface = Color.Unspecified
         var density = 0f
         var headline = 0.sp
+        var headlineLineHeight = 0.sp
         rule.setContent {
             CompositionLocalProvider(LocalHandheldUi provides handheld) {
                 AmbientTvTheme(
@@ -56,6 +57,7 @@ class ThemeProjectionTest {
                     val currentSurface = MaterialTheme.colorScheme.surface
                     val currentDensity = LocalDensity.current.density
                     val currentHeadline = MaterialTheme.typography.headlineLarge.fontSize
+                    val currentHeadlineLineHeight = MaterialTheme.typography.headlineLarge.lineHeight
                     SideEffect {
                         palette = currentPalette
                         playback = currentPlayback
@@ -64,6 +66,7 @@ class ThemeProjectionTest {
                         surface = currentSurface
                         density = currentDensity
                         headline = currentHeadline
+                        headlineLineHeight = currentHeadlineLineHeight
                     }
                 }
             }
@@ -96,7 +99,8 @@ class ThemeProjectionTest {
             assertEquals(primary, mobilePrimary)
             assertEquals(AccentStyle.PEARL, palette?.style)
             assertEquals(PlaybackAccent(Color(0xFF00FFCC), accessibleAccent(Color(0xFF00FFCC), surface)), playback)
-            assertEquals(34.sp, headline)
+            assertEquals(28.sp, headline)
+            assertEquals(34.sp, headlineLineHeight)
             playbackHex = "#AA3300"
         }
         rule.runOnIdle {
