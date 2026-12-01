@@ -37,9 +37,9 @@ internal fun appendStatisticsGraphSamples(
     return (current.keys + old.keys).take(256).mapNotNull { id ->
         val value = current[id] ?: old[id]?.value?.copy(value = null, issue = false) ?: return@mapNotNull null
         val earlier = old[id]?.takeIf { it.value.unit == value.unit && it.value.title == value.title }
-            ?.points.orEmpty().filter { it.realtimeMs in (now - 120_000L) until now }
+            ?.points.orEmpty()
         val point = FrameDropHistoryPoint(now, value.value?.takeIf { it.isFinite() && it >= 0.0 }, value.estimated)
-        val points = (earlier + point).takeLast(241)
+        val points = appendBoundedFrameHistory(earlier, point, replaceAtSameTime = true)
         if (id !in current && points.none { it.percent != null }) null else id to StatisticsGraphSeries(value, points)
     }.toMap()
 }

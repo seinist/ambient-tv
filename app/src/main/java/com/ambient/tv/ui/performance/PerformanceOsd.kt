@@ -49,7 +49,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ambient.tv.ui.player.FrameDropHistoryPoint
 import com.ambient.tv.ui.player.PlaybackFrameDropHistory
-import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
+import com.ambient.tv.ui.player.appendBoundedFrameHistory
 import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.PlayerIconButton
@@ -424,8 +424,7 @@ internal fun BoxScope.PerformanceOsd(
             sample = result
             val now = SystemClock.elapsedRealtime()
             if (collectGraphs.isNotEmpty()) history = collectGraphs.associateWith { metric ->
-                (history[metric].orEmpty() + FrameDropHistoryPoint(now, result.graphValue(metric), false))
-                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+                appendBoundedFrameHistory(history[metric].orEmpty(), FrameDropHistoryPoint(now, result.graphValue(metric), false))
             }
             delay(interval)
         }
