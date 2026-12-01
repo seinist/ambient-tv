@@ -45,8 +45,12 @@ internal class GameAudioFocusOwner(
 
     /** Observe media ownership even while the game is already paused and has no focus. */
     fun observeMediaOwner(generation: Long, active: Boolean) {
-        if (active) requireExplicitResume()
-        else if (acceptedMediaGeneration == null) acceptedMediaGeneration = generation
+        if (active || acceptedMediaGeneration?.let { it != generation } == true) {
+            // StateFlow can conflate a complete media takeover into a new idle
+            // generation while the game is already running, not just during a
+            // pending savestate continuation. Retire the existing focus intent.
+            requireExplicitResume()
+        } else if (acceptedMediaGeneration == null) acceptedMediaGeneration = generation
     }
 
     /** A media start/stop may be conflated into an idle snapshot before Compose observes it.
