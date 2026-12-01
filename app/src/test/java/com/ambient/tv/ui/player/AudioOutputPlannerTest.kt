@@ -105,6 +105,70 @@ class AudioOutputPlannerTest {
         }
     }
 
+    @Test fun codecEvidenceBelongsToTheSelectedStreamAndPlaybackOwner() {
+        val old = AudioCodecRejects()
+        val unrelated = AudioCodecRejects()
+        old.selectStream("track-A")
+        val token = old.beginDecoder("track-A")
+        old.markDtsCoreMissing("track-A", token)
+        old.reject("dts")
+        assertTrue(old.current().dtsCoreMissing)
+        assertEquals(setOf("dts"), old.snapshot())
+        assertFalse(old.current("track-B").dtsCoreMissing)
+        assertTrue(old.current("track-B").rejected.isEmpty())
+        assertTrue(unrelated.snapshot().isEmpty())
+        assertFalse(unrelated.dtsCoreMissing)
+        old.selectStream("track-B")
+        old.markDtsCoreMissing("track-A", token)
+        assertFalse(old.current().dtsCoreMissing)
+        assertTrue(old.snapshot().isEmpty())
+        val nextToken = old.beginDecoder("track-B")
+        old.finishDecoder(token)
+        old.markDtsCoreMissing("track-B", nextToken)
+        assertTrue(old.dtsCoreMissing)
+        old.finishDecoder(nextToken)
+        val rebuilt = AudioCodecRejects()
+        old.reject("ac3")
+        old.retire()
+        rebuilt.restore(old, retainOutput = false)
+        old.reject("truehd")
+        old.markDtsCoreMissing("track-A", token)
+        assertTrue(rebuilt.dtsCoreMissing)
+        assertTrue(rebuilt.snapshot().isEmpty())
+        assertEquals(setOf("ac3"), old.snapshot())
+        rebuilt.clear()
+        assertFalse(rebuilt.dtsCoreMissing)
+        assertFalse(old.current("track-A").dtsCoreMissing)
+    }
+
+    @Test fun lateDtsCallbackCannotMarkNewDecoderOfSameFormat() {
+        val owner = AudioCodecRejects()
+        owner.selectStream("same-format")
+        repeat(1000) {
+            val old = owner.beginDecoder("same-format")
+            owner.finishDecoder(old)
+            val next = owner.beginDecoder("same-format")
+            owner.markDtsCoreMissing("same-format", old)
+            assertFalse(owner.dtsCoreMissing)
+            owner.finishDecoder(next)
+            owner.clear()
+            owner.selectStream("same-format")
+        }
+    }
+
+    @Test fun earlyDtsEvidenceFollowsIncomingTrackNotOutgoingSelection() {
+        val owner = AudioCodecRejects()
+        owner.selectStream("outgoing")
+        val token = owner.beginDecoder("incoming")
+        owner.markDtsCoreMissing("incoming", token)
+        assertFalse(owner.dtsCoreMissing)
+        assertTrue(owner.current("incoming").dtsCoreMissing)
+        owner.selectStream("incoming")
+        assertTrue(owner.dtsCoreMissing)
+        owner.clearOutputRejects()
+        assertTrue(owner.dtsCoreMissing)
+    }
+
     @Test fun concurrentRejectionsPublishCoherentVersionAndSourceFact() {
         rejects.clear()
         try {
