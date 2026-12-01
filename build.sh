@@ -4,6 +4,7 @@
 # Usage:
 #   ./build.sh debug          # MPV (if needed) + debug APK
 #   ./build.sh release        # release APKs for all ABIs, including Monogram
+#   ./build.sh release-arm    # release APKs for arm64-v8a and armeabi-v7a only
 #   ./build.sh arm64          # arm64-v8a release APK only
 #   ./build.sh armv7          # armeabi-v7a release APK only
 #   ./build.sh x86            # x86 release APK only (emulator)
@@ -22,7 +23,7 @@
 #   ./build.sh cores-key [--manual]  # configure signing or prepare the key for a browser upload
 #   ./build.sh cores-release      # build and publish all signed Libretro cores
 #   ./build.sh cores-status       # show recent Core workflow runs
-#   ./build.sh cores-rename-releases [--apply] # normalize release titles, never tags/assets
+#   ./build.sh cores-rename-releases [--apply] # normalize core/shader release titles, never tags/assets
 #   ./build.sh nnedi3-shaders # pre-bundle additional NNEDI3 win8x4/win8x6 assets
 #   ./build.sh clean-mpv      # rebuild native MPV libraries from scratch
 #   ./build.sh gen-keystore   # create keystore/release.jks
@@ -33,13 +34,15 @@
 #   ./build.sh cores-update [id[,id...]] # update emulator core pins only
 #   ./build.sh libs-check [svp|monogram|libretro]  # check managed libraries, or only one
 #   ./build.sh libs-update [svp|monogram|libretro] # update pins/assets/lockfile (no native build)
-#                               #                               # includes Monogram and LibretroDroid; cores use their own updater
+#                               # includes Monogram and LibretroDroid; cores use their own updater
 #
 # Environment overrides:
 #   MONOGRAM_NATIVE=1         Include Monogram in debug or single-ABI APKs (GPL distribution).
 #   MONOGRAM_NATIVE=0         Omit Monogram from ./build.sh release.
 #   MONOGRAM_ABIS="arm64-v8a" Restrict standalone Monogram native build to ABI(s).
 #   SKIP_MPV_NATIVE=1         Do not build/check MPV before Android artifacts.
+#   RESET_GRADLE_CACHE=1     Explicitly discard project Gradle state (troubleshooting only).
+#   GRADLE_CONFIGURATION_CACHE=1  Opt in to configuration cache (experimental).
 #   REBUILD_MPV=1             Force rebuilding MPV even when .so files exist.
 #   REBUILD_SVP=1             Run SVP tests/build even when the runtime is cached.
 #   SVP_ABIS="arm64-v8a"      Restrict a standalone SVP build (default: all four).
@@ -94,6 +97,10 @@ NNEDI3_VENDOR_SCRIPT="$ROOT_DIR/scripts/vendor_nnedi3_quality_ladder.py"
 
 # App-owned native engines are built for these Android ABIs (TV ARM + emulator x86).
 SUPPORTED_ABIS=(arm64-v8a armeabi-v7a x86 x86_64)
+BUILD_VERSION_ARGS=()
+if [[ -n "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" ]]; then
+    BUILD_VERSION_ARGS+=("-PversionCode=$AMBIENT_TV_LOCAL_BUILD_CODE" "-PversionName=$AMBIENT_TV_LOCAL_BUILD_NAME")
+fi
 
 external_version() {
     local key="$1"
@@ -263,7 +270,9 @@ ensure_android_sdk() {
     local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
     if [[ -n "$sdk" ]]; then
         [[ -d "$sdk" ]] || fail "ANDROID_HOME/ANDROID_SDK_ROOT does not exist: $sdk"
-        printf 'sdk.dir=%s\n' "$sdk" > "$ROOT_DIR/local.properties"
+        if ! cmp -s <(printf 'sdk.dir=%s\n' "$sdk") "$ROOT_DIR/local.properties"; then
+            printf 'sdk.dir=%s\n' "$sdk" > "$ROOT_DIR/local.properties"
+        fi
         return 0
     fi
 
@@ -413,7 +422,10 @@ require_project() {
     disable_legacy_gradle_shadow_files
     verify_kotlin_dsl_entrypoints
     ensure_root_build_kts
-    rm -rf "$ROOT_DIR/.gradle"
+    if [[ "${RESET_GRADLE_CACHE:-0}" == 1 ]]; then
+        log "Explicit Gradle project cache reset"
+        rm -rf "$ROOT_DIR/.gradle"
+    fi
     verify_build_toolchain_matrix
     log "Build toolchain: $(grep -E '^(agp|kotlin|ksp|hilt) = ' "$ROOT_DIR/gradle/libs.versions.toml" | paste -sd ' ' -) / Gradle 9.8.1 / JVM bytecode 17"
     [[ -f "$APP_GRADLE" ]] || fail "Run this script from the Ambient TV project root. Missing app/build.gradle.kts."
@@ -608,11 +620,8 @@ ensure_youtube_engine() {
         return 0
     fi
     [[ -x "$YOUTUBE_ENGINE_SCRIPT" ]] || chmod +x "$YOUTUBE_ENGINE_SCRIPT"
-    rm -rf "$ROOT_DIR/.gradle" "$ROOT_DIR/build" "$ROOT_DIR/app/build"
-    rm -rf "$ROOT_DIR/smarttube_wrappers/youtubeapi/build" \
-           "$ROOT_DIR/smarttube_wrappers/sharedutils/build" \
-           "$ROOT_DIR/smarttube_wrappers/mediaserviceinterfaces/build" \
-           "$ROOT_DIR/smarttube_wrappers/j2v8/build"
+    # Gradle tracks the patched sources and wrapper build files. Preserve its
+    # execution history and unrelated app outputs when refreshing the engine.
     "$YOUTUBE_ENGINE_SCRIPT"
     youtube_engine_ready || fail "SmartTube live-patch integration did not validate after preparation."
     log "SmartTube live-patch integration ready (catalog AGP/Kotlin/JVM 17)"
@@ -751,29 +760,29 @@ ensure_vlc_vulkan() {
     local artifact="$ROOT_DIR/app/libs/libvlc-vulkan.aar"
     if [[ "${REBUILD_VLC_VULKAN:-0}" != 1 && -s "$artifact" ]]; then
         local abi complete=1
-        local vlc_source_hash
-        vlc_source_hash="$(bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --hash)"
+        local vlc_source_hash vlc_toolchain_hash
+        vlc_source_hash="$(VLC_EXPERIMENTAL_AHB=1 bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --hash)"
+        vlc_toolchain_hash="$(VLC_EXPERIMENTAL_AHB=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --toolchain-hash)"
+        unzip -l "$artifact" "assets/ambient-vlc-extended-v1" | grep -q "assets/ambient-vlc-extended-v1" || complete=0
         for abi in "${SUPPORTED_ABIS[@]}"; do
             [[ -f "$ROOT_DIR/app/libs/.vlc-source-$abi" && "$(<"$ROOT_DIR/app/libs/.vlc-source-$abi")" == "$vlc_source_hash" ]] || complete=0
+            [[ -f "$ROOT_DIR/app/libs/.vlc-toolchain-$abi" && "$(<"$ROOT_DIR/app/libs/.vlc-toolchain-$abi")" == "$vlc_toolchain_hash" ]] || complete=0
             unzip -l "$artifact" "jni/$abi/libvlcjni.so" | grep -q "jni/$abi/libvlcjni.so" || complete=0
+            unzip -l "$artifact" "jni/$abi/libvlc.so" | grep -q "jni/$abi/libvlc.so" || complete=0
             [[ -f "$ROOT_DIR/app/libs/.projectm-pcm-vlc-$abi" ]] || complete=0
             [[ -f "$ROOT_DIR/app/libs/.svp-vlc-$abi" && "$(<"$ROOT_DIR/app/libs/.svp-vlc-$abi")" == "$(svp_adapter_hash vlc)" ]] || complete=0
         done
         [[ "$complete" == 1 ]] && return 0
     fi
     log "Building Vulkan-enabled LibVLC for ${SUPPORTED_ABIS[*]}"
-    bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh"
+    VLC_EXPERIMENTAL_AHB=1 VLC_INSTALL_APP=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh"
 }
 
 svp_adapter_hash() {
     bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" --hash "$1"
 }
 
-# Release-only native size optimization. Source jniLibs are restored after each build,
-# so debug builds keep the original symbols while release artifacts get stripped copies.
-NATIVE_RELEASE_BACKUP_DIR=""
-NATIVE_RELEASE_STRIP_TOOL=""
-
+# Release symbol stripping runs on AGP output, never on source jniLibs.
 find_native_strip_tool() {
     local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
     local ndk_root="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
@@ -819,80 +828,6 @@ find_native_strip_tool() {
     fi
     return 1
 }
-# Every packaged .so. FFmpeg is built with --disable-stripping, and SVP keeps its
-# symtab, so the allow-list used to miss libambientsvp.so and libc++_shared.so.
-native_release_library_selected() {
-    [[ "$(basename "$1")" == *.so ]]
-}
-
-human_bytes() {
-    local bytes="$1"
-    if command -v numfmt >/dev/null 2>&1; then
-        numfmt --to=iec-i --suffix=B "$bytes"
-    else
-        printf '%s bytes\n' "$bytes"
-    fi
-}
-
-prepare_native_release_libs() {
-    [[ -z "$NATIVE_RELEASE_BACKUP_DIR" ]] || return 0
-
-    NATIVE_RELEASE_STRIP_TOOL="$(find_native_strip_tool || true)"
-    if [[ -z "$NATIVE_RELEASE_STRIP_TOOL" ]]; then
-        warn "NDK llvm-strip not found; release build continues without manual native stripping."
-        return 0
-    fi
-
-    local jni_root="$ROOT_DIR/app/src/main/jniLibs"
-    [[ -d "$jni_root" ]] || return 0
-    NATIVE_RELEASE_BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ambient-tv-native.XXXXXX")"
-
-    local before=0 after=0 count=0 so rel size_before size_after backup
-    while IFS= read -r -d '' so; do
-        native_release_library_selected "$so" || continue
-        rel="${so#$jni_root/}"
-        backup="$NATIVE_RELEASE_BACKUP_DIR/$rel"
-        mkdir -p "$(dirname "$backup")"
-        cp -p "$so" "$backup"
-        size_before="$(wc -c < "$so")"
-        before=$((before + size_before))
-
-        if "$NATIVE_RELEASE_STRIP_TOOL" --strip-unneeded "$so" >/dev/null 2>&1; then
-            size_after="$(wc -c < "$so")"
-            after=$((after + size_after))
-            count=$((count + 1))
-            printf '    %-48s %10s -> %10s\n' "$rel" "$(human_bytes "$size_before")" "$(human_bytes "$size_after")"
-        else
-            cp -p "$backup" "$so"
-            after=$((after + size_before))
-            warn "Could not strip $rel; keeping original library."
-        fi
-    done < <(find "$jni_root" -type f -name '*.so' -print0)
-
-    if (( count > 0 )); then
-        local saved=$((before - after))
-        log "Native release strip: $count libraries, $(human_bytes "$before") -> $(human_bytes "$after") (saved $(human_bytes "$saved"))"
-    else
-        rm -rf "$NATIVE_RELEASE_BACKUP_DIR"
-        NATIVE_RELEASE_BACKUP_DIR=""
-    fi
-}
-
-restore_native_release_libs() {
-    [[ -n "$NATIVE_RELEASE_BACKUP_DIR" && -d "$NATIVE_RELEASE_BACKUP_DIR" ]] || return 0
-    local jni_root="$ROOT_DIR/app/src/main/jniLibs"
-    local backup rel dest
-    while IFS= read -r -d '' backup; do
-        rel="${backup#$NATIVE_RELEASE_BACKUP_DIR/}"
-        dest="$jni_root/$rel"
-        mkdir -p "$(dirname "$dest")"
-        cp -p "$backup" "$dest"
-    done < <(find "$NATIVE_RELEASE_BACKUP_DIR" -type f -name '*.so' -print0)
-    rm -rf "$NATIVE_RELEASE_BACKUP_DIR"
-    NATIVE_RELEASE_BACKUP_DIR=""
-    log "Restored unstripped native libraries for debug/development builds"
-}
-
 # PRIVATE_KEYS=1 -> private-keys.env in the repository; any other non-empty value is a path.
 private_keys_file() {
     local choice="${PRIVATE_KEYS:-}"
@@ -904,28 +839,33 @@ private_keys_file() {
     printf '%s' "$file"
 }
 
+run_gradle() {
+    local -a options=()
+    # CI is intentionally isolated; local builds reuse the warm Gradle daemon.
+    if [[ -n "${CI:-}" ]]; then options+=(--no-daemon); fi
+    if [[ "${GRADLE_CONFIGURATION_CACHE:-0}" == 1 ]]; then
+        options+=(--configuration-cache)
+    else
+        options+=(--no-configuration-cache)
+    fi
+    "$ROOT_DIR/gradlew" "${options[@]}" "${BUILD_VERSION_ARGS[@]}" "$@"
+}
+
 run_release_gradle() {
-    # Resolved before set +e below, so a missing key file still stops the build.
-    local keys_file
-    keys_file="$(private_keys_file)" || exit 1
-    prepare_native_release_libs
-    local rc=0
-    set +e
+    local keys_file strip_tool
+    keys_file="$(private_keys_file)" || return 1
+    strip_tool="$(find_native_strip_tool || true)"
     local -a strip_args=()
-    [[ -n "$NATIVE_RELEASE_STRIP_TOOL" ]] && strip_args+=("-PRELEASE_STRIP_TOOL=$NATIVE_RELEASE_STRIP_TOOL")
+    [[ -n "$strip_tool" ]] && strip_args+=("-PRELEASE_STRIP_TOOL=$strip_tool")
     if [[ -n "$keys_file" ]]; then
         strip_args+=("-PprivateKeysFile=$keys_file")
         log "Private build: account keys from $keys_file are built in (do not publish this APK)"
     fi
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache "${strip_args[@]}" "$@"
-    rc=$?
-    set -e
-    restore_native_release_libs
-    return "$rc"
+    run_gradle "${strip_args[@]}" "$@"
 }
 
-# Safety net: never leave release-stripped binaries in the development source tree.
-trap restore_native_release_libs EXIT INT TERM
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 find_build_tool() {
     local tool="$1"
@@ -1003,7 +943,7 @@ sign_release_apk() {
 
 verify_gradle_build_graph() {
     log "Verifying active Gradle build graph and SmartTube JVM targets"
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache verifySmartTubeBuildGraph
+    run_gradle "$@" verifySmartTubeBuildGraph
 }
 
 prepare_nnedi3_quality_ladder() {
@@ -1018,6 +958,12 @@ prepare_nnedi3_quality_ladder() {
     fi
 }
 
+verify_frame_transport_apk() {
+    local strip_tool
+    strip_tool="$(find_native_strip_tool || true)"
+    python3 "$ROOT_DIR/scripts/verify_frame_transport_apk.py" "$1" "$ROOT_DIR/app/src/main/jniLibs" "${@:2}" --strip-tool "$strip_tool"
+}
+
 build_debug() {
     ensure_monogram_native "${SUPPORTED_ABIS[*]}"
     prepare_nnedi3_quality_ladder
@@ -1030,15 +976,20 @@ build_debug() {
     ensure_projectm
     verify_gradle_build_graph
     log "Building Ambient TV DEBUG APK"
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache assembleDebug
+    run_gradle assembleDebug
     mkdir -p "$DIST_DIR"
     local debug_dir="$ROOT_DIR/app/build/outputs/apk/debug"
     local src name code metadata label dest
     metadata="$(apk_output_metadata "$debug_dir")"
     { IFS= read -r src; IFS= read -r name; IFS= read -r code; } <<< "$metadata"
+    if [[ -n "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" ]]; then
+        [[ "$code" == "$AMBIENT_TV_LOCAL_BUILD_CODE" && "$name" == "$AMBIENT_TV_LOCAL_BUILD_NAME" ]] ||
+            fail "APK metadata does not match the reserved build version."
+    fi
     label="$(apk_version_label "$name" "$code")"
     dest="$DIST_DIR/ambient-tv-debug-${label}.apk"
     [[ -n "$src" && -f "$src" ]] || fail "Debug APK was not created under $debug_dir"
+    verify_frame_transport_apk "$src"
     cp "$src" "$dest"
     log "Debug APK: ${dest#$ROOT_DIR/}"
 }
@@ -1050,8 +1001,24 @@ package_release_variant_output() {
     # Select only the output AGP reports for this invocation, never an old matching filename.
     metadata="$(apk_output_metadata "$release_dir" "$variant")"
     { IFS= read -r src; IFS= read -r name; IFS= read -r code; } <<< "$metadata"
+    if [[ -n "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" ]]; then
+        [[ "$code" == "$AMBIENT_TV_LOCAL_BUILD_CODE" && "$name" == "$AMBIENT_TV_LOCAL_BUILD_NAME" ]] ||
+            fail "APK metadata does not match the reserved build version."
+    fi
     [[ -n "$src" && -f "$src" ]] || fail "${variant} release APK was not created under app/build/outputs/apk/release/."
+    python3 "$ROOT_DIR/scripts/check_optional_shader_assets.py" \
+        --source "$ROOT_DIR/app/src/main/assets/games/slang" --apk "$src"
 
+    local expected_native_abis
+    case "$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')" in
+        arm64|arm64-v8a) expected_native_abis=arm64-v8a ;;
+        armv7|armeabi-v7a) expected_native_abis=armeabi-v7a ;;
+        x86) expected_native_abis=x86 ;;
+        x86_64) expected_native_abis=x86_64 ;;
+        universal) expected_native_abis=arm64-v8a,armeabi-v7a,x86,x86_64 ;;
+        *) fail "Unknown native APK variant: $variant" ;;
+    esac
+    verify_frame_transport_apk "$src" "$expected_native_abis"
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"
@@ -1116,7 +1083,7 @@ build_release_variant() {
     ensure_mpv
     ensure_vlc_vulkan
     ensure_projectm
-    verify_gradle_build_graph
+    verify_gradle_build_graph -PAPK_ABI="$abi_mode"
     log "Building Ambient TV ${variant} RELEASE APK"
     run_release_gradle :app:packageRelease -PAPK_ABI="$abi_mode"
     mkdir -p "$DIST_DIR"
@@ -1221,31 +1188,38 @@ build_release_variant_adb() {
 }
 
 build_release() {
+    local abi_mode="${1:-all}"
+    local -a variants=(ARM64 ARMV7 X86 X86_64)
+    local -a release_abis=("${SUPPORTED_ABIS[@]}")
+    if [[ "$abi_mode" == arm-only ]]; then
+        variants=(ARM64 ARMV7)
+        release_abis=(arm64-v8a armeabi-v7a)
+    fi
     # Full release APKs ship Monogram. Debug and single-ABI release stay opt-in.
     if [[ -z "${MONOGRAM_NATIVE+x}" ]]; then
         export MONOGRAM_NATIVE=1
         log "Including pinned Monogram MTProto in this release (GPL-3.0-only). Set MONOGRAM_NATIVE=0 to leave it out."
     fi
-    ensure_monogram_native "${SUPPORTED_ABIS[*]}"
+    ensure_monogram_native "${release_abis[*]}"
     UPDATE_APKS=()
-    UPDATE_ABIS=(arm64-v8a armeabi-v7a x86 x86_64)
+    UPDATE_ABIS=("${release_abis[@]}")
     rm -f "$DIST_DIR/update.json"
     prepare_nnedi3_quality_ladder
     ensure_spotify
     ensure_libretrodroid
-    ensure_librashader_native "${SUPPORTED_ABIS[*]}"
+    ensure_librashader_native "${release_abis[*]}"
     ensure_youtube_engine
     ensure_mpv
     ensure_vlc_vulkan
     ensure_projectm
-    verify_gradle_build_graph
-    log "Building Ambient TV RELEASE APKs (arm64-v8a, armeabi-v7a, x86, x86_64)"
-    run_release_gradle :app:packageRelease -PMONOGRAM_NATIVE="$MONOGRAM_NATIVE"
+    verify_gradle_build_graph -PAPK_ABI="$abi_mode"
+    log "Building Ambient TV RELEASE APKs (${release_abis[*]})"
+    run_release_gradle :app:packageRelease -PAPK_ABI="$abi_mode" -PMONOGRAM_NATIVE="$MONOGRAM_NATIVE"
     mkdir -p "$DIST_DIR"
 
     local release_dir="$ROOT_DIR/app/build/outputs/apk/release"
     local variant
-    for variant in ARM64 ARMV7 X86 X86_64; do
+    for variant in "${variants[@]}"; do
         package_release_variant_output "$variant" "$release_dir"
         UPDATE_APKS+=("$LAST_BUILT_APK")
     done
@@ -1332,7 +1306,7 @@ run_cores_command() {
         cores)
             shift
             local -a inputs=(-f publish=false)
-            local selected="" profile="baseline" abis="" comparison="none" core_ref="main" publish_experimental=false force_rebuild=false
+            local selected="" profile="baseline" abis="" comparison="none" core_ref="main" publish_experimental=false force_rebuild=false pgo_run_id="" pgo_sha256=""
             while [[ $# -gt 0 ]]; do
                 case "$1" in
                     --profile)
@@ -1341,6 +1315,12 @@ run_cores_command() {
                     --abis)
                         [[ $# -ge 2 ]] || fail "--abis requires a comma-separated ABI list"
                         abis="$2"; shift 2 ;;
+                    --pgo-run-id)
+                        [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || fail "--pgo-run-id requires a numeric training workflow run ID"
+                        pgo_run_id="$2"; shift 2 ;;
+                    --pgo-sha256)
+                        [[ $# -ge 2 && "$2" =~ ^[0-9a-f]{64}$ ]] || fail "--pgo-sha256 requires the exact lowercase profile SHA-256"
+                        pgo_sha256="$2"; shift 2 ;;
                     --publish-experimental)
                         publish_experimental=true; shift ;;
                     --force)
@@ -1358,7 +1338,20 @@ run_cores_command() {
                         selected="$1"; shift ;;
                 esac
             done
-            case "$profile" in baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths) ;; *) fail "Unknown core profile: $profile" ;; esac
+            case "$profile" in baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths|citra-arm64-jit|yabause-arm64-jit|pgo-generate|pgo-use) ;; *) fail "Unknown core profile: $profile" ;; esac
+            if [[ "$profile" == pgo-generate || "$profile" == pgo-use ]]; then
+                [[ "$selected" =~ ^[a-z0-9_]+$ && "$abis" =~ ^(arm64-v8a|armeabi-v7a|x86_64|x86)$ &&
+                   "$publish_experimental" == false && "$comparison" == none ]] ||
+                    fail "PGO requires one explicit core and ABI; artifact-only, no comparison"
+                if [[ "$profile" == pgo-use ]]; then
+                    [[ -n "$pgo_run_id" && -n "$pgo_sha256" ]] || fail "pgo-use requires --pgo-run-id and --pgo-sha256"
+                    inputs+=(-f "pgo_run_id=$pgo_run_id" -f "pgo_sha256=$pgo_sha256")
+                else
+                    [[ -z "$pgo_run_id$pgo_sha256" ]] || fail "pgo-generate does not accept a training artifact"
+                fi
+            else
+                [[ -z "$pgo_run_id$pgo_sha256" ]] || fail "PGO artifact options require --profile pgo-use"
+            fi
             if [[ -n "$selected" ]]; then inputs+=(-f "cores=$selected"); fi
             if [[ -n "$abis" ]]; then inputs+=(-f "abis=$abis"); fi
             if [[ "$profile" != baseline ]]; then inputs+=(-f "profile=$profile"); fi
@@ -1368,7 +1361,7 @@ run_cores_command() {
                 inputs+=(-f "comparison=$comparison")
             fi
             if [[ "$publish_experimental" == true ]]; then
-                [[ "$core_ref" == main && ( "$profile" == optimized || "$profile" == optimized-a57 ) && "$comparison" == none ]] || fail "Experimental release requires main, optimized or optimized-a57, and no comparison"
+                [[ "$core_ref" == main && ( "$profile" == optimized || "$profile" == optimized-a57 || "$profile" == citra-arm64-jit || "$profile" == yabause-arm64-jit ) && "$comparison" == none ]] || fail "Experimental release requires main, a supported signed profile, and no comparison"
                 inputs+=(-f publish_experimental=true)
                 if [[ "$force_rebuild" == true ]]; then inputs+=(-f force_rebuild=true); fi
             elif [[ "$force_rebuild" == true ]]; then
@@ -1398,17 +1391,14 @@ run_cores_command() {
             ;;
         cores-rename-releases)
             [[ $# -eq 1 || ( $# -eq 2 && "${2:-}" == --apply ) ]] || fail "Usage: $0 cores-rename-releases [--apply]"
-            local rows tag old title profile date run
-            rows="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false) | [.tag_name,.name] | @tsv')"
-            while IFS=$'\t' read -r tag old; do
-                if [[ "$tag" =~ ^cores-([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]+)(-[0-9]+)?$ ]]; then
-                    date="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}"
-                    title="Ambient TV cores"
-                elif [[ "$tag" =~ ^core-experiments-(optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths)--([0-9]{4})([0-9]{2})([0-9]{2})-[0-9]+-[0-9]+$ ]]; then
-                    profile="${BASH_REMATCH[1]}"
-                    date="${BASH_REMATCH[2]}-${BASH_REMATCH[3]}-${BASH_REMATCH[4]}"
-                    title="Ambient TV cores – $profile"
+            local rows tag old title published status
+            rows="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false) | [.tag_name, (.name // ""), (.published_at // "")] | join("\u001f")')"
+            while IFS=$'\x1f' read -r tag old published; do
+                if title="$(bash scripts/release_titles.sh "$tag" "$published")"; then
+                    :
                 else
+                    status=$?
+                    [[ "$status" == 1 ]] || return "$status"
                     continue
                 fi
                 [[ "$old" != "$title" ]] || continue
@@ -1433,7 +1423,7 @@ print_usage() {
     cat <<EOT
 Usage: $0 <command> [args]
 
-Android: debug, release, arm64, armv7, x86, x86_64, all, clean, gen-keystore
+Android: debug, release, release-arm, arm64, armv7, x86, x86_64, all, clean, gen-keystore
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1446,14 +1436,15 @@ Libraries: libs-check [svp|monogram|libretro], libs-update [svp|monogram|libretr
 Core pins: cores-check [id[,id...]], cores-update [id[,id...]] (all by default; no native build)
 
 Libretro cores on GitHub Actions (main):
-  cores [id[,id...]] [--profile baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths] [--abis ABI[,ABI...]]
+  cores [id[,id...]] [--profile baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths|citra-arm64-jit|yabause-arm64-jit|pgo-generate|pgo-use] [--abis ABI[,ABI...]]
+        PGO: --pgo-run-id ID --pgo-sha256 SHA256 (pgo-use only; one core and ABI)
         [--comparison baseline-thinlto|o3-o3-thinlto] [--ref branch] [--publish-experimental [--force]]
-                      Build artifacts by default. --publish-experimental signs optimized or optimized-a57 on main; other profiles are diagnostic only.
+                      Build artifacts by default. --publish-experimental signs optimized, optimized-a57 or validated ARM64 JIT profiles on main.
   cores-key [--manual] Generate signing keys. Upload the secret in the browser if gh is unavailable.
                        Commit and push cores/signing-public.pem and rebuild the app to embed it.
-  cores-release [--force]  Build/publish baseline, optimized and optimized-a57 in one run; --force rebuilds all.
+  cores-release [--force]  Publish baseline and promote exact device-tested optimized/optimized-a57 candidates; --force rebuilds baseline and requires fresh optimized evidence.
   cores-status        Show recent Core workflow runs using gh or the public API (Python 3).
-  cores-rename-releases [--apply]  Preview or update only core release titles (gh).
+  cores-rename-releases [--apply]  Preview or update only core/shader release titles (gh).
   Release workflow    https://github.com/seinist/ambient-tv/actions/workflows/cores-all.yml
   Single profile      https://github.com/seinist/ambient-tv/actions/workflows/cores.yml
 EOT
@@ -1554,6 +1545,16 @@ if [[ "$MODE" == "svp" ]]; then
     exit 0
 fi
 
+# Reserve one version for the entire local invocation, including all APKs in "all".
+# The wrapper holds an inter-process lock and commits only after this script exits successfully.
+case "$MODE" in
+    debug|release|release-arm|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+        if [[ -z "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" && -z "${CI:-}" && -z "${ORG_GRADLE_PROJECT_versionCode:-}" ]]; then
+            exec python3 "$ROOT_DIR/scripts/local_build_version.py" "$ROOT_DIR" "$@"
+        fi
+        ;;
+esac
+
 require_project
 
 case "$MODE" in
@@ -1572,6 +1573,9 @@ case "$MODE" in
         ;;
     release)
         build_release
+        ;;
+    release-arm)
+        build_release arm-only
         ;;
     arm64|arm64-v8a)
         build_release_variant "ARM64" "arm64-v8a"

@@ -77,14 +77,91 @@ internal object GameVulkanSlangPresets {
         ),
     )
 
-    fun supports(shader: GameShader, selectedPack: String?): Boolean =
-        selectedPack == null && shader in supported
+    private val pqSharpBilinear = preset("sharp-bilinear-pq.slangp", "sharp-bilinear-pq.slang")
+    private val pqColorBoost = preset("color-boost-pq.slangp", "color-boost-pq.slang")
+    private val hlgSharpBilinear = preset("sharp-bilinear-hlg.slangp", "sharp-bilinear-hlg.slang")
+    private val hlgColorBoost = preset("color-boost-hlg.slangp", "color-boost-hlg.slang")
+    // No scRGB input option is advertised until the core + fallback contracts exist.
+    private val scrgbSharpBilinear = preset("sharp-bilinear-scrgb.slangp", "sharp-bilinear-scrgb.slang")
+    private val scrgbColorBoost = preset("color-boost-scrgb.slangp", "color-boost-scrgb.slang")
+    private val pqCrtLight = preset("crt-light-pq.slangp", "crt-light-pq.slang")
+    private val pqCrtGeometry = preset("crt-geometry-pq.slangp", "crt-geometry-pq.slang")
+    private val pqCrtAperture = preset("crt-aperture-pq.slangp", "crt-aperture-pq.slang")
+    private val pqCrtGlow = preset("crt-glow-pq.slangp", "crt-glow-horizontal-pq.slang", "crt-glow-final-pq.slang")
+    private val pqNtsc = preset("ntsc-pq.slangp", "ntsc-pq.slang")
+    private val hlgCrtLight = preset("crt-light-hlg.slangp", "crt-light-hlg.slang")
+    private val hlgCrtGeometry = preset("crt-geometry-hlg.slangp", "crt-geometry-hlg.slang")
+    private val hlgCrtAperture = preset("crt-aperture-hlg.slangp", "crt-aperture-hlg.slang")
+    private val hlgCrtGlow = preset("crt-glow-hlg.slangp", "crt-glow-horizontal-hlg.slang", "crt-glow-final-hlg.slang")
+    private val hlgNtsc = preset("ntsc-hlg.slangp", "ntsc-hlg.slang")
+    private val scrgbCrtLight = preset("crt-light-scrgb.slangp", "crt-light-scrgb.slang")
+    private val scrgbCrtGeometry = preset("crt-geometry-scrgb.slangp", "crt-geometry-scrgb.slang")
+    private val scrgbCrtAperture = preset("crt-aperture-scrgb.slangp", "crt-aperture-scrgb.slang")
+    private val scrgbCrtGlow = preset("crt-glow-scrgb.slangp", "crt-glow-horizontal-scrgb.slang", "crt-glow-final-scrgb.slang")
+    private val scrgbNtsc = preset("ntsc-scrgb.slangp", "ntsc-scrgb.slang")
+    private val pqSabr = preset("hdr-derived/sabr-pq.slangp", "hdr-derived/sabr-pq.slang")
+    private val pqXbrLv2 = preset("hdr-derived/xbr-lv2-pq.slangp", "hdr-derived/xbr-lv2-pq.slang")
+    private val pqXbrzFreescale = preset("hdr-derived/xbrz-freescale-pq.slangp", "hdr-derived/xbrz-freescale-pq.slang")
+    private val pqSuperEagle = preset("hdr-derived/super-eagle-pq.slangp", "hdr-derived/super-eagle-pq.slang")
+    private val hlgSabr = preset("hdr-derived/sabr-hlg.slangp", "hdr-derived/sabr-hlg.slang")
+    private val hlgXbrLv2 = preset("hdr-derived/xbr-lv2-hlg.slangp", "hdr-derived/xbr-lv2-hlg.slang")
+    private val hlgXbrzFreescale = preset("hdr-derived/xbrz-freescale-hlg.slangp", "hdr-derived/xbrz-freescale-hlg.slang")
+    private val hlgSuperEagle = preset("hdr-derived/super-eagle-hlg.slangp", "hdr-derived/super-eagle-hlg.slang")
+    private val scrgbSabr = preset("hdr-derived/sabr-scrgb.slangp", "hdr-derived/sabr-scrgb.slang")
+    private val scrgbXbrLv2 = preset("hdr-derived/xbr-lv2-scrgb.slangp", "hdr-derived/xbr-lv2-scrgb.slang")
+    private val scrgbXbrzFreescale = preset("hdr-derived/xbrz-freescale-scrgb.slangp", "hdr-derived/xbrz-freescale-scrgb.slang")
+    private val scrgbSuperEagle = preset("hdr-derived/super-eagle-scrgb.slangp", "hdr-derived/super-eagle-scrgb.slang")
+    private val pqXsal2x = preset("hdr-derived/xsal-2x-pq.slangp", "hdr-derived/xsal-2x-pq.slang", "hdr-derived/bicubic-y-pq.slang", "hdr-derived/bicubic-x-pq.slang")
+    private val pqSuper2xsai = preset("hdr-derived/super-2xsai-pq.slangp", "hdr-derived/super-2xsai-pq.slang", "hdr-derived/bicubic-y-pq.slang", "hdr-derived/bicubic-x-pq.slang")
+    private val pqScalehq2x = preset("hdr-derived/scalehq-2x-pq.slangp", "hdr-derived/scalehq-2x-pq.slang", "hdr-derived/bicubic-y-pq.slang", "hdr-derived/bicubic-x-pq.slang")
+    private val hlgXsal2x = preset("hdr-derived/xsal-2x-hlg.slangp", "hdr-derived/xsal-2x-hlg.slang", "hdr-derived/bicubic-y-hlg.slang", "hdr-derived/bicubic-x-hlg.slang")
+    private val hlgSuper2xsai = preset("hdr-derived/super-2xsai-hlg.slangp", "hdr-derived/super-2xsai-hlg.slang", "hdr-derived/bicubic-y-hlg.slang", "hdr-derived/bicubic-x-hlg.slang")
+    private val hlgScalehq2x = preset("hdr-derived/scalehq-2x-hlg.slangp", "hdr-derived/scalehq-2x-hlg.slang", "hdr-derived/bicubic-y-hlg.slang", "hdr-derived/bicubic-x-hlg.slang")
+    private val scrgbXsal2x = preset("hdr-derived/xsal-2x-scrgb.slangp", "hdr-derived/xsal-2x-scrgb.slang", "hdr-derived/bicubic-y-scrgb.slang", "hdr-derived/bicubic-x-scrgb.slang")
+    private val scrgbSuper2xsai = preset("hdr-derived/super-2xsai-scrgb.slangp", "hdr-derived/super-2xsai-scrgb.slang", "hdr-derived/bicubic-y-scrgb.slang", "hdr-derived/bicubic-x-scrgb.slang")
+    private val scrgbScalehq2x = preset("hdr-derived/scalehq-2x-scrgb.slangp", "hdr-derived/scalehq-2x-scrgb.slang", "hdr-derived/bicubic-y-scrgb.slang", "hdr-derived/bicubic-x-scrgb.slang")
+    private val pqScalefx = preset("hdr-derived/scalefx-pq.slangp", "upstream/stock.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass0.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass1.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass2.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass3.slang", "hdr-derived/scalefx-final-pq.slang")
+    private val hlgScalefx = preset("hdr-derived/scalefx-hlg.slangp", "upstream/stock.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass0.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass1.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass2.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass3.slang", "hdr-derived/scalefx-final-hlg.slang")
+    private val scrgbScalefx = preset("hdr-derived/scalefx-scrgb.slangp", "upstream/stock.slang", "hdr-derived/scalefx-metric-scrgb.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass1.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass2.slang", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass3.slang", "hdr-derived/scalefx-final-scrgb.slang")
+    private val pqGbDmg = preset("gb-dmg-pq.slangp", "gb-dmg-pq.slang")
+    private val pqGbcGrid = preset("gbc-grid-pq.slangp", "gbc-grid-pq.slang")
+    private val hlgGbDmg = preset("gb-dmg-hlg.slangp", "gb-dmg-hlg.slang")
+    private val hlgGbcGrid = preset("gbc-grid-hlg.slangp", "gbc-grid-hlg.slang")
+    private val scrgbGbDmg = preset("gb-dmg-scrgb.slangp", "gb-dmg-scrgb.slang")
+    private val scrgbGbcGrid = preset("gbc-grid-scrgb.slangp", "gbc-grid-scrgb.slang")
+    private val pqPresets = mapOf(GameShader.SHARP_BILINEAR to pqSharpBilinear, GameShader.COLOR_BOOST to pqColorBoost, GameShader.CRT_LIGHT to pqCrtLight, GameShader.CRT_GEOMETRY to pqCrtGeometry, GameShader.CRT_APERTURE to pqCrtAperture, GameShader.CRT_GLOW to pqCrtGlow, GameShader.NTSC_COMPOSITE to pqNtsc, GameShader.SABR to pqSabr, GameShader.XBR_LV2 to pqXbrLv2, GameShader.XBRZ_FREESCALE to pqXbrzFreescale, GameShader.SUPER_EAGLE to pqSuperEagle, GameShader.XSAL_2X to pqXsal2x, GameShader.SUPER_2XSAI to pqSuper2xsai, GameShader.SCALEHQ2X to pqScalehq2x, GameShader.SCALEFX to pqScalefx, GameShader.GAMEBOY_DMG to pqGbDmg, GameShader.GBC_GRID to pqGbcGrid)
+    private val hlgPresets = mapOf(GameShader.SHARP_BILINEAR to hlgSharpBilinear, GameShader.COLOR_BOOST to hlgColorBoost, GameShader.CRT_LIGHT to hlgCrtLight, GameShader.CRT_GEOMETRY to hlgCrtGeometry, GameShader.CRT_APERTURE to hlgCrtAperture, GameShader.CRT_GLOW to hlgCrtGlow, GameShader.NTSC_COMPOSITE to hlgNtsc, GameShader.SABR to hlgSabr, GameShader.XBR_LV2 to hlgXbrLv2, GameShader.XBRZ_FREESCALE to hlgXbrzFreescale, GameShader.SUPER_EAGLE to hlgSuperEagle, GameShader.XSAL_2X to hlgXsal2x, GameShader.SUPER_2XSAI to hlgSuper2xsai, GameShader.SCALEHQ2X to hlgScalehq2x, GameShader.SCALEFX to hlgScalefx, GameShader.GAMEBOY_DMG to hlgGbDmg, GameShader.GBC_GRID to hlgGbcGrid)
+
+    private val scrgbPresets = mapOf(
+        GameShader.SHARP_BILINEAR to scrgbSharpBilinear, GameShader.COLOR_BOOST to scrgbColorBoost,
+        GameShader.CRT_LIGHT to scrgbCrtLight, GameShader.CRT_GEOMETRY to scrgbCrtGeometry,
+        GameShader.CRT_APERTURE to scrgbCrtAperture, GameShader.CRT_GLOW to scrgbCrtGlow,
+        GameShader.NTSC_COMPOSITE to scrgbNtsc,
+        GameShader.SABR to scrgbSabr, GameShader.XBR_LV2 to scrgbXbrLv2, GameShader.XBRZ_FREESCALE to scrgbXbrzFreescale, GameShader.SUPER_EAGLE to scrgbSuperEagle,
+        GameShader.XSAL_2X to scrgbXsal2x, GameShader.SUPER_2XSAI to scrgbSuper2xsai, GameShader.SCALEHQ2X to scrgbScalehq2x,
+        GameShader.SCALEFX to scrgbScalefx,
+        GameShader.GAMEBOY_DMG to scrgbGbDmg, GameShader.GBC_GRID to scrgbGbcGrid,
+    )
+
+    fun supports(shader: GameShader, selectedPack: String?, transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): Boolean =
+        selectedPack == null && !com.ambient.tv.games.GameShaderPackMigration.isExternal(shader) && when (transfer) {
+            GameVulkanTransferMode.SDR -> shader in supported
+            GameVulkanTransferMode.PQ_BT2020 -> shader in pqPresets
+            GameVulkanTransferMode.HLG_BT2020 -> shader in hlgPresets
+            GameVulkanTransferMode.SCRGB_LINEAR -> shader in scrgbPresets
+        }
 
     /** Returns null when a built-in preset is absent/damaged; GLES still plays the game. */
     @Synchronized
-    fun prepare(context: Context, shader: GameShader, selectedPack: String?): String? {
-        if (selectedPack != null) return null
-        val preset = supported[shader] ?: return null
+    fun prepare(context: Context, shader: GameShader, selectedPack: String?,
+                transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): String? {
+        if (!supports(shader, selectedPack, transfer)) return null
+        val preset = when (transfer) {
+            GameVulkanTransferMode.PQ_BT2020 -> pqPresets[shader]
+            GameVulkanTransferMode.HLG_BT2020 -> hlgPresets[shader]
+            GameVulkanTransferMode.SCRGB_LINEAR -> scrgbPresets[shader]
+            GameVulkanTransferMode.SDR -> supported[shader]
+        } ?: return null
         return runCatching {
             val directory = File(context.noBackupFilesDir, "games/vulkan-slang/$VERSION")
             if (!directory.isDirectory && !directory.mkdirs())

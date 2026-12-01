@@ -36,13 +36,27 @@ class DeviceCodecCapabilities @Inject constructor() {
     fun assess(version: MediaVersion): Assessment {
         val selectedAudio = version.selectedAudioTrack
         val audioCodec = selectedAudio?.codec ?: version.audioCodec
-        val videoMime = videoMimeType(version.videoCodec, version.videoDynamicRange)
+        val videoProfile = version.tracks.firstOrNull { it.type == com.ambient.tv.domain.model.MediaTrackType.VIDEO }?.profile
+        val videoMime = videoMimeType(version.videoCodec, version.videoDynamicRange, videoProfile)
         val audioMime = audioMimeType(audioCodec)
-        val video = decoderSupport(
+        val av1Dv = RendererCapabilityPolicy.nativeDolbyVisionAllowed(version.videoCodec, version.videoDynamicRange, videoProfile)
+        val platformVideo = decoderSupport(
             mimeType = videoMime,
+            requiredProfiles = if (av1Dv) setOf(MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvav110) else emptySet(),
+            minimumLevel = if (av1Dv) dolbyVisionAv1MinimumLevel(version.videoCodec, videoProfile) else null,
             width = version.width,
             height = version.height,
         )
+        // Profile 10.1/10.4 carry a standard AV1 HDR10/HLG base. A missing Dolby Vision
+        // decoder does not rule out Media3's compatible-base path. Runtime profile/level
+        // and bitstream checks remain authoritative.
+        val base = dolbyVision10CompatibleBase(version.videoCodec, version.videoDynamicRange,
+            videoProfile)
+        val av1 = if (base != null) decoderSupport(MimeTypes.VIDEO_AV1, version.width, version.height,
+            requiredProfiles = setOf(MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10,
+                MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10, MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus)) else null
+        val video = DecoderSupport(platformVideo.anyDecoder || av1?.anyDecoder == true,
+            platformVideo.hardwareDecoder || av1?.hardwareDecoder == true)
         val audio = decoderSupport(
             mimeType = audioMime,
             channelCount = selectedAudio?.channels,
@@ -69,6 +83,8 @@ class DeviceCodecCapabilities @Inject constructor() {
         width: Int? = null,
         height: Int? = null,
         channelCount: Int? = null,
+        requiredProfiles: Set<Int> = emptySet(),
+        minimumLevel: Int? = null,
     ): DecoderSupport {
         if (mimeType == null) return DecoderSupport(anyDecoder = false, hardwareDecoder = false)
 
@@ -76,7 +92,7 @@ class DeviceCodecCapabilities @Inject constructor() {
             .asSequence()
             .filterNot { it.isEncoder }
             .filter { info -> info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) } }
-            .filter { info -> supportsRequestedFormat(info, mimeType, width, height, channelCount) }
+            .filter { info -> supportsRequestedFormat(info, mimeType, width, height, channelCount, requiredProfiles, minimumLevel) }
             .toList()
 
         return DecoderSupport(
@@ -91,8 +107,13 @@ class DeviceCodecCapabilities @Inject constructor() {
         width: Int?,
         height: Int?,
         channelCount: Int?,
+        requiredProfiles: Set<Int>,
+        minimumLevel: Int?,
     ): Boolean = runCatching {
         val caps = codecInfo.getCapabilitiesForType(mimeType)
+        if (requiredProfiles.isNotEmpty() && caps.profileLevels.none { level ->
+                level.profile in requiredProfiles && (minimumLevel == null || level.level >= minimumLevel)
+            }) return@runCatching false
         if (width != null && height != null && width > 0 && height > 0) {
             val videoCaps = caps.videoCapabilities ?: return@runCatching false
             if (!videoCaps.isSizeSupported(width, height)) return@runCatching false
@@ -107,9 +128,9 @@ class DeviceCodecCapabilities @Inject constructor() {
         true
     }.getOrDefault(false)
 
-    private fun videoMimeType(codec: String?, dynamicRange: String?): String? {
+    private fun videoMimeType(codec: String?, dynamicRange: String?, profile: String?): String? {
         val range = dynamicRange?.lowercase().orEmpty()
-        if (range.contains("dolby vision") || range.contains("dolbyvision") || range.contains("dovi")) {
+        if (RendererCapabilityPolicy.isDolbyVision(codec, range, profile)) {
             return MimeTypes.VIDEO_DOLBY_VISION
         }
         return when (codec?.lowercase()) {
@@ -145,3 +166,9 @@ class DeviceCodecCapabilities @Inject constructor() {
         else -> null
     }
 }
+
+
+/** Dolby's RFC 6381 level is ordinal; Android CodecProfileLevel uses one bit per level. */
+internal fun dolbyVisionAv1MinimumLevel(codec: String?, profile: String?): Int? =
+    Regex("""(?i)\bdav1\.10\.(\d{2})\b""").find(listOfNotNull(codec, profile).joinToString(" "))
+        ?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..13 }?.let { 1 shl (it - 1) }

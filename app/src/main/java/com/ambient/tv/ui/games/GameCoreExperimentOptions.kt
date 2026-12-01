@@ -2,24 +2,26 @@ package com.ambient.tv.ui.games
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
+import com.ambient.tv.games.GameCore
 import com.ambient.tv.games.GameCoreExperiment
 import com.ambient.tv.games.GameCoreSource
 import com.ambient.tv.games.GameRomPreparer
 import com.ambient.tv.games.GameSettings
+import com.ambient.tv.games.GameSystem
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.LibraryGame
+import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.SettingsHint
 import com.ambient.tv.ui.common.SettingsNavigationRow
-import com.ambient.tv.ui.settings.SettingsGroup
-import com.ambient.tv.ui.settings.GameCoreSourceOverrideSelect
+import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.settings.gamesEntryPoint
+import com.ambient.tv.ui.settings.titleRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,6 +29,8 @@ import kotlinx.coroutines.withContext
 internal val GameCoreSource.experimentTitle: Int get() = when (this) {
     GameCoreSource.OPTIMIZED -> R.string.games_core_source_optimized
     GameCoreSource.OPTIMIZED_A57 -> R.string.games_core_source_optimized_a57
+    GameCoreSource.CITRA_ARM64_JIT -> R.string.games_core_source_citra_jit
+    GameCoreSource.YABAUSE_ARM64_JIT -> R.string.games_core_source_yabause_jit
     GameCoreSource.HOTPATHS -> R.string.games_core_test_hotpaths
     GameCoreSource.O3 -> R.string.games_core_test_o3
     GameCoreSource.THINLTO -> R.string.games_core_test_thinlto
@@ -37,77 +41,189 @@ internal val GameCoreSource.experimentTitle: Int get() = when (this) {
     else -> error("Expected a test build")
 }
 
-private data class ExperimentOptions(val sources: List<GameCoreSource>, val checking: Boolean = false, val failed: Boolean = false)
+private enum class BuildAvailability { CHECKING, INSTALLED, DOWNLOADABLE, UNKNOWN, UNAVAILABLE }
 
-/** Both library details open the same locally scoped test launch. No catalog request until expanded. */
+/** The library and RomM share the same selection and never fetch metadata just to render details. */
 @Composable
-internal fun GameCoreExperimentOptions(game: LibraryGame, onPlay: (LibraryGame, GameCoreExperiment) -> Unit) {
+internal fun GameCoreSelectionOptions(game: LibraryGame, onPlay: (LibraryGame, GameCoreExperiment) -> Unit) {
     val system = GameSystems.byId(game.systemId) ?: return
     val gameKey = GameRomPreparer.sha1(game.fileId)
     val settings = GameSettings.state
-    val core = settings.gameCore(system, gameKey)
-    GameCoreSourceOverrideSelect(
-        own = settings.ownGameCoreSource(gameKey),
-        inherited = settings.systemCoreSource(system),
-        onSelect = { source -> GameSettings.update { it.withGameCoreSource(gameKey, source) } },
+    CoreSelector(
+        system = system,
+        gameScope = true,
+        currentCore = settings.gameCore(system, gameKey),
+        currentSource = settings.gameCoreSource(system, gameKey),
+        inherited = settings.ownGameCore(system, gameKey) == null && settings.ownGameCoreSource(gameKey) == null,
+        onInherit = { GameSettings.update { it.withGameCoreSelection(system, gameKey, null, null) } },
+        onAutomatic = { GameSettings.update { it.withGameCoreSelection(system, gameKey, null, GameCoreSource.AUTO) } },
+        onGame = { core, source -> GameSettings.update { it.withGameCoreSelection(system, gameKey, core, source) } },
+        onSystem = { core, source -> GameSettings.update {
+            it.withSystemCoreSelection(system, core, source).withGameCoreSelection(system, gameKey, null, null)
+        } },
+        onOnce = { core, source -> onPlay(game, GameCoreExperiment(core.id, source)) },
     )
-    val entry = gamesEntryPoint()
-    val manager = entry.cores()
-    val abi = manager.abi ?: return
-    val eligible = GameCoreSource.publicExperiments.filter { it.supportsExperiment(core, abi) }
-    if (eligible.isEmpty()) return
-
-    key(core.id, abi) {
-        GameCoreExperimentList(game, core, abi, eligible, onPlay)
-    }
 }
 
 @Composable
-private fun GameCoreExperimentList(
-    game: LibraryGame,
-    core: com.ambient.tv.games.GameCore,
-    abi: String,
-    eligible: List<GameCoreSource>,
-    onPlay: (LibraryGame, GameCoreExperiment) -> Unit,
+internal fun SystemCoreSelectionOptions(system: GameSystem) {
+    val settings = GameSettings.state
+    CoreSelector(
+        system = system,
+        gameScope = false,
+        currentCore = settings.systemCore(system),
+        currentSource = settings.systemCoreSource(system),
+        inherited = settings.ownSystemCore(system) == null && settings.ownSystemCoreSource(system) == null,
+        onInherit = { GameSettings.update { it.withSystemCoreSelection(system, null, null) } },
+        onAutomatic = { GameSettings.update { it.withSystemCoreSelection(system, null, GameCoreSource.AUTO) } },
+        onGame = null,
+        onSystem = { core, source -> GameSettings.update { it.withSystemCoreSelection(system, core, source) } },
+        onOnce = null,
+    )
+}
+
+@Composable
+private fun CoreSelector(
+    system: GameSystem,
+    gameScope: Boolean,
+    currentCore: GameCore,
+    currentSource: GameCoreSource,
+    inherited: Boolean,
+    onInherit: () -> Unit,
+    onAutomatic: () -> Unit,
+    onGame: ((GameCore, GameCoreSource) -> Unit)?,
+    onSystem: (GameCore, GameCoreSource) -> Unit,
+    onOnce: ((GameCore, GameCoreSource) -> Unit)?,
 ) {
+    var open by remember(system.id) { mutableStateOf(false) }
+    var selectedCore by remember(system.id) { mutableStateOf<GameCore?>(null) }
+    var selectedSource by remember(system.id) { mutableStateOf<GameCoreSource?>(null) }
+    val sourceLabel = stringResource(currentSource.titleRes())
+    val summary = if (currentSource == GameCoreSource.AUTO) sourceLabel + " · " + currentCore.name
+        else currentCore.name + " · " + sourceLabel
+    SettingsNavigationRow(
+        title = stringResource(R.string.games_core_selector),
+        summary = if (inherited) stringResource(R.string.games_core_source_inherit, summary) else summary,
+        onClick = {
+            selectedCore = null
+            selectedSource = null
+            open = true
+        },
+    )
+    if (!open) return
+
     val entry = gamesEntryPoint()
-    SettingsGroup(title = stringResource(R.string.games_core_tests_advanced), collapsible = true) {
-        var revision by remember { mutableIntStateOf(0) }
-        val result by produceState(ExperimentOptions(emptyList(), checking = true), core, eligible, revision) {
-            val channel = entry.channel()
-            val installed = withContext(Dispatchers.IO) { eligible.filter { entry.cores().installed(core, it) != null } }
-            val candidates = if (channel.available) eligible - installed.toSet() else emptyList()
-            value = ExperimentOptions(installed, checking = candidates.isNotEmpty())
-            val available = installed.toMutableSet()
-            var failed = false
-            for (source in candidates) {
-                try {
-                    if (channel.build(core, abi, source) != null) available += source
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    failed = true
+    val abi = entry.cores().abi
+    val core = selectedCore
+    val source = selectedSource
+    fun back() {
+        when {
+            selectedSource != null -> selectedSource = null
+            selectedCore != null -> selectedCore = null
+            else -> open = false
+        }
+    }
+    fun close() { open = false; selectedCore = null; selectedSource = null }
+    AppDialog(
+        title = when {
+            core == null -> stringResource(R.string.games_core_selector)
+            source == null -> core.name
+            else -> core.name + " · " + stringResource(source.titleRes())
+        },
+        onDismiss = ::back,
+        footer = { TvActionButton(stringResource(R.string.back), onClick = ::back) },
+    ) {
+        when {
+            core == null -> {
+                SettingsNavigationRow(
+                    title = stringResource(if (gameScope) R.string.game_info_core_system_default else R.string.games_core_global_default),
+                    summary = if (inherited) stringResource(R.string.games_core_selected) else null,
+                    onClick = { onInherit(); close() },
+                )
+                SettingsNavigationRow(
+                    title = stringResource(R.string.games_core_source_auto),
+                    summary = stringResource(R.string.games_core_source_auto_hint),
+                    onClick = { onAutomatic(); close() },
+                )
+                SettingsHint(system.name)
+                system.cores.forEach { candidate ->
+                    SettingsNavigationRow(
+                        title = candidate.name,
+                        summary = listOfNotNull(
+                            stringResource(R.string.games_core_selected).takeIf { candidate.id == currentCore.id },
+                            stringResource(R.string.game_info_core_needs_bios).takeIf { candidate.needsBios },
+                            candidate.license.takeIf { !candidate.freeLicense },
+                        ).joinToString(" · ").takeIf { it.isNotBlank() },
+                        enabled = abi != null && GameCoreSource.AUTO.supportsCore(candidate, abi),
+                        onClick = { selectedCore = candidate },
+                    )
                 }
             }
-            value = ExperimentOptions(eligible.filter { it in available }, failed = failed)
-        }
-        if (result.sources.isNotEmpty()) SettingsHint(stringResource(R.string.games_core_experimental_hint))
-        result.sources.forEach { source ->
-            SettingsNavigationRow(
-                title = stringResource(R.string.games_core_test_option, core.name, stringResource(source.experimentTitle)),
-                summary = stringResource(if (core.id == "snes9x2010" && source in GameCoreSource.publicExperiments)
-                    R.string.games_core_test_threaded_hint else R.string.games_core_test_play),
-                onClick = { onPlay(game, GameCoreExperiment(core.id, source)) },
-            )
-        }
-        when {
-            result.checking -> SettingsHint(stringResource(R.string.player_loading))
-            result.failed -> SettingsNavigationRow(
-                title = stringResource(R.string.game_retry),
-                summary = stringResource(R.string.games_core_tests_load_failed),
-                onClick = { revision++ },
-            )
-            result.sources.isEmpty() -> SettingsHint(stringResource(R.string.games_core_tests_empty))
+            source == null && abi != null -> {
+                val variants = GameCoreSource.regular.filter { it.supportsCore(core, abi) }
+                val status by produceState<Map<GameCoreSource, BuildAvailability>>(emptyMap(), core.id, abi) {
+                    for (variant in variants) {
+                        val availability = try {
+                            when {
+                                variant == GameCoreSource.AUTO -> BuildAvailability.DOWNLOADABLE
+                                withContext(Dispatchers.IO) { entry.cores().installed(core, variant) != null } -> BuildAvailability.INSTALLED
+                                variant == GameCoreSource.BUILDBOT -> BuildAvailability.UNKNOWN
+                                !entry.channel().available -> BuildAvailability.UNAVAILABLE
+                                entry.channel().build(core, abi, variant) != null -> BuildAvailability.DOWNLOADABLE
+                                else -> BuildAvailability.UNAVAILABLE
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            BuildAvailability.UNKNOWN
+                        }
+                        value = value + (variant to availability)
+                    }
+                }
+                variants.forEach { variant ->
+                    val availability = status[variant] ?: BuildAvailability.CHECKING
+                    val availabilityLabel = when (availability) {
+                        BuildAvailability.CHECKING -> R.string.player_loading
+                        BuildAvailability.INSTALLED -> R.string.games_settings_ready
+                        BuildAvailability.DOWNLOADABLE -> R.string.games_core_available
+                        BuildAvailability.UNKNOWN -> R.string.games_core_availability_unknown
+                        BuildAvailability.UNAVAILABLE -> R.string.games_core_variant_unavailable
+                    }
+                    val details = if (variant == GameCoreSource.AUTO) stringResource(R.string.games_core_source_auto_hint)
+                        else stringResource(availabilityLabel)
+                    SettingsNavigationRow(
+                        title = stringResource(variant.titleRes()),
+                        summary = listOfNotNull(
+                            stringResource(R.string.games_core_selected).takeIf { core.id == currentCore.id && variant == currentSource },
+                            details,
+                        ).joinToString(" · "),
+                        enabled = availability != BuildAvailability.UNAVAILABLE && availability != BuildAvailability.CHECKING,
+                        onClick = {
+                            if (gameScope) selectedSource = variant
+                            else { onSystem(core, variant); close() }
+                        },
+                    )
+                }
+            }
+            source != null -> {
+                SettingsHint(stringResource(R.string.games_core_selection_save_hint))
+                onOnce?.let { play ->
+                    SettingsNavigationRow(
+                        title = stringResource(R.string.games_core_play_once),
+                        onClick = { close(); play(core, source) },
+                    )
+                }
+                onGame?.let { save ->
+                    SettingsNavigationRow(
+                        title = stringResource(R.string.games_core_apply_game),
+                        onClick = { save(core, source); close() },
+                    )
+                }
+                SettingsNavigationRow(
+                    title = stringResource(R.string.games_core_apply_system),
+                    onClick = { onSystem(core, source); close() },
+                )
+            }
         }
     }
 }

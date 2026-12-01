@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_ui_hdr">HDR-Oberfläche</string>
-    <string name="settings_ui_hdr_hint">Automatisch folgt der HDR-Wiedergabe, Immer HDR erzwingt es auf einem fähigen Display und Immer SDR schaltet es aus.</string>
-    <string name="settings_ui_hdr_auto">Automatisch (sicher)</string>
+    <string name="settings_ui_hdr_hint">Automatisch passt die Oberfläche an die HDR-Wiedergabe an. Immer HDR nutzt HDR auf unterstützten Bildschirmen; Immer SDR deaktiviert HDR für die Oberfläche.</string>
+    <string name="settings_ui_hdr_auto">Automatisch</string>
     <string name="settings_ui_hdr_force">Immer HDR</string>
     <string name="settings_ui_hdr_sdr">Immer SDR</string>
     <string name="settings_ui_hdr_requested">Oberfläche: HDR angefordert</string>
@@ -20,20 +20,20 @@
     <string name="settings_sdr_to_hdr_nits">SDR→HDR-Zielhelligkeit</string>
     <string name="settings_sdr_to_hdr_nits_hint">Automatisch, oder 300–600 Nits. Der Fernseher begrenzt die Helligkeit.</string>
     <string name="sdr_hdr_reason_android">SDR zu HDR benötigt Android 14 oder neuer.</string>
-    <string name="sdr_hdr_reason_display">SDR zu HDR: Der aktuelle Display-Modus meldet keine freigegebene HDR10-Unterstützung.</string>
+    <string name="sdr_hdr_reason_display">SDR zu HDR: HDR10-Unterstützung für den aktuellen Bildschirmmodus nicht bestätigt.</string>
     <string name="sdr_hdr_reason_wide_color">SDR zu HDR: Das Display meldet keinen erweiterten Farbraum.</string>
     <string name="sdr_hdr_reason_reduced">SDR zu HDR ist bei reduzierten Videoeffekten nicht verfügbar.</string>
-    <string name="sdr_hdr_reason_path">SDR zu HDR: Der Player sperrt die Umwandlung für diese Quelle oder Ausgabe oder nach einem Fehler.</string>
-    <string name="sdr_hdr_reason_brightness">SDR zu HDR: Die Helligkeitsangaben des Displays fehlen oder reichen für diesen Ausgabeweg nicht aus.</string>
-    <string name="sdr_hdr_reason_output">SDR zu HDR wird vom gewählten Player-Ausgabeweg nicht unterstützt. MPV benötigt Vulkan; VLC benötigt die Android/GL-Ausgabe.</string>
-    <string name="sdr_hdr_reason_budget">SDR zu HDR: Dieser GL-Ausgabeweg ist auf Full HD und 60 fps begrenzt.</string>
+    <string name="sdr_hdr_reason_path">SDR zu HDR: Für diese Quelle oder Ausgabe nicht verfügbar oder nach einem Fehler deaktiviert.</string>
+    <string name="sdr_hdr_reason_brightness">SDR zu HDR: Die Helligkeitsangaben des Bildschirms fehlen oder reichen nicht aus.</string>
+    <string name="sdr_hdr_reason_output">SDR zu HDR: MPV benötigt Vulkan, VLC die Android-/OpenGL-Ausgabe.</string>
+    <string name="sdr_hdr_reason_budget">SDR zu HDR: OpenGL unterstützt hier maximal 1080p bei 60 fps.</string>
     <string name="sdr_hdr_reason_auto">SDR zu HDR benötigt den HDR-Oberflächenmodus Automatisch.</string>
-    <string name="hdr_conversion_experiment">System-HDR-Konvertierung (Experiment)</string>
+    <string name="hdr_conversion_experiment">System-HDR-Konvertierung (experimentell)</string>
     <string name="hdr_conversion_experiment_bypass">Für diese Wiedergabe umgehen</string>
-    <string name="hdr_conversion_experiment_hint">HDR für dieses Fenster anfordern. Beim Schließen wie zuvor.</string>
+    <string name="hdr_conversion_experiment_hint">HDR für die aktuelle Wiedergabe anfordern. Beim Schließen wird die ursprüngliche Einstellung wiederhergestellt.</string>
     <string name="hdr_conversion_experiment_failed">Die Änderung der System-HDR-Konvertierung ist fehlgeschlagen. Siehe HDR-Diagnose.</string>
     <string name="sdr_hdr_reason_source">SDR zu HDR: Die Quelle ist HDR oder nicht als geeignetes SDR bestätigt.</string>
     <string name="sdr_hdr_reason_waiting">SDR zu HDR: Wartet auf eine verbundene Videoausgabe und erkannte Quelle.</string>
     <string name="sdr_hdr_reason_filters">SDR zu HDR: Aktive Verarbeitung oder Farbprofile sind mit der Umwandlung nicht kompatibel.</string>
-    <string name="sdr_hdr_reason_swapchain">SDR zu HDR: Die Vulkan-Fläche unterstützt kein HDR10.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR zu HDR: Die Vulkan-Ausgabe unterstützt kein HDR10.</string>
 </resources>

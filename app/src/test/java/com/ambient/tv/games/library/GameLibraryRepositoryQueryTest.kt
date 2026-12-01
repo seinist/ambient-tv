@@ -147,6 +147,46 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf(root, child), library.folders())
     }
 
+    @Test fun folderSystemChangePreservesIdentityAndRejectsAnOldMetadataTicket() {
+        seed("one", favorite = true, played = 42, manual = "My game")
+        val library = repository()
+        val before = library.folders().first { it.id == "snes" }
+        val ticket = library.metadataTicket("one")!!
+        val changed = library.changeFolderSystem(before.id, "auto")
+        assertEquals(before.copy(systemId = "auto"), changed)
+        assertFalse(library.saveMetadata(ticket, GameMetadata(title = "Stale")))
+        val game = library.game("one")!!
+        assertEquals("My game", game.title)
+        assertTrue(game.favorite)
+        assertEquals(42L, game.lastPlayed)
+        assertEquals(changed, repository().folders().first { it.id == before.id })
+    }
+
+    @Test fun individualSystemChoiceSurvivesFavouriteEditAndCanBeReset() = runBlocking {
+        seed("one", folder = "root", favorite = true, manual = "My game", verified = "Old name")
+        val library = repository()
+        assertTrue(library.gameSystemChoices("one").any { it.id == "snes" })
+        assertTrue(library.changeGameSystem("one", "snes"))
+        assertEquals("snes", preferences.gameLibraryOverrides.single { it.path.endsWith("one.sfc") }.systemId)
+        library.setFavorite("one", false)
+        assertEquals("snes", preferences.gameLibraryOverrides.single { it.path.endsWith("one.sfc") }.systemId)
+        assertEquals("My game", repository().game("one")!!.title)
+        assertTrue(library.changeGameSystem("one", null))
+        assertNull(preferences.gameLibraryOverrides.single { it.path.endsWith("one.sfc") }.systemId)
+    }
+
+    @Test fun systemChoiceDuringAFolderScanIsRefusedImmediatelyAndLeavesTheGameUnchanged() = runBlocking {
+        seed("one", folder = "root")
+        val library = repository()
+        library.activeFolderScans.incrementAndGet()
+        try {
+            val error = runCatching { withTimeout(1_000) { library.changeGameSystem("one", "snes") } }.exceptionOrNull()
+            assertTrue(error is GameLibraryScanRunningException)
+            assertTrue(preferences.gameLibraryOverrides.none { it.path.endsWith("one.sfc") && it.systemId != null })
+        } finally { library.activeFolderScans.decrementAndGet() }
+        assertTrue(library.changeGameSystem("one", "snes"))
+    }
+
     @Test fun folderLimitExplainsThatAnAssignmentMustBeRemoved() {
         preferences.gameLibraryFolders = (0 until 200).map { index ->
             root.copy(id = "folder-$index", path = "Games/$index")
@@ -173,7 +213,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("other"), library.games(GameLibraryQuery(section = "gba")).map { it.fileId })
         assertTrue(library.games(GameLibraryQuery(section = "favorites")).isEmpty())
         raw().use { db ->
-            assertEquals(8, db.version)
+            assertEquals(10, db.version)
             db.rawQuery("SELECT revision FROM game_dat_versions WHERE system_id='snes'", null).use {
                 assertTrue(it.moveToFirst()); assertEquals(7L, it.getLong(0))
             }
@@ -188,7 +228,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "verified_datname"))
         assertTrue(library.searchDatTitles("gba", "verified").isEmpty())
         raw().use { db ->
-            assertEquals(8, db.version)
+            assertEquals(10, db.version)
             db.rawQuery("SELECT search_title FROM game_dat_entries", null).use { rows ->
                 assertTrue(rows.moveToFirst())
                 assertEquals("verifieddatname", rows.getString(0))
@@ -210,6 +250,8 @@ class GameLibraryRepositoryQueryTest {
             library.searchDatTitles("snes", "SUPER MARIOWORLD", 2))
         assertEquals(3, library.searchDatTitles("snes", "super_mario-world").size)
         assertEquals(listOf("Pokémon (World)"), library.searchDatTitles("snes", "pokemon"))
+        assertEquals(listOf("Pokémon (World)"), library.searchDatTitlePrefixes("snes", "pokemon"))
+        assertTrue(library.searchDatTitlePrefixes("snes", "world").isEmpty())
         assertTrue(library.searchDatTitles("gba", "Mario").isEmpty())
         assertTrue(library.searchDatTitles("snes", "_%").isEmpty())
         assertTrue(library.searchDatTitles("snes", "Mario", 0).isEmpty())
@@ -250,6 +292,65 @@ class GameLibraryRepositoryQueryTest {
                 assertEquals(8L, row.getLong(3))
             }
         }
+    }
+
+    @Test fun removingCatalogPreservesGamesAndBlocksAutomaticReloadAcrossReopen() = runBlocking {
+        seed("manual", favorite = true, played = 321L, manual = "My title", verified = "Verified DAT name")
+        val library = repository()
+        val locked = GameMetadata(title = "Manual metadata", provider = "libretro", matchLocked = true)
+        assertTrue(library.saveMetadata(library.metadataTicket("manual")!!, locked, manual = true))
+        val before = library.metadata("manual")
+        assertEquals(1, library.datCatalogSizes()["snes"])
+        library.removeDat("snes")
+        assertTrue(library.datCatalogSizes().isEmpty())
+        assertTrue(library.searchDatTitles("snes", "Verified").isEmpty())
+        assertEquals(setOf("snes"), library.blockedNameCatalogs())
+        val game = library.game("manual")!!
+        assertEquals("My title", game.title)
+        assertTrue(game.favorite)
+        assertEquals(321L, game.lastPlayed)
+        assertNull(game.verifiedTitle)
+        assertEquals(before, library.metadata("manual"))
+        val reopened = repository()
+        assertEquals(setOf("snes"), reopened.blockedNameCatalogs())
+        val metadata = metadataRepository(reopened, okhttp3.Interceptor {
+            throw AssertionError("A removed catalog must not download automatically")
+        })
+        try {
+            assertTrue(metadata.loadNameDatabases(listOf("snes"), onlyMissing = true).systemIds.isEmpty())
+        } finally { metadata.closeForTests() }
+        reopened.importDat("snes", """<datafile><game name="New name"><rom crc="12345678"/></game></datafile>""".byteInputStream())
+        assertTrue(reopened.blockedNameCatalogs().isEmpty())
+        assertEquals(1, reopened.datCatalogSizes()["snes"])
+    }
+
+    @Test fun clearingDownloadedGameMediaPreservesManualChoicesAndRejectsLateWrites() = runBlocking {
+        seed("automatic", favorite = true)
+        seed("manual", manual = "Manual title")
+        val library = repository()
+        val automatic = library.metadataTicket("automatic")!!
+        val manual = library.metadataTicket("manual")!!
+        assertTrue(library.saveMetadata(automatic, GameMetadata(title = "Online", provider = "libretro")))
+        assertTrue(library.saveMetadata(manual, GameMetadata(title = "My match", provider = "thegamesdb", matchLocked = true), manual = true))
+        assertTrue(library.setArtwork(automatic, GameArtworkKind.COVER, library.artworkFiles.stage(imageBytes().inputStream())))
+        assertTrue(library.setArtwork(manual, GameArtworkKind.COVER, library.artworkFiles.stage(imageBytes().inputStream()), pinned = true))
+        val oldPath = library.artworkPath("automatic", GameArtworkKind.COVER)!!
+        val pinnedPath = library.artworkPath("manual", GameArtworkKind.COVER)!!
+        assertEquals(2, library.mediaStorage().artwork)
+        assertEquals(1, library.clearDownloadedArtwork())
+        assertFalse(File(oldPath).exists())
+        assertTrue(File(pinnedPath).exists())
+        assertNull(library.game("automatic")!!.coverPath)
+        assertFalse(library.setArtwork(automatic, GameArtworkKind.COVER, library.artworkFiles.stage(imageBytes().inputStream())))
+        val fresh = library.metadataTicket("automatic")!!
+        assertEquals(1, library.resetAutomaticMetadata())
+        assertNull(library.metadata("automatic"))
+        assertTrue(library.game("automatic")!!.favorite)
+        assertFalse(library.saveMetadata(fresh, GameMetadata(title = "Late", provider = "libretro")))
+        assertEquals("My match", library.metadata("manual")!!.title)
+        assertEquals("Manual title", library.game("manual")!!.title)
+        assertEquals(pinnedPath, library.artworkPath("manual", GameArtworkKind.COVER))
+        assertEquals(1, library.mediaStorage().metadata)
     }
 
     @Test fun invalidReplacementDatPreservesExistingNamesAndSearchKeys() = runBlocking {
@@ -309,7 +410,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Super Mario World (USA)", oldLibrary.game("automatic")!!.verifiedTitle)
         assertEquals("INTERNAL NAME", oldLibrary.game("automatic")!!.title)
         raw().use { db ->
-            assertEquals(8, db.version)
+            assertEquals(10, db.version)
             // Reproduce the persisted display policy from the release before this repair.
             GameLibraryQueryIndex.signature(db, gameQueryDigest(listOf("3",
                 prefs.getString("game_library_folders", "[]").orEmpty(),
@@ -411,6 +512,208 @@ class GameLibraryRepositoryQueryTest {
             assertEquals(listOf("Super Mario World (Europe)"), found.map { it.metadata.title })
             assertTrue(found.single().catalogMatch)
             assertEquals(0, requests.get())
+        } finally { metadata.closeForTests() }
+    }
+
+    @Test fun automaticArtworkBudgetAdaptsToDiskSpaceAndExplicitLimits() {
+        val mib = 1024L * 1024L
+        assertEquals(2048 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(0, 8192 * mib, 0))
+        assertEquals(256 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(256, 8192 * mib, 0))
+        assertEquals(64 * mib, com.ambient.tv.games.metadata.gameArtworkBudgetBytes(2048, 192 * mib, 0))
+    }
+
+    @Test fun importingDatPublishesFilenameMatchesBeforeAnyEnrichment() = runBlocking {
+        seed("a", filename = "[Release] First Game (Europe).sfc", title = "INTERNAL FIRST")
+        seed("z", filename = "[Release] Last Game (Europe).sfc", title = "INTERNAL LAST")
+        val library = repository()
+        library.importDat("snes", """<datafile>
+            <game name="First Game (Europe)"><rom crc="AABBCCDD"/></game>
+            <game name="Last Game (Europe)"><rom crc="AABBCCEE"/></game>
+            </datafile>""".byteInputStream())
+        assertEquals("First Game (Europe)", library.metadata("a")?.title)
+        assertEquals("Last Game (Europe)", library.metadata("z")?.title)
+        assertNull(library.game("a")?.verifiedTitle)
+    }
+
+    @Test fun entireFolderGetsLocalCatalogNamesWithoutArtworkOrRomReads() = runBlocking {
+        seed("a", filename = "[Release] First Game (Europe).sfc", title = "INTERNAL FIRST")
+        seed("z", filename = "[Release] Last Game (Europe).sfc", title = "INTERNAL LAST")
+        val library = repository()
+        library.importDat("snes", """<datafile>
+            <game name="First Game (Europe)"><rom crc="AABBCCDD"/></game>
+            <game name="Last Game (Europe)"><rom crc="AABBCCEE"/></game>
+            </datafile>""".byteInputStream())
+        val metadata = metadataRepository(library, okhttp3.Interceptor {
+            throw AssertionError("Local catalog resolution must not request artwork")
+        })
+        try {
+            metadata.resolveFolderCatalogNames("snes")
+            assertEquals("First Game (Europe)", library.metadata("a")?.title)
+            assertEquals("Last Game (Europe)", library.metadata("z")?.title)
+        } finally { metadata.closeForTests() }
+    }
+
+    @Test fun automaticCatalogNameUpdatesBrowseAndSurvivesMissingArtworkAndReopen() = runBlocking {
+        seed("one", filename = "[Release] Super Mario World (Europe) [!].sfc", title = "INTERNAL NAME")
+        val library = repository()
+        library.importDat("snes", """<datafile><game name="Super Mario World (Europe)"><rom crc="AABBCCDD"/></game></datafile>""".byteInputStream())
+        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(404).message("Not Found").body(byteArrayOf().toResponseBody()).build()
+        })
+        try {
+            withTimeout(15_000) { metadata.refresh(library.game("one")!!) }
+            assertEquals("Super Mario World", library.games(GameLibraryQuery(section = "snes")).single().title)
+            assertEquals("Super Mario World (Europe)", library.metadata("one")!!.canonicalTitle)
+            assertFalse(library.metadata("one")!!.matchLocked)
+            assertNull(library.game("one")!!.verifiedTitle)
+            assertNull(library.game("one")!!.coverPath)
+            assertEquals("Super Mario World", repository().game("one")!!.title)
+        } finally { metadata.closeForTests() }
+    }
+
+    @Test fun automaticMissingCoverDoesNotRepeatNetworkProbesOnEveryScan() = runBlocking {
+        seed("one", filename = "[Release] Super Mario World (Europe).sfc", title = "INTERNAL NAME")
+        val library = repository()
+        library.importDat("snes", """<datafile><game name="Super Mario World (Europe)"><rom crc="AABBCCDD"/></game></datafile>""".byteInputStream())
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request().also { requests.incrementAndGet() }).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(404).message("Not Found").body(byteArrayOf().toResponseBody()).build()
+        })
+        try {
+            withTimeout(15_000) { metadata.refresh(library.game("one")!!) }
+            val first = requests.get()
+            assertTrue(first > 0)
+            withTimeout(15_000) { metadata.refresh(library.game("one")!!) }
+            assertEquals(first, requests.get())
+            assertEquals("Super Mario World", library.game("one")!!.title)
+        } finally { metadata.closeForTests() }
+    }
+
+    @Test fun missingPreferredProviderFallsBackToConfiguredExactMatchAndCachesBothResults() = runBlocking {
+        val title = "Fallback Game (Europe)"
+        seed("fallback", filename = "opaque.sfc", title = "INTERNAL NAME", verified = title)
+        val library = repository()
+        val settings = GameMetadataSettings(preferences, TokenStore(prefs, preferences))
+        settings.update(com.ambient.tv.games.metadata.GameMetadataOptions(provider = "libretro"))
+        settings.saveCredentials(com.ambient.tv.games.metadata.GameMetadataCredentials(theGamesDbApiKey = "test-key"))
+        val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+            val request = chain.request()
+            val host = request.url.host
+            val endpoint = request.url.pathSegments.last()
+            requests += "$host/$endpoint"
+            val json = when {
+                host == "api.thegamesdb.net" && endpoint == "Platforms" ->
+                    """{"code":200,"data":{"platforms":[{"id":6,"name":"Super Nintendo (SNES)"}]}}"""
+                host == "api.thegamesdb.net" && endpoint == "ByGameHash" ->
+                    """{"code":200,"data":{"games":[{"id":42,"platform":6,"game_title":"Fallback Game (Europe)","overview":"Fallback details"}]}}"""
+                host == "api.thegamesdb.net" && endpoint == "Images" ->
+                    """{"code":200,"data":{"base_url":{"large":"https://cdn.thegamesdb.net/images/large/"},"images":{"42":[{"type":"boxart","side":"front","filename":"fallback.png"}]}}}"""
+                else -> null
+            }
+            val image = host == "cdn.thegamesdb.net"
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (json != null || image) 200 else 404)
+                .message(if (json != null || image) "OK" else "Not Found")
+                .body(when {
+                    json != null -> json.toResponseBody("application/json".toMediaType())
+                    image -> imageBytes().toResponseBody("image/png".toMediaType())
+                    else -> byteArrayOf().toResponseBody()
+                }).build()
+        })
+        try {
+            assertTrue(withTimeout(15_000) { metadata.refresh(library.game("fallback")!!) })
+            val stored = library.metadata("fallback")!!
+            assertEquals("thegamesdb", stored.provider)
+            assertEquals("42", stored.providerGameId)
+            assertEquals("Fallback details", stored.summary)
+            assertEquals("Fallback Game", library.game("fallback")!!.title)
+            assertEquals(library.game("fallback")!!.title,
+                library.games(GameLibraryQuery(section = "snes")).single().title)
+            assertNotNull(library.artworkPath("fallback", GameArtworkKind.COVER))
+            assertTrue(requests.first().startsWith("thumbnails.libretro.com/"))
+            assertTrue(requests.any { it == "api.thegamesdb.net/ByGameHash" })
+            assertFalse(requests.any { it.startsWith("api.screenscraper.fr/") })
+            val count = requests.size
+            assertTrue(withTimeout(15_000) { metadata.refresh(library.game("fallback")!!) })
+            assertEquals("A cached miss must not block a cached fallback success or repeat network work", count, requests.size)
+        } finally { metadata.closeForTests() }
+    }
+
+    @Test fun unavailablePreferredProviderFallsBackAndAnOutageAloneStaysRetryable() = runBlocking {
+        val title = "Outage Game (Europe)"
+        seed("outage", filename = "opaque.sfc", title = "INTERNAL NAME", verified = title)
+        seed("outage-only", filename = "other.sfc", title = "OTHER", verified = "Missing Game (Europe)")
+        val library = repository()
+        val settings = GameMetadataSettings(preferences, TokenStore(prefs, preferences))
+        settings.update(com.ambient.tv.games.metadata.GameMetadataOptions(provider = "thegamesdb"))
+        settings.saveCredentials(com.ambient.tv.games.metadata.GameMetadataCredentials(theGamesDbApiKey = "test-key"))
+        val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+            val request = chain.request()
+            val host = request.url.host
+            requests += host
+            val image = host == "thumbnails.libretro.com"
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                // The preferred service is down for every request.
+                .code(if (host == "api.thegamesdb.net") 503 else if (image) 200 else 404)
+                .message(if (image) "OK" else "Unavailable")
+                .body(if (image) imageBytes().toResponseBody("image/png".toMediaType()) else byteArrayOf().toResponseBody())
+                .build()
+        })
+        try {
+            assertTrue(withTimeout(15_000) { metadata.refresh(library.game("outage")!!) })
+            assertEquals("libretro", library.metadata("outage")!!.provider)
+            assertTrue(requests.any { it == "api.thegamesdb.net" })
+            assertNotNull(library.artworkPath("outage", GameArtworkKind.COVER))
+        } finally { metadata.closeForTests() }
+
+        val second = metadataRepository(library, okhttp3.Interceptor { chain ->
+            val request = chain.request()
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (request.url.host == "api.thegamesdb.net") 503 else 404).message("Unavailable")
+                .body(byteArrayOf().toResponseBody()).build()
+        })
+        try {
+            // The other service had no image; the outage, not a miss, is what the user sees.
+            val failure = runCatching { withTimeout(15_000) { second.refresh(library.game("outage-only")!!) } }
+                .exceptionOrNull()
+            assertTrue(failure is com.ambient.tv.games.metadata.GameMetadataProviderException)
+        } finally { second.closeForTests() }
+    }
+
+    @Test fun onlyAutomaticLookupsSkipAnUnavailableProvider() {
+        val kinds = com.ambient.tv.games.metadata.GameMetadataFailure.entries
+        for (kind in kinds) {
+            assertFalse(com.ambient.tv.games.metadata.gameMetadataFailureAllowsFallback(true, kind))
+            assertEquals(kind != com.ambient.tv.games.metadata.GameMetadataFailure.UNSUPPORTED,
+                com.ambient.tv.games.metadata.gameMetadataFailureAllowsFallback(false, kind))
+        }
+    }
+
+    @Test fun manuallyLockedProviderDoesNotSwitchToOtherConfiguredServices() = runBlocking {
+        val title = "Locked Game (Europe)"
+        seed("locked", verified = title)
+        val library = repository()
+        val settings = GameMetadataSettings(preferences, TokenStore(prefs, preferences))
+        settings.saveCredentials(com.ambient.tv.games.metadata.GameMetadataCredentials(theGamesDbApiKey = "test-key"))
+        val ticket = library.metadataTicket("locked")!!
+        assertTrue(library.saveMetadata(ticket, GameMetadata(title = title, canonicalTitle = title,
+            provider = "libretro", providerGameId = "Nintendo - Super Nintendo Entertainment System|$title",
+            matchLocked = true), manual = true))
+        val hosts = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+            hosts += chain.request().url.host
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(404).message("Not Found").body(byteArrayOf().toResponseBody()).build()
+        })
+        try {
+            withTimeout(15_000) { metadata.refresh(library.game("locked")!!, force = true) }
+            assertTrue(library.metadata("locked")!!.matchLocked)
+            assertEquals("libretro", library.metadata("locked")!!.provider)
+            assertFalse(hosts.any { it == "api.thegamesdb.net" })
         } finally { metadata.closeForTests() }
     }
 
@@ -620,9 +923,11 @@ class GameLibraryRepositoryQueryTest {
             withTimeout(5_000) { metadata.enrichFolder("snes", automatic = true) { done, total -> progress += done to total } }
             assertEquals(2 to 2, progress.last())
             assertEquals("First Game (Europe)", library.metadata("a")!!.canonicalTitle)
-            assertTrue("Named_Snaps" in library.metadata("a")!!.coverUrl!!.toHttpUrl().pathSegments)
+            assertTrue("Named_Boxarts" in library.metadata("a")!!.coverUrl!!.toHttpUrl().pathSegments)
+            assertTrue("Named_Snaps" in library.metadata("a")!!.backdropUrl!!.toHttpUrl().pathSegments)
             assertEquals("Second Game (Europe)", library.metadata("b")!!.canonicalTitle)
-            assertNotNull(library.artworkPath("a", GameArtworkKind.COVER))
+            assertNull(library.artworkPath("a", GameArtworkKind.COVER))
+            assertNotNull(library.artworkPath("a", GameArtworkKind.BACKDROP))
             assertNotNull(library.artworkPath("b", GameArtworkKind.COVER))
         } finally { metadata.closeForTests() }
     }
@@ -946,7 +1251,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Online title", library.game("one")!!.title)
         assertEquals(1995, library.game("one")!!.metadataYear)
         assertEquals("Full description", library.metadata("one")!!.summary)
-        raw().use { assertEquals(8, it.version) }
+        raw().use { assertEquals(10, it.version) }
     }
 
     @Test fun metadataLocksAndCanonicalIdentitySurviveTitleAndFavoriteEdits() {
@@ -1053,7 +1358,7 @@ class GameLibraryRepositoryQueryTest {
         val revision = library.revisions.value
         assertEquals(0, library.backfillCoverGeometry { error("An already checked cover must not be reopened") })
         assertEquals(revision, library.revisions.value)
-        raw().use { assertEquals(8, it.version) }
+        raw().use { assertEquals(10, it.version) }
     }
 
     private fun pendingGeometry(fileId: String) = raw().use { db ->

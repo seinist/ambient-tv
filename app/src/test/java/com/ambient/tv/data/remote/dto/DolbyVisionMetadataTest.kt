@@ -26,4 +26,11 @@ class DolbyVisionMetadataTest {
         assertEquals("HDR10", hdr10.inferredVideoDynamicRange)
         assertEquals("HLG", hlg.inferredVideoDynamicRange)
     }
+
+    @Test fun plexProfile10RetainsCompatibilityId() {
+        assertEquals("Dolby Vision P10.1", StreamDto(doviProfile = 10, doviBlCompatId = 1).inferredVideoDynamicRange)
+        assertEquals("Dolby Vision P10.4", StreamDto(doviProfile = 10, doviBlCompatId = 4).inferredVideoDynamicRange)
+        assertEquals("Dolby Vision P10.0", StreamDto(doviProfile = 10, doviBlCompatId = 0).inferredVideoDynamicRange)
+        assertEquals("Dolby Vision P10", StreamDto(doviProfile = 10).inferredVideoDynamicRange)
+    }
 }

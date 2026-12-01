@@ -25,6 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -550,8 +553,10 @@ private fun TelegramPlaybackContent(
     }
     val queue by viewModel.queue.collectAsState()
     val preferences = viewModel.preferences
-    val nextUpMinimal = preferences.nextUpMinimalEnabled
-    val metadata = remember(media, queue, nextUpMinimal) {
+    val nextUpOptions by remember(preferences) {
+        preferences.changes().onStart { emit(Unit) }.map { preferences.monogramNextUp }.distinctUntilChanged()
+    }.collectAsState(initial = preferences.monogramNextUp)
+    val metadata = remember(media, queue, nextUpOptions) {
         val base = media.playerMetadata()
         val next = queue.next
         base.copy(
@@ -570,12 +575,13 @@ private fun TelegramPlaybackContent(
             },
             successorsLoading = queue.successorsLoading,
             nextUpConfig = NextUpConfig(
-                enabled = preferences.nextUpEnabled && viewModel.queueToken != null,
-                leadSeconds = preferences.nextUpLeadSeconds,
-                autoplay = preferences.nextUpAutoplayCollections,
-                stillWatchingEvery = preferences.nextUpStillWatchingEpisodes,
-                showOverlay = preferences.nextUpOverlayEnabled,
-                minimal = nextUpMinimal,
+                enabled = nextUpOptions.presentation.enabled && viewModel.queueToken != null,
+                leadSeconds = nextUpOptions.presentation.leadSeconds,
+                autoplay = nextUpOptions.autoplay,
+                stillWatchingEvery = nextUpOptions.stillWatchingEvery,
+                confirmationTimeoutSeconds = nextUpOptions.presentation.confirmationTimeoutSeconds,
+                showOverlay = nextUpOptions.presentation.overlayEnabled,
+                minimal = nextUpOptions.presentation.minimalEnabled,
             ),
         )
     }
@@ -647,7 +653,7 @@ private fun TelegramPlaybackContent(
     PlaybackSessionContent(metadata = metadata, onStopped = onBack,
         onPlayNext = { candidate -> viewModel.playNext(candidate.mediaId) },
         onPlayPrevious = queue.previous?.let { { viewModel.playPrevious() } },
-        onAutoplayChanged = { enabled -> preferences.nextUpAutoplayCollections = enabled },
+        onAutoplayChanged = { enabled -> preferences.monogramNextUp = preferences.monogramNextUp.copy(autoplay = enabled) },
         acquisitionKey = listOf(media.mediaKey, renderer)) {
         if (media.kind != TelegramMediaKind.PHOTO) {
             when (renderer) {
@@ -826,6 +832,22 @@ private fun TelegramPlaybackContent(
                         (position + BackgroundPlaybackSession.seekJumpMs(10_000L)).coerceIn(0, duration))
                     controlsVisible = true
                 }),
+                pinchZoom = if (ownsSession && media.kind == TelegramMediaKind.VIDEO) com.ambient.tv.ui.common.PlayerPinchZoom(
+                    key = media.mediaKey,
+                    enabled = panel == UnifiedPlayerPanel.NONE,
+                    presentation = presentation,
+                    sourceAspectRatio = {
+                        when (val active = BackgroundPlaybackSession.activeHandle()) {
+                            is com.ambient.tv.ui.player.Media3PlaybackHandle -> active.player.videoSize.let { size ->
+                                if (size.width > 0 && size.height > 0) size.width * size.pixelWidthHeightRatio / size.height else metadata.sourceAspectRatioHint
+                            }
+                            is com.ambient.tv.ui.player.backend.MpvPlaybackController -> active.videoAspectRatio()
+                            is com.ambient.tv.ui.player.backend.VlcPlaybackController -> active.videoAspectRatio()
+                            else -> metadata.sourceAspectRatioHint
+                        }
+                    },
+                    onChanged = BackgroundPlaybackSession::setVideoPresentation,
+                ) else null,
             )
             PublishPlayerOsd(
                 TelegramOsd(
@@ -886,11 +908,11 @@ private fun TelegramPlaybackContent(
                     zoomFactor = presentation.zoom,
                     speed = trackControls.speed,
                     onScalingChanged = { next -> BackgroundPlaybackSession.setVideoPresentation(
-                        presentation.copy(resizeMode = videoResizeMode(next))) },
+                        presentation.copy(resizeMode = videoResizeMode(next), panX = 0f, panY = 0f)) },
                     onAspectChanged = { next -> BackgroundPlaybackSession.setVideoPresentation(
-                        presentation.copy(aspectRatio = videoAspectRatio(next))) },
+                        presentation.copy(aspectRatio = videoAspectRatio(next), panX = 0f, panY = 0f)) },
                     onZoomChanged = { next -> BackgroundPlaybackSession.setVideoPresentation(
-                        presentation.copy(zoom = next)) },
+                        BackgroundPlaybackSession.videoPresentation.value.copy(zoom = next, panX = 0f, panY = 0f)) },
                     onSpeedChanged = trackControls.onSpeedChanged,
                     audioOptions = trackControls.audio,
                     selectedAudio = trackControls.selectedAudio,
@@ -1015,10 +1037,10 @@ internal data class TelegramOsd(
                 PlayerControlBar(
                     player = OsdPlayer.MEDIA,
                     leftContent = {
-                        if (hasPrevious) PlayerIconButton(
+                        PlayerIconButton(
                             Icons.Filled.SkipPrevious,
                             stringResource(R.string.player_previous_item),
-                            onPrevious,
+                            onPrevious, enabled = hasPrevious,
                         )
                         if (media.kind != TelegramMediaKind.PHOTO) PlayerIconButton(
                             if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -1026,12 +1048,12 @@ internal data class TelegramOsd(
                             onToggle, modifier = Modifier.focusRequester(playFocus), primary = true,
                         )
                         if (media.kind == TelegramMediaKind.VIDEO) onPlayFromStart?.let { restart ->
-                            com.ambient.tv.ui.common.PlayerPlayFromStartButton(restart)
+                            com.ambient.tv.ui.common.PlayerPlayFromStartButton(restart, enabled = timelineDurationMs > 0L && positionMs > 0L)
                         }
-                        if (hasNext) PlayerIconButton(
+                        PlayerIconButton(
                             Icons.Filled.SkipNext,
                             stringResource(R.string.player_next),
-                            onNext,
+                            onNext, enabled = hasNext,
                         )
                         PlayerIconButton(
                             Icons.Filled.Stop, stringResource(R.string.player_stop),

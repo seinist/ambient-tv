@@ -136,7 +136,10 @@ class TvheadendPlayerViewModel @Inject constructor(
     internal fun knownArtwork(event: TvhEpgEvent, channel: TvhChannel): LiveTvArt? =
         liveTvProgrammeArt(event, listOf(channel), artwork.titleArt.value)
     private var pendingProgramme: Pair<String, Pair<TvhEpgEvent?, TvhEpgEvent?>>? = null
-    private var channels: List<TvhChannel> = emptyList()
+    private var channels by androidx.compose.runtime.mutableStateOf<List<TvhChannel>>(emptyList())
+    // An unknown list must still allow the existing lazy retry on a zap.
+    val canZap: Boolean get() = kind == "channel" && !changingChannel &&
+        (channels.isEmpty() || zapChannels(channels, zapOrder).any { it.uuid != currentChannelUuid })
     /** Started from Live TV or the Guide: zapping stays within that view's filtered channels. */
     private var zapOrder: List<String>? = if (kind != "channel") null else {
         val cached = BackgroundPlaybackSession.cached(Destinations.tvhPlayer(kind, initialId, sourceId))
@@ -1137,7 +1140,7 @@ class TvheadendPlayerViewModel @Inject constructor(
     }
 
     fun zap(delta: Int) {
-        if (kind != "channel" || delta == 0 || changingChannel) return
+        if (delta == 0 || !canZap) return
         cancelRecovery()
         loadingJob?.cancel()
         val outgoingOwner = BackgroundPlaybackSession.recoveryOwner()

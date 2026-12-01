@@ -623,6 +623,10 @@ class SettingsBackupManager @Inject constructor(
             networkBufferKey = preferences.networkBufferKey,
             extras = SettingsBackupExtras(
                 portable = PortableSettingsExtras(
+                    handheldVideoZoomGestures = preferences.handheldVideoZoomGestures,
+                    handheldVideoZoomSnap = preferences.handheldVideoZoomSnap,
+                    handheldVideoAutoFill = preferences.handheldVideoAutoFill,
+                    handheldVideoKeepZoom = preferences.handheldVideoKeepZoom,
                     allContinueSystems = preferences.allContinueSystems,
                     filterBarShown = preferences.filterBarShown,
                     launcherIntegrationEnabled = preferences.launcherIntegrationEnabled,
@@ -635,7 +639,29 @@ class SettingsBackupManager @Inject constructor(
                     lyricsVisible = preferences.lyricsVisible,
                     lyricsOnlineEnabled = preferences.lyricsOnlineEnabled,
                     frameDropOverlayHistory = preferences.frameDropOverlayHistory,
+                    performanceOsdEnabled = preferences.performanceOsdEnabled,
+                    performanceOsdMode = preferences.performanceOsdMode,
+                    performanceOsdLevel = preferences.performanceOsdLevel,
+                    gameFrameDiagnosticsMode = preferences.gameFrameDiagnosticsMode,
+                    performanceOsdPosition = preferences.performanceOsdPosition,
+                    statisticsCardPositions = preferences.statisticsCardPositions,
+                    statisticsCardLevels = preferences.statisticsCardLevels,
+                    statisticsCardMetrics = preferences.statisticsCardMetrics,
+                    statisticsCardActivation = preferences.statisticsCardActivation,
+                    statisticsCardOptions = preferences.statisticsCardOptions,
+                    statisticsProfiles = preferences.statisticsProfiles,
+                    performanceOsdOpacity = preferences.performanceOsdOpacity,
+                    performanceGraphWindowSeconds = preferences.performanceGraphWindowSeconds,
+                    performanceGraphSmooth = preferences.performanceGraphSmooth,
+                    performanceGraphAutoScale = preferences.performanceGraphAutoScale,
+                    performanceGraphCpu = preferences.performanceGraphCpu,
+                    performanceGraphMetric = preferences.performanceGraphMetric,
+                    performanceOsdInterval = preferences.performanceOsdInterval,
                     nextUpMinimalEnabled = preferences.nextUpMinimalEnabled,
+                    youtubeNextUpStillWatching = preferences.youtubeNextUpStillWatching,
+                    nextUpConfirmationTimeoutSeconds = preferences.nextUpConfirmationTimeoutSeconds,
+                    smartTubeNextUp = preferences.smartTubeNextUp,
+                    monogramNextUp = preferences.monogramNextUp,
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
                     mousePointerHideSeconds = preferences.mousePointerHideSeconds,
                     liveTvReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it) },
@@ -653,6 +679,8 @@ class SettingsBackupManager @Inject constructor(
                 device = DeviceSettingsExtras(
                     imageCacheMb = preferences.imageCacheMb,
                     cardImages1080 = preferences.cardImages1080,
+                    vlcExperimentalFeaturesEnabled = preferences.vlcExperimentalFeaturesEnabled,
+                    vlcHdrGpuEnabled = preferences.vlcHdrGpuEnabled,
                 ),
                 connections = ConnectionSettingsExtras(
                     tvheadendHtspPort = preferences.tvheadendHtspPort,
@@ -1177,8 +1205,34 @@ class SettingsBackupManager @Inject constructor(
             settings.teletextSubtitleChoice?.let { preferences.teletextSubtitleChoice = it }
             settings.lyricsVisible?.let { preferences.lyricsVisible = it }
             settings.lyricsOnlineEnabled?.let { preferences.lyricsOnlineEnabled = it }
+            settings.handheldVideoZoomGestures?.let { preferences.handheldVideoZoomGestures = it }
+            settings.handheldVideoZoomSnap?.let { preferences.handheldVideoZoomSnap = it }
+            settings.handheldVideoAutoFill?.let { preferences.handheldVideoAutoFill = it }
+            settings.handheldVideoKeepZoom?.let { preferences.handheldVideoKeepZoom = it }
             settings.frameDropOverlayHistory?.let { preferences.frameDropOverlayHistory = it }
+            if (settings.performanceOsdMode != null) preferences.performanceOsdMode = settings.performanceOsdMode
+            else settings.performanceOsdEnabled?.let { preferences.performanceOsdEnabled = it }
+            settings.performanceOsdLevel?.let { preferences.performanceOsdLevel = it }
+            settings.gameFrameDiagnosticsMode?.let { preferences.gameFrameDiagnosticsMode = it }
+            settings.performanceOsdPosition?.let { preferences.performanceOsdPosition = it }
+            settings.statisticsCardPositions?.let { preferences.statisticsCardPositions = it }
+            settings.statisticsCardLevels?.let { preferences.statisticsCardLevels = it }
+            settings.statisticsCardMetrics?.let { preferences.statisticsCardMetrics = it }
+            settings.statisticsCardActivation?.let { preferences.statisticsCardActivation = it }
+            settings.statisticsCardOptions?.let { preferences.statisticsCardOptions = it }
+            settings.statisticsProfiles?.let { preferences.statisticsProfiles = it }
+            settings.performanceOsdOpacity?.let { preferences.performanceOsdOpacity = it }
+            settings.performanceGraphWindowSeconds?.let { preferences.performanceGraphWindowSeconds = it }
+            settings.performanceGraphSmooth?.let { preferences.performanceGraphSmooth = it }
+            settings.performanceGraphAutoScale?.let { preferences.performanceGraphAutoScale = it }
+            settings.performanceGraphCpu?.let { preferences.performanceGraphCpu = it }
+            settings.performanceGraphMetric?.let { preferences.performanceGraphMetric = it }
+            settings.performanceOsdInterval?.let { preferences.performanceOsdInterval = it }
             settings.nextUpMinimalEnabled?.let { preferences.nextUpMinimalEnabled = it }
+            settings.youtubeNextUpStillWatching?.let { preferences.youtubeNextUpStillWatching = it }
+            settings.nextUpConfirmationTimeoutSeconds?.let { preferences.nextUpConfirmationTimeoutSeconds = it }
+            settings.smartTubeNextUp?.let { preferences.smartTubeNextUp = it }
+            settings.monogramNextUp?.let { preferences.monogramNextUp = it }
             settings.viewTransitionStyleKey?.let { preferences.viewTransitionStyleKey = it }
             settings.mousePointerHideSeconds?.let { preferences.mousePointerHideSeconds = it }
             settings.gameLibraryOptions?.let { preferences.gameLibraryOptions = it }
@@ -1221,6 +1275,8 @@ class SettingsBackupManager @Inject constructor(
                 (context?.applicationContext as? com.ambient.tv.AmbientTvApplication)?.applyImageCacheMb(preferences.imageCacheMb)
             }
             settings.cardImages1080?.let { preferences.cardImages1080 = it }
+            settings.vlcExperimentalFeaturesEnabled?.let { preferences.vlcExperimentalFeaturesEnabled = it }
+            settings.vlcHdrGpuEnabled?.let { preferences.vlcHdrGpuEnabled = it }
         }
         extras?.connections?.tvheadendHtspPort?.let { preferences.tvheadendHtspPort = it }
         extras?.connections?.let { connections ->

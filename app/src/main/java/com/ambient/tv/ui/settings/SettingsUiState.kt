@@ -48,6 +48,8 @@ data class UiDisplayDraft(
     val scale: Float = 1f,
     val renderResolutionKey: String = UiRenderResolutionPolicy.SYSTEM,
     val mousePointerHideSeconds: Int = MousePointerSettings.DEFAULT_SECONDS,
+    val vlcExperimentalFeaturesEnabled: Boolean = false,
+    val vlcHdrGpuEnabled: Boolean = false,
 )
 
 /** Keep Next Up drafts together; the parent constructor is at the JVM parameter-slot limit. */
@@ -60,6 +62,10 @@ data class NextUpSettingsDraft(
     val overlayEnabled: Boolean = true,
     val minimalEnabled: Boolean = false,
     val stillWatchingEpisodes: Int = 3,
+    val youtubeStillWatching: Int = 0,
+    val smartTube: SourceNextUpSettings = SourceNextUpSettings(),
+    val monogram: MonogramNextUpSettings = MonogramNextUpSettings(),
+    val confirmationTimeoutSeconds: Int = 60,
 )
 
 data class SettingsUiState(
@@ -324,6 +330,8 @@ data class SettingsUiState(
     val uiScale: Float get() = uiDisplay.scale
     val uiRenderResolutionKey: String get() = uiDisplay.renderResolutionKey
     val mousePointerHideSeconds: Int get() = uiDisplay.mousePointerHideSeconds
+    val vlcExperimentalFeaturesEnabled: Boolean get() = uiDisplay.vlcExperimentalFeaturesEnabled
+    val vlcHdrGpuEnabled: Boolean get() = uiDisplay.vlcHdrGpuEnabled
     val nextUpEnabled: Boolean get() = nextUp.enabled
     val nextUpLeadSeconds: Int get() = nextUp.leadSeconds
     val nextUpCreditsDelaySeconds: Int get() = nextUp.creditsDelaySeconds
@@ -449,6 +457,8 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     mpvVideoDecoderKey,
     mpvHdrGpuEnabled,
     vlcVideoOutputModeKey,
+    vlcExperimentalFeaturesEnabled,
+    vlcHdrGpuEnabled,
     autoPictureInPicture,
     visibleBackgroundVideoPlayback,
     backgroundVideoDimPercent,
@@ -472,6 +482,10 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     nextUpOverlayEnabled,
     nextUpMinimalEnabled,
     nextUpStillWatchingEpisodes,
+    nextUp.youtubeStillWatching,
+    nextUp.smartTube,
+    nextUp.monogram,
+    nextUp.confirmationTimeoutSeconds,
     sleepAutoStartKey,
     sleepWarningMinutes,
     wolRetryCount,
@@ -606,6 +620,9 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     forcedSubtitlesInUiLanguage = if (draft.forcedSubtitlesInUiLanguage != baseline.forcedSubtitlesInUiLanguage) draft.forcedSubtitlesInUiLanguage else stored.forcedSubtitlesInUiLanguage,
     forcedSubtitlesEnabled = if (draft.forcedSubtitlesEnabled != baseline.forcedSubtitlesEnabled) draft.forcedSubtitlesEnabled else stored.forcedSubtitlesEnabled,
     uiDisplay = UiDisplayDraft(
+        vlcHdrGpuEnabled = if (draft.vlcHdrGpuEnabled != baseline.vlcHdrGpuEnabled) draft.vlcHdrGpuEnabled else stored.vlcHdrGpuEnabled,
+        vlcExperimentalFeaturesEnabled = if (draft.vlcExperimentalFeaturesEnabled != baseline.vlcExperimentalFeaturesEnabled)
+            draft.vlcExperimentalFeaturesEnabled else stored.vlcExperimentalFeaturesEnabled,
         scale = if (draft.uiScale != baseline.uiScale) draft.uiScale else stored.uiScale,
         renderResolutionKey = if (draft.uiRenderResolutionKey != baseline.uiRenderResolutionKey)
             draft.uiRenderResolutionKey else stored.uiRenderResolutionKey,
@@ -672,6 +689,10 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
         overlayEnabled = if (draft.nextUpOverlayEnabled != baseline.nextUpOverlayEnabled) draft.nextUpOverlayEnabled else stored.nextUpOverlayEnabled,
         minimalEnabled = if (draft.nextUpMinimalEnabled != baseline.nextUpMinimalEnabled) draft.nextUpMinimalEnabled else stored.nextUpMinimalEnabled,
         stillWatchingEpisodes = if (draft.nextUpStillWatchingEpisodes != baseline.nextUpStillWatchingEpisodes) draft.nextUpStillWatchingEpisodes else stored.nextUpStillWatchingEpisodes,
+        youtubeStillWatching = if (draft.nextUp.youtubeStillWatching != baseline.nextUp.youtubeStillWatching) draft.nextUp.youtubeStillWatching else stored.nextUp.youtubeStillWatching,
+        smartTube = draft.nextUp.smartTube.mergeEdits(baseline.nextUp.smartTube, stored.nextUp.smartTube),
+        monogram = draft.nextUp.monogram.mergeEdits(baseline.nextUp.monogram, stored.nextUp.monogram),
+        confirmationTimeoutSeconds = if (draft.nextUp.confirmationTimeoutSeconds != baseline.nextUp.confirmationTimeoutSeconds) draft.nextUp.confirmationTimeoutSeconds else stored.nextUp.confirmationTimeoutSeconds,
     ),
     sleepAutoStartKey = if (draft.sleepAutoStartKey != baseline.sleepAutoStartKey) draft.sleepAutoStartKey else stored.sleepAutoStartKey,
     sleepWarningMinutes = if (draft.sleepWarningMinutes != baseline.sleepWarningMinutes) draft.sleepWarningMinutes else stored.sleepWarningMinutes,

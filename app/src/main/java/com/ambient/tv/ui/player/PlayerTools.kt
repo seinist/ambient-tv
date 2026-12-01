@@ -32,7 +32,7 @@ import kotlin.coroutines.resume
  */
 internal object PlayerToolsWork {
     val scope = MainScope()
-    var savingScreenshot = false
+    var savingScreenshot by mutableStateOf(false)
 }
 
 /** Engines that step exactly one frame themselves (MPV frame-step / frame-back-step). */

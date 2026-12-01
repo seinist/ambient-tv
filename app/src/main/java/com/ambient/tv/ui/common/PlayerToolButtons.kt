@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Subscriptions
@@ -91,6 +92,7 @@ internal val OsdButton.icon: ImageVector get() = when (this) {
     OsdButton.DETAILS -> Icons.Outlined.Info
     OsdButton.STATS -> Icons.Filled.Info
     OsdButton.FPS -> Icons.Filled.Speed
+    OsdButton.PERFORMANCE -> Icons.Filled.Analytics
     OsdButton.SCREENSHOT -> Icons.Filled.PhotoCamera
     OsdButton.BOOKMARK -> Icons.Filled.BookmarkAdd
     OsdButton.AB_REPEAT -> Icons.Filled.Loop
@@ -105,6 +107,7 @@ internal val OsdButton.icon: ImageVector get() = when (this) {
     OsdButton.GAME_STATES -> Icons.Filled.Bookmarks
     OsdButton.GAME_RESET -> Icons.Filled.RestartAlt
     OsdButton.GAME_FAST_FORWARD -> Icons.Filled.FastForward
+    OsdButton.GAME_ACCELERATE -> Icons.Filled.Speed
     OsdButton.GAME_REWIND -> Icons.Filled.FastRewind
     OsdButton.GAME_PICTURE -> Icons.Filled.Wallpaper
     OsdButton.GAME_CORE -> Icons.Filled.Tune
@@ -136,7 +139,7 @@ fun PlayerToolButtons() {
                 finally { PlayerToolsWork.savingScreenshot = false }
             }
         }
-    }, osd = OsdButton.SCREENSHOT)
+    }, enabled = !PlayerToolsWork.savingScreenshot, osd = OsdButton.SCREENSHOT)
     PlaybackBookmarks.keyFor(metadata)?.let { key ->
         PlayerIconButton(OsdButton.BOOKMARK.icon, stringResource(R.string.player_tools_bookmark_add), {
             val position = handle.status().positionMs

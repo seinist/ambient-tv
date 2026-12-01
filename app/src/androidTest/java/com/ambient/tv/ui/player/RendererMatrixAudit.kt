@@ -50,7 +50,7 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             val c = h.player.videoDecoderCounters?.also { it.ensureUpdated() }
             "media3 format=${h.player.videoFormat} rendered=${c?.renderedOutputBufferCount} dropped=${c?.droppedBufferCount} audio=${h.player.audioFormat}"
         }
-        is MpvPlaybackController -> "mpv output=${h.configuredVideoOutput()} decoder=${h.decoder()} drops=${h.frameDropCount()} decodeDrops=${h.decoderFrameDropCount()} hdr=${h.sourceHdrStandard} audio=${h.audioOutputDriver()}/${h.audioOutputFormat()} fallback=${h.accelerationFallback}"
+        is MpvPlaybackController -> "mpv output=${h.configuredVideoOutput()} decoder=${h.decoder()} hwPixelFormat=${h.hardwarePixelFormat()} transport=${h.frameTransportEvidence()} drops=${h.frameDropCount()} decodeDrops=${h.decoderFrameDropCount()} hdr=${h.sourceHdrStandard} audio=${h.audioOutputDriver()}/${h.audioOutputFormat()} fallback=${h.accelerationFallback}"
         is VlcPlaybackController -> "vlc output=${h.videoOutputDescription} stats=${h.runtimeStats()} fallback=${h.accelerationFallback} pendingSeek=${h.hasPendingSeek()} nativeTime=${h.player.time}"
         else -> "no active engine"
     }
@@ -107,10 +107,15 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             p.performanceModeKey = "maximum"
             performanceProfile(context)
             p.media3ImageOptions = Media3ImageOptions()
-            p.vlcImageOptions = VlcImageOptions(softwareProcessing = backend == "vlc" && args.getString("decoder") == "software")
+            p.vlcImageOptions = VlcImageOptions(softwareProcessing = backend == "vlc" && args.getString("decoder") == "software",
+                frameTransport = args.getString("frameTransport") ?: "auto")
             p.mpvImageOptions = MpvImageOptions(scaler = "bilinear", chromaScaler = "bilinear",
                 downscaler = "bilinear", deband = "off", sigmoid = false,
-                sharpening = args.getString("sharpening") ?: "off")
+                sharpening = args.getString("sharpening") ?: "off",
+                denoise = args.getString("denoise") ?: "off",
+                frameTransport = args.getString("frameTransport") ?: "auto").let { options ->
+                args.getString("scaler")?.let { options.copy(scaler = it) } ?: options
+            }
             if (args.getString("filters") == "heavy") {
                 p.vlcImageOptions = VlcImageOptions(svpMode = "light")
                 p.mpvImageOptions = MpvImageOptions(scaler = "ewa_robidouxsharp", chromaScaler = "robidoux",
@@ -142,14 +147,47 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
                     check(session?.outputPlan()?.mode == AudioOutputMode.PCM) { "Unsupported/disabled bitstream did not use PCM" }
             }
             log("START_MS=${SystemClock.elapsedRealtime() - start} ${main { evidence() }}")
+            val requiredDecoder = args.getString("requiredDecoder")
+            val requiredTransport = args.getString("requiredTransport")
+            val requiredPass = args.getString("requiredRenderPass")
+            if (requiredTransport != null || requiredPass != null) {
+                await("observed decoder transport and render pass") {
+                    val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                    h != null && (requiredTransport == null || h.frameTransportEvidence() == requiredTransport) &&
+                        (requiredPass == null || h.renderingPasses()?.contains(requiredPass, ignoreCase = true) == true)
+                }
+            }
+            val requiredHwPixelFormat = args.getString("requiredHwPixelFormat")
+            val requiredWidth = args.getString("requiredWidth")?.toInt()
+            val requiredHeight = args.getString("requiredHeight")?.toInt()
+            if (requiredDecoder != null || requiredHwPixelFormat != null || requiredWidth != null || requiredHeight != null) {
+                await("confirmed requested decoder and source dimensions") {
+                    val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                    val size = h?.sourceDimensions()
+                    h != null && (requiredDecoder == null || h.decoder() == requiredDecoder) &&
+                        (requiredHwPixelFormat == null || h.hardwarePixelFormat() == requiredHwPixelFormat) &&
+                        (requiredWidth == null || size?.first == requiredWidth) &&
+                        (requiredHeight == null || size?.second == requiredHeight)
+                }
+            }
+            val requiredGpuDeinterlace = args.getString("requiredGpuDeinterlace") == "true"
+            val requiredFilteredFps = args.getString("requiredFilteredFps")?.toDoubleOrNull()
             args.getString("deinterlace")?.let { mode ->
+                val filter = args.getString("deinterlaceFilter") ?: "yadif2x"
                 main {
                     when (val h = BackgroundPlaybackSession.activeHandle()) {
-                        is MpvPlaybackController -> h.setDeinterlace(mode != "off", "yadif2x", mode == "auto")
-                        is VlcPlaybackController -> h.setDeinterlace(mode, "yadif2x")
+                        is MpvPlaybackController -> h.setDeinterlace(mode != "off", filter, mode == "auto")
+                        is VlcPlaybackController -> h.setDeinterlace(mode, filter)
                     }
                 }
                 Thread.sleep(2_000)
+            }
+            if (requiredGpuDeinterlace || requiredFilteredFps != null) {
+                await("confirmed native BWDIF and field cadence") {
+                    val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                    h != null && (!requiredGpuDeinterlace || h.activeVideoFilters()?.contains("bwdif_vulkan") == true) &&
+                        (requiredFilteredFps == null || kotlin.math.abs(h.videoFps() - requiredFilteredFps) <= 1.0)
+                }
             }
             assertPlaybackVideoMoves(instrumentation, "$backend initial")
             staleShader?.let {
@@ -222,12 +260,22 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             val dropsBefore = main { droppedFrames() }
             val before = main { BackgroundPlaybackSession.snapshot.value.status.positionMs }
             log("DISPLAY_MODE ${main { activity.display?.mode }}")
+            val pssBeforeKiB = android.os.Debug.getPss()
             log("SAMPLE_BEFORE svpFrames=${SvpNative.interpolatedFrames()} ${main { evidence() }}")
             val sampleMs = (args.getString("sampleMs")?.toLongOrNull() ?: 6_000L).coerceIn(6_000L, 120_000L)
             repeat((sampleMs / 250).toInt()) {
                 Thread.sleep(250)
                 main {
                     droppedFrames(); evidence()
+                    if (requiredTransport != null || requiredPass != null) {
+                        val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                        check(h != null && (requiredTransport == null || h.frameTransportEvidence() == requiredTransport)) {
+                            "Transport changed during sustained sample: ${h?.frameTransportEvidence()}"
+                        }
+                        check(requiredPass == null || h.renderingPasses()?.contains(requiredPass, ignoreCase = true) == true) {
+                            "Required GPU render pass missing: $requiredPass"
+                        }
+                    }
                     if (args.getString("convertHdr") == "true") {
                         val request = com.ambient.tv.ui.display.SdrToHdrRequest(300, activity.display!!.displayId, activity.display!!.mode.modeId)
                         val status = BackgroundPlaybackSession.activeHandle()?.updateSdrToHdr(request)
@@ -240,9 +288,24 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             logMpvColour()
             val dropsAfter = main { droppedFrames() }
             val dropped = if (dropsBefore != null && dropsAfter != null) dropsAfter - dropsBefore else null
-            log("SMOOTHNESS droppedDelta=$dropped durationMs=$sampleMs")
+            log("SMOOTHNESS droppedDelta=$dropped durationMs=$sampleMs pssBeforeKiB=$pssBeforeKiB pssAfterKiB=${android.os.Debug.getPss()}")
+            if (requiredDecoder != null || requiredHwPixelFormat != null) main {
+                val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                check(requiredDecoder == null || h?.decoder() == requiredDecoder) { "Unexpected decoder fallback during sample: ${h?.decoder()}" }
+                check(requiredHwPixelFormat == null || h?.hardwarePixelFormat() == requiredHwPixelFormat) { "Unexpected hardware frame format: ${h?.hardwarePixelFormat()}" }
+            }
             val after = main { BackgroundPlaybackSession.snapshot.value.status.positionMs }
             log("SAMPLE_AFTER deltaMs=${after - before} svpFrames=${SvpNative.interpolatedFrames()} ${main { evidence() }}")
+            if (requiredGpuDeinterlace || requiredFilteredFps != null) main {
+                val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                check(h != null)
+                check(!requiredGpuDeinterlace || h.activeVideoFilters()?.contains("bwdif_vulkan") == true) {
+                    "Unexpected CPU deinterlacing fallback: ${h.activeVideoFilters()}"
+                }
+                check(requiredFilteredFps == null || kotlin.math.abs(h.videoFps() - requiredFilteredFps) <= 1.0) {
+                    "Unexpected filtered cadence: ${h.videoFps()}"
+                }
+            }
             if (args.getString("strictSmoothness") == "true") {
                 check(dropped != null && dropped in 0..2) { "Steady playback lost $dropped frames in $sampleMs ms" }
             }

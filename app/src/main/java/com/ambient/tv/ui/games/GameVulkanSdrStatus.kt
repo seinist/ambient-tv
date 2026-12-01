@@ -15,14 +15,15 @@ internal data class GameVulkanSdrStatus(val bits: Int = 0) {
     /** Bit 6 is set only after vkQueuePresentKHR succeeds on an actually filtered frame.
      * An armed preset or constructed swapchain is not proof that a Slang pass rendered. */
     val shaderPresenting: Boolean get() = phase == Phase.PRESENTING &&
-        bits and 64 != 0 && presentingTransfer == GameVulkanTransferMode.SDR
+        bits and 64 != 0 && presentingTransfer != null
 
     /** Actual transfer only after successful vkQueuePresentKHR; never guess from VkFormat. */
     val presentingTransfer: GameVulkanTransferMode? get() = if (phase != Phase.PRESENTING) null else
-        when (bits and (16 or 32)) {
+        when (bits and (16 or 32 or 128)) {
             0 -> GameVulkanTransferMode.SDR
             16 -> GameVulkanTransferMode.PQ_BT2020
             32 -> GameVulkanTransferMode.HLG_BT2020
+            128 -> GameVulkanTransferMode.SCRGB_LINEAR
             else -> null // impossible/inconsistent native bits: never label as HDR
         }
 }

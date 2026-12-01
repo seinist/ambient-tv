@@ -746,36 +746,28 @@ diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
 diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
 --- a/src/main/cpp/libretrodroidjni.cpp
 +++ b/src/main/cpp/libretrodroidjni.cpp
-@@ -266,16 +266,26 @@
+@@ -264,21 +264,38 @@
+ }
+ 
 -JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_captureRawFrame(
 -    JNIEnv* env,
 -    jclass obj
 -) {
--    int w, h;
++static jbyteArray captureRawFrameBytes(JNIEnv* env, unsigned maxWidth, bool losslessFp16 = false) {
+     int w, h;
 -    auto pixels = LibretroDroid::getInstance().captureRawFrame(w, h);
--    if (pixels.empty()) return nullptr;
--
--    jsize totalSize = 8 + (jsize)pixels.size();
--    jbyteArray result = env->NewByteArray(totalSize);
--    int32_t dims[2] = { w, h };
--    env->SetByteArrayRegion(result, 0, 8, reinterpret_cast<jbyte*>(dims));
--    env->SetByteArrayRegion(result, 8, (jsize)pixels.size(),
--        reinterpret_cast<const jbyte*>(pixels.data()));
--    return result;
-+static jbyteArray captureRawFrameBytes(JNIEnv* env, unsigned maxWidth) {
-+    int w, h;
-+    auto pixels = LibretroDroid::getInstance().captureRawFrame(w, h, maxWidth);
-+    if (pixels.empty()) return nullptr;
-+
-+    jsize totalSize = 8 + (jsize)pixels.size();
-+    jbyteArray result = env->NewByteArray(totalSize);
++    auto pixels = LibretroDroid::getInstance().captureRawFrame(w, h, maxWidth, losslessFp16);
+     if (pixels.empty()) return nullptr;
+ 
+     jsize totalSize = 8 + (jsize)pixels.size();
+     jbyteArray result = env->NewByteArray(totalSize);
 +    if (!result) return nullptr;
-+    int32_t dims[2] = { w, h };
-+    env->SetByteArrayRegion(result, 0, 8, reinterpret_cast<jbyte*>(dims));
-+    env->SetByteArrayRegion(result, 8, (jsize)pixels.size(),
-+        reinterpret_cast<const jbyte*>(pixels.data()));
-+    return result;
-+}
+     int32_t dims[2] = { w, h };
+     env->SetByteArrayRegion(result, 0, 8, reinterpret_cast<jbyte*>(dims));
+     env->SetByteArrayRegion(result, 8, (jsize)pixels.size(),
+         reinterpret_cast<const jbyte*>(pixels.data()));
+     return result;
+ }
 +
 +JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_captureRawFrame(
 +    JNIEnv* env, jclass obj
@@ -787,13 +779,25 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +    JNIEnv* env, jclass obj, jint maxWidth
 +) {
 +    return captureRawFrameBytes(env, maxWidth > 0 ? static_cast<unsigned>(maxWidth) : 0u);
- }
++}
++
++JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_captureScRgbFp16(
++    JNIEnv* env, jclass
++) {
++    try { return captureRawFrameBytes(env, 0, true); }
++    catch (...) { return nullptr; }
++}
+ 
+ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setCheat(
+     JNIEnv* env,
 diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 --- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 +++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
-@@ -175,3 +175,4 @@
+@@ -175,3 +175,6 @@
      public static native byte[] captureRawFrame();
 +    public static native byte[] captureRawFrameScaled(int maxWidth);
++    /** Exact finite scRGB HALF samples, little-endian dims + top-down RGBA. */
++    public static native byte[] captureScRgbFp16();
  
      public static native void setCheat(int index, boolean enable, String code);
 diff --git a/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt b/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
@@ -814,14 +818,19 @@ diff --git a/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt b/src/main
 +    fun getMemorySize(memoryType: Int): Int = runOnGLThread(wakePresentation = false) {
          LibretroDroid.getMemorySize(memoryType)
      }
-@@ -551,3 +551,4 @@
+@@ -551,3 +551,9 @@
 -    fun captureRawFrame(): Bitmap? = runOnGLThread {
 -        val data = LibretroDroid.captureRawFrame()
++    /** No Bitmap conversion: this is an explicit native-resolution HDR export. */
++    fun captureScRgbFp16(): ByteArray? = runOnGLThread {
++        LibretroDroid.captureScRgbFp16()
++    }
++
 +    fun captureRawFrame(maxWidth: Int = 0): Bitmap? = runOnGLThread {
 +        val data = if (maxWidth > 0) LibretroDroid.captureRawFrameScaled(maxWidth)
 +                   else LibretroDroid.captureRawFrame()
          if (data == null || data.size < 8) return@runOnGLThread null
-@@ -620,3 +621,3 @@
+@@ -620,3 +626,3 @@
 -    fun getVariables(): Array<Variable> = runOnGLThread {
 +    fun getVariables(): Array<Variable> = runOnGLThread(wakePresentation = false) {
          LibretroDroid.getVariables()

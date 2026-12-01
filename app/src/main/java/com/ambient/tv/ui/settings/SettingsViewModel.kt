@@ -19,6 +19,8 @@ import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.data.files.DeviceStorageRoot
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.data.local.SourceNextUpSettings
+import com.ambient.tv.data.local.MonogramNextUpSettings
 import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.data.local.HomeHeroStyle
 import com.ambient.tv.data.local.LanguagePreferences
@@ -511,6 +513,8 @@ class SettingsViewModel @Inject constructor(
             scale = appPreferences.uiScale,
             renderResolutionKey = appPreferences.uiRenderResolutionKey,
             mousePointerHideSeconds = appPreferences.mousePointerHideSeconds,
+            vlcExperimentalFeaturesEnabled = appPreferences.vlcExperimentalFeaturesEnabled,
+            vlcHdrGpuEnabled = appPreferences.vlcHdrGpuEnabled,
         ),
         accentColorKey = appPreferences.accentColorKey,
         customAccentHex = appPreferences.customAccentHex,
@@ -570,6 +574,10 @@ class SettingsViewModel @Inject constructor(
             overlayEnabled = appPreferences.nextUpOverlayEnabled,
             minimalEnabled = appPreferences.nextUpMinimalEnabled,
             stillWatchingEpisodes = appPreferences.nextUpStillWatchingEpisodes,
+            youtubeStillWatching = appPreferences.youtubeNextUpStillWatching,
+            smartTube = appPreferences.smartTubeNextUp,
+            monogram = appPreferences.monogramNextUp,
+            confirmationTimeoutSeconds = appPreferences.nextUpConfirmationTimeoutSeconds,
         ),
         sleepAutoStartKey = appPreferences.sleepAutoStartKey,
         sleepWarningMinutes = appPreferences.sleepWarningMinutes,
@@ -2275,8 +2283,12 @@ class SettingsViewModel @Inject constructor(
     }
     fun onMpvSdrCurveChanged(value: String) = _uiState.update { it.copy(mpvSdrCurveKey = value) }
     /** A runtime lock, not a draft setting: cleared at once so the next playback tries zero-copy. */
-    fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed
-    fun resetMpvZeroCopyLock() { appPreferences.mpvZeroCopyFailed = false }
+    fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed ||
+        com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.any()
+    fun resetMpvZeroCopyLock() {
+        appPreferences.mpvZeroCopyFailed = false
+        com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.clear()
+    }
     fun onAllowThreeTwoPulldownChanged(value: Boolean) = _uiState.update { it.copy(allowThreeTwoPulldown = value) }
     fun onSyncPlaybackToDisplayChanged(value: Boolean) = _uiState.update { it.copy(syncPlaybackToDisplay = value) }
     fun onDisplaySwitchPauseChanged(value: Int) = _uiState.update { it.copy(displaySwitchPauseMs = AppPreferences.normalizeDisplaySwitchPauseMs(value)) }
@@ -2617,6 +2629,14 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { it.copy(mpvHdrGpuEnabled = value) }
     }
 
+    fun onVlcHdrGpuChanged(enabled: Boolean) = _uiState.update {
+        it.copy(uiDisplay = it.uiDisplay.copy(vlcHdrGpuEnabled = enabled))
+    }
+
+    fun onVlcExperimentChanged(enabled: Boolean) = _uiState.update {
+        it.copy(uiDisplay = it.uiDisplay.copy(vlcExperimentalFeaturesEnabled = enabled))
+    }
+
     fun onVlcVideoOutputModeChanged(value: String) = _uiState.update {
         it.copy(vlcVideoOutputModeKey = value.takeIf { key -> key in AppPreferences.VLC_VIDEO_OUTPUT_MODES } ?: "auto")
     }
@@ -2675,6 +2695,18 @@ class SettingsViewModel @Inject constructor(
     fun onNextUpMinimalEnabledChanged(value: Boolean) = _uiState.update { it.copy(nextUp = it.nextUp.copy(minimalEnabled = value)) }
     fun onNextUpStillWatchingEpisodesChanged(value: Int) = _uiState.update {
         it.copy(nextUp = it.nextUp.copy(stillWatchingEpisodes = value.takeIf(AppPreferences.NEXT_UP_STILL_WATCHING_VALUES::contains) ?: 3))
+    }
+    fun onYoutubeNextUpStillWatchingChanged(value: Int) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(youtubeStillWatching = value.takeIf(AppPreferences.NEXT_UP_STILL_WATCHING_VALUES::contains) ?: 0))
+    }
+    fun onSmartTubeNextUpChanged(value: SourceNextUpSettings) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(smartTube = value.normalized()))
+    }
+    fun onMonogramNextUpChanged(value: MonogramNextUpSettings) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(monogram = value.normalized()))
+    }
+    fun onNextUpConfirmationTimeoutChanged(value: Int) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(confirmationTimeoutSeconds = value.takeIf(AppPreferences.NEXT_UP_CONFIRMATION_TIMEOUT_VALUES::contains) ?: 60))
     }
     fun onSleepAutoStartChanged(value: String) = _uiState.update {
         it.copy(sleepAutoStartKey = value.takeIf(AppPreferences.SLEEP_AUTO_START_KEYS::contains) ?: AppPreferences.SLEEP_AUTO_START_OFF)
@@ -3114,6 +3146,8 @@ class SettingsViewModel @Inject constructor(
         appPreferences.mpvVideoDecoderKey = state.mpvVideoDecoderKey
         appPreferences.mpvHdrGpuEnabled = state.mpvHdrGpuEnabled
         appPreferences.vlcVideoOutputModeKey = state.vlcVideoOutputModeKey
+        appPreferences.vlcExperimentalFeaturesEnabled = state.vlcExperimentalFeaturesEnabled
+        appPreferences.vlcHdrGpuEnabled = state.vlcHdrGpuEnabled
         appPreferences.autoPictureInPicture = state.autoPictureInPicture
         appPreferences.visibleBackgroundVideoPlayback = state.visibleBackgroundVideoPlayback
         appPreferences.backgroundVideoDimPercent = state.backgroundVideoDimPercent
@@ -3142,6 +3176,10 @@ class SettingsViewModel @Inject constructor(
         appPreferences.nextUpOverlayEnabled = state.nextUpOverlayEnabled
         appPreferences.nextUpMinimalEnabled = state.nextUpMinimalEnabled
         appPreferences.nextUpStillWatchingEpisodes = state.nextUpStillWatchingEpisodes
+        appPreferences.youtubeNextUpStillWatching = state.nextUp.youtubeStillWatching
+        appPreferences.smartTubeNextUp = state.nextUp.smartTube
+        appPreferences.monogramNextUp = state.nextUp.monogram
+        appPreferences.nextUpConfirmationTimeoutSeconds = state.nextUp.confirmationTimeoutSeconds
         appPreferences.sleepAutoStartKey = state.sleepAutoStartKey
         appPreferences.sleepWarningMinutes = state.sleepWarningMinutes
         appPreferences.sleepDailyStopMinute = state.sleepDailyStopMinute

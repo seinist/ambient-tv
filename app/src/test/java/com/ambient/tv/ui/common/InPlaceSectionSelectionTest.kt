@@ -15,6 +15,12 @@ class InPlaceSectionSelectionTest {
         assertEquals("popular", radioSectionKeyOfRoute(Destinations.RADIO))
         assertEquals("favorites", radioSectionKeyOfRoute("radio_section/favorites"))
         assertNull(radioSectionKeyOfRoute(Destinations.HOME))
+        assertEquals("all", gameSectionKeyOfRoute(Destinations.GAME_LIBRARY))
+        assertEquals("nds", gameSectionKeyOfRoute("game_library/nds"))
+        assertEquals("all", rommSectionKeyOfRoute(Destinations.ROMM))
+        assertEquals("platform:42", rommSectionKeyOfRoute("romm/platform%3A42"))
+        assertNull(gameSectionKeyOfRoute(Destinations.ROMM))
+        assertNull(rommSectionKeyOfRoute(Destinations.GAME_LIBRARY))
     }
 
     @Test fun switchesInPlaceOnlyOnTheLiveScreenAndForAnotherSection() {
@@ -23,6 +29,10 @@ class InPlaceSectionSelectionTest {
         assertFalse(sectionSwitchesInPlace(Destinations.TELEGRAM, TELEGRAM_SECTION_ROUTES, "recent", "recent"))
         assertFalse(sectionSwitchesInPlace(Destinations.HOME, TELEGRAM_SECTION_ROUTES, "recent", "videos"))
         assertFalse(sectionSwitchesInPlace(Destinations.RADIO, RADIO_SECTION_ROUTES, null, "favorites"))
+        assertTrue(sectionSwitchesInPlace(Destinations.GAME_LIBRARY_SECTION, GAME_SECTION_ROUTES, "nds", "snes"))
+        assertTrue(sectionSwitchesInPlace(Destinations.ROMM, ROMM_SECTION_ROUTES, "all", "recent"))
+        assertFalse(sectionSwitchesInPlace(Destinations.GAME_PLAYER, GAME_SECTION_ROUTES, "nds", "snes"))
+        assertFalse(sectionSwitchesInPlace(Destinations.ROMM, GAME_SECTION_ROUTES, "all", "recent"))
     }
 
     @Test fun onlyTheOwnerClearsItsSection() {

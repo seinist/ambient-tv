@@ -2,12 +2,15 @@ package com.ambient.tv.ui.games
 
 import com.ambient.tv.games.GameSettingsState
 import com.ambient.tv.games.GameSystem
+import com.ambient.tv.games.GameShader
+import com.ambient.tv.games.GameShaderPackMigration
 import com.swordfish.libretrodroid.ShaderConfig
 
 /** A verified source (or a known missing source) is valid only for its exact selection. */
 internal data class GameShaderPackResolution(
     val selection: String?,
     val config: ShaderConfig.Custom?,
+    val manifestDigest: String? = null,
 ) {
     fun matches(request: String?): Boolean = selection == request
     fun configFor(request: String?): ShaderConfig.Custom? = config.takeIf { matches(request) }
@@ -32,4 +35,19 @@ internal class GameShaderPackChoice(
             current.shaderStrength(system, gameKey) == previousSettings.shaderStrength(system, gameKey) &&
             current.effect(system, gameKey) == previousSettings.effect(system, gameKey)
     }
+}
+
+
+/** Keep the stored effect for a later return to built-in filters, but do not
+ * let an unapplied effect block a native-only pack. Migrated GLES chains
+ * retain the effect behavior of their original built-in selection. */
+internal object GameShaderPackPicturePolicy {
+    fun effectiveEffect(selection: String?, stored: GameShader?, hdrInput: Boolean = false): GameShader? =
+        stored.takeIf { !hdrInput && (selection == null || GameShaderPackMigration.legacyKey(selection) != null) }
+
+    fun fallbackShader(selection: String?, builtIn: GameShader): GameShader =
+        if (selection == null) builtIn else GameShader.PIXEL
+
+    fun pending(selectionPending: Boolean, nativeRequested: Boolean, preparationDone: Boolean): Boolean =
+        selectionPending || (nativeRequested && !preparationDone)
 }

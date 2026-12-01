@@ -58,6 +58,18 @@ class GameArchiveOptimizationsTest {
             }
         }.toByteArray()
 
+    @Test fun renamedShaderZipIsDetectedWithoutClassifyingOrdinaryRomsAsPacks() {
+        val pack = zip("manifest.json" to "{}".toByteArray(),
+            "manifest.sig" to byteArrayOf(1), "shaders/example.frag" to byteArrayOf(2))
+        assertTrue(GameArchives.looksLikeShaderPack(Bytes(pack)))
+        val metadata = GameArchives.probe("renamed.zip", Bytes(pack))!!
+        assertTrue(metadata.shaderPack)
+        assertNull(metadata.system)
+        val ordinary = zip("game.gba" to gba("TEST ROM"), "manifest.json" to "{}".toByteArray())
+        assertTrue(!GameArchives.looksLikeShaderPack(Bytes(ordinary)))
+        assertEquals("gba", GameArchives.probe("game.zip", Bytes(ordinary))?.system?.id)
+    }
+
     @Test fun zipCatalogMetadataGetsInternalTitleAndCrcWithoutReadingEntireRom() {
         val rom = ByteArray(2 * 1024 * 1024)
         Random(42).nextBytes(rom)

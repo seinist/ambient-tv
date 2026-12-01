@@ -59,7 +59,7 @@ class GameRomPreparer @Inject constructor(
 ) {
     private val cache: File get() = File(context.cacheDir, "games/roms")
 
-    suspend fun prepare(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean = false, systemOverride: String? = null): PreparedGame = withContext(Dispatchers.IO) {
+    suspend fun prepare(fileId: String, onProgress: (Float?) -> Unit, forceCache: Boolean = false, systemOverride: String? = null, coreOverride: String? = null): PreparedGame = withContext(Dispatchers.IO) {
         // A RomM game is downloaded from its server into the same cache (see materialize).
         if (com.ambient.tv.romm.RommKeys.owns(fileId)) return@withContext remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
         val (sourceId, path) = FileKeys.parse(fileId)
@@ -84,10 +84,14 @@ class GameRomPreparer @Inject constructor(
                 systemFromHeader = GameSystems.forDiscHeader(entry.name, isoHeader) != null)
                 ?: if (assigned != null) throw UnknownGameException(entry.name) else null
         }
-        val chosenCore = sourceSystem?.let { GameSettings.state.gameCore(it, key) }
+        val candidateCores = sourceSystem?.let { system ->
+            if (coreOverride != null) listOfNotNull(system.core(coreOverride))
+            else GameSettings.state.automaticCoreCandidates(system, key, ext)
+        }.orEmpty()
+        val directCompatible = candidateCores.isNotEmpty() && candidateCores.all { it.directFile }
         // Only cores declaring need_fullpath qualify. Uncompressed single-file discs and GDI
         // descriptors (including each track through named VFS descriptors) need no cached copy.
-        if (!forceCache && sourceSystem != null && chosenCore?.directFile == true &&
+        if (!forceCache && sourceSystem != null && directCompatible &&
             (ext in DIRECT_EXTENSIONS || ext == "gdi") && entry.size > 0L) {
             val virtualPath = "/ambient-games/$key/${safeName(entry.name)}"
             val parts = mutableListOf<GameDirectContent>()

@@ -164,7 +164,7 @@ internal data class PlayerTrackOption(
 
 /** The session and the screen must agree when a renderer has to be acquired again. */
 private fun PlayerUiState.Ready.acquisitionKey(mimeType: String? = directPlaybackMimeType(container, playbackMode)) =
-    listOf(playbackBackendKey, playerStreamUrl, playerStartPositionMs, streamHeaders, audioPassthroughEnabled, mimeType)
+    listOf(playbackBackendKey, playerStreamUrl, playerStartPositionMs, streamHeaders, audioPassthroughEnabled, mimeType, forceMpvSoftware)
 
 @Composable
 fun PlayerScreen(
@@ -401,10 +401,12 @@ private fun PlayerContent(
     var playerResizeMode by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.playerResizeMode()) }
     var aspectPreset by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.playerAspectPreset()) }
     var videoZoom by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.zoom) }
+    var panX by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.panX) }
+    var panY by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.panY) }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(exoPlayer)
     val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(exoPlayer, playerResizeMode, aspectPreset, videoZoom) {
+    LaunchedEffect(exoPlayer, playerResizeMode, aspectPreset, videoZoom, panX, panY) {
         (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)
             ?.takeIf { it.player === exoPlayer }
             ?.setVideoPresentation(
@@ -415,6 +417,7 @@ private fun PlayerContent(
                 },
                 aspectRatio = aspectPreset.ratio,
                 zoom = videoZoom,
+                panX = panX, panY = panY,
             )
     }
 
@@ -448,8 +451,9 @@ private fun PlayerContent(
     }
 
 
-    Media3VideoTrackGuard(exoPlayer) {
-        viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
+    Media3VideoTrackGuard(exoPlayer, expectVideo = libraryVideoExpected(state.mediaType, state.videoCodec)) {
+        if (viewModel.acceptsPlaybackEvents("media3"))
+            viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
     }
     DisposableEffect(exoPlayer) {
         val displayHdr = HdrSupport.isDisplayHdrCapable(context)
@@ -460,7 +464,7 @@ private fun PlayerContent(
         if (!displayHdr && sourceHdr != null && state.playbackMode != PlaybackMode.TRANSCODE) {
             com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
                 "playback:hdr-on-sdr", R.string.notice_hdr_on_sdr, subject = sourceHdr.label,
-                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK, interruptPlayback = false,
             ))
         }
         Timber.d(
@@ -481,6 +485,10 @@ private fun PlayerContent(
                 val rejectedConversion = generateSequence<Throwable>(error) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()?.responseCode in setOf(400, 406, 415, 422)
+                if (state.playbackMode == PlaybackMode.TRANSCODE && rejectedConversion) {
+                    viewModel.reportPlaybackError(error.message.orEmpty(), error)
+                    return
+                }
                 if (state.playbackMode == PlaybackMode.DIRECT_STREAM && viewModel.isServerAc3FallbackActive() && rejectedConversion) {
                     viewModel.requestAudioFallback(exoPlayer.currentPosition, error.message.orEmpty())
                     return
@@ -725,6 +733,7 @@ private fun PlayerContent(
             },
             aspectRatio = aspectPreset.ratio,
             zoom = videoZoom,
+                panX = panX, panY = panY,
             modifier = Modifier.fillMaxSize(),
             sourceAspectRatioHint = state.sourceAspectRatioHint,
         )
@@ -772,12 +781,14 @@ private fun PlayerContent(
                     },
                     aspectRatio = aspectPreset.ratio,
                     zoom = videoZoom,
+                panX = panX, panY = panY,
                 ),
                 sourceAspectRatio = { exoPlayer.pinchVideoAspectRatio(state.sourceAspectRatioHint) },
                 onChanged = {
                     playerResizeMode = it.playerResizeMode()
                     aspectPreset = it.playerAspectPreset()
                     videoZoom = it.zoom
+                    panX = it.panX; panY = it.panY
                 },
             ),
         )
@@ -808,7 +819,7 @@ private fun PlayerContent(
         )
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
-            fps = rememberMedia3PlaybackFps(exoPlayer, showFpsOverlay && !showNerdOverlay),
+            fps = rememberMedia3PlaybackFps(exoPlayer, showFpsOverlay),
             cadenceFps = exoPlayer.videoFormat?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
@@ -822,6 +833,7 @@ private fun PlayerContent(
             hasVideo = !audioOnlyHint,
             showVisualizer = audioOnlyHint,
             exoPlayer = exoPlayer,
+            canSeek = exoPlayer.isCurrentMediaItemSeekable || viewModel.canResumeSeekViaSource(),
             currentTracks = currentTracks,
             positionMs = positionMs,
             durationMs = durationMs,
@@ -839,9 +851,9 @@ private fun PlayerContent(
             resizeMode = playerResizeMode,
             aspectPreset = aspectPreset,
             videoZoom = videoZoom,
-            onResizeModeChange = { playerResizeMode = it },
-            onAspectPresetChange = { aspectPreset = it },
-            onVideoZoomChange = { videoZoom = it },
+            onResizeModeChange = { playerResizeMode = it; panX = 0f; panY = 0f },
+            onAspectPresetChange = { aspectPreset = it; panX = 0f; panY = 0f },
+            onVideoZoomChange = { videoZoom = it; panX = 0f; panY = 0f },
             sleepTimer = sleepTimer,
             onSleepTimerChange = { sleepTimer = it },
             onTogglePlayback = {
@@ -890,6 +902,7 @@ private fun PlayerControlsOverlay(
     hasVideo: Boolean,
     showVisualizer: Boolean = false,
     exoPlayer: ExoPlayer,
+    canSeek: Boolean,
     currentTracks: Tracks,
     positionMs: Long,
     durationMs: Long,
@@ -940,6 +953,7 @@ private fun PlayerControlsOverlay(
     PublishPlayerOsd(PlayerOsdModel(
         state = state,
         hasVideo = hasVideo,
+        canSeek = canSeek,
         positionMs = positionMs,
         durationMs = durationMs,
         clockEndPadding = deviceDp(48.dp, 16.dp),

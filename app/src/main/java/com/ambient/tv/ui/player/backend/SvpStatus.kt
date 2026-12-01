@@ -15,6 +15,8 @@ data class SvpState(
     val targetFps: Double? = null,
     /** 1 CPU, 2 Vulkan, 0 unknown. */
     val backend: Int = 0,
+    /** Actual native transport, if reported by the running adapter. */
+    val transport: String? = null,
 ) {
     val active: Boolean get() = reason == null
 }
@@ -27,14 +29,20 @@ internal fun svpRates(source: Double?, target: Double?): String? {
 }
 
 /**
- * OSD chip ("SVP 23.976 → 60") while frames are really interpolated; null otherwise, including
- * a transient timing passthrough, so the codec bar never advertises SVP that is not running.
+ * OSD chip while frames are really interpolated; null otherwise, including a transient timing
+ * passthrough, so the codec bar never advertises SVP that is not running.
+ * TV: "SVP 23.976 → 60". [compact] (handheld): "SVP 60", the source rate is in the FPS chip.
  */
-internal fun svpBadgeLabel(state: SvpState?): String? {
+internal fun svpBadgeLabel(state: SvpState?, compact: Boolean = false): String? {
     if (state?.active != true) return null
     val s = state.sourceFps?.takeIf { it.isFinite() && it > 0.0 }
     val t = state.targetFps?.takeIf { it.isFinite() && it > 0.0 }
-    return if (s != null && t != null) "SVP ${svpRate(s)} → ${svpRate(t)}" else "SVP"
+    return when {
+        t == null -> "SVP"
+        compact -> "SVP ${svpRate(t)}"
+        s != null -> "SVP ${svpRate(s)} → ${svpRate(t)}"
+        else -> "SVP"
+    }
 }
 
 /**
@@ -50,6 +58,7 @@ internal fun svpState(
     inChain: Boolean,
     runtimeReason: SvpInactiveReason?,
     backend: Int = 0,
+    transport: String? = null,
 ): SvpState? {
     if (mode == "off") return null
     val run = decision as? SvpDecision.Run
@@ -59,17 +68,23 @@ internal fun svpState(
         ?: runtimeReason
         // Planned but not attached yet (filter chain still being rebuilt).
         ?: SvpInactiveReason.STARTING.takeIf { !inChain }
-    return SvpState(mode, custom, reason, run?.source, run?.target, backend)
+    return SvpState(mode, custom, reason, run?.source, run?.target, backend, transport)
 }
 
 /** English line for Stats for Nerds and the FPS overlay. Null when SVP is switched off. */
+internal fun svpTransportLabel(transport: String?): String? = when (transport) {
+    "host-i420" -> "Copy-back"
+    "hardware-resident" -> "Zero-Copy"
+    else -> null
+}
+
 internal fun formatSvpStatus(state: SvpState?): String? {
     state ?: return null
     val reason = state.reason
     if (reason == null) {
         val mode = if (state.custom) "custom" else state.mode
         val backend = when (state.backend) { 1 -> "CPU"; 2 -> "Vulkan"; else -> null }
-        return listOfNotNull(svpRates(state.sourceFps, state.targetFps) ?: "on", mode, backend).joinToString(" · ")
+        return listOfNotNull(svpRates(state.sourceFps, state.targetFps) ?: "on", mode, backend, svpTransportLabel(state.transport)).joinToString(" · ")
     }
     return when (reason) {
         SvpInactiveReason.ENGINE -> "unavailable (player)"

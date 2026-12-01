@@ -160,10 +160,10 @@ class RommLibrary @Inject constructor(
         return if (descending) sorted.reversed() else sorted
     }
 
-    fun game(fileId: String): LibraryGame? {
+    fun game(fileId: String, titleStyle: String = "auto"): LibraryGame? {
         val account = accounts.account() ?: return null
         val rom = rom(fileId) ?: return null
-        return libraryGame(account, rom, platform(rom.platformId), favorites(account.serverKey), played(account.serverKey))
+        return libraryGame(account, rom, platform(rom.platformId), favorites(account.serverKey), played(account.serverKey), titleStyle)
     }
 
     /** Shows the change here at once; RomM's Favorites collection follows when the server answers. */
@@ -324,9 +324,10 @@ class RommLibrary @Inject constructor(
             metadataYear = rom.releaseYear,
             coverPath = cover,
             backdropPath = screenshotUrls(account, rom).firstOrNull(),
-            // Server covers are mostly portrait boxes (IGDB, SteamGridDB); the image keeps its own shape.
-            coverWidth = if (cover != null) 3 else null,
-            coverHeight = if (cover != null) 4 else null,
+            // RomM does not report image bounds here. Use the console/region format rather than
+            // fabricating 3:4 dimensions for every cover. Fit always preserves the remote image.
+            coverWidth = null,
+            coverHeight = null,
             metadataRegion = rom.regions.firstOrNull(),
             metadataPlatform = platform?.title ?: GameSystems.byId(system.id)?.name,
         )

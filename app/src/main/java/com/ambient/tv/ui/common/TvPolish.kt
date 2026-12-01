@@ -587,7 +587,9 @@ fun ArtworkImage(
         val key = cachedKey ?: return@remember false
         imageLoader.memoryCache?.get(key) != null
     }
-    val staggerThisLoad = staggerUncached && candidateIndex == 0 &&
+    // Cache-only requests cannot incur a socket wait. Let the bounded decoder pool serve
+    // visible disk hits immediately while a server is checking/waking.
+    val staggerThisLoad = staggerUncached && candidateIndex == 0 && !network.blocked && !cacheOnly &&
         !com.ambient.tv.ui.mobile.LocalHandheldUi.current && hasModel && !shownFromMemory
     // Keep admission once granted. A focus change restarts only a request still waiting in the
     // gate, which lets the newly focused card jump ahead without restarting an active load.
@@ -1822,6 +1824,8 @@ fun TvActionButton(
  * group lives in the dialog window. Resolved at the call site, [LocalFocusManager] would be the
  * page's and every focus move would drive the page behind the dialog instead.
  */
+internal val LocalLinearSettingsFocus = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 fun Modifier.tvModalFocus(
     initialFocus: Boolean = true,
     scrollToTop: (suspend () -> Unit)? = null,
@@ -1836,6 +1840,7 @@ fun Modifier.tvModalFocus(
     wrapOnRepeat: Boolean = true,
 ): Modifier = composed {
     val focusManager = LocalFocusManager.current
+    val linearVertical = LocalLinearSettingsFocus.current && !com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val uiSounds = LocalUiSoundPlayer.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val ownRequester = remember { FocusRequester() }
@@ -1958,7 +1963,9 @@ fun Modifier.tvModalFocus(
                 Key.DirectionDown -> FocusDirection.Down
                 else -> return@onKeyEvent false
             }
-            if (moveInside(direction)) {
+            if (moveInside(if (linearVertical) {
+                    if (direction == FocusDirection.Up) FocusDirection.Previous else FocusDirection.Next
+                } else direction)) {
                 uiSounds?.playFocus()
                 return@onKeyEvent true
             }
@@ -1969,13 +1976,17 @@ fun Modifier.tvModalFocus(
                     // A focused lazy row can arrive before the next viewport is laid out.
                     // Do not interpret that transient edge as the end of the whole list.
                     androidx.compose.runtime.withFrameNanos { }
-                    if (moveInside(direction)) {
+                    if (moveInside(if (linearVertical) {
+                        if (direction == FocusDirection.Up) FocusDirection.Previous else FocusDirection.Next
+                    } else direction)) {
                         uiSounds?.playFocus()
                         return@launch
                     }
                     while (scrollPastEmptyEdge?.invoke(direction == FocusDirection.Up) == true) {
                         androidx.compose.runtime.withFrameNanos { }
-                        if (moveInside(direction)) {
+                        if (moveInside(if (linearVertical) {
+                            if (direction == FocusDirection.Up) FocusDirection.Previous else FocusDirection.Next
+                        } else direction)) {
                             uiSounds?.playFocus()
                             return@launch
                         }

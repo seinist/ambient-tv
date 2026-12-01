@@ -323,7 +323,15 @@ class FilesViewModel @Inject constructor(
         if (entry.image) { if (preparePhotos(entry)) openPhotos(); return }
         if (entry.bios) { saved["focus"] = entry.id; importBios(entry); return }
         if (entry.core) { saved["focus"] = entry.id; importCore(entry); return }
-        if (entry.game) { saved["focus"] = entry.id; openGame(entry.id); return }
+        if (entry.game) {
+            saved["focus"] = entry.id
+            if (entry.name.endsWith(".zip", ignoreCase = true) &&
+                (entry.name.equals("shader-pack.zip", ignoreCase = true) ||
+                    entry.size <= com.ambient.tv.games.GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES)) {
+                openZipOrShader(entry, openGame)
+            } else openGame(entry.id)
+            return
+        }
         if (!entry.directory) { repository.setQueue(_state.value.entries); saved["focus"] = entry.id; play(entry.id, restart); return }
         if (folders.isEmpty()) {
             val source = store.sources().firstOrNull { it.id == entry.sourceId } ?: return
@@ -340,6 +348,7 @@ class FilesViewModel @Inject constructor(
     }
     /** Systems of game archives looked into (file id → short system name, "" when unknown). */
     val archiveSystems = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    val shaderArchives = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     private val archiveLooks = kotlinx.coroutines.sync.Semaphore(2)
 
     /** Reads the directory of a ZIP/7z (a few small reads at its end) to name the system inside. */
@@ -352,11 +361,35 @@ class FilesViewModel @Inject constructor(
                 val (sourceId, path) = FileKeys.parse(entry.id)
                 val source = store.sources().firstOrNull { it.id == sourceId } ?: return@launch
                 access.prepare(source)
-                val system = access.open(source, path).use { media -> com.ambient.tv.games.GameArchives.system(entry.name, media) }
-                if (system != null) archiveSystems[entry.id] = system.shortName
+                val metadata = access.open(source, path).use { media ->
+                    com.ambient.tv.games.GameArchives.probe(entry.name, media)
+                }
+                if (metadata?.shaderPack == true) shaderArchives[entry.id] = true
+                metadata?.system?.let { archiveSystems[entry.id] = it.shortName }
             } catch (_: Exception) {
             } finally {
                 archiveLooks.release()
+            }
+        }
+    }
+
+    private var openingZip = false
+
+    /** Shader packages share the ZIP extension with ROMs; inspect before game navigation. */
+    private fun openZipOrShader(entry: FileEntry, openGame: (String) -> Unit) {
+        if (openingZip) return
+        openingZip = true
+        viewModelScope.launch {
+            try {
+                val pack = gameData.importShaderPackIfPresent(entry.id, entry.name, entry.size)
+                if (pack == null) openGame(entry.id)
+                else gameNotice(true, R.string.games_shader_packs_installed, listOf(pack.title))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                gameNotice(false, R.string.games_shader_packs_import_failed, listOf(entry.name))
+            } finally {
+                openingZip = false
             }
         }
     }

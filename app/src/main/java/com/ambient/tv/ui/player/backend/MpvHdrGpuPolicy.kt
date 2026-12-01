@@ -483,3 +483,20 @@ internal fun mpvHdrGpuDeviceReason(capabilities: VideoAccelerationCapabilities, 
     return mpvHdrGpuDecision(true, "auto", HdrStandard.HDR10, display, capabilities, reducedEffects = false).reason
         ?.takeIf { it == MpvHdrGpuReason.SWAPCHAIN_NO_HDR10 }
 }
+
+
+/** Only an explicitly compatible PQ base and a characterized HDR10 surface may opt into
+ * software Dolby Vision -> HDR10 output. No HDR capability is inferred from a display label. */
+internal fun mpvSoftwareDvHdr10Decision(
+    compatibleBase: HdrStandard?, display: Set<HdrStandard>, capabilities: VideoAccelerationCapabilities,
+    output: String, failure: MpvHdrGpuReason?,
+): MpvHdrGpuDecision {
+    if (compatibleBase != HdrStandard.HDR10 || HdrStandard.HDR10 !in display || failure != null)
+        return MpvHdrGpuDecision.NOT_APPLICABLE
+    return when {
+        output != "gpu" && capabilities.mpvVulkanOutput && capabilities.device.hdr10SurfaceSupported == true -> MpvHdrGpuDecision.GPU
+        // The EGL PQ path was qualified for legacy vo=gpu only. Software DV needs
+        // gpu-next, so use SDR on OpenGL until that HDR swapchain is independently qualified.
+        else -> MpvHdrGpuDecision.NOT_APPLICABLE
+    }
+}

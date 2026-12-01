@@ -10,6 +10,7 @@ import com.ambient.tv.data.local.RegularPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -35,8 +37,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
- * Background enrichment and explicit edits share one lifecycle. No method reads a ROM to hash it;
- * browsing consumes the SQLite projection and local files. Tickets reject late work after removal.
+ * Background enrichment and explicit edits share one lifecycle. Only explicit folder work or
+ * refresh can request deferred ROM identification; browsing consumes SQLite and local artwork. Tickets reject late work after removal.
  */
 @Singleton
 class GameMetadataRepository @Inject constructor(
@@ -49,7 +51,7 @@ class GameMetadataRepository @Inject constructor(
 ) {
     private val gameLocks = Array(32) { Mutex() }
     private val previewLocks = Array(16) { Mutex() }
-    private val downloadSlots = Semaphore(2)
+    private val downloadSlots = Semaphore(6)
     private val nameDatabaseLock = Mutex()
     private val jobsLock = Any()
     private val folderJobs = mutableMapOf<String, MutableMap<Job, Int>>()
@@ -58,6 +60,7 @@ class GameMetadataRepository @Inject constructor(
     private val maintenanceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val reconcileRequests = Channel<Unit>(Channel.CONFLATED)
     private val coverRecoveryStarted = java.util.concurrent.atomic.AtomicBoolean()
+    private val landscapeRecoveryStarted = java.util.concurrent.atomic.AtomicBoolean()
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in setOf("game_library_folders", "file_sources", "file_playback_scopes")) {
             reconcileRequests.trySend(Unit)
@@ -78,12 +81,22 @@ class GameMetadataRepository @Inject constructor(
             }
         }
         reconcileRequests.trySend(Unit)
+        maintenanceScope.launch {
+            settings.changes.map { it.artworkCacheMb }.distinctUntilChanged().collect {
+                try { library.applyArtworkBudget() }
+                catch (error: java.util.concurrent.CancellationException) { throw error }
+                catch (error: Exception) { timber.log.Timber.w(error, "Game artwork budget update deferred") }
+            }
+        }
     }
 
     fun availableProviders(): List<String> = providers.availableProviders()
 
     /** Start only when Library or Home actually has game cards to display. */
-    fun startCoverRecovery() = startCoverRecovery(SharedGameArtworkPriority)
+    fun startCoverRecovery() {
+        startCoverRecovery(SharedGameArtworkPriority)
+        startLandscapeRecovery()
+    }
 
     private data class MissingCover(val game: LibraryGame, val provider: String, val reference: String)
 
@@ -94,6 +107,7 @@ class GameMetadataRepository @Inject constructor(
                 priority = priority,
                 changes = merge(library.revisions.map { Unit }, settings.changes.map { Unit }),
                 pending = { fileId ->
+                    library.repairLegacyGameCover(fileId)
                     if (!settings.options().enabled) null else {
                         val game = library.game(fileId)
                         if (game == null || game.coverPath?.let { File(it).isFile } == true) null else {
@@ -110,6 +124,37 @@ class GameMetadataRepository @Inject constructor(
                     settings.options().enabled && ensureArtwork(target.game, GameArtworkKind.COVER)
                 },
                 onFailure = { timber.log.Timber.w("Stored game cover is temporarily unavailable") },
+            ).run()
+        }
+    }
+
+    private data class MissingLandscape(val game: LibraryGame, val metadata: GameMetadata, val kind: GameArtworkKind)
+
+    private fun startLandscapeRecovery() {
+        if (!landscapeRecoveryStarted.compareAndSet(false, true)) return
+        maintenanceScope.launch {
+            GameArtworkRecovery(
+                priority = SharedGameLandscapePriority,
+                changes = merge(library.revisions.map { Unit }, settings.changes.map { Unit }),
+                pending = { fileId ->
+                    val game = library.game(fileId)
+                    val stored = if (settings.options().enabled && game != null &&
+                        game.backdropPath?.let { File(it).isFile } != true) library.metadata(fileId) else null
+                    val kind = stored?.let { metadata ->
+                        listOf(GameArtworkKind.BACKDROP, GameArtworkKind.TITLE).firstOrNull {
+                            metadata.artwork(it) != null
+                        }
+                    }
+                    if (game != null && stored != null && kind != null) MissingLandscape(game, stored, kind) else null
+                },
+                identity = { target -> gameMetadataDigest(
+                    "${target.kind.key}:${target.metadata.artworkProviders[target.kind.key] ?: target.metadata.provider}:${target.metadata.artwork(target.kind)}:${target.metadata.titleScreenUrl}") },
+                restore = { target ->
+                    settings.options().enabled && (ensureArtwork(target.game, target.kind) ||
+                        target.kind == GameArtworkKind.BACKDROP && target.metadata.titleScreenUrl != null &&
+                        ensureArtwork(target.game, GameArtworkKind.TITLE))
+                },
+                onFailure = { timber.log.Timber.w("Stored game landscape artwork is temporarily unavailable") },
             ).run()
         }
     }
@@ -138,7 +183,10 @@ class GameMetadataRepository @Inject constructor(
             if (request.title.isBlank()) emptyList()
             else {
                 val candidates = if (provider == GameMetadataProviderIds.LIBRETRO) {
-                    val titles = library.searchDatTitles(current.systemId, request.title)
+                    val clean = gameMetadataLookupTitle(current.systemId, request.title, canonical = false)
+                    val titles = library.searchDatTitles(current.systemId, request.title).ifEmpty {
+                        if (clean != request.title) library.searchDatTitles(current.systemId, clean) else emptyList()
+                    }
                     GameMetadataPlatforms.libretroCandidates(request, titles).let { choices ->
                         // Catalog search is local and usable even if the artwork server is offline.
                         // Only fall back to probing guessed image names when the catalog has no hit.
@@ -169,11 +217,8 @@ class GameMetadataRepository @Inject constructor(
                 catch (failure: GameMetadataProviderException) { throw failure }
                 catch (_: IOException) { false }
             } ?: return@async null
-            val reference = candidate.metadata.artwork(found)
-            if (found == kinds.first() || reference == null) candidate
-            else candidate.copy(metadata = candidate.metadata.withArtwork(kinds.first(), reference,
-                candidate.metadata.artworkProviders[found.key] ?: candidate.metadata.provider,
-                candidate.metadata.artworkSources[found.key] ?: candidate.metadata.sourceUrl))
+            // A valid screenshot can confirm a match without becoming a box cover.
+            candidate
         } }.awaitAll().filterNotNull()
     }
 
@@ -275,77 +320,178 @@ class GameMetadataRepository @Inject constructor(
         ensureStoredArtwork(current, metadata, kind, force = false)
     }
 
-    suspend fun refresh(game: LibraryGame, force: Boolean = false): Boolean = withGame(game) { current ->
+    suspend fun refresh(game: LibraryGame, force: Boolean = false, allowRomFallback: Boolean = force): Boolean = withContext(Dispatchers.IO) {
+        if (refreshOnce(game, force)) return@withContext true
+        if (!allowRomFallback || !settings.options().enabled) return@withContext false
+        val current = library.game(game.fileId) ?: return@withContext false
+        if (current.systemId != game.systemId || current.sourceId != game.sourceId || current.path != game.path ||
+            current.size != game.size || current.modified != game.modified) return@withContext false
+        if (library.metadata(current.fileId)?.matchLocked == true || current.verifiedTitle != null) return@withContext false
+        // A unique local catalog name already resolves the title, even without artwork.
+        if (localCatalogMatches(current, library.metadata(current.fileId)).distinct().size == 1)
+            return@withContext false
+        val probed = library.probeDeferredMetadata(current)
+        val resolved = library.game(game.fileId) ?: return@withContext false
+        if (resolved.systemId != current.systemId || resolved.sourceId != current.sourceId ||
+            resolved.path != current.path || resolved.size != current.size || resolved.modified != current.modified) return@withContext false
+        val alternateTitle = resolved.internalTitle?.takeIf {
+            gameMetadataLookupTitle(resolved.systemId, it, false) != gameFilenameLookupTitle(resolved.systemId, resolved.filename)
+        }
+        if (!probed && alternateTitle == null) return@withContext false
+        refreshOnce(resolved, force, preferInternal = true)
+    }
+
+    private suspend fun refreshOnce(game: LibraryGame, force: Boolean, preferInternal: Boolean = false,
+        libretroOnly: Boolean = false): Boolean = withGame(game) { current ->
         val options = settings.options()
         if (!options.enabled) return@withGame false
         val ticket = library.metadataTicket(current.fileId) ?: return@withGame false
-        val old = library.metadata(current.fileId)
-        val provider = old?.provider?.takeIf { old.matchLocked } ?: options.provider
-        // A manually identified game must not silently switch sources when its key is removed.
-        if (old?.matchLocked == true && provider !in providers.availableProviders())
+        library.repairLegacyGameCover(current.fileId)
+        var old = library.metadata(current.fileId)
+        var lookupGame = current
+        val language = settings.language()
+        val available = providers.availableProviders().filter { !libretroOnly || it == GameMetadataProviderIds.LIBRETRO }
+        val platformQuery = GameMetadataQuery(current.systemId, current.title, current.filename)
+        val lockedProvider = old?.takeIf { it.matchLocked }?.provider
+        // Explicit matches never silently change provider. The automatic path tries the
+        // preferred compatible service, then only other configured compatible services.
+        if (lockedProvider != null && lockedProvider !in available) {
+            if (libretroOnly) return@withGame false
             throw GameMetadataProviderException(GameMetadataFailure.CREDENTIALS)
-        val known = old?.takeIf { it.provider == provider }
-        val query = gameMetadataQuery(current, known, settings.language(), options.region,
-            ticket.crc32, provider = provider)
-        val fingerprint = gameMetadataLookupFingerprint(provider, gameMetadataFingerprint(current, query))
-        // A manually chosen catalog name may still lack a proven thumbnail namespace.
-        // Neither an earlier miss nor the recent text edit can postpone resolving it.
-        val unresolvedLibretro = known?.provider == GameMetadataProviderIds.LIBRETRO &&
-            (known.providerGameId.isBlank() || "cover" !in known.lockedFields &&
-                current.coverPath?.let { File(it).isFile } != true)
-        if (!force && !unresolvedLibretro) {
-            when (library.lookupStatus(current.fileId, provider, fingerprint)) {
-                "found" -> {
-                    if (known != null && gameMetadataMatchesQueryIdentity(known, query)) {
-                        ensureStoredArtwork(current, known, GameArtworkKind.COVER, force = false)
+        }
+        val order = lockedProvider?.let(::listOf)
+            ?: GameMetadataPlatforms.automaticProviders(platformQuery, options.provider, available)
+        var catalog: List<String>? = null
+        suspend fun prepareCatalog(): List<String> {
+            catalog?.let { return it }
+            val names = localCatalogMatches(current, old)
+            catalog = names
+            catalogDisplayMetadata(current, old, names)?.let { named ->
+                currentCoroutineContext().ensureActive()
+                if (library.saveMetadata(ticket, named)) {
+                    old = library.metadata(current.fileId)
+                    lookupGame = current.copy(metadataTitle = old?.title)
+                }
+            }
+            return names
+        }
+        // Local DAT titles are valuable even when no configured provider supports this system.
+        if (order.isEmpty()) {
+            prepareCatalog()
+            return@withGame false
+        }
+        // An automatic lookup tries the next configured service when one is unavailable
+        // (network, quota, key, malformed reply). Its error is reported only if no other
+        // service resolves the game, so a temporary outage stays retryable.
+        var deferredFailure: IOException? = null
+        for (provider in order) {
+            currentCoroutineContext().ensureActive()
+            if (library.metadataTicket(current.fileId) != ticket) return@withGame false
+            val initialKnown = old?.takeIf { it.provider == provider }
+            val initialQuery = gameMetadataQuery(lookupGame, initialKnown, language, options.region,
+                ticket.crc32, provider = provider, preferInternal = preferInternal)
+            val initialFingerprint = gameMetadataLookupFingerprint(provider, gameMetadataFingerprint(lookupGame, initialQuery))
+            if (!force && lockedProvider == null) {
+                when (library.lookupStatus(current.fileId, provider, initialFingerprint)) {
+                    "not_found", "ambiguous" -> continue
+                    "found" -> if (initialKnown != null &&
+                        gameMetadataMatchesQueryIdentity(initialKnown, initialQuery)) {
+                        ensureStoredArtwork(current, initialKnown, GameArtworkKind.COVER, force = false)
+                        ensureConfiguredExtras(current, initialKnown, force = false)
                         return@withGame true
                     }
                 }
-                "not_found", "ambiguous" -> return@withGame false
             }
-            if (known != null && known.updatedAt > System.currentTimeMillis() - FOUND_TTL &&
-                gameMetadataMatchesQueryIdentity(known, query)) {
-                ensureStoredArtwork(current, known, GameArtworkKind.COVER, force = false)
-                return@withGame true
+            val names = prepareCatalog()
+            if (library.metadataTicket(current.fileId) != ticket) return@withGame false
+            val known = old?.takeIf { it.provider == provider }
+            val query = gameMetadataQuery(lookupGame, known, language, options.region,
+                ticket.crc32, provider = provider, preferInternal = preferInternal)
+            val fingerprint = gameMetadataLookupFingerprint(provider, gameMetadataFingerprint(lookupGame, query))
+            val unresolvedLibretro = known?.provider == GameMetadataProviderIds.LIBRETRO &&
+                (known.providerGameId.isBlank() || "cover" !in known.lockedFields &&
+                    current.coverPath?.let { File(it).isFile } != true)
+            if (!force && known?.matchLocked != true &&
+                library.lookupStatus(current.fileId, provider, fingerprint) in setOf("not_found", "ambiguous"))
+                continue
+            if (!force && !unresolvedLibretro) {
+                when (library.lookupStatus(current.fileId, provider, fingerprint)) {
+                    "found" -> if (known != null && gameMetadataMatchesQueryIdentity(known, query)) {
+                        ensureStoredArtwork(current, known, GameArtworkKind.COVER, force = false)
+                        ensureConfiguredExtras(current, known, force = false)
+                        return@withGame true
+                    }
+                    "not_found", "ambiguous" -> continue
+                }
+                if (known != null && known.updatedAt > System.currentTimeMillis() - FOUND_TTL &&
+                    gameMetadataMatchesQueryIdentity(known, query)) {
+                    ensureStoredArtwork(current, known, GameArtworkKind.COVER, force = false)
+                    ensureConfiguredExtras(current, known, force = false)
+                    return@withGame true
+                }
             }
-        }
-        val candidates = try {
-            if (provider == GameMetadataProviderIds.LIBRETRO) {
-                GameMetadataPlatforms.libretroCandidates(query,
-                    listOfNotNull(current.verifiedTitle?.takeIf(String::isNotBlank)))
-            } else providers.search(query, provider)
-        }
-        catch (error: GameMetadataProviderException) {
-            if (error.kind != GameMetadataFailure.UNSUPPORTED) throw error
-            library.saveLookupStatus(ticket, provider, fingerprint, "not_found", System.currentTimeMillis() + MISSING_TTL)
-            return@withGame false
-        }
-        currentCoroutineContext().ensureActive()
-        val confirmed = candidates.filter { it.exactMatch }
-        // Libretro's static URL is validated by an actual image response. It is not an API match.
-        val selected = if (provider == GameMetadataProviderIds.LIBRETRO)
-            automaticLibretroCandidates(candidates, current.verifiedTitle, known?.matchLocked == true)
-            else confirmed.singleOrNull()?.let(::listOf).orEmpty()
-        var rejectedArtwork: IOException? = null
-        for (candidate in selected) {
-            val applied = try { applyCandidate(current, candidate, manual = false, force = force) }
-            catch (error: IOException) {
-                if (!isRejectedArtworkResponse(error)) throw error
-                if (rejectedArtwork == null) rejectedArtwork = error
-                false
+            val candidates = try {
+                if (provider == GameMetadataProviderIds.LIBRETRO) {
+                    val lookup = if (names.isNotEmpty() && known?.matchLocked != true)
+                        query.copy(providerGameId = null) else query
+                    GameMetadataPlatforms.libretroCandidates(lookup, names)
+                } else providers.search(query, provider)
+            } catch (error: GameMetadataProviderException) {
+                if (error.kind != GameMetadataFailure.UNSUPPORTED) {
+                    if (!gameMetadataFailureAllowsFallback(lockedProvider != null, error.kind)) throw error
+                    if (deferredFailure == null) deferredFailure = error
+                    continue
+                }
+                library.saveLookupStatus(ticket, provider, fingerprint, "not_found", System.currentTimeMillis() + MISSING_TTL)
+                continue
             }
-            if (applied) {
-                library.saveLookupStatus(ticket, provider, fingerprint, "found", System.currentTimeMillis() + FOUND_TTL)
-                return@withGame true
+            currentCoroutineContext().ensureActive()
+            if (library.metadataTicket(current.fileId) != ticket) return@withGame false
+            val confirmed = candidates.filter { it.exactMatch }
+            // Never replace a game with an ambiguous search result or a guessed thumbnail
+            // when the ROM has a checksum-verified name.
+            val selected = if (provider == GameMetadataProviderIds.LIBRETRO) {
+                val eligible = automaticLibretroCandidates(candidates, current.verifiedTitle, known?.matchLocked == true)
+                // Never use the first available cover to decide between distinct catalog releases.
+                if (known?.matchLocked != true && current.verifiedTitle.isNullOrBlank() && names.distinct().size > 1)
+                    emptyList()
+                else eligible
             }
+                else (confirmed.singleOrNull() ?: if (confirmed.isEmpty() && known?.matchLocked != true)
+                    uniqueGameNameCandidate(query, candidates) else null)?.let(::listOf).orEmpty()
+            var rejectedArtwork: IOException? = null
+            for (candidate in selected) {
+                val applied = try { applyCandidate(current, candidate, manual = false, force = force) }
+                catch (error: IOException) {
+                    if (!isRejectedArtworkResponse(error)) throw error
+                    if (rejectedArtwork == null) rejectedArtwork = error
+                    false
+                }
+                if (applied) {
+                    library.saveLookupStatus(ticket, provider, fingerprint, "found", System.currentTimeMillis() + FOUND_TTL)
+                    return@withGame true
+                }
+            }
+            // A malformed response is not a true miss; preserve retryability and error reporting.
+            val rejected = rejectedArtwork
+            if (rejected != null) {
+                if (lockedProvider != null) throw rejected
+                if (deferredFailure == null) deferredFailure = rejected
+                continue
+            }
+            val status = if (candidates.isNotEmpty() &&
+                (provider != GameMetadataProviderIds.LIBRETRO || names.distinct().size > 1))
+                "ambiguous" else "not_found"
+            library.saveLookupStatus(ticket, provider, fingerprint, status, System.currentTimeMillis() +
+                if (provider == GameMetadataProviderIds.LIBRETRO) LIBRETRO_MISSING_TTL else MISSING_TTL)
         }
-        // A rejected image is not a confirmed missing game. Other compatible thumbnail
-        // namespaces may work, but an entirely invalid response must remain retryable.
-        rejectedArtwork?.let { throw it }
-        val status = if (candidates.isNotEmpty() && provider != GameMetadataProviderIds.LIBRETRO) "ambiguous" else "not_found"
-        library.saveLookupStatus(ticket, provider, fingerprint, status, System.currentTimeMillis() + MISSING_TTL)
+        deferredFailure?.let { throw it }
         false
     }
+
+    /** Exact system-scoped name matches; this never opens a ROM or contacts the network. */
+    private fun localCatalogMatches(game: LibraryGame, previous: GameMetadata?): List<String> =
+        localGameCatalogMatches(game, previous) { system, query -> library.searchDatTitlePrefixes(system, query) }
 
     data class NameDatabaseResult(val systemIds: Set<String>, val names: Int) {
         val systems: Int get() = systemIds.size
@@ -357,10 +503,16 @@ class GameMetadataRepository @Inject constructor(
      * checksum ([GameLibraryRepository.scan]).
      */
     suspend fun loadNameDatabases(
-        only: Collection<String>? = null, onProgress: (Int, Int) -> Unit = { _, _ -> },
+        only: Collection<String>? = null, onlyMissing: Boolean = false,
+        respectRemoved: Boolean = onlyMissing,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): NameDatabaseResult =
         nameDatabaseLock.withLock { withContext(Dispatchers.IO) {
-            val systems = (only ?: library.indexedSystems()).filter { GameNameDatabases.files(it).isNotEmpty() }.distinct().sorted()
+            val existing = if (onlyMissing) library.datCatalogSizes() else emptyMap()
+            val blocked = if (respectRemoved) library.blockedNameCatalogs() else emptySet()
+            val systems = (only ?: library.indexedSystems())
+                .filter { GameNameDatabases.files(it).isNotEmpty() && it !in blocked && (!onlyMissing || (existing[it] ?: 0) == 0) }
+                .distinct().sorted()
             val staging = File(context.cacheDir, "game-name-databases-${java.util.UUID.randomUUID()}")
             if (!staging.mkdirs()) throw IOException("The game name database cannot be staged")
             try {
@@ -383,10 +535,124 @@ class GameMetadataRepository @Inject constructor(
             } finally { staging.deleteRecursively() }
         } }
 
+    suspend fun removeNameDatabases(systemId: String?) = nameDatabaseLock.withLock {
+        val systems = systemId?.let { listOf(it) } ?: library.datCatalogSizes().keys.sorted()
+        for (system in systems) {
+            currentCoroutineContext().ensureActive()
+            library.removeDat(system)
+        }
+    }
+
+    /** Prepare catalogs before the first checksum scan; isolate unavailable upstream systems.
+     * Automatic metadata being disabled remains a user choice, including during folder scans. */
+    suspend fun prepareNameCatalogs(systems: Collection<String>, automatic: Boolean): Set<String> =
+        withContext(Dispatchers.IO) {
+            val options = settings.options()
+            if (!options.enabled || automatic && !options.automatic) return@withContext emptySet()
+            val loaded = linkedSetOf<String>()
+            for (system in systems.distinct().filter { GameNameDatabases.files(it).isNotEmpty() }) {
+                currentCoroutineContext().ensureActive()
+                try { loaded += loadNameDatabases(listOf(system), onlyMissing = true).systemIds }
+                catch (error: IOException) {
+                    timber.log.Timber.w(error, "Game name catalog unavailable for %s", system)
+                } catch (error: IllegalArgumentException) {
+                    timber.log.Timber.w(error, "Invalid game name catalog for %s", system)
+                }
+            }
+            loaded
+        }
+
+    /**
+     * Resolve the entire indexed folder from the local DAT before any artwork request.
+     * This is independent of provider availability, never opens a ROM, and preserves
+     * user/provider/sidecar locks via the same policy as individual refresh.
+     */
+    internal suspend fun resolveFolderCatalogNames(folderId: String, systemId: String? = null,
+        onProgress: (Int, Int) -> Unit = { _, _ -> }): Unit = withContext(Dispatchers.IO) {
+        library.beginMetadataBatch()
+        try {
+            val total = library.folderGameCount(folderId, systemId)
+            var after: String? = null
+            var done = 0
+            onProgress(0, total)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val page = library.folderGames(folderId, after, 128, systemId)
+                if (page.isEmpty()) break
+                for (game in page) {
+                    currentCoroutineContext().ensureActive()
+                    withGame<Unit>(game) { current ->
+                        if (!current.verifiedTitle.isNullOrBlank()) return@withGame
+                        val previous = library.metadata(current.fileId)
+                        catalogDisplayMetadata(current, previous, localCatalogMatches(current, previous))?.let {
+                            val ticket = library.metadataTicket(current.fileId) ?: return@withGame
+                            currentCoroutineContext().ensureActive()
+                            library.saveMetadata(ticket, it)
+                        }
+                    }
+                    done++
+                }
+                after = page.last().fileId
+                library.flushMetadataBatch()
+                onProgress(done, total)
+            }
+        } finally { library.endMetadataBatch() }
+    }
+
+    /**
+     * Opportunistic online lane for confirmed new rows with locally resolved names.
+     * Never opens ROMs or delays scanning; unqueued/cancelled items are picked up by
+     * the complete final metadata pass. Local-media folders do not publish early IDs.
+     */
+    internal suspend fun scanWithEarlyArtwork(folderId: String, systemId: String?,
+        onProgress: (Int, Int) -> Unit): Int = coroutineScope {
+        val options = settings.options()
+        if (!options.enabled || !options.automatic || options.provider != GameMetadataProviderIds.LIBRETRO)
+            return@coroutineScope library.scan(folderId, systemId, onProgress)
+        val pending = Channel<String>(256)
+        val worker = launch(Dispatchers.IO) {
+            library.beginMetadataBatch()
+            var lastPulse = System.nanoTime()
+            try {
+                for (id in pending) {
+                    currentCoroutineContext().ensureActive()
+                    if (!settings.options().automatic || settings.options().provider != GameMetadataProviderIds.LIBRETRO) break
+                    val game = library.folderGame(folderId, id, systemId = systemId) ?: continue
+                    val stored = library.metadata(id)
+                    if (game.verifiedTitle.isNullOrBlank() &&
+                        (stored == null || stored.provider != GameMetadataProviderIds.LIBRETRO || stored.canonicalTitle.isBlank())) continue
+                    if (game.coverPath?.let { File(it).isFile } == true) continue
+                    try { refreshOnce(game, force = false, libretroOnly = true) }
+                    catch (error: IOException) {
+                        // Do not repeatedly hit a failing service. The final pass owns
+                        // retries, visible error reporting and durable checkpoints.
+                        timber.log.Timber.w("Early ROM artwork paused")
+                        break
+                    }
+                    if (System.nanoTime() - lastPulse >= 500_000_000L) {
+                        library.flushMetadataBatch()
+                        lastPulse = System.nanoTime()
+                    }
+                }
+            } finally { library.endMetadataBatch() }
+        }
+        try {
+            library.scanWithIndexed(folderId, systemId, { ids ->
+                ids.forEach { pending.trySend(it) }
+            }, onProgress)
+        } finally {
+            pending.cancel()
+            worker.cancelAndJoin()
+        }
+    }
+
     /** Explicit folder work feeds this bounded queue; visible cards only reorder an active batch. */
     suspend fun enrichFolder(folderId: String, automatic: Boolean = false,
                              prioritizedFileIds: () -> List<String> = SharedGameArtworkPriority::prioritizedFileIds,
                              systemId: String? = null,
+                             maxParallelism: Int = 1,
+                             onNamesProgress: (Int, Int) -> Unit = { _, _ -> },
+                             onPackProgress: (Int, Int) -> Unit = { _, _ -> },
                              onProgress: (Int, Int) -> Unit = { _, _ -> }): Unit =
         withContext(Dispatchers.IO) {
             coroutineScope {
@@ -396,6 +662,10 @@ class GameMetadataRepository @Inject constructor(
                 try {
                     if (library.folders().none { it.id == folderId }) return@coroutineScope
                     val options = settings.options()
+                    val systems = (systemId?.let(::listOf) ?: library.indexedSystems())
+                        .filter { folderId in library.foldersWithSystem(it) }
+                    prepareNameCatalogs(systems, automatic)
+                    resolveFolderCatalogNames(folderId, systemId, onNamesProgress)
                     if (!options.enabled) {
                         if (!automatic) throw IOException(context.getString(
                             com.ambient.tv.R.string.game_metadata_settings_off_hint))
@@ -403,6 +673,9 @@ class GameMetadataRepository @Inject constructor(
                     }
                     if (automatic && !options.automatic) return@coroutineScope
                     val total = library.folderGameCount(folderId, systemId)
+                    // The index is an optimization, not a prerequisite for the first cover.
+                    val indexJob = if (options.provider == GameMetadataProviderIds.LIBRETRO && total >= 256)
+                        launch { providers.prepareLibretroArtworkIndexes(systems) } else null
                     var completed = 0
                     var failed = 0
                     var firstFailure: IOException? = null
@@ -413,33 +686,84 @@ class GameMetadataRepository @Inject constructor(
                         find = { id, after -> library.folderGame(folderId, id, after, systemId) },
                     )
                     var lastPulse = System.nanoTime()
-                    onProgress(0, total)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        if (library.folders().none { it.id == folderId }) break
-                        val game = queue.next() ?: break
-                        currentCoroutineContext().ensureActive()
-                        try {
-                            refresh(game)
-                        } catch (error: IOException) {
-                            // A bad response for one ROM must not strand the rest of a NAS
-                            // library. Connectivity, credentials, quotas and storage errors
-                            // still stop immediately; a missing match is not an error.
-                            if (error !is GameArtworkValidationException &&
-                                (error !is GameMetadataProviderException || error.kind != GameMetadataFailure.INVALID_RESPONSE))
-                                throw error
-                            failed++
-                            if (firstFailure == null) firstFailure = error
-                        }
-                        completed++
-                        if (System.nanoTime() - lastPulse >= BATCH_PULSE_NS) {
+                    // Publish committed covers even while the next network request stalls.
+                    val publisher = launch {
+                        while (true) {
+                            kotlinx.coroutines.delay(750)
                             library.flushMetadataBatch()
-                            onProgress(completed, total)
-                            lastPulse = System.nanoTime()
                         }
                     }
-                    onProgress(completed, total)
-                    firstFailure?.let { throw GameMetadataBatchException(failed, completed, it) }
+                    suspend fun processQueue() = coroutineScope {
+                        onProgress(0, total)
+                        // Only the public Libretro image endpoint gets additional workers.
+                        // Authenticated API requests retain their separate serial limits.
+                        val batchLock = Mutex()
+                        val exhausted = java.util.concurrent.atomic.AtomicBoolean()
+                        val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+                        val workerCap = if (lowRam) 2 else if (Runtime.getRuntime().availableProcessors() <= 4) 4 else 6
+                        val parallelism = if (options.provider == GameMetadataProviderIds.LIBRETRO)
+                            maxParallelism.coerceIn(1, workerCap) else 1
+                        suspend fun worker(lane: Int) {
+                            while (true) {
+                                // Keep one guaranteed-progress lane during active playback;
+                                // additional public download workers pause between requests.
+                                while (lane > 0 && !exhausted.get() && (com.ambient.tv.ui.gamepad.GameInputRouting.active ||
+                                    com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active)) {
+                                    kotlinx.coroutines.delay(750)
+                                }
+                                currentCoroutineContext().ensureActive()
+                                if (automatic && !settings.options().automatic || !settings.options().enabled) {
+                                    exhausted.set(true)
+                                    break
+                                }
+                                val game = batchLock.withLock {
+                                    if (exhausted.get()) null
+                                    else (if (library.folders().none { it.id == folderId }) null else queue.next())
+                                        .also { if (it == null) exhausted.set(true) }
+                                } ?: break
+                                currentCoroutineContext().ensureActive()
+                                val failure = try {
+                                    refresh(game, allowRomFallback = true)
+                                    null
+                                } catch (error: IOException) {
+                                    // Transport, credentials, rate limits and storage
+                                    // failures still cancel the entire structured batch.
+                                    if (error !is GameArtworkValidationException &&
+                                        (error !is GameMetadataProviderException || error.kind != GameMetadataFailure.INVALID_RESPONSE))
+                                        throw error
+                                    error
+                                }
+                                batchLock.withLock {
+                                    if (failure != null) {
+                                        failed++
+                                        if (firstFailure == null) firstFailure = failure
+                                    }
+                                    completed++
+                                    if (System.nanoTime() - lastPulse >= BATCH_PULSE_NS) {
+                                        library.flushMetadataBatch()
+                                        onProgress(completed, total)
+                                        lastPulse = System.nanoTime()
+                                    }
+                                }
+                            }
+                        }
+                        if (parallelism == 1) worker(0)
+                        else (0 until parallelism).map { lane -> async { worker(lane) } }.awaitAll()
+                        onProgress(completed, total)
+                        firstFailure?.let { throw GameMetadataBatchException(failed, completed, it) }
+                    }
+                    try {
+                        if (options.provider == GameMetadataProviderIds.LIBRETRO &&
+                            options.downloadThumbnailPacks && total >= 512) {
+                            val largeSystems = systems.map { system ->
+                                system to library.folderMissingArtworkCount(folderId, system,
+                                    options.downloadBackdrops, options.downloadTitleScreens)
+                            }.filter { it.second >= 512 }.sortedByDescending { it.second }.map { it.first }
+                            if (largeSystems.isNotEmpty())
+                                providers.withLibretroArtworkPacks(largeSystems, onPackProgress) { processQueue() }
+                            else processQueue()
+                        } else processQueue()
+                    } finally { publisher.cancel(); indexJob?.cancel() }
                 } finally { library.endMetadataBatch(); unregister(folderId, job) }
             }
         }
@@ -482,6 +806,7 @@ class GameMetadataRepository @Inject constructor(
             matchLocked = manual || previous?.matchLocked == true,
             updatedAt = System.currentTimeMillis())
         var confirmedImage: GameArtworkFile? = null
+        var confirmedKind = GameArtworkKind.COVER
         val coverLocked = previous?.lockedFields?.contains("cover") == true
         val catalogName = incomingMetadata.provider == GameMetadataProviderIds.LIBRETRO && candidate.catalogMatch
         if (incomingMetadata.provider == GameMetadataProviderIds.LIBRETRO) {
@@ -498,7 +823,7 @@ class GameMetadataRepository @Inject constructor(
             probe@ for (alternative in alternatives) {
                 for (kind in listOf(GameArtworkKind.COVER, GameArtworkKind.BACKDROP, GameArtworkKind.TITLE)) {
                     val reference = alternative.artwork(kind) ?: continue
-                    try { confirmedImage = downloadStage(alternative.provider, reference) }
+                    try { confirmedImage = downloadStage(alternative.provider, reference, useIndex = !manual && !force) }
                     catch (error: IOException) {
                         // A corrupt/oversize cover must not block a valid screenshot or
                         // title screen. Transport, account and quota errors still stop IO.
@@ -513,8 +838,7 @@ class GameMetadataRepository @Inject constructor(
                     if (confirmedImage != null) {
                         incomingMetadata = alternative.copy(matchLocked = incomingMetadata.matchLocked,
                             updatedAt = incomingMetadata.updatedAt)
-                        if (kind != GameArtworkKind.COVER && !coverLocked) incomingMetadata = incomingMetadata.withArtwork(
-                            GameArtworkKind.COVER, reference, incomingMetadata.provider, incomingMetadata.sourceUrl)
+                        confirmedKind = kind
                         break@probe
                     }
                 }
@@ -535,11 +859,14 @@ class GameMetadataRepository @Inject constructor(
             currentCoroutineContext().ensureActive()
             val metadata = preserveGameMetadataLocks(previous, incomingMetadata)
             if (!library.saveMetadata(ticket, metadata, metadata.lockedFields, manual)) return false
-            if (confirmedImage != null && !coverLocked) {
-                if (!library.setArtwork(ticket, GameArtworkKind.COVER, confirmedImage, pinned = false)) return false
-            } else if (!catalogName) ensureOptionalArtwork(game, metadata, GameArtworkKind.COVER, force)
-            if (manual && (!catalogName || confirmedImage != null))
+            if (confirmedImage != null && gameArtworkLock(confirmedKind) !in metadata.lockedFields) {
+                if (!library.setArtwork(ticket, confirmedKind, confirmedImage, pinned = false)) return false
+            }
+            if ((confirmedImage == null || confirmedKind != GameArtworkKind.COVER) && !catalogName && !coverLocked)
+                ensureOptionalArtwork(game, metadata, GameArtworkKind.COVER, force)
+            if (manual && (!catalogName || confirmedImage != null) && confirmedKind != GameArtworkKind.BACKDROP)
                 ensureOptionalArtwork(game, metadata, GameArtworkKind.BACKDROP, force)
+            if (!manual) ensureConfiguredExtras(game, metadata, force, confirmedKind.takeIf { confirmedImage != null })
             return true
         } finally { confirmedImage?.let(library.artworkFiles::discard) }
     }
@@ -547,6 +874,15 @@ class GameMetadataRepository @Inject constructor(
     private fun isRejectedArtworkResponse(error: IOException): Boolean =
         error is GameArtworkValidationException ||
             error is GameMetadataProviderException && error.kind == GameMetadataFailure.INVALID_RESPONSE
+
+    private suspend fun ensureConfiguredExtras(game: LibraryGame, metadata: GameMetadata, force: Boolean,
+        alreadyStored: GameArtworkKind? = null) {
+        val options = settings.options()
+        if (options.downloadBackdrops && alreadyStored != GameArtworkKind.BACKDROP)
+            ensureOptionalArtwork(game, metadata, GameArtworkKind.BACKDROP, force)
+        if (options.downloadTitleScreens && alreadyStored != GameArtworkKind.TITLE)
+            ensureOptionalArtwork(game, metadata, GameArtworkKind.TITLE, force)
+    }
 
     /** Applying a text match has succeeded even if an optional image cannot be fetched. */
     private suspend fun ensureOptionalArtwork(
@@ -578,11 +914,20 @@ class GameMetadataRepository @Inject constructor(
         } finally { library.artworkFiles.discard(staged) }
     }
 
-    private suspend fun downloadStage(provider: String, reference: String): GameArtworkFile? {
+    private suspend fun downloadStage(provider: String, reference: String, useIndex: Boolean = false): GameArtworkFile? {
         incoming.mkdirs()
         val temporary = File.createTempFile("art-", ".tmp", incoming)
         return try {
-            if (!downloadSlots.withPermit { providers.downloadArtwork(provider, reference, temporary) }) return null
+            val packs = currentCoroutineContext()[LibretroArtworkPacks]?.packs.orEmpty()
+            if (provider == GameMetadataProviderIds.LIBRETRO && packs.isNotEmpty()) {
+                val url = sanitizedGameArtworkUrl(provider, reference)?.toHttpUrlOrNull()
+                if (url != null) for (pack in packs) {
+                    if (!pack.copyArtwork(url, temporary)) continue
+                    try { return temporary.inputStream().use(library.artworkFiles::stage) }
+                    catch (_: GameArtworkValidationException) { temporary.delete() }
+                }
+            }
+            if (!downloadSlots.withPermit { providers.downloadArtwork(provider, reference, temporary, useIndex) }) return null
             currentCoroutineContext().ensureActive()
             temporary.inputStream().use(library.artworkFiles::stage)
         } finally { temporary.delete() }
@@ -657,8 +1002,13 @@ class GameMetadataRepository @Inject constructor(
 
     companion object {
         private const val FOUND_TTL = 30L * 24 * 60 * 60 * 1000
+        private const val LIBRETRO_MISSING_TTL = 24L * 60 * 60 * 1000
         private const val MISSING_TTL = 7L * 24 * 60 * 60 * 1000
         private const val PREVIEW_TTL = 24L * 60 * 60 * 1000
         private const val BATCH_PULSE_NS = 250_000_000L
     }
 }
+
+/** Manual matches keep their provider; automatic lookups skip a source that is unavailable. */
+internal fun gameMetadataFailureAllowsFallback(locked: Boolean, kind: GameMetadataFailure): Boolean =
+    !locked && kind != GameMetadataFailure.UNSUPPORTED

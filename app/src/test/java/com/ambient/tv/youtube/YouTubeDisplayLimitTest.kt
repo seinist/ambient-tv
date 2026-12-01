@@ -43,6 +43,11 @@ class YouTubeDisplayLimitTest {
         assertNull(youtubeDisplayLimit(emptyList(), null, "system"))
     }
 
+    @Test fun `50 Hz only display limits automatic quality to 50 FPS`() {
+        val uhd50 = m(3840, 2160, 50f)
+        assertEquals(YouTubeDisplayLimit(2160, 50), youtubeDisplayLimit(listOf(uhd50), uhd50, "system"))
+    }
+
     @Test fun `portrait panels count by their short side`() {
         val portrait = m(1080, 1920, 60f)
         assertEquals(YouTubeDisplayLimit(1080, 60), youtubeDisplayLimit(listOf(portrait), portrait, "system"))

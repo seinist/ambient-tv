@@ -1,0 +1,129 @@
+{
+  "commit": "02bf134555c4595bd6b69be89feaff923da83754",
+  "derivations": {
+    "hdr-derived/sabr-pq.slang": {
+      "source": "upstream/edge-smoothing/sabr/shaders/sabr-v3.0.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/xbr-lv2-pq.slang": {
+      "source": "upstream/edge-smoothing/xbr/shaders/xbr-lv2-standalone.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/xbrz-freescale-pq.slang": {
+      "source": "upstream/edge-smoothing/xbrz/shaders/xbrz-freescale.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/super-eagle-pq.slang": {
+      "source": "upstream/edge-smoothing/eagle/shaders/supereagle.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/sabr-hlg.slang": {
+      "source": "upstream/edge-smoothing/sabr/shaders/sabr-v3.0.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/xbr-lv2-hlg.slang": {
+      "source": "upstream/edge-smoothing/xbr/shaders/xbr-lv2-standalone.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/xbrz-freescale-hlg.slang": {
+      "source": "upstream/edge-smoothing/xbrz/shaders/xbrz-freescale.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/super-eagle-hlg.slang": {
+      "source": "upstream/edge-smoothing/eagle/shaders/supereagle.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/sabr-scrgb.slang": {
+      "source": "upstream/edge-smoothing/sabr/shaders/sabr-v3.0.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/xbr-lv2-scrgb.slang": {
+      "source": "upstream/edge-smoothing/xbr/shaders/xbr-lv2-standalone.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/xbrz-freescale-scrgb.slang": {
+      "source": "upstream/edge-smoothing/xbrz/shaders/xbrz-freescale.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/super-eagle-scrgb.slang": {
+      "source": "upstream/edge-smoothing/eagle/shaders/supereagle.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/xsal-2x-pq.slang": {
+      "source": "upstream/edge-smoothing/xsal/shaders/2xsal.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/super-2xsai-pq.slang": {
+      "source": "upstream/edge-smoothing/eagle/shaders/super-2xsai.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/scalehq-2x-pq.slang": {
+      "source": "upstream/edge-smoothing/scalehq/shaders/2xScaleHQ.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/bicubic-y-pq.slang": {
+      "source": "upstream/interpolation/shaders/bicubic/bicubic-y.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/bicubic-x-pq.slang": {
+      "source": "upstream/interpolation/shaders/bicubic/bicubic-x.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/xsal-2x-hlg.slang": {
+      "source": "upstream/edge-smoothing/xsal/shaders/2xsal.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/super-2xsai-hlg.slang": {
+      "source": "upstream/edge-smoothing/eagle/shaders/super-2xsai.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/scalehq-2x-hlg.slang": {
+      "source": "upstream/edge-smoothing/scalehq/shaders/2xScaleHQ.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/bicubic-y-hlg.slang": {
+      "source": "upstream/interpolation/shaders/bicubic/bicubic-y.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/bicubic-x-hlg.slang": {
+      "source": "upstream/interpolation/shaders/bicubic/bicubic-x.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/xsal-2x-scrgb.slang": {
+      "source": "upstream/edge-smoothing/xsal/shaders/2xsal.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/super-2xsai-scrgb.slang": {
+      "source": "upstream/edge-smoothing/eagle/shaders/super-2xsai.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/scalehq-2x-scrgb.slang": {
+      "source": "upstream/edge-smoothing/scalehq/shaders/2xScaleHQ.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/bicubic-y-scrgb.slang": {
+      "source": "upstream/interpolation/shaders/bicubic/bicubic-y.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/bicubic-x-scrgb.slang": {
+      "source": "upstream/interpolation/shaders/bicubic/bicubic-x.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/scalefx-final-pq.slang": {
+      "source": "upstream/edge-smoothing/scalefx/shaders/scalefx-pass4.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/scalefx-final-hlg.slang": {
+      "source": "upstream/edge-smoothing/scalefx/shaders/scalefx-pass4.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/scalefx-final-scrgb.slang": {
+      "source": "upstream/edge-smoothing/scalefx/shaders/scalefx-pass4.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/scalefx-metric-scrgb.slang": {
+      "source": "upstream/edge-smoothing/scalefx/shaders/scalefx-pass0.slang",
+      "transfer": "scrgb"
+    }
+  }
+}

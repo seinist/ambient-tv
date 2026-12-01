@@ -58,6 +58,9 @@ import com.ambient.tv.ui.player.LiveTvPlayerPanelEntry
 import com.ambient.tv.ui.player.PlayerOsdButtonPanelControls
 import com.ambient.tv.ui.player.PlayerOsdInfoPanelControls
 import com.ambient.tv.ui.player.PlayerOsdInfoPanelEntry
+import com.ambient.tv.ui.player.StatisticsPanelDestination
+import com.ambient.tv.ui.player.StatisticsPanelControls
+import com.ambient.tv.ui.player.statisticsPanelTitle
 import com.ambient.tv.ui.player.PlayerTool
 import com.ambient.tv.ui.player.availablePlayerTools
 import com.ambient.tv.ui.player.playerZoomChoices
@@ -104,6 +107,7 @@ fun UnifiedBackendPlayerPanel(
     qualityOptions: List<Pair<String, String>> = emptyList(),
     selectedQuality: String = "auto",
     onQualitySelected: ((String) -> Unit)? = null,
+    youtubeQualityProfile: Boolean = false,
     rendererKey: String? = null,
     onRendererSelected: ((String, Boolean) -> Unit)? = null,
     showRenderer: Boolean = true,
@@ -168,7 +172,8 @@ fun UnifiedBackendPlayerPanel(
     val back: () -> Unit = {
         navigation?.back(panel) ?: onPanelChange(when (panel) {
             UnifiedPlayerPanel.SETTINGS -> UnifiedPlayerPanel.NONE
-            UnifiedPlayerPanel.OSD_BUTTONS -> UnifiedPlayerPanel.OSD_INFO
+            UnifiedPlayerPanel.OSD_BUTTONS, UnifiedPlayerPanel.PERFORMANCE -> UnifiedPlayerPanel.OSD_INFO
+            UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY -> UnifiedPlayerPanel.YOUTUBE_QUALITY
             else -> UnifiedPlayerPanel.SETTINGS
         })
     }
@@ -212,7 +217,14 @@ fun UnifiedBackendPlayerPanel(
                     onClick = { onPanelChange(UnifiedPlayerPanel.RENDERER) },
                 )
             }
-            if (hasVideo && qualityOptions.size > 1 && onQualitySelected != null) {
+            if (hasVideo && youtubeQualityProfile) {
+                PlayerPanelEntry(
+                    icon = Icons.Filled.HighQuality,
+                    title = stringResource(R.string.player_quality),
+                    value = qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: qualityOptions.firstOrNull()?.second.orEmpty(),
+                    onClick = { onPanelChange(UnifiedPlayerPanel.YOUTUBE_QUALITY) },
+                )
+            } else if (hasVideo && qualityOptions.size > 1 && onQualitySelected != null) {
                 PlayerDropUpSelector(
                     icon = Icons.Filled.HighQuality,
                     label = stringResource(R.string.player_quality),
@@ -257,11 +269,6 @@ fun UnifiedBackendPlayerPanel(
                     onClick = { onPanelChange(UnifiedPlayerPanel.TOOLS) },
                 )
             }
-            if (advancedLevel) PlayerOsdInfoPanelEntry(
-                audioSession = audioSession,
-                hasVideo = hasVideo && audioSession?.audioOnly != true,
-                onOpen = { onPanelChange(UnifiedPlayerPanel.OSD_INFO) },
-            )
             if (hasVideo && settingsLevel == com.ambient.tv.ui.common.SettingsLevel.EXPERT) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.Save,
@@ -300,6 +307,11 @@ fun UnifiedBackendPlayerPanel(
             }
             settingsExtrasTitle?.let { RightPanelSectionTitle(it) }
             settingsExtras()
+            PlayerOsdInfoPanelEntry(
+                audioSession = audioSession,
+                hasVideo = hasVideo && audioSession?.audioOnly != true,
+                onOpen = { onPanelChange(UnifiedPlayerPanel.OSD_INFO) },
+            )
             // The final two entries stay at the bottom of the scrollable root settings,
             // never in subpage headers. Sleep is useful here even if its OSD chip is shown.
             PlayerPanelEntry(
@@ -317,6 +329,39 @@ fun UnifiedBackendPlayerPanel(
                 )
             }
             // The scope selector lives in the fixed footer, not at the end of the list.
+        }
+        UnifiedPlayerPanel.PERFORMANCE -> {
+            val page = navigation?.externalPage as? StatisticsPanelDestination
+            if (page == null) {
+                UnifiedPlayerSidePanel(
+                    title = stringResource(R.string.performance_osd_title), modifier = modifier, onBack = back,
+                ) {
+                    com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = { navigation?.close() ?: onPanelChange(UnifiedPlayerPanel.NONE) })
+                }
+            } else androidx.compose.runtime.key(page) {
+                val statsNavigation = requireNotNull(navigation)
+                val available = com.ambient.tv.ui.player.statisticsPanelCards(hasVideo && audioSession?.audioOnly == false, game = false)
+                androidx.compose.runtime.LaunchedEffect(page, available) {
+                    if (page.kind != null && page.kind !in available) {
+                        // A track/renderer handoff can remove video while a video-card child is open.
+                        while (statsNavigation.panel == UnifiedPlayerPanel.PERFORMANCE) {
+                            val current = statsNavigation.externalPage as? StatisticsPanelDestination ?: break
+                            if (current.kind == null || current.kind in available) break
+                            statsNavigation.backStatistics(current)
+                        }
+                    }
+                }
+                UnifiedPlayerSidePanel(
+                    title = statisticsPanelTitle(page), modifier = modifier,
+                    onBack = { statsNavigation.backStatistics(page) },
+                ) {
+                    StatisticsPanelControls(
+                        preferences, page, audioSession, hasVideo,
+                        onOpen = statsNavigation::openStatistics, onShowNow = statsNavigation::close,
+                        onUnavailable = { statsNavigation.backStatistics(page) },
+                    )
+                }
+            }
         }
         UnifiedPlayerPanel.SEEK -> UnifiedPlayerSidePanel(
             title = stringResource(R.string.settings_seek_page_title),
@@ -345,6 +390,10 @@ fun UnifiedBackendPlayerPanel(
                 audioSession = audioSession,
                 hasVideo = hasVideo && audioSession?.audioOnly != true,
                 onOpenButtons = { onPanelChange(UnifiedPlayerPanel.OSD_BUTTONS) },
+                onOpenStatistics = {
+                    if (navigation != null) navigation.openStatistics(StatisticsPanelDestination())
+                    else onPanelChange(UnifiedPlayerPanel.PERFORMANCE)
+                },
             )
         }
         UnifiedPlayerPanel.LIVE_TV -> UnifiedPlayerSidePanel(
@@ -360,6 +409,43 @@ fun UnifiedBackendPlayerPanel(
             onBack = back,
         ) {
             com.ambient.tv.ui.player.PlaybackProfileControls(onRendererSelected)
+        }
+        UnifiedPlayerPanel.YOUTUBE_QUALITY -> UnifiedPlayerSidePanel(
+            title = stringResource(R.string.player_quality),
+            modifier = modifier,
+            onBack = back,
+        ) {
+            if (youtubeQualityProfile) {
+                val videoLabel = stringResource(R.string.player_video)
+                val current = infoLines.firstOrNull { it.first == videoLabel }?.second
+                if (!current.isNullOrBlank()) {
+                    RightPanelSectionTitle(stringResource(R.string.youtube_current_playback))
+                    Text(current, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (qualityOptions.size > 1 && onQualitySelected != null) {
+                    PlayerDropUpSelector(
+                        icon = Icons.Filled.HighQuality,
+                        label = stringResource(R.string.youtube_current_quality),
+                        value = qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: qualityOptions.first().second,
+                        options = qualityOptions,
+                        selectedKey = selectedQuality,
+                        onSelected = onQualitySelected,
+                    )
+                }
+                PlayerPanelEntry(
+                    icon = Icons.Filled.HighQuality,
+                    title = stringResource(R.string.youtube_desired_quality),
+                    value = stringResource(R.string.youtube_quality_future_videos),
+                    onClick = { onPanelChange(UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY) },
+                )
+            }
+        }
+        UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY -> UnifiedPlayerSidePanel(
+            title = stringResource(R.string.youtube_desired_quality),
+            modifier = modifier,
+            onBack = back,
+        ) {
+            if (youtubeQualityProfile) com.ambient.tv.ui.youtube.YouTubeDesiredQualityControls(preferences)
         }
         UnifiedPlayerPanel.RENDERER,
         UnifiedPlayerPanel.VIDEO,
@@ -459,6 +545,15 @@ fun UnifiedBackendPlayerPanel(
                             selectedKey = zoomChoices.selectedKey,
                             onSelected = { onZoomChanged(it.toFloatOrNull() ?: 1f) },
                         )
+                        if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                            PlayerDropUpSelector(
+                                label = stringResource(R.string.handheld_video_reset_crop),
+                                value = stringResource(R.string.handheld_video_reset_crop),
+                                options = listOf("reset" to stringResource(R.string.handheld_video_reset_crop)),
+                                selectedKey = "",
+                                onSelected = { onScalingChanged?.invoke("fit"); onZoomChanged(1f) },
+                            )
+                        }
                     }
                 },
                 playbackControls = {
@@ -535,7 +630,7 @@ fun UnifiedBackendPlayerPanel(
                     if (teletextChoice != null) {
                         TeletextUi.setSubtitleChoice(context, teletextChoice)
                     } else {
-                        com.ambient.tv.ui.player.BackgroundPlaybackSession.manualSubtitleSelection()
+                        com.ambient.tv.ui.player.BackgroundPlaybackSession.manualSubtitleSelection(key)
                         onSubtitleSelected(key)
                     }
                     back()

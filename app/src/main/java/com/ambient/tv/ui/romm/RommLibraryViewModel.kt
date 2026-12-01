@@ -88,8 +88,8 @@ class RommLibraryViewModel @Inject constructor(
                     games = games,
                     section = section,
                     query = query,
-                    view = gameLibrary.viewStyle(),
-                    gridColumns = gameLibrary.gridColumns(),
+                    view = gameLibrary.viewStyle(section),
+                    gridColumns = gameLibrary.gridColumns(section),
                     listRows = gameLibrary.listRows(),
                     titleStyle = titleStyle,
                     sortKey = sort,
@@ -137,8 +137,8 @@ class RommLibraryViewModel @Inject constructor(
     }
 
     // The local library's view settings: the same grid, list and sort for every game.
-    fun view(value: String) = gameLibrary.setViewStyle(value)
-    fun gridColumns(value: Int) = gameLibrary.setGridColumns(value)
+    fun view(value: String) = gameLibrary.setViewStyle(value, section.value)
+    fun gridColumns(value: Int) = gameLibrary.setGridColumns(value, section.value)
     fun listRows(value: Int) = gameLibrary.setListRows(value)
     fun titleStyle(value: String) = gameLibrary.setTitleStyle(value)
     fun sort(value: String) = gameLibrary.setSortKey(value)

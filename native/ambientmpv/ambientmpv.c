@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <jni.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -12,6 +15,7 @@
 #include <dlfcn.h>
 #include <android/log.h>
 #include <sys/system_properties.h>
+#include "ambient_mc_woven_contract.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -120,6 +124,12 @@ static jstring new_utf(JNIEnv *env, const char *value) {
     return (*env)->NewStringUTF(env, value);
 }
 
+static const AVOption *decoder_option(const char *decoder, const char *name) {
+    const AVCodec *codec = avcodec_find_decoder_by_name(decoder);
+    if (!codec || !codec->priv_class) return NULL;
+    return av_opt_find2((void *)&codec->priv_class, name, NULL, 0, AV_OPT_SEARCH_FAKE_OBJ, NULL);
+}
+
 static const AVOption *mediacodec_option(const char *name) {
     const char *decoders[] = {"hevc_mediacodec", "h264_mediacodec"};
     for (size_t i = 0; i < sizeof(decoders) / sizeof(decoders[0]); ++i) {
@@ -139,7 +149,7 @@ static const AVOption *mediacodec_option(const char *name) {
 JNIEXPORT jstring JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env, jobject thiz) {
     (void)thiz;
-    char features[256] = "";
+    char features[384] = "";
     const AVOption *dv = mediacodec_option("dolbyvision");
     // ffmpeg-dolby-vision-routing.patch widens the 0..1 bool to an int 0..2.
     if (dv && dv->type == AV_OPT_TYPE_INT && dv->max >= 2) strncat(features, "ffmpeg-dv-routing,", sizeof(features) - strlen(features) - 1);
@@ -149,6 +159,46 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     const void *egl = mpv ? dlsym(mpv, "ambient_mpv_egl_hdr_surface") : NULL;
     if (!egl) egl = dlsym(RTLD_DEFAULT, "ambient_mpv_egl_hdr_surface");
     if (egl && *(const int *)egl == 1) strncat(features, "mpv-egl-hdr-surface,", sizeof(features) - strlen(features) - 1);
+    const int *svp = mpv ? dlsym(mpv, "ambient_mpv_svp_resident") : NULL;
+    if (!svp) svp = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_resident");
+    if (svp && *svp == 1) strncat(features, "mpv-svp-resident,", sizeof(features) - strlen(features) - 1);
+    const int *planes = mpv ? dlsym(mpv, "ambient_mpv_planes_resident") : NULL;
+    if (!planes) planes = dlsym(RTLD_DEFAULT, "ambient_mpv_planes_resident");
+    void *svp_lib = dlopen("libambientsvp.so", RTLD_NOW | RTLD_LOCAL);
+    if (planes && *planes == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes"))
+        strncat(features, "mpv-planes-resident,", sizeof(features) - strlen(features) - 1);
+    if (planes && *planes == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
+        decoder_option("hevc_mediacodec", "ambient_raw_hdrplus"))
+        strncat(features, "mpv-hdrplus-resident,", sizeof(features) - strlen(features) - 1);
+    const int *dovi = mpv ? dlsym(mpv, "ambient_mpv_dovi_resident") : NULL;
+    if (!dovi) dovi = dlsym(RTLD_DEFAULT, "ambient_mpv_dovi_resident");
+    if (dovi && *dovi == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
+        decoder_option("hevc_mediacodec", "ambient_raw_dovi")) {
+        strncat(features, "mpv-dovi-resident,", sizeof(features) - strlen(features) - 1);
+        if (decoder_option("hevc_mediacodec", "ambient_raw_el"))
+            strncat(features, "mpv-dovi-fel-resident,", sizeof(features) - strlen(features) - 1);
+    }
+    if (dovi && *dovi == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
+        decoder_option("av1_mediacodec", "ambient_raw_dovi"))
+        strncat(features, "mpv-dovi-av1-resident,", sizeof(features) - strlen(features) - 1);
+    const int *woven = mpv ? dlsym(mpv, "ambient_mpv_woven_resident") : NULL;
+    if (!woven) woven = dlsym(RTLD_DEFAULT, "ambient_mpv_woven_resident");
+    char fingerprint[256];
+    if (woven && *woven == 1 && planes && *planes == 1 && svp_lib &&
+        dlsym(svp_lib,"ambient_svp_ahb_submit_planes") &&
+        (decoder_option("mpeg2_mediacodec","ambient_woven_fields") ||
+          decoder_option("h264_mediacodec","ambient_woven_fields") ||
+          decoder_option("hevc_mediacodec","ambient_woven_fields")) &&
+        ambient_woven_fingerprint(fingerprint) && ambient_woven_firmware(fingerprint))
+        strncat(features,"mpv-woven-resident,",sizeof(features)-strlen(features)-1);
+    void *avfilter = dlopen("libavfilter.so", RTLD_NOW | RTLD_LOCAL);
+    if (avfilter) {
+        const void *(*get_filter)(const char *) = dlsym(avfilter, "avfilter_get_by_name");
+        if (get_filter && get_filter("bwdif_vulkan"))
+            strncat(features, "bwdif-vulkan,", sizeof(features) - strlen(features) - 1);
+        dlclose(avfilter);
+    }
+    if (svp_lib) dlclose(svp_lib);
     if (mpv) dlclose(mpv);
     return new_utf(env, features);
 }
@@ -210,11 +260,9 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCreate(JNIEnv *env, 
     ctx->mpv = mpv_create();
     if (!ctx->mpv) { free(ctx); return 0; }
     int fds[2];
-    if (pipe(fds) == 0) {
-        for (int i = 0; i < 2; ++i) {
-            fcntl(fds[i], F_SETFL, fcntl(fds[i], F_GETFL) | O_NONBLOCK);
-            fcntl(fds[i], F_SETFD, FD_CLOEXEC);
-        }
+    // Atomic nonblocking/CLOEXEC creation: the wakeup callback must never block, even
+    // when a flag-setting operation would have failed on a separately created pipe.
+    if (pipe2(fds, O_NONBLOCK | O_CLOEXEC) == 0) {
         ctx->wakeup_pipe[0] = fds[0];
         ctx->wakeup_pipe[1] = fds[1];
         mpv_set_wakeup_callback(ctx->mpv, on_mpv_wakeup, ctx);
@@ -242,7 +290,7 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeDestroy(JNIEnv *env,
         mpv_set_wakeup_callback(ctx->mpv, NULL, NULL);
         mpv_terminate_destroy(ctx->mpv);
     }
-    // The Java waiter polls this fd directly (never ctx), so closing it ends its wait safely.
+    // The Java owner joins the waiter before this call; do not close a still-polled fd.
     close_wakeup_pipe(ctx);
     if (ctx->surface) {
         (*env)->DeleteGlobalRef(env, ctx->surface);
@@ -321,9 +369,15 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCommand(JNIEnv *env,
     ambient_mpv_context *ctx = ctx_from(handle);
     if (!ctx || !ctx->mpv || !args) return MPV_ERROR_INVALID_PARAMETER;
     jsize count = (*env)->GetArrayLength(env, args);
-    const char **argv = calloc((size_t)count + 1, sizeof(char *));
-    jstring *refs = calloc((size_t)count, sizeof(jstring));
-    if (!argv || !refs) { free(argv); free(refs); return MPV_ERROR_NOMEM; }
+    // Typical playback commands have only a handful of arguments. Avoid two heap
+    // allocations per JNI command while retaining a bounded stack and arbitrary long commands.
+    enum { LOCAL_ARGS = 16 };
+    const char *local_argv[LOCAL_ARGS + 1] = {0};
+    jstring local_refs[LOCAL_ARGS] = {0};
+    const bool heap = count > LOCAL_ARGS;
+    const char **argv = heap ? calloc((size_t)count + 1, sizeof(char *)) : local_argv;
+    jstring *refs = heap ? calloc((size_t)count, sizeof(jstring)) : local_refs;
+    if (!argv || !refs) { if (heap) { free(argv); free(refs); } return MPV_ERROR_NOMEM; }
     int result = 0;
     jsize filled = 0;
     for (; filled < count; ++filled) {
@@ -349,34 +403,64 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCommand(JNIEnv *env,
             (*env)->DeleteLocalRef(env, refs[i]);
         }
     }
-    free(argv); free(refs);
+    if (heap) { free(argv); free(refs); }
     return result;
+}
+
+/* Keep the existing void JNI ABI: failures are Java exceptions, not ignored mpv errors.
+ * Never remove a global reference while the native VO may still use its wid. */
+static void surface_failure(JNIEnv *env, const char *message) {
+    if ((*env)->ExceptionCheck(env)) return;
+    jclass type = (*env)->FindClass(env, "java/lang/IllegalStateException");
+    if (type) {
+        (*env)->ThrowNew(env, type, message);
+        (*env)->DeleteLocalRef(env, type);
+    }
 }
 
 JNIEXPORT void JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeAttachSurface(JNIEnv *env, jobject thiz, jlong handle, jobject surface) {
     (void) thiz;
     ambient_mpv_context *ctx = ctx_from(handle);
-    if (!ctx || !ctx->mpv || !surface) return;
-    if (ctx->surface) (*env)->DeleteGlobalRef(env, ctx->surface);
-    ctx->surface = (*env)->NewGlobalRef(env, surface);
-    int64_t wid = (int64_t)(intptr_t)ctx->surface;
-    mpv_set_option(ctx->mpv, "wid", MPV_FORMAT_INT64, &wid);
+    if (!ctx || !ctx->mpv || !surface || ctx->surface) {
+        surface_failure(env, "MPV surface attach requires a retired previous surface");
+        return;
+    }
+    jobject next = (*env)->NewGlobalRef(env, surface);
+    if (!next) {
+        surface_failure(env, "MPV surface reference allocation failed");
+        return;
+    }
+    int64_t wid = (int64_t)(intptr_t)next;
+    if (mpv_set_option(ctx->mpv, "wid", MPV_FORMAT_INT64, &wid) < 0) {
+        (*env)->DeleteGlobalRef(env, next);
+        surface_failure(env, "MPV rejected surface window");
+        return;
+    }
+    ctx->surface = next;
 }
 
 JNIEXPORT void JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeDetachSurface(JNIEnv *env, jobject thiz, jlong handle) {
     (void) thiz;
     ambient_mpv_context *ctx = ctx_from(handle);
-    if (!ctx || !ctx->mpv) return;
-    mpv_set_property_string(ctx->mpv, "force-window", "no");
-    mpv_set_property_string(ctx->mpv, "vo", "null");
-    if (ctx->surface) {
-        (*env)->DeleteGlobalRef(env, ctx->surface);
-        ctx->surface = NULL;
+    if (!ctx || !ctx->mpv) {
+        surface_failure(env, "MPV surface detach has no native owner");
+        return;
+    }
+    if (!ctx->surface) return;
+    if (mpv_set_property_string(ctx->mpv, "force-window", "no") < 0 ||
+        mpv_set_property_string(ctx->mpv, "vo", "null") < 0) {
+        surface_failure(env, "MPV rejected video output retirement");
+        return;
     }
     int64_t wid = 0;
-    mpv_set_option(ctx->mpv, "wid", MPV_FORMAT_INT64, &wid);
+    if (mpv_set_option(ctx->mpv, "wid", MPV_FORMAT_INT64, &wid) < 0) {
+        surface_failure(env, "MPV rejected window reset");
+        return;
+    }
+    (*env)->DeleteGlobalRef(env, ctx->surface);
+    ctx->surface = NULL;
 }
 
 JNIEXPORT jint JNICALL
@@ -449,9 +533,13 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeWaitWakeup(JNIEnv *e
     int ready = poll(&pfd, 1, timeout_ms);
     if (ready < 0) return errno == EINTR ? 0 : -1;
     if (ready == 0) return 0;
-    if (pfd.revents & (POLLNVAL | POLLERR)) return -1;
-    char buffer[64];
-    while (read(fd, buffer, sizeof(buffer)) > 0) { }
+    if (pfd.revents & (POLLNVAL | POLLERR | POLLHUP)) return -1;
+    // Bound a drain even under an event flood; Java must regain control to observe stop.
+    char buffer[256];
+    for (int i = 0; i < 16; ++i) {
+        ssize_t n = read(fd, buffer, sizeof(buffer));
+        if (n <= 0) break;
+    }
     return 1;
 }
 

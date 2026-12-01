@@ -61,3 +61,5 @@ internal class GameArtworkPriority(internal val maxOwners: Int = 128) {
 }
 
 internal val SharedGameArtworkPriority = GameArtworkPriority()
+/** Landscape fetches have their own demand, so browsing covers does not download all backdrops. */
+internal val SharedGameLandscapePriority = GameArtworkPriority()

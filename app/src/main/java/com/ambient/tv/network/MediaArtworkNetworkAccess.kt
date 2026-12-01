@@ -11,7 +11,11 @@ import com.ambient.tv.connectivity.matchingHostEndpoint
 import com.ambient.tv.data.browse.SourceAvailability
 import com.ambient.tv.data.browse.SourceHealth
 import com.ambient.tv.data.local.AppPreferences
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -23,8 +27,8 @@ internal data class ArtworkNetworkState(val blocked: Boolean = false, val recove
         ArtworkNetworkState(blocked, recovery + if (this.blocked && !blocked) 1L else 0L)
 }
 
-internal fun artworkNetworkBlocked(networkPresent: Boolean, service: SourceHealth?, host: HostHealth?): Boolean =
-    !networkPresent || service == SourceHealth.OFFLINE || service == SourceHealth.AUTH_REQUIRED || host == HostHealth.OFFLINE
+internal fun artworkNetworkBlocked(networkPresent: Boolean, service: SourceHealth?, host: HostHealth?, pending: Boolean = false): Boolean =
+    pending || !networkPresent || service == SourceHealth.OFFLINE || service == SourceHealth.AUTH_REQUIRED || host == HostHealth.OFFLINE
 
 /** App-owned local file covers use a loopback HTTP bridge and need no active Android network. */
 internal fun artworkLoopbackHost(host: String): Boolean {
@@ -44,8 +48,10 @@ class MediaArtworkNetworkAccess @Inject constructor(
     private val availability: SourceAvailability,
     private val preferences: AppPreferences,
     private val hosts: HostConnectivity,
+    private val serverGate: Provider<com.ambient.tv.connectivity.UnreachableServerGate>,
 ) {
-    val changes = availability.changes
+    val changes get() = combine(availability.changes,
+        serverGate.get().state.map { it.pendingSystems }.distinctUntilChanged()) { health, pending -> health to pending }
 
     fun blocked(model: Any?, headers: Map<String, String> = emptyMap()): Boolean {
         val raw = model as? String ?: return false
@@ -62,7 +68,8 @@ class MediaArtworkNetworkAccess @Inject constructor(
         val service = provider?.takeUnless { explicitMediaImageCredential(url, it, headers) }?.let(availability::reportedState)
         val host = if (provider != null) hosts.health(provider)
             else matchingHostEndpoint(hosts.endpoints(), url.host, url.port)?.let { hosts.health(it.system) }
-        return artworkNetworkBlocked(networkPresent = true, service, host)
+        val pending = provider != null && provider in serverGate.get().state.value.pendingSystems
+        return artworkNetworkBlocked(networkPresent = true, service, host, pending)
     }
 }
 

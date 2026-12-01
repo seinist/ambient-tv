@@ -36,6 +36,19 @@ class GameArtworkFilesTest {
         return File(files.commit(id, GameArtworkKind.COVER, staged))
     }
 
+    @Test fun identicalArtworkRetainsIndependentOwnership() {
+        val context = storageContext(temporary.newFolder("shared-art"))
+        val files = GameArtworkFiles(context)
+        val first = image(files, "first")
+        val second = image(files, "second")
+        assertNotEquals(first.absolutePath, second.absolutePath)
+        assertArrayEquals(first.readBytes(), second.readBytes())
+        files.reconcile(setOf(second.absolutePath))
+        assertFalse(first.exists())
+        assertTrue(second.isFile)
+        assertEquals(4 to 3, files.dimensions(second.absolutePath))
+    }
+
     @Test fun committedCoverSurvivesReconciliationByANewStorageInstance() {
         val context = storageContext(temporary.newFolder("app"))
         val cover = image(GameArtworkFiles(context), "game")

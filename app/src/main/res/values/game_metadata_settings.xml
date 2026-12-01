@@ -36,4 +36,18 @@
     <string name="game_metadata_account_settings">Account &amp; access</string>
     <string name="game_metadata_account_settings_hint">Sign-in details and optional API keys</string>
     <string name="game_metadata_scope_all">These settings apply to all games.</string>
+    <string name="game_library_scan_notification">Game library scan</string>
+    <string name="game_library_global_progress">Games: %1$s</string>
+    <string name="game_library_progress_queued">%1$s · %2$d queued</string>
+    <string name="game_library_scan_retry">Retrying background scan (%1$d/2)…</string>
+    <string name="game_library_global_progress_setting">Show scan progress across Ambient TV</string>
+    <string name="game_library_global_progress_hint">Show background ROM scan progress in other browsing screens.</string>
+    <string name="game_metadata_download_backdrops">Download screenshots and backgrounds</string>
+    <string name="game_metadata_download_title_screens">Download title screens</string>
+    <string name="game_metadata_artwork_cache">Downloaded game artwork storage</string>
+    <string name="game_metadata_artwork_cache_auto">Automatic (up to 2 GiB)</string>
+    <string name="game_metadata_thumbnail_packs">Download complete Libretro thumbnail packs</string>
+    <string name="game_metadata_thumbnail_packs_hint">For large libraries (512 or more games per system). Archives can be several gigabytes; individual downloads remain available if a pack cannot be used.</string>
+    <string name="game_metadata_pack_progress">Thumbnail pack: %1$d / %2$d MiB</string>
+    <string name="game_metadata_pack_loading">Downloading thumbnail pack: %1$d MiB</string>
 </resources>

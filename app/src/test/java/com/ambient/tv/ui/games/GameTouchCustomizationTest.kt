@@ -6,7 +6,6 @@ import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.gamepad.retro.RetroInputConfig
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
-import com.ambient.tv.ui.settings.consoleArtworkVariants
 import com.ambient.tv.ui.settings.supportedConsoleArtworkIds
 import org.junit.Assert.*
 import org.junit.Test
@@ -72,7 +71,7 @@ class GameTouchCustomizationTest {
     @Test fun allConsoleTargetsRemainReachableAcrossSizeAndPositionExtremes() {
         var cases = 0
         for (system in supportedConsoleArtworkIds) {
-            for (variant in listOf("") + consoleArtworkVariants(system).map { it.first }) {
+            for (variant in listOf("") + gameTouchVariants(system).map { it.first }) {
                 for (mode in GameTouchMode.entries) {
                     for ((width, height) in listOf(320f to 380f, 393f to 520f, 480f to 700f,
                         568f to 212f, 780f to 340f, 980f to 480f)) {
@@ -162,5 +161,116 @@ class GameTouchCustomizationTest {
         narrow.press(2, direction); wide.press(2, direction)
         assertEquals(setOf(RetroPadButton.RIGHT), narrow.state.buttons)
         assertEquals(setOf(RetroPadButton.RIGHT, RetroPadButton.DOWN), wide.state.buttons)
+    }
+
+    @Test fun originalN64HasSixFaceKeysAndProjectsEveryDirectionWithoutPhantomButtons() {
+        val n64 = gameTouchPresentation("n64")
+        assertTrue(n64.n64)
+        assertEquals(6, n64.faces.size)
+        assertEquals("A", n64.labels[RetroPadButton.B])
+        assertEquals("B", n64.labels[RetroPadButton.Y])
+        val directions = mapOf(
+            RetroPadButton.X to Offset(0f, -1f),
+            RetroPadButton.A to Offset(0f, 1f),
+            RetroPadButton.L3 to Offset(-1f, 0f),
+            RetroPadButton.R3 to Offset(1f, 0f),
+        )
+        for ((key, axis) in directions) {
+            val raw = GameTouchInputState(buttons = setOf(key, RetroPadButton.B))
+            val projected = gameTouchOutputState(raw, n64, false)
+            assertEquals(setOf(RetroPadButton.B), projected.buttons)
+            assertEquals(axis, projected.rightStick)
+        }
+        val diagonal = GameTouchInputState(buttons = setOf(RetroPadButton.X, RetroPadButton.R3))
+        assertEquals(Offset(1f, -1f), gameTouchOutputState(diagonal, n64, false).rightStick)
+        assertEquals(GameTouchInputState(), gameTouchOutputState(GameTouchInputState(), n64, false))
+        val alternate = GameTouchInputState(buttons = setOf(RetroPadButton.L3, RetroPadButton.L, RetroPadButton.R))
+        val projectedAlternate = gameTouchOutputState(alternate, n64, true)
+        assertEquals(setOf(RetroPadButton.SELECT, RetroPadButton.R2), projectedAlternate.buttons)
+        assertEquals(Offset(-1f, 0f), projectedAlternate.rightStick)
+        val generic = gameTouchPresentation("n64", "retropad")
+        assertFalse(generic.n64)
+        assertEquals(diagonal, gameTouchOutputState(diagonal, generic, false))
+    }
+
+    @Test fun originalDirectionGroupsAndAnalogDefaultsAreSystemSpecific() {
+        assertEquals(GameTouchMode.HYBRID, GameTouchMode.defaultForSystem("n64"))
+        assertEquals(GameTouchMode.HYBRID, GameTouchMode.defaultForSystem("psp"))
+        assertEquals(GameTouchMode.HYBRID, GameTouchMode.defaultForSystem("dreamcast"))
+        assertEquals(GameTouchMode.DPAD, GameTouchMode.defaultForSystem("snes"))
+        assertEquals(GameTouchMode.DPAD, GameTouchMode.defaultForSystem("nds"))
+        assertEquals(GameTouchMode.ANALOG, GameTouchMode.defaultForSystem("a5200"))
+        for (system in listOf("n64", "vb", "wswan")) {
+            val p = gameTouchPresentation(system)
+            assertEquals(6, p.faces.size)
+            assertEquals(6, p.faceGrid.values.toSet().size)
+            assertTrue(listOf("▲", "▼", "◀", "▶").all { it in p.labels.values })
+        }
+        val wiiu = gameTouchPresentation("wiiu")
+        assertEquals("ZL", wiiu.labels[RetroPadButton.L2])
+        assertEquals("ZR", wiiu.labels[RetroPadButton.R2])
+    }
+
+    @Test fun controllerProfileInheritanceAndBackupRoundTripPreserveExplicitOriginal() {
+        val gameKey = "game/save-key"
+        val defaults = RetroInputConfig().withTouchVariant(null, variant = "retropad")
+        assertEquals("retropad", defaults.touchVariant("n64"))
+        val system = defaults.withTouchVariant("n64", variant = "auto")
+        assertEquals("auto", system.touchVariant("n64", gameKey))
+        assertEquals("retropad", system.touchVariant("snes"))
+        val game = system.withTouchVariant("n64", gameKey, "retropad")
+        assertEquals("retropad", game.touchVariant("n64", gameKey))
+        assertEquals("auto", game.touchVariant("n64", "other"))
+        assertEquals(game, RetroInputConfig.decode(game.encode()))
+        assertEquals("auto", game.withTouchVariant("n64", gameKey, "").touchVariant("n64", gameKey))
+        assertEquals("retropad", system.withTouchVariant("n64", variant = "").touchVariant("n64"))
+    }
+
+    @Test fun originalDualAnalogPadsRetainDigitalDirectionAndBothAnalogAxes() {
+        for (system in listOf("psx", "ps2", "gamecube", "wiiu")) {
+            val p = gameTouchPresentation(system)
+            assertTrue(system, p.dualDpad)
+            for ((width, height) in listOf(360f to 460f, 800f to 360f, 568f to 212f)) {
+                val layout = if (width < height) gameTouchLayout(GameTouchMode.DUAL, width, height, true,
+                    presentation = p) else gamePlayerLandscapeLayout(GameTouchMode.DUAL, width, height, 4f / 3f,
+                    true, presentation = p).controls
+                val dpad = layout.dpad!!
+                val left = layout.leftStick!!
+                val right = layout.rightStick!!
+                assertFalse(dpad.overlaps(left))
+                assertFalse(dpad.overlaps(right))
+                assertFalse(left.overlaps(right))
+                val input = GameTouchInput(layout)
+                input.press(1, dpad.center + Offset(0f, -dpad.height * .4f))
+                input.press(2, left.center + Offset(left.width * .4f, 0f))
+                input.press(3, right.center + Offset(0f, right.height * .4f))
+                assertTrue(RetroPadButton.UP in input.state.buttons)
+                assertTrue(input.state.leftStick.x > 0f)
+                assertTrue(input.state.rightStick.y > 0f)
+                input.clear()
+                assertEquals(GameTouchInputState(), input.state)
+            }
+        }
+        assertFalse(gameTouchPresentation("gamecube", "retropad").dualDpad)
+    }
+
+    @Test fun variantDefaultsAndSpecialControllerButtonsFollowTheCoreContract() {
+        assertEquals("sms", gameTouchVariant("megadrive", "auto", "game.sms"))
+        assertEquals("gg", gameTouchVariant("megadrive", "auto", "game.gg"))
+        assertEquals("md6", gameTouchVariant("megadrive", "md6", "game.sms"))
+        assertEquals(GameTouchMode.DPAD, gameTouchPresentation("psx", "digital").preferredMode)
+        assertFalse(gameTouchPresentation("psx", "digital").dualDpad)
+        assertEquals(GameTouchMode.DUAL, gameTouchPresentation("n3ds", "new3ds").preferredMode)
+        assertEquals("ZL", gameTouchPresentation("n3ds", "new3ds").labels[RetroPadButton.L2])
+        assertEquals("Home", gameTouchPresentation("wii", "remote").labels[RetroPadButton.R3])
+        assertEquals("C", gameTouchPresentation("wii", "nunchuk").labels[RetroPadButton.X])
+        assertEquals("Keypad", gameTouchPresentation("a5200", "osk").labels[RetroPadButton.L])
+        assertEquals("9", gameTouchPresentation("a5200", "keymap").labels[RetroPadButton.L])
+        assertEquals("Fire 1", gameTouchPresentation("a5200").labels[RetroPadButton.A])
+        for (system in listOf("c64", "c128", "vic20", "plus4", "pet", "cbm2")) {
+            val p = gameTouchPresentation(system)
+            assertTrue(p.digitalJoystick)
+            assertEquals("Keyboard", p.labels[RetroPadButton.SELECT])
+        }
     }
 }

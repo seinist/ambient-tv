@@ -7,7 +7,6 @@ import android.hardware.display.DisplayManager
 import android.view.Display
 import androidx.media3.common.C
 import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.core.content.getSystemService
 
 data class HdrOutputAssessment(
@@ -25,6 +24,11 @@ object HdrSupport {
     fun displayStandards(context: Context): Set<HdrStandard> {
         val displayManager = context.getSystemService<DisplayManager>() ?: return emptySet()
         val display = displayManager.getDisplay(Display.DEFAULT_DISPLAY) ?: return emptySet()
+        return displayStandards(display)
+    }
+
+    /** Use the attached display rather than assuming it is the default display. */
+    fun displayStandards(display: Display): Set<HdrStandard> {
         val types = enabledHdrTypes(display)
         return buildSet {
             if (Display.HdrCapabilities.HDR_TYPE_HDR10 in types) add(HdrStandard.HDR10)
@@ -70,8 +74,7 @@ object HdrSupport {
 
     fun sourceStandard(format: Format?): HdrStandard? {
         if (format == null) return null
-        if (format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
-            format.codecs.orEmpty().split(',').any { it.trim().startsWith("dvhe", true) || it.trim().startsWith("dvh1", true) }) {
+        if (RendererCapabilityPolicy.isDolbyVision(format.codecs, format.sampleMimeType, null)) {
             return HdrStandard.DOLBY_VISION
         }
         return when (format.colorInfo?.colorTransfer) {
@@ -85,8 +88,7 @@ object HdrSupport {
     fun sourceStandard(codec: String?, dynamicRange: String?): HdrStandard? {
         val value = listOfNotNull(codec, dynamicRange).joinToString(" ").lowercase()
         return when {
-            value.contains("dolby vision") || value.contains("dolbyvision") ||
-                value.contains("dovi") || value.contains("dvhe") -> HdrStandard.DOLBY_VISION
+            RendererCapabilityPolicy.isDolbyVision(codec, dynamicRange, null) -> HdrStandard.DOLBY_VISION
             value.contains("hdr10+") || value.contains("hdr10plus") -> HdrStandard.HDR10_PLUS
             value.contains("hlg") -> HdrStandard.HLG
             value.contains("hdr") -> HdrStandard.HDR10

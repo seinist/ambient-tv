@@ -18,6 +18,10 @@ data class SettingsBackupExtras(
 
 @Serializable
 data class PortableSettingsExtras(
+    val handheldVideoZoomGestures: Boolean? = null,
+    val handheldVideoZoomSnap: Boolean? = null,
+    val handheldVideoAutoFill: Boolean? = null,
+    val handheldVideoKeepZoom: Boolean? = null,
     val allContinueSystems: Set<String>? = null,
     val filterBarShown: Boolean? = null,
     val launcherIntegrationEnabled: Boolean? = null,
@@ -30,8 +34,30 @@ data class PortableSettingsExtras(
     val lyricsVisible: Boolean? = null,
     val lyricsOnlineEnabled: Boolean? = null,
     val frameDropOverlayHistory: Boolean? = null,
+    val performanceOsdEnabled: Boolean? = null,
+    val performanceOsdMode: Int? = null,
+    val performanceOsdLevel: Int? = null,
+    val gameFrameDiagnosticsMode: Int? = null,
+    val performanceOsdPosition: Int? = null,
+    val statisticsCardPositions: Set<String>? = null,
+    val statisticsCardLevels: Set<String>? = null,
+    val statisticsCardMetrics: Set<String>? = null,
+    val statisticsCardActivation: Set<String>? = null,
+    val statisticsCardOptions: Set<String>? = null,
+    val statisticsProfiles: Set<String>? = null,
+    val performanceOsdOpacity: Int? = null,
+    val performanceGraphWindowSeconds: Int? = null,
+    val performanceGraphSmooth: Boolean? = null,
+    val performanceGraphAutoScale: Boolean? = null,
+    val performanceGraphCpu: Boolean? = null,
+    val performanceGraphMetric: String? = null,
+    val performanceOsdInterval: Long? = null,
     /** Opt-in Next Up layout. Omitted by old backups; keeps the receiving device's choice. */
     val nextUpMinimalEnabled: Boolean? = null,
+    val youtubeNextUpStillWatching: Int? = null,
+    val nextUpConfirmationTimeoutSeconds: Int? = null,
+    val smartTubeNextUp: SourceNextUpSettings? = null,
+    val monogramNextUp: MonogramNextUpSettings? = null,
     /** Opt-in UI navigation transition. Null from old/partial backups preserves the receiver. */
     val viewTransitionStyleKey: String? = null,
     /** Null from old/partial backups keeps the receiver's mouse pointer timeout. */
@@ -60,6 +86,9 @@ data class PortableSettingsExtras(
 data class DeviceSettingsExtras(
     val imageCacheMb: Int? = null,
     val cardImages1080: Boolean? = null,
+    /** Explicit device tuning; old/partial backups preserve the receiving device. */
+    val vlcExperimentalFeaturesEnabled: Boolean? = null,
+    val vlcHdrGpuEnabled: Boolean? = null,
 )
 
 @Serializable

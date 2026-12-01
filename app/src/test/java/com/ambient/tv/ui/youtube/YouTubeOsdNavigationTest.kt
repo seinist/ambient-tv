@@ -9,10 +9,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -192,9 +195,9 @@ class YouTubeOsdNavigationTest {
 
     @Test fun navigationButtonsStayVisibleAndCallOnlyAvailableActionsForEveryRendererLabel() {
         val fixture = mount()
-        previousButton().assertIsDisplayed().performClick()
+        previousButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         restartButton().assertDoesNotExist()
-        nextButton().assertIsDisplayed().performClick()
+        nextButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         rule.runOnIdle {
             assertEquals(0, fixture.restarts)
             assertEquals(0, fixture.previousVideos)
@@ -219,9 +222,9 @@ class YouTubeOsdNavigationTest {
         }
 
         rule.runOnIdle { fixture.model.value = fixture.model.value.copy(itemControls = PlaybackItemControls()) }
-        // Disabled TV controls deliberately remain focusable; clicks must have no effect.
-        previousButton().assertIsDisplayed().performClick()
-        nextButton().assertIsDisplayed().performClick()
+        // Disabled TV controls remain visible but have no active click target.
+        previousButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
+        nextButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         rule.runOnIdle {
             assertEquals(0, fixture.restarts)
             assertEquals(3, fixture.previousVideos)
@@ -317,14 +320,14 @@ class YouTubeOsdNavigationTest {
                 restart = { fixture.restarts++ }, previous = null, hasPreviousItem = true,
             ))
         }
-        previousButton().assertIsDisplayed().performClick()
+        previousButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         restartButton().assertDoesNotExist()
         rule.runOnIdle {
             assertEquals(3, fixture.previousVideos)
             assertEquals(0, fixture.restarts)
             fixture.model.value = fixture.model.value.copy(itemControls = PlaybackItemControls(restart = { fixture.restarts++ }))
         }
-        previousButton().assertIsDisplayed().performClick()
+        previousButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         restartButton().assertDoesNotExist()
         rule.runOnIdle {
             assertEquals(0, fixture.restarts)
@@ -424,5 +427,29 @@ class YouTubeOsdNavigationTest {
         restartButton().assertDoesNotExist()
         previousButton().assertDoesNotExist()
         nextButton().assertDoesNotExist()
+    }
+    @Test fun seekButtonsStayVisibleAndRejectActionsAtTimelineBounds() {
+        val fixture = mount()
+        val deltas = mutableListOf<Long>()
+        val jump = (com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(10_000L) / 1_000L).toInt().coerceAtLeast(1)
+        val back = rule.onNodeWithContentDescription(rule.activity.getString(R.string.player_seek_back, jump))
+        val forward = rule.onNodeWithContentDescription(rule.activity.getString(R.string.player_seek_forward, jump))
+        rule.runOnIdle {
+            fixture.model.value = fixture.model.value.copy(position = 0L, duration = 120_000L, onSeek = { deltas += it })
+        }
+        back.assertIsDisplayed().assertIsNotEnabled()
+        forward.assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertTrue(deltas.single() > 0L)
+            fixture.model.value = fixture.model.value.copy(position = 120_000L)
+        }
+        forward.assertIsDisplayed().assertIsNotEnabled()
+        back.assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertTrue(deltas.last() < 0L)
+            fixture.model.value = fixture.model.value.copy(canSeek = false)
+        }
+        back.assertIsNotEnabled()
+        forward.assertIsNotEnabled()
     }
 }

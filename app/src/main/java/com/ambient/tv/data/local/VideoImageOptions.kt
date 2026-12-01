@@ -113,7 +113,7 @@ object VideoImageCatalog {
     val media3Sharpening = setOf("off", "light", "medium", "strong", "cas", "adaptive")
     val media3Deband = strengths
     val toneMapping = setOf("auto", "bt.2390", "reinhard", "hable", "mobius", "clip")
-    val svpModes = setOf("off", "light", "balanced", "quality")
+    val svpModes = setOf("off", "light", "balanced", "quality", "adaptive")
     val colorMatrix = setOf("auto", "601_to_709", "709_to_601")
 }
 
@@ -142,6 +142,10 @@ data class SvpOptions(
     val maxHeight: Int = 1080,
     /** Interpolate only sources up to 30 fps (film and TV), not 50/60 fps video. */
     val filmOnly: Boolean = true,
+    /** Experimental GPU-only decoder transport; old profiles default to copy-back. */
+    val hardwareResident: Boolean = false,
+    /** Explicitly opt in to a full first playback followed by automatic HDR10+ replay. */
+    val hdrTwoPass: Boolean = false,
 ) {
     fun normalized() = copy(
         rateDivisor = rateDivisor.takeIf { it in 1..3 } ?: 1,
@@ -204,6 +208,8 @@ data class MpvImageOptions(
      * decoder/driver converted with the SD matrix (red, too warm), "709_to_601" the reverse.
      */
     val colorMatrix: String = "auto",
+    /** Decoder-to-renderer transport preference; applied when opening playback. */
+    val frameTransport: String = "auto",
 ) {
     fun normalized(): MpvImageOptions {
         val safeScaler = scaler.takeIf { it in VideoImageCatalog.mpvScalers } ?: "lanczos"
@@ -224,8 +230,19 @@ data class MpvImageOptions(
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",
+            frameTransport = normalizeFrameTransport(frameTransport),
         )
     }
+}
+
+internal fun normalizeFrameTransport(value: String): String =
+    value.takeIf { it in setOf("auto", "resident", "copy") } ?: "auto"
+
+/** Auto preserves the user's legacy SVP choice; explicit transport applies to both. */
+internal fun SvpOptions.withFrameTransport(transport: String): SvpOptions = when (normalizeFrameTransport(transport)) {
+    "resident" -> copy(hardwareResident = true)
+    "copy" -> copy(hardwareResident = false)
+    else -> this
 }
 
 @Serializable
@@ -240,8 +257,10 @@ data class VlcImageOptions(
     val gamma: Int = 0,
     val svpMode: String = "off",
     val svp: SvpOptions = SvpOptions(),
+    val frameTransport: String = "auto",
 ) {
     fun normalized() = copy(
+        frameTransport = normalizeFrameTransport(frameTransport),
         svp = svp.normalized(),
         svpMode = normalizeSvpMode(svpMode),
         scaler = scaler.takeIf { it in VideoImageCatalog.vlcScalers } ?: "bilinear",

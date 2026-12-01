@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.ui.performance.PerformanceOsd
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -82,7 +83,9 @@ fun SpotifyPlayerScreen(onBack: (String?) -> Unit, viewModel: SpotifyPlayerViewM
     }.collectAsState(initial = viewModel.state.value.current?.id)
     var lastTrackId by remember { mutableStateOf(trackId) }
     SideEffect { if (trackId != null) lastTrackId = trackId }
-    com.ambient.tv.ui.player.PersistentPlayerChrome(viewModel) {
+    com.ambient.tv.ui.player.PersistentPlayerChrome(viewModel, observeMediaPerformanceIdentity = false) {
+        val chrome = com.ambient.tv.ui.player.LocalPlayerChromeState.current
+        SideEffect { chrome?.panels?.performanceSession?.observeItem(trackId) }
         SpotifyPlayerContent({ onBack(lastTrackId) }, viewModel)
     }
 }
@@ -236,6 +239,14 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 onSeekForward = { seekBy(viewModel.seekJumpMs) },
             )
         }
+        PerformanceOsd(mediaPlayback = false, draw = track != null && panel != UnifiedPlayerPanel.DETAILS,
+            externalContent = { level ->
+                if (level >= 1) {
+                    com.ambient.tv.ui.performance.PerformanceLine(
+                        stringResource(R.string.settings_spotify_audio_quality),
+                        stringResource(R.string.unit_kbps, com.ambient.tv.ui.player.videoImagePreferences(androidx.compose.ui.platform.LocalContext.current).spotifyBitrateKbps))
+                }
+            })
         PlayerOverlayVisibility(visible = controlsVisible) {
             ReferencePlayerOverlayBackground()
             ReferencePlayerClock(
@@ -274,7 +285,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 PlayerControlBar(
                     player = com.ambient.tv.ui.player.OsdPlayer.SPOTIFY,
                     leftContent = {
-                        PlayerIconButton(Icons.Default.SkipPrevious, stringResource(R.string.spotify_previous), viewModel::previous, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
+                        PlayerIconButton(Icons.Default.SkipPrevious, stringResource(R.string.spotify_previous), viewModel::previous, enabled = state.canSkipPrevious, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
                         PlayerIconButton(
                             if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                             stringResource(if (state.playing) R.string.spotify_pause else R.string.player_play),
@@ -283,7 +294,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                             primary = true,
                         )
                         PlayerIconButton(Icons.Default.Stop, stringResource(R.string.player_stop), { viewModel.stop(); onBack() }, osd = com.ambient.tv.ui.player.OsdButton.STOP)
-                        PlayerIconButton(Icons.Default.SkipNext, stringResource(R.string.spotify_next), viewModel::next, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
+                        PlayerIconButton(Icons.Default.SkipNext, stringResource(R.string.spotify_next), viewModel::next, enabled = state.canSkipNext, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
                     },
                     rightContent = {
                         PlayerExitButton(onBack)

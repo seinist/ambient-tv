@@ -1192,7 +1192,8 @@ fun SettingsScreen(
                             item { SettingsSubheader(stringResource(R.string.settings_section_general_next_title)) }
                             item {
                                 SettingsGroup(
-                                    subtitle = MediaSystem.renamedAll(stringResource(R.string.settings_next_up_subtitle)),
+                                    title = MediaSystem.renamedAll(stringResource(R.string.settings_next_up_library_group)),
+                                    subtitle = stringResource(R.string.settings_next_up_subtitle),
                                 ) {
                                     TvSettingRow(
                                         title = stringResource(R.string.settings_next_up_enabled),
@@ -1253,6 +1254,19 @@ fun SettingsScreen(
                                                     ))
                                                 }
                                             })
+                                        }
+                                        if ((uiState.nextUpAutoplayEpisodes || uiState.nextUpAutoplayCollections) && uiState.nextUpStillWatchingEpisodes > 0) {
+                                            SettingsSelect(
+                                                label = stringResource(R.string.settings_next_up_confirmation_timeout),
+                                                options = listOf(10, 30, 60, 120, 0).map { seconds ->
+                                                    SettingsSelectOption(
+                                                        text = if (seconds == 0) stringResource(R.string.settings_next_up_confirmation_unlimited)
+                                                            else stringResource(R.string.settings_next_up_confirmation_seconds, seconds),
+                                                        selected = uiState.nextUp.confirmationTimeoutSeconds == seconds,
+                                                        onClick = { viewModel.onNextUpConfirmationTimeoutChanged(seconds) },
+                                                    )
+                                                },
+                                            )
                                         }
                                     }
                                 }

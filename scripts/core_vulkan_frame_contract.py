@@ -1,0 +1,343 @@
+"""Pinned core Vulkan source contracts for Ambient's optional direct shader path.
+
+Only the exported presentation image is modified. An older frontend ignores
+the private descriptor and continues to receive standard set_image callbacks.
+"""
+from pathlib import Path
+
+COMMAND = "0x24154u"
+DESCRIPTOR = """
+namespace {
+struct AmbientVulkanFrameSource {
+    uint32_t version, size;
+    VkImage image;
+    VkImageView view;
+    VkFormat backingFormat;
+    uint32_t width, height;
+    VkImageUsageFlags usage;
+    uint32_t mipLevels, arrayLayers;
+    VkSampleCountFlagBits samples;
+};
+}
+"""
+
+def replace(source, old, new, label):
+    if source.count(old) != 1:
+        raise ValueError(f"{label}: pinned source anchor changed")
+    return source.replace(old, new)
+
+def require(source, markers, label):
+    if any(source.count(marker) != 1 for marker in markers):
+        raise ValueError(f"{label}: pinned allocation contract changed")
+
+def prepare_swanstation(root):
+    header = root / "src/common/vulkan/texture.h"
+    implementation = root / "src/common/vulkan/texture.cpp"
+    presentation = root / "src/core/gpu_hw_vulkan.cpp"
+    display_header = root / "src/core/gpu_hw_vulkan.h"
+    h, c, p, d = (f.read_text() for f in (header, implementation, presentation, display_header))
+    h = replace(h, "VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage);",
+        "VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage, VkImageCreateFlags flags = 0);",
+        "SwanStation texture declaration")
+    c = replace(c, "VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage)\n{",
+        "VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage, VkImageCreateFlags flags)\n{",
+        "SwanStation texture definition")
+    c = replace(c, "VkImageCreateInfo image_info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,\n                                  nullptr,\n                                  0,",
+        "VkImageCreateInfo image_info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,\n                                  nullptr,\n                                  flags,",
+        "SwanStation allocation flags")
+    require(p, (
+        "static constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |\n                                             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;",
+        "m_frame_view.create_info.format = FRAMEBUFFER_FORMAT;",
+        "m_frame_view.create_info.subresourceRange = range;",
+        "m_frame_texture.TransitionToLayout(cmdbuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);",
+    ), "SwanStation")
+    p = replace(p,
+        "m_frame_texture.Create(width, height, 1, 1, FRAMEBUFFER_FORMAT, VK_SAMPLE_COUNT_1_BIT, view_type, tiling, usage)",
+        "m_frame_texture.Create(width, height, 1, 1, FRAMEBUFFER_FORMAT, VK_SAMPLE_COUNT_1_BIT, view_type, tiling, usage, VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT)",
+        "SwanStation exported image")
+    p = replace(p, '#include <cstring>\n', '#include <cstring>\n' + DESCRIPTOR + C_LEASE_DESCRIPTOR, "SwanStation frame descriptor")
+    anchor = "  m_ri->set_image(m_ri->handle, &m_frame_view, 0, nullptr, VK_QUEUE_FAMILY_IGNORED);"
+    p = replace(p, anchor, anchor + """
+  if (g_retro_environment_callback) {
+    AmbientVulkanFrameSource proof {
+      1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameSource)),
+      m_frame_texture.GetImage(), m_frame_view.image_view, FRAMEBUFFER_FORMAT,
+      m_frame_texture.GetWidth(), m_frame_texture.GetHeight(),
+      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+          VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+      1u, 1u, VK_SAMPLE_COUNT_1_BIT
+    };
+    if (g_retro_environment_callback(0x24154u, &proof)) {
+      AmbientVulkanFrameLease lease {
+        1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameLease)),
+        proof.image, proof.view, &m_ambient_frames[m_ambient_frame_index],
+        +[](void* token) { ++static_cast<AmbientFrameSlot*>(token)->pins; },
+        +[](void* token) { --static_cast<AmbientFrameSlot*>(token)->pins; }
+      };
+      (void)g_retro_environment_callback(0x24155u, &lease);
+    }
+  }""", "SwanStation per-frame source proof")
+    # Two stable slots, one retained image at most. Rotate only when the
+    # frontend actually pins the previous frame. Stock frontends keep using
+    # slot zero with no extra allocation. Never render into a pinned slot.
+    d = replace(d, """  Vulkan::Texture m_frame_texture;
+  retro_vulkan_image m_frame_view = {};
+  VkFramebuffer m_frame_framebuffer = VK_NULL_HANDLE;""", """  struct AmbientFrameSlot {
+    Vulkan::Texture texture;
+    retro_vulkan_image view = {};
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    unsigned pins = 0;
+  };
+  std::array<AmbientFrameSlot, 2> m_ambient_frames;
+  unsigned m_ambient_frame_index = 0;""", "SwanStation presentation slots")
+    p = replace(p, """  Vulkan::Util::SafeDestroyFramebuffer(m_frame_framebuffer);
+  m_frame_texture.Destroy();""", """  for (auto& frame : m_ambient_frames) {
+    Vulkan::Util::SafeDestroyFramebuffer(frame.framebuffer);
+    frame.texture.Destroy();
+    frame.view = {};
+  }
+  m_ambient_frame_index = 0;""", "SwanStation presentation retirement")
+    p = replace(p, """  if (m_frame_texture.GetWidth() == width && m_frame_texture.GetHeight() == height)
+    return true;""", """  if (m_ambient_frames[m_ambient_frame_index].pins) {
+    const unsigned alternate = 1u - m_ambient_frame_index;
+    if (m_ambient_frames[alternate].pins) return false;
+    m_ambient_frame_index = alternate;
+  }
+  if (m_frame_texture.GetWidth() == width && m_frame_texture.GetHeight() == height &&
+      m_frame_framebuffer != VK_NULL_HANDLE)
+    return true;""", "SwanStation unpinned frame selection")
+    p = replace(p, """  g_vulkan_context->DeferFramebufferDestruction(m_frame_framebuffer);
+  m_frame_texture.Destroy(true);""", """  // DeferFramebufferDestruction takes the handle by value. Detach it
+  // before a fallible allocation so retry/teardown cannot retire it twice.
+  if (m_frame_framebuffer != VK_NULL_HANDLE)
+    g_vulkan_context->DeferFramebufferDestruction(m_frame_framebuffer);
+  m_frame_framebuffer = VK_NULL_HANDLE;
+  m_frame_view = {};
+  m_frame_texture.Destroy(true);""", "SwanStation transactional resize retirement")
+    for field, member in (("m_frame_texture", "texture"), ("m_frame_view", "view"),
+                          ("m_frame_framebuffer", "framebuffer")):
+        p = p.replace(field, "m_ambient_frames[m_ambient_frame_index]." + member)
+    for f, source in ((header,h),(implementation,c),(presentation,p),(display_header,d)):
+        f.write_text(source)
+
+def prepare_flycast(root):
+    header = root / "core/rend/vulkan/texture.h"
+    implementation = root / "core/rend/vulkan/texture.cpp"
+    presentation = root / "core/rend/vulkan/vk_context_lr.cpp"
+    context_header = root / "core/rend/vulkan/vk_context_lr.h"
+    h, c, p, d = (f.read_text() for f in (header, implementation, presentation, context_header))
+    # Transfer-source usage is mandatory for exported libretro images.
+    # It does not imply a CPU staging buffer; that is an independent request.
+    h = replace(h,
+        'void Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name = "");',
+        'void Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name = "", bool readback = true, vk::ImageCreateFlags flags = {});',
+        "Flycast attachment declaration")
+    c = replace(c,
+        "void FramebufferAttachment::Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name)",
+        "void FramebufferAttachment::Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name, bool readback, vk::ImageCreateFlags flags)",
+        "Flycast attachment definition")
+    # Restrict replacements to the attachment method, not unrelated textures.
+    start = c.index("void FramebufferAttachment::Init(")
+    end = c.index("void TextureCache::Cleanup()", start)
+    body = c[start:end]
+    body = replace(body, "if (usage & vk::ImageUsageFlagBits::eTransferSrc)",
+        "if (readback && (usage & vk::ImageUsageFlagBits::eTransferSrc))",
+        "Flycast optional CPU staging")
+    body = replace(body,
+        "vk::ImageCreateInfo imageCreateInfo(vk::ImageCreateFlags(), vk::ImageType::e2D, format, vk::Extent3D(extent, 1), 1, 1, vk::SampleCountFlagBits::e1,",
+        "vk::ImageCreateInfo imageCreateInfo(flags, vk::ImageType::e2D, format, vk::Extent3D(extent, 1), 1, 1, vk::SampleCountFlagBits::e1,",
+        "Flycast allocation flags")
+    require(body, ("vk::ImageTiling::eOptimal, usage,", "vk::ImageViewType::e2D,",
+        "vk::ImageSubresourceRange(depth ? vk::ImageAspectFlagBits::eDepth : vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1)"), "Flycast attachment")
+    c = c[:start] + body + c[end:]
+    p = replace(p, '#include <set>\n', '#include <set>\n#include <stdexcept>\nextern retro_environment_t environ_cb;\n' + DESCRIPTOR + C_LEASE_DESCRIPTOR,
+        "Flycast frame descriptor")
+    p = replace(p,
+        'vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,\n\t\t\t\t"COLOR ATTACHMENT " + std::to_string(currentImage));',
+        'vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferSrc,\n\t\t\t\t"COLOR ATTACHMENT " + std::to_string(currentImage), false, vk::ImageCreateFlagBits::eMutableFormat);',
+        "Flycast exported image usage")
+    require(p, ("retro_image.create_info.format = VK_FORMAT_R8G8B8A8_UNORM;",
+        "retro_image.image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;",
+        "retro_image.create_info.subresourceRange.levelCount = 1;"), "Flycast frame view")
+    anchor = "\tretro_render_if->set_image(retro_render_if->handle, &retro_image, 0, nullptr, vk::QueueFamilyIgnored);"
+    p = replace(p, anchor, anchor + """
+    if (environ_cb) {
+        const auto actualExtent = colorAttachments[GetCurrentImageIndex()]->getExtent();
+        AmbientVulkanFrameSource proof {
+            1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameSource)),
+            retro_image.create_info.image, retro_image.image_view, VK_FORMAT_R8G8B8A8_UNORM,
+            actualExtent.width, actualExtent.height,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+            1u, 1u, VK_SAMPLE_COUNT_1_BIT
+        };
+        if (environ_cb(0x24154u, &proof)) {
+            AmbientVulkanFrameLease lease {
+                1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameLease)),
+                proof.image, proof.view, colorAttachments[GetCurrentImageIndex()].get(),
+                +[](void* token) { ++static_cast<FramebufferAttachment*>(token)->ambientPins; },
+                +[](void* token) { --static_cast<FramebufferAttachment*>(token)->ambientPins; }
+            };
+            (void)environ_cb(0x24155u, &lease);
+        }
+    }""", "Flycast per-frame source proof")
+    h = replace(h, "class FramebufferAttachment\n{\npublic:\n",
+        "class FramebufferAttachment\n{\npublic:\n\tunsigned ambientPins = 0;\n",
+        "Flycast stable image token")
+    d = replace(d, "\tstd::vector<std::unique_ptr<FramebufferAttachment>> colorAttachments;",
+        """\tstd::vector<std::unique_ptr<FramebufferAttachment>> colorAttachments;
+    // At most one extra presentation attachment, allocated only if the
+    // frontend retained the current sync-index image.
+    std::unique_ptr<FramebufferAttachment> ambientAlternateAttachment;
+    vk::UniqueFramebuffer ambientAlternateFramebuffer;""", "Flycast alternate scanout")
+    p = replace(p, """\tif (colorAttachments[currentImage])
+\t{
+\t\tvk::Extent2D caExtent = colorAttachments[currentImage]->getExtent();""",
+        """    if (colorAttachments[currentImage] && colorAttachments[currentImage]->ambientPins) {
+        if (ambientAlternateAttachment && ambientAlternateAttachment->ambientPins)
+            throw std::runtime_error("Both presentation attachments retained");
+        // Preserve the pinned VkImage/View and its framebuffer. Only an
+        // unpinned attachment may be selected, resized or put in flight.
+        std::swap(colorAttachments[currentImage], ambientAlternateAttachment);
+        std::swap(framebuffers[currentImage], ambientAlternateFramebuffer);
+    }
+\tif (colorAttachments[currentImage])
+\t{
+\t\tvk::Extent2D caExtent = colorAttachments[currentImage]->getExtent();""",
+        "Flycast unpinned attachment selection")
+    p = replace(p, "\tframebuffers.clear();\n\tcolorAttachments.clear();",
+        "\tframebuffers.clear();\n    ambientAlternateFramebuffer.reset();\n\tcolorAttachments.clear();\n    ambientAlternateAttachment.reset();",
+        "Flycast retire extra attachment before allocator")
+    for f, source in ((header,h),(implementation,c),(presentation,p),(context_header,d)):
+        f.write_text(source)
+
+
+# The C cores expose their live allocation metadata, so no extra image allocation
+# or guessed usage flags are needed. Keep this v1 proof restricted to SDR.
+C_DESCRIPTOR = DESCRIPTOR.replace("namespace {\n", "").removesuffix("}\n")
+C_LEASE_DESCRIPTOR = """
+struct AmbientVulkanFrameLease {
+    uint32_t version, size;
+    VkImage image;
+    VkImageView view;
+    void *token;
+    void (*retain)(void *);
+    void (*release)(void *);
+};
+"""
+
+def prepare_parallel_n64(root):
+    path = root / "mupen64plus-video-paraLLEl/parallel.c"
+    source = path.read_text()
+    source = replace(source, "extern retro_environment_t environ_cb;\n",
+                     "extern retro_environment_t environ_cb;\n" + C_DESCRIPTOR + C_LEASE_DESCRIPTOR,
+                     "ParaLLEl N64 descriptor")
+    # Callbacks must be defined after the core's image type is available.
+    # The existing VI image pool excludes any externally referenced image.
+    anchor_hold = "static void hold(granite_image_t **slot, granite_image_t *image)"
+    source = replace(source, anchor_hold, """
+static void ambient_vi_retain(void *p) { granite_image_ref((granite_image_t *)p); }
+static void ambient_vi_release(void *p) { granite_image_unref((granite_image_t *)p); }
+""" + anchor_hold, "ParaLLEl VI image ownership")
+    anchor = "vulkan->set_image(vulkan->handle, &retro_images[index], 0, NULL, VK_QUEUE_FAMILY_IGNORED);"
+    if source.count(anchor) != 2:
+        raise ValueError("ParaLLEl N64: pinned frame callbacks changed")
+    source = source.replace(anchor, anchor + """
+    if (environ_cb && image->view &&
+        image->info.type == VK_IMAGE_TYPE_2D && image->info.depth == 1 &&
+        image->info.format == VK_FORMAT_R8G8B8A8_UNORM &&
+        image->view->info.format == image->info.format &&
+        image->view->info.base_level == 0 && image->view->info.base_layer == 0 &&
+        image->view->info.view_type == VK_IMAGE_VIEW_TYPE_2D) {
+        struct AmbientVulkanFrameSource proof = {
+            1u, (uint32_t)sizeof(struct AmbientVulkanFrameSource),
+            image->image, retro_images[index].image_view, image->info.format,
+            image->info.width, image->info.height, image->info.usage,
+            image->info.levels, image->info.layers, image->info.samples
+        };
+        if (environ_cb(0x24154u, &proof)) {
+            struct AmbientVulkanFrameLease lease = {
+                1u, (uint32_t)sizeof(struct AmbientVulkanFrameLease),
+                proof.image, proof.view, image, ambient_vi_retain, ambient_vi_release
+            };
+            (void)environ_cb(0x24155u, &lease);
+        }
+    }""")
+    path.write_text(source)
+
+def prepare_beetle_psx(root):
+    path = root / "rhi/rhi_lib_vulkan.c"
+    source = path.read_text()
+    # The pinned scanout cache only recycles an image when it is its sole
+    # owner. An extra reference therefore protects both lifetime and pixels.
+    require(source, ("if (c->reference_count.count != 1)\n         continue;",
+        "static void image_add_reference(struct Image *self) { counter_add_ref(&self->reference_count); }",
+        "static void image_release_reference(struct Image *self);"), "Beetle PSX retained scanout")
+    lease = """
+struct AmbientVulkanFrameLease {
+    uint32_t version, size;
+    VkImage image;
+    VkImageView view;
+    void *token;
+    void (*retain)(void *);
+    void (*release)(void *);
+};
+"""
+    source = replace(source, '#include "libretro_vulkan.h"\n',
+                     '#include "libretro_vulkan.h"\n' + C_DESCRIPTOR + lease,
+                     "Beetle PSX descriptor")
+    release = "static void image_release_reference(struct Image *self);"
+    source = replace(source, release, release + """
+static void ambient_scanout_retain(void *p) { image_add_reference((struct Image *)p); }
+static void ambient_scanout_release(void *p) { image_release_reference((struct Image *)p); }
+""", "Beetle PSX scanout reference callbacks")
+    anchor = "vulkan->set_image(vulkan->handle, image, 0,\n         NULL, VK_QUEUE_FAMILY_IGNORED);"
+    source = replace(source, anchor, anchor + """
+   if (environ_cb && !show_vram) {
+      const ImageCreateInfo *info = image_get_create_info(ih_get(&scanout));
+      const ImageViewCreateInfo *view = imageview_get_create_info(image_get_view(ih_get(&scanout)));
+      if (info->type == VK_IMAGE_TYPE_2D && info->depth == 1 &&
+          ((!psx_hdr_active && info->format == VK_FORMAT_R8G8B8A8_UNORM) ||
+           (psx_hdr_active && !psx_hdr_scrgb &&
+              (info->format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
+               info->format == VK_FORMAT_R16G16B16A16_SFLOAT)) ||
+           (psx_hdr_active && psx_hdr_scrgb &&
+              info->format == VK_FORMAT_R16G16B16A16_SFLOAT)) &&
+          view->format == info->format && view->base_level == 0 && view->base_layer == 0 &&
+          (view->swizzle.r == VK_COMPONENT_SWIZZLE_R || view->swizzle.r == VK_COMPONENT_SWIZZLE_IDENTITY) &&
+          (view->swizzle.g == VK_COMPONENT_SWIZZLE_G || view->swizzle.g == VK_COMPONENT_SWIZZLE_IDENTITY) &&
+          (view->swizzle.b == VK_COMPONENT_SWIZZLE_B || view->swizzle.b == VK_COMPONENT_SWIZZLE_IDENTITY) &&
+          (view->swizzle.a == VK_COMPONENT_SWIZZLE_A || view->swizzle.a == VK_COMPONENT_SWIZZLE_IDENTITY)) {
+         struct AmbientVulkanFrameSource proof = {
+            1u, (uint32_t)sizeof(struct AmbientVulkanFrameSource),
+            image->create_info.image, image->image_view, info->format,
+            info->width, info->height, info->usage,
+            info->levels, info->layers, info->samples
+         };
+         if (environ_cb(0x24154u, &proof)) {
+            struct AmbientVulkanFrameLease lease = {
+               1u, (uint32_t)sizeof(struct AmbientVulkanFrameLease),
+               proof.image, proof.view, ih_get(&scanout),
+               ambient_scanout_retain, ambient_scanout_release
+            };
+            (void)environ_cb(0x24155u, &lease);
+         }
+      }
+   }""", "Beetle PSX per-frame source proof")
+    path.write_text(source)
+
+CORE_SOURCES = {
+    "parallel_n64": {"mupen64plus-video-paraLLEl/parallel.c"},
+    "mednafen_psx_hw": {"rhi/rhi_lib_vulkan.c"},
+    "swanstation": {"src/common/vulkan/texture.h", "src/common/vulkan/texture.cpp", "src/core/gpu_hw_vulkan.cpp", "src/core/gpu_hw_vulkan.h"},
+    "flycast": {"core/rend/vulkan/texture.h", "core/rend/vulkan/texture.cpp", "core/rend/vulkan/vk_context_lr.cpp", "core/rend/vulkan/vk_context_lr.h"},
+}
+
+def prepare_vulkan_frame_contract(root, core):
+    if core == "swanstation":
+        prepare_swanstation(root)
+    elif core == "flycast":
+        prepare_flycast(root)
+    elif core == "parallel_n64":
+        prepare_parallel_n64(root)
+    elif core == "mednafen_psx_hw":
+        prepare_beetle_psx(root)

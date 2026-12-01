@@ -29,12 +29,23 @@ remove_dir() {
     rm -rf "$dir"
 }
 
-patch_hash="$( (cd "$PATCHES" && cat ./*.patch 2>/dev/null; cat "$ROOT/scripts/instrument_libretro_trace.py" "$ROOT/scripts/native_libretro_vulkan/librashader.h" "$ROOT/scripts/native_libretro_vulkan/vulkanslangpipeline.h" "$ROOT/scripts/native_libretro_vulkan/vulkanslangpipeline.cpp" "$ROOT/scripts/native_libretro_vulkan/vulkanslanggeometry.h" "$ROOT/scripts/native_rewind/rewindbuffer.h" "$ROOT/scripts/native_rewind/rewindbuffer.cpp" "$ROOT/scripts/native_rewind/rewindtimeline.h" "$ROOT/scripts/native_rewind/rewindcapture.h") | git hash-object --stdin)"
-marker="$COMMIT $patch_hash recursive"
+patch_hash="$( (cd "$PATCHES" && cat ./*.patch 2>/dev/null; cat "$ROOT/scripts/instrument_libretro_trace.py" "$ROOT/scripts/prepare_core_app_audit.py" "$ROOT/scripts/native_core_candidates/core_app_replay.h" "$ROOT/scripts/native_core_candidates/core_benchmark_input.h" "$ROOT/scripts/native_libretro_vulkan/librashader.h" "$ROOT/scripts/native_libretro_vulkan/vulkanslangpipeline.h" "$ROOT/scripts/native_libretro_vulkan/vulkanslangpipeline.cpp" "$ROOT/scripts/native_libretro_vulkan/vulkanslanggeometry.h" "$ROOT/scripts/native_libretro_vulkan/vulkanslanggraphbudget.h" "$ROOT/scripts/native_rewind/rewindbuffer.h" "$ROOT/scripts/native_rewind/rewindbuffer.cpp" "$ROOT/scripts/native_rewind/rewindtimeline.h" "$ROOT/scripts/native_rewind/rewindcapture.h") | git hash-object --stdin)"
+audit_mode="${CORE_APP_AUDIT:-0}"
+[[ "$audit_mode" == 0 || "$audit_mode" == 1 ]] || fail "CORE_APP_AUDIT must be 0 or 1"
+marker="$COMMIT $patch_hash recursive audit=$audit_mode"
 if [[ -f "$DEST/.ambient-libretrodroid" && "$(cat "$DEST/.ambient-libretrodroid")" == "$marker" ]]; then
     log "LibretroDroid $COMMIT already prepared"
     exit 0
 fi
+
+# Parse every patch before downloading the pinned upstream tree. This catches
+# malformed headers and hunk counts independently of source context; the real
+# git apply below remains the authoritative source-compatibility check.
+for patch in "$PATCHES"/*.patch; do
+    [[ -f "$patch" ]] || continue
+    (cd "$PATCHES" && git apply --numstat "$patch" >/dev/null) \
+        || fail "Malformed patch $(basename "$patch")"
+done
 
 log "Fetching LibretroDroid $COMMIT"
 remove_dir "$WORK"
@@ -69,6 +80,11 @@ done
 # Match core-call boundaries after all source patches, independent of neighboring hunks.
 python3 "$ROOT/scripts/instrument_libretro_trace.py" "$DEST/src/main/cpp/libretrodroid.cpp" \
     || fail "Native core tracing layout changed"
+if [[ "$audit_mode" == 1 ]]; then
+    cp "$ROOT/scripts/native_core_candidates/core_app_replay.h" "$DEST/src/main/cpp/core_app_replay.h"
+    cp "$ROOT/scripts/native_core_candidates/core_benchmark_input.h" "$DEST/src/main/cpp/core_benchmark_input.h"
+    python3 "$ROOT/scripts/prepare_core_app_audit.py" "$DEST/src/main/cpp" || fail "Native app audit layout changed"
+fi
 # The Vulkan Slang helper is authored in this repository, separate from the pinned
 # upstream frontend sources. Copy AFTER applying the pinned patches so CMake sees the
 # exact audited header and C++ implementation with matching ABI and GPL licensing.
@@ -76,6 +92,7 @@ cp "$ROOT/scripts/native_libretro_vulkan/librashader.h" "$DEST/src/main/cpp/vulk
 cp "$ROOT/scripts/native_libretro_vulkan/vulkanslangpipeline.h" "$DEST/src/main/cpp/vulkan/vulkanslangpipeline.h"
 cp "$ROOT/scripts/native_libretro_vulkan/vulkanslangpipeline.cpp" "$DEST/src/main/cpp/vulkan/vulkanslangpipeline.cpp"
 cp "$ROOT/scripts/native_libretro_vulkan/vulkanslanggeometry.h" "$DEST/src/main/cpp/vulkan/vulkanslanggeometry.h"
+cp "$ROOT/scripts/native_libretro_vulkan/vulkanslanggraphbudget.h" "$DEST/src/main/cpp/vulkan/vulkanslanggraphbudget.h"
 # Keep the host-tested compressed history implementation identical to Android's.
 # This replaces the upstream full-state ring without another runtime dependency.
 cp "$ROOT/scripts/native_rewind/rewindbuffer.h" "$DEST/src/main/cpp/rewindbuffer.h"

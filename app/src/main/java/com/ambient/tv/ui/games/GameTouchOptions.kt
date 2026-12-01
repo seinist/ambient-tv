@@ -14,14 +14,13 @@ import com.ambient.tv.ui.common.RightPanelChoice
 import com.ambient.tv.ui.common.SettingsHint
 import com.ambient.tv.ui.gamepad.retro.RetroInputSettings
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
-import com.ambient.tv.ui.settings.consoleArtworkVariants
 
 /**
  * The same bounded options are available in Settings, the game OSD and the phone remote. Numbers
  * use the shared value slider and choices the shared select, like every other player panel.
  */
 @Composable
-internal fun GameTouchOptions(systemId: String? = null) {
+internal fun GameTouchOptions(systemId: String? = null, gameKey: String? = null) {
     val config = RetroInputSettings.config
     val style = config.touchStyle.normalized()
     fun update(change: (TouchControlStyle) -> TouchControlStyle) =
@@ -29,21 +28,32 @@ internal fun GameTouchOptions(systemId: String? = null) {
     val percent: (Int) -> String = { "$it %" }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SettingsHint(stringResource(R.string.game_touch_customization_hint))
-        val variants = listOf("" to stringResource(R.string.game_touch_system_layout)) +
-            systemId?.let(::consoleArtworkVariants).orEmpty() +
-            ("retropad" to stringResource(R.string.game_touch_full_retropad))
+        val original = "auto" to stringResource(R.string.game_touch_system_layout)
+        val generic = "retropad" to stringResource(R.string.game_touch_full_retropad)
+        val systemOptions = listOf(original) + systemId?.let(::gameTouchVariants).orEmpty() + generic
+        val inherited = "" to stringResource(R.string.game_touch_profile_inherit)
+        val global = listOf(original, generic)
+        @Composable
+        fun selector(label: String, choices: List<Pair<String, String>>, selected: String,
+            onSelect: (String) -> Unit) {
+            val current = choices.firstOrNull { it.first == selected } ?: choices.first()
+            PlayerDropUpSelector(label = label, value = current.second, options = choices,
+                selectedKey = current.first, dropUp = false, onSelected = onSelect)
+        }
+        selector(stringResource(R.string.game_touch_profile_global), global, config.touchDefaultVariant) { chosen ->
+            RetroInputSettings.update { it.withTouchVariant(null, variant = chosen) }
+        }
         if (systemId != null) {
-            val variant = variants.firstOrNull { it.first == config.touchVariants[systemId] } ?: variants.first()
-            PlayerDropUpSelector(
-                label = stringResource(R.string.input_mapping_visual_variant),
-                value = variant.second,
-                options = variants,
-                selectedKey = variant.first,
-                dropUp = false,
-                onSelected = { chosen ->
-                    RetroInputSettings.update { it.copy(touchVariants = it.touchVariants + (systemId to chosen)) }
-                },
-            )
+            selector(stringResource(R.string.game_touch_profile_system), listOf(inherited) + systemOptions,
+                config.touchVariants[systemId].orEmpty()) { chosen ->
+                RetroInputSettings.update { it.withTouchVariant(systemId, variant = chosen) }
+            }
+        }
+        if (systemId != null && gameKey != null) {
+            selector(stringResource(R.string.game_touch_profile_game), listOf(inherited) + systemOptions,
+                config.touchGameVariants[gameKey].orEmpty()) { chosen ->
+                RetroInputSettings.update { it.withTouchVariant(systemId, gameKey, chosen) }
+            }
         }
         PlayerValueSlider(
             label = stringResource(R.string.game_touch_size),

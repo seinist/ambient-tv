@@ -13,6 +13,44 @@ class GameMetadataProvidersTest {
         GameMetadataQuery(system, "Tetris", filename, language = "de", region = "eu")
     private fun payload(raw: String): JsonObject = Json.parseToJsonElement(raw).jsonObject
 
+    @Test fun dsAndDsiUseOfficialThumbnailNamespacesAndPspUsesCanonicalCatalogNames() {
+        val ds = GameMetadataPlatforms.forQuery(query("nds", "Game.nds"))
+        assertEquals(listOf("Nintendo - Nintendo DS", "Nintendo - Nintendo DSi"), ds.map { it.libretro })
+        assertEquals("Nintendo - Nintendo DSi",
+            GameMetadataPlatforms.forQuery(query("nds", "Game.dsi")).first().libretro)
+        val title = "Ridge Racer (Europe)"
+        val choices = GameMetadataPlatforms.libretroCandidates(
+            query("psp", "Ridge Racer.cso").copy(title = "Ridge Racer"), listOf(title))
+        assertEquals(title, choices.first().metadata.canonicalTitle)
+        assertEquals(listOf("Sony - PlayStation Portable", "Named_Boxarts", "$title.png"),
+            choices.first().metadata.coverUrl!!.toHttpUrl().pathSegments)
+        assertFalse(choices.first().exactMatch)
+    }
+
+    @Test fun unsupportedPreferredProviderUsesOnlyAnAlreadyConfiguredCompatibleService() {
+        val libretro = GameMetadataProviderIds.LIBRETRO
+        val gamesDb = GameMetadataProviderIds.THEGAMESDB
+        val available = listOf(libretro, gamesDb)
+        assertEquals(gamesDb, GameMetadataPlatforms.automaticProvider(query("c128"), libretro, available))
+        assertEquals(libretro, GameMetadataPlatforms.automaticProvider(query("c128"), libretro, listOf(libretro)))
+        assertEquals(libretro, GameMetadataPlatforms.automaticProvider(query("psp"), libretro, available))
+        assertTrue(GameMetadataPlatforms.forQuery(query("psp")).single().gamesDbNames.contains("sonyplaystationportable"))
+        assertFalse(GameMetadataPlatforms.supports(query("cbm2"), libretro))
+    }
+
+    @Test fun automaticFallbackOrderUsesOnlyConfiguredCompatibleProvidersAndKeepsPreference() {
+        val libretro = GameMetadataProviderIds.LIBRETRO
+        val screenScraper = GameMetadataProviderIds.SCREENSCRAPER
+        val gamesDb = GameMetadataProviderIds.THEGAMESDB
+        val available = listOf(libretro, screenScraper, gamesDb, libretro)
+        assertEquals(listOf(gamesDb, libretro, screenScraper),
+            GameMetadataPlatforms.automaticProviders(query("psp"), gamesDb, available))
+        assertEquals(listOf(libretro),
+            GameMetadataPlatforms.automaticProviders(query("psp"), gamesDb, listOf(libretro)))
+        assertTrue(GameMetadataPlatforms.automaticProviders(query("unknown-system"), libretro, available).isEmpty())
+        assertTrue(GameMetadataPlatforms.automaticProviders(query("psp"), "none", available).isEmpty())
+    }
+
     @Test fun combinedSystemsUseTheRomExtensionAndNeverDefaultToUnrelatedPlatforms() {
         assertEquals(listOf(10), GameMetadataPlatforms.forQuery(query(filename = "Mario.gbc")).map { it.screenScraper })
         assertEquals(listOf(9), GameMetadataPlatforms.forQuery(query()).map { it.screenScraper })
@@ -58,6 +96,18 @@ class GameMetadataProvidersTest {
         assertEquals(listOf("Nintendo - Game Boy", "Named_Boxarts", "Puzzle _ Quest_ 100% #1_.png"), url.pathSegments)
         assertNull(url.query)
         assertNull(url.fragment)
+    }
+
+    @Test fun libretroReleaseTagsRemainValidAcrossPrimaryMirrorAndStorage() {
+        val name = "[Release] Super Mario World (Europe) [!]"
+        val candidate = GameMetadataPlatforms.libretroCandidates(query("snes", "$name.sfc").copy(title = name)).first()
+        val provider = GameMetadataProviderIds.LIBRETRO
+        val primary = sanitizedGameArtworkUrl(provider, candidate.metadata.coverUrl)!!.toHttpUrl()
+        assertEquals("$name.png", primary.pathSegments.last())
+        val mirror = libretroArtworkMirrorUrl(primary)!!
+        assertEquals("$name.png", credentialFreeGameUrl(mirror).pathSegments.last())
+        assertEquals("$name.png", candidate.metadata.bounded().coverUrl!!.toHttpUrl().pathSegments.last())
+        assertNull(sanitizedGameArtworkUrl(provider, "https://evil.example/[$name].png"))
     }
 
     @Test fun libretroPinnedIdentitySurvivesDisplayRenameAndCanonicalNameIsPreferred() {

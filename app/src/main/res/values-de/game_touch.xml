@@ -18,6 +18,10 @@
     <string name="game_touch_hide_gamepad">Bei Controller-Eingabe ausblenden</string>
     <string name="game_touch_hide_gamepad_hint">Bei Verwendung eines angeschlossenen Controllers. Mit der Gamepad-Taste blendest du die Touch-Steuerung wieder ein.</string>
     <string name="game_touch_show">Touch-Steuerung einblenden</string>
-    <string name="game_touch_system_layout">Konsolenbelegung</string>
-    <string name="game_touch_full_retropad">Vollständiges RetroPad</string>
+    <string name="game_touch_system_layout">Original (automatisch)</string>
+    <string name="game_touch_full_retropad">Generisch (RetroPad)</string>
+    <string name="game_touch_profile_global">Standard-Controllerprofil</string>
+    <string name="game_touch_profile_system">Controllerprofil für dieses System</string>
+    <string name="game_touch_profile_game">Controllerprofil für dieses Spiel</string>
+    <string name="game_touch_profile_inherit">Übergeordnetes Profil übernehmen</string>
 </resources>

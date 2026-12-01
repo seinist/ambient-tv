@@ -173,6 +173,7 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 
 **Spotify status:** Spotify is currently **disabled** in regular builds. Spotify no longer supplies usable audio keys to the app's librespot-based playback backend, so playback currently does not work. The nonworking integration is hidden rather than advertised as an available source.
 
+**More playback and gaming features:** configurable statistics cards and graphs, extended SmartTube frame-rate/quality selection, scheduled playback for supported media and games, selectable signed optimized/experimental core builds, incremental NAS ROM scanning, optional RetroArch shader packs, direct Vulkan frame transport, and conditional HDR/FP16 processing. [Feature details and compatibility](docs/DOCUMENTATION.md#16-current-playback-and-gaming-features). Moonlight and modular APK downloads remain in separate development PRs.
 📖 Every setting and player option: **[feature compendium](docs/DOCUMENTATION.md)** · [Deutsch](docs/DOCUMENTATION.de.md) · [Docs index](docs/README.md)
 
 ## Requirements
@@ -197,6 +198,9 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 # Signed release (when keystore.properties is present)
 ./build.sh release
 
+# ARM release only (arm64-v8a and armeabi-v7a)
+./build.sh release-arm
+
 # Private build: compile account keys from private-keys.env (git-ignored,
 # template private-keys.env.example) into the APK; Settings hide those inputs.
 # Keys inside an APK can be extracted: never publish such builds.
@@ -217,9 +221,13 @@ PRIVATE_KEYS=1 ./build.sh release
 # Check / update pinned external engines
 ./build.sh libs-check
 ./build.sh libs-update
+# Check / update emulator core pins independently
 ./build.sh cores-check
 ./build.sh cores-update
+./build.sh cores-update ppsspp
 ```
+
+Local `build.sh` APK builds reserve one build number per invocation and update `version.properties` and both README version markers only after all requested APKs and release packaging succeed. Failed builds do not advance the counter.
 
 Artifacts land under `dist/` (e.g. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Pre-release suffixes such as `beta`, `alpha` or `rc` keep the suffix and insert the build number before it (`ambient-tv-arm64-1.0.270-beta.apk`).
 

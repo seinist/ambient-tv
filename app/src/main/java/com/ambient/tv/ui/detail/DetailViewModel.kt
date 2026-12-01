@@ -60,6 +60,7 @@ sealed interface DetailUiState {
         val connectionChecking: Boolean = false,
         val offline: Boolean = false,
         val removed: Boolean = false,
+        val metadataRefreshing: Boolean = false,
     ) : DetailUiState
     data class Error(val message: String, val messageRes: Int? = null) : DetailUiState
 }
@@ -102,6 +103,12 @@ class DetailViewModel @Inject constructor(
         else -> com.ambient.tv.data.browse.mediaProvider(ratingKey)
     })
     private val cachedItem get() = mediaRepository.cachedMediaItem(ratingKey)
+    private val connectionPolicy = DetailConnectionPolicy()
+    private fun restoreConfirmedDetail(): Boolean {
+        val scope = playbackAvailability.mediaScope(ratingKey)
+        return playbackAvailability.isDetailVerified(ratingKey) &&
+            connectionPolicy.confirmMetadata(scope, playbackAvailability.mediaScope(ratingKey), true)
+    }
     private val _uiState = MutableStateFlow<DetailUiState>(
         cachedItem?.let {
             DetailUiState.Loaded(
@@ -111,13 +118,14 @@ class DetailViewModel @Inject constructor(
                 seasons = cachedSeasonStrip(it),
                 autoSelectDisplayVersion = appPreferences.autoSelectDisplayVersion,
                 offline = sourceOffline(),
+                connectionVerified = restoreConfirmedDetail(),
+                metadataRefreshing = sourceReachableForDetailRefresh() && !connectionVerified(),
             )
         } ?: DetailUiState.Loading,
     )
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
     private val refreshPolicy = DetailRefreshPolicy()
-    private val connectionPolicy = DetailConnectionPolicy()
     private var contentScope = focusScope
     private var connectionJob: Job? = null
     private var connectionAttempt = 0L
@@ -143,8 +151,13 @@ class DetailViewModel @Inject constructor(
         com.ambient.tv.data.browse.SourceHealth.AUTH_REQUIRED,
     )
 
+    // A successful browse already tells us this is metadata loading, not server recovery.
+    // It does not grant action/playback access; that still requires exact detail confirmation.
+    private fun sourceReachableForDetailRefresh(): Boolean = playbackAvailability.isMediaVerified(ratingKey) ||
+        availability.mediaState(ratingKey) == com.ambient.tv.data.browse.SourceHealth.ONLINE
+
     private fun connectionVerified(): Boolean = connectionPolicy.isVerified(
-        playbackAvailability.mediaScope(ratingKey), playbackAvailability.isMediaVerified(ratingKey),
+        playbackAvailability.mediaScope(ratingKey), playbackAvailability.isDetailVerified(ratingKey),
     )
 
     private fun canUseDetails(): Boolean = (_uiState.value as? DetailUiState.Loaded)?.let {
@@ -163,22 +176,26 @@ class DetailViewModel @Inject constructor(
         loadJob?.cancel()
         reloadJob?.cancel()
         val attempt = ++connectionAttempt
+        val identity = playbackAvailability.mediaIdentity(ratingKey)
+        val startedScope = playbackAvailability.mediaScope(ratingKey)
         _connectionRetrying.value = true
         updateLoaded { it.copy(connectionChecking = true) }
         connectionJob = viewModelScope.launch {
             try {
                 val access = playbackAvailability.retryMedia(ratingKey)
                 currentCoroutineContext().ensureActive()
+                if (attempt != connectionAttempt || identity != playbackAvailability.mediaIdentity(ratingKey)) return@launch
                 if (access.allowed) load(automatic = false)
                 else {
                     connectionPolicy.failed()
-                    updateLoaded { it.copy(connectionVerified = false, offline = true, themeMusic = null) }
+                    playbackAvailability.invalidateDetail(ratingKey, startedScope)
+                    updateLoaded { it.copy(connectionVerified = false, offline = true, themeMusic = null, metadataRefreshing = false) }
                 }
             } finally {
                 if (attempt == connectionAttempt) {
                     _connectionRetrying.value = false
                     // load() owns the spinner after reconnect, until fresh details arrive.
-                    if (loadJob?.isActive != true) updateLoaded { it.copy(connectionChecking = false) }
+                    if (loadJob?.isActive != true) updateLoaded { it.copy(connectionChecking = false, metadataRefreshing = false) }
                 }
             }
         }
@@ -290,7 +307,11 @@ class DetailViewModel @Inject constructor(
             _fallbackBackdrop.value = null
             _uiState.value = DetailUiState.Loading
         }
-        updateLoaded { it.copy(connectionChecking = true, connectionVerified = connectionVerified()) }
+        val serviceVerified = sourceReachableForDetailRefresh()
+        updateLoaded {
+            it.copy(connectionChecking = !serviceVerified, connectionVerified = connectionVerified(),
+                metadataRefreshing = serviceVerified && !connectionVerified())
+        }
         refreshThemeMusic()
         loadJob = viewModelScope.launch {
             try {
@@ -305,7 +326,9 @@ class DetailViewModel @Inject constructor(
                         childrenLoading = detailChildrenKey(item, ratingKey) != null,
                         seasons = cachedSeasonStrip(item),
                         autoSelectDisplayVersion = appPreferences.autoSelectDisplayVersion,
-                        connectionChecking = true,
+                        connectionChecking = !sourceReachableForDetailRefresh(),
+                        connectionVerified = restoreConfirmedDetail(),
+                        metadataRefreshing = sourceReachableForDetailRefresh() && !connectionVerified(),
                         offline = sourceOffline(),
                     )
                 }
@@ -327,6 +350,7 @@ class DetailViewModel @Inject constructor(
                         autoReloads = 0
                         val item = freshItem
                         if (item == null) {
+                            playbackAvailability.invalidateDetail(ratingKey, requestScope)
                             connectionPolicy.failed()
                             val previous = _uiState.value as? DetailUiState.Loaded
                             _uiState.value = previous?.copy(removed = true, connectionVerified = false, connectionChecking = false, childrenLoading = false, themeMusic = null)
@@ -335,7 +359,7 @@ class DetailViewModel @Inject constructor(
                         }
                         val verified = connectionPolicy.confirmMetadata(
                             requestScope, playbackAvailability.mediaScope(ratingKey),
-                            playbackAvailability.confirmMedia(ratingKey, requestScope),
+                            playbackAvailability.confirmDetail(ratingKey, requestScope),
                         )
                         if (!verified) {
                             connectionPolicy.failed()
@@ -368,6 +392,7 @@ class DetailViewModel @Inject constructor(
                         loadSecondaryContent(item, generation)
                     },
                     onFailure = { error ->
+                        playbackAvailability.invalidateDetail(ratingKey, requestScope)
                         connectionPolicy.failed()
                         val removed = detailItemRemoved(error)
                         // A starting server (503, timeout) is retried while the preview stays locked.
@@ -389,7 +414,7 @@ class DetailViewModel @Inject constructor(
                     },
                 )
             } finally {
-                if (refreshPolicy.isCurrent(generation) && !_connectionRetrying.value) updateLoaded { it.copy(connectionChecking = false) }
+                if (refreshPolicy.isCurrent(generation) && !_connectionRetrying.value) updateLoaded { it.copy(connectionChecking = false, metadataRefreshing = false) }
             }
         }
     }

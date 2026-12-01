@@ -56,6 +56,34 @@ class GameVulkanHdrSourceContractTest {
         }
     }
 
+    @Test fun beetleFp16FallbackRequiresAcceptedPqNotJustFloatStorage() {
+        val fp16 = GameVulkanCoreSourceFormat(97)
+        assertEquals(GameVulkanTransferMode.PQ_BT2020,
+            GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true, beetleHdr, fp16, accepted).transfer)
+        assertNull(GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true, beetleHdr, fp16).transfer)
+        assertNull(GameVulkanHdrSourceEvidence.observe("ppsspp", true, beetleHdr, fp16, accepted).transfer)
+        assertNull(GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true,
+            beetleHdr + ("beetle_psx_hw_color_format" to "64bit_scrgb"), fp16, accepted).transfer)
+    }
+
+    @Test fun linearScRgbNeedsAcceptedHandshakeAndObservedVulkanFp16() {
+        val fp16 = GameVulkanCoreSourceFormat(97)
+        val acceptedScRgb = GameCoreHdrPixelHandshake(12)
+        val source = GameVulkanHdrSourceEvidence.observe("test_core", true, emptyMap(), fp16, acceptedScRgb)
+        assertEquals(GameVulkanTransferMode.SCRGB_LINEAR, source.transfer)
+        assertEquals(1, source.primariesH273)
+        assertEquals(8, source.transferH273)
+        assertFalse(source.supports(GameVulkanTransferMode.PQ_BT2020))
+        assertNull(source.masteringMaxNits)
+        for (bits in listOf(0, 3, 4, 5, 8)) {
+            assertNull(GameVulkanHdrSourceEvidence.observe("test_core", true, emptyMap(), fp16,
+                GameCoreHdrPixelHandshake(bits)).transfer)
+        }
+        assertNull(GameVulkanHdrSourceEvidence.observe("test_core", false, emptyMap(), fp16, acceptedScRgb).transfer)
+        assertNull(GameVulkanHdrSourceEvidence.observe("test_core", true, emptyMap(),
+            GameVulkanCoreSourceFormat(64), acceptedScRgb).transfer)
+    }
+
     @Test fun noSpeculativeHlgOrMasteringMetadata() {
         val source = GameVulkanHdrSourceEvidence.observe(
             "mednafen_psx_hw", true, beetleHdr, GameVulkanCoreSourceFormat(58), accepted)

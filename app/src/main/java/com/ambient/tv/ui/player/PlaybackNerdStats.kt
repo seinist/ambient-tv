@@ -37,11 +37,22 @@ data class Media3NerdStats(
     val audioUnderruns: Int = 0,
 )
 
+/** Player-looper confined. Multiple diagnostics consumers share one listener and counter snapshot. */
+private class SharedMedia3NerdStats {
+    var stats by mutableStateOf(Media3NerdStats())
+    var owners = 0
+    var lastPollMs = Long.MIN_VALUE
+    var listener: AnalyticsListener? = null
+}
+
+private val sharedMedia3NerdStats = java.util.WeakHashMap<ExoPlayer, SharedMedia3NerdStats>()
+
 @Composable
 fun rememberMedia3NerdStats(player: ExoPlayer, enabled: Boolean): Media3NerdStats {
-    var stats by remember(player) { mutableStateOf(Media3NerdStats()) }
-
-    DisposableEffect(player) {
+    val shared = remember(player) { sharedMedia3NerdStats.getOrPut(player) { SharedMedia3NerdStats() } }
+    DisposableEffect(player, shared) {
+        shared.owners++
+        if (shared.owners == 1) {
         val listener = object : AnalyticsListener {
             override fun onVideoDecoderInitialized(
                 eventTime: AnalyticsListener.EventTime,
@@ -49,7 +60,7 @@ fun rememberMedia3NerdStats(player: ExoPlayer, enabled: Boolean): Media3NerdStat
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long,
             ) {
-                stats = stats.copy(videoDecoderName = decoderName.takeIf { it.isNotBlank() })
+                shared.stats = shared.stats.copy(videoDecoderName = decoderName.takeIf { it.isNotBlank() })
             }
 
             override fun onAudioDecoderInitialized(
@@ -58,7 +69,7 @@ fun rememberMedia3NerdStats(player: ExoPlayer, enabled: Boolean): Media3NerdStat
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long,
             ) {
-                stats = stats.copy(audioDecoderName = decoderName.takeIf { it.isNotBlank() })
+                shared.stats = shared.stats.copy(audioDecoderName = decoderName.takeIf { it.isNotBlank() })
             }
 
             override fun onBandwidthEstimate(
@@ -67,7 +78,7 @@ fun rememberMedia3NerdStats(player: ExoPlayer, enabled: Boolean): Media3NerdStat
                 totalBytesLoaded: Long,
                 bitrateEstimate: Long,
             ) {
-                stats = stats.copy(
+                shared.stats = shared.stats.copy(
                     bandwidthEstimateBitsPerSecond = bitrateEstimate.takeIf { it > 0L },
                 )
             }
@@ -78,22 +89,38 @@ fun rememberMedia3NerdStats(player: ExoPlayer, enabled: Boolean): Media3NerdStat
                 bufferSizeMs: Long,
                 elapsedSinceLastFeedMs: Long,
             ) {
-                stats = stats.copy(audioUnderruns = stats.audioUnderruns + 1)
+                shared.stats = shared.stats.copy(audioUnderruns = shared.stats.audioUnderruns + 1)
             }
         }
+        shared.listener = listener
         player.addAnalyticsListener(listener)
-        onDispose { player.removeAnalyticsListener(listener) }
+        }
+        onDispose {
+            shared.owners--
+            if (shared.owners == 0) {
+                shared.listener?.let(player::removeAnalyticsListener)
+                shared.listener = null
+                shared.lastPollMs = Long.MIN_VALUE
+                shared.stats = Media3NerdStats()
+            }
+        }
     }
 
     LaunchedEffect(player, enabled) {
         if (!enabled) return@LaunchedEffect
         while (isActive) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (shared.lastPollMs != Long.MIN_VALUE && now - shared.lastPollMs in 0L until 700L) {
+                delay(750L)
+                continue
+            }
+            shared.lastPollMs = now
             val videoCounters = player.videoDecoderCounters
             val audioCounters = player.audioDecoderCounters
             videoCounters?.ensureUpdated()
             audioCounters?.ensureUpdated()
             val surface = player.surfaceSize
-            stats = stats.copy(
+            shared.stats = shared.stats.copy(
                 bufferDurationMs = player.totalBufferedDuration.takeIf { it >= 0L },
                 renderedVideoFrames = videoCounters?.renderedOutputBufferCount,
                 droppedVideoFrames = videoCounters?.droppedBufferCount,
@@ -110,7 +137,7 @@ fun rememberMedia3NerdStats(player: ExoPlayer, enabled: Boolean): Media3NerdStat
             delay(750)
         }
     }
-    return stats
+    return shared.stats
 }
 
 internal fun formatNerdBitrate(bitsPerSecond: Long?): String? {

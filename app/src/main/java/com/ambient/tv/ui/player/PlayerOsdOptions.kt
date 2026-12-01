@@ -42,7 +42,7 @@ private val techBadgesVisibleState = mutableStateOf<Boolean?>(null)
 private val osdHiddenState = mutableStateOf<Set<String>?>(null)
 
 /** Player whose action bar is on screen; each keeps its own hidden OSD buttons. */
-enum class OsdPlayer(val buttons: List<OsdButton>) {
+enum class OsdPlayer(playerButtons: List<OsdButton>) {
     MEDIA(listOf(OsdButton.PLAY_FROM_START, OsdButton.SEEK, OsdButton.STOP, OsdButton.NEXT, OsdButton.EXIT, OsdButton.CHAPTERS, OsdButton.AUDIO,
         OsdButton.SUBTITLES, OsdButton.VIDEO, OsdButton.VISUALIZER, OsdButton.SLEEP, OsdButton.DETAILS, OsdButton.STATS, OsdButton.FPS) + toolButtons),
     YOUTUBE(listOf(OsdButton.PLAY_FROM_START, OsdButton.SEEK, OsdButton.STOP, OsdButton.NEXT, OsdButton.GO_LIVE, OsdButton.EXIT, OsdButton.CHAPTERS, OsdButton.CHANNEL,
@@ -55,10 +55,12 @@ enum class OsdPlayer(val buttons: List<OsdButton>) {
         OsdButton.REPEAT, OsdButton.VOLUME, OsdButton.VISUALIZER)),
     RADIO(listOf(OsdButton.NEXT, OsdButton.STOP, OsdButton.EXIT, OsdButton.FAVORITE, OsdButton.AUDIO,
         OsdButton.VISUALIZER, OsdButton.SLEEP, OsdButton.DETAILS, OsdButton.TOOLS)),
-    GAMES(listOf(OsdButton.GAME_REWIND, OsdButton.GAME_RESET, OsdButton.EXIT, OsdButton.GAME_FAST_FORWARD,
+    GAMES(listOf(OsdButton.GAME_REWIND, OsdButton.GAME_RESET, OsdButton.EXIT, OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_ACCELERATE,
         OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_STATES, OsdButton.GAME_PICTURE, OsdButton.GAME_CORE,
         OsdButton.GAME_CONTROLS, OsdButton.GAME_ACHIEVEMENTS, OsdButton.GAME_CHEATS,
-        OsdButton.GAME_NETPLAY, OsdButton.GAME_DISC, OsdButton.GAME_INFO)),
+        OsdButton.GAME_NETPLAY, OsdButton.GAME_DISC, OsdButton.GAME_INFO));
+
+    val buttons: List<OsdButton> = playerButtons + OsdButton.PERFORMANCE
 }
 
 /**
@@ -76,6 +78,7 @@ enum class OsdButton(@StringRes val label: Int, val optIn: Boolean = false) {
     // Details dialog over the picture: off until switched on.
     DETAILS(R.string.player_details, optIn = true),
     STATS(R.string.player_stats_for_nerds, optIn = true), FPS(R.string.player_fps_overlay, optIn = true),
+    PERFORMANCE(R.string.performance_osd_title, optIn = true),
     // Werkzeuge: off until switched on, like the diagnostics toggles.
     SCREENSHOT(R.string.player_tools_screenshot, optIn = true), BOOKMARK(R.string.player_tools_bookmarks, optIn = true),
     AB_REPEAT(R.string.player_tools_ab, optIn = true), FRAME_STEP(R.string.player_tools_frame, optIn = true),
@@ -85,6 +88,7 @@ enum class OsdButton(@StringRes val label: Int, val optIn: Boolean = false) {
     HBBTV(R.string.player_hbbtv, optIn = true),
     GAME_SAVE(R.string.game_save_state), GAME_LOAD(R.string.game_quick_load), GAME_STATES(R.string.game_states),
     GAME_RESET(R.string.game_reset), GAME_FAST_FORWARD(R.string.game_fast_forward), GAME_REWIND(R.string.game_rewind),
+    GAME_ACCELERATE(R.string.game_accelerate, optIn = true),
     GAME_PICTURE(R.string.game_panel_picture), GAME_CORE(R.string.game_panel_core),
     GAME_CONTROLS(R.string.game_panel_controls), GAME_ACHIEVEMENTS(R.string.game_panel_achievements),
     GAME_CHEATS(R.string.game_panel_cheats), GAME_NETPLAY(R.string.game_panel_netplay),
@@ -153,7 +157,7 @@ fun osdButtonVisible(button: OsdButton, player: OsdPlayer, hidden: Set<String>):
  * every OSD that has a details dialog (Medien, YouTube, Live-TV, Radio, Telegram). Older
  * per-player entries still count, so a button switched on anywhere stays on.
  */
-internal val OsdButton.sharedAcrossPlayers: Boolean get() = this == OsdButton.DETAILS
+internal val OsdButton.sharedAcrossPlayers: Boolean get() = this == OsdButton.DETAILS || this == OsdButton.PERFORMANCE
 
 private fun sharedOsdButtonVisible(button: OsdButton, hidden: Set<String>): Boolean {
     val players = OsdPlayer.entries.filter { button in it.buttons }

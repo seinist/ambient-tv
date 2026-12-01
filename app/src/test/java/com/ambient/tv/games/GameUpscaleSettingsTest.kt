@@ -50,12 +50,17 @@ class GameUpscaleSettingsTest {
         val state = GameSettingsState()
             .withPackShader(snes, null, "demo/system")
             .withPackShader(snes, "one-game", "demo/game")
-        val perGame = state.withGameShader("one-game", GameShader.SCALEFX)
+        val perGame = state.withGameShader("one-game", GameShader.SHARP_BILINEAR)
         assertNull(perGame.packShader(snes, "one-game"))
         assertEquals("demo/system", perGame.packShader(snes, "another-game"))
-        assertEquals(GameShader.SCALEFX, perGame.shader(snes, "one-game"))
-        val perSystem = state.withShader(snes, GameShader.XBRZ_FREESCALE)
+        assertEquals(GameShader.SHARP_BILINEAR, perGame.shader(snes, "one-game"))
+        val perSystem = state.withShader(snes, GameShader.PIXEL)
         assertNull(perSystem.packShader(snes, "another-game"))
         assertEquals("demo/game", perSystem.packShader(snes, "one-game"))
+        // Former built-ins are now aliases into the optional signed pack.
+        assertEquals("ambient-extras/native-scalefx",
+            state.withGameShader("one-game", GameShader.SCALEFX).packShader(snes, "one-game"))
+        assertEquals("ambient-extras/native-xbrz-freescale",
+            state.withShader(snes, GameShader.XBRZ_FREESCALE).packShader(snes, "another-game"))
     }
 }

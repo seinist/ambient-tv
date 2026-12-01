@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_ui_hdr">HDR interface</string>
-    <string name="settings_ui_hdr_hint">Automatic follows HDR playback, Always HDR forces it on a capable display, and Always SDR turns it off.</string>
-    <string name="settings_ui_hdr_auto">Automatic (safe)</string>
+    <string name="settings_ui_hdr_hint">Automatic matches the interface to HDR playback. Always HDR uses HDR on supported screens; Always SDR disables interface HDR.</string>
+    <string name="settings_ui_hdr_auto">Automatic</string>
     <string name="settings_ui_hdr_force">Always HDR</string>
     <string name="settings_ui_hdr_sdr">Always SDR</string>
     <string name="settings_ui_hdr_requested">Interface: HDR requested</string>
@@ -20,20 +20,20 @@
     <string name="settings_sdr_to_hdr_nits">SDR→HDR target brightness</string>
     <string name="settings_sdr_to_hdr_nits_hint">Automatic, or 300–600 nits. The TV limits the brightness.</string>
     <string name="sdr_hdr_reason_android">SDR to HDR requires Android 14 or newer.</string>
-    <string name="sdr_hdr_reason_display">SDR to HDR: the current display mode does not report enabled HDR10 support.</string>
+    <string name="sdr_hdr_reason_display">SDR to HDR: HDR10 support is not confirmed for the current screen mode.</string>
     <string name="sdr_hdr_reason_wide_color">SDR to HDR: the display does not report a wide color gamut.</string>
     <string name="sdr_hdr_reason_reduced">SDR to HDR is unavailable while reduced video effects are active.</string>
-    <string name="sdr_hdr_reason_path">SDR to HDR: the player has blocked conversion for this source or output, or after an error.</string>
-    <string name="sdr_hdr_reason_brightness">SDR to HDR: display brightness information is missing or insufficient for this output path.</string>
-    <string name="sdr_hdr_reason_output">SDR to HDR is unsupported on the selected player output. MPV requires Vulkan; VLC requires Android/GL output.</string>
-    <string name="sdr_hdr_reason_budget">SDR to HDR: this GL path is limited to Full HD and 60 fps.</string>
+    <string name="sdr_hdr_reason_path">SDR to HDR: Unavailable for this source or output, or disabled after an error.</string>
+    <string name="sdr_hdr_reason_brightness">SDR to HDR: Screen brightness information is missing or insufficient.</string>
+    <string name="sdr_hdr_reason_output">SDR to HDR: MPV requires Vulkan; VLC requires Android/OpenGL output.</string>
+    <string name="sdr_hdr_reason_budget">SDR to HDR: OpenGL supports up to 1080p at 60 fps here.</string>
     <string name="sdr_hdr_reason_auto">SDR to HDR requires Automatic HDR surface mode.</string>
-    <string name="hdr_conversion_experiment">System HDR conversion (experiment)</string>
+    <string name="hdr_conversion_experiment">System HDR conversion (experimental)</string>
     <string name="hdr_conversion_experiment_bypass">Bypass for this playback</string>
-    <string name="hdr_conversion_experiment_hint">Request HDR for this window. Closing restores the previous setting.</string>
+    <string name="hdr_conversion_experiment_hint">Request HDR for current playback. The original setting is restored when playback closes.</string>
     <string name="hdr_conversion_experiment_failed">The system HDR conversion override failed. See HDR diagnostics.</string>
     <string name="sdr_hdr_reason_source">SDR to HDR: input is HDR or is not confirmed as compatible SDR.</string>
     <string name="sdr_hdr_reason_waiting">SDR to HDR: waiting for an attached video output and identified source.</string>
     <string name="sdr_hdr_reason_filters">SDR to HDR: active processing or color profiles are incompatible with conversion.</string>
-    <string name="sdr_hdr_reason_swapchain">SDR to HDR: the Vulkan surface does not support HDR10.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR to HDR: Vulkan output does not support HDR10.</string>
 </resources>

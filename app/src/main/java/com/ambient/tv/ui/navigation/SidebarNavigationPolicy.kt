@@ -289,3 +289,10 @@ internal fun <T> sidebarOrderedEntries(entries: List<T>, order: List<String>?, i
 internal fun sidebarFocusFallback(onPage: Boolean, pageRowIds: List<String>, lastFocused: String?, safeAnchor: String): String =
     if (onPage) pageRowIds.firstOrNull() ?: "settings"
     else lastFocused?.takeIf { it in pageRowIds || it == "settings" || it == "order" } ?: safeAnchor
+
+/** While the catalog menu catches up, keep the correct parent page even without its child. */
+internal fun sidebarGameSystemId(route: String?): String? = when (route) {
+    Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION -> "games"
+    Destinations.ROMM, Destinations.ROMM_SECTION -> "romm"
+    else -> null
+}

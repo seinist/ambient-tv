@@ -53,6 +53,7 @@ class PlaybackAvailability @Inject constructor(
     private val revision = MutableStateFlow(0L)
     val changes: StateFlow<Long> = revision
     private val proofs = VerifiedPlaybackAccess()
+    private val detailProofs = VerifiedPlaybackAccess()
     private val checks = Array(16) { Mutex() }
 
     init {
@@ -93,6 +94,23 @@ class PlaybackAvailability @Inject constructor(
     fun isMediaVerified(id: String): Boolean = local(id) || mediaProvider(id) == "shared" ||
         (availability.hasNetwork() && availability.mediaState(id) !in setOf(SourceHealth.OFFLINE, SourceHealth.AUTH_REQUIRED) &&
             proofs.contains(mediaSystem(id), mediaScope(id)))
+
+    /** A cached detail is reusable only after this exact item was read in this access scope. */
+    fun isDetailVerified(id: String): Boolean = isMediaVerified(id) && detailProofs.contains(id, mediaScope(id))
+
+    fun confirmDetail(id: String, startedScope: String): Boolean {
+        if (!confirmMedia(id, startedScope)) return false
+        val confirmed = detailProofs.confirm(id, startedScope, mediaScope(id))
+        if (confirmed) changed()
+        return confirmed
+    }
+
+    fun invalidateDetail(id: String, startedScope: String) {
+        if (startedScope == mediaScope(id)) {
+            detailProofs.invalidate(id)
+            changed()
+        }
+    }
 
     fun invalidateMedia(id: String) {
         proofs.invalidate(mediaSystem(id))

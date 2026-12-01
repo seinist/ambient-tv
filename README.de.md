@@ -173,6 +173,7 @@ Ambient TV entsteht in der Freizeit, aus Liebe zu einem guten Fernsehabend. Wenn
 
 **Spotify-Hinweis:** Spotify ist in regulären Builds derzeit **deaktiviert**. Spotify stellt dem verwendeten librespot-Wiedergabekern keine funktionierenden Audioschlüssel mehr bereit; daher funktioniert die Spotify-Wiedergabe aktuell nicht. Die nicht funktionsfähige Integration wird nicht als verfügbare Quelle angezeigt.
 
+**Weitere Wiedergabe- und Spielefunktionen:** konfigurierbare Statistik-Karten und Diagramme, erweiterte SmartTube-Bildraten-/Qualitätswahl, geplante Wiedergabe unterstützter Medien und Spiele, signierte optimierte/experimentelle Core-Builds, schrittweiser NAS-ROM-Scan, optionale RetroArch-Shader-Pakete, direkter Vulkan-Bildtransport und bedingte HDR-/FP16-Verarbeitung. [Funktionsdetails und Kompatibilität](docs/DOCUMENTATION.de.md#16-aktuelle-wiedergabe--und-spielefunktionen). Moonlight und modulare APK-Downloads sind noch in getrennten Entwicklungs-PRs.
 📖 Jede Einstellung und Player-Option: **[Funktionskompendium](docs/DOCUMENTATION.de.md)** · [English](docs/DOCUMENTATION.md) · [Docs-Index](docs/README.md)
 
 ## Voraussetzungen
@@ -197,6 +198,9 @@ Ambient TV entsteht in der Freizeit, aus Liebe zu einem guten Fernsehabend. Wenn
 # Signiertes Release (wenn keystore.properties vorhanden)
 ./build.sh release
 
+# Nur ARM-Release (arm64-v8a und armeabi-v7a)
+./build.sh release-arm
+
 # Privater Build: Account-Schlüssel aus private-keys.env (git-ignoriert,
 # Vorlage private-keys.env.example) einbauen; die Eingaben in den Einstellungen entfallen.
 # Schlüssel in einer APK sind auslesbar: solche Builds nie veröffentlichen.
@@ -217,9 +221,13 @@ PRIVATE_KEYS=1 ./build.sh release
 # Externe Engines prüfen / Pins aktualisieren
 ./build.sh libs-check
 ./build.sh libs-update
+# Emulator-Core-Pins separat prüfen / aktualisieren
 ./build.sh cores-check
 ./build.sh cores-update
+./build.sh cores-update ppsspp
 ```
+
+Lokale APK-Builds mit `build.sh` reservieren eine Build-Nummer pro Aufruf und aktualisieren `version.properties` sowie beide README-Versionsanzeigen erst nach erfolgreicher Fertigstellung aller angeforderten APKs und des Release-Packagings. Fehlgeschlagene Builds erhöhen den Zähler nicht.
 
 Artefakte landen unter `dist/` (z. B. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-arm64-1.0.270-beta.apk`).
 

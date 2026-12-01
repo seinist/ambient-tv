@@ -172,9 +172,11 @@ internal fun VlcPlayerContent(
         controller.refreshEffectiveOverrides()
     }
     val initialVideoPresentation = remember(controller) { BackgroundPlaybackSession.videoPresentation.value }
-    var resizeKey by remember(playbackKey) { mutableStateOf(initialVideoPresentation.resizeKey()) }
-    var aspectKey by remember(playbackKey) { mutableStateOf(initialVideoPresentation.aspectKey()) }
-    var zoomFactor by remember(playbackKey) { mutableStateOf(initialVideoPresentation.zoom) }
+    var resizeKey by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.resizeKey()) }
+    var aspectKey by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.aspectKey()) }
+    var zoomFactor by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.zoom) }
+    var panX by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.panX) }
+    var panY by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.panY) }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(controller)
     DisposableEffect(controller) {
         viewModel.restoreReloadedAudio(controller.audioSession)
@@ -188,7 +190,8 @@ internal fun VlcPlayerContent(
     val playFocusRequester = com.ambient.tv.ui.player.rememberPlayerPlayFocus()
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(state.projectmPresetCategoryKey)
-    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) || (snapshot.hasAudio && !snapshot.hasVideo)
+    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) ||
+        (!libraryVideoExpected(state.mediaType, state.videoCodec) && snapshot.hasAudio && !snapshot.hasVideo)
     val showProjectM = audioOnlyContent && state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
@@ -223,7 +226,7 @@ internal fun VlcPlayerContent(
         playbackStarted = snapshot.isPlaying,
         panelNavigation = panelNavigation,
     )
-    LaunchedEffect(controller.errorMessage) {
+    LaunchedEffect(controller, controller.errorMessage) {
         if (BackgroundPlaybackSession.owns(controller) && viewModel.acceptsPlaybackEvents("vlc"))
             controller.errorMessage?.let(viewModel::reportPlaybackError)
     }
@@ -288,6 +291,10 @@ internal fun VlcPlayerContent(
             visible = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
             modifier = Modifier.align(Alignment.Center),
         )
+        PlayerPreparationNotice(
+            preparation = controller.preparation(),
+            modifier = Modifier.align(Alignment.Center),
+        )
         PlayerTouchLayer(
             onToggleControls = { if (osd.closing) osd.reveal() else controlsVisible = !controlsVisible },
             onTogglePlayback = { BackgroundPlaybackSession.userToggle(); controlsVisible = true },
@@ -296,13 +303,14 @@ internal fun VlcPlayerContent(
             pinchZoom = if (audioOnlyContent) null else PlayerPinchZoom(
                 key = controller,
                 enabled = panel == UnifiedPlayerPanel.NONE,
-                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor),
+                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor, panX, panY),
                 sourceAspectRatio = { controller.videoAspectRatio() ?: state.sourceAspectRatioHint },
                 onChanged = {
                     resizeKey = it.resizeKey()
                     aspectKey = it.aspectKey()
                     zoomFactor = it.zoom
-                    controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor)
+                    panX = it.panX; panY = it.panY
+                    BackgroundPlaybackSession.setVideoPresentation(it)
                 },
             ),
         )
@@ -329,6 +337,7 @@ internal fun VlcPlayerContent(
             enabled = showFpsOverlay,
             fps = snapshot.runtimeStats?.videoFps,
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -336,6 +345,7 @@ internal fun VlcPlayerContent(
         PublishPlayerOsd(PlayerOsdModel(
             state = state,
             hasVideo = !audioOnlyContent,
+            canSeek = controller.canSeekNow() || viewModel.canResumeSeekViaSource(),
             positionMs = seek.positionMs,
             durationMs = timelineDurationMs,
             clockEndPadding = 48.dp,
@@ -364,7 +374,7 @@ internal fun VlcPlayerContent(
                         hasVideo = snapshot.hasVideo,
                     )
                     formatNerdFps(snapshot.runtimeStats?.videoFps)?.let { MetaBadge(it) }
-                    com.ambient.tv.ui.player.backend.svpBadgeLabel(snapshot.svpState)?.let { MetaBadge(it, emphasized = true) }
+                    SvpBadge(snapshot.svpState)
                     (snapshot.runtimeStats?.videoCodec ?: state.videoCodec)?.let { MetaBadge(playerCodecLabel(it)) }
                     (snapshot.runtimeStats?.audioCodec ?: state.audioCodec)?.let { MetaBadge(playerCodecLabel(it)) }
                     audioOutputBadge(controller.audioSession, state.serverAudioConversionCodec)?.let { MetaBadge(it) }
@@ -386,9 +396,9 @@ internal fun VlcPlayerContent(
                 aspectKey = aspectKey,
                 zoomFactor = zoomFactor,
                 speed = speed,
-                onScalingChanged = { resizeKey = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
-                onAspectChanged = { aspectKey = it; controller.setVideoPresentation(resizeKey, it.takeUnless { value -> value == "auto" }, zoomFactor) },
-                onZoomChanged = { zoomFactor = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onScalingChanged = { panX = 0f; panY = 0f; resizeKey = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onAspectChanged = { panX = 0f; panY = 0f; aspectKey = it; controller.setVideoPresentation(resizeKey, it.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onZoomChanged = { panX = 0f; panY = 0f; zoomFactor = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
                 onSpeedChanged = if (controller.bitstreamPermitted) null else ({ controller.setSpeed(it) }),
                 audioOptions = audioOptions.ifEmpty { listOf("default" to stringResource(R.string.player_default_track)) },
                 selectedAudio = state.serverAudioStreamId?.toString() ?: selectedAudio,

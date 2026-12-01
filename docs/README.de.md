@@ -37,6 +37,15 @@ Aktuelle Funktionen im Kompendium:
 - [Spiele-OSD, Controller, Handy-Menüsteuerung und Rewind](game-player-osd.md)
 - [System- und Sprachsuche](DOCUMENTATION.de.md#111-android-tv)
 
+## Aktuelle Wiedergabe- und Spielefunktionen
+
+- [Statistik-OSD, Planen, SmartTube-Qualität, Cores, GPU-Transport, HDR und Backups](DOCUMENTATION.de.md#16-aktuelle-wiedergabe--und-spielefunktionen)
+- [Optionale RetroArch-Upscaler und signierte Shader-Releases (EN)](OPTIONAL_RETROARCH_UPSCALERS.md)
+- [Spiele-Bildfilter und Shader-Pakete (EN)](LIBRETRO_GAME_SHADERS.md)
+- [Libretro-Bildtransport-Audit (EN)](audits/2026-11-29-libretro-zero-copy.md)
+- [Statistik-OSD-Audit (EN)](audits/2026-11-29-stats-osd-audit.md)
+- [Video-GPU-Bildtransport (EN)](mpv-frame-transport.md)
+
 ## Weitere Projektnotizen (Repo-Root)
 
 Technische Notizen im Repository:

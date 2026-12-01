@@ -37,8 +37,8 @@ class GameLocalDataTest {
             val entry = states.save(game, GameStateKind.MANUAL, byteArrayOf(3), null, "stable", now = 1)
             assertEquals(entry, states.list(optimized).single())
             assertEquals(3, states.read(a57, entry)!!.single().toInt())
-            assertTrue(GameStateStore.compatible(entry, entry.coreId, "stable", "legacy"))
-            assertTrue(!GameStateStore.compatible(entry, entry.coreId, "different", "legacy"))
+            assertTrue(GameStateStore.compatible(entry, entry.coreId))
+            assertTrue(GameStateStore.compatible(entry.copy(coreStamp = "different"), entry.coreId))
         } finally {
             storage.statesDirectory(game).deleteRecursively()
             storage.sramFile(game).delete()
@@ -127,8 +127,39 @@ class GameLocalDataTest {
         val reopened = GameStateStore(storage)
         assertEquals(renamed, reopened.latestManual(game))
         assertTrue(reopened.read(game, renamed)!!.contentEquals(byteArrayOf(3, 4, 5)))
-        assertTrue(GameStateStore.compatible(renamed, game.system.core.id, "build", "legacy"))
+        assertTrue(GameStateStore.compatible(renamed, game.system.core.id))
         assertNull(reopened.rename(game, renamed, "  ").label)
+    }
+
+    @Test fun rejectedAutoCheckpointRemainsRecoverableAfterNewProgress() {
+        val bytes = byteArrayOf(1, 2, 3)
+        val original = states.save(game, GameStateKind.AUTO, bytes, null, "same-build", now = 100)
+        assertFalse(states.archiveAutomatic(game, byteArrayOf(9)))
+        assertEquals(original, states.entry(game, GameStateKind.AUTO))
+        assertTrue(states.archiveAutomatic(game, bytes))
+        val archived = states.latestManual(game)!!
+        assertEquals(original.coreId, archived.coreId)
+        assertEquals(original.coreStamp, archived.coreStamp)
+        assertEquals(original.createdAt, archived.createdAt)
+        states.save(game, GameStateKind.AUTO, byteArrayOf(4), null, "same-build", now = 200)
+        assertTrue(states.read(game, archived)!!.contentEquals(bytes))
+    }
+
+    @Test fun automaticAndUndoLabelsDoNotModifyBytesOrRenameAReplacement() {
+        for (kind in listOf(GameStateKind.AUTO, GameStateKind.UNDO)) {
+            val original = states.save(game, kind, byteArrayOf(1), null, "build", now = 100)
+            val named = states.rename(game, original, "Checkpoint")
+            assertEquals(original.copy(label = "Checkpoint"), named)
+            assertEquals(1, states.read(game, named)!!.single().toInt())
+            val replacement = states.save(game, kind, byteArrayOf(2), null, "build", now = 200)
+            org.junit.Assert.assertThrows(java.io.FileNotFoundException::class.java) {
+                states.rename(game, named, "Stale")
+            }
+            assertNull(states.read(game, named))
+            states.delete(game, named)
+            assertEquals(replacement, states.entry(game, kind))
+            assertEquals(2, states.read(game, replacement)!!.single().toInt())
+        }
     }
 
     @Test fun staleRenameCannotResurrectADeletedSave() {
@@ -155,10 +186,10 @@ class GameLocalDataTest {
             assertEquals(sha, GameStateStore.coreStamp(file))
             assertFalse(old == GameStateStore.legacyCoreStamp(file))
             val entry = GameStateEntry("auto", GameStateKind.AUTO, 1L, "snes9x", sha)
-            assertTrue(GameStateStore.compatible(entry, "snes9x", sha, "unused"))
-            assertFalse(GameStateStore.compatible(entry.copy(coreId = "bsnes"), "snes9x", sha, old))
-            assertFalse(GameStateStore.compatible(entry.copy(coreStamp = "other"), "snes9x", sha, old))
-            assertTrue(GameStateStore.compatible(entry.copy(coreStamp = old), "snes9x", sha, old))
+            assertTrue(GameStateStore.compatible(entry, "snes9x"))
+            assertFalse(GameStateStore.compatible(entry.copy(coreId = "bsnes"), "snes9x"))
+            assertTrue(GameStateStore.compatible(entry.copy(coreStamp = "other"), "snes9x"))
+            assertTrue(GameStateStore.compatible(entry.copy(coreStamp = old), "snes9x"))
         } finally { file.delete() }
     }
 

@@ -37,6 +37,15 @@ Current features in the compendium:
 - [Game player OSD, controllers, phone menus and rewind](game-player-osd.md)
 - [System and voice search](DOCUMENTATION.md#111-android-tv)
 
+## Current playback and gaming features
+
+- [Statistics OSD, scheduling, SmartTube quality, cores, GPU transport, HDR and backups](DOCUMENTATION.md#16-current-playback-and-gaming-features)
+- [Optional RetroArch upscalers and signed shader releases](OPTIONAL_RETROARCH_UPSCALERS.md)
+- [Game picture filters and shader packs](LIBRETRO_GAME_SHADERS.md)
+- [Libretro frame transport audit](audits/2026-11-29-libretro-zero-copy.md)
+- [Statistics integration audit](audits/2026-11-29-stats-osd-audit.md)
+- [Video GPU transport](mpv-frame-transport.md)
+
 ## Other project notes (repo root)
 
 Technical notes in the repository:

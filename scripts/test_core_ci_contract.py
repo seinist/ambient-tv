@@ -1,0 +1,206 @@
+"""Guard the CI gate and test-only workflow triggers."""
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+import textwrap
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github/workflows"
+
+
+class CoreCIContract(unittest.TestCase):
+    def test_shader_publisher_and_app_use_one_complete_archive_per_revision(self):
+        workflow = (WORKFLOWS / "game-shaders.yml").read_text()
+        channel = (ROOT / "app/src/main/java/com/ambient/tv/games/GameShaderPackChannel.kt").read_text()
+        tag = "shader-packs-37f9468720bc0a7146afea5be86c94142e78839e"
+        self.assertIn("LEGACY_TAG: " + tag, workflow)
+        self.assertIn('const val LEGACY_TAG = "' + tag + '"', channel)
+        self.assertIn("releases?per_page=10&page=$page", channel)
+        self.assertIn("published > current.publishedAt", channel)
+        self.assertIn("VERSION_TAG.matches(release.tag)", channel)
+        self.assertIn("group: game-shader-publish\n", workflow)
+        self.assertIn('archive=dist/shader-pack.zip', workflow)
+        self.assertIn('assets=("$archive" "$archive.manifest.json" "$archive.manifest.sig")', workflow)
+        self.assertIn('--output "$RUNNER_TEMP/shader-pack-v3.zip"', workflow)
+        self.assertNotIn('--output dist/shader-pack-v', workflow)
+        self.assertNotIn('--extended', workflow)
+        self.assertIn('const val ARCHIVE_NAME = "shader-pack.zip"', channel)
+        self.assertIn('const val PACK_FORMAT = 4', channel)
+        self.assertNotIn('shader-pack-v', channel)
+        self.assertNotIn('hasMetadata', channel)
+        self.assertIn('store.remoteRevision(fetch(asset(manifestName).url', channel)
+        self.assertIn('for version in 2 3 4;', workflow)
+        self.assertLess(workflow.index('gh release upload "$LEGACY_TAG"'),
+                        workflow.index('gh release delete-asset "$LEGACY_TAG"'))
+        self.assertIn('["shader-pack.zip","shader-pack.zip.manifest.json","shader-pack.zip.manifest.sig"]', workflow)
+        self.assertIn('cmp -s "$archive.manifest.json"', workflow)
+        self.assertIn('release_date="$(date -u +%F)"', workflow)
+        self.assertIn('release_tag="shader-packs-${release_date//-/}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', workflow)
+        self.assertIn('scripts/release_titles.sh "$release_tag" "$release_date"', workflow)
+        self.assertIn("- 'scripts/release_titles.sh'", workflow)
+        self.assertIn('test("^shader-pack-v[234][.]zip([.]manifest[.](json|sig))?$")', workflow)
+        self.assertLess(workflow.index("Never remove historical assets"),
+                        workflow.index('gh release delete-asset "$LEGACY_TAG"'))
+        for filename in ("game-shaders.yml", "game-shader-pack-check.yml"):
+            content = (WORKFLOWS / filename).read_text()
+            with self.subTest(workflow=filename):
+                self.assertIn("shader_packs/advanced-catalog.json", content)
+                self.assertIn("ref: ${{ steps.shader_upstream.outputs.revision }}", content)
+                self.assertRegex(content, r"test\(\"\^\[0-9a-f\]\{40\}\$\"\)")
+        shell = textwrap.dedent(workflow.split("      - name: Sign bounded pack and publish", 1)[1]
+                                .split("        run: |\n", 1)[1])
+        subprocess.run(["bash", "-n"], input=shell, text=True, check=True)
+        self.assertIn('--draft --latest=false', workflow)
+        self.assertLess(workflow.index('verify_assets "$release_tag"'),
+                        workflow.index('gh release edit "$release_tag" --draft=false'))
+        self.assertLess(workflow.index("openssl dgst -sha256 -verify"),
+                        workflow.index('gh release create "$release_tag"'))
+
+    def test_shader_legacy_migration_only_when_obsolete_assets_exist(self):
+        import json
+        workflow = (WORKFLOWS / "game-shaders.yml").read_text()
+        predicate = next(line.split("'")[1] for line in workflow.splitlines()
+                         if "jq -e 'any(.assets[]; .name | test(" in line)
+        replacement = next(line.split("'")[1] for line in workflow.splitlines()
+                           if "as $names | all(" in line)
+        canonical = ["shader-pack.zip", "shader-pack.zip.manifest.json",
+                     "shader-pack.zip.manifest.sig"]
+        for names, obsolete, complete in (
+            (canonical, False, True),
+            (canonical + ["shader-pack-v4.zip"], True, True),
+            (["shader-pack-v4.zip"], True, False),
+            (canonical[:2] + ["shader-pack-v3.zip.manifest.sig"], True, False),
+        ):
+            with self.subTest(names=names):
+                payload = json.dumps({"assets": [{"name": name} for name in names]})
+                for expression, expected in ((predicate, obsolete), (replacement, complete)):
+                    result = subprocess.run(["jq", "-e", expression], input=payload, text=True,
+                                            capture_output=True)
+                    self.assertEqual(result.returncode, 0 if expected else 1, result.stderr)
+
+    def workflow_block(self, label):
+        content = (WORKFLOWS / "cores.yml").read_text()
+        return textwrap.dedent(content.split(f"# BEGIN {label}\n", 1)[1]
+                               .split(f"            # END {label}", 1)[0])
+
+    def test_sameboy_keeps_generated_linked_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mk = root / "src/libretro/jni/Android.mk"
+            mk.parent.mkdir(parents=True)
+            mk.write_text("GENERATED_SOURCES := boot.c\n"
+                          "all: final.o\n"
+                          "final.o: boot.c\n\tcp $< $@\n"
+                          "boot.c: boot.bin\n\tcp $< $@\n"
+                          ".INTERMEDIATE: $(GENERATED_SOURCES)\n")
+            (mk.parent / "boot.bin").write_text("exact generated source")
+            subprocess.run(["bash", "-euc", self.workflow_block("SAMEBOY GENERATED SOURCES")],
+                           cwd=root, env=dict(os.environ, CORE="sameboy", JNI="libretro"), check=True)
+            subprocess.run(["make", "-f", "Android.mk"], cwd=mk.parent, check=True)
+            self.assertEqual((mk.parent / "boot.c").read_text(), "exact generated source")
+
+    def test_cemu_configure_retries_only_rate_limits(self):
+        for mode, count, status in (("recover", 2, 0), ("rate-limit", 3, 17), ("other", 1, 17)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "reports").mkdir()
+                fake = root / "cmake"
+                fake.write_text("""#!/usr/bin/env bash
+echo "$*" >> calls
+n=$(wc -l < calls)
+if [[ "$MODE" == recover && "$n" == 2 ]]; then exit 0; fi
+if [[ "$MODE" == other ]]; then echo "compiler error"; else
+  echo "error: curl operation failed with response code 429."
+fi
+exit 17
+""")
+                fake.chmod(0o755)
+                script = "sleep() { :; }\n" + self.workflow_block("CEMU RATE LIMIT RETRY") + '\n"${configure[@]}" -G test'
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root,
+                                        env=dict(os.environ, CORE="cemu", MODE=mode,
+                                                 PATH=str(root) + os.pathsep + os.environ["PATH"]))
+                self.assertEqual(result.returncode, status)
+                self.assertEqual((root / "calls").read_text().splitlines(),
+                                 ["-G test"] + ["--fresh -G test"] * (count - 1))
+
+    def test_release_display_titles(self):
+        helper = ROOT / "scripts/release_titles.sh"
+        cases = [
+            ("cores-20261128-46128696977-1", "", "Ambient TV cores – 2026-11-28"),
+            ("cores-20261128-46128696977", "", "Ambient TV cores – 2026-11-28"),
+            ("core-experiments-optimized--20261128-46128696977-1", "",
+             "Ambient TV cores – optimized – 2026-11-28"),
+            ("core-experiments-optimized-a57--20261128-46128696977-1", "",
+             "Ambient TV cores – optimized-a57 – 2026-11-28"),
+            ("core-experiments-citra-arm64-jit--20261128-1-2", "",
+             "Ambient TV cores – citra-arm64-jit – 2026-11-28"),
+            ("shader-packs-37f9468720bc0a7146afea5be86c94142e78839e",
+             "2026-11-25T21:52:07Z", "Optional game shaders – 2026-11-25"),
+            ("shader-packs-v2", "2026-11-29", "Optional game shaders – 2026-11-29"),
+        ]
+        for tag, stamp, title in cases:
+            with self.subTest(tag=tag):
+                result = subprocess.run(["bash", str(helper), tag, stamp],
+                                        text=True, capture_output=True, check=True)
+                self.assertEqual(result.stdout.strip(), title)
+        for tag in ("v1.0.0-beta", "cores-other", "shader-packs-../bad"):
+            result = subprocess.run(["bash", str(helper), tag, "2026-11-29"], capture_output=True)
+            self.assertEqual(result.returncode, 1)
+        result = subprocess.run(["bash", str(helper), "shader-packs-v2", "invalid"], capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        for workflow in ("cores.yml", "game-shaders.yml"):
+            self.assertIn("bash scripts/release_titles.sh", (WORKFLOWS / workflow).read_text())
+        self.assertIn("bash scripts/release_titles.sh", (ROOT / "build.sh").read_text())
+
+    def test_artifact_matrices_depend_on_shared_gate(self):
+        for workflow in ("core-catalog-validation.yml", "core-jit-candidates.yml"):
+            content = (WORKFLOWS / workflow).read_text()
+            with self.subTest(workflow=workflow):
+                self.assertIn("uses: ./.github/workflows/core-policy-validation.yml", content)
+                self.assertIn("needs: core-policy", content)
+                self.assertIn("shared_policy_validated: true", content)
+                self.assertIn("publish: false", content)
+                self.assertIn("publish_experimental: false", content)
+                self.assertIn("- scripts/test_core_*.py", content)
+                self.assertIn("- scripts/check_core_policy.sh", content)
+        single = (WORKFLOWS / "cores.yml").read_text()
+        self.assertIn("!inputs.shared_policy_validated || inputs.publish || inputs.publish_experimental", single)
+        self.assertIn("run: bash scripts/check_core_policy.sh", single)
+        pr = (WORKFLOWS / "pr-checks.yml").read_text()
+        self.assertIn("run: bash scripts/check_core_policy.sh", pr)
+        unit_job = pr.split("\n  unit-tests:\n", 1)[1].split("\n    steps:", 1)[0]
+        self.assertNotIn("needs:", unit_job)
+
+    def test_citra_test_artifact_is_executed_only_on_trusted_device(self):
+        single = (WORKFLOWS / "cores.yml").read_text()
+        device = (WORKFLOWS / "core-device-validation.yml").read_text()
+        self.assertIn("name: citra-arm64-jit-native-tests", single)
+        self.assertIn("path: build/bin/tests", single)
+        self.assertIn("if: github.ref == 'refs/heads/main'", device)
+        self.assertIn(".head_sha==$sha", device)
+        self.assertIn('check_run "$JIT_RUN" core-jit-candidates.yml', device)
+        self.assertIn('gh run download "$JIT_RUN" -n citra-arm64-jit-native-tests', device)
+        self.assertIn("./tests --reporter compact", device)
+
+    def test_release_device_and_pgo_isolation_contract(self):
+        single = (WORKFLOWS / "cores.yml").read_text()
+        device = (WORKFLOWS / "core-device-validation.yml").read_text()
+        pgo = (WORKFLOWS / "core-pgo-train.yml").read_text()
+        native = (WORKFLOWS / "libretro-native-profiles.yml").read_text()
+        self.assertIn("jit_release_proof", single)
+        self.assertIn('gh run download "$jit_run" -n "$artifact"', single)
+        self.assertIn("device_validation:$device[0]", single)
+        self.assertIn('expected_report=$(jq -r', single)
+        self.assertIn("JIT releases reuse the exact device-tested candidate", single)
+        self.assertIn("core_verified_candidates.py", single)
+        self.assertIn("core_channel_index.py publish", single)
+        self.assertIn("Optimized publication requires a complete channel snapshot", single)
+        self.assertIn("catalog_run_id:$catalog", device)
+        self.assertIn("source_sha:$sha,jit_run_id:$jit,device_run_id:$run", device)
+        self.assertIn("group: trusted-core-device-validation", pgo)
+        self.assertIn("group: trusted-core-device-validation", device)
+        self.assertIn('rm -rf -- "$CORE_PGO_WORK"', pgo)
+        self.assertIn("test_game_rewind.py --native-dir third_party/libretrodroid/src/main/cpp", native)
+        self.assertIn('.profile != "baseline" and .profile != "optimized" and .profile != "optimized-a57"', single)

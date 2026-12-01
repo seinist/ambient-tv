@@ -1,0 +1,150 @@
+"""Capture prepared core sources, license files and build recipes for distribution.
+
+This captures local build trees; it does not certify external dependencies
+or determine license obligations. Retain a per-core review.
+"""
+import argparse
+import hashlib
+import gzip
+import subprocess
+import json
+from pathlib import Path, PurePosixPath
+import posixpath
+import re
+import tarfile
+
+EXCLUDED = {".git", ".ccache", ".gradle", "__pycache__", "CMakeScratch"}
+BINARY_SUFFIX = {".o", ".obj", ".a", ".so", ".dll", ".dylib", ".profraw", ".profdata", ".pdb"}
+LICENSE = re.compile(r"^(?:licen[cs]es?|copying|copyright|notice|authors)(?:[._-].*)?$", re.I)
+ARM_DEPS = {"SDL3":"sdl3","freetype":"freetype","jpeg":"libjpeg-turbo","lz4":"lz4",
+            "plutosvg":"plutosvg","plutovg":"plutovg","png16":"libpng","shaderc_combined":"shaderc",
+            "sharpyuv":"libwebp","webp":"libwebp","zstd":"zstd"}
+CEMU_DEPS = {"boost_container":"boost-container","boost_context":"boost-context",
+             "boost_nowide":"boost-nowide","boost_program_options":"boost-program-options",
+             "crypto":"openssl","ssl":"openssl","curl":"curl","fmt":"fmt","glm":"glm",
+             "glslang":"glslang","pugixml":"pugixml","usb-1.0":"libusb","z":"zlib",
+             "zip":"libzip","zstd":"zstd"}
+SOURCE_SUFFIX = {".c",".cc",".cpp",".cxx",".h",".hh",".hpp",".s",".asm",".inl",".inc"}
+
+def dependency_sources(root, data):
+    inventory = {}
+    for archive, evidence in sorted(data.get("external_archive_evidence", {}).items()):
+        path = root/archive
+        name = path.name.removeprefix("lib").removesuffix(".a")
+        if not path.is_file() or digest(path) != evidence["sha256"]:
+            raise ValueError("External linked archive changed: "+archive)
+        if data.get("core") == "armsx2":
+            port = ARM_DEPS[name]
+            candidates = [root/"src/deps-build"/port]
+            license_roots = candidates
+        elif data.get("core") == "cemu":
+            port = CEMU_DEPS[name]
+            candidates = [base/port/"src" for base in
+                          (root/"src/dependencies/vcpkg/buildtrees",root/"build/vcpkg_buildtrees",root/"build/buildtrees")]
+            license_roots = [path.parent.parent/"share"/port, *candidates]
+        else:
+            raise ValueError("Unmapped external archive: "+archive)
+        source = next((p for p in candidates if p.is_dir() and any(
+            x.is_file() and x.suffix.lower() in SOURCE_SUFFIX for x in p.rglob("*"))),None)
+        if source is None:
+            raise ValueError("Missing linked dependency source: "+archive)
+        licenses = sorted({str(x.relative_to(root)) for base in license_roots if base.is_dir()
+                           for x in base.rglob("*") if x.is_file() and LICENSE.match(x.name)})
+        if not licenses:
+            raise ValueError("Missing linked dependency licenses: "+archive)
+        inventory[archive] = {"sha256":evidence["sha256"],"source_root":str(source.relative_to(root)),
+                              "licenses":licenses}
+    return inventory
+
+def checkout_inventory(root):
+    records = {}
+    for base in (root/"src",root/"build"):
+        if not base.is_dir():
+            continue
+        for marker in sorted(base.rglob(".git")):
+            directory = marker.parent
+            sha = subprocess.check_output(["git","-C",str(directory),"rev-parse","HEAD"],text=True).strip()
+            if not re.fullmatch(r"[0-9a-f]{40,64}",sha):
+                raise ValueError("Invalid nested source checkout")
+            # No credentials or remote URLs in the distributable inventory.
+            records[str(directory.relative_to(root))] = sha
+    return records
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def package(root, destination, report):
+    root, destination = root.resolve(), destination.resolve()
+    data = json.loads(report.read_text())
+    source = root / "src"
+    if not source.is_dir():
+        raise ValueError("Missing patched source checkout")
+    licenses = []
+    members = set()
+    inventory = dependency_sources(root, data)
+    checkouts = checkout_inventory(root)
+    def include(info):
+        name = PurePosixPath(info.name)
+        if set(name.parts) & EXCLUDED or name.suffix.lower() in BINARY_SUFFIX:
+            return None
+        if not (info.isfile() or info.isdir() or info.issym() or info.islnk()):
+            raise ValueError("Unexpected source archive member: " + info.name)
+        if info.issym() or info.islnk():
+            link = info.linkname
+            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(info.name), link)) if info.issym() else posixpath.normpath(link)
+            if link.startswith("/") or resolved == ".." or resolved.startswith("../"):
+                return None
+        if info.isfile() and LICENSE.match(name.name):
+            licenses.append(info.name)
+        members.add(info.name)
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        info.mtime = 0
+        return info
+    try:
+        with destination.open("wb") as stream, gzip.GzipFile(filename="", mode="wb", fileobj=stream, compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w|", dereference=False) as archive:
+            archive.add(source, arcname="src", filter=include)
+            if (root/"build").is_dir():
+                archive.add(root/"build", arcname="build", filter=include)
+            for relative in ("cores/cores.json", ".github/workflows/cores.yml",
+                             "scripts/check_elf_pages.py"):
+                archive.add(root/relative, arcname="recipe/"+relative, filter=include)
+            for script in sorted((root/"scripts").glob("core_*.py")):
+                archive.add(script, arcname="recipe/scripts/"+script.name, filter=include)
+            archive.add(root/"scripts/native_core_candidates",
+                        arcname="recipe/scripts/native_core_candidates", filter=include)
+            import io
+            payload = json.dumps({"external_archives":inventory,"checkouts":checkouts,"linked_sources":data.get("linked_source_files",[])},sort_keys=True,indent=2).encode()
+            entry = tarfile.TarInfo("recipe/source-inventory.json")
+            entry.size = len(payload)
+            archive.addfile(entry,io.BytesIO(payload))
+        missing = set(data.get("linked_source_files",[])) - members
+        if missing:
+            raise ValueError("Linked source files absent from archive: "+", ".join(sorted(missing)[:20]))
+        for archive, dependency in inventory.items():
+            if not any(p.startswith(dependency["source_root"]+"/") for p in members) or not set(dependency["licenses"]) <= members:
+                raise ValueError("Incomplete external dependency package: "+archive)
+        if not any(path.startswith("src/") for path in licenses):
+            raise ValueError("No license/notice file found in core sources; review required")
+        size = destination.stat().st_size
+        if not 0 < size < 2 * 1024**3:
+            raise ValueError("Core source package exceeds GitHub release asset limit")
+        data.update(source_sha256=digest(destination), source_size=size,
+                    source_license_files=sorted(set(licenses)), source_inventory=inventory,
+                    source_checkouts=checkouts, linked_source_count=len(data.get("linked_source_files",[])))
+        report.write_text(json.dumps(data, indent=2)+"\n")
+    except BaseException:
+        destination.unlink(missing_ok=True)
+        raise
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--report", type=Path, required=True)
+    args = parser.parse_args()
+    package(args.root, args.output, args.report)

@@ -1,0 +1,200 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -196,3 +196,3 @@
+     bool presentFrame(unsigned width, unsigned height, float resolvedAspect, bool pictureCompatible,
+-                      int* writeFd = nullptr);
++                      int* writeFd = nullptr, bool allowLazyBridge = false);
+     // Complete core-provided work/signals for a duplicate without copying an image.
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1266,4 +1266,5 @@
+ bool VulkanBackend::destroyFrameBuffer() {
+     if (device != VK_NULL_HANDLE && !shutdownReady && !waitForFrame()) return false;
+     if (!nativeSlangUse.idle() && !waitForNativeSlangFrame()) return false;
++    releaseRetainedBridge();
+     // Resize, precision fallback and EGL-generation replacement retire the
+@@ -1336,4 +1337,6 @@
+ bool VulkanBackend::releaseSpareFrameBuffer() {
+     // Stop new selection before retiring any resources. The caller has drained
+     // the EGL leases or is replacing a dead EGL generation.
++    if (retainedBridge.lease.token && retainedBridge.slotIndex == 1 &&
++        !materializeRetainedBridge()) return false;
+     spareFrameImported = false;
+@@ -1790,5 +1790,6 @@
+     if (!canRetireNativeWsi())
+         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "preflight WSI retirement");
+     if (!completeNativePresentFences()) return false;
++    releaseRetainedBridge();
+     shutdownReady = true;
+     return true;
+@@ -1810,3 +1811,75 @@
++bool VulkanBackend::materializeRetainedBridge() {
++    if (!retainedBridge.lease.token) return true;
++    if (hasFatalError() || shutdownReady || retainedBridge.slotIndex > 1) return false;
++    auto& slot = retainedBridge.slotIndex ? spareFrameSlot : frameSlot;
++    if (!waitForSlotFrame(slot) || !waitForNativeSlangFrame()) return false;
++    const auto& bridge = slot.bridgeImage;
++    const auto& source = retainedBridge.source;
++    const auto image = retainedBridge.lease.image;
++    const VkFormat format = bridge.fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
++    if (!bridge.image || bridge.image != retainedBridge.bridgeImage ||
++        !slot.command || !slot.fence || !image ||
++        !slot.colorCopy.initialize(instance, gpu, device, vk.getInstanceProcAddr) ||
++        !slot.colorCopy.bindAllocationBudget(normalizationBudget) ||
++        !slot.colorCopy.prepare(source, format, bridge.width, bridge.height, true, true))
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "retained bridge source unavailable");
++    // The last accepted lazy submission consumed any queued EGL read wait
++    // and completed synchronously. All GLES sampling gates call this before
++    // reading, so the selected foreign-owned allocation has no new readers.
++    const auto commands = slot.command;
++    if (!checkFrameResult(vk.resetCommandBuffer(commands, 0), "reset lazy bridge")) return false;
++    VkCommandBufferBeginInfo begin {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
++    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
++    if (!checkFrameResult(vk.beginCommandBuffer(commands, &begin), "begin lazy bridge")) return false;
++    VkImageMemoryBarrier barriers[2] {};
++    for (auto& b : barriers) b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
++    barriers[0].srcAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
++    barriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++    barriers[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++    barriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++    barriers[0].srcQueueFamilyIndex = barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++    barriers[0].image = image;
++    barriers[0].subresourceRange = source.range;
++    barriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++    barriers[1].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
++    barriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++    barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
++    barriers[1].dstQueueFamilyIndex = queueFamily;
++    barriers[1].image = bridge.image;
++    barriers[1].subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++    vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
++                          0, 0, nullptr, 0, nullptr, 2, barriers);
++    const auto materialized = slot.colorCopy.record(commands, image,
++        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source, bridge.image);
++    barriers[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++    barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
++    barriers[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++    barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++    barriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
++    barriers[1].dstAccessMask = 0;
++    barriers[1].oldLayout = materialized.sharedBridge ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL
++                                                      : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++    barriers[1].newLayout = VK_IMAGE_LAYOUT_GENERAL;
++    barriers[1].srcQueueFamilyIndex = queueFamily;
++    barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
++    vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
++                          0, 0, nullptr, 0, nullptr, 2, barriers);
++    if (!checkFrameResult(vk.endCommandBuffer(commands), "end lazy bridge")) return false;
++    VkSubmitInfo submit {VK_STRUCTURE_TYPE_SUBMIT_INFO};
++    submit.commandBufferCount = 1;
++    submit.pCommandBuffers = &commands;
++    VkResult result;
++    { std::lock_guard<std::mutex> lock(queueMutex); result = vk.queueSubmit(queue, 1, &submit, slot.fence); }
++    if (!checkFrameResult(result, "submit lazy bridge")) return false;
++    slot.inFlight = true;
++    if (!waitForSlotFrame(slot)) return false;
++    releaseRetainedBridge();
++    const auto previous = frameStatus.load(std::memory_order_relaxed);
++    frameStatus.store((previous & ~(128u | 32u)) |
++        (materialized.sharedBridge ? 32u : 0u), std::memory_order_release);
++    return true;
++}
++
+ bool VulkanBackend::presentFrame(unsigned width, unsigned height, float resolvedAspect,
+-                                  bool pictureCompatible, int* writeFd) {
++                                  bool pictureCompatible, int* writeFd, bool allowLazyBridge) {
+     GameTraceScope trace("AmbientGame Vulkan frame");
+@@ -1988,10 +2054,17 @@
+     acquire[1].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+ 
++    // Only a verified, immutable source with a prepared bridge. Raw
++    // WSI may also scale the verified source directly; Slang needs its ABI.
++    const bool lazyBridge = allowLazyBridge && useDirect &&
++        nativeWasConfirmed && nativePresentation.isFullscreenActive() && copied &&
++        exactCoreSource &&
++        (!nativeSlang.requested() || (borrowCoreSource && nativeSlang.supportsBorrowedSource())) &&
++        sourceLease.matches(pendingImage.image, pendingImage.view);
+     if (sourceRangeValid) {
+         vk.cmdPipelineBarrier(commandBuffer,
+                               VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                              0, 0, nullptr, 0, nullptr, copied ? 2u : 1u, acquire);
++                              0, 0, nullptr, 0, nullptr, copied && !lazyBridge ? 2u : 1u, acquire);
+     }
+-    if (copied) colorCopy.record(commandBuffer, pendingImage.image, sourceLayout, colorSource, frameImage);
++    if (copied && !lazyBridge) colorCopy.record(commandBuffer, pendingImage.image, sourceLayout, colorSource, frameImage);
+     VkImageLayout bridgeLayout = copied && normalized.sharedBridge
+         ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+@@ -2102,4 +2175,10 @@
+-            if (!directNativeSource)
+-                vk.cmdBlitImage(commandBuffer, normalized.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target,
++            if (!directNativeSource) {
++                // In the lazy path the normalization image was not written.
++                // Its verified base-zero, non-sRGB source may be blitted
++                // directly without any format/extent guesses.
++                vk.cmdBlitImage(commandBuffer, lazyBridge ? pendingImage.image : normalized.image,
++                                lazyBridge ? sourceLayout : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target,
+                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &nativeBlit, VK_FILTER_NEAREST);
++                directNativeSource = lazyBridge;
++            }
+         }
+@@ -2140,3 +2214,3 @@
+                               VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+-                              0, 0, nullptr, 0, nullptr, copied ? 2u : 1u, release);
++                              0, 0, nullptr, 0, nullptr, copied && !lazyBridge ? 2u : 1u, release);
+     }
+@@ -2230,2 +2304,2 @@
+-    const bool deferHostWait = useSpareFrame() && (!useDirect || confirmedNativeOverlap) &&
++    const bool deferHostWait = !lazyBridge && !retainedBridge.lease.token && useSpareFrame() && (!useDirect || confirmedNativeOverlap) &&
+         !shaderFailed && copied && writeFd && exportedFd >= -1 && !hasFatalError();
+@@ -2319,4 +2393,17 @@
+     if (accepted) {
++        // The core still owns this frame at the callback boundary. Pin the
++        // new source before dropping the previous reference, even if they
++        // refer to the same image. Never release an in-flight borrowed view.
++        if (lazyBridge) sourceLease.retain(sourceLease.token);
++        releaseRetainedBridge();
++        if (lazyBridge) retainedBridge = {sourceLease, colorSource, slotIndex, frameImage};
++        if (lazyBridge && (shaderFailed || !nativePresentation.hasPresentedFrame())) {
++            if (!materializeRetainedBridge()) {
++                if (exportedFd >= 0) close(exportedFd);
++                return false;
++            }
++        }
+         const uint32_t previous = frameStatus.load(std::memory_order_relaxed);
+-        frameStatus.store((previous & ~(16u | 32u | 64u)) | 16u | (normalized.sharedBridge ? 32u : 0u) |
++        frameStatus.store((previous & ~(16u | 32u | 64u | 128u)) | 16u | (normalized.sharedBridge ? 32u : 0u) |
++                          (retainedBridge.lease.token ? 128u : 0u) |
+                           (directNativeSource && nativePresentation.hasPresentedFrame() ? 64u : 0u),
+@@ -2330,4 +2404,8 @@
+     pendingImage.waitSemaphores.clear();
+     if (pendingCommandBuffers.empty() && pendingSignalSemaphore == VK_NULL_HANDLE) {
+         coreFrameSubmitted = true;
++        // A genuine duplicate keeps the already presented immutable picture.
++        // A changed surface/preset invalidates the generation and uses GLES.
++        if (retainedBridge.lease.token && nativePresentation.hasConfirmedGeneration() &&
++            nativePresentation.isFullscreenActive()) nativePresentation.didPresentFrame();
+         return true;
+@@ -2360,8 +2438,11 @@
+     pendingSignalSemaphore = VK_NULL_HANDLE;
+     if (!checkFrameResult(result, "submit duplicate frame")) return false;
+     slot.inFlight = true;
+     coreFrameSubmitted = true;
+-    return waitForSlotFrame(slot);
++    if (!waitForSlotFrame(slot)) return false;
++    if (retainedBridge.lease.token && nativePresentation.hasConfirmedGeneration() &&
++        nativePresentation.isFullscreenActive()) nativePresentation.didPresentFrame();
++    return true;
+ }
+ 
+ void VulkanBackend::callbackSetImage(void* handle, const retro_vulkan_image* image, uint32_t numSemaphores,
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1715,3 +1715,4 @@
+             if (!backend.presentFrame(width, height, getAspectRatio(), nativePictureCompatible(),
+-                                      exportWrite ? &writeFd : nullptr)) {
++                                      exportWrite ? &writeFd : nullptr,
++                                      !secondaryOutput.hasWindow() && !rewinding.load())) {
+                 // No new bridge image was accepted. Keep the previous frame's transfer

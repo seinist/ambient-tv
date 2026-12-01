@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player.backend
 
 import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.data.local.MpvImageOptions
+import com.ambient.tv.data.local.withFrameTransport
 import com.ambient.tv.data.local.VlcImageOptions
 import com.ambient.tv.data.local.VideoImageCatalog
 import com.ambient.tv.ui.player.HdrStandard
@@ -267,7 +268,7 @@ internal fun mpvCopyBackNeeded(
  */
 internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean {
     val o = effective.normalized()
-    return o.denoise != "off" || o.svpMode != "off" ||
+    return (o.denoise != "off" && o.frameTransport != "resident") || o.svpMode != "off" ||
         mpvImageShaderKeys(o, sdr = true).any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
 }
 
@@ -275,7 +276,7 @@ internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean {
  * A GPU/YUV effect selected *during* playback cannot depend on mpv switching the running
  * MediaCodec decoder from opaque zero-copy to copy-back just by setting the hwdec property.
  * Reopen the same media once with an explicit copy-back plan; never mark this as a device
- * failure. Vulkan/native software routes are unaffected.
+ * failure. Native Vulkan Video decoding and software routes are unaffected.
  */
 internal fun mpvProcessingNeedsCopyBackReopen(
     plan: MpvAccelerationPlan,
@@ -283,8 +284,9 @@ internal fun mpvProcessingNeedsCopyBackReopen(
     shaderKeys: Collection<String>,
     cpuFilters: Boolean,
     deinterlaceEnabled: Boolean,
-): Boolean = plan.output == "gpu" && plan.zeroCopy && decoderInUse?.trim() == "mediacodec" &&
-    mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
+): Boolean = (plan.output == "gpu" && plan.zeroCopy || plan.vulkan && plan.residentInterop) &&
+    decoderInUse?.trim() == "mediacodec" &&
+    if (plan.residentPlanes) cpuFilters || deinterlaceEnabled else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
 
 /**
  * A registered shader list can survive in Java while mpv has recreated the GL/Vulkan output.
@@ -513,6 +515,7 @@ internal fun mpvImageShaderKeys(
     // Optional GPU cleanup on decoded SDR RGB pixels, before scaling and sharpening.
     // This cannot run on HDR transfer functions or Android's direct opaque surface.
     if (sdr && o.deblock != "off") add("deblock_${o.deblock}")
+    if (sdr && o.denoise != "off" && o.frameTransport == "resident") add("denoise_${o.denoise}")
     // Colour correction applies to subsequent RGB hooks.
     if (o.colorMatrix != "auto" && allowed("matrix_${o.colorMatrix}")) add("matrix_${o.colorMatrix}")
     if (o.chromaScaler in VideoImageCatalog.chromaShaders && allowed(o.chromaScaler)) add(o.chromaScaler)
@@ -576,11 +579,11 @@ internal fun mpvDeblockCpuMustRetireBeforeGpu(
 
 /** Keep the lavfi deblock as a fallback if the MPV GPU hook could not be loaded. */
 internal fun mpvCpuImageFilters(
-    options: MpvImageOptions, sdr: Boolean, hardwareDeblock: Boolean = false,
+    options: MpvImageOptions, sdr: Boolean, hardwareDeblock: Boolean = false, hardwareDenoise: Boolean = false,
 ): Map<String, String> = buildMap {
     if (!sdr) return@buildMap
     val o = options.normalized()
-    when (o.denoise) {
+    if (!hardwareDenoise) when (o.denoise) {
         "light" -> put("plex-denoise", "lavfi=[hqdn3d=1.5:1.5:3:3]")
         "medium" -> put("plex-denoise", "lavfi=[hqdn3d=3:2:4.5:3]")
         "strong" -> put("plex-denoise", "lavfi=[hqdn3d=6:4.5:9:6.75]")
@@ -614,7 +617,8 @@ internal fun vlcSwscaleMode(filterKey: String): Int = when (filterKey) {
 }
 
 /** Only modules confirmed in the bundled libVLC 3.7.5 ARM runtime are exposed. */
-internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double? = null): List<String> = buildList {
+internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double? = null,
+    hardwareResident: Boolean = false, hdrSceneOptions: List<String> = emptyList()): List<String> = buildList {
     val o = options.normalized()
     add(":swscale-mode=${vlcSwscaleMode(o.scaler)}")
     val filters = mutableListOf<String>()
@@ -641,8 +645,13 @@ internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double
     }
     val target = svpTargetFps?.takeIf { it.isFinite() && it in 5.0..120.0 }
     if (o.svpMode != "off" && target != null) {
-        filters += "ambientsvp{fps=$target,preset=${svpPreset(o.svpMode)},${svpNativeOptions(o.svp, ",")}}"
-        add(":no-mediacodec-dr")
+        val resident = hardwareResident && !o.softwareProcessing && svpResidentRequested(o.svp)
+        val transport = if (resident) ",hwresident=1" + hdrSceneOptions.joinToString("") { ",$it" } else ""
+        filters += "ambientsvp{fps=$target,preset=${svpPreset(o.svpMode)},${svpNativeOptions(o.svp, ",")}$transport}"
+        if (resident) {
+            add(":mediacodec-dr")
+            if (hdrSceneOptions.isEmpty()) add(":mediacodec-svp-vulkan")
+        } else add(":no-mediacodec-dr")
     }
     if (filters.isNotEmpty()) add(":video-filter=${filters.joinToString(":")}")
 }
@@ -692,7 +701,8 @@ internal fun effectiveMpvImageOptions(
     allowSvp: Boolean = false,
     cheapDefaults: Boolean = reducedEffects,
 ): MpvImageOptions {
-    val o = options.normalized().let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
+    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport)) }
+        .let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
     if (!reducedEffects && !cheapDefaults) return o
     val d = MpvImageOptions()
     return o.copy(
@@ -708,7 +718,8 @@ internal fun effectiveMpvImageOptions(
 internal fun mpvSparsamReplacesDefault(stored: String, default: String, reduced: Boolean): Boolean = reduced && stored == default
 
 internal fun effectiveVlcImageOptions(options: VlcImageOptions, reducedEffects: Boolean, allowSvp: Boolean = false): VlcImageOptions {
-    val o = options.normalized().let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
+    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport)) }
+        .let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
     if (!reducedEffects) return o
     return o.copy(
         softwareProcessing = false,
@@ -723,9 +734,14 @@ internal fun vlcOptionsForNativeHdr(
     options: VlcImageOptions,
     nativeHdrPreferred: Boolean,
     sourceHdrStandard: com.ambient.tv.ui.player.HdrStandard? = null,
+    hdrResidentAvailable: Boolean = false,
+    hdrBridgeAvailable: Boolean = false,
 ): VlcImageOptions =
     if (!nativeHdrPreferred && sourceHdrStandard == null) options else options.copy(
-        softwareProcessing = false, svpMode = "off", deband = "off", denoise = "off",
+        softwareProcessing = false, svpMode = if (nativeHdrPreferred && hdrResidentAvailable &&
+            (svpStaticHdrResident(sourceHdrStandard) || sourceHdrStandard == com.ambient.tv.ui.player.HdrStandard.HDR10_PLUS && (options.svp.hdrTwoPass || hdrBridgeAvailable) ||
+                sourceHdrStandard == com.ambient.tv.ui.player.HdrStandard.DOLBY_VISION && hdrBridgeAvailable) && svpResidentRequested(options.svp)) options.svpMode else "off",
+        deband = "off", denoise = "off",
         brightness = 0, contrast = 0, saturation = 0, gamma = 0,
     )
 

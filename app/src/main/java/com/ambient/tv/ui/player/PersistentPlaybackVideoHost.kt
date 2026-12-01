@@ -86,6 +86,7 @@ private fun PersistentMedia3Video(handle: Media3PlaybackHandle, sourceAspectRati
             resizeMode = presentation.resizeMode,
             aspectRatio = presentation.aspectRatio,
             zoom = presentation.zoom,
+            panX = presentation.panX, panY = presentation.panY,
             modifier = Modifier.fillMaxSize(),
             sourceAspectRatioHint = sourceAspectRatioHint,
         )
@@ -101,6 +102,8 @@ fun Media3VideoSurface(
     zoom: Float = 1f,
     modifier: Modifier = Modifier,
     sourceAspectRatioHint: Float? = null,
+    panX: Float = 0f,
+    panY: Float = 0f,
 ) {
     val hdrHeadroom = videoSurfaceHdrHeadroom()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -137,7 +140,7 @@ fun Media3VideoSurface(
             }
         },
         update = { view ->
-            val effective = VideoPresentation(resizeMode, aspectRatio, zoom).normalized()
+            val effective = VideoPresentation(resizeMode, aspectRatio, zoom, panX, panY).normalized()
             // Install the expected geometry before attaching the player. Decoder format events
             // arrive while buffering and must not repeatedly resize the portrait letterbox.
             view.updatePresentationAspectRatio(effective.aspectRatio, sourceAspectRatioHint)
@@ -150,14 +153,7 @@ fun Media3VideoSurface(
                 it.bindMedia3RenderResolution(processing, resolutionPolicy)
             }
             view.resizeMode = effective.resizeMode
-            view.videoSurfaceView?.apply {
-                isFocusable = false
-                isFocusableInTouchMode = false
-                pivotX = width / 2f
-                pivotY = height / 2f
-                scaleX = effective.zoom
-                scaleY = effective.zoom
-            }
+            view.updatePictureTransform(effective)
         },
         onRelease = {
             (it.videoSurfaceView as? android.view.SurfaceView)?.releaseMedia3RenderResolution()
@@ -205,7 +201,9 @@ fun Media3VideoTexture(
     zoom: Float = 1f,
     modifier: Modifier = Modifier,
     sourceAspectRatioHint: Float? = null,
-) = Media3VideoSurface(player, resizeMode, aspectRatio, zoom, modifier, sourceAspectRatioHint)
+    panX: Float = 0f,
+    panY: Float = 0f,
+) = Media3VideoSurface(player, resizeMode, aspectRatio, zoom, modifier, sourceAspectRatioHint, panX, panY)
 
 /**
  * The default follows the system caption style, which on most TVs means large white text on
@@ -253,6 +251,32 @@ internal fun androidx.media3.ui.SubtitleView.applyAmbientSubtitleStyle(
 
 /** PlayerView receives decoder format events independently of Compose updates. */
 internal class FormatPlayerView(context: android.content.Context) : PlayerView(context) {
+    private var picturePresentation = VideoPresentation()
+
+    fun updatePictureTransform(value: VideoPresentation) {
+        picturePresentation = value
+        applyPictureTransform()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        applyPictureTransform()
+    }
+
+    private fun applyPictureTransform() {
+        val effective = picturePresentation
+        videoSurfaceView?.apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+            pivotX = width / 2f
+            pivotY = height / 2f
+            scaleX = effective.zoom
+            scaleY = effective.zoom
+            translationX = videoPanPixels(this@FormatPlayerView.width, width * effective.zoom, effective.panX)
+            translationY = videoPanPixels(this@FormatPlayerView.height, height * effective.zoom, effective.panY)
+        }
+    }
+
     // Public for the existing native-view tests; production updates this together with the
     // provider hint through updatePresentationAspectRatio().
     var forcedAspectRatio: Float? = null

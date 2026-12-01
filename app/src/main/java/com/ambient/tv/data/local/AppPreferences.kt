@@ -1,5 +1,6 @@
 package com.ambient.tv.data.local
 
+import com.ambient.tv.games.library.GameLibraryViewModes
 import android.content.SharedPreferences
 import kotlinx.coroutines.channels.awaitClose
 import androidx.core.content.edit
@@ -240,16 +241,26 @@ class AppPreferences @Inject constructor(
         get() = mapOf(
             "view" to (prefs.getString("game_library_view_style", "grid") ?: "grid"),
             "title" to (prefs.getString("game_library_title_style", "auto") ?: "auto"),
-            "grid" to prefs.getInt("game_library_grid_columns", 8).toString(),
+            "grid" to prefs.getInt(GameLibraryViewModes.COVER_DENSITY_KEY, 8).toString(),
+            "landscapeGrid" to prefs.getInt(GameLibraryViewModes.LANDSCAPE_DENSITY_KEY, 8).toString(),
             "list" to prefs.getInt("game_library_list_rows", 7).toString(),
             "sort" to (prefs.getString("game_library_sort", "name") ?: "name"),
             "descending" to prefs.getBoolean("game_library_descending", false).toString(),
-        )
+        ) + prefs.all.entries.asSequence().mapNotNull { (key, value) ->
+            val section = key.removePrefix("${GameLibraryViewModes.VIEW_KEY}.")
+            if (GameLibraryViewModes.scopedKey(section) != key || value !is String || value !in GameLibraryViewModes.values) null
+            else "view.$section" to value
+        }.take(1000).toMap()
         set(settings) {
             prefs.edit {
-                settings["view"]?.takeIf { it in setOf("grid", "list", "rows") }?.let { putString("game_library_view_style", it) }
+                settings["view"]?.takeIf { it in GameLibraryViewModes.values }?.let { putString(GameLibraryViewModes.VIEW_KEY, it) }
+                settings.asSequence().filter { it.key.startsWith("view.") }.take(1000).forEach { (key, value) ->
+                    val scoped = GameLibraryViewModes.scopedKey(key.removePrefix("view."))
+                    if (scoped != null && value in GameLibraryViewModes.values) putString(scoped, value)
+                }
                 settings["title"]?.takeIf { it in setOf("auto", "internal", "filename") }?.let { putString("game_library_title_style", it) }
-                settings["grid"]?.toIntOrNull()?.let { putInt("game_library_grid_columns", it.coerceIn(4, 12)) }
+                settings["grid"]?.toIntOrNull()?.let { putInt(GameLibraryViewModes.COVER_DENSITY_KEY, it.coerceIn(4, 12)) }
+                settings["landscapeGrid"]?.toIntOrNull()?.let { putInt(GameLibraryViewModes.LANDSCAPE_DENSITY_KEY, it.coerceIn(4, 12)) }
                 settings["list"]?.toIntOrNull()?.let { putInt("game_library_list_rows", it.coerceIn(4, 10)) }
                 settings["sort"]?.takeIf { it in setOf("name", "system", "recent") }?.let { putString("game_library_sort", it) }
                 settings["descending"]?.toBooleanStrictOrNull()?.let { putBoolean("game_library_descending", it) }
@@ -1285,6 +1296,238 @@ class AppPreferences @Inject constructor(
         get() = prefs.getStringSet(KEY_OSD_HIDDEN_BUTTONS, emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet(KEY_OSD_HIDDEN_BUTTONS, value.toSet()) }
 
+    private val performanceOsdRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    private val performanceActivationRevisionState = androidx.compose.runtime.mutableIntStateOf(0)
+    internal val performanceActivationRevision: Int get() = performanceActivationRevisionState.intValue
+    /** 0 = off, 1 = manual, 2 = always. Legacy enabled settings migrate to always. */
+    var performanceOsdMode: Int
+        get() {
+            performanceOsdRevision.intValue
+            return prefs.getInt("performance_osd_activation", if (prefs.getBoolean("performance_osd_enabled", false)) 2 else 0).coerceIn(0, 2)
+        }
+        set(value) {
+            val mode = value.coerceIn(0, 2)
+            if (mode == performanceOsdMode) return
+            prefs.edit { putInt("performance_osd_activation", mode); putBoolean("performance_osd_enabled", mode == 2) }
+            performanceActivationRevisionState.intValue++
+            performanceOsdRevision.intValue++
+        }
+    /** Compatibility with older backups and clients. Never represents a temporary session override. */
+    var performanceOsdEnabled: Boolean
+        get() = performanceOsdMode == 2
+        set(value) { performanceOsdMode = if (value) 2 else 0 }
+    var gameFrameDiagnosticsMode: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("game_frame_diagnostics_mode", 0).coerceIn(0, 3) }
+        set(value) { prefs.edit { putInt("game_frame_diagnostics_mode", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdPosition: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", -1).coerceIn(-1, 5) }
+        set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(-1, 5)) }; performanceOsdRevision.intValue++ }
+    /** Stable per-card anchor keys, independent of activation and renderer. */
+    var statisticsCardPositions: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_positions", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.substringAfter('=', "").toIntOrNull()?.let { it in -1..5 } == true
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_positions", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardPosition(card: String): Int =
+        if (card == "hardware") performanceOsdPosition
+        else statisticsCardPositions.firstOrNull { it.substringBefore('=') == card }
+            ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in -1..5 } ?: -1
+    fun setStatisticsCardPosition(card: String, anchor: Int) {
+        if (card == "hardware") { performanceOsdPosition = anchor; return }
+        statisticsCardPositions = statisticsCardPositions.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${anchor.coerceIn(-1, 5)}"
+    }
+    var statisticsCardLevels: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_levels", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.substringAfter('=', "").toIntOrNull()?.let { it in 0..4 } == true
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_levels", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardLevel(card: String): Int =
+        statisticsCardLevels.firstOrNull { it.substringBefore('=') == card }
+            ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in 0..4 } ?: when (card) {
+            "fps", "nerds" -> 3
+            "drops" -> 0
+            "game" -> when (performanceOsdLevel) { 0 -> 1; 1 -> 2; else -> 3 }
+            "pacing", "transport" -> 3
+            else -> if (performanceOsdLevel == 2) 3 else performanceOsdLevel
+        }
+    fun setStatisticsCardLevel(card: String, level: Int) {
+        statisticsCardLevels = statisticsCardLevels.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${level.coerceIn(0, 4)}"
+        // Older clients and dedicated engine integrations still understand three collection levels.
+        if (card == "hardware") performanceOsdLevel = level.coerceIn(0, 2)
+    }
+    var statisticsCardMetrics: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_metrics", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.contains('=') && entry.substringAfter('=').matches(Regex("[A-Za-z0-9_]{0,40}"))
+            }.toSet()
+            prefs.edit { putStringSet("statistics_card_metrics", valid) }
+            performanceOsdRevision.intValue++
+        }
+    /** Empty set is explicit; absent card means the normal preset initializes Custom. */
+    fun statisticsCardMetricIds(card: String): Set<String>? {
+        val entries = statisticsCardMetrics.filter { it.substringBefore('=') == card }
+        return if (entries.isEmpty()) null else entries.map { it.substringAfter('=') }.filter { it.isNotEmpty() }.toSet()
+    }
+    fun setStatisticsCardMetricIds(card: String, ids: Set<String>) {
+        statisticsCardMetrics = statisticsCardMetrics.filterNot { it.substringBefore('=') == card }.toSet() +
+            ids.map { "$card=$it" } + "$card="
+    }
+    var statisticsCardActivation: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_activation", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { it.substringBefore('=') in setOf("game", "pacing", "transport", "cores", "threads", "moonlight") &&
+                it.substringAfter('=', "") in setOf("0", "1") }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_activation", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardEnabled(card: String, default: Boolean): Boolean =
+        statisticsCardActivation.firstOrNull { it.substringBefore('=') == card }?.substringAfter('=')?.let { it == "1" } ?: default
+    fun setStatisticsCardEnabled(card: String, enabled: Boolean) {
+        statisticsCardActivation = statisticsCardActivation.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${if (enabled) 1 else 0}"
+    }
+    // Optional per-card overrides. Missing entries retain the earlier shared defaults.
+    var statisticsCardOptions: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_options", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                val key = entry.substringBefore('=')
+                val card = key.substringBefore(':')
+                val option = key.substringAfter(':', "")
+                val number = entry.substringAfter('=', "").toIntOrNull()
+                card in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    number != null && when (option) {
+                        "priority" -> number in 0..9
+                        "offset" -> number in -120..120
+                        "avoid", "animate", "smooth", "scale", "joined" -> number in 0..1
+                        "graphMode" -> number in 0..4
+                        "graphHeight" -> number in setOf(48, 76, 104)
+                        "interval" -> number in setOf(500, 1000, 2000, 5000)
+                        "window" -> number in setOf(15, 30, 60, 120)
+                        else -> option.matches(Regex("graph_[A-Za-z0-9_:]{1,48}")) && number in 0..1
+                    }
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_options", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardOption(card: String, option: String, fallback: Int): Int =
+        statisticsCardOptions.firstOrNull { it.substringBefore('=') == "$card:$option" }
+            ?.substringAfter('=')?.toIntOrNull() ?: fallback
+    fun setStatisticsCardOption(card: String, option: String, value: Int) {
+        val key = "$card:$option"
+        statisticsCardOptions = statisticsCardOptions.filterNot { it.substringBefore('=') == key }.toSet() + "$key=$value"
+    }
+    var statisticsCardsCombined: Boolean
+        get() = statisticsCardOption("hardware", "joined", 0) != 0
+        set(value) { setStatisticsCardOption("hardware", "joined", if (value) 1 else 0) }
+    fun statisticsGraphSelected(card: String, metric: String, fallback: Boolean): Boolean =
+        statisticsCardOption(card, "graph_$metric", if (fallback) 1 else 0) != 0
+    fun statisticsGraphMode(card: String, fallback: Int): Int = statisticsCardOption(card, "graphMode", fallback)
+    fun statisticsGraphHeight(card: String): Int = statisticsCardOption(card, "graphHeight", 76)
+    fun statisticsCardInterval(card: String, fallback: Long = performanceOsdInterval): Long =
+        statisticsCardOption(card, "interval", fallback.toInt()).toLong()
+    fun statisticsGraphWindow(card: String): Int = statisticsCardOption(card, "window", performanceGraphWindowSeconds)
+    fun statisticsGraphSmooth(card: String): Boolean = statisticsCardOption(card, "smooth", if (performanceGraphSmooth) 1 else 0) != 0
+    fun statisticsGraphAutoScale(card: String): Boolean = statisticsCardOption(card, "scale", if (performanceGraphAutoScale) 1 else 0) != 0
+
+    /** Save slots only contain statistics configuration, never credentials or runtime measurements. */
+    var statisticsProfiles: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_profiles", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { it.length <= 2048 &&
+                (it.substringBefore('|').toIntOrNull()?.let { slot -> slot in 1..3 } == true) &&
+                it.split('|', limit = 3).size == 3 }.sorted().take(4096).toSet()
+            prefs.edit { putStringSet("statistics_profiles", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun hasStatisticsProfile(slot: Int): Boolean = "$slot|saved|1" in statisticsProfiles
+    fun saveStatisticsProfile(slot: Int) {
+        if (slot !in 1..3) return
+        val groups = mapOf("position" to statisticsCardPositions, "level" to statisticsCardLevels,
+            "metric" to statisticsCardMetrics, "activation" to statisticsCardActivation, "option" to statisticsCardOptions)
+        val scalar = listOf("hardwarePosition=$performanceOsdPosition", "hardwareLevel=$performanceOsdLevel",
+            "mode=$performanceOsdMode", "gameMode=$gameFrameDiagnosticsMode", "opacity=$performanceOsdOpacity",
+            "interval=$performanceOsdInterval", "window=$performanceGraphWindowSeconds",
+            "smooth=${if (performanceGraphSmooth) 1 else 0}", "scale=${if (performanceGraphAutoScale) 1 else 0}",
+            "history=${if (performanceGraphCpu) 1 else 0}", "graphMetric=$performanceGraphMetric",
+            "dropHistory=${if (frameDropOverlayHistory) 1 else 0}")
+        statisticsProfiles = statisticsProfiles.filterNot { it.startsWith("$slot|") }.toSet() +
+            groups.flatMap { (group, entries) -> entries.map { "$slot|$group|$it" } } +
+            scalar.map { "$slot|scalar|$it" } + "$slot|saved|1"
+    }
+    fun loadStatisticsProfile(slot: Int) {
+        if (!hasStatisticsProfile(slot)) return
+        val entries = statisticsProfiles.filter { it.startsWith("$slot|") }.map { it.split('|', limit = 3) }
+        fun group(name: String) = entries.filter { it[1] == name }.map { it[2] }.toSet()
+        val scalar = group("scalar").sorted().associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        statisticsCardPositions = group("position")
+        statisticsCardLevels = group("level")
+        statisticsCardMetrics = group("metric")
+        statisticsCardActivation = group("activation")
+        statisticsCardOptions = group("option")
+        scalar["hardwarePosition"]?.toIntOrNull()?.let { performanceOsdPosition = it }
+        scalar["hardwareLevel"]?.toIntOrNull()?.let { performanceOsdLevel = it }
+        scalar["mode"]?.toIntOrNull()?.let { performanceOsdMode = it }
+        scalar["gameMode"]?.toIntOrNull()?.let { gameFrameDiagnosticsMode = it }
+        scalar["opacity"]?.toIntOrNull()?.let { performanceOsdOpacity = it }
+        scalar["interval"]?.toLongOrNull()?.let { performanceOsdInterval = it }
+        scalar["window"]?.toIntOrNull()?.let { performanceGraphWindowSeconds = it }
+        scalar["smooth"]?.let { performanceGraphSmooth = it == "1" }
+        scalar["scale"]?.let { performanceGraphAutoScale = it == "1" }
+        scalar["history"]?.let { performanceGraphCpu = it == "1" }
+        scalar["graphMetric"]?.let { performanceGraphMetric = it }
+        scalar["dropHistory"]?.let { frameDropOverlayHistory = it == "1" }
+    }
+    var performanceOsdOpacity: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }
+        set(value) { prefs.edit { putInt("performance_osd_opacity", value.coerceIn(0, 100)) }; performanceOsdRevision.intValue++ }
+    var performanceGraphWindowSeconds: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_graph_window", 60).takeIf { it in listOf(15, 30, 60, 120) } ?: 60 }
+        set(value) { prefs.edit { putInt("performance_graph_window", value.takeIf { it in listOf(15, 30, 60, 120) } ?: 60) }; performanceOsdRevision.intValue++ }
+    var performanceGraphSmooth: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_smooth", true) }
+        set(value) { prefs.edit { putBoolean("performance_graph_smooth", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphAutoScale: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_auto_scale", false) }
+        set(value) { prefs.edit { putBoolean("performance_graph_auto_scale", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphMetric: String
+        get() {
+            performanceOsdRevision.intValue
+            return prefs.getString("performance_graph_metric", "app_cpu")?.takeIf(::validPerformanceGraphMetric) ?: "app_cpu"
+        }
+        set(value) {
+            prefs.edit { putString("performance_graph_metric", value.takeIf(::validPerformanceGraphMetric) ?: "app_cpu") }
+            performanceOsdRevision.intValue++
+        }
+    private fun validPerformanceGraphMetric(value: String): Boolean =
+        value in setOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram",
+            "stream:network_gap", "stream:output_discard", "stream:callback_deficit",
+            "stream:rtt", "stream:release_latency", "stream:input_dispatch") ||
+            (value.startsWith("core:") && value.substringAfter(':').toIntOrNull()?.let { it in 0..255 } == true)
+    var performanceGraphCpu: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_cpu", false) }
+        set(value) { prefs.edit { putBoolean("performance_graph_cpu", value) }; performanceOsdRevision.intValue++ }
+    var performanceOsdLevel: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_level", 1).coerceIn(0, 2) }
+        set(value) { prefs.edit { putInt("performance_osd_level", value.coerceIn(0, 2)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdInterval: Long
+        get() { performanceOsdRevision.intValue; return prefs.getLong("performance_osd_interval", 1000L).takeIf { it in listOf(500L, 1000L, 2000L, 5000L) } ?: 1000L }
+        set(value) { prefs.edit { putLong("performance_osd_interval", value.takeIf { it in listOf(500L, 1000L, 2000L, 5000L) } ?: 1000L) }; performanceOsdRevision.intValue++ }
+
     private val liveTvOptionsRevision = androidx.compose.runtime.mutableIntStateOf(0)
     var liveTimeshiftEnabled: Boolean
         get() { liveTvOptionsRevision.intValue; return prefs.getBoolean("live_timeshift_enabled", false) }
@@ -1338,6 +1581,14 @@ class AppPreferences @Inject constructor(
     var mpvHdrGpuEnabled: Boolean
         get() = prefs.getBoolean("mpv_hdr_gpu", false)
         set(value) = prefs.edit { putBoolean("mpv_hdr_gpu", value) }
+
+    var vlcHdrGpuEnabled: Boolean
+        get() = prefs.getBoolean("vlc_hdr_gpu", false)
+        set(value) = prefs.edit { putBoolean("vlc_hdr_gpu", value) }
+
+    var vlcExperimentalFeaturesEnabled: Boolean
+        get() = prefs.getBoolean("vlc_experimental_features_enabled", false)
+        set(value) = prefs.edit { putBoolean("vlc_experimental_features_enabled", value) }
 
     var vlcVideoOutputModeKey: String
         get() = prefs.getString("vlc_video_output_mode", "auto").takeIf { it in VLC_VIDEO_OUTPUT_MODES } ?: "auto"
@@ -1633,6 +1884,44 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt(KEY_NEXT_UP_STILL_WATCHING, 3).takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 3
         set(value) = prefs.edit { putInt(KEY_NEXT_UP_STILL_WATCHING, value.takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 3) }
 
+    var youtubeNextUpStillWatching: Int
+        get() = prefs.getInt("youtube_next_up_still_watching", 0).takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 0
+        set(value) = prefs.edit { putInt("youtube_next_up_still_watching", value.takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 0) }
+
+    var nextUpConfirmationTimeoutSeconds: Int
+        get() = prefs.getInt("next_up_confirmation_timeout_seconds", 60).takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60
+        set(value) = prefs.edit { putInt("next_up_confirmation_timeout_seconds", value.takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60) }
+
+    private fun legacySourceNextUp() = SourceNextUpSettings(
+        enabled = nextUpEnabled, overlayEnabled = nextUpOverlayEnabled,
+        minimalEnabled = nextUpMinimalEnabled, leadSeconds = nextUpLeadSeconds,
+        confirmationTimeoutSeconds = nextUpConfirmationTimeoutSeconds,
+    )
+
+    var smartTubeNextUp: SourceNextUpSettings
+        get() = runCatching { json.decodeFromString<SourceNextUpSettings>(prefs.getString("smarttube_next_up", "{}") ?: "{}") }
+            .getOrDefault(SourceNextUpSettings()).normalized()
+        set(value) = prefs.edit { putString("smarttube_next_up", json.encodeToString(value.normalized())) }
+
+    var monogramNextUp: MonogramNextUpSettings
+        get() = runCatching { json.decodeFromString<MonogramNextUpSettings>(prefs.getString("monogram_next_up", "{}") ?: "{}") }
+            .getOrDefault(MonogramNextUpSettings()).normalized()
+        set(value) = prefs.edit { putString("monogram_next_up", json.encodeToString(value.normalized())) }
+
+    init {
+        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
+        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
+        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
+            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
+        )
+    }
+
+    fun nextUpMinimalForSource(source: String): Boolean = when (source) {
+        "youtube" -> smartTubeNextUp.minimalEnabled
+        "telegram" -> monogramNextUp.presentation.minimalEnabled
+        else -> nextUpMinimalEnabled
+    }
+
     /** Sleep timer armed at the start of every playback session (not on zapping/next episode). */
     var sleepAutoStartKey: String
         get() = prefs.getString(KEY_SLEEP_AUTO_START, null)?.takeIf { it in SLEEP_AUTO_START_KEYS } ?: SLEEP_AUTO_START_OFF
@@ -1794,6 +2083,22 @@ class AppPreferences @Inject constructor(
     var playerBackMinimizes: Boolean
         get() = prefs.getBoolean(KEY_PLAYER_BACK_MINIMIZES, false)
         set(value) = prefs.edit { putBoolean(KEY_PLAYER_BACK_MINIMIZES, value) }
+
+    var handheldVideoZoomGestures: Boolean
+        get() = prefs.getBoolean("handheld_video_zoom_gestures", true)
+        set(value) = prefs.edit { putBoolean("handheld_video_zoom_gestures", value) }
+
+    var handheldVideoZoomSnap: Boolean
+        get() = prefs.getBoolean("handheld_video_zoom_snap", true)
+        set(value) = prefs.edit { putBoolean("handheld_video_zoom_snap", value) }
+
+    var handheldVideoAutoFill: Boolean
+        get() = prefs.getBoolean("handheld_video_auto_fill", false)
+        set(value) = prefs.edit { putBoolean("handheld_video_auto_fill", value) }
+
+    var handheldVideoKeepZoom: Boolean
+        get() = prefs.getBoolean("handheld_video_keep_zoom", false)
+        set(value) = prefs.edit { putBoolean("handheld_video_keep_zoom", value) }
 
     /** Live TV teletext subtitles: "off", "auto" or a decimal page such as "150". */
     var teletextSubtitleChoice: String
@@ -2783,6 +3088,7 @@ class AppPreferences @Inject constructor(
         const val KEY_NEXT_UP_STILL_WATCHING = "next_up_still_watching_episodes"
         val NEXT_UP_LEAD_SECONDS = setOf(10, 20, 30, 60)
         val NEXT_UP_STILL_WATCHING_VALUES = setOf(0, 2, 3, 5)
+        val NEXT_UP_CONFIRMATION_TIMEOUT_VALUES = setOf(10, 30, 60, 120, 0)
         const val KEY_SLEEP_AUTO_START = "sleep_auto_start"
         const val KEY_SLEEP_WARNING_MINUTES = "sleep_warning_minutes"
         const val KEY_SLEEP_DAILY_STOP = "sleep_daily_stop_minute"

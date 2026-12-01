@@ -26,6 +26,30 @@ class SettingsBackupExtrasTest {
         lyricsVisible = false
         lyricsOnlineEnabled = true
         frameDropOverlayHistory = true
+        performanceOsdEnabled = true
+        gameFrameDiagnosticsMode = 3
+        performanceOsdPosition = 2
+        setStatisticsCardPosition("nerds", 5)
+        setStatisticsCardLevel("nerds", 4)
+        setStatisticsCardMetricIds("nerds", setOf("video", "audio"))
+        setStatisticsCardMetricIds("drops", emptySet())
+        setStatisticsCardEnabled("threads", false)
+        setStatisticsCardOption("nerds", "offset", 40)
+        setStatisticsCardOption("drops", "window", 30)
+        statisticsCardsCombined = true
+        setStatisticsCardOption("moonlight", "graphMode", 2)
+        setStatisticsCardOption("moonlight", "graph_stream:rtt", 1)
+        setStatisticsCardOption("nerds", "graph_videoBitrate", 0)
+        setStatisticsCardOption("cores", "graph_coreClock", 1)
+        saveStatisticsProfile(2)
+        performanceOsdOpacity = 40
+        performanceGraphWindowSeconds = 120
+        performanceGraphSmooth = false
+        performanceGraphAutoScale = true
+        performanceGraphCpu = true
+        performanceGraphMetric = "gpu"
+        performanceOsdLevel = 2
+        performanceOsdInterval = 2000L
         viewTransitionStyleKey = "cinematic"
         imageCacheMb = 256
         cardImages1080 = true
@@ -48,10 +72,47 @@ class SettingsBackupExtrasTest {
         assertFalse(target.lyricsVisible)
         assertTrue(target.lyricsOnlineEnabled)
         assertTrue(target.frameDropOverlayHistory)
+        assertTrue(target.performanceOsdEnabled)
+        assertEquals(3, target.gameFrameDiagnosticsMode)
+        assertEquals(2, target.performanceOsdPosition)
+        assertEquals(5, target.statisticsCardPosition("nerds"))
+        assertEquals(4, target.statisticsCardLevel("nerds"))
+        assertEquals(setOf("video", "audio"), target.statisticsCardMetricIds("nerds"))
+        assertEquals(emptySet<String>(), target.statisticsCardMetricIds("drops"))
+        assertFalse(target.statisticsCardEnabled("threads", true))
+        assertEquals(40, target.statisticsCardOption("nerds", "offset", 0))
+        assertEquals(30, target.statisticsGraphWindow("drops"))
+        assertTrue(target.hasStatisticsProfile(2))
+        assertTrue(target.statisticsCardsCombined)
+        assertEquals(2, target.statisticsGraphMode("moonlight", 0))
+        assertTrue(target.statisticsGraphSelected("moonlight", "stream:rtt", false))
+        assertFalse(target.statisticsGraphSelected("nerds", "videoBitrate", true))
+        assertTrue(target.statisticsGraphSelected("cores", "coreClock", false))
+        assertEquals(40, target.performanceOsdOpacity)
+        assertEquals(120, target.performanceGraphWindowSeconds)
+        assertFalse(target.performanceGraphSmooth)
+        assertTrue(target.performanceGraphAutoScale)
+        assertTrue(target.performanceGraphCpu)
+        assertEquals("gpu", target.performanceGraphMetric)
+        assertEquals(2, target.performanceOsdLevel)
+        assertEquals(2000L, target.performanceOsdInterval)
         assertEquals("cinematic", target.viewTransitionStyleKey)
         assertEquals(256, target.imageCacheMb)
         assertTrue(target.cardImages1080)
         assertEquals(10982, target.tvheadendHtspPort)
+    }
+
+    @Test fun performanceDefaultsAndManualModeRoundTrip() {
+        val fresh = AppPreferences(memoryPreferences())
+        assertEquals(0, fresh.performanceOsdMode)
+        assertEquals(-1, fresh.performanceOsdPosition)
+        fresh.performanceOsdEnabled = true
+        assertEquals(2, fresh.performanceOsdMode)
+        fresh.performanceOsdMode = 1
+        assertFalse(fresh.performanceOsdEnabled)
+        assertEquals(1, fresh.performanceOsdMode)
+        val snapshot = manager(fresh).previewJson(manager(fresh).exportJson(includeCredentials = false))
+        assertEquals(1, snapshot.extras?.portable?.performanceOsdMode)
     }
 
     @Test fun completeBackupRestoresActualPreferencesIncludingNonDefaultFalseValues() {

@@ -213,7 +213,11 @@ fun DetailScreen(
                 )
             }
             is DetailUiState.Loaded -> {
-                if (!state.connectionVerified || state.offline || state.removed) {
+                if (state.metadataRefreshing && !state.connectionVerified && !state.offline && !state.removed) {
+                    BrowseFocusHoldEntry(true)
+                    ReportSidebarContentReady(false)
+                    DetailLoadingSkeleton(onBack = onBack, onOpenSettings = onOpenSettings, requestInitialFocus = false)
+                } else if (!state.connectionVerified || state.offline || state.removed) {
                     BrowseFocusHoldEntry(false)
                     ReportSidebarContentReady(true)
                     LockedDetailPreview(
@@ -1295,6 +1299,7 @@ private fun DetailHero(
                             modifier = if (!primaryPlayable && !restoreTrailer) Modifier.focusRequester(initialActionFocus) else Modifier,
                         )
                     }
+                    com.ambient.tv.livetv.MediaScheduleAction(item)
                     if (onMore != null && detailActions.hasMenuActions) {
                         TvActionButton(
                             text = stringResource(R.string.detail_more_actions),

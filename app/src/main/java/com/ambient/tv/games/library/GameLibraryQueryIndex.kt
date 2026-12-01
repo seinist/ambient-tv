@@ -10,7 +10,7 @@ import android.database.sqlite.SQLiteDatabase
  */
 internal object GameLibraryQueryIndex {
     // Bump when title/search/system-label/eligibility rules change, so old projections rebuild without a NAS scan.
-    const val POLICY_VERSION = 6
+    const val POLICY_VERSION = 8
 
     fun create(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_query (
@@ -58,10 +58,11 @@ internal object GameLibraryQueryIndex {
 
     fun put(db: SQLiteDatabase, game: LibraryGame, systemName: String, checkExisting: Boolean = true, folderDepth: Int = 0) {
         val filename = gameDisplayFileName(game.filename)
+        val cleanFilename = com.ambient.tv.games.metadata.gameFilenameLookupTitle(game.systemId, game.filename)
         val internal = game.internalTitle?.takeIf(String::isNotBlank)
         val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
         val sourceTitles = mapOf(
-            "auto" to (game.customTitle ?: game.metadataTitle?.takeIf(String::isNotBlank) ?: verified ?: internal ?: filename),
+            "auto" to (game.customTitle ?: game.metadataTitle?.takeIf(String::isNotBlank) ?: verified ?: internal ?: cleanFilename),
             "internal" to (game.customTitle ?: internal ?: filename),
             "filename" to (game.customTitle ?: filename),
         )
@@ -72,7 +73,7 @@ internal object GameLibraryQueryIndex {
         }
         // A rescan normally changes only game_entries.seen. Keep the title indexes untouched
         // in that case; rewriting every unchanged index page is wasted I/O on TV flash.
-        val stamp = gameQueryDigest(listOf(game.folderId, game.systemId, game.favorite.toString(),
+        val stamp = gameQueryDigest(listOf(POLICY_VERSION.toString(), game.folderId, game.systemId, game.favorite.toString(),
             game.lastPlayed.toString(), game.customTitle.orEmpty(), folderDepth.toString(), systemName, game.filename,
             game.metadataTitle.orEmpty(), game.metadataYear?.toString().orEmpty(), game.coverPath.orEmpty(),
             game.backdropPath.orEmpty(), game.coverWidth?.toString().orEmpty(), game.coverHeight?.toString().orEmpty(),

@@ -28,7 +28,7 @@ import com.ambient.tv.ui.common.retryFocusFor
 import com.ambient.tv.ui.player.PlayerChromeState
 
 internal enum class GamePanel {
-    SETTINGS, OSD_BUTTONS, PICTURE, DISPLAY, CORE, DISC, CONTROLS, INFO, ACHIEVEMENTS, CHEATS, NETPLAY,
+    SETTINGS, PERFORMANCE, OSD_INFO, OSD_BUTTONS, PICTURE, DISPLAY, CORE, DISC, CONTROLS, INFO, ACHIEVEMENTS, CHEATS, NETPLAY,
 }
 
 /** A distinct page identity separates core categories and diagnostics from their parent panel. */
@@ -38,6 +38,7 @@ internal data class GamePanelPage(
     val optionCategory: String? = null,
     /** Info → Vulkan/HDR diagnostics, the game's counterpart of the video "Stats for nerds". */
     val diagnostics: Boolean = false,
+    val statistics: com.ambient.tv.ui.player.StatisticsPanelDestination? = null,
 )
 
 /** Game pages own their content; the common video navigation owns origin/focus restoration. */
@@ -65,6 +66,11 @@ internal class GamePanelNavigation(
         navigation.close()
         navigation.cancelFocusReturn()
         open(target)
+    }
+
+    fun openStatistics(destination: com.ambient.tv.ui.player.StatisticsPanelDestination) {
+        if (panel != GamePanel.OSD_INFO && panel != GamePanel.PERFORMANCE) return
+        navigation.openExternal(GamePanelPage(GamePanel.PERFORMANCE, statistics = destination))
     }
 
     fun openCategory(key: String) {

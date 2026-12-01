@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.youtube.preferenceKey
+
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.data.local.HomeRowDefinition
+import com.ambient.tv.data.local.SourceNextUpSettings
 import com.ambient.tv.data.local.systemHomeRowTypes
 import com.ambient.tv.domain.model.DiscoveredPlexServer
 import com.ambient.tv.domain.model.EmbyServerProfile
@@ -679,6 +682,19 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             }
             if (uiState.telegramEnabled) {
                 item { SystemNameField(MediaSystem.TELEGRAM, uiState, viewModel) }
+                item(key = "telegram-next-up") {
+                    SettingsGroup(title = stringResource(R.string.settings_section_general_next_title)) {
+                        val options = uiState.nextUp.monogram
+                        SourceNextUpRows(
+                            options = options.presentation,
+                            autoplay = options.autoplay,
+                            stillWatching = options.stillWatchingEvery,
+                            onOptionsChanged = { viewModel.onMonogramNextUpChanged(options.copy(presentation = it)) },
+                            onAutoplayChanged = { viewModel.onMonogramNextUpChanged(options.copy(autoplay = it)) },
+                            onStillWatchingChanged = { viewModel.onMonogramNextUpChanged(options.copy(stillWatchingEvery = it)) },
+                        )
+                    }
+                }
                 item(key = "telegram-submenu") {
                     SettingsGroup(title = stringResource(R.string.settings_submenu_items),
                         subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
@@ -885,6 +901,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 )
             }
             if (uiState.youtubeEnabled) item { SystemNameField(MediaSystem.YOUTUBE, uiState, viewModel) }
+            if (uiState.youtubeEnabled) item(key = "youtube-programme-reminders") { ProgrammeReminderSettings(youtube = true) }
             item(key = "youtube-account-section") { SettingsSubheader(stringResource(R.string.settings_system_account_devices)) }
             item {
                 SettingsGroup(
@@ -949,16 +966,22 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                         if (uiState.youtubeSponsorBlockEnabled) SponsorBlockCategorySettings()
                         TvSettingRow(
-                            title = stringResource(R.string.settings_youtube_autoplay_next),
-                            body = stringResource(R.string.settings_youtube_autoplay_next_hint),
-                            checked = uiState.youtubeAutoplayNextEnabled,
-                            onCheckedChange = viewModel::onYoutubeAutoplayNextChanged,
-                        )
-                        TvSettingRow(
                             title = stringResource(R.string.settings_youtube_subtitles),
                             body = stringResource(R.string.settings_youtube_subtitles_hint),
                             checked = uiState.youtubeSubtitlesEnabled,
                             onCheckedChange = viewModel::onYoutubeSubtitlesChanged,
+                        )
+                    }
+                }
+                item(key = "youtube-next-up") {
+                    SettingsGroup(title = stringResource(R.string.settings_section_general_next_title)) {
+                        SourceNextUpRows(
+                            options = uiState.nextUp.smartTube,
+                            autoplay = uiState.youtubeAutoplayNextEnabled,
+                            stillWatching = uiState.nextUp.youtubeStillWatching,
+                            onOptionsChanged = viewModel::onSmartTubeNextUpChanged,
+                            onAutoplayChanged = viewModel::onYoutubeAutoplayNextChanged,
+                            onStillWatchingChanged = viewModel::onYoutubeNextUpStillWatchingChanged,
                         )
                     }
                 }
@@ -1003,27 +1026,18 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     }
                 }
                 item(key = "youtube-quality-section") { SettingsSubheader(stringResource(R.string.settings_system_video_quality)) }
-                item(key = "youtube-video-preset") {
-                    val youtubeContext = LocalContext.current
-                    val devicePreset = remember {
-                        com.ambient.tv.youtube.YouTubeDeviceVideo.videoTarget(youtubeContext, com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO, 0)
-                    }
+                items(count = 5, key = { "youtube-quality-field-$it" }) { index ->
+                    val profile = com.ambient.tv.youtube.youtubeDesiredQuality(uiState.youtubeVideoPreset)
+                    val field = com.ambient.tv.ui.youtube.youtubeQualityFields(profile)[index]
                     SettingsSelect(
-                        label = stringResource(R.string.settings_youtube_video_preset),
-                        description = stringResource(R.string.settings_youtube_quality_hint),
-                        options = buildList {
-                            add(SettingsSelectOption(
-                                text = stringResource(R.string.settings_youtube_video_preset_auto, devicePreset.label),
-                                selected = uiState.youtubeVideoPreset == com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO,
-                                onClick = { viewModel.onYoutubeVideoPresetChanged(com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO) },
-                            ))
-                            com.ambient.tv.youtube.YOUTUBE_VIDEO_PRESETS.forEach { preset ->
-                                add(SettingsSelectOption(
-                                    text = preset.label,
-                                    selected = uiState.youtubeVideoPreset == preset.key,
-                                    onClick = { viewModel.onYoutubeVideoPresetChanged(preset.key) },
-                                ))
-                            }
+                        label = field.label,
+                        description = if (index == 0) stringResource(R.string.youtube_quality_future_videos) else null,
+                        options = field.options.map { (key, label) ->
+                            SettingsSelectOption(
+                                text = label,
+                                selected = key == field.selected,
+                                onClick = { viewModel.onYoutubeVideoPresetChanged(field.update(profile, key).preferenceKey()) },
+                            )
                         },
                     )
                 }
@@ -1654,5 +1668,78 @@ private fun YouTubeExtraSettings() {
             hideLive, { hideLive = it; prefs.youtubeHideLiveInSubscriptions = it })
         TvSettingRow(stringResource(R.string.settings_youtube_dearrow), stringResource(R.string.settings_youtube_dearrow_hint),
             deArrow, { deArrow = it; prefs.youtubeDeArrow = it })
+    }
+}
+
+/** Same controls in both source pages, but all values and writes belong to that source alone. */
+@Composable
+private fun SourceNextUpRows(
+    options: SourceNextUpSettings,
+    autoplay: Boolean,
+    stillWatching: Int,
+    onOptionsChanged: (SourceNextUpSettings) -> Unit,
+    onAutoplayChanged: (Boolean) -> Unit,
+    onStillWatchingChanged: (Int) -> Unit,
+) {
+    TvSettingRow(
+        title = stringResource(R.string.settings_next_up_enabled),
+        checked = options.enabled,
+        onCheckedChange = { onOptionsChanged(options.copy(enabled = it)) },
+    )
+    if (!options.enabled) return
+    TvSettingRow(
+        title = stringResource(R.string.settings_next_up_overlay),
+        body = stringResource(R.string.settings_next_up_overlay_hint),
+        checked = options.overlayEnabled,
+        onCheckedChange = { onOptionsChanged(options.copy(overlayEnabled = it)) },
+    )
+    if (options.overlayEnabled) {
+        TvSettingRow(
+            title = stringResource(R.string.settings_next_up_minimal),
+            body = stringResource(R.string.settings_next_up_minimal_hint),
+            checked = options.minimalEnabled,
+            onCheckedChange = { onOptionsChanged(options.copy(minimalEnabled = it)) },
+        )
+        SettingsSelect(
+            label = stringResource(R.string.settings_next_up_lead_time),
+            options = listOf(10, 20, 30, 60).map { seconds ->
+                SettingsSelectOption(
+                    text = stringResource(R.string.settings_next_up_seconds, seconds),
+                    selected = options.leadSeconds == seconds,
+                    onClick = { onOptionsChanged(options.copy(leadSeconds = seconds)) },
+                )
+            },
+        )
+    }
+    TvSettingRow(
+        title = stringResource(R.string.settings_next_up_source_autoplay),
+        checked = autoplay,
+        onCheckedChange = onAutoplayChanged,
+    )
+    if (autoplay) {
+        SettingsSelect(
+            label = stringResource(R.string.settings_next_up_still_watching),
+            options = listOf(0, 2, 3, 5).map { advances ->
+                SettingsSelectOption(
+                    text = if (advances == 0) stringResource(R.string.settings_next_up_off)
+                        else stringResource(R.string.settings_next_up_advances, advances),
+                    selected = stillWatching == advances,
+                    onClick = { onStillWatchingChanged(advances) },
+                )
+            },
+        )
+        if (stillWatching > 0) {
+            SettingsSelect(
+                label = stringResource(R.string.settings_next_up_confirmation_timeout),
+                options = listOf(10, 30, 60, 120, 0).map { seconds ->
+                    SettingsSelectOption(
+                        text = if (seconds == 0) stringResource(R.string.settings_next_up_confirmation_unlimited)
+                            else stringResource(R.string.settings_next_up_confirmation_seconds, seconds),
+                        selected = options.confirmationTimeoutSeconds == seconds,
+                        onClick = { onOptionsChanged(options.copy(confirmationTimeoutSeconds = seconds)) },
+                    )
+                },
+            )
+        }
     }
 }

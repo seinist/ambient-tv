@@ -380,8 +380,14 @@ class SpotifyRepository @Inject constructor(
 
     fun refreshQueue() {
         scope.launch {
+            val track = engine.state.value.current?.let { it.id to it.name }
             suspendResult { spotifyRead { token -> api.queue(token) } }
-                .onSuccess { queue -> webPlayback.update { it.copy(queue = queue) } }
+                .onSuccess { queue ->
+                    val latest = engine.state.value
+                    if (latest.connected && track != null && latest.current?.let { it.id to it.name } == track) {
+                        webPlayback.update { it.copy(queue = queue) }
+                    }
+                }
         }
     }
 
@@ -421,8 +427,8 @@ class SpotifyRepository @Inject constructor(
     }
 
     fun pause() = nativeCommand(engine::pause)
-    fun next() = nativeCommand(engine::next)
-    fun previous() = nativeCommand(engine::previous)
+    fun next() { if (playback.value.canSkipNext) nativeCommand(engine::next) }
+    fun previous() { if (playback.value.canSkipPrevious) nativeCommand(engine::previous) }
 
     fun playUri(uri: String, offsetUri: String? = null, onResult: (Boolean) -> Unit = {}) = scope.launch {
         if (!playbackAvailability.network()) { onResult(false); return@launch }

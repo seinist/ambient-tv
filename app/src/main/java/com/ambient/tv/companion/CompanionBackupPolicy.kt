@@ -73,15 +73,20 @@ internal object CompanionBackupPolicy {
     /** Nested additions need the same explicit sharing decision as top-level settings. */
     internal val classifiedExtraFields = mapOf(
         "portable" to setOf(
+            "handheldVideoZoomGestures", "handheldVideoZoomSnap", "handheldVideoAutoFill", "handheldVideoKeepZoom",
             "allContinueSystems", "filterBarShown", "launcherIntegrationEnabled", "settingsLevelKey",
             "autoPictureInPicture", "projectmShowPresetName", "projectmPresetShuffle", "gaplessMusicEnabled",
             "teletextSubtitleChoice", "lyricsVisible", "lyricsOnlineEnabled", "frameDropOverlayHistory",
-            "nextUpMinimalEnabled",
+            "performanceOsdEnabled", "performanceOsdMode", "performanceOsdLevel", "gameFrameDiagnosticsMode",
+            "performanceOsdPosition", "statisticsCardPositions", "statisticsCardLevels", "statisticsCardMetrics", "statisticsCardActivation", "statisticsCardOptions", "statisticsProfiles", "performanceOsdOpacity", "performanceGraphWindowSeconds",
+            "performanceGraphSmooth", "performanceGraphAutoScale", "performanceGraphCpu",
+            "performanceGraphMetric", "performanceOsdInterval",
+            "nextUpMinimalEnabled", "youtubeNextUpStillWatching", "nextUpConfirmationTimeoutSeconds", "smartTubeNextUp", "monogramNextUp",
             "liveTvReminderAutoSwitch", "autoUpdateCheck", "projectmFavorites", "keyBindings", "gamepadSettings", "retroInputSettings", "gameSettings", "gameLibraryOptions", "gameLibraryOverrides", "gameLibraryFolders",
             "viewTransitionStyleKey", "mousePointerHideSeconds",
             "gameMetadataOptions",
         ),
-        "device" to setOf("imageCacheMb", "cardImages1080"),
+        "device" to setOf("imageCacheMb", "cardImages1080", "vlcExperimentalFeaturesEnabled", "vlcHdrGpuEnabled"),
         "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername"),
         "credentials" to setOf("gameMetadata"),
     )
@@ -147,7 +152,18 @@ internal object CompanionBackupPolicy {
                 key in classifiedExtraFields.getValue(group) && key !in companionLocalExtraFields && value != JsonNull
             } ?: continue
             if (values.isEmpty()) continue
-            extras[group] = JsonObject((extras[group] as? JsonObject).orEmpty() + values)
+            // The old boolean and new activation mode describe one setting. Do not retain
+            // the receiver's mode when a legacy sender explicitly changes the boolean.
+            val normalized = if (group == "portable") {
+                val mode = values["performanceOsdMode"]?.jsonPrimitive?.intOrNull
+                val legacy = values["performanceOsdEnabled"]?.jsonPrimitive?.booleanOrNull
+                when {
+                    mode != null -> values + ("performanceOsdEnabled" to JsonPrimitive(mode.coerceIn(0, 2) == 2))
+                    legacy != null -> values + ("performanceOsdMode" to JsonPrimitive(if (legacy) 2 else 0))
+                    else -> values
+                }
+            } else values
+            extras[group] = JsonObject((extras[group] as? JsonObject).orEmpty() + normalized)
         }
         if (extras.isNotEmpty()) result["extras"] = JsonObject(extras)
     }

@@ -86,11 +86,12 @@ class GameStateActionsTest {
         rule.onNodeWithText(rename).assertDoesNotExist()
     }
 
-    @Test fun unavailableLoadIsAbsentWhileRenameAndDeleteRemainUsable() {
+    @Test fun unavailableLoadIsDisabledWhileRenameAndDeleteRemainUsable() {
         var loads = 0
         var deletes = 0
         showDialog(onLoad = { loads++ }, onDelete = { deletes++ }, loadAvailable = false)
-        rule.onNodeWithText(rule.activity.getString(R.string.game_state_load)).assertDoesNotExist()
+        rule.onNodeWithText(rule.activity.getString(R.string.game_state_load)).assertIsDisplayed().assertIsNotEnabled()
+        rule.onNodeWithText(rule.activity.getString(R.string.game_state_load_unsupported)).assertIsDisplayed()
         rule.onNodeWithText(rule.activity.getString(R.string.game_state_rename)).assertIsDisplayed()
         val delete = rule.activity.getString(R.string.saved_profiles_delete)
         rule.onNodeWithText(delete).assertIsDisplayed().performTouchInput { click() }
@@ -98,7 +99,7 @@ class GameStateActionsTest {
         rule.runOnIdle { assertEquals(0, loads); assertEquals(1, deletes) }
     }
 
-    @Test fun changedSessionRestrictionRemovesLoadFromAnAlreadyOpenDialog() {
+    @Test fun changedSessionRestrictionDisablesLoadInAnAlreadyOpenDialog() {
         var loadAvailable by mutableStateOf(true)
         var loads = 0
         rule.setContent {
@@ -112,7 +113,7 @@ class GameStateActionsTest {
         val load = rule.activity.getString(R.string.game_state_load)
         rule.onNodeWithText(load).assertIsDisplayed()
         rule.runOnIdle { loadAvailable = false }
-        rule.onNodeWithText(load).assertDoesNotExist()
+        rule.onNodeWithText(load).assertIsDisplayed().assertIsNotEnabled()
         rule.onNodeWithText(rule.activity.getString(R.string.game_state_rename)).assertIsDisplayed()
         rule.runOnIdle { assertEquals(0, loads) }
     }
@@ -123,7 +124,7 @@ class GameStateActionsTest {
         rule.setContent {
             CompositionLocalProvider(LocalHandheldUi provides true) {
                 AmbientTvTheme {
-                    if (mounted) GameStateStrip(open = true, states = listOf(entry), coreStamp = "build",
+                    if (mounted) GameStateStrip(open = true, states = listOf(entry), coreId = "core",
                         title = { "State 1" }, screenshot = { null }, onLoad = {}, onDelete = {},
                         onRename = { _, _ -> }, onClose = {}, canLoad = { false },
                         onDialogVisibilityChanged = { visibility += it })
@@ -140,13 +141,39 @@ class GameStateActionsTest {
         rule.runOnIdle { assertEquals(listOf(true, false), visibility) }
     }
 
+    @Test fun rootHostedDialogSurvivesStripUnmountAndLoadsTheSelectedEntry() {
+        var stripMounted by mutableStateOf(true)
+        var loaded: GameStateEntry? = null
+        val visibility = mutableListOf<Boolean>()
+        rule.setContent {
+            CompositionLocalProvider(LocalHandheldUi provides true) {
+                AmbientTvTheme {
+                    val selection = remember { GameStateStripSelection() }
+                    if (stripMounted) GameStateStrip(open = true, states = listOf(entry), coreId = "core",
+                        title = { "State 1" }, screenshot = { null }, onLoad = {}, onDelete = {},
+                        onRename = { _, _ -> }, onClose = {}, canLoad = { true },
+                        selection = selection, hostDialog = false)
+                    GameStateStripDialog(selection, open = true, enabled = true, states = listOf(entry),
+                        title = { "State 1" }, canLoad = { true }, onLoad = { loaded = it },
+                        onDelete = {}, onRename = { _, _ -> }, onClose = {},
+                        onDialogVisibilityChanged = { visibility += it })
+                }
+            }
+        }
+        rule.onNodeWithText("State 1").performTouchInput { click() }
+        rule.runOnIdle { assertEquals(listOf(true), visibility); stripMounted = false }
+        rule.onNodeWithText(rule.activity.getString(R.string.game_state_load))
+            .assertIsDisplayed().performTouchInput { click() }
+        rule.runOnIdle { assertEquals(entry, loaded); assertEquals(listOf(true, false), visibility) }
+    }
+
     @Test fun becomingBusyDismissesStateDialogAndCompletionDoesNotReopenIt() {
         var enabled by mutableStateOf(true)
         var dialog = false
         rule.setContent {
             CompositionLocalProvider(LocalHandheldUi provides true) {
                 AmbientTvTheme {
-                    GameStateStrip(open = true, states = listOf(entry), coreStamp = "build",
+                    GameStateStrip(open = true, states = listOf(entry), coreId = "core",
                         title = { "State 1" }, screenshot = { null }, onLoad = {}, onDelete = {},
                         onRename = { _, _ -> }, onClose = {}, canLoad = { true }, enabled = enabled,
                         onDialogVisibilityChanged = { dialog = it })

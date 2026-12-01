@@ -36,6 +36,7 @@ internal fun gameOperationError(context: Context, error: Throwable, @StringRes f
             GameArtworkFailure.BYTES -> R.string.game_error_artwork_bytes
             GameArtworkFailure.DIMENSIONS -> R.string.game_error_artwork_dimensions
         }
+        chain.any { it is com.ambient.tv.games.library.GameLibraryScanRunningException } -> R.string.game_error_scan_running
         chain.any { it is WireGuardUnavailableException } -> R.string.files_wireguard_error
         chain.any { it is UnverifiedServerKeyException } -> R.string.files_server_key_unconfirmed
         chain.any { it is ServerKeyChangedException } -> R.string.files_server_key_changed

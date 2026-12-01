@@ -4,6 +4,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlayerPanelNavigationTest {
+    @Test fun statisticsPagesHaveDistinctIdentitiesAndReturnToTheirOrigins() {
+        val nav = PlayerPanelNavigation()
+        val root = com.ambient.tv.ui.player.StatisticsPanelDestination()
+        val card = com.ambient.tv.ui.player.StatisticsPanelDestination(
+            com.ambient.tv.ui.player.StatisticsPanelSection.CARD, com.ambient.tv.ui.player.StatisticsCardKind.FPS)
+        val graphs = card.child(com.ambient.tv.ui.player.StatisticsPanelSection.GRAPHS)
+        nav.open(UnifiedPlayerPanel.OSD_INFO)
+        nav.fromOrigin("entry:statistics", false) { nav.openStatistics(root) }
+        nav.fromOrigin("entry:fps", false) { nav.openStatistics(card) }
+        nav.fromOrigin("entry:graphs", false) { nav.openStatistics(graphs) }
+        assertEquals(4, nav.depth)
+        assertEquals(graphs, nav.externalPage)
+        nav.backStatistics(graphs)
+        assertEquals(card, nav.externalPage)
+        assertEquals("entry:graphs", nav.restoreKey)
+        nav.backStatistics(graphs) // A delayed callback from the previous page must not pop this one.
+        assertEquals(card, nav.externalPage)
+        nav.backStatistics(card)
+        assertEquals(root, nav.externalPage)
+        assertEquals("entry:fps", nav.restoreKey)
+        nav.backStatistics(root)
+        assertEquals(UnifiedPlayerPanel.OSD_INFO, nav.panel)
+        assertEquals("entry:statistics", nav.restoreKey)
+    }
+
 
     @Test fun hierarchyDepthTracksForwardBackAndWholePanelClose() {
         val nav = PlayerPanelNavigation()
@@ -135,6 +160,19 @@ class PlayerPanelNavigationTest {
         assertFalse(UnifiedPlayerPanel.LIVE_TV.isVideo)
         assertFalse(UnifiedPlayerPanel.LIVE_TV.isAudio)
         assertFalse(UnifiedPlayerPanel.LIVE_TV.isVisualizer)
+    }
+
+    @Test fun youtubeQualityPagesRestoreTheirOpeningRows() {
+        val nav = PlayerPanelNavigation()
+        nav.open(UnifiedPlayerPanel.SETTINGS)
+        nav.fromOrigin("entry:quality", false) { nav.open(UnifiedPlayerPanel.YOUTUBE_QUALITY) }
+        nav.fromOrigin("entry:preferred", false) { nav.open(UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY) }
+        nav.back()
+        assertEquals(UnifiedPlayerPanel.YOUTUBE_QUALITY, nav.panel)
+        assertEquals("entry:preferred", nav.restoreKey)
+        nav.back()
+        assertEquals(UnifiedPlayerPanel.SETTINGS, nav.panel)
+        assertEquals("entry:quality", nav.restoreKey)
     }
 
     @Test fun directPanelClosesWithoutInventingASettingsParent() {

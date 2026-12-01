@@ -305,7 +305,7 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 +}
 +
 +void Video::setSourceTransfer(unsigned transfer) {
-+    const unsigned valid = transfer <= 2u ? transfer : 0u;
++    const unsigned valid = transfer <= 3u ? transfer : 0u;
 +    if (sourceTransfer == valid) return;
 +    sourceTransfer = valid;
 +    isDirty = true;
@@ -327,7 +327,7 @@ diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
      void setBlackFrameInsertion(bool enabled);
      /** SDR white in nits on a PQ window surface; 0 keeps SDR output. */
      void setSdrToHdr(int whiteNits);
-+    /** Verified transfer of the current source frame: 0 SDR/unknown, 1 PQ, 2 HLG. */
++    /** Verified transfer of the current source frame: 0 SDR/unknown, 1 PQ, 2 HLG, 3 linear scRGB. */
 +    void setSourceTransfer(unsigned transfer);
      void setShaderSensorState(const std::array<float, 9>& state);
      int prepareShaderAndGetSensorUsage();

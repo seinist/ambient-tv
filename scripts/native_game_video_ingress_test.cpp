@@ -5,6 +5,10 @@
 #include "ambientgametrace.h"
 using libretrodroid::traceGameCall;
 #include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -14,6 +18,7 @@ using libretrodroid::traceGameCall;
 // Vulkan's stable VkFormat numeric ABI; no Vulkan device is used in this API test.
 constexpr uint32_t VK_FORMAT_A2R10G10B10_UNORM_PACK32 = 58;
 constexpr uint32_t VK_FORMAT_A2B10G10R10_UNORM_PACK32 = 64;
+constexpr uint32_t VK_FORMAT_R16G16B16A16_SFLOAT = 97;
 static unsigned glFinishes = 0;
 void glFinish() { ++glFinishes; }
 #define LOGW(...) ((void)0)
@@ -49,12 +54,54 @@ struct VulkanBackend {
         if (readFenceFatal) fatal = true;
         return fd >= 0 && readFenceAccepted && !fatal;
     }
-    void* getFrameBuffer() { return this; }
+    bool primaryDeferred = false, primaryReleaseEligible = false, directWithoutBridge = false;
+    unsigned primaryDrops = 0, materializations = 0;
+    unsigned retainedWidth = 0, retainedHeight = 0;
+    bool primaryBridgeDeferred() const { return primaryDeferred; }
+    bool canReleasePrimaryBridge() const { return primaryReleaseEligible && !primaryDeferred && !fatal; }
+    bool releasePrimaryBridgeForNative() {
+        assert(canReleasePrimaryBridge());
+        primaryDeferred = true;
+        spareImported = sparePrepared = false;
+        sparePreparationDeferred = dual;
+        ++primaryDrops;
+        return true;
+    }
+    bool canPresentWithoutPrimary(unsigned, unsigned, bool compatible) {
+        return primaryDeferred && compatible && directWithoutBridge && !fatal;
+    }
+    bool waitForPublishedBridge() {
+        if (fatal) return false;
+        if (primaryDeferred) {
+            primaryDeferred = false;
+            width = retainedWidth; height = retainedHeight;
+            ++materializations;
+            ++allocations;
+        }
+        return true;
+    }
+    void* getFrameBuffer() { return primaryDeferred ? nullptr : this; }
     uint64_t getFrameBufferAllocationBytes() const { return fp16 ? 8192 : 4096; }
     unsigned spareIdentity = 0, spareEnsures = 0, spareReleases = 0;
     bool dual = false, spareImported = false, writeWaitAccepted = true;
     unsigned coreIndex = 0, cpuWriteWaits = 0;
     bool writePending = false, eglWaitQueued = false;
+    bool hiddenBridgeAllowed = false, deferredWrite = false;
+    unsigned deferredWrites = 0;
+    bool deferHiddenBridgeRead(bool pictureCompatible) {
+        if (!hiddenBridgeAllowed || !pictureCompatible || fatal) return false;
+        deferredWrite = true;
+        ++deferredWrites;
+        return true;
+    }
+    bool nativeAllocationEligible = false, sparePreparationDeferred = false;
+    bool deferSparePreparation(bool compatible) const { return compatible && nativeAllocationEligible && !fatal; }
+    void setSparePreparationDeferred(bool deferred) { sparePreparationDeferred = deferred; }
+    bool takeDeferredSparePreparation(bool compatible) {
+        if (!sparePreparationDeferred || deferSparePreparation(compatible)) return false;
+        sparePreparationDeferred = false;
+        return dual && !spareImported && !fatal;
+    }
     bool wantsSpareFrame() const { return dual; }
     void setSpareFrameImported(bool imported) { spareImported = imported && sparePrepared; }
     unsigned submissionSlotIndex() const { return dual && spareImported ? coreIndex : 0; }
@@ -86,6 +133,12 @@ struct VulkanBackend {
         return true;
     }
     bool isFp16Frame() const { return fp16; }
+    bool verifiedScRgb = false;
+    unsigned verifiedTransfer = 0;
+    void setFrameTransferEvidence(unsigned verified) {
+        verifiedTransfer = verified;
+        verifiedScRgb = verified == 3u;
+    }
     bool ensureFrameBuffer(unsigned w, unsigned h) {
         assert(drains > 0 && !fatal);
         ++allocations;
@@ -106,11 +159,13 @@ struct VulkanBackend {
         return !fatal;
     }
     bool canExportBridgeWriteFence() const { return writeFenceSupported; }
-    bool presentFrame(unsigned, unsigned, float aspect, bool compatible, int* writeFd = nullptr) {
+    bool presentFrame(unsigned frameWidth, unsigned frameHeight, float aspect, bool compatible, int* writeFd = nullptr, bool = false) {
         assert(!fatal && aspect == 4.0F / 3.0F && compatible);
         ++submissions;
+        if (bridgeAccepted) { retainedWidth = frameWidth; retainedHeight = frameHeight; }
         frameConfirmed = false;
         eglWaitQueued = false;
+        deferredWrite = false;
         if (writeFd) {
             assert(writeFenceSupported);
             *writeFd = bridgeAccepted ? writeFenceResult : NoBridgeWriteFence;
@@ -139,6 +194,29 @@ struct Video {
         return writeFenceAccepted;
     }
     bool drainAccepted = true, pendingUse = true, sparePendingUse = true;
+    bool externalPublished = true;
+    bool hasPublishedExternalFrame() const { return externalPublished; }
+    void bindMainContext() {}
+    bool dropPrimaryExternalFrame() {
+        externalPublished = false;
+        spareImported = false;
+        selected = 0;
+        return true;
+    }
+    bool hardware = true, softwareFormatAccepted = true;
+    int mappedClassification = 0;
+    int stagedFormat = -1;
+    unsigned stagedTransfer = 0;
+    bool queueSoftwareSourceFrame(const void*, unsigned, unsigned, size_t, int format, unsigned transfer) {
+        stagedFormat = mappedClassification == 1 ? format : -1;
+        stagedTransfer = mappedClassification == 1 ? transfer : 0;
+        return mappedClassification != 0;
+    }
+    bool isHWAccelerated() const { return hardware; }
+    bool prepareSoftwareSourceFormat(int format, unsigned w, unsigned h, size_t pitch) {
+        return softwareFormatAccepted && (format != RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ||
+            (w && h && pitch >= size_t(w) * 8));
+    }
     bool presentsExternalFrames() const { return external; }
     int exportExternalReadFence() { ++fenceExports; return fenceFd; }
     bool finishExternalFrameUse(bool allowEmpty = false) {
@@ -186,7 +264,7 @@ struct Video {
         auto& backend = VulkanBackend::getInstance();
         assert(index == backend.submissionSlotIndex() && buffer == backend.getSubmissionFrameBuffer() &&
                bytes == backend.getSubmissionAllocationBytes() && w == backend.width && h == backend.height);
-        assert(!backend.writePending || backend.eglWaitQueued);
+        assert(!backend.writePending || backend.eglWaitQueued || backend.deferredWrite);
         if (!publishAccepted) return false;
         ++publications;
         selected = index;
@@ -198,6 +276,7 @@ struct Video {
         assert(w == backend.width && h == backend.height && backend.allocations > imports);
         assert(allocationBytes == backend.getFrameBufferAllocationBytes());
         ++imports;
+        externalPublished = true;
         selected = 0;
         pendingUse = true;
         return backend.fp16 ? fp16ImportAccepted : rgbaImportAccepted;
@@ -243,10 +322,16 @@ struct Video {
 
 struct LibretroDroid {
     Video* video;
+    struct SecondaryOutput {
+        bool enabled = false;
+        bool hasWindow() const { return enabled; }
+    } secondaryOutput {};
+    std::atomic<bool> rewinding {false};
     float getAspectRatio() const { return 4.0F / 3.0F; }
     bool nativePictureCompatible() const { return true; }
     void attachVulkanFrame(unsigned width, unsigned height);
     bool prepareSpareVulkanFrame();
+    bool ensurePublishedVulkanBridge();
     void renderPrimaryFrame() {}
     void handleVideoRefresh(const void*, unsigned, unsigned, size_t);
 };
@@ -254,6 +339,54 @@ struct LibretroDroid {
 // Written by the runner from the prepared production source, including the
 // original function signatures and full bodies. No rewritten implementation here.
 #include "game_video_refresh_under_test.h"
+
+void demandPrimaryBridgeContracts() {
+    Environment::getInstance() = {0, RETRO_PIXEL_FORMAT_XRGB8888};
+    auto& backend = VulkanBackend::getInstance();
+    backend = {};
+    backend.primaryReleaseEligible = backend.directWithoutBridge = true;
+    Video video;
+    LibretroDroid host {&video};
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(backend.primaryDeferred && backend.primaryDrops == 1 && !video.externalPublished);
+    for (unsigned i = 0; i < 10; ++i)
+        host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(backend.submissions == 11 && backend.allocations == 0 && backend.materializations == 0);
+    // Change the core geometry without a bridge, then request the last
+    // picture without another core callback (paused capture/GLES fallback).
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 128, 112, 512);
+    assert(backend.primaryDeferred && !video.externalPublished);
+    backend.primaryReleaseEligible = false;
+    const auto beforeRestore = video.frameCalls;
+    assert(host.ensurePublishedVulkanBridge());
+    assert(!backend.primaryDeferred && video.externalPublished);
+    assert(backend.materializations == 1 && backend.allocations == 1 && video.imports == 1);
+    assert(video.frameCalls == beforeRestore + 1 && video.width == 128 && video.height == 112);
+    host.secondaryOutput.enabled = true;
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 128, 112, 512);
+    assert(backend.materializations == 1 && backend.allocations == 1 && video.imports == 1);
+    const auto afterRestore = video.frameCalls;
+    assert(host.ensurePublishedVulkanBridge());
+    assert(video.frameCalls == afterRestore); // an existing import is not republished
+
+    // prepareCoreStateAccess(true) can materialize the retained source before
+    // the first GLES consumer; it does not attach an EGL image itself.
+    backend = {};
+    video = {};
+    backend.primaryReleaseEligible = backend.directWithoutBridge = true;
+    host.secondaryOutput.enabled = false;
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 160, 120, 640);
+    assert(backend.primaryDeferred && !video.externalPublished);
+    assert(backend.waitForPublishedBridge()); // model the backend-only copy
+    assert(!backend.primaryDeferred && !video.externalPublished);
+    const auto beforeLateImport = video.frameCalls;
+    assert(host.ensurePublishedVulkanBridge());
+    assert(video.frameCalls == beforeLateImport + 1);
+    assert(video.width == 160 && video.height == 120);
+    assert(video.imports == 1 && backend.materializations == 1);
+    std::puts("PASS primary bridge retired, absent through native frames, materialized for GLES (including early backend materialization)");
+}
 
 void bridgeImportContracts() {
     struct Case {
@@ -496,6 +629,59 @@ void dualSlotIngressContracts() {
     std::puts("PASS dual-slot ingress, optional fallback, write proof before publication and duplicate selection");
 }
 
+void hiddenBridgeIngressContracts() {
+    for (unsigned bits = 0; bits < 8; ++bits) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        backend.dual = true;
+        backend.coreIndex = 1;
+        backend.writeFenceSupported = true;
+        backend.hiddenBridgeAllowed = (bits & 1u) != 0;
+        Video video;
+        video.writeFenceSupported = true;
+        LibretroDroid host {&video};
+        host.secondaryOutput.enabled = (bits & 2u) != 0;
+        host.rewinding.store((bits & 4u) != 0);
+        const bool defer = bits == 1;
+        int pipeFds[2] = {-1, -1};
+        if (defer) {
+            assert(pipe(pipeFds) == 0);
+            backend.writeFenceResult = pipeFds[0];
+        }
+        host.attachVulkanFrame(256, 240);
+        host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+        assert(video.publications == 1 && video.frameCalls == 1);
+        assert(backend.deferredWrites == unsigned(defer));
+        assert(video.writeImports == unsigned(!defer));
+        assert(!backend.cpuWriteWaits && !backend.fatal);
+        if (defer) {
+            errno = 0;
+            assert(fcntl(pipeFds[0], F_GETFD) == -1 && errno == EBADF);
+            close(pipeFds[1]);
+        }
+    }
+    std::puts("PASS hidden native bridge wait deferral, secondary/rewind gates and fd ownership");
+}
+
+void deferredSpareAllocationContracts() {
+    auto& backend = VulkanBackend::getInstance();
+    backend = {};
+    backend.dual = true;
+    backend.nativeAllocationEligible = true;
+    backend.coreIndex = 1;
+    Video video;
+    LibretroDroid host {&video};
+    host.attachVulkanFrame(256, 240);
+    assert(backend.sparePreparationDeferred && backend.spareEnsures == 0 && !backend.spareImported);
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(backend.spareEnsures == 0 && video.selected == 0);
+    backend.nativeAllocationEligible = false;
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(backend.spareEnsures == 1 && backend.spareImported && video.selected == 1);
+    assert(!backend.sparePreparationDeferred && !backend.fatal);
+    std::puts("PASS optional spare allocation deferred until GLES transport demand");
+}
+
 void optionalSpareImportContracts() {
     for (unsigned bits = 0; bits < 256; ++bits) {
         auto& backend = VulkanBackend::getInstance();
@@ -543,12 +729,92 @@ void optionalSpareImportContracts() {
 
 int main() {
     optionalSpareImportContracts();
+    deferredSpareAllocationContracts();
+    hiddenBridgeIngressContracts();
     dualSlotIngressContracts();
     writeFenceHandoffContracts();
+    demandPrimaryBridgeContracts();
     bridgeImportContracts();
     readFenceHandoffContracts();
     bridgeIdentityContracts();
     bridgeAccessContracts();
+    // An accepted scRGB declaration must not publish a clamped, non-FP16
+    // or software frame. The old picture and its transfer survive rejection.
+    for (unsigned mode : {0u, 1u, 2u, 3u}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        backend.format = mode == 1 ? 64 : 97;
+        backend.fp16 = mode != 2;
+        Environment::getInstance() = {12, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+        Video video;
+        LibretroDroid host {&video};
+        const uint64_t pixel = 0;
+        host.handleVideoRefresh(mode == 3 ? static_cast<const void*>(&pixel) : RETRO_HW_FRAME_BUFFER_VALID,
+            256,224,2048);
+        assert(video.transfer == (mode == 0 ? 3u : 2u));
+        assert(video.frameCalls == unsigned(mode == 0));
+        assert(backend.submissions == unsigned(mode == 0));
+        assert(backend.fatal == (mode != 0));
+        assert(backend.verifiedScRgb == (mode == 0));
+    }
+    // The bridge-free route must enforce the same precision gate as the
+    // normal transport, before publishing evidence or submitting the frame.
+    for (bool fp16 : {false, true}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        backend.fp16 = fp16;
+        backend.primaryReleaseEligible = backend.directWithoutBridge = true;
+        Environment::getInstance() = {0, RETRO_PIXEL_FORMAT_XRGB8888};
+        Video video;
+        LibretroDroid host {&video};
+        host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+        assert(backend.primaryDeferred && !video.externalPublished);
+        assert(video.transfer == 0u && backend.submissions == 1);
+        const auto calls = video.frameCalls;
+        const auto updates = video.transferUpdates;
+        backend.format = 97;
+        Environment::getInstance() = {12, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+        host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 2048);
+        assert(backend.submissions == (fp16 ? 2u : 1u));
+        assert(backend.fatal == !fp16 && backend.verifiedScRgb == fp16);
+        assert(video.transfer == (fp16 ? 3u : 0u));
+        assert(video.frameCalls == calls + unsigned(fp16));
+        assert(video.transferUpdates == updates + unsigned(fp16));
+        assert(backend.allocations == 0 && backend.materializations == 0);
+    }
+    // Software RGBA16F is distinct from a Vulkan image or an SDR frame.
+    for (bool valid : {false, true}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        Environment::getInstance() = {12, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+        Video video;
+        video.hardware = video.external = false;
+        LibretroDroid host {&video};
+        const uint16_t rgba16f[4] = {0xbc00, 0x4000, 0x3800, 0x3c00};
+        host.handleVideoRefresh(rgba16f, 1, 1, valid ? 8 : 7);
+        assert(video.frameCalls == unsigned(valid));
+        assert(video.transfer == (valid ? 3u : 2u));
+        assert(backend.submissions == 0 && !backend.fatal);
+        host.handleVideoRefresh(nullptr, 1, 1, 8);
+        assert(video.transfer == (valid ? 3u : 2u));
+    }
+    // A mapped callback must not publish metadata before the producer
+    // unlocks. Malformed or abandoned mappings leave the last frame alone.
+    for (int classification : {-1, 1}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        Environment::getInstance() = {12, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+        Video video;
+        video.hardware = video.external = false;
+        video.mappedClassification = classification;
+        LibretroDroid host {&video};
+        const uint16_t rgba16f[4] = {0xbc00, 0x4000, 0x3800, 0x3c00};
+        host.handleVideoRefresh(rgba16f, 1, 1, 8);
+        assert(video.frameCalls == 0 && video.transferUpdates == 0 && video.transfer == 2u);
+        assert(video.stagedFormat == (classification == 1 ? RETRO_PIXEL_FORMAT_SCRGB_RGBA16F : -1));
+        assert(video.stagedTransfer == (classification == 1 ? 3u : 0u));
+    }
+    Environment::getInstance() = {};
     enum class Input { Vulkan, Software, Duplicate, GlesHardware };
     struct Case {
         const char* name;
@@ -562,6 +828,10 @@ int main() {
     const Case cases[] {
         {"PQ Vulkan A2B10", Input::Vulkan, 3, 64, RETRO_PIXEL_FORMAT_XRGB8888, true, 1, 1, 1},
         {"PQ Vulkan A2R10", Input::Vulkan, 3, 58, RETRO_PIXEL_FORMAT_XRGB8888, true, 1, 1, 1},
+        {"negotiated PQ Vulkan FP16 scanout", Input::Vulkan, 3, 97, RETRO_PIXEL_FORMAT_HDR10_2101010, true, 1, 1, 1},
+        {"unconfirmed FP16 is not PQ", Input::Vulkan, 1, 97, RETRO_PIXEL_FORMAT_XRGB8888, true, 0, 1, 1},
+        {"unnegotiated FP16 is not PQ", Input::Vulkan, 0, 97, RETRO_PIXEL_FORMAT_XRGB8888, true, 0, 1, 1},
+        {"rejected FP16 PQ retains prior transfer", Input::Vulkan, 3, 97, RETRO_PIXEL_FORMAT_HDR10_2101010, false, 2, 0, 0},
         {"unconfirmed 10bit", Input::Vulkan, 1, 64, RETRO_PIXEL_FORMAT_XRGB8888, true, 0, 1, 1},
         {"ordinary Vulkan RGBA8", Input::Vulkan, 3, 37, RETRO_PIXEL_FORMAT_XRGB8888, true, 0, 1, 1},
         {"rejected bridge preserves previous frame", Input::Vulkan, 3, 64,
@@ -598,6 +868,8 @@ int main() {
         const unsigned previousFinishes = glFinishes;
         host.handleVideoRefresh(data, 256, 224, 1024);
         assert(video.transfer == test.expectedTransfer);
+        if (test.input == Input::Vulkan && !test.fatal && test.bridgeAccepted)
+            assert(backend.verifiedTransfer == test.expectedTransfer);
         assert(video.transferUpdates == test.expectedUpdates);
         assert(video.frameCalls == test.expectedFrames);
         const bool vulkan = test.input == Input::Vulkan && !test.fatal;

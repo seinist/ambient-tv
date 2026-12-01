@@ -146,6 +146,8 @@ import com.ambient.tv.ui.player.RuntimeCodecSupport
 import com.ambient.tv.ui.player.HdrSupport
 import com.ambient.tv.ui.player.PlayerResizeMode
 import com.ambient.tv.ui.player.PlayerAspectPreset
+import com.ambient.tv.ui.player.playerResizeMode
+import com.ambient.tv.ui.player.playerAspectPreset
 import com.ambient.tv.ui.player.TvPlayerSeekBar
 import com.ambient.tv.ui.player.seekToPlaybackPosition
 import com.ambient.tv.ui.player.SleepTimerConfig
@@ -307,6 +309,7 @@ fun TvheadendPlayerScreen(
                             nextEvent = current.nextEvent,
                             onBack = onBack,
                             onZap = viewModel::zap,
+                            canZap = viewModel.canZap,
                             onPlaybackError = viewModel::requestPlaybackFallback,
                             initialDeinterlaceMode = titleProfile?.vlcDeinterlaceMode ?: resolutionProfile?.vlcDeinterlaceMode ?: viewModel.tvheadendDeinterlaceModeKey,
                             initialDeinterlaceFilter = titleProfile?.vlcDeinterlaceFilter ?: resolutionProfile?.vlcDeinterlaceFilter ?: viewModel.tvheadendDeinterlaceFilterKey,
@@ -332,6 +335,7 @@ fun TvheadendPlayerScreen(
                             nextEvent = current.nextEvent,
                             onBack = onBack,
                             onZap = viewModel::zap,
+                            canZap = viewModel.canZap,
                             onPlaybackError = viewModel::requestPlaybackFallback,
                             initialDeinterlaceMode = titleProfile?.mpvDeinterlaceMode ?: resolutionProfile?.mpvDeinterlaceMode ?: tvheadendMpvDeinterlaceMode(viewModel.tvheadendDeinterlaceModeKey),
                             initialDeinterlaceFilter = titleProfile?.mpvDeinterlaceFilter ?: resolutionProfile?.mpvDeinterlaceFilter ?: viewModel.tvheadendMpvDeinterlaceFilterKey,
@@ -358,6 +362,7 @@ fun TvheadendPlayerScreen(
                             nextEvent = current.nextEvent,
                             onBack = onBack,
                             onZap = viewModel::zap,
+                            canZap = viewModel.canZap,
                             onPlaybackFallback = viewModel::requestPlaybackFallback,
                             onServerUnreachable = viewModel::reportServerUnreachable,
                             onVideoFallback = viewModel::requestVideoFallback,
@@ -465,6 +470,7 @@ private fun TvheadendPlaybackSurface(
     nextEvent: com.ambient.tv.tvheadend.domain.TvhEpgEvent?,
     onBack: () -> Unit,
     onZap: (Int) -> Unit,
+    canZap: Boolean = true,
     onPlaybackFallback: (String) -> Unit,
     onServerUnreachable: (String) -> Unit,
     onVideoFallback: (String) -> Unit,
@@ -567,14 +573,16 @@ private fun TvheadendPlaybackSurface(
     var fallbackRequested by remember(player) { mutableStateOf(false) }
     var preferencesApplied by remember(player) { mutableStateOf(player.currentTracks.groups.isNotEmpty()) }
     var playbackEnded by remember(player) { mutableStateOf(false) }
-    var playerResizeMode by remember(player) { mutableStateOf(PlayerResizeMode.FIT) }
-    var aspectPreset by remember(player) { mutableStateOf(PlayerAspectPreset.AUTO) }
-    var videoZoom by remember(player) { mutableStateOf(1f) }
+    var playerResizeMode by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.playerResizeMode()) }
+    var aspectPreset by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.playerAspectPreset()) }
+    var videoZoom by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var speed by remember(player) { mutableStateOf(player.playbackParameters.speed) }
     LaunchedEffect(com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted) { speed = player.playbackParameters.speed }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(player)
 
-    LaunchedEffect(player, playerResizeMode, aspectPreset, videoZoom) {
+    LaunchedEffect(player, playerResizeMode, aspectPreset, videoZoom, panX, panY) {
         (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)
             ?.takeIf { it.player === player }
             ?.setVideoPresentation(
@@ -585,6 +593,7 @@ private fun TvheadendPlaybackSurface(
                 },
                 aspectRatio = aspectPreset.ratio,
                 zoom = videoZoom,
+                panX = panX, panY = panY,
             )
     }
 
@@ -751,6 +760,7 @@ private fun TvheadendPlaybackSurface(
         },
         aspectRatio = aspectPreset.ratio,
         zoom = videoZoom,
+                panX = panX, panY = panY,
         modifier = Modifier.fillMaxSize(),
     )
 
@@ -856,12 +866,14 @@ private fun TvheadendPlaybackSurface(
                     },
                     aspectRatio = aspectPreset.ratio,
                     zoom = videoZoom,
+                panX = panX, panY = panY,
                 ),
                 sourceAspectRatio = { player.pinchVideoAspectRatio() },
                 onChanged = {
                     playerResizeMode = PlayerResizeMode.FIT
                     aspectPreset = PlayerAspectPreset.AUTO
                     videoZoom = it.zoom
+                    panX = it.panX; panY = it.panY
                 },
             ),
         )
@@ -887,7 +899,7 @@ private fun TvheadendPlaybackSurface(
         )
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
-            fps = rememberMedia3PlaybackFps(player, showFpsOverlay && !showNerdOverlay),
+            fps = rememberMedia3PlaybackFps(player, showFpsOverlay),
             cadenceFps = player.videoFormat?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
@@ -932,6 +944,7 @@ private fun TvheadendPlaybackSurface(
                 seek.playFromStart(BackgroundPlaybackSession::userPlay)
             }) else null,
             onZap = onZap,
+            canZap = canZap,
             onStop = BackgroundPlaybackSession::stop,
             onBack = onBack,
             onOpenAudio = { panel = UnifiedPlayerPanel.AUDIO },
@@ -978,6 +991,7 @@ private fun TvheadendPlaybackSurface(
                 zoomFactor = videoZoom,
                 speed = speed,
                 onScalingChanged = { key ->
+                    panX = 0f; panY = 0f
                     playerResizeMode = when (key) {
                         "zoom" -> PlayerResizeMode.ZOOM
                         "stretch" -> PlayerResizeMode.STRETCH
@@ -985,6 +999,7 @@ private fun TvheadendPlaybackSurface(
                     }
                 },
                 onAspectChanged = { key ->
+                    panX = 0f; panY = 0f
                     aspectPreset = when (key) {
                         "16:9" -> PlayerAspectPreset.RATIO_16_9
                         "4:3" -> PlayerAspectPreset.RATIO_4_3
@@ -992,7 +1007,7 @@ private fun TvheadendPlaybackSurface(
                         else -> PlayerAspectPreset.AUTO
                     }
                 },
-                onZoomChanged = { videoZoom = it },
+                onZoomChanged = { videoZoom = it; panX = 0f; panY = 0f },
                 onSpeedChanged = if (source.isLive || (com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted ?: audioPassthroughEnabled)) null else ({ value -> speed = value; player.setPlaybackSpeed(value) }),
                 audioOptions = audioPairs.ifEmpty { listOf("default" to stringResource(R.string.player_default_track)) },
                 selectedAudio = audioOptions.indexOfFirst { it.selected }.takeIf { it >= 0 }?.toString() ?: "default",

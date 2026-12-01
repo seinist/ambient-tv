@@ -133,8 +133,10 @@ internal open class VideoSurfaceLayout(context: Context) : FrameLayout(context) 
 
     var presentation: VideoPresentation = VideoPresentation()
         set(value) {
+            if (field == value) return
+            val geometryChanged = field.resizeMode != value.resizeMode || field.aspectRatio != value.aspectRatio
             field = value
-            requestLayout()
+            if (geometryChanged) requestLayout() else applyPictureTransform()
         }
 
     /** Transparent letterbox so [AmbientVideoBackdropLayer] behind this view shows through. */
@@ -193,14 +195,22 @@ internal open class VideoSurfaceLayout(context: Context) : FrameLayout(context) 
         val childLeft = (width - childWidth) / 2
         val childTop = (height - childHeight) / 2
         videoSurface.layout(childLeft, childTop, childLeft + childWidth, childTop + childHeight)
-        val zoom = presentation.normalized().zoom
-        videoSurface.pivotX = childWidth / 2f
-        videoSurface.pivotY = childHeight / 2f
-        videoSurface.scaleX = zoom
-        videoSurface.scaleY = zoom
+        applyPictureTransform()
         updateRenderTarget()
         surfaceClip.set(0, 0, width, height)
         clipBounds = surfaceClip
+    }
+
+    private fun applyPictureTransform() {
+        val effective = presentation.normalized()
+        val w = videoSurface.width
+        val h = videoSurface.height
+        videoSurface.pivotX = w / 2f
+        videoSurface.pivotY = h / 2f
+        videoSurface.scaleX = effective.zoom
+        videoSurface.scaleY = effective.zoom
+        videoSurface.translationX = videoPanPixels(width, w * effective.zoom, effective.panX)
+        videoSurface.translationY = videoPanPixels(height, h * effective.zoom, effective.panY)
     }
 
 }

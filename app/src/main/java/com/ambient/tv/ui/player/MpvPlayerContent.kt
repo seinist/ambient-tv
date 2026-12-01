@@ -95,7 +95,7 @@ internal fun MpvPlayerContent(
     if (controller == null) {
         val message = stringResource(R.string.player_mpv_init_failed)
         LaunchedEffect(Unit) {
-            if (viewModel.acceptsPlaybackEvents("mpv")) viewModel.reportPlaybackError(message)
+            if (viewModel.acceptsPlaybackEvents("mpv", state.forceMpvSoftware)) viewModel.reportPlaybackError(message)
         }
         return
     }
@@ -172,9 +172,11 @@ internal fun MpvPlayerContent(
 
     }
     val initialVideoPresentation = remember(controller) { BackgroundPlaybackSession.videoPresentation.value }
-    var aspectKey by remember(playbackKey) { mutableStateOf(initialVideoPresentation.aspectKey()) }
-    var zoomFactor by remember(playbackKey) { mutableStateOf(initialVideoPresentation.zoom) }
-    var resizeKey by remember(playbackKey) { mutableStateOf(initialVideoPresentation.resizeKey()) }
+    var aspectKey by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.aspectKey()) }
+    var zoomFactor by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.zoom) }
+    var panX by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.panX) }
+    var panY by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.panY) }
+    var resizeKey by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.resizeKey()) }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(controller)
     DisposableEffect(controller) {
         viewModel.restoreReloadedAudio(controller.audioSession)
@@ -188,7 +190,8 @@ internal fun MpvPlayerContent(
     val playFocusRequester = com.ambient.tv.ui.player.rememberPlayerPlayFocus()
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(state.projectmPresetCategoryKey)
-    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) || snapshot.confirmedAudioOnly
+    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) ||
+        (!libraryVideoExpected(state.mediaType, state.videoCodec) && snapshot.confirmedAudioOnly)
     val showProjectM = audioOnlyContent && state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
@@ -242,13 +245,16 @@ internal fun MpvPlayerContent(
                 // Some SHIELD/libmpv MediaCodec combinations stop draining after a seek without
                 // reporting an error. Recover through the normal renderer hand-off instead of
                 // leaving a frozen frame (or overlapping two decoder instances).
-                viewModel.switchPlaybackBackend("vlc", positionMs, makeGlobal = false, persistForTitle = false)
+                if (RendererCapabilityPolicy.nativeDolbyVisionAllowed(state.videoCodec, state.videoDynamicRange, state.videoProfile,
+                        state.runtimeHdrStandard == HdrStandard.DOLBY_VISION, state.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE))
+                    viewModel.requestVideoFallback(positionMs, "Video decoder stalled")
+                else viewModel.switchPlaybackBackend("vlc", positionMs, makeGlobal = false, persistForTitle = false)
                 break
             }
         }
     }
-    LaunchedEffect(controller.errorMessage) {
-        if (!BackgroundPlaybackSession.owns(controller) || !viewModel.acceptsPlaybackEvents("mpv")) return@LaunchedEffect
+    LaunchedEffect(controller, controller.errorMessage) {
+        if (!BackgroundPlaybackSession.owns(controller) || !viewModel.acceptsPlaybackEvents("mpv", state.forceMpvSoftware)) return@LaunchedEffect
         controller.errorMessage?.let { message ->
             if (message.startsWith("MPV audio:")) viewModel.requestAudioFallback(snapshot.positionMs, message)
             else viewModel.reportPlaybackError(message)
@@ -312,6 +318,10 @@ internal fun MpvPlayerContent(
             visible = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
             modifier = Modifier.align(Alignment.Center),
         )
+        PlayerPreparationNotice(
+            preparation = controller.preparation(),
+            modifier = Modifier.align(Alignment.Center),
+        )
         PlayerTouchLayer(
             onToggleControls = {
                 if (panel != UnifiedPlayerPanel.NONE) panelNavigation.close()
@@ -323,13 +333,14 @@ internal fun MpvPlayerContent(
             pinchZoom = if (audioOnlyContent) null else PlayerPinchZoom(
                 key = controller,
                 enabled = panel == UnifiedPlayerPanel.NONE,
-                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor),
+                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor, panX, panY),
                 sourceAspectRatio = { controller.videoAspectRatio() ?: state.sourceAspectRatioHint },
                 onChanged = {
                     resizeKey = it.resizeKey()
                     aspectKey = it.aspectKey()
                     zoomFactor = it.zoom
-                    controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor)
+                    panX = it.panX; panY = it.panY
+                    BackgroundPlaybackSession.setVideoPresentation(it)
                 },
             ),
         )
@@ -352,6 +363,7 @@ internal fun MpvPlayerContent(
             enabled = showFpsOverlay,
             fps = playbackOverlayFps(snapshot.fps, snapshot.containerFps),
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             sourceFps = snapshot.containerFps,
             refreshHz = snapshot.displayFps ?: displayRefreshHz,
             nerdStatsVisible = showNerdOverlay,
@@ -360,6 +372,7 @@ internal fun MpvPlayerContent(
         PublishPlayerOsd(PlayerOsdModel(
             state = state,
             hasVideo = !audioOnlyContent,
+            canSeek = controller.canSeekNow() || viewModel.canResumeSeekViaSource(),
             positionMs = seek.positionMs,
             durationMs = timelineDurationMs,
             clockEndPadding = 48.dp,
@@ -388,7 +401,7 @@ internal fun MpvPlayerContent(
                         hasVideo = snapshot.videoSize != null,
                     )
                     formatNerdFps(snapshot.containerFps)?.let { MetaBadge(it) }
-                    com.ambient.tv.ui.player.backend.svpBadgeLabel(snapshot.svpState)?.let { MetaBadge(it, emphasized = true) }
+                    SvpBadge(snapshot.svpState)
                     snapshot.videoCodec?.let { MetaBadge(playerCodecLabel(it)) }
                     snapshot.audioCodec?.let { MetaBadge(playerCodecLabel(it)) }
                     audioOutputBadge(controller.audioSession, state.serverAudioConversionCodec)?.let { MetaBadge(it) }
@@ -410,9 +423,9 @@ internal fun MpvPlayerContent(
                 aspectKey = aspectKey,
                 zoomFactor = zoomFactor,
                 speed = speed,
-                onScalingChanged = { resizeKey = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
-                onAspectChanged = { aspectKey = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
-                onZoomChanged = { zoomFactor = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
+                onScalingChanged = { panX = 0f; panY = 0f; resizeKey = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
+                onAspectChanged = { panX = 0f; panY = 0f; aspectKey = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
+                onZoomChanged = { panX = 0f; panY = 0f; zoomFactor = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
                 onSpeedChanged = if (controller.bitstreamPermitted) null else ({ controller.setSpeed(it) }),
                 audioOptions = audioOptions,
                 selectedAudio = state.serverAudioStreamId?.toString() ?: selectedAudio,

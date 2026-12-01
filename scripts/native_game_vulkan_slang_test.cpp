@@ -3,6 +3,8 @@
 #include "vulkanslangpipeline.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -89,7 +91,7 @@ struct Device {
     VkDeviceMemory stagingMemory {};
     void* mapped {};
     static constexpr VkDeviceSize READBACK_OFFSET = 65536;
-    static constexpr VkDeviceSize STAGING_SIZE = READBACK_OFFSET + 256 * 256 * 4;
+    static constexpr VkDeviceSize STAGING_SIZE = READBACK_OFFSET + 256 * 256 * 8;
 
     Device() {
         VkApplicationInfo app { VK_STRUCTURE_TYPE_APPLICATION_INFO };
@@ -202,10 +204,10 @@ struct Image {
     Device& owner;
     VkImage image {};
     VkDeviceMemory memory {};
-    Image(Device& owner, uint32_t width, uint32_t height) : owner(owner) {
+    Image(Device& owner, uint32_t width, uint32_t height, VkFormat format = VK_FORMAT_R8G8B8A8_UNORM) : owner(owner) {
         VkImageCreateInfo info { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
         info.imageType = VK_IMAGE_TYPE_2D;
-        info.format = VK_FORMAT_R8G8B8A8_UNORM;
+        info.format = format;
         info.extent = { width, height, 1 };
         info.mipLevels = 1;
         info.arrayLayers = 1;
@@ -245,8 +247,18 @@ static void fillChart(void* output, uint32_t width, uint32_t height) {
     }
 }
 
+// Independent IEEE binary16 conversion for checking the readback against
+// known source values, without relying on the shader's own transfer functions.
+static float halfValue(uint16_t h) {
+    const unsigned e = (h >> 10) & 31u, m = h & 1023u;
+    const float sign = (h & 0x8000u) ? -1.0f : 1.0f;
+    if (e == 0) return sign * std::ldexp(float(m), -24);
+    require(e != 31u, "nonfinite FP16 reference");
+    return sign * std::ldexp(float(1024u + m), int(e) - 25);
+}
+
 static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame,
-                        bool expectAllocationFailure = false) {
+                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false, bool palette = false, int flat = -1) {
     // The second frame shrinks both source and output while retaining the chain.
     const uint32_t sourceWidth = frame == 0 ? 32 : 16;
     const uint32_t sourceHeight = frame == 0 ? 24 : 12;
@@ -255,11 +267,62 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     const uint32_t border = 16;
     const uint32_t targetWidth = contentWidth + 2*border;
     const uint32_t targetHeight = contentHeight + 2*border;
-    Image input(d, sourceWidth, sourceHeight);
-    Image target(d, targetWidth, targetHeight);
+    const VkFormat format = scrgb ? VK_FORMAT_R16G16B16A16_SFLOAT :
+        pq ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
+    const auto inputFormat = fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : format;
+    const size_t pixelBytes = scrgb ? 8 : 4;
+    Image input(d, sourceWidth, sourceHeight, inputFormat);
+    Image target(d, targetWidth, targetHeight, format);
+    struct BorrowedView {
+        VkDevice device;
+        VkImageView view = VK_NULL_HANDLE;
+        ~BorrowedView() { if (view) vkDestroyImageView(device, view, nullptr); }
+    } borrowed {d.device};
+    if (borrowInput) {
+        require(pipeline.supportsBorrowedSource(), "missing borrowed-view runtime extension");
+        VkImageViewCreateInfo info {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        info.image = input.image;
+        info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        info.format = inputFormat;
+        info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        check(vkCreateImageView(d.device, &info, nullptr, &borrowed.view), "create borrowed source view");
+    }
     fillChart(d.mapped, sourceWidth, sourceHeight);
+    if (fp16 || scrgb) {
+        // Exactly representable PQ code values; channels deliberately differ.
+        // 0.125/0.25/0.5/0.75/1.0 are IEEE binary16 bit patterns.
+        const uint16_t levels[] = {uint16_t(scrgb ? 0xb800 : 0x3000), 0x3400, 0x3800, uint16_t(scrgb ? 0x4400 : 0x3a00)};
+        auto* bytes = static_cast<uint8_t*>(d.mapped);
+        for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
+            const size_t x = i % sourceWidth;
+            const uint16_t pixel[] = {levels[(x*4/sourceWidth)%4], levels[(x*4/sourceWidth+1)%4],
+                                      levels[(x*4/sourceWidth+2)%4], 0x3c00};
+            std::memcpy(bytes + i*8, pixel, 8);
+        }
+    } else if (pq) {
+        auto* bytes = static_cast<uint8_t*>(d.mapped);
+        for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
+            auto* p = bytes + 4*i;
+            const uint32_t r = uint32_t(p[0])*1023/255, g = uint32_t(p[1])*1023/255, b = uint32_t(p[2])*1023/255;
+            const uint32_t packed = r | (g << 10) | (b << 20) | (3u << 30);
+            std::memcpy(p, &packed, 4);
+        }
+    }
+    std::array<float,3> reference {};
+    if (flat >= 0) {
+        require(fp16 || scrgb, "flat HDR fixture needs FP16 input");
+        const uint16_t values[4] = {
+            uint16_t(flat == 0 ? 0 : (scrgb ? 0xb800 : 0x3400)),
+            uint16_t(flat == 0 ? 0 : 0x3800),
+            uint16_t(flat == 0 ? 0 : (scrgb ? 0x4400 : 0x3a00)),
+            0x3c00
+        };
+        for (unsigned c=0;c<3;c++) reference[c] = halfValue(values[c]);
+        for (size_t i=0;i<size_t(sourceWidth)*sourceHeight;i++)
+            std::memcpy(static_cast<uint8_t*>(d.mapped)+i*8, values, 8);
+    }
     std::memset(static_cast<uint8_t*>(d.mapped) + Device::READBACK_OFFSET, 0xcd,
-                size_t(targetWidth)*targetHeight*4);
+                size_t(targetWidth)*targetHeight*pixelBytes);
     d.begin();
     d.barrier(input.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
               0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -281,10 +344,10 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     d.barrier(target.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
               VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-    const bool recorded = pipeline.record(d.commands, frame, input.image, VK_FORMAT_R8G8B8A8_UNORM,
-                            sourceWidth, sourceHeight, target.image, VK_FORMAT_R8G8B8A8_UNORM,
+    const bool recorded = pipeline.record(d.commands, frame, input.image, inputFormat,
+                            sourceWidth, sourceHeight, target.image, format,
                             targetWidth, targetHeight, float(border), float(border),
-                            contentWidth, contentHeight, 4.0f/3.0f, 60.0);
+                            contentWidth, contentHeight, 4.0f/3.0f, 60.0, borrowed.view);
     if (!recorded || expectAllocationFailure) {
         // These commands were never submitted. Discard them BEFORE releasing
         // the failed chain's views/framebuffers and the fixture's input images.
@@ -309,17 +372,31 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     host.buffer = d.staging;
     host.offset = Device::READBACK_OFFSET;
-    host.size = size_t(targetWidth)*targetHeight*4;
+    host.size = size_t(targetWidth)*targetHeight*pixelBytes;
     vkCmdPipelineBarrier(d.commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
                          0, 0, nullptr, 1, &host, 0, nullptr);
     d.submit();
     const auto* pixels = static_cast<const uint8_t*>(d.mapped) + Device::READBACK_OFFSET;
     std::set<uint32_t> contentColors;
     size_t visible = 0;
+    bool extended = false, negative = false;
     for (uint32_t y = 0; y < targetHeight; ++y) {
         for (uint32_t x = 0; x < targetWidth; ++x) {
-            const auto* pixel = pixels + (size_t(y)*targetWidth+x)*4;
-            const uint32_t rgb = uint32_t(pixel[0]) << 16 | uint32_t(pixel[1]) << 8 | pixel[2];
+            const auto* pixel = pixels + (size_t(y)*targetWidth+x)*pixelBytes;
+            uint32_t packed = 0;
+            std::memcpy(&packed, pixel, 4);
+            uint32_t rgb = pq ? packed & 0x3fffffffu :
+                (uint32_t(pixel[0]) << 16 | uint32_t(pixel[1]) << 8 | pixel[2]);
+            if (scrgb) {
+                uint16_t channels[4];
+                std::memcpy(channels,pixel,8);
+                rgb = (channels[0]&0x7fffu) | (channels[1]&0x7fffu) | (channels[2]&0x7fffu);
+                for (unsigned c=0;c<3;c++) {
+                    require((channels[c]&0x7c00u)!=0x7c00u,"nonfinite FP16 output");
+                    extended |= !(channels[c]&0x8000u) && channels[c]>0x3c00u;
+                    negative |= (channels[c]&0x8000u) && (channels[c]&0x7fffu);
+                }
+            }
             const bool outside = x < border || x >= border+contentWidth ||
                                  y < border || y >= border+contentHeight;
             if (outside) {
@@ -327,11 +404,35 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
             } else {
                 contentColors.insert(rgb);
                 if (rgb != 0) ++visible;
+                if (flat >= 0 && x >= border+8 && x < border+contentWidth-8 &&
+                    y >= border+8 && y < border+contentHeight-8) {
+                    // Ignore the outer kernel footprint; every interior pixel
+                    // must preserve a constant field. This detects accidental
+                    // tone mapping, clipping, channel swaps and double transfer.
+                    std::array<float,3> actual {};
+                    if (scrgb) {
+                        uint16_t channels[4];
+                        std::memcpy(channels,pixel,8);
+                        for (unsigned c=0;c<3;c++) actual[c]=halfValue(channels[c]);
+                    } else {
+                        for (unsigned c=0;c<3;c++)
+                            actual[c]=float((packed >> (10*c)) & 1023u)/1023.0f;
+                    }
+                    const float tolerance = flat == 0 ? 0.003f : (scrgb ? 0.04f : 0.012f);
+                    for (unsigned c=0;c<3;c++)
+                        require(std::abs(actual[c]-reference[c]) <= tolerance,
+                                "HDR flat-field channel " + std::to_string(c) +
+                                " expected " + std::to_string(reference[c]) +
+                                " actual " + std::to_string(actual[c]));
+                }
             }
         }
     }
-    require(contentColors.size() >= 2, "shader produced a uniform/empty image");
-    require(visible > size_t(contentWidth)*contentHeight/4, "shader produced mostly empty content");
+    if (flat < 0) {
+        if (scrgb && !palette) require(extended && negative, "scRGB lost highlights or signed gamut values");
+        require(contentColors.size() >= 2, "shader produced a uniform/empty image");
+        require(visible > size_t(contentWidth)*contentHeight/4, "shader produced mostly empty content");
+    }
     // Alpha is deliberately not asserted: librashader clears RGBA(0,0,0,0),
     // while the production Android swapchain requires opaque composition.
 }
@@ -371,22 +472,50 @@ int main(int argc, char** argv) {
             std::cout << "Slang GPU: " << argv[i] << std::endl;
             VulkanSlangPipeline pipeline;
             pipeline.setPresetPath(argv[i]);
+            const uint32_t transfer = pipeline.supportsTransfer(1) ? 1u :
+                pipeline.supportsTransfer(2) ? 2u : pipeline.supportsTransfer(3) ? 3u : 0u;
+            const bool pq = transfer == 1 || transfer == 2;
+            const bool scrgb = transfer == 3;
+            const bool palette = std::string(argv[i]).find("gb-dmg-scrgb.slangp") != std::string::npos;
+            require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
+                                     vkGetInstanceProcAddr, nullptr, transfer ? 0u : 1u),
+                    "wrong transfer must not allocate a filter chain");
             const libretrodroid::SlangFrameGeometry invalid {32, 24, 160, 128, 16, 16, 160, 96};
             const libretrodroid::SlangFrameGeometry valid {32, 24, 160, 128, 16, 16, 128, 96};
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
-                                     vkGetInstanceProcAddr, &invalid) && !pipeline.ready() && !pipeline.failed(),
+                                     vkGetInstanceProcAddr, &invalid, transfer) && !pipeline.ready() && !pipeline.failed(),
                     "invalid geometry allocated or poisoned the chain");
             require(pipeline.ensure(device.instance, device.physical, device.device, device.queue,
-                                     vkGetInstanceProcAddr, &valid), "ensure failed for " + std::string(argv[i]));
+                                     vkGetInstanceProcAddr, &valid, transfer), "ensure failed for " + std::string(argv[i]));
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
-                                     vkGetInstanceProcAddr, &invalid) && pipeline.ready() && !pipeline.failed(),
+                                     vkGetInstanceProcAddr, &invalid, transfer) && pipeline.ready() && !pipeline.failed(),
                     "invalid resize destroyed or poisoned the ready chain");
-            renderFrame(device, pipeline, 0);
-            renderFrame(device, pipeline, 1);
+            renderFrame(device, pipeline, 0, false, false, pq, false, scrgb, palette);
+            // The caller destroys the borrowed view after the submission, before
+            // the next record retires its residuals. The chain must not destroy it.
+            renderFrame(device, pipeline, 1, false, true, pq, false, scrgb, palette);
+            renderFrame(device, pipeline, 2, false, true, pq, false, scrgb, palette);
+            renderFrame(device, pipeline, 3, false, false, pq, false, scrgb, palette);
+            if (pq) {
+                renderFrame(device, pipeline, 4, false, true, true, true);
+                renderFrame(device, pipeline, 5, false, false, true, true);
+            }
+            const std::string path(argv[i]);
+            const bool flatReference = path.find("/external-graph-") != std::string::npos &&
+                (path.find("/fsr1/") != std::string::npos ||
+                 path.find("/fsr-easu/") != std::string::npos ||
+                 path.find("/nis/") != std::string::npos ||
+                 path.find("/vectorscale/") != std::string::npos ||
+                 path.find("/vectorscale-single-aa/") != std::string::npos);
+            if (transfer && flatReference) {
+                renderFrame(device, pipeline, 6, false, true, pq, pq, scrgb, false, 0);
+                renderFrame(device, pipeline, 7, false, true, pq, pq, scrgb, false, 1);
+                std::cout << "PASS HDR flat-field black and color reference: " << path << std::endl;
+            }
             pipeline.releaseGpu(); // all submissions completed before chain/device destruction
         }
-        std::cout << "PASS " << argc-1 << " real Slang presets / " << 2*(argc-1)
-                  << " GPU frames; color-chart content, 16px black borders and shrinking source/target\n";
+        std::cout << "PASS " << argc-1 << " real Slang presets / " << 4*(argc-1)
+                  << " SDR/packed GPU frames plus FP16 PQ fixtures; color-chart content, 16px black borders and shrinking source/target\n";
         allocationFailures(device, argv[1]);
         return 0;
     } catch (const std::exception& exception) {

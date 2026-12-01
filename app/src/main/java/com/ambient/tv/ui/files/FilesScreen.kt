@@ -296,6 +296,7 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
                             icon = when {
                                 entry.directory -> Icons.Default.Folder
                                 entry.image -> Icons.Default.Image
+                                viewModel.shaderArchives[entry.id] == true -> Icons.Default.Extension
                                 entry.game -> Icons.Default.SportsEsports
                                 entry.bios -> Icons.Default.Memory
                                 entry.core -> Icons.Default.Extension
@@ -436,6 +437,7 @@ private fun gameSystemLabel(entry: com.ambient.tv.data.files.FileEntry, viewMode
         return com.ambient.tv.games.GameSystems.forFile(entry.name)?.shortName.orEmpty()
     }
     LaunchedEffect(entry.id) { viewModel.inspectArchive(entry) }
+    if (viewModel.shaderArchives[entry.id] == true) return stringResource(R.string.games_shader_pack_file)
     val archive = stringResource(R.string.files_archive, extension.uppercase())
     return viewModel.archiveSystems[entry.id]?.takeIf { it.isNotEmpty() }?.let { "$it · $archive" } ?: archive
 }

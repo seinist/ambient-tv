@@ -293,6 +293,17 @@ class SettingsBackupRegressionTest {
         assertEquals("1080:60:vp9", target.youtubeVideoPreset)
     }
 
+    @Test fun extendedYouTubeQualityProfileSurvivesBackupAndRestore() {
+        val (source, _, exporter) = store()
+        val key = "2160:59.94:vp9:fps:sdr"
+        source.youtubeVideoPreset = key
+        val (target, _, importer) = store()
+        importer.importJson(exporter.exportJson())
+        assertEquals(key, target.youtubeVideoPreset)
+        importer.importJson("""{"schemaVersion":65,"exportedAtEpochMs":0}""")
+        assertEquals(key, target.youtubeVideoPreset)
+    }
+
     @Test fun doubleRefreshRateIsPreferredByDefaultAndOlderBackupsKeepIt() {
         val (target, _, importer) = store()
         assertTrue(target.preferDoubleRefreshRate)

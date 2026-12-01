@@ -1,7 +1,11 @@
 package com.ambient.tv.ui.player.backend
 
+import com.ambient.tv.data.local.VlcImageOptions
+
 import kotlinx.serialization.Serializable
 import com.ambient.tv.data.local.MpvImageOptions
+import com.ambient.tv.ui.player.HdrStandard
+import com.ambient.tv.ui.player.nativeHdrSurfacePreferred
 
 internal fun mpvNeedsGpuProcessing(o: MpvImageOptions): Boolean =
     o.scaler != "bilinear" || o.chromaScaler != "bilinear" || o.downscaler != "bilinear" ||
@@ -27,8 +31,24 @@ data class VulkanDeviceCapabilities(
     // Present only in newer probes; absence must not be mistaken for a negative result.
     val surfaceColorSpaces: List<Int>? = null,
     val surfaceFormats: List<VulkanSurfaceFormat>? = null,
+    val androidHardwareBufferImport: Boolean? = null,
+    val foreignQueueFamily: Boolean? = null,
+    val samplerYcbcrConversion: Boolean? = null,
+    val syncFdImportExport: Boolean? = null,
+    val deviceUuid: String = "",
 ) {
+    /** Hardware prerequisites only, not a claim that the loaded vout implements interop. */
+    val androidInteropPrerequisites: Boolean get() = render && androidHardwareBufferImport == true &&
+        foreignQueueFamily == true && samplerYcbcrConversion == true && syncFdImportExport == true
     val hdr10SurfaceSupported: Boolean? get() = surfaceColorSpaces?.contains(1000104008)
+}
+
+/** Reuse only immutable device evidence for the same validated device. Surface data is fresh. */
+internal fun mergeValidatedVulkanSurface(device: VulkanDeviceCapabilities, surface: VulkanDeviceCapabilities): VulkanDeviceCapabilities {
+    if (!device.render || !surface.render || surface.device != device.device || surface.version != device.version ||
+        surface.deviceUuid != device.deviceUuid)
+        return surface.copy(render = false, reason = if (surface.render) "device_changed" else surface.reason)
+    return device.copy(surfaceColorSpaces = surface.surfaceColorSpaces, surfaceFormats = surface.surfaceFormats)
 }
 
 data class VideoAccelerationCapabilities(
@@ -69,15 +89,30 @@ data class MpvAccelerationPlan(
      * back to the next hwdec entry when the interop is unavailable. Off after a recorded failure.
      */
     val zeroCopy: Boolean = false,
+    val svpResident: Boolean = false,
+    val residentInterop: Boolean = false,
+    val residentPlanes: Boolean = false,
+    val residentHdr10Plus: Boolean = false,
+    val residentDovi: Boolean = false,
+    val forceCopyBack: Boolean = false,
+    val preserveDynamicMetadata: Boolean = false,
+    // Isolated renderaudit only. Each AHB frame must match its exact raw reference.
+    val ahbFieldAudit: Boolean = false,
+    val ahbFieldCertified: Boolean = false,
 ) {
+    val residentDynamicHdr get() = residentDovi || residentHdr10Plus
     val vulkan get() = output == "vulkan"
     val gpu get() = output == "gpu" || vulkan
     val vo get() = when (output) { "vulkan" -> "gpu-next"; "gpu" -> "gpu"; else -> "mediacodec_embed" }
     val context get() = if (vulkan) "androidvk" else "android"
     val hwdec get() = when {
         decoder == "software" -> "no"
+        preserveDynamicMetadata && decoder == "vulkan" -> if (forceCopyBack) "vulkan-copy" else "vulkan"
+        gpu && forceCopyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" -> "vulkan,mediacodec-copy"
-        // gpu-next/Vulkan has no MediaCodec interop and needs CPU-accessible frames.
+        vulkan && residentDynamicHdr -> "mediacodec"
+        vulkan && (svpResident || residentInterop) -> MPV_ZERO_COPY_HWDEC
+        // Unpatched gpu-next/Vulkan needs CPU-accessible MediaCodec frames.
         vulkan -> "mediacodec-copy"
         // OpenGL: zero-copy through AImageReader first, mpv falls back to copy-back itself.
         // A runtime copy→zero-copy switch is never made (black plane after a decoder switch).
@@ -91,18 +126,81 @@ data class MpvAccelerationPlan(
      */
     fun hwdecForProcessing(copyBack: Boolean, deinterlace: Boolean, cpuFrames: Boolean = copyBack): String = when {
         decoder == "software" -> "no"
-        decoder == "vulkan" && (cpuFrames || deinterlace) -> "vulkan-copy,mediacodec-copy"
+        forceCopyBack -> hwdec
+        residentDynamicHdr && (cpuFrames || deinterlace) -> "vulkan-copy"
+        (svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && !residentPlanes && copyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
+        decoder == "vulkan" && (cpuFrames || deinterlace) -> if (preserveDynamicMetadata) "vulkan-copy" else "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
         else -> hwdec
     }
 }
 
+/** Resident transport is only chosen before decoder creation. Native profile,
+ * extension, bit depth and surface checks remain authoritative. */
+internal fun MpvAccelerationPlan.withSvpResident(
+    options: MpvImageOptions, supported: Boolean, hdr: Boolean, hdrResidentAllowed: Boolean = false,
+): MpvAccelerationPlan = copy(svpResident = supported && vulkan && decoder != "software" &&
+    options.frameTransport != "copy" && (!hdr || hdrResidentAllowed) && options.svpMode != "off" && svpResidentRequested(options.svp) &&
+    options.denoise == "off" && options.deblock == "off" &&
+    mpvImageShaderKeys(options, sdr = !hdr).none { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true })
+
+/** Prefer explicit raw planes for plane-sensitive shaders and tagged HDR10+.
+ * Native device, format, chroma and per-frame metadata checks remain authoritative.
+ * Auto retains the established decoder policy and the independent SVP preference. */
+internal fun MpvAccelerationPlan.withFrameTransport(
+    options: MpvImageOptions, supported: Boolean, hdr: Boolean, staticHdrAllowed: Boolean = false,
+    planesSupported: Boolean = false, hdr10Plus: Boolean = false, hdr10PlusSupported: Boolean = false,
+    dovi: Boolean = false, doviSupported: Boolean = false,
+    preferDeinterlacePlanes: Boolean = false,
+    nativeVulkanDecode: Boolean = false,
+): MpvAccelerationPlan {
+    val o = options.normalized()
+    if (o.frameTransport == "copy") {
+        if (gpu && (dovi || hdr10Plus)) return copy(
+            decoder = if (decoder == "vulkan") "vulkan" else "software",
+            zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
+            residentHdr10Plus = false, residentDovi = false, forceCopyBack = true,
+            preserveDynamicMetadata = true)
+        return copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
+            residentHdr10Plus = false, residentDovi = false, forceCopyBack = gpu)
+    }
+    if (o.frameTransport == "resident" && vulkan && decoder == "vulkan" && (dovi || hdr10Plus))
+        return copy(preserveDynamicMetadata = true)
+    val eligible = o.frameTransport == "resident" && supported &&
+        vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported && hdr10PlusSupported || dovi && planesSupported && doviSupported) && o.svpMode == "off"
+    val requiresPlanes = (preferDeinterlacePlanes && planesSupported) || hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
+    val raw = eligible && planesSupported && requiresPlanes
+    val dynamic = dovi || hdr10Plus
+    if (o.frameTransport == "resident" && gpu && dynamic &&
+        !(raw && (!dovi || doviSupported) && (!hdr10Plus || hdr10PlusSupported))) {
+        // Explicit GPU transport must never negotiate an ordinary MediaCodec
+        // decoder that can consume RPU/EL or HDR10+ before the renderer sees it.
+        return dynamicHdrFallback(vulkan && nativeVulkanDecode && decoder != "software",
+            cpuFrames = mpvStartupRequiresCopyBack(o))
+    }
+    return copy(residentInterop = eligible && (!requiresPlanes || raw), residentPlanes = raw,
+        residentHdr10Plus = raw && hdr10Plus && hdr10PlusSupported, residentDovi = raw && dovi && doviSupported)
+}
+
+/** The import performs YCbCr conversion on the GPU; separate chroma-plane hooks require a different route. */
+internal fun mpvRgbResidentChromaCompatible(options: MpvImageOptions): Boolean =
+    options.chromaScaler in setOf("bilinear", "lanczos")
+
+/** A raw dynamic HDR importer may reject FEL, AV1 P10, or an unsupported
+ * base signal. Retain the native FFmpeg RPU/EL path; do not silently decode
+ * just the compatible base with a MediaCodec copy-back decoder. */
+internal fun MpvAccelerationPlan.dynamicHdrFallback(vulkanDecode: Boolean, cpuFrames: Boolean): MpvAccelerationPlan =
+    copy(decoder = if (vulkanDecode) "vulkan" else "software",
+        zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
+        residentDovi = false, residentHdr10Plus = false, forceCopyBack = cpuFrames,
+        preserveDynamicMetadata = true)
+
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 
 /** hwdec-current of a zero-copy plan that ended on copy-back: the AImageReader interop failed. */
 internal fun mpvZeroCopyInteropFailed(plan: MpvAccelerationPlan, hwdecCurrent: String?): Boolean =
-    plan.zeroCopy && plan.output == "gpu" && hwdecCurrent?.trim() == "mediacodec-copy"
+    (plan.zeroCopy && plan.output == "gpu" || plan.residentInterop && plan.vulkan) && hwdecCurrent?.trim() == "mediacodec-copy"
 
 /** Effective decoder path for stats: zero-copy, copy-back, Vulkan or software. */
 internal fun mpvDecoderPathLabel(hwdecCurrent: String?): String = when (hwdecCurrent?.trim()) {
@@ -123,7 +221,9 @@ fun effectiveMpvDecoder(decoder: String, hardwareDecoder: Boolean): String =
 
 internal fun fallbackMpvAcceleration(current: MpvAccelerationPlan, reason: String): MpvAccelerationPlan =
     // OpenGL accepts both hardware-copy and software frames; an embedded MediaCodec Surface cannot.
-    MpvAccelerationPlan("gpu", if (current.decoder == "software") "software" else "mediacodec", reason)
+    if (current.residentDynamicHdr || current.preserveDynamicMetadata)
+        MpvAccelerationPlan("gpu", "software", reason, preserveDynamicMetadata = true)
+    else MpvAccelerationPlan("gpu", if (current.decoder == "software") "software" else "mediacodec", reason)
 
 /** Device + bundled backend capability intersection. FFmpeg validates the exact stream profile
  * and Vulkan video formats/session limits before accepting hwdec=vulkan, then tries MediaCodec.
@@ -218,3 +318,141 @@ fun useVlcVulkan(output: String, capabilities: VideoAccelerationCapabilities, gp
 internal fun vlcHdrToSdrOutputOptions(vulkan: Boolean, toneMappingRequired: Boolean): List<String> =
     if (toneMappingRequired && !vulkan) listOf("--vout=gles2,none", "--no-mediacodec-dr")
     else emptyList()
+
+/**
+ * A failed opaque MediaCodec path can be specific to the source format, resolution or the
+ * current driver state. Do not poison every other title for the lifetime of the app version.
+ * The legacy device-wide lock remains an explicit fallback for callers without source identity.
+ * Cache only process-local media/format keys, expire transient failures, and bound memory.
+ */
+internal class MpvZeroCopyFailureCache(
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val ttlMs: Long = 30 * 60 * 1000L,
+    private val capacity: Int = 64,
+) {
+    private val failed = LinkedHashMap<String, Long>(16, 0.75f, true)
+    private fun prune(now: Long) {
+        failed.entries.removeAll { now - it.value !in 0 until ttlMs }
+    }
+    @Synchronized fun contains(scope: String?): Boolean {
+        prune(nowMs())
+        return scope != null && failed[scope] != null
+    }
+    @Synchronized fun record(scope: String) {
+        val now = nowMs()
+        prune(now)
+        failed[scope] = now
+        while (failed.size > capacity) failed.remove(failed.keys.first())
+    }
+    @Synchronized fun any(): Boolean {
+        prune(nowMs())
+        return failed.isNotEmpty()
+    }
+    @Synchronized fun clear() { failed.clear() }
+}
+
+internal val mpvZeroCopyFailures = MpvZeroCopyFailureCache()
+
+/**
+ * Failure scope for the opaque MediaCodec path. Library titles keep a per-media/variant scope.
+ * SmartTube videos all come through the same stream policy and decoder family, so one failure
+ * applies to the next videos too: a per-video scope made every new YouTube video try zero-copy
+ * again, fail and reopen on copy-back, which delayed each start. HDR stays a separate scope.
+ */
+internal fun mpvZeroCopyScope(metadata: com.ambient.tv.ui.player.PlaybackMetadata?, resolutionKey: String?): String? =
+    metadata?.let {
+        if (it.source == "youtube") listOf("youtube", it.handheldHdrStandard?.name.orEmpty()).joinToString("|")
+        else listOf(it.source, it.mediaId, it.route.substringBefore('?'), it.liveTvSourceId.orEmpty(),
+            resolutionKey.orEmpty(), it.handheldHdrStandard?.name.orEmpty()).joinToString("|")
+    }
+
+/** The experimental MediaCodec path has no RPU output. When the display
+ * requires Dolby Vision GPU conversion, select the existing FFmpeg decoder
+ * which attaches RPU metadata to each decoded picture. Native HDR remains
+ * untouched. This is intentionally a correctness fallback, not zero-copy. */
+internal fun vlcDoviRpuDecoderRequired(
+    experiment: Boolean,
+    dolbyVision: Boolean,
+    nativeHdrPreferred: Boolean,
+    audioOnly: Boolean,
+    hardwareRoute: Boolean = false,
+): Boolean = experiment && dolbyVision && !nativeHdrPreferred && !audioOnly && !hardwareRoute
+
+/** Explicit default-off Vulkan HDR output. Android capability, not source metadata. */
+internal data class VlcHdrPlusTarget(val mode: Int, val minNits: Float, val maxNits: Float)
+
+internal fun vlcHdrPlusTarget(
+    enabled: Boolean, explicitVulkan: Boolean, hdr10PlusSource: Boolean, api: Int,
+    pqSupported: Boolean, hlgSupported: Boolean, minNits: Float, maxNits: Float,
+): VlcHdrPlusTarget? {
+    if (!enabled || !explicitVulkan || !hdr10PlusSource || api < 34 ||
+        !minNits.isFinite() || !maxNits.isFinite() || maxNits !in 100f..10000f ||
+        minNits < 0f || minNits >= maxNits) return null
+    if (pqSupported) return VlcHdrPlusTarget(1, minNits, maxNits)
+    if (!hlgSupported) return null
+    val gamma = maxOf(1.0, 1.2 + 0.42 * Math.log10(maxNits / 1000.0))
+    val beta = Math.sqrt(3.0 * Math.pow((minNits / maxNits).toDouble(), 1.0 / gamma))
+    return if (beta < 1.0) VlcHdrPlusTarget(2, minNits, maxNits) else null
+}
+
+/** Prefer a matching HLG display transfer for HLG, otherwise PQ when
+ * available. Dolby Vision is reconstructed to HDR10/HLG, never advertised
+ * as a proprietary Dolby Vision output. No characterized target => native. */
+internal fun vlcHdrGpuTarget(
+    built: Boolean, experiment: Boolean, hdrGpu: Boolean, output: String,
+    source: HdrStandard?, api: Int, pqSupported: Boolean, hlgSupported: Boolean,
+    minNits: Float, maxNits: Float,
+): VlcHdrPlusTarget? = vlcHdrPlusTarget(
+    built && experiment && hdrGpu, output in setOf("auto", "vulkan"), source != null, api,
+    pqSupported && !(source == HdrStandard.HLG && hlgSupported), hlgSupported, minNits, maxNits,
+)
+
+/** Validate a previously negotiated target on the actual attached display.
+ * No display is not a confirmed mismatch (surface replacement can be pending). */
+internal fun vlcHdrPlusTargetChanged(expected: VlcHdrPlusTarget?, displayId: Int?,
+    defaultDisplayId: Int, actual: VlcHdrPlusTarget?): Boolean =
+    expected != null && displayId != null &&
+        (displayId != defaultDisplayId || actual != expected)
+
+/** Reevaluate the original source/base-layer native route after an HDR GPU failure. */
+internal fun vlcHdrPlusFallbackNativeHdr(previous: Boolean, attachedStandards: Set<HdrStandard>?,
+    source: HdrStandard? = HdrStandard.HDR10_PLUS, baseLayer: HdrStandard? = null): Boolean =
+    attachedStandards?.let { nativeHdrSurfacePreferred(source, it, baseLayer) } ?: previous
+
+/** Auto may choose the extended Vulkan route for opted-in SDR SVP.
+ * Actual decoder colorimetry and surface capability are checked natively. */
+internal fun vlcCombinedSdrResidentEligible(bridge: Boolean, preserveHdr: Boolean,
+    options: VlcImageOptions): Boolean = bridge && !preserveHdr && !options.softwareProcessing &&
+    options.svpMode != "off" && svpResidentRequested(options.svp)
+
+/** Opaque SDR or explicitly supported HDR GPU processing, with no CPU filters. */
+internal fun vlcAhbExperimentEligible(
+    experiment: Boolean,
+    vulkan: Boolean,
+    preserveHdr: Boolean,
+    softwareProcessing: Boolean,
+    svpMode: String,
+    deinterlaceMode: String,
+    copyBackRetried: Boolean,
+    supportedHdrGpu: Boolean = false,
+): Boolean = experiment && vulkan && (!preserveHdr || supportedHdrGpu) && !softwareProcessing &&
+    svpMode == "off" && deinterlaceMode == "off" && !copyBackRetried
+
+/** The legacy MPV GPU renderer drops Dolby Vision reshaping. Software DV must
+ * retain gpu-next/libplacebo on both graphics APIs; normal SDR and HDR10
+ * routes keep their existing renderer. No fallback to a legacy DV picture. */
+internal fun mpvColorAwareVo(plan: MpvAccelerationPlan, softwareDolbyVision: Boolean): String =
+    if (softwareDolbyVision && plan.gpu) "gpu-next" else plan.vo
+
+/** Observed decoder/filtered frame evidence, not an end-to-end zero-copy claim. */
+internal fun mpvObservedFrameTransport(decoder: String?, format: String?, hwFormat: String?,
+    outputFormat: String?, interop: String?, cpuFilters: Boolean): String? {
+    if (decoder == null) return null
+    if (decoder.endsWith("-copy")) return "copy"
+    if (cpuFilters || format == null || outputFormat == null) return null
+    val vulkanFrames = format == "vulkan" && outputFormat == "vulkan" && !hwFormat.isNullOrBlank()
+    if (decoder == "vulkan" && vulkanFrames) return "vulkan"
+    if (decoder == "mediacodec" && vulkanFrames && interop?.contains("mediacodec-") == true)
+        return if (hwFormat in setOf("nv12", "p010", "p010le")) "ahb-planes" else "ahb-rgb"
+    return null
+}
