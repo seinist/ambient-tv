@@ -89,6 +89,21 @@ static inline void svp_placebo_hold_clear(pl_gpu gpu,struct svp_placebo_hold_poo
 {
     while(p->count)pl_vulkan_sem_destroy(gpu,&p->idle[--p->count]);
 }
+// Acquire the entire batch before signaling any producer semaphore. On
+// allocation failure no GPU hold exists and no queue drain is necessary.
+static inline bool svp_placebo_hold_batch(pl_gpu gpu,struct svp_placebo_hold_pool *p,
+    VkSemaphore holds[5],unsigned count)
+{
+    if(!count||count>5)return false;
+    for(unsigned i=0;i<count;i++){
+        holds[i]=svp_placebo_hold_acquire(gpu,p);
+        if(!holds[i]){
+            while(i)pl_vulkan_sem_destroy(gpu,&holds[--i]);
+            return false;
+        }
+    }
+    return true;
+}
 struct svp_placebo_owner_cache {
     pl_gpu gpu;
     pl_fmt formats[2];
@@ -283,7 +298,7 @@ static inline bool svp_placebo_quality_destroy(pl_gpu gpu,struct svp_placebo_qua
 }
 static inline bool svp_placebo_quality_target(pl_gpu gpu,struct svp_placebo_quality *s,pl_tex *tex,int w,int h,bool storage)
 {
-    if(w<=0||h<=0)return false;
+    if(!tex||w<=0||h<=0||s->device_lost||s->terminal_uncertain)return false;
     pl_fmt fmt=svp_placebo_owner_format(&s->owner,gpu,storage);
     if(!fmt)return false;
     if(*tex&&(*tex)->params.w==w&&(*tex)->params.h==h&&(*tex)->params.format==fmt&&
@@ -393,12 +408,12 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
             !(usage&(i==count-1?VK_IMAGE_USAGE_STORAGE_BIT:VK_IMAGE_USAGE_SAMPLED_BIT)))return false;
         for(unsigned j=0;j<i;j++)if(images[i]==images[j])return false;
     }
-    unsigned held=0;bool ok=false,retired=false;
+    unsigned held=0;bool ok=false,retired=false,waits_consumed=false;
     AmbientSvpVkHeld *job=NULL;
     bool split_stats=!capture&&hdr&&s->submit_stats;
+    if(!svp_placebo_hold_batch(gpu,&s->hold_pool,holds,count))return false;
     for(unsigned i=0;i<count;i++){
-        holds[i]=svp_placebo_hold_acquire(gpu,&s->hold_pool);
-        if(!holds[i]||!pl_vulkan_hold_ex(gpu,pl_vulkan_hold_params(.tex=tex[i],
+        if(!pl_vulkan_hold_ex(gpu,pl_vulkan_hold_params(.tex=tex[i],
             .layout=VK_IMAGE_LAYOUT_GENERAL,.qf=VK_QUEUE_FAMILY_IGNORED,.semaphore={holds[i],0})))goto cleanup;
         held++;
     }
@@ -428,6 +443,7 @@ static inline bool svp_placebo_quality_render_pass_ex(pl_gpu gpu,struct svp_plac
         *deferred_token=s->value;
     }else if(split_stats&&job&&ok){
         int result=s->collect_stats(job,s->retire_status?2:1,hdr->results,hdr->rects,hdr->ellipses,hdr->shifts,hdr->count,pass,index);
+        waits_consumed=result==1||result==2;
         if(result==1||result==2||result==3)job=NULL;
         // On timeout keep the ticket and its textures alive, and fall back
         // to the original source instead of presenting unmeasured HDR.
@@ -451,7 +467,8 @@ cleanup:
         memcpy(p->textures,tex,count*sizeof(*tex));
         memcpy(p->holds,holds,count*sizeof(*holds));
     }else{
-        for(unsigned i=0;i<count;i++)if(holds[i])pl_vulkan_sem_destroy(gpu,&holds[i]);
+        for(unsigned i=0;i<count;i++)
+            svp_placebo_hold_release(gpu,&s->hold_pool,&holds[i],waits_consumed&&!s->device_lost);
     }
     return ok;
 }
