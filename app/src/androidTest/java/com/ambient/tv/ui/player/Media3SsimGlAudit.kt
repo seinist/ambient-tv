@@ -155,6 +155,35 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
         val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
         val hasFp16 = "GL_EXT_color_buffer_half_float" in extensions ||
             (version.contains("OpenGL ES 3") && "GL_EXT_color_buffer_float" in extensions)
+        // Exercise the compatibility allocator even on a context without FP16.
+        val capabilities = media3CurrentGlCapabilities()
+        val fallback = capabilities.copy(halfFloatTarget = false)
+        val rgba8 = media3Intermediate(8, 8, false, fallback)
+        try {
+            GlUtil.focusFramebufferUsingCurrentContext(rgba8.fbo, 8, 8)
+            GLES20.glClearColor(1f, 0f, 1f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            val pixel = ByteBuffer.allocateDirect(4)
+            GLES20.glReadPixels(4, 4, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixel)
+            GlUtil.checkGlError()
+            check((pixel.get(0).toInt() and 255) == 255 && pixel.get(1).toInt() == 0 &&
+                (pixel.get(2).toInt() and 255) == 255 && (pixel.get(3).toInt() and 255) == 255)
+        } finally {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            rgba8.release()
+        }
+        if (capabilities.halfFloatPool) {
+            val rgba16f = media3Intermediate(8, 8, true, capabilities)
+            try {
+                GlUtil.focusFramebufferUsingCurrentContext(rgba16f.fbo, 8, 8)
+                check(GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE)
+                GlUtil.checkGlError()
+            } finally {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                rgba16f.release()
+            }
+        }
+        log("PASS shared mutable texture compatibility allocator")
         if (!media3FragmentHighp() || !hasFp16) {
             log("SKIP SSim GL: no fragment highp or renderable FP16")
             return
