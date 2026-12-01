@@ -44,6 +44,7 @@ class MoonlightAudioTrackRenderer internal constructor(
     private var recoveryThread: Thread? = null
     private var lastHead = 0L
     private var headEpoch = 0L
+    private var invalidHeadSamples = 0
     private var lastQueueSample = 0L
     private var lastSnapshotNanos = 0L
     private var localQueuedMs = 0.0
@@ -228,9 +229,19 @@ class MoonlightAudioTrackRenderer internal constructor(
                     nativeQueuedMs = runCatching { MoonBridge.getPendingAudioDuration() }.getOrDefault(-1)
                         .coerceAtLeast(-1)
                     val head = t.playbackHeadPosition.toLong() and 0xffffffffL
-                    if (head < lastHead && lastHead - head > 0x80000000L) headEpoch += 0x100000000L
+                    val playbackHead = moonlightUnwrapAudioHead(head, lastHead, headEpoch, writtenFrames)
+                    if (playbackHead == null) {
+                        // Hold writes until the clock recovers or the existing bounded
+                        // sink-recovery path replaces the inconsistent AudioTrack.
+                        lastQueueSample = now
+                        lostSamples.addAndGet(length.toLong())
+                        discardPending()
+                        if (++invalidHeadSamples >= 2) handleWriteError(AudioTrack.ERROR_DEAD_OBJECT)
+                        return
+                    }
+                    invalidHeadSamples = 0
+                    headEpoch = playbackHead - head
                     lastHead = head
-                    val playbackHead = headEpoch + head
                     playbackAdvancing = playbackHead > lastObservedHead && t.playState == AudioTrack.PLAYSTATE_PLAYING
                     lastObservedHead = playbackHead
                     // Query the device timestamp only four times a second on the existing PCM
@@ -251,6 +262,9 @@ class MoonlightAudioTrackRenderer internal constructor(
                         publishSnapshot(t, now)
                         lastSnapshotNanos = now
                     }
+                } else if (invalidHeadSamples != 0) {
+                    lostSamples.addAndGet(length.toLong())
+                    return
                 } else if (lastQueueEstimateNanos != 0L) {
                     // Project normal playback between hardware queries, then account for
                     // every successful write below. The next hardware sample corrects drift.
@@ -465,6 +479,7 @@ class MoonlightAudioTrackRenderer internal constructor(
         writtenFrames = 0L
         lastHead = 0L
         headEpoch = 0L
+        invalidHeadSamples = 0
         lastQueueSample = 0L
         lastSnapshotNanos = 0L
         localQueuedMs = 0.0
