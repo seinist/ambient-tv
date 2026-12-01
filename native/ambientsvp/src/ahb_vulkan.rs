@@ -1211,7 +1211,21 @@ mod device_tests{
         let mut previous=None;
         let mut previous_sync:Option<(vk::Semaphore,vk::Semaphore,vk::Fence)>=None;
         let mut previous_descriptor:Option<(vk::DescriptorSet,Arc<Converter>)>=None;
-        for pass in 0..2{
+        for pass in 0..3{
+            if pass==2{
+                // Force a new converter generation with the SAME logical
+                // key. An idle set still owns the old immutable sampler.
+                // This exercises the actual pool reset/reallocation path
+                // even if the driver reuses the numerical set handle.
+                {
+                    let mut resources=core.resources.lock().unwrap_or_else(|e|e.into_inner());
+                    resources.idle.remove_matching(|key|matches!(key,ImageKey::Source(_)));
+                }
+                core.converters.lock().unwrap_or_else(|e|e.into_inner()).entries.clear();
+                let idle=core.idle_commands.lock().unwrap_or_else(|e|e.into_inner());
+                assert!(Arc::ptr_eq(idle.last().unwrap().descriptor_owner.as_ref().unwrap(),
+                    &previous_descriptor.as_ref().unwrap().1));
+            }
             let borrowed=unsafe{Frame::borrowed(owner.buffer,owner.acquire_fd,crop,
                 info.timestamp_ns,context,count_pool_test_release,false)}
                 .expect("real decoder picture must admit a borrowed sublease");
@@ -1234,8 +1248,14 @@ mod device_tests{
             assert!(Arc::ptr_eq(descriptor_owner,j.converter.as_ref().unwrap()));
             assert_ne!(j.set,vk::DescriptorSet::null());
             if let Some((set,owner))=previous_descriptor.as_ref(){
-                assert!(Arc::ptr_eq(owner,descriptor_owner));
-                assert_eq!(*set,j.set,"same converter must retain the retired descriptor set");
+                if pass==2{
+                    assert!(!Arc::ptr_eq(owner,descriptor_owner),"rebuilt converter must replace immutable sampler ownership");
+                    // A driver may reuse the same numeric descriptor handle.
+                    // The exact Arc, not handle inequality, proves identity.
+                }else{
+                    assert!(Arc::ptr_eq(owner,descriptor_owner));
+                    assert_eq!(*set,j.set,"same converter must retain the retired descriptor set");
+                }
             }
             let descriptor=(j.set,descriptor_owner.clone());
             let source_key=j.source_key.expect("imported AHB must have an exact cache key");
@@ -1245,7 +1265,7 @@ mod device_tests{
             let stable=matches!(source_key.identity,SourceIdentity::Stable(_));
             if let Some(expected)=previous{
                 let (src,mem,view,out,out_mem,out_view)=expected;
-                if stable{assert_eq!((j.source,j.source_memory,j.source_view),(src,mem,view),"retired source must be reused");}
+                if stable&&pass!=2{assert_eq!((j.source,j.source_memory,j.source_view),(src,mem,view),"retired source must be reused");}
                 assert_eq!((j.output,j.output_memory,j.output_view),(out,out_mem,out_view),"retired output must be reused");
             }
             // Even another lease of this exact allocation cannot import
