@@ -116,8 +116,12 @@ internal fun media3SsimIntermediate(
  * same RGBA components, including the default alpha, with one quarter of the
  * nominal texel storage. Require the current context's renderable red-float
  * capability and a complete FBO; keep the existing RGBA16F fallback.
+ * Callers whose existing prediction target also allows RGBA8 may opt into
+ * that original fallback; compute preparation remains strictly FP16.
  */
-internal fun media3NeuralLumaIntermediate(width: Int, height: Int): Media3Intermediate {
+internal fun media3NeuralLumaIntermediate(
+    width: Int, height: Int, allowCompatibleFallback: Boolean = false,
+): Media3Intermediate {
     val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
     val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
     val capabilities = media3GlCapabilities(version, extensions)
@@ -128,7 +132,8 @@ internal fun media3NeuralLumaIntermediate(width: Int, height: Int): Media3Interm
             media3AttachIntermediate(texture, es3 = true)?.let { return it }
         }
     }
-    return media3SsimIntermediate(width, height, capabilities)
+    return if (allowCompatibleFallback) media3Intermediate(width, height, false, capabilities)
+    else media3SsimIntermediate(width, height, capabilities)
 }
 
 /** Takes ownership of the texture on entry, including on an incomplete FBO or exception. */
