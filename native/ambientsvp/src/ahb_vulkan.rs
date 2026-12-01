@@ -1159,6 +1159,10 @@ impl Job{
         Ok(())
     }
     pub(crate) fn ensure_external_handoff(&mut self)->bool{
+        // A successful submission may discover terminal device loss while
+        // exporting its release fence. The job still owns its lease, but
+        // neither an already-returned lease nor a new wait proves usability.
+        if self.core.lost.load(Ordering::Acquire){return false;}
         if !self.frame.as_ref().is_some_and(|f|f.external_pending()){return true;}
         // Rare export failure: wait only for this conversion, not the
         // whole device. Never return an unsynchronized source to a player.
@@ -1168,9 +1172,12 @@ impl Job{
         self.completed=true;
         if let Some(frame)=self.frame.as_mut(){frame.return_after_gpu(-1);}
         let _=self.reap_source();
-        true
+        !self.core.lost.load(Ordering::Acquire)
     }
     fn finish_producer(&mut self){
+        // On known loss, retain the original producer lease for terminal
+        // teardown. Never attempt export from a lost device generation.
+        if self.core.lost.load(Ordering::Acquire){return;}
         // Exporting SYNC_FD transfers the semaphore payload to the FD.
         // If export fails, retain the original AImage until the fence.
         let info=vk::SemaphoreGetFdInfoKHR::default().semaphore(self.signal).handle_type(HANDLE);
@@ -1274,7 +1281,7 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
 pub unsafe extern "C" fn ambient_svp_ahb_output(job:*const Job,out:*mut Output)->i32{
     if job.is_null() || out.is_null(){return -1;}
     let j=unsafe{&*job};
-    if j.raw_planes(){return -1;}
+    if j.raw_planes()||j.core.lost.load(Ordering::Acquire){return -1;}
     unsafe{*out=Output{image:j.output,view:j.output_view,device:j.core.device.handle(),
         queue:j.core.queue,family:j.core.family,info:j.info};}
     0
@@ -1621,6 +1628,15 @@ mod device_tests{
             d.wait_for_fences(&[fence],true,20_000_000_000).unwrap();
             assert_eq!(ambient_svp_ahb_release(job,vk::Fence::null()),0);
             assert_eq!(ambient_svp_vk_release(pair),1);
+            // Inject only a terminal marker after real producer AND
+            // consumer completion. Never fake retirement of live GPU work.
+            assert!((&*job).completed);
+            assert_eq!((&*job).consumers.load(Ordering::Acquire),0);
+            (*importer).mark_device_lost();
+            assert!(!(&mut *job).ensure_external_handoff());
+            let mut invalid:Output=std::mem::zeroed();
+            assert_eq!(ambient_svp_ahb_output(job,&mut invalid),-1);
+            assert_eq!(invalid.image,vk::Image::null());
             assert_eq!(ambient_svp_ahb_release(job,vk::Fence::null()),1);
             let mapped=d.map_memory(read_mem,0,bytes,vk::MemoryMapFlags::empty()).unwrap();
             let pixels=std::slice::from_raw_parts(mapped.cast::<u8>(),bytes as usize);
