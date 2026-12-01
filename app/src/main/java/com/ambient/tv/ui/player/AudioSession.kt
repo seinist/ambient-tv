@@ -196,6 +196,8 @@ class AudioSession(
         }
     internal var apply: (AudioOptions, AudioOptions) -> Unit = { _, _ -> }
     internal var routeChanged: (AudioOutputPlan, AudioOutputPlan) -> Unit = { _, _ -> }
+    /** A different physical output may need reopening even when its plan is identical. */
+    internal var routeDeviceChanged: ((AudioOutputPlan, AudioOutputPlan) -> Unit)? = null
     private var routeMonitor: AudioRouteMonitor? = null
     val bitstreamPermitted: Boolean get() = outputPlan().encoded
 
@@ -239,6 +241,7 @@ class AudioSession(
      * cut the sound on every device event.
      */
     internal fun routeDevicesChanged(next: AudioRouteCapabilities) {
+        val before = outputPlan()
         val rejects = AudioCodecRejects.snapshot()
         val reset = audioFallbackResetOnRoute(
             fallbackActive = forceStereoPcm || forcedChannelsFailed || encodedOutputRejected || rejects.isNotEmpty(),
@@ -254,22 +257,25 @@ class AudioSession(
             encodedOutputRejected = false
             AudioCodecRejects.clearOutputRejects()
         }
-        updateRoute(next, forceReconfigure = reset)
+        updateRoute(next, forceReconfigure = reset, previousPlan = before)
     }
 
-    internal fun updateRoute(next: AudioRouteCapabilities, forceReconfigure: Boolean = false) {
+    internal fun updateRoute(next: AudioRouteCapabilities, forceReconfigure: Boolean = false,
+                             previousPlan: AudioOutputPlan? = null) {
         val oldOptions = options
-        val before = outputPlan()
+        val before = previousPlan ?: outputPlan()
+        val deviceChanged = audioRouteDeviceChanged(route, next)
         route = next
         renderOptions = optionsForPcm()
         val after = outputPlan()
         // DSP load is diagnostic metadata, not an output-format change. Reopening a
         // PCM sink just to enable a saved night/EQ profile causes an unnecessary gap.
-        if (forceReconfigure || before.copy(heavyAudio = after.heavyAudio) != after) {
+        if (deviceChanged || forceReconfigure || before.copy(heavyAudio = after.heavyAudio) != after) {
             runCatching { logAudioRouteLine("Audio route plan changed backend=$backend " +
                 "before=${before.mode}/${before.channels}/${before.spdifCodecs.joinToString(",").ifEmpty { "-" }} " +
                 "after=${after.mode}/${after.channels}/${after.spdifCodecs.joinToString(",").ifEmpty { "-" }}") }
-            routeChanged(before, after)
+            val callback = if (deviceChanged) routeDeviceChanged ?: routeChanged else routeChanged
+            callback(before, after)
         }
         else if (oldOptions != options) apply(oldOptions, options)
         logPlanIfChanged()
@@ -282,6 +288,7 @@ class AudioSession(
         nightTicker?.removeCallbacks(nightTick)
         nightTicker = null
         routeChanged = { _, _ -> }
+        routeDeviceChanged = null
         apply = { _, _ -> }
         conversionLocationChanged = { false }
     }
@@ -433,6 +440,11 @@ class AudioSession(
         }
     }.joinToString(" · ")
 }
+
+/** Unknown/initial observations are not evidence of a physical replacement. */
+internal fun audioRouteDeviceChanged(previous: AudioRouteCapabilities, next: AudioRouteCapabilities): Boolean =
+    previous.outputDeviceIds.isNotEmpty() && next.outputDeviceIds.isNotEmpty() &&
+        previous.outputDeviceIds != next.outputDeviceIds
 
 internal const val MAX_OUTPUT_FALLBACK_RESETS = 2
 
