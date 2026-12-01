@@ -217,7 +217,7 @@ Owner-directed addition to #642 (2026-12-01). All U0–U10 agents must incorpora
 
 ### Mandatory HDR acceptance gate
 
-- [ ] H1: HDR UI with system/1080p/native-panel resolution on eligible configurations, or reproducible documented hard blocker with explicit owner disposition (not automatic pass).
+- [x] H1: HDR UI with system/1080p/native-panel resolution on eligible configurations, or reproducible documented hard blocker with explicit owner disposition (not automatic pass). **Closed by owner disposition 2026-12-01, see below.**
 - [ ] H2: correct actual/requested/unknown capability reporting, calibrated SDR-white and HDR highlight ramp, no clipping/double gain, fallback and display lifecycle.
 - [ ] H3: all applicable renderers and systems, native HDR and tone-mapped SDR, automatic/forced/off, gaming/Moonlight/ambient and phone paths.
 - [ ] H4: color-managed artwork and shared UI draw paths, native HDR/SDR parity, alpha/gamut/gradient/text tests.
@@ -225,3 +225,13 @@ Owner-directed addition to #642 (2026-12-01). All U0–U10 agents must incorpora
 - [ ] H6: pinned baseline/candidate measurements and complete independent re-audit, focused tests and final exact-SHA non-skipped CI.
 
 Use known linear/extended-sRGB test patches, grayscale/color ramps and reference composites with transparent edges, HDR highlights and native HDR artwork. Test representative Shield, Philips, low-end Amlogic/Mecool and phone; record Android/API, EDID/display modes, UI buffer dimensions, actual pixel format/dataspace and display state where observable. Qualify 1080p/4K, SDR/HDR, all supported refresh rates/profiles, UI-only and concurrent playback/gaming, dialog/navigation, thermal and memory pressure. Physical luminance/HDMI verification where supported (meter/analyzer or validated HDR-capable capture); ordinary SDR screenshots, mocked policy tests and reported headroom are insufficient. Compare color, luminance, alpha and visual parity against explicit references and pre-frozen tolerances; measure frame times/jank, CPU, GPU/RenderThread, PSS/allocations, bandwidth and mode-switch stalls with the existing paired A/B protocol. Treat unknown as open; report older API/unsupported hardware honestly. Keep prior accepted checks, fix findings, retest affected paths and continue immediately with independent work. Do not run full CI for every intermediate integration; final exact candidate must pass all required checks. No merge authorization is granted.
+
+### H1 owner disposition — 2026-12-01
+
+The owner accepted the documented public-API limitation as the H1 outcome. No rendering change.
+
+- **Behavior retained:** "Interface resolution: System default" renders in the Activity window and can request HDR UI. An explicit interface resolution (1080p or panel resolution) renders through the embedded `SurfaceControlViewHost` (`UiRenderResolutionHost.kt`) and stays SDR; `canvasHdrSupported=false` suppresses the UI lift. Video, game and Moonlight surfaces keep their own independent HDR output.
+- **Blocker:** the public `SurfaceControlViewHost` API offers no color mode or desired headroom for its embedded ViewRoot, `SurfaceView.setDesiredHdrHeadroom` only budgets existing HDR content, and the public `HardwareRenderer` has no color-mode setter. Hidden APIs, retagged SDR buffers and a custom full UI renderer remain excluded.
+- **Rejected alternatives:** forcing system resolution whenever HDR UI is active (silently overrides the selected resolution and returns the full panel-resolution GPU load to devices that chose 1080p for performance) and density scaling inside the Activity window (keeps HDR but still renders at panel resolution, so no GPU saving).
+- **Truthful status:** the HDR settings status `settings_ui_hdr_embedded_sdr` now names the condition and the remedy (HDR interface only with "Interface resolution: System default").
+- **Still open elsewhere:** this disposition does not qualify physical HDR output for the system-resolution path; H2–H6 and all device gates are unchanged. Revisit H1 if a later public Android API exposes a color mode for embedded view hosts.
