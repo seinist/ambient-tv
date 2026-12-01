@@ -319,6 +319,10 @@ jobs:
             native/ambientsvp/tests/test_mpv_avframe_reuse.c "$tmp/ffmpeg/libavutil/libavutil.a" \
             -pthread -lm -ldl -o "$tmp/test_mpv_avframe_reuse"
           "$tmp/test_mpv_avframe_reuse"
+          cc -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -DSVP_TEST_REF_FAILURE -I "$tmp/ffmpeg" -I native/ambientsvp/include \
+            native/ambientsvp/tests/test_mc_frame_storage.c "$tmp/ffmpeg/libavutil/libavutil.a" \
+            -pthread -lm -ldl -Wl,--wrap=av_buffer_ref -o "$tmp/test_mc_frame_storage"
+          "$tmp/test_mc_frame_storage"
           grep -q '^#define CONFIG_DOVI_RPUENC 1
           grep -q '^#define CONFIG_AV1_DECODER 1$' "$tmp/ffmpeg/config_components.h"
           cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -DAMBIENT_TEST_ENDPOINT_RPU -I "$tmp/ffmpeg" -I "$tmp/ffmpeg/libavcodec" \

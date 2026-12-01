@@ -25,6 +25,7 @@
 #include "svp_mpv_hdr_metadata.h"
 #include "svp_ahb_field_reference.h"
 #include "svp_avframe_reuse.h"
+#include "svp_mc_frame_storage.h"
 #include "svp_vk_job_views.h"
 #include "svp_vk_pool_views.h"
 #include "svp_mc_acquire_match.h"
@@ -39,7 +40,7 @@
 #define MC_SLOTS 4
 struct svp_mc_job {
     AmbientSvpAhbJob *job;
-    AVFrame *frame;
+    SvpMcFrameStorage storage;
     SvpVkViewLease view,uv_view;
 };
 struct svp_mc_state {
@@ -80,7 +81,7 @@ struct svp_mc_state {
         const AmbientSvpAhbDestination *,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
     PFN_vkCreateImageView create_view;
     PFN_vkDestroyImageView destroy_view;
-    // Bounded reusable FFmpeg headers, not extra GPU frames or decoder pictures.
+    // Reusable output header, not an extra GPU frame or decoder picture.
     AVFrame *out_scratch;
     SvpVkPoolView pool_view_storage[SVP_VK_POOL_VIEWS];
     SvpVkPoolViews pool_views;
@@ -102,7 +103,7 @@ static unsigned svp_mc_reap(struct svp_mc_state *s,unsigned *retired)
             svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&j->view);
             svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&j->uv_view);
             // Only confirmed retirement allows dropping the retained image reference.
-            svp_avframe_reset(j->frame);
+            svp_mc_frame_storage_release(&j->storage);
             j->job=NULL;
             done++;
         } else n++;
@@ -229,7 +230,7 @@ static void svp_mc_free_state(struct svp_mc_state *s)
         s->importer_destroy(s->importer);
     }
     // The stuck-job early return above deliberately keeps all frame refs alive.
-    for (unsigned i=0;i<MC_SLOTS;i++) av_frame_free(&s->jobs[i].frame);
+    for (unsigned i=0;i<MC_SLOTS;i++) svp_mc_frame_storage_release(&s->jobs[i].storage);
     av_frame_free(&s->out_scratch);
     svp_mc_drop_pool(s);
     if (s->surface && s->vm) {
@@ -786,15 +787,14 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         if (slot==MC_SLOTS && !retired && i+1<100) svp_mc_sleep();
     }
     if (slot==MC_SLOTS || !svp_mc_pool(s,src->width,src->height,high)) return -1;
-    // Both headers remain allocated for the decoder lifetime. The slot is free
-    // only after svp_mc_reap has retired its GPU work and unreferenced the frame.
+    // Only the output scratch header is needed. A pending job pins the
+    // underlying Vulkan buffer and frame pool, never the decoder metadata.
     struct svp_mc_job *pending=&s->jobs[slot];
     AVFrame *out=svp_avframe_empty(&s->out_scratch);
-    AVFrame *retained=svp_avframe_empty(&pending->frame);
     SvpVkViewLease view={0},uv_view={0};
     AmbientSvpMediaFrame *frame=NULL;
     AmbientSvpAhbJob *job=NULL;
-    if (!out || !retained || av_hwframe_get_buffer(s->frames,out,0)<0) goto fail;
+    if (!out || av_hwframe_get_buffer(s->frames,out,0)<0) goto fail;
     AVHWFramesContext *fc=(AVHWFramesContext *)out->hw_frames_ctx->data;
     AVVulkanFramesContext *v=fc->hwctx;
     AVVkFrame *vkf=(AVVkFrame *)out->data[0];
@@ -814,7 +814,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // The job only pins hardware storage and views until GPU retirement.
     // Attach decoder metadata to the published output, not the retained frame.
     // Both operations must succeed before releasing the decoder picture.
-    if (av_frame_ref(retained,out)<0 || av_frame_copy_props(out,src)<0) goto fail;
+    if (!svp_mc_frame_storage_acquire(&pending->storage,out,s->frames) || av_frame_copy_props(out,src)<0) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
     // Empty and max-acquired reads may both be waiting for producer leases.
     // Retry immediately on retirement progress; otherwise sleep outside locks.
@@ -874,7 +874,7 @@ fail:
     svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&uv_view);
     // This label is reachable only before successful submission. Do not retain
     // failed acquisitions, metadata or GPU frame references in reusable headers.
-    svp_avframe_reset(retained);svp_avframe_reset(out);
+    svp_mc_frame_storage_release(&pending->storage);svp_avframe_reset(out);
     return -1;
 }
 
