@@ -35,6 +35,12 @@ var<workgroup> metrics:array<vec4u,MAX_CANDIDATES>;
 var<workgroup> candidates:array<vec2i,8>;
 var<workgroup> enabled:array<u32,8>;
 var<workgroup> metric_owner:array<u32,8>;
+// One signed 16-bit code per source sample (including RGB-derived signed
+// chroma). Each lane owns complete packed words: no shared write races.
+// At BLOCK=32 this requires 3072 bytes, including both chroma planes.
+const SOURCE_LUMA:i32=BLOCK*BLOCK;
+const SOURCE_CHROMA:i32=(BLOCK/2)*(BLOCK/2);
+var<workgroup> source_codes:array<u32,(SOURCE_LUMA+2*SOURCE_CHROMA)/2>;
 var<workgroup> predictor:vec2i;
 var<workgroup> best_vec:vec2i;
 var<workgroup> best_sad:u32;
@@ -148,6 +154,40 @@ fn code(p:vec2i,plane:u32,second:bool)->i32{
     if nv{return sample_plane(au,p,hi,1u);}
     return sample_plane(av,p,hi,0u);
 }
+fn source_code_at(origin:vec2i,index:i32,reverse:bool)->i32{
+    var plane=0u;
+    var offset=index;
+    var block=BLOCK;
+    var start=origin;
+    if index>=SOURCE_LUMA{
+        let chroma=index-SOURCE_LUMA;
+        plane=1u+u32(chroma/SOURCE_CHROMA);
+        offset=chroma%SOURCE_CHROMA;
+        block=BLOCK/2;
+        start=origin/2;
+    }
+    let p=start+vec2i(offset%block,offset/block);
+    let size=vec2i(geometry.xy)/select(1,2,plane!=0u);
+    if any(p>=size){return 0;}
+    return code(p*PEL,plane,reverse);
+}
+fn cache_source(origin:vec2i,reverse:bool,lane:u32){
+    let samples=SOURCE_LUMA+select(0,2*SOURCE_CHROMA,CHROMA);
+    for(var i=lane;i<u32(samples/2);i+=64u){
+        let first=source_code_at(origin,i32(2u*i),reverse);
+        let second=source_code_at(origin,i32(2u*i+1u),reverse);
+        source_codes[i]=(bitcast<u32>(first)&65535u)|(bitcast<u32>(second)<<16u);
+    }
+    workgroupBarrier();
+}
+fn cached_source(offset:vec2i,plane:u32)->i32{
+    let block=BLOCK/select(1,2,plane!=0u);
+    var index=offset.x+offset.y*block;
+    if plane!=0u{index+=SOURCE_LUMA+i32(plane-1u)*SOURCE_CHROMA;}
+    let packed=source_codes[u32(index)/2u];
+    if (index&1)==0{return bitcast<i32>(packed<<16u)>>16u;}
+    return bitcast<i32>(packed)>>16u;
+}
 fn diff(origin:vec2i,offset:vec2i,mv:vec2i,plane:u32,reverse:bool)->i32{
     let p=origin+offset;
     let size=vec2i(geometry.xy)/select(1,2,plane!=0u);
@@ -155,7 +195,7 @@ fn diff(origin:vec2i,offset:vec2i,mv:vec2i,plane:u32,reverse:bool)->i32{
     // Edge extension matches the declared visible frame, never padded
     // texels outside the image. Chroma uses signed floor displacement.
     let v=select(mv,mv>>vec2u(1u),plane!=0u);
-    return code(p*PEL,plane,reverse)-code(p*PEL+v,plane,!reverse);
+    return cached_source(offset,plane)-code(p*PEL+v,plane,!reverse);
 }
 fn had(v:vec4i)->vec4i{
     let a=v.x+v.y;let b=v.z+v.w;let c=v.x-v.y;let d=v.z-v.w;
@@ -447,6 +487,7 @@ fn analyse(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:
     let reverse=g.y!=0u;
     let index=gx+gy*geometry.z+select(0u,geometry.z*gh,reverse);
     let origin=vec2i(i32(gx),i32(gy))*STEP;
+    cache_source(origin,reverse,lane);
     pick_predictors(origin,vec2u(gx,gy),index,reverse,lane);
     search(origin,reverse,lane,RADIUS,PEL,SATD,false);
     // Fine SAD search uses the exact rounded subpixel phase samples.
