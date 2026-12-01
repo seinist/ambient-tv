@@ -1,0 +1,103 @@
+package com.ambient.tv.ui.games
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+
+/** All calls are on the game UI owner thread, never the native PCM callback. */
+internal enum class GameAudioFocusState { IDLE, WAITING, GRANTED, UNAVAILABLE }
+internal enum class GameAudioFocusEvent { GAIN, TRANSIENT_LOSS, LOSS }
+
+internal interface GameAudioFocusTransport {
+    fun request(listener: (GameAudioFocusEvent) -> Unit): GameAudioFocusState
+    fun abandon()
+}
+
+/** One focus request per explicit run intent. Old Android listeners cannot resume a new owner. */
+internal class GameAudioFocusOwner(
+    private val transport: GameAudioFocusTransport,
+    private val changed: (GameAudioFocusState) -> Unit,
+) {
+    var state = GameAudioFocusState.IDLE
+        private set
+    private var epoch = 0L
+    private var wanted = false
+
+    private fun publish(next: GameAudioFocusState) {
+        if (state == next) return
+        state = next
+        changed(next)
+    }
+
+    fun setWanted(value: Boolean) {
+        if (wanted == value) return
+        wanted = value
+        val owner = ++epoch
+        if (!value) {
+            transport.abandon()
+            publish(GameAudioFocusState.IDLE)
+            return
+        }
+        publish(GameAudioFocusState.WAITING)
+        val result = transport.request { event ->
+            if (!wanted || owner != epoch) return@request
+            when (event) {
+                GameAudioFocusEvent.GAIN -> publish(GameAudioFocusState.GRANTED)
+                GameAudioFocusEvent.TRANSIENT_LOSS -> publish(GameAudioFocusState.WAITING)
+                GameAudioFocusEvent.LOSS -> unavailable()
+            }
+        }
+        if (!wanted || owner != epoch) return
+        if (result == GameAudioFocusState.UNAVAILABLE) unavailable()
+        else publish(result)
+    }
+
+    private fun unavailable() {
+        // Keep the failed intent latched until the caller explicitly clears it.
+        // Recomposition may not automatically start a new focus request.
+        ++epoch
+        transport.abandon()
+        publish(GameAudioFocusState.UNAVAILABLE)
+    }
+}
+
+internal class AndroidGameAudioFocusTransport(context: Context) : GameAudioFocusTransport {
+    private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
+    private var request: AudioFocusRequest? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun request(listener: (GameAudioFocusEvent) -> Unit): GameAudioFocusState {
+        val manager = audio ?: return GameAudioFocusState.UNAVAILABLE
+        val next = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build())
+            .setAcceptsDelayedFocusGain(true)
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener({ change ->
+                when (change) {
+                    AudioManager.AUDIOFOCUS_GAIN -> listener(GameAudioFocusEvent.GAIN)
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> listener(GameAudioFocusEvent.TRANSIENT_LOSS)
+                    AudioManager.AUDIOFOCUS_LOSS -> listener(GameAudioFocusEvent.LOSS)
+                }
+            }, main)
+            .build()
+        request = next
+        return when (runCatching { manager.requestAudioFocus(next) }.getOrNull()) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> GameAudioFocusState.GRANTED
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> GameAudioFocusState.WAITING
+            else -> GameAudioFocusState.UNAVAILABLE
+        }
+    }
+
+    override fun abandon() {
+        val old = request ?: return
+        request = null
+        runCatching { audio?.abandonAudioFocusRequest(old) }
+    }
+}
