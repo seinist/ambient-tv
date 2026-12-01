@@ -22,7 +22,57 @@ static uint32_t reference_local(const VkPhysicalDeviceMemoryProperties &m, uint3
     }
     return require?VK_MAX_MEMORY_TYPES:fallback;
 }
+// Independent reference: collect candidate masks before ranking them.
+static uint32_t reference_required(const VkPhysicalDeviceMemoryProperties &m,
+    uint32_t bits, MemoryPreference preference, VkMemoryPropertyFlags required) {
+    uint32_t ordinary = 0, local = 0;
+    for (uint32_t i = 0; i < m.memoryTypeCount && i < VK_MAX_MEMORY_TYPES; ++i) {
+        const auto flags = m.memoryTypes[i].propertyFlags;
+        if ((flags & required) != required ||
+            (flags & (VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT))) continue;
+        ordinary |= uint32_t{1} << i;
+        if (flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) local |= uint32_t{1} << i;
+    }
+    uint32_t candidates = ordinary & bits;
+    if (preference == MemoryPreference::RequireDeviceLocal ||
+        (preference == MemoryPreference::PreferDeviceLocal && (local & bits)))
+        candidates = local & bits;
+    for (uint32_t i = 0; i < VK_MAX_MEMORY_TYPES; ++i)
+        if (candidates & (uint32_t{1} << i)) return i;
+    return VK_MAX_MEMORY_TYPES;
+}
+static void test_required_flags() {
+    std::mt19937 rng(614);
+    for (unsigned t = 0; t < 200000; ++t) {
+        VkPhysicalDeviceMemoryProperties m{};
+        m.memoryTypeCount = rng() % 40;
+        for (auto &ty : m.memoryTypes) ty.propertyFlags = rng() & 0xff;
+        const uint32_t bits = rng();
+        const VkMemoryPropertyFlags required = rng() & 0x3f;
+        for (auto preference : {MemoryPreference::FirstCompatible,
+                MemoryPreference::PreferDeviceLocal, MemoryPreference::RequireDeviceLocal}) {
+            assert(ordinary_image_memory_type(m, bits, preference, required) ==
+                reference_required(m, bits, preference, required));
+        }
+    }
+    VkPhysicalDeviceMemoryProperties m{};
+    m.memoryTypeCount = 32;
+    m.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    m.memoryTypes[30].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT;
+    m.memoryTypes[31].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    constexpr uint32_t bits = 0xc0000001u;
+    const auto host = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+    assert(ordinary_image_memory_type(m, bits, MemoryPreference::FirstCompatible, host) == 0);
+    assert(ordinary_image_memory_type(m, bits, MemoryPreference::PreferDeviceLocal, host) == 31);
+    assert(ordinary_image_memory_type(m, bits, MemoryPreference::RequireDeviceLocal, host) == 31);
+    assert(ordinary_image_memory_type(m, 0x40000000u, MemoryPreference::FirstCompatible, host) == VK_MAX_MEMORY_TYPES);
+    assert(ordinary_image_memory_type(m, bits, MemoryPreference::FirstCompatible, VK_MEMORY_PROPERTY_PROTECTED_BIT) == VK_MAX_MEMORY_TYPES);
+    assert(ordinary_image_memory_type(m, bits, MemoryPreference::FirstCompatible, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) == VK_MAX_MEMORY_TYPES);
+    std::puts("600000 required-flag comparisons + 6 boundary cases passed");
+}
+
 int main() {
+    test_required_flags();
     std::mt19937 rng(613);
     for(unsigned t=0;t<200000;++t) {
         VkPhysicalDeviceMemoryProperties m{};
