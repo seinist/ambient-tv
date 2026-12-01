@@ -31,6 +31,28 @@ internal fun AudioSession.conversionRestart(
     (positionMs + timelineOffsetMs).coerceAtLeast(0L), wasServerConverted, performanceHint, showFpsOverlay,
     showFrameDropOverlay, showFrameDropHistory)
 
+/** Main-thread request ownership: cancellation/late completion must never clear a newer request. */
+internal class ServerAudioRequestOwner {
+    private var generation = 0L
+    private var active: Long? = null
+    val inFlight: Boolean get() = active != null
+
+    fun begin(): Long? {
+        if (inFlight) return null
+        return (++generation).also { active = it }
+    }
+
+    fun current(ticket: Long): Boolean = active == ticket
+
+    fun finish(ticket: Long): Boolean {
+        if (!current(ticket)) return false
+        active = null
+        return true
+    }
+
+    fun invalidate() { active = null }
+}
+
 /** Only transport edits need a new server URL; DSP/delay edits remain local. */
 internal fun audioConversionRequiresReload(old: AudioOptions, next: AudioOptions): Boolean =
     old.conversionLocation != next.conversionLocation ||
