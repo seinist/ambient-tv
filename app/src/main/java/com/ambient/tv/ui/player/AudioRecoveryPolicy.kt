@@ -71,12 +71,13 @@ internal fun serverAudioPreflightSupported(backend: String, platformSupported: B
 internal fun shouldConvertAudioOnServer(
     options: AudioOptions, sourceCodec: String?, sourceChannels: Int?,
     route: AudioRouteCapabilities, sourceSupported: Boolean, sourcePassthrough: Boolean = false,
+    rejectedCodecs: Set<String> = emptySet(),
 ): Boolean {
     val requested = options.normalized()
     if (requested.conversionLocation != "server" || requested.localFallback == "off") return false
     val codec = normalizeSourceCodec(sourceCodec)
     val forced = route.forcedBy(requested)
-    val rejects = AudioCodecRejects.snapshot()
+    val rejects = rejectedCodecs
     if (requested.permitsBitstream(sourcePassthrough) && codec != null &&
         codec in forced.passthrough && codec in requested.allowedCodecs && codec !in rejects) return false
     // A missing PCM decoder does not rule out a confirmed bitstream transport.
@@ -110,8 +111,9 @@ internal fun serverConversionOptions(options: AudioOptions, forceStereoPcm: Bool
         else -> options
     }
 
-internal fun serverAudioTarget(options: AudioOptions, route: AudioRouteCapabilities, sourceChannels: Int?, sourcePassthrough: Boolean = false): String {
-    return serverAudioTargetForSnapshot(options.normalized(), route, sourceChannels, sourcePassthrough, AudioCodecRejects.snapshot())
+internal fun serverAudioTarget(options: AudioOptions, route: AudioRouteCapabilities, sourceChannels: Int?,
+                               sourcePassthrough: Boolean = false, rejectedCodecs: Set<String> = emptySet()): String {
+    return serverAudioTargetForSnapshot(options.normalized(), route, sourceChannels, sourcePassthrough, rejectedCodecs)
 }
 
 /** A single immutable rejection snapshot governs both source and replacement decisions. */
