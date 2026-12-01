@@ -159,6 +159,43 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
             log("SKIP SSim GL: no fragment highp or renderable FP16")
             return
         }
+        // Allocate and retire real targets while a foreign draw FBO remains bound.
+        val caps = media3CurrentGlCapabilities()
+        val outer = media3Intermediate(8, 8, false, caps)
+        try {
+            GlUtil.focusFramebufferUsingCurrentContext(outer.fbo, 8, 8)
+            if (caps.es3) GLES20.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
+            val state = IntArray(1)
+            fun checkBindings() {
+                GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, state, 0)
+                check(state[0] == outer.fbo)
+                if (caps.es3) {
+                    GLES20.glGetIntegerv(GLES30.GL_READ_FRAMEBUFFER_BINDING, state, 0)
+                    check(state[0] == 0)
+                }
+                GlUtil.checkGlError()
+            }
+            val retired = media3SsimIntermediate(8, 8, caps)
+            try {
+                checkBindings()
+                check(GLES20.glIsTexture(retired.texture) && GLES20.glIsFramebuffer(retired.fbo))
+            } finally {
+                retired.release()
+            }
+            check(!GLES20.glIsTexture(retired.texture) && !GLES20.glIsFramebuffer(retired.fbo))
+            val successor = media3Intermediate(8, 8, false, caps)
+            try {
+                retired.release()
+                check(GLES20.glIsTexture(successor.texture) && GLES20.glIsFramebuffer(successor.fbo))
+                checkBindings()
+            } finally {
+                successor.release()
+            }
+            log("PASS shared intermediate allocation, binding restoration and terminal release")
+        } finally {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            outer.release()
+        }
         execute("SSimDown", Media3SsimDownEffect(16, 12), listOf(
             intArrayOf(32, 24, 16, 12), intArrayOf(29, 21, 16, 11), intArrayOf(32, 24, 16, 12),
         ))
