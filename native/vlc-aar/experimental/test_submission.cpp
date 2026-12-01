@@ -12,7 +12,8 @@ template<class T> T handle(uintptr_t value) {
 int sem_created, sem_destroyed, fence_destroyed, released, fence_resets;
 bool completed;
 VkResult submit_result = VK_SUCCESS, import_result = VK_SUCCESS;
-int queue_submissions;
+int queue_submissions, fd_imports;
+bool expect_wait;
 int last_released_fd = -2;
 VKAPI_ATTR VkResult VKAPI_CALL create_sem(VkDevice, const VkSemaphoreCreateInfo *,
     const VkAllocationCallbacks *, VkSemaphore *out) {
@@ -31,8 +32,11 @@ VKAPI_ATTR void VKAPI_CALL destroy_fence(VkDevice, VkFence, const VkAllocationCa
     ++fence_destroyed;
 }
 VKAPI_ATTR VkResult VKAPI_CALL import_fd(VkDevice, const VkImportSemaphoreFdInfoKHR *info) {
+    // A real producer fence must be imported; ready frames must not import -1.
+    assert(expect_wait && info->fd >= 0 && info->semaphore);
+    ++fd_imports;
     // Vulkan consumes an imported sync fd only on successful import.
-    if (import_result == VK_SUCCESS && info->fd >= 0) close(info->fd);
+    if (import_result == VK_SUCCESS) close(info->fd);
     return import_result;
 }
 VKAPI_ATTR VkResult VKAPI_CALL export_fd(VkDevice, const VkSemaphoreGetFdInfoKHR *, int *fd) {
@@ -40,7 +44,14 @@ VKAPI_ATTR VkResult VKAPI_CALL export_fd(VkDevice, const VkSemaphoreGetFdInfoKHR
     return VK_SUCCESS;
 }
 VKAPI_ATTR VkResult VKAPI_CALL queue_submit(VkQueue, uint32_t count, const VkSubmitInfo *info, VkFence) {
-    assert(count == 1 && info->waitSemaphoreCount == 1 && info->signalSemaphoreCount == 1);
+    assert(count == 1 && info->signalSemaphoreCount == 1 && info->commandBufferCount == 1);
+    assert(info->waitSemaphoreCount == (expect_wait ? 1u : 0u));
+    if (expect_wait) {
+        assert(info->pWaitSemaphores && *info->pWaitSemaphores && info->pWaitDstStageMask);
+        assert(*info->pWaitDstStageMask == VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    } else {
+        assert(!info->pWaitSemaphores && !info->pWaitDstStageMask);
+    }
     ++queue_submissions;
     return submit_result;
 }
@@ -105,8 +116,15 @@ int main() {
         const int before = sem_created, destroyed = sem_destroyed, fences = fence_destroyed;
         Submission submit(device, dispatch, true);
         VkSemaphore previous = VK_NULL_HANDLE;
+        const int imports_before = fd_imports;
         for (int i = 0; i < 10; ++i) {
-            FrameLease lease(&picture, -1, release, false);
+            expect_wait = (i % 2) != 0;
+            int fds[2] = {-1, -1};
+            if (expect_wait) {
+                assert(pipe(fds) == 0);
+                close(fds[1]);
+            }
+            FrameLease lease(&picture, fds[0], release, false);
             assert(submit.submit(queue, cmd, lease) == VK_SUCCESS);
             auto ready = submit.handoff_ready_semaphore();
             assert(ready && (!previous || previous == ready));
@@ -120,7 +138,8 @@ int main() {
             assert(sem_created == before + 2 && sem_destroyed == destroyed);
             assert(fence_destroyed == fences);
         }
-        assert(fence_resets == 9);
+        assert(fence_resets == 9 && fd_imports == imports_before + 5);
+        expect_wait = false;
         assert(submit.drain_after_idle(true));
         assert(sem_destroyed == destroyed + 2 && fence_destroyed == fences + 1);
     }
@@ -131,6 +150,7 @@ int main() {
         FrameLease lease(&picture, fds[0], release, false);
         Submission submit(device, dispatch);
         submit_result = VK_ERROR_OUT_OF_HOST_MEMORY;
+        expect_wait = true;
         assert(submit.submit(queue, cmd, lease) == VK_ERROR_OUT_OF_HOST_MEMORY);
         assert(submit.uncertain());
         assert(!submit.drain_after_idle(false));
@@ -160,6 +180,23 @@ int main() {
         }
         assert(released == before + 1 && last_released_fd == fds[0]);
         close(fds[1]);
+        import_result = VK_SUCCESS;
+        expect_wait = false;
+    }
+    {
+        // A signaled acquire never calls the importer, even when that
+        // dispatch would fail. Still require real conversion completion.
+        completed = false;
+        import_result = VK_ERROR_DEVICE_LOST;
+        const int imports_before = fd_imports, returned = released;
+        FrameLease lease(&picture, -1, release, false);
+        Submission submit(device, dispatch, true);
+        assert(submit.submit(queue, cmd, lease) == VK_SUCCESS);
+        assert(fd_imports == imports_before && released == returned);
+        assert(submit.handoff_ready_semaphore() && submit.poll() == VK_NOT_READY);
+        completed = true;
+        assert(submit.poll() == VK_SUCCESS && released == returned + 1);
+        assert(submit.retire_after_consumer(true));
         import_result = VK_SUCCESS;
     }
 }

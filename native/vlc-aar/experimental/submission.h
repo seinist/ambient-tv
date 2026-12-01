@@ -67,15 +67,24 @@ public:
             result = d_.create_fence(device_, &fence, nullptr, &done_);
             if (result != VK_SUCCESS) return fail_before_submit(result);
         }
-        result = import_acquire_fd(device_, d_.import_fd, acquire_, producer);
-        if (result != VK_SUCCESS) return fail_before_submit(result);
+        // AImage acquire fd == -1 means the producer already completed.
+        // No temporary semaphore payload or queue wait is needed in this
+        // case. Any previous imported payload has been consumed before
+        // reuse_after_handoff_ permits another submission.
+        const bool wait_for_producer = producer.get() >= 0;
+        if (wait_for_producer) {
+            result = import_acquire_fd(device_, d_.import_fd, acquire_, producer);
+            if (result != VK_SUCCESS) return fail_before_submit(result);
+        }
 
         // Conservative stage mask covers the ownership acquisition itself.
         const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
         VkSubmitInfo info{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-        info.waitSemaphoreCount = 1;
-        info.pWaitSemaphores = &acquire_;
-        info.pWaitDstStageMask = &wait_stage;
+        if (wait_for_producer) {
+            info.waitSemaphoreCount = 1;
+            info.pWaitSemaphores = &acquire_;
+            info.pWaitDstStageMask = &wait_stage;
+        }
         info.commandBufferCount = 1;
         info.pCommandBuffers = &cmd;
         info.signalSemaphoreCount = 1;
