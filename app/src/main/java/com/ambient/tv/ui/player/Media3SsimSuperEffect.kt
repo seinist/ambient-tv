@@ -20,6 +20,7 @@ import androidx.media3.effect.BaseGlShaderProgram
 internal class Media3SsimSuperEffect(
     private val upscale: GlEffect,
     private val forceReferenceResize: Boolean = false,
+    private val forceReferenceVariance: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         upscale.isNoOp(inputWidth, inputHeight)
@@ -38,7 +39,7 @@ internal class Media3SsimSuperEffect(
                 ssimGraphShader(vertices, SSIM_SUPER_VARIANCE, listOf("uOriginal", "uLow"),
                     booleanArrayOf(true, false), "uTextureSize"),
                 ssimGraphShader(vertices, SSIM_SUPER_CORRECT, listOf("uEnlarged", "uOriginal", "uLow", "uVariance"),
-                    booleanArrayOf(false, true, false, false), "uSourceSize"))
+                    booleanArrayOf(false, true, false, false), "uSourceSize"), forceReferenceVariance)
         }
     }
 }
@@ -49,6 +50,7 @@ private class Media3SsimSuperShaderProgram(
     private val resize: SsimResizeGraph,
     private val variance: Media3GraphPass,
     private val correct: Media3GraphPass,
+    private val forceReferenceVariance: Boolean,
 ) : Media3SsimProgram(resources, resize.mode) {
     private var inputWidth = 1
     private var inputHeight = 1
@@ -58,6 +60,11 @@ private class Media3SsimSuperShaderProgram(
     private lateinit var lowHorizontal: Media3Intermediate
     private lateinit var low: Media3Intermediate
     private lateinit var localVariance: Media3Intermediate
+    internal override val varianceFormat: Media3IntermediateFormat
+        get() {
+            check(configured)
+            return checkNotNull(localVariance.format)
+        }
 
     private var configured = false
     private var commands = emptyArray<SsimResizeCommand>()
@@ -92,7 +99,8 @@ private class Media3SsimSuperShaderProgram(
             enlarged = newTarget(outWidth, outHeight, capabilities)
             lowHorizontal = newTarget(outWidth, inputHeight, capabilities)
             low = newTarget(inputWidth, inputHeight, capabilities)
-            localVariance = newTarget(inputWidth, inputHeight, capabilities)
+            localVariance = newTarget(inputWidth, inputHeight, capabilities,
+                varianceOnly = !forceReferenceVariance)
             commands = arrayOf(
                 SsimResizeCommand(enlarged, lowHorizontal, outWidth, outHeight,
                     outWidth, inputHeight, false, 0.334f, 0.333f, 0f, 1f),

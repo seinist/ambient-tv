@@ -41,6 +41,8 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
         fun execute(label: String, effect: GlEffect, sizes: List<IntArray>, referenceEffect: GlEffect) {
             val program = effect.toGlShaderProgram(context, false) as Media3SsimProgram
             var referenceProgram: Media3SsimProgram? = null
+            var varianceComparisons = 0
+            var varianceFallback = false
             val es3 = GLES20.glGetString(GLES20.GL_VERSION).orEmpty().contains("OpenGL ES 3")
             val state = IntArray(4)
             val samples = listOf(
@@ -68,6 +70,16 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                     repeat(2) {
                         val referenceSize = reference.configure(width, height)
                         check(referenceSize.width == size.width && referenceSize.height == size.height)
+                    }
+                    val referenceFormat = reference.varianceFormat
+                    val candidateFormat = program.varianceFormat
+                    if (referenceFormat == null) {
+                        check(candidateFormat == null)
+                    } else {
+                        check(referenceFormat == Media3IntermediateFormat.RGBA16F)
+                        check(candidateFormat == Media3IntermediateFormat.RG16F ||
+                            candidateFormat == Media3IntermediateFormat.RGBA16F)
+                        if (candidateFormat != Media3IntermediateFormat.RG16F) varianceFallback = true
                     }
                     var input = 0
                     var output = 0
@@ -108,7 +120,8 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                             }
                             val expectedPixels = render(reference)
                             val pixels = render(program)
-                            check(expectedPixels.contentEquals(pixels)) { "$label specialized resize parity failed at ${width}x$height $name" }
+                            check(expectedPixels.contentEquals(pixels)) { "$label resize/variance storage parity failed at ${width}x$height $name" }
+                            if (candidateFormat == Media3IntermediateFormat.RG16F) varianceComparisons++
                             for (pixel in 0 until expectedWidth * expectedHeight) {
                                 check((pixels[pixel * 4 + 3].toInt() and 255) == 255) { "$label $name alpha" }
                                 if (rgb != null) {
@@ -147,6 +160,12 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                 log("SKIP $label specialized resize qualification: compile fallback")
             } else {
                 log("PASS $label specialized resize: ${sizes.size * samples.size} exact full-frame comparisons")
+            }
+            if (varianceFallback) {
+                log("SKIP $label RG16F variance qualification: RGBA16F fallback")
+            } else if (varianceComparisons > 0) {
+                check(varianceComparisons == sizes.size * samples.size)
+                log("PASS $label RG16F variance: $varianceComparisons exact full-frame comparisons")
             }
         }
         val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
@@ -231,9 +250,11 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
         )
         execute("SSimSuper Cubic", Media3SsimSuperEffect(
             Media3CubicScaleEffect(32, 24, b = 0f, c = 0.5f)), superSizes,
-            Media3SsimSuperEffect(Media3CubicScaleEffect(32, 24, b = 0f, c = 0.5f), forceReferenceResize = true))
+            Media3SsimSuperEffect(Media3CubicScaleEffect(32, 24, b = 0f, c = 0.5f),
+                forceReferenceResize = true, forceReferenceVariance = true))
         execute("SSimSuper Lanczos3", Media3SsimSuperEffect(
             Media3KernelEffect("ssim_lanczos3", 32, 24, sigmoid = false)), superSizes,
-            Media3SsimSuperEffect(Media3KernelEffect("ssim_lanczos3", 32, 24, sigmoid = false), forceReferenceResize = true))
+            Media3SsimSuperEffect(Media3KernelEffect("ssim_lanczos3", 32, 24, sigmoid = false),
+                forceReferenceResize = true, forceReferenceVariance = true))
     }
 }

@@ -74,7 +74,7 @@ internal fun media3CurrentGlCapabilities(): Media3GlCapabilities = media3GlCapab
 internal fun media3HalfFloatRenderable(): Boolean = media3CurrentGlCapabilities().halfFloatPool
 
 /** Format of a successfully allocated and attached intermediate, not a capability prediction. */
-internal enum class Media3IntermediateFormat { R16F, RGBA16F, RGBA_COMPATIBLE }
+internal enum class Media3IntermediateFormat { R16F, RGBA16F, RGBA_COMPATIBLE, RG16F }
 
 /** A render target between passes: texture and its framebuffer. */
 internal class Media3Intermediate(
@@ -116,6 +116,21 @@ internal fun media3SsimIntermediate(
 ): Media3Intermediate =
     halfFloatTexture(width, height, capabilities)
         ?: throw VideoFrameProcessingException("SSim needs a renderable half-float texture")
+
+/** SSimSuper variance writes only two observed FP16 components. Never fall back to RGBA8. */
+internal fun media3SsimVarianceIntermediate(
+    width: Int, height: Int, capabilities: Media3GlCapabilities,
+): Media3Intermediate {
+    if (capabilities.es3 && capabilities.halfFloatTarget &&
+        " GL_EXT_color_buffer_float " in " ${GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()} ") {
+        val texture = media3AllocateHalfFloatTexture(width, height, es3 = true,
+            strict = false, internalFormat = GLES30.GL_RG16F)
+        if (texture != null) {
+            media3AttachIntermediate(texture, es3 = true, format = Media3IntermediateFormat.RG16F)?.let { return it }
+        }
+    }
+    return media3SsimIntermediate(width, height, capabilities)
+}
 
 /**
  * The neural prepare pass writes (Y, 0, 0, 1). Sampling R16F supplies exactly the

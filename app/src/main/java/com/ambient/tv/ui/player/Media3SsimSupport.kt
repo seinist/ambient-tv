@@ -28,10 +28,18 @@ internal abstract class Media3SsimProgram(
 
     protected fun checkOpen() = check(!released) { "SSim program released" }
 
-    protected fun newTarget(width: Int, height: Int, capabilities: Media3GlCapabilities): Media3Intermediate {
+    /** Configure-time evidence for the device audit; no per-frame query. */
+    internal open val varianceFormat: Media3IntermediateFormat? get() = null
+
+    protected fun newTarget(
+        width: Int, height: Int, capabilities: Media3GlCapabilities, varianceOnly: Boolean = false,
+    ): Media3Intermediate {
         checkOpen()
         return targets.acquire(
-            { media3SsimIntermediate(width, height, capabilities) },
+            {
+                if (varianceOnly) media3SsimVarianceIntermediate(width, height, capabilities)
+                else media3SsimIntermediate(width, height, capabilities)
+            },
             Media3Intermediate::release,
         )
     }
