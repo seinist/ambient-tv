@@ -112,6 +112,26 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
             return (size.width to size.height) to result
         }
 
+        fun compareSharedDot(key: String) {
+            for ((width, height) in listOf(16 to 16, 19 to 13)) {
+                fun render(shared: Boolean): Pair<Pair<Int, Int>, ByteArray> {
+                    val program = Media3NeuralComputeEffect(key, 32, 32, preferSharedDot = shared)
+                        .toGlShaderProgram(context, false) as BaseGlShaderProgram
+                    try {
+                        return patternedFrame(program, width, height, 7, 0L, offset = true)
+                    } finally {
+                        program.release()
+                    }
+                }
+                val reference = render(false)
+                val candidate = render(true)
+                check(reference.first == candidate.first && reference.second.contentEquals(candidate.second)) {
+                    "$key shared signed dot changed output pixels"
+                }
+                log("PASS $key shared signed dot parity: ${width}x$height")
+            }
+        }
+
         fun executeLifecycle(key: String) {
             val effect = Media3NeuralComputeEffect(key, 32, 32)
             val reused = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
@@ -198,6 +218,7 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
             }
             check(!GLES20.glIsTexture(image))
             auditMedia3NeuralLuma(log)
+            for (key in MEDIA3_CUNNY_QUANTIZED_SCALERS) compareSharedDot(key)
             execute("ArtCNN C4F16", Media3NeuralComputeEffect("artcnn16", 32, 32), 16, 32)
             execute("CuNNy Veryfast SOFT", Media3NeuralComputeEffect("cunny_veryfast_soft", 32, 32), 16, 32)
             if (full) {

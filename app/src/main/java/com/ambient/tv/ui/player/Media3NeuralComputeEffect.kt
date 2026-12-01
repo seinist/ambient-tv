@@ -108,8 +108,55 @@ internal fun media3ComputePasses(key: String, text: String): List<Media3ComputeP
     return parsed
 }
 
+/** Decode exactly the signed little-endian lanes of SPIR-V's packed SDot operand. */
+internal fun media3CuNnySignedWeight(packed: UInt): List<Int> =
+    List(4) { lane -> ((packed shr (lane * 8)) and 255u).toByte().toInt() }
+
+/** Recognize every call of the pinned D macro before changing any of them.
+ * Keep the original accumulation order; unpack the dynamic activation once for four
+ * output channels and express each constant coefficient directly as a signed literal.
+ */
+internal fun media3CuNnySharedDotSource(body: String): String? {
+    val macro = "#define D(r, s, a, b, c, d) r + ivec4(dp4(s, a, 0), dp4(s, b, 0), dp4(s, c, 0), dp4(s, d, 0))"
+    if (body.lineSequence().count { it == macro } != 1) return null
+    val withoutMacro = body.replace(macro, "")
+    val call = Regex("""(?m)^([ \t]*)(r\d+) = D\((r\d+), (s\d+_\d+_\d+), (0x[0-9A-Fa-f]{8}), (0x[0-9A-Fa-f]{8}), (0x[0-9A-Fa-f]{8}), (0x[0-9A-Fa-f]{8})\);$""")
+    val matches = call.findAll(withoutMacro).toList()
+    if (matches.isEmpty() || matches.size != Regex("""\bD\(""").findAll(withoutMacro).count() ||
+        matches.any { it.groupValues[2] != it.groupValues[3] }) return null
+    val functions = """
+ivec4 cunnyUnpackSigned(int packedValue) {
+    return ivec4(bitfieldExtract(packedValue, 0, 8), bitfieldExtract(packedValue, 8, 8),
+                 bitfieldExtract(packedValue, 16, 8), bitfieldExtract(packedValue, 24, 8));
+}
+int cunnyDotSigned(ivec4 a, ivec4 b) {
+    ivec4 products = a * b;
+    return products.x + products.y + products.z + products.w;
+}
+ivec4 cunnySharedDot(int packedValue, ivec4 a, ivec4 b, ivec4 c, ivec4 d) {
+    ivec4 sampleValue = cunnyUnpackSigned(packedValue);
+    return ivec4(cunnyDotSigned(sampleValue, a), cunnyDotSigned(sampleValue, b),
+                 cunnyDotSigned(sampleValue, c), cunnyDotSigned(sampleValue, d));
+}
+"""
+    // Literal expansion is lossless; it avoids requiring the GLES compiler to
+    // fold a function call on a packed unsigned-looking hexadecimal constant.
+    // Insert at the original macro position, after the extension/declaration
+    // section. Never move a GLSL extension directive after a function.
+    return body.replace(macro, functions).let { withFunctions ->
+        call.replace(withFunctions) { match ->
+            val weights = (5..8).map { index ->
+                "ivec4(" + media3CuNnySignedWeight(match.groupValues[index].removePrefix("0x").toUInt(16))
+                    .joinToString(", ") + ")"
+            }
+            match.groupValues[1] + match.groupValues[2] + " = " + match.groupValues[3] +
+                " + cunnySharedDot(" + match.groupValues[4] + ", " + weights.joinToString(", ") + ");"
+        }
+    }
+}
+
 /** Original source body is preserved, except for the float16 extension's fp32 fallback. */
-internal fun media3ComputeShader(pass: Media3ComputePass): String = buildString {
+internal fun media3ComputeShader(pass: Media3ComputePass, preferSharedDot: Boolean = false): String = buildString {
     append("#version 310 es\nprecision highp float;\nprecision highp int;\n")
     append("layout(local_size_x = ").append(pass.localWidth)
         .append(", local_size_y = ").append(pass.localHeight)
@@ -136,7 +183,10 @@ internal fun media3ComputeShader(pass: Media3ComputePass): String = buildString 
         Regex("""(?s)#extension GL_EXT_shader_explicit_arithmetic_types_float16\s*:\s*enable\s*#ifdef GL_EXT_shader_explicit_arithmetic_types_float16.*?#endif"""),
         "#define V4 vec4\n#define M4 mat4\n#define F float",
     )
-    append(if ("GL_EXT_spirv_intrinsics" in fragment) media3CuNnyDotProductFallback(fragment) else fragment)
+    if ("GL_EXT_spirv_intrinsics" in fragment) {
+        val fallback = media3CuNnyDotProductFallback(fragment)
+        append(if (preferSharedDot) media3CuNnySharedDotSource(fallback) ?: fallback else fallback)
+    } else append(fragment)
     append("\nvoid main() { hook(); }\n")
 }
 
@@ -223,6 +273,7 @@ internal class Media3NeuralComputeEffect(
     private val key: String,
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val preferSharedDot: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight) ==
@@ -236,10 +287,14 @@ internal class Media3NeuralComputeEffect(
         media3RequireFragmentHighp("Neural compute")
         val res = MPV_IMAGE_SHADERS[key]?.resourceId
             ?: throw VideoFrameProcessingException("Missing compute shader model " + key)
-        val model = preparedNeuralModels.getOrLoad(key, res) {
+        // Keep the CPU-only cache variant-specific; reference and candidate may
+        // be linked back-to-back on the same device during qualification.
+        val sharedDot = preferSharedDot && key in MEDIA3_CUNNY_QUANTIZED_SCALERS
+        val cacheKey = if (sharedDot) "$key:shared-dot" else key
+        val model = preparedNeuralModels.getOrLoad(cacheKey, res) {
             val source = context.resources.openRawResource(res)
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
-            media3ComputePasses(key, source)?.let(::media3PrepareComputeModel)
+            media3ComputePasses(key, source)?.let { media3PrepareComputeModel(it, sharedDot) }
         } ?: throw VideoFrameProcessingException("Unsupported MPV compute model " + key)
         val limits = media3CurrentNeuralLimits()
         if (!media3NeuralModelFits(model.passes, limits))

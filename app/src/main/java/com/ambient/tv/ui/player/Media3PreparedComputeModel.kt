@@ -8,8 +8,11 @@ internal class Media3PreparedComputeModel(
     val sourceChars: Long = sources.sumOf { it.length.toLong() }
 }
 
-internal fun media3PrepareComputeModel(passes: List<Media3ComputePass>): Media3PreparedComputeModel =
-    Media3PreparedComputeModel(passes.map { it.copy(source = "") }, passes.map(::media3ComputeShader))
+internal fun media3PrepareComputeModel(
+    passes: List<Media3ComputePass>, preferSharedDot: Boolean = false,
+): Media3PreparedComputeModel =
+    Media3PreparedComputeModel(passes.map { it.copy(source = "") },
+        passes.map { media3ComputeShader(it, preferSharedDot) })
 
 /** At most the last successfully prepared bundled model, with a conservative source-size cap. */
 internal class Media3PreparedComputeCache(private val maxSourceChars: Long = 2L * 1024 * 1024) {

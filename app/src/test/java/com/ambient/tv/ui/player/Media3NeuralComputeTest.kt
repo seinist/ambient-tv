@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player
 
 import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.data.local.VideoImageCatalog
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -68,6 +69,53 @@ class Media3NeuralComputeTest {
         assertNull(media3ComputePasses("cunny_fast_soft",
             syntheticModel("cunny_fast_soft") + "\n#extension GL_EXT_spirv_intrinsics : require\n"))
         assertNull(media3ComputePasses("cunny_fast_soft_q", syntheticModel("cunny_fast_soft")))
+    }
+
+    @Test fun sharedQuantizedDotKeepsEverySignedWeightAndAllAccumulatorUpdates() {
+        for (byte in 0..255) for (lane in 0..3) {
+            val value = byte.toUInt() shl (lane * 8)
+            val actual = media3CuNnySignedWeight(value)
+            assertEquals(if (byte >= 128) byte - 256 else byte, actual[lane])
+            assertTrue(actual.indices.filter { it != lane }.all { actual[it] == 0 })
+        }
+        val files = requireNotNull(File("src/main/res/raw").listFiles())
+            .filter { it.name.startsWith("quality_cunny_") && "_soft_q_" in it.name }
+        assertEquals(3, files.size)
+        val originalCall = Regex("""(?m)^\s*(r\d+) = D\((r\d+), (s\d+_\d+_\d+), (0x[0-9A-Fa-f]{8}), (0x[0-9A-Fa-f]{8}), (0x[0-9A-Fa-f]{8}), (0x[0-9A-Fa-f]{8})\);$""")
+        for (file in files) {
+            val key = file.name.substringBeforeLast('_').removePrefix("quality_")
+            val passes = requireNotNull(media3ComputePasses(key, file.readText()))
+            var changed = 0
+            for (pass in passes) {
+                val reference = media3ComputeShader(pass)
+                val candidate = media3ComputeShader(pass, preferSharedDot = true)
+                val calls = originalCall.findAll(reference).toList()
+                if (calls.isEmpty()) {
+                    assertEquals(reference, candidate)
+                    continue
+                }
+                changed++
+                assertTrue(candidate.contains("bitfieldExtract(packedValue, 24, 8)"))
+                assertFalse(candidate.contains("#define D("))
+                val generated = candidate.lineSequence().filter { " + cunnySharedDot(" in it }.map { it.trim() }.toList()
+                assertEquals(calls.size, generated.size)
+                for ((i, call) in calls.withIndex()) {
+                    val weights = (4..7).map { group ->
+                        val code = call.groupValues[group].removePrefix("0x").toLong(16)
+                        val signed = (0..3).map { lane ->
+                            val byte = ((code shr (8 * lane)) and 255).toInt()
+                            if (byte >= 128) byte - 256 else byte
+                        }
+                        "ivec4(" + signed.joinToString(", ") + ")"
+                    }
+                    val expected = call.groupValues[1] + " = " + call.groupValues[2] +
+                        " + cunnySharedDot(" + call.groupValues[3] + ", " + weights.joinToString(", ") + ");"
+                    assertEquals(expected, generated[i])
+                }
+                assertNull(media3CuNnySharedDotSource(reference.replaceFirst("0x", "0X")))
+            }
+            assertEquals(2, changed)
+        }
     }
 
     @Test fun malformedWorkgroupOrDependenciesFailClosed() {
