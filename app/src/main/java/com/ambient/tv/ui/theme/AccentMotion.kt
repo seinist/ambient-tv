@@ -72,7 +72,10 @@ internal fun transitionedAccentMotionFrame(
     }
     val frame = current ?: retained.lastFrame
     if (!frame.phase.isFinite() || !frame.strength.isFinite() || frame.strength <= 0f) return null
-    return frame.copy(strength = frame.strength * focusOpacity.coerceIn(0f, 1f))
+    // Stable focused controls share their owner's immutable frame. Only a genuine
+    // focus fade needs a new strength projection for this draw consumer.
+    if (focusOpacity >= 1f) return frame
+    return frame.copy(strength = frame.strength * focusOpacity)
 }
 
 internal fun accentMotionAllowed(mode: AccentMotionMode, profile: PerformanceProfile): Boolean =
