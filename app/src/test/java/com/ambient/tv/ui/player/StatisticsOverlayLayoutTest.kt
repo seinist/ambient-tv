@@ -308,6 +308,24 @@ class StatisticsOverlayLayoutTest {
         }
     }
 
+    @Test fun alternatePopupPlanReusesOnlyLastMeasurementAndKeepsBasePlan() {
+        val kind = StatisticsCardKind.DROPS
+        val base = request(0, w = 200, h = 100)
+        val plan = StatisticsPlacementPlan(area, 6, mapOf(StatisticsCardKind.FPS to request()),
+            kind, base, true, emptyList())
+        val firstSize = IntSize(220, 100)
+        val secondSize = IntSize(240, 150)
+        val first = plan.pagesFor(firstSize)
+        assertSame(first, plan.pagesFor(firstSize))
+        assertSame(plan.pages, plan.pagesFor(base.size))
+        val second = plan.pagesFor(secondSize)
+        assertSame(second, plan.pagesFor(secondSize))
+        val recomputed = plan.pagesFor(firstSize)
+        assertEquals(first, recomputed)
+        assertNotSame(first, recomputed)
+        assertSame(plan.pages, plan.pagesFor(base.size))
+    }
+
     @Test fun publishedGeometrySnapshotDoesNotMutateWhenOwnersOrSizesChange() {
         val layout = StatisticsOverlayLayout()
         val kind = StatisticsCardKind.FPS
