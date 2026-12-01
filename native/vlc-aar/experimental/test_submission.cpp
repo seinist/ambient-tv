@@ -12,7 +12,8 @@ template<class T> T handle(uintptr_t value) {
 int sem_created, sem_destroyed, fence_destroyed, released, fence_resets;
 bool completed;
 VkResult submit_result = VK_SUCCESS, import_result = VK_SUCCESS;
-bool fail_create_sem;
+bool fail_create_sem, fail_create_fence;
+VkResult reset_result = VK_SUCCESS;
 int queue_submissions, fd_imports;
 bool expect_wait;
 int last_released_fd = -2;
@@ -27,6 +28,7 @@ VKAPI_ATTR void VKAPI_CALL destroy_sem(VkDevice, VkSemaphore, const VkAllocation
 }
 VKAPI_ATTR VkResult VKAPI_CALL create_fence(VkDevice, const VkFenceCreateInfo *,
     const VkAllocationCallbacks *, VkFence *out) {
+    if (fail_create_fence) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
     *out = handle<VkFence>(1);
     return VK_SUCCESS;
 }
@@ -61,7 +63,7 @@ VKAPI_ATTR VkResult VKAPI_CALL fence_status(VkDevice, VkFence) {
     return completed ? VK_SUCCESS : VK_NOT_READY;
 }
 VKAPI_ATTR VkResult VKAPI_CALL reset_fences(VkDevice, uint32_t count, const VkFence *) {
-    assert(count == 1); ++fence_resets; completed = false; return VK_SUCCESS;
+    assert(count == 1); ++fence_resets; completed = false; return reset_result;
 }
 void release(void *, int fd) {
     last_released_fd = fd;
@@ -243,5 +245,38 @@ int main() {
         assert(sem_created == before + 2 && fd_imports == imports_before);
         assert(submit.drain_after_idle(true));
         assert(sem_destroyed == destroyed + 2);
+    }
+    {
+        // Preflight must not publish a partial consumer-return pair.
+        VkSemaphore semaphore = VK_NULL_HANDLE;
+        VkFence fence = VK_NULL_HANDLE;
+        const int before_submit = queue_submissions;
+        const int sems = sem_created, destroyed = sem_destroyed;
+        const int fences = fence_destroyed, resets = fence_resets;
+        fail_create_sem = true;
+        assert(prepare_consumer_reclaim(device, dispatch, semaphore, fence) == VK_ERROR_OUT_OF_HOST_MEMORY);
+        assert(!semaphore && !fence && sem_created == sems && sem_destroyed == destroyed);
+        fail_create_sem = false;
+        fail_create_fence = true;
+        assert(prepare_consumer_reclaim(device, dispatch, semaphore, fence) == VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        assert(!semaphore && !fence && sem_created == sems + 1 && sem_destroyed == destroyed + 1);
+        assert(fence_destroyed == fences);
+        fail_create_fence = false;
+        assert(prepare_consumer_reclaim(device, dispatch, semaphore, fence) == VK_SUCCESS);
+        const auto previous_semaphore = semaphore;
+        const auto previous_fence = fence;
+        // A pre-submit cancellation leaves an unused pair; the next
+        // admission may reset its nonpending fence and reuse both handles.
+        assert(prepare_consumer_reclaim(device, dispatch, semaphore, fence) == VK_SUCCESS);
+        assert(semaphore == previous_semaphore && fence == previous_fence && fence_resets == resets + 1);
+        reset_result = VK_ERROR_DEVICE_LOST;
+        assert(prepare_consumer_reclaim(device, dispatch, semaphore, fence) == VK_ERROR_DEVICE_LOST);
+        assert(!semaphore && !fence && sem_destroyed == destroyed + 2 && fence_destroyed == fences + 1);
+        reset_result = VK_SUCCESS;
+        assert(prepare_consumer_reclaim(device, dispatch, semaphore, fence) == VK_SUCCESS);
+        clear_consumer_reclaim(device, dispatch, semaphore, fence);
+        clear_consumer_reclaim(device, dispatch, semaphore, fence);
+        assert(!semaphore && !fence && sem_created == sems + 3 && sem_destroyed == destroyed + 3);
+        assert(fence_destroyed == fences + 2 && queue_submissions == before_submit);
     }
 }

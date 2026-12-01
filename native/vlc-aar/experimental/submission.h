@@ -22,6 +22,46 @@ struct QueueDispatch {
     }
 };
 
+// Caller has proved that the slot has no outstanding conversion or consumer
+// work. These handles deliberately have no automatic destructor: uncertain
+// GPU ownership must be retained until terminal retirement is proven.
+inline void clear_consumer_reclaim(VkDevice device, const QueueDispatch &d,
+                                   VkSemaphore &semaphore, VkFence &fence) {
+    if (fence) d.destroy_fence(device, fence, nullptr);
+    if (semaphore) d.destroy_semaphore(device, semaphore, nullptr);
+    fence = VK_NULL_HANDLE;
+    semaphore = VK_NULL_HANDLE;
+}
+
+// Prepare every resource needed for the consumer's return submission before
+// publishing the image. A failed allocation/reset leaves no partial pair.
+inline VkResult prepare_consumer_reclaim(VkDevice device, const QueueDispatch &d,
+                                        VkSemaphore &semaphore, VkFence &fence) {
+    if (semaphore && fence) {
+        const VkResult result = d.reset_fences(device, 1, &fence);
+        if (result != VK_SUCCESS) clear_consumer_reclaim(device, d, semaphore, fence);
+        return result;
+    }
+    if (semaphore || fence) {
+        clear_consumer_reclaim(device, d, semaphore, fence);
+        return VK_ERROR_INITIALIZATION_FAILED;
+    }
+    VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkSemaphore candidate_semaphore = VK_NULL_HANDLE;
+    VkResult result = d.create_semaphore(device, &si, nullptr, &candidate_semaphore);
+    if (result != VK_SUCCESS) return result;
+    VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VkFence candidate_fence = VK_NULL_HANDLE;
+    result = d.create_fence(device, &fi, nullptr, &candidate_fence);
+    if (result != VK_SUCCESS) {
+        d.destroy_semaphore(device, candidate_semaphore, nullptr);
+        return result;
+    }
+    semaphore = candidate_semaphore;
+    fence = candidate_fence;
+    return VK_SUCCESS;
+}
+
 // One in-flight frame. This object, its FrameLease, ImportedImage, descriptors,
 // pipelines and command buffer must remain alive until poll() succeeds.
 // Caller serializes access to the actual renderer queue. No vkDeviceWaitIdle.

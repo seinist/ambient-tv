@@ -169,10 +169,7 @@ struct ambient_ahb_owner {
     }
 
     void clear_reclaim(Slot &s) {
-        if (s.reclaim_fence) sync.destroy_fence(c.device, s.reclaim_fence, nullptr);
-        if (s.reclaimed) sync.destroy_semaphore(c.device, s.reclaimed, nullptr);
-        s.reclaim_fence = VK_NULL_HANDLE;
-        s.reclaimed = VK_NULL_HANDLE;
+        clear_consumer_reclaim(c.device, sync, s.reclaimed, s.reclaim_fence);
     }
     bool clear_texture(Slot &s) {
         if (s.texture && !c.destroy_texture(c.opaque, s.texture)) return false;
@@ -391,6 +388,12 @@ struct ambient_ahb_owner {
             if (!s.texture) { cancel(s); return VK_ERROR_FORMAT_NOT_SUPPORTED; }
             s.width = in.width; s.height = in.height; s.format = format;
         }
+        // No consumer work may begin until the return synchronization pair
+        // exists. Allocation/reset failure is still a pre-submit rejection,
+        // not an uncertain handoff requiring owner quarantine.
+        result = prepare_consumer_reclaim(c.device, sync, s.reclaimed, s.reclaim_fence);
+        if (result != VK_SUCCESS) return cancel_before_submit(s, result);
+
         // All previous conversion and consumer work has retired before this
         // slot is acquired. Reuse an executable recording only for an exact
         // cache/crop match. Fresh decoder fences still gate every submission.
@@ -439,20 +442,10 @@ struct ambient_ahb_owner {
         Slot &s = slots[out.index];
         if (!s.ticket || s.ticket.generation != out.generation ||
             s.texture != out.texture || pool.state(out.index) != State::Rendering) return false;
-        VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-        VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        VkResult reclaim_result = VK_SUCCESS;
-        if (!s.reclaimed)
-            reclaim_result = sync.create_semaphore(c.device, &si, nullptr, &s.reclaimed);
-        if (reclaim_result == VK_SUCCESS) {
-            if (!s.reclaim_fence)
-                reclaim_result = sync.create_fence(c.device, &fi, nullptr, &s.reclaim_fence);
-            else
-                reclaim_result = sync.reset_fences(c.device, 1, &s.reclaim_fence);
-        }
-        if (reclaim_result != VK_SUCCESS ||
+        // prepare() has already allocated/reset both objects, before
+        // handing off the target. No fallible allocation/reset after handoff.
+        if (!s.reclaimed || !s.reclaim_fence ||
             !c.hold_and_flush(c.opaque, s.texture, s.reclaimed)) {
-            if (reclaim_result == VK_ERROR_DEVICE_LOST) device_lost = true;
             quarantine(s); return false;
         }
         // hold_and_flush submits the signal before this wait, including when
