@@ -661,35 +661,40 @@ fun ArtworkImage(
         reducedEffects = LocalPerformanceProfile.current.reducedEffects,
         cachedInMemory = shownFromMemory,
     )
-    val request = remember(currentModel, sharpKey, sharpRetry, context, headers, constrainDecode, cardSize, fadeMillis, refreshRevision, address?.imageKey, headerKey, requestNetwork, cacheOnly) {
-        ImageRequest.Builder(context).data(currentModel)
-            .apply { if (fadeMillis > 0) crossfade(fadeMillis) else crossfade(false) }
-            .placeholderMemoryCacheKey(cachedKey)
-            .apply {
-                // Only reuse a full cache key inside the same composable/card. That guarantees
-                // identical layout constraints; global URL aliases could incorrectly reuse a
-                // small tile bitmap for a large detail/backdrop request.
-                if (continuityKey != null) memoryCacheKey(continuityKey)
-                // Changes to the sharp key must restart the painter even for the same URL.
-                scopedSharpKey?.let {
-                    memoryCacheKey(it)
-                    if (sharpRetry != 0) memoryCacheKeyExtra(com.ambient.tv.data.telegram.MONOGRAM_RETRY_EXTRA, sharpRetry.toString())
+    // Admission also gates request construction: offscreen/delayed cards must not
+    // allocate Coil requests, key extras or fetcher configuration before they can render.
+    // Once admitted, keep the same request keys for memory continuity and recovery.
+    val request = if (loadAdmitted && hasModel) {
+        remember(currentModel, sharpKey, sharpRetry, context, headers, constrainDecode, cardSize, fadeMillis, refreshRevision, address?.imageKey, headerKey, requestNetwork, cacheOnly) {
+            ImageRequest.Builder(context).data(currentModel)
+                .apply { if (fadeMillis > 0) crossfade(fadeMillis) else crossfade(false) }
+                .placeholderMemoryCacheKey(cachedKey)
+                .apply {
+                    // Only reuse a full cache key inside the same composable/card. That guarantees
+                    // identical layout constraints; global URL aliases could incorrectly reuse a
+                    // small tile bitmap for a large detail/backdrop request.
+                    if (continuityKey != null) memoryCacheKey(continuityKey)
+                    // Changes to the sharp key must restart the painter even for the same URL.
+                    scopedSharpKey?.let {
+                        memoryCacheKey(it)
+                        if (sharpRetry != 0) memoryCacheKeyExtra(com.ambient.tv.data.telegram.MONOGRAM_RETRY_EXTRA, sharpRetry.toString())
+                    }
+                    artworkRefreshRevision(refreshRevision)
+                    memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_IDENTITY_EXTRA, address?.imageKey)
+                    memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_HEADERS_EXTRA, headerKey)
+                    requestHeaders(effectiveHeaders)
+                    // AsyncImage's constraints resolver decodes at the measured view size.
+                    // Do not wait for onSizeChanged/recomposition before creating the painter.
+                    if (constrainDecode) {
+                        bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
+                    }
+                    // Inexact like AsyncImage's own resolver: never upscale a smaller source.
+                    cardSize?.let { size(it); precision(coil3.size.Precision.INEXACT) }
                 }
-                artworkRefreshRevision(refreshRevision)
-                memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_IDENTITY_EXTRA, address?.imageKey)
-                memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_HEADERS_EXTRA, headerKey)
-                requestHeaders(effectiveHeaders)
-                // AsyncImage's constraints resolver decodes at the measured view size.
-                // Do not wait for onSizeChanged/recomposition before creating the painter.
-                if (constrainDecode) {
-                    bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
-                }
-                // Inexact like AsyncImage's own resolver: never upscale a smaller source.
-                cardSize?.let { size(it); precision(coil3.size.Precision.INEXACT) }
-            }
-            .artworkNetworkAccess(requestNetwork, cacheOnly)
-            .build()
-    }
+                .artworkNetworkAccess(requestNetwork, cacheOnly)
+                .build()
+        }
+    } else null
     var loading by remember(currentModel, sharpKey) { mutableStateOf(hasModel && !shownFromMemory) }
     // Keep the existing pulse *behind* the newly decoded image while Coil fades it in.
     // Otherwise dismissing the pulse on success exposes a dark frame at fade alpha = 0.
@@ -724,7 +729,7 @@ fun ArtworkImage(
                 ArtworkImage(progressivePreview, title, Modifier.matchParentSize(), contentScale,
                     alignment = alignment, crossfadeOnLoad = false)
             } else if (loadAdmitted && placeholder && (loading || fadeBackground)) PulsingArtworkPlaceholder()
-            if (loadAdmitted) AsyncImage(
+            if (request != null) AsyncImage(
                 model = request,
                 contentDescription = title,
                 imageLoader = imageLoader,
