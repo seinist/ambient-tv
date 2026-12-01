@@ -7,9 +7,11 @@ class GameAudioFocusOwnerTest {
     private class Transport : GameAudioFocusTransport {
         var result = GameAudioFocusState.GRANTED
         var abandoned = 0
+        var inlineEvent: GameAudioFocusEvent? = null
         val listeners = mutableListOf<(GameAudioFocusEvent) -> Unit>()
         override fun request(listener: (GameAudioFocusEvent) -> Unit): GameAudioFocusState {
             listeners += listener
+            inlineEvent?.let(listener)
             return result
         }
         override fun abandon() { abandoned++ }
@@ -93,5 +95,33 @@ class GameAudioFocusOwnerTest {
         owner.setWanted(true)
         assertEquals(GameAudioFocusState.UNAVAILABLE, owner.state)
         assertEquals(2, transport.listeners.size)
+    }
+
+    @Test fun cancellationDuringWaitingPublicationDoesNotRequestFocus() {
+        val transport = Transport()
+        lateinit var owner: GameAudioFocusOwner
+        owner = GameAudioFocusOwner(transport) {
+            if (it == GameAudioFocusState.WAITING) owner.requireExplicitResume()
+        }
+        owner.setWanted(true)
+        assertEquals(GameAudioFocusState.IDLE, owner.state)
+        assertTrue(owner.requiresExplicitResume)
+        assertTrue(transport.listeners.isEmpty())
+    }
+
+    @Test fun inlineFocusEventIsNotOverwrittenByRequestResult() {
+        val transport = Transport().apply {
+            inlineEvent = GameAudioFocusEvent.TRANSIENT_LOSS
+        }
+        val owner = GameAudioFocusOwner(transport) {}
+        owner.setWanted(true)
+        assertEquals(GameAudioFocusState.WAITING, owner.state)
+        transport.listeners.single()(GameAudioFocusEvent.GAIN)
+        assertEquals(GameAudioFocusState.GRANTED, owner.state)
+        owner.setWanted(false)
+        transport.result = GameAudioFocusState.WAITING
+        transport.inlineEvent = GameAudioFocusEvent.GAIN
+        owner.setWanted(true)
+        assertEquals(GameAudioFocusState.GRANTED, owner.state)
     }
 }
