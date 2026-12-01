@@ -58,4 +58,32 @@ class Media3ShaderLutCacheTest {
             assertEquals(reference.range.toRawBits(), packed.range.toRawBits())
         }
     }
+
+    @Test fun directRgPackingMatchesSeparatePlanesAcrossFloatInputs() {
+        fun compare(values: FloatArray) {
+            val reference = media3RavuLutPlanes(values)
+            val actual = media3PackRgLut(values)
+            // NaN payload bits are unspecified by min/max; signed zero remains distinct.
+            assertEquals(reference.min.toBits(), actual.min.toBits())
+            assertEquals(reference.range.toRawBits(), actual.range.toRawBits())
+            val expected = ByteArray(values.size * 4)
+            for (i in values.indices) {
+                expected[i * 4] = reference.high[i]
+                expected[i * 4 + 1] = reference.low[i]
+            }
+            assertTrue(expected.contentEquals(actual.rgba))
+        }
+        val special = floatArrayOf(0f, -0f, Float.NaN, Float.fromBits(0x7fc00001),
+            Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.MIN_VALUE,
+            -Float.MIN_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, 1f, -1f)
+        for (a in special) for (b in special) for (c in special) compare(floatArrayOf(a, b, c))
+        val random = kotlin.random.Random(613)
+        repeat(128) { trial ->
+            compare(FloatArray(1 + random.nextInt(2048)) {
+                if (trial % 3 == 0) Float.fromBits(random.nextInt()) else random.nextFloat() * 2f - 1f
+            })
+        }
+        val empty = floatArrayOf()
+        assertTrue(runCatching { media3PackRgLut(empty) }.exceptionOrNull() is NoSuchElementException)
+    }
 }

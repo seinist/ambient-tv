@@ -40,11 +40,20 @@ internal class Media3PackedLut(val width: Int, val height: Int, val planes: Medi
 internal class Media3PackedRgLut(val rgba: ByteArray, val min: Float, val range: Float)
 
 internal fun media3PackRgLut(values: FloatArray): Media3PackedRgLut {
-    val planes = media3RavuLutPlanes(values)
+    if (values.isEmpty()) throw NoSuchElementException()
+    var min = values[0]
+    var max = min
+    for (i in 1 until values.size) {
+        val v = values[i]
+        min = minOf(min, v)
+        max = maxOf(max, v)
+    }
+    val range = (max - min).takeIf { it > 0f } ?: 1f
     val rgba = ByteArray(values.size * 4)
     for (i in values.indices) {
-        rgba[i * 4] = planes.high[i]
-        rgba[i * 4 + 1] = planes.low[i]
+        val q = (((values[i] - min) / range) * 65535f + 0.5f).toInt().coerceIn(0, 65535)
+        rgba[i * 4] = (q ushr 8).toByte()
+        rgba[i * 4 + 1] = (q and 0xff).toByte()
     }
-    return Media3PackedRgLut(rgba, planes.min, planes.range)
+    return Media3PackedRgLut(rgba, min, range)
 }
