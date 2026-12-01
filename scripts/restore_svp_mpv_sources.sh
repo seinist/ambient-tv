@@ -27,6 +27,7 @@ checks=(
     'video/mp_image.c|SVP HDR dummy'
     'video/out/vo_gpu_next.c|SVP FEL renderer cache'
     'video/out/vo_gpu_next.c|SVP HDR spatial cache revision'
+    'video/out/vo_gpu_next.c|Ambient EWA LanczosSoft mapping'
     'player/command.c|"ambient-video-frames"'
 )
 seen=false
