@@ -57,6 +57,10 @@ internal fun auditMedia3Nnedi3Shaders(context: Context, log: (String) -> Unit, f
                 val value = actual.get(channel).toInt() and 255
                 check(value in 103..153) { label + " channel " + channel + "=" + value + ", expected gray 128" }
             }
+            // Do not retain earlier compiled CNNs while the reference/candidate
+            // graph runs. The largest pinned models are deliberately expensive.
+            program.release()
+            programs.remove(program)
             log("PASS " + label + " real GLES shader, " + width + " to " + expected)
         }
         // Compare both production graphs on the same nonuniform image, including
