@@ -82,6 +82,32 @@ class AudioRecoveryPolicyTest {
         assertEquals("aac", serverAudioTarget(options, quad, 6))
     }
 
+    @Test fun serverFallbackRespectsNormalizedLegacyPcmLimits() {
+        val route = AudioRouteCapabilities(pcmChannels = 8, passthrough = setOf("ac3"))
+        val options = AudioOptions(conversionLocation = "server", output = "pcm")
+        for (legacy in listOf(
+            options.copy(channels = "5.1"),
+            options.copy(channels = "7.1", pcmChannelLimit = 6),
+            options.copy(channels = "5.1", forceChannels = 8),
+        )) {
+            assertEquals(6, serverAudioChannels(legacy, route, 8, "aac"))
+            assertEquals(6, videoFallbackAudioChannels(legacy, route, 8))
+            assertEquals("5.1", planAudioOutput(legacy, "truehd", route, "media3", false,
+                sourceChannels = 8).channels)
+        }
+        assertEquals(2, serverAudioChannels(options.copy(channels = "5.1", pcmChannelLimit = 2),
+            route, 8, "aac"))
+        assertEquals(8, serverAudioChannels(options.copy(channels = "7.1"), route, 8, "aac"))
+    }
+
+    @Test fun serverFallbackAndLocalPlannerNormalizeInvalidLegacyOutputConsistently() {
+        val options = AudioOptions(conversionLocation = "server", output = "unknown", localFallback = "legacy")
+        assertFalse(shouldConvertAudioOnServer(options, "truehd", 6, arc, true, sourcePassthrough = false))
+        assertTrue(shouldConvertAudioOnServer(options, "truehd", 6, arc, true, sourcePassthrough = true))
+        assertEquals("ac3", serverAudioTarget(options, arc, 6, sourcePassthrough = true))
+        assertEquals("aac", serverAudioTarget(options, arc, 6, sourcePassthrough = false))
+    }
+
     @Test fun runtimeServerRecoveryIsBoundedAndRespectsFallbackOff() {
         val options = AudioOptions(conversionLocation = "server")
         assertTrue(shouldAttemptServerAudioRecovery(options, true, false, false))
