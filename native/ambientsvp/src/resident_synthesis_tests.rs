@@ -129,6 +129,114 @@ fn coverage_and_sad_masks_match_upstream(){
     }
 }
 
+// Compare the actual packed workgroup cache and its motion differences
+// with the original uncached sampler, including clipped edge blocks.
+#[test]
+#[ignore="requires Vulkan, including Mesa software Vulkan"]
+fn quality_source_cache_matches_direct_samples_and_differences(){
+    let (device,queue)=device();
+    let (width,height)=(38u32,34u32);
+    let extent=wgpu::Extent3d{width,height,depth_or_array_layers:1};
+    let textures:[wgpu::Texture;2]=std::array::from_fn(|direction|{
+        let texture=device.create_texture(&wgpu::TextureDescriptor{
+            label:Some("quality source cache fixture"),size:extent,
+            mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,
+            format:wgpu::TextureFormat::Rgba8Unorm,view_formats:&[],
+            usage:wgpu::TextureUsages::TEXTURE_BINDING|wgpu::TextureUsages::COPY_DST,
+        });
+        let pixels:Vec<u8>=(0..width*height*4).map(|i|
+            ((i*73+i/13*17+direction as u32*113)%256) as u8).collect();
+        queue.write_texture(wgpu::TexelCopyTextureInfo{texture:&texture,mip_level:0,
+            origin:wgpu::Origin3d::ZERO,aspect:wgpu::TextureAspect::All},
+            &pixels,wgpu::TexelCopyBufferLayout{offset:0,bytes_per_row:Some(width*4),
+                rows_per_image:Some(height)},extent);
+        texture
+    });
+    let views=textures.each_ref().map(|t|t.create_view(&Default::default()));
+    for (mode,flags) in [(0,0),(0,0x30000),(0,0x40000),(3,0x40000)]{
+        for (block,pel,filter) in [(8,1,0),(16,2,1),(32,4,2)]{
+            for chroma in [0,1]{
+                let t=ResidentTuning{block,overlap:0,pel,radius:4,satd:1,chroma,
+                    lambda:64,pnew:50,scene:50,artifacts:2};
+                let mut weights=ResidentSearchWeights::legacy(t);weights.filter=filter;
+                let mut source=quality_source(mode,t,weights).unwrap();
+                source.push_str(r#"
+@compute @workgroup_size(64)
+fn cache_probe(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32){
+    let origin=vec2i(select(0u,geometry.x-2u,g.x!=0u),
+        select(0u,geometry.y-2u,g.y!=0u));
+    let reverse=g.z!=0u;
+    cache_source(origin,reverse,lane);
+    let samples=BLOCK*BLOCK+select(0,2*(BLOCK/2)*(BLOCK/2),CHROMA);
+    let group=g.x+2u*g.y+4u*g.z;
+    for(var i=lane;i<u32(samples);i+=64u){
+        var plane=0u;
+        var index=i32(i);
+        var side=BLOCK;
+        var start=origin;
+        let luma=BLOCK*BLOCK;
+        if index>=luma{
+            let area=(BLOCK/2)*(BLOCK/2);
+            index-=luma;
+            plane=1u+u32(index/area);
+            index%=area;
+            side=BLOCK/2;
+            start=origin/2;
+        }
+        let offset=vec2i(index%side,index/side);
+        let point=start+offset;
+        let size=vec2i(geometry.xy)/select(1,2,plane!=0u);
+        var reference=0;
+        var delta=0;
+        let mv=vec2i(-3,5);
+        if all(point<size){
+            reference=code(point*PEL,plane,reverse);
+            let v=select(mv,mv>>vec2u(1u),plane!=0u);
+            delta=reference-code(point*PEL+v,plane,!reverse);
+        }
+        fields[group*u32(samples)+i]=vec4i(cached_source(offset,plane),reference,
+            diff(start,offset,mv,plane,reverse),delta);
+    }
+}
+"#);
+                let module=device.create_shader_module(wgpu::ShaderModuleDescriptor{
+                    label:None,source:wgpu::ShaderSource::Wgsl(source.into())});
+                let p=pipeline(&device,&module,None,"cache_probe");
+                let samples=block*block+if chroma!=0{2*(block/2)*(block/2)}else{0};
+                let size=u64::from(samples)*8*16;
+                let output=device.create_buffer(&wgpu::BufferDescriptor{label:None,size,
+                    usage:wgpu::BufferUsages::STORAGE|wgpu::BufferUsages::COPY_SRC,mapped_at_creation:false});
+                let uniform=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{
+                    label:None,contents:&bytes(&[width as i32,height as i32,0,flags]),
+                    usage:wgpu::BufferUsages::UNIFORM});
+                let bind=device.create_bind_group(&wgpu::BindGroupDescriptor{label:None,
+                    layout:&p.get_bind_group_layout(0),entries:&[
+                        wgpu::BindGroupEntry{binding:0,resource:wgpu::BindingResource::TextureView(&views[0])},
+                        wgpu::BindGroupEntry{binding:1,resource:wgpu::BindingResource::TextureView(&views[0])},
+                        wgpu::BindGroupEntry{binding:2,resource:wgpu::BindingResource::TextureView(&views[0])},
+                        wgpu::BindGroupEntry{binding:3,resource:wgpu::BindingResource::TextureView(&views[1])},
+                        wgpu::BindGroupEntry{binding:4,resource:wgpu::BindingResource::TextureView(&views[1])},
+                        wgpu::BindGroupEntry{binding:5,resource:wgpu::BindingResource::TextureView(&views[1])},
+                        wgpu::BindGroupEntry{binding:6,resource:output.as_entire_binding()},
+                        wgpu::BindGroupEntry{binding:7,resource:uniform.as_entire_binding()},
+                    ]});
+                let mut encoder=device.create_command_encoder(&Default::default());
+                {
+                    let mut pass=encoder.begin_compute_pass(&Default::default());
+                    pass.set_pipeline(&p);pass.set_bind_group(0,&bind,&[]);
+                    pass.dispatch_workgroups(2,2,2);
+                }
+                let actual=read(&device,&queue,encoder,&output,size);
+                assert_eq!(actual.len(),(samples*8*4) as usize);
+                for (i,pair) in actual.chunks_exact(4).enumerate(){
+                    assert_eq!(pair[0],pair[1],"cache mode={mode} flags={flags} block={block} pel={pel} chroma={chroma} sample={i}");
+                    assert_eq!(pair[2],pair[3],"difference mode={mode} flags={flags} block={block} pel={pel} chroma={chroma} sample={i}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 #[ignore="requires Vulkan, including Mesa software Vulkan"]
 fn all_synthesis_equations_match_reference(){
