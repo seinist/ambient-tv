@@ -3,6 +3,7 @@ package com.ambient.tv.ui.player
 import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.data.local.VideoImageCatalog
 import kotlinx.serialization.json.Json
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,6 +60,31 @@ class Media3FsrcnnxTest {
             val last = media3FsrcnnxFragment(passes.last())
             assertTrue(last.contains("uniform sampler2D uSUBCONV1;"))
         }
+    }
+
+    @Test fun fusedFirstLayerSharesEveryTapWithoutReorderingAnyWeights() {
+        val resources = requireNotNull(File("src/main/res/raw").listFiles())
+            .filter { it.name.startsWith("quality_fsrcnnx") && it.name.endsWith(".glsl") }
+        assertEquals(2, resources.size)
+        for (file in resources) {
+            val passes = requireNotNull(media3FsrcnnxPasses(file.readText()))
+            val (count, shader) = requireNotNull(media3FsrcnnxFusedFeatures(passes))
+            assertEquals(if (passes.size == 14) 2 else 4, count)
+            assertEquals(25, Regex("sampleY = inputLuma").findAll(shader).count())
+            assertEquals(1, Regex("texture\\(uLUMA,").findAll(shader).count())
+            for (i in 0 until count) {
+                val original = passes[i].body.lineSequence().filter { it.startsWith("res += ") }
+                    .map { it.substringBefore(" * float") }.toList()
+                val generated = shader.lineSequence().filter { it.startsWith("res" + i + " += ") }
+                    .map { it.substringBefore(" * sampleY").replaceFirst("res" + i, "res") }.toList()
+                assertEquals(original, generated)
+                assertEquals(25, original.size)
+            }
+            val changed = passes.toMutableList()
+            changed[0] = changed[0].copy(body = changed[0].body.replaceFirst("vec2(-2,-2)", "vec2(-2,-1)"))
+            assertNull(media3FsrcnnxFusedFeatures(changed))
+        }
+        assertNull(media3FsrcnnxFusedFeatures(requireNotNull(media3FsrcnnxPasses(model(14)))))
     }
 
     @Test fun invalidBindOrderOrMalformedShaderFailsClosed() {

@@ -3,6 +3,8 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
+import android.opengl.GLES20
+import android.opengl.GLES30
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
@@ -91,6 +93,102 @@ float inputLuma(vec2 uv) {
     append("void main() { gl_FragColor = cnnHook(); }\n")
 }
 
+/** Strictly recognize the pinned first layer. No approximation, reordered sums or
+ * intermediate luma quantization: each tap is shared before the original FP16 outputs.
+ * Unexpected model syntax cannot enter this candidate path.
+ */
+internal fun media3FsrcnnxFusedFeatures(passes: List<Media3FsrcnnxPass>): Pair<Int, String>? {
+    val count = when (passes.size) { 14 -> 2; 26 -> 4; else -> return null }
+    val number = """-?\d+\.\d+"""
+    val weights = """($number,$number,$number,$number)"""
+    val biasPattern = Regex("""vec4 res = vec4\($weights\);""")
+    val tapPattern = Regex("""res \+= vec4\($weights\) \* float\(LUMA_texOff\(vec2\((-?\d+),(-?\d+)\)\)\);""")
+    val biases = ArrayList<String>(count)
+    val terms = ArrayList<List<String>>(count)
+    for (i in 0 until count) {
+        val pass = passes[i]
+        if (pass.bindings != listOf("LUMA") || pass.save != "FEATURE" + (i + 1) ||
+            pass.description != "feature map " + (i + 1)) return null
+        val lines = pass.body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (lines.size != 30 || lines[0] != "vec4 hook()" || lines[1] != "{" ||
+            lines[28] != "return res;" || lines[29] != "}") return null
+        biases += biasPattern.matchEntire(lines[2])?.groupValues?.get(1) ?: return null
+        val coefficients = ArrayList<String>(25)
+        for (tap in 0 until 25) {
+            val m = tapPattern.matchEntire(lines[3 + tap]) ?: return null
+            if (m.groupValues[2].toIntOrNull() != tap / 5 - 2 ||
+                m.groupValues[3].toIntOrNull() != tap % 5 - 2) return null
+            coefficients += m.groupValues[1]
+        }
+        terms += coefficients
+    }
+    val fragment = buildString {
+        // Reuse the reference's RGB sampling/encoding helper verbatim, translated to ES3.
+        append(media3FsrcnnxFragment(passes.first()).substringBefore("#define")
+            .replace("#version 100", "#version 300 es")
+            .replace("varying vec2", "in vec2").replace("texture2D(", "texture("))
+        for (i in 0 until count) {
+            append("layout(location = ").append(i).append(") out vec4 feature").append(i).append(";\n")
+        }
+        append("void main() {\n")
+        for (i in 0 until count) {
+            append("vec4 res").append(i).append(" = vec4(").append(biases[i]).append(");\n")
+        }
+        // Keep only one sample live at a time; each accumulator follows its original tap order.
+        append("float sampleY;\n")
+        for (tap in 0 until 25) {
+            append("sampleY = inputLuma(vTexSamplingCoord + vec2(")
+                .append(tap / 5 - 2).append(",").append(tap % 5 - 2).append(") / uInputSize);\n")
+            for (i in 0 until count) {
+                append("res").append(i).append(" += vec4(").append(terms[i][tap])
+                    .append(") * sampleY;\n")
+            }
+        }
+        for (i in 0 until count) append("feature").append(i).append(" = res").append(i).append(";\n")
+        append("}\n")
+    }
+    return count to fragment
+}
+
+/** Candidate MRT FBO owns no textures. Only the draw binding changes, even on failure. */
+private fun media3FsrcnnxFeatureFbo(textures: IntArray): Int {
+    require(textures.size in 2..4 && textures.distinct().size == textures.size)
+    val target = GLES30.GL_DRAW_FRAMEBUFFER
+    val previous = IntArray(1)
+    val name = IntArray(1)
+    GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, previous, 0)
+    GlUtil.checkGlError()
+    try {
+        GLES20.glGenFramebuffers(1, name, 0)
+        GlUtil.checkGlError()
+        check(name[0] != 0)
+        try {
+            GLES20.glBindFramebuffer(target, name[0])
+            val attachments = IntArray(textures.size) { GLES20.GL_COLOR_ATTACHMENT0 + it }
+            for (i in textures.indices) {
+                GLES20.glFramebufferTexture2D(target, attachments[i], GLES20.GL_TEXTURE_2D, textures[i], 0)
+            }
+            GLES30.glDrawBuffers(attachments.size, attachments, 0)
+            GlUtil.checkGlError()
+            check(GLES20.glCheckFramebufferStatus(target) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                "FSRCNNX feature MRT framebuffer incomplete"
+            }
+        } catch (failure: Throwable) {
+            media3ShaderRollback(failure) {
+                GLES20.glBindFramebuffer(target, previous[0])
+                GlUtil.checkGlError()
+            }
+            throw failure
+        }
+        GLES20.glBindFramebuffer(target, previous[0])
+        GlUtil.checkGlError()
+        return name[0]
+    } catch (failure: Throwable) {
+        if (name[0] != 0) media3ShaderRollback(failure) { GlUtil.deleteFbo(name[0]) }
+        throw failure
+    }
+}
+
 /** Match MPV's 1.3x guard, but cap expensive fragment CNNs until device audits qualify them. */
 internal fun media3FsrcnnxBudgetAllows(
     scaler: String, width: Int, height: Int, outputWidth: Int, outputHeight: Int, fps: Float,
@@ -114,6 +212,8 @@ internal class Media3FsrcnnxEffect(
     private val outputHeight: Int,
     // The existing device audit compares the original RGBA target to the preferred luma target.
     private val preferRedPrediction: Boolean = true,
+    // Qualification-only until same-device pixel parity and sustained GPU gain are established.
+    private val preferFusedFeatures: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) ==
@@ -127,7 +227,7 @@ internal class Media3FsrcnnxEffect(
         val source = context.resources.openRawResource(resource).bufferedReader().use { it.readText() }
         val passes = media3FsrcnnxPasses(source)
             ?: throw VideoFrameProcessingException("Invalid FSRCNNX shader: " + key)
-        return Media3FsrcnnxShaderProgram(passes, outputWidth, outputHeight, preferRedPrediction)
+        return Media3FsrcnnxShaderProgram(passes, outputWidth, outputHeight, preferRedPrediction, preferFusedFeatures)
     }
 }
 
@@ -136,6 +236,7 @@ internal class Media3FsrcnnxShaderProgram(
     private val targetWidth: Int,
     private val targetHeight: Int,
     private val preferRedPrediction: Boolean,
+    preferFusedFeatures: Boolean = false,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
     private val texturePasses = passes.map { Media3TexturePass(it.bindings, it.save) }
     private val textureSlots = media3TextureSlotPlan(texturePasses)
@@ -143,9 +244,19 @@ internal class Media3FsrcnnxShaderProgram(
     private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
     private val shaderResources = Media3ShaderResources()
     private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
-    private val programs: List<Media3GraphPass> = shaderResources.build {
+    private val fused = if (preferFusedFeatures) {
+        check(media3CurrentGlCapabilities().es3) { "FSRCNNX MRT needs GLES3" }
+        requireNotNull(media3FsrcnnxFusedFeatures(passes)) { "Unrecognized FSRCNNX feature layer" }
+    } else null
+    private val fusedCount = fused?.first ?: 0
+    private val fusedProgram = fused?.let { (_, fragment) ->
+        Media3GraphPass.create(shaderResources, vertices, fragment, listOf("uLUMA"),
+            booleanArrayOf(true), vertex = NNEDI3_VERTEX_ES3, sizeName = "uInputSize")
+    }
+    internal val usesFusedFeatures: Boolean get() = fusedProgram != null && featureFbo != 0
+    private val programs: List<Media3GraphPass?> = shaderResources.build {
         passes.mapIndexed { index, pass ->
-            Media3GraphPass.create(this, vertices, media3FsrcnnxFragment(pass), samplerNames[index],
+            if (index < fusedCount) null else Media3GraphPass.create(this, vertices, media3FsrcnnxFragment(pass), samplerNames[index],
                 BooleanArray(inputSlots[index].size) { inputSlots[index][it] < 0 }, sizeName = "uInputSize")
         }
     }
@@ -169,6 +280,7 @@ void main() {
     }
     private val targets = mutableListOf<Media3Intermediate>()
     private var prediction: Media3Intermediate? = null
+    private var featureFbo = 0
     // Read only during qualification, after successful configure on this GL thread.
     internal val predictionFormat: Media3IntermediateFormat
         get() = checkNotNull(checkNotNull(prediction).format)
@@ -213,8 +325,17 @@ void main() {
                     allowCompatibleFallback = true)
                 else media3Intermediate(width * 2, height * 2, false, capabilities)
             }, Media3Intermediate::release)
-            for (index in programs.indices) {
-                val program = programs[index]
+            if (fusedProgram != null) {
+                val slots = IntArray(fusedCount) { textureSlots.slotByPass[it] }
+                check(slots.distinct().size == fusedCount)
+                check(slots.all { targets[it].format == Media3IntermediateFormat.RGBA16F })
+                featureFbo = owner.acquire({
+                    media3FsrcnnxFeatureFbo(IntArray(fusedCount) { targets[slots[it]].texture })
+                }, GlUtil::deleteFbo)
+                fusedProgram.configure(width, height)
+            }
+            for (index in fusedCount until programs.size) {
+                val program = checkNotNull(programs[index])
                 program.configure(width, height)
                 for (unit in inputSlots[index].indices) {
                     val slot = inputSlots[index][unit]
@@ -234,12 +355,16 @@ void main() {
         try {
             frameTargets.render(es3) {
                 media3LinearFilter(inputTexId)
-                for (index in programs.indices) {
+                if (fusedProgram != null) {
+                    focus(featureFbo, width, height)
+                    fusedProgram.draw(inputTexId)
+                }
+                for (index in fusedCount until programs.size) {
                     val last = index == passes.lastIndex
                     val out = if (last) checkNotNull(prediction) else targets[textureSlots.slotByPass[index]]
                     focus(out.fbo,
                         if (last) width * 2 else width, if (last) height * 2 else height)
-                    programs[index].draw(inputTexId)
+                    checkNotNull(programs[index]).draw(inputTexId)
                 }
                 output()
                 media3LinearFilter(checkNotNull(prediction).texture)
@@ -255,6 +380,7 @@ void main() {
         targetResources = null
         targets.clear()
         prediction = null
+        featureFbo = 0
         old?.release()
     }
 

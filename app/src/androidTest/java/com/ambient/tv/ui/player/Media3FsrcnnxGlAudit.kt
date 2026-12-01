@@ -46,6 +46,9 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             programs += program
             val size = program.configure(width, width)
             val predictionFormat = (program as? Media3FsrcnnxShaderProgram)?.predictionFormat
+            if (label.endsWith("MRT candidate")) {
+                check((program as Media3FsrcnnxShaderProgram).usesFusedFeatures)
+            }
             check(size.width == expected && size.height == expected) {
                 label + " output " + size.width + "x" + size.height + ", expected " + expected
             }
@@ -124,6 +127,22 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                     log("SKIP $key R16F prediction qualification: reference=$referenceFormat candidate=$candidateFormat")
                 }
             }
+            if (es3) {
+                for (key in listOf("fsrcnnx8", "fsrcnnx16")) {
+                    for ((sourceSize, outputSize) in listOf(17 to 31, 16 to 32)) {
+                        val reference = execute("$key separate feature reference",
+                            Media3FsrcnnxEffect(key, outputSize, outputSize, preferRedPrediction = false),
+                            sourceSize, outputSize, patterned = true)
+                        val candidate = execute("$key MRT candidate",
+                            Media3FsrcnnxEffect(key, outputSize, outputSize, preferRedPrediction = false,
+                                preferFusedFeatures = true), sourceSize, outputSize, patterned = true)
+                        check(reference.second == candidate.second && reference.first.contentEquals(candidate.first)) {
+                            "$key feature MRT changed output pixels"
+                        }
+                        log("PASS $key feature MRT parity: $sourceSize to $outputSize")
+                    }
+                }
+            } else log("SKIP FSRCNNX feature MRT: needs GLES3")
             // Use the same offset viewport and independent read-FBO checks for the
             // remaining fragment scalers, including the no-intermediate fast paths.
             execute("Mitchell separable", Media3KernelEffect("mitchell", 32, 32), 16, 32)
