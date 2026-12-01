@@ -57,7 +57,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -465,6 +464,28 @@ internal fun preferCachedTmdbCardVariant(context: android.content.Context, url: 
 }
 private val BackdropArtworkKeys = ArtworkMemoryKeyIndex(maxModels = 64)
 
+/**
+ * Source settings are shared, but a card only needs its resolved account-scoped address.
+ * Keep the initial lookup synchronous on model/header changes (no frame using an old
+ * account's cache identity); equal addresses suppress unrelated source invalidation.
+ */
+@Composable
+private fun rememberArtworkAddress(
+    model: Any?,
+    headers: Map<String, String>,
+    refresh: com.ambient.tv.network.MediaArtworkRefresh?,
+): com.ambient.tv.network.MediaArtworkAddress? {
+    val url = model as? String ?: return null
+    if (refresh == null) return null
+    val address = remember(url, headers, refresh) { mutableStateOf(refresh.address(url, headers)) }
+    LaunchedEffect(url, headers, refresh) {
+        // StateFlow replays the current version, including changes between the initial
+        // lookup and collector start. The resolver itself verifies the source version.
+        refresh.sources.collect { address.value = refresh.address(url, headers) }
+    }
+    return address.value
+}
+
 /** Only the edited URLs restart their requests; ordinary frames/progress never emit here. */
 @Composable
 internal fun rememberArtworkRefresh(
@@ -543,10 +564,7 @@ fun ArtworkImage(
     val network = rememberArtworkNetworkAccess(currentModel, effectiveHeaders)
     val headerKey = remember(effectiveHeaders) { com.ambient.tv.network.mediaArtworkHeadersKey(effectiveHeaders) }
     val refresh = (context.applicationContext as? com.ambient.tv.AmbientTvApplication)?.mediaArtworkRefresh
-    val sourceVersion = refresh?.sources?.collectAsState()?.value
-    val address = remember(currentModel, effectiveHeaders, sourceVersion, refresh) {
-        (currentModel as? String)?.let { refresh?.address(it, effectiveHeaders) }
-    }
+    val address = rememberArtworkAddress(currentModel, effectiveHeaders, refresh)
     val cacheIdentity = address?.let { refresh?.cachedIdentity(it) }
     val refreshRevision = rememberArtworkRefresh(currentModel, refresh, address)
     val hasModel = currentModel != null && (sharpModel == null || sharpKey != null)
@@ -810,10 +828,7 @@ fun CrossfadeBackdropImage(
     val effectiveHeaders = remember(normalized, headers) { artworkHeadersForModel(normalized, headers) }
     val headerKey = remember(effectiveHeaders) { com.ambient.tv.network.mediaArtworkHeadersKey(effectiveHeaders) }
     val refresh = (context.applicationContext as? com.ambient.tv.AmbientTvApplication)?.mediaArtworkRefresh
-    val sourceVersion = refresh?.sources?.collectAsState()?.value
-    val address = remember(normalized, effectiveHeaders, sourceVersion, refresh) {
-        (normalized as? String)?.let { refresh?.address(it, effectiveHeaders) }
-    }
+    val address = rememberArtworkAddress(normalized, effectiveHeaders, refresh)
     val scope = address?.scope ?: headerKey
     val refreshRevision = rememberArtworkRefresh(normalized, refresh, address)
     val network = rememberArtworkNetworkAccess(normalized, effectiveHeaders)
