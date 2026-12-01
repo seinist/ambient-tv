@@ -87,13 +87,15 @@ internal fun rememberTvhLiveClock(sourceUrl: String, anchor: Long?): State<TvhLi
     fun sample() = tvhLiveClockSample(anchor, System.currentTimeMillis(), LiveTimeshift.current)
     // Reset synchronously when the anchor/source changes: never retain the previous
     // channel's sampled buffer edge for the first frame of a zap or timeshift seek.
-    var clock = remember(sourceUrl, anchor) { mutableStateOf(sample()) }
+    val clock = remember(sourceUrl, anchor) { mutableStateOf(sample()) }
     LaunchedEffect(sourceUrl, anchor) {
         while (true) {
             val now = System.currentTimeMillis()
             clock.value = tvhLiveClockSample(anchor, now, LiveTimeshift.current)
-            kotlinx.coroutines.delay(1000L - Math.floorMod(now, 1000L))
+            kotlinx.coroutines.delay(tvhLiveClockDelayMs(now))
         }
     }
     return clock
 }
+
+internal fun tvhLiveClockDelayMs(nowMs: Long): Long = 1_000L - Math.floorMod(nowMs, 1_000L)
