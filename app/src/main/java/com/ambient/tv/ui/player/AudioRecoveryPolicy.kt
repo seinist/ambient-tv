@@ -97,8 +97,9 @@ internal fun shouldAttemptServerAudioRecovery(
 internal fun serverConversionOptions(options: AudioOptions, forceStereoPcm: Boolean, forcedChannelsFailed: Boolean): AudioOptions =
     when {
         forceStereoPcm -> options.copy(output = "pcm", forceChannels = 0, pcmChannelLimit = 2, localAc3 = false)
-        forcedChannelsFailed -> options.withoutForcing().copy(
-            pcmChannelLimit = options.pcmChannelLimit.takeIf { it == 2 || it != options.forceChannels } ?: 0)
+        // Forcing is a minimum capability override, not the independent PCM ceiling.
+        // Match AudioSession.outputPlan(): a rejected override must not widen the user's cap.
+        forcedChannelsFailed -> options.withoutForcing()
         else -> options
     }
 
