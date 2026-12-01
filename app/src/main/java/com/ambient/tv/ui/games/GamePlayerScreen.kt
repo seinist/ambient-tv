@@ -85,9 +85,7 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
-import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -174,8 +172,6 @@ import com.swordfish.libretrodroid.LibretroDroid
 import com.swordfish.libretrodroid.Variable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
 
 /**
@@ -532,12 +528,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Once armed, continue refreshing the native clock even when the user disables matching.
     var displayTimingArmed by remember { mutableStateOf(gameDisplayProfile.active) }
     // Background video position/metadata ticks do not affect the game's display ownership.
-    val displayOwnership = remember {
-        BackgroundPlaybackSession.snapshot.map { it.active || it.replacingSource }.distinctUntilChanged()
-    }
-    val videoOwnsDisplay by displayOwnership.collectAsState(
-        initial = BackgroundPlaybackSession.snapshot.value.let { it.active || it.replacingSource },
-    )
+    val videoOwnsDisplay by rememberGameDisplayOwnership(BackgroundPlaybackSession.snapshot)
     /** The native Vulkan image format, not merely the user's requested graphics mode. */
     var vulkanFrameStatus by remember(session) { mutableStateOf(GameVulkanFrameStatus()) }
     var softwareFramebufferStatus by remember(session) { mutableIntStateOf(0) }
@@ -575,9 +566,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val rewindHistoryState = remember { mutableStateOf(GameRewindHistory()) }
     var rewindHistory by rewindHistoryState
     // Native history grows at 4 Hz, but the running core only needs its availability.
-    val rewindHistoryAvailable by remember(rewindHistoryState) {
-        derivedStateOf(structuralEqualityPolicy()) { rewindHistoryState.value.available }
-    }
+    val rewindHistoryAvailable by rememberGameRewindAvailable(rewindHistoryState)
     var rewindFps by remember { mutableStateOf(60.0) }
     /** Paused timeline seek: requested and natively shown distance before live (0 = live). */
     var rewindSeekTargetMs by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
@@ -639,7 +628,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         rewindShownFrames = rewindSeekShownFrames,
         // Exact endpoint eligibility matters in the paused menu and its panels.
         // During gameplay only the Boolean rewind gate is consumed.
-        rewindHistoryFrames = if (menuOpen || panel != null || statesOpen) rewindHistory.historyFrames else 0L,
+        rewindHistoryFrames = gameRewindFramesForChrome(rewindHistoryState, menuOpen || panel != null || statesOpen),
         previewPending = previewPending,
     )
     val latestAvailability by rememberUpdatedState(availability)
@@ -2859,9 +2848,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
 @Composable
 private fun PublishCompanionRewind(input: RetroPadInput, available: Boolean, history: State<GameRewindHistory>) {
-    val seconds by remember(history) {
-        derivedStateOf(structuralEqualityPolicy()) { history.value.seconds }
-    }
+    val seconds by rememberGameRewindSeconds(history)
     SideEffect { CompanionGamepadSession.setRewind(input, available, seconds) }
 }
 
