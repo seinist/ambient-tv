@@ -109,6 +109,30 @@ class Media3FilterRuntimeTest {
         }
     }
 
+    @Test fun precisionBindingPreservesBuiltInsAndDelegatesCustomNoOp() {
+        val builtIns = listOf(
+            androidx.media3.effect.Brightness(0.1f),
+            androidx.media3.effect.Contrast(0.1f),
+            androidx.media3.effect.HslAdjustment.Builder().adjustSaturation(10f).build(),
+            androidx.media3.effect.LanczosResample.scaleToFit(3840, 2160),
+        )
+        builtIns.forEach { effect ->
+            assertSame(effect, media3BindEffectPrecision(effect, true))
+            assertSame(effect, media3BindEffectPrecision(effect, false))
+        }
+        val scaler = Media3CubicScaleEffect(3840, 2160, b = 0f, c = 0.5f)
+        val full = media3BindEffectPrecision(scaler, true) as Media3PrecisionEffect
+        val reduced = media3BindEffectPrecision(scaler, false) as Media3PrecisionEffect
+        assertSame(scaler, full.delegate)
+        assertSame(scaler, reduced.delegate)
+        assertTrue(full.halfFloatPasses)
+        assertFalse(reduced.halfFloatPasses)
+        for ((w, h) in listOf(1920 to 1080, 3840 to 2160, 4000 to 2000)) {
+            assertEquals(scaler.isNoOp(w, h), full.isNoOp(w, h))
+            assertEquals(scaler.isNoOp(w, h), reduced.isNoOp(w, h))
+        }
+    }
+
     private val fixtures = mutableListOf<PlayerFixture>()
 
     private fun sdr(width: Int = 3840, height: Int = 2160, fps: Float = 60f): Format =
@@ -136,7 +160,7 @@ class Media3FilterRuntimeTest {
             enabled = true, sharpening = "cas", deblock = "light", denoise = "medium", deband = "strong",
         ))
 
-        assertTrue(fixture.effects.single().single() is Media3SharpenEffect)
+        assertTrue((fixture.effects.single().single() as Media3PrecisionEffect).delegate is Media3SharpenEffect)
         assertTrue(fixture.processing.effectsActive)
         assertTrue(fixture.processing.gpuPipelineInitialized)
         assertEquals("sharpen CAS", fixture.processing.appliedProcessing().videoFilters)
@@ -153,7 +177,7 @@ class Media3FilterRuntimeTest {
             enabled = true, sharpening = "adaptive", filmGrain = "light",
         ))
 
-        assertTrue(fixture.effects.single().single() is Media3FilmGrainEffect)
+        assertTrue((fixture.effects.single().single() as Media3PrecisionEffect).delegate is Media3FilmGrainEffect)
         assertEquals("film grain light", fixture.processing.appliedProcessing().videoFilters)
         assertEquals(listOf(Media3Stage.Sharpen("adaptive")),
             fixture.processing.filterBudgetExclusions.map { it.stage })
@@ -168,8 +192,8 @@ class Media3FilterRuntimeTest {
 
         val effects = fixture.effects.single()
         assertEquals(2, effects.size)
-        assertTrue(effects[0] is Media3CubicScaleEffect)
-        assertTrue(effects[1] is Media3SharpenEffect)
+        assertTrue((effects[0] as Media3PrecisionEffect).delegate is Media3CubicScaleEffect)
+        assertTrue((effects[1] as Media3PrecisionEffect).delegate is Media3SharpenEffect)
         assertEquals("sharpen CAS", fixture.processing.appliedProcessing().videoFilters)
         assertEquals(media3ScalerLabel("catmull_rom"), fixture.processing.appliedProcessing().upscaler)
         assertNull(fixture.processing.integratedSharpening)
@@ -225,7 +249,7 @@ class Media3FilterRuntimeTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(2, fixture.effects.size)
-        assertTrue(fixture.effects.last().single() is Media3FilmGrainEffect)
+        assertTrue((fixture.effects.last().single() as Media3PrecisionEffect).delegate is Media3FilmGrainEffect)
         assertEquals("film grain light", fixture.processing.appliedProcessing().videoFilters)
         assertEquals(listOf(Media3Stage.Deband("light"), Media3Stage.Sharpen("adaptive")),
             fixture.processing.filterBudgetExclusions.map { it.stage })

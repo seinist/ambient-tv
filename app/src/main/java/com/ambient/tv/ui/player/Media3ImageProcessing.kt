@@ -493,9 +493,9 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         // not recreate shaders, pools or decoder output. Stats/budget still update above.
         if (signature == applied) return
         val scaler = stages.firstNotNullOfOrNull { (it as? Media3Stage.Scale)?.scaler }
-        val effects = fused.map { media3Effect(it.stage, outputWidth, outputHeight, it.gamma) }
-        // Programs are created on the GL thread after setVideoEffects; they read this flag then.
-        Media3ChainPrecision.halfFloatPasses = halfFloat
+        val effects = fused.map {
+            media3BindEffectPrecision(media3Effect(it.stage, outputWidth, outputHeight, it.gamma), halfFloat)
+        }
         applied = signature
         appliedStages = stages
         when (media3ChainTransition(prevActive = effectsActive, nextEmpty = effects.isEmpty(),
@@ -533,7 +533,6 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         rendererScalingRequested = false
         applied = media3EffectiveChainKey(emptyList(), outputWidth, outputHeight, false)
         appliedStages = emptyList()
-        Media3ChainPrecision.halfFloatPasses = false
         restartWithEffects(player, emptyList())
         effectsActive = false
         scalerInChain = null

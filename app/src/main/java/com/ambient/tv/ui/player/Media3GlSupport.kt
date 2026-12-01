@@ -29,11 +29,6 @@ internal fun media3RequireFragmentHighp(what: String) {
 internal fun media3MaxTextureSize(): Int =
     IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
 
-/** Set per applied chain by Media3ImageProcessing; read by every pass on the GL thread. */
-internal object Media3ChainPrecision {
-    @Volatile var halfFloatPasses: Boolean = false
-}
-
 /**
  * Chains of two or more passes keep 16 bit between passes like MPV: Media3 hands SDR passes
  * RGBA8 output textures, so deband, gamma, scaler and sharpen each quantise their result and
@@ -49,7 +44,7 @@ internal fun media3HalfFloatPasses(passCount: Int, lowEndDevice: Boolean, reduce
  * (ES3 context, which DefaultVideoFrameProcessor creates first and only falls back from).
  */
 internal fun media3IntermediatePrecision(useHdr: Boolean): Boolean =
-    useHdr || (Media3ChainPrecision.halfFloatPasses && media3HalfFloatRenderable())
+    Media3EffectPrecision.resolve(useHdr, ::media3HalfFloatRenderable)
 
 /** Immutable capability snapshot for one allocation batch on the current GL thread. */
 internal data class Media3GlCapabilities(
