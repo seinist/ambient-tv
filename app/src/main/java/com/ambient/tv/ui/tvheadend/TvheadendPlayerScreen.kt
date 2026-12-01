@@ -567,7 +567,7 @@ private fun TvheadendPlaybackSurface(
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var playbackState by remember(player) { mutableIntStateOf(player.playbackState) }
     var playWhenReady by remember(player) { mutableStateOf(player.playWhenReady) }
-    val livePosition = remember(player) { mutableLongStateOf(0L) }
+    val livePosition = remember(player, source.url, source.startPositionMs) { mutableLongStateOf(0L) }
     val osdPosition = remember(livePosition, seek, source.isLive) {
         derivedStateOf(structuralEqualityPolicy()) { if (source.isLive) livePosition.longValue else seek.positionMs }
     }
@@ -733,7 +733,7 @@ private fun TvheadendPlaybackSurface(
     }
 
 
-    LaunchedEffect(player, source.isLive) {
+    LaunchedEffect(player, source.isLive, livePosition) {
         while (true) {
             if (source.isLive) livePosition.longValue = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.coerceAtLeast(0L)
