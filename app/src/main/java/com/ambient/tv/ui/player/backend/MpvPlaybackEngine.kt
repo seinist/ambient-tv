@@ -295,6 +295,7 @@ internal class MpvPlaybackEngine(
         renderMeasurementGeneration++
         conversionSampleStarted = 0L
         conversionCounterContinuity.reset()
+        resetResidentVideoWatch()
     }
 
     private fun noteOutputTransition() {
@@ -377,18 +378,8 @@ internal class MpvPlaybackEngine(
     private var deinterlaceGpuRejected = false
     private var pendingCpuDeinterlaceRestore = false
     private var residentVideoExpected = false
-    private var residentVideoMissingSinceNs = 0L
-    private var residentVideoClock = Double.NaN
-    private var residentQueuedFrames = Double.NaN
-    private var residentAudioClock = Double.NaN
-    private var residentClockStalledSinceNs = 0L
-    private fun resetResidentVideoWatch() {
-        residentVideoMissingSinceNs = 0L
-        residentVideoClock = Double.NaN
-        residentQueuedFrames = Double.NaN
-        residentAudioClock = Double.NaN
-        residentClockStalledSinceNs = 0L
-    }
+    private val residentVideoWatch = MpvResidentVideoWatch()
+    private fun resetResidentVideoWatch() = residentVideoWatch.reset()
     /** Live field-rate input (50/59.94 fps reported): the deinterlacer runs single-rate. */
     private var deinterlaceSingleRate = false
     /** Method actually in the chain, after reduced-effects mapping. */
@@ -1006,6 +997,7 @@ internal class MpvPlaybackEngine(
         // not source FPS or the requested mode (HDMI switching is asynchronous).
         if (MpvNativeBridge.nativeSetPropertyString(handle, "display-fps-override", refreshRate.toString()) >= 0) {
             outputRefreshRate = refreshRate
+            invalidateRenderMeasurements()
         }
     }
 
@@ -3320,7 +3312,10 @@ internal class MpvPlaybackEngine(
     private fun checkZeroCopy(): Boolean {
         // Copy-back chosen at runtime for a filter/shader is not a zero-copy failure.
         val dynamicHdr = acceleration.residentDynamicHdr
-        if (getPropertyString("hwdec") != (if (dynamicHdr) acceleration.hwdec else MPV_ZERO_COPY_HWDEC)) return false
+        if (getPropertyString("hwdec") != (if (dynamicHdr) acceleration.hwdec else MPV_ZERO_COPY_HWDEC)) {
+            resetResidentVideoWatch()
+            return false
+        }
         val current = getPropertyString("hwdec-current")
         // Unlike the RGB route, a dynamic HDR import can fail on a later scene.
         // Keep checking after the first presented frame and retire the options on fallback.
@@ -3341,44 +3336,27 @@ internal class MpvPlaybackEngine(
         else {
             val missing = getPropertyString("current-tracks/video/id").isNullOrBlank() ||
                 getPropertyString("video-out-params/w").isNullOrBlank()
-            if (missing) {
-                if (residentVideoMissingSinceNs == 0L) residentVideoMissingSinceNs = nowWatch
-                if (nowWatch - residentVideoMissingSinceNs >= 5_000_000_000L && !zeroCopyRetried) {
-                    failZeroCopy("resident_video_missing", remember = false)
-                    return true
-                }
-            } else residentVideoMissingSinceNs = 0L
+            if (residentVideoWatch.observeMissing(nowWatch, missing) && !zeroCopyRetried) {
+                failZeroCopy("resident_video_missing", remember = false)
+                return true
+            }
             val queued = getPropertyDouble("ambient-video-frames", Double.NaN)
-            val video = getPropertyDouble("ambient-video-pts", Double.NaN)
-                .takeIf { it.isFinite() } ?: getPropertyDouble("time-pos", Double.NaN)
-            val audio = getPropertyDouble("audio-pts", Double.NaN)
-            if (queued.isFinite()) {
-                // A video-only source has no independent audio clock. Observe
-                // frames actually queued by the player, with a larger grace
-                // period for low cadence sources and slow startup.
-                if (!residentQueuedFrames.isFinite() || queued != residentQueuedFrames) {
-                    residentQueuedFrames = queued
-                    residentClockStalledSinceNs = nowWatch
-                } else if ((containerFps() ?: 0.0) >= 1.0 &&
-                    nowWatch - residentClockStalledSinceNs >= 10_000_000_000L && !zeroCopyRetried) {
+            if (queued.isFinite() && queued >= 0.0) {
+                // A video-only source has no independent audio clock. Use actual queue
+                // progress without paying for unused PTS queries on every poll.
+                if (residentVideoWatch.observeQueue(nowWatch, queued) && !zeroCopyRetried &&
+                    (containerFps() ?: 0.0) >= 1.0) {
                     failZeroCopy("resident_frame_queue_stalled", remember = false)
                     return true
                 }
-            } else if (video.isFinite() && audio.isFinite()) {
-                if (!residentVideoClock.isFinite() || kotlin.math.abs(video - residentVideoClock) > 0.001 ||
-                    audio < residentAudioClock) {
-                    residentVideoClock = video
-                    residentAudioClock = audio
-                    residentClockStalledSinceNs = nowWatch
-                } else if (audio - residentAudioClock > 2.0 &&
-                    nowWatch - residentClockStalledSinceNs >= 5_000_000_000L && !zeroCopyRetried) {
+            } else {
+                val video = getPropertyDouble("ambient-video-pts", Double.NaN)
+                    .takeIf { it.isFinite() } ?: getPropertyDouble("time-pos", Double.NaN)
+                val audio = getPropertyDouble("audio-pts", Double.NaN)
+                if (residentVideoWatch.observeClocks(nowWatch, video, audio) && !zeroCopyRetried) {
                     failZeroCopy("resident_video_clock_stalled", remember = false)
                     return true
                 }
-            } else {
-                residentVideoClock = Double.NaN
-                residentAudioClock = Double.NaN
-                residentClockStalledSinceNs = 0L
             }
         }
         if (mpvZeroCopyInteropFailed(acceleration, current)) {
