@@ -120,12 +120,13 @@ class AudioMultichannelTest {
         val session = AudioSession(AppPreferences(memoryPreferences()), "mpv", false)
         session.updateRoute(AudioRouteCapabilities(emptySet(), 8, true))
         session.update(session.options.copy(output = "pcm", forceChannels = 6))
-        assertEquals(6, session.outputPcmChannels)
+        // Force is a minimum, not a cap; an eight-channel route remains eight-channel.
+        assertEquals(8, session.outputPcmChannels)
         session.forceStereoPcm = true
         assertEquals(2, session.outputPcmChannels)
         assertEquals("stereo", session.outputPlan().channels)
         session.forceStereoPcm = false
-        assertEquals(6, session.outputPcmChannels)
+        assertEquals(8, session.outputPcmChannels)
     }
 
     @Test fun outputFailuresDoNotFollowToAnotherRenderer() {
