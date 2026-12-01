@@ -46,6 +46,12 @@ new explicitly pinned baseline after integration. `--cache warm-disk` performs a
 warmup, stops the app and removes its warmup CSV before each measured run. Both cache modes
 still include the audit's internal warmup, so neither measures cold first-content latency.
 
+The wrapper removes only the two expected generated APK outputs before each build (refusing
+tracked files or symlink paths), uses `--rerun-tasks --no-build-cache`, requires both new nonempty
+APKs and rechecks the clean pinned checkout after archiving. Use dedicated worktrees with no
+concurrent writers; this prevents accidental reuse of stale ignored APKs but does not attest
+all native/toolchain dependencies or replace a reproducible release build.
+
 ### Staged workflow (prebuilt APKs)
 
 Use `python3 scripts/capture_ui_performance_ab.py --help` for the common arguments.
