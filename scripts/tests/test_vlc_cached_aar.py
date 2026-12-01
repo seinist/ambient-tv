@@ -75,6 +75,49 @@ class VlcCachedAarTest(unittest.TestCase):
                 self.assertIn("ambient_head=" + self.head, lines)
                 self.assertIn("cached_from_head=original", lines)
 
+    def test_recertification_preserves_origin_and_emits_digest_bound_elf_report(self):
+        for abi in ABIS:
+            with self.subTest(abi=abi):
+                self.fixture(abi)
+                report = self.directory / "native-link-elf.txt"
+                self.assertEqual(0, self.verify(abi).returncode)
+                for attempt in range(2):
+                    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                    "commit", "--allow-empty", "-qm", f"recertify {abi} {attempt}"],
+                                   cwd=self.root, check=True)
+                    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.root, text=True).strip()
+                    result = self.verify(abi)
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    lines = self.receipt.read_text().splitlines()
+                    self.assertEqual(["cached_from_head=original"],
+                                     [x for x in lines if x.startswith("cached_from_head=")])
+                    self.assertIn("ambient_head=" + head, lines)
+                    evidence = report.read_text()
+                    self.assertIn("cached_from_head=original", evidence)
+                    self.assertIn("ambient_head=" + head, evidence)
+                    self.assertIn("aar_sha256=" + hashlib.sha256(self.aar.read_bytes()).hexdigest(), evidence)
+                    for name in ("libvlc.so", "libvlcjni.so"):
+                        digest = hashlib.sha256(elf_header(abi)).hexdigest()
+                        self.assertIn(f"===== jni/{abi}/{name} sha256={digest} =====", evidence)
+                    self.assertEqual(2, evidence.count("ELF Header:"))
+                    self.assertEqual(2, evidence.count("Program Headers:"))
+
+    def test_rejects_ambiguous_provenance_before_publication(self):
+        for field in ("ambient_head", "cached_from_head", "source_hash", "toolchain_hash", "aar_sha256"):
+            with self.subTest(field=field):
+                self.fixture("x86")
+                self.assertEqual(0, self.verify("x86").returncode)
+                report = self.directory / "native-link-elf.txt"
+                before_report = report.read_bytes()
+                with self.receipt.open("a") as stream:
+                    stream.write(field + "=ambiguous\n")
+                before = self.receipt.read_bytes()
+                result = self.verify("x86")
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("invalid receipt field: " + field, result.stderr)
+                self.assertEqual(before, self.receipt.read_bytes())
+                self.assertEqual(before_report, report.read_bytes())
+
     def test_rejects_extended_aar_without_svp_bridge(self):
         self.fixture("arm64-v8a", bridge=False)
         result = self.verify("arm64-v8a")

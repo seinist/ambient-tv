@@ -20,16 +20,29 @@ require(abi in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64"), "unsupported ABI")
 root = pathlib.Path("native/vlc-aar/build/experimental")
 receipt = root / "native-link-receipt.txt"
 lines = receipt.read_text().splitlines()
-require("source_hash=" + source_hash in lines, "source identity mismatch")
-require("toolchain_hash=" + toolchain_hash in lines, "toolchain identity mismatch")
+def field(name, *, optional=False):
+    values = [line.split("=", 1)[1] for line in lines if line.startswith(name + "=")]
+    if optional and not values:
+        return None
+    require(len(values) == 1 and bool(values[0]), "invalid receipt field: " + name)
+    return values[0]
+
+
+require(field("source_hash") == source_hash, "source identity mismatch")
+require(field("toolchain_hash") == toolchain_hash, "toolchain identity mismatch")
+# Re-certification must not erase the actual original build HEAD.
+previous_head = field("ambient_head")
+origin = field("cached_from_head", optional=True) or previous_head
 require([x for x in lines if x.startswith("abi=")] == ["abi=" + abi], "ABI mismatch")
 expected = dict((line.split("  ", 1)[1], line.split("  ", 1)[0])
                 for line in lines if "  " in line)
 aar_path = root / "libvlc-vulkan-ahb-experimental.aar"
 with aar_path.open("rb") as stream:
-    require("aar_sha256=" + hashlib.file_digest(stream, "sha256").hexdigest() in lines, "AAR digest mismatch")
+    aar_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    require(field("aar_sha256") == aar_digest, "AAR digest mismatch")
 readelf = shutil.which("llvm-readelf") or shutil.which("readelf")
 require(readelf is not None, "readelf required for native LOAD alignment verification")
+elf_reports = []
 with zipfile.ZipFile(aar_path) as aar, tempfile.TemporaryDirectory(prefix="vlc-aar-elf-") as temp:
     require(aar.testzip() is None, "corrupt ZIP member")
     require(len(aar.namelist()) == len(set(aar.namelist())), "duplicate ZIP members")
@@ -64,10 +77,20 @@ with zipfile.ZipFile(aar_path) as aar, tempfile.TemporaryDirectory(prefix="vlc-a
         headers = subprocess.run([readelf, "--program-headers", "--wide", str(library)],
                                  check=True, capture_output=True, text=True)
         require(valid_load_alignment(headers.stdout), name + " ELF LOAD alignment mismatch")
+        details = subprocess.run([readelf, "--file-header", "--dynamic", "--dyn-syms", "--wide", str(library)],
+                                 check=True, capture_output=True, text=True)
+        elf_reports.append(f"\n===== jni/{abi}/{name} sha256={expected[name]} =====\n"
+                           + headers.stdout + details.stdout)
 head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-origin = next(x.split("=", 1)[1] for x in lines if x.startswith("ambient_head="))
 lines = [x for x in lines if not x.startswith(("ambient_head=", "cached_from_head="))]
 lines.extend(("ambient_head=" + head, "cached_from_head=" + origin))
+# Generate from the same verified members, not from stale build-tree libraries.
+report = root / "native-link-elf.txt"
+report_tmp = report.with_suffix(".tmp")
+report_tmp.write_text(f"abi={abi}\naar_sha256={aar_digest}\nsource_hash={source_hash}\n"
+                      f"toolchain_hash={toolchain_hash}\nambient_head={head}\ncached_from_head={origin}\n"
+                      + "".join(elf_reports))
+report_tmp.replace(report)
 tmp = receipt.with_suffix(".tmp")
 tmp.write_text("\n".join(lines) + "\n")
 tmp.replace(receipt)
