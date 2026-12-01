@@ -1576,7 +1576,7 @@ internal fun TvPlayerSeekBar(
                 }
                 // Keep the playhead outside the clipped progress/shader layer while
                 // its alpha fades in or out. On exit the last drawn position is retained.
-                if (playheadVisual.alpha > 0f) androidx.compose.foundation.Canvas(
+                if (playheadVisual.hasAlpha) androidx.compose.foundation.Canvas(
                     Modifier.matchParentSize(),
                 ) {
                     val played = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
