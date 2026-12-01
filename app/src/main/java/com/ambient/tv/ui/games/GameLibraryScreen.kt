@@ -159,9 +159,13 @@ fun GameLibraryScreen(
     // The route is an initial entry point, not the currently selected chip. Navigation
     // Compose saves this selection with the back stack entry while the player is open.
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
-    var sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
-    var sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
-    val focusedId = sectionFocus[selectedSection]
+    // Keep the existing saveable map format. These maps are main-thread focus memory,
+    // not observable presentation state; publish one revision after updating both.
+    val sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
+    val sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
+    var focusRevision by remember { mutableIntStateOf(0) }
+    val focusedId = remember(selectedSection, focusRevision) { sectionFocus[selectedSection] }
+    val focusedPosition = remember(selectedSection, focusRevision) { sectionPosition[selectedSection] }
     fun selectSection(key: String) {
         if (key == selectedSection) return
         selectedSection = key
@@ -203,12 +207,18 @@ fun GameLibraryScreen(
     val sectionReady = state.section == selectedSection && state.ready
     val games = state.games.takeIf { sectionReady }.orEmpty()
     val focusSection = selectedSection
-    val gamePositions = remember(games) { games.mapIndexed { index, game -> game.fileId to index }.toMap() }
+    val gamePositions = remember(games) {
+        HashMap<String, Int>(games.size).apply {
+            games.forEachIndexed { index, game -> put(game.fileId, index) }
+        }
+    }
     fun rememberFocus(id: String?) {
         if (focusSection != selectedSection || id == null) return
         val index = gamePositions[id] ?: return
-        if (sectionFocus[focusSection] != id) sectionFocus = HashMap(sectionFocus).apply { put(focusSection, id) }
-        if (sectionPosition[focusSection] != index) sectionPosition = HashMap(sectionPosition).apply { put(focusSection, index) }
+        if (sectionFocus[focusSection] == id && sectionPosition[focusSection] == index) return
+        sectionFocus[focusSection] = id
+        sectionPosition[focusSection] = index
+        focusRevision++
     }
     // Like the other libraries: entering from the sidebar or changing section, view or sort lands
     // on the remembered or first game, not on the header chips.
@@ -223,7 +233,7 @@ fun GameLibraryScreen(
     androidx.compose.runtime.SideEffect { if (!matchesReturnContext) returnDismissed = true }
     val returned = event.takeIf { matchesReturnContext && !returnDismissed }
     val fallbackGame = games.getOrNull(com.ambient.tv.ui.games.gameBrowseFocusIndex(
-        games.size, focusedId?.let(gamePositions::get), sectionPosition[selectedSection],
+        games.size, focusedId?.let(gamePositions::get), focusedPosition,
     ))
     val returnReady = sectionReady && state.query == searchText
     val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
@@ -320,6 +330,7 @@ fun GameLibraryScreen(
                     games = games, view = state.view, section = state.section, sortKey = state.sortKey,
                     gridColumns = state.gridColumns, listRows = state.listRows, controls = controls,
                     focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
+                    gamePositions = gamePositions,
                     listState = listState, gridState = gridState, rowsState = rowsState,
                     onSelect = { rememberFocus(it.fileId); onSelect(it) },
                     onOpenDetails = { rememberFocus(it.fileId); onOpenDetails(it) }, onFavorite = model::favorite,
@@ -473,6 +484,7 @@ internal fun GameLibraryGames(
     rowKey: (LibraryGame) -> String = { it.systemId },
     rowTitle: (String) -> String = { GameSystems.byId(it)?.name ?: it },
     showSystem: Boolean = GameSystems.byId(section) == null,
+    gamePositions: Map<String, Int>? = null,
 ) {
     val scope = rememberCoroutineScope()
     val handheld = LocalHandheldUi.current
@@ -500,10 +512,19 @@ internal fun GameLibraryGames(
         if (cinematic || rows) groupedKeys else listOf(null to gameIds)
     }
     com.ambient.tv.ui.common.BrowseFocusRefreshRecovery(refreshRows)
-    val alphabet = remember(games, section, view, sortKey) {
-        if (section == "recent" || rows || cinematic || sortKey != "name") emptyList()
-        else games.map { gameIndexLetter(it.title) }.distinct()
+    val alphabetPositions = remember(games, section, view, sortKey) {
+        if (section == "recent" || rows || cinematic || sortKey != "name") emptyMap()
+        else buildMap {
+            games.forEachIndexed { index, game -> putIfAbsent(gameIndexLetter(game.title), index) }
+        }
     }
+    val alphabet = remember(alphabetPositions) { alphabetPositions.keys.toList() }
+    // Screen callers already own the ID index. Preserve first-match behavior for
+    // unexpected duplicate IDs and callers without an index.
+    val focusedGame = if (focusedId == null) null
+        else if (gamePositions != null && gamePositions.size == games.size)
+            games.getOrNull(gamePositions[focusedId] ?: -1)
+        else games.firstOrNull { it.fileId == focusedId }
         val firstFocus = remember(section, view) { FocusRequester() }
         // Keep geometry fixed for this result set while background artwork finishes.
         // Existing local dimensions are already present in the initial query.
@@ -515,8 +536,7 @@ internal fun GameLibraryGames(
         val rowArtworkHeight = (148f * 8f / gridColumns.coerceAtLeast(1)).coerceIn(96f, 216f).dp
         GameLibraryAlphabetLayout(
             letters = alphabet,
-            selectedLetter = games.firstOrNull { it.fileId == focusedId }
-                ?.let { gameIndexLetter(it.title) },
+            selectedLetter = focusedGame?.let { gameIndexLetter(it.title) },
             visibleLetter = {
                 val index = if (list) listState.firstVisibleItemIndex else gridState.firstVisibleItemIndex
                 games.getOrNull(index)?.let { gameIndexLetter(it.title) }
@@ -527,7 +547,7 @@ internal fun GameLibraryGames(
                     ?: runCatching { firstFocus.requestFocus() }
             },
             onSelect = { letter ->
-                val index = games.indexOfFirst { gameIndexLetter(it.title) == letter }
+                val index = alphabetPositions[letter] ?: -1
                 if (index >= 0) {
                     alphabetJumpJob?.cancel()
                     alphabetJumpJob = scope.launch {
@@ -586,7 +606,7 @@ internal fun GameLibraryGames(
                     items(grouped, key = { it.first }) { (system, entries) ->
                         Column {
                             if (cinematic) {
-                                val selected = entries.firstOrNull { it.fileId == focusedId } ?: entries.firstOrNull()
+                                val selected = focusedGame ?: entries.firstOrNull()
                                 if (selected != null) GameCinematicPreview(selected)
                             } else ContentSectionHeader(rowTitle(system), sectionKey = system)
                             GameLibraryCoverRow(entries, rowArtworkHeight, system, rowFocus = rowFocus, landscape = landscape) { game, tileModifier, slotRatio ->

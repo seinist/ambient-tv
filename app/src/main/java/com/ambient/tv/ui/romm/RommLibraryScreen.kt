@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,9 +71,13 @@ fun RommLibraryScreen(
     val itemRequests = remember { mutableMapOf<String, FocusRequester>() }
 
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
-    var sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
-    var sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
-    val focusedId = sectionFocus[selectedSection]
+    // Keep the existing saveable map format. These maps are main-thread focus memory,
+    // not observable presentation state; publish one revision after updating both.
+    val sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
+    val sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
+    var focusRevision by remember { mutableIntStateOf(0) }
+    val focusedId = remember(selectedSection, focusRevision) { sectionFocus[selectedSection] }
+    val focusedPosition = remember(selectedSection, focusRevision) { sectionPosition[selectedSection] }
     fun selectSection(key: String) {
         if (key == selectedSection) return
         selectedSection = key
@@ -89,12 +94,18 @@ fun RommLibraryScreen(
     val sectionReady = library.section == selectedSection && library.ready
     val games = library.games.takeIf { sectionReady }.orEmpty()
     val focusSection = selectedSection
-    val gamePositions = remember(games) { games.mapIndexed { index, game -> game.fileId to index }.toMap() }
+    val gamePositions = remember(games) {
+        HashMap<String, Int>(games.size).apply {
+            games.forEachIndexed { index, game -> put(game.fileId, index) }
+        }
+    }
     fun rememberFocus(id: String?) {
         if (focusSection != selectedSection || id == null) return
         val index = gamePositions[id] ?: return
-        if (sectionFocus[focusSection] != id) sectionFocus = HashMap(sectionFocus).apply { put(focusSection, id) }
-        if (sectionPosition[focusSection] != index) sectionPosition = HashMap(sectionPosition).apply { put(focusSection, index) }
+        if (sectionFocus[focusSection] == id && sectionPosition[focusSection] == index) return
+        sectionFocus[focusSection] = id
+        sectionPosition[focusSection] = index
+        focusRevision++
     }
     com.ambient.tv.ui.common.BrowseFocusContentIdentity(
         listOf(selectedSection, library.query, library.view, library.sortKey, library.sortDescending), restoreInitialTarget = true,
@@ -107,7 +118,7 @@ fun RommLibraryScreen(
     androidx.compose.runtime.SideEffect { if (!matchesReturnContext) returnDismissed = true }
     val returned = event.takeIf { matchesReturnContext && !returnDismissed }
     val fallbackGame = games.getOrNull(com.ambient.tv.ui.games.gameBrowseFocusIndex(
-        games.size, focusedId?.let(gamePositions::get), sectionPosition[selectedSection],
+        games.size, focusedId?.let(gamePositions::get), focusedPosition,
     ))
     val returnReady = sectionReady && library.query == searchText
     val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
@@ -167,6 +178,7 @@ fun RommLibraryScreen(
                 games = games, view = library.view, section = library.section, sortKey = library.sortKey,
                 gridColumns = library.gridColumns, listRows = library.listRows, controls = controls,
                 focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
+                gamePositions = gamePositions,
                 listState = listState, gridState = gridState, rowsState = rowsState,
                 onSelect = { rememberFocus(it.fileId); onSelect(it) },
                 onOpenDetails = { rememberFocus(it.fileId); onOpenDetails(it) }, onFavorite = model::favorite,
