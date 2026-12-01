@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,8 +46,10 @@ class AmbientScreensaverLightsTest {
         val secondary = Color(0xFF31CAA6)
         rule.setContent {
             val b = brightness.floatValue
-            Box {
-                if (reference.value) Canvas(Modifier.size(180.dp, 100.dp).background(Color.Black).testTag("reference")) {
+            Box(Modifier.testTag("comparison")) {
+                Canvas(Modifier.size(180.dp, 100.dp).drawWithContent {
+                    if (reference.value) drawContent()
+                }.background(Color.Black).testTag("reference")) {
                     val t = phase.floatValue
                     drawRect(Color(0xFF080B10).copy(alpha = b))
                     val p1 = Offset(size.width * (0.28f + 0.14f * sin(t)), size.height * (0.42f + 0.18f * cos(t)))
@@ -67,7 +70,9 @@ class AmbientScreensaverLightsTest {
                     ), radius = r2, center = p2)
                     drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.40f)))
                 }
-                else Box(Modifier.size(180.dp, 100.dp).background(Color.Black).testTag("candidate")
+                Box(Modifier.size(180.dp, 100.dp).drawWithContent {
+                    if (!reference.value) drawContent()
+                }.background(Color.Black).testTag("candidate")
                     .ambientScreensaverLights(primary, secondary, b) { phase.floatValue })
             }
         }
@@ -75,9 +80,9 @@ class AmbientScreensaverLightsTest {
             // Rasterizer dithering can depend on absolute screen coordinates. Compare
             // both implementations at the same origin and phase, not adjacent canvases.
             rule.runOnIdle { phase.floatValue = t; brightness.floatValue = b; reference.value = true }
-            val a = rule.onNodeWithTag("reference").captureToImage().toPixelMap()
+            val a = rule.onNodeWithTag("comparison").captureToImage().toPixelMap()
             rule.runOnIdle { reference.value = false }
-            val c = rule.onNodeWithTag("candidate").captureToImage().toPixelMap()
+            val c = rule.onNodeWithTag("comparison").captureToImage().toPixelMap()
             assertEquals(a.width, c.width)
             assertEquals(a.height, c.height)
             for (y in 0 until a.height) for (x in 0 until a.width) {
