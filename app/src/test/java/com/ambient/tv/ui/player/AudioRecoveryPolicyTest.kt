@@ -122,6 +122,23 @@ class AudioRecoveryPolicyTest {
         assertFalse(shouldConvertAudioOnServer(options, "eac3", 6, route, true))
     }
 
+    @Test fun serverFallbackUsesTheSameSpeakerTransportConstraintAsTheRenderer() {
+        val options = AudioOptions(conversionLocation = "server", output = "auto")
+        val speaker = arc.copy(outputTypes = listOf(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        val mpvRoute = rendererAudioRoute(speaker, "mpv", options)
+        assertTrue(mpvRoute.passthrough.isEmpty())
+        assertEquals(speaker.pcmChannels, mpvRoute.pcmChannels)
+        assertFalse(shouldConvertAudioOnServer(options, "truehd", 6, mpvRoute, true))
+        assertEquals("aac", serverAudioTarget(options, mpvRoute, 6))
+        assertEquals(AudioOutputMode.PCM, planAudioOutput(options, "ac3", speaker, "mpv", true).mode)
+        val media3Route = rendererAudioRoute(speaker, "media3", options)
+        assertEquals("ac3", serverAudioTarget(options, media3Route, 6))
+        val hdmi = speaker.copy(outputTypes = listOf(android.media.AudioDeviceInfo.TYPE_HDMI_ARC))
+        assertEquals("ac3", serverAudioTarget(options, rendererAudioRoute(hdmi, "mpv", options), 6))
+        val forced = options.copy(output = "force")
+        assertEquals("ac3", serverAudioTarget(forced, rendererAudioRoute(speaker, "mpv", forced), 6))
+    }
+
     @Test fun runtimeServerRecoveryIsBoundedAndRespectsFallbackOff() {
         val options = AudioOptions(conversionLocation = "server")
         assertTrue(shouldAttemptServerAudioRecovery(options, true, false, false))
