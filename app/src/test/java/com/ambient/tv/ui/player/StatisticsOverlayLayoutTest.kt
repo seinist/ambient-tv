@@ -173,4 +173,48 @@ class StatisticsOverlayLayoutTest {
             assertTrue(StatisticsCardSelection(4, metrics, setOf(metrics.first().id)).shows(metrics.first().id))
         }
     }
+
+    @Test fun immutableMetricSelectionsMatchPreviousPolicy() {
+        for (kind in StatisticsCardKind.entries) {
+            val metrics = statisticsMetrics(kind)
+            assertSame(metrics, statisticsMetrics(kind))
+            assertTrue(runCatching { (metrics as MutableList<StatisticsMetric>).clear() }.isFailure)
+            val customSets = listOf(null, emptySet(), metrics.filterIndexed { index, _ -> index % 2 == 0 }.map { it.id }.toSet(),
+                metrics.map { it.id }.toSet() + "unknown")
+            for (level in -1..6) for (custom in customSets) {
+                val selection = statisticsCardSelection(kind, level, custom)
+                fun previousShows(id: String): Boolean {
+                    val spec = metrics.firstOrNull { it.id == id } ?: return level == 3
+                    return if (level == 4) custom?.contains(id) ?: (spec.minimum <= 1) else spec.minimum <= level
+                }
+                for (id in metrics.map { it.id } + "unknown") assertEquals(previousShows(id), selection.shows(id))
+                val selected = metrics.filter { previousShows(it.id) }
+                assertEquals(selected.isNotEmpty(), selection.hasMetrics)
+                assertEquals(selected.maxOfOrNull { it.minimum.coerceAtMost(2) } ?: 0, selection.collectionLevel)
+            }
+            for (level in 0..4) assertSame(statisticsCardSelection(kind, level), statisticsCardSelection(kind, level))
+        }
+    }
+
+    @Test fun customSelectionCacheIsBoundedAndIndependentOfCallerMutation() {
+        val kind = StatisticsCardKind.HARDWARE
+        val ids = mutableSetOf("gpu")
+        val first = statisticsCardSelection(kind, 4, ids)
+        assertSame(first, statisticsCardSelection(kind, 4, setOf("gpu")))
+        ids.clear()
+        val second = statisticsCardSelection(kind, 4, ids)
+        assertTrue(first.shows("gpu"))
+        assertFalse(second.hasMetrics)
+        assertTrue(statisticsCardSelection(kind, 4).hasMetrics)
+        assertFalse(statisticsCardSelection(kind, 4, setOf("unknown")).shows("unknown"))
+        assertTrue(statisticsCardSelection(kind, 3).shows("unknown"))
+    }
+
+    @Test fun duplicateMetricIdsKeepFirstVisibilityAndAllCollectionMinima() {
+        val metrics = listOf(StatisticsMetric("duplicate", 0, 0), StatisticsMetric("duplicate", 0, 3))
+        val selected = StatisticsCardSelection(0, metrics, null)
+        assertTrue(selected.shows("duplicate"))
+        assertEquals(2, selected.collectionLevel)
+        assertFalse(StatisticsCardSelection(4, metrics, emptySet()).hasMetrics)
+    }
 }
