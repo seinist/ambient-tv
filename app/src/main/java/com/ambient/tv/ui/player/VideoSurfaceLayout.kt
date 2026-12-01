@@ -11,6 +11,8 @@ import android.os.Looper
 import android.view.SurfaceView
 import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,16 +36,33 @@ internal object PlayerVideoChrome {
 }
 
 /** 0 leaves the surface on the platform default. A positive value is the UI cap. */
+internal fun videoSurfaceHdrBudget(ui: Float, immersive: Boolean): Float =
+    if (ui.isFinite() && ui > 1f && !immersive) UI_HDR_HEADROOM_CAP else 0f
+
 @Composable
 internal fun videoSurfaceHdrHeadroom(): Float {
-    val ui = com.ambient.tv.ui.display.LocalUiHdrState.current?.headroom ?: 1f
-    return if (ui > 1f && !PlayerVideoChrome.immersive) UI_HDR_HEADROOM_CAP else 0f
+    val state = com.ambient.tv.ui.display.LocalUiHdrState.current
+    // Actual Canvas gain changes need not invalidate the video AndroidView unless
+    // the video plane's existing cap/default policy changes.
+    val budget by remember(state) {
+        derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+            videoSurfaceHdrBudget(state?.headroom ?: 1f, PlayerVideoChrome.immersive)
+        }
+    }
+    return budget
 }
 
 internal fun SurfaceView.applyUiHdrHeadroom(headroom: Float) {
     if (Build.VERSION.SDK_INT < 35) return
     val desired = if (headroom.isFinite() && headroom > 1f) minOf(headroom, UI_HDR_HEADROOM_CAP) else 0f
+    val key = com.ambient.tv.R.id.video_surface_applied_hdr_headroom
+    // Android retains the desired value on the SurfaceView across native surface
+    // recreation. Its setter calls updateSurface()/invalidate() even for equal values.
+    // A view-local tag does not retain retired views or mix different renderer owners.
+    if (getTag(key) == desired) return
     setDesiredHdrHeadroom(desired)
+    // Never cache a failed platform write: the next update must still attempt it.
+    setTag(key, desired)
 }
 
 internal open class VideoSurfaceLayout(context: Context) : FrameLayout(context) {
