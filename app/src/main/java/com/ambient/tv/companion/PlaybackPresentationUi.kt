@@ -49,8 +49,10 @@ internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: Com
         }
     val projected = listOfNotNull(remote?.let { indicator(it, true, companion.target?.name.orEmpty()) }, indicator(local, false, localName))
     val indicators = remember(projected) { projected }
-    val readSources = mapper.browseSources()
-    val sources = remember(readSources) { readSources }
+    val sourceCache = remember(mapper) { PlaybackBrowseSourceCache() }
+    // Only the source families consumed by visible playback badges need a projection.
+    // The mapper still reads their current settings on every presentation update.
+    val sources = mapper.browseSources(sourceCache, playbackBrowseDemand(indicators))
     val timelines = listOfNotNull(remote?.let { true to it }, false to local)
     val latestRoute = rememberUpdatedState(if (useSpotifyPlayback(session, music)) com.ambient.tv.ui.navigation.Destinations.spotifyPlayer() else session.metadata?.route)
     val openLocal = rememberUpdatedState(onOpenLocal)
