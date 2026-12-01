@@ -129,9 +129,14 @@ class PlaybackService : MediaLibraryService() {
     private var wakeLockRenewedAt = 0L
     private lateinit var audioManager: AudioManager
     private var focusRequest: AudioFocusRequest? = null
-    private var resumeOnFocus = false
+    private var focusResumeOwner: Pair<Long, Long>? = null
+    private var resumeOnFocus: Boolean
+        get() = focusResumeOwner == BackgroundPlaybackSession.audioFocusResumeOwner()
+        set(value) {
+            focusResumeOwner = if (value) BackgroundPlaybackSession.audioFocusResumeOwner() else null
+        }
     private var focusRetries = 0
-    private var focusRetryPending = false
+    private var focusRetryJob: Job? = null
     private var lastStartId = 0
     private var lastReport = 0L
     private var lastNotification: Triple<Long, PlaybackStatus, Int?>? = null
@@ -1293,7 +1298,7 @@ class PlaybackService : MediaLibraryService() {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
             .setAcceptsDelayedFocusGain(true)
-            .setWillPauseWhenDucked(false)
+            .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener { change ->
                 if (epoch != focusEpoch) return@setOnAudioFocusChangeListener
                 when (change) {
@@ -1306,13 +1311,14 @@ class PlaybackService : MediaLibraryService() {
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                         Timber.i("Playback paused: audio focus lost for a moment, resuming when it returns")
                         resumeOnFocus = resumeOnFocus || BackgroundPlaybackSession.snapshot.value.wantsToPlay
-                        BackgroundPlaybackSession.pause()
+                        BackgroundPlaybackSession.pauseForAudioFocus()
                     }
                     AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocus) {
                         Timber.i("Audio focus back: resuming playback")
+                        val owner = focusResumeOwner
                         resumeOnFocus = false
                         focusRetries = 0
-                        resumeAfterAudioFocus()
+                        if (owner != null) resumeAfterAudioFocus(owner)
                     }
                 }
             }.build()
@@ -1327,7 +1333,7 @@ class PlaybackService : MediaLibraryService() {
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
                 Timber.i("Playback paused: audio focus delayed, waiting for it")
                 resumeOnFocus = true
-                BackgroundPlaybackSession.pause()
+                BackgroundPlaybackSession.pauseForAudioFocus()
             }
             else -> {
                 // Refused outright: nothing will call back, so ask again shortly.
@@ -1335,7 +1341,7 @@ class PlaybackService : MediaLibraryService() {
                 focusRequest?.let(audioManager::abandonAudioFocusRequest)
                 focusRequest = null
                 resumeOnFocus = true
-                BackgroundPlaybackSession.pause()
+                BackgroundPlaybackSession.pauseForAudioFocus()
                 scheduleFocusRetry()
             }
         }
@@ -1343,33 +1349,34 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun scheduleFocusRetry() {
-        if (focusRetryPending || focusRetries >= MAX_FOCUS_RETRIES) return
-        focusRetryPending = true
+        if (focusRetryJob?.isActive == true || focusRetries >= MAX_FOCUS_RETRIES) return
+        val owner = focusResumeOwner ?: return
         focusRetries++
-        scope.launch {
+        focusRetryJob = scope.launch {
             kotlinx.coroutines.delay(FOCUS_RETRY_MS)
-            focusRetryPending = false
+            focusRetryJob = null
             val state = BackgroundPlaybackSession.snapshot.value
-            if (!state.active || state.backend == "media3" || !resumeOnFocus || focusRequest != null) return@launch
-            // requestFocus() clears the flag once focus is granted, so keep the intent here.
-            val resume = resumeOnFocus
-            if (requestFocus() == AudioManager.AUDIOFOCUS_REQUEST_GRANTED && resume) {
-                resumeAfterAudioFocus()
+            if (!state.active || state.backend == "media3" || !resumeOnFocus ||
+                focusResumeOwner != owner || focusRequest != null) return@launch
+            if (requestFocus() == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                resumeAfterAudioFocus(owner)
             }
         }
     }
 
     /** Focus returning is not a fresh Retry command for an errored stream or another account. */
-    private fun resumeAfterAudioFocus() {
+    private fun resumeAfterAudioFocus(owner: Pair<Long, Long>) {
         val state = BackgroundPlaybackSession.snapshot.value
         val metadata = state.metadata
         if (hasServerPlaybackRoute(metadata) && (state.status.error != null ||
                 metadata?.sourceAccessIdentity != metadata?.route?.let(playbackAvailability::routeIdentity))) return
-        BackgroundPlaybackSession.play()
+        BackgroundPlaybackSession.resumeAfterAudioFocus(owner)
     }
 
     private fun abandonFocus() {
         ++focusEpoch
+        focusRetryJob?.cancel()
+        focusRetryJob = null
         focusRequest?.let(audioManager::abandonAudioFocusRequest)
         focusRequest = null
         resumeOnFocus = false
