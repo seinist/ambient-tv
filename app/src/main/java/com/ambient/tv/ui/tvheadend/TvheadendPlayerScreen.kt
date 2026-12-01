@@ -690,7 +690,7 @@ private fun TvheadendPlaybackSurface(
                     val failure = com.ambient.tv.ui.player.playbackFailureKind(
                         renderer, (error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType, reason)
                     if (failure == com.ambient.tv.ui.player.PlaybackFailureKind.AUDIO) {
-                        com.ambient.tv.ui.player.AudioCodecRejects.reject(tvhAudio?.sourceCodec)
+                        tvhAudio?.codecRejects?.reject(tvhAudio.sourceCodec)
                         onAudioFallback(reason)
                     } else if (failure == com.ambient.tv.ui.player.PlaybackFailureKind.VIDEO) {
                         onVideoFallback(reason)
