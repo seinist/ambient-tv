@@ -21,7 +21,9 @@ class Media3ShaderSourceCacheTest {
             val up = media3KernelShader(kernel)
             val anti = media3KernelShader(kernel, antiring = 100)
             val down = media3KernelShader(kernel, downscaling = true)
-            if (kernel.polar) assertSame(up, anti) else assertNotSame(up, anti)
+            if (kernel.polar && !media3ReusePolarCenter(kernel, false, 100)) assertSame(up, anti)
+            else assertNotSame(up, anti)
+            if (kernel.polar) assertSame(up, media3KernelShader(kernel, antiring = 100, referencePolar = true))
             assertNotSame(up, down)
             assertSame(down, media3KernelShader(kernel, downscaling = true, antiring = 100))
         }
