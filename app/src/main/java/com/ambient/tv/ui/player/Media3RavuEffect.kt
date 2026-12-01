@@ -45,28 +45,76 @@ internal class Media3RavuZoomSource(val glsl: String, val lut: Media3RavuLut, va
 /** One `//!TEXTURE` block: width x height RGBA float32 values. */
 internal class Media3RavuLut(val width: Int, val height: Int, val values: FloatArray)
 
+private fun media3LutLineEnd(text: String, start: Int, end: Int): Int {
+    var i = start
+    while (i < end && text[i] != '\n' && text[i] != '\r') i++
+    return i
+}
+
+private fun media3LutNextLine(text: String, endOfLine: Int, end: Int): Int {
+    if (endOfLine >= end) return end
+    return if (text[endOfLine] == '\r' && endOfLine + 1 < end && text[endOfLine + 1] == '\n') endOfLine + 2 else endOfLine + 1
+}
+
+private val MEDIA3_LUT_SIZE = Regex("""//!SIZE (\d+) (\d+)""")
+
 /** Every `//!TEXTURE` block of an MPV shader by name; null if one is malformed. */
 internal fun media3RavuLuts(mpvShader: String): Map<String, Media3RavuLut>? {
-    val blocks = mpvShader.split("//!TEXTURE ").drop(1)
-    return blocks.associate { block ->
-        val name = block.lineSequence().first().trim()
-        val (width, height) = Regex("""//!SIZE (\d+) (\d+)""").find(block)?.destructured
-            ?.let { (w, h) -> w.toInt() to h.toInt() } ?: return null
-        val hex = block.lineSequence().drop(1).filterNot { it.startsWith("//!") }.joinToString("") { it.trim() }
-        // MPV stores LUTs as little-endian float32 and converts them on upload.
-        val count = width * height * 4
-        if (hex.length != count * 8) return null
-        val values = FloatArray(count) { i ->
-            var bits = 0
-            for (b in 3 downTo 0) {
-                val at = i * 8 + b * 2
-                bits = (bits shl 8) or hex.substring(at, at + 2).toInt(16)
+    val marker = "//!TEXTURE "
+    val result = linkedMapOf<String, Media3RavuLut>()
+    var start = mpvShader.indexOf(marker)
+    while (start >= 0) {
+        val nameStart = start + marker.length
+        val next = mpvShader.indexOf(marker, nameStart)
+        val end = if (next < 0) mpvShader.length else next
+        val nameEnd = media3LutLineEnd(mpvShader, nameStart, end)
+        val name = mpvShader.substring(nameStart, nameEnd).trim()
+        val size = MEDIA3_LUT_SIZE.find(mpvShader, nameStart)?.takeIf { it.range.last < end } ?: return null
+        val width = size.groupValues[1].toIntOrNull() ?: return null
+        val height = size.groupValues[2].toIntOrNull() ?: return null
+        val pixels = width.toLong() * height
+        // RGBA float32 is 32 hexadecimal characters per pixel; bound before allocating.
+        if (width <= 0 || height <= 0 || pixels > (end - nameEnd).toLong() / 32) return null
+        val values = FloatArray((pixels * 4).toInt())
+        var index = 0
+        var nibble = 0
+        var bits = 0
+        var line = media3LutNextLine(mpvShader, nameEnd, end)
+        while (line < end) {
+            val lineEnd = media3LutLineEnd(mpvShader, line, end)
+            if (!mpvShader.startsWith("//!", line)) {
+                var left = line
+                var right = lineEnd
+                while (left < right && mpvShader[left].isWhitespace()) left++
+                while (right > left && mpvShader[right - 1].isWhitespace()) right--
+                while (left < right) {
+                    if (index >= values.size) return null
+                    val ch = mpvShader[left++]
+                    val digit = when (ch) {
+                        in '0'..'9' -> ch - '0'
+                        in 'a'..'f' -> ch - 'a' + 10
+                        in 'A'..'F' -> ch - 'A' + 10
+                        else -> ch.digitToIntOrNull(16) ?: return null
+                    }
+                    // Each float is little-endian bytes, each byte is high nibble first.
+                    val shift = (nibble / 2) * 8 + (if (nibble % 2 == 0) 4 else 0)
+                    bits = bits or (digit shl shift)
+                    if (++nibble == 8) {
+                        val value = Float.fromBits(bits)
+                        if (!value.isFinite()) return null
+                        values[index++] = value
+                        nibble = 0
+                        bits = 0
+                    }
+                }
             }
-            Float.fromBits(bits)
+            line = media3LutNextLine(mpvShader, lineEnd, end)
         }
-        if (values.any { !it.isFinite() }) return null
-        name to Media3RavuLut(width, height, values)
+        if (index != values.size || nibble != 0) return null
+        result[name] = Media3RavuLut(width, height, values)
+        start = next
     }
+    return result
 }
 
 private fun ravuBoolMix(body: String): String? {
