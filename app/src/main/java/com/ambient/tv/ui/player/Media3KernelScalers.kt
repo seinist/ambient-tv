@@ -211,8 +211,13 @@ private class Media3KernelShaderProgram(
     private var mid: Media3Intermediate? = null
     private lateinit var firstPass: Media3KernelPassUniforms
     private var secondPass: Media3KernelPassUniforms? = null
+    private var configured = false
+    private var lutConfigured = false
+    private val framebufferState = IntArray(1)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
+            return Size(fitWidth, fitHeight)
         releaseIntermediate()
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
@@ -220,28 +225,53 @@ private class Media3KernelShaderProgram(
             else media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
         fitWidth = width
         fitHeight = height
-        // Horizontal pass result: output width, source height.
-        if (!kernel.polar) mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision)
-        program.setSamplerTexIdUniform("uLut", lut, 1)
-        program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(planes.min, planes.range))
-        firstPass = passUniforms(inputWidth, inputHeight,
-            if (kernel.polar) floatArrayOf(1f, 1f) else floatArrayOf(1f, 0f),
-            pre = true, post = kernel.polar)
-        secondPass = if (kernel.polar) null else
-            passUniforms(fitWidth, inputHeight, floatArrayOf(0f, 1f), pre = false, post = true)
-        return Size(width, height)
+        try {
+            // Horizontal pass result: output width, source height.
+            if (!kernel.polar) mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision)
+            if (!lutConfigured) {
+                program.setSamplerTexIdUniform("uLut", lut, 1)
+                program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(planes.min, planes.range))
+                lutConfigured = true
+            }
+            firstPass = passUniforms(inputWidth, inputHeight,
+                if (kernel.polar) floatArrayOf(1f, 1f) else floatArrayOf(1f, 0f),
+                pre = true, post = kernel.polar)
+            secondPass = if (kernel.polar) null else
+                passUniforms(fitWidth, inputHeight, floatArrayOf(0f, 1f), pre = false, post = true)
+            // A polar filter uses the same uniforms on every frame. Separable
+            // filters still switch the shared program between the two passes.
+            if (kernel.polar) applyPassUniforms(firstPass)
+            configured = true
+            return Size(width, height)
+        } catch (t: Throwable) {
+            releaseIntermediate()
+            throw t
+        }
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        check(configured)
         try {
-            val mid = mid
-            if (kernel.polar || mid == null) {
-                pass(inputTexId, firstPass)
+            if (kernel.polar) {
+                pass(inputTexId, null)
                 return
             }
-            val outputFbo = IntArray(1).also { android.opengl.GLES20.glGetIntegerv(android.opengl.GLES20.GL_FRAMEBUFFER_BINDING, it, 0) }[0]
-            GlUtil.focusFramebufferUsingCurrentContext(mid.fbo, fitWidth, inputHeight)
-            pass(inputTexId, firstPass)
+            val mid = checkNotNull(mid)
+            android.opengl.GLES20.glGetIntegerv(android.opengl.GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
+            val outputFbo = framebufferState[0]
+            try {
+                GlUtil.focusFramebufferUsingCurrentContext(mid.fbo, fitWidth, inputHeight)
+                pass(inputTexId, firstPass)
+            } catch (t: Throwable) {
+                // Restore the output even if the horizontal pass fails. Do not
+                // hide the original error if restoration fails as well.
+                try {
+                    GlUtil.focusFramebufferUsingCurrentContext(outputFbo, fitWidth, fitHeight)
+                } catch (restore: Throwable) {
+                    if (restore !== t) t.addSuppressed(restore)
+                }
+                throw t
+            }
             GlUtil.focusFramebufferUsingCurrentContext(outputFbo, fitWidth, fitHeight)
             pass(mid.texture, checkNotNull(secondPass))
         } catch (e: GlUtil.GlException) {
@@ -265,16 +295,20 @@ private class Media3KernelShaderProgram(
         )
     }
 
-    private fun pass(texture: Int, uniforms: Media3KernelPassUniforms) {
+    private fun pass(texture: Int, uniforms: Media3KernelPassUniforms?) {
         // Taps sit on texel centers, so the image's own filtering does not change them.
         program.use()
         program.setSamplerTexIdUniform("uTexSampler", texture, 0)
+        if (uniforms != null) applyPassUniforms(uniforms)
+        media3DrawQuad(program)
+    }
+
+    private fun applyPassUniforms(uniforms: Media3KernelPassUniforms) {
         program.setFloatsUniformIfPresent("uInputSize", uniforms.inputSize)
         program.setFloatsUniformIfPresent("uDir", uniforms.direction)
         program.setFloatsUniformIfPresent("uSigmoid", uniforms.sigmoid)
         program.setFloatsUniformIfPresent("uFilterScale", uniforms.filterScale)
         program.setFloatsUniformIfPresent("uAntiRing", uniforms.antiRing)
-        media3DrawQuad(program)
     }
 
     override fun release() {
@@ -289,6 +323,8 @@ private class Media3KernelShaderProgram(
     }
 
     private fun releaseIntermediate() {
+        configured = false
+        secondPass = null
         mid?.release()
         mid = null
     }
