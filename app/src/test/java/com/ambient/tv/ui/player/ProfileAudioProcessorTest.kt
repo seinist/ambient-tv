@@ -72,6 +72,26 @@ class ProfileAudioProcessorTest {
         assertArrayEquals(shortArrayOf(100, 200, 300, 400, 849, 990, 100, 200, 300, 400, 849, 990), output)
     }
 
+    @Test fun sixPointOneFoldUsesNamedBackCenterAndSurroundPositions() {
+        val options = AudioOptions(output = "pcm", channels = "5.1")
+        // FL FR FC LFE BL BR BC (rather than the count-only BC SL SR order).
+        val (_, output) = process(shortArrayOf(100, 200, 300, 400, 500, 600, 700), 7,
+            options, channelMask = 0x4fc)
+        assertArrayEquals(shortArrayOf(100, 200, 300, 400, 704, 774), output)
+    }
+
+    @Test fun correlatedSevenPointOnePeaksAreLimitedAcrossAllOutputChannels() {
+        val (_, output) = process(shortArrayOf(16384, -16384, 8192, 0, 32767, 16384, 32767, 16384),
+            8, AudioOptions(output = "pcm", channels = "5.1"))
+        assertEquals(6, output.size)
+        assertTrue(output.all { kotlin.math.abs(it.toInt()) <= 31130 })
+        assertEquals(31130, output[4].toInt())
+        assertEquals(output[4] / 2f, output[5].toFloat(), 2f)
+        assertEquals(-output[0].toInt(), output[1].toInt())
+        assertEquals(output[0] / 2f, output[2].toFloat(), 1f)
+        assertTrue(output[0] in 1..16383)
+    }
+
     @Test fun fivePointOneRemainsCompleteWithSevenPointOneAndUpmixEnabled() {
         val input = shortArrayOf(100, 200, 300, 400, 500, 600, 10, 20, 30, 40, 50, 60)
         for (upmix in listOf(false, true)) {
