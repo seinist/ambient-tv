@@ -137,23 +137,44 @@ fn quality_source_cache_matches_direct_samples_and_differences(){
     let (device,queue)=device();
     let (width,height)=(38u32,34u32);
     let extent=wgpu::Extent3d{width,height,depth_or_array_layers:1};
-    let textures:[wgpu::Texture;2]=std::array::from_fn(|direction|{
-        let texture=device.create_texture(&wgpu::TextureDescriptor{
-            label:Some("quality source cache fixture"),size:extent,
-            mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,
-            format:wgpu::TextureFormat::Rgba8Unorm,view_formats:&[],
-            usage:wgpu::TextureUsages::TEXTURE_BINDING|wgpu::TextureUsages::COPY_DST,
-        });
-        let pixels:Vec<u8>=(0..width*height*4).map(|i|
-            ((i*73+i/13*17+direction as u32*113)%256) as u8).collect();
-        queue.write_texture(wgpu::TexelCopyTextureInfo{texture:&texture,mip_level:0,
-            origin:wgpu::Origin3d::ZERO,aspect:wgpu::TextureAspect::All},
-            &pixels,wgpu::TexelCopyBufferLayout{offset:0,bytes_per_row:Some(width*4),
-                rows_per_image:Some(height)},extent);
-        texture
-    });
-    let views=textures.each_ref().map(|t|t.create_view(&Default::default()));
     for (mode,flags) in [(0,0),(0,0x30000),(0,0x40000),(3,0x40000)]{
+        // Mode 3 binds RGBA16F in production, not normalized 8-bit RGB.
+        // Exercise real half-float sampling, including finite values outside
+        // [0,1] which the scalar/vector code must clamp identically.
+        let (format,bpp)=if mode==3{
+            (wgpu::TextureFormat::Rgba16Float,8)
+        }else{
+            (wgpu::TextureFormat::Rgba8Unorm,4)
+        };
+        let textures:[wgpu::Texture;2]=std::array::from_fn(|direction|{
+            let texture=device.create_texture(&wgpu::TextureDescriptor{
+                label:Some("quality source cache fixture"),size:extent,
+                mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,
+                format,view_formats:&[],
+                usage:wgpu::TextureUsages::TEXTURE_BINDING|wgpu::TextureUsages::COPY_DST,
+            });
+            let pixels:Vec<u8>=if mode==3{
+                (0..width*height*4).flat_map(|i|{
+                    let n=i*73+i/13*17+direction as u32*113;
+                    let code:u16=match n%16{
+                        0=>0xbc00,1=>0x8001,2=>0x8000,3=>0,4=>1,
+                        5=>0x03ff,6=>0x0400,7=>0x3bff,8=>0x3c00,
+                        9=>0x3c01,10=>0x4000,_=>(n%0x3c01) as u16,
+                    };
+                    code.to_le_bytes()
+                }).collect()
+            }else{
+                (0..width*height*4).map(|i|
+                    ((i*73+i/13*17+direction as u32*113)%256) as u8).collect()
+            };
+            assert_eq!(pixels.len(),(width*height*bpp) as usize);
+            queue.write_texture(wgpu::TexelCopyTextureInfo{texture:&texture,mip_level:0,
+                origin:wgpu::Origin3d::ZERO,aspect:wgpu::TextureAspect::All},
+                &pixels,wgpu::TexelCopyBufferLayout{offset:0,bytes_per_row:Some(width*bpp),
+                    rows_per_image:Some(height)},extent);
+            texture
+        });
+        let views=textures.each_ref().map(|t|t.create_view(&Default::default()));
         // Preserve the planar matrix; RGB exercises every distinct sub-pel FIR.
         // PEL=1 never evaluates FILTER, so one full-pel case is sufficient.
         let cases = if flags & 0x40000 != 0 {
