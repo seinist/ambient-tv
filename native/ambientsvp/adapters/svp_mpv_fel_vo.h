@@ -182,14 +182,15 @@ static inline bool svp_fel_vo_map(struct priv *p,struct vo *vo,struct mp_image *
         sources->source[2]->w==mpi->w&&sources->source[2]->h==mpi->h&&
         sources->source[3]->w==mpi->w&&sources->source[3]->h==mpi->h;
     unsigned count=extended?4:2;
-    // Rotate cached reconstruction textures to match the four immutable
-    // source IDs before loading missing frames.
+    // Reserve all existing source IDs before replacing cache misses.
+    uint64_t cached[4];unsigned swaps[4];
+    for(unsigned i=0;i<4;i++)cached[i]=s->sources[i]?s->ids[i]:0;
+    svp_placebo_source_swaps(cached,sources->ids,count,swaps);
     for(unsigned i=0;i<count;i++){
-        for(unsigned j=i+1;j<4&&s->ids[i]!=sources->ids[i];j++){
-            if(s->ids[j]!=sources->ids[i])continue;
-            pl_tex t=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=t;
-            uint64_t id=s->ids[i];s->ids[i]=s->ids[j];s->ids[j]=id;break;
-        }
+        unsigned j=swaps[i];
+        if(i==j)continue;
+        pl_tex t=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=t;
+        uint64_t id=s->ids[i];s->ids[i]=s->ids[j];s->ids[j]=id;
     }
     for(unsigned i=0;i<count;i++){
         if(svp_fel_vo_source(p,vo,s,sources->source[i],sources->ids[i],i))continue;

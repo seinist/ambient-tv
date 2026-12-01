@@ -547,11 +547,14 @@ static inline bool ambient_svp_hdr_render_pair(pl_gpu gpu,pl_log log,
     bool extended=ambient_svp_quality_extended(&pair->quality)&&pair->past&&pair->future;
     uint64_t ids[4]={pair->a_id,pair->b_id,pair->past_id,pair->future_id};
     memcpy(s->quality.source_ids,ids,sizeof(ids));
-    for(unsigned i=0;i<(extended?4u:2u);i++){
-        for(unsigned j=i+1;j<4&&s->sources[i].id!=ids[i];j++){
-            if(s->sources[j].id!=ids[i])continue;
-            struct ambient_svp_hdr_source tmp=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=tmp;break;
-        }
+    unsigned count=extended?4u:2u,swaps[4];
+    uint64_t cached[4];
+    for(unsigned i=0;i<4;i++)cached[i]=s->sources[i].texture?s->sources[i].id:0;
+    svp_placebo_source_swaps(cached,ids,count,swaps);
+    for(unsigned i=0;i<count;i++){
+        unsigned j=swaps[i];
+        if(i==j)continue;
+        struct ambient_svp_hdr_source tmp=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=tmp;
     }
     struct ambient_svp_hdr_source *a=&s->sources[0],*b=&s->sources[1];
     if(!ambient_svp_hdr_source_load(gpu,log,s,owner,a,pair->a,pair->a_id,raw,dovi)){ambient_svp_scene_config_abort(pair->scene);ambient_svp_hdr_scene_close(gpu,s,true);return false;}

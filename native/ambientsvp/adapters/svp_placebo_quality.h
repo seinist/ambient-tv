@@ -26,6 +26,41 @@ struct svp_placebo_pending {
     pl_tex textures[5];
     VkSemaphore holds[5];
 };
+// Reserve every reusable source before assigning misses. A forward greedy
+// swap alone loses a cached ID when its earlier destination is a cache miss.
+// Return swaps of whole owner slots (including textures and metadata), never
+// duplicate ownership. Zero is an invalid/non-resident cache ID.
+static inline void svp_placebo_source_swaps(const uint64_t cached[4],const uint64_t wanted[4],
+    unsigned count,unsigned swaps[4])
+{
+    unsigned target[4]={4,4,4,4},order[4]={0,1,2,3},used=0;
+    if(count>4)count=4;
+    for(unsigned i=0;i<4;i++)swaps[i]=i;
+    // Keep existing exact positions first, including repeated wanted IDs.
+    for(unsigned i=0;i<count;i++)if(wanted[i]&&wanted[i]==cached[i]){
+        target[i]=i;used|=1u<<i;
+    }
+    if(used==(1u<<count)-1)return; // steady-state phases need no permutation
+    for(unsigned i=0;i<count;i++)if(target[i]==4&&wanted[i]){
+        for(unsigned j=0;j<4;j++)if(!(used&(1u<<j))&&cached[j]==wanted[i]){
+            target[i]=j;used|=1u<<j;break;
+        }
+    }
+    // Preserve remaining positions where possible before filling misses.
+    for(unsigned i=0;i<count;i++)if(target[i]==4&&!(used&(1u<<i))){
+        target[i]=i;used|=1u<<i;
+    }
+    for(unsigned i=0;i<count;i++)if(target[i]==4){
+        for(unsigned j=0;j<4;j++)if(!(used&(1u<<j))){
+            target[i]=j;used|=1u<<j;break;
+        }
+    }
+    for(unsigned i=0;i<count;i++){
+        for(unsigned j=i;j<4;j++)if(order[j]==target[i]){
+            swaps[i]=j;order[j]=order[i];order[i]=target[i];break;
+        }
+    }
+}
 struct svp_placebo_owner_cache {
     pl_gpu gpu;
     pl_fmt formats[2];
