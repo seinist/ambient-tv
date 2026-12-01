@@ -157,8 +157,14 @@ static inline bool ambient_hdrplus_read(struct ambient_hdrplus_bits *r, unsigned
 {
     if (n > 32 || r->pos > r->bits || n > r->bits - r->pos) return false;
     uint32_t v = 0;
-    for (unsigned i = 0; i < n; ++i, ++r->pos)
-        v = (v << 1) | ((r->data[r->pos / 8] >> (7 - r->pos % 8)) & 1);
+    while (n) {
+        unsigned available = 8u - (unsigned)(r->pos & 7u);
+        unsigned take = n < available ? n : available;
+        unsigned byte = r->data[r->pos / 8];
+        v = (v << take) | ((byte >> (available - take)) & ((1u << take) - 1u));
+        r->pos += take;
+        n -= take;
+    }
     *value = v;
     return true;
 }

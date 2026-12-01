@@ -38,7 +38,41 @@ static struct writer fixture(unsigned windows, unsigned grid_size, unsigned satu
     }
     return w;
 }
+static bool reference_read(struct ambient_hdrplus_bits *r, unsigned n, uint32_t *value)
+{
+    if (n > 32 || r->pos > r->bits || n > r->bits - r->pos) return false;
+    uint32_t v = 0;
+    for (unsigned i = 0; i < n; ++i, ++r->pos)
+        v = (v << 1) | ((r->data[r->pos / 8] >> (7 - r->pos % 8)) & 1);
+    *value = v;
+    return true;
+}
+
+static void test_bit_reader(void)
+{
+    uint8_t bytes[8];
+    for(unsigned pattern=0;pattern<16;pattern++){
+        for(unsigned i=0;i<8;i++) bytes[i]=(uint8_t)((pattern*17)^(i*37));
+        for(unsigned bits=0;bits<=64;bits++)
+            for(unsigned pos=0;pos<=65;pos++)
+                for(unsigned n=0;n<=33;n++){
+                    struct ambient_hdrplus_bits a={bytes,bits,pos},b=a;
+                    uint32_t x=0xdeadbeef,y=x;
+                    bool expected=reference_read(&a,n,&x);
+                    bool actual=ambient_hdrplus_read(&b,n,&y);
+                    assert(expected==actual && a.pos==b.pos && x==y);
+                    if(!actual) assert(b.pos==pos && y==0xdeadbeef);
+                }
+    }
+    /* A zero-bit read needs no backing byte, including at the end. */
+    struct ambient_hdrplus_bits empty={NULL,0,0};
+    uint32_t value=123;
+    assert(ambient_hdrplus_read(&empty,0,&value) && value==0 && empty.pos==0);
+    assert(!ambient_hdrplus_read(&empty,1,&value) && value==0 && empty.pos==0);
+}
+
 int main(void) {
+    test_bit_reader();
     struct ambient_hdrplus m;
     for(unsigned windows=1;windows<=3;++windows) {
         for(unsigned grids=0;grids<=2;++grids) {
