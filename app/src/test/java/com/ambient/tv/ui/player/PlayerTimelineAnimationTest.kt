@@ -120,6 +120,44 @@ class PlayerTimelineAnimationTest {
         PlayerOsdProgressTrack(progress, Modifier.testTag("deferred"), height = 8.dp)
     }
 
+    @Test fun realPlayheadAnimationRetainsExitPositionWithoutRecomposingOnEveryFrame() {
+        val target = mutableStateOf<Float?>(null)
+        var passes = 0
+        var latest: SeekPlayheadVisual? = null
+        rule.setContent {
+            val visual = rememberSeekPlayheadVisual(target.value)
+            SideEffect { passes++; latest = visual }
+            if (visual.hasAlpha) Canvas(Modifier.size(30.dp).testTag("animated-playhead")) {
+                drawRect(Color.White.copy(alpha = visual.alpha))
+            }
+        }
+        rule.onNodeWithTag("animated-playhead").assertDoesNotExist()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.runOnIdle { target.value = .6f }
+            rule.mainClock.advanceTimeBy(80)
+            rule.onNodeWithTag("animated-playhead").assertExists()
+            var stable = 0
+            rule.runOnIdle {
+                stable = passes
+                assertEquals(.6f, checkNotNull(latest).fraction, 0f)
+            }
+            repeat(3) {
+                rule.mainClock.advanceTimeBy(16)
+                rule.runOnIdle { assertEquals(stable, passes) }
+            }
+            rule.mainClock.advanceTimeBy(500)
+            rule.runOnIdle { target.value = null }
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("animated-playhead").assertExists()
+            rule.runOnIdle { assertEquals(.6f, checkNotNull(latest).fraction, 0f) }
+            rule.mainClock.advanceTimeBy(500)
+            rule.onNodeWithTag("animated-playhead").assertDoesNotExist()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun playheadOnlyRecomposesAtPositiveOpacityBoundaries() {
         val opacity = mutableFloatStateOf(0f)
         var passes = 0
