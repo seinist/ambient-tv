@@ -311,6 +311,42 @@ int main(void)
     assert(mid.targeted_system_display_actual_peak_luminance[1][1].num==7);
     a.w=b.w=128;a.h=b.h=64;
     test_hdrplus_apply(&a,&b,&mid);
+    // Geometry belongs to this source pair; the output ellipse is per phase.
+    struct svp_vk_hdr_track_cache cache={0};
+    AVBufferRef mid_ref={.data=(uint8_t *)&mid,.size=sizeof(mid)};
+    struct mp_ff_side_data mid_side={AV_FRAME_DATA_DYNAMIC_HDR_PLUS,&mid_ref};
+    struct mp_image track_out={.ff_side_data=&mid_side,.num_ff_side_data=1};
+    AmbientSvpHdrTrack tracks[3],expected_tracks[3];
+    AmbientSvpHdrWindow aw[3],bw[3];uint32_t ac,bc;
+    assert(svp_vk_hdrplus_windows(&a,aw,&ac)&&svp_vk_hdrplus_windows(&b,bw,&bc));
+    assert(svp_vk_hdrplus_tracks(&cache,&a,&b,true,&track_out,tracks,3));
+    assert(cache.ac==3&&!cache.bc&&!memcmp(tracks[2].a,tracks[2].b,sizeof(tracks[2].a)));
+    assert(svp_vk_hdrplus_tracks(&cache,&a,&b,false,&track_out,tracks,3));
+    assert(cache.bc==3);
+    memset(expected_tracks,0,sizeof(expected_tracks));
+    for(unsigned w=1;w<3;w++){
+        memcpy(expected_tracks[w].a,aw[w].rect,sizeof(aw[w].rect));
+        memcpy(expected_tracks[w].b,bw[w].rect,sizeof(bw[w].rect));
+        expected_tracks[w].ellipse[0]=mid.params[w].center_of_ellipse_x;
+        expected_tracks[w].ellipse[1]=mid.params[w].center_of_ellipse_y;
+    }
+    assert(!memcmp(tracks,expected_tracks,sizeof(tracks)));
+    mid.params[2].center_of_ellipse_x++;
+    assert(svp_vk_hdrplus_tracks(&cache,&a,&b,false,&track_out,tracks,3));
+    assert(tracks[2].ellipse[0]==mid.params[2].center_of_ellipse_x);
+    mid.params[2].center_of_ellipse_x--;
+    assert(!svp_vk_hdrplus_tracks(&cache,&a,&b,false,&track_out,tracks,2));
+    // A held phase must not validate the unused second source; a failed
+    // partial conversion must never publish a cached count.
+    cache=(struct svp_vk_hdr_track_cache){0};
+    const int saved_den=h2.params[2].window_upper_left_corner_x.den;
+    h2.params[2].window_upper_left_corner_x.den=0;
+    assert(svp_vk_hdrplus_tracks(&cache,&a,&b,true,&track_out,tracks,3));
+    assert(!svp_vk_hdrplus_tracks(&cache,&a,&b,false,&track_out,tracks,3)&&!cache.bc);
+    h2.params[2].window_upper_left_corner_x.den=saved_den;
+    assert(svp_vk_hdrplus_tracks(&cache,&a,&b,false,&track_out,tracks,3));
+    cache=(struct svp_vk_hdr_track_cache){0};
+    assert(svp_vk_hdrplus_tracks(&cache,&a,&a,false,&track_out,tracks,3)&&!cache.bc);
     h2.params[1].overlap_process_option=AV_HDR_PLUS_OVERLAP_PROCESS_LAYERING;
     assert(!svp_hdrplus_lerp(&mid,&x,&y,.5,128,64));
     h2.params[1].overlap_process_option=h.params[1].overlap_process_option;

@@ -422,17 +422,35 @@ static bool svp_vk_hdrplus_windows(const struct mp_image *img,AmbientSvpHdrWindo
     }
     return true;
 }
-static bool svp_vk_hdrplus_tracks(const struct mp_image *a,const struct mp_image *b,
+/* One submit owns immutable source pictures. Cache only validated endpoint
+ * geometry, not the output ellipse, which changes with each output phase. */
+struct svp_vk_hdr_track_cache {
+    AmbientSvpHdrWindow a[3],b[3];
+    uint32_t ac,bc;
+};
+static bool svp_vk_hdrplus_cached_windows(const struct mp_image *img,
+    AmbientSvpHdrWindow windows[3],uint32_t *count)
+{
+    if(*count)return true;
+    uint32_t n=0;
+    if(!svp_vk_hdrplus_windows(img,windows,&n))return false;
+    *count=n;return true;
+}
+static bool svp_vk_hdrplus_tracks(struct svp_vk_hdr_track_cache *cache,
+    const struct mp_image *a,const struct mp_image *b,bool hold,
     const struct mp_image *out,AmbientSvpHdrTrack tracks[3],uint32_t count)
 {
-    AmbientSvpHdrWindow aw[3],bw[3];uint32_t ac,bc;
-    if(!svp_vk_hdrplus_windows(a,aw,&ac)||!svp_vk_hdrplus_windows(b,bw,&bc)||ac!=count||bc!=count)return false;
+    if(!svp_vk_hdrplus_cached_windows(a,cache->a,&cache->ac))return false;
+    const bool same=hold||a==b;
+    if(!same&&!svp_vk_hdrplus_cached_windows(b,cache->b,&cache->bc))return false;
+    const AmbientSvpHdrWindow *bw=same?cache->a:cache->b;
+    if(cache->ac!=count||(same?cache->ac:cache->bc)!=count)return false;
     const AVBufferRef *ref=svp_vk_hdr10plus(out);
-    if(!ref||ref->size!=sizeof(AVDynamicHDRPlus))return false;
+    if(!ref||!ref->data||ref->size!=sizeof(AVDynamicHDRPlus))return false;
     const AVDynamicHDRPlus *m=(const AVDynamicHDRPlus *)ref->data;
     memset(tracks,0,3*sizeof(*tracks));
     for(unsigned w=1;w<count;w++){
-        memcpy(tracks[w].a,aw[w].rect,sizeof(aw[w].rect));
+        memcpy(tracks[w].a,cache->a[w].rect,sizeof(cache->a[w].rect));
         memcpy(tracks[w].b,bw[w].rect,sizeof(bw[w].rect));
         tracks[w].ellipse[0]=m->params[w].center_of_ellipse_x;
         tracks[w].ellipse[1]=m->params[w].center_of_ellipse_y;
@@ -1181,6 +1199,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
     // With no readback API, preserve the original rejection of dynamic pairs.
     if((!s->hdr_stats||!s->hdr_read) && svp_vk_dynamic_pair(s,a,b))return false;
     if(s->scene_pass&&!dynamic)return false;
+    struct svp_vk_hdr_track_cache track_cache={0};
     uint32_t hdr_counts[SVP_VK_PHASES]={0};
     bool tracked[SVP_VK_PHASES]={0},affine[SVP_VK_PHASES]={0},elliptic[SVP_VK_PHASES]={0};
     if (s->mode && (s->mode>=4 || a->params.color.transfer==PL_COLOR_TRC_PQ || a->params.color.transfer==PL_COLOR_TRC_HLG) &&
@@ -1343,7 +1362,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
             if(!svp_vk_hdrplus_windows(outputs[i],windows,&n))goto fail;
             if(s->scene_version==0){
                 AmbientSvpHdrTrack tracks[3];uint32_t axes[3][3]={{0}};
-                if(!svp_vk_hdrplus_tracks(a,phases[i]==0.0f?a:b,outputs[i],tracks,n))goto fail;
+                if(!svp_vk_hdrplus_tracks(&track_cache,a,b,phases[i]==0.0f,outputs[i],tracks,n))goto fail;
                 const AVDynamicHDRPlus *m=(const AVDynamicHDRPlus *)svp_vk_hdr10plus(outputs[i])->data;
                 for(unsigned w=1;w<n;w++){
                     axes[w][0]=m->params[w].semimajor_axis_external_ellipse;
@@ -1359,7 +1378,7 @@ static bool svp_vk_interpolate(struct svp_vk_mpv *s,struct mp_image *a,struct mp
             if(hdr_counts[i]>1&&s->hdr_stats_track&&s->hdr_read_track){
                 AmbientSvpHdrTrack tracks[3];
                 affine[i]=s->hdr_stats_affine&&s->hdr_read_rectangles&&s->hdr_read_affine;
-                if(!svp_vk_hdrplus_tracks(a,b,outputs[i],tracks,hdr_counts[i]))goto fail;
+                if(!svp_vk_hdrplus_tracks(&track_cache,a,b,false,outputs[i],tracks,hdr_counts[i]))goto fail;
                 elliptic[i]=affine[i]&&s->hdr_stats_ellipse&&s->hdr_read_ellipses;
                 if(elliptic[i]){
                     const AVBufferRef *ref=svp_vk_hdr10plus(outputs[i]);
