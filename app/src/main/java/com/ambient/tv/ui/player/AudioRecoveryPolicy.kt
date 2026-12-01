@@ -60,6 +60,12 @@ internal fun shouldConvertAudioOnServer(
     return pcm < minOf(source, 6) && serverAudioTargetIsEncoded(target) && target != codec
 }
 
+/** A refused server URL must not be retried on every silent-audio callback. */
+internal fun shouldAttemptServerAudioRecovery(
+    options: AudioOptions, supported: Boolean, alreadyConverted: Boolean, rejected: Boolean,
+): Boolean = options.conversionLocation == "server" && options.localFallback != "off" &&
+    supported && !alreadyConverted && !rejected
+
 /**
  * The options a server conversion has to respect in the current playback: after a rejected
  * forced 5.1/7.1 the output follows the route again, and after a failed multichannel or
