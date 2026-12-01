@@ -1,4 +1,6 @@
+import hashlib
 import os
+import shlex
 from pathlib import Path
 import shutil
 import struct
@@ -116,6 +118,51 @@ echo fixture > "$out/dependencies.tsv"
         self.assertEqual(elf_fixture(abi, 16384) + f"{payload}:{abi}".encode(),
                          (self.libs / abi / "libambientsvp.so").read_bytes())
 
+    def assert_receipt(self, abi):
+        binary = self.libs / abi / "libambientsvp.so"
+        key = self.original[abi].splitlines()[0]
+        expected = key + b"\n" + hashlib.sha256(binary.read_bytes()).hexdigest().encode() + b"\n"
+        self.assertEqual(expected, (self.libs / abi / ".svp-engine").read_bytes())
+
+    def test_substituted_same_abi_payload_and_old_receipt_rebuild_only_affected_abi(self):
+        abi = ABIS[0]
+        binary = self.libs / abi / "libambientsvp.so"
+        marker = self.libs / abi / ".svp-engine"
+        # Alter bytes without changing ELF class, size, machine or alignment.
+        original = binary.read_bytes()
+        binary.write_bytes(original[:-1] + bytes((original[-1] ^ 1,)))
+        self.run_build(PAYLOAD="repaired")
+        self.assert_payload(abi, "repaired")
+        self.assert_receipt(abi)
+        self.assert_payload(ABIS[1], "original")
+        self.assertEqual(self.original[ABIS[1]], (self.libs / ABIS[1] / ".svp-engine").read_bytes())
+        self.assertEqual(["test", abi, "notices"], self.log.read_text().splitlines())
+        self.log.unlink()
+        marker.write_bytes(self.original[abi].splitlines()[0] + b"\n")
+        self.run_build(PAYLOAD="migrated")
+        self.assert_payload(abi, "migrated")
+        self.assert_receipt(abi)
+        self.assertEqual(["test", abi, "notices"], self.log.read_text().splitlines())
+        self.log.unlink()
+        self.run_build(PAYLOAD="unused")
+        self.assert_payload(abi, "migrated")
+        self.assertFalse(self.log.exists())
+
+    def test_payload_hash_failure_does_not_publish(self):
+        real_hash = shutil.which("sha256sum")
+        self.assertIsNotNone(real_hash)
+        # Build-key hashing uses a pipe; payload hashing reads a regular file.
+        self.write("bin/sha256sum", '#!/bin/bash\nif [[ -f /dev/stdin ]]; then exit 1; fi\nexec '
+                   + shlex.quote(real_hash) + ' "$@"\n', True)
+        self.run_build(False, REBUILD_SVP="1", PAYLOAD="new")
+        self.assert_old_payloads()
+        self.assert_unmarked()
+        (self.root / "bin/sha256sum").unlink()
+        self.run_build(PAYLOAD="retry")
+        for abi in ABIS:
+            self.assert_payload(abi, "retry")
+            self.assert_receipt(abi)
+
     def assert_old_payloads(self):
         for abi in ABIS:
             self.assert_payload(abi, "original")
@@ -131,7 +178,7 @@ echo fixture > "$out/dependencies.tsv"
         self.run_build(PAYLOAD="retry")
         for abi in ABIS:
             self.assert_payload(abi, "retry")
-            self.assertEqual(self.original[abi], (self.libs / abi / ".svp-engine").read_bytes())
+            self.assert_receipt(abi)
 
     def test_notice_failure_preserves_payload_and_invalidates_markers(self):
         self.run_build(False, REBUILD_SVP="1", PAYLOAD="new", FAIL_NOTICES="1")
@@ -147,8 +194,9 @@ echo fixture > "$out/dependencies.tsv"
         self.run_build(REBUILD_SVP="1", PAYLOAD="new", SVP_ABIS=ABIS[0])
         self.assert_payload(ABIS[0], "new")
         self.assert_payload(ABIS[1], "original")
+        self.assertEqual(self.original[ABIS[1]], (self.libs / ABIS[1] / ".svp-engine").read_bytes())
         for abi in ABIS:
-            self.assertEqual(self.original[abi], (self.libs / abi / ".svp-engine").read_bytes())
+            self.assert_receipt(abi)
             self.assertEqual([], list((self.libs / abi).glob("libsvpflow*.so")))
         self.assertEqual(["test", ABIS[0], "notices"], self.log.read_text().splitlines())
 
@@ -164,6 +212,10 @@ echo fixture > "$out/dependencies.tsv"
             with self.subTest(invalid=invalid[:20]):
                 self.log.unlink(missing_ok=True)
                 (self.libs / ABIS[0] / "libambientsvp.so").write_bytes(invalid)
+                # Even a matching digest must not bypass ELF admission.
+                key = self.original[ABIS[0]].splitlines()[0]
+                (self.libs / ABIS[0] / ".svp-engine").write_bytes(
+                    key + b"\n" + hashlib.sha256(invalid).hexdigest().encode() + b"\n")
                 self.run_build(PAYLOAD="repaired")
                 self.assert_payload(ABIS[0], "repaired")
                 self.assert_payload(ABIS[1], "original")

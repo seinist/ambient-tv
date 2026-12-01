@@ -41,6 +41,15 @@ PYTHON
     python3 -E "$ROOT/scripts/check_elf_page_alignment.py" "$readelf" "$binary"
 }
 
+# Bind the build key to the exact validated binary, not merely its ELF shape.
+svp_runtime_receipt() {
+    local binary="$1" key="$2" digest
+    digest="$(sha256sum < "$binary")" || return 1
+    digest="${digest%% *}"
+    [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
+    printf '%s\n%s\n' "$key" "$digest"
+}
+
 cd "$ROOT/native/ambientsvp"
 
 # cargo-ndk copies hashed upstream cdylibs (libsvpflow_wasm-<meta>.so,
@@ -79,12 +88,14 @@ for abi in ${SVP_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     key="$(printf '%s\n' "$SOURCE_HASH" "$TOOLCHAIN_KEY" "$abi" "$profile_hash" "$abi_flags" | sha256sum | cut -d ' ' -f1)"
     # Always drop leftover dep cdylibs, including on cache hits from older builds.
     prune_svp_dep_libs "$dest"
-    if [[ "${REBUILD_SVP:-0}" != 1 && -s "$dest/libambientsvp.so" && -f "$dest/.svp-engine" && "$(<"$dest/.svp-engine")" == "$key" ]]; then
-        if verify_svp_runtime "$dest/libambientsvp.so" "$abi"; then
+    if [[ "${REBUILD_SVP:-0}" != 1 && -s "$dest/libambientsvp.so" && -f "$dest/.svp-engine" ]]; then
+        if receipt="$(svp_runtime_receipt "$dest/libambientsvp.so" "$key")" &&
+            [[ "$(<"$dest/.svp-engine")" == "$receipt" ]] &&
+            verify_svp_runtime "$dest/libambientsvp.so" "$abi"; then
             echo "SVP $abi: managed pin and build inputs unchanged; reusing runtime"
             continue
         fi
-        echo "SVP $abi: invalid cached ELF; rebuilding" >&2
+        echo "SVP $abi: invalid or stale cached runtime receipt; rebuilding" >&2
         rm -f -- "$dest/.svp-engine"
     fi
     build_abis+=("$abi")
@@ -118,7 +129,7 @@ for index in "${!build_abis[@]}"; do
     [[ -s "$stage/$abi/libambientsvp.so" ]] || { echo "Missing new SVP runtime: $abi" >&2; exit 1; }
     verify_svp_runtime "$stage/$abi/libambientsvp.so" "$abi"
     prune_svp_dep_libs "$stage/$abi"
-    printf '%s\n' "${build_keys[$index]}" > "$stage/$abi/.svp-engine"
+    svp_runtime_receipt "$stage/$abi/libambientsvp.so" "${build_keys[$index]}" > "$stage/$abi/.svp-engine"
 done
 bash "$ROOT/scripts/vendor_svp_licenses.sh"
 # Publish only the canonical library, then markers after every payload is in place.
