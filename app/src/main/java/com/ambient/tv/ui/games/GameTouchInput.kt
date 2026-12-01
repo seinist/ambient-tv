@@ -134,6 +134,15 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
         return true
     }
 
+    /** Cancel the shared gesture only if this receiver still owns a live contact.
+     * A stale cancellation after a lifecycle clear must not release a new gesture.
+     */
+    fun cancelGesture(id: Long): Boolean {
+        if (id !in contacts) return false
+        clear()
+        return true
+    }
+
     /** Cancel, orientation changes and removal of the overlay always leave a neutral pad. */
     fun clear() {
         contacts.clear()

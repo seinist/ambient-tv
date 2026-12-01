@@ -33,7 +33,11 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.PointerId
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -239,37 +244,69 @@ private fun Modifier.gameTouchInput(
     density: Float,
     acceptingInput: () -> Boolean,
     onStateChanged: () -> Unit,
-): Modifier = pointerInput(input, origin, density) {
-    val contacts = mutableSetOf<PointerId>()
-    try {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent()
-                val before = input.state
-                input.batch {
-                    event.changes.forEach { change ->
-                        val position = origin + change.position / density
-                        if (!change.previousPressed && change.pressed && !change.isConsumed && acceptingInput() &&
-                            input.press(change.id.value, position)) {
-                            contacts.add(change.id)
-                        }
-                        if (change.id in contacts) {
-                            if (change.pressed) input.move(change.id.value, position)
-                            else {
-                                input.release(change.id.value)
-                                contacts.remove(change.id)
-                            }
-                            change.consume()
-                        }
-                    }
+): Modifier = then(GameTouchReceiverElement(input, origin, density, acceptingInput, onStateChanged))
+
+private data class GameTouchReceiverElement(
+    val input: GameTouchInput,
+    val origin: Offset,
+    val density: Float,
+    val acceptingInput: () -> Boolean,
+    val onStateChanged: () -> Unit,
+) : ModifierNodeElement<GameTouchReceiverNode>() {
+    override fun create() = GameTouchReceiverNode(this)
+    override fun update(node: GameTouchReceiverNode) = node.update(this)
+    override fun InspectorInfo.inspectableProperties() {
+        name = "gameTouchInput"
+    }
+}
+
+private class GameTouchReceiverNode(
+    private var receiver: GameTouchReceiverElement,
+) : Modifier.Node(), PointerInputModifierNode {
+    private val contacts = mutableSetOf<PointerId>()
+
+    fun update(next: GameTouchReceiverElement) {
+        if (receiver.input !== next.input || receiver.origin != next.origin || receiver.density != next.density) {
+            cancelContacts()
+        }
+        receiver = next
+    }
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass != PointerEventPass.Main) return
+        val input = receiver.input
+        val before = input.state
+        input.batch {
+            pointerEvent.changes.forEach { change ->
+                val position = receiver.origin + change.position / receiver.density
+                if (!change.previousPressed && change.pressed && !change.isConsumed && receiver.acceptingInput() &&
+                    input.press(change.id.value, position)) {
+                    contacts.add(change.id)
                 }
-                if (input.state !== before) onStateChanged()
+                if (change.id in contacts) {
+                    if (change.pressed) input.move(change.id.value, position)
+                    else {
+                        input.release(change.id.value)
+                        contacts.remove(change.id)
+                    }
+                    change.consume()
+                }
             }
         }
-    } finally {
+        if (input.state !== before) receiver.onStateChanged()
+    }
+
+    // Cancellation is not an ordinary UP. Compose may cancel several independent hit
+    // targets in sequence; never publish an intermediate, partially released remote pad.
+    override fun onCancelPointerInput() = cancelContacts()
+    override fun onDetach() = cancelContacts()
+
+    private fun cancelContacts() {
+        val input = receiver.input
         val before = input.state
-        input.batch { contacts.forEach { input.release(it.value) } }
-        if (input.state !== before) onStateChanged()
+        for (id in contacts) if (input.cancelGesture(id.value)) break
+        contacts.clear()
+        if (input.state !== before) receiver.onStateChanged()
     }
 }
 

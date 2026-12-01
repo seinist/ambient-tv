@@ -65,6 +65,26 @@ class GameTouchContactTest {
         assertFalse(input.release(2))
     }
 
+    @Test fun cancelingLiveContactClearsAllButStaleCancellationDoesNotClearNewInput() {
+        val input = GameTouchInput(layout)
+        val a = layout.buttons.getValue(RetroPadButton.A).center
+        assertTrue(input.press(1, Offset(90f, 150f)))
+        assertTrue(input.press(2, a))
+        assertTrue(input.state.leftStickHeld)
+        assertEquals(setOf(RetroPadButton.A), input.state.buttons)
+        assertTrue(input.cancelGesture(1))
+        assertEquals(GameTouchInputState(), input.state)
+        assertFalse(input.move(2, a))
+        assertFalse(input.release(1))
+
+        assertTrue(input.press(3, a))
+        val fresh = input.state
+        assertFalse(input.cancelGesture(2))
+        assertSame(fresh, input.state)
+        assertTrue(input.cancelGesture(3))
+        assertEquals(GameTouchInputState(), input.state)
+    }
+
     @Test fun faceAndUtilityGesturesNeverTransferOwnershipAcrossGroups() {
         val input = GameTouchInput(layout)
         val a = layout.buttons.getValue(RetroPadButton.A).center
