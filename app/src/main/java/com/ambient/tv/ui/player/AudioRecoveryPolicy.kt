@@ -67,18 +67,19 @@ internal fun shouldConvertAudioOnServer(
     options: AudioOptions, sourceCodec: String?, sourceChannels: Int?,
     route: AudioRouteCapabilities, sourceSupported: Boolean, sourcePassthrough: Boolean = false,
 ): Boolean {
-    if (options.conversionLocation != "server" || options.localFallback == "off") return false
+    val requested = options.normalized()
+    if (requested.conversionLocation != "server" || requested.localFallback == "off") return false
     if (!sourceSupported) return true
     val source = sourceChannels ?: return false
-    if (source <= 2 || options.channels in STEREO_MIXES) return false
+    if (source <= 2 || requested.channels in STEREO_MIXES) return false
     val codec = normalizeSourceCodec(sourceCodec)
-    val forced = route.forcedBy(options)
-    if (options.permitsBitstream(sourcePassthrough) && codec != null &&
-        codec in forced.passthrough && codec in options.allowedCodecs && codec !in AudioCodecRejects.snapshot()) return false
+    val forced = route.forcedBy(requested)
+    if (requested.permitsBitstream(sourcePassthrough) && codec != null &&
+        codec in forced.passthrough && codec in requested.allowedCodecs && codec !in AudioCodecRejects.snapshot()) return false
     // A supported decoder can mix to PCM locally; a lossy server AAC encode cannot improve
     // that. Only convert a supported source when encoded output preserves additional channels.
-    val pcm = options.pcmChannels(route.pcmChannels)
-    val target = serverAudioTarget(options, route, source, sourcePassthrough)
+    val pcm = requested.pcmChannels(route.pcmChannels)
+    val target = serverAudioTarget(requested, route, source, sourcePassthrough)
     return pcm < minOf(source, 6) && serverAudioTargetIsEncoded(target) && target != codec
 }
 
@@ -102,13 +103,14 @@ internal fun serverConversionOptions(options: AudioOptions, forceStereoPcm: Bool
     }
 
 internal fun serverAudioTarget(options: AudioOptions, route: AudioRouteCapabilities, sourceChannels: Int?, sourcePassthrough: Boolean = false): String {
-    val forced = route.forcedBy(options)
+    val requested = options.normalized()
+    val forced = route.forcedBy(requested)
     val rejects = AudioCodecRejects.snapshot()
-    fun confirmed(codec: String) = codec in forced.passthrough && codec in options.allowedCodecs && codec !in rejects
+    fun confirmed(codec: String) = codec in forced.passthrough && codec in requested.allowedCodecs && codec !in rejects
     val source = sourceChannels ?: 0
-    val pcm = options.pcmChannels(route.pcmChannels)
-    val surroundMix = options.channels !in STEREO_MIXES
-    val encodedAllowed = options.localFallback == "auto" && options.permitsBitstream(sourcePassthrough) && surroundMix
+    val pcm = requested.pcmChannels(route.pcmChannels)
+    val surroundMix = requested.channels !in STEREO_MIXES
+    val encodedAllowed = requested.localFallback == "auto" && requested.permitsBitstream(sourcePassthrough) && surroundMix
     // Multichannel source, only stereo PCM, but the output confirms AC3: the server sends
     // 5.1 AC3 instead of a stereo downmix (the server path needs no separate AC3 switch).
     if (encodedAllowed && source > 2 && pcm <= 2 && confirmed("ac3")) return "ac3"
@@ -130,9 +132,10 @@ internal fun serverAudioTargetIsEncoded(codec: String?): Boolean = codec == "ac3
  * erzwingen", lowered by the PCM limit), never more than the source. AC3/E-AC3 always ask for 5.1.
  */
 internal fun serverAudioChannels(options: AudioOptions, route: AudioRouteCapabilities, sourceChannels: Int?, codec: String): Int {
+    val requested = options.normalized()
     if (serverAudioTargetIsEncoded(codec)) return 6
-    if (options.channels in STEREO_MIXES) return 2
-    val pcm = options.pcmChannels(route.pcmChannels).coerceIn(2, 8)
+    if (requested.channels in STEREO_MIXES) return 2
+    val pcm = requested.pcmChannels(route.pcmChannels).coerceIn(2, 8)
     val source = sourceChannels?.takeIf { it > 0 } ?: return pcm
     return minOf(pcm, source).coerceAtLeast(2)
 }
