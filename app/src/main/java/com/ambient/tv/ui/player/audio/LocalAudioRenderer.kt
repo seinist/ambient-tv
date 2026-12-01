@@ -73,7 +73,7 @@ internal class LocalAudioRenderer(
             if (format.drmInitData != null) return C.FORMAT_UNSUPPORTED_DRM
             return if (sinkSupportsFormat(dtsCoreOutputFormat(format))) C.FORMAT_HANDLED else C.FORMAT_UNSUPPORTED_SUBTYPE
         }
-        if (!LocalAudioBridge.AVAILABLE || !LocalAudioBridge.supports(codec) || session.options.localFallback == "off")
+        if (!LocalAudioBridge.canDecode(codec) || session.options.localFallback == "off")
             return C.FORMAT_UNSUPPORTED_TYPE
         if (format.drmInitData != null) return C.FORMAT_UNSUPPORTED_DRM
         // Leave confirmed original bitstream to MediaCodecAudioRenderer.
@@ -85,7 +85,7 @@ internal class LocalAudioRenderer(
 
     override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): Decoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, DecoderException> {
         if (dtsCore(format)) {
-            val local = LocalAudioBridge.AVAILABLE && session.options.localFallback != "off" && LocalAudioBridge.supports("dca")
+            val local = session.options.localFallback != "off" && LocalAudioBridge.canDecode("dca")
             return DtsHdDecoder(format, if (local) ({ localDecoder(format) }) else null) {
                 // The plan follows on the playback thread at once; Compose state stays on main.
                 com.ambient.tv.ui.player.AudioCodecRejects.markDtsCoreMissing()
@@ -150,9 +150,22 @@ internal fun localDecoderName(mime: String?): String? = when (mime) {
 }
 
 /** Server/container codec names the local renderer can take over from Media3. */
-internal fun localDecodableSourceCodec(codec: String?): Boolean =
-    com.ambient.tv.ui.player.normalizeSourceCodec(codec) != null ||
-        codec?.trim()?.lowercase() in setOf("mp2", "mp1", "mpeg-l2", "mpeg-l1", "audio/mpeg-l2", "audio/mpeg-l1")
+internal fun localSourceDecoderName(codec: String?): String? =
+    when (com.ambient.tv.ui.player.normalizeSourceCodec(codec)) {
+        "dts", "dts-hd" -> "dca"
+        "ac3" -> "ac3"
+        "eac3" -> "eac3"
+        "truehd" -> "truehd"
+        else -> when (codec?.trim()?.lowercase()) {
+            "mp2", "mpeg-l2", "audio/mpeg-l2" -> "mp2"
+            "mp1", "mpeg-l1", "audio/mpeg-l1" -> "mp1"
+            "audio/ac3" -> "ac3"
+            "audio/vnd.dts", "audio/vnd.dts.hd" -> "dca"
+            else -> null
+        }
+    }
+
+internal fun localDecodableSourceCodec(codec: String?): Boolean = localSourceDecoderName(codec) != null
 
 /** "DTS-HD 7.1 → DTS 6.1": the target names the core layout from its header, not the AudioTrack's 5.1 cap. */
 internal fun dtsCoreConversionText(input: Format, header: DtsCoreHeader?): String {
