@@ -1,0 +1,78 @@
+# Paired UI FrameMetrics audit (partial U10 gate)
+
+The runner exercises the existing production-layout Home/library instrumentation in the isolated
+`com.ambient.tv.uiperfaudit` app. It is an executable **partial** gate for frame timing, not a
+release benchmark, physical qualification, or evidence of GPU/CPU/RAM or input-to-present parity.
+It uses the current debuggable audit variant because raw files are collected using `run-as`.
+Do not substitute this for the full acceptance matrix in UI_PERFORMANCE_PROGRAMME.md.
+
+## Preparation
+
+- Use a dedicated test device, unlocked, with stable firmware, power, temperature, refresh rate,
+  resolution, density and network conditions. Record the actual display refresh rate, not just
+  its configured preference. Review thermal/display/battery dumps before accepting a run.
+- Pin exact baseline and candidate commits and the **same** toolchain, ABI, audit scenario,
+  instrumentation workload and fixture. Build from separate clean checkouts; do not rebuild the
+  baseline APK after calibration. Preserve both app and instrumentation APKs and build logs.
+  The existing scripts/test_ui_performance_device.sh uses
+  `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PAPK_ABI=... -PAUDIT_APP_SUFFIX=.uiperfaudit`.
+- Use Python 3, adb and Android SDK aapt. Identify the expected phase names from the pinned audit
+  code and a baseline-only pilot; declare them in a JSON array, e.g. for a specific walk, include
+  every direction and any rapid/held phases emitted by that workload. Never derive the expected
+  phases from a candidate result. Every phase needs at least 20 frames. A phase with insufficient
+  frames or dropped callbacks is invalid; improve the instrumentation/workload for both builds
+  and recalibrate rather than silently exclude it.
+- The capture script **uninstalls and reinstalls only the two isolated audit packages** each run
+  with explicit `--confirm-reset-audit-app`. The real application is not reset. Existing isolated
+  audit data is lost. No claim of cold first-content timing: UiPerformanceAudit has its own
+  entrance/first-decode warm-up. Use separate startup and cold/warm artwork scenarios for those gates.
+
+## Run order
+
+Use `python3 scripts/capture_ui_performance_ab.py --help` for the common arguments.
+Supply the baseline app/test APK paths, full baseline SHA, device serial, aapt path if necessary,
+scenario, profile, actual refresh rate, pinned fixture/build identity, expected phase JSON,
+cooldown and an unused output directory. First run mode `aa` (baseline APKs only).
+
+```sh
+python3 scripts/ui_performance_ab.py freeze aa/manifest.json frozen.json
+```
+
+Archive the frozen JSON and baseline raw artifacts before collecting candidate samples.
+Run capture mode `ab` with identical common arguments, the candidate SHA and candidate app/test
+APK paths, `--frozen frozen.json` and a new output directory `ab`. The runner checks the baseline
+APK hashes/configuration and binds the captured manifest to the exact frozen file hash.
+
+```sh
+python3 scripts/ui_performance_ab.py compare ab/manifest.json frozen.json comparison.json
+python3 -m unittest discover -s scripts -p 'test*ui_performance_ab.py' -v
+```
+
+Capture executes at least five independent pairs in alternating AB/BA order. It retains raw CSVs,
+instrumentation output, before/after display/thermal/battery dumps, APK identities/hashes and
+a manifest. Failed/incomplete captures are not a pass. Review device dumps for actual mode,
+thermal and power stability; the script checks static configuration and refresh settings, but
+does not independently certify thermal equivalence or actual present cadence. Raw device dumps
+can contain device-specific information; review/redact before publishing them.
+
+## Comparison
+
+For every declared phase and metric (total, layout, draw, main delay, sync, command issue,
+swap p50/p95/p99 and over-budget fraction), freeze the maximum absolute paired A/A difference
+before A/B. Compare candidate minus baseline per pair, never average across unrelated phases.
+Median degradation beyond frozen noise is a regression. Any individual degradation beyond
+noise without a median regression is inconclusive; repeat with the same frozen bounds.
+All metrics within noise but no demonstrated improvement is also inconclusive.
+A partial pass requires a median improvement beyond noise in at least one metric and no
+regression/inconclusive metric. Calibration and comparison raw samples must be independent.
+
+Exit codes: 0 = freeze succeeded or **partial** pass, 1 = regression/inconclusive, 2 = invalid,
+missing or unknown evidence. Output files are create-only to avoid accidental overwrite.
+Retain all raw artifacts and their hashes; report exact commit/fixture/configuration. Manual
+manifest import is supported for existing CSVs but cannot prove capture chronology or APK
+provenance by itself. Use the paired capture runner for new data.
+
+Remaining U10 gates: real release-like builds, physical device runs, actual input-to-present
+via frame timeline/Perfetto, GPU/RenderThread, process CPU/PSS/RSS/Java/native/graphics memory,
+allocation/GC, visual parity, full provider/renderer/device scenario matrix, integration and CI.
+A partial pass in this tool does not authorize a merge.
