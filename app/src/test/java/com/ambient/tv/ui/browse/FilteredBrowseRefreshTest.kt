@@ -64,6 +64,48 @@ class FilteredBrowseRefreshTest {
         } finally { store.clear(); Dispatchers.resetMain() }
     }
 
+    @Test fun supersededWorkerSortCannotReplaceLatestOrderOrFocus() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val queued = java.util.ArrayDeque<Runnable>()
+        val worker = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queued.addLast(block) }
+        }
+        val items = listOf(item("z", 2000), item("a", 2026), item("m", 2010))
+        val model = FilteredBrowseViewModel(saved(), AppPreferences(memoryPreferences()),
+            { _, _ -> Result.success(items) }, {}, sortDispatcher = worker)
+        val store = ViewModelStore().apply { put("browse", model) }
+        fun drain() {
+            repeat(20) {
+                runCurrent()
+                if (queued.isEmpty()) return
+                queued.removeFirst().run()
+            }
+            error("Sort worker failed to drain")
+        }
+        try {
+            model.load()
+            runCurrent()
+            assertTrue(model.uiState.value is FilteredBrowseUiState.Loading)
+            drain()
+            val initial = model.uiState.value as FilteredBrowseUiState.Loaded
+            model.setSort(BrowseSort.YEAR)
+            runCurrent()
+            assertEquals(1, queued.size)
+            model.setViewMode(BrowseViewMode.LIST)
+            assertSame(initial.items, (model.uiState.value as FilteredBrowseUiState.Loaded).items)
+            model.setSortDescending(false)
+            runCurrent()
+            model.onItemFocused(items[2])
+            drain()
+            val final = model.uiState.value as FilteredBrowseUiState.Loaded
+            assertEquals(listOf("z", "m", "a"), final.items.map { it.ratingKey })
+            assertEquals(BrowseSort.YEAR, final.sort)
+            assertFalse(final.sortDescending)
+            assertEquals(BrowseViewMode.LIST, final.viewMode)
+            assertEquals("m", final.focusedRatingKey)
+        } finally { store.clear(); drain(); Dispatchers.resetMain() }
+    }
+
     @Test fun aPendingRefreshUsesTheLatestBufferedFocus() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val first = item("first")
