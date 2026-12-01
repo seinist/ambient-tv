@@ -20,7 +20,7 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
     private var surroundUpmix: Array<FloatArray>? = null
     private var surroundDownmix: Array<FloatArray>? = null
     private var surroundLimiter: StereoPeakLimiter? = null
-    private val surroundFrame = FloatArray(6)
+    private var surroundFrame = FloatArray(0)
 
     private var pendingInputLayout: List<PcmSpeaker>? = null
     private var inputLayout: List<PcmSpeaker>? = null
@@ -69,11 +69,15 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
                     pcmSpeakerLayout(outputAudioFormat.channelCount)) else null
             surroundDownmix = if (format.channelCount >= 7 && outputAudioFormat.channelCount == 6)
                 surroundFoldToFiveOne(inputLayout?.takeIf { it.size == format.channelCount } ?: pcmSpeakerLayout(format.channelCount)) else null
-            surroundLimiter = if (surroundDownmix != null) StereoPeakLimiter(format.sampleRate) else null
+            surroundFrame = FloatArray(outputAudioFormat.channelCount)
+            // Some valid masks contain both a back centre and discrete back speakers.
+            // Placement then sums signals, even though the number of channels increases.
+            surroundLimiter = if (surroundDownmix != null || surroundUpmix?.any { it.sum() > 1f } == true)
+                StereoPeakLimiter(format.sampleRate) else null
         }
     }
 
-    override fun onReset() { dsp = null; frame = FloatArray(0); downmix = null; downmixLimiter = null; surroundUpmix = null; surroundDownmix = null; surroundLimiter = null; inputLayout = null; pendingInputLayout = null; partialFrame = ByteBuffer.allocate(0); channelMode = "auto"; pendingChannelMode = "auto" }
+    override fun onReset() { dsp = null; frame = FloatArray(0); downmix = null; downmixLimiter = null; surroundUpmix = null; surroundDownmix = null; surroundLimiter = null; surroundFrame = FloatArray(0); inputLayout = null; pendingInputLayout = null; partialFrame = ByteBuffer.allocate(0); channelMode = "auto"; pendingChannelMode = "auto" }
 
     override fun queueInput(input: ByteBuffer) {
         // An empty input makes replaceOutputBuffer() hand back the shared EMPTY_BUFFER that is
@@ -105,13 +109,14 @@ internal class ProfileAudioProcessor(private val session: AudioSession) : BaseAu
                 for (c in 0 until channels) output.putShort(toPcm(frame[c]))
             } else if (channels > 2 && outputAudioFormat.channelCount > channels) {
                 // Fewer speakers than the layout (3.0-5.0, 6.1): place each one, silence the rest.
-                surroundUpmix?.let { map ->
-                    for (o in 0 until outputAudioFormat.channelCount) {
-                        var sample = 0f
-                        for (c in 0 until channels) sample += frame[c] * map[o][c]
-                        output.putShort(toPcm(sample))
-                    }
+                val map = checkNotNull(surroundUpmix)
+                for (o in surroundFrame.indices) {
+                    var sample = 0f
+                    for (c in 0 until channels) sample += frame[c] * map[o][c]
+                    surroundFrame[o] = sample
                 }
+                surroundLimiter?.process(surroundFrame)
+                for (sample in surroundFrame) output.putShort(toPcm(sample))
             } else if (outputAudioFormat.channelCount == 6 && channels >= 7) {
                 val map = checkNotNull(surroundDownmix)
                 for (o in surroundFrame.indices) {
