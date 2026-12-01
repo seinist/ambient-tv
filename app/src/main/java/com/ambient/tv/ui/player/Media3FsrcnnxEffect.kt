@@ -131,7 +131,7 @@ internal class Media3FsrcnnxEffect(
     }
 }
 
-private class Media3FsrcnnxShaderProgram(
+internal class Media3FsrcnnxShaderProgram(
     private val passes: List<Media3FsrcnnxPass>,
     private val targetWidth: Int,
     private val targetHeight: Int,
@@ -169,6 +169,9 @@ void main() {
     }
     private val targets = mutableListOf<Media3Intermediate>()
     private var prediction: Media3Intermediate? = null
+    // Read only during qualification, after successful configure on this GL thread.
+    internal val predictionFormat: Media3IntermediateFormat
+        get() = checkNotNull(checkNotNull(prediction).format)
     private var width = 1
     private var height = 1
     private var fittedWidth = 1
