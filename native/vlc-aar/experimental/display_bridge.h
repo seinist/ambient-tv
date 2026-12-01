@@ -138,7 +138,7 @@ static inline VkResult ambient_display_prepare(struct ambient_ahb_owner *owner,
         (held.data_space_valid && (!standard_ok ||
           (held.data_space & ADATASPACE_TRANSFER_MASK) != transfer ||
           (held.data_space & ADATASPACE_RANGE_MASK) != range))) {
-        ambient_vlc_release_picture(held.held, held.acquire_fd);
+        ambient_vlc_release_picture(held.held, -1);
         return VK_ERROR_FORMAT_NOT_SUPPORTED;
     }
     uint32_t width = held.crop.right - held.crop.left;
@@ -165,7 +165,7 @@ static inline VkResult ambient_display_prepare(struct ambient_ahb_owner *owner,
         width != pic->format.i_visible_width || height != pic->format.i_visible_height ||
         (pic->format.i_x_offset && pic->format.i_x_offset != (unsigned)held.crop.left) ||
         (pic->format.i_y_offset && pic->format.i_y_offset != (unsigned)held.crop.top)) {
-        ambient_vlc_release_picture(held.held, held.acquire_fd);
+        ambient_vlc_release_picture(held.held, -1);
         return VK_ERROR_FORMAT_NOT_SUPPORTED;
     }
     const struct ambient_ahb_input input = {
@@ -179,6 +179,7 @@ static inline VkResult ambient_display_prepare(struct ambient_ahb_owner *owner,
             VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709,
         .high_precision = hdr,
         .raw_yuv = dovi || (raw_p010 && hdr),
+        .acquire_fd_borrowed = true,
         .range = pic->format.color_range == COLOR_RANGE_FULL ?
             VK_SAMPLER_YCBCR_RANGE_ITU_FULL : VK_SAMPLER_YCBCR_RANGE_ITU_NARROW,
     };

@@ -256,17 +256,17 @@ struct ambient_ahb_owner {
         out = {};
         // Own the picture before any error path, including backpressure.
         if (failed || retired) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_ERROR_DEVICE_LOST;
         }
         if (!in.picture || !in.buffer || in.acquire_fd < -1 ||
             !in.width || !in.height) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_ERROR_INITIALIZATION_FAILED;
         }
         poll();
         if (failed) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_ERROR_DEVICE_LOST;
         }
         const VkFormat format = in.raw_yuv ? VK_FORMAT_R16G16B16A16_UNORM :
@@ -281,7 +281,7 @@ struct ambient_ahb_owner {
             if (pool.state(i) != State::Free && (!in.buffer_id_valid ||
                 !slots[i].buffer_id_valid || slots[i].cache->may_alias(
                 in.buffer, in.buffer_id, in.buffer_id_valid))) {
-                in.release_picture(in.picture, in.acquire_fd);
+                in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
                 return VK_NOT_READY;
             }
         }
@@ -303,19 +303,19 @@ struct ambient_ahb_owner {
             return 4;
         });
         if (preferred == slot_count) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_NOT_READY;
         }
         auto ticket = pool.acquire(pool.epoch(), preferred);
         if (!ticket) {
-            in.release_picture(in.picture, in.acquire_fd);
+            in.release_picture(in.picture, in.acquire_fd_borrowed ? -1 : in.acquire_fd);
             return VK_NOT_READY;
         }
         Slot &s = slots[ticket.index];
         s.ticket = ticket;
         s.converted = false;
         s.buffer_id_valid = in.buffer_id_valid;
-        s.lease.emplace(in.picture, in.acquire_fd, in.release_picture, false);
+        s.lease.emplace(in.picture, in.acquire_fd, in.release_picture, false, in.acquire_fd_borrowed);
         if (s.texture && (s.width != in.width || s.height != in.height || s.format != format)) {
             // The held wrapper may still own image views; destroy it before
             // changing the target. GPU work for this slot is already retired.
@@ -525,7 +525,7 @@ extern "C" VkResult ambient_ahb_prepare(ambient_ahb_owner *owner, const ambient_
     if (out) *out = {};
     if (!in || !in->release_picture) return VK_ERROR_INITIALIZATION_FAILED;
     if (!owner || !out) {
-        in->release_picture(in->picture, in->acquire_fd);
+        in->release_picture(in->picture, in->acquire_fd_borrowed ? -1 : in->acquire_fd);
         return VK_ERROR_INITIALIZATION_FAILED;
     }
     return owner->prepare(*in, *out);

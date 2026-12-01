@@ -7,7 +7,7 @@
 #include <vlc_picture.h>
 #include <vlc_fourcc.h>
 #include "../android/utils.h"
-#include <fcntl.h>
+#include <unistd.h>
 
 struct ambient_vlc_picture {
     picture_t *held;
@@ -19,12 +19,12 @@ struct ambient_vlc_picture {
     AImageCropRect crop;
     int64_t timestamp_ns;
     uint32_t width, height;
-    int acquire_fd;          // owned by the recipient, -1 means no fence
+    int acquire_fd;          // borrowed while held is alive, -1 means no fence
 };
 
-// Result must be handed to the C++ FrameLease with allow_early_return=false.
-// A caller that fails before constructing the lease calls
-// ambient_vlc_release_picture(result.held, result.acquire_fd).
+// Result must be handed to the C++ FrameLease in borrowed-picture mode,
+// with allow_early_return=false. A caller that fails before constructing
+// the lease calls ambient_vlc_release_picture(result.held, -1).
 static inline bool ambient_vlc_hold_picture(picture_t *pic, struct ambient_vlc_picture *out)
 {
     if (!pic || !out || pic->format.i_chroma != VLC_CODEC_ANDROID_OPAQUE || !pic->context)
@@ -60,12 +60,11 @@ static inline bool ambient_vlc_hold_picture(picture_t *pic, struct ambient_vlc_p
         result.data_space != ADATASPACE_UNKNOWN;
     result.width = desc.width;
     result.height = desc.height;
-    // Do not mistake a failed dup() for an already signaled producer fence.
-    if (apctx->fence_fd >= 0) {
-        result.acquire_fd = fcntl(apctx->fence_fd, F_DUPFD_CLOEXEC, 0);
-        if (result.acquire_fd < 0) return false;
-    }
+    // The pinned picture context retains its original fence until destruction.
+    // Hold that context through picture_Hold; duplicate only for an admitted
+    // Vulkan import. Rejected frames need no descriptor allocation at all.
     result.held = picture_Hold(pic);
+    result.acquire_fd = apctx->fence_fd;
     *out = result;
     return true;
 }
@@ -78,7 +77,8 @@ static inline void ambient_vlc_release_picture(void *held, int duplicated_fd)
     // The VLC AImage context owns its original producer fence. Its patched
     // destructor passes it to AImage_deleteAsync when no consumer fence exists,
     // including drops before bridge entry. Do not mutate shared read_fence_fd
-    // from the Vulkan owner: this fd is merely our private duplicate.
+    // from the Vulkan owner. In borrowed-picture mode this callback receives
+    // -1; a nonnegative argument would be a separately owned duplicate.
     if (duplicated_fd >= 0) close(duplicated_fd);
     if (held) picture_Release((picture_t *)held);
 }
