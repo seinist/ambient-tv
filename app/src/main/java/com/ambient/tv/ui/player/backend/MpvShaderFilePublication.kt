@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player.backend
 
 import java.io.File
+import java.io.InputStreamReader
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -26,8 +27,8 @@ internal fun installValidatedMpvShaderSource(shaderFile: File, source: String): 
     return shaderFile
 }
 
-/** Compare decoded characters without allocating another full shader String on each hit. */
-private fun mpvShaderFileMatches(file: File, source: String): Boolean = file.reader(Charsets.UTF_8).use { reader ->
+/** Compare strictly decoded UTF-8 characters without allocating another full shader String on each hit. */
+private fun mpvShaderFileMatches(file: File, source: String): Boolean = InputStreamReader(file.inputStream(), Charsets.UTF_8.newDecoder()).use { reader ->
     val buffer = CharArray(4096)
     var offset = 0
     var count = reader.read(buffer)
