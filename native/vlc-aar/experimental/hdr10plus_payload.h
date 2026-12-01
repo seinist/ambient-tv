@@ -245,6 +245,31 @@ static inline bool ambient_hdrplus_geometry(struct ambient_hdrplus_bits *r,
         inner, outer, minor, angle, overlap};
     return true;
 }
+/* Internal post-syntax pass: window and 4-bit histogram counts were
+ * bounded by the parser before this helper is called. */
+static inline void ambient_hdrplus_check_constraints(struct ambient_hdrplus *m,bool canonical_padding)
+{
+    // Syntax compatibility is independent of checkable metadata validity.
+    // Statistics derived from the source pixels cannot be verified here.
+    m->metadata_constraints_ok=canonical_padding;
+    m->version0_recommended_fraction=m->version==0;
+    for(unsigned i=0;i<m->window_count;i++){
+        const struct ambient_hdrplus_window *w=&m->windows[i];
+        // Legacy v0/2016 values are allowed but separately identified.
+        if(w->fraction!=0.f)m->version0_recommended_fraction=false;
+        float peak=w->maxscl[0];
+        for(unsigned c=1;c<3;c++)if(w->maxscl[c]>peak)peak=w->maxscl[c];
+        // The ordered-distribution check below guarantees the final real
+        // percentile bounds every sample; v1 markers cannot be last.
+        bool population_ok=w->average<=peak && (!w->histogram_count ||
+            w->histogram[w->histogram_count-1].percentile<=peak);
+        if(!population_ok||(m->version==1&&i>0&&w->fraction!=0.f) ||
+            !ambient_hdrplus_distribution_ordered(w,m->version) ||
+            (w->tone_mapping&&!ambient_hdrplus_curve_monotone(w)))
+            m->metadata_constraints_ok=false;
+    }
+}
+
 static inline bool ambient_hdrplus_parse(const uint8_t *data, size_t size, struct ambient_hdrplus *out)
 {
     static const uint8_t header[] = {0xb5, 0x00, 0x3c, 0x00, 0x01, 0x04};
@@ -312,27 +337,7 @@ static inline bool ambient_hdrplus_parse(const uint8_t *data, size_t size, struc
     bool canonical_padding;
     if (!ambient_hdrplus_padding(&r,&canonical_padding)) return false;
 #undef READ
-    // Syntax compatibility is independent of checkable metadata validity.
-    // Statistics derived from the source pixels cannot be verified here.
-    m.metadata_constraints_ok=canonical_padding;
-    m.version0_recommended_fraction=m.version==0;
-    for(unsigned i=0;i<m.window_count;i++){
-        const struct ambient_hdrplus_window *w=&m.windows[i];
-        // Legacy v0/2016 values are allowed but separately identified.
-        if(w->fraction!=0.f)m.version0_recommended_fraction=false;
-        float peak=w->maxscl[0];
-        for(unsigned c=1;c<3;c++)if(w->maxscl[c]>peak)peak=w->maxscl[c];
-        bool population_ok=w->average<=peak;
-        const bool reserved=ambient_hdrplus_reserved_markers(w,m.version);
-        for(unsigned j=0;j<w->histogram_count;j++){
-            if(reserved&&(j==1||j==2))continue;
-            if(w->histogram[j].percentile>peak)population_ok=false;
-        }
-        if(!population_ok||(m.version==1&&i>0&&w->fraction!=0.f) ||
-            !ambient_hdrplus_distribution_ordered(w,m.version) ||
-            (w->tone_mapping&&!ambient_hdrplus_curve_monotone(w)))
-            m.metadata_constraints_ok=false;
-    }
+    ambient_hdrplus_check_constraints(&m,canonical_padding);
     const struct ambient_hdrplus_window *p=&m.windows[0];
     bool no_optional=m.window_count==1&&!m.targeted_grid.rows&&
         !m.mastering_grid.rows&&!p->saturation_mapping;

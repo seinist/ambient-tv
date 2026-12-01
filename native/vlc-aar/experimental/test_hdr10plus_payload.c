@@ -164,7 +164,85 @@ static void test_padding_reader(void)
     assert(ambient_hdrplus_padding(&empty,&canonical) && canonical);
 }
 
+static void reference_constraints(struct ambient_hdrplus *m,bool canonical_padding)
+{
+    // Syntax compatibility is independent of checkable metadata validity.
+    // Statistics derived from the source pixels cannot be verified here.
+    m->metadata_constraints_ok=canonical_padding;
+    m->version0_recommended_fraction=m->version==0;
+    for(unsigned i=0;i<m->window_count;i++){
+        const struct ambient_hdrplus_window *w=&m->windows[i];
+        // Legacy v0/2016 values are allowed but separately identified.
+        if(w->fraction!=0.f)m->version0_recommended_fraction=false;
+        float peak=w->maxscl[0];
+        for(unsigned c=1;c<3;c++)if(w->maxscl[c]>peak)peak=w->maxscl[c];
+        bool population_ok=w->average<=peak;
+        const bool reserved=ambient_hdrplus_reserved_markers(w,m->version);
+        for(unsigned j=0;j<w->histogram_count;j++){
+            if(reserved&&(j==1||j==2))continue;
+            if(w->histogram[j].percentile>peak)population_ok=false;
+        }
+        if(!population_ok||(m->version==1&&i>0&&w->fraction!=0.f) ||
+            !ambient_hdrplus_distribution_ordered(w,m->version) ||
+            (w->tone_mapping&&!ambient_hdrplus_curve_monotone(w)))
+            m->metadata_constraints_ok=false;
+    }
+}
+static uint32_t constraint_rng=613;
+static uint32_t constraint_random(void)
+{
+    constraint_rng^=constraint_rng<<13;constraint_rng^=constraint_rng>>17;
+    constraint_rng^=constraint_rng<<5;return constraint_rng;
+}
+static void test_constraint_validation(void)
+{
+    static const uint8_t reserved_percentages[]={1,5,10,25,50,75,90,95,99};
+    unsigned accepted=0,rejected=0;
+    for(unsigned trial=0;trial<16384;trial++){
+        struct ambient_hdrplus m={.version=trial%2,.window_count=1+(trial/2)%3,.target_nits=1000};
+        for(unsigned i=0;i<m.window_count;i++){
+            struct ambient_hdrplus_window *w=&m.windows[i];
+            w->maxscl[0]=0.7f;w->maxscl[1]=0.8f;w->maxscl[2]=0.9f;w->average=0.1f;
+            w->histogram_count=trial%16;
+            if(trial%5==0)w->histogram_count=9;
+            for(unsigned j=0;j<w->histogram_count;j++){
+                w->histogram[j].percentage=(j+1)*100/(w->histogram_count+1);
+                w->histogram[j].percentile=(j+1)*0.8f/(w->histogram_count+1);
+            }
+            if(m.version==1 && w->histogram_count==9){
+                for(unsigned j=0;j<9;j++)w->histogram[j].percentage=reserved_percentages[j];
+                w->histogram[1].percentile=0.f;w->histogram[2].percentile=255.f/100000.f;
+            }
+            w->tone_mapping=trial%3==0;w->anchor_count=3;
+            w->anchors[0]=0.2f;w->anchors[1]=0.5f;w->anchors[2]=0.9f;
+            unsigned j=constraint_random()%(w->histogram_count?w->histogram_count:1);
+            switch(constraint_random()%16){
+            case 0:w->average=1.f;break;
+            case 1:w->maxscl[0]=NAN;break;
+            case 2:w->histogram[j].percentile=NAN;break;
+            case 3:w->histogram[j].percentile=1.f;break;
+            case 4:w->histogram[j].percentage=101;break;
+            case 5:w->histogram[j].percentage=0;break;
+            case 6:w->fraction=0.3f;break;
+            case 7:w->anchors[0]=0.99f;w->anchors[1]=0.01f;break;
+            case 8:w->histogram[j].percentile=0.f;break;
+            case 9:w->maxscl[0]=w->maxscl[1]=w->maxscl[2]=0.f;break;
+            default:break;
+            }
+        }
+        struct ambient_hdrplus expected=m;
+        bool canonical=trial%11!=0;
+        reference_constraints(&expected,canonical);
+        ambient_hdrplus_check_constraints(&m,canonical);
+        assert(expected.metadata_constraints_ok==m.metadata_constraints_ok);
+        assert(expected.version0_recommended_fraction==m.version0_recommended_fraction);
+        if(m.metadata_constraints_ok)accepted++;else rejected++;
+    }
+    assert(accepted && rejected);
+}
+
 int main(void) {
+    test_constraint_validation();
     test_padding_reader();
     test_grid_reader();
     test_bit_reader();
