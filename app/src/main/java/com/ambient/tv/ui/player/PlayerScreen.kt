@@ -1234,6 +1234,7 @@ internal fun TvPlayerSeekBar(
         Modifier
     }
     val navigation = LocalPlaybackNavigation.current
+    val chapterGaps = rememberSeekChapterGapFractions(navigation?.timeline?.chapters.orEmpty(), durationMs)
     val previewOverlay = LocalSeekPreviewOverlayState.current
     // Pointer gestures read the latest values; keying them on position restarted a drag every tick.
     val latestSeekState by androidx.compose.runtime.rememberUpdatedState(seekState)
@@ -1534,10 +1535,8 @@ internal fun TvPlayerSeekBar(
                                 drawRect(Color.White.copy(alpha = 0.18f), androidx.compose.ui.geometry.Offset(x(current.startMs), 0f),
                                     androidx.compose.ui.geometry.Size(x(end) - x(current.startMs), size.height))
                             }
-                            timeline.chapters.forEach { chapter ->
-                                // A gap at either rounded end would cut into the capsule.
-                                if (chapter.startMs <= 0 || chapter.startMs >= durationMs) return@forEach
-                                val cx = x(chapter.startMs)
+                            for (gap in chapterGaps) {
+                                val cx = gap * size.width
                                 drawLine(Color.Black, androidx.compose.ui.geometry.Offset(cx, 0f), androidx.compose.ui.geometry.Offset(cx, size.height),
                                     2.5.dp.toPx(), blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
                             }
