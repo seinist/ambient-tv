@@ -82,7 +82,12 @@ public final class LocalAudioNativeCheck {
 
     public static void main(String[] args) throws Exception {
         if(args.length==5 && args[0].equals("--rate-switch")) { rateSwitch(args); return; }
-        if (!LocalAudioBridge.AVAILABLE || !LocalAudioBridge.supports("eac3")) throw new AssertionError("Codec unavailable");
+        if (!LocalAudioBridge.AVAILABLE || !LocalAudioBridge.canDecode("eac3") || !LocalAudioBridge.canEncodeAc3())
+            throw new AssertionError("Bundled decoder/encoder unavailable");
+        if(LocalAudioBridge.canDecode("ambient-invalid-codec") || LocalAudioBridge.canDecode(null) ||
+            LocalAudioBridge.create("eac3",new byte[0],8,true)!=0 ||
+            LocalAudioBridge.create("eac3",new byte[0],3,false)!=0)
+            throw new AssertionError("Invalid native capabilities accepted");
         byte[] input=Files.readAllBytes(Paths.get(args[0]));
         String codec=args.length>1?"truehd":"eac3";
         if(codec.equals("eac3")) discontinuities(input);
