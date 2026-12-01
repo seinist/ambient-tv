@@ -73,6 +73,38 @@ class PlaybackBrowseSourceCacheTest {
         assertEquals(noTvh, mapper.browseSources(cache, demand))
     }
 
+    @Test fun endpointChangesAndAccountUpdatesCannotKeepObsoleteBadges() {
+        val raw = memoryPreferences()
+        val preferences = AppPreferences(raw)
+        val mapper = CompanionMediaMapper(preferences, DlnaStore(memoryPreferences()), SharedMediaRepository())
+        val cache = PlaybackBrowseSourceCache()
+        val jf = JellyfinServerProfile("j", "JF", "jf.local", serverId = "jf-one", userId = "first")
+        val emby = EmbyServerProfile("e", "Emby", "emby.local", basePath = "/media", serverId = "emby-one", userId = "first")
+        preferences.replaceJellyfinServerProfiles(listOf(jf), jf.id)
+        preferences.replaceEmbyServerProfiles(listOf(emby), emby.id)
+        val demand = BROWSE_LIBRARY or BROWSE_LIVE
+        val before = mapper.browseSources(cache, demand)
+        assertEquals(scope("jellyfin", "jf-one"), before.library["j:"])
+        assertEquals(scope("emby", "emby-one"), before.library["e:"])
+        assertTrue("jellyfin:j:first" in before.live)
+        preferences.jellyfinHost = "different.local"
+        preferences.embyBasePath = "/new"
+        val mismatched = mapper.browseSources(cache, demand)
+        assertFalse("j:" in mismatched.library)
+        assertFalse("e:" in mismatched.library)
+
+        preferences.replaceJellyfinServerProfiles(listOf(jf.copy(serverId = "jf-two", userId = "second")), jf.id)
+        preferences.replaceEmbyServerProfiles(listOf(emby.copy(serverId = "emby-two", userId = "second")), emby.id)
+        val updated = mapper.browseSources(cache, demand)
+        assertEquals(scope("jellyfin", "jf-two"), updated.library["j:"])
+        assertEquals(scope("emby", "emby-two"), updated.library["e:"])
+        assertFalse("jellyfin:j:first" in updated.live)
+        assertFalse("emby:e:first" in updated.live)
+        assertEquals(scope("jellyfin", "jf-two"), updated.live["jellyfin:j:second"])
+        assertEquals(scope("emby", "emby-two"), updated.live["emby:e:second"])
+        assertEquals(mapper.liveSources(), updated.live)
+    }
+
     @Test fun demandIsTheUnionOfLocalAndRemoteBadgeSourceFamilies() {
         fun indicator(kind: String) = PlaybackIndicator(CompanionMedia(kind, "id"), emptyList(), "playing", "TV", true)
         assertEquals(0, playbackBrowseDemand(emptyList()))
