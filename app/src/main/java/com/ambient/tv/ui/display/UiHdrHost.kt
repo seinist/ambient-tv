@@ -311,7 +311,15 @@ internal fun rememberUiHdrState(
                     readRatio = { null }, read = { com.ambient.tv.ui.settings.HdrControlDisplayFacts() })
                 displayObserver = observer
                 observer.onInvalidated = { displayChanges.tryEmit(Unit) }
-                observer.start()
+                try {
+                    observer.start()
+                } catch (e: Exception) {
+                    // Vendor listener setup must not escape the lifecycle or leave
+                    // a partially registered observer behind.
+                    observer.close()
+                    state.fail(e)
+                    awaitCancellation()
+                }
                 val invalidations = merge(displayChanges,
                     snapshotFlow { state.suspended to referenceWhite }.drop(1).map { Unit })
                 fun conversionEnabled() = observeBackgroundVideo && sdrToHdrEnabled && !force &&
@@ -327,7 +335,10 @@ internal fun rememberUiHdrState(
                         if (!state.failed) state.updateVideoConversion(null, null, conversionEnabled())
                     },
                     onSample = sample@{
-                        if (state.failed) return@sample false
+                        if (state.failed) {
+                            observer.close()
+                            return@sample false
+                        }
                         // Unknown popups already synchronously revoke requests. Wait
                         // for the close event instead of querying hidden renderers.
                         if (state.suspended) return@sample true
@@ -389,7 +400,10 @@ internal fun rememberUiHdrState(
                         } catch (e: Exception) {
                             state.fail(e)
                         }
-                        if (state.failed) state.reset()
+                        if (state.failed) {
+                            observer.close()
+                            state.reset()
+                        }
                         !state.failed
                     },
                     invalidations = invalidations,
