@@ -1,4 +1,5 @@
 """Keep FFmpeg on the playback-tested n9.0.2 release."""
+import os
 import sys
 import subprocess
 import tempfile
@@ -23,35 +24,113 @@ class FFmpegUpdatesTest(unittest.TestCase):
 
 
 class FFmpegCacheTest(unittest.TestCase):
-    def test_only_matching_snapshot_reuses_local_audio(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / 'scripts').mkdir()
-            shutil.copy(Path(__file__).resolve().parents[1] / 'prepare_local_audio.sh', root / 'scripts')
-            (root / 'gradle').mkdir()
-            (root / 'gradle/external-versions.properties').write_text(
-                'FFMPEG_REF=n9.0.2\nFFMPEG_COMMIT=' + 'a' * 40 + '\n')
-            prefix = root / '.native/mpv-android/buildscripts/prefix/arm64/include'
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.scripts = self.root / 'scripts'
+        self.scripts.mkdir()
+        for script in ('prepare_local_audio.sh', 'mpv_runtime_stamp.sh'):
+            shutil.copy(Path(__file__).resolve().parents[1] / script, self.scripts)
+        (self.scripts / 'prepare_svp_sources.sh').write_text('echo ' + 'b' * 64 + '\n')
+        (self.scripts / 'mpv_patch_hash.sh').write_text('echo ' + 'c' * 64 + '\n')
+        (self.scripts / 'build_mpv_android.sh').write_text('touch "$0.called"\n')
+        shim = self.root / 'native/ambientmpv/ambientmpv.c'
+        shim.parent.mkdir(parents=True)
+        shim.write_text('fixture')
+        (self.root / 'gradle').mkdir()
+        (self.root / 'gradle/external-versions.properties').write_text(
+            'MPV_ANDROID_REF=mpv-pin\nFFMPEG_REF=n9.0.2\nFFMPEG_COMMIT=' + 'a' * 40 + '\n')
+        self.libs = self.root / 'app/src/main/jniLibs'
+        self.marker = self.libs / '.mpv-version'
+        self.abis = ('arm64-v8a', 'armeabi-v7a')
+        for abi, arch in zip(self.abis, ('arm64', 'armv7l')):
+            prefix = self.root / '.native/mpv-android/buildscripts/prefix' / arch / 'include'
             for header in ['libavcodec/avcodec.h', 'libavutil/avutil.h',
                            'libavutil/audio_fifo.h', 'libavutil/opt.h', 'libswresample/swresample.h']:
                 file = prefix / header
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text('fixture')
-            libs = root / 'app/src/main/jniLibs/arm64-v8a'
-            libs.mkdir(parents=True)
-            for lib in ['avcodec', 'avutil', 'swresample']:
-                (libs / f'lib{lib}.so').write_text('fixture')
-            marker = libs.parent / '.mpv-version'
-            for content, expected in [('', 1),
-                    ('ffmpeg_ref=n9.0.2\nffmpeg_commit=' + 'b' * 40 + '\n', 1),
-                    ('ffmpeg_ref=n9.0.2\nffmpeg_commit=' + 'a' * 40 + '\n', 0)]:
-                with self.subTest(marker=content):
-                    marker.write_text(content)
-                    import os
-                    env = {k: v for k, v in os.environ.items() if k not in ('FFMPEG_REF', 'MPV_BUILD_ROOT')}
-                    result = subprocess.run(['bash', str(root / 'scripts/prepare_local_audio.sh'),
-                                             '--check', 'arm64-v8a'], env=env)
-                    self.assertEqual(result.returncode, expected)
+            directory = self.libs / abi
+            directory.mkdir(parents=True)
+            for lib in ['mpv', 'ambientmpv', 'avcodec', 'avutil', 'swresample']:
+                (directory / f'lib{lib}.so').write_text('fixture')
+        self.env = {k: v for k, v in os.environ.items() if k not in (
+            'FFMPEG_REF', 'MPV_BUILD_ROOT', 'MPV_ANDROID_REF', 'MPV_ENABLE_VULKAN')}
+        self.publish()
+
+    def publish(self, pipeline='1', ref='n9.0.2', commit='a' * 40):
+        self.marker.write_text('mpv_android_ref=mpv-pin\nffmpeg_ref=' + ref +
+                               '\nffmpeg_commit=' + commit + '\n')
+        for abi in self.abis:
+            subprocess.run(['bash', '-ec', 'source "$1/scripts/mpv_runtime_stamp.sh"; '
+                            'mpv_runtime_publish "$1" "$2" "$3" mpv-pin "$4" "$5"',
+                            'fixture', str(self.root), str(self.libs / abi),
+                            pipeline, ref, commit], check=True, env=self.env)
+
+    def check(self, expected, *abis, check_only=True):
+        args = ['bash', str(self.scripts / 'prepare_local_audio.sh')]
+        if check_only:
+            args.append('--check')
+        result = subprocess.run(args + list(abis or self.abis), env=self.env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        if check_only:
+            self.assertFalse((self.scripts / 'build_mpv_android.sh.called').exists())
+
+    def test_only_matching_snapshot_reuses_local_audio(self):
+        valid = self.marker.read_text()
+        for content in ('', valid.replace('a' * 40, 'b' * 40),
+                        valid.replace('a' * 40, 'not-a-commit'),
+                        valid.replace('mpv-pin', 'wrong-mpv')):
+            with self.subTest(marker=content):
+                self.marker.write_text(content)
+                self.check(1)
+        self.marker.write_text(valid)
+        self.check(0)
+
+    def test_partial_install_and_stale_recipe_are_rejected(self):
+        directory = self.libs / self.abis[1]
+        for name in ('.mpv-runtime', '.svp-mpv', '.ambientmpv-src', '.mpv-patches',
+                     '.projectm-pcm', 'libavutil.so', 'libambientmpv.so'):
+            with self.subTest(missing=name):
+                file = directory / name
+                saved = file.read_bytes()
+                file.unlink()
+                self.check(1)
+                self.check(0, self.abis[0])
+                file.write_bytes(saved)
+        for name in ('.svp-mpv', '.ambientmpv-src', '.mpv-patches'):
+            with self.subTest(stale=name):
+                file = directory / name
+                saved = file.read_bytes()
+                file.write_text('stale\n')
+                self.check(1)
+                file.write_bytes(saved)
+        header = (self.root / '.native/mpv-android/buildscripts/prefix/armv7l/include'
+                  / 'libavutil/avutil.h')
+        header.unlink()
+        self.check(1)
+        header.write_text('fixture')
+        self.check(0)
+
+    def test_mode_and_explicit_ffmpeg_override(self):
+        self.env['MPV_ENABLE_VULKAN'] = '0'
+        self.check(1)
+        self.publish(pipeline='0')
+        self.check(0)
+        self.env['FFMPEG_REF'] = 'custom-ffmpeg'
+        self.check(1)
+        self.publish(pipeline='0', ref='custom-ffmpeg', commit='d' * 40)
+        self.check(0)
+        receipt = self.libs / self.abis[1] / '.mpv-runtime'
+        receipt.write_text(receipt.read_text().replace('d' * 40, 'e' * 40))
+        self.check(1)
+
+    def test_build_must_publish_a_complete_runtime(self):
+        (self.libs / self.abis[1] / '.mpv-runtime').unlink()
+        self.check(1, check_only=False)
+        self.assertTrue((self.scripts / 'build_mpv_android.sh.called').exists())
 
 
 if __name__ == '__main__':
