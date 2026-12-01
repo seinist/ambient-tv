@@ -358,8 +358,8 @@ internal fun LiveTvChannelBrowser(
                         } else {
                             // All channels share the same timeline origin, including gaps with no EPG.
                             // Keep one LazyRow item per original event so saved focus indices stay valid.
-                            val timelineSlots = remember(rowEvents, timelineOrigin) {
-                                guideTimelineSlots(rowEvents, timelineOrigin)
+                            val timeline = remember(rowEvents, timelineOrigin) {
+                                GuideTimeline(rowEvents, timelineOrigin)
                             }
                             // A channel target (back from the player) starts at the programme running now.
                             val channelTarget = channel.uuid == focusTarget.rowId && focusTarget.contentId == "channel:${channel.uuid}"
@@ -433,8 +433,8 @@ internal fun LiveTvChannelBrowser(
                                 else CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalScrollSpec) {
                                 LazyRow(state = rowState, modifier = Modifier.containRowFocusExit(),
                                     horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                                    items(timelineSlots, key = { it.programme.eventId }) { slot ->
-                                        val event = slot.programme
+                                    items(count = timeline.size, key = { timeline.programme(it).eventId }) { index ->
+                                        val event = timeline.programme(index)
                                         GuideEventCard(event, now, onEvent, onFocused = {
                                             if (showAlphabet) alphabetTarget.value = channel.uuid
                                             contentFocused("event:${event.eventId}", channel.uuid)
@@ -442,8 +442,8 @@ internal fun LiveTvChannelBrowser(
                                             art = liveTvProgrammeArt(event, listOf(channel), titleArt),
                                             imageHeaders = imageHeaders,
                                             artworkUpdates = artworkUpdates,
-                                            gapBeforeSeconds = slot.gapBeforeSeconds,
-                                            visibleSeconds = slot.visibleSeconds,
+                                            gapBeforeSeconds = timeline.gapBeforeSeconds(index),
+                                            visibleSeconds = timeline.visibleSeconds(index),
                                             savedView = savedView,
                                             onArtworkNeeded = { onArtworkNeeded(event.title, it) },
                                             modifier = (if (channel.uuid == focusTarget.rowId && "event:${event.eventId}" == focusTarget.contentId)
