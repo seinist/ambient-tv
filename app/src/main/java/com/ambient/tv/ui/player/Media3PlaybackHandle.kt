@@ -179,10 +179,11 @@ class Media3PlaybackHandle(
             (hdrOutput.active && (state == Player.STATE_READY || state == Player.STATE_BUFFERING))
         val eligible = !released && outputError == null && running &&
             player.playerError == null && media3ImageEffectsAllowed(format) &&
-            format?.colorInfo?.colorSpace == C.COLOR_SPACE_BT709 && format.rotationDegrees == 0 &&
+            media3SdrToHdrColorSpace(format?.colorInfo?.colorSpace) && format?.rotationDegrees == 0 &&
             !Media3ImageProcessing.gpuInitialized(player) &&
             surfaceView?.context?.let { !reducedVideoEffects(it) } == true
-        return hdrOutput.update(request, eligible, format?.width ?: 0, format?.height ?: 0, format?.frameRate ?: 0f)
+        return hdrOutput.update(request, eligible, format?.width ?: 0, format?.height ?: 0, format?.frameRate ?: 0f,
+            playing = state == Player.STATE_READY && player.isPlaying && !PlaybackOutputTransition.active())
     }
     override fun uiHdrStandard(): HdrStandard? = when {
         released || player.playerError != null || outputError != null -> null
@@ -197,7 +198,7 @@ class Media3PlaybackHandle(
             released || format == null -> SdrToHdrUnavailableReason.NOT_READY
             outputError != null || player.playerError != null -> SdrToHdrUnavailableReason.OUTPUT_FAILED
             reduced -> SdrToHdrUnavailableReason.REDUCED_EFFECTS
-            !media3ImageEffectsAllowed(format) || format.colorInfo?.colorSpace != C.COLOR_SPACE_BT709 -> SdrToHdrUnavailableReason.SOURCE_NOT_SDR
+            !media3ImageEffectsAllowed(format) || !media3SdrToHdrColorSpace(format.colorInfo?.colorSpace) -> SdrToHdrUnavailableReason.SOURCE_NOT_SDR
             format.rotationDegrees != 0 || Media3ImageProcessing.gpuInitialized(player) -> SdrToHdrUnavailableReason.FILTER_CONFLICT
             hdrOutput.unavailableReason != null -> hdrOutput.unavailableReason
             surfaceView?.holder?.surfaceFrame == null -> SdrToHdrUnavailableReason.NOT_READY
@@ -394,3 +395,10 @@ internal fun releaseMedia3WithEvidence(
     val releaseFailure = runCatching(release).exceptionOrNull()
     return releaseFailure ?: reported ?: registrationFailure
 }
+
+/**
+ * Same SDR primaries as MPV: BT.709 and BT.601 (SD/DVB/DVD). The GL pass reads the exact
+ * primaries from the frame's dataspace; unspecified colour info is never guessed.
+ */
+internal fun media3SdrToHdrColorSpace(colorSpace: Int?): Boolean =
+    colorSpace == C.COLOR_SPACE_BT709 || colorSpace == C.COLOR_SPACE_BT601

@@ -60,6 +60,8 @@ internal fun auditSdrHdrShader(log: (String) -> Unit) {
         glUniform1i(glGetUniformLocation(tested, "video"), 0)
         glUniformMatrix4fv(glGetUniformLocation(tested, "textureMatrix"), 1, false,
             floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f), 0)
+        // Production uploads the matrix per frame from the dataspace; the oracle checks BT.709.
+        glUniformMatrix3fv(glGetUniformLocation(tested, "toBt2020"), 1, false, SdrHdrPrimaries.BT709.toBt2020, 0)
         val vertices = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer()
             .apply { put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)); position(0) }
         val location = glGetAttribLocation(tested, "position")
@@ -72,6 +74,7 @@ internal fun auditSdrHdrShader(log: (String) -> Unit) {
         for (transfer in 1..5) for (peak in listOf(300, 600)) {
             glUniform1i(glGetUniformLocation(tested, "transfer"), transfer)
             glUniform1f(glGetUniformLocation(tested, "peakNits"), peak.toFloat())
+            glUniform1f(glGetUniformLocation(tested, "referenceWhite"), 203f)
             for (rgb in listOf(intArrayOf(0, 0, 0), intArrayOf(255, 255, 255), intArrayOf(128, 128, 128),
                 intArrayOf(255, 0, 0), intArrayOf(0, 255, 0), intArrayOf(0, 0, 255), intArrayOf(10, 20, 30))) {
                 val pixels = ByteBuffer.allocateDirect(4).apply {

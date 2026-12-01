@@ -132,14 +132,15 @@ class YouTubeContentCacheTest {
     @Test
     fun mergeBoundsRowsAndItems() {
         val cache = YouTubeContentCache()
-        val rows = (0 until 30).map { row ->
-            YouTubeRow("Row $row", (0 until 140).map { item("$row-$it") })
+        // Sections loaded on scroll stay in memory up to MAX_MEMORY_ROWS; disk keeps MAX_ROWS.
+        val rows = (0 until YouTubeContentCache.MAX_MEMORY_ROWS + 6).map { row ->
+            YouTubeRow("Row $row", (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW + 20).map { item("$row-$it") })
         }
 
         val cached = cache.merge("large", rows)
 
-        assertEquals(24, cached.size)
-        assertEquals(120, cached.first().items.size)
+        assertEquals(YouTubeContentCache.MAX_MEMORY_ROWS, cached.size)
+        assertEquals(YouTubeContentCache.MAX_ITEMS_PER_ROW, cached.first().items.size)
     }
 
     @Test fun completeRefreshRemovesRowsAndVideosWhilePartialRefreshRetainsThem() {
