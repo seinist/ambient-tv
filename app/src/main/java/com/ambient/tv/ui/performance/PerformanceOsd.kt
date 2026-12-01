@@ -372,7 +372,9 @@ internal fun BoxScope.PerformanceOsd(
     }
     if (!hardwareVisible && !coreVisible && !threadVisible) return
     val level = selection.collectionLevel
-    val handle = if (mediaPlayback && !gaming && externalContent == null) {
+    val needsMedia = mediaPlayback && !gaming && externalContent == null &&
+        hardwareMediaMetricsRequested(hardwareVisible, selection::shows)
+    val handle = if (needsMedia) {
         val playback by BackgroundPlaybackSession.snapshot.collectAsState()
         if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
     } else null
@@ -386,7 +388,7 @@ internal fun BoxScope.PerformanceOsd(
     val interval = minOf(prefs.statisticsCardInterval("hardware"),
         if (coreVisible && prefs.statisticsGraphMode("cores", 0) != 0) prefs.statisticsCardInterval("cores", 1000L) else Long.MAX_VALUE,
         if (threadVisible && prefs.statisticsGraphMode("threads", 0) != 0) prefs.statisticsCardInterval("threads", 1000L) else Long.MAX_VALUE)
-    val media = rememberMediaPerformance(handle.takeIf { hardwareVisible && selection.hasMetrics }, level, hasVideo, interval)
+    val media = rememberMediaPerformance(handle, level, hasVideo, interval)
     val demand = remember(hardwareVisible, selection, collectGraphs, coreVisible, threadVisible) {
         hardwareSamplingDemand(hardwareVisible, selection::shows, collectGraphs, coreVisible, threadVisible)
     }
