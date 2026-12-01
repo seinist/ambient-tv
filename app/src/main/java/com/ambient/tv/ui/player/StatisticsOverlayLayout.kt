@@ -196,8 +196,20 @@ internal class StatisticsPlacementPlan(
     private fun calculate(size: IntSize) = placeStatisticsCardPages(area, gap,
         others + (kind to request.copy(size = size)), rightEdgeAllowed, reserved)
     val pages = calculate(request.size)
+
+    // Popup coordinates can use a different density/measurement from the fullscreen
+    // registry. Keep one exact alternate plan, not an unbounded size cache.
+    private data class Alternate(val size: IntSize, val pages: List<Map<StatisticsCardKind, IntOffset>>)
+    @Volatile private var lastAlternate: Alternate? = null
+
+    internal fun pagesFor(size: IntSize): List<Map<StatisticsCardKind, IntOffset>> {
+        if (size == request.size) return pages
+        lastAlternate?.let { if (it.size == size) return it.pages }
+        return calculate(size).also { lastAlternate = Alternate(size, it) }
+    }
+
     fun positionFor(size: IntSize, page: Int): IntOffset? {
-        val all = if (size == request.size) pages else calculate(size)
+        val all = pagesFor(size)
         return all.getOrNull(page % all.size.coerceAtLeast(1))?.get(kind)
     }
 }
