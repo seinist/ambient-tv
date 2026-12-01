@@ -105,6 +105,7 @@ class AudioSession(
         val sameRenderer = previous.backend == backend
         forceStereoPcm = previous.forceStereoPcm && sameRenderer
         forcedChannelsFailed = previous.forcedChannelsFailed && sameRenderer
+        encodedOutputRejected = previous.encodedOutputRejected && sameRenderer
         // The native MPV encoder and Media3 FFmpeg encoder fail independently.
         localEncoderFailed = previous.localEncoderFailed && sameRenderer
         audioOnly = audioOnly || previous.audioOnly
@@ -182,6 +183,8 @@ class AudioSession(
     var sourceChannels by mutableStateOf<Int?>(null)
     var localEncoderFailed by mutableStateOf(false)
     var forceStereoPcm by mutableStateOf(false)
+    /** This renderer refused its encoded output device; keep the saved profile and try PCM. */
+    internal var encodedOutputRejected by mutableStateOf(false)
     /** The output rejected the forced 5.1/7.1 layout; this playback follows the route again. */
     var forcedChannelsFailed by mutableStateOf(false)
     /** Output channel capacity after the forced PCM channel setting, unless that failed for this playback. */
@@ -238,7 +241,7 @@ class AudioSession(
     internal fun routeDevicesChanged(next: AudioRouteCapabilities) {
         val rejects = AudioCodecRejects.snapshot()
         val reset = audioFallbackResetOnRoute(
-            fallbackActive = forceStereoPcm || forcedChannelsFailed || rejects.isNotEmpty(),
+            fallbackActive = forceStereoPcm || forcedChannelsFailed || encodedOutputRejected || rejects.isNotEmpty(),
             routeOffersMore = next.pcmChannels > 2 || next.passthrough.isNotEmpty(),
             resetsSoFar = outputFallbackResets,
         )
@@ -248,6 +251,7 @@ class AudioSession(
                 "(forced_channels_failed=$forcedChannelsFailed stereo=$forceStereoPcm rejected=${rejects.joinToString(",").ifEmpty { "-" }})") }
             forceStereoPcm = false
             forcedChannelsFailed = false
+            encodedOutputRejected = false
             AudioCodecRejects.clearOutputRejects()
         }
         updateRoute(next, forceReconfigure = reset)
@@ -294,7 +298,7 @@ class AudioSession(
         val base = if (forcedChannelsFailed) options.withoutForcing() else options
         val effective = when {
             forceStereoPcm -> base.copy(output = "pcm", channels = "stereo", localFallback = "pcm", localAc3 = false, forceChannels = 0)
-            audioOnly -> base.copy(output = "pcm", localFallback = "pcm", localAc3 = false)
+            audioOnly || encodedOutputRejected -> base.copy(output = "pcm", localFallback = "pcm", localAc3 = false)
             localEncoderFailed -> base.copy(localFallback = "pcm", localAc3 = false)
             else -> base
         }
@@ -330,7 +334,7 @@ class AudioSession(
         val codec = sourceCodec
         val channels = sourceChannels
         val flags = (if (forceStereoPcm) 1 else 0) or (if (localEncoderFailed) 2 else 0) or
-            (if (audioOnly) 4 else 0) or (if (mpvAllowed) 8 else 0) or (if (forcedChannelsFailed) 16 else 0)
+            (if (audioOnly) 4 else 0) or (if (mpvAllowed) 8 else 0) or (if (forcedChannelsFailed) 16 else 0) or (if (encodedOutputRejected) 32 else 0)
         val rejects = AudioCodecRejects.version
         pcmMemo?.let { memo ->
             if (options == pcmMemoOptions && route == pcmMemoRoute && codec == pcmMemoCodec &&
