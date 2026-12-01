@@ -126,7 +126,9 @@ private fun RadioPlayerContent(
         }
     }
     val metadata = session.metadata
-    val station = viewModel.currentStation()
+    val queueState by viewModel.queueState.collectAsState()
+    // Queue replacement/pagination is observable independently of transport ticks.
+    val station = remember(queueState) { queueState.stations.firstOrNull { it.id == queueState.currentId } }
     val switchingStation = viewModel.switchingStation
     // Artwork and OSD labels always come from the requested station, never the outgoing stream.
     val pendingStation = viewModel.pendingStation.takeIf { switchingStation }
