@@ -911,7 +911,8 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
     Ok(VulkanResident(Arc::new(Core{device,memory,motion,synthesis,quality,tuning,masks,algorithm:AtomicU32::new(0),width,height,gw,gh,field_size,mode,in_flight:AtomicU32::new(0),aux_in_flight:AtomicU32::new(0),idle:Mutex::new(Vec::new()),held_idle:Mutex::new(Vec::new()),held_field:Mutex::new(Vec::new()),adjacent:Mutex::new(AdjacentCache::default()),held_source_ids:Mutex::new(None),lost:AtomicBool::new(false),
         stats_supported:matches!(mode,1..=3)&&limits.max_per_stage_descriptor_storage_buffers>=4&&
             limits.max_storage_buffer_range>=100001*4*3&&
-            u64::from(limits.max_storage_buffer_range)>=4*(3*100001+u64::from(width.div_ceil(5))*u64::from(height.div_ceil(5))),
+            u64::from(limits.max_storage_buffer_range)>=4*(3*100001+u64::from(width.div_ceil(5))*u64::from(height.div_ceil(5))+1)&&
+            (width.div_ceil(5)*height.div_ceil(5)).div_ceil(256)<=limits.max_compute_work_group_count[0],
         stats:Mutex::new(None),stats_idle:Mutex::new(Vec::new()),
         #[cfg(test)]
         held_hits:AtomicU32::new(0),

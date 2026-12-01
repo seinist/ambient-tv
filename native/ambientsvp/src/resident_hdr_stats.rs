@@ -266,7 +266,8 @@ impl StatsJob{
         };
         if scene&&windows.len()>1&&ellipses.is_none(){return Err("local scene windows require ellipse geometry".into());}
         let proxy_count=if scene{u64::from(core.width.div_ceil(5))*u64::from(core.height.div_ceil(5))}else{0};
-        let hist_size=(BINS*windows.len() as u64+proxy_count)*4;
+        // One additional word holds the scene-wide proxy peak.
+        let hist_size=(BINS*windows.len() as u64+proxy_count+u64::from(scene))*4;
         let scene_size=BINS*4*windows.len() as u64;
         let has_spans=ellipses.is_some()&&windows.len()>1;
         let static_spans=has_spans&&tracking.is_some_and(|t|t.1==0.0);
@@ -358,6 +359,10 @@ impl StatsJob{
             // proxy cell is overwritten exactly once before bright_reduce;
             // the fence-retired buffer needs no clear of that suffix.
             d.cmd_fill_buffer(cmd,self.hist.buffer,0,BINS*4*self.windows.len() as u64,0);
+            if self.scene_hist.is_some(){
+                // Clear only the extra peak word, not the proxy cells.
+                d.cmd_fill_buffer(cmd,self.hist.buffer,self.hist.size-4,4,0);
+            }
             let read=vk::AccessFlags::SHADER_READ|vk::AccessFlags::SHADER_WRITE;
             // Image storage writes from synthesis, transfer clear and
             // host-written window configuration must all be visible.
@@ -384,7 +389,8 @@ impl StatsJob{
                 self.pipelines.proxy.dispatch(cmd,self.set,params,w.div_ceil(5).div_ceil(8),h.div_ceil(5).div_ceil(8));
                 d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::DependencyFlags::empty(),&between,&[],&[]);
-                self.pipelines.bright.dispatch(cmd,self.set,params,1,1);
+                let proxy_count=w.div_ceil(5)*h.div_ceil(5);
+                self.pipelines.bright.dispatch(cmd,self.set,params,proxy_count.div_ceil(256),1);
                 let transfer=[vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE)
                     .dst_access_mask(vk::AccessFlags::TRANSFER_READ)];
                 d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::TRANSFER,

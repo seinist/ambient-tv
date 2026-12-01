@@ -459,10 +459,7 @@ fn pq_luminance(v:vec3f)->u32{
     return min(1000000000u,pq_table[pq_index(v.x)+1u].x+
         pq_table[pq_index(v.y)+1u].y+pq_table[pq_index(v.z)+1u].z);
 }
-@compute @workgroup_size(8,8)
-fn bright_proxy(@builtin(global_invocation_id) id:vec3u){
-    let size=(params.xy+vec2u(4u))/5u;
-    if any(id.xy>=size){return;}
+fn proxy_luminance(id:vec2u,size:vec2u)->u32{
     // Common HD/UHD geometry: both dimensions are exact multiples
     // of five. Every source pixel in a proxy cell has equal area.
     // Cancel the common area factor before summing, then divide by 25.
@@ -479,8 +476,7 @@ fn bright_proxy(@builtin(global_invocation_id) id:vec3u){
         // so the remainder combination and rounded quotient fit u32.
         let luminance=sum.y*171798691u+sum.x/25u+
             (sum.x%25u+sum.y*21u+12u)/25u;
-        atomicStore(&hist[params.z*BINS+id.y*size.x+id.x],luminance);
-        return;
+        return luminance;
     }
     // Rational boundaries expressed in units of proxy dimensions.
     let lo=id.xy*params.xy;
@@ -494,38 +490,63 @@ fn bright_proxy(@builtin(global_invocation_id) id:vec3u){
             total=wide_add(total,wide_mul(luminance,wx*wy));
         }
     }
-    let luminance=min(1000000000u,wide_div_round(total,params.x*params.y));
-    atomicStore(&hist[params.z*BINS+id.y*size.x+id.x],luminance);
+    return min(1000000000u,wide_div_round(total,params.x*params.y));
 }
+// The last histogram word, after the fully overwritten proxy cells,
+// holds the global proxy peak. The host clears just this word before use.
+// Both passes use bounded workgroup-local partials. No shaderInt64 or
+// subgroup-size assumptions; integer addition is order independent.
 var<workgroup> proxy_sums:array<vec2u,64>;
 var<workgroup> proxy_peaks:array<u32,64>;
-var<workgroup> proxy_peak:u32;
+fn add_summary_sum(o:u32,value:vec2u){
+    if value.x!=0u||value.y!=0u{
+        let old=atomicAdd(&words[o],value.x);
+        let carry=select(0u,1u,old>0xffffffffu-value.x);
+        atomicAdd(&words[o+1u],value.y+carry);
+    }
+}
+@compute @workgroup_size(8,8)
+fn bright_proxy(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_index) lane:u32){
+    let size=(params.xy+vec2u(4u))/5u;
+    let base=params.z*BINS;
+    var luminance=0u;
+    if all(id.xy<size){
+        luminance=proxy_luminance(id.xy,size);
+        atomicStore(&hist[base+id.y*size.x+id.x],luminance);
+    }
+    proxy_sums[lane]=vec2u(luminance,0u);
+    proxy_peaks[lane]=luminance;
+    workgroupBarrier();
+    for(var stride=32u;stride>0u;stride/=2u){
+        if lane<stride{
+            proxy_sums[lane]=wide_add(proxy_sums[lane],proxy_sums[lane+stride]);
+            proxy_peaks[lane]=max(proxy_peaks[lane],proxy_peaks[lane+stride]);
+        }
+        workgroupBarrier();
+    }
+    if lane==0u{
+        add_summary_sum(58u,proxy_sums[0]);
+        if proxy_peaks[0]!=0u{
+            atomicMax(&hist[base+size.x*size.y],proxy_peaks[0]);
+        }
+    }
+}
+
+// 256 proxy cells per group (four coalesced 64-lane stripes).
+// Dispatch ceil(proxy_count/256) groups after the host compute barrier.
 @compute @workgroup_size(64)
-fn bright_reduce(@builtin(local_invocation_index) lane:u32){
+fn bright_reduce(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) lane:u32){
     let size=(params.xy+vec2u(4u))/5u;
     let n=size.x*size.y;
     let base=params.z*BINS;
-    var sum=vec2u(0u);var peak=0u;
-    for(var i=lane;i<n;i+=64u){
-        let v=atomicLoad(&hist[base+i]);
-        sum=wide_add(sum,vec2u(v,0u));peak=max(peak,v);
-    }
-    proxy_sums[lane]=sum;proxy_peaks[lane]=peak;
-    workgroupBarrier();
-    if lane==0u{
-        var all=vec2u(0u);var highest=0u;
-        for(var j=0u;j<64u;j++){all=wide_add(all,proxy_sums[j]);highest=max(highest,proxy_peaks[j]);}
-        proxy_peak=highest;
-        atomicStore(&words[58u],all.x);atomicStore(&words[59u],all.y);
-    }
-    workgroupBarrier();
+    let peak=atomicLoad(&hist[base+n]);
+    let first=group.x*256u+lane;
     var weight=vec2u(0u);
-    for(var i=lane;i<n;i+=64u){
+    for(var i=first;i<min(group.x*256u+256u,n);i+=64u){
         let v=atomicLoad(&hist[base+i]);
-        let eps=proxy_peak-v;
+        let eps=peak-v;
         // Exact weight numerator over 4e9: full through 1/255,
-        // zero from 5/255. The middle expression is modulo 2^32;
-        // its true nonnegative result fits u32.
+        // zero from 5/255. The middle expression is modulo 2^32.
         var w=0u;
         if eps<=3921568u{w=4000000000u;}
         else if eps<19607844u{w=705032704u-eps*255u;}
@@ -533,10 +554,14 @@ fn bright_reduce(@builtin(local_invocation_index) lane:u32){
     }
     proxy_sums[lane]=weight;
     workgroupBarrier();
+    for(var stride=32u;stride>0u;stride/=2u){
+        if lane<stride{
+            proxy_sums[lane]=wide_add(proxy_sums[lane],proxy_sums[lane+stride]);
+        }
+        workgroupBarrier();
+    }
     if lane==0u{
-        var all=vec2u(0u);
-        for(var j=0u;j<64u;j++){all=wide_add(all,proxy_sums[j]);}
-        atomicStore(&words[61u],all.x);atomicStore(&words[62u],all.y);
-        atomicStore(&words[63u],n);
+        add_summary_sum(61u,proxy_sums[0]);
+        if group.x==0u{atomicStore(&words[63u],n);}
     }
 }
