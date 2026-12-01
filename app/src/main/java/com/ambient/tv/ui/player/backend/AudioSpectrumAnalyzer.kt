@@ -170,6 +170,14 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
         return if (frame.generation == generation.get()) frame.values.copyOf() else FloatArray(BAND_COUNT)
     }
 
+    /** Display-owned snapshots never alias the FFT worker's immutable publication.
+     * Retain the previous snapshot on exact equality so a paused or silent player
+     * need not allocate an array and invalidate its visualizer on every poll. */
+    internal fun snapshotForDisplay(previous: FloatArray): FloatArray {
+        val frame = latest.get()
+        return displaySpectrumSnapshot(previous, frame.values.takeIf { frame.generation == generation.get() })
+    }
+
     private fun sanitize(value: Float): Float = if (value.isFinite()) value.coerceIn(-1f, 1f) else 0f
 
     private fun readFrame(buffer: ByteBuffer): Float {
@@ -286,4 +294,11 @@ class AudioSpectrumAnalyzer : TeeAudioProcessor.AudioBufferSink {
             len = len shl 1
         }
     }
+}
+
+/** A missing generation has the same positive-zero contents as snapshot(). */
+internal fun displaySpectrumSnapshot(previous: FloatArray, published: FloatArray?): FloatArray {
+    if (published != null) return if (previous.contentEquals(published)) previous else published.copyOf()
+    if (previous.size == AudioSpectrumAnalyzer.BAND_COUNT && previous.all { it.toRawBits() == 0 }) return previous
+    return FloatArray(AudioSpectrumAnalyzer.BAND_COUNT)
 }
