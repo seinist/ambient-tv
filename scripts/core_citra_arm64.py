@@ -315,6 +315,12 @@ void retro_init() {
         raise ValueError("Dynarmic install block changed")
     file.write_text(source.split(marker)[0])
     replace(dependency, "externals/CMakeLists.txt", "set(MCL_INSTALL ON)", "set(MCL_INSTALL OFF)")
+    # With Dynarmic's PCH disabled, the pinned fmt relies on a transitive
+    # <cstdlib> for malloc/free that NDK libc++ no longer provides (fixed
+    # upstream in fmt 11.1 by including it directly).
+    replace(dependency, "externals/fmt/include/fmt/format.h",
+            "#  include <cstring>  // std::memcpy\n",
+            "#  include <cstdlib>  // malloc, free\n#  include <cstring>  // std::memcpy\n")
     replace(root, "externals/CMakeLists.txt", "# Dynarmic\nif (ARCHITECTURE_x86_64)",
             DYNARMIC_CMAKE_INTEGRATION)
     replace(root, "src/core/CMakeLists.txt", "if (ARCHITECTURE_x86_64)\n    target_sources(core PRIVATE",
