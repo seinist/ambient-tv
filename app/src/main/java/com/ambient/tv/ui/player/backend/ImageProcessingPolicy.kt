@@ -38,6 +38,15 @@ internal fun vlcSurfaceBypassesSwscale(outputMode: String, softwareProcessing: B
 internal fun vlcSurfaceBypassesSwscale(androidSurface: Boolean, softwareProcessing: Boolean): Boolean =
     androidSurface && !softwareProcessing
 
+/** swscale-mode configures a conversion filter, never the independent libplacebo scaler. */
+internal fun vlcScalerRouteLabel(vulkanOutput: Boolean, androidSurface: Boolean, softwareProcessing: Boolean,
+    scaler: String): String {
+    if (vlcSurfaceBypassesSwscale(androidSurface, softwareProcessing)) return "Android Surface (hardware)"
+    if (vulkanOutput) return "libplacebo · default (kernel unverified)"
+    val label = VideoImageCatalog.vlcScalers[scaler] ?: VideoImageCatalog.vlcScalers.getValue("bilinear")
+    return "swscale · $label (configured)"
+}
+
 /**
  * Fitted scale of the video on the output (the limiting axis). Unknown geometry is
  * infinite so the current selection stays loaded until real sizes arrive.

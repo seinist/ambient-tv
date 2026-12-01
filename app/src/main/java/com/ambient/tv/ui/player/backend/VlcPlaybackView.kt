@@ -2565,9 +2565,7 @@ class VlcPlaybackController(
 
     private fun appliedUpscaler(): String {
         val image = effectiveImage()
-        if (vlcSurfaceBypassesSwscale(usesAndroidSurfaceOutput, image.softwareProcessing)) return "Android Surface (hardware)"
-        val label = com.ambient.tv.data.local.VideoImageCatalog.vlcScalers[image.scaler] ?: image.scaler
-        return if (vulkanOutput) "$label · libplacebo" else "swscale · $label"
+        return vlcScalerRouteLabel(vulkanOutput, usesAndroidSurfaceOutput, image.softwareProcessing, image.scaler)
     }
 
     fun currentDeinterlace(): String? = when (deinterlaceMode) {
