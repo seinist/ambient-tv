@@ -142,6 +142,8 @@ class FilteredBrowseViewModel internal constructor(
                         publishFetchedItems(cached, revision, requestScope)
                     }
                 }
+                // Cache sorting now suspends; recheck the account and request before a network read.
+                if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
                 val result = com.ambient.tv.util.suspendResult {
                     if (refreshCaches) prepareRefresh(reconnectSources)
                     readItems(kind, id).getOrThrow()
@@ -170,6 +172,8 @@ class FilteredBrowseViewModel internal constructor(
         if (!scopeCurrent(savedItems?.scopeKey)) { load(); return }
         // A layout-only change does not alter the published item order.
         _uiState.value = current.copy(viewMode = mode, focusedRatingKey = preferences.sectionFocus(focusScopeKey))
+        // A settings import can change the stored sort independently of the filter controls.
+        if (requestedSort() != SortRequest(current.sort, current.sortDescending) && sortJob?.isActive != true) requestSort()
     }
 
     fun setSort(selectedSort: BrowseSort) {
