@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,6 +37,10 @@ import com.ambient.tv.ui.common.pageFocusStage
 import com.ambient.tv.ui.common.pageHeaderTop
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.games.GameLibraryGames
+import com.ambient.tv.ui.games.GameBrowseFocusMemory
+import com.ambient.tv.ui.games.gameBrowseFocusIdsSaver
+import com.ambient.tv.ui.games.gameBrowseFocusPositionsSaver
+import com.ambient.tv.ui.games.gameBrowsePositionIndex
 import com.ambient.tv.ui.games.GameLibraryHeader
 import com.ambient.tv.ui.games.GameLibrarySections
 import com.ambient.tv.ui.games.GameLibrarySortBar
@@ -71,13 +74,10 @@ fun RommLibraryScreen(
     val itemRequests = remember { mutableMapOf<String, FocusRequester>() }
 
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
-    // Keep the existing saveable map format. These maps are main-thread focus memory,
-    // not observable presentation state; publish one revision after updating both.
-    val sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
-    val sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
-    var focusRevision by remember { mutableIntStateOf(0) }
-    val focusedId = remember(selectedSection, focusRevision) { sectionFocus[selectedSection] }
-    val focusedPosition = remember(selectedSection, focusRevision) { sectionPosition[selectedSection] }
+    val sectionFocus by rememberSaveable(stateSaver = gameBrowseFocusIdsSaver) { mutableStateOf(hashMapOf<String, String>()) }
+    val sectionPosition by rememberSaveable(stateSaver = gameBrowseFocusPositionsSaver) { mutableStateOf(hashMapOf<String, Int>()) }
+    val focusMemory = remember(sectionFocus, sectionPosition) { GameBrowseFocusMemory(sectionFocus, sectionPosition) }
+    val (focusedId, focusedPosition) = focusMemory.selection(selectedSection)
     fun selectSection(key: String) {
         if (key == selectedSection) return
         selectedSection = key
@@ -94,18 +94,11 @@ fun RommLibraryScreen(
     val sectionReady = library.section == selectedSection && library.ready
     val games = library.games.takeIf { sectionReady }.orEmpty()
     val focusSection = selectedSection
-    val gamePositions = remember(games) {
-        HashMap<String, Int>(games.size).apply {
-            games.forEachIndexed { index, game -> put(game.fileId, index) }
-        }
-    }
+    val gamePositions = remember(games) { gameBrowsePositionIndex(games) { it.fileId } }
     fun rememberFocus(id: String?) {
         if (focusSection != selectedSection || id == null) return
         val index = gamePositions[id] ?: return
-        if (sectionFocus[focusSection] == id && sectionPosition[focusSection] == index) return
-        sectionFocus[focusSection] = id
-        sectionPosition[focusSection] = index
-        focusRevision++
+        focusMemory.record(focusSection, id, index)
     }
     com.ambient.tv.ui.common.BrowseFocusContentIdentity(
         listOf(selectedSection, library.query, library.view, library.sortKey, library.sortDescending), restoreInitialTarget = true,

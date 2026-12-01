@@ -159,13 +159,10 @@ fun GameLibraryScreen(
     // The route is an initial entry point, not the currently selected chip. Navigation
     // Compose saves this selection with the back stack entry while the player is open.
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
-    // Keep the existing saveable map format. These maps are main-thread focus memory,
-    // not observable presentation state; publish one revision after updating both.
-    val sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
-    val sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
-    var focusRevision by remember { mutableIntStateOf(0) }
-    val focusedId = remember(selectedSection, focusRevision) { sectionFocus[selectedSection] }
-    val focusedPosition = remember(selectedSection, focusRevision) { sectionPosition[selectedSection] }
+    val sectionFocus by rememberSaveable(stateSaver = gameBrowseFocusIdsSaver) { mutableStateOf(hashMapOf<String, String>()) }
+    val sectionPosition by rememberSaveable(stateSaver = gameBrowseFocusPositionsSaver) { mutableStateOf(hashMapOf<String, Int>()) }
+    val focusMemory = remember(sectionFocus, sectionPosition) { GameBrowseFocusMemory(sectionFocus, sectionPosition) }
+    val (focusedId, focusedPosition) = focusMemory.selection(selectedSection)
     fun selectSection(key: String) {
         if (key == selectedSection) return
         selectedSection = key
@@ -207,18 +204,11 @@ fun GameLibraryScreen(
     val sectionReady = state.section == selectedSection && state.ready
     val games = state.games.takeIf { sectionReady }.orEmpty()
     val focusSection = selectedSection
-    val gamePositions = remember(games) {
-        HashMap<String, Int>(games.size).apply {
-            games.forEachIndexed { index, game -> put(game.fileId, index) }
-        }
-    }
+    val gamePositions = remember(games) { gameBrowsePositionIndex(games) { it.fileId } }
     fun rememberFocus(id: String?) {
         if (focusSection != selectedSection || id == null) return
         val index = gamePositions[id] ?: return
-        if (sectionFocus[focusSection] == id && sectionPosition[focusSection] == index) return
-        sectionFocus[focusSection] = id
-        sectionPosition[focusSection] = index
-        focusRevision++
+        focusMemory.record(focusSection, id, index)
     }
     // Like the other libraries: entering from the sidebar or changing section, view or sort lands
     // on the remembered or first game, not on the header chips.
@@ -514,17 +504,12 @@ internal fun GameLibraryGames(
     com.ambient.tv.ui.common.BrowseFocusRefreshRecovery(refreshRows)
     val alphabetPositions = remember(games, section, view, sortKey) {
         if (section == "recent" || rows || cinematic || sortKey != "name") emptyMap()
-        else buildMap {
-            games.forEachIndexed { index, game -> putIfAbsent(gameIndexLetter(game.title), index) }
-        }
+        else gameBrowseAlphabetIndex(games) { gameIndexLetter(it.title) }
     }
     val alphabet = remember(alphabetPositions) { alphabetPositions.keys.toList() }
     // Screen callers already own the ID index. Preserve first-match behavior for
     // unexpected duplicate IDs and callers without an index.
-    val focusedGame = if (focusedId == null) null
-        else if (gamePositions != null && gamePositions.size == games.size)
-            games.getOrNull(gamePositions[focusedId] ?: -1)
-        else games.firstOrNull { it.fileId == focusedId }
+    val focusedGame = gameBrowseFocusedItem(games, gamePositions, focusedId) { it.fileId }
         val firstFocus = remember(section, view) { FocusRequester() }
         // Keep geometry fixed for this result set while background artwork finishes.
         // Existing local dimensions are already present in the initial query.
