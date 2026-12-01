@@ -749,9 +749,13 @@ pub unsafe extern "C" fn ambient_svp_android_stream_push(stream:*mut Stream,buff
         let submitted=unsafe{if s.mode==0{ambient_svp_ahb_submit(s.importer,&mut frame,1,&mut next)}
             else{submit_high_local(s.importer,&mut frame,s.mode,&mut next)}};
         if submitted!=0{
-            if !frame.is_null(){unsafe{drop(Box::from_raw(frame))};}
-            s.sync_device_loss();
-            return -4;
+            let unconsumed=!frame.is_null();
+            if unconsumed{unsafe{drop(Box::from_raw(frame))};}
+            // -2 is a pre-submit admission rejection, not a broken GPU.
+            // Dropping the unconsumed token returns the original acquire
+            // fence exactly once. Never downgrade confirmed device loss.
+            let lost=s.sync_device_loss();
+            return if submitted== -2 && unconsumed && !lost{-2}else{-4};
         }
         if !unsafe{(&mut *next).ensure_external_handoff()}{
             // Original picture must not be presented; the retained token
