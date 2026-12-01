@@ -1301,6 +1301,17 @@ internal val NO_VIEW_TRANSITION_ROUTES = FULLSCREEN_ROUTES - setOf(
     Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL,
     Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL,
 )
+/**
+ * Detail pages behave like every browse page on TV: Back and Left at the left edge reach the
+ * sidebar. They stay in [FULLSCREEN_ROUTES] for handheld navigation, which hides its bar there.
+ */
+internal val SIDEBAR_DETAIL_ROUTES = setOf(
+    Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE, Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL,
+    Destinations.MOONLIGHT_DETAIL, Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL,
+    Destinations.YOUTUBE_CHANNEL, Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL,
+)
+/** Routes without the TV sidebar: players, setup and viewers. */
+internal val SIDEBAR_HIDDEN_ROUTES = FULLSCREEN_ROUTES - SIDEBAR_DETAIL_ROUTES
 // Saved on the Settings back stack entry by a sidebar shortcut: the page to open, plus a serial
 // that changes with every request.
 private const val SETTINGS_PAGE_KEY = "settings_page"
@@ -2270,7 +2281,7 @@ private fun AmbientTvApp(
         contentContainerFocused, sidebarHasFocus, windowInfo.isWindowFocused, screensaverOverlayPresent,
         wakeFocus.hasFocus, wakeFocus.isAvailable, com.ambient.tv.ui.intro.IntroPresentation.active,
         connectionStatusUi.isDetailsOpen) {
-        if (handheld || currentRoute in FULLSCREEN_ROUTES || !shellFocusAllowed() || wakeFocus.hasFocus) return@LaunchedEffect
+        if (handheld || currentRoute in SIDEBAR_HIDDEN_ROUTES || !shellFocusAllowed() || wakeFocus.hasFocus) return@LaunchedEffect
         if (sidebarContentPending) {
             // WOL cancellation is a usable target even before the destination has content.
             if (!appHasFocus && !wakeFocus.requestFocus()) parkStartupFocus()
@@ -2907,6 +2918,7 @@ private fun AmbientTvApp(
                     ),
                 LocalVisibleBackgroundVideo provides showVisibleBackgroundVideo,
                 LocalSidebarContentReadyReporter provides reportSidebarContentReady,
+                com.ambient.tv.ui.navigation.LocalDetailMenuBack provides (if (handheld) null else ({ focusSidebar() })),
                 LocalSidebarContentPending provides sidebarContentPending,
                 com.ambient.tv.ui.common.LocalActiveNavigationEntryId provides currentBackStackEntry?.id,
                 com.ambient.tv.ui.common.LocalPlayerFullscreenMinimize provides {
@@ -2970,7 +2982,7 @@ private fun AmbientTvApp(
                             backgroundPlayerReturn.disarm()
                             if (sidebarContentPending) initialContentEntryPending = false
                         }
-                        if (!contentHasFocus && !sidebarHasFocus && currentRoute !in FULLSCREEN_ROUTES &&
+                        if (!contentHasFocus && !sidebarHasFocus && currentRoute !in SIDEBAR_HIDDEN_ROUTES &&
                             event.type == KeyEventType.KeyDown && event.key in setOf(ComposeKey.DirectionLeft, ComposeKey.DirectionRight, ComposeKey.DirectionUp, ComposeKey.DirectionDown)) {
                             sidebarEntryRequested.value = true
                             runCatching { sidebarFocusRequester.requestFocus() }
@@ -3003,7 +3015,7 @@ private fun AmbientTvApp(
                         true
                     },
             ) {
-            if (!handheld && currentRoute !in FULLSCREEN_ROUTES) {
+            if (!handheld && currentRoute !in SIDEBAR_HIDDEN_ROUTES) {
                 // Nested browse pages keep the menu reachable. Detail pages are fullscreen so
                 // focus cannot escape into the sidebar while viewing an item.
                 Sidebar(
@@ -3029,7 +3041,7 @@ private fun AmbientTvApp(
                         }
                     },
                     onSidebarClosedByBack = {
-                        val browsing = currentRoute !in FULLSCREEN_ROUTES && currentRoute != Destinations.SETTINGS
+                        val browsing = currentRoute !in SIDEBAR_HIDDEN_ROUTES && currentRoute != Destinations.SETTINGS
                         val backToPlayer = backgroundPlayerReturn.consumeMenuBackToPlayer(
                             BackgroundPlaybackSession.snapshot.value.active,
                         ) && browsing && reopenBackgroundPlayer()
@@ -3436,6 +3448,7 @@ private fun AmbientTvApp(
                             navArgument("messageId") { type = NavType.IntType },
                             navArgument("queue") { type = NavType.LongType; defaultValue = -1L },
                         )) { entry ->
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         com.ambient.tv.ui.telegram.TelegramPostDetailScreen(
                             chatId = entry.arguments?.getLong("chatId") ?: 0L,
                             messageId = entry.arguments?.getInt("messageId") ?: 0,
@@ -3504,6 +3517,7 @@ private fun AmbientTvApp(
                         route = Destinations.GAME_DETAIL,
                         arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
                     ) { entry ->
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         com.ambient.tv.ui.games.GameDetailScreen(
                             onBack = {
                                 if (navController.currentBackStackEntry === entry) {
@@ -3581,6 +3595,7 @@ private fun AmbientTvApp(
                         arguments = listOf(navArgument("stationId") { type = NavType.StringType }),
                     ) { entry ->
                         val stationId = entry.arguments?.getString("stationId").orEmpty()
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         com.ambient.tv.ui.radio.RadioStationDetailScreen(
                             stationId = stationId,
                             repository = radioBrowserRepository.get(),
@@ -3641,6 +3656,7 @@ private fun AmbientTvApp(
                         route = Destinations.SPOTIFY_DETAIL,
                         arguments = listOf(navArgument("type") { type = NavType.StringType }, navArgument("id") { type = NavType.StringType }),
                     ) {
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         RestorableSidebarContent {
                             SpotifyDetailScreen(
                                 onBack = ::navigateBack,
@@ -3670,6 +3686,7 @@ private fun AmbientTvApp(
                             navArgument("browseSession") { type = NavType.LongType; defaultValue = -1L },
                         ),
                     ) { entry ->
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         YouTubeDetailScreen(
                             onBack = ::navigateBack,
                             onOpenSettings = { openSystemSettings("youtube") },
@@ -3688,6 +3705,7 @@ private fun AmbientTvApp(
                             navArgument("avatar") { type = NavType.StringType; defaultValue = "" },
                         ),
                     ) {
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         RestorableSidebarContent {
                             YouTubeScreen(
                                 onVideoClick = { videoId, session -> handleYouTubeSelection(videoId, session) },
@@ -3849,6 +3867,7 @@ private fun AmbientTvApp(
                         route = Destinations.ROMM_DETAIL,
                         arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
                     ) { entry ->
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         com.ambient.tv.ui.romm.RommGameDetailScreen(
                             onBack = {
                                 if (navController.currentBackStackEntry === entry) {
@@ -3891,6 +3910,7 @@ private fun AmbientTvApp(
                     ) { entry ->
                         val hostId = entry.arguments?.getString("hostId").orEmpty()
                         val appId = entry.arguments?.getInt("appId") ?: -1
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         com.ambient.tv.ui.moonlight.MoonlightGameDetailScreen(
                             hostId = hostId, appId = appId,
                             onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
@@ -4055,6 +4075,7 @@ private fun AmbientTvApp(
                         val collectionId = entry.arguments?.getString("collectionId")?.takeIf { it.isNotBlank() }
                         val collectionSort = entry.arguments?.getString("collectionSort")?.takeIf { it.isNotBlank() }
                         com.ambient.tv.ui.common.HoldHomeBackgroundWhileLeaving {
+                        com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                         DetailScreen(
                             onBack = ::navigateBack,
                             // Server-stored trailers need no TMDb key; the button still only shows
@@ -4150,6 +4171,7 @@ private fun AmbientTvApp(
                         val kind = entry.arguments?.getString("kind").orEmpty()
                         val filterId = entry.arguments?.getString("filterId").orEmpty()
                         com.ambient.tv.ui.common.HoldHomeBackgroundWhileLeaving {
+                            com.ambient.tv.ui.navigation.DetailMenuBackHandler()
                             RestorableSidebarContent {
                                 FilteredBrowseScreen(
                                     onBack = ::navigateBack,
@@ -4259,9 +4281,9 @@ private fun AmbientTvApp(
                     Box(Modifier.fillMaxSize().background(Color.Black))
                 }
 
-                // Detail pages hide the sidebar, which normally owns this indicator.
+                // Only for pages without the sidebar, which normally owns this indicator.
                 // Draw above their backgrounds without adding a new D-pad focus target.
-                if (!handheld && currentRoute in setOf(
+                if (!handheld && currentRoute !in SIDEBAR_DETAIL_ROUTES && currentRoute in setOf(
                         Destinations.DETAIL, Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL, Destinations.SPOTIFY_DETAIL, Destinations.RADIO_DETAIL,
                     )
                 ) {
@@ -4401,7 +4423,7 @@ private fun AmbientTvApp(
                 handheldBottomInset = handheldNotificationBottomInset,
                 wakeFocus = wakeFocus,
                 onWakeNavigateToSidebar = {
-                    if (handheld || currentRoute in FULLSCREEN_ROUTES || !shellFocusAllowed()) {
+                    if (handheld || currentRoute in SIDEBAR_HIDDEN_ROUTES || !shellFocusAllowed()) {
                         false
                     } else {
                         initialContentEntryPending = false
@@ -4414,7 +4436,7 @@ private fun AmbientTvApp(
                 onWakeFocusReleased = {
                     // The action can disappear before Home has any focusable content. Restore
                     // a usable target without taking focus from another window or an overlay.
-                    if (!handheld && currentRoute !in FULLSCREEN_ROUTES && shellFocusAllowed() &&
+                    if (!handheld && currentRoute !in SIDEBAR_HIDDEN_ROUTES && shellFocusAllowed() &&
                         !wakeFocus.hasFocus && !sidebarHasFocus && !(contentHasFocus && !contentContainerFocused) &&
                         !requestContentFocus() &&
                         shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent, waitsForSidebarContent)) {
@@ -4457,7 +4479,7 @@ private fun AmbientTvApp(
     if (gameSelectionState == null && !handheld && backgroundPlayerReturn.canInterceptBackToPlayer(
             route = currentRoute,
             hasActivePlayback = backgroundPlayback.active,
-            sidebarVisible = currentRoute !in FULLSCREEN_ROUTES,
+            sidebarVisible = currentRoute !in SIDEBAR_HIDDEN_ROUTES,
             sidebarHasFocus = sidebarHasFocus,
         )) {
         androidx.activity.compose.BackHandler {
