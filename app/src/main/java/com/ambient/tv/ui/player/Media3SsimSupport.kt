@@ -3,7 +3,6 @@
 package com.ambient.tv.ui.player
 
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.effect.BaseGlShaderProgram
 import java.nio.FloatBuffer
@@ -43,9 +42,6 @@ internal abstract class Media3SsimProgram(
         old.release()
     }
 
-
-    protected fun dimensions(width: Int, height: Int) = floatArrayOf(width.toFloat(), height.toFloat())
-
     override fun release() {
         if (released) return
         released = true
@@ -56,10 +52,6 @@ internal abstract class Media3SsimProgram(
         }
     }
 }
-
-/** Construction is covered by the same rollback owner as private LUT programs. */
-internal fun Media3ShaderResources.ssimShader(body: String): GlProgram =
-    acquire({ media3GlProgram(SSIM_FRAGMENT_COMMON + body) }, GlProgram::delete)
 
 /** All SSim programs borrow one vertex buffer and retain their program-local uniforms. */
 internal fun Media3ShaderResources.ssimGraphShader(
@@ -82,13 +74,6 @@ internal class SsimResizeCommand(
     private val width: Int, private val height: Int,
     horizontal: Boolean, b: Float, c: Float, square: Float, variance: Float,
 ) {
-    private val inputSize = floatArrayOf(sourceWidth.toFloat(), sourceHeight.toFloat())
-    private val outputSize = floatArrayOf(width.toFloat(), height.toFloat())
-    private val direction = if (horizontal) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f)
-    private val bc = floatArrayOf(b, c)
-    private val squareInput = floatArrayOf(square)
-    private val varianceMode = floatArrayOf(variance)
-
     private val packed = floatArrayOf(sourceWidth.toFloat(), sourceHeight.toFloat(), width.toFloat(),
         height.toFloat(), if (horizontal) 1f else 0f, if (horizontal) 0f else 1f, b, c, square, variance)
 
@@ -97,18 +82,6 @@ internal class SsimResizeCommand(
         program.draw(source?.texture ?: external, packed)
     }
 
-    fun draw(frame: Media3FrameTargets, program: GlProgram, external: Int) {
-        frame.focus(output.fbo, width, height)
-        program.use()
-        program.setSamplerTexIdUniform("uSource", source?.texture ?: external, 0)
-        program.setFloatsUniformIfPresent("uInputSize", inputSize)
-        program.setFloatsUniformIfPresent("uOutputSize", outputSize)
-        program.setFloatsUniformIfPresent("uDirection", direction)
-        program.setFloatsUniformIfPresent("uBC", bc)
-        program.setFloatsUniformIfPresent("uSquare", squareInput)
-        program.setFloatsUniformIfPresent("uVariance", varianceMode)
-        media3DrawQuad(program)
-    }
 }
 
 internal const val SSIM_FRAGMENT_COMMON = """#version 100
