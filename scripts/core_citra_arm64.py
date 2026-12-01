@@ -16,6 +16,34 @@ DEPENDENCIES = {
     "externals/robin-map": "054ec5ad67440fcd65e0497e5a27ef31f53fcc7f",
 }
 
+# Kept as a literal so the CI regression test executes the exact generated
+# CMake integration, without fetching or building the upstream dependency.
+DYNARMIC_CMAKE_INTEGRATION = """# Dynarmic
+if (ANDROID AND ARCHITECTURE_ARM64)
+    function(ambient_add_dynarmic)
+        # The old Citra uses ARM64, the modern dependency uses arm64.
+        # Dynarmic declares CMake 3.12; without CMP0077 NEW its option()
+        # calls discard our normal variables, including PCH OFF and W^X ON.
+        # Scope the default to this function/subproject, not legacy Citra.
+        set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+        set(ARCHITECTURE arm64)
+        set(DYNARMIC_FRONTENDS A32)
+        set(DYNARMIC_TESTS OFF)
+        set(DYNARMIC_USE_BUNDLED_EXTERNALS ON)
+        set(DYNARMIC_USE_PRECOMPILED_HEADERS OFF)
+        set(DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT ON)
+        set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+        set(BUILD_SHARED_LIBS OFF)
+        add_library(ambient_dynarmic_fmt INTERFACE)
+        target_include_directories(ambient_dynarmic_fmt INTERFACE
+            ${CMAKE_CURRENT_SOURCE_DIR}/ambient-dynarmic/externals/fmt/include)
+        target_compile_definitions(ambient_dynarmic_fmt INTERFACE FMT_HEADER_ONLY=1)
+        add_subdirectory(ambient-dynarmic)
+    endfunction()
+    ambient_add_dynarmic()
+elseif (ARCHITECTURE_x86_64)"""
+
+
 def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
 
@@ -287,26 +315,14 @@ void retro_init() {
         raise ValueError("Dynarmic install block changed")
     file.write_text(source.split(marker)[0])
     replace(dependency, "externals/CMakeLists.txt", "set(MCL_INSTALL ON)", "set(MCL_INSTALL OFF)")
-    replace(root, "externals/CMakeLists.txt", "# Dynarmic\nif (ARCHITECTURE_x86_64)", """# Dynarmic
-if (ANDROID AND ARCHITECTURE_ARM64)
-    function(ambient_add_dynarmic)
-        # The old Citra uses ARM64, the modern dependency uses arm64.
-        set(ARCHITECTURE arm64)
-        set(DYNARMIC_FRONTENDS A32)
-        set(DYNARMIC_TESTS OFF)
-        set(DYNARMIC_USE_BUNDLED_EXTERNALS ON)
-        set(DYNARMIC_USE_PRECOMPILED_HEADERS OFF)
-        set(DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT ON)
-        set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-        set(BUILD_SHARED_LIBS OFF)
-        add_library(ambient_dynarmic_fmt INTERFACE)
-        target_include_directories(ambient_dynarmic_fmt INTERFACE
-            ${CMAKE_CURRENT_SOURCE_DIR}/ambient-dynarmic/externals/fmt/include)
-        target_compile_definitions(ambient_dynarmic_fmt INTERFACE FMT_HEADER_ONLY=1)
-        add_subdirectory(ambient-dynarmic)
-    endfunction()
-    ambient_add_dynarmic()
-elseif (ARCHITECTURE_x86_64)""")
+    # With Dynarmic's PCH disabled, the pinned fmt relies on a transitive
+    # <cstdlib> for malloc/free that NDK libc++ no longer provides (fixed
+    # upstream in fmt 11.1 by including it directly).
+    replace(dependency, "externals/fmt/include/fmt/format.h",
+            "#  include <cstring>  // std::memcpy\n",
+            "#  include <cstdlib>  // malloc, free\n#  include <cstring>  // std::memcpy\n")
+    replace(root, "externals/CMakeLists.txt", "# Dynarmic\nif (ARCHITECTURE_x86_64)",
+            DYNARMIC_CMAKE_INTEGRATION)
     replace(root, "src/core/CMakeLists.txt", "if (ARCHITECTURE_x86_64)\n    target_sources(core PRIVATE",
             """if (ARCHITECTURE_ARM64 OR ARCHITECTURE_x86_64)
     if (ARCHITECTURE_ARM64)

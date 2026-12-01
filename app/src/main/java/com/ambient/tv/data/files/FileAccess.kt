@@ -24,21 +24,8 @@ interface GameScanFileSession : java.io.Closeable {
                      accept: (FileEntry) -> Boolean = FileEntry::game): FileListing
     fun open(path: String): SeekableMedia
 
-    fun readText(path: String, maxBytes: Int = 256 * 1024): String = open(path).use { media ->
-        if (media.size > maxBytes) throw java.io.IOException("Descriptor too large")
-        val out = java.io.ByteArrayOutputStream(media.size.toInt())
-        val buffer = ByteArray(8 * 1024)
-        var position = 0L
-        while (position < media.size) {
-            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-            val count = minOf(buffer.size.toLong(), media.size - position).toInt()
-            val read = media.read(position, buffer, count)
-            if (read <= 0) throw java.io.IOException("Incomplete descriptor")
-            out.write(buffer, 0, read)
-            position += read
-        }
-        com.ambient.tv.vpn.decodeWireGuardBytes(out.toByteArray())
-    }
+    fun readText(path: String, maxBytes: Int = 256 * 1024): String =
+        readBoundedText(maxBytes, { open(path) }) { com.ambient.tv.vpn.decodeWireGuardBytes(it) }
 }
 
 @Singleton
@@ -123,7 +110,10 @@ class FileAccess @Inject constructor(
                         if (closed) throw java.io.IOException("Scan session closed")
                         val check = hosts.nextCheck(binding)
                         try { return media.read(position, buffer, count) }
-                        catch (error: java.io.IOException) { hosts.failure(check); throw error }
+                        catch (error: java.io.IOException) {
+                            if (!Thread.currentThread().isInterrupted) hosts.failure(check)
+                            throw error
+                        }
                     }
                     override fun close() = media.close()
                 }
@@ -168,17 +158,8 @@ class FileAccess @Inject constructor(
     suspend fun readText(source: FileSource, path: String, maxBytes: Int = 64 * 1024): String {
         prepare(source)
         return observedIO(source) {
-            open(source, path).use { media ->
-                if (media.size > maxBytes) throw java.io.IOException("File too large")
-                val out = java.io.ByteArrayOutputStream(media.size.toInt()); val chunk = ByteArray(8 * 1024); var position = 0L
-                while (position < media.size) {
-                    val read = media.read(position, chunk, minOf(chunk.size.toLong(), media.size - position).toInt())
-                    if (read <= 0) break
-                    out.write(chunk, 0, read); position += read
-                }
-                // UTF-8, UTF-8 with BOM or the UTF-16 that Windows tools write.
-                com.ambient.tv.vpn.decodeWireGuardBytes(out.toByteArray())
-            }
+            // UTF-8, UTF-8 with BOM or the UTF-16 that Windows tools write.
+            readBoundedText(maxBytes, { open(source, path) }) { com.ambient.tv.vpn.decodeWireGuardBytes(it) }
         }
     }
     /** Brings up the WireGuard route (if this source uses it), then wakes the NAS when configured. */
@@ -214,7 +195,10 @@ class FileAccess @Inject constructor(
             override fun read(position: Long, buffer: ByteArray, count: Int): Int {
                 val check = hosts.nextCheck(binding)
                 try { return media.read(position, buffer, count) }
-                catch (error: java.io.IOException) { hosts.failure(check); throw error }
+                catch (error: java.io.IOException) {
+                    if (!Thread.currentThread().isInterrupted) hosts.failure(check)
+                    throw error
+                }
             }
             override fun close() = media.close()
         }

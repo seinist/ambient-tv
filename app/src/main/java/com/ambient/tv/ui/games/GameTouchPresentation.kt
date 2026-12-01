@@ -24,6 +24,9 @@ internal data class GameTouchPresentation(
     val preferredMode: GameTouchMode? = null,
     val digitalJoystick: Boolean = false,
     val ovalFaces: Set<RetroPadButton> = emptySet(),
+    val dpadActions: Map<RetroPadButton, String> = emptyMap(),
+    /** Optional digital keypad directions carried on the two analog axes. */
+    val stickActions: List<Map<RetroPadButton, String>> = emptyList(),
 ) {
     companion object {
         val Generic = GameTouchPresentation(
@@ -43,27 +46,59 @@ internal fun gameTouchVariants(systemId: String): List<Pair<String, String>> = w
     "psx" -> listOf("dualshock" to "DualShock", "digital" to "Digital Controller")
     "n3ds" -> listOf("old3ds" to "Nintendo 3DS", "new3ds" to "New Nintendo 3DS")
     "saturn" -> listOf("digital" to "Saturn Control Pad", "analog" to "Saturn 3D Control Pad")
-    "wii" -> consoleArtworkVariants(systemId) + listOf("sideways" to "Wii Remote (sideways)",
-        "classic" to "Classic Controller", "classicpro" to "Classic Controller Pro")
+    "wii" -> consoleArtworkVariants(systemId)
     else -> consoleArtworkVariants(systemId)
 }
 
 /** Automatic variants for combined systems use the actual ROM extension, not the parent folder. */
 internal fun gameTouchVariant(systemId: String?, variant: String, filename: String? = null,
     actions: Map<RetroPadButton, String> = emptyMap()): String {
-    if (systemId == null || variant !in setOf("", "auto")) return variant
-    val ext = filename?.substringAfterLast('.', "")?.lowercase(java.util.Locale.ROOT)
-    val names = actions.values.map { it.lowercase(java.util.Locale.ROOT) }
-    fun has(name: String) = names.any { it == name }
+    if (systemId == null || (variant.isNotEmpty() && variant != "auto")) return variant
+    if (systemId == "megadrive") {
+        when (filename?.substringAfterLast('.', "")?.lowercase(java.util.Locale.ROOT)) {
+            "sms", "sg" -> return "sms"
+            "gg" -> return "gg"
+        }
+    }
+    // Only these systems infer a variant by searching descriptor labels. Fixed layouts
+    // and slot-specific selectors must not scan or normalize every core action.
+    val names = when (systemId) {
+        "megadrive", "a5200", "pce", "n3ds", "psx", "doom", "wii" ->
+            actions.values.map { it.lowercase(java.util.Locale.ROOT) }
+        else -> emptyList()
+    }
+    fun has(name: String) = name in names
     return when (systemId) {
-        "megadrive" -> when (ext) { "sms", "sg" -> "sms"; "gg" -> "gg"; else -> if (has("mode") || has("z")) "md6" else if (actions.isNotEmpty()) "md3" else "md6" }
+        "megadrive" -> if (has("mode") || has("z")) "md6" else if (actions.isNotEmpty()) "md3" else "md6"
         "a5200" -> if (has("numpad 9")) "keymap" else "osk"
         "pce" -> if (has("vi")) "pce6" else "pce2"
         "n3ds" -> if (has("zl") || has("zr")) "new3ds" else "old3ds"
         "psx" -> if (actions.isNotEmpty() && !has("l3") && !has("r3")) "digital" else "dualshock"
+        "3do" -> if (actions[RetroPadButton.R2].equals("Fire", true)) "flightstick" else "pad"
+        "doom" -> {
+            val classic = actions[RetroPadButton.X].equals("Fire", true)
+            when {
+                actions[RetroPadButton.R3].equals("Use Inventory Item", true) -> "hexen-classic"
+                has("fly up") -> "hexen-modern"
+                classic && has("cycle inventory left") -> "heretic-classic"
+                has("use inventory item") -> "heretic-modern"
+                classic -> "classic"
+                else -> "modern"
+            }
+        }
+        "quake" -> when {
+            actions[RetroPadButton.B].equals("Jump", true) -> "classic"
+            actions[RetroPadButton.B].equals("Look Down", true) -> "classic-alt"
+            else -> "modern"
+        }
         "wii" -> when {
             has("c") && has("z") -> "nunchuk"
-            has("zl") && has("zr") -> "classic"
+            // Classic and Pro expose the same names at DIFFERENT RetroPad slots.
+            actions[RetroPadButton.L2].equals("ZL", true) &&
+                actions[RetroPadButton.R2].equals("ZR", true) -> "classicpro"
+            actions[RetroPadButton.L].equals("ZL", true) &&
+                actions[RetroPadButton.R].equals("ZR", true) -> "classic"
+            has("l-analog") && has("r-analog") -> "gamecube"
             actions[RetroPadButton.B] == "1" -> "sideways"
             else -> "remote"
         }
@@ -77,6 +112,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
     val variants = gameTouchVariants(systemId)
     val automatic = gameTouchVariant(systemId, variant)
     val selected = variants.firstOrNull { it.first == automatic }?.first ?: variants.firstOrNull()?.first.orEmpty()
+    if (systemId == "wii" && selected == "gamecube") return gameTouchPresentation("gamecube")
     val labels = consoleArtwork(systemId, selected).keys.mapNotNull { key ->
         key.target?.takeIf { key.label.isNotBlank() }?.let { it to key.label }
     }.toMap().toMutableMap()
@@ -197,6 +233,21 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         labels[RetroPadButton.L3] = if (systemId == "wiiu") "Home" else "L3"
         labels[RetroPadButton.R3] = "R3"
     }
+    if (systemId == "vectrex") return GameTouchPresentation(labels,
+        listOf(RetroPadButton.A, RetroPadButton.B, RetroPadButton.X, RetroPadButton.Y),
+        GameTouchFaceShape.ROW, preferredMode = GameTouchMode.ANALOG, stickLabels = listOf("Stick", ""))
+    if (systemId == "colecovision") return GameTouchPresentation(labels,
+        listOf(RetroPadButton.Y, RetroPadButton.X, RetroPadButton.B, RetroPadButton.A), GameTouchFaceShape.DIAMOND,
+        dualDpad = true, preferredMode = GameTouchMode.DUAL,
+        stickActions = listOf(mapOf(RetroPadButton.UP to "9", RetroPadButton.RIGHT to "0"),
+            mapOf(RetroPadButton.UP to "Purple", RetroPadButton.RIGHT to "Blue")))
+    if (systemId == "jaguar") return GameTouchPresentation(labels,
+        listOf(RetroPadButton.Y, RetroPadButton.X, RetroPadButton.B, RetroPadButton.A), GameTouchFaceShape.DIAMOND,
+        dualDpad = true, preferredMode = GameTouchMode.DUAL,
+        stickActions = listOf(mapOf(RetroPadButton.LEFT to "7", RetroPadButton.UP to "8", RetroPadButton.RIGHT to "9"),
+            mapOf(RetroPadButton.LEFT to "*", RetroPadButton.RIGHT to "#")))
+    val engineClassic = systemId in setOf("doom", "quake") && selected.contains("classic")
+    val engineDual = systemId in setOf("doom", "quake", "quake2") && !engineClassic
     val six = systemId == "saturn" ||
         (systemId in setOf("megadrive", "sega32x") && selected == "md6") ||
         (systemId == "pce" && selected == "pce6")
@@ -211,18 +262,30 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         6 -> GameTouchFaceShape.SIX
         else -> GameTouchFaceShape.DIAMOND
     }, dualDpad = (systemId in setOf("psx", "ps2", "wiiu") && selected != "digital") ||
-        systemId == "n3ds" && selected == "new3ds" || systemId == "wii" && selected in setOf("classic", "classicpro"),
+        systemId == "n3ds" && selected == "new3ds" || systemId == "wii" && selected in setOf("classic", "classicpro") ||
+            engineDual || systemId == "intellivision" || systemId == "3do" && selected == "flightstick",
         preferredMode = when {
+            systemId == "3do" -> if (selected == "flightstick") GameTouchMode.DUAL else GameTouchMode.DPAD
+            engineClassic || systemId in setOf("pokemini", "odyssey2") -> GameTouchMode.DPAD
+            engineDual || systemId == "intellivision" -> GameTouchMode.DUAL
             systemId == "a5200" -> GameTouchMode.HYBRID
             systemId == "psx" && selected == "digital" -> GameTouchMode.DPAD
             systemId == "saturn" && selected == "analog" -> GameTouchMode.HYBRID
             systemId == "n3ds" && selected == "new3ds" -> GameTouchMode.DUAL
             systemId == "wii" && selected in setOf("classic", "classicpro") -> GameTouchMode.DUAL
             systemId == "wii" && selected == "nunchuk" -> GameTouchMode.HYBRID
+            systemId == "wii" -> GameTouchMode.DPAD
             else -> null
         },
-        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800"),
-        stickLabels = if (systemId == "n3ds") listOf("○", "C") else listOf("L", "R"))
+        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800", "odyssey2"),
+        stickLabels = when (systemId) {
+            "n3ds" -> listOf("○", "C")
+            "intellivision" -> listOf("Disc", "1–9")
+            "doom", "quake", "quake2" -> listOf("Move", "Look")
+            else -> listOf("L", "R")
+        }, dpadActions = if (systemId == "quake2" || systemId == "doom" && selected == "hexen-modern")
+            labels.filterKeys { it in setOf(RetroPadButton.UP, RetroPadButton.DOWN, RetroPadButton.LEFT, RetroPadButton.RIGHT) }
+        else emptyMap())
 }
 
 /** Four directional keys and two action keys with explicit positions, rather than a generic diamond. */

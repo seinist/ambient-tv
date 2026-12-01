@@ -140,6 +140,11 @@ patch("video/mp_image.c", [
 patch("video/out/vo_gpu_next.c", [
     ("    struct hwdec_slot el_hwdec;",
      "    struct hwdec_slot el_hwdec;\n    bool ambient_fel_reported;\n    struct svp_fel_vo_cache *svp_fel; // SVP FEL renderer cache"),
+    ("    pl_tex el_tex[4];",
+     "    pl_tex el_tex[4];\n    pl_tex *svp_fel_el_uploads; // borrowed only by synchronous FEL reconstruction"),
+    ("            el_ok = upload_planes_sw(vo, gpu, el, &fp->el_frame, fp->el_tex);",
+     "            el_ok = upload_planes_sw(vo, gpu, el, &fp->el_frame,\n"
+     "                                     fp->svp_fel_el_uploads ? fp->svp_fel_el_uploads : fp->el_tex);"),
     ("    struct pl_frame el_frame;",
      "    struct pl_frame el_frame;\n    pl_tex svp_fel_output;"),
     ("static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src,",

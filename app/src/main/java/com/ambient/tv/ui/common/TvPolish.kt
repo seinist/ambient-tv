@@ -57,7 +57,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -465,16 +464,39 @@ internal fun preferCachedTmdbCardVariant(context: android.content.Context, url: 
 }
 private val BackdropArtworkKeys = ArtworkMemoryKeyIndex(maxModels = 64)
 
+/**
+ * Source settings are shared, but a card only needs its resolved account-scoped address.
+ * Keep the initial lookup synchronous on model/header changes (no frame using an old
+ * account's cache identity); equal addresses suppress unrelated source invalidation.
+ */
+@Composable
+internal fun rememberArtworkAddress(
+    model: Any?,
+    headers: Map<String, String>,
+    refresh: com.ambient.tv.network.MediaArtworkRefresh?,
+): com.ambient.tv.network.MediaArtworkAddress? {
+    val url = model as? String ?: return null
+    if (refresh == null) return null
+    val address = remember(url, headers, refresh) { mutableStateOf(refresh.address(url, headers)) }
+    LaunchedEffect(url, headers, refresh) {
+        // StateFlow replays the current version, including changes between the initial
+        // lookup and collector start. The resolver itself verifies the source version.
+        refresh.sources.collect { address.value = refresh.address(url, headers) }
+    }
+    return address.value
+}
+
 /** Only the edited URLs restart their requests; ordinary frames/progress never emit here. */
 @Composable
 internal fun rememberArtworkRefresh(
     model: Any?, refresh: com.ambient.tv.network.MediaArtworkRefresh?, address: com.ambient.tv.network.MediaArtworkAddress?,
 ): Long {
     val url = remember(model) { (model as? String)?.let { com.ambient.tv.network.mediaArtworkResourceUrl(it) } }
+        ?: return 0L
     val revision by androidx.compose.runtime.produceState(0L, url, address?.imageKey) {
         value = 0L
         var previous = address?.let { refresh?.cachedIdentity(it)?.revision }
-        if (url != null) com.ambient.tv.network.MediaArtworkRefreshEvents.changes.collect { event ->
+        com.ambient.tv.network.MediaArtworkRefreshEvents.changes.collect { event ->
             val current = address?.let { refresh?.cachedIdentity(it)?.revision }
             // StateFlow may conflate two edits; compare this image's retained revision as well.
             if (com.ambient.tv.network.mediaArtworkRefreshChanged(previous, current, url in event.urls)) value = event.sequence
@@ -532,21 +554,25 @@ fun ArtworkImage(
             .filter { it != null && (it !is String || it.isNotBlank()) }
             .distinct()
     }
-    val primaryNetwork = rememberArtworkNetworkAccess(candidates.firstOrNull(), artworkHeadersForModel(candidates.firstOrNull(), headers))
-    val sharpModel = (candidates.firstOrNull() as? String)?.takeIf {
+    val primaryModel = candidates.firstOrNull()
+    val primaryHeaders = remember(primaryModel, headers) { artworkHeadersForModel(primaryModel, headers) }
+    val primaryNetwork = rememberArtworkNetworkAccess(primaryModel, primaryHeaders)
+    val sharpModel = (primaryModel as? String)?.takeIf {
         it.startsWith(com.ambient.tv.data.telegram.MONOGRAM_THUMB_SCHEME + "://")
     }
     val sharpKey = rememberMonogramArtworkKey(sharpModel)
     var candidateIndex by remember(candidates, primaryNetwork.recovery, sharpKey) { mutableStateOf(0) }
     val currentModel = candidates.getOrNull(candidateIndex)
-    val effectiveHeaders = remember(currentModel, headers) { artworkHeadersForModel(currentModel, headers) }
-    val network = rememberArtworkNetworkAccess(currentModel, effectiveHeaders)
+    // The usual case is the first candidate. Its observer already owns the exact
+    // account-scoped headers and recovery state; only a fallback needs another collector.
+    val effectiveHeaders = if (candidateIndex == 0) primaryHeaders else
+        remember(currentModel, headers) { artworkHeadersForModel(currentModel, headers) }
+    val network = activeArtworkNetworkState(candidateIndex, primaryNetwork) {
+        rememberArtworkNetworkAccess(currentModel, effectiveHeaders)
+    }
     val headerKey = remember(effectiveHeaders) { com.ambient.tv.network.mediaArtworkHeadersKey(effectiveHeaders) }
     val refresh = (context.applicationContext as? com.ambient.tv.AmbientTvApplication)?.mediaArtworkRefresh
-    val sourceVersion = refresh?.sources?.collectAsState()?.value
-    val address = remember(currentModel, effectiveHeaders, sourceVersion, refresh) {
-        (currentModel as? String)?.let { refresh?.address(it, effectiveHeaders) }
-    }
+    val address = rememberArtworkAddress(currentModel, effectiveHeaders, refresh)
     val cacheIdentity = address?.let { refresh?.cachedIdentity(it) }
     val refreshRevision = rememberArtworkRefresh(currentModel, refresh, address)
     val hasModel = currentModel != null && (sharpModel == null || sharpKey != null)
@@ -635,35 +661,40 @@ fun ArtworkImage(
         reducedEffects = LocalPerformanceProfile.current.reducedEffects,
         cachedInMemory = shownFromMemory,
     )
-    val request = remember(currentModel, sharpKey, sharpRetry, context, headers, constrainDecode, cardSize, fadeMillis, refreshRevision, address?.imageKey, headerKey, requestNetwork, cacheOnly) {
-        ImageRequest.Builder(context).data(currentModel)
-            .apply { if (fadeMillis > 0) crossfade(fadeMillis) else crossfade(false) }
-            .placeholderMemoryCacheKey(cachedKey)
-            .apply {
-                // Only reuse a full cache key inside the same composable/card. That guarantees
-                // identical layout constraints; global URL aliases could incorrectly reuse a
-                // small tile bitmap for a large detail/backdrop request.
-                if (continuityKey != null) memoryCacheKey(continuityKey)
-                // Changes to the sharp key must restart the painter even for the same URL.
-                scopedSharpKey?.let {
-                    memoryCacheKey(it)
-                    if (sharpRetry != 0) memoryCacheKeyExtra(com.ambient.tv.data.telegram.MONOGRAM_RETRY_EXTRA, sharpRetry.toString())
+    // Admission also gates request construction: offscreen/delayed cards must not
+    // allocate Coil requests, key extras or fetcher configuration before they can render.
+    // Once admitted, keep the same request keys for memory continuity and recovery.
+    val request = if (loadAdmitted && hasModel) {
+        remember(currentModel, sharpKey, sharpRetry, context, headers, constrainDecode, cardSize, fadeMillis, refreshRevision, address?.imageKey, headerKey, requestNetwork, cacheOnly) {
+            ImageRequest.Builder(context).data(currentModel)
+                .apply { if (fadeMillis > 0) crossfade(fadeMillis) else crossfade(false) }
+                .placeholderMemoryCacheKey(cachedKey)
+                .apply {
+                    // Only reuse a full cache key inside the same composable/card. That guarantees
+                    // identical layout constraints; global URL aliases could incorrectly reuse a
+                    // small tile bitmap for a large detail/backdrop request.
+                    if (continuityKey != null) memoryCacheKey(continuityKey)
+                    // Changes to the sharp key must restart the painter even for the same URL.
+                    scopedSharpKey?.let {
+                        memoryCacheKey(it)
+                        if (sharpRetry != 0) memoryCacheKeyExtra(com.ambient.tv.data.telegram.MONOGRAM_RETRY_EXTRA, sharpRetry.toString())
+                    }
+                    artworkRefreshRevision(refreshRevision)
+                    memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_IDENTITY_EXTRA, address?.imageKey)
+                    memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_HEADERS_EXTRA, headerKey)
+                    requestHeaders(effectiveHeaders)
+                    // AsyncImage's constraints resolver decodes at the measured view size.
+                    // Do not wait for onSizeChanged/recomposition before creating the painter.
+                    if (constrainDecode) {
+                        bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
+                    }
+                    // Inexact like AsyncImage's own resolver: never upscale a smaller source.
+                    cardSize?.let { size(it); precision(coil3.size.Precision.INEXACT) }
                 }
-                artworkRefreshRevision(refreshRevision)
-                memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_IDENTITY_EXTRA, address?.imageKey)
-                memoryCacheKeyExtra(com.ambient.tv.network.MEDIA_ARTWORK_HEADERS_EXTRA, headerKey)
-                requestHeaders(effectiveHeaders)
-                // AsyncImage's constraints resolver decodes at the measured view size.
-                // Do not wait for onSizeChanged/recomposition before creating the painter.
-                if (constrainDecode) {
-                    bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
-                }
-                // Inexact like AsyncImage's own resolver: never upscale a smaller source.
-                cardSize?.let { size(it); precision(coil3.size.Precision.INEXACT) }
-            }
-            .artworkNetworkAccess(requestNetwork, cacheOnly)
-            .build()
-    }
+                .artworkNetworkAccess(requestNetwork, cacheOnly)
+                .build()
+        }
+    } else null
     var loading by remember(currentModel, sharpKey) { mutableStateOf(hasModel && !shownFromMemory) }
     // Keep the existing pulse *behind* the newly decoded image while Coil fades it in.
     // Otherwise dismissing the pulse on success exposes a dark frame at fade alpha = 0.
@@ -690,21 +721,20 @@ fun ArtworkImage(
     var visibleFraction by remember(currentModel, headers, refreshRevision, address?.imageKey) { mutableStateOf<Float?>(null) }
     var focusRevision by remember(currentModel, headers, refreshRevision, address?.imageKey) { mutableStateOf<String?>(null) }
     val focusModel = (currentModel as? String)?.takeIf { focusCrop && contentScale == ContentScale.Crop }
-    val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, artworkHeadersForModel(focusModel, headers), visibleFraction, focusRevision) else null
-    val hdrFilter = com.ambient.tv.ui.display.rememberUiHdrBitmapColorFilter()
+    val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, effectiveHeaders,
+        visibleFraction, focusRevision, cacheOnly = cacheOnly) else null
     Box(modifier = if (focusCrop) modifier.onSizeChanged { containerSize = it } else modifier) {
         if (hasModel) {
             if (progressivePreview != null && showProgressiveArtworkPreview(loadAdmitted, loading, fadeBackground, failed)) {
                 ArtworkImage(progressivePreview, title, Modifier.matchParentSize(), contentScale,
-                    alignment = alignment, crossfadeOnLoad = false)
+                    alignment = alignment, crossfadeOnLoad = false, cacheOnly = cacheOnly)
             } else if (loadAdmitted && placeholder && (loading || fadeBackground)) PulsingArtworkPlaceholder()
-            if (loadAdmitted) AsyncImage(
+            if (request != null) com.ambient.tv.ui.display.HdrArtworkImage(
                 model = request,
                 contentDescription = title,
                 imageLoader = imageLoader,
                 contentScale = contentScale,
                 alignment = focus?.alignment ?: alignment,
-                colorFilter = hdrFilter,
                 modifier = Modifier.fillMaxSize().then(cardSize?.modifier() ?: Modifier)
                     .then(if (monogramDecodeHint != null) Modifier.onSizeChanged {
                         monogramDecodeHint.record(it, constrainDecode)
@@ -810,10 +840,7 @@ fun CrossfadeBackdropImage(
     val effectiveHeaders = remember(normalized, headers) { artworkHeadersForModel(normalized, headers) }
     val headerKey = remember(effectiveHeaders) { com.ambient.tv.network.mediaArtworkHeadersKey(effectiveHeaders) }
     val refresh = (context.applicationContext as? com.ambient.tv.AmbientTvApplication)?.mediaArtworkRefresh
-    val sourceVersion = refresh?.sources?.collectAsState()?.value
-    val address = remember(normalized, effectiveHeaders, sourceVersion, refresh) {
-        (normalized as? String)?.let { refresh?.address(it, effectiveHeaders) }
-    }
+    val address = rememberArtworkAddress(normalized, effectiveHeaders, refresh)
     val scope = address?.scope ?: headerKey
     val refreshRevision = rememberArtworkRefresh(normalized, refresh, address)
     val network = rememberArtworkNetworkAccess(normalized, effectiveHeaders)
@@ -831,18 +858,24 @@ fun CrossfadeBackdropImage(
     Box(if (focusCrop) modifier.onSizeChanged { containerSize = it } else modifier) {
         layers.filter { it.scope == scope }.forEach { layer ->
             androidx.compose.runtime.key(layer.id) {
-                val layerNetwork = rememberArtworkNetworkAccess(layer.model, artworkHeadersForModel(layer.model, headers))
+                val layerHeaders = remember(layer.model, headers) { artworkHeadersForModel(layer.model, headers) }
                 var successfulNetwork by remember { mutableStateOf<com.ambient.tv.network.ArtworkNetworkState?>(null) }
-                val requestNetwork = successfulNetwork ?: layerNetwork
-                val request = remember(layer.model, context, headers, constrainDecode, decodeSize, requestNetwork) {
+                val requestNetwork = backdropArtworkNetworkState(
+                    successfulNetwork, network, layer.model == normalized && layerHeaders == effectiveHeaders,
+                ) {
+                    rememberArtworkNetworkAccess(layer.model, layerHeaders)
+                }
+                val decodeScale = if (decodeSize == null) null else
+                    if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) coil3.size.Scale.FIT else coil3.size.Scale.FILL
+                val request = remember(layer.model, context, headers, constrainDecode, decodeSize, decodeScale, requestNetwork) {
                     ImageRequest.Builder(context).data(layer.model).crossfade(false)
                         .artworkRefreshRevision(layer.refreshRevision)
                         .artworkNetworkAccess(requestNetwork)
                         .apply {
-                            requestHeaders(artworkHeadersForModel(layer.model, headers))
+                            requestHeaders(layerHeaders)
                             if (decodeSize != null) {
                                 size(decodeSize.width, decodeSize.height)
-                                scale(if (contentScale == ContentScale.Fit || contentScale == ContentScale.Inside) coil3.size.Scale.FIT else coil3.size.Scale.FILL)
+                                scale(checkNotNull(decodeScale))
                             }
                             if (constrainDecode) {
                                 bitmapConfig(android.graphics.Bitmap.Config.RGB_565)
@@ -853,7 +886,7 @@ fun CrossfadeBackdropImage(
                 var visibleFraction by remember(headers) { mutableStateOf<Float?>(null) }
                 var focusRevision by remember(headers) { mutableStateOf<String?>(null) }
                 val focusModel = (layer.model as? String)?.takeIf { focusCrop && contentScale == ContentScale.Crop }
-                val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, artworkHeadersForModel(focusModel, headers), visibleFraction, focusRevision) else null
+                val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, layerHeaders, visibleFraction, focusRevision) else null
                 var loaded by remember { mutableStateOf(false) }
                 LaunchedEffect(loaded, focus?.ready) {
                     // With focusCrop, fade in only once the crop is final so it never shifts on screen.
@@ -863,15 +896,13 @@ fun CrossfadeBackdropImage(
                     val index = layers.indexOf(layer)
                     if (index > 0) layers.removeRange(0, index)
                 }
-                val hdrFilter = com.ambient.tv.ui.display.rememberUiHdrBitmapColorFilter()
-                AsyncImage(
+                com.ambient.tv.ui.display.HdrArtworkImage(
                     model = request,
                     contentDescription = contentDescription,
                     // Own memory budget: backdrops must never evict the browse cards' bitmaps.
                     imageLoader = com.ambient.tv.backdropImageLoader(context),
                     contentScale = contentScale,
                     alignment = focus?.alignment ?: alignment,
-                    colorFilter = hdrFilter,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         // A single image draw has no overlapping children. Modulating it avoids
                         // a full-screen intermediate texture for every crossfade layer.

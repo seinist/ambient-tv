@@ -12,22 +12,42 @@ import sys
 from pathlib import Path
 
 
-LOAD = re.compile(r"^\s*LOAD\s+.*?\s(0x[0-9A-Fa-f]+)\s*$")
+LOAD = re.compile(r"^\s*LOAD(?:\s|$)")
+NUMBER = re.compile(r"(?:0[xX][0-9A-Fa-f]+|[0-9]+)")
 MIN_ALIGNMENT = 16 * 1024
 
 
-def alignments(program_headers: str) -> list[int]:
-    result: list[int] = []
+def load_segments(program_headers: str) -> list[tuple[int, int, int]]:
+    """Return (offset, virtual address, alignment) for every wide LOAD row."""
+    result: list[tuple[int, int, int]] = []
     for line in program_headers.splitlines():
-        match = LOAD.match(line)
-        if match:
-            result.append(int(match.group(1), 16))
+        if not LOAD.match(line):
+            continue
+        fields = line.split()
+        # Type, five numeric fields, optional R/W/E flags, alignment.
+        numbers = fields[1:6] + fields[-1:]
+        if (len(fields) < 7 or not all(NUMBER.fullmatch(x) for x in numbers)
+                or any(not re.fullmatch(r"[RWE]+", x) for x in fields[6:-1])):
+            return []  # Never silently ignore a malformed LOAD row.
+        offset, address, _, _, _, alignment = (
+            int(x, 16 if x.lower().startswith("0x") else 10) for x in numbers
+        )
+        result.append((offset, address, alignment))
     return result
 
 
+def alignments(program_headers: str) -> list[int]:
+    return [alignment for _, _, alignment in load_segments(program_headers)]
+
+
 def validate(program_headers: str) -> bool:
-    values = alignments(program_headers)
-    return bool(values) and all(value >= MIN_ALIGNMENT for value in values)
+    segments = load_segments(program_headers)
+    return bool(segments) and all(
+        alignment >= MIN_ALIGNMENT
+        and alignment & (alignment - 1) == 0
+        and offset % alignment == address % alignment
+        for offset, address, alignment in segments
+    )
 
 
 def main(argv: list[str]) -> int:
@@ -52,8 +72,8 @@ def main(argv: list[str]) -> int:
             bad = True
             continue
         values = alignments(command.stdout)
-        if not values or any(x < MIN_ALIGNMENT for x in values):
-            print(f"ERROR: {lib}: LOAD alignments {values!r}; require >= {MIN_ALIGNMENT}", file=sys.stderr)
+        if not validate(command.stdout):
+            print(f"ERROR: {lib}: LOAD alignments {values!r}; require power-of-two >= {MIN_ALIGNMENT} and congruent offset/address", file=sys.stderr)
             bad = True
         else:
             print(f"OK: {lib}: LOAD alignments {values!r}")

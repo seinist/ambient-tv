@@ -13,33 +13,49 @@ import java.util.Locale
  */
 object GameRomTitles {
     private val sjis: Charset = Charset.forName("Shift_JIS")
+    private val snesHeaderOffsets = longArrayOf(0x7fc0L, 0xffc0L, 0x81c0L, 0x101c0L)
+    private val titleWhitespace = Regex("[\\s\\u0000-\\u001f]+")
 
     fun extract(systemId: String, fileName: String, read: (Long, Int) -> ByteArray?): String? {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        return runCatching {
+        val checkedRead: (Long, Int) -> ByteArray? = { offset, count ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            val bytes = read(offset, count)
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            bytes
+        }
+        return try {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
             when (systemId) {
-                "gb" -> text(read(0x134, 16), StandardCharsets.US_ASCII)
-                "gba" -> text(read(0xa0, 12), StandardCharsets.US_ASCII)
-                "nds" -> nds(read)
-                "snes" -> snes(read)
+                "gb" -> text(checkedRead(0x134, 16), StandardCharsets.US_ASCII)
+                "gba" -> text(checkedRead(0xa0, 12), StandardCharsets.US_ASCII)
+                "nds" -> nds(checkedRead)
+                "snes" -> snes(checkedRead)
                 "megadrive" -> if (ext in setOf("md", "gen", "68k")) {
-                    text(read(0x150, 48), StandardCharsets.US_ASCII)
-                        ?: text(read(0x120, 48), StandardCharsets.US_ASCII)
+                    text(checkedRead(0x150, 48), StandardCharsets.US_ASCII)
+                        ?: text(checkedRead(0x120, 48), StandardCharsets.US_ASCII)
                 } else null
-                "n64" -> n64(read(0, 0x40))
+                "n64" -> n64(checkedRead(0, 0x40))
                 "gamecube", "wii" -> if (ext in setOf("iso", "gcm", "tgc", "wbfs")) {
                     // Disc title from the plain disc header, when exposed at offset 0x20.
-                    if (ext == "wbfs") null else text(read(0x20, 0x60), sjis)
+                    if (ext == "wbfs") null else text(checkedRead(0x20, 0x60), sjis)
                 } else null
                 "psp" -> when (ext) {
-                    "pbp" -> pbpTitle(read)
-                    "iso" -> pspIsoTitle(read)
-                    "cso", "zso" -> compressedIsoReader(read)?.let(::pspIsoTitle)
+                    "pbp" -> pbpTitle(checkedRead)
+                    "iso" -> pspIsoTitle(checkedRead)
+                    "cso", "zso" -> compressedIsoReader(checkedRead)?.let(::pspIsoTitle)
                     else -> null
                 }
                 else -> null
             }
-        }.getOrNull()
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
+        } catch (interrupted: InterruptedException) {
+            throw interrupted
+        } catch (failure: Exception) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException().apply { initCause(failure) }
+            null
+        }
     }
 
     /** The cartridge's twelve-byte internal ID is not a display title. Read its UTF-16 banner
@@ -75,16 +91,19 @@ object GameRomTitles {
 
     /** SNES has LoROM/HiROM variants and sometimes a 512-byte copier header. */
     private fun snes(read: (Long, Int) -> ByteArray?): String? {
-        val candidates = listOf(0x7fc0L, 0xffc0L, 0x81c0L, 0x101c0L)
-        val found = candidates.mapNotNull { offset ->
-            val bytes = read(offset, 0x20) ?: return@mapNotNull null
-            if (bytes.size < 0x20) return@mapNotNull null
-            val name = text(bytes.copyOfRange(0, 21), StandardCharsets.US_ASCII) ?: return@mapNotNull null
+        var fallback: String? = null
+        for (offset in snesHeaderOffsets) {
+            val bytes = read(offset, 0x20) ?: continue
+            if (bytes.size < 0x20) continue
+            val name = text(bytes.copyOfRange(0, 21), StandardCharsets.US_ASCII) ?: continue
             val inverse = u16(bytes, 0x1c)
             val checksum = u16(bytes, 0x1e)
-            name to (inverse + checksum == 0xffff)
+            // This is the same first checksum-valid candidate selected by the old
+            // exhaustive scan; avoid subsequent random reads on local and NAS ROMs.
+            if (inverse + checksum == 0xffff) return name
+            if (fallback == null) fallback = name
         }
-        return found.firstOrNull { it.second }?.first ?: found.firstOrNull()?.first
+        return fallback
     }
 
     private fun n64(bytes: ByteArray?): String? {
@@ -248,7 +267,21 @@ object GameRomTitles {
             at += 2
             val match = (length(token and 15) ?: return null) + 4
             if (distance == 0 || distance > written || match > size - written) return null
-            repeat(match) { out[written] = out[written - distance]; written++ }
+            if (match <= 64) {
+                repeat(match) { out[written] = out[written - distance]; written++ }
+                continue
+            }
+            // The first span comes from already decoded bytes. Subsequent copies
+            // double the available repeating pattern without relying on memmove
+            // to synthesize overlapping LZ4 matches.
+            var copied = minOf(distance, match)
+            out.copyInto(out, written, written - distance, written - distance + copied)
+            while (copied < match) {
+                val count = minOf(copied, match - copied)
+                out.copyInto(out, written + copied, written, written + count)
+                copied += count
+            }
+            written += match
         }
         return out.takeIf { written == size }
     }
@@ -264,8 +297,9 @@ object GameRomTitles {
         val buf = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
         val begin = buf.getInt(8).toLong() and 0xffffffffL
         val end = buf.getInt(12).toLong() and 0xffffffffL
-        if (end <= begin || end - begin > 1024 * 1024) return null
-        val sfo = read(begin, minOf((end - begin).toInt(), 64 * 1024)) ?: return null
+        if (begin < 40L || end <= begin || end - begin > 1024 * 1024) return null
+        val count = minOf((end - begin).toInt(), 64 * 1024)
+        val sfo = read(begin, count)?.takeIf { it.size == count } ?: return null
         return sfoTitle(sfo)
     }
 
@@ -274,16 +308,19 @@ object GameRomTitles {
             sfo[2] != 'S'.code.toByte() || sfo[3] != 'F'.code.toByte()) return null
         val psf = ByteBuffer.wrap(sfo).order(ByteOrder.LITTLE_ENDIAN)
         val keyOffset = psf.getInt(8); val dataOffset = psf.getInt(12); val count = psf.getInt(16)
-        if (keyOffset !in 20 until sfo.size || dataOffset !in 20 until sfo.size || count !in 1..512 ||
-            20L + count.toLong() * 16 > sfo.size) return null
+        if (count !in 1..512) return null
+        val tableEnd = 20 + count * 16
+        if (keyOffset < tableEnd || keyOffset >= dataOffset || dataOffset >= sfo.size) return null
         for (i in 0 until count) {
             val row = 20 + i * 16
             val keyIndex = keyOffset + (psf.getShort(row).toInt() and 0xffff)
+            val format = psf.getShort(row + 2).toInt() and 0xffff
             val len = psf.getInt(row + 4)
+            val maxLen = psf.getInt(row + 8)
             val valueIndex = dataOffset.toLong() + (psf.getInt(row + 12).toLong() and 0xffffffffL)
-            if (keyIndex !in 20 until sfo.size || len !in 1..128 ||
-                valueIndex < 0 || valueIndex + len > sfo.size) continue
-            val nul = (keyIndex until minOf(dataOffset, sfo.size))
+            if (keyIndex !in keyOffset until dataOffset || format != 0x0204 ||
+                len !in 1..128 || maxLen < len || valueIndex + len > sfo.size) continue
+            val nul = (keyIndex until minOf(dataOffset, keyIndex + 81))
                 .firstOrNull { sfo[it] == 0.toByte() } ?: continue
             if (nul < 0 || nul >= dataOffset || nul - keyIndex > 80) continue
             val key = String(sfo, keyIndex, nul - keyIndex, StandardCharsets.US_ASCII)
@@ -299,7 +336,7 @@ object GameRomTitles {
         if (data == null || data.isEmpty()) return null
         val raw = String(data, encoding).substringBefore('\u0000')
             .trim(' ', '\u0000', '\uffff', '\u00ff')
-            .replace(Regex("[\\s\\u0000-\\u001f]+"), " ").trim()
+            .replace(titleWhitespace, " ").trim()
         if (raw.length < 3 || raw.length > 96 || raw.count { it.isLetterOrDigit() } < 3 ||
             raw.any { it.isISOControl() || it == '\ufffd' } ||
             raw.toSet().size < 3) return null

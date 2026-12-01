@@ -45,7 +45,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename')
+            # Compare the checked-out synthetic merge to its base parent. Avoid
+            # the PR files endpoint, which may be unavailable or truncate large PRs.
+            if git rev-parse --verify "$GITHUB_SHA^1" >/dev/null 2>&1 &&
+               git rev-parse --verify "$GITHUB_SHA^2" >/dev/null 2>&1 &&
+               files=$(git diff --name-only --no-renames "$GITHUB_SHA^1" "$GITHUB_SHA"); then
+              :
+            else
+              echo "::warning::PR merge diff unavailable; running all game checks"
+              printf 'native=true\nslang=true\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
             files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" || git ls-files)
           else
@@ -53,10 +63,10 @@ jobs:
           fi
           native=false
           slang=false
-          if grep -Eq '^(app/src/(main|test)/java/com/ambient/tv/(games|ui/games|ui/gamepad)/|app/src/main/assets/games/|third_party_assets/game_shaders/|libretrodroid_wrapper/|scripts/(patches/(libretrodroid|librashader)/|native_libretro_vulkan/|host_vulkan_stubs/|native_rewind/|native_game_.*_test\.cpp|test_game_(audio|frame_pacing|filter_renderer|content|rewind|vulkan_presentation|vulkan_color|vulkan_sync|vulkan_slang)\.py|game_(filter_audit_sources|shader_output_wrapper)\.py|import_game_upscalers\.py|fetch_libretrodroid\.sh|instrument_libretro_trace\.py|verify_libretro_native_profile\.py|build_librashader_android\.sh|apply_librashader_patches\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
+          if grep -Eq '^(app/src/(main|test)/java/com/ambient/tv/(games|ui/games|ui/gamepad)/|app/src/main/assets/games/|third_party_assets/game_shaders/|libretrodroid_wrapper/|native/vulkan/(ordinary_image_memory|sync_file_semaphore)\.h|scripts/(patches/(libretrodroid|librashader)/|native_libretro_vulkan/|host_vulkan_stubs/|native_rewind/|native_game_.*_test\.cpp|test_game_(audio|frame_pacing|filter_renderer|content|rewind|vulkan_presentation|vulkan_color|vulkan_sync|vulkan_slang|vulkan_sampled_source)\.py|game_(filter_audit_sources|shader_output_wrapper)\.py|import_game_upscalers\.py|fetch_libretrodroid\.sh|instrument_libretro_trace\.py|verify_libretro_native_profile\.py|build_librashader_android\.sh|apply_librashader_patches\.py|librashader_publication\.py|check_elf_page_alignment\.py|tests/test_librashader_publication\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
             native=true
           fi
-          if grep -Eq '^(shader_packs/|app/src/main/assets/games/slang/|app/src/main/java/com/ambient/tv/games/GameShaderPack|app/src/main/java/com/ambient/tv/games/GameShaderNativeGraph|app/src/main/java/com/ambient/tv/ui/games/|scripts/(build_advanced_game_shader_pack\.py|game_shader_hdr_graphs\.py|shader_pack_jvm_check/|native_libretro_vulkan/|host_vulkan_stubs/|native_game_vulkan_slang_test\.cpp|test_game_vulkan_slang\.py|patches/(libretrodroid|librashader)/|build_librashader_android\.sh|apply_librashader_patches\.py|check_game_slang\.py|tests/test_check_game_slang\.py|test_librashader_preset_api\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
+          if grep -Eq '^(shader_packs/|app/src/main/assets/games/slang/|app/src/main/java/com/ambient/tv/games/GameShaderPack|app/src/main/java/com/ambient/tv/games/GameShaderNativeGraph|app/src/main/java/com/ambient/tv/ui/games/|scripts/(build_advanced_game_shader_pack\.py|game_shader_hdr_graphs\.py|shader_pack_jvm_check/|native_libretro_vulkan/|host_vulkan_stubs/|native_game_vulkan_slang_test\.cpp|test_game_vulkan_slang\.py|patches/(libretrodroid|librashader)/|build_librashader_android\.sh|apply_librashader_patches\.py|librashader_publication\.py|check_elf_page_alignment\.py|tests/test_librashader_publication\.py|check_game_slang\.py|tests/test_check_game_slang\.py|test_librashader_preset_api\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
             slang=true
           fi
           printf 'native=%s\nslang=%s\n' "$native" "$slang" >> "$GITHUB_OUTPUT"
@@ -80,6 +90,24 @@ jobs:
           python3 -m py_compile scripts/update_cores.py scripts/update_external_libraries.py scripts/update_maven_dependencies.py
           python3 -m unittest discover -s scripts/tests -p 'test_*updates.py'
 
+  # The app JVM job deliberately skips Android MPV/FFmpeg builds. Exercise
+  # the real C/JNI packet path with a host FFmpeg independently of that job.
+  local-audio-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install host FFmpeg development libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config
+      - name: Compile and exercise native local audio JNI
+        run: bash scripts/check_local_audio_host.sh
+
   # Run independently: a policy failure must not hide JVM failures.
   unit-tests:
     runs-on: ubuntu-latest
@@ -90,6 +118,8 @@ jobs:
       ROBOLECTRIC_MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-java@v5
         with:
@@ -132,8 +162,16 @@ jobs:
           set -euo pipefail
           changed=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename')
-            if ! grep -Eq '^(app/(build.gradle.kts|src/androidTest/.*/CoreDeviceAudit.kt)|libretrodroid_wrapper/|scripts/(prepare_core_app_audit.py|fetch_libretrodroid.sh|native_core_candidates/core_app_replay.h|native_core_candidates/core_benchmark_input.h|patches/libretrodroid/)|.github/workflows/pr-checks.yml)' <<< "$files"; then changed=false; fi
+            if git rev-parse --verify "$GITHUB_SHA^1" >/dev/null 2>&1 &&
+               git rev-parse --verify "$GITHUB_SHA^2" >/dev/null 2>&1 &&
+               files=$(git diff --name-only --no-renames "$GITHUB_SHA^1" "$GITHUB_SHA"); then
+              :
+            else
+              echo "::warning::PR merge diff unavailable; running core audit"
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if ! grep -Eq '^(app/(build.gradle.kts|src/androidTest/.*/CoreDeviceAudit.kt)|libretrodroid_wrapper/|native/vulkan/(ordinary_image_memory|sync_file_semaphore)\.h|scripts/(prepare_core_app_audit.py|fetch_libretrodroid.sh|native_core_candidates/core_app_replay.h|native_core_candidates/core_benchmark_input.h|patches/libretrodroid/)|.github/workflows/pr-checks.yml)' <<< "$files"; then changed=false; fi
           fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
@@ -180,6 +218,14 @@ jobs:
       - name: Native Vulkan presentation contracts
         # Shared DAR/layout and frame-local native/GLES fallback, including resize and capture.
         run: python3 scripts/test_game_vulkan_presentation.py --sanitize
+
+      - name: Native Slang sampled-source capability cache
+        run: python3 scripts/test_game_vulkan_sampled_source.py --sanitize
+
+      - name: Native Slang geometry and allocation contracts
+        run: |
+          c++ -std=c++17 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I scripts/native_libretro_vulkan scripts/native_game_vulkan_slang_geometry_test.cpp -o "$RUNNER_TEMP/slang-geometry"
+          "$RUNNER_TEMP/slang-geometry"
 
       - name: Native Vulkan synchronization contracts
         # Inject real wait/submit/retirement failures without a physical GPU or C-boundary throws.
@@ -340,6 +386,44 @@ jobs:
           compressed=$(gzip -9 -c "$so" | wc -c)
           test "$raw" -le 12582912 || { echo "::error::Vulkan Slang exceeds 12 MiB per ABI"; exit 1; }
           echo "Vulkan Slang $LIBRASHADER_ABIS: $raw raw ELF bytes, $compressed gzip bytes (APK ZIP may differ)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain verified native runtime evidence
+        env:
+          LIBRASHADER_ABIS: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          so="app/src/main/jniLibs/$LIBRASHADER_ABIS/liblibrashader_capi.so"
+          stamp="$(dirname "$so")/.librashader-vulkan-pin"
+          ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$ANDROID_HOME/ndk/30.0.16248370}}"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          digest="$(sha256sum -- "$so" | cut -d ' ' -f1)"
+          receipt="$(cat "$stamp")"
+          [[ "$receipt" == *" sha256=$digest" ]]
+          python3 scripts/check_elf_page_alignment.py "$bin/llvm-readelf" "$so"
+          evidence="$RUNNER_TEMP/librashader-evidence"
+          mkdir "$evidence"
+          cp -- "$so" "$evidence/liblibrashader_capi.so"
+          cp -- "$stamp" "$evidence/librashader-build-receipt.txt"
+          (
+            cd "$evidence"
+            printf '%s  liblibrashader_capi.so\n' "$digest" > librashader.sha256
+            sha256sum --check --strict librashader.sha256
+          )
+          {
+            printf 'abi=%s\nambient_head=%s\nsha256=%s\n' "$LIBRASHADER_ABIS" "$(git rev-parse HEAD)" "$digest"
+            cat "$ndk/source.properties"
+            rustc -Vv
+            cargo -V
+            "$bin/clang" --version
+            "$bin/llvm-readelf" --file-header --program-headers --dynamic --dyn-syms --wide "$evidence/liblibrashader_capi.so"
+          } > "$evidence/librashader-elf.txt"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: librashader-linked-${{ matrix.abi }}-${{ github.sha }}
+          path: ${{ runner.temp }}/librashader-evidence/
+          if-no-files-found: error
+          retention-days: 7
 
   # Validate the actual pinned parser and C ABI, not just GLSL stage syntax.
   slang-preset-api:

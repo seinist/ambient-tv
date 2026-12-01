@@ -5,7 +5,157 @@
 #include <stdlib.h>
 static unsigned freed;
 static void release(void *m) { free(m); ++freed; }
+static void test_payload_start_codes(void)
+{
+    // Exercise every word-boundary position, prefix width and starting
+    // offset, including a zero preceding a three-byte prefix.
+    uint8_t b[256];
+    for (size_t n=64; n<=sizeof b; n+=16) {
+        for (size_t end=2; end<n; ++end) {
+            for (unsigned zeros=2; zeros<=5; ++zeros) {
+                memset(b,0x55,n);
+                const size_t first=end<zeros?0:end-zeros;
+                memset(b+first,0,end-first);
+                b[end]=1;
+                for (size_t from=0; from<=n; ++from) {
+                    size_t a,c;
+                    assert(ambient_rpu_start_code(b,n,from,&a)==
+                           ambient_rpu_payload_start_code(b,n,from,&c));
+                    assert(a==c);
+                }
+            }
+        }
+    }
+    uint32_t rng=12345;
+    for (unsigned round=0; round<100000; ++round) {
+        rng^=rng<<13; rng^=rng>>17; rng^=rng<<5;
+        size_t n=rng%(sizeof b+1), from=(rng>>16)%(n+2);
+        unsigned alphabet=(round&3)==0?2:(round&3)==1?4:(round&3)==2?16:256;
+        for (size_t i=0; i<n; ++i) {
+            rng^=rng<<13; rng^=rng>>17; rng^=rng<<5;
+            b[i]=(uint8_t)(rng%alphabet);
+        }
+        size_t a,c;
+        assert(ambient_rpu_start_code(b,n,from,&a)==
+               ambient_rpu_payload_start_code(b,n,from,&c));
+        assert(a==c);
+    }
+}
+static void test_fel_strip_ranges(void)
+{
+    const unsigned modes[]={0,1,2,4};
+    uint8_t input[2048],expected[2048],work[2048];
+    for(unsigned m=0;m<sizeof(modes)/sizeof(modes[0]);++m){
+        unsigned width=modes[m];
+        for(unsigned pattern=0;pattern<6;++pattern){
+            size_t n=0,kept=0,last_header=0;
+            for(unsigned j=0;j<96;++j){
+                const bool el=pattern==1||(pattern==2&&j%2==0)||
+                    (pattern==3&&j==0)||(pattern==4&&j==95)||(pattern==5&&j==48);
+                size_t start=n;
+                unsigned len=5+j%7;
+                if(width){
+                    for(unsigned k=0;k<width;++k)input[n++]=(uint8_t)(len>>(8*(width-1-k)));
+                }else{
+                    input[n++]=0;input[n++]=0;
+                    if(j%2)input[n++]=0;
+                    input[n++]=1;
+                }
+                last_header=n;
+                input[n++]=el?0x7e:0x26;input[n++]=1;
+                if(el){input[n++]=0x26;input[n++]=1;}
+                while(n-last_header<len)input[n++]=0x55;
+                if(!el){memcpy(expected+kept,input+start,n-start);kept+=n-start;}
+            }
+            memcpy(work,input,n);
+            size_t size=n;
+            assert(ambient_fel_strip_el_framed(work,&size,width)==(kept!=0));
+            if(kept){assert(size==kept&&!memcmp(work,expected,kept));}
+            else{assert(size==n&&!memcmp(work,input,n));}
+            // Corrupt the final header, after any cached ranges/overflow.
+            // The complete AU must be rejected before the first write.
+            input[last_header+1]=0;
+            memcpy(work,input,n);size=n;
+            assert(!ambient_fel_strip_el_framed(work,&size,width));
+            assert(size==n&&!memcmp(work,input,n));
+        }
+    }
+}
+static unsigned pts_released;
+static void *pts_release_order[AMBIENT_RPU_PTS_CAPACITY];
+static void pts_record_release(void *metadata)
+{
+    assert(pts_released<AMBIENT_RPU_PTS_CAPACITY);
+    pts_release_order[pts_released++]=metadata;
+}
+static void test_rpu_pts_slots(void)
+{
+    struct ambient_rpu_pts_queue q={0};
+    struct ambient_rpu_pts_entry expected[AMBIENT_RPU_PTS_CAPACITY]={0};
+    int tokens[128];
+    uint32_t rng=0x5bc7859u;
+    for(unsigned round=0;round<100000;++round){
+        rng^=rng<<13; rng^=rng>>17; rng^=rng<<5;
+        int64_t pts=(int64_t)(rng%128u)-1;
+        if(round%257==0)pts=INT64_MAX;
+        unsigned op=(rng>>16)%64u;
+        size_t match=AMBIENT_RPU_PTS_CAPACITY,free_slot=match;
+        for(size_t i=0;i<AMBIENT_RPU_PTS_CAPACITY;++i){
+            if(expected[i].metadata && expected[i].pts==pts)match=i;
+            if(!expected[i].metadata && free_slot==AMBIENT_RPU_PTS_CAPACITY)free_slot=i;
+        }
+        if(op<36){
+            void *m=(round%113==0)?NULL:&tokens[rng%128u];
+            bool ok=pts>0 && m && match==AMBIENT_RPU_PTS_CAPACITY && free_slot<AMBIENT_RPU_PTS_CAPACITY;
+            assert(ambient_rpu_pts_insert(&q,pts,m)==ok);
+            if(ok)expected[free_slot]=(struct ambient_rpu_pts_entry){pts,m};
+        }else if(op<63){
+            void *m=NULL;
+            if(pts>0 && match<AMBIENT_RPU_PTS_CAPACITY){
+                m=expected[match].metadata;
+                expected[match]=(struct ambient_rpu_pts_entry){0};
+            }
+            assert(ambient_rpu_pts_take(&q,pts)==m);
+        }else{
+            ambient_rpu_pts_clear(&q,NULL);
+            pts_released=0;
+            ambient_rpu_pts_clear(&q,pts_record_release);
+            unsigned n=0;
+            for(size_t i=0;i<AMBIENT_RPU_PTS_CAPACITY;++i){
+                if(expected[i].metadata){assert(n<pts_released);assert(pts_release_order[n++]==expected[i].metadata);}
+                expected[i]=(struct ambient_rpu_pts_entry){0};
+            }
+            assert(n==pts_released);
+        }
+        uint64_t occupied=0;
+        for(size_t i=0;i<AMBIENT_RPU_PTS_CAPACITY;++i){
+            assert(q.entries[i].pts==expected[i].pts);
+            assert(q.entries[i].metadata==expected[i].metadata);
+            if(expected[i].metadata)occupied|=UINT64_C(1)<<i;
+        }
+        assert(q.occupied==occupied);
+    }
+    pts_released=0;
+    ambient_rpu_pts_clear(&q,pts_record_release);
+    assert(!q.occupied);
+    assert(!ambient_rpu_pts_insert(NULL,1,&tokens[0]));
+    assert(!ambient_rpu_pts_take(NULL,1));
+    for(unsigned i=0;i<AMBIENT_RPU_PTS_CAPACITY;++i)
+        assert(ambient_rpu_pts_insert(&q,i+1,&tokens[i]));
+    assert(!ambient_rpu_pts_insert(&q,INT64_MAX,&tokens[64]));
+    for(unsigned i=0;i<63;++i)assert(ambient_rpu_pts_take(&q,i+1)==&tokens[i]);
+    assert(q.occupied==(UINT64_C(1)<<63));
+    assert(!ambient_rpu_pts_insert(&q,64,&tokens[64]));
+    assert(ambient_rpu_pts_insert(&q,INT64_MAX,&tokens[64]));
+    assert(q.occupied==((UINT64_C(1)<<63)|1));
+    assert(ambient_rpu_pts_take(&q,64)==&tokens[63]);
+    assert(ambient_rpu_pts_take(&q,INT64_MAX)==&tokens[64]);
+    assert(!q.occupied);
+}
 int main(void) {
+    test_rpu_pts_slots();
+    test_fel_strip_ranges();
+    test_payload_start_codes();
     // Ordinary slice, RPU, suffix SEI; both 3- and 4-byte start codes.
     const uint8_t annexb[]={0,0,1,0x26,1,0x80,0,0,0,1,0x7c,1,25,8,0,0,3,1,0x80,0,0,1,0x50,1,0x80};
     struct ambient_rpu_au au;

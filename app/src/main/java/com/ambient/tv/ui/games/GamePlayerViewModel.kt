@@ -14,6 +14,8 @@ import com.ambient.tv.games.GameCoreBuildbotConsentRequired
 import com.ambient.tv.games.GameCoreSource
 import com.ambient.tv.games.GameSettings
 import com.ambient.tv.games.GameCoreManager
+import com.ambient.tv.games.GameCoreLaunchResolution
+import com.ambient.tv.games.resolveGameCoreLaunch
 import com.ambient.tv.games.GameDirectUnavailableException
 import com.ambient.tv.games.GameRomPreparer
 import com.ambient.tv.games.GameStateEntry
@@ -25,6 +27,9 @@ import com.ambient.tv.games.PreparedGame
 import com.ambient.tv.games.UnknownGameException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -104,6 +109,8 @@ class GamePlayerViewModel @Inject constructor(
     /** Save states of the running game: automatic, undo, then the user's newest first. */
     val saveStates: StateFlow<List<GameStateEntry>> = stateList.asStateFlow()
     private var job: Job? = null
+    private val launchSerial = GameLaunchSerial()
+    private val launchProgress = GameLaunchProgress<GameUiState> { mutable.value = it }
     private var prepared: PreparedGame? = null
     private var forceCache = false
     private var directFailed = false
@@ -117,9 +124,54 @@ class GamePlayerViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        launchProgress.invalidate()
         job?.cancel()
-        prepared?.close()
+        val active = launchSerial.active
+        active?.cancel()
+        // An older operation can still be unwinding while its replacement waits for the mutex.
+        // Do not close the prepared mount under a running IO operation.
+        val owned = prepared
+        prepared = null
+        val release = {
+            runCatching { owned?.close() }.onFailure {
+                timber.log.Timber.w(it, "Could not release cleared game preparation")
+            }
+            Unit
+        }
+        if (active == null) release()
+        else active.invokeOnCompletion { release() }
         super.onCleared()
+    }
+
+    /** Serialize actual work even across three or more rapidly replaced/cancelled requests. */
+    private fun launchOperation(block: suspend () -> Unit) {
+        job?.cancel()
+        val next = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            launchSerial.run {
+                val operation = currentCoroutineContext()[Job]
+                try {
+                    currentCoroutineContext().ensureActive()
+                    block()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    if (job === operation) mutable.value = GameUiState.Failed(GameFailure.START, error.message)
+                } finally {
+                    // A terminal failure needs no mounted source; retry will prepare it anew.
+                    if (job === operation && mutable.value is GameUiState.Failed) {
+                        val owned = prepared
+                        prepared = null
+                        runCatching { owned?.close() }.onFailure {
+                            timber.log.Timber.w(it, "Could not release failed game preparation")
+                        }
+                    }
+                }
+            }
+        }
+        // Assign before starting: Main.immediate can enter the operation synchronously.
+        job = next
+        next.start()
     }
 
     init { load() }
@@ -148,27 +200,45 @@ class GamePlayerViewModel @Inject constructor(
         return true
     }
 
+    private suspend fun publishLaunchState(value: GameUiState) {
+        currentCoroutineContext().ensureActive()
+        mutable.value = value
+    }
+
     private fun load() {
-        job?.cancel()
-        job = viewModelScope.launch {
-            mutable.value = GameUiState.Preparing(null)
+        val progress = launchProgress.begin(GameUiState.Preparing(null))
+        launchOperation operation@{
             prepared?.close()
             prepared = null
             directFailed = false
+            // A restart may re-stage the same ROM; wait for its native reader to close first.
+            try {
+                kotlinx.coroutines.runInterruptible(Dispatchers.IO) { gameNativeSessions.awaitClosed() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                progress.close()
+                publishLaunchState(GameUiState.Failed(GameFailure.PREVIOUS_SESSION))
+                return@operation
+            }
             val loadedGame = try {
                 val sessionCore = savedArguments.get<String>("experiment")
                     ?.let(GameCoreExperiment::fromSelectionKey)?.coreId
-                preparer.prepare(fileId, { progress -> mutable.value = GameUiState.Preparing(progress) }, forceCache, assignedSystem, sessionCore)
+                try {
+                    preparer.prepare(fileId, { value -> progress.update(GameUiState.Preparing(value)) }, forceCache, assignedSystem, sessionCore)
+                } finally {
+                    progress.close()
+                }
             } catch (error: GameDirectUnavailableException) {
                 directFailed = true
-                mutable.value = GameUiState.Failed(GameFailure.DIRECT_ACCESS, error.message)
-                return@launch
+                publishLaunchState(GameUiState.Failed(GameFailure.DIRECT_ACCESS, error.message))
+                return@operation
             } catch (error: UnknownGameException) {
-                mutable.value = GameUiState.Failed(GameFailure.UNKNOWN_SYSTEM, error.name); return@launch
+                publishLaunchState(GameUiState.Failed(GameFailure.UNKNOWN_SYSTEM, error.name)); return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                mutable.value = GameUiState.Failed(GameFailure.NOT_FOUND, error.message); return@launch
+                publishLaunchState(GameUiState.Failed(GameFailure.NOT_FOUND, error.message)); return@operation
             }
             // Keep ownership of any mounted ROM while resolving the very same offline title
             // projection used by the game grid. Never reopen the source or scrape on launch.
@@ -187,99 +257,114 @@ class GamePlayerViewModel @Inject constructor(
             val game = loadedGame.copy(title = displayTitle?.takeIf(String::isNotBlank) ?: loadedGame.title)
             prepared = game
             directFailed = game.direct
-            val abi = cores.abi ?: run { mutable.value = GameUiState.Failed(GameFailure.NO_ABI); return@launch }
+            val abi = cores.abi ?: run { publishLaunchState(GameUiState.Failed(GameFailure.NO_ABI)); return@operation }
             val settings = GameSettings.state
             val selection = if (testingCore) GameCoreExperiment.fromSelectionKey(savedArguments.get<String>("experiment").orEmpty()) else null
             val selectedCore = selection?.let { game.system.core(it.coreId) }
             if (testingCore && (selection == null || selectedCore == null ||
                     (selection.source !in GameCoreSource.regular && !settings.coreExperimentsEnabled) ||
-                    !selection.source.supportsCore(selectedCore, abi))) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE)
-                return@launch
+                    !selection.source.supportsPlaybackPreference(selectedCore, abi))) {
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE))
+                return@operation
             }
             // Remote firmware must be synchronized before selecting a compatible emulator.
             if (game.remote != null) remoteData.syncFirmware(game)
             val candidates = selectedCore?.let { listOf(it) } ?: settings.automaticCoreCandidates(
                 game.system, game.saveKey, GameSystems.extension(game.file.name),
             )
-            val compatible = candidates.filter { GameCoreSource.AUTO.supportsCore(it, abi) }
-            val chosen = withContext(Dispatchers.IO) {
-                compatible.firstOrNull { candidate ->
-                    bios.missingRequired(game.system, GameSystems.extension(game.file.name), candidate,
-                        storage.systemDirectory(game)) == null
-                } ?: compatible.firstOrNull() ?: candidates.first()
-            }
-            if (game.direct && !chosen.directFile) {
-                forceCache = true
-                load()
-                return@launch
-            }
-            if (chosen.supportedAbis.isNotEmpty() && abi !in chosen.supportedAbis) {
-                mutable.value = GameUiState.Failed(GameFailure.NO_ABI, chosen.name)
-                return@launch
-            }
             val source = selection?.source ?: settings.gameCoreSource(game.system, game.saveKey)
-            val exactSource = source != GameCoreSource.AUTO && (selection != null || settings.exactGameCoreSource(game.system, game.saveKey))
-            if (exactSource && !source.supportsCore(chosen, abi)) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name)
-                return@launch
-            }
-            bios.missingRequired(game.system, GameSystems.extension(game.file.name), chosen,
-                storage.systemDirectory(game))?.let { missing ->
-                mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, missing.file); return@launch
-            }
-            // Exact selections never silently fall back to another binary.
-            val resolvedSource = try {
-                when {
-                    exactSource -> source
-                    source == GameCoreSource.AUTO -> cores.resolveAutomaticSource(chosen, settings.coreStrategy)
-                    else -> cores.resolvePreferredSource(chosen, source)
+            // Exact origins remain pinned; optimized profiles are preferences within an emulator.
+            val exactSource = source.takeIf { it != GameCoreSource.AUTO && it !in GameCoreSource.publicExperiments &&
+                (selection != null || settings.exactGameCoreSource(game.system, game.saveKey)) }
+            val extension = GameSystems.extension(game.file.name)
+            // Resolve the complete launch plan in strategy order. Firmware checks are lazy;
+            // integrity, transport and cancellation errors must stop automatic fallback.
+            val resolution = try {
+                resolveGameCoreLaunch(candidates, abi, exactSource, missingFirmware = { candidate ->
+                    withContext(Dispatchers.IO) {
+                        bios.missingRequired(game.system, extension, candidate, storage.systemDirectory(game),
+                            settings.effectiveCoreOptions(candidate, game.saveKey))?.file
+                    }
+                }) { candidate ->
+                    if (source == GameCoreSource.AUTO) cores.resolveAutomaticSource(candidate, settings.coreStrategy)
+                    else cores.resolvePreferredSource(candidate, source)
                 }
-            } catch (error: GameCoreBuildbotConsentRequired) {
-                mutable.value = GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty())
-                return@launch
             } catch (error: GameCoreIncompatibleException) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)
-                return@launch
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message))
+                return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message)
-                return@launch
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message))
+                return@operation
             }
-            val core = cores.installed(chosen, resolvedSource)
-            if (core == null) mutable.value = GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolvedSource)
-            else start(game, chosen, core, resolvedSource)
+            val chosen = resolution.core
+            when (resolution) {
+                is GameCoreLaunchResolution.NoAbi -> {
+                    publishLaunchState(GameUiState.Failed(GameFailure.NO_ABI, chosen.name))
+                    return@operation
+                }
+                is GameCoreLaunchResolution.Incompatible -> {
+                    publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name))
+                    return@operation
+                }
+                is GameCoreLaunchResolution.MissingFirmware -> {
+                    publishLaunchState(GameUiState.Failed(GameFailure.BIOS_MISSING, resolution.file))
+                    return@operation
+                }
+                else -> Unit
+            }
+            // Check the actual selected emulator, not the initial strategy preference.
+            if (game.direct && !chosen.directFile) {
+                currentCoroutineContext().ensureActive()
+                forceCache = true
+                load()
+                return@operation
+            }
+            when (resolution) {
+                is GameCoreLaunchResolution.Consent ->
+                    publishLaunchState(GameUiState.ConfirmBuildbot(game, chosen, resolution.reason))
+                is GameCoreLaunchResolution.Ready -> {
+                    val core = cores.installed(chosen, resolution.source)
+                    if (core == null) publishLaunchState(GameUiState.NeedsCore(game, chosen, cores.sourceUrl(chosen), resolution.source))
+                    else start(game, chosen, core, resolution.source)
+                }
+                else -> error("Unresolved game launch")
+            }
         }
     }
 
     /** The user agreed to load the core for this system. */
-    fun downloadCore() = downloadCoreFrom((state.value as? GameUiState.NeedsCore)?.source ?: GameSettings.state.coreSource)
+    fun downloadCore() {
+        val needed = state.value as? GameUiState.NeedsCore ?: return
+        downloadCoreFrom(needed.game, needed.core, needed.source)
+    }
     /** User-facing confirmation after AUTO would otherwise switch to unsigned native code. */
-    fun confirmBuildbotCore() = downloadCoreFrom(GameCoreSource.BUILDBOT)
+    fun confirmBuildbotCore() {
+        val needed = state.value as? GameUiState.ConfirmBuildbot ?: return
+        downloadCoreFrom(needed.game, needed.core, GameCoreSource.BUILDBOT)
+    }
 
-    private fun downloadCoreFrom(source: GameCoreSource) {
-        val (game, chosen) = when (val needed = state.value) {
-            is GameUiState.NeedsCore -> needed.game to needed.core
-            is GameUiState.ConfirmBuildbot -> needed.game to needed.core
-            else -> return
-        }
-        job?.cancel()
-        job = viewModelScope.launch {
-            mutable.value = GameUiState.DownloadingCore(game, chosen, null)
+    private fun downloadCoreFrom(game: PreparedGame, chosen: GameCore, source: GameCoreSource) {
+        val progress = launchProgress.begin(GameUiState.DownloadingCore(game, chosen, null))
+        launchOperation operation@{
             val file = try {
-                cores.download(chosen, source) { progress ->
-                    mutable.value = GameUiState.DownloadingCore(game, chosen, progress)
+                try {
+                    cores.download(chosen, source) { value ->
+                        progress.update(GameUiState.DownloadingCore(game, chosen, value))
+                    }
+                } finally {
+                    progress.close()
                 }
             } catch (error: GameCoreBuildbotConsentRequired) {
-                mutable.value = GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty())
-                return@launch
+                publishLaunchState(GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty()))
+                return@operation
             } catch (error: GameCoreIncompatibleException) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message); return@launch
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)); return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                mutable.value = GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message); return@launch
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message)); return@operation
             }
             start(game, chosen, file, source)
         }
@@ -289,47 +374,52 @@ class GamePlayerViewModel @Inject constructor(
         val game = originalGame.copy(experimentalProfile = source.experimentalProfile)
         try {
             withContext(Dispatchers.IO) {
-                gameNativeSessions.awaitClosed()
-                GameCheckpointIo.awaitPendingWrites()
+                kotlinx.coroutines.runInterruptible {
+                    gameNativeSessions.awaitClosed()
+                    GameCheckpointIo.awaitPendingWrites(setOf(
+                        checkpointTarget(game, GameCheckpointTarget.Part.SRAM),
+                        checkpointTarget(game, GameCheckpointTarget.Part.AUTO),
+                    ))
+                }
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (_: Exception) {
-            mutable.value = GameUiState.Failed(GameFailure.PREVIOUS_SESSION)
+            publishLaunchState(GameUiState.Failed(GameFailure.PREVIOUS_SESSION))
             return
         }
         val initialPackSelection = GameSettings.state.packShader(game.system, game.saveKey)
+        val stamp = try {
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) { GameStateStore.coreStamp(core) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message))
+            return
+        }
+        val fresh = startFresh
         val session = withContext(Dispatchers.IO) {
-            val stamp = GameStateStore.coreStamp(core)
             // A RomM game continues from the server's saves and states (the last copy when offline).
             if (game.remote != null) remoteData.beforeStart(game, chosen.id, stamp)
-            val existing = states.entry(game, GameStateKind.AUTO)
-            if (startFresh && existing != null && GameStateStore.compatible(existing, chosen.id)) {
-                // Never delete a checkpoint unless its undo copy was written successfully.
-                val preserved = runCatching {
-                    val bytes = states.read(game, existing) ?: return@runCatching false
-                    states.save(game, GameStateKind.UNDO, bytes, null, existing.coreStamp, coreId = existing.coreId)
-                    true
-                }.getOrDefault(false)
-                if (preserved) states.delete(game, existing)
-            }
-            val auto = existing?.takeIf {
-                !startFresh && chosen.saveStates && GameStateStore.compatible(it, chosen.id)
-            }
-            if (startFresh) {
-                startFresh = false
-                savedArguments["fresh"] = false
-            }
             val initialPack = shaderPacks.resolve(initialPackSelection)
+            val systemDirectory = storage.systemDirectory(game)
+            val savesDirectory = storage.savesDirectory(game)
+            val sram = storage.read(storage.sramFile(game))
+            // Do the other fallible preparation first. Preserve and retire AUTO atomically
+            // against all app-side writers of this store, with cancellation before deletion.
+            val context = currentCoroutineContext()
+            if (fresh) states.prepareFreshStart(game, chosen.id) { context.ensureActive() }
+            val auto = if (fresh || !chosen.saveStates) null else
+                states.entry(game, GameStateKind.AUTO)?.takeIf { GameStateStore.compatible(it, chosen.id) }
             GameSession(
                 game = game,
                 core = chosen,
                 vulkan = com.ambient.tv.games.GameSettings.state.vulkan(chosen) && (chosen.requiresVulkan || !vulkanFailed),
                 coreFile = core,
                 coreStamp = stamp,
-                systemDirectory = storage.systemDirectory(game),
-                savesDirectory = storage.savesDirectory(game),
-                sram = storage.read(storage.sramFile(game)),
+                systemDirectory = systemDirectory,
+                savesDirectory = savesDirectory,
+                sram = sram,
                 autoState = auto?.let { states.read(game, it) },
                 initialPackSelection = initialPackSelection,
                 initialPackConfig = initialPack?.first,
@@ -337,9 +427,15 @@ class GamePlayerViewModel @Inject constructor(
                 coreSource = source,
             ).also { refreshStates(game) }
         }
+        currentCoroutineContext().ensureActive()
         // "Start over" moved the automatic state: the server follows.
         if (game.remote != null) remoteData.scheduleUpload(game, chosen.id)
-        mutable.value = GameUiState.Ready(session)
+        // Consume the fresh-start intent only on the main thread and after preparation succeeds.
+        if (fresh) {
+            savedArguments["fresh"] = false
+            startFresh = false
+        }
+        publishLaunchState(GameUiState.Ready(session))
     }
 
     private fun refreshStates(game: PreparedGame) {
@@ -411,19 +507,46 @@ class GamePlayerViewModel @Inject constructor(
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { cores.saveDeclaredOptions(core, options) }
     }
 
+    private fun checkpointTarget(game: PreparedGame, part: GameCheckpointTarget.Part) =
+        GameCheckpointTarget(game.remote?.serverKey, game.saveKey, part)
+
     /** Reserve before GL capture; disk/JPEG work outlives the screen on the serial IO queue. */
-    internal fun reserveCheckpoint(session: GameSession, screenshot: Bitmap?): GameCheckpointTicket<Pair<ByteArray?, ByteArray?>> =
-        GameCheckpointIo.reserve { (sram, state) ->
-            sram?.let { runCatching { storage.write(storage.sramFile(session.game), it) } }
-            state?.let {
-                runCatching {
-                    states.save(session.game, GameStateKind.AUTO, it, screenshot, session.coreStamp,
-                        coreId = session.core.id)
+    internal fun reserveCheckpoint(session: GameSession, screenshot: Bitmap?): GameCheckpointTicket<GameCheckpointCapture> {
+        val game = session.game
+        val sramTarget = checkpointTarget(game, GameCheckpointTarget.Part.SRAM)
+        val autoTarget = checkpointTarget(game, GameCheckpointTarget.Part.AUTO)
+        return GameCheckpointIo.reserve(
+            targets = setOf(sramTarget, autoTarget),
+            select = { capture ->
+                buildSet {
+                    if (capture.sram != null) add(sramTarget)
+                    if (capture.auto != null) add(autoTarget)
+                }
+            },
+            captureFailure = { it.failure },
+        ) { capture, active ->
+            // Persist each independent file even if its sibling fails, but report the error to
+            // the next preparation instead of silently publishing an apparently successful save.
+            var failure: Throwable? = null
+            fun attempt(step: () -> Unit) {
+                runCatching(step).onFailure { error ->
+                    val previous = failure
+                    if (previous == null) failure = error
+                    else if (previous !== error) previous.addSuppressed(error)
                 }
             }
-            refreshStates(session.game)
-            upload(session.game, session.core.id)
+            if (sramTarget in active) attempt {
+                storage.write(storage.sramFile(game), checkNotNull(capture.sram))
+            }
+            if (autoTarget in active) attempt {
+                states.save(game, GameStateKind.AUTO, checkNotNull(capture.auto), screenshot, session.coreStamp,
+                    coreId = session.core.id)
+            }
+            attempt { refreshStates(game) }
+            failure?.let { throw it }
+            upload(game, session.core.id)
         }
+    }
 
     suspend fun saveState(session: GameSession, kind: GameStateKind, bytes: ByteArray, screenshot: Bitmap?): GameStateEntry = withContext(Dispatchers.IO) {
         val entry = states.save(session.game, kind, bytes, screenshot, session.coreStamp, coreId = session.core.id)
@@ -464,14 +587,15 @@ class GamePlayerViewModel @Inject constructor(
         }
         // Only AUTO shares files with asynchronous checkpoints. Fence its deletion like
         // "Start over", including captures that complete late after the IO wait timed out.
-        if (entry.kind == GameStateKind.AUTO) GameCheckpointIo.execute(remove)
+        if (entry.kind == GameStateKind.AUTO)
+            GameCheckpointIo.execute(checkpointTarget(game, GameCheckpointTarget.Part.AUTO), remove)
         else viewModelScope.launch(Dispatchers.IO) { remove() }
     }
 
     /** "Start over": the next start does not continue from the automatic state. */
     fun clearAutoState(game: PreparedGame) {
         // Ordered after an earlier background save, so it cannot resurrect an old auto-state.
-        GameCheckpointIo.execute {
+        GameCheckpointIo.execute(checkpointTarget(game, GameCheckpointTarget.Part.AUTO)) {
             states.entry(game, GameStateKind.AUTO)?.let { states.delete(game, it) }
             refreshStates(game)
             upload(game)

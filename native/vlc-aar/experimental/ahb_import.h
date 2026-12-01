@@ -25,6 +25,9 @@ struct Dispatch {
     PFN_vkGetPhysicalDeviceFormatProperties format_properties{};
     PFN_vkGetPhysicalDeviceImageFormatProperties2 image_format_properties{};
     PFN_vkGetPhysicalDeviceMemoryProperties memory_properties{};
+    DeviceMemoryPropertiesCache *shared_memory{};
+    ambient::vulkan::VideoImageAllocationLedger *shared_budget{};
+    RawP010Capabilities *shared_p010{};
 
     bool valid() const {
         return properties && create_image && destroy_image && allocate_memory && free_memory &&
@@ -93,16 +96,14 @@ public:
 
     // Only on a fully retired slot. Keep the immutable sampler and conversion
     // object alive across different buffers of identical external format.
-    // Incompatible formats leave the old entry untouched. On an allocation
-    // failure the old image and descriptor remain valid, allowing a safe retry.
-    VkResult try_rebind(AHardwareBuffer *buffer, bool &reused) {
+    // Incompatible formats leave the old entry untouched. A proven distinct
+    // allocation may replace transactionally; otherwise release the old
+    // import first. The caller owns a fresh picture lease throughout.
+    // On destructive replacement failure the caller must invalidate its pass.
+    VkResult try_rebind(AHardwareBuffer *buffer, bool &reused, bool allow_overlap) {
         reused = false;
         if (!buffer || !allocation_.buffer || !conversion_ || !sampler_)
             return VK_ERROR_INITIALIZATION_FAILED;
-        if (buffer == allocation_.buffer) {
-            reused = true;
-            return VK_SUCCESS;
-        }
         AHardwareBuffer_Desc desc{};
         VkAndroidHardwareBufferFormatPropertiesANDROID format{
             VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID};
@@ -118,16 +119,11 @@ public:
         // A changed descriptor count requires rebuilding the sampler layout
         // and pool, not rebinding into the old immutable descriptor set.
         if (raw_yuv_ && candidate_descriptors != native_descriptors_) return VK_SUCCESS;
-        Allocation candidate{};
-        result = allocate_image(buffer, desc, format, properties, candidate);
-        if (result != VK_SUCCESS) {
-            destroy_image(candidate);
-            return result;
-        }
-        destroy_image(allocation_);
-        allocation_ = candidate;
-        reused = true;
-        return VK_SUCCESS;
+        result = replace_retired_allocation(allocation_, allow_overlap,
+            [&](Allocation &candidate) { return allocate_image(buffer, desc, format, properties, candidate); },
+            [&](Allocation &allocation) { destroy_image(allocation); });
+        reused = result == VK_SUCCESS;
+        return result;
     }
 
     bool color_matches(VkSamplerYcbcrModelConversion model, VkSamplerYcbcrRange range, bool high_precision = false) const {
@@ -148,6 +144,7 @@ private:
         VkImage image{};
         VkDeviceMemory memory{};
         VkImageView view{};
+        VkDeviceSize charged_bytes{};
     };
 
     VkResult query(AHardwareBuffer *buffer, AHardwareBuffer_Desc &desc,
@@ -181,50 +178,24 @@ private:
 
     bool raw_supported(const VkAndroidHardwareBufferFormatPropertiesANDROID &format,
                        const AHardwareBuffer_Desc &desc, uint32_t &descriptors) const {
-        if (!physical_ || !d_.format_properties || !d_.image_format_properties ||
-            !raw_p010_format(format.format)) return false;
-        VkFormatProperties format_props{};
-        d_.format_properties(physical_, format.format, &format_props);
-        if (!raw_p010_features(format_props.optimalTilingFeatures,
-                format.suggestedXChromaOffset, format.suggestedYChromaOffset)) return false;
-        VkPhysicalDeviceExternalImageFormatInfo external{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
-        external.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
-        VkPhysicalDeviceImageFormatInfo2 query_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
-        query_info.pNext = &external;
-        query_info.format = format.format;
-        query_info.type = VK_IMAGE_TYPE_2D;
-        query_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-        query_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-        VkExternalImageFormatProperties external_props{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
-        VkSamplerYcbcrConversionImageFormatProperties conversion_props{
-            VK_STRUCTURE_TYPE_SAMPLER_YCBCR_CONVERSION_IMAGE_FORMAT_PROPERTIES};
-        VkImageFormatProperties2 props{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
-        props.pNext = &external_props;
-        external_props.pNext = &conversion_props;
-        if (d_.image_format_properties(physical_, &query_info, &props) != VK_SUCCESS) return false;
-        if (!native_p010_descriptor_count_valid(conversion_props.combinedImageSamplerDescriptorCount))
-            return false;
-        descriptors = conversion_props.combinedImageSamplerDescriptorCount;
-        return (external_props.externalMemoryProperties.externalMemoryFeatures &
-                VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) &&
-               (external_props.externalMemoryProperties.compatibleHandleTypes &
-                VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID) &&
-               desc.width <= props.imageFormatProperties.maxExtent.width &&
-               desc.height <= props.imageFormatProperties.maxExtent.height &&
-               props.imageFormatProperties.maxExtent.depth >= 1 &&
-               props.imageFormatProperties.maxMipLevels >= 1 &&
-               props.imageFormatProperties.maxArrayLayers >= 1 &&
-               (props.imageFormatProperties.sampleCounts & VK_SAMPLE_COUNT_1_BIT);
+        RawP010Capabilities temporary;
+        auto &cache = d_.shared_p010 ? *d_.shared_p010 : temporary;
+        return cache.check(physical_, d_.format_properties, d_.image_format_properties,
+                           format, desc.width, desc.height, descriptors);
     }
 
     VkResult allocate_image(AHardwareBuffer *buffer, const AHardwareBuffer_Desc &desc,
                             const VkAndroidHardwareBufferFormatPropertiesANDROID &format,
                             const VkAndroidHardwareBufferPropertiesANDROID &properties,
                             Allocation &out) {
-        VkPhysicalDeviceMemoryProperties memory{};
-        d_.memory_properties(physical_, &memory);
-        const uint32_t memory_type = ahb_memory_type(properties.memoryTypeBits, memory);
+        auto &cache = d_.shared_memory ? *d_.shared_memory : local_memory_;
+        const uint32_t memory_type = ahb_memory_type(properties.memoryTypeBits,
+            cache.get(physical_, d_.memory_properties));
         if (memory_type == VK_MAX_MEMORY_TYPES) return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        if (d_.shared_budget) {
+            if (!d_.shared_budget->reserve(properties.allocationSize)) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+            out.charged_bytes = properties.allocationSize;
+        }
         AHardwareBuffer_acquire(buffer);
         out.buffer = buffer;
         VkExternalFormatANDROID external{VK_STRUCTURE_TYPE_EXTERNAL_FORMAT_ANDROID};
@@ -282,6 +253,7 @@ private:
         if (a.image) d_.destroy_image(device_, a.image, nullptr);
         if (a.memory) d_.free_memory(device_, a.memory, nullptr);
         if (a.buffer) AHardwareBuffer_release(a.buffer);
+        if (d_.shared_budget && a.charged_bytes) d_.shared_budget->release(a.charged_bytes);
         a = {};
     }
     void reset() {
@@ -297,6 +269,7 @@ private:
     VkDevice device_{};
     Dispatch d_{};
     VkPhysicalDevice physical_{};
+    DeviceMemoryPropertiesCache local_memory_{};
     bool raw_yuv_{};
     uint32_t native_descriptors_{};
     Allocation allocation_{};

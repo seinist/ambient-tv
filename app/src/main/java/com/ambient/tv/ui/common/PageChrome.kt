@@ -3,7 +3,6 @@ package com.ambient.tv.ui.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -97,56 +97,44 @@ fun AppBackground(modifier: Modifier = Modifier) {
     val surface = MaterialTheme.colorScheme.surface
     val raised = MaterialTheme.colorScheme.surfaceVariant
     val accent = MaterialTheme.colorScheme.primary
-    val isOled = background == Color.Black
+    Spacer(modifier.appBackgroundDrawing(background, surface, raised, accent))
+}
 
-    Canvas(modifier = modifier) {
-        drawRect(background)
-        if (!isOled) {
-            val longestEdge = maxOf(size.width, size.height)
-
-            // A restrained tonal lift prevents the upper content area from reading as a flat
-            // grey slab while preserving the dark-room character of the application.
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        raised.copy(alpha = 0.24f),
-                        surface.copy(alpha = 0.10f),
-                        background.copy(alpha = 0.04f),
-                        Color.Black.copy(alpha = 0.28f),
-                    ),
-                ),
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = 0.13f),
-                        accent.copy(alpha = 0.045f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.84f, size.height * 0.04f),
-                    radius = longestEdge * 0.68f,
-                ),
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        raised.copy(alpha = 0.20f),
-                        surface.copy(alpha = 0.06f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.12f, size.height * 0.92f),
-                    radius = longestEdge * 0.52f,
-                ),
-            )
-            // Gentle edge falloff gives large panels depth and keeps the visual emphasis on
-            // the content rather than on the background treatment itself.
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.20f)),
-                    center = Offset(size.width * 0.52f, size.height * 0.43f),
-                    radius = longestEdge * 0.78f,
-                ),
-            )
+/** Cache the four size-dependent shaders on the draw node, not on every recorded frame. */
+internal fun Modifier.appBackgroundDrawing(
+    background: Color, surface: Color, raised: Color, accent: Color,
+): Modifier = drawWithCache {
+    if (background == Color.Black || size.width <= 0f || size.height <= 0f) {
+        onDrawBehind { drawRect(background) }
+    } else {
+        val longestEdge = maxOf(size.width, size.height)
+        val tonalLift = Brush.verticalGradient(
+            colors = listOf(
+                raised.copy(alpha = 0.24f), surface.copy(alpha = 0.10f),
+                background.copy(alpha = 0.04f), Color.Black.copy(alpha = 0.28f),
+            ),
+        )
+        val upperLight = Brush.radialGradient(
+            colors = listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.045f), Color.Transparent),
+            center = Offset(size.width * 0.84f, size.height * 0.04f),
+            radius = longestEdge * 0.68f,
+        )
+        val lowerLight = Brush.radialGradient(
+            colors = listOf(raised.copy(alpha = 0.20f), surface.copy(alpha = 0.06f), Color.Transparent),
+            center = Offset(size.width * 0.12f, size.height * 0.92f),
+            radius = longestEdge * 0.52f,
+        )
+        val edgeFalloff = Brush.radialGradient(
+            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.20f)),
+            center = Offset(size.width * 0.52f, size.height * 0.43f),
+            radius = longestEdge * 0.78f,
+        )
+        onDrawBehind {
+            drawRect(background)
+            drawRect(tonalLift)
+            drawRect(upperLight)
+            drawRect(lowerLight)
+            drawRect(edgeFalloff)
         }
     }
 }

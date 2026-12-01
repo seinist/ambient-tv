@@ -13,6 +13,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import java.lang.reflect.Proxy
 import java.time.Duration
 import org.junit.After
@@ -26,7 +27,7 @@ import org.robolectric.shadows.ShadowSystemClock
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class Media3FrameDropIntegrationTest {
-    private val handles = mutableListOf<Media3PlaybackHandle>()
+    private val handles = mutableListOf<Pair<Media3PlaybackHandle, PlayerFixture>>()
 
     private class PlayerFixture {
         var counters = DecoderCounters().apply {
@@ -35,6 +36,7 @@ class Media3FrameDropIntegrationTest {
         }
         var positionMs = 60_000L
         val listeners = linkedSetOf<Player.Listener>()
+        val analytics = linkedSetOf<AnalyticsListener>()
         // Raw H.264/H.265 transport streams can expose a valid video format with NO_VALUE FPS.
         val format = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build()
         val player = Proxy.newProxyInstance(
@@ -46,6 +48,8 @@ class Media3FrameDropIntegrationTest {
                 "toString" -> "Frame-drop player fixture"
                 "addListener" -> { listeners += args!![0] as Player.Listener; null }
                 "removeListener" -> { listeners -= args!![0] as Player.Listener; null }
+                "addAnalyticsListener" -> { check(analytics.add(args!![0] as AnalyticsListener)); null }
+                "removeAnalyticsListener" -> { check(analytics.remove(args!![0] as AnalyticsListener)); null }
                 "getVideoDecoderCounters" -> counters
                 "getVideoFormat" -> format
                 "getCurrentTracks" -> Tracks.EMPTY
@@ -65,7 +69,10 @@ class Media3FrameDropIntegrationTest {
         fun emit(event: (Player.Listener) -> Unit) = listeners.toList().forEach(event)
     }
 
-    private fun handle(fixture: PlayerFixture) = Media3PlaybackHandle(fixture.player).also(handles::add)
+    private fun handle(fixture: PlayerFixture) = Media3PlaybackHandle(fixture.player).also {
+        handles += it to fixture
+        assertEquals(1, fixture.analytics.size)
+    }
 
     private fun nextSecond(fixture: PlayerFixture, rendered: Int = 50, dropped: Int = 0) {
         fixture.counters.renderedOutputBufferCount += rendered
@@ -73,7 +80,12 @@ class Media3FrameDropIntegrationTest {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
     }
 
-    @After fun releaseHandles() { handles.forEach(Media3PlaybackHandle::release) }
+    @After fun releaseHandles() {
+        handles.forEach { (handle, fixture) ->
+            handle.release()
+            assertTrue("HDR analytics listener must be removed on release", fixture.analytics.isEmpty())
+        }
+    }
 
     @Test fun rawStreamCountersRemainUsefulWithoutFpsOrAnAdvancingLiveWindowPosition() {
         val fixture = PlayerFixture()

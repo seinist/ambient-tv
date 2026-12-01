@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / "app/src/main/assets/games/slang"
 KOTLIN = ROOT / "app/src/main/java/com/ambient/tv/ui/games/GameVulkanSlangPresets.kt"
 MAX_FILE_BYTES = 16 * 1024
-MAX_TOTAL_ASSETS = 448 * 1024  # Includes the complete GPL license texts and provenance.
+MAX_TOTAL_ASSETS = 512 * 1024  # Includes the complete GPL license texts and provenance.
 MAX_PRESET_BYTES = 96 * 1024
 UPSTREAM_COMMIT = "02bf134555c4595bd6b69be89feaff923da83754"
 UPSTREAM_ROOT = "upstream/edge-smoothing/"
@@ -26,6 +26,11 @@ BICUBIC = (
     "upstream/interpolation/shaders/bicubic/bicubic-x",
 )
 ORIGINAL_PRESETS = {
+    "frontend-sharp": ("frontend-sharp",),
+    "frontend-crt": ("frontend-crt",),
+    "frontend-lcd": ("frontend-lcd",),
+    "frontend-gba-color": ("frontend-gba-color",),
+    "frontend-ds-lcd": ("frontend-ds-lcd",),
     "crt-light": ("crt-light",),
     "crt-geometry": ("crt-geometry",),
     "crt-aperture": ("crt-aperture",),
@@ -103,7 +108,9 @@ HDR_DERIVED_PRESETS = {
     "hdr-derived/xbrz-freescale-scrgb": ("hdr-derived/xbrz-freescale-scrgb",),
     "hdr-derived/super-eagle-scrgb": ("hdr-derived/super-eagle-scrgb",),
 }
-PRESETS = ORIGINAL_PRESETS | UPSTREAM_PRESETS | HDR_DERIVED_PRESETS
+PRESETS = ORIGINAL_PRESETS | UPSTREAM_PRESETS | HDR_DERIVED_PRESETS | {
+    "software-pixel": ("software-pixel",),
+}
 
 
 def parse_preset(text):
@@ -144,7 +151,9 @@ def validate_assets():
     hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle|Xsal2x|Super2xsai|Scalehq2x|Scalefx|GbDmg|GbcGrid)\s*=\s*preset\((.*?)\)', registry)
     assert len(hdr) == 51, "Missing explicit HDR preset"
     copied = {}
-    for entry in entries + hdr:
+    software = re.findall(r'private val softwarePixel\s*=\s*preset\((.*?)\)', registry, re.S)
+    assert len(software) == 1, "Missing software pixel preset"
+    for entry in entries + hdr + software:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)
         assert paths and paths[0].endswith(".slangp"), "Invalid Kotlin Slang entry"
         copied[paths[0][:-7]] = tuple(path[:-6] for path in paths[1:])
@@ -188,6 +197,8 @@ def validate_assets():
                     assert values[f"scale{i}"] == "0.5"
             assert len(values) <= 1 + len(sources) * 4 + (1 if name.startswith('crt-glow-') else 0)
 
+    assert (SHADERS / "frontend-NOTICE.txt").is_file()
+    assert (SHADERS / "frontend-GPL-3.0.txt").read_bytes() == (SHADERS / "upstream/GPL-3.0.txt").read_bytes()
     manifest = json.loads((SHADERS / "upstream/PROVENANCE.json").read_text(encoding="utf-8"))
     assert manifest["repository"] == "https://github.com/libretro/slang-shaders"
     assert manifest["commit"] == UPSTREAM_COMMIT

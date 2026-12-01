@@ -145,6 +145,19 @@ class ImageProcessingPolicyTest {
         assertEquals(1, vlcSwscaleMode("invalid"))
     }
 
+    @Test fun vlcScalerRouteNeverTreatsSwscaleSelectionAsLibplaceboKernel() {
+        for ((key, label) in VideoImageCatalog.vlcScalers + ("invalid" to "Bilinear")) {
+            for (vulkan in listOf(false, true)) for (surface in listOf(false, true)) for (software in listOf(false, true)) {
+                val expected = when {
+                    surface && !software -> "Android Surface (hardware)"
+                    vulkan -> "libplacebo · default (kernel unverified)"
+                    else -> "swscale · $label (configured)"
+                }
+                assertEquals(expected, vlcScalerRouteLabel(vulkan, surface, software, key))
+            }
+        }
+    }
+
     @Test fun rapidVlcRestartsPreservePendingVodPositionAndLiveStartsAtDefault() {
         assertEquals(90000L, vlcRestartPosition(90000, 0, true))
         assertEquals(41000L, vlcRestartPosition(null, 41000, true))

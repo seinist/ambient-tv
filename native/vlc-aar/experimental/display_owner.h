@@ -48,6 +48,9 @@ struct ambient_ahb_input {
     VkSamplerYcbcrRange range;
     bool high_precision; /* BT.2020 PQ/HLG: never quantize into 8-bit RGB */
     bool raw_yuv; /* opt-in native P010, preserve unexpanded code values */
+    /* Internal VLC picture contract: the held picture owns acquire_fd until
+     * release_picture(picture, -1). The owner never closes the original. */
+    bool acquire_fd_borrowed;
 };
 struct ambient_ahb_output {
     const void *texture;
@@ -59,7 +62,9 @@ struct ambient_ahb_output {
 };
 
 struct ambient_ahb_owner *ambient_ahb_open(const struct ambient_ahb_config *);
-/* Consumes input picture/fd on every return with a valid release callback.
+/* Consumes input picture on every return with a valid release callback.
+ * Consumes acquire_fd only when acquire_fd_borrowed is false. A borrowed
+ * fence must remain valid while the picture is held, including on failure.
  * VK_NOT_READY means bounded backpressure, not a blocking CPU wait.
  * On success the texture is already released to libplacebo with a GPU wait. */
 VkResult ambient_ahb_prepare(struct ambient_ahb_owner *, const struct ambient_ahb_input *,

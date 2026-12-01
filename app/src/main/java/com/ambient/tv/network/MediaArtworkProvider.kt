@@ -16,22 +16,43 @@ internal data class MediaImageEndpoint(
 
 /** Longest complete base path wins; ambiguous configurations never choose another account. */
 internal fun mediaImageProvider(url: HttpUrl, endpoints: List<MediaImageEndpoint>): String? {
-    val matches = endpoints.mapNotNull { endpoint ->
+    var longest = -1
+    var best: String? = null
+    var ambiguous = false
+    var hasPlex = false
+    var nonPlex: String? = null
+    var nonPlexAmbiguous = false
+    val path = url.encodedPath
+    for (endpoint in endpoints) {
         val host = NetworkEndpoint.normalizeHost(endpoint.host)
+        if (host.isBlank() || url.scheme != (if (endpoint.https) "https" else "http") ||
+            !NetworkEndpoint.sameEndpoint(url.host, url.port, host, endpoint.port)) continue
+        // Only matching hosts need base-path canonicalization.
         val base = endpoint.basePath.trim().trim('/').let {
             if (it.isEmpty()) "" else HttpUrl.Builder().scheme("http").host("path.invalid").encodedPath("/$it").build().encodedPath.trimEnd('/')
         }
-        if (host.isBlank() || url.scheme != (if (endpoint.https) "https" else "http") ||
-            !NetworkEndpoint.sameEndpoint(url.host, url.port, host, endpoint.port) ||
-            (base.isNotEmpty() && url.encodedPath != base && !url.encodedPath.startsWith("$base/"))) null
-        else endpoint.provider to base.length
+        if (base.isNotEmpty() && path != base && !path.startsWith("$base/")) continue
+        val length = base.length
+        if (length < longest) continue
+        val provider = endpoint.provider
+        if (length > longest) {
+            longest = length
+            best = provider
+            ambiguous = false
+            hasPlex = false
+            nonPlex = null
+            nonPlexAmbiguous = false
+        } else if (best != provider) {
+            ambiguous = true
+        }
+        if (provider == "plex") hasPlex = true
+        else if (nonPlex == null) nonPlex = provider
+        else if (nonPlex != provider) nonPlexAmbiguous = true
     }
-    val longest = matches.maxOfOrNull { it.second } ?: return null
-    val best = matches.filter { it.second == longest }.map { it.first }.distinct()
-    if (best.size == 1) return best.single()
+    if (!ambiguous) return best
     // Plex and a root-mounted MediaBrowser server have distinguishable image routes.
-    val plexRoute = url.encodedPath.startsWith("/photo/:/transcode") || url.encodedPath.startsWith("/library/")
-    return if (plexRoute) "plex".takeIf(best::contains) else best.filterNot { it == "plex" }.singleOrNull()
+    val plexRoute = path.startsWith("/photo/:/transcode") || path.startsWith("/library/")
+    return if (plexRoute) "plex".takeIf { hasPlex } else nonPlex.takeUnless { nonPlexAmbiguous }
 }
 
 internal fun mediaImageEndpoints(preferences: AppPreferences): List<MediaImageEndpoint> = listOf(

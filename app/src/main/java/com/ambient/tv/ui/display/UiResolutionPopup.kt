@@ -34,6 +34,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.ambient.tv.data.local.UiRenderResolutionPolicy
 import com.ambient.tv.ui.input.PointerIdleSurface
+import com.ambient.tv.ui.theme.IndependentSdrPopupContent
 import kotlin.math.roundToInt
 
 /** Interactive popups use the selected UI buffer; informational overlays keep a small native window. */
@@ -49,7 +50,7 @@ internal fun UiResolutionPopup(
     val embeddedAtCreation = remember { environment.embedded }
     if (!embeddedAtCreation) {
         ComposePopup(alignment, offset, onDismissRequest, properties) {
-            PointerIdleSurface(content = content)
+            IndependentSdrPopupContent { PointerIdleSurface(content = content) }
         }
         return
     }
@@ -74,7 +75,7 @@ internal fun UiResolutionPopup(
     val embeddedAtCreation = remember { sourceEnvironment.embedded }
     if (!embeddedAtCreation) {
         ComposePopup(popupPositionProvider, onDismissRequest, properties) {
-            PointerIdleSurface(content = content)
+            IndependentSdrPopupContent { PointerIdleSurface(content = content) }
         }
         return
     }
@@ -102,7 +103,7 @@ internal fun UiResolutionPopup(
             ComposePopup(nativePositionProvider, onDismissRequest, properties) {
                 // Compose Popup installs fresh Android locals in its own ViewRoot.
                 ProvideUiRenderEnvironment(UiRenderResolutionPolicy.SYSTEM, null, nativeDensity) {
-                    PointerIdleSurface(content = content)
+                    IndependentSdrPopupContent { PointerIdleSurface(content = content) }
                 }
             }
         }
@@ -152,7 +153,7 @@ internal fun UiResolutionPopup(
                         }
                     } else Modifier,
                 ))
-                Box(Modifier.semantics { popup() }) { content() }
+                Box(Modifier.semantics { popup() }) { IndependentSdrPopupContent(content) }
             },
         ) { measurables, constraints ->
             val windowSize = IntSize(constraints.maxWidth, constraints.maxHeight)

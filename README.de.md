@@ -151,12 +151,12 @@ Ambient TV entsteht in der Freizeit, aus Liebe zu einem guten Fernsehabend. Wenn
 <td valign="top">
 
 ### 🎮 Spiele
-- **libretro-Spiele-Player** für 31 Konsolen – von NES bis PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn und die Commodore-Familie; Cores werden bei Bedarf geladen (eigene signierte Builds oder libretro-Buildserver), mehrere je System, vorheriger Core wiederherstellbar
+- **libretro-Spiele-Player** mit 41 registrierten Spielsystemen und 60 Katalog-Cores – von NES bis PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn und die Commodore-Familie; Cores werden bei Bedarf geladen (eigene signierte Builds oder libretro-Buildserver), mehrere je System, vorheriger Core wiederherstellbar; Verfügbarkeit abhängig von validierten Builds und unterstützten ABIs
 - **Spielebibliothek** aus lokalen, USB- und NAS-Ordnern: eigenes Spiele-Menü, Konsolen, Favoriten, Zuletzt gespielt, A–Z und Home-Reihen; Metadaten und Cover (Libretro, optional ScreenScraper/TheGamesDB)
 - **RomM** als eigenes System – Bibliothek, Firmware, Speicherstände, Spielstände, Memory Cards und Favoriten verwaltet der Server, Anmeldung per Code, offline aus der letzten Kopie spielbar
 - **Spielstände wie Kapitel**, Zurückspulen, Vorspulen, Cheats, RetroAchievements, LAN-Spiel mit einem zweiten Ambient TV
-- **Bild** – Filter (Skalierung, Röhre, Handheld, analoges Signal), optionale signierte Shader-Pakete, ganzzahlige Skalierung, Vulkan für GPU-Cores, SDR-Spiele als HDR10
-- Große Disc-Abbilder werden **direkt vom NAS** gelesen, ohne Kopie
+- **Bild** – Filter (Skalierung, Röhre, Handheld, analoges Signal), optionale signierte Shader-Pakete, ganzzahlige Skalierung, Vulkan-Ausgabe, soweit unterstützt, SDR-Spiele als HDR10 auf kompatiblen Geräten; natives Vulkan-Rendering und Zero-Copy sind Core- und geräteabhängig
+- Unterstützte große Disc-Abbilder können per seekfähigem VFS **direkt vom NAS** gelesen werden; Cores oder Quellen, die lokale Inhalte benötigen, nutzen eine lokale Kopie als Rückfallpfad
 
 </td>
 <td valign="top">
@@ -173,7 +173,7 @@ Ambient TV entsteht in der Freizeit, aus Liebe zu einem guten Fernsehabend. Wenn
 
 **Spotify-Hinweis:** Spotify ist in regulären Builds derzeit **deaktiviert**. Spotify stellt dem verwendeten librespot-Wiedergabekern keine funktionierenden Audioschlüssel mehr bereit; daher funktioniert die Spotify-Wiedergabe aktuell nicht. Die nicht funktionsfähige Integration wird nicht als verfügbare Quelle angezeigt.
 
-**Weitere Wiedergabe- und Spielefunktionen:** konfigurierbare Statistik-Karten und Diagramme, erweiterte SmartTube-Bildraten-/Qualitätswahl, geplante Wiedergabe unterstützter Medien und Spiele, signierte optimierte/experimentelle Core-Builds, schrittweiser NAS-ROM-Scan, optionale RetroArch-Shader-Pakete, direkter Vulkan-Bildtransport und bedingte HDR-/FP16-Verarbeitung. [Funktionsdetails und Kompatibilität](docs/DOCUMENTATION.de.md#16-aktuelle-wiedergabe--und-spielefunktionen). Moonlight und modulare APK-Downloads sind noch in getrennten Entwicklungs-PRs.
+**Weitere Wiedergabe- und Spielefunktionen:** konfigurierbare Statistik-Karten und Diagramme, erweiterte SmartTube-Bildraten-/Qualitätswahl, geplante Wiedergabe unterstützter Medien und Spiele, drei öffentliche signierte Core-Profile zur Auswahl (Default, Optimized, A57 soweit verfügbar), schrittweiser NAS-ROM-Scan, optionale RetroArch-Shader-Pakete, direkter Vulkan-Bildtransport und bedingte HDR-/FP16-Verarbeitung. [Funktionsdetails und Kompatibilität](docs/DOCUMENTATION.de.md#16-aktuelle-wiedergabe--und-spielefunktionen). Moonlight und modulare APK-Downloads sind noch in getrennten Entwicklungs-PRs.
 📖 Jede Einstellung und Player-Option: **[Funktionskompendium](docs/DOCUMENTATION.de.md)** · [English](docs/DOCUMENTATION.md) · [Docs-Index](docs/README.md)
 
 ## Voraussetzungen
@@ -226,6 +226,10 @@ PRIVATE_KEYS=1 ./build.sh release
 ./build.sh cores-update
 ./build.sh cores-update ppsspp
 ```
+
+Alle registrierten Cores werden über `cores/cores.json` verwaltet. `cores-update` löst die konfigurierten Upstream-Refs auf, prüft Hotpath-, Vulkan- und Build-Anker und behält inkompatible Pins bei. Signierte Core-Releases werden erst durch die CI-Builds erzeugt. Die drei öffentlichen Ambient-TV-Profile sind Ambient TV Default (`baseline`), Optimized (`optimized`) und A57 (`optimized-a57`, nur ARM64). A57 kann auf Optimized und anschließend Default zurückfallen. Buildbot ist eine separate Herkunft, kein viertes Performance-Profil. Die Katalogregistrierung belegt noch keine erfolgreiche Build- oder Gerätequalifikation aller Binärdateien; siehe [Funktionsaudit](docs/LIBRETRO_FOLLOWUPS.md). Wii nutzt Dolphin mit getrennten Wii-/GameCube-Controller-Einstellungen und systembezogenen Handy-/Companion-Layouts für Wiimote, Querformat, Nunchuk, Classic, Classic Pro und GameCube. MotionPlus nutzt das entsprechende Layout; die Sensor- und Gerätevalidierung bleibt erforderlich.
+
+**Core-Erweiterung:** Doom (PrBoom), Quake (TyrQuake), Quake II (vitaQuake II), Pokémon Mini (PokeMini), Intellivision (FreeIntv), Atari Jaguar (Virtual Jaguar), 3DO (Opera), Vectrex (vecx), Odyssey²/Videopac (o2em) und ColecoVision (Gearcoleco) sind mit Build-Rezepten und Systemintegration im Katalog erfasst. Der Katalog enthält 60 Core-IDs und 41 registrierte Spielsysteme; Build- und Gerätequalifikation bleiben eigenständige Freigabekriterien. Ein Vulkan-Frontend kann Software-Frames ausgeben; das bedeutet weder einen nativen Vulkan-Renderer im Emulator noch durchgängiges Zero-Copy. Direkter Bildspeicher wird zur Laufzeit ausgehandelt, bei Bedarf greift ein Kopierpfad. Siehe [Core-spezifische Nachweise und Freigabekriterien](docs/LIBRETRO_FOLLOWUPS.md#core-expansion-and-rendering-evidence-594) zum Umfang des Entwicklungsbranches.
 
 Lokale APK-Builds mit `build.sh` reservieren eine Build-Nummer pro Aufruf und aktualisieren `version.properties` sowie beide README-Versionsanzeigen erst nach erfolgreicher Fertigstellung aller angeforderten APKs und des Release-Packagings. Fehlgeschlagene Builds erhöhen den Zähler nicht.
 
@@ -307,7 +311,7 @@ Ambient TV entsteht aus Leidenschaft – für alle, die mehr aus ihrem Medienset
 - Keine Garantie für jede Codec-/Filter-Kombination auf jedem Gerät; Bildfilter brauchen eine GPU-Videoausgabe
 - Dateien: kein NFS-Kerberos, kein NFSv4.1+, keine NetBIOS-Suche, kein FTP; WebDAV mit Basic- oder Digest-Anmeldung
 - DLNA-Renderer: kein Google Cast, keine DRM-Inhalte, keine Bilder
-- Spiele: Die Cores für PlayStation 2, Wii U und Ymir (Saturn) sind experimentell; neuere Cores brauchen noch Tests auf weiteren Geräten. GameCube, Wii, Wii U, 3DS und PlayStation 2 brauchen ein 64-Bit-Gerät, 32-Bit-TVs (armeabi-v7a) spielen also 26 der 31 Systeme. Die Cores für DS, 3DS, GameCube, Wii, Wii U, PSP, PlayStation 2, Dreamcast, Saturn, Atari 5200/7800 und die Commodore-Rechner kommen vom libretro-Buildserver, nicht aus dem signierten eigenen Build. ROMs, BIOS-Dateien und Spieledatenbanken sind nicht enthalten
+- Spiele: Die Cores für PlayStation 2, Wii U und Ymir (Saturn) sind experimentell; neuere Cores brauchen noch Tests auf weiteren Geräten. GameCube, Wii, Wii U, 3DS und PlayStation 2 brauchen ein 64-Bit-Gerät, 32-Bit-TVs (armeabi-v7a) können nur die für diese ABI verfügbaren Cores verwenden. Die Core-Auswahl und signierten Builds sind vom jeweiligen Core und dessen ABI-Unterstützung abhängig. ROMs, BIOS-Dateien und Spieledatenbanken sind nicht enthalten
 
 ## Dokumentation
 

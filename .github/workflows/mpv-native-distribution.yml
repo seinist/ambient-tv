@@ -12,6 +12,14 @@ on:
       - 'scripts/prepare_mpv*.sh'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_sources.sh'
+      - 'scripts/mpv_runtime_stamp.sh'
+      - 'scripts/mpv_patch_hash.sh'
+      - 'scripts/mpv_ndk_toolchain.sh'
+      - 'scripts/check_elf_page_alignment.py'
+      - 'scripts/verify_mpv_runtime_elf.py'
+      - 'scripts/svp_pgo_metadata.sh'
+      - 'scripts/svp_dependency.py'
+      - 'scripts/pin_mpv_deps.sh'
       - 'gradle/external-versions.properties'
       - '.github/workflows/mpv-native-distribution.yml'
   workflow_dispatch:
@@ -97,12 +105,46 @@ jobs:
           for marker in ambient_mpv_dovi_resident ambient_mpv_planes_resident; do
             grep -F "$marker" /tmp/ambient-mpv-symbols.txt
           done
-          for symbol in ambient_svp_ahb_submit_planes ambient_svp_mediacodec_reader_create_format; do
-            grep -F "$symbol" /tmp/ambient-svp-symbols.txt
+          # Validate defined callable exports, not mere substrings or imports.
+          require_dynamic_function() {
+            local table="$1" symbol="$2"
+            if ! awk -v symbol="$symbol" '
+              $4 == "FUNC" && ($5 == "GLOBAL" || $5 == "WEAK") &&
+              ($6 == "DEFAULT" || $6 == "PROTECTED") && $7 != "UND" &&
+              ($8 == symbol || index($8, symbol "@@") == 1) { found = 1 }
+              END { exit !found }
+            ' "$table"; then
+              printf 'Missing defined dynamic function: %s (%s)\n' "$symbol" "$table" >&2
+              return 1
+            fi
+          }
+          # Required C functions from ambientsvp_loader.h plus Android AHB gates.
+          for symbol in abi create destroy push receive reset stats bypass enabled \
+              ahb_submit_planes mediacodec_reader_create_format; do
+            require_dynamic_function /tmp/ambient-svp-symbols.txt "ambient_svp_$symbol"
+          done
+          # Every unconditional native method in SvpNative.kt must resolve.
+          for method in setCacheDirectory abi setEnabled enabled interpolatedFrames gpuFrames \
+              residentOutputs hdrResidentOutputs dynamicSceneCapability; do
+            require_dynamic_function /tmp/ambient-svp-symbols.txt "Java_com_ambient_tv_ui_player_backend_SvpNative_$method"
           done
           grep -F avfilter_get_by_name /tmp/ambient-filter-symbols.txt
           cd "$dir"
-          sha256sum libmpv.so libambientmpv.so libambientsvp.so libav*.so libsw*.so > frame-transport.sha256
+          # Match the canonical MPV/FFmpeg ELF verifier and include the SVP runtime.
+          libraries=(libmpv.so libambientmpv.so libambientsvp.so libavcodec.so
+                     libavformat.so libavfilter.so libavutil.so libswresample.so libswscale.so)
+          for lib in libavdevice.so libpostproc.so libplacebo.so; do
+            if [[ -e "$lib" || -L "$lib" ]]; then libraries+=("$lib"); fi
+          done
+          for lib in "${libraries[@]}"; do test -s "$lib"; done
+          sha256sum -- "${libraries[@]}" > frame-transport.sha256
+          # Preserve actual linked ABI, LOAD alignment, SONAME/NEEDED and exports.
+          {
+            for lib in "${libraries[@]}"; do
+              printf '\n===== %s =====\n' "$lib"
+              LC_ALL=C readelf --file-header --program-headers --dynamic --dyn-syms --wide "$lib"
+            done
+          } > frame-transport-elf.txt
       - uses: actions/upload-artifact@v4
         with:
           name: mpv-linked-${{ matrix.abi }}-${{ github.sha }}
@@ -110,8 +152,16 @@ jobs:
             app/src/main/jniLibs/${{ matrix.abi }}/libmpv.so
             app/src/main/jniLibs/${{ matrix.abi }}/libambientmpv.so
             app/src/main/jniLibs/${{ matrix.abi }}/libambientsvp.so
-            app/src/main/jniLibs/${{ matrix.abi }}/libav*.so
-            app/src/main/jniLibs/${{ matrix.abi }}/libsw*.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libavcodec.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libavformat.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libavfilter.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libavutil.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libswresample.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libswscale.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libavdevice.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libpostproc.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libplacebo.so
             app/src/main/jniLibs/${{ matrix.abi }}/frame-transport.sha256
+            app/src/main/jniLibs/${{ matrix.abi }}/frame-transport-elf.txt
           if-no-files-found: error
           retention-days: 7

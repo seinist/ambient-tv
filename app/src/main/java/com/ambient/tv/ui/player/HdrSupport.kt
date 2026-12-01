@@ -3,11 +3,12 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
-import android.hardware.display.DisplayManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.ambient.tv.ui.display.enabledHdrTypesForDisplay
 import android.view.Display
 import androidx.media3.common.C
 import androidx.media3.common.Format
-import androidx.core.content.getSystemService
 
 data class HdrOutputAssessment(
     val source: HdrStandard?,
@@ -22,8 +23,8 @@ data class HdrOutputAssessment(
 object HdrSupport {
 
     fun displayStandards(context: Context): Set<HdrStandard> {
-        val displayManager = context.getSystemService<DisplayManager>() ?: return emptySet()
-        val display = displayManager.getDisplay(Display.DEFAULT_DISPLAY) ?: return emptySet()
+        val display = runCatching { ContextCompat.getDisplayOrDefault(context) }.getOrNull()
+            ?: return emptySet()
         return displayStandards(display)
     }
 
@@ -38,13 +39,12 @@ object HdrSupport {
         }
     }
 
-    /**
-     * HDR types of the current mode minus those the user switched off (Settings → Display → HDR
-     * formats) and none at all under "force SDR". `Display.Mode.supportedHdrTypes` ignores both,
-     * `getHdrCapabilities()` applies them, so it stays the source even on API 34+.
-     */
-    fun enabledHdrTypes(display: Display): Set<Int> =
-        @Suppress("DEPRECATION") display.hdrCapabilities?.supportedHdrTypes?.toSet().orEmpty()
+    /** System-enabled formats intersected with the current mode, never the union of modes. */
+    @Suppress("DEPRECATION")
+    fun enabledHdrTypes(display: Display): Set<Int> {
+        if (Build.VERSION.SDK_INT < 24 || !display.isValid) return emptySet()
+        return enabledHdrTypesForDisplay(display, runCatching { display.hdrCapabilities }.getOrNull())
+    }
 
     fun isDisplayHdrCapable(context: Context): Boolean {
         return displayStandards(context).isNotEmpty()

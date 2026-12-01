@@ -11,22 +11,35 @@
 #include "video/mp_image.h"
 #include "ambientsvp_quality.h"
 #define SVP_FEL_PHASES 8
-struct svp_fel_pair {
+struct svp_fel_sources {
     struct mp_image *source[4]; // center A/B, optional past/future
     uint64_t ids[4];
-    float phase;
     AmbientSvpQuality quality;
 };
+struct svp_fel_pair {
+    const struct svp_fel_sources *sources;
+    float phase;
+};
+struct svp_fel_batch {
+    struct svp_fel_sources sources;
+    struct svp_fel_pair phases[];
+};
+static inline const struct svp_fel_sources *svp_fel_sources_get(const struct svp_fel_pair *pair)
+{
+    return pair?pair->sources:NULL;
+}
 static inline const struct svp_fel_pair *svp_fel_get(const struct mp_image *img)
 {
-    if(!img||!img->ambient_svp_pair||img->ambient_svp_pair->size!=sizeof(struct svp_fel_pair))return NULL;
+    if(!img||!img->ambient_svp_pair||!img->ambient_svp_pair->data||
+        img->ambient_svp_pair->size!=sizeof(struct svp_fel_pair))return NULL;
     return (const struct svp_fel_pair *)img->ambient_svp_pair->data;
 }
-static inline void svp_fel_pair_free(void *opaque,uint8_t *data)
+static inline void svp_fel_batch_free(void *opaque,uint8_t *data)
 {
     (void)opaque;
-    struct svp_fel_pair *p=(struct svp_fel_pair *)data;
-    for(unsigned i=0;i<4;i++)mp_image_unrefp(&p->source[i]);free(p);
+    struct svp_fel_batch *batch=(struct svp_fel_batch *)data;
+    for(unsigned i=0;i<4;i++)mp_image_unrefp(&batch->sources.source[i]);
+    free(batch);
 }
 static inline bool svp_fel_eligible(const struct mp_image *a)
 {
@@ -85,9 +98,10 @@ static inline struct mp_image *svp_fel_previous(struct svp_fel_schedule *s)
 /* Never interpolate across a change of decoded color or layer geometry.
  * Per-frame RPU coefficients may vary: both originals are reconstructed
  * independently; only the interpretation contract must be stable. */
-static inline bool svp_fel_compatible(const struct mp_image *a,const struct mp_image *b)
+// b was admitted by svp_fel_push and cannot change during scheduling.
+static inline bool svp_fel_compatible_admitted(const struct mp_image *a,const struct mp_image *b)
 {
-    if(!svp_fel_eligible(a)||!svp_fel_eligible(b))return false;
+    if(!svp_fel_eligible(a))return false;
     const struct mp_image *ae=a->enhancement_layer,*be=b->enhancement_layer;
     return a->w==b->w&&a->h==b->h&&a->imgfmt==b->imgfmt&&
         a->params.repr.sys==b->params.repr.sys&&a->params.repr.levels==b->params.repr.levels&&
@@ -108,7 +122,7 @@ static inline bool svp_fel_push(struct svp_fel_schedule *s,struct mp_image *img,
     }
     struct mp_image *last=s->lookahead?s->lookahead:s->previous;
     double delta=img->pts-last->pts;
-    if(!svp_fel_compatible(last,img)||delta<=0||fabs(delta-1/source)>fmax(.003,.25/source))return false;
+    if(!svp_fel_compatible_admitted(last,img)||delta<=0||fabs(delta-1/source)>fmax(.003,.25/source))return false;
     bool extended=ambient_svp_quality_extended(quality);
     if(extended&&!s->lookahead){s->lookahead=img;s->lookahead_id=id;return true;}
     if(!extended&&s->lookahead)return false;
@@ -116,36 +130,50 @@ static inline bool svp_fel_push(struct svp_fel_schedule *s,struct mp_image *img,
     uint64_t next_id=extended?s->lookahead_id:id;
     delta=next->pts-prev->pts;
     uint64_t tick=s->tick;
-    unsigned count=0;
+    double times[SVP_FEL_PHASES];
+    float phases[SVP_FEL_PHASES];
+    unsigned planned=0,count=0;
     while(tick<UINT64_C(1000000000)){
         double pts=s->origin+(double)tick/target;
         if(pts>=next->pts-1e-8)break;
         double phase=(pts-prev->pts)/delta;
-        if(count==SVP_FEL_PHASES||phase<-.25||phase>1)goto fail;
+        if(planned==SVP_FEL_PHASES||phase<-.25||phase>1)return false;
+        times[planned]=pts;phases[planned++]=(float)fmax(0,phase);tick++;
+    }
+    if(!planned)return false;
+    // One immutable backing allocation and one AVBuffer own the complete
+    // batch. AVBufferRef may point at a slice of its backing buffer; each
+    // output receives its own phase slice and independent reference.
+    size_t bytes=sizeof(struct svp_fel_batch)+planned*sizeof(struct svp_fel_pair);
+    struct svp_fel_batch *batch=calloc(1,bytes);
+    if(!batch)return false;
+    struct svp_fel_sources *sources=&batch->sources;
+    sources->source[0]=mp_image_new_ref(prev);sources->source[1]=mp_image_new_ref(next);
+    sources->ids[0]=s->previous_id;sources->ids[1]=next_id;sources->quality=*quality;
+    if(extended&&s->older){
+        sources->source[2]=mp_image_new_ref(s->older);sources->source[3]=mp_image_new_ref(img);
+        sources->ids[2]=s->older_id;sources->ids[3]=id;
+    }
+    if(!sources->source[0]||!sources->source[1]||
+        (extended&&s->older&&(!sources->source[2]||!sources->source[3]))){
+        svp_fel_batch_free(NULL,(uint8_t *)batch);return false;
+    }
+    for(unsigned i=0;i<planned;i++)
+        batch->phases[i]=(struct svp_fel_pair){sources,phases[i]};
+    AVBufferRef *owner=av_buffer_create((uint8_t *)batch,bytes,svp_fel_batch_free,NULL,AV_BUFFER_FLAG_READONLY);
+    if(!owner){svp_fel_batch_free(NULL,(uint8_t *)batch);return false;}
+    for(;count<planned;count++){
         struct mp_image *out=mp_image_new_ref(prev);
         if(!out)goto fail;
-        struct svp_fel_pair *p=calloc(1,sizeof(*p));
-        if(!p){mp_image_unrefp(&out);goto fail;}
-        p->source[0]=mp_image_new_ref(prev);p->source[1]=mp_image_new_ref(next);
-        p->ids[0]=s->previous_id;p->ids[1]=next_id;p->phase=(float)fmax(0,phase);p->quality=*quality;
-        if(extended&&s->older){
-            p->source[2]=mp_image_new_ref(s->older);p->source[3]=mp_image_new_ref(img);
-            p->ids[2]=s->older_id;p->ids[3]=id;
-            if(!p->source[2]||!p->source[3]){
-                svp_fel_pair_free(NULL,(uint8_t *)p);mp_image_unrefp(&out);goto fail;
-            }
-        }
-        if(!p->source[0]||!p->source[1]){
-            svp_fel_pair_free(NULL,(uint8_t *)p);mp_image_unrefp(&out);goto fail;
-        }
-        out->ambient_svp_pair=av_buffer_create((uint8_t *)p,sizeof(*p),svp_fel_pair_free,NULL,AV_BUFFER_FLAG_READONLY);
-        if(!out->ambient_svp_pair){
-            svp_fel_pair_free(NULL,(uint8_t *)p);mp_image_unrefp(&out);goto fail;
-        }
-        out->pts=pts;out->pkt_duration=1/target;out->nominal_fps=target;
-        s->outputs[count++]=out;tick++;
+        AVBufferRef *ref=count?av_buffer_ref(s->outputs[0]->ambient_svp_pair):owner;
+        if(!ref){mp_image_unrefp(&out);goto fail;}
+        if(!count)owner=NULL;
+        ref->data=(uint8_t *)&batch->phases[count];
+        ref->size=sizeof(struct svp_fel_pair);
+        out->ambient_svp_pair=ref;
+        out->pts=times[count];out->pkt_duration=1/target;out->nominal_fps=target;
+        s->outputs[count]=out;
     }
-    if(!count)goto fail;
     if(extended){
         mp_image_unrefp(&s->older);s->older=prev;s->older_id=s->previous_id;
         s->previous=next;s->previous_id=next_id;s->lookahead=img;s->lookahead_id=id;
@@ -153,6 +181,7 @@ static inline bool svp_fel_push(struct svp_fel_schedule *s,struct mp_image *img,
     s->tick=tick;s->count=count;s->next=0;
     return true;
 fail:
+    av_buffer_unref(&owner);
     for(unsigned i=0;i<count;i++)mp_image_unrefp(&s->outputs[i]);
     return false;
 }

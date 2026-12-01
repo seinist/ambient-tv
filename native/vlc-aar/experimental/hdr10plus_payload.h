@@ -157,9 +157,30 @@ static inline bool ambient_hdrplus_read(struct ambient_hdrplus_bits *r, unsigned
 {
     if (n > 32 || r->pos > r->bits || n > r->bits - r->pos) return false;
     uint32_t v = 0;
-    for (unsigned i = 0; i < n; ++i, ++r->pos)
-        v = (v << 1) | ((r->data[r->pos / 8] >> (7 - r->pos % 8)) & 1);
+    while (n) {
+        unsigned available = 8u - (unsigned)(r->pos & 7u);
+        unsigned take = n < available ? n : available;
+        unsigned byte = r->data[r->pos / 8];
+        v = (v << take) | ((byte >> (available - take)) & ((1u << take) - 1u));
+        r->pos += take;
+        n -= take;
+    }
     *value = v;
+    return true;
+}
+/* T.35 payloads end at a byte boundary. The first unused bit in a
+ * partial byte may be the SEI stop bit; every later bit must be zero.
+ * Do not change the reader: padding is the final syntax element. */
+static inline bool ambient_hdrplus_padding(const struct ambient_hdrplus_bits *r,
+    bool *canonical)
+{
+    if (r->pos > r->bits || (r->bits & 7u)) return false;
+    const unsigned align = (8u - (unsigned)(r->pos & 7u)) & 7u;
+    *canonical = r->bits - r->pos == align;
+    size_t byte = r->pos / 8, end = r->bits / 8;
+    if (align && (r->data[byte++] & ((1u << (align - 1)) - 1u))) return false;
+    for (; byte < end; ++byte)
+        if (r->data[byte]) return false;
     return true;
 }
 static inline bool ambient_hdrplus_grid(struct ambient_hdrplus_bits *r,
@@ -169,11 +190,38 @@ static inline bool ambient_hdrplus_grid(struct ambient_hdrplus_bits *r,
     if (!ambient_hdrplus_read(r, 5, &rows) || !ambient_hdrplus_read(r, 5, &cols) ||
         rows < 2 || rows > 25 || cols < 2 || cols > 25) return false;
     g->rows = rows; g->cols = cols;
-    for (uint32_t y = 0; y < rows; ++y)
-        for (uint32_t x = 0; x < cols; ++x) {
+    // Preserve the original partial cursor and cell writes for truncated grids.
+    if (r->bits - r->pos < 4u * rows * cols) {
+        for (uint32_t y = 0; y < rows; ++y)
+            for (uint32_t x = 0; x < cols; ++x) {
+                if (!ambient_hdrplus_read(r, 4, &value)) return false;
+                g->values[y][x] = value;
+            }
+        return true;
+    }
+    for (uint32_t y = 0; y < rows; ++y) {
+        const uint8_t *src = r->data + r->pos / 8;
+        unsigned shift = (unsigned)(r->pos & 7u);
+        uint32_t x = 0;
+        // Each pair consumes exactly eight bits; the offset stays constant.
+        if (shift) {
+            for (; x + 1 < cols; x += 2, ++src) {
+                unsigned pair = ((unsigned)src[0] << shift) | (src[1] >> (8u - shift));
+                g->values[y][x] = (pair >> 4) & 15u;
+                g->values[y][x + 1] = pair & 15u;
+            }
+        } else {
+            for (; x + 1 < cols; x += 2, ++src) {
+                g->values[y][x] = *src >> 4;
+                g->values[y][x + 1] = *src & 15u;
+            }
+        }
+        r->pos += 4u * x;
+        if (x < cols) {
             if (!ambient_hdrplus_read(r, 4, &value)) return false;
             g->values[y][x] = value;
         }
+    }
     return true;
 }
 static inline bool ambient_hdrplus_geometry(struct ambient_hdrplus_bits *r,
@@ -197,6 +245,31 @@ static inline bool ambient_hdrplus_geometry(struct ambient_hdrplus_bits *r,
         inner, outer, minor, angle, overlap};
     return true;
 }
+/* Internal post-syntax pass: window and 4-bit histogram counts were
+ * bounded by the parser before this helper is called. */
+static inline void ambient_hdrplus_check_constraints(struct ambient_hdrplus *m,bool canonical_padding)
+{
+    // Syntax compatibility is independent of checkable metadata validity.
+    // Statistics derived from the source pixels cannot be verified here.
+    m->metadata_constraints_ok=canonical_padding;
+    m->version0_recommended_fraction=m->version==0;
+    for(unsigned i=0;i<m->window_count;i++){
+        const struct ambient_hdrplus_window *w=&m->windows[i];
+        // Legacy v0/2016 values are allowed but separately identified.
+        if(w->fraction!=0.f)m->version0_recommended_fraction=false;
+        float peak=w->maxscl[0];
+        for(unsigned c=1;c<3;c++)if(w->maxscl[c]>peak)peak=w->maxscl[c];
+        // The ordered-distribution check below guarantees the final real
+        // percentile bounds every sample; v1 markers cannot be last.
+        bool population_ok=w->average<=peak && (!w->histogram_count ||
+            w->histogram[w->histogram_count-1].percentile<=peak);
+        if(!population_ok||(m->version==1&&i>0&&w->fraction!=0.f) ||
+            !ambient_hdrplus_distribution_ordered(w,m->version) ||
+            (w->tone_mapping&&!ambient_hdrplus_curve_monotone(w)))
+            m->metadata_constraints_ok=false;
+    }
+}
+
 static inline bool ambient_hdrplus_parse(const uint8_t *data, size_t size, struct ambient_hdrplus *out)
 {
     static const uint8_t header[] = {0xb5, 0x00, 0x3c, 0x00, 0x01, 0x04};
@@ -261,33 +334,10 @@ static inline bool ambient_hdrplus_parse(const uint8_t *data, size_t size, struc
      * append whole zero bytes; preserve their metadata for playback
      * but do not describe the oversized payload as conforming.
      * Arbitrary extensions/nonzero padding remain unsupported. */
-    const size_t remaining = r.bits - r.pos;
-    const unsigned align = (8u - (unsigned)(r.pos & 7u)) & 7u;
-    bool canonical_padding = remaining == align;
-    if (remaining && align) { READ(1); /* zero fill or one stop bit */ }
-    while (r.pos < r.bits) { READ(1); if (v) return false; }
+    bool canonical_padding;
+    if (!ambient_hdrplus_padding(&r,&canonical_padding)) return false;
 #undef READ
-    // Syntax compatibility is independent of checkable metadata validity.
-    // Statistics derived from the source pixels cannot be verified here.
-    m.metadata_constraints_ok=canonical_padding;
-    m.version0_recommended_fraction=m.version==0;
-    for(unsigned i=0;i<m.window_count;i++){
-        const struct ambient_hdrplus_window *w=&m.windows[i];
-        // Legacy v0/2016 values are allowed but separately identified.
-        if(w->fraction!=0.f)m.version0_recommended_fraction=false;
-        float peak=w->maxscl[0];
-        for(unsigned c=1;c<3;c++)if(w->maxscl[c]>peak)peak=w->maxscl[c];
-        bool population_ok=w->average<=peak;
-        const bool reserved=ambient_hdrplus_reserved_markers(w,m.version);
-        for(unsigned j=0;j<w->histogram_count;j++){
-            if(reserved&&(j==1||j==2))continue;
-            if(w->histogram[j].percentile>peak)population_ok=false;
-        }
-        if(!population_ok||(m.version==1&&i>0&&w->fraction!=0.f) ||
-            !ambient_hdrplus_distribution_ordered(w,m.version) ||
-            (w->tone_mapping&&!ambient_hdrplus_curve_monotone(w)))
-            m.metadata_constraints_ok=false;
-    }
+    ambient_hdrplus_check_constraints(&m,canonical_padding);
     const struct ambient_hdrplus_window *p=&m.windows[0];
     bool no_optional=m.window_count==1&&!m.targeted_grid.rows&&
         !m.mastering_grid.rows&&!p->saturation_mapping;
