@@ -1651,8 +1651,8 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
             ),
         )
         val ytVlcPlan = controller.audioSession.outputPlan()
-        LaunchedEffect(ytVlcPlan.needsMpv, ytVlcPlan.mode) {
-            if (ytVlcPlan.needsMpv && BackgroundPlaybackSession.tryAudioRedirect(Media3PlaybackHandle.forPlayer(player), playback.uri)) {
+        LaunchedEffect(controller, playback.uri, ytVlcPlan.needsMpv, ytVlcPlan.mode) {
+            if (ytVlcPlan.needsMpv && BackgroundPlaybackSession.tryAudioRedirect(controller, playback.uri)) {
                 onRenderer("mpv", snapshot.positionMs, false)
             }
         }
