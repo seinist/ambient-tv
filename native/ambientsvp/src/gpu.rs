@@ -34,18 +34,64 @@ struct PlaneBinding {
     group: wgpu::BindGroup,
 }
 
+// Views are immutable for the lifetime of these exact textures. Retain them
+// across synthesis phases and source recycling, not just one bind group.
+struct SampledTexture {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+impl SampledTexture {
+    fn new(texture: wgpu::Texture) -> Self {
+        let view = texture.create_view(&Default::default());
+        Self { texture, view }
+    }
+}
 struct Source {
-    packed: wgpu::Texture,
-    linear: Option<wgpu::Texture>,
+    packed: SampledTexture,
+    linear: Option<SampledTexture>,
+    prepass_group: Option<wgpu::BindGroup>,
     linear_valid: bool,
 }
+// Match the old sorted extend/truncate policy without moving retained map
+// nodes. Never retain more than the two previously permitted idle sources.
+fn retire_sources<T>(sources: &mut BTreeMap<i32, T>, recycled: &mut Vec<T>, before: Option<i32>) {
+    while sources.first_key_value().is_some_and(|(&n, _)| before.is_none_or(|k| n < k)) {
+        let (_, source) = sources.pop_first().expect("first key exists");
+        if recycled.len() < 2 { recycled.push(source); }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn source_retirement_preserves_sorted_cutoff_and_idle_budget() {
+    for cutoff in -2..12 {
+        for initial in 0..=2 {
+            let mut active: BTreeMap<_, _> = (-1..9).map(|k| (k, k)).collect();
+            let mut idle = vec![99; initial];
+            let mut expected = active.clone();
+            let retained = expected.split_off(&cutoff);
+            let mut expected_idle = idle.clone();
+            expected_idle.extend(expected.into_values());
+            expected_idle.truncate(2);
+            retire_sources(&mut active, &mut idle, Some(cutoff));
+            assert_eq!(active, retained);
+            assert_eq!(idle, expected_idle);
+            let mut expected_idle = idle.clone();
+            expected_idle.extend(active.values().copied());
+            expected_idle.truncate(2);
+            retire_sources(&mut active, &mut idle, None);
+            assert!(active.is_empty());
+            assert_eq!(idle, expected_idle);
+        }
+    }
+}
 struct FieldCache {
-    texture: wgpu::Texture,
+    texture: SampledTexture,
     grid: (u32, u32),
     values: Vec<u16>,
 }
 struct MaskCache {
-    texture: wgpu::Texture,
+    texture: SampledTexture,
     grid: (u32, u32),
     values: Option<Vec<u8>>,
 }
@@ -145,8 +191,7 @@ impl Gpu {
     pub fn clear_sources(&mut self) {
         self.cancel_prefetch();
         if let Some(search)=self.motion_search.as_mut(){search.clear_sources();}
-        self.recycled_sources.extend(std::mem::take(&mut self.sources).into_values());
-        self.recycled_sources.truncate(2);
+        retire_sources(&mut self.sources, &mut self.recycled_sources, None);
         self.plane_bindings = std::array::from_fn(|_| None);
     }
     pub fn new(width: u32, height: u32) -> Result<Self, String> {
@@ -348,7 +393,7 @@ impl Gpu {
             motion_timeout: experimental_motion_budget(software_test && info.device_type == wgpu::DeviceType::Cpu),
             motion_search: None,
             sources: BTreeMap::new(),
-            recycled_sources: Vec::new(),
+            recycled_sources: Vec::with_capacity(2),
             empty_prepass,
             base_field: None,
             ext_field: None,
@@ -450,11 +495,14 @@ impl Gpu {
 
     fn recycle_uploads(&self) {
         let mut pool = self.uploads.lock().unwrap();
-        let submitted = std::mem::take(&mut pool.submitted);
-        let mut bytes: u64 = pool.slots.iter().map(|s| s.buffer.size()).sum();
-        for buffer in submitted {
+        // Drain the submitted vector in place: keep its backing allocation
+        // for the next command batch. Remove failed maps before admission.
+        let UploadPool { slots, submitted } = &mut *pool;
+        slots.retain(|slot| slot.status.load(Ordering::Acquire) != 2);
+        let mut bytes: u64 = slots.iter().map(|s| s.buffer.size()).sum();
+        for buffer in submitted.drain(..) {
             if !reusable_upload(cfg!(target_os = "android"), buffer.size()) { continue; }
-            if pool.slots.len() >= MAX_UPLOAD_SLOTS || bytes + buffer.size() > MAX_UPLOAD_BYTES {
+            if slots.len() >= MAX_UPLOAD_SLOTS || bytes + buffer.size() > MAX_UPLOAD_BYTES {
                 continue;
             }
             let status = Arc::new(AtomicU8::new(0));
@@ -463,7 +511,7 @@ impl Gpu {
                 callback_status.store(if result.is_ok() { 1 } else { 2 }, Ordering::Release);
             });
             bytes += buffer.size();
-            pool.slots.push(UploadSlot { buffer, status });
+            slots.push(UploadSlot { buffer, status });
         }
     }
 
@@ -523,15 +571,16 @@ impl Gpu {
         let (w, h) = (self.width, self.height);
         if !self.sources.contains_key(&n) {
             let mut source = self.recycled_sources.pop().unwrap_or_else(|| Source {
-                packed: self.texture(w, h * 3 / 2, wgpu::TextureFormat::R8Unorm, false),
+                packed: SampledTexture::new(self.texture(w, h * 3 / 2, wgpu::TextureFormat::R8Unorm, false)),
                 linear: None,
+                prepass_group: None,
                 linear_valid: false,
             });
             source.linear_valid = false;
             let (width, height) = (w as usize, h as usize);
             let luma = width * height;
             let half = width / 2;
-            self.upload_rows(encoder, &source.packed, w, h * 3 / 2, w, |row, dst| {
+            self.upload_rows(encoder, &source.packed.texture, w, h * 3 / 2, w, |row, dst| {
                 if row < height {
                     dst.copy_from_slice(&data[row * width..(row + 1) * width]);
                 } else {
@@ -547,22 +596,24 @@ impl Gpu {
             return;
         }
         if self.sources[&n].linear.is_none() {
-            let texture = self.texture(w, h, wgpu::TextureFormat::R32Float, true);
+            let texture = SampledTexture::new(self.texture(w, h, wgpu::TextureFormat::R32Float, true));
             self.sources.get_mut(&n).unwrap().linear = Some(texture);
         }
         let source = self.sources.get_mut(&n).unwrap();
-        let input_view = source.packed.create_view(&Default::default());
-        let output_view = source.linear.as_ref().unwrap().create_view(&Default::default());
-        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &self.prepass_layout,
-            entries: &[texture_binding(0, &input_view), texture_binding(1, &output_view)],
-        });
+        if source.prepass_group.is_none() {
+            source.prepass_group = Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.prepass_layout,
+                entries: &[texture_binding(0, &source.packed.view),
+                    texture_binding(1, &source.linear.as_ref().unwrap().view)],
+            }));
+        }
+        let group = source.prepass_group.as_ref().unwrap();
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(&self.prepass);
             pass.set_bind_group(0, &self.empty_prepass, &[]);
-            pass.set_bind_group(1, &group, &[]);
+            pass.set_bind_group(1, group, &[]);
             pass.dispatch_workgroups(w.div_ceil(16), h.div_ceil(16), 1);
         }
         source.linear_valid = true;
@@ -574,22 +625,22 @@ impl Gpu {
             return;
         }
         let mut field = cache.take().filter(|c| c.grid == (w, h)).unwrap_or_else(|| FieldCache {
-            texture: self.texture(w, h, if self.compact_fields {
+            texture: SampledTexture::new(self.texture(w, h, if self.compact_fields {
                 wgpu::TextureFormat::Rgba16Unorm
-            } else { wgpu::TextureFormat::Rgba32Float }, false),
+            } else { wgpu::TextureFormat::Rgba32Float }, false)),
             grid: (w, h),
             values: Vec::new(),
         });
         let row_values = w as usize * 4;
         if self.compact_fields {
-            self.upload_rows(encoder, &field.texture, w, h, w * 8, |row, dst| {
+            self.upload_rows(encoder, &field.texture.texture, w, h, w * 8, |row, dst| {
                 for (out, value) in dst.chunks_exact_mut(2)
                     .zip(&data[row * row_values..(row + 1) * row_values]) {
                     out.copy_from_slice(&value.to_le_bytes());
                 }
             });
         } else {
-            self.upload_rows(encoder, &field.texture, w, h, w * 16, |row, dst| {
+            self.upload_rows(encoder, &field.texture.texture, w, h, w * 16, |row, dst| {
                 for (out, value) in dst.chunks_exact_mut(4)
                     .zip(&data[row * row_values..(row + 1) * row_values]) {
                     out.copy_from_slice(&(*value as f32).to_le_bytes());
@@ -738,9 +789,7 @@ impl Gpu {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         // Retire old sources before allocating new ones; queue ordering makes
         // reuse safe, including when a second output is submitted in flight.
-        let retained = self.sources.split_off(&job.n);
-        self.recycled_sources.extend(std::mem::replace(&mut self.sources, retained).into_values());
-        self.recycled_sources.truncate(2);
+        retire_sources(&mut self.sources, &mut self.recycled_sources, Some(job.n));
         self.source(job.n, current, job.linear, &mut encoder);
         self.source(job.n + 1, next, job.linear, &mut encoder);
         let (w, h) = (job.grid.0 as u32, job.grid.1 as u32);
@@ -757,12 +806,12 @@ impl Gpu {
         let mask_data = job.mask.as_deref();
         if !self.mask.as_ref().is_some_and(|m| m.grid == (w, h) && m.values.as_deref() == mask_data) {
             let mut mask = self.mask.take().filter(|m| m.grid == (w, h)).unwrap_or_else(|| MaskCache {
-                texture: self.texture(w, h, wgpu::TextureFormat::Rgba8Unorm, false),
+                texture: SampledTexture::new(self.texture(w, h, wgpu::TextureFormat::Rgba8Unorm, false)),
                 grid: (w, h),
                 values: None,
             });
             let stride = w as usize * 4;
-            self.upload_rows(&mut encoder, &mask.texture, w, h, w * 4, |row, dst| {
+            self.upload_rows(&mut encoder, &mask.texture.texture, w, h, w * 4, |row, dst| {
                 if let Some(data) = mask_data {
                     dst.copy_from_slice(&data[row * stride..(row + 1) * stride]);
                 } else {
@@ -811,24 +860,24 @@ impl Gpu {
             };
             let textures = [source_texture(job.n), source_texture(job.n + 1), base, ext, mask];
             let cached = self.plane_bindings[plane].as_ref().is_some_and(|binding|
-                binding.textures.iter().zip(textures.iter()).all(|(old, new)| old == *new));
+                binding.textures.iter().zip(textures.iter()).all(|(old, new)| old == &new.texture));
             if !cached {
-                let views = textures.map(|texture| texture.create_view(&Default::default()));
+                let views = textures.map(|texture| &texture.view);
                 let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("SVP cached plane bindings"),
                     layout: &self.layout,
                     entries: &[
                         wgpu::BindGroupEntry { binding: 0, resource: params.as_entire_binding() },
-                        texture_binding(1, &views[0]),
-                        texture_binding(2, &views[1]),
-                        texture_binding(3, &views[2]),
-                        texture_binding(4, &views[3]),
-                        texture_binding(5, &views[4]),
+                        texture_binding(1, views[0]),
+                        texture_binding(2, views[1]),
+                        texture_binding(3, views[2]),
+                        texture_binding(4, views[3]),
+                        texture_binding(5, views[4]),
                         wgpu::BindGroupEntry { binding: 6, resource: self.output.as_entire_binding() },
                     ],
                 });
                 self.plane_bindings[plane] = Some(PlaneBinding {
-                    textures: textures.map(|texture| (*texture).clone()),
+                    textures: textures.map(|texture| texture.texture.clone()),
                     group,
                 });
             }
@@ -1107,7 +1156,7 @@ mod tests {
                 // The production source texture needs COPY_SRC only for this readback test.
                 let mut encoder = gpu.device.create_command_encoder(&Default::default());
                 encoder.copy_texture_to_buffer(
-                    gpu.sources[&0].packed.as_image_copy(),
+                    gpu.sources[&0].packed.texture.as_image_copy(),
                     wgpu::TexelCopyBufferInfo { buffer: &readback, layout: wgpu::TexelCopyBufferLayout {
                         offset: 0, bytes_per_row: Some(pitch), rows_per_image: Some(h * 3 / 2),
                     } },
