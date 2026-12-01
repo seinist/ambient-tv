@@ -349,50 +349,45 @@ static inline bool ambient_svp_hdr_prepare_stats(struct svp_placebo_hdr *job,
     }
     return true;
 }
+static inline bool ambient_svp_hdr_update_geometry(struct ambient_hdrplus_geometry *g,
+    const struct svp_placebo_hdr *job,unsigned i,int w,int h)
+{
+    const uint32_t *box=job->rects[i],*e=job->ellipses[i];
+    const uint64_t pixels=job->results[i].pixels;
+    int64_t x=(int64_t)g->center_x+job->shifts[i][0],y=(int64_t)g->center_y+job->shifts[i][1];
+    if(!pixels||w<2||h<2||w>65536||h>65536||box[0]>=box[2]||box[1]>=box[3]||
+        box[2]>(uint32_t)w||box[3]>(uint32_t)h||box[2]-box[0]<2||box[3]-box[1]<2||
+        x<0||y<0||x>=w||y>=h||!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||
+        !g->semimajor_outer||(uint64_t)(box[2]-box[0])*(box[3]-box[1])<pixels)return false;
+    int64_t inner=llround((double)g->semimajor_inner*e[0]/g->semimajor_outer);
+    if(inner<1||inner>e[0])return false;
+    g->left=box[0];g->top=box[1];g->right=box[2]-1;g->bottom=box[3]-1;
+    g->center_x=x;g->center_y=y;g->semimajor_inner=inner;g->semimajor_outer=e[0];g->semiminor_outer=e[1];g->angle=e[2];
+    return true;
+}
 static inline bool ambient_svp_hdr_apply_geometry(struct ambient_hdrplus *m,
     const struct svp_placebo_hdr *job,int w,int h)
 {
-    if(job->count!=m->window_count)return false;
-    struct ambient_hdrplus updated=*m;
+    if(job->count!=m->window_count||job->count<1||job->count>3)return false;
+    // Only the two spatial windows can change; leave window zero and both
+    // authored luminance grids untouched. Commit after all checks succeed.
+    struct ambient_hdrplus_geometry updated[2];
     for(unsigned i=1;i<job->count;i++){
-        struct ambient_hdrplus_window *p=&updated.windows[i];
-        const AmbientSvpHdrResult *r=&job->results[i];
-        if(!r->pixels)return false;
-        {
-            struct ambient_hdrplus_geometry *g=&p->geometry;
-            const uint32_t *box=job->rects[i],*e=job->ellipses[i];
-            int x=(int)g->center_x+job->shifts[i][0],y=(int)g->center_y+job->shifts[i][1];
-            if(box[0]+1>=box[2]||box[1]+1>=box[3]||box[2]>(uint32_t)w||box[3]>(uint32_t)h||
-                x<0||y<0||x>=w||y>=h||!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||
-                !g->semimajor_outer||(uint64_t)(box[2]-box[0])*(box[3]-box[1])<r->pixels)return false;
-            unsigned inner=(unsigned)lround((double)g->semimajor_inner*e[0]/g->semimajor_outer);
-            if(!inner||inner>e[0])return false;
-            g->left=box[0];g->top=box[1];g->right=box[2]-1;g->bottom=box[3]-1;
-            g->center_x=x;g->center_y=y;g->semimajor_inner=inner;g->semimajor_outer=e[0];g->semiminor_outer=e[1];g->angle=e[2];
-        }
+        updated[i-1]=m->windows[i].geometry;
+        if(!ambient_svp_hdr_update_geometry(&updated[i-1],job,i,w,h))return false;
     }
-    *m=updated;return true;
+    for(unsigned i=1;i<job->count;i++)m->windows[i].geometry=updated[i-1];
+    return true;
 }
 static inline bool ambient_svp_hdr_apply_stats(struct ambient_hdrplus *m,
     const struct svp_placebo_hdr *job,int w,int h)
 {
-    if(job->count!=m->window_count)return false;
+    if(job->count!=m->window_count||job->count<1||job->count>3)return false;
     for(unsigned i=0;i<job->count;i++){
         struct ambient_hdrplus_window *p=&m->windows[i];
         const AmbientSvpHdrResult *r=&job->results[i];
-        if(!r->pixels||r->average>100000||r->brightest>r->pixels)return false;
-        if(i){
-            struct ambient_hdrplus_geometry *g=&p->geometry;
-            const uint32_t *box=job->rects[i],*e=job->ellipses[i];
-            int x=(int)g->center_x+job->shifts[i][0],y=(int)g->center_y+job->shifts[i][1];
-            if(box[0]+1>=box[2]||box[1]+1>=box[3]||box[2]>(uint32_t)w||box[3]>(uint32_t)h||
-                x<0||y<0||x>=w||y>=h||!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||
-                !g->semimajor_outer||(uint64_t)(box[2]-box[0])*(box[3]-box[1])<r->pixels)return false;
-            unsigned inner=(unsigned)lround((double)g->semimajor_inner*e[0]/g->semimajor_outer);
-            if(!inner||inner>e[0])return false;
-            g->left=box[0];g->top=box[1];g->right=box[2]-1;g->bottom=box[3]-1;
-            g->center_x=x;g->center_y=y;g->semimajor_inner=inner;g->semimajor_outer=e[0];g->semiminor_outer=e[1];g->angle=e[2];
-        }
+        if(p->histogram_count>15||!r->pixels||r->average>100000||r->brightest>r->pixels)return false;
+        if(i&&!ambient_svp_hdr_update_geometry(&p->geometry,job,i,w,h))return false;
         uint32_t peak=0;
         for(unsigned c=0;c<3;c++){
             if(r->maxscl[c]>100000)return false;
