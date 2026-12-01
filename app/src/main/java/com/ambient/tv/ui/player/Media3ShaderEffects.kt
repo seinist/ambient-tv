@@ -167,7 +167,7 @@ internal class Media3CubicScaleEffect(
         gamma == 0 && media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) == (inputWidth to inputHeight)
 
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        object : Media3FragmentShaderProgram(useHdr, CUBIC, media3GammaExponent(gamma)) {
+        object : Media3FragmentShaderProgram(useHdr, media3CubicShader(antiring), media3GammaExponent(gamma)) {
             override fun outputSize(inputWidth: Int, inputHeight: Int) =
                 media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight).let { Size(it.first, it.second) }
             override fun setUniforms(program: GlProgram) {
@@ -197,7 +197,7 @@ internal class Media3SharpenEffect(private val kind: String, private val gamma: 
             override fun setUniforms(program: GlProgram) = program.float("uSharpness", 0.6f)
         }
         // Same curve height as MPV's bundled Adaptive Sharpen; runs post-resize like there.
-        "adaptive" -> object : Media3FragmentShaderProgram(useHdr, ADAPTIVE_SHARPEN, media3GammaExponent(gamma)) {
+        "adaptive" -> object : Media3FragmentShaderProgram(useHdr, MEDIA3_ADAPTIVE_SHARPEN_SHADER, media3GammaExponent(gamma)) {
             override fun setUniforms(program: GlProgram) = program.float("uCurveHeight", 1f)
         }
         "rcas" -> object : Media3FragmentShaderProgram(useHdr, RCAS, media3GammaExponent(gamma)) {
@@ -285,7 +285,12 @@ void main() {
 }
 """
 
-private const val CUBIC = """
+// Select at program creation; the no-anti-ringing path retains its original GLSL.
+internal fun media3CubicShader(antiring: Int): String =
+    if (antiring.coerceIn(0, 100) > 0) "#define MEDIA3_CUBIC_REUSE_CENTER 1\n" + MEDIA3_CUBIC_SHADER
+    else MEDIA3_CUBIC_SHADER
+
+internal const val MEDIA3_CUBIC_SHADER = """
 uniform float uB;
 uniform float uC;
 uniform float uAntiRing;
@@ -301,20 +306,35 @@ void main() {
   vec2 f = pp - base;
   vec3 sum = vec3(0.0);
   float weights = 0.0;
+#ifdef MEDIA3_CUBIC_REUSE_CENTER
+  vec3 a = vec3(0.0), b = vec3(0.0), c = vec3(0.0), d = vec3(0.0);
+#endif
   for (int j = -1; j <= 2; j++) {
     float wy = cubicWeight(float(j) - f.y);
     for (int i = -1; i <= 2; i++) {
       float w = cubicWeight(float(i) - f.x) * wy;
+#ifdef MEDIA3_CUBIC_REUSE_CENTER
+      vec3 sampleColor = tap(base + vec2(float(i), float(j)));
+      sum += sampleColor * w;
+      weights += w;
+      if (j == 0 && i == 0) a = sampleColor;
+      if (j == 0 && i == 1) b = sampleColor;
+      if (j == 1 && i == 0) c = sampleColor;
+      if (j == 1 && i == 1) d = sampleColor;
+#else
       sum += tap(base + vec2(float(i), float(j))) * w;
       weights += w;
+#endif
     }
   }
   vec3 color = sum / max(weights, 1e-6);
   if (uAntiRing > 0.0) {
+#ifndef MEDIA3_CUBIC_REUSE_CENTER
     vec3 a = tap(base);
     vec3 b = tap(base + vec2(1.0, 0.0));
     vec3 c = tap(base + vec2(0.0, 1.0));
     vec3 d = tap(base + vec2(1.0, 1.0));
+#endif
     vec3 lo = min(min(a, b), min(c, d));
     vec3 hi = max(max(a, b), max(c, d));
     color = mix(color, clamp(color, lo, hi), uAntiRing);
@@ -529,7 +549,7 @@ void main() {
 // variant (overshoot_ctrl off, pm_p 1) to GLSL ES 1.00: arrays filled element by element, and the
 // fwidth() edge values as forward differences of the already sampled neighbours, so no
 // GL_OES_standard_derivatives is needed.
-private const val ADAPTIVE_SHARPEN = """
+internal const val MEDIA3_ADAPTIVE_SHARPEN_SHADER = """
 uniform float uCurveHeight;
 float sat1(float x) { return clamp(x, 0.0, 1.0); }
 float ctl(vec3 c) { vec3 s = clamp(c, 0.0, 1.0); return sqrt(dot(s * s, vec3(0.2126, 0.7152, 0.0722))); }
@@ -588,8 +608,11 @@ void main() {
   e[11] = dxdy(c[11], c[16], c[17]);
   e[12] = dxdy(c[12], c[14], c[13]);
 
-  float luma[25];
-  for (int i = 0; i < 25; i++) luma[i] = ctl(c[i]);
+  // Only the inner 13 luminances feed the edge and Laplace calculations.
+  // Keep the texture taps unconditional (implicit derivatives in GLES); defer
+  // extrema-only luminance arithmetic until it is known that sharpening applies.
+  float luma[13];
+  for (int i = 0; i < 13; i++) luma[i] = ctl(c[i]);
   float c0Y = luma[0];
 
   // Blur, gauss 3x3
@@ -646,9 +669,14 @@ void main() {
   // Only the local extrema are needed; no later step reads the sorted array.
   float minLuma = luma[0];
   float maxLuma = luma[0];
-  for (int i = 1; i < 25; i++) {
+  for (int i = 1; i < 13; i++) {
     minLuma = min(minLuma, luma[i]);
     maxLuma = max(maxLuma, luma[i]);
+  }
+  for (int i = 13; i < 25; i++) {
+    float outerLuma = ctl(c[i]);
+    minLuma = min(minLuma, outerLuma);
+    maxLuma = max(maxLuma, outerLuma);
   }
   float minDist = min(abs(maxLuma - c0Y), abs(c0Y - minLuma));
   minDist = min(minDist, 0.1 * (1.0 - 0.056) + minDist * 0.056);
