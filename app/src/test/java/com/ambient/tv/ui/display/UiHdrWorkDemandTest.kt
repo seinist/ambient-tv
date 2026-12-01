@@ -5,6 +5,8 @@ import com.ambient.tv.ui.player.PlaybackMetadata
 import com.ambient.tv.ui.player.PlaybackStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -50,6 +52,56 @@ class UiHdrWorkDemandTest {
         owners.value = Any(); runCurrent(); assertEquals(6, samples)
         owners.value = null; runCurrent(); assertEquals(2, idle)
         advanceTimeBy(10_000); runCurrent(); assertEquals(6, samples)
+        job.cancel()
+    }
+
+    @Test fun invalidationsWakeOnlyActiveOwnerAndKeepFallbackCadence() = runTest {
+        val snapshots = MutableStateFlow(empty)
+        val owners = MutableStateFlow<Any?>(null)
+        val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        var samples = 0
+        var idle = 0
+        val job = backgroundScope.launch {
+            observeUiHdrWorkDemand(snapshots, owners, false, { idle++ }, { samples++; true }, changes)
+        }
+        runCurrent()
+        changes.tryEmit(Unit); runCurrent()
+        assertEquals(0, samples)
+        snapshots.value = video; runCurrent()
+        assertEquals(1, samples)
+        advanceTimeBy(100)
+        changes.tryEmit(Unit); runCurrent()
+        assertEquals(2, samples)
+        advanceTimeBy(400); runCurrent()
+        assertEquals(3, samples)
+        snapshots.value = empty; runCurrent()
+        changes.tryEmit(Unit); runCurrent()
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(2, idle)
+        assertEquals(3, samples)
+        job.cancel()
+    }
+
+    @Test fun failedSampleCancelsInvalidationSubscriptionAndFallback() = runTest {
+        var subscriptions = 0
+        var samples = 0
+        val changes = flow<Unit> {
+            subscriptions++
+            try { kotlinx.coroutines.awaitCancellation() }
+            finally { subscriptions-- }
+        }
+        val job = backgroundScope.launch {
+            observeUiHdrWorkDemand(MutableStateFlow(video), MutableStateFlow<Any?>(null),
+                false, {}, { ++samples < 2 }, changes)
+        }
+        runCurrent()
+        assertEquals(1, samples)
+        assertEquals(1, subscriptions)
+        advanceTimeBy(500); runCurrent()
+        assertEquals(2, samples)
+        assertEquals(0, subscriptions)
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(2, samples)
         job.cancel()
     }
 
