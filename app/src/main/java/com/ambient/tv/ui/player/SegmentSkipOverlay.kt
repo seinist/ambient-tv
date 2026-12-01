@@ -70,7 +70,11 @@ private fun BoxScope.SegmentSkipActions(
     viewport: IntSize,
     viewportOrigin: Offset,
 ) {
-    val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
+    // Audio/live sessions never display segment actions. Do not subscribe to their transport.
+    val snapshot = if (metadata.hasVideo && !metadata.isLive) {
+        val transport = BackgroundPlaybackSession.snapshot.collectAsState()
+        rememberSegmentSkipSnapshot(transport, metadata.route).value
+    } else SegmentSkipSnapshot.INACTIVE
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val controls = LocalSegmentSkipControls.current
     val policy = remember(mediaKey) { SegmentSkipPolicy() }
@@ -78,8 +82,8 @@ private fun BoxScope.SegmentSkipActions(
     var focused by remember { mutableStateOf(false) }
     var dismissed by remember(mediaKey) { mutableStateOf<com.ambient.tv.domain.model.PlaybackSegment?>(null) }
     val currentSeek by rememberUpdatedState(onSeek)
-    val valid = snapshot.active && snapshot.metadata?.route == metadata.route && metadata.hasVideo && !metadata.isLive
-    val position = snapshot.status.positionMs + metadata.timelineOffsetMs
+    val valid = snapshot.valid
+    val position = snapshot.positionMs + metadata.timelineOffsetMs
     val overlayContext = androidx.compose.ui.platform.LocalContext.current
     val sponsorModes = remember(mediaKey) { videoImagePreferences(overlayContext).youtubeSponsorBlockEffectiveModes }
     fun mode(segment: com.ambient.tv.domain.model.PlaybackSegment): String = when (segment.type) {
@@ -106,7 +110,7 @@ private fun BoxScope.SegmentSkipActions(
             return
         }
         val duration = metadata.durationMs.takeIf { it > 0 }
-            ?: snapshot.status.durationMs.takeIf { it > 0 }?.plus(metadata.timelineOffsetMs) ?: 0L
+            ?: snapshot.durationMs.takeIf { it > 0 }?.plus(metadata.timelineOffsetMs) ?: 0L
         val terminal = duration > 0 && target.endMs >= duration - 750L
         // A manual final-credits skip is an explicit Next request. Auto SponsorBlock must
         // still respect Next Up / still-watching confirmation and never force that handoff.
@@ -119,7 +123,7 @@ private fun BoxScope.SegmentSkipActions(
             ?: BackgroundPlaybackSession.seekTo((seekTarget - metadata.timelineOffsetMs).coerceAtLeast(0))
     }
     val duration = metadata.durationMs.takeIf { it > 0 }
-        ?: snapshot.status.durationMs.takeIf { it > 0 }?.plus(metadata.timelineOffsetMs) ?: 0L
+        ?: snapshot.durationMs.takeIf { it > 0 }?.plus(metadata.timelineOffsetMs) ?: 0L
     val finalMarker = remember(duration, segments) { finalCreditsMarker(duration, segments) }
     val automaticCandidates = remember(segments, metadata.introSkipMode, metadata.creditsSkipMode, sponsorModes, canAutoAdvance) {
         segments.filter { mode(it) == "auto" && (it.endMs >= 0 || canAutoAdvance) }
@@ -131,11 +135,11 @@ private fun BoxScope.SegmentSkipActions(
     val nextUpOwnsEnd = creditsHandledByNextUp &&
         metadata.nextUpConfig.creditsDelaySeconds > 0 &&
         metadata.nextUpConfig.autoplay && metadata.nextUpConfig.showOverlay
-    LaunchedEffect(mediaKey, valid, position, snapshot.status.playing, segments, metadata.introSkipMode, metadata.creditsSkipMode, canAutoAdvance, creditsHandledByNextUp) {
+    LaunchedEffect(mediaKey, valid, position, snapshot.playing, segments, metadata.introSkipMode, metadata.creditsSkipMode, canAutoAdvance, creditsHandledByNextUp) {
         if (valid) {
             val automatic = if (nextUpOwnsEnd && activeFinalCreditsAt(position, duration, finalMarker) != null)
                 automaticWithoutFinal else automaticCandidates
-            policy.automaticTarget(automatic, position, snapshot.status.playing)?.let { skip(it, automatic = true) }
+            policy.automaticTarget(automatic, position, snapshot.playing)?.let { skip(it, automatic = true) }
         }
     }
     // Leaving the segment re-arms the manual button, but never automatic skipping.
@@ -250,6 +254,28 @@ private fun BoxScope.SegmentSkipActions(
             }
         }
     }
+}
+
+/** Only the segment policy's inputs, independent of unrelated session metadata and clocks. */
+internal data class SegmentSkipSnapshot(
+    val valid: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val playing: Boolean,
+) {
+    companion object { val INACTIVE = SegmentSkipSnapshot(false, 0L, 0L, false) }
+}
+
+internal fun segmentSkipSnapshot(snapshot: BackgroundPlaybackSession.Snapshot, route: String): SegmentSkipSnapshot =
+    if (!snapshot.active || snapshot.metadata?.route != route) SegmentSkipSnapshot.INACTIVE
+    else SegmentSkipSnapshot(true, snapshot.status.positionMs, snapshot.status.durationMs, snapshot.status.playing)
+
+@Composable
+internal fun rememberSegmentSkipSnapshot(
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+    route: String,
+): State<SegmentSkipSnapshot> = remember(transport, route) {
+    derivedStateOf(structuralEqualityPolicy()) { segmentSkipSnapshot(transport.value, route) }
 }
 
 /** "Skip sponsor", "Skip intro", … for a SponsorBlock category. */
