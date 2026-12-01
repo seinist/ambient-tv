@@ -254,21 +254,46 @@ static inline bool ambient_fel_to_annexb(const uint8_t *p,size_t n,unsigned leng
 static inline bool ambient_fel_strip_el_framed(uint8_t *p,size_t *size,unsigned length_size)
 {
     if(!p||!size||!*size||*size>AMBIENT_FEL_AU_LIMIT)return false;
-    size_t n=*size;
-    for(unsigned pass=0;pass<2;pass++){
-        size_t cursor=0,out=0;
-        while(cursor<n){
-            size_t data,end;
-            if(!ambient_fel_nal_bounds(p,n,cursor,length_size,&data,&end))return false;
-            if(((p[data]>>1)&63)!=63){
-                if(pass)memmove(p+out,p+cursor,end-cursor);
-                out+=end-cursor;
-            }
-            cursor=end;
-        }
-        if(!out)return false;
-        if(pass)*size=out;
+    const size_t n=*size;
+    size_t cursor=0,data,end;
+    // Leading base-layer NALs are already at their final offsets.
+    while(cursor<n){
+        if(!ambient_fel_nal_bounds(p,n,cursor,length_size,&data,&end))return false;
+        if(((p[data]>>1)&63)==63)break;
+        cursor=end;
     }
+    if(cursor==n)return true;
+    const size_t first_el=cursor,after_first_el=end;
+    // Record a bounded number of contiguous retained ranges during validation.
+    // Highly fragmented AUs re-scan only the suffix beyond these ranges.
+    struct {size_t start,end;} ranges[16];
+    unsigned count=0;
+    size_t kept=first_el,overflow_start=n;
+    for(cursor=after_first_el;cursor<n;cursor=end){
+        if(!ambient_fel_nal_bounds(p,n,cursor,length_size,&data,&end))return false;
+        if(((p[data]>>1)&63)==63)continue;
+        kept+=end-cursor;
+        if(overflow_start!=n)continue;
+        if(count&&ranges[count-1].end==cursor)ranges[count-1].end=end;
+        else if(count==16)overflow_start=cursor;
+        else{ranges[count].start=cursor;ranges[count++].end=end;}
+    }
+    if(!kept)return false;
+    size_t out=first_el;
+    // No bytes are mutated before the complete AU has been validated.
+    for(unsigned i=0;i<count;++i){
+        size_t bytes=ranges[i].end-ranges[i].start;
+        memmove(p+out,p+ranges[i].start,bytes);
+        out+=bytes;
+    }
+    for(cursor=overflow_start;cursor<n&&out<kept;cursor=end){
+        if(!ambient_fel_nal_bounds(p,n,cursor,length_size,&data,&end))return false;
+        if(((p[data]>>1)&63)!=63){
+            memmove(p+out,p+cursor,end-cursor);
+            out+=end-cursor;
+        }
+    }
+    *size=out;
     return true;
 }
 static inline bool ambient_fel_strip_el(uint8_t *p,size_t *size)
