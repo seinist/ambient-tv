@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.util.function.Consumer
 
@@ -66,8 +67,8 @@ internal class HdrControlDisplayObserver(
     private var last: HdrControlDisplayFacts? = null
     private val ratioListener = Consumer<Display> { changed ->
         val current = ratioDisplay
-        if (running && attached && current != null && changed.displayId == current.displayId &&
-            view.display?.displayId == current.displayId) {
+        if (running && attached && current != null && current.isValid &&
+            changed.displayId == current.displayId && view.display?.displayId == current.displayId) {
             // A brightness-only callback must not re-read HDR capabilities.
             last?.let { emit(it.copy(ratio = readRatio(current))) }
         }
