@@ -1,0 +1,6 @@
+Ambient TV Vulkan Slang frontend filters
+
+Derived from existing Ambient TV GLSL and LibretroDroid shaders by Filippo Scognamiglio (Copyright 2019).
+Upstream: https://github.com/rommapp/argosy-launcher/tree/00f2ef3bd2195bbc65175e2da9c76389db16d3d7/libretrodroid
+License: GPL-3.0-or-later; see frontend-GPL-3.0.txt.
+The Vulkan ports use actual native viewport density and fixed unit intensity. Source-resolution intermediate passes are separately budgeted.

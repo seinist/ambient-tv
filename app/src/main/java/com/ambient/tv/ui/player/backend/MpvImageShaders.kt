@@ -240,7 +240,7 @@ internal fun mpvCasSourceValid(source: String, profile: MpvCasTransferProfile, b
 /**
  * Text written to the shader cache: CAS gets its transfer curve (and Light/Medium blend; the HDR
  * single-pass variant also its range), ArtCNN/CuNNy/NIS their OpenGL variants, Anime4K/FSRCNNX their portable
- * GLES hooks, OUTPUT grain its hook change.
+ * GLES hooks, CfL its per-input gather guard, OUTPUT grain its hook change.
  * Other sources stay byte-identical.
  */
 internal fun mpvShaderSourceFor(
@@ -260,6 +260,14 @@ internal fun mpvShaderSourceFor(
         openGlAdapter != null -> openGlAdapter(source)
         shader.fileName.startsWith("quality_anime4k_") -> anime4kGlesSource(source)
         shader.fileName.startsWith("quality_fsrcnnx") -> fsrcnnxGlesSource(source)
+        // libplacebo declares gather per texture format, not per shader.
+        // Keep the original fast gather path only when BOTH inputs support it.
+        shader.fileName == "quality_cfl_lite_159c1dad.glsl" -> source.replace(
+            "#ifdef HOOKED_gather", "#if defined(HOOKED_gather) && defined(LUMA_LOWRES_gather)",
+        )
+        shader.fileName == "quality_cfl_f9d12d38.glsl" -> source.replace(
+            "#ifdef HOOKED_gather", "#if defined(HOOKED_gather) && defined(LUMA_LR_gather)",
+        )
         shader.outputHook -> mpvOutputGrainSource(source)
         shader.denoiseStrength != null -> source.replace(
             "#define DENOISE_STRENGTH 0.50", "#define DENOISE_STRENGTH ${shader.denoiseStrength}",

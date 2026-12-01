@@ -6,6 +6,9 @@ import com.ambient.tv.ui.display.SdrToHdrUnavailableReason
 import androidx.media3.common.Player
 import androidx.media3.common.C
 import android.view.SurfaceView
+import android.view.SurfaceHolder
+import android.os.SystemClock
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import com.ambient.tv.ui.display.SdrToHdrRequest
 import com.ambient.tv.ui.display.SdrToHdrStatus
 import java.lang.ref.WeakReference
@@ -62,6 +65,28 @@ class Media3PlaybackHandle(
     }
 
     private var surfaceView: SurfaceView? = null
+    // Analytics callbacks and holder lifecycle run on the application looper.
+    private var hdrFrameRendered = false
+    private var hdrSurfaceSinceMs = 0L
+    private fun resetHdrFrameEvidence() {
+        hdrFrameRendered = false
+        hdrSurfaceSinceMs = SystemClock.elapsedRealtime()
+    }
+    private val hdrSurfaceCallback = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {
+            if (surfaceView?.holder === holder) resetHdrFrameEvidence()
+        }
+        override fun surfaceDestroyed(holder: SurfaceHolder) {
+            if (surfaceView?.holder === holder) resetHdrFrameEvidence()
+        }
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+    }
+    private val hdrFrameEvidence = object : AnalyticsListener {
+        override fun onRenderedFirstFrame(eventTime: AnalyticsListener.EventTime, output: Any, renderTimeMs: Long) {
+            val surface = surfaceView?.holder?.surface ?: return
+            if (surface.isValid && output === surface && renderTimeMs >= hdrSurfaceSinceMs) hdrFrameRendered = true
+        }
+    }
     private var released = false
     private var frameDropGeneration = 0
     private var frameDropCounters: DecoderCounters? = null
@@ -140,6 +165,7 @@ class Media3PlaybackHandle(
             hdrOutput.discontinuity()
         }
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            resetHdrFrameEvidence()
             frameStepCursorUs = null
             frameTimeline.clear()
         }
@@ -151,20 +177,34 @@ class Media3PlaybackHandle(
             frameDropGeneration++
             hdrOutput.discontinuity()
         }
-        override fun onPlaybackStateChanged(playbackState: Int) { frameDropGeneration++ }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            frameDropGeneration++
+            if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) resetHdrFrameEvidence()
+        }
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) resetHdrFrameEvidence()
+        }
     }
     init {
         handles[player] = WeakReference(this)
         player.addListener(conversionListener)
+        player.addAnalyticsListener(hdrFrameEvidence)
         player.setVideoFrameMetadataListener(frameListener)
     }
     internal fun attachVideoView(view: SurfaceView) {
-        surfaceView = view
+        if (surfaceView !== view) {
+            surfaceView?.holder?.removeCallback(hdrSurfaceCallback)
+            resetHdrFrameEvidence()
+            surfaceView = view
+            view.holder.addCallback(hdrSurfaceCallback)
+        }
         hdrOutput.attach(view)
     }
     internal fun detachVideoView(view: SurfaceView?) {
         if (surfaceView !== view) return
+        surfaceView?.holder?.removeCallback(hdrSurfaceCallback)
         surfaceView = null
+        resetHdrFrameEvidence()
         frameStepCursorUs = null
         frameTimeline.clear()
         hdrOutput.detach()
@@ -185,11 +225,24 @@ class Media3PlaybackHandle(
         return hdrOutput.update(request, eligible, format?.width ?: 0, format?.height ?: 0, format?.frameRate ?: 0f,
             playing = state == Player.STATE_READY && player.isPlaying && !PlaybackOutputTransition.active())
     }
-    override fun uiHdrStandard(): HdrStandard? = when {
-        released || player.playerError != null || outputError != null -> null
-        hdrOutput.active && player.playbackState in setOf(Player.STATE_READY, Player.STATE_BUFFERING) -> HdrStandard.HDR10
-        player.playbackState == Player.STATE_READY -> HdrSupport.sourceStandard(player.videoFormat)
-        else -> null
+    override fun uiHdrStandard(): HdrStandard? {
+        if (released || waitingForPreviousRelease || player.playerError != null ||
+            outputError != null || expectedVideoFailed ||
+            C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes ||
+            !player.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) return null
+        val surface = surfaceView?.holder?.surface?.takeIf { it.isValid } ?: return null
+        val state = player.playbackState
+        if (state != Player.STATE_READY && state != Player.STATE_BUFFERING) return null
+        // The app conversion path confirms a submitted PQ frame itself.
+        if (hdrOutput.active) return HdrStandard.HDR10
+        if (!hdrFrameRendered || hdrOutput.ownsSurface) return null
+        val probe = com.ambient.tv.ui.player.backend.VulkanNativeProbe
+        if (!probe.available) return null
+        val dataSpace = runCatching { probe.dataSpace(surface) }.getOrDefault(0)
+        // The runtime Format describes INPUT. A stale producer tag cannot override
+        // a known SDR source during an adaptive or media item transition.
+        val source = HdrSupport.sourceStandard(player.videoFormat) ?: return null
+        return compatibleHdrTransfer(source, hdrSurfaceTransferStandard(dataSpace))
     }
     override fun sdrToHdrPath(): com.ambient.tv.ui.display.SdrToHdrPath {
         val format = player.videoFormat
@@ -347,6 +400,7 @@ class Media3PlaybackHandle(
         cleanup { Media3GaplessQueue.released(player) }
         cleanup { Media3ResumePrimer.release(player) }
         cleanup { player.removeListener(conversionListener) }
+        cleanup { player.removeAnalyticsListener(hdrFrameEvidence) }
         cleanup { player.clearVideoFrameMetadataListener(frameListener) }
         frameTimeline.clear()
         cleanup { hdrOutput.release() }

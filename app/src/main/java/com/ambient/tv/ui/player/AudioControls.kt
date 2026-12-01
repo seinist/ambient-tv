@@ -39,7 +39,9 @@ fun AudioControls(session: AudioSession, section: String? = null, onOpenSection:
         panelSection = section,
         onOpenSection = onOpenSection,
         delayScopeHint = if (session.titleScoped) stringResource(R.string.audio_delay_title_scope) else null,
-        forcedChannelsFailed = session.forcedChannelsFailed || session.forceStereoPcm,
+        forcedChannelsFailed = session.forcedChannelsFailed,
+        forceStereoPcm = session.forceStereoPcm,
+        rejectedCodecs = session.codecRejects.snapshot(),
     )
     session.warning?.let { ImageHint(stringResource(R.string.audio_rejected, it)) }
     if (session.outputPlan().pcmLimitFallback) ImageHint(stringResource(R.string.audio_vlc_pcm_limit_fallback))
@@ -87,11 +89,13 @@ internal fun AudioProfileEditor(
     onOpenSection: ((String) -> Unit)? = null,
     /** Player only: forced PCM channels/passthrough or the stereo retry was rejected for this playback. */
     forcedChannelsFailed: Boolean = false,
+    forceStereoPcm: Boolean = false,
+    rejectedCodecs: Set<String> = emptySet(),
 ) {
     val o = settings.currentForRoute(route.profile)
     // Forcing widens what the editor offers: "Passthrough erzwingen" adds Dolby/DTS.
     val forcedRoute = route.forcedBy(o)
-    val codecs = visibleBitstreamCodecs(forcedRoute).filter { it !in AudioCodecRejects.snapshot() }
+    val codecs = visibleBitstreamCodecs(forcedRoute).filter { it !in rejectedCodecs }
     if (!flatLive || panelSection == null) {
         SettingsSectionHeader(stringResource(R.string.settings_playback_section_device_profile))
         ImageChoice(R.string.audio_profile, settings.selectedProfile, listOf(
@@ -119,12 +123,12 @@ internal fun AudioProfileEditor(
     var group by remember(backend, flatLive) { mutableStateOf("output") }
     val dspSuspended = (actualPlan ?: planAudioOutput(
         o, sourceCodec, route, backend, sourcePassthrough,
-        rejectedCodecs = AudioCodecRejects.snapshot(),
+        rejectedCodecs = rejectedCodecs,
         sourceChannels = sourceChannels,
     )).let { it.encoded && !it.applyDsp }
     val liveVisibility = if (flatLive) playerPanelAudioVisibility(
         supportsNight = supportsNight,
-        routeOffersBitstream = routeOffersBitstream(forcedRoute.passthrough, AudioCodecRejects.snapshot()),
+        routeOffersBitstream = routeOffersBitstream(forcedRoute.passthrough, rejectedCodecs),
         engine = backend,
         dspSuspended = dspSuspended,
     ) else null
@@ -162,7 +166,7 @@ internal fun AudioProfileEditor(
         "output" -> {
             SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_output))
             val summary = audioRouteSummary(route, o, o.permitsBitstream(sourcePassthrough), sourceChannels,
-                forcedChannelsFailed, AudioCodecRejects.snapshot())
+                forcedChannelsFailed, rejectedCodecs, plan = actualPlan, forceStereoPcm = forceStereoPcm)
             ImageHint(stringResource(R.string.audio_route_output) + ": " + audioRouteSummaryText(summary))
             if (summary.stereoMixHint) ImageHint(stringResource(R.string.audio_route_stereo_mix_hint))
             // Media3 checks the sink itself and cannot force formats; MPV and VLC can.
@@ -210,7 +214,7 @@ internal fun AudioProfileEditor(
                 } else AudioCodecRows(codecs, o, change)
                 ImageHint(stringResource(R.string.audio_dts_fallback_hint))
             }
-            BitstreamRouteHint(route)
+            BitstreamRouteHint(route, rejectedCodecs)
             if (backend == "vlc") ImageHint(stringResource(R.string.audio_vlc_output_hint))
             val ac3Options = withUnsupportedAudio(o, "ac3")
             val ac3Unavailable = when {
@@ -234,7 +238,7 @@ internal fun AudioProfileEditor(
             ImageHint(stringResource(R.string.audio_unsupported_hint))
             if (unsupported == "ac3" && ac3Unavailable != null) ImageHint(stringResource(ac3Unavailable))
             val planned = actualPlan ?: planAudioOutput(o, sourceCodec, route, backend, sourcePassthrough,
-                rejectedCodecs = AudioCodecRejects.snapshot(), sourceChannels = sourceChannels)
+                rejectedCodecs = rejectedCodecs, sourceChannels = sourceChannels)
             if (sourceCodec != null) ImageHint(outputModeLabel(planned.mode))
         }
         "codecs" -> {
@@ -243,12 +247,12 @@ internal fun AudioProfileEditor(
                 AudioCodecRows(codecs, o, change)
             }
             ImageHint(stringResource(R.string.audio_dts_fallback_hint))
-            BitstreamRouteHint(route)
+            BitstreamRouteHint(route, rejectedCodecs)
         }
         "sound", "eq" -> {
             val suspended = (actualPlan ?: planAudioOutput(
                 o, sourceCodec, route, backend, sourcePassthrough,
-                rejectedCodecs = AudioCodecRejects.snapshot(),
+                rejectedCodecs = rejectedCodecs,
                 sourceChannels = sourceChannels,
             )).let { it.encoded && !it.applyDsp }
             if (suspended) ImageHint(stringResource(R.string.audio_requires_pcm))
@@ -385,8 +389,8 @@ internal fun bitstreamRouteSummary(route: AudioRouteCapabilities, rejected: Set<
 }
 
 @Composable
-private fun BitstreamRouteHint(route: AudioRouteCapabilities) {
-    val summary = bitstreamRouteSummary(route, AudioCodecRejects.snapshot())
+private fun BitstreamRouteHint(route: AudioRouteCapabilities, rejectedCodecs: Set<String>) {
+    val summary = bitstreamRouteSummary(route, rejectedCodecs)
     if (summary.confirmed.isEmpty()) {
         ImageHint(stringResource(R.string.audio_route_none))
         return

@@ -113,7 +113,8 @@ jobs:
             --input "$fixture/input.txt" --options "$fixture/options.txt" \
             --runtime "$runtime" --frames "$FRAMES" --output "$work/training" --training
           python3 scripts/core_pgo.py merge --llvm-profdata "$bin/llvm-profdata" \
-            --directory "$work/trained" --report "$work/report/build.json" "$work"/training/*.profraw
+            --directory "$work/trained" --report "$work/report/build.json" \
+            --training-receipt "$work/training/metadata.json" "$work"/training/*.profraw
       - uses: actions/upload-artifact@v7
         with:
           name: pgo-${{ inputs.core }}-${{ inputs.abi }}

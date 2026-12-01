@@ -1,7 +1,6 @@
 package com.ambient.tv.games
 
 import android.content.Context
-import androidx.core.util.AtomicFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -11,12 +10,19 @@ import javax.inject.Singleton
 @Singleton
 class GameStorage @Inject constructor(@ApplicationContext private val context: Context) {
     private val root: File get() = File(context.filesDir, "games")
+    private val files by lazy { GameSaveFileIO(context.filesDir) }
+
+    private fun saveKey(game: PreparedGame): String = game.saveKey.also {
+        // Preserve existing opaque save namespaces; only reject unsafe path components.
+        require(it.isNotEmpty() && it.length <= 200 && it != "." && it != ".." &&
+            it.none { c -> c == '/' || c == '\\' || c.isISOControl() }) { "Invalid game save key" }
+    }
 
     /** RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: BIOS and core data. */
-    val systemDirectory: File get() = File(root, "system").also { it.mkdirs() }
+    val systemDirectory: File get() = files.directory(File(root, "system"))
 
     /** RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY for cores that write their own files. */
-    val savesDirectory: File get() = File(root, "saves").also { it.mkdirs() }
+    val savesDirectory: File get() = files.directory(File(root, "saves"))
 
     /**
      * A RomM game keeps its data apart from the local games, per server: firmware comes from the
@@ -24,50 +30,43 @@ class GameStorage @Inject constructor(@ApplicationContext private val context: C
      */
     fun remoteRoot(serverKey: String): File {
         require(serverKey.matches(Regex("[0-9a-f]{12}"))) { "Invalid server key" }
-        return File(context.filesDir, "romm/$serverKey")
+        return files.directory(File(context.filesDir, "romm/$serverKey"))
     }
 
     /** RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY for [game]: the shared one, or its RomM server's. */
     fun systemDirectory(game: PreparedGame): File =
-        game.remote?.let { File(remoteRoot(it.serverKey), "system").also { it.mkdirs() } } ?: systemDirectory
+        game.remote?.let { files.directory(File(remoteRoot(it.serverKey), "system")) } ?: systemDirectory
 
     /** RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY for [game]. */
     fun savesDirectory(game: PreparedGame): File =
         game.remote?.let { remoteSavesDirectory(it.serverKey) } ?: savesDirectory
 
     /** The save folder the cores get for every game of one RomM server. */
-    fun remoteSavesDirectory(serverKey: String): File = File(remoteRoot(serverKey), "saves").also { it.mkdirs() }
+    fun remoteSavesDirectory(serverKey: String): File = files.directory(File(remoteRoot(serverKey), "saves"))
 
     /** Save states of one game (see GameStateStore). */
-    fun statesDirectory(game: PreparedGame): File = (game.remote?.let { File(remoteRoot(it.serverKey), "states/${game.saveKey}") }
-        ?: File(root, "states/${game.saveKey}")).also { it.mkdirs() }
-
-    fun sramFile(game: PreparedGame): File = File(savesDirectory(game), "${game.saveKey}.srm")
-
-    fun read(file: File): ByteArray? = runCatching {
-        file.takeIf { it.isFile && it.length() in 1..MAX_READ_BYTES }?.readBytes()
-    }.getOrNull()
-
-    /**
-     * AndroidX writes a separate file before publishing, including on Android 10 where
-     * platform AtomicFile writes into the visible file. Readers keep the complete old
-     * save until publication; callers must still serialize writes to the same path.
-     */
-    fun write(file: File, bytes: ByteArray) {
-        if (bytes.isEmpty()) return
-        file.parentFile?.mkdirs()
-        val atomic = AtomicFile(file)
-        val out = atomic.startWrite()
-        try {
-            out.write(bytes)
-            atomic.finishWrite(out)
-        } catch (error: Exception) {
-            atomic.failWrite(out)
-            throw error
-        }
+    fun statesDirectory(game: PreparedGame): File {
+        val key = saveKey(game)
+        return files.directory(game.remote?.let { File(remoteRoot(it.serverKey), "states/$key") }
+            ?: File(root, "states/$key"))
     }
 
-    private companion object {
-        const val MAX_READ_BYTES = 64L * 1024 * 1024
-    }
+    fun sramFile(game: PreparedGame): File = File(savesDirectory(game), "${saveKey(game)}.srm")
+
+    fun read(file: File, maxBytes: Long = GameSaveFileIO.MAX_BYTES): ByteArray? = files.read(file, maxBytes)
+
+    internal fun stat(file: File) = files.stat(file)
+
+    internal fun statStrict(file: File) = files.statStrict(file)
+
+    internal fun matches(file: File, expected: java.nio.file.attribute.BasicFileAttributes?,
+                         bytes: ByteArray, check: () -> Unit): Boolean = files.matches(file, expected, bytes, check)
+
+    internal fun preflightWrite(vararg targets: File) = files.preflightWrite(targets.asList())
+
+    /** The old complete file remains visible until an atomic replacement succeeds. */
+    fun write(file: File, bytes: ByteArray) = files.write(file, bytes)
+
+    internal fun writeIfUnchanged(file: File, bytes: ByteArray, condition: () -> Boolean): Boolean =
+        files.writeIfUnchanged(file, bytes, condition)
 }

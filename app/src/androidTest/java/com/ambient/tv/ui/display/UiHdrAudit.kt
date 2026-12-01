@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -31,6 +32,80 @@ import java.io.File
 
 /** Exercises the production HDR UI on either an SDR TV emulator or a physical handset. */
 class UiHdrAudit(private val instrumentation: Instrumentation, private val log: (String) -> Unit) {
+    @androidx.annotation.RequiresApi(35)
+    private fun auditDirectArtworkShader() {
+        val input = android.graphics.Bitmap.createBitmap(
+            intArrayOf(0xff808080.toInt(), 0x80996633.toInt(), 0xff000000.toInt()), 3, 1,
+            android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val space = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.LINEAR_EXTENDED_SRGB)
+        val output = android.graphics.Bitmap.createBitmap(3, 1, android.graphics.Bitmap.Config.RGBA_F16, true, space)
+        val gain = 1.5f
+        try {
+            check(canLiftArtwork(input))
+            check(!canLiftArtwork(output)) { "Extended bitmap must retain native painter" }
+            val draw = DirectHdrArtworkPaint(input)
+            check(draw.draw(android.graphics.Canvas(output), 3, 1, gain, 1f))
+            fun linear(v: Int): Float {
+                val s = v / 255f
+                return if (s <= .04045f) s / 12.92f else
+                    Math.pow(((s + .055f) / 1.055f).toDouble(), 2.4).toFloat()
+            }
+            fun near(actual: Float, expected: Float) = check(kotlin.math.abs(actual - expected) < .02f) {
+                "Direct artwork patch expected $expected, got $actual"
+            }
+            val grey = output.getColor(0, 0)
+            near(grey.red(), linear(128) * gain); near(grey.green(), grey.red()); near(grey.alpha(), 1f)
+            val translucent = output.getColor(1, 0)
+            near(translucent.red(), linear(153) * gain)
+            near(translucent.green(), linear(102) * gain)
+            near(translucent.blue(), linear(51) * gain)
+            near(translucent.alpha(), 128 / 255f)
+            near(output.getColor(2, 0).red(), 0f)
+            // Gainmap images are decoded/drawn by the original painter, not sampled as SDR.
+            val map = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+            try {
+                input.setGainmap(android.graphics.Gainmap(map))
+                check(!canLiftArtwork(input))
+                input.setGainmap(null)
+            } finally { map.recycle() }
+            log("PASS API35+ direct HDR artwork shader: linear gain, alpha and HDR source preservation")
+        } finally { input.recycle(); output.recycle() }
+    }
+
+    @androidx.annotation.RequiresApi(36)
+    private fun auditLinearArtworkFilter() {
+        val space = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.LINEAR_EXTENDED_SRGB)
+        val bitmap = android.graphics.Bitmap.createBitmap(3, 1, android.graphics.Bitmap.Config.RGBA_F16, true, space)
+        try {
+            val shared = checkNotNull(uiHdrBitmapColorFilter(2f))
+            check(shared === uiHdrBitmapColorFilter(2f))
+            check(shared !== uiHdrBitmapColorFilter(1.5f))
+            check(uiHdrBitmapColorFilter(1f) == null)
+            val filter = shared.asAndroidColorFilter()
+            check(filter is android.graphics.RuntimeColorFilter) { "Linear artwork filter not available" }
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint().apply { colorFilter = filter }
+            fun patch(x: Int, r: Float, g: Float, b: Float, alpha: Float) {
+                paint.setColor(android.graphics.Color.pack(r, g, b, alpha, space))
+                canvas.drawRect(x.toFloat(), 0f, x + 1f, 1f, paint)
+            }
+            patch(0, .25f, .125f, .0625f, 1f)
+            patch(1, .6f, .4f, .2f, .5f)
+            patch(2, 1.25f, .6f, .2f, 1f)
+            fun near(actual: Float, expected: Float) = check(kotlin.math.abs(actual - expected) < .025f) {
+                "RGBA_F16 artwork patch expected $expected, got $actual"
+            }
+            val mid = bitmap.getColor(0, 0)
+            near(mid.red(), .5f); near(mid.green(), .25f); near(mid.blue(), .125f); near(mid.alpha(), 1f)
+            val alpha = bitmap.getColor(1, 0)
+            near(alpha.red(), 1.2f); near(alpha.green(), .8f); near(alpha.blue(), .4f); near(alpha.alpha(), .5f)
+            val hdr = bitmap.getColor(2, 0)
+            near(hdr.red(), 1.25f); near(hdr.green(), .6f); near(hdr.blue(), .2f); near(hdr.alpha(), 1f)
+            log("PASS linear RGBA_F16 artwork filter: midtone gain, alpha and existing HDR preservation (not HDMI proof)")
+        } finally { bitmap.recycle() }
+    }
+
     private fun <T> main(action: () -> T): T {
         var result: Result<T>? = null
         instrumentation.runOnMainSync { result = runCatching(action) }
@@ -115,6 +190,9 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
                 }
             }
             Thread.sleep(1_500)
+            // Color-patch tests are independent of whether the target is TV or handset.
+            if (android.os.Build.VERSION.SDK_INT >= 35) main { auditDirectArtworkShader() }
+            if (android.os.Build.VERSION.SDK_INT >= 36) main { auditLinearArtworkFilter() }
             if (!isTelevision(instrumentation.targetContext)) {
                 runHandheldHdrWindowProof(activity)
                 return
@@ -178,6 +256,118 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
                 check(requests.last() == null && hdr.sdrToHdrStatus == SdrToHdrStatus.OFF)
             }
             log("PASS root suspension, renderer handoff and disposal revoke the video conversion request")
+            val isolatedHdr = UiHdrState(activity.window)
+            val isolatedRequests = mutableListOf<SdrToHdrRequest?>()
+            val isolatedHandle = object : PlaybackHandle {
+                override fun updateSdrToHdr(request: SdrToHdrRequest?): SdrToHdrStatus {
+                    isolatedRequests += request
+                    return if (request == null) SdrToHdrStatus.OFF else SdrToHdrStatus.ACTIVE
+                }
+                override fun status() = PlaybackStatus()
+                override fun play() = Unit
+                override fun pause() = Unit
+                override fun seekTo(positionMs: Long) = Unit
+                override fun release() = Unit
+            }
+            var overlayComposed = false
+            try {
+                main {
+                    isolatedHdr.updateVideoConversion(isolatedHandle, SdrToHdrRequest(400, 0, 1), true)
+                    activity.setContent {
+                        CompositionLocalProvider(LocalUiHdrState provides isolatedHdr) {
+                            AmbientTvTheme(themeModeKey = "oled", uiScale = .8f) {
+                                val rootColor = androidx.tv.material3.MaterialTheme.colorScheme.primary
+                                val rootDensity = androidx.compose.ui.platform.LocalDensity.current
+                                com.ambient.tv.ui.theme.IndependentSdrPopupContent {
+                                    val localHdr = LocalUiHdrState.current
+                                    val popupColor = androidx.tv.material3.MaterialTheme.colorScheme.primary
+                                    val popupDensity = androidx.compose.ui.platform.LocalDensity.current
+                                    SideEffect {
+                                        check(localHdr == null)
+                                        check(rootColor == popupColor && rootDensity == popupDensity)
+                                        overlayComposed = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                instrumentation.waitForIdleSync()
+                main {
+                    check(overlayComposed && !isolatedHdr.suspended)
+                    check(isolatedRequests.size == 1 && isolatedRequests.last() != null)
+                    check(isolatedHdr.sdrToHdrStatus == SdrToHdrStatus.ACTIVE)
+                }
+                log("PASS isolated SDR popup preserves exact SDR palette, density and active video conversion request")
+                // Exercise both public popup overloads, not just the palette helper. A native
+                // Popup owns a separate ViewRoot and must not suspend the Activity conversion.
+                val popupMode = mutableIntStateOf(0)
+                val popupSeen = mutableListOf<Int>()
+                val popupDisposed = mutableListOf<Int>()
+                main {
+                    activity.setContent {
+                        CompositionLocalProvider(LocalUiHdrState provides isolatedHdr) {
+                            AmbientTvTheme(themeModeKey = "oled", uiScale = .8f) {
+                                val expected = androidx.tv.material3.MaterialTheme.colorScheme.primary
+                                val mode = popupMode.intValue
+                                val content: @Composable () -> Unit = {
+                                    val localHdr = LocalUiHdrState.current
+                                    val color = androidx.tv.material3.MaterialTheme.colorScheme.primary
+                                    SideEffect {
+                                        check(localHdr == null && color == expected)
+                                        if (mode !in popupSeen) popupSeen += mode
+                                    }
+                                    DisposableEffect(mode) { onDispose { popupDisposed += mode } }
+                                    Box(Modifier.size(64.dp).background(color))
+                                }
+                                Box(Modifier.fillMaxSize()) {
+                                    when (mode) {
+                                        1 -> UiResolutionPopup(
+                                            alignment = Alignment.Center,
+                                            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                                            content = content,
+                                        )
+                                        2 -> UiResolutionPopup(
+                                            popupPositionProvider = remember {
+                                                UiPopupAlignmentPositionProvider(Alignment.Center, androidx.compose.ui.unit.IntOffset.Zero)
+                                            },
+                                            properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+                                            content = content,
+                                        )
+                                        else -> Unit
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                fun awaitPopupState(label: String, ready: () -> Boolean) {
+                    repeat(100) {
+                        instrumentation.waitForIdleSync()
+                        if (main(ready)) return
+                        Thread.sleep(20)
+                    }
+                    error("Timed out waiting for $label")
+                }
+                for (mode in 1..2) {
+                    main { popupMode.intValue = mode }
+                    awaitPopupState("popup $mode composition") { mode in popupSeen }
+                    main {
+                        check(mode in popupSeen && !isolatedHdr.suspended)
+                        check(isolatedRequests.size == 1 && isolatedRequests.last() != null)
+                        check(isolatedHdr.sdrToHdrStatus == SdrToHdrStatus.ACTIVE)
+                        popupMode.intValue = 0
+                    }
+                    awaitPopupState("popup $mode disposal") { mode in popupDisposed }
+                    main {
+                        check(mode in popupDisposed)
+                        check(!isolatedHdr.suspended && isolatedRequests.size == 1)
+                    }
+                }
+                log("PASS actual native popup overloads preserve SDR palette and active video conversion through open/close")
+            } finally {
+                main { activity.setContent {}; isolatedHdr.reset() }
+            }
             checkNativeConversionOptions()
             com.ambient.tv.ui.player.SdrHdrOutputAudit(instrumentation, log).run(activity)
             com.ambient.tv.ui.player.auditSdrHdrShader(log)
@@ -293,7 +483,7 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
             Thread.sleep(1_100)
             main {
                 state.update(facts, "handset:$source:${display.mode.modeId}")
-                check(!state.failed && state.headroom == UI_HDR_HEADROOM_CAP) {
+                check(!state.failed && state.headroom == minOf(checkNotNull(facts.headroom), UI_HDR_HEADROOM_CAP) && state.requestedWindowHeadroom == UI_HDR_HEADROOM_CAP) {
                     "HDR controller did not activate: failed=${state.failed} headroom=${state.headroom} " +
                         "windowColorMode=${activity.window.colorMode} facts=$facts"
                 }
@@ -324,7 +514,7 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
             Thread.sleep(1_100)
             main {
                 state.update(facts, "handset:$source:${display.mode.modeId}")
-                check(state.headroom == UI_HDR_HEADROOM_CAP && activity.window.colorMode == ActivityInfo.COLOR_MODE_HDR)
+                check(state.headroom == minOf(checkNotNull(facts.headroom), UI_HDR_HEADROOM_CAP) && state.requestedWindowHeadroom == UI_HDR_HEADROOM_CAP && activity.window.colorMode == ActivityInfo.COLOR_MODE_HDR)
                 state.update(facts.copy(automatic = false), null)
                 check(state.headroom == 1f && activity.window.colorMode == ActivityInfo.COLOR_MODE_DEFAULT)
             }

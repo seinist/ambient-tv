@@ -68,11 +68,12 @@ internal fun InputArtwork.withConsoleVector(systemId: String, variant: String = 
         "x" to ControllerKeyAnchor(58.14f, 22.62f, 4.3f, 6.7f),
         "y" to ControllerKeyAnchor(49.38f, 17.45f, 6.7f, 4.3f),
     ))
-    "wii" -> if (variant == "nunchuk") this else withControllerVector(
+    "wii" -> if (variant == "gamecube") withConsoleVector("gamecube")
+    else if (variant !in setOf("", "remote")) this else withControllerVector(
         "wii", directionAnchors(32f, 10.48f, 2.25f, 2.4f) + mapOf(
             "a" to ControllerKeyAnchor(32f, 20f, 5f),
-            "l" to ControllerKeyAnchor(32f, 47.18f, 3.4f), // 1
-            "r" to ControllerKeyAnchor(32f, 52.88f, 3.4f), // 2
+            "x" to ControllerKeyAnchor(32f, 47.18f, 3.4f), // 1
+            "y" to ControllerKeyAnchor(32f, 52.88f, 3.4f), // 2
             // B is on the back; +/- are tiny front buttons. None are placed over the speaker.
         ),
     )

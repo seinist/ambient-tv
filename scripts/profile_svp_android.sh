@@ -14,10 +14,12 @@ case "$abi" in
     x86_64) target=x86_64-linux-android;;
     *) echo "Unsupported ABI: $abi" >&2; exit 2;;
 esac
+# Match production build admission: even an empty encoded variable would
+# take precedence over RUSTFLAGS and suppress profile-generation flags.
+[[ -z "${CARGO_ENCODED_RUSTFLAGS+x}" ]] || { echo "Profiling requires unencoded RUSTFLAGS" >&2; exit 2; }
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}/ndk/30.0.16248370}"
 RUSTC_BIN="$(rustup which --toolchain stable rustc)"
 export PATH="$(dirname "$RUSTC_BIN"):$HOME/.cargo/bin:$PATH"
-[[ -z "${CARGO_ENCODED_RUSTFLAGS:-}" ]] || { echo "Profiling requires unencoded RUSTFLAGS" >&2; exit 2; }
 adb=(adb)
 [[ -z "$serial" ]] || adb+=(-s "$serial")
 "${adb[@]}" get-state >/dev/null

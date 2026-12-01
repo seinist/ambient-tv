@@ -1,7 +1,11 @@
 package com.ambient.tv.games
 
+import android.content.Context
 import com.ambient.tv.BuildConfig
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -11,11 +15,9 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.io.IOException
-import java.security.KeyFactory
 import java.security.MessageDigest
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,11 +45,32 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
     ;
 
     companion object {
-        val regular = listOf(AUTO, AMBIENT, BUILDBOT, OPTIMIZED, OPTIMIZED_A57, CITRA_ARM64_JIT, YABAUSE_ARM64_JIT)
-        val publicExperiments = listOf(OPTIMIZED, OPTIMIZED_A57, CITRA_ARM64_JIT, YABAUSE_ARM64_JIT)
+        /** Three performance types; AUTO is policy and BUILDBOT is a separate origin. */
+        val publicVariants = listOf(AMBIENT, OPTIMIZED, OPTIMIZED_A57)
+        val regular = listOf(AUTO) + publicVariants + BUILDBOT
+        val publicExperiments = publicVariants.drop(1)
+        /** Includes archived slots for accounting/removal, never for public selection. */
+        val storageSources = listOf(AUTO, BUILDBOT) + entries.filter { it.experimentalProfile != null }
 
         fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: AUTO
+
+        /** Read old persisted public selections without conflating unknown keys with AUTO. */
+        fun storedSelection(key: String?): GameCoreSource? =
+            entries.firstOrNull { it.key == key }?.publicReplacement()
     }
+
+    /** Retain legacy enum keys for binary origins/rollback, not public selection. */
+    fun publicReplacement(): GameCoreSource = when (this) {
+        CITRA_ARM64_JIT, YABAUSE_ARM64_JIT, HOTPATHS, O3, THINLTO, O3_THINLTO,
+        PICODRIVE_SH2, SNES_THREADED -> OPTIMIZED
+        TUNE_A57 -> OPTIMIZED_A57
+        else -> this
+    }
+
+    /** Playback preference can fall back to another public type, not another emulator. */
+    fun supportsPlaybackPreference(core: GameCore, abi: String): Boolean =
+        if (publicReplacement() in publicExperiments) preferredSources(core, abi).isNotEmpty()
+        else supportsCore(core, abi)
 
     /** Selectable concrete variants share one capability check regardless of release channel. */
     fun supportsCore(core: GameCore, abi: String): Boolean =
@@ -56,14 +79,15 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
 
     /** Ordered signed preferences; optionally consider an already installed buildbot as the last resort. */
     fun preferredSources(core: GameCore, abi: String, includeInstalledBuildbot: Boolean = false): List<GameCoreSource> {
-        val candidates = when (this) {
+        val preference = publicReplacement()
+        val candidates = when (preference) {
             OPTIMIZED_A57 -> listOf(OPTIMIZED_A57, OPTIMIZED, AMBIENT)
             OPTIMIZED -> listOf(OPTIMIZED, AMBIENT)
-            CITRA_ARM64_JIT, YABAUSE_ARM64_JIT -> listOf(this, OPTIMIZED, AMBIENT)
-            else -> listOf(this)
+            else -> listOf(preference)
         }
-        val signed = candidates.filter { it.experimentalProfile == null || it.supportsExperiment(core, abi) }
-        return if (includeInstalledBuildbot && this in publicExperiments) signed + BUILDBOT else signed
+        val signed = candidates.filter { it.supportsCore(core, abi) }
+        return if (includeInstalledBuildbot && preference in publicExperiments && BUILDBOT.supportsCore(core, abi))
+            signed + BUILDBOT else signed
     }
 
     /** Settings must not advertise an ARM64-only profile on a 32-bit process. */
@@ -105,7 +129,7 @@ data class GameCoreExperiment(val coreId: String, val source: GameCoreSource) {
         fun fromSelectionKey(key: String): GameCoreExperiment? {
             val coreId = key.substringBefore(':', "").takeIf(String::isNotEmpty) ?: return null
             val source = GameCoreSource.entries.firstOrNull { it.key == key.substringAfter(':', "") } ?: return null
-            return GameCoreExperiment(coreId, source)
+            return GameCoreExperiment(coreId, source.publicReplacement())
         }
 
         fun fromKey(key: String): GameCoreExperiment? {
@@ -139,16 +163,25 @@ class GameCoreSignatureException(message: String) : IOException(message)
  * checked against the manifest's SHA-256 before it is installed.
  */
 @Singleton
-class GameCoreChannel @Inject constructor() {
-    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) {
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
+        .followSslRedirects(false).build()
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
-    private data class VerifiedRelease(val manifest: GameCoreManifest, val assets: Map<String, String>)
-    private var cachedReleases = emptyList<Release>()
+    private data class CachedRelease(val tag: String, val prerelease: Boolean, val published: java.time.Instant, val assets: Set<String>)
+    private var cachedReleases = emptyList<CachedRelease>()
     private var cachedAt = 0L
-    private val verified = mutableMapOf<String, VerifiedRelease>()
-    private data class CachedIndex(val checkedAt: Long, val manifest: GameCoreManifest?)
+    private val verified = CoreVerifiedManifestCache<Map<String, GameCoreBuild>>()
+    private data class VerifiedIndex(val tag: String, val created: String, val digest: String,
+        val builds: Map<String, GameCoreBuild>)
+    private data class CachedIndex(val checkedAt: Long, val index: VerifiedIndex?)
     private val channelIndices = mutableMapOf<String, CachedIndex>()
+    // Scope the ledger to the exact repository and pinned trust key. Do not restore it
+    // from a device backup or silently reset it after a process restart.
+    private val indexRevisions = CoreIndexRevisionGuard(store = FileCoreIndexRevisionStore(
+        File(context.noBackupFilesDir, "core-index-revisions-" + sha256(
+            (BuildConfig.CORES_REPO + "\n" + BuildConfig.CORES_PUBLIC_KEY).toByteArray(Charsets.UTF_8))),
+    ))
 
     /** False in builds without the public key: the channel then never answers. */
     val available: Boolean get() = BuildConfig.CORES_PUBLIC_KEY.isNotBlank()
@@ -157,21 +190,23 @@ class GameCoreChannel @Inject constructor() {
 
     /** Resolve partial experimental releases per core and ABI; never mix channels. */
     suspend fun build(core: GameCore, abi: String, source: GameCoreSource = GameCoreSource.AMBIENT): Download? = lock.withLock {
-        if (!available) return@withLock null
+        if (!available || source == GameCoreSource.BUILDBOT || !source.supportsCore(core, abi) ||
+            abi !in GameCoreManager.BUILDBOT_ABIS) return@withLock null
         withContext(Dispatchers.IO) {
             val profile = source.experimentalProfile ?: "baseline"
+            // Historical slots remain manageable, but retired channels are never downloaded.
+            if (profile !in indexedProfiles) return@withContext null
             if (profile in indexedProfiles) {
                 val now = System.currentTimeMillis()
                 val cached = channelIndices[profile]?.takeIf { now - it.checkedAt in 0L until CACHE_MS }
+                    ?.takeIf { matchesCurrentIndex(profile, it.index) }
                     ?: CachedIndex(now, fetchSignedIndex(profile)).also { channelIndices[profile] = it }
-                cached.manifest?.let { manifest ->
-                    val build = manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
-                        ?: return@withContext null
-                    val expected = "$abi--${core.id}_libretro_android.so.zip"
-                    if (build.asset != expected || !build.sha256.matches(Regex("[0-9a-fA-F]{64}")) || build.size <= 0)
-                        throw GameCoreSignatureException("invalid indexed core manifest entry")
-                    return@withContext Download(build,
-                        "https://github.com/${BuildConfig.CORES_REPO}/releases/download/${manifest.tag}/${build.asset}", manifest.tag)
+                cached.index?.let { index ->
+                    val build = index.builds[coreManifestAssetName(core.id, abi)]
+                    currentCoroutineContext().ensureActive()
+                    if (!matchesCurrentIndex(profile, index))
+                        throw GameCoreSignatureException("Core channel index advanced during lookup")
+                    return@withContext build?.let { Download(it, releaseUrl(index.tag, it.asset), index.tag) }
                 }
                 // No index on older repositories/channels: use the legacy signed
                 // history path. Integrity/network failures never trigger fallback.
@@ -183,65 +218,96 @@ class GameCoreChannel @Inject constructor() {
                 // from an arbitrary page or a failed request.
                 cachedReleases = try {
                     fetchReleaseHistory(30)
-                } catch (_: MetadataLimitException) {
+                } catch (_: CoreMetadataLimitException) {
                     fetchReleaseHistory(10)
                 }
                 cachedAt = System.currentTimeMillis()
                 verified.clear()
             }
-            val candidates = cachedReleases.filter { !it.draft && matchesChannel(it.tag, it.prerelease, profile) }
-                .sortedByDescending { it.published.orEmpty() }
-            for (release in candidates) {
-                val expectedAsset = "$abi--${core.id}_libretro_android.so.zip"
+            val expectedAsset = "$abi--${core.id}_libretro_android.so.zip"
+            // History is already sorted at cache publication; filtering preserves tie order.
+            for (release in cachedReleases) {
+                currentCoroutineContext().ensureActive()
+                if (!matchesChannel(release.tag, release.prerelease, profile)) continue
                 // Only the signed manifest may establish that a core is absent.
                 val entry = verified[release.tag] ?: run {
-                    val assets = release.assets.associate { it.name to it.url }
-                    if (assets.size != release.assets.size) throw GameCoreSignatureException("duplicate release assets")
-                    val bytes = get(assets["manifest.json"] ?: throw GameCoreSignatureException("manifest missing"))
-                    val signature = get(assets["manifest.json.sig"] ?: throw GameCoreSignatureException("signature missing"))
-                    if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY)) throw GameCoreSignatureException("manifest signature invalid")
+                    val assets = release.assets
+                    if ("manifest.json" !in assets) throw GameCoreSignatureException("manifest missing")
+                    if ("manifest.json.sig" !in assets) throw GameCoreSignatureException("signature missing")
+                    val bytes = get(releaseUrl(release.tag, "manifest.json"))
+                    val signature = get(releaseUrl(release.tag, "manifest.json.sig"))
+                    val decodeContext = currentCoroutineContext()
                     val manifest = try {
-                        json.decodeFromString(GameCoreManifest.serializer(), bytes.decodeToString())
+                        json.decodeFromString(GameCoreManifest.serializer(),
+                            authenticateCoreManifestJson(bytes, signature, BuildConfig.CORES_PUBLIC_KEY, indexed = false) {
+                                decodeContext.ensureActive()
+                            })
                     } catch (_: kotlinx.serialization.SerializationException) {
                         throw GameCoreSignatureException("invalid signed manifest")
                     }
                     if (!matchesManifest(manifest, release.tag, profile)) throw GameCoreSignatureException("manifest channel mismatch")
-                    VerifiedRelease(manifest, assets).also { verified[release.tag] = it }
+                    indexCoreReleaseAssets(manifest.cores, assets, GameCoreBuild::asset) {
+                        decodeContext.ensureActive()
+                    }.also { verified.put(release.tag, it, bytes.size) }
                 }
-                val build = entry.manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
+                val build = entry[expectedAsset]
                 if (build == null) {
-                    if (expectedAsset in entry.assets) throw GameCoreSignatureException("core missing from signed manifest")
-                    if (profile == "baseline") return@withContext null
+                    if (profile == "baseline") {
+                        currentCoroutineContext().ensureActive()
+                        indexRevisions.checkMissing(profile)
+                        return@withContext null
+                    }
                     continue
                 }
-                if (build.asset != expectedAsset || !build.sha256.matches(Regex("[0-9a-fA-F]{64}")) || build.size <= 0)
-                    throw GameCoreSignatureException("invalid core manifest entry")
-                val url = entry.assets[build.asset] ?: throw GameCoreSignatureException("signed asset missing")
-                return@withContext Download(build, url, release.tag)
+                currentCoroutineContext().ensureActive()
+                indexRevisions.checkMissing(profile)
+                return@withContext Download(build, releaseUrl(release.tag, build.asset), release.tag)
             }
+            currentCoroutineContext().ensureActive()
+            indexRevisions.checkMissing(profile)
             null
         }
     }
 
+    private fun releaseUrl(tag: String, asset: String): String = try {
+        canonicalCoreReleaseUrl(BuildConfig.CORES_REPO, tag, asset)
+    } catch (_: IllegalArgumentException) {
+        throw GameCoreSignatureException("invalid core release identity")
+    }
+
     @Serializable private data class IndexEnvelope(val manifest: String, val signature: String)
 
-    private fun fetchSignedIndex(profile: String): GameCoreManifest? {
+    private fun matchesCurrentIndex(profile: String, index: VerifiedIndex?): Boolean =
+        indexRevisions.matchesCached(profile, index?.tag, index?.created, index?.digest)
+
+    private suspend fun fetchSignedIndex(profile: String): VerifiedIndex? {
         require(profile in indexedProfiles)
         val raw = try {
             get("https://raw.githubusercontent.com/${BuildConfig.CORES_REPO}/refs/heads/core-index-$profile/index.json", optional = true)
-        } catch (_: IndexNotFoundException) {
+        } catch (_: CoreIndexNotFoundException) {
+            currentCoroutineContext().ensureActive()
+            indexRevisions.checkMissing(profile)
             return null
         }
         try {
-            val envelope = json.decodeFromString(IndexEnvelope.serializer(), raw.decodeToString())
+            val decodeContext = currentCoroutineContext()
+            val envelope = json.decodeFromString(IndexEnvelope.serializer(),
+                decodeStrictCoreChannelJson(raw, CoreChannelJsonKind.INDEX_ENVELOPE) { decodeContext.ensureActive() })
             val bytes = java.util.Base64.getDecoder().decode(envelope.manifest)
             val signature = java.util.Base64.getDecoder().decode(envelope.signature)
-            if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY))
-                throw GameCoreSignatureException("channel index signature invalid")
-            val manifest = json.decodeFromString(GameCoreManifest.serializer(), bytes.decodeToString())
-            if (!validIndexedTag(manifest.tag, profile) || !matchesManifest(manifest, manifest.tag, profile))
+            val manifest = json.decodeFromString(GameCoreManifest.serializer(),
+                authenticateCoreManifestJson(bytes, signature, BuildConfig.CORES_PUBLIC_KEY, indexed = true) {
+                    decodeContext.ensureActive()
+                })
+            if (manifest.version != 1 || manifest.profile != profile || !validIndexedTag(manifest.tag, profile))
                 throw GameCoreSignatureException("channel index identity mismatch")
-            return manifest
+            val builds = validatedCoreManifestIndex(manifest.cores, profile) { decodeContext.ensureActive() }
+                ?: throw GameCoreSignatureException("channel index manifest entries invalid")
+            val digest = sha256(bytes)
+            currentCoroutineContext().ensureActive()
+            indexRevisions.accept(profile, manifest.tag, manifest.created, digest)
+            currentCoroutineContext().ensureActive()
+            return VerifiedIndex(manifest.tag, manifest.created, digest, builds)
         } catch (error: kotlinx.serialization.SerializationException) {
             throw GameCoreSignatureException("invalid signed channel index")
         } catch (error: IllegalArgumentException) {
@@ -249,50 +315,47 @@ class GameCoreChannel @Inject constructor() {
         }
     }
 
-    private fun fetchReleaseHistory(pageSize: Int): List<Release> {
-        val releases = mutableListOf<Release>()
+    private suspend fun fetchReleaseHistory(pageSize: Int): List<CachedRelease> {
+        val releases = mutableListOf<CachedRelease>()
+        val budget = CoreReleaseHistoryBudget()
+        val pageGuard = CoreReleaseHistoryPageGuard()
+        val context = currentCoroutineContext()
         for (page in 1..100) {
+            context.ensureActive()
             val batch = json.decodeFromString(ListSerializer(Release.serializer()),
-                get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page").decodeToString())
-            releases += batch
-            if (batch.size < pageSize) return releases
+                decodeStrictCoreChannelJson(
+                    get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page"),
+                    CoreChannelJsonKind.RELEASE_HISTORY) { context.ensureActive() })
+            context.ensureActive()
+            requireCoreHistoryPageSize(pageSize, batch.size)
+            pageGuard.observePage(pageSize, batch.map { it.tag }) { context.ensureActive() }
+            for (release in batch) {
+                context.ensureActive()
+                if (release.draft || indexedProfiles.none { matchesChannel(release.tag, release.prerelease, it) }) continue
+                val published = requireCoreReleasePublished(release.published)
+                val assets = budget.compactAssets(release.tag, release.assets.asSequence().map { it.name }, release.published) {
+                    context.ensureActive()
+                }
+                releases += CachedRelease(release.tag, release.prerelease, published, assets)
+            }
+            context.ensureActive()
+            if (batch.size < pageSize) {
+                val sorted = releases.sortedByDescending { it.published }
+                context.ensureActive()
+                return sorted
+            }
         }
         throw IOException("Core release history exceeds supported search limit")
     }
 
-    private class MetadataLimitException : IOException("Core channel metadata exceeds limit")
-
-    /** Release-list and signature files are untrusted until the manifest signature is verified. */
-    private class IndexNotFoundException : IOException("Core channel index not found")
-
-    private fun get(url: String, optional: Boolean = false): ByteArray {
+    private suspend fun get(url: String, optional: Boolean = false): ByteArray {
         val builder = Request.Builder().url(url).header("Accept", "application/octet-stream, application/json")
         if (optional) builder.header("Cache-Control", "no-cache")
-        val request = builder.build()
-        http.newCall(request).execute().use { response ->
-            if (optional && response.code == 404) throw IndexNotFoundException()
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body
-            if (body.contentLength() > MAX_METADATA_BYTES)
-                throw MetadataLimitException()
-            val result = java.io.ByteArrayOutputStream()
-            body.byteStream().use { input ->
-                val buffer = ByteArray(16 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    if (result.size().toLong() + n > MAX_METADATA_BYTES)
-                        throw MetadataLimitException()
-                    result.write(buffer, 0, n)
-                }
-            }
-            return result.toByteArray()
-        }
+        return awaitCoreMetadata(http.newCall(builder.build()), MAX_METADATA_BYTES, optional)
     }
 
     @Serializable private data class Asset(
         val name: String,
-        @SerialName("browser_download_url") val url: String,
     )
     @Serializable private data class Release(
         @SerialName("tag_name") val tag: String,
@@ -303,9 +366,9 @@ class GameCoreChannel @Inject constructor() {
     )
 
     companion object {
-        internal val indexedProfiles = setOf("baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit")
+        internal val indexedProfiles = setOf("baseline", "optimized", "optimized-a57")
         internal fun validIndexedTag(tag: String, profile: String): Boolean =
-            profile in indexedProfiles && tag.matches(Regex("[a-z0-9-]{1,160}")) &&
+            profile in indexedProfiles && validCoreReleaseTag(tag) &&
                 matchesChannel(tag, profile != "baseline", profile)
 
         internal fun matchesChannel(tag: String, prerelease: Boolean, profile: String): Boolean =
@@ -313,21 +376,15 @@ class GameCoreChannel @Inject constructor() {
             else prerelease && tag.startsWith("core-experiments-$profile--")
 
         internal fun matchesManifest(manifest: GameCoreManifest, tag: String, profile: String): Boolean =
-            manifest.version == 1 && manifest.tag == tag && manifest.profile == profile &&
-                manifest.cores.map { it.core to it.abi }.distinct().size == manifest.cores.size
+            manifest.version == 1 && validIndexedTag(tag, profile) && manifest.tag == tag && manifest.profile == profile &&
+                validCoreManifestEntries(manifest.cores, profile)
 
         private const val CACHE_MS = 30 * 60_000L
         private const val MAX_METADATA_BYTES = 8L * 1024 * 1024
 
         /** ECDSA P-256 / SHA-256 over [data] (signature DER, as openssl dgst -sign writes it). */
-        fun verify(data: ByteArray, signature: ByteArray, publicKeyBase64: String): Boolean = runCatching {
-            val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(java.util.Base64.getMimeDecoder().decode(publicKeyBase64)))
-            Signature.getInstance("SHA256withECDSA").run {
-                initVerify(key)
-                update(data)
-                verify(signature)
-            }
-        }.getOrDefault(false)
+        fun verify(data: ByteArray, signature: ByteArray, publicKeyBase64: String): Boolean =
+            verifyCoreChannelSignature(data, signature, publicKeyBase64)
 
         fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }

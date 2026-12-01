@@ -16,12 +16,22 @@ on:
       - 'scripts/tests/stage_woven_hevc_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
       - 'scripts/prepare_mpv_fel_libplacebo.py'
+      - 'scripts/prepare_mpv_placebo_fbo.py'
+      - 'scripts/tests/test_mpv_placebo_fbo.py'
       - 'scripts/prepare_ahb_field_reference.py'
       - 'scripts/mpv_patch_hash.sh'
+      - 'scripts/tests/test_mpv_runtime_stamp.py'
+      - 'scripts/mpv_runtime_stamp.sh'
+      - 'scripts/tests/test_mpv_build_mode.py'
+      - 'scripts/prepare_mpv_build_mode.py'
+      - 'scripts/tests/test_mpv_tarball_pins.sh'
+      - 'scripts/pin_mpv_deps.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_vlc*.py'
       - 'scripts/prepare_svp_sources.sh'
+      - 'scripts/restore_svp_mpv_sources.sh'
+      - 'scripts/tests/test_mpv_stage_restore.py'
       - 'scripts/build_svp_android.sh'
       - 'scripts/build_mpv_android.sh'
       - 'scripts/build_mpv_vulkan.sh'
@@ -30,9 +40,30 @@ on:
       - 'scripts/tests/test_svp_pgo_metadata.sh'
       - 'scripts/svp_dependency.py'
       - 'scripts/tests/test_svp_updates.py'
+      - 'scripts/tests/test_mpv_fel_*.py'
+      - 'scripts/tests/test_placebo_*.py'
+      - 'scripts/tests/test_mpv_android_geometry.py'
       - 'scripts/tests/test_svp_mesa.sh'
       - 'scripts/vendor_svp_licenses.sh'
       - 'gradle/external-versions.properties'
+      - 'scripts/tests/test_mpv_runtime_payload.py'
+      - 'scripts/tests/test_mpv_ndk_toolchain.py'
+      - 'scripts/tests/test_svp_shader_fingerprint.py'
+      - 'scripts/tests/test_svp_android_publication.py'
+      - 'scripts/tests/test_elf_page_alignment.py'
+      - 'scripts/tests/test_svp_resident_benchmark.py'
+      - 'scripts/mpv_ndk_toolchain.sh'
+      - 'scripts/check_elf_page_alignment.py'
+      - 'scripts/benchmark_svp_resident_android.sh'
+      - 'scripts/verify_mpv_runtime_elf.py'
+      - 'scripts/tests/test_mpv_runtime_elf.py'
+      - 'scripts/vlc_runtime_receipt.py'
+      - 'scripts/tests/test_vlc_runtime_receipt.py'
+      - 'scripts/test_frame_transport_device.sh'
+      - 'scripts/verify_ahb_field_qualification.py'
+      - 'scripts/tests/test_ahb_field_qualification.py'
+      - 'scripts/verify_frame_transport_apk.py'
+      - 'scripts/tests/test_frame_transport_apk.py'
       - '.github/workflows/svp-native.yml'
   push:
     branches: [main]
@@ -50,10 +81,18 @@ on:
       - 'scripts/tests/stage_woven_hevc_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
       - 'scripts/mpv_patch_hash.sh'
+      - 'scripts/tests/test_mpv_runtime_stamp.py'
+      - 'scripts/mpv_runtime_stamp.sh'
+      - 'scripts/tests/test_mpv_build_mode.py'
+      - 'scripts/prepare_mpv_build_mode.py'
+      - 'scripts/tests/test_mpv_tarball_pins.sh'
+      - 'scripts/pin_mpv_deps.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_vlc*.py'
       - 'scripts/prepare_svp_sources.sh'
+      - 'scripts/restore_svp_mpv_sources.sh'
+      - 'scripts/tests/test_mpv_stage_restore.py'
       - 'scripts/build_svp_android.sh'
       - 'scripts/build_mpv_android.sh'
       - 'scripts/build_mpv_vulkan.sh'
@@ -62,11 +101,42 @@ on:
       - 'scripts/tests/test_svp_pgo_metadata.sh'
       - 'scripts/svp_dependency.py'
       - 'scripts/tests/test_svp_updates.py'
+      - 'scripts/tests/test_mpv_fel_*.py'
+      - 'scripts/tests/test_placebo_*.py'
+      - 'scripts/tests/test_mpv_android_geometry.py'
       - 'scripts/tests/test_svp_mesa.sh'
       - 'scripts/vendor_svp_licenses.sh'
       - 'gradle/external-versions.properties'
+      - 'scripts/tests/test_mpv_runtime_payload.py'
+      - 'scripts/tests/test_mpv_ndk_toolchain.py'
+      - 'scripts/tests/test_svp_shader_fingerprint.py'
+      - 'scripts/tests/test_svp_android_publication.py'
+      - 'scripts/tests/test_elf_page_alignment.py'
+      - 'scripts/tests/test_svp_resident_benchmark.py'
+      - 'scripts/mpv_ndk_toolchain.sh'
+      - 'scripts/check_elf_page_alignment.py'
+      - 'scripts/benchmark_svp_resident_android.sh'
+      - 'scripts/prepare_mpv_fel_libplacebo.py'
+      - 'scripts/prepare_mpv_placebo_fbo.py'
+      - 'scripts/tests/test_mpv_placebo_fbo.py'
+      - 'scripts/prepare_ahb_field_reference.py'
+      - 'scripts/verify_mpv_runtime_elf.py'
+      - 'scripts/tests/test_mpv_runtime_elf.py'
+      - 'scripts/vlc_runtime_receipt.py'
+      - 'scripts/tests/test_vlc_runtime_receipt.py'
+      - 'scripts/test_frame_transport_device.sh'
+      - 'scripts/verify_ahb_field_qualification.py'
+      - 'scripts/tests/test_ahb_field_qualification.py'
+      - 'scripts/verify_frame_transport_apk.py'
+      - 'scripts/tests/test_frame_transport_apk.py'
       - '.github/workflows/svp-native.yml'
   workflow_dispatch:
+    inputs:
+      gpu_group:
+        description: 'Run only this software-Vulkan shard: math_motion, held_benchmark, shared_device, streaming or uploads (empty: the complete workflow)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -77,6 +147,7 @@ concurrency:
 
 jobs:
   native-portable:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.gpu_group == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -84,11 +155,35 @@ jobs:
       RUSTFLAGS: "-C target-feature=+ssse3"
     steps:
       - uses: actions/checkout@v5
+      - name: Install the host linker tools the cross-ABI ELF fixture requires
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends clang lld llvm
       - name: Verify source pin and updater integration
         run: |
           python3 scripts/svp_dependency.py
           bash scripts/tests/test_svp_pgo_metadata.sh
+          python3 -m unittest discover -s scripts/tests -p test_mpv_runtime_stamp.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_runtime_payload.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_ndk_toolchain.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_placebo_fbo.py
+          python3 -m unittest discover -s scripts/tests -p test_svp_shader_fingerprint.py
+          python3 -m unittest discover -s scripts/tests -p test_svp_android_publication.py
+          python3 -m unittest discover -s scripts/tests -p test_elf_page_alignment.py
+          # The cross-ABI fixture must execute, not silently skip for missing host tools.
+          command -v clang >/dev/null
+          command -v ld.lld >/dev/null
+          command -v llvm-readelf >/dev/null || command -v readelf >/dev/null
+          python3 -m unittest discover -s scripts/tests -p test_mpv_runtime_elf.py
+          python3 -m unittest discover -s scripts/tests -p test_vlc_runtime_receipt.py
+          python3 -m unittest discover -s scripts/tests -p test_svp_resident_benchmark.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_build_mode.py
+          bash scripts/tests/test_mpv_tarball_pins.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
+          python3 -m unittest discover -s scripts/tests -p 'test_mpv_fel_*.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_placebo_*.py'
+          python3 -m unittest discover -s scripts/tests -p test_mpv_android_geometry.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_stage_restore.py
           python3 -m unittest discover -s scripts/tests -p test_frame_transport_apk.py
       - name: Test independent Dolby reference inventory
         run: |
@@ -96,10 +191,15 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p test_dovi_external_rules.py
       - name: Validate MPV distribution build scripts
         run: |
-          for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh; do
+          for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh scripts/prepare_svp_sources.sh scripts/restore_svp_mpv_sources.sh; do
             bash -n "$script"
           done
-          python3 -m py_compile scripts/prepare_mpv_weave_vulkan.py scripts/prepare_ahb_field_reference.py scripts/prepare_mpv_fel_libplacebo.py scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py scripts/prepare_svp_mpv_fel.py
+          test -x scripts/prepare_svp_sources.sh
+          for player in mpv vlc; do
+            hash="$(scripts/prepare_svp_sources.sh --hash "$player")"
+            [[ "$hash" =~ ^[0-9a-f]{64}$ ]]
+          done
+          python3 -m py_compile scripts/prepare_mpv_weave_vulkan.py scripts/prepare_ahb_field_reference.py scripts/prepare_mpv_fel_libplacebo.py scripts/prepare_mpv_placebo_fbo.py scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py scripts/prepare_svp_mpv_fel.py
           test "$(grep -c '^for arch in ' scripts/build_mpv_vulkan.sh)" = 1
           test "$(grep -c '^    grep -q .*CONFIG_BWDIF_VULKAN_FILTER' scripts/build_mpv_vulkan.sh)" = 1
       - name: Test residual LUT and AHB evidence validation
@@ -145,16 +245,46 @@ jobs:
           }
           fetch_source mpv mpv-player/mpv "$mpv_pin" meson.build filters/user_filters.h filters/user_filters.c filters/f_enhancement_pair.c demux/stheader.h demux/demux_lavf.c \
             video/out/gpu/hwdec.h video/out/gpu/hwdec.c video/out/hwdec/hwdec_vulkan.c video/decode/vd_lavc.c video/out/vulkan/context.c \
-            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c player/command.c
+            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c player/command.c \
+            video/out/android_common.h video/out/android_common.c video/out/opengl/context_android.c video/out/vulkan/context_android.c video/out/gpu/context.h video/out/vo_gpu.c
+          # Commit only the fetched pinned source files, then apply the same
+          # base patches that overlap or precede the generated SVP staging.
+          git -C "$tmp/mpv" init -q
+          git -C "$tmp/mpv" add .
+          git -C "$tmp/mpv" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm pin
+          # Apply the real project HDR surface patch first, as the production series does.
+          (cd "$tmp/mpv" && git apply --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-egl-hdr-surface.patch" && git apply "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-egl-hdr-surface.patch")
+          (cd "$tmp/mpv" && git apply --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch" && git apply "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch" && git apply --reverse --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch")
+          (cd "$tmp/mpv" && git apply --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-mediacodec-frame-rate.patch" && git apply "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-mediacodec-frame-rate.patch")
           mkdir -p "$tmp/mpv/video/filter"
           fetch_source vlc videolan/vlc "$vlc_pin" modules/codec/Makefile.am modules/video_filter/Makefile.am src/video_output/video_output.c \
             modules/video_output/android/utils.h modules/codec/omxil/mediacodec.c modules/video_output/android/display.c modules/video_output/opengl/interop_aimage.c
+          source_digest() {
+            local dir="$1"
+            find "$dir" -path "$dir/.git" -prune -o -type f ! -name '.ambient-svp-previous.*.patch' -print0 |
+              sort -z | xargs -0 sha256sum | sha256sum
+          }
           for player in mpv vlc; do
             bash scripts/prepare_svp_sources.sh "$player" "$tmp/$player"
-            first="$(find "$tmp/$player" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
+            first="$(source_digest "$tmp/$player")"
             bash scripts/prepare_svp_sources.sh "$player" "$tmp/$player"
-            second="$(find "$tmp/$player" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
+            second="$(source_digest "$tmp/$player")"
             [[ "$first" == "$second" ]]
+          done
+          # Exercise recovery against the actual pinned MPV sources and
+          # complete generated SVP edits, not just the portable Git fixture.
+          baseline="$(source_digest "$tmp/mpv")"
+          git -C "$tmp/mpv" restore -- video/out/gpu/hwdec.c
+          bash scripts/prepare_svp_sources.sh mpv "$tmp/mpv"
+          [[ "$baseline" == "$(source_digest "$tmp/mpv")" ]]
+          git -C "$tmp/mpv" restore -- video/out/vo_gpu_next.c
+          rm "$tmp/mpv/.ambient-svp-stage"
+          bash scripts/prepare_svp_sources.sh mpv "$tmp/mpv"
+          [[ "$baseline" == "$(source_digest "$tmp/mpv")" ]]
+          [[ "$(find "$tmp/mpv" -maxdepth 1 -name '.ambient-svp-previous.*.patch' | wc -l)" -eq 2 ]]
+          for name in svp_vk_job_views.h svp_vk_pool_views.h; do
+            cmp "native/ambientsvp/include/$name" "$tmp/mpv/video/filter/$name"
+            cmp "native/ambientsvp/include/$name" "$tmp/mpv/video/out/hwdec/$name"
           done
       - name: Check independent HDR10+ numeric reference
         run: python3 native/ambientsvp/tests/hdr10plus_reference.py -v
@@ -173,7 +303,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [math_motion, held_benchmark, shared_device, streaming, uploads]
+        # A manual run may select one shard; every other trigger runs all of them.
+        group: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.gpu_group != '' && format('["{0}"]', inputs.gpu_group) || '["math_motion","held_benchmark","shared_device","streaming","uploads"]') }}
     env:
       RUSTFLAGS: "-C target-feature=+ssse3"
     steps:
@@ -184,6 +315,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan-dev
+          # Optional: test_svp_mesa.sh prints a backtrace for a crashing test when gdb exists.
+          sudo apt-get install -y --no-install-recommends gdb || true
       - name: Run Vulkan test shard
         env:
           XDG_RUNTIME_DIR: ${{ runner.temp }}
@@ -194,6 +327,7 @@ jobs:
           bash scripts/tests/test_svp_mesa.sh "${{ matrix.group }}"
 
   native-adapters:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.gpu_group == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -211,18 +345,40 @@ jobs:
           spirv-val --target-env vulkan1.1 "$RUNNER_TEMP/ahb_convert.spv"
           rustup target add --toolchain stable aarch64-linux-android
           RUSTFLAGS="" cargo +stable check --manifest-path native/ambientsvp/Cargo.toml --release --locked --target aarch64-linux-android --lib --tests
+      - name: Test MPV Vulkan job views and MediaCodec retry contracts
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/android"
+          # The host fixture calls no Android API; only the opaque window type is needed.
+          printf 'typedef struct ANativeWindow ANativeWindow;\n' > "$tmp/android/native_window.h"
+          jdk="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          for test in test_vk_job_views test_vk_pool_views test_mc_acquire_match test_mc_submit_retry test_mc_weave_key; do
+            cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+              -I native/ambientsvp/include -I "$tmp" -I "$jdk/include" -I "$jdk/include/linux" \
+              "native/ambientsvp/tests/$test.c" -o "$tmp/$test"
+            "$tmp/$test"
+          done
       - name: Validate isolated MPV hardware decoder header staging
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           python3 scripts/prepare_svp_mpv_mediacodec.py "$tmp" --headers-only
-          for name in svp_mpv_mediacodec.h svp_ahb_field_reference.h ambientsvp_android_vulkan.h ambientsvp_vulkan.h ambientsvp_quality.h; do
-            test -s "$tmp/video/out/hwdec/$name"
+          for name in svp_ahb_field_reference.h ambientsvp_android_vulkan.h ambientsvp_vulkan.h ambientsvp_quality.h \
+            svp_vk_job_views.h svp_vk_pool_views.h svp_mc_acquire_match.h svp_mc_submit_retry.h svp_mc_weave_key.h svp_mc_frame_storage.h; do
+            cmp "native/ambientsvp/include/$name" "$tmp/video/out/hwdec/$name"
           done
-          first="$(sha256sum "$tmp"/video/out/hwdec/*.h)"
+          for name in svp_mpv_mediacodec.h svp_avframe_reuse.h svp_mpv_hdr_metadata.h; do
+            cmp "native/ambientsvp/adapters/$name" "$tmp/video/out/hwdec/$name"
+          done
+          for name in hdr10plus_payload.h hdr10plus_spatial_geometry.h; do
+            cmp "native/vlc-aar/experimental/$name" "$tmp/video/out/hwdec/hdr10plus/$name"
+          done
+          first="$(find "$tmp/video/out/hwdec" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
           python3 scripts/prepare_svp_mpv_mediacodec.py "$tmp" --headers-only
-          [[ "$first" == "$(sha256sum "$tmp"/video/out/hwdec/*.h)" ]]
+          [[ "$first" == "$(find "$tmp/video/out/hwdec" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)" ]]
       - name: Cross-check MPV native Vulkan adapter against pinned FFmpeg headers
         if: ${{ !cancelled() }}
         run: |
@@ -300,6 +456,18 @@ jobs:
               --enable-decoder=hevc,av1 --enable-parser=h264,hevc --enable-bsf=dovi_rpu,h264_metadata,hevc_metadata > "$tmp/configure.log" 2>&1 || { cat "$tmp/configure.log"; exit 1; }
             make -j"$(nproc)" libavcodec/libavcodec.a libavutil/libavutil.a > "$tmp/build.log" 2>&1 || { tail -n 150 "$tmp/build.log"; exit 1; }
           )
+          cc -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -I "$tmp/ffmpeg" \
+            native/ambientsvp/tests/test_mpv_avframe_reuse.c "$tmp/ffmpeg/libavutil/libavutil.a" \
+            -pthread -lm -ldl -o "$tmp/test_mpv_avframe_reuse"
+          "$tmp/test_mpv_avframe_reuse"
+          cc -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -I "$tmp/ffmpeg" \
+            native/ambientmpv/tests/test_ffmpeg_image_copy.c "$tmp/ffmpeg/libavutil/libavutil.a" \
+            -pthread -lm -ldl -o "$tmp/test_ffmpeg_image_copy"
+          "$tmp/test_ffmpeg_image_copy"
+          cc -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -DSVP_TEST_REF_FAILURE -I "$tmp/ffmpeg" -I native/ambientsvp/include \
+            native/ambientsvp/tests/test_mc_frame_storage.c "$tmp/ffmpeg/libavutil/libavutil.a" \
+            -pthread -lm -ldl -Wl,--wrap=av_buffer_ref -o "$tmp/test_mc_frame_storage"
+          "$tmp/test_mc_frame_storage"
           grep -q '^#define CONFIG_DOVI_RPUENC 1$' "$tmp/ffmpeg/config.h"
           grep -q '^#define CONFIG_AV1_DECODER 1$' "$tmp/ffmpeg/config_components.h"
           cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -DAMBIENT_TEST_ENDPOINT_RPU -I "$tmp/ffmpeg" -I "$tmp/ffmpeg/libavcodec" \
@@ -353,9 +521,11 @@ jobs:
           mkdir "$tmp/placebo"
           tar -xzf "$tmp/placebo.tar.gz" --strip-components=1 -C "$tmp/placebo"
           python3 scripts/prepare_mpv_fel_libplacebo.py "$tmp/placebo"
-          before="$(sha256sum "$tmp/placebo/src/include/libplacebo/colorspace.h" "$tmp/placebo/src/include/libplacebo/utils/libav_internal.h" "$tmp/placebo/src/shaders/colorspace.c")"
+          python3 scripts/prepare_mpv_placebo_fbo.py "$tmp/placebo"
+          before="$(sha256sum "$tmp/placebo/src/include/libplacebo/colorspace.h" "$tmp/placebo/src/include/libplacebo/utils/libav_internal.h" "$tmp/placebo/src/shaders/colorspace.c" "$tmp/placebo/src/renderer.c")"
           python3 scripts/prepare_mpv_fel_libplacebo.py "$tmp/placebo"
-          [[ "$before" == "$(sha256sum "$tmp/placebo/src/include/libplacebo/colorspace.h" "$tmp/placebo/src/include/libplacebo/utils/libav_internal.h" "$tmp/placebo/src/shaders/colorspace.c")" ]]
+          python3 scripts/prepare_mpv_placebo_fbo.py "$tmp/placebo"
+          [[ "$before" == "$(sha256sum "$tmp/placebo/src/include/libplacebo/colorspace.h" "$tmp/placebo/src/include/libplacebo/utils/libav_internal.h" "$tmp/placebo/src/shaders/colorspace.c" "$tmp/placebo/src/renderer.c")" ]]
           grep -q 'dst->residual_limit = coef_scale_d \* src->vdr_in_max;' "$tmp/placebo/src/include/libplacebo/utils/libav_internal.h"
           # The pinned header config is generated by Meson in actual builds.
           # Generate only the public syntax fixture, without building libplacebo.
@@ -403,7 +573,7 @@ jobs:
   # Preserve the existing required check. Every independent group must pass.
   linked-mpv-android:
     name: Linked MPV Android integration
-    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: (github.event_name == 'workflow_dispatch' && inputs.gpu_group == '') || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport' || github.head_ref == 'plan/video-renderer-vulkan-gles-performance') && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [native-portable, native-adapters]
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -447,6 +617,7 @@ jobs:
 
   dovi-tpb-integrated-gpu:
     name: MPV Type-3 integrated Vulkan reference
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.gpu_group == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -468,6 +639,7 @@ jobs:
           test "$(git -C .ci/mpv-placebo rev-parse HEAD)" = "$pin"
           git -C .ci/mpv-placebo submodule update --init --depth 1 3rdparty/Vulkan-Headers
           python3 scripts/prepare_mpv_fel_libplacebo.py .ci/mpv-placebo
+          python3 scripts/prepare_mpv_placebo_fbo.py .ci/mpv-placebo
           meson setup .ci/mpv-pl-build .ci/mpv-placebo -Dvulkan=enabled -Dshaderc=enabled -Dglslang=disabled -Dopengl=disabled -Ddovi=enabled -Dlibdovi=disabled -Ddemos=false -Dtests=false -Dlcms=disabled -Dunwind=disabled
           meson compile -C .ci/mpv-pl-build -j2
       - name: Validate actual integrated reshape against independent corpus
@@ -494,13 +666,17 @@ jobs:
           LINKED_RESULT: ${{ needs.linked-mpv-android.result }}
           REFERENCE_RESULT: ${{ needs.hdr10plus-external-reference.result }}
           TPB_RESULT: ${{ needs.dovi-tpb-integrated-gpu.result }}
-          REQUIRE_LINK: ${{ github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport') && github.event.pull_request.head.repo.full_name == github.repository) }}
+          GPU_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.gpu_group != '' }}
+          REQUIRE_LINK: ${{ (github.event_name == 'workflow_dispatch' && inputs.gpu_group == '') || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport' || github.head_ref == 'plan/video-renderer-vulkan-gles-performance') && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'Portable: %s\nGPU: %s\nAdapters: %s\nLinked: %s\nHDR reference: %s\n' "$PORTABLE_RESULT" "$GPU_RESULT" "$ADAPTERS_RESULT" "$LINKED_RESULT" "$REFERENCE_RESULT"
+          # A manually selected shard is evidence for that shard only, never for the whole workflow.
+          if [[ "$GPU_ONLY" == true ]]; then echo "Single GPU shard run"; [[ "$GPU_RESULT" == success ]]; exit; fi
           [[ "$PORTABLE_RESULT" == success && "$GPU_RESULT" == success && "$ADAPTERS_RESULT" == success && "$REFERENCE_RESULT" == success && "$TPB_RESULT" == success ]]
           if [[ "$REQUIRE_LINK" == true ]]; then [[ "$LINKED_RESULT" == success ]]; else [[ "$LINKED_RESULT" == success || "$LINKED_RESULT" == skipped ]]; fi
 
   hdr10plus-external-reference:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.gpu_group == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

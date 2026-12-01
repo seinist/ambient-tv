@@ -340,6 +340,14 @@ class SettingsBackupManager @Inject constructor(
         encodeDefaults = true
     }
 
+    private data class FileSourceBackupSnapshot(
+        val sources: List<com.ambient.tv.data.files.FileSource>,
+        val passwords: Map<String, String>,
+        val keys: Map<String, String>,
+        val folders: List<com.ambient.tv.games.library.GameLibraryFolder>,
+        val overrides: List<com.ambient.tv.games.library.GamePortableState>,
+    )
+
     /**
      * [includeSessions]: sign-in sessions (Plex/Jellyfin/Emby tokens, SmartTube accounts, Spotify
      * tokens), so the restored device is signed in. [includeCredentials]: passwords and keys.
@@ -347,7 +355,8 @@ class SettingsBackupManager @Inject constructor(
      */
     fun exportJson(includeCredentials: Boolean = false, includeSessions: Boolean = includeCredentials): String {
         val profiles = preferences.serverProfiles
-        val (fileSources, smbPasswords, sshKeys) = synchronized(preferences.fileSourceLock) {
+        val (fileSources, smbPasswords, sshKeys, gameLibraryFolders, gameLibraryOverrides) =
+            synchronized(preferences.fileSourceLock) {
             val sources = preferences.fileSources
             val passwords = if (includeCredentials) sources.filter { it.usesPassword }.mapNotNull { source ->
                 tokenStore.smbPasswordForSource(source.id)?.let { source.id to it }
@@ -355,7 +364,12 @@ class SettingsBackupManager @Inject constructor(
             val keys = if (includeCredentials) sources.filter { it.kind == com.ambient.tv.data.files.FileKinds.SFTP }.mapNotNull { source ->
                 tokenStore.sshKeyForSource(source.id)?.let { source.id to it }
             }.toMap() else emptyMap()
-            Triple(sources, passwords, keys)
+            // Bind source-linked records to the same observed source list as credentials.
+            // Source replacement is serialized by fileSourceLock; unrelated settings are not.
+            val ids = sources.mapTo(hashSetOf()) { it.id }
+            FileSourceBackupSnapshot(sources, passwords, keys,
+                preferences.gameLibraryFolders.filter { it.sourceId in ids },
+                preferences.gameLibraryOverrides.filter { it.sourceId in ids })
         }
         val backup = SettingsBackup(
             trailersEnabled = preferences.trailersEnabled,
@@ -674,8 +688,8 @@ class SettingsBackupManager @Inject constructor(
                     retroInputSettings = preferences.retroInputSettings,
                     gameSettings = preferences.gameSettings,
                     gameLibraryOptions = preferences.gameLibraryOptions,
-                    gameLibraryOverrides = preferences.gameLibraryOverrides,
-                    gameLibraryFolders = preferences.gameLibraryFolders,
+                    gameLibraryOverrides = gameLibraryOverrides,
+                    gameLibraryFolders = gameLibraryFolders,
                     gameMetadataOptions = preferences.gameMetadataOptions,
                     moonlightStreamProfile = preferences.moonlightStreamProfile,
                     moonlightLibraryView = preferences.moonlightLibraryView,
@@ -716,6 +730,9 @@ class SettingsBackupManager @Inject constructor(
         }
         validateAccountBackup(backup)
         backup.smartTubeAccounts?.let { smartTube?.validateAccounts(it) }
+        require(backup.fileSources.map { it.id }.toSet().size == backup.fileSources.size) {
+            "Backup contains ambiguous file source IDs"
+        }
         backup.fileSources.filter { it.kind in com.ambient.tv.data.files.FileKinds.ALL }.forEach { it.validated() }
         backup.extras?.portable?.moonlightStreamProfile?.validated()
         backup.extras?.connections?.moonlightHostProfiles?.let { profiles ->
@@ -820,11 +837,15 @@ class SettingsBackupManager @Inject constructor(
             previous.keys.filterNot { it in keptIds }.forEach { tokenStore.setSmbPassword(it, null) }
             previous.keys.filterNot { it in keptKeyIds }.forEach { tokenStore.setSshKey(it, null) }
             preferences.fileSources = fileSources
-            // Restore folder links only to known sources; old backups do not clear them.
+            // Restore the entire source-linked game graph inside the same source lock.
+            // A concurrent source edit cannot redirect incoming paths to a different share
+            // between the source replacement and the portable override write.
+            val restoredSourceIds = fileSources.mapTo(hashSetOf()) { it.id }
             backup.extras?.portable?.gameLibraryFolders?.let { folders ->
-                preferences.gameLibraryFolders = folders.filter { folder ->
-                    fileSources.any { it.id == folder.sourceId }
-                }
+                preferences.gameLibraryFolders = folders.filter { it.sourceId in restoredSourceIds }
+            }
+            backup.extras?.portable?.gameLibraryOverrides?.let { overrides ->
+                preferences.gameLibraryOverrides = overrides.filter { it.sourceId in restoredSourceIds }.takeLast(5000)
             }
             preferences.filesEnabled = backup.filesEnabled
             fileSources.filter { it.usesPassword }.forEach { source ->
@@ -1265,12 +1286,12 @@ class SettingsBackupManager @Inject constructor(
             settings.moonlightListRows?.let { preferences.moonlightListRows = it }
             settings.moonlightSortKey?.let { preferences.moonlightSortKey = it }
             settings.moonlightSortDescending?.let { preferences.moonlightSortDescending = it }
-            settings.gameLibraryOverrides?.let { preferences.gameLibraryOverrides = it.filter { row ->
-                row.sourceId in preferences.fileSources.map { source -> source.id }
-            }.takeLast(5000) }
             settings.gameSettings?.let {
-                preferences.gameSettings = it
-                com.ambient.tv.games.GameSettings.reload(it)
+                // Canonicalize in the receiving store even before MainActivity attaches
+                // the process-wide GameSettings persistence callback (e.g. background sync).
+                val migrated = com.ambient.tv.games.GameSettingsState(it).migrateCoreSource().values
+                preferences.gameSettings = migrated
+                com.ambient.tv.games.GameSettings.reload(migrated)
             }
             settings.retroInputSettings?.let {
                 preferences.retroInputSettings = it

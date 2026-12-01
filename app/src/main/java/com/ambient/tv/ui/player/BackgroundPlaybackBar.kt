@@ -23,6 +23,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.input.key.*
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -61,8 +64,8 @@ fun BackgroundPlaybackBar(
     onExpand: () -> Unit = {},
     onFocusOwnershipChanged: (Boolean) -> Unit = {},
 ) {
-    val session by BackgroundPlaybackSession.snapshot.collectAsState()
-    val metadata = session.metadata
+    val session = BackgroundPlaybackSession.snapshot.collectAsState()
+    val metadata = rememberMiniPlayerMetadata(session).value
     var barHasFocus by remember { mutableStateOf(false) }
     var compactHadFocus by remember { mutableStateOf(false) }
     var barHadFocus by remember { mutableStateOf(false) }
@@ -93,6 +96,7 @@ fun BackgroundPlaybackBar(
     metadata ?: return
 
     if (compact) {
+        val playing by rememberMiniPlayerPlaying(session)
         var focused by remember { mutableStateOf(false) }
         Box(
             modifier = modifier
@@ -118,13 +122,13 @@ fun BackgroundPlaybackBar(
                     MiniPlayerArtworkFallback(
                         title = metadata.title,
                         source = metadata.source,
-                        playing = session.playing,
+                        playing = playing,
                         audioOnly = !metadata.hasVideo,
                     )
                 },
             )
             Icon(
-                if (session.playing) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                if (playing) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                 contentDescription = metadata.title,
                 modifier = Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(4.dp)).size(18.dp),
                 tint = Color.White,
@@ -133,20 +137,12 @@ fun BackgroundPlaybackBar(
         return
     }
 
-    val durationMs = playbackDurationMs(session)
-    val progress = playbackProgress(session)
     val artworkShape = when {
         metadata.artworkAspectRatio >= 1.2f -> "landscape"
         metadata.artworkAspectRatio <= 0.8f -> "poster"
         else -> "square"
     }
     val secondaryLine = metadata.subtitle.takeIf(String::isNotBlank)
-    val clockLine = if (metadata.isLive) {
-        "LIVE"
-    } else {
-        "${miniFormatDuration(session.status.positionMs)} / ${miniFormatDuration(durationMs)}"
-    }
-
     var artworkFocused by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
@@ -214,45 +210,83 @@ fun BackgroundPlaybackBar(
                     com.ambient.tv.ui.common.MediaSystem.fromKey(metadata.source)?.let {
                         com.ambient.tv.ui.common.SystemLogo(it, size = 16.dp)
                     }
-                    Text(
-                        text = clockLine,
-                        color = com.ambient.tv.ui.theme.LocalPlaybackAccent.current.text,
-                        fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    MiniPlayerClockText(session)
                 }
             }
         }
 
-        progress?.let {
-            com.ambient.tv.ui.common.PlaybackStatusBar(
-                progress = it,
-                modifier = Modifier.fillMaxWidth(),
-                trackColor = Color.White.copy(alpha = 0.11f),
-            )
-        }
+        MiniPlayerProgressTrack(session)
 
     }
 }
 
-private fun playbackDurationMs(session: BackgroundPlaybackSession.Snapshot): Long {
+internal fun miniPlayerDurationMs(session: BackgroundPlaybackSession.Snapshot): Long {
     val metadata = session.metadata ?: return 0L
     return session.status.durationMs.takeIf { it > 0L }
         ?: (metadata.durationMs - metadata.timelineOffsetMs).coerceAtLeast(0L)
 }
 
 /** 0…1 through the item (or the live programme), null when unknown. */
-private fun playbackProgress(session: BackgroundPlaybackSession.Snapshot): Float? {
+internal fun miniPlayerProgress(session: BackgroundPlaybackSession.Snapshot, nowMs: () -> Long = System::currentTimeMillis): Float? {
     val metadata = session.metadata ?: return null
-    val durationMs = playbackDurationMs(session)
+    val durationMs = miniPlayerDurationMs(session)
     return when {
         metadata.isLive && metadata.liveProgramStartMs != null && metadata.liveProgramEndMs != null -> {
             val span = metadata.liveProgramEndMs - metadata.liveProgramStartMs
-            if (span > 0L) ((System.currentTimeMillis() - metadata.liveProgramStartMs).toFloat() / span.toFloat()).coerceIn(0f, 1f) else null
+            if (span > 0L) ((nowMs() - metadata.liveProgramStartMs).toFloat() / span.toFloat()).coerceIn(0f, 1f) else null
         }
         !metadata.isLive && durationMs > 0L ->
             (session.status.positionMs.coerceAtLeast(0L).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
         else -> null
     }
+}
+
+/** Projection helpers read the same atomic snapshot; no independent clocks or extra collectors. */
+@Composable
+internal fun rememberMiniPlayerMetadata(session: State<BackgroundPlaybackSession.Snapshot>): State<PlaybackMetadata?> =
+    remember(session) { derivedStateOf(structuralEqualityPolicy()) { session.value.metadata } }
+
+@Composable
+internal fun rememberMiniPlayerPlaying(session: State<BackgroundPlaybackSession.Snapshot>): State<Boolean> =
+    remember(session) { derivedStateOf(structuralEqualityPolicy()) { session.value.playing } }
+
+internal data class MiniPlayerClock(val live: Boolean, val positionSecond: Long, val durationSecond: Long) {
+    fun label(): String = if (live) "LIVE" else
+        "${miniFormatDuration(positionSecond * 1000L)} / ${miniFormatDuration(durationSecond * 1000L)}"
+}
+
+internal fun miniPlayerClock(session: BackgroundPlaybackSession.Snapshot): MiniPlayerClock =
+    if (session.metadata?.isLive == true) MiniPlayerClock(true, 0L, 0L)
+    else MiniPlayerClock(false, session.status.positionMs.coerceAtLeast(0L) / 1000L,
+        miniPlayerDurationMs(session).coerceAtLeast(0L) / 1000L)
+
+@Composable
+internal fun rememberMiniPlayerClock(session: State<BackgroundPlaybackSession.Snapshot>): State<MiniPlayerClock> =
+    remember(session) { derivedStateOf(structuralEqualityPolicy()) { miniPlayerClock(session.value) } }
+
+@Composable
+internal fun rememberMiniPlayerProgress(session: State<BackgroundPlaybackSession.Snapshot>): State<Float?> =
+    remember(session) { derivedStateOf(structuralEqualityPolicy()) { miniPlayerProgress(session.value) } }
+
+@Composable
+private fun MiniPlayerClockText(session: State<BackgroundPlaybackSession.Snapshot>) {
+    val clock by rememberMiniPlayerClock(session)
+    val label = remember(clock) { clock.label() }
+    Text(text = label, color = com.ambient.tv.ui.theme.LocalPlaybackAccent.current.text,
+        fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun MiniPlayerProgressTrack(session: State<BackgroundPlaybackSession.Snapshot>) {
+    val progress = rememberMiniPlayerProgress(session)
+    val available by remember(progress) {
+        derivedStateOf(structuralEqualityPolicy()) { progress.value != null }
+    }
+    if (available) com.ambient.tv.ui.common.PlaybackStatusBar(
+        progress = progress,
+        modifier = Modifier.fillMaxWidth(),
+        trackColor = Color.White.copy(alpha = 0.11f),
+    )
 }
 
 /**
@@ -261,30 +295,34 @@ private fun playbackProgress(session: BackgroundPlaybackSession.Snapshot): Float
  */
 @Composable
 fun BackgroundPlaybackIndicator(modifier: Modifier = Modifier) {
-    val session by BackgroundPlaybackSession.snapshot.collectAsState()
-    val metadata = session.metadata ?: return
-    val progress = playbackProgress(session)
+    val session = BackgroundPlaybackSession.snapshot.collectAsState()
+    val metadata = rememberMiniPlayerMetadata(session).value ?: return
+    val playing by rememberMiniPlayerPlaying(session)
+    val progressState = rememberMiniPlayerProgress(session)
     val track = Color.White.copy(alpha = 0.18f)
     val accent = com.ambient.tv.ui.theme.LocalPlaybackAccent.current.indicator
     Box(
         modifier
             .size(56.dp)
             .background(Color.Black, androidx.compose.foundation.shape.CircleShape)
-            .drawBehind {
-                // Progress runs clockwise around the tile from the top.
+            .drawWithCache {
+                // Retain ring geometry across transport ticks. Progress runs clockwise from the top.
                 val stroke = 3.dp.toPx()
                 val inset = stroke / 2
                 val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
                 val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
                 val style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawArc(track, -90f, 360f, false, topLeft, arcSize, style = style)
-                miniPlayerRingSweep(progress, metadata.isLive)?.let { sweep ->
-                    // Unknown live duration: a steady, dim accent ring, not fake progress.
-                    val liveUnknown = progress == null && metadata.isLive
-                    drawArc(
-                        if (liveUnknown) accent.copy(alpha = if (session.playing) 0.75f else 0.36f) else accent,
-                        -90f, sweep, false, topLeft, arcSize, style = style,
-                    )
+                onDrawBehind {
+                    val progress = progressState.value
+                    drawArc(track, -90f, 360f, false, topLeft, arcSize, style = style)
+                    miniPlayerRingSweep(progress, metadata.isLive)?.let { sweep ->
+                        // Unknown live duration: a steady, dim accent ring, not fake progress.
+                        val liveUnknown = progress == null && metadata.isLive
+                        drawArc(
+                            if (liveUnknown) accent.copy(alpha = if (playing) 0.75f else 0.36f) else accent,
+                            -90f, sweep, false, topLeft, arcSize, style = style,
+                        )
+                    }
                 }
             }
             .padding(5.dp),
@@ -299,13 +337,13 @@ fun BackgroundPlaybackIndicator(modifier: Modifier = Modifier) {
                 MiniPlayerArtworkFallback(
                     title = metadata.title,
                     source = metadata.source,
-                    playing = session.playing,
+                    playing = playing,
                     audioOnly = !metadata.hasVideo,
                 )
             },
         )
         Icon(
-            if (session.playing) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+            if (playing) Icons.Filled.PlayArrow else Icons.Filled.Pause,
             contentDescription = metadata.title,
             modifier = Modifier.align(Alignment.BottomEnd).background(Color.Black.copy(alpha = 0.8f), androidx.compose.foundation.shape.CircleShape).size(16.dp),
             tint = Color.White,

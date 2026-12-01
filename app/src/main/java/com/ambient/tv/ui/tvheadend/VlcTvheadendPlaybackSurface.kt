@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,7 +95,7 @@ import com.ambient.tv.ui.player.backend.VlcVideoSurface
 import com.ambient.tv.ui.player.backend.rememberVlcPlaybackController
 import com.ambient.tv.ui.player.backend.audioFormatLabel
 import com.ambient.tv.ui.player.backend.videoSizeLabel
-import com.ambient.tv.ui.player.backend.rememberVlcPlaybackSnapshot
+import com.ambient.tv.ui.player.backend.rememberVlcPlaybackSnapshotState
 import com.ambient.tv.ui.player.PlaybackFpsOverlay
 import com.ambient.tv.ui.player.PlaybackPerformanceNotice
 import com.ambient.tv.ui.player.PlaybackNerdStatsOverlay
@@ -176,10 +178,16 @@ internal fun VlcTvheadendPlaybackSurface(
     val rendererEntryTitle = stringResource(R.string.player_renderer)
     com.ambient.tv.ui.player.VlcRenderOverloadDialog(controller, panelNavigation) { panelNavigation.openVideoSettings() }
     // Back is owned by the dispatcher, so nested panels/popups close one level per press.
-    val snapshot = rememberVlcPlaybackSnapshot(
+    val controlsState = com.ambient.tv.ui.player.rememberPlayerControlsVisible()
+    var controlsVisible by controlsState
+    val snapshotState = rememberVlcPlaybackSnapshotState(
         controller,
         controller.audioSession.performanceHint || controller.audioSession.showFpsOverlay,
     )
+    // Keep native track/diagnostic refreshes while chrome is visible. A hidden player's
+    // advancing position alone should not rebuild the rendering surface or panel models.
+    val keepClock = controlsVisible || panel != UnifiedPlayerPanel.NONE || controller.audioSession.performanceHint
+    val snapshot by rememberTvhChromeSnapshot(snapshotState, keepClock, ::projectTvhVlcChrome)
     LaunchedEffect(controller, onVideoFormatChanged) {
         var lastFormat = ""
         while (true) {
@@ -225,7 +233,6 @@ internal fun VlcTvheadendPlaybackSurface(
         }
     }
     val osd = com.ambient.tv.ui.player.rememberPlayerOsdController()
-    var controlsVisible by com.ambient.tv.ui.player.rememberPlayerControlsVisible()
     val chromeState = com.ambient.tv.ui.player.LocalPlayerChromeState.current
     val changingItem = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
     // Videos follow the Back setting on every device. Radio keeps playing on a handheld,
@@ -323,7 +330,7 @@ internal fun VlcTvheadendPlaybackSurface(
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
         // Timeshift owns Rewind/Forward while it buffers a live channel; media keys act with a panel open too.
-        if (source.isLive && handleTimeshiftMediaKey(event, snapshot.positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
+        if (source.isLive && handleTimeshiftMediaKey(event, snapshotState.value.positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
         // Shared remote handling (PlayerOsdKeys); only the actions below are VLC's own.
         handlePlayerOsdKey(
             event.key, event.type == KeyEventType.KeyDown,
@@ -404,8 +411,8 @@ internal fun VlcTvheadendPlaybackSurface(
         )
         val tvhVlcPlan = controller.audioSession.outputPlan()
         LaunchedEffect(tvhVlcPlan.needsMpv, tvhVlcPlan.mode) {
-            if (tvhVlcPlan.needsMpv && com.ambient.tv.ui.player.AudioEngineRedirectGuard.once(source.url)) {
-                onRendererSelected("mpv", if (source.isLive) snapshot.positionMs else seek.positionMs, false)
+            if (tvhVlcPlan.needsMpv && BackgroundPlaybackSession.tryAudioRedirect(controller, source.url)) {
+                onRendererSelected("mpv", if (source.isLive) snapshotState.value.positionMs else seek.positionMs, false)
             }
         }
         PlaybackPerformanceNotice(vlcLoadHint(controller, snapshot, controller.deinterlaceMode != "off"))
@@ -433,6 +440,11 @@ internal fun VlcTvheadendPlaybackSurface(
         val selectedAudioLabel = controller.audioTracks()
             .firstOrNull { it.first == controller.currentAudioTrackId() }
             ?.second
+        val osdPosition = remember(snapshotState, seek, source.isLive) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                if (source.isLive) snapshotState.value.positionMs else seek.positionMs
+            }
+        }
         com.ambient.tv.ui.player.PublishPlayerOsd(LiveOsdModel(
             source = source,
             channel = channel,
@@ -441,7 +453,8 @@ internal fun VlcTvheadendPlaybackSurface(
             artworkFallbackUrls = panelArtworkFallbackUrls,
             nowEvent = nowEvent,
             nextEvent = nextEvent,
-            positionMs = if (source.isLive) snapshot.positionMs else seek.positionMs,
+            positionMs = 0L,
+            positionState = osdPosition,
             durationMs = snapshot.durationMs,
             playing = snapshot.isPlaying,
             loading = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
@@ -508,7 +521,7 @@ internal fun VlcTvheadendPlaybackSurface(
                 sleepTimer = sleepTimer,
                 onSleepChanged = { sleepTimer = it },
                 rendererKey = rendererKey,
-                onRendererSelected = { key, global -> onRendererSelected(key, if (source.isLive) snapshot.positionMs else seek.positionMs, global) },
+                onRendererSelected = { key, global -> onRendererSelected(key, if (source.isLive) snapshotState.value.positionMs else seek.positionMs, global) },
                 infoLines = buildList {
                     add(stringResource(R.string.player_nerd_backend) to "VLC")
                     add(stringResource(R.string.player_playback_info) to (source.streamProfile ?: if (source.isLive) "Live TV" else "Recording"))

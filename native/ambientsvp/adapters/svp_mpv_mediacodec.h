@@ -24,6 +24,13 @@
 #include "ambientsvp_android_vulkan.h"
 #include "svp_mpv_hdr_metadata.h"
 #include "svp_ahb_field_reference.h"
+#include "svp_avframe_reuse.h"
+#include "svp_mc_frame_storage.h"
+#include "svp_vk_job_views.h"
+#include "svp_vk_pool_views.h"
+#include "svp_mc_acquire_match.h"
+#include "svp_mc_submit_retry.h"
+#include "svp_mc_weave_key.h"
 #include <libavutil/sha.h>
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersrc.h>
@@ -33,8 +40,8 @@
 #define MC_SLOTS 4
 struct svp_mc_job {
     AmbientSvpAhbJob *job;
-    AVFrame *frame;
-    VkImageView view,uv_view;
+    SvpMcFrameStorage storage;
+    SvpVkViewLease view,uv_view;
 };
 struct svp_mc_state {
     void *lib;
@@ -51,9 +58,9 @@ struct svp_mc_state {
     struct svp_field_reference *field_reference;
     AVFilterGraph *weave_graph;
     AVFilterContext *weave_src,*weave_sink;
-    bool weave_pending,weave_top;
+    bool weave_pending;
     int64_t weave_pts;
-    AVRational weave_tb;
+    SvpMcWeaveKey weave_key;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -74,6 +81,10 @@ struct svp_mc_state {
         const AmbientSvpAhbDestination *,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
     PFN_vkCreateImageView create_view;
     PFN_vkDestroyImageView destroy_view;
+    // Reusable output header, not an extra GPU frame or decoder picture.
+    AVFrame *out_scratch;
+    SvpVkPoolView pool_view_storage[SVP_VK_POOL_VIEWS];
+    SvpVkPoolViews pool_views;
     struct svp_mc_job jobs[MC_SLOTS];
 };
 struct svp_mc_driver {
@@ -82,32 +93,98 @@ struct svp_mc_driver {
     struct mp_hwdec_ctx mc;
 };
 
-static unsigned svp_mc_reap(struct svp_mc_state *s)
+static unsigned svp_mc_reap(struct svp_mc_state *s,unsigned *retired)
 {
-    unsigned n=0;
+    unsigned n=0,done=0;
     for (unsigned i=0;i<MC_SLOTS;i++) {
         struct svp_mc_job *j=&s->jobs[i];
         if (!j->job) continue;
         if (s->release(j->job,VK_NULL_HANDLE)==1) {
-            s->destroy_view(s->vkdev->act_dev,j->view,NULL);
-            if (j->uv_view) s->destroy_view(s->vkdev->act_dev,j->uv_view,NULL);
-            av_frame_free(&j->frame);
-            *j=(struct svp_mc_job){0};
+            svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&j->view);
+            svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&j->uv_view);
+            // Only confirmed retirement allows dropping the retained image reference.
+            svp_mc_frame_storage_release(&j->storage);
+            j->job=NULL;
+            done++;
         } else n++;
     }
+    if(retired) *retired=done;
     return n;
+}
+static bool svp_mc_backpressure(void *context)
+{
+    unsigned retired=0;
+    svp_mc_reap(context,&retired);
+    return retired!=0;
 }
 static void svp_mc_sleep(void)
 {
     struct timespec delay={.tv_nsec=1000000};
     nanosleep(&delay,NULL);
 }
+/* Keep the exact decoder image lease through transient importer admission
+ * failures. Each attempt snapshots and publishes FFmpeg state under its
+ * frame lock; no retirement poll or sleep runs under either Vulkan lock. */
+struct svp_mc_submit_context {
+    struct svp_mc_state *s;
+    AVHWFramesContext *fc;
+    AVVulkanFramesContext *v;
+    AVVkFrame *vkf;
+    VkImageView view,uv_view;
+    AmbientSvpMediaFrame **frame;
+    AmbientSvpAhbJob **job;
+    unsigned depth,siting;
+    bool high,full_range;
+};
+static int svp_mc_submit_attempt(void *opaque)
+{
+    struct svp_mc_submit_context *c=opaque;
+    struct svp_mc_state *s=c->s;
+    AVVkFrame *vkf=c->vkf;
+    c->v->lock_frame(c->fc,vkf);
+    AmbientSvpAhbDestination dest={vkf->img[0],c->view,vkf->sem[0],vkf->sem_value[0],vkf->layout[0],
+        vkf->queue_family[0],s->width,s->height};
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    s->vkdev->lock_queue(s->avdev,s->family,0);
+    int rc;
+    if (s->raw_planes) {
+        AmbientSvpAhbDestination uv={vkf->img[1],c->uv_view,vkf->sem[1],vkf->sem_value[1],vkf->layout[1],
+            vkf->queue_family[1],s->width/2,s->height/2};
+        rc=s->submit_planes(s->importer,c->frame,c->depth,c->siting,&dest,&uv,c->job);
+    } else rc=c->high?s->submit_format(s->importer,c->frame,c->full_range?6:4,&dest,c->job):
+        s->submit(s->importer,c->frame,1,&dest,c->job);
+    s->vkdev->unlock_queue(s->avdev,s->family,0);
+#pragma GCC diagnostic pop
+    if (!rc) {
+        vkf->layout[0]=VK_IMAGE_LAYOUT_GENERAL;
+        vkf->access[0]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+        vkf->sem_value[0]++;
+        if (s->raw_planes) {
+            vkf->layout[1]=VK_IMAGE_LAYOUT_GENERAL;
+            vkf->access[1]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            vkf->sem_value[1]++;
+        }
+    }
+    c->v->unlock_frame(c->fc,vkf);
+    return rc;
+}
+static bool svp_mc_submit_reap(void *opaque)
+{
+    struct svp_mc_submit_context *c=opaque;
+    return svp_mc_backpressure(c->s);
+}
+static void svp_mc_submit_wait(void *opaque)
+{
+    (void)opaque;
+    svp_mc_sleep();
+}
 static void svp_mc_device_free(AVHWDeviceContext *ctx);
 static void svp_mc_weave_reset(struct svp_mc_state *s)
 {
     avfilter_graph_free(&s->weave_graph);
     s->weave_src=s->weave_sink=NULL;s->weave_pending=false;
-    s->weave_pts=AV_NOPTS_VALUE;s->weave_top=false;s->weave_tb=(AVRational){0,1};
+    s->weave_pts=AV_NOPTS_VALUE;s->weave_key=(SvpMcWeaveKey){0};
 }
 void mp_svp_mediacodec_weave_reset(AVBufferRef *device);
 void mp_svp_mediacodec_weave_reset(AVBufferRef *device)
@@ -130,20 +207,32 @@ bool mp_svp_mediacodec_weave_incomplete(AVBufferRef *device)
     svp_mc_weave_reset(s);
     return true;
 }
+static void svp_mc_drop_pool(struct svp_mc_state *s)
+{
+    if(!s->frames) return;
+    // The pinned FFmpeg internal AVBufferPool owns every allocated image
+    // until its destruction. Busy entries survive only with job frame refs;
+    // destroy idle views BEFORE releasing the pool, even on failed reconfigure.
+    svp_vk_pool_views_invalidate(&s->pool_views,s->vkdev->act_dev,s->destroy_view);
+    av_buffer_unref(&s->frames);
+}
 static void svp_mc_free_state(struct svp_mc_state *s)
 {
     if (!s) return;
     svp_mc_weave_reset(s);
     if (s->importer) {
-        for (int i=0;i<3000 && svp_mc_reap(s);i++) svp_mc_sleep();
-        if (svp_mc_reap(s)) {
+        for (int i=0;i<3000 && svp_mc_reap(s,NULL);i++) svp_mc_sleep();
+        if (svp_mc_reap(s,NULL)) {
             // Keep the entire device/frame/reader/library graph alive on a
             // stuck driver; never free native resources still in flight.
             return;
         }
         s->importer_destroy(s->importer);
     }
-    av_buffer_unref(&s->frames);
+    // The stuck-job early return above deliberately keeps all frame refs alive.
+    for (unsigned i=0;i<MC_SLOTS;i++) svp_mc_frame_storage_release(&s->jobs[i].storage);
+    av_frame_free(&s->out_scratch);
+    svp_mc_drop_pool(s);
     if (s->surface && s->vm) {
         JNIEnv *env=NULL;
         bool detach=false;
@@ -217,7 +306,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
         }
     }
     uint8_t *path=NULL;
-    if(s && s->field_reference){free(s->field_reference);s->field_reference=NULL;av_buffer_unref(&s->frames);}
+    if(s && s->field_reference){free(s->field_reference);s->field_reference=NULL;svp_mc_drop_pool(s);}
     if(avctx->priv_data && av_opt_get(avctx->priv_data,"ambient_field_reference",0,&path)>=0){
         if(path && *path){
             if(!s){
@@ -228,7 +317,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
             if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement || (s->certified_fields && !s->half_field_audit)){
                 av_free(path);return -1;
             }
-            av_buffer_unref(&s->frames);
+            svp_mc_drop_pool(s);
             FILE *f=fopen((const char*)path,"rb");
             s->field_reference=svp_field_reference_read(f);
             if(f)fclose(f);
@@ -264,6 +353,7 @@ static AVBufferRef *svp_mc_create_device(AVBufferRef *vkref,JNIEnv *env,bool pla
 {
     struct svp_mc_state *s=calloc(1,sizeof(*s));
     if (!s) return NULL;
+    s->pool_views=(SvpVkPoolViews){.entries=s->pool_view_storage,.capacity=SVP_VK_POOL_VIEWS};
     s->require_hdr10plus=hdrplus;s->require_dovi=dovi;s->raw_planes=planes;s->enhancement=enhancement;
     s->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
     if (!s->lib) goto fail;
@@ -419,7 +509,7 @@ static bool svp_mc_pool(struct svp_mc_state *s,unsigned w,unsigned h,bool high)
     if (av_hwframe_ctx_init(ref)<0 || !v->lock_frame || !v->unlock_frame) {
         av_buffer_unref(&ref);return false;
     }
-    av_buffer_unref(&s->frames);
+    svp_mc_drop_pool(s);
     s->frames=ref;s->width=w;s->height=h;s->high_depth=high;s->transport_reported=false;
     return true;
 }
@@ -512,30 +602,34 @@ static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,co
 }
 /* A single graph owns both imported GPU fields and their timeline refs.
  * Only decoder-authored phase/pair metadata can enter this route. */
-static int svp_mc_weave(struct svp_mc_state *s,AVFrame *f,AVRational tb)
+static SvpMcWeaveKey svp_mc_weave_frame_key(const AVFrame *f,AVRational tb,const void *pool)
 {
-    const AVDictionaryEntry *phase=av_dict_get(f->metadata,"ambient.weave.phase",NULL,0);
-    const AVDictionaryEntry *pair=av_dict_get(f->metadata,"ambient.weave.pair",NULL,0);
-    if(!phase && !pair){
+    return (SvpMcWeaveKey){.pool=pool,.width=f->width,.height=f->height,
+        .format=AV_PIX_FMT_VULKAN,.space=f->colorspace,.range=f->color_range,
+        .sar_num=f->sample_aspect_ratio.num,.sar_den=f->sample_aspect_ratio.den,
+        .tb_num=tb.num,.tb_den=tb.den,.primaries=f->color_primaries,
+        .transfer=f->color_trc,.chroma=f->chroma_location,
+        .top=!!(f->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)};
+}
+static int svp_mc_weave(struct svp_mc_state *s,AVFrame *f,AVRational tb,int phase,int64_t pts)
+{
+    if(!phase){
         if(s->weave_pending || s->half_field_audit)goto fail;
-        // A whole-frame picture must not inherit a separate-field graph.
         if(s->weave_graph)svp_mc_weave_reset(s);
         return 1;
     }
-    if(!s->certified_fields || !phase || !pair || !f->hw_frames_ctx)goto fail;
-    bool first=!strcmp(phase->value,"1"),second=!strcmp(phase->value,"2");
-    char *end=NULL;errno=0;int64_t pts=strtoll(pair->value,&end,10);
-    bool top=!!(f->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST);
-    if(errno || !end || *end || end==pair->value || pts<0 ||
-        (!first&&!second) || (first && (s->weave_pending || pts!=f->pts)) ||
+    if(!s->certified_fields || !f->hw_frames_ctx || f->format!=AV_PIX_FMT_VULKAN)goto fail;
+    bool first=phase==1,second=phase==2;
+    SvpMcWeaveKey key=svp_mc_weave_frame_key(f,tb,f->hw_frames_ctx->data);
+    bool top=key.top;
+    if((!first&&!second) || (first && (s->weave_pending || pts!=f->pts)) ||
         (second && (!s->weave_pending || pts!=s->weave_pts || pts>=f->pts ||
-                    top!=s->weave_top || av_cmp_q(tb,s->weave_tb))))goto fail;
-    av_dict_set(&f->metadata,"ambient.weave.phase",NULL,0);
-    av_dict_set(&f->metadata,"ambient.weave.pair",NULL,0);
+                    !svp_mc_weave_key_equal(&key,&s->weave_key))))goto fail;
+    if(av_dict_set(&f->metadata,"ambient.weave.phase",NULL,0)<0 ||
+        av_dict_set(&f->metadata,"ambient.weave.pair",NULL,0)<0)goto fail;
     if(first){
-        // Recreate only on parity/timebase change. Geometry changes are
-        // rejected by the qualified decoder before this point.
-        if(s->weave_graph && (top!=s->weave_top || av_cmp_q(tb,s->weave_tb)))
+        // Reuse only the graph configured for this exact input contract.
+        if(s->weave_graph && !svp_mc_weave_key_equal(&key,&s->weave_key))
             svp_mc_weave_reset(s);
         if(!s->weave_graph){
             AVFilterGraph *g=s->weave_graph=avfilter_graph_alloc();
@@ -559,7 +653,7 @@ static int svp_mc_weave(struct svp_mc_state *s,AVFrame *f,AVRational tb)
                 avfilter_link(s->weave_src,0,middle,0)<0 ||
                 avfilter_link(middle,0,s->weave_sink,0)<0 || avfilter_graph_config(g,NULL)<0)goto fail;
         }
-        s->weave_pts=pts;s->weave_top=top;s->weave_tb=tb;s->weave_pending=true;
+        s->weave_pts=pts;s->weave_key=key;s->weave_pending=true;
     }
     int width=f->width,height=f->height;
     if(av_buffersrc_add_frame_flags(s->weave_src,f,0)<0)goto fail;
@@ -648,11 +742,16 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // Reject malformed separate-field output before consuming the AImage.
     // In audit mode every field must have a decoder-authored phase and pair
     // and be exactly half the independently established full height.
+    int weave_phase=0;
+    int64_t weave_pair_pts=AV_NOPTS_VALUE;
     if(s->certified_fields){
         const AVDictionaryEntry *phase=av_dict_get(src->metadata,"ambient.weave.phase",NULL,0);
         const AVDictionaryEntry *pair=av_dict_get(src->metadata,"ambient.weave.pair",NULL,0);
-        if((!phase != !pair) || (s->weave_pending && !phase) ||
-           (s->half_field_audit && (!phase || !s->field_reference ||
+        weave_phase=svp_mc_weave_phase(phase?phase->value:NULL,pair?pair->value:NULL,src->pts,
+            s->weave_pending,s->weave_pts,s->half_field_audit,&weave_pair_pts);
+        SvpMcWeaveKey key=svp_mc_weave_frame_key(src,tb,s->frames?s->frames->data:NULL);
+        if(weave_phase<0 || (weave_phase==2 && !svp_mc_weave_key_equal(&key,&s->weave_key)) ||
+           (s->half_field_audit && (!s->field_reference ||
              src->width!=s->field_reference->width || src->height!=s->field_reference->height/2))){
             svp_mc_weave_reset(s);
             return -1;
@@ -682,16 +781,20 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // Limit UHD conversion jobs independently of the SVP working set.
     unsigned max_pending=(uint64_t)src->width*src->height>1920u*1080u?2:MC_SLOTS;
     for (int i=0;i<100 && slot==MC_SLOTS;i++) {
-        if (svp_mc_reap(s)<max_pending)
+        unsigned retired=0;
+        if (svp_mc_reap(s,&retired)<max_pending)
             for (unsigned k=0;k<MC_SLOTS;k++) if (!s->jobs[k].job) {slot=k;break;}
-        if (slot==MC_SLOTS) svp_mc_sleep();
+        if (slot==MC_SLOTS && !retired && i+1<100) svp_mc_sleep();
     }
     if (slot==MC_SLOTS || !svp_mc_pool(s,src->width,src->height,high)) return -1;
-    AVFrame *out=av_frame_alloc(),*retained=NULL;
-    VkImageView view=VK_NULL_HANDLE,uv_view=VK_NULL_HANDLE;
+    // Only the output scratch header is needed. A pending job pins the
+    // underlying Vulkan buffer and frame pool, never the decoder metadata.
+    struct svp_mc_job *pending=&s->jobs[slot];
+    AVFrame *out=svp_avframe_empty(&s->out_scratch);
+    SvpVkViewLease view={0},uv_view={0};
     AmbientSvpMediaFrame *frame=NULL;
     AmbientSvpAhbJob *job=NULL;
-    if (!out || av_hwframe_get_buffer(s->frames,out,0)<0 || av_frame_copy_props(out,src)<0) goto fail;
+    if (!out || av_hwframe_get_buffer(s->frames,out,0)<0) goto fail;
     AVHWFramesContext *fc=(AVHWFramesContext *)out->hw_frames_ctx->data;
     AVVulkanFramesContext *v=fc->hwctx;
     AVVkFrame *vkf=(AVVkFrame *)out->data[0];
@@ -700,64 +803,38 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     VkFormat uv_format=high?VK_FORMAT_R16G16_UNORM:VK_FORMAT_R8G8_UNORM;
     if (!vkf || !vkf->img[0] || v->format[0]!=format ||
         (s->raw_planes?(!vkf->img[1] || vkf->img[2] || v->format[1]!=uv_format):vkf->img[1]!=VK_NULL_HANDLE)) goto fail;
-    VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=vkf->img[0],
-        .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=format,
-        .subresourceRange={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.levelCount=1,.layerCount=1}};
-    if (s->create_view(s->vkdev->act_dev,&vi,NULL,&view)!=VK_SUCCESS) goto fail;
+    view=svp_vk_pool_view_get(&s->pool_views,s->vkdev->act_dev,s->create_view,s->destroy_view,
+        vkf->img[0],format,VK_IMAGE_ASPECT_COLOR_BIT);
+    if (!view.view) goto fail;
     if (s->raw_planes) {
-        vi.image=vkf->img[1];vi.format=uv_format;
-        if (s->create_view(s->vkdev->act_dev,&vi,NULL,&uv_view)!=VK_SUCCESS) goto fail;
+        uv_view=svp_vk_pool_view_get(&s->pool_views,s->vkdev->act_dev,s->create_view,s->destroy_view,
+            vkf->img[1],uv_format,VK_IMAGE_ASPECT_COLOR_BIT);
+        if (!uv_view.view) goto fail;
     }
-    retained=av_frame_clone(out);
-    if (!retained) goto fail;
+    // The job only pins hardware storage and views until GPU retirement.
+    // Attach decoder metadata to the published output, not the retained frame.
+    // Both operations must succeed before releasing the decoder picture.
+    if (!svp_mc_frame_storage_acquire(&pending->storage,out,s->frames) || av_frame_copy_props(out,src)<0) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
-    AmbientSvpMediaInfo info;
-    for (int i=0;i<200;i++) {
-        int got=s->acquire(s->reader,&frame);
-        if (got<0) goto fail;
-        if (!got) {svp_mc_sleep();continue;}
-        if (s->frame_info(frame,&info)<0) goto fail;
-        if (info.timestamp_ns<0) goto fail;
-        if (info.timestamp_ns<expected-tolerance) {
-            s->discard(frame);frame=NULL;continue;
-        }
-        if (info.timestamp_ns>expected+tolerance || info.width!=s->width || info.height!=s->height ||
-            (s->certified_fields && (info.crop_top&3))) goto fail;
-        break;
-    }
+    // Empty and max-acquired reads may both be waiting for producer leases.
+    // Retry immediately on retirement progress; otherwise sleep outside locks.
+    frame=svp_mc_acquire_match(s->reader,s->acquire,s->frame_info,s->discard,
+        svp_mc_backpressure,s,svp_mc_sleep,200,expected,tolerance,s->width,s->height,s->certified_fields);
     if (!frame) goto fail;
-    v->lock_frame(fc,vkf);
-    AmbientSvpAhbDestination dest={vkf->img[0],view,vkf->sem[0],vkf->sem_value[0],vkf->layout[0],
-        vkf->queue_family[0],s->width,s->height};
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-    s->vkdev->lock_queue(s->avdev,s->family,0);
-    int rc;
-    if (s->raw_planes) {
-        AmbientSvpAhbDestination uv={vkf->img[1],uv_view,vkf->sem[1],vkf->sem_value[1],vkf->layout[1],
-            vkf->queue_family[1],s->width/2,s->height/2};
-        rc=s->submit_planes(s->importer,&frame,depth,siting,&dest,&uv,&job);
-    } else rc=high?s->submit_format(s->importer,&frame,src->color_range==AVCOL_RANGE_JPEG?6:4,&dest,&job):
-        s->submit(s->importer,&frame,1,&dest,&job);
-    s->vkdev->unlock_queue(s->avdev,s->family,0);
-#pragma GCC diagnostic pop
-    if (!rc) {
-        vkf->layout[0]=VK_IMAGE_LAYOUT_GENERAL;
-        vkf->access[0]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-        vkf->sem_value[0]++;
-        if (s->raw_planes) {
-            vkf->layout[1]=VK_IMAGE_LAYOUT_GENERAL;
-            vkf->access[1]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-            vkf->sem_value[1]++;
-        }
-    }
-    v->unlock_frame(fc,vkf);
+    struct svp_mc_submit_context submission={
+        .s=s,.fc=fc,.v=v,.vkf=vkf,.view=view.view,.uv_view=uv_view.view,
+        .frame=&frame,.job=&job,.depth=depth,.siting=siting,.high=high,
+        .full_range=src->color_range==AVCOL_RANGE_JPEG,
+    };
+    // Only -2 preserves ownership of the same unsubmitted AImage and permits
+    // retry. Bound extra backpressure to 16 attempts (at most 15 one-ms sleeps).
+    int rc=svp_mc_submit_retry(&submission,svp_mc_submit_attempt,svp_mc_submit_reap,svp_mc_submit_wait,16);
     if (rc) goto fail;
-    s->jobs[slot]=(struct svp_mc_job){job,retained,view,uv_view};
+    pending->job=job;pending->view=view;pending->uv_view=uv_view;
     if(field && !svp_mc_check_fields(out,field)){
         av_log(avctx,AV_LOG_ERROR,"Ambient AHB woven field reference mismatch at %"PRId64" us\n",pts_us);
         // Submitted job owns retained/views, so do not go to pre-submit fail.
-        av_frame_free(&out);return -1;
+        svp_avframe_reset(out);return -1;
     }
     if(field)av_log(avctx,AV_LOG_INFO,"Ambient AHB woven field verified at %"PRId64" us (%c)\n",pts_us,field->top_first?'T':'B');
     if (!s->raw_planes) {
@@ -776,10 +853,9 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         s->transport_reported=true;
     }
     av_frame_unref(src);
-    av_frame_move_ref(src,out);
-    av_frame_free(&out);
+    av_frame_move_ref(src,out); // out is now empty, ready for the next conversion.
     if(s->certified_fields){
-        int result=svp_mc_weave(s,src,tb);
+        int result=svp_mc_weave(s,src,tb,weave_phase,weave_pair_pts);
         if(result!=1)return result;
         if(s->half_field_audit){
             int64_t woven_us=av_rescale_q(src->pts,tb,AV_TIME_BASE_Q);
@@ -794,9 +870,11 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     return role;
 fail:
     if (frame) s->discard(frame);
-    if (view) s->destroy_view(s->vkdev->act_dev,view,NULL);
-    if (uv_view) s->destroy_view(s->vkdev->act_dev,uv_view,NULL);
-    av_frame_free(&retained);av_frame_free(&out);
+    svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&view);
+    svp_vk_pool_view_release(s->vkdev->act_dev,s->destroy_view,&uv_view);
+    // This label is reachable only before successful submission. Do not retain
+    // failed acquisitions, metadata or GPU frame references in reusable headers.
+    svp_mc_frame_storage_release(&pending->storage);svp_avframe_reset(out);
     return -1;
 }
 

@@ -13,6 +13,8 @@ internal class VlcVulkanOutputWatch(
 ) {
     private var finished = false
     private var confirmed = false
+    private var generation: Int? = null
+    private var previousDecoded: Int? = null
     private var sampledAt: Long? = null
     private var baselineAt: Long? = null
     private var baselineDecoded: Int? = null
@@ -22,7 +24,15 @@ internal class VlcVulkanOutputWatch(
     fun reset() {
         finished = false
         confirmed = false
+        generation = null
         suspendObservation()
+    }
+
+    /** Native transitions can begin and end between timer polls. Discard old
+     * observation evidence, but do not restart an already finished ordinary watch. */
+    fun onPlaybackGeneration(current: Int) {
+        if (generation != null && generation != current) suspendObservation()
+        generation = current
     }
 
     /** Do not count paused, buffering or otherwise ineligible time as a rendering stall. */
@@ -31,6 +41,7 @@ internal class VlcVulkanOutputWatch(
         baselineAt = null
         baselineDecoded = null
         baselineDisplayed = null
+        previousDecoded = null
         unverifiedSince = null
     }
 
@@ -50,6 +61,7 @@ internal class VlcVulkanOutputWatch(
                 baselineAt = null
                 baselineDecoded = null
                 baselineDisplayed = null
+                previousDecoded = null
             }
             if (unverifiedAt != null && now - unverifiedAt >= missingCountersMs) {
                 finished = true
@@ -57,11 +69,13 @@ internal class VlcVulkanOutputWatch(
             }
             return null
         }
+        val decodedRegressed = previousDecoded?.let { decoded < it } == true
+        previousDecoded = decoded
         val firstDecoded = baselineDecoded
         val firstDisplayed = baselineDisplayed
         val firstAt = baselineAt
         if (firstDecoded == null || firstDisplayed == null || firstAt == null ||
-            decoded < firstDecoded || displayed < firstDisplayed) {
+            decodedRegressed || decoded < firstDecoded || displayed < firstDisplayed) {
             baselineAt = now
             baselineDecoded = decoded
             baselineDisplayed = displayed

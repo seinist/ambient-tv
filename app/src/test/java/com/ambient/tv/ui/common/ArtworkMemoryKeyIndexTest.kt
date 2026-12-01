@@ -32,4 +32,28 @@ class ArtworkMemoryKeyIndexTest {
         assertNull(index.cachedKey("url") { it == card })
         assertEquals(detail, index.cachedKey("url") { it == detail })
     }
+
+    @Test
+    fun preservesSnapshotsAndRecency() {
+        val index = ArtworkMemoryKeyIndex(maxModels = 2, keysPerModel = 2)
+        index.remember("url", card)
+        index.remember("url", detail)
+        val snapshot = index.keys("url")
+        index.remember("url", card)
+        assertEquals(listOf(detail, card), snapshot)
+        assertEquals(listOf(card, detail), index.keys("url"))
+        index.remember("other", detail)
+        index.keys("url")
+        index.remember("third", card)
+        assertEquals(emptyList<MemoryCache.Key>(), index.keys("other"))
+        assertEquals(listOf(card, detail), index.keys("url"))
+    }
+
+    @Test
+    fun zeroCapacityRetainsNoKeys() {
+        val index = ArtworkMemoryKeyIndex(keysPerModel = 0)
+        index.remember("url", card)
+        assertEquals(emptyList<MemoryCache.Key>(), index.keys("url"))
+        assertNull(index.cachedKey("url") { true })
+    }
 }

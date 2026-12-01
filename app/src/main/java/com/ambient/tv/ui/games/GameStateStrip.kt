@@ -39,6 +39,7 @@ import coil3.request.ImageRequest
 import com.ambient.tv.R
 import com.ambient.tv.games.GameStateEntry
 import com.ambient.tv.games.GameStateKind
+import com.ambient.tv.games.sameSlotRevision
 import com.ambient.tv.games.GameStateStore
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.MetaBadge
@@ -129,17 +130,18 @@ internal fun GameStateStrip(
                 }
             },
         ) {
-            itemsIndexed(states, key = { _, entry -> entry.id + entry.createdAt }) { index, entry ->
+            itemsIndexed(states, key = { _, entry -> entry.stateUiIdentity() }) { index, entry ->
                 var focused by remember { mutableStateOf(false) }
                 val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(150), label = "stateScale")
                 val shape = RoundedCornerShape(10.dp)
                 val requester = requesters.getOrPut(entry.id) { FocusRequester() }
-                val file by produceState<File?>(null, entry.id, entry.createdAt) {
+                val identity = entry.stateUiIdentity()
+                val file by produceState<File?>(null, identity) {
                     value = withContext(Dispatchers.IO) { screenshot(entry) }
                 }
-                val image = remember(file, entry.id, entry.createdAt) {
+                val image = remember(file, identity) {
                     ImageRequest.Builder(context).data(file)
-                        .memoryCacheKey("game-state:${file?.path}:${entry.createdAt}")
+                        .memoryCacheKey("game-state:${file?.path}:$identity")
                         .size(480, 360).build()
                 }
                 Column(
@@ -175,6 +177,10 @@ internal fun GameStateStrip(
     )
 }
 
+/** Keep legacy slots and revision-bearing slots aligned with the store's exact identity. */
+private fun GameStateEntry.stateUiIdentity(): String =
+    "$id:${kind.name}:$createdAt:${coreId.length}:$coreId:${coreStamp.length}:$coreStamp:${localRevision.orEmpty()}"
+
 @Composable
 internal fun GameStateStripDialog(
     selection: GameStateStripSelection,
@@ -193,8 +199,7 @@ internal fun GameStateStripDialog(
     compatible: (GameStateEntry) -> Boolean = { true },
 ) {
     val selectedEntry = selection.selectedEntry?.let { chosen ->
-        states.firstOrNull { it.id == chosen.id && it.kind == chosen.kind && it.createdAt == chosen.createdAt &&
-            it.coreId == chosen.coreId && it.coreStamp == chosen.coreStamp }
+        states.firstOrNull { it.sameSlotRevision(chosen) }
     }?.takeIf { open && enabled }
     LaunchedEffect(open, enabled, selectedEntry) {
         if (selectedEntry == null) selection.selectedEntry = null
@@ -245,8 +250,9 @@ internal fun GameStateActionsDialog(
     screenshot: () -> File? = { null },
     compatible: Boolean = true,
 ) {
-    var mode by remember(entry.id) { mutableStateOf(GameStateDialogMode.ACTIONS) }
-    var label by remember(entry.id) { mutableStateOf(entry.label.orEmpty()) }
+    val identity = entry.stateUiIdentity()
+    var mode by remember(identity) { mutableStateOf(GameStateDialogMode.ACTIONS) }
+    var label by remember(identity) { mutableStateOf(entry.label.orEmpty()) }
     val context = LocalContext.current
     val handheld = LocalHandheldUi.current
     val date = remember(context, entry.createdAt) {
@@ -259,8 +265,12 @@ internal fun GameStateActionsDialog(
         GameStateKind.AUTO -> stringResource(R.string.game_state_auto)
         GameStateKind.UNDO -> stringResource(R.string.game_state_undo)
     }
-    val file by produceState<File?>(null, entry.id, entry.createdAt) {
-        value = withContext(Dispatchers.IO) { runCatching { screenshot() }.getOrNull() }
+    val file by produceState<File?>(null, identity) {
+        value = withContext(Dispatchers.IO) {
+            try { screenshot() }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
     }
     val primaryFocus = remember { FocusRequester() }
     val cancelFocus = remember { FocusRequester() }
@@ -323,7 +333,7 @@ internal fun GameStateActionsDialog(
             ) {
                 if (file != null) AsyncImage(
                     ImageRequest.Builder(context).data(file)
-                        .memoryCacheKey("game-state:${file?.path}:${entry.createdAt}").build(),
+                        .memoryCacheKey("game-state:${file?.path}:$identity").build(),
                     contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
                 )
             }

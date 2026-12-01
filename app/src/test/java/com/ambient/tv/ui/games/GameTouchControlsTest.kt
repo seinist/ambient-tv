@@ -27,6 +27,29 @@ class GameTouchControlsTest {
         assertEquals(Offset.Zero, touchStickAxes(Offset.Zero, IntSize.Zero))
     }
 
+    @Test fun invalidOrCollapsedConstraintsNeverCreateTouchTargets() {
+        val style = com.ambient.tv.ui.gamepad.retro.TouchControlStyle()
+        val p = GameTouchPresentation.Generic
+        val invalid = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY,
+            -1f, 0f, .5f, Float.MAX_VALUE)
+        for (size in invalid) {
+            assertEquals(0f, gameTouchDeckHeight(GameTouchMode.DUAL, size, style, p), 0f)
+            assertEquals(0f, gamePortraitDeckHeight(GameTouchMode.DUAL, size, 500f, 1f, style, p), 0f)
+            assertEquals(0f, gamePortraitDeckHeight(GameTouchMode.DUAL, 360f, size, 1f, style, p), 0f)
+            for (mode in GameTouchMode.entries) for (portrait in listOf(true, false)) {
+                for ((width, height) in listOf(size to 380f, 568f to size)) {
+                    val result = gameTouchLayout(mode, width, height, portrait, style, p)
+                    assertTrue(result.buttons.isEmpty() && result.faces.isEmpty())
+                    assertEquals(null, result.dpad)
+                    assertEquals(null, result.leftStick)
+                    assertEquals(null, result.rightStick)
+                }
+            }
+        }
+        // A valid viewport still yields controls immediately after the transient collapse.
+        assertTrue(gameTouchLayout(GameTouchMode.DUAL, 360f, 420f, true, style, p).buttons.isNotEmpty())
+    }
+
     @Test fun portraitDeckKeepsEveryControlReachableAndSeparateOnNarrowPhones() {
         for (width in listOf(320f, 360f, 393f, 480f)) {
             for (mode in GameTouchMode.entries) {

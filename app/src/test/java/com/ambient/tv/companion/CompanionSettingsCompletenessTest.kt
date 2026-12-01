@@ -564,4 +564,88 @@ class CompanionSettingsCompletenessTest {
         assertFalse("spotifyVisualizerModeKey" in fields)
         assertFalse("systemHomeHiddenRows" in fields)
     }
+
+    @Test fun gameProfilesAndControllerLayoutsRoundTripThroughFileBackupAndTvSync() {
+        val key = "a".repeat(40)
+        val otherKey = "b".repeat(40)
+        val controllerKey = com.ambient.tv.ui.gamepad.retro.companionTouchProfileKey("tv-fingerprint", "doom")
+        val physicalContext = com.ambient.tv.ui.gamepad.retro.RetroInputProfileContext("doom", "prboom", key)
+        val physicalKind = com.ambient.tv.ui.gamepad.retro.RetroInputKind.GAMEPAD
+        val physicalKey = android.view.KeyEvent.KEYCODE_BUTTON_R1
+        val retro = com.ambient.tv.ui.gamepad.retro.RetroInputConfig()
+            .assign(physicalKind, physicalContext, com.ambient.tv.ui.gamepad.retro.RetroInputLayerScope.GAME,
+                com.ambient.tv.ui.gamepad.retro.RetroInputTarget.Button(com.ambient.tv.ui.gamepad.retro.RetroPadButton.SELECT),
+                physicalKey)
+            .withTouchVariant(null, variant = "retropad")
+            .withTouchVariant("doom", variant = "modern")
+            .withTouchVariant("doom", key, "hexen-classic")
+            .withTouchVariant("doom", otherKey, "auto")
+            .withTouchVariant("quake", variant = "classic-alt")
+            .withTouchVariant("wii", variant = "classicpro")
+            .withCompanionTouchProfile(controllerKey,
+                com.ambient.tv.ui.gamepad.retro.CompanionTouchProfile("dual", "pad", "lower", true))
+        val legacy = mapOf(
+            "core_source" to "ambient",
+            "syscoresource.doom" to "experiment-hotpaths",
+            "syscoreexact.doom" to "1",
+            "gamecoresource.$key" to "experiment-a57",
+            "gamecoreexact.$key" to "1",
+            "gamecore.$key" to "prboom",
+            "shader.doom" to "crt",
+            "syscoresource.quake" to "buildbot",
+            "syscoreexact.quake" to "1",
+        )
+        val canonical = legacy + mapOf(
+            "syscoresource.doom" to "experiment-optimized",
+            "gamecoresource.$key" to "experiment-optimized-a57",
+        ) - setOf("syscoreexact.doom", "gamecoreexact.$key")
+        val incoming = source().copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras(
+            gameSettings = legacy, retroInputSettings = retro.encode())))
+        val raw = json.encodeToString(SettingsBackup.serializer(), incoming)
+        val gameSettings = com.ambient.tv.games.GameSettings
+        val retroSettings = com.ambient.tv.ui.gamepad.retro.RetroInputSettings
+        // Explicitly use unattached/no-op persistence callbacks: the importer itself must
+        // write migrated preferences to its own receiving store.
+        gameSettings.attach(emptyMap()) {}
+        retroSettings.attach(emptyMap()) {}
+        try {
+            for (mode in listOf("file", "preferences", "settings")) {
+                val target = preferences()
+                if (mode == "file") manager(target).importJson(raw) else send(incoming, target, mode)
+                assertEquals(canonical, target.gameSettings)
+                assertEquals(canonical, gameSettings.state.values)
+                assertEquals(retro, retroSettings.config)
+                assertEquals(retro, com.ambient.tv.ui.gamepad.retro.RetroInputConfig.decode(target.retroInputSettings.orEmpty()))
+                assertEquals(com.ambient.tv.ui.gamepad.retro.RetroPadButton.SELECT,
+                    retroSettings.config.profile(physicalKind, physicalContext).button(physicalKey))
+                assertEquals(com.ambient.tv.ui.gamepad.retro.RetroPadButton.R,
+                    retroSettings.config.profile(physicalKind, physicalContext.copy(gameId = otherKey)).button(physicalKey))
+                val allowed = setOf("modern", "classic", "hexen-classic")
+                assertEquals("hexen-classic", companionTouchSelection(retroSettings.config.touchGameVariants[key],
+                    "modern", retroSettings.config.touchVariant("doom"), allowed))
+                assertEquals("auto", companionTouchSelection(retroSettings.config.touchGameVariants[otherKey],
+                    "hexen-classic", retroSettings.config.touchVariant("doom"), allowed))
+                // No fields in an old/partial sync must preserve both game and controller settings.
+                receive("""{"schemaVersion":$schema,"exportedAtEpochMs":0,"extras":{"portable":{"gameSettings":null,"retroInputSettings":null}}}""", target)
+                assertEquals(canonical, target.gameSettings)
+                assertEquals(retro.encode(), target.retroInputSettings)
+                send(source().copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras(
+                    gameSettings = emptyMap(), retroInputSettings = emptyMap()))), target)
+                assertTrue(target.gameSettings.orEmpty().isEmpty())
+                assertTrue(target.retroInputSettings.orEmpty().isEmpty())
+            }
+            val accounts = preferences().apply {
+                this.gameSettings = canonical
+                this.retroInputSettings = retro.encode()
+            }
+            send(source().copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras(
+                gameSettings = emptyMap(), retroInputSettings = emptyMap()))), accounts, "accounts")
+            assertEquals(canonical, accounts.gameSettings)
+            assertEquals(retro.encode(), accounts.retroInputSettings)
+        } finally {
+            gameSettings.attach(emptyMap()) {}
+            retroSettings.attach(emptyMap()) {}
+        }
+    }
+
 }

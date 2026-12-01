@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,7 +93,7 @@ import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.player.LocalPersistentPlaybackVideoHost
 import com.ambient.tv.ui.player.backend.MpvVideoSurface
 import com.ambient.tv.ui.player.backend.rememberMpvPlaybackController
-import com.ambient.tv.ui.player.backend.rememberMpvPlaybackSnapshot
+import com.ambient.tv.ui.player.backend.rememberMpvPlaybackSnapshotState
 import com.ambient.tv.ui.player.PlaybackFpsOverlay
 import com.ambient.tv.ui.player.PlaybackPerformanceNotice
 import com.ambient.tv.ui.player.PlaybackNerdStatsOverlay
@@ -163,10 +165,16 @@ internal fun MpvTvheadendPlaybackSurface(
     // Row key of the video panel's Player area, focused when Back leaves that area.
     val rendererEntryTitle = stringResource(R.string.player_renderer)
     // Back is owned by the dispatcher, so nested panels/popups close one level per press.
-    val snapshot = rememberMpvPlaybackSnapshot(
+    val controlsState = com.ambient.tv.ui.player.rememberPlayerControlsVisible()
+    var controlsVisible by controlsState
+    val snapshotState = rememberMpvPlaybackSnapshotState(
         controller,
         controller.audioSession.performanceHint || controller.audioSession.showFpsOverlay,
     )
+    // Keep native track/diagnostic refreshes while chrome is visible. A hidden player's
+    // advancing position alone should not rebuild the rendering surface or panel models.
+    val keepClock = controlsVisible || panel != UnifiedPlayerPanel.NONE || controller.audioSession.performanceHint
+    val snapshot by rememberTvhChromeSnapshot(snapshotState, keepClock, ::projectTvhMpvChrome)
     val hdrChanged by rememberUpdatedState(onSourceHdrChanged)
     LaunchedEffect(controller, controller.sourceHdrStandard) {
         controller.sourceHdrStandard?.let(hdrChanged)
@@ -192,7 +200,6 @@ internal fun MpvTvheadendPlaybackSurface(
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
     }
     val osd = com.ambient.tv.ui.player.rememberPlayerOsdController()
-    var controlsVisible by com.ambient.tv.ui.player.rememberPlayerControlsVisible()
     val chromeState = com.ambient.tv.ui.player.LocalPlayerChromeState.current
     val changingItem = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
     // Videos follow the Back setting on every device. Radio keeps playing on a handheld,
@@ -292,7 +299,7 @@ internal fun MpvTvheadendPlaybackSurface(
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
         // Timeshift owns Rewind/Forward while it buffers a live channel; media keys act with a panel open too.
-        if (source.isLive && handleTimeshiftMediaKey(event, snapshot.positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
+        if (source.isLive && handleTimeshiftMediaKey(event, snapshotState.value.positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
         // Shared remote handling (PlayerOsdKeys); only the actions below are MPV's own.
         handlePlayerOsdKey(
             event.key, event.type == KeyEventType.KeyDown,
@@ -387,6 +394,11 @@ internal fun MpvTvheadendPlaybackSurface(
             nerdStatsVisible = showNerdOverlay,
         )
         // Drawn by PersistentPlayerOverlays above the engine, so it survives a renderer switch.
+        val osdPosition = remember(snapshotState, seek, source.isLive) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                if (source.isLive) snapshotState.value.positionMs else seek.positionMs
+            }
+        }
         com.ambient.tv.ui.player.PublishPlayerOsd(LiveOsdModel(
             source = source,
             channel = channel,
@@ -395,7 +407,8 @@ internal fun MpvTvheadendPlaybackSurface(
             artworkFallbackUrls = panelArtworkFallbackUrls,
             nowEvent = nowEvent,
             nextEvent = nextEvent,
-            positionMs = if (source.isLive) snapshot.positionMs else seek.positionMs,
+            positionMs = 0L,
+            positionState = osdPosition,
             durationMs = snapshot.durationMs,
             playing = snapshot.isPlaying,
             loading = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
@@ -462,7 +475,7 @@ internal fun MpvTvheadendPlaybackSurface(
                 sleepTimer = sleepTimer,
                 onSleepChanged = { sleepTimer = it },
                 rendererKey = rendererKey,
-                onRendererSelected = { key, global -> onRendererSelected(key, if (source.isLive) snapshot.positionMs else seek.positionMs, global) },
+                onRendererSelected = { key, global -> onRendererSelected(key, if (source.isLive) snapshotState.value.positionMs else seek.positionMs, global) },
                 infoLines = buildList {
                     add(stringResource(R.string.player_nerd_backend) to "MPV")
                     add(stringResource(R.string.player_playback_info) to (source.streamProfile ?: if (source.isLive) "Live TV" else "Recording"))
