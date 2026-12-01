@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,9 +39,7 @@ class AlphabetBackgroundDrawTest {
         var compositions = 0
         rule.setContent {
             Row {
-                Box(Modifier.size(40.dp, 80.dp).background(Color.Black).testTag("reference-parent")) {
-                    Box(Modifier.size(40.dp, 80.dp).background(color.value, RoundedCornerShape(9.dp)))
-                }
+                ReferenceBox(color)
                 androidx.compose.runtime.key("draw-only") {
                     DrawOnlyBox(color = { color.value }, onComposition = { compositions++ })
                 }
@@ -66,6 +65,15 @@ class AlphabetBackgroundDrawTest {
         rule.runOnIdle { color.value = Color.Blue.copy(alpha = .8f) }
         comparePixels()
         rule.runOnIdle { assertEquals(initial, compositions) }
+    }
+
+    // Keep the reference composition's state read in its own restart scope.
+    // Otherwise an inline Row/Box scope invalidates the probe's parent as well.
+    @androidx.compose.runtime.Composable
+    private fun ReferenceBox(color: State<Color>) {
+        Box(Modifier.size(40.dp, 80.dp).background(Color.Black).testTag("reference-parent")) {
+            Box(Modifier.size(40.dp, 80.dp).background(color.value, RoundedCornerShape(9.dp)))
+        }
     }
 
     @androidx.compose.runtime.Composable
