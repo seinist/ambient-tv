@@ -24,6 +24,7 @@
 #include "ambientsvp_android_vulkan.h"
 #include "svp_mpv_hdr_metadata.h"
 #include "svp_ahb_field_reference.h"
+#include "svp_avframe_reuse.h"
 #include <libavutil/sha.h>
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersrc.h>
@@ -74,6 +75,8 @@ struct svp_mc_state {
         const AmbientSvpAhbDestination *,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
     PFN_vkCreateImageView create_view;
     PFN_vkDestroyImageView destroy_view;
+    // Bounded reusable FFmpeg headers, not extra GPU frames or decoder pictures.
+    AVFrame *out_scratch;
     struct svp_mc_job jobs[MC_SLOTS];
 };
 struct svp_mc_driver {
@@ -91,8 +94,9 @@ static unsigned svp_mc_reap(struct svp_mc_state *s)
         if (s->release(j->job,VK_NULL_HANDLE)==1) {
             s->destroy_view(s->vkdev->act_dev,j->view,NULL);
             if (j->uv_view) s->destroy_view(s->vkdev->act_dev,j->uv_view,NULL);
-            av_frame_free(&j->frame);
-            *j=(struct svp_mc_job){0};
+            // Only confirmed retirement allows dropping the retained image reference.
+            svp_avframe_reset(j->frame);
+            j->job=NULL;j->view=VK_NULL_HANDLE;j->uv_view=VK_NULL_HANDLE;
         } else n++;
     }
     return n;
@@ -143,6 +147,9 @@ static void svp_mc_free_state(struct svp_mc_state *s)
         }
         s->importer_destroy(s->importer);
     }
+    // The stuck-job early return above deliberately keeps all frame refs alive.
+    for (unsigned i=0;i<MC_SLOTS;i++) av_frame_free(&s->jobs[i].frame);
+    av_frame_free(&s->out_scratch);
     av_buffer_unref(&s->frames);
     if (s->surface && s->vm) {
         JNIEnv *env=NULL;
@@ -687,11 +694,15 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         if (slot==MC_SLOTS) svp_mc_sleep();
     }
     if (slot==MC_SLOTS || !svp_mc_pool(s,src->width,src->height,high)) return -1;
-    AVFrame *out=av_frame_alloc(),*retained=NULL;
+    // Both headers remain allocated for the decoder lifetime. The slot is free
+    // only after svp_mc_reap has retired its GPU work and unreferenced the frame.
+    struct svp_mc_job *pending=&s->jobs[slot];
+    AVFrame *out=svp_avframe_empty(&s->out_scratch);
+    AVFrame *retained=svp_avframe_empty(&pending->frame);
     VkImageView view=VK_NULL_HANDLE,uv_view=VK_NULL_HANDLE;
     AmbientSvpMediaFrame *frame=NULL;
     AmbientSvpAhbJob *job=NULL;
-    if (!out || av_hwframe_get_buffer(s->frames,out,0)<0 || av_frame_copy_props(out,src)<0) goto fail;
+    if (!out || !retained || av_hwframe_get_buffer(s->frames,out,0)<0 || av_frame_copy_props(out,src)<0) goto fail;
     AVHWFramesContext *fc=(AVHWFramesContext *)out->hw_frames_ctx->data;
     AVVulkanFramesContext *v=fc->hwctx;
     AVVkFrame *vkf=(AVVkFrame *)out->data[0];
@@ -708,8 +719,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         vi.image=vkf->img[1];vi.format=uv_format;
         if (s->create_view(s->vkdev->act_dev,&vi,NULL,&uv_view)!=VK_SUCCESS) goto fail;
     }
-    retained=av_frame_clone(out);
-    if (!retained) goto fail;
+    if (av_frame_ref(retained,out)<0) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
     AmbientSvpMediaInfo info;
     for (int i=0;i<200;i++) {
@@ -753,11 +763,11 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     }
     v->unlock_frame(fc,vkf);
     if (rc) goto fail;
-    s->jobs[slot]=(struct svp_mc_job){job,retained,view,uv_view};
+    pending->job=job;pending->view=view;pending->uv_view=uv_view;
     if(field && !svp_mc_check_fields(out,field)){
         av_log(avctx,AV_LOG_ERROR,"Ambient AHB woven field reference mismatch at %"PRId64" us\n",pts_us);
         // Submitted job owns retained/views, so do not go to pre-submit fail.
-        av_frame_free(&out);return -1;
+        svp_avframe_reset(out);return -1;
     }
     if(field)av_log(avctx,AV_LOG_INFO,"Ambient AHB woven field verified at %"PRId64" us (%c)\n",pts_us,field->top_first?'T':'B');
     if (!s->raw_planes) {
@@ -776,8 +786,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         s->transport_reported=true;
     }
     av_frame_unref(src);
-    av_frame_move_ref(src,out);
-    av_frame_free(&out);
+    av_frame_move_ref(src,out); // out is now empty, ready for the next conversion.
     if(s->certified_fields){
         int result=svp_mc_weave(s,src,tb);
         if(result!=1)return result;
@@ -796,7 +805,9 @@ fail:
     if (frame) s->discard(frame);
     if (view) s->destroy_view(s->vkdev->act_dev,view,NULL);
     if (uv_view) s->destroy_view(s->vkdev->act_dev,uv_view,NULL);
-    av_frame_free(&retained);av_frame_free(&out);
+    // This label is reachable only before successful submission. Do not retain
+    // failed acquisitions, metadata or GPU frame references in reusable headers.
+    svp_avframe_reset(retained);svp_avframe_reset(out);
     return -1;
 }
 
