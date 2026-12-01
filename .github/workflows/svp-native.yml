@@ -163,19 +163,41 @@ jobs:
             video/out/gpu/hwdec.h video/out/gpu/hwdec.c video/out/hwdec/hwdec_vulkan.c video/decode/vd_lavc.c video/out/vulkan/context.c \
             video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c player/command.c \
             video/out/android_common.h video/out/android_common.c video/out/opengl/context_android.c video/out/vulkan/context_android.c video/out/gpu/context.h video/out/vo_gpu.c
+          # Commit only the fetched pinned source files, then apply the same
+          # base patches that overlap or precede the generated SVP staging.
+          git -C "$tmp/mpv" init -q
+          git -C "$tmp/mpv" add .
+          git -C "$tmp/mpv" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm pin
           # Apply the real project HDR surface patch first, as the production series does.
           (cd "$tmp/mpv" && git apply --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-egl-hdr-surface.patch" && git apply "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-egl-hdr-surface.patch")
           (cd "$tmp/mpv" && git apply --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch" && git apply "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch" && git apply --reverse --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-android-surface-resize.patch")
+          (cd "$tmp/mpv" && git apply --check "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-mediacodec-frame-rate.patch" && git apply "$GITHUB_WORKSPACE/native/ambientmpv/patches/mpv-mediacodec-frame-rate.patch")
           mkdir -p "$tmp/mpv/video/filter"
           fetch_source vlc videolan/vlc "$vlc_pin" modules/codec/Makefile.am modules/video_filter/Makefile.am src/video_output/video_output.c \
             modules/video_output/android/utils.h modules/codec/omxil/mediacodec.c modules/video_output/android/display.c modules/video_output/opengl/interop_aimage.c
+          source_digest() {
+            local dir="$1"
+            find "$dir" -path "$dir/.git" -prune -o -type f ! -name '.ambient-svp-previous.*.patch' -print0 |
+              sort -z | xargs -0 sha256sum | sha256sum
+          }
           for player in mpv vlc; do
             bash scripts/prepare_svp_sources.sh "$player" "$tmp/$player"
-            first="$(find "$tmp/$player" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
+            first="$(source_digest "$tmp/$player")"
             bash scripts/prepare_svp_sources.sh "$player" "$tmp/$player"
-            second="$(find "$tmp/$player" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
+            second="$(source_digest "$tmp/$player")"
             [[ "$first" == "$second" ]]
           done
+          # Exercise recovery against the actual pinned MPV sources and
+          # complete generated SVP edits, not just the portable Git fixture.
+          baseline="$(source_digest "$tmp/mpv")"
+          git -C "$tmp/mpv" restore -- video/out/gpu/hwdec.c
+          bash scripts/prepare_svp_sources.sh mpv "$tmp/mpv"
+          [[ "$baseline" == "$(source_digest "$tmp/mpv")" ]]
+          git -C "$tmp/mpv" restore -- video/out/vo_gpu_next.c
+          rm "$tmp/mpv/.ambient-svp-stage"
+          bash scripts/prepare_svp_sources.sh mpv "$tmp/mpv"
+          [[ "$baseline" == "$(source_digest "$tmp/mpv")" ]]
+          [[ "$(find "$tmp/mpv" -maxdepth 1 -name '.ambient-svp-previous.*.patch' | wc -l)" -eq 2 ]]
           for name in svp_vk_job_views.h svp_vk_pool_views.h; do
             cmp "native/ambientsvp/include/$name" "$tmp/mpv/video/filter/$name"
             cmp "native/ambientsvp/include/$name" "$tmp/mpv/video/out/hwdec/$name"
