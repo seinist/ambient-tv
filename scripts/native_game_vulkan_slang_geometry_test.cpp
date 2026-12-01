@@ -81,6 +81,33 @@ int main() {
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
         assert(!graph.allows(g, 8192));
+        // Preserve the exact double ceiling and wide byte accounting across the
+        // bounded extent conversion. Exercise mixed axis sources, fractional
+        // scales, the device limit and the 112 MiB intermediate budget.
+        struct Scale { const char* text; double value; };
+        const Scale scales[] = {{"0.125", 0.125}, {"0.25", 0.25}, {"0.5", 0.5},
+            {"1.0", 1.0}, {"1.25", 1.25}, {"2.0", 2.0}, {"4.0", 4.0}};
+        for (const auto& scale : scales) for (bool absolute : {false, true}) {
+            { std::ofstream out(file); out << "shaders = 2\nshader0 = pass0.slang\nshader1 = pass1.slang\n"
+                "scale_type_x0 = source\nscale_type_y0 = " << (absolute ? "absolute" : "viewport")
+                << "\nscale_x0 = " << scale.text << "\nscale_y0 = " << (absolute ? "2048" : scale.text)
+                << "\nscale_type_x1 = viewport\nscale_type_y1 = viewport\nscale_x1 = 1.0\nscale_y1 = 1.0\n"; }
+            graph.parse(file.string());
+            for (uint32_t limit : {1024u, 2048u, 4096u, 8192u, UINT32_MAX})
+                for (uint32_t width : {1u, 127u, 255u, 511u, 1023u, 1024u, 2047u, 2048u, 4095u, 4096u, 8191u, 8192u})
+                    for (uint32_t height : {1u, 127u, 255u, 511u, 1023u, 1080u, 2047u, 2048u}) {
+                        const SlangFrameGeometry geometry {width, 1, 640, height, 0, 0, 640, height};
+                        const uint64_t maxExtent = std::min(limit, Policy::maxDimension);
+                        const uint64_t w = uint64_t(std::ceil(double(width) * scale.value));
+                        const uint64_t h = absolute ? 2048 : uint64_t(std::ceil(double(height) * scale.value));
+                        const uint64_t row = ((w * 8 + 255) / 256) * 256;
+                        const uint64_t bytes = ((row * h + 65535) / 65536) * 65536 * 2;
+                        constexpr uint64_t budget = Policy::maxIntermediateBytes - 16ull * 1024 * 1024;
+                        const bool expected = Policy::allows(Budget::Ordinary, geometry, limit) &&
+                            w && h && w <= maxExtent && h <= maxExtent && bytes <= budget;
+                        assert(graph.allows(geometry, limit) == expected);
+                    }
+        }
         std::filesystem::remove_all(dir);
     }
     std::puts("PASS: 10000 Slang geometry/budget cycles and preset classification");

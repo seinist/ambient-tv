@@ -108,11 +108,13 @@ class SlangGraphBudget {
             return a.scale >= 1 && a.scale <= 2048 && std::floor(a.scale) == a.scale;
         return a.type != Axis::Type::Missing && a.scale >= 0.125 && a.scale <= 4;
     }
-    static uint64_t extent(const Axis& a, uint64_t previous, uint64_t viewport) {
+    static uint32_t extent(const Axis& a, uint32_t previous, uint32_t viewport) {
         const double base = a.type == Axis::Type::Source ? previous :
             a.type == Axis::Type::Viewport ? viewport : 1;
-        // Conservative ceiling, including floating point rounding.
-        return uint64_t(std::ceil(base * a.scale));
+        static_assert(SlangGeometryPolicy::maxDimension <= UINT32_MAX / 4u);
+        // The validated base is <= 8192 and the scale <= 4 (absolute <= 2048).
+        // Keep the conservative double ceiling, but avoid wide integer conversions.
+        return uint32_t(std::ceil(base * a.scale));
     }
 public:
     bool requested() const { return external; }
@@ -197,8 +199,9 @@ public:
     bool allows(const SlangFrameGeometry& g, uint32_t deviceLimit) const {
         if (!external) return true;
         if (!valid || !SlangGeometryPolicy::allows(SlangGeometryPolicy::Budget::Ordinary, g, deviceLimit)) return false;
-        const uint64_t limit = std::min(deviceLimit, SlangGeometryPolicy::maxDimension);
-        uint64_t w = g.sourceWidth, h = g.sourceHeight, total = 0;
+        const uint32_t limit = std::min(deviceLimit, SlangGeometryPolicy::maxDimension);
+        uint32_t w = g.sourceWidth, h = g.sourceHeight;
+        uint64_t total = 0;
         // LUTs are capped at four 1024x1024 textures; reserve 16 MiB even if absent.
         constexpr uint64_t budget = SlangGeometryPolicy::maxIntermediateBytes - 16ull * 1024 * 1024;
         for (unsigned i = 0; i < count; ++i) {
