@@ -44,6 +44,7 @@ def main() -> None:
         raise SystemExit("C++ compiler unavailable")
     validate_assets()
     presets = [(SHADERS / (name + ".slangp")).resolve(strict=True) for name in sorted(PRESETS)]
+    parity_pairs = []
     if args.external_dir:
         snapshots = args.external_dir.resolve(strict=True)
         advanced = json.loads((root / "shader_packs/advanced-catalog.json").read_text())
@@ -59,6 +60,13 @@ def main() -> None:
             raise SystemExit("Missing production-materialized external shader fixture")
         # Constructor failure injection needs a simple non-external first preset.
         presets = [(SHADERS / "sharp-bilinear.slangp").resolve(strict=True)] + expected
+        for transfer in transfers:
+            name = f"external-graph-{transfer}.slangp"
+            candidate = snapshots / "scale3x" / transfer / name
+            reference = snapshots / "scale3x-reference" / transfer / name
+            if not reference.is_file():
+                raise SystemExit("Missing test-only Scale3x native reference")
+            parity_pairs.append((candidate, reference))
     environment = os.environ.copy()
     if not args.compile_only and not environment.get("VK_ICD_FILENAMES") and not environment.get("VK_DRIVER_FILES"):
         candidates = sorted(Path("/usr/share/vulkan/icd.d").glob("*lvp*.json"))
@@ -102,6 +110,18 @@ def main() -> None:
         result.check_returncode()
         if re.search(r"Validation Error|VUID-|SYNC-HAZARD", result.stdout + result.stderr):
             raise SystemExit("Vulkan validation reported an API or synchronization error")
+        for candidate, reference in parity_pairs:
+            result = subprocess.run([str(executable), "--scale3x-parity", str(candidate), str(reference)],
+                                    cwd=root, env=environment, text=True, capture_output=True, timeout=180)
+            print(result.stdout, end="")
+            print(result.stderr, end="", file=sys.stderr)
+            result.check_returncode()
+            if re.search(r"Validation Error|VUID-|SYNC-HAZARD", result.stdout + result.stderr):
+                raise SystemExit("Scale3x parity Vulkan validation reported an error")
+            frames = 6 if candidate.name in ("external-graph-pq.slangp", "external-graph-hlg.slangp") else 4
+            marker = f"PASS Scale3x native exact full-graph parity: {candidate} / {frames} frames"
+            if marker not in result.stdout.splitlines():
+                raise SystemExit("Missing Scale3x native parity evidence")
 
 
 if __name__ == "__main__":
