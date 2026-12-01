@@ -14,6 +14,12 @@ internal class VlcTrackAccess(private var player: MediaPlayer) {
         if (this.player.javaClass != player.javaClass) methods = player.javaClass.methods.groupBy { it.name to it.parameterCount }
         this.player = player
     }
+    // Same-playback controller replacement must preserve opaque VLC 4 IDs rather
+    // than reinterpret an integer using the new controller's discovery order.
+    fun snapshotIds(): Map<String, Int> = ids.toMap()
+    fun restoreIds(snapshot: Map<String, Int>) {
+        if (modern && ids.isEmpty()) ids.putAll(snapshot)
+    }
     private fun id(raw: Any?): Int = when (raw) {
         is Number -> raw.toInt()
         is String -> ids.getOrPut(raw) { ids.size }
