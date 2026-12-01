@@ -2223,13 +2223,13 @@ class VlcPlaybackController(
             return PlaybackStatus(lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         }
         if (hdrTransitions.waiting) return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs,restartDurationMs,false,false,errorMessage)
+        if (nativeCommandsBlocked())
+            return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         if (hdrSceneSession?.valid() == false && !openingOrRestarting && restartStop == null) {
             cancelHdrScenePass()
             refreshEffectiveOverrides()
             return PlaybackStatus(lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         }
-        if (nativeCommandsBlocked())
-            return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         if (imageOptions.svpMode != "off" || configuredSvpMode != "off") {
             if (measuredSourceFps == null) measuredSourceFps = currentSourceFps()
             if (measuredSourceSize == null) measuredSourceSize = currentSourceSize()
@@ -2275,8 +2275,8 @@ class VlcPlaybackController(
     fun seekBy(deltaMs: Long) {
         // Key handlers can still fire between Stop and the next recomposition; a released
         // libVLC MediaPlayer throws IllegalStateException on every native call.
-        if (released || restartStopFailed || nativeAudioReleases.hasUncertainOwnership()) return
-        val restarting = vulkanFallbackPosted || restartStop != null || dvRetirementPending || hdrTransitions.waiting
+        if (released || restartStopFailed || VlcNativeRetirement.isQuarantined || nativeAudioReleases.hasUncertainOwnership()) return
+        val restarting = nativeCommandsBlocked() || hdrTransitions.waiting
         val length = (if (restarting) restartDurationMs else player.length).takeIf { it > 0L } ?: Long.MAX_VALUE
         val position = if (restarting) pendingRestorePositionMs ?: lastPlaybackTimeMs else confirmedPlaybackTimeMs()
         seekTo((position + deltaMs).coerceIn(0L, length))
@@ -2285,8 +2285,8 @@ class VlcPlaybackController(
     override fun seekTo(positionMs: Long) {
         // Live no longer means unseekable: YouTube HLS/DASH can advertise a real DVR window.
         // Still reject streams without a native seek index (ordinary live channels).
-        if (released || restartStopFailed || nativeAudioReleases.hasUncertainOwnership() || (liveStream && !canSeekNow())) return
-        if (vulkanFallbackPosted || restartStop != null || dvRetirementPending) {
+        if (released || restartStopFailed || VlcNativeRetirement.isQuarantined || nativeAudioReleases.hasUncertainOwnership() || (liveStream && !canSeekNow())) return
+        if (nativeCommandsBlocked()) {
             pendingRestorePositionMs = positionMs.coerceAtLeast(0L)
             return
         }
@@ -2443,8 +2443,7 @@ class VlcPlaybackController(
             if (prepared) seekTo(resume)
         }
         // A newly created engine has no Media yet; prepare() consumes this intent.
-        if (prepared && !openingOrRestarting && !vulkanFallbackPosted &&
-            restartStop == null && !dvRetirementPending && !restartStopFailed) {
+        if (prepared && !openingOrRestarting && !nativeCommandsBlocked()) {
             if (!hdrTransitions.waiting && hdrSceneHold.allowsPlayback(playWhenReady)) player.play()
             else if (pendingRestorePositionMs == null) player.pause()
         }
