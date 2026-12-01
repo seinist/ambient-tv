@@ -42,6 +42,21 @@ class AudioOutputPlannerTest {
         assertEquals("ac3", normalizeSourceCodec("AC-3"))
     }
 
+    @Test fun atmosLabelAloneDoesNotIdentifyTheBitstreamCarrier() {
+        val options = AudioOptions(output = "auto")
+        val route = AudioRouteCapabilities(setOf("eac3", "truehd"), 8)
+        for (label in listOf("Atmos", "Dolby Atmos")) {
+            assertEquals(null, normalizeSourceCodec(label))
+            assertEquals(AudioOutputMode.PCM, planAudioOutput(options, label, route, "media3", true).mode)
+        }
+        assertEquals("truehd", normalizeSourceCodec("TrueHD Atmos"))
+        assertEquals("eac3", normalizeSourceCodec("E-AC3 JOC Atmos"))
+        assertEquals(AudioOutputMode.PASSTHROUGH,
+            planAudioOutput(options, "TrueHD Atmos", route, "media3", true).mode)
+        assertEquals(AudioOutputMode.PASSTHROUGH,
+            planAudioOutput(options, "E-AC3 JOC Atmos", route, "media3", true).mode)
+    }
+
     @Test fun mpvDoesNotBitstreamToTelevisionSpeakers() {
         val speaker = android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         val route = AudioRouteCapabilities(setOf("ac3", "eac3"), 2, true, outputTypes = listOf(speaker))
