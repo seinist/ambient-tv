@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -37,13 +38,19 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.ambient.tv.R
 import com.ambient.tv.games.GameStateEntry
+import com.ambient.tv.games.GameStateKind
 import com.ambient.tv.games.sameSlotRevision
 import com.ambient.tv.games.GameStateStore
 import com.ambient.tv.ui.common.AppDialog
+import com.ambient.tv.ui.common.MetaBadge
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvTextField
 import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.common.retryFocusFor
+import com.ambient.tv.ui.mobile.LocalHandheldUi
+import com.ambient.tv.ui.mobile.deviceDp
+import com.ambient.tv.ui.mobile.isHandheldLandscape
+import com.ambient.tv.ui.theme.LocalUiTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -159,8 +166,6 @@ internal fun GameStateStrip(
                             color = Color.White.copy(alpha = 0.72f), maxLines = 1,
                             style = MaterialTheme.typography.labelSmall,
                         )
-                        Text(stringResource(R.string.game_state_actions), color = Color.White.copy(alpha = .72f),
-                            style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -168,7 +173,7 @@ internal fun GameStateStrip(
     }
     if (hostDialog) GameStateStripDialog(
         selection, open, enabled, states, title, canLoad, onLoad, onDelete, onRename, onClose,
-        onDialogVisibilityChanged,
+        onDialogVisibilityChanged, screenshot = screenshot, compatible = compatible,
     )
 }
 
@@ -190,6 +195,8 @@ internal fun GameStateStripDialog(
     onClose: () -> Unit,
     onDialogVisibilityChanged: (Boolean) -> Unit = {},
     loadBlockedReason: (GameStateEntry) -> Int? = { null },
+    screenshot: (GameStateEntry) -> File? = { null },
+    compatible: (GameStateEntry) -> Boolean = { true },
 ) {
     val selectedEntry = selection.selectedEntry?.let { chosen ->
         states.firstOrNull { it.sameSlotRevision(chosen) }
@@ -206,6 +213,8 @@ internal fun GameStateStripDialog(
         GameStateActionsDialog(entry, title(entry), onDismiss = { selection.selectedEntry = null; selection.returnFocusId = entry.id },
             loadAvailable = canLoad(entry),
             loadBlockedReason = loadBlockedReason(entry)?.let { stringResource(it) },
+            screenshot = { screenshot(entry) },
+            compatible = compatible(entry),
             onLoad = {
                 // The player also checks at execution; this avoids stale clicks in the UI itself.
                 if (canLoad(entry)) { selection.selectedEntry = null; selection.returnFocusId = entry.id; onLoad(entry) }
@@ -221,6 +230,13 @@ internal fun GameStateStripDialog(
     }
 }
 
+private enum class GameStateDialogMode { ACTIONS, RENAME, DELETE }
+
+/**
+ * One dialog window for the whole flow: the screenshot, date and kind stay visible while the
+ * user renames or confirms deletion, so it is always clear which save state is being changed.
+ * Actions sit in the footer like other detail dialogs (Live TV programme), Load first.
+ */
 @Composable
 internal fun GameStateActionsDialog(
     entry: GameStateEntry,
@@ -231,36 +247,101 @@ internal fun GameStateActionsDialog(
     onRename: (String) -> Unit,
     loadAvailable: Boolean = true,
     loadBlockedReason: String? = null,
+    screenshot: () -> File? = { null },
+    compatible: Boolean = true,
 ) {
     val identity = entry.stateUiIdentity()
-    var rename by remember(identity) { mutableStateOf(false) }
-    var deleting by remember(identity) { mutableStateOf(false) }
+    var mode by remember(identity) { mutableStateOf(GameStateDialogMode.ACTIONS) }
     var label by remember(identity) { mutableStateOf(entry.label.orEmpty()) }
-    when {
-        rename -> AppDialog(
-            onDismiss = { rename = false }, title = stringResource(R.string.game_state_rename),
-            footer = {
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { rename = false })
-                TvActionButton(stringResource(R.string.files_save), onClick = { onRename(label) })
-            },
-        ) {
+    val context = LocalContext.current
+    val handheld = LocalHandheldUi.current
+    val date = remember(context, entry.createdAt) {
+        val at = java.util.Date(entry.createdAt)
+        android.text.format.DateFormat.getMediumDateFormat(context).format(at) + " " +
+            android.text.format.DateFormat.getTimeFormat(context).format(at)
+    }
+    val kind = when (entry.kind) {
+        GameStateKind.MANUAL -> stringResource(R.string.game_state_kind_manual)
+        GameStateKind.AUTO -> stringResource(R.string.game_state_auto)
+        GameStateKind.UNDO -> stringResource(R.string.game_state_undo)
+    }
+    val file by produceState<File?>(null, identity) {
+        value = withContext(Dispatchers.IO) {
+            try { screenshot() }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
+    }
+    val primaryFocus = remember { FocusRequester() }
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(mode) {
+        // Rename focuses its field through AppDialog's page focus; the other modes pick a button.
+        if (handheld || mode == GameStateDialogMode.RENAME) return@LaunchedEffect
+        val target = if (mode == GameStateDialogMode.DELETE) cancelFocus else primaryFocus
+        retryFocusFor { runCatching { target.requestFocus() }.getOrDefault(false) }
+    }
+    AppDialog(
+        onDismiss = onDismiss,
+        onDismissRequest = { if (mode == GameStateDialogMode.ACTIONS) onDismiss() else mode = GameStateDialogMode.ACTIONS },
+        title = if (mode == GameStateDialogMode.DELETE) stringResource(R.string.game_state_delete_title, title) else title,
+        hint = date,
+        captureInitialFocus = handheld,
+        widthFraction = if (handheld) null else 0.5f,
+        minWidth = deviceDp(560.dp, 0.dp),
+        maxWidth = 760.dp,
+        maxHeightFraction = 0.86f,
+        contentPageKey = mode.takeIf { it == GameStateDialogMode.RENAME },
+        header = {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The title already names unlabelled automatic / undo states; do not repeat it.
+                if (kind != title) MetaBadge(kind)
+                if (!compatible) MetaBadge(stringResource(R.string.game_state_other_core), emphasized = true)
+            }
+        },
+        footer = {
+            when (mode) {
+                GameStateDialogMode.ACTIONS -> {
+                    TvActionButton(stringResource(R.string.game_state_load),
+                        onClick = { if (loadAvailable) onLoad() }, enabled = loadAvailable, selected = loadAvailable,
+                        modifier = if (loadAvailable) Modifier.focusRequester(primaryFocus) else Modifier)
+                    TvActionButton(stringResource(R.string.game_state_rename),
+                        onClick = { mode = GameStateDialogMode.RENAME },
+                        modifier = if (loadAvailable) Modifier else Modifier.focusRequester(primaryFocus))
+                    TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = { mode = GameStateDialogMode.DELETE })
+                }
+                GameStateDialogMode.RENAME -> {
+                    TvActionButton(stringResource(R.string.files_cancel), onClick = { mode = GameStateDialogMode.ACTIONS })
+                    TvActionButton(stringResource(R.string.files_save), onClick = { onRename(label) }, selected = true)
+                }
+                GameStateDialogMode.DELETE -> {
+                    TvActionButton(stringResource(R.string.files_cancel), onClick = { mode = GameStateDialogMode.ACTIONS },
+                        modifier = Modifier.focusRequester(cancelFocus))
+                    TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = onDelete)
+                }
+            }
+        },
+    ) {
+        if (mode == GameStateDialogMode.RENAME) {
             TvTextField(label, { label = it.filterNot(Char::isISOControl).take(GameStateStore.MAX_LABEL) },
                 stringResource(R.string.game_state_name), modifier = Modifier.fillMaxWidth())
-        }
-        deleting -> AppDialog(
-            onDismiss = { deleting = false }, title = stringResource(R.string.game_state_delete_title, title),
-            footer = {
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { deleting = false })
-                TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = onDelete)
-            }, content = null,
-        )
-        else -> AppDialog(onDismiss = onDismiss, title = title,
-            hint = if (loadAvailable) null else loadBlockedReason ?: stringResource(R.string.game_state_load_unsupported)) {
-            TvActionButton(stringResource(R.string.game_state_load),
-                onClick = { if (loadAvailable) onLoad() }, enabled = loadAvailable, modifier = Modifier.fillMaxWidth())
-            TvActionButton(stringResource(R.string.game_state_rename),
-                onClick = { rename = true }, modifier = Modifier.fillMaxWidth())
-            TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = { deleting = true }, modifier = Modifier.fillMaxWidth())
+        } else {
+            val shape = RoundedCornerShape(LocalUiTokens.current.panelRadius / 2)
+            Box(
+                Modifier.fillMaxWidth().height(if (isHandheldLandscape()) 132.dp else deviceDp(260.dp, 200.dp)).clip(shape).background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (file != null) AsyncImage(
+                    ImageRequest.Builder(context).data(file)
+                        .memoryCacheKey("game-state:${file?.path}:$identity").build(),
+                    contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (mode == GameStateDialogMode.ACTIONS && !loadAvailable) Text(
+                loadBlockedReason ?: stringResource(R.string.game_state_load_unsupported),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -72,7 +72,10 @@ class GameStateActionsTest {
         val rename = rule.activity.getString(R.string.game_state_rename)
         rule.onNodeWithText(rename).assertIsDisplayed().performTouchInput { click() }
         rule.waitForIdle()
-        rule.onNodeWithText(rename).assertIsDisplayed()
+        // Renaming continues in the same dialog: the state stays named, the actions swap.
+        rule.onNodeWithText("State 1").assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.files_cancel)).assertIsDisplayed()
+        rule.onNodeWithText(rename).assertDoesNotExist()
         rule.onNodeWithText(rule.activity.getString(R.string.game_state_load)).assertDoesNotExist()
         rule.onNode(hasSetTextAction()).assertDoesNotExist()
         // TvTextField intentionally mounts its editor only after the user taps the name field.
@@ -84,6 +87,33 @@ class GameStateActionsTest {
             .performTouchInput { click() }
         rule.runOnIdle { assertEquals("Checkpoint", label); assertEquals(0, loads) }
         rule.onNodeWithText(rename).assertDoesNotExist()
+    }
+
+    @Test fun dialogShowsKindAndOtherCoreInsteadOfOnlyButtons() {
+        rule.setContent {
+            CompositionLocalProvider(LocalHandheldUi provides true) {
+                AmbientTvTheme {
+                    GameStateActionsDialog(entry, "State 1", onDismiss = {}, onLoad = {}, onDelete = {},
+                        onRename = {}, compatible = false)
+                }
+            }
+        }
+        rule.onNodeWithText("State 1").assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.game_state_kind_manual)).assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.game_state_other_core)).assertIsDisplayed()
+    }
+
+    @Test fun unlabelledAutomaticStateDoesNotRepeatItsKind() {
+        val auto = entry.copy(kind = GameStateKind.AUTO)
+        rule.setContent {
+            CompositionLocalProvider(LocalHandheldUi provides true) {
+                AmbientTvTheme {
+                    GameStateActionsDialog(auto, rule.activity.getString(R.string.game_state_auto),
+                        onDismiss = {}, onLoad = {}, onDelete = {}, onRename = {})
+                }
+            }
+        }
+        rule.onAllNodesWithText(rule.activity.getString(R.string.game_state_auto)).assertCountEquals(1)
     }
 
     @Test fun unavailableLoadIsDisabledWhileRenameAndDeleteRemainUsable() {
