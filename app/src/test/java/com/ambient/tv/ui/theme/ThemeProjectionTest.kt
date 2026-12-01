@@ -27,6 +27,63 @@ import org.robolectric.annotation.Config
 class ThemeProjectionTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun knownSdrPopupPreservesHdrHostAndUsesExactDesignPalette() {
+        lateinit var state: com.ambient.tv.ui.display.UiHdrState
+        var show by mutableStateOf(false)
+        var parentPrimary = Color.Unspecified
+        var popupPrimary = Color.Unspecified
+        var popupState: com.ambient.tv.ui.display.UiHdrState? = null
+        var popupSeen = false
+        rule.runOnUiThread {
+            state = com.ambient.tv.ui.display.UiHdrState(rule.activity.window)
+        }
+        try {
+            rule.setContent {
+                CompositionLocalProvider(com.ambient.tv.ui.display.LocalUiHdrState provides state) {
+                    AmbientTvTheme {
+                        val primary = MaterialTheme.colorScheme.primary
+                        SideEffect { parentPrimary = primary }
+                        if (show) com.ambient.tv.ui.display.UiResolutionPopup {
+                            val color = MaterialTheme.colorScheme.primary
+                            val owner = com.ambient.tv.ui.display.LocalUiHdrState.current
+                            SideEffect {
+                                popupSeen = true
+                                popupPrimary = color
+                                popupState = owner
+                            }
+                            androidx.tv.material3.Text("SDR popup")
+                        }
+                    }
+                }
+            }
+            lateinit var original: Color
+            rule.runOnIdle {
+                original = parentPrimary
+                val eligible = com.ambient.tv.ui.display.UiHdrEligibility(
+                    35, true, true, true, true, true, 2f,
+                )
+                state.update(eligible, "video")
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+                state.update(eligible, "video")
+                show = true
+            }
+            rule.runOnIdle {
+                org.junit.Assert.assertTrue(popupSeen)
+                assertEquals(original, popupPrimary)
+                org.junit.Assert.assertNull(popupState)
+                org.junit.Assert.assertFalse(state.suspended)
+                assertEquals(2f, state.headroom, 0f)
+                assertEquals(com.ambient.tv.ui.display.uiHdrHighlight(original, 2f), parentPrimary)
+                assertEquals(android.content.pm.ActivityInfo.COLOR_MODE_HDR, rule.activity.window.colorMode)
+                show = false
+            }
+            rule.runOnIdle {
+                assertEquals(2f, state.headroom, 0f)
+                assertEquals(android.content.pm.ActivityInfo.COLOR_MODE_HDR, rule.activity.window.colorMode)
+            }
+        } finally { rule.runOnUiThread { state.reset() } }
+    }
+
     @Test fun projectionsSurviveScaleChangesButFollowActualThemeInputs() {
         var scale by mutableStateOf(1f)
         var accent by mutableStateOf("#123456")
