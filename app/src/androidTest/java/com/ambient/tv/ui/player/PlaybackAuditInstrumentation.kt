@@ -346,6 +346,13 @@ class PlaybackAuditInstrumentation : Instrumentation() {
                     })
                     return@thread
                 }
+                if (arguments.getString("media3LutResources") == "true") {
+                    auditMedia3LutResources(::log)
+                    finish(Activity.RESULT_OK, Bundle().apply {
+                        putString("stream", "MEDIA3 LUT GPU AUDIT FINISHED\n" + results)
+                    })
+                    return@thread
+                }
                 if (arguments.getString("media3NeuralComputeShaders") == "true") {
                     auditMedia3NeuralComputeShaders(targetContext, ::log,
                         full = arguments.getString("computeFull") == "true")
