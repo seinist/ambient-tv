@@ -22,12 +22,15 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         val fbos = mutableListOf<Int>()
         val programs = mutableListOf<BaseGlShaderProgram>()
 
-        fun grayTexture(width: Int, height: Int): Int {
+        fun inputTexture(width: Int, height: Int, patterned: Boolean): Int {
             val tex = GlUtil.createTexture(width, height, false)
             textures += tex
             val bytes = ByteBuffer.allocateDirect(width * height * 4)
-            repeat(width * height) {
-                bytes.put(128.toByte()); bytes.put(128.toByte()); bytes.put(128.toByte()); bytes.put(255.toByte())
+            for (y in 0 until height) for (x in 0 until width) {
+                bytes.put((if (patterned) (17 * x + 31 * y) and 255 else 128).toByte())
+                bytes.put((if (patterned) (43 * x + 11 * y) and 255 else 128).toByte())
+                bytes.put((if (patterned) (7 * x + 53 * y) and 255 else 128).toByte())
+                bytes.put(255.toByte())
             }
             bytes.position(0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
@@ -37,14 +40,15 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             return tex
         }
 
-        fun execute(label: String, effect: GlEffect, width: Int, expected: Int) {
+        fun execute(label: String, effect: GlEffect, width: Int, expected: Int,
+            patterned: Boolean = false): ByteArray {
             val program = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
             programs += program
             val size = program.configure(width, width)
             check(size.width == expected && size.height == expected) {
                 label + " output " + size.width + "x" + size.height + ", expected " + expected
             }
-            val input = grayTexture(width, width)
+            val input = inputTexture(width, width, patterned)
             // Exercise an offset output viewport as well as a separate ES3 read binding.
             val output = GlUtil.createTexture(expected + 2, expected + 2, false)
             textures += output
@@ -66,15 +70,21 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                 GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
             }
             GlUtil.checkGlError()
-            val actual = ByteBuffer.allocateDirect(4)
-            GLES20.glReadPixels(1 + expected / 2, 1 + expected / 2, 1, 1,
+            val actual = ByteBuffer.allocateDirect(expected * expected * 4)
+            GLES20.glReadPixels(1, 1, expected, expected,
                 GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, actual)
             GlUtil.checkGlError()
-            for (channel in 0..2) {
-                val value = actual.get(channel).toInt() and 255
+            if (!patterned) for (channel in 0..2) {
+                val center = (expected / 2 * expected + expected / 2) * 4
+                val value = actual.get(center + channel).toInt() and 255
                 check(value in 70..195) { label + " channel " + channel + "=" + value + ", expected gray 128" }
             }
+            val result = ByteArray(actual.capacity()).also { actual.position(0); actual.get(it) }
+            // Avoid accumulating two full compiled CNN graphs while comparing the models.
+            program.release()
+            programs.remove(program)
             log("PASS " + label + " real GLES shader, " + width + " to " + expected)
+            return result
         }
         try {
             val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
@@ -87,6 +97,16 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             }
             execute("FSRCNNX 8", Media3FsrcnnxEffect("fsrcnnx8", 32, 32), 16, 32)
             execute("FSRCNNX 16", Media3FsrcnnxEffect("fsrcnnx16", 32, 32), 16, 32)
+            // Exercise the complete original and preferred prediction paths with
+            // nonconstant RGB and an odd input extent, including final bilinear scaling.
+            for (key in listOf("fsrcnnx8", "fsrcnnx16")) {
+                val reference = execute("$key RGBA prediction reference",
+                    Media3FsrcnnxEffect(key, 31, 31, preferRedPrediction = false), 17, 31, patterned = true)
+                val candidate = execute("$key preferred luma prediction",
+                    Media3FsrcnnxEffect(key, 31, 31), 17, 31, patterned = true)
+                check(reference.contentEquals(candidate)) { "$key prediction storage changed output pixels" }
+                log("PASS $key full-frame prediction format parity (R16F or compatible fallback)")
+            }
             // Use the same offset viewport and independent read-FBO checks for the
             // remaining fragment scalers, including the no-intermediate fast paths.
             execute("Mitchell separable", Media3KernelEffect("mitchell", 32, 32), 16, 32)
