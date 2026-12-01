@@ -45,12 +45,18 @@ fn range()->vk::ImageSubresourceRange{
 struct ImportCommands{
     device:ash::Device,pool:vk::CommandPool,cmd:vk::CommandBuffer,fence:vk::Fence,
     descriptors:vk::DescriptorPool,
+    // Both binary semaphores must have an unsignaled permanent payload.
+    // Wait imports are temporary and consumed by the retired queue wait;
+    // signal semaphores are admitted only after successful SYNC_FD export.
+    wait:vk::Semaphore,signal:vk::Semaphore,
 }
 impl Drop for ImportCommands{
     fn drop(&mut self){unsafe{
         self.device.destroy_command_pool(self.pool,None);
         self.device.destroy_fence(self.fence,None);
         self.device.destroy_descriptor_pool(self.descriptors,None);
+        self.device.destroy_semaphore(self.wait,None);
+        self.device.destroy_semaphore(self.signal,None);
     }}
 }
 impl ImportCommands{
@@ -64,7 +70,8 @@ impl ImportCommands{
             return Ok(x);
         }
         let mut x=Self{device:core.device.clone(),pool:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),
-            fence:vk::Fence::null(),descriptors:vk::DescriptorPool::null()};
+            fence:vk::Fence::null(),descriptors:vk::DescriptorPool::null(),
+            wait:vk::Semaphore::null(),signal:vk::Semaphore::null()};
         unsafe{
             x.pool=x.device.create_command_pool(&vk::CommandPoolCreateInfo::default()
                 .queue_family_index(core.family).flags(vk::CommandPoolCreateFlags::TRANSIENT),None).map_err(|e|core.vk_error(e))?;
@@ -460,7 +467,7 @@ pub struct Job{
     output:vk::Image,output_memory:vk::DeviceMemory,output_view:vk::ImageView,output_bytes:u64,
     destination:Option<Destination>,chroma:Option<Destination>,
     pool:vk::DescriptorPool,commands:vk::CommandPool,cmd:vk::CommandBuffer,fence:vk::Fence,
-    wait:vk::Semaphore,signal:vk::Semaphore,
+    wait:vk::Semaphore,signal:vk::Semaphore,wait_active:bool,signal_exported:bool,
     frame:Option<Box<Frame>>,completed:bool,recyclable:bool,commands_reset:bool,
     consumers:AtomicU32,
 }
@@ -480,7 +487,13 @@ impl Drop for Job{
             if idle.len()<self.core.max_jobs.load(Ordering::Acquire) as usize{
                 idle.push(ImportCommands{device:d.clone(),pool:std::mem::replace(&mut self.commands,vk::CommandPool::null()),
                     cmd:self.cmd,fence:std::mem::replace(&mut self.fence,vk::Fence::null()),
-                    descriptors:std::mem::replace(&mut self.pool,vk::DescriptorPool::null())});
+                    descriptors:std::mem::replace(&mut self.pool,vk::DescriptorPool::null()),
+                    wait:std::mem::replace(&mut self.wait,vk::Semaphore::null()),
+                    // Failed or missing export may leave a signaled payload.
+                    // Destroy that semaphore rather than returning it idle.
+                    signal:if self.signal_exported{
+                        std::mem::replace(&mut self.signal,vk::Semaphore::null())
+                    }else{vk::Semaphore::null()}});
             }
         }
         // Dispose of any remaining descriptor/command references before
@@ -604,7 +617,8 @@ impl Job{
             source_view:vk::ImageView::null(),converter:None,source_key:None,source_identity:None,source_bytes:0,
             output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),output_bytes:0,destination,chroma,
             pool:vk::DescriptorPool::null(),commands:vk::CommandPool::null(),cmd:vk::CommandBuffer::null(),fence:vk::Fence::null(),
-            wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0)};
+            wait:vk::Semaphore::null(),signal:vk::Semaphore::null(),wait_active:false,signal_exported:false,
+            frame:None,completed:false,recyclable:false,commands_reset:false,consumers:AtomicU32::new(0)};
         unsafe{AHardwareBuffer_acquire(j.buffer)};
         let identity=j.core.source_identity(j.buffer)?;
         j.core.claim_source(identity)?;
@@ -739,10 +753,20 @@ impl Job{
         Ok(())
     }
     fn fences(&mut self,fd:i32)->Result<()>{
+        if fd< -1{return Err("invalid acquire fence".into());}
+        let mut bundle=ImportCommands::acquire(&self.core)?;
+        self.commands=std::mem::replace(&mut bundle.pool,vk::CommandPool::null());
+        self.cmd=bundle.cmd;
+        self.fence=std::mem::replace(&mut bundle.fence,vk::Fence::null());
+        self.pool=std::mem::replace(&mut bundle.descriptors,vk::DescriptorPool::null());
+        self.wait=std::mem::replace(&mut bundle.wait,vk::Semaphore::null());
+        self.signal=std::mem::replace(&mut bundle.signal,vk::Semaphore::null());
         let d=&self.core.device;
         unsafe{
             if fd>=0{
-                self.wait=d.create_semaphore(&Default::default(),None).map_err(|e|self.core.vk_error(e))?;
+                if self.wait==vk::Semaphore::null(){
+                    self.wait=d.create_semaphore(&Default::default(),None).map_err(|e|self.core.vk_error(e))?;
+                }
                 let duplicate=libc::fcntl(fd,libc::F_DUPFD_CLOEXEC,0);
                 if duplicate<0{return Err("could not duplicate acquire sync_file".into());}
                 let duplicate=OwnedFd::from_raw_fd(duplicate);
@@ -751,14 +775,14 @@ impl Job{
                 self.core.fd.import_semaphore_fd(&import).map_err(|e|self.core.vk_error(e))?;
                 // Vulkan consumes the duplicate only on successful import.
                 let _=duplicate.into_raw_fd();
-            }else if fd!= -1{return Err("invalid acquire fence".into());}
-            let mut export=vk::ExportSemaphoreCreateInfo::default().handle_types(HANDLE);
-            self.signal=d.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export),None).map_err(|e|self.core.vk_error(e))?;
-            let mut bundle=ImportCommands::acquire(&self.core)?;
-            self.commands=std::mem::replace(&mut bundle.pool,vk::CommandPool::null());
-            self.cmd=bundle.cmd;
-            self.fence=std::mem::replace(&mut bundle.fence,vk::Fence::null());
-            self.pool=std::mem::replace(&mut bundle.descriptors,vk::DescriptorPool::null());
+                self.wait_active=true;
+            }
+            // Ready-only input retains an idle wait handle (if any), but
+            // never imports -1 or waits on an unsignaled semaphore.
+            if self.signal==vk::Semaphore::null(){
+                let mut export=vk::ExportSemaphoreCreateInfo::default().handle_types(HANDLE);
+                self.signal=d.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export),None).map_err(|e|self.core.vk_error(e))?;
+            }
         }
         Ok(())
     }
@@ -845,7 +869,8 @@ impl Job{
             d.cmd_pipeline_barrier(cmd,vk::PipelineStageFlags::COMPUTE_SHADER,vk::PipelineStageFlags::ALL_COMMANDS,
                 vk::DependencyFlags::empty(),&[],&[],&ready[..ready_count]);
             d.end_command_buffer(cmd).map_err(|e|self.core.vk_error(e))?;
-            let sync=AhbSubmitSync::new(self.wait,self.signal,
+            let producer_wait=if self.wait_active{self.wait}else{vk::Semaphore::null()};
+            let sync=AhbSubmitSync::new(producer_wait,self.signal,
                 self.destination.map(|d|(d.semaphore,d.value)),
                 self.chroma.map(|d|(d.semaphore,d.value))).ok_or("AHB timeline value exhausted")?;
             let stages=[vk::PipelineStageFlags::ALL_COMMANDS;3];
@@ -878,6 +903,9 @@ impl Job{
         let info=vk::SemaphoreGetFdInfoKHR::default().semaphore(self.signal).handle_type(HANDLE);
         match unsafe{self.core.fd.get_semaphore_fd(&info)}{
             Ok(fd) if fd>= -1=>{
+                // Copy transference consumes the binary signal payload.
+                // Fence completion is still required before pooling it.
+                self.signal_exported=true;
                 if let Some(frame)=self.frame.as_mut(){frame.return_after_gpu(fd);}
                 else if fd>=0{unsafe{libc::close(fd)};}
             }
@@ -1058,6 +1086,7 @@ mod device_tests{
             right:(info.crop_left+info.width) as i32,bottom:(info.crop_top+info.height) as i32};
         let context=(&count as *const std::cell::Cell<usize>).cast_mut().cast::<c_void>();
         let mut previous=None;
+        let mut previous_sync:Option<(vk::Semaphore,vk::Semaphore,vk::Fence)>=None;
         for pass in 0..2{
             let borrowed=unsafe{Frame::borrowed(owner.buffer,owner.acquire_fd,crop,
                 info.timestamp_ns,context,count_pool_test_release,false)}
@@ -1067,6 +1096,16 @@ mod device_tests{
             assert_eq!(unsafe{ambient_svp_ahb_submit(importer,&mut frame,1,&mut job)},0);
             assert!(frame.is_null()&&!job.is_null());
             let j=unsafe{&*job};
+            assert_eq!(j.wait_active,owner.acquire_fd>=0);
+            assert_ne!(j.signal,vk::Semaphore::null());
+            if let Some((wait,signal,fence))=previous_sync{
+                assert_eq!(j.wait,wait,"retired acquire semaphore must be reused");
+                if signal!=vk::Semaphore::null(){
+                    assert_eq!(j.signal,signal,"exported signal semaphore must be reused");
+                }
+                assert_eq!(j.fence,fence,"retired conversion fence must be reused");
+            }
+            let sync_handles=(j.wait,if j.signal_exported{j.signal}else{vk::Semaphore::null()},j.fence);
             let source_key=j.source_key.expect("imported AHB must have an exact cache key");
             let output_key=ImageKey::Output{width:info.width,height:info.height,
                 format:j.output_format().as_raw()};
@@ -1122,7 +1161,14 @@ mod device_tests{
                 assert_eq!(pool.contains_key(&ImageKey::Source(source_key)),stable);
                 assert!(pool.contains_key(&output_key));
             }
+            {
+                let idle=core.idle_commands.lock().unwrap_or_else(|e|e.into_inner());
+                let retired=idle.last().expect("completed commands must be pooled");
+                assert_eq!((retired.wait,retired.signal,retired.fence),sync_handles,
+                    "only exported signal payloads enter the command pool");
+            }
             previous=Some(handles);
+            previous_sync=Some(sync_handles);
         }
         // Caller still owns the original AImage; its existing conversion and
         // resident GPU pixel comparison now exercise the warm cache as well.
