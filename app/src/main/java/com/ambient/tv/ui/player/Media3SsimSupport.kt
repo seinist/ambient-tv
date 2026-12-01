@@ -65,6 +65,35 @@ internal abstract class Media3SsimProgram : BaseGlShaderProgram(
     }
 }
 
+/** Configuration-owned resize command; null source means the current external frame. */
+internal class SsimResizeCommand(
+    private val source: Media3Intermediate?,
+    private val output: Media3Intermediate,
+    sourceWidth: Int, sourceHeight: Int,
+    private val width: Int, private val height: Int,
+    horizontal: Boolean, b: Float, c: Float, square: Float, variance: Float,
+) {
+    private val inputSize = floatArrayOf(sourceWidth.toFloat(), sourceHeight.toFloat())
+    private val outputSize = floatArrayOf(width.toFloat(), height.toFloat())
+    private val direction = if (horizontal) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f)
+    private val bc = floatArrayOf(b, c)
+    private val squareInput = floatArrayOf(square)
+    private val varianceMode = floatArrayOf(variance)
+
+    fun draw(program: GlProgram, external: Int) {
+        GlUtil.focusFramebufferUsingCurrentContext(output.fbo, width, height)
+        program.use()
+        program.setSamplerTexIdUniform("uSource", source?.texture ?: external, 0)
+        program.setFloatsUniformIfPresent("uInputSize", inputSize)
+        program.setFloatsUniformIfPresent("uOutputSize", outputSize)
+        program.setFloatsUniformIfPresent("uDirection", direction)
+        program.setFloatsUniformIfPresent("uBC", bc)
+        program.setFloatsUniformIfPresent("uSquare", squareInput)
+        program.setFloatsUniformIfPresent("uVariance", varianceMode)
+        media3DrawQuad(program)
+    }
+}
+
 internal const val SSIM_FRAGMENT_COMMON = """#version 100
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;

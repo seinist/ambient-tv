@@ -3,6 +3,7 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
+import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
@@ -46,44 +47,68 @@ private class Media3SsimDownShaderProgram(
     private lateinit var moment: Media3Intermediate
     private lateinit var localStats: Media3Intermediate
 
+    private var configured = false
+    private var commands = emptyArray<SsimResizeCommand>()
+    private val framebufferState = IntArray(1)
+    private val viewportState = IntArray(4)
+
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
+            return Size(outWidth, outHeight)
+        configured = false
+        commands = emptyArray()
         clearTargets()
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
         val (width, height) = media3DownscaleSize(inputWidth, inputHeight, targetWidth, targetHeight)
         outWidth = width
         outHeight = height
-        horizontal = newTarget(outWidth, inputHeight)
-        baseline = newTarget(outWidth, outHeight)
-        moment = newTarget(outWidth, outHeight)
-        localStats = newTarget(outWidth, outHeight)
+        try {
+            horizontal = newTarget(outWidth, inputHeight)
+            baseline = newTarget(outWidth, outHeight)
+            moment = newTarget(outWidth, outHeight)
+            localStats = newTarget(outWidth, outHeight)
+            commands = arrayOf(
+                SsimResizeCommand(null, horizontal, inputWidth, inputHeight,
+                    outWidth, inputHeight, true, 0f, 0.5f, 1f, 0f),
+                SsimResizeCommand(horizontal, moment, outWidth, inputHeight,
+                    outWidth, outHeight, false, 0f, 0.5f, 0f, 0f),
+                SsimResizeCommand(null, horizontal, inputWidth, inputHeight,
+                    outWidth, inputHeight, true, 1f / 3f, 1f / 3f, 0f, 0f),
+                SsimResizeCommand(horizontal, baseline, outWidth, inputHeight,
+                    outWidth, outHeight, false, 1f / 3f, 1f / 3f, 0f, 0f),
+            )
+            local.setSamplerTexIdUniform("uBase", baseline.texture, 0)
+            local.setSamplerTexIdUniform("uMoment", moment.texture, 1)
+            local.setFloatsUniformIfPresent("uTextureSize", dimensions(outWidth, outHeight))
+            correct.setSamplerTexIdUniform("uBase", baseline.texture, 0)
+            correct.setSamplerTexIdUniform("uLocal", localStats.texture, 1)
+            correct.setFloatsUniformIfPresent("uTextureSize", dimensions(outWidth, outHeight))
+            configured = true
+        } catch (t: Throwable) {
+            commands = emptyArray()
+            clearTargets()
+            throw t
+        }
         return Size(outWidth, outHeight)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val finalFbo = currentFramebuffer()
-        val (finalWidth, finalHeight) = currentViewport()
+        check(configured)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, framebufferState, 0)
+        val finalFbo = framebufferState[0]
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewportState, 0)
+        val finalWidth = viewportState[2]
+        val finalHeight = viewportState[3]
         try {
-            // Catmull-Rom second moment of the original source, horizontal then vertical.
-            resizePass(inputTexId, inputWidth, inputHeight, horizontal,
-                outWidth, inputHeight, horizontalAxis = true, catmull = true, squareInput = true)
-            resizePass(horizontal.texture, outWidth, inputHeight, moment,
-                outWidth, outHeight, horizontalAxis = false, catmull = true, squareInput = false)
-
-            // MPV SSimDownscaler assumes the baseline dscale=Mitchell; compute it explicitly.
-            // The moment is complete, so its horizontal scratch texture can be reused.
-            resizePass(inputTexId, inputWidth, inputHeight, horizontal,
-                outWidth, inputHeight, horizontalAxis = true, catmull = false, squareInput = false)
-            resizePass(horizontal.texture, outWidth, inputHeight, baseline,
-                outWidth, outHeight, horizontalAxis = false, catmull = false, squareInput = false)
-
+            // Catmull-Rom moment then Mitchell baseline; preserve pass order.
+            for (command in commands) command.draw(resize, inputTexId)
             focus(localStats, outWidth, outHeight)
-            draw(local, listOf("uBase" to baseline.texture, "uMoment" to moment.texture),
-                listOf("uTextureSize" to dimensions(outWidth, outHeight)))
-
+            local.use()
+            media3DrawQuad(local)
             GlUtil.focusFramebufferUsingCurrentContext(finalFbo, finalWidth, finalHeight)
-            draw(correct, listOf("uBase" to baseline.texture, "uLocal" to localStats.texture),
-                listOf("uTextureSize" to dimensions(outWidth, outHeight)))
+            correct.use()
+            media3DrawQuad(correct)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         } finally {
@@ -91,23 +116,9 @@ private class Media3SsimDownShaderProgram(
         }
     }
 
-    private fun resizePass(
-        input: Int, sourceWidth: Int, sourceHeight: Int,
-        output: Media3Intermediate, width: Int, height: Int,
-        horizontalAxis: Boolean, catmull: Boolean, squareInput: Boolean,
-    ) {
-        focus(output, width, height)
-        draw(resize, listOf("uSource" to input), listOf(
-            "uInputSize" to dimensions(sourceWidth, sourceHeight),
-            "uOutputSize" to dimensions(width, height),
-            "uDirection" to if (horizontalAxis) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f),
-            "uBC" to if (catmull) floatArrayOf(0f, 0.5f) else floatArrayOf(1f / 3f, 1f / 3f),
-            "uSquare" to floatArrayOf(if (squareInput) 1f else 0f),
-            "uVariance" to floatArrayOf(0f),
-        ))
-    }
-
     override fun release() {
+        configured = false
+        commands = emptyArray()
         super.release()
         try {
             resize.delete()
