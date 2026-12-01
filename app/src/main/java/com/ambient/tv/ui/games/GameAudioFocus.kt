@@ -25,6 +25,7 @@ internal class GameAudioFocusOwner(
         private set
     private var epoch = 0L
     private var wanted = false
+    private var acceptedMediaGeneration: Long? = null
     var requiresExplicitResume = false
         private set
 
@@ -35,10 +36,25 @@ internal class GameAudioFocusOwner(
         setWanted(false)
     }
 
-    fun allowExplicitResume() {
+    fun allowExplicitResume(mediaGeneration: Long? = null) {
         requiresExplicitResume = false
+        if (mediaGeneration != null) acceptedMediaGeneration = mediaGeneration
         // A denied/lost request is still latched until a new explicit intent.
         if (state == GameAudioFocusState.UNAVAILABLE) setWanted(false)
+    }
+
+    /** Observe media ownership even while the game is already paused and has no focus. */
+    fun observeMediaOwner(generation: Long, active: Boolean) {
+        if (active) requireExplicitResume()
+        else if (acceptedMediaGeneration == null) acceptedMediaGeneration = generation
+    }
+
+    /** A media start/stop may be conflated into an idle snapshot before Compose observes it.
+     * Do not let a previously started savestate/reset/netplay operation resume over it. */
+    fun canResumeAutomatically(mediaGeneration: Long, mediaActive: Boolean): Boolean {
+        if (mediaActive || acceptedMediaGeneration?.let { it != mediaGeneration } == true)
+            requireExplicitResume()
+        return !requiresExplicitResume
     }
 
     private fun publish(next: GameAudioFocusState) {
