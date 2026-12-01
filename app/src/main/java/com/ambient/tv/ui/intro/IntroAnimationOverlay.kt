@@ -102,7 +102,6 @@ object IntroPresentation {
 /** Strokes of ic_ambient_tv in its 48×48 viewport. */
 private class LogoPaths {
     val frame = parse("M10 8H38A4 4 0 0 1 42 12V28A4 4 0 0 1 38 32H10A4 4 0 0 1 6 28V12A4 4 0 0 1 10 8Z")
-    val peak = parse("M15 28L24 13L33 28")
     val stand = parse("M24 34.5V37M16 40H32")
 }
 
@@ -130,6 +129,7 @@ private fun parse(data: String) = PathParser().parsePathString(data).toPath()
 /** The Λ as three points (left foot, apex, right foot) and its stroke, in wordmark units. */
 private val WORDMARK_PEAK = listOf(Offset(1.914f, -1.375f), Offset(9.914f, -17.375f), Offset(17.914f, -1.375f))
 private const val WORDMARK_PEAK_STROKE = 2.75f
+private val GLYPH_SHADOW_SPREADS = floatArrayOf(0.35f, 0.7f, 1.1f)
 /**
  * The A always has the final wordmark's proportions, including while framed by the TV.
  * Fit its 16-unit height into the icon's original 15-unit A height (apex y=13, feet y=28).
@@ -162,8 +162,11 @@ private class IntroFrame(
     val second: Color,
     val ink: Color,
     val cutout: Color,
-    val logo: LogoPaths,
+    val logo: LogoPaths?,
     val wordmark: WordmarkPaths,
+    val lite: Boolean,
+    val still: Boolean,
+    val resources: IntroDrawResources,
 )
 
 private fun phase(t: Float, start: Float, end: Float) = ((t - start) / (end - start)).coerceIn(0f, 1f)
@@ -209,9 +212,6 @@ fun IntroAnimationOverlay(styleKey: String, onFinished: () -> Unit, modifier: Mo
     val clock = remember { mutableFloatStateOf(0f) }
     val exit = remember { Animatable(1f) }
     val statusAlpha = remember { Animatable(0f) }
-    val logo = remember { LogoPaths() }
-    val wordmark = remember { WordmarkPaths() }
-    val grain = remember(lite) { if (lite || still) null else grainBrush() }
     var statusReady by remember { mutableStateOf(false) }
     val snapshot by AppNotifications.store.state.collectAsState()
     val status = snapshot.connectivity
@@ -263,6 +263,14 @@ fun IntroAnimationOverlay(styleKey: String, onFinished: () -> Unit, modifier: Mo
         if (statusPresented) AppNotifications.store.markConnectivityPresented()
     }
     if (style == IntroAnimation.OFF) return
+    // Only the light-field intro draws the TV shell. The other styles need just the wordmark.
+    val logo = remember(style) {
+        if (style == IntroAnimation.HORIZON || style == IntroAnimation.SIGNATURE || style == IntroAnimation.PRISM) null
+        else LogoPaths()
+    }
+    val wordmark = remember { WordmarkPaths() }
+    val grain = remember(lite, still) { if (lite || still) null else grainBrush() }
+    val resources = remember(style) { IntroDrawResources() }
     val openSeconds = IntroAnimation.durationMs(style) / 1000f
     Box(
         modifier.fillMaxSize()
@@ -270,15 +278,14 @@ fun IntroAnimationOverlay(styleKey: String, onFinished: () -> Unit, modifier: Mo
             .pointerInput(Unit) { detectTapGestures { IntroPresentation.skip() } },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            IntroDraw.lite = lite
-            IntroDraw.still = still
+            resources.beginFrame()
             val seconds = if (still) SETTLED_SECONDS else clock.floatValue
             // wave(1) and wave(0) both sit at 0, so the idle breath continues the opening without a pop.
             val breath = if (still) 0.5f else wave(
                 if (seconds <= openSeconds) seconds / openSeconds
                 else ((seconds - openSeconds) % IDLE_SECONDS) / IDLE_SECONDS,
             )
-            val frame = IntroFrame(seconds, breath, lightA, lightB, ink, background, logo, wordmark)
+            val frame = IntroFrame(seconds, breath, lightA, lightB, ink, background, logo, wordmark, lite, still, resources)
             drawRect(background)
             // A slow camera push gives the whole scene depth; it settles and stays put.
             val push = if (still) 1f else 1f + 0.018f * soft(phase(seconds, 0f, 6f))
@@ -293,17 +300,19 @@ fun IntroAnimationOverlay(styleKey: String, onFinished: () -> Unit, modifier: Mo
             }
             // Plain alpha: an Overlay blend reads back the full frame, costly at 4K on TV GPUs.
             grain?.let { drawRect(it, alpha = 0.025f) }
-            if (!lite) drawVignette()
+            if (!lite) drawVignette(resources)
             // Calms the light under the status card so its text keeps full contrast.
             val scrim = statusAlpha.value
             if (scrim > 0f) {
                 drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        1f to background.copy(alpha = 0.85f * scrim),
-                        startY = size.height * 0.55f,
-                        endY = size.height,
-                    ),
+                    resources.scrim.get(background, Offset(0f, size.height), 0f, scrim) {
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            1f to background.copy(alpha = 0.85f * scrim),
+                            startY = size.height * 0.55f,
+                            endY = size.height,
+                        )
+                    },
                 )
             }
         }
@@ -335,10 +344,49 @@ fun IntroAnimationOverlay(styleKey: String, onFinished: () -> Unit, modifier: Mo
     }
 }
 
-/** Per-frame draw flag; the intro draws on the main thread only. */
-private object IntroDraw {
-    var lite = false
-    var still = false
+/** Per-overlay exact last-value cache; no alpha rounding or change to gradient interpolation. */
+internal class IntroDrawMemo<T : Any> {
+    private var color = Color.Unspecified
+    private var point = Offset.Zero
+    private var radiusBits = 0
+    private var alphaBits = 0
+    private var value: T? = null
+
+    fun get(color: Color, point: Offset, radius: Float, alpha: Float, create: () -> T): T {
+        val existing = value
+        if (existing != null && this.color == color && this.point == point &&
+            radiusBits == radius.toRawBits() && alphaBits == alpha.toRawBits()) return existing
+        val next = create()
+        this.color = color
+        this.point = point
+        radiusBits = radius.toRawBits()
+        alphaBits = alpha.toRawBits()
+        value = next
+        return next
+    }
+}
+
+/** At most eight light-pool shaders plus the two static overlays per intro, never a frame history. */
+private class IntroDrawResources {
+    val vignette = IntroDrawMemo<Brush>()
+    val scrim = IntroDrawMemo<Brush>()
+    private val pools = Array(8) { IntroDrawMemo<Brush>() }
+    private var nextPool = 0
+
+    fun beginFrame() { nextPool = 0 }
+
+    fun light(color: Color, at: Offset, radius: Float, alpha: Float): Brush {
+        val slot = nextPool++
+        fun create(): Brush = Brush.radialGradient(
+            *Array(GAUSSIAN_FALLOFF.size) { i ->
+                val (stop, k) = GAUSSIAN_FALLOFF[i]
+                stop to color.copy(alpha = alpha * k)
+            },
+            center = at,
+            radius = radius,
+        )
+        return if (slot < pools.size) pools[slot].get(color, at, radius, alpha, ::create) else create()
+    }
 }
 
 /** Fine monochrome noise, tiled and overlaid: it dithers the gradients so dark screens show no banding. */
@@ -356,15 +404,11 @@ private fun grainBrush(): ShaderBrush {
 private fun DrawScope.stageCenter() = Offset(center.x, size.height * STAGE_Y)
 
 /** A soft pool of light, added onto what is below. [squash] flattens it vertically. */
-private fun DrawScope.lightPool(color: Color, at: Offset, radius: Float, alpha: Float, squash: Float = 1f) {
+private fun DrawScope.lightPool(frame: IntroFrame, color: Color, at: Offset, radius: Float, alpha: Float, squash: Float = 1f) {
     if (alpha <= 0.002f) return
     withTransform({ scale(1f, squash, pivot = at) }) {
         drawCircle(
-            Brush.radialGradient(
-                *GAUSSIAN_FALLOFF.map { (stop, k) -> stop to color.copy(alpha = alpha * k) }.toTypedArray(),
-                center = at,
-                radius = radius,
-            ),
+            frame.resources.light(color, at, radius, alpha),
             radius = radius,
             center = at,
             blendMode = BlendMode.Plus,
@@ -389,16 +433,18 @@ private fun filmicLight(color: Color): Color {
 /** Fast start, long gentle landing. */
 private fun expoOut(x: Float): Float = if (x >= 1f) 1f else (1f - kotlin.math.exp(-6f * x)) / (1f - kotlin.math.exp(-6f))
 
-private fun DrawScope.drawVignette() {
-    drawRect(
+private fun DrawScope.drawVignette(resources: IntroDrawResources) {
+    val center = stageCenter()
+    val radius = size.maxDimension * 0.75f
+    drawRect(resources.vignette.get(Color.Black, center, radius, 0.35f) {
         Brush.radialGradient(
             0f to Color.Transparent,
             0.55f to Color.Transparent,
             1f to Color.Black.copy(alpha = 0.35f),
-            center = stageCenter(),
-            radius = size.maxDimension * 0.75f,
-        ),
-    )
+            center = center,
+            radius = radius,
+        )
+    })
 }
 
 
@@ -454,8 +500,9 @@ private fun DrawScope.drawWordmark(
                 scale(iconUnit, iconUnit, pivot = Offset.Zero)
             }) {
                 val style = Stroke(3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                drawPath(frame.logo.frame, shellColor.copy(alpha = frame.ink.alpha * shell), style = style)
-                drawPath(frame.logo.stand, shellColor.copy(alpha = frame.ink.alpha * shell), style = style)
+                val shellPaths = checkNotNull(frame.logo)
+                drawPath(shellPaths.frame, shellColor.copy(alpha = frame.ink.alpha * shell), style = style)
+                drawPath(shellPaths.stand, shellColor.copy(alpha = frame.ink.alpha * shell), style = style)
             }
         }
     } else {
@@ -465,10 +512,10 @@ private fun DrawScope.drawWordmark(
         peakStroke = WORDMARK_PEAK_STROKE * unit
     }
     if (appear > 0f) {
-        if (!IntroDraw.lite && !signature) {
+        if (!frame.lite && !signature) {
             val glowAt = Offset(peak[1].x, (peak[0].y + peak[1].y) / 2f)
             val glowSize = (peak[2].x - peak[0].x) * 1.6f
-            lightPool(lerp(frame.accent, frame.second, frame.breath), glowAt, glowSize, (0.10f + 0.08f * frame.breath) * appear)
+            lightPool(frame, lerp(frame.accent, frame.second, frame.breath), glowAt, glowSize, (0.10f + 0.08f * frame.breath) * appear)
         }
         val path = Path().apply {
             moveTo(peak[0].x, peak[0].y)
@@ -493,9 +540,13 @@ private fun DrawScope.drawWordmark(
         }
     }
     val line = soft(phase(t, badgeFrom, badgeFrom + 0.5f))
-    if (line > 0f && !IntroDraw.lite) {
+    // The sheen envelope and its travel position are identical for every glyph.
+    val sheen = if (frame.lite || frame.still) 0f
+        else soft(phase(t, badgeFrom + 0.2f, badgeFrom + 0.6f)) * (1f - soft(phase(t, badgeFrom + 1.2f, badgeFrom + 1.7f)))
+    val sheenCenter = if (sheen > 0f) -20f + 170f * soft(phase(t, badgeFrom + 0.2f, badgeFrom + 1.7f)) else 0f
+    if (line > 0f && !frame.lite) {
         val badgeCenter = mark(BADGE_TOP_LEFT + Offset(BADGE_SIZE.width / 2f, BADGE_SIZE.height / 2f))
-        lightPool(lerp(frame.accent, frame.second, frame.breath), badgeCenter, BADGE_SIZE.width * unit * 1.4f, 0.12f * line, squash = 0.7f)
+        lightPool(frame, lerp(frame.accent, frame.second, frame.breath), badgeCenter, BADGE_SIZE.width * unit * 1.4f, 0.12f * line, squash = 0.7f)
     }
     withTransform({
         translate(origin.x, origin.y)
@@ -511,9 +562,10 @@ private fun DrawScope.drawWordmark(
                 soft(phase(t, from, from + 0.4f)) * (1f - soft(phase(t, from + 0.4f, from + 0.95f)))
             } else 0f
             if (letter <= 0f && outline <= 0f) return@forEachIndexed
-            if (letter > 0f && !IntroDraw.lite) {
+            if (letter > 0f && !frame.lite) {
                 // Soft contact shadow: three widening, fading copies below the glyph.
-                for ((i, spread) in listOf(0.35f, 0.7f, 1.1f).withIndex()) {
+                for (i in GLYPH_SHADOW_SPREADS.indices) {
+                    val spread = GLYPH_SHADOW_SPREADS[i]
                     withTransform({
                         translate(x + spread * 0.25f, rise + spread)
                         scale(GLYPH_SCALE, -GLYPH_SCALE, pivot = Offset.Zero)
@@ -522,10 +574,11 @@ private fun DrawScope.drawWordmark(
                     }
                 }
             }
-            if (letter in 0.001f..0.999f && !IntroDraw.lite) {
+            if (letter in 0.001f..0.999f && !frame.lite) {
                 // Arriving out of focus: two faint ghosts close in on the glyph as it settles.
                 val spread = 1.4f * (1f - letter)
-                for (dy in listOf(-spread, spread)) {
+                for (ghost in 0..1) {
+                    val dy = if (ghost == 0) -spread else spread
                     withTransform({
                         translate(x, rise + dy)
                         scale(GLYPH_SCALE, -GLYPH_SCALE, pivot = Offset.Zero)
@@ -543,10 +596,8 @@ private fun DrawScope.drawWordmark(
                 }
                 if (letter > 0f) drawPath(glyph, frame.ink.copy(alpha = frame.ink.alpha * letter))
                 // One glint travels across the finished lettering, then never again.
-                val sheen = if (IntroDraw.lite || IntroDraw.still) 0f
-                    else soft(phase(t, badgeFrom + 0.2f, badgeFrom + 0.6f)) * (1f - soft(phase(t, badgeFrom + 1.2f, badgeFrom + 1.7f)))
                 if (letter > 0.98f && sheen > 0f) {
-                    val bandX = (-20f + 170f * soft(phase(t, badgeFrom + 0.2f, badgeFrom + 1.7f)) - x) / GLYPH_SCALE
+                    val bandX = (sheenCenter - x) / GLYPH_SCALE
                     val half = 9f / GLYPH_SCALE
                     drawPath(glyph, Brush.linearGradient(
                         0f to Color.Transparent,
@@ -592,17 +643,20 @@ private fun DrawScope.drawLightField(frame: IntroFrame) {
     val span = size.maxDimension
     val stage = stageCenter()
     lightPool(
+        frame,
         frame.accent,
         Offset(size.width * (0.36f + 0.07f * drift(t, 19f)), stage.y + size.height * 0.05f * drift(t, 23f, 1f)),
         span * 0.55f, 0.22f * gather,
     )
     lightPool(
+        frame,
         frame.second,
         Offset(size.width * (0.64f + 0.06f * drift(t, 21f, 2f)), stage.y + size.height * 0.06f * drift(t, 17f, 4f)),
         span * 0.48f, 0.18f * gather,
     )
-    if (!IntroDraw.lite) {
+    if (!frame.lite) {
         lightPool(
+        frame,
             lerp(frame.accent, frame.second, 0.5f),
             Offset(size.width * (0.5f + 0.12f * drift(t, 29f, 3f)), size.height * (0.2f + 0.06f * drift(t, 31f))),
             span * 0.4f, 0.10f * gather,
@@ -617,8 +671,8 @@ private fun DrawScope.drawDaybreak(frame: IntroFrame) {
     val rise = soft(phase(t, 0f, 3.6f))
     val glow = 0.85f + 0.15f * frame.breath
     val sun = Offset(center.x, size.height * (1.38f - 0.2f * rise))
-    lightPool(lerp(frame.second, frame.accent, 0.35f), sun, size.width * 0.8f, 0.26f * rise * glow, squash = 0.6f)
-    lightPool(lerp(frame.second, Color.White, 0.3f), sun, size.width * 0.38f, 0.16f * rise * glow, squash = 0.5f)
+    lightPool(frame, lerp(frame.second, frame.accent, 0.35f), sun, size.width * 0.8f, 0.26f * rise * glow, squash = 0.6f)
+    lightPool(frame, lerp(frame.second, Color.White, 0.3f), sun, size.width * 0.38f, 0.16f * rise * glow, squash = 0.5f)
     drawRect(
         Brush.verticalGradient(
             0f to frame.accent.copy(alpha = 0.06f * rise),
@@ -642,7 +696,7 @@ private fun DrawScope.drawSignatureBackdrop(frame: IntroFrame) {
 
     val stage = stageCenter()
     val width = size.minDimension * 0.62f
-    val reduced = IntroDraw.lite || IntroDraw.still
+    val reduced = frame.lite || frame.still
     val breathe = if (reduced) 0.88f else 0.78f + 0.22f * frame.breath
 
     // Lift the dark backdrop gently, without brightening the space reserved for status.
@@ -658,6 +712,7 @@ private fun DrawScope.drawSignatureBackdrop(frame: IntroFrame) {
     )
     // Horizontally stretched light behind the lettering; no hard line or moving shapes.
     lightPool(
+        frame,
         lerp(frame.accent, frame.second, 0.22f),
         at = Offset(stage.x, stage.y - width * 0.015f),
         radius = width * 1.08f,
@@ -667,6 +722,7 @@ private fun DrawScope.drawSignatureBackdrop(frame: IntroFrame) {
     if (!reduced) {
         // A slightly warmer pocket of light gives the first glyph a gentle visual anchor.
         lightPool(
+        frame,
             frame.accent,
             at = Offset(stage.x - width * 0.33f, stage.y),
             radius = width * 0.48f,
@@ -682,11 +738,11 @@ private fun DrawScope.drawSignature(frame: IntroFrame) {
     val stage = stageCenter()
     val width = size.minDimension * 0.62f
     drawSignatureBackdrop(frame)
-    if (!IntroDraw.lite && !IntroDraw.still) {
+    if (!frame.lite && !frame.still) {
         val trace = soft(phase(t, 0.25f, 1.0f)) * (1f - soft(phase(t, 1.5f, 3.3f)))
         val idle = soft(phase(t, 4.1f, 4.8f))
         val glow = 0.055f * trace + 0.015f * idle * (0.65f + 0.35f * frame.breath)
-        lightPool(frame.accent, Offset(stage.x - width * 0.43f, stage.y), width * 0.20f, glow)
+        lightPool(frame, frame.accent, Offset(stage.x - width * 0.43f, stage.y), width * 0.20f, glow)
     }
     drawWordmark(frame, stage, width, start = 0.4f, fromIcon = false, signature = true)
 }
@@ -749,7 +805,7 @@ private fun DrawScope.drawPrismBackdrop(frame: IntroFrame) {
 
     val stage = stageCenter()
     val width = size.minDimension * 0.62f
-    val reduced = IntroDraw.lite || IntroDraw.still
+    val reduced = frame.lite || frame.still
     val breathe = if (reduced) 0.88f else 0.78f + 0.22f * frame.breath
     val driftX = if (reduced) 0f else 0.018f * drift(frame.seconds, 27f)
 
@@ -763,6 +819,7 @@ private fun DrawScope.drawPrismBackdrop(frame: IntroFrame) {
         blendMode = BlendMode.Plus,
     )
     lightPool(
+        frame,
         lerp(frame.accent, frame.second, 0.20f),
         at = Offset(size.width * (0.29f + driftX), stage.y - width * 0.08f),
         radius = size.maxDimension * 0.41f,
@@ -770,6 +827,7 @@ private fun DrawScope.drawPrismBackdrop(frame: IntroFrame) {
         squash = 0.55f,
     )
     lightPool(
+        frame,
         lerp(frame.second, frame.accent, 0.30f),
         at = Offset(size.width * (0.71f - driftX), stage.y + width * 0.05f),
         radius = size.maxDimension * 0.37f,
@@ -792,6 +850,7 @@ private fun DrawScope.drawPrismBackdrop(frame: IntroFrame) {
         )
         // A low, blurred reflection adds depth without touching the bottom status area.
         lightPool(
+        frame,
             lerp(frame.accent, frame.second, 0.48f),
             at = Offset(stage.x, stage.y + width * 0.17f),
             radius = width * 0.77f,
@@ -807,7 +866,7 @@ private fun DrawScope.drawPrism(frame: IntroFrame) {
     val stage = stageCenter()
     val wordWidth = size.minDimension * 0.62f
     drawPrismBackdrop(frame)
-    if (!IntroDraw.lite && !IntroDraw.still) {
+    if (!frame.lite && !frame.still) {
         val intensity = soft(phase(t, 0f, 0.9f)) * (1f - soft(phase(t, 3.5f, 5.15f)))
         val crossing = soft(phase(t, 0.2f, 4.4f))
         val sweepFade = prismRibbonEnvelope(crossing)
@@ -828,7 +887,7 @@ private fun DrawScope.drawPrism(frame: IntroFrame) {
     // The logo never changes position or scale as the planes pass.
     drawWordmark(frame, stage, wordWidth, start = 0.6f, fromIcon = false, fixedPeak = true)
 
-    if (!IntroDraw.lite && !IntroDraw.still) {
+    if (!frame.lite && !frame.still) {
         val sheen = soft(phase(t, 2.0f, 2.25f)) * (1f - soft(phase(t, 4.5f, 5.1f)))
         val sweep = soft(phase(t, 2.0f, 4.7f))
         prismRibbon(
@@ -840,7 +899,7 @@ private fun DrawScope.drawPrism(frame: IntroFrame) {
             opacity = 0.10f * sheen * prismRibbonEnvelope(sweep),
         )
         val idle = soft(phase(t, 5.1f, 5.7f))
-        lightPool(lerp(frame.accent, frame.second, frame.breath), stage, wordWidth * 0.65f,
+        lightPool(frame, lerp(frame.accent, frame.second, frame.breath), stage, wordWidth * 0.65f,
             0.015f * idle * (0.65f + 0.35f * frame.breath), squash = 0.22f)
     }
 }
