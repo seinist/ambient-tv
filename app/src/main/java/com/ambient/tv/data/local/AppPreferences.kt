@@ -222,6 +222,8 @@ class AppPreferences @Inject constructor(
      * Profiles, Home rows and file sources are JSON lists read on many UI paths. Decoding is
      * reused while the stored string is unchanged; the parsed lists are immutable.
      */
+    // Each entry is keyed by the exact stored string, including direct writes and backup imports.
+    // Profile/source readers cache normalized, read-only snapshots, not just decoded JSON.
     private val decodedLists = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Any?>>()
 
     @Suppress("UNCHECKED_CAST")
@@ -289,8 +291,12 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
 
     var fileSources: List<com.ambient.tv.data.files.FileSource>
-        get() = runCatching { decodeCached("file_sources", prefs.getString("file_sources", "[]")!!) { json.decodeFromString<List<com.ambient.tv.data.files.FileSource>>(it) } }
-            .getOrDefault(emptyList()).mapNotNull { runCatching { it.validated() }.getOrNull() }.distinctBy { it.id }.take(50)
+        get() = runCatching {
+            decodeCached("file_sources", prefs.getString("file_sources", "[]")!!) {
+                java.util.Collections.unmodifiableList(json.decodeFromString<List<com.ambient.tv.data.files.FileSource>>(it)
+                    .mapNotNull { source -> runCatching { source.validated() }.getOrNull() }.distinctBy { source -> source.id }.take(50))
+            }
+        }.getOrDefault(emptyList())
         set(value) = synchronized(fileSourceLock) {
             val next = value.map { it.validated() }.distinctBy { it.id }.take(50)
             val previous = fileSources.associateBy { it.id }
@@ -2466,9 +2472,11 @@ class AppPreferences @Inject constructor(
     val serverProfiles: List<ServerProfile>
         get() {
             val raw = prefs.getString(KEY_SERVER_PROFILES, null) ?: return migrateLegacyProfile()
-            return runCatching { decodeCached(KEY_SERVER_PROFILES, raw) { json.decodeFromString<List<ServerProfile>>(it) } }
-                .getOrDefault(emptyList())
-                .map(::normalizeServerProfile)
+            return runCatching {
+                decodeCached(KEY_SERVER_PROFILES, raw) {
+                    java.util.Collections.unmodifiableList(json.decodeFromString<List<ServerProfile>>(it).map(::normalizeServerProfile))
+                }
+            }.getOrDefault(emptyList())
         }
 
     /** Server profiles ("jellyfin:<id>", "emby:<id>") whose session the server last rejected (401). */
@@ -2516,9 +2524,11 @@ class AppPreferences @Inject constructor(
     val jellyfinServerProfiles: List<JellyfinServerProfile>
         get() {
             val raw = prefs.getString(KEY_JELLYFIN_SERVER_PROFILES, null) ?: return emptyList()
-            return runCatching { decodeCached(KEY_JELLYFIN_SERVER_PROFILES, raw) { json.decodeFromString<List<JellyfinServerProfile>>(it) } }
-                .getOrDefault(emptyList())
-                .map(::normalizeJellyfinServerProfile)
+            return runCatching {
+                decodeCached(KEY_JELLYFIN_SERVER_PROFILES, raw) {
+                    java.util.Collections.unmodifiableList(json.decodeFromString<List<JellyfinServerProfile>>(it).map(::normalizeJellyfinServerProfile))
+                }
+            }.getOrDefault(emptyList())
         }
 
     fun upsertJellyfinServerProfile(profile: JellyfinServerProfile, makeActive: Boolean = true) {
@@ -2550,9 +2560,9 @@ class AppPreferences @Inject constructor(
                 port == jellyfinPort &&
                 useHttps == jellyfinUseHttps &&
                 basePath == jellyfinBasePath
-        return jellyfinServerProfiles
-            .firstOrNull { it.id == activeJellyfinServerId && it.matchesCurrentEndpoint() }
-            ?: jellyfinServerProfiles.firstOrNull { it.matchesCurrentEndpoint() }
+        val profiles = jellyfinServerProfiles
+        return profiles.firstOrNull { it.id == activeJellyfinServerId && it.matchesCurrentEndpoint() }
+            ?: profiles.firstOrNull { it.matchesCurrentEndpoint() }
     }
 
     fun removeJellyfinServerProfile(profileId: String): JellyfinServerProfile? {
@@ -2604,9 +2614,11 @@ class AppPreferences @Inject constructor(
     val embyServerProfiles: List<EmbyServerProfile>
         get() {
             val raw = prefs.getString(KEY_EMBY_SERVER_PROFILES, null) ?: return emptyList()
-            return runCatching { decodeCached(KEY_EMBY_SERVER_PROFILES, raw) { json.decodeFromString<List<EmbyServerProfile>>(it) } }
-                .getOrDefault(emptyList())
-                .map(::normalizeEmbyServerProfile)
+            return runCatching {
+                decodeCached(KEY_EMBY_SERVER_PROFILES, raw) {
+                    java.util.Collections.unmodifiableList(json.decodeFromString<List<EmbyServerProfile>>(it).map(::normalizeEmbyServerProfile))
+                }
+            }.getOrDefault(emptyList())
         }
 
     fun upsertEmbyServerProfile(profile: EmbyServerProfile, makeActive: Boolean = true) {
@@ -2638,9 +2650,9 @@ class AppPreferences @Inject constructor(
                 port == embyPort &&
                 useHttps == embyUseHttps &&
                 basePath == embyBasePath
-        return embyServerProfiles
-            .firstOrNull { it.id == activeEmbyServerId && it.matchesCurrentEndpoint() }
-            ?: embyServerProfiles.firstOrNull { it.matchesCurrentEndpoint() }
+        val profiles = embyServerProfiles
+        return profiles.firstOrNull { it.id == activeEmbyServerId && it.matchesCurrentEndpoint() }
+            ?: profiles.firstOrNull { it.matchesCurrentEndpoint() }
     }
 
     fun removeEmbyServerProfile(profileId: String): EmbyServerProfile? {
