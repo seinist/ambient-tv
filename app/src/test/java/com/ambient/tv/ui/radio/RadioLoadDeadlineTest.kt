@@ -19,8 +19,9 @@ class RadioLoadDeadlineTest {
         try {
             radioLoadWithinDeadline<List<String>>(50L) { awaitCancellation() }
             fail("A silent mirror must not keep the page loading")
-        } catch (error: IOException) {
+        } catch (error: Exception) {
             // The page's failure branch only runs for non-cancellation errors.
+            assertTrue(error is IOException)
             assertFalse(error is CancellationException)
             assertTrue(error.message.orEmpty().contains("did not answer"))
         }
@@ -32,7 +33,9 @@ class RadioLoadDeadlineTest {
             radioLoadWithinDeadline<List<String>>(1_000L) { throw failure }
             fail("The original error must reach the caller")
         } catch (error: IllegalStateException) {
-            assertEquals(failure, error)
+            // With assertions on, coroutines rethrow a copy for the stack trace; the original is its cause.
+            assertTrue(error === failure || error.cause === failure)
+            assertEquals(failure.message, error.message)
         }
     }
 }
