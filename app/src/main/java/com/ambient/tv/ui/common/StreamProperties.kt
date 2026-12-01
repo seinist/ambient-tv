@@ -292,7 +292,10 @@ fun MediaVersionStreamProperties(version: MediaVersion): List<StreamProperty> {
     val subtitleCount = version.tracks.count { it.type == MediaTrackType.SUBTITLE }
     return buildList<StreamProperty> {
         fun addUnique(property: StreamProperty) {
-            if (none { it.label == property.label }) add(property)
+            for (index in indices) {
+                if (this[index].label == property.label) return
+            }
+            add(property)
         }
         formatResolution(version.resolution)?.let {
             addUnique(StreamProperty(Icons.Filled.Tv, it, emphasized = it == "4K"))
