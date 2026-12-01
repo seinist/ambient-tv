@@ -648,9 +648,9 @@ class PlayerViewModel @Inject constructor(
                 val conversionSettings = conversionRestart?.settings ?: TitleVideoSettingsStore.load(context, conversionMetadata)?.audio
                     ?: ResolutionVideoProfileStore.load(context, conversionMetadata)?.audio ?: appPreferences.audioSettings
                 val conversionOptions = conversionSettings.currentForRoute(route.profile)
-                val preferredAudio = conversionRestart?.streamId?.let { id -> version.tracks.firstOrNull { it.type == MediaTrackType.AUDIO && it.id == id } }
-                    ?: com.ambient.tv.data.local.audioTrackForConversion(version.tracks,
-                    appPreferences.playbackAudioLanguage, conversionSettings.tracks)
+                val conversionSelection = com.ambient.tv.data.local.audioConversionSelection(version.tracks,
+                    appPreferences.playbackAudioLanguage, conversionSettings.tracks, conversionRestart?.streamId)
+                val preferredAudio = conversionSelection.track
                 // Android's MediaCodec inventory is not the codec inventory of libmpv/libVLC.
                 // Resolve the original source renderer before requesting any server video conversion.
                 val requestedRenderer = TitleVideoSettingsStore.rendererFor(context,
@@ -706,7 +706,7 @@ class PlayerViewModel @Inject constructor(
                     val channels = serverAudioChannels(conversionOptions, conversionRoute, selectedAudioChannels, codec)
                     Timber.i("Server audio conversion target=%s channels=%d", codec, channels)
                     val result = mediaRepository.getAudioCompatibleStreamUrl(playbackRatingKey, playbackMediaIndex,
-                        startPositionMs, codec, preferredAudio?.id, channels)
+                        startPositionMs, codec, conversionSelection.streamId, channels)
                     if (!currentLoad()) return@fold
                     if (result.isFailure) {
                         // This plan is still the original Direct Play URL. Keep the video/HDR
@@ -717,7 +717,7 @@ class PlayerViewModel @Inject constructor(
                     } else {
                         plan = PlaybackPlanner.audioFallback(result.getOrThrow(), selectedAudioCodec, codec)
                         serverAudioFallbackCodec = codec
-                        convertedStreamId = preferredAudio?.id
+                        convertedStreamId = conversionSelection.streamId
                     }
                 }
 
@@ -1368,13 +1368,12 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (shouldAttemptServerAudioRecovery(activeAudioOptions(), supportsServerAudioConversion(current.sourceRatingKey),
                 serverAudioFallbackCodec != null, serverAudioConversionRejected)) {
-            val explicitId = current.serverAudioStreamId
-            val track = if (explicitId != null) current.audioTracks.firstOrNull { it.id == explicitId }
-                else com.ambient.tv.data.local.audioTrackForConversion(current.audioTracks,
-                    current.preferredAudioLanguage, activeAudioSession()?.settings?.tracks ?: appPreferences.audioSettings.tracks)
+            val selection = com.ambient.tv.data.local.audioConversionSelection(current.audioTracks,
+                current.preferredAudioLanguage, activeAudioSession()?.settings?.tracks ?: appPreferences.audioSettings.tracks,
+                current.serverAudioStreamId)
             startServerAudioFallback(current, positionMs,
-                serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), track?.channels, appPreferences.mediaAudioPassthroughEnabled), explicitId ?: track?.id,
-                sourceChannels = track?.channels)
+                serverAudioTarget(activeConversionOptions(), activeServerConversionRoute(current), selection.track?.channels, appPreferences.mediaAudioPassthroughEnabled), selection.streamId,
+                sourceChannels = selection.track?.channels)
             return
         }
         val active = if (current.playbackBackendKey == "auto") "media3" else current.playbackBackendKey
