@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include <random>
+#include <initializer_list>
 using ambient::vulkan::MemoryPreference;
 using ambient::vulkan::ordinary_image_memory_type;
 
@@ -137,23 +138,60 @@ static void test_shared_image_budget() {
     assert(capped.available() == 128);
     Budget zero(0);
     assert(!zero.reserve(1));
-    VkPhysicalDeviceMemoryProperties p{};
-    p.memoryHeapCount = 3;
-    p.memoryHeaps[0].size = 8ull * 1024 * 1024 * 1024;
-    p.memoryHeaps[1].size = 1024ull * 1024 * 1024;
-    p.memoryHeaps[1].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
-    p.memoryHeaps[2].size = 512ull * 1024 * 1024;
-    p.memoryHeaps[2].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
-    assert(ambient::vulkan::video_image_budget(p) == 128ull * 1024 * 1024);
-    p.memoryHeaps[0].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
-    assert(ambient::vulkan::video_image_budget(p) == ambient::vulkan::VideoImageBudget::maximum);
-    p.memoryHeapCount = 0;
-    assert(ambient::vulkan::video_image_budget(p) == 0);
-    std::puts("127 shared byte-ledger cycles + heap policy boundaries passed");
+    std::puts("127 shared byte-ledger cycles passed");
+}
+
+static void test_video_allocation_ledger() {
+    using Ledger = ambient::vulkan::VideoImageAllocationLedger;
+    // Representative allocation sizes, not an actual device memory query.
+    // Even one 4K FP16 target exceeds the former 64 MiB fraction once its
+    // input is charged. Keep three slots plus one temporary distinct import.
+    constexpr uint64_t widths[] = {1280, 1920, 3840};
+    constexpr uint64_t heights[] = {720, 1080, 2160};
+    unsigned cases = 0;
+    for (unsigned g = 0; g < 3; ++g) {
+        const uint64_t pixels = widths[g] * heights[g];
+        for (uint64_t input_bytes : {pixels * 3 / 2, pixels * 3}) {
+            for (uint64_t output_bytes : {pixels * 4, pixels * 8}) {
+                for (unsigned slots = 1; slots <= 3; ++slots) {
+                    Ledger ledger;
+                    for (unsigned i = 0; i < slots; ++i) {
+                        assert(ledger.reserve(input_bytes));
+                        assert(ledger.reserve(output_bytes));
+                    }
+                    const auto active = slots * (input_bytes + output_bytes);
+                    assert(ledger.used() == active);
+                    // A distinct replacement can coexist with the old import.
+                    assert(ledger.reserve(input_bytes));
+                    assert(ledger.used() == active + input_bytes);
+                    assert(ledger.release(input_bytes)); // rollback or retire old
+                    assert(ledger.used() == active);
+                    for (unsigned i = 0; i < slots; ++i) {
+                        assert(ledger.release(output_bytes));
+                        assert(ledger.release(input_bytes));
+                    }
+                    assert(ledger.used() == 0);
+                    ++cases;
+                }
+            }
+        }
+    }
+    Ledger ledger;
+    assert(!ledger.reserve(0));
+    assert(ledger.reserve(UINT64_MAX - 1));
+    assert(!ledger.reserve(2));
+    assert(ledger.reserve(1));
+    assert(!ledger.reserve(1));
+    assert(ledger.used() == UINT64_MAX);
+    assert(ledger.release(UINT64_MAX));
+    assert(!ledger.release(1));
+    assert(ledger.used() == 0);
+    std::printf("%u video slot/overlap ledger cases + overflow/rollback boundaries passed\n", cases);
 }
 
 int main() {
     test_shared_image_budget();
+    test_video_allocation_ledger();
     test_generation_cache();
     test_required_flags();
     std::mt19937 rng(613);

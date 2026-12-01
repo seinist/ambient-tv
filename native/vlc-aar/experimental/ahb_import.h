@@ -26,7 +26,7 @@ struct Dispatch {
     PFN_vkGetPhysicalDeviceImageFormatProperties2 image_format_properties{};
     PFN_vkGetPhysicalDeviceMemoryProperties memory_properties{};
     DeviceMemoryPropertiesCache *shared_memory{};
-    ambient::vulkan::VideoImageBudget *shared_budget{};
+    ambient::vulkan::VideoImageAllocationLedger *shared_budget{};
     RawP010Capabilities *shared_p010{};
 
     bool valid() const {

@@ -7,7 +7,7 @@ namespace ambient::vlc_ahb {
 
 // Fixed conversion target contract. Capability data belongs to the physical
 // device generation, not an individual VkImage. Actual requirements, memory
-// masks and byte-budget admission still belong to each newly created image.
+// masks and allocation-size accounting still belong to each newly created image.
 class TargetFormatCache {
 public:
     static constexpr VkImageUsageFlags usage =
@@ -78,7 +78,7 @@ struct TargetDispatch {
     PFN_vkDestroyImageView destroy_view{};
     PFN_vkGetPhysicalDeviceImageFormatProperties image_format_properties{};
     DeviceMemoryPropertiesCache *shared_memory{};
-    ambient::vulkan::VideoImageBudget *shared_budget{};
+    ambient::vulkan::VideoImageAllocationLedger *shared_budget{};
     TargetFormatCache *shared_formats{};
     bool valid() const {
         return format_properties && memory_properties && create_image && destroy_image &&

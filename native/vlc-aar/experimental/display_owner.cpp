@@ -66,7 +66,7 @@ struct ambient_ahb_owner {
     DeviceMemoryPropertiesCache memory_properties;
     TargetFormatCache target_formats;
     RawP010Capabilities raw_p010_capabilities;
-    std::optional<ambient::vulkan::VideoImageBudget> image_budget;
+    ambient::vulkan::VideoImageAllocationLedger image_budget;
     std::array<Slot, slot_count> slots;
     bool failed{};
     bool retired{};
@@ -97,10 +97,10 @@ struct ambient_ahb_owner {
         I(targets, memory_properties, GetPhysicalDeviceMemoryProperties);
         images.memory_properties = targets.memory_properties;
         images.shared_memory = targets.shared_memory = &memory_properties;
-        const auto bytes = ambient::vulkan::video_image_budget(memory_properties.get(c.physical, targets.memory_properties));
-        if (!bytes) return false;
-        image_budget.emplace(bytes);
-        images.shared_budget = targets.shared_budget = &*image_budget;
+        // Track the actual allocation sizes, but do not reject valid active
+        // slots using an estimated fraction of the physical heap. The real
+        // allocator and existing bounded OOM recovery govern admission.
+        images.shared_budget = targets.shared_budget = &image_budget;
         targets.create_image = images.create_image; targets.destroy_image = images.destroy_image;
         targets.allocate_memory = images.allocate_memory; targets.free_memory = images.free_memory;
         targets.bind_image = images.bind_image; targets.create_view = images.create_view;

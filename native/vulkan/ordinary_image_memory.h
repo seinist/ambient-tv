@@ -64,19 +64,11 @@ private:
     std::uint64_t reserved = 0;
 };
 
-using VideoImageBudget = ImageByteBudget<512ull * 1024ull * 1024ull>;
-
-// Match AmbientSVP's importer-local policy. Never sum heaps (which may
-// represent different memory domains), or infer actual free memory.
-inline std::uint64_t video_image_budget(const VkPhysicalDeviceMemoryProperties& memory) noexcept {
-    std::uint64_t bytes = 0;
-    for (uint32_t i = 0; i < memory.memoryHeapCount && i < VK_MAX_MEMORY_HEAPS; ++i) {
-        const auto& heap = memory.memoryHeaps[i];
-        if ((heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && heap.size / 8 > bytes)
-            bytes = heap.size / 8;
-    }
-    return bytes < VideoImageBudget::maximum ? bytes : VideoImageBudget::maximum;
-}
+// Video allocation admission is governed by the real allocator and the
+// renderer's bounded slot count, not a fraction of the advertised heap.
+// Track exact driver sizes (including temporary replacement overlap),
+// rejecting only invalid sizes or ledger overflow.
+using VideoImageAllocationLedger = ImageByteBudget<UINT64_MAX>;
 
 inline uint32_t ordinary_image_memory_type(
     const VkPhysicalDeviceMemoryProperties &memory, uint32_t compatible_bits,
