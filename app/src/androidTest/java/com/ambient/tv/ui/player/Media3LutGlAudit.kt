@@ -75,5 +75,6 @@ void main() { gl_FragColor = vec4(vTexSamplingCoord, 0.0, 1.0); }
         log("PASS LUT GL resources: 32 exact plane readbacks, filters, release, 8 failure/recovery cycles")
         auditMedia3KernelAntiRingParity(log)
         auditMedia3MultipassScalerTargets(androidContext, log)
+        auditMedia3NisPackedParity(androidContext, log)
     }
 }
