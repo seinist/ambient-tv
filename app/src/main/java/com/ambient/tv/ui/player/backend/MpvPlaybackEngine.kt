@@ -44,11 +44,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.android.asCoroutineDispatcher
 
 private const val MPV_EVENT_END_FILE = 7
-/** Read on every track-list access; a change in any of them means a different selection. */
-private val TRACK_SELECTION_PROPERTIES = arrayOf(
-    "vid", "aid", "sid", "secondary-sid",
-    "current-tracks/video/id", "current-tracks/audio/id", "current-tracks/sub/id",
-)
 private const val MPV_EVENT_FILE_LOADED = 8
 private const val MPV_EVENT_SHUTDOWN = 1
 /** Poll timeout of the event waiter; also bounds how long release waits for it. */
@@ -281,6 +276,7 @@ internal class MpvPlaybackEngine(
     private val geometryReader = MpvGeometryReader(::readNativeMpvGeometry, { name -> getPropertyDouble(name, 0.0) })
     private val renderSampleReader = MpvRenderSampleReader(::readNativeRenderSample, ::getPropertyDouble)
     private val textSampleReader = MpvTextSampleReader(::readNativeTextSample, ::getPropertyString)
+    private val trackReader = MpvTrackReader(::readNativeTrackSelection, ::readNativeTrackEntry, ::getPropertyString, ::getPropertyDouble)
     private val sdrToHdrProperties: MpvHdrProperties = object : MpvHdrProperties {
         override fun outputDataSpace(): Int = attachedSurface?.takeIf { it.isValid }?.let {
             if (VulkanNativeProbe.available) runCatching { VulkanNativeProbe.dataSpace(it) }.getOrDefault(0) else 0
@@ -2505,33 +2501,25 @@ internal class MpvPlaybackEngine(
 
     private fun tracks(type: String): List<MpvTrack> = trackSnapshot().tracks(type)
 
-    private val trackCache = MpvTrackSnapshotCache(TRACK_SELECTION_PROPERTIES)
+    private val trackCache = MpvTrackSnapshotCache(MPV_TRACK_SELECTION_PROPERTIES)
+
+    private fun readNativeTrackSelection(out: Array<String?>): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return !nativeCommandsBlocked() && MpvNativeBridge.nativeReadTrackSelection(handle, out)
+    }
+
+    private fun readNativeTrackEntry(index: Int, text: Array<String?>, numbers: DoubleArray): Boolean {
+        check(android.os.Looper.myLooper() === workerHandler.looper)
+        return !nativeCommandsBlocked() && MpvNativeBridge.nativeReadTrackEntry(handle, index, text, numbers)
+    }
 
     /** Reuse the read-only track lists until count, selection or file generation changes. */
     @Synchronized
     private fun trackSnapshot(): MpvTrackSnapshot {
         val count = (observedDouble("track-list/count") ?: getPropertyDouble("track-list/count", 0.0)).toInt().coerceAtLeast(0)
-        return trackCache.refresh(count, { getPropertyString(it) }) {
+        return trackCache.refreshBatch(count, trackReader::readSelection) {
             buildList {
-                repeat(count) { i ->
-                    val type = getPropertyString("track-list/$i/type") ?: return@repeat
-                    val id = getPropertyDouble("track-list/$i/id", -1.0).toInt()
-                    if (id < 0) return@repeat
-                    val title = getPropertyString("track-list/$i/title")
-                    add(
-                        MpvTrack(
-                            id = id,
-                            type = type,
-                            title = title,
-                            channels = getPropertyDouble("track-list/$i/demux-channel-count", 0.0).toInt(),
-                            codec = getPropertyString("track-list/$i/codec"),
-                            language = getPropertyString("track-list/$i/lang"),
-                            selected = getPropertyString("track-list/$i/selected") == "yes",
-                            forced = getPropertyString("track-list/$i/forced") == "yes" ||
-                                title?.contains("forced", ignoreCase = true) == true,
-                        ),
-                    )
-                }
+                repeat(count) { i -> trackReader.readEntry(i)?.let { add(it) } }
             }
         }
     }

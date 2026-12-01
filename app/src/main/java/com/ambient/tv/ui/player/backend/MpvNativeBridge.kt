@@ -25,6 +25,8 @@ internal object MpvNativeBridge {
     /** Reads only the counters selected by the sample mode, in their original order. */
     external fun nativeReadRenderSample(handle: Long, mode: Int, out: DoubleArray): Boolean
     external fun nativeReadTextSample(handle: Long, mode: Int, out: Array<String?>): Boolean
+    external fun nativeReadTrackSelection(handle: Long, out: Array<String?>): Boolean
+    external fun nativeReadTrackEntry(handle: Long, index: Int, text: Array<String?>, numbers: DoubleArray): Boolean
     external fun nativeSetShaderList(handle: Long, paths: Array<String>): Int
     external fun nativeCommand(handle: Long, args: Array<out String>): Int
     external fun nativeAttachSurface(handle: Long, surface: Surface)

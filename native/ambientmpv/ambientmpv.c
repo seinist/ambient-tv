@@ -490,6 +490,70 @@ cleanup:
     return result;
 }
 
+/* Track metadata stays live. Fixed native field names avoid repeated Java string conversion. */
+static bool mpv_track_put_text(JNIEnv *env, ambient_mpv_context *ctx, const char *name,
+                               jobjectArray out, jsize slot, bool *present) {
+    char *value = ctx && ctx->mpv && name ? mpv_get_property_string(ctx->mpv, name) : NULL;
+    if (present) *present = value != NULL;
+    jstring text = value ? new_utf(env, value) : NULL;
+    if (value) mpv_free(value);
+    if ((*env)->ExceptionCheck(env)) return false;
+    (*env)->SetObjectArrayElement(env, out, slot, text);
+    if (text) (*env)->DeleteLocalRef(env, text);
+    return !(*env)->ExceptionCheck(env);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadTrackSelection(JNIEnv *env, jobject thiz, jlong handle, jobjectArray out) {
+    (void)thiz;
+    static const char *const names[] = {"vid", "aid", "sid", "secondary-sid",
+        "current-tracks/video/id", "current-tracks/audio/id", "current-tracks/sub/id"};
+    if (!out || (*env)->GetArrayLength(env, out) < 7) return JNI_FALSE;
+    ambient_mpv_context *ctx = ctx_from(handle);
+    for (jsize i = 0; i < 7; ++i)
+        if (!mpv_track_put_text(env, ctx, names[i], out, i, NULL)) return JNI_FALSE;
+    return JNI_TRUE;
+}
+
+static double mpv_track_double(ambient_mpv_context *ctx, const char *name, double fallback) {
+    double value = fallback;
+    if (ctx && ctx->mpv && mpv_get_property(ctx->mpv, name, MPV_FORMAT_DOUBLE, &value) < 0)
+        value = fallback;
+    return value;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeReadTrackEntry(JNIEnv *env, jobject thiz, jlong handle, jint index, jobjectArray text, jdoubleArray numbers) {
+    (void)thiz;
+    if (index < 0 || !text || !numbers || (*env)->GetArrayLength(env, text) < 6 ||
+        (*env)->GetArrayLength(env, numbers) < 2) return JNI_FALSE;
+    ambient_mpv_context *ctx = ctx_from(handle);
+    char name[96];
+    jdouble values[2] = {-1.0, 0.0};
+    bool present = false;
+    snprintf(name, sizeof(name), "track-list/%d/type", (int)index);
+    if (!mpv_track_put_text(env, ctx, name, text, 0, &present)) return JNI_FALSE;
+    if (present) {
+        snprintf(name, sizeof(name), "track-list/%d/id", (int)index);
+        values[0] = mpv_track_double(ctx, name, -1.0);
+    }
+    /* Kotlin Double.toInt truncates negative fractions toward zero and maps NaN to zero. */
+    bool valid = present && !(values[0] <= -1.0);
+    if (valid) {
+        snprintf(name, sizeof(name), "track-list/%d/title", (int)index);
+        if (!mpv_track_put_text(env, ctx, name, text, 1, NULL)) return JNI_FALSE;
+        snprintf(name, sizeof(name), "track-list/%d/demux-channel-count", (int)index);
+        values[1] = mpv_track_double(ctx, name, 0.0);
+    } else if (!mpv_track_put_text(env, ctx, NULL, text, 1, NULL)) return JNI_FALSE;
+    static const char *const fields[] = {"codec", "lang", "selected", "forced"};
+    for (jsize i = 0; i < 4; ++i) {
+        snprintf(name, sizeof(name), "track-list/%d/%s", (int)index, fields[i]);
+        if (!mpv_track_put_text(env, ctx, valid ? name : NULL, text, i + 2, NULL)) return JNI_FALSE;
+    }
+    (*env)->SetDoubleArrayRegion(env, numbers, 0, 2, values);
+    return !(*env)->ExceptionCheck(env);
+}
+
 JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeCommand(JNIEnv *env, jobject thiz, jlong handle, jobjectArray args) {
     (void) thiz;
