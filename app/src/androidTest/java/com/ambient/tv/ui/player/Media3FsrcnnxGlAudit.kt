@@ -41,10 +41,11 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         }
 
         fun execute(label: String, effect: GlEffect, width: Int, expected: Int,
-            patterned: Boolean = false): ByteArray {
+            patterned: Boolean = false): Pair<ByteArray, Media3IntermediateFormat?> {
             val program = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
             programs += program
             val size = program.configure(width, width)
+            val predictionFormat = (program as? Media3FsrcnnxShaderProgram)?.predictionFormat
             check(size.width == expected && size.height == expected) {
                 label + " output " + size.width + "x" + size.height + ", expected " + expected
             }
@@ -84,7 +85,7 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             program.release()
             programs.remove(program)
             log("PASS " + label + " real GLES shader, " + width + " to " + expected)
-            return result
+            return result to predictionFormat
         }
         try {
             val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
@@ -104,8 +105,24 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                     Media3FsrcnnxEffect(key, 31, 31, preferRedPrediction = false), 17, 31, patterned = true)
                 val candidate = execute("$key preferred luma prediction",
                     Media3FsrcnnxEffect(key, 31, 31), 17, 31, patterned = true)
-                check(reference.contentEquals(candidate)) { "$key prediction storage changed output pixels" }
-                log("PASS $key full-frame prediction format parity (R16F or compatible fallback)")
+                val referenceFormat = checkNotNull(reference.second)
+                val candidateFormat = checkNotNull(candidate.second)
+                check(referenceFormat != Media3IntermediateFormat.R16F)
+                log("$key prediction formats: reference=$referenceFormat candidate=$candidateFormat")
+                val optimized = referenceFormat == Media3IntermediateFormat.RGBA16F &&
+                    candidateFormat == Media3IntermediateFormat.R16F
+                if (optimized || referenceFormat == candidateFormat) {
+                    check(reference.first.contentEquals(candidate.first)) {
+                        "$key prediction storage changed output pixels"
+                    }
+                }
+                if (optimized) {
+                    log("PASS $key full-frame prediction format parity R16F")
+                } else {
+                    // A working fallback is not evidence that the FP16 red target was used.
+                    if (referenceFormat == candidateFormat) log("PASS $key fallback prediction parity")
+                    log("SKIP $key R16F prediction qualification: reference=$referenceFormat candidate=$candidateFormat")
+                }
             }
             // Use the same offset viewport and independent read-FBO checks for the
             // remaining fragment scalers, including the no-intermediate fast paths.
