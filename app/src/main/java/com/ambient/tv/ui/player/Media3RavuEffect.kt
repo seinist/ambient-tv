@@ -244,6 +244,10 @@ internal class Media3RavuEffect(
     private val outputWidth: Int,
     private val outputHeight: Int,
     private val preferSingleChannelLuma: Boolean = true,
+    // Injectable only for the existing GL audit's same-filter setup-failure reference.
+    private val createDirectFit: () -> Media3SinglePassProgram = {
+        Media3SinglePassProgram.create(RAVU_HEADER + RAVU_DIRECT_FIT)
+    },
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) == (inputWidth to inputHeight)
@@ -254,7 +258,7 @@ internal class Media3RavuEffect(
         // network family with a 288-row LUT.
         val key = if (scaler.startsWith("ravu_zoom") && media3MaxTextureSize() < MEDIA3_RAVU_ZOOM_LUT_ROWS) "ravu_lite_r3" else scaler
         return when (val source = ravuSource(context, key)) {
-            is Media3RavuPackedLite -> Media3RavuShaderProgram(useHdr, source, outputWidth, outputHeight, preferSingleChannelLuma)
+            is Media3RavuPackedLite -> Media3RavuShaderProgram(useHdr, source, outputWidth, outputHeight, preferSingleChannelLuma, createDirectFit)
             is Media3RavuPackedZoom -> Media3RavuZoomShaderProgram(useHdr, source, outputWidth, outputHeight)
             null -> throw VideoFrameProcessingException("RAVU shader $scaler unavailable")
         }
@@ -264,6 +268,7 @@ internal class Media3RavuEffect(
 /** Configuration-time audit only; no GL queries or per-frame bookkeeping. */
 internal interface Media3RavuLumaFormat {
     val lumaFormat: Media3IntermediateFormat?
+    val usesDirectFit: Boolean
 }
 
 private class Media3RavuShaderProgram(
@@ -272,6 +277,7 @@ private class Media3RavuShaderProgram(
     private val outputWidth: Int,
     private val outputHeight: Int,
     private val preferSingleChannelLuma: Boolean,
+    private val createDirectFit: () -> Media3SinglePassProgram,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1), Media3RavuLumaFormat {
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
     private val planes = source.lut.planes
@@ -290,6 +296,8 @@ private class Media3RavuShaderProgram(
     private val step1 = passes[0]
     private val step2 = passes[1]
     private val fit = passes[2]
+    private var directFit: Media3SinglePassProgram? = null
+    private var directFitAttempted = false
     private var downscale = 1f
     private val step1Uniforms: () -> Unit = {
         step1.setFloat("uLutMin", planes.min)
@@ -307,6 +315,7 @@ private class Media3RavuShaderProgram(
     private var intermediate: Media3Intermediate? = null
     private var luma: Media3Intermediate? = null
     override val lumaFormat: Media3IntermediateFormat? get() = luma?.format
+    override val usesDirectFit: Boolean get() = configured && !ravuActive && directFit != null
     private var configured = false
     private val frameTargets = Media3FrameTargets()
     private var es3 = false
@@ -337,6 +346,21 @@ private class Media3RavuShaderProgram(
             step1.configure(inputWidth, inputHeight, 1f)
             step2.configure(inputWidth, inputHeight, 1f)
             fit.configure(inputWidth, inputHeight, 1f)
+            if (!ravuActive) {
+                // No extra link for active-only playback. A recoverable setup failure
+                // retains the original fit for this GL program's entire lifetime.
+                if (!directFitAttempted) {
+                    directFitAttempted = true
+                    directFit = try {
+                        createDirectFit()
+                    } catch (_: VideoFrameProcessingException) {
+                        null
+                    } catch (_: IllegalStateException) {
+                        null
+                    }
+                }
+                directFit?.configure(inputWidth, inputHeight, 1f)
+            }
             configured = true
         } catch (t: Throwable) {
             media3ShaderRollback(t) { releaseIntermediates() }
@@ -362,8 +386,11 @@ private class Media3RavuShaderProgram(
                     drawFit(inputTexId, luma.texture)
                 }
             } else {
-                // The fallback is a single pass in the already bound output.
-                drawFit(inputTexId, luma?.texture?.takeIf { ravuActive } ?: inputTexId)
+                // The inactive fit is plain clamped bilinear RGB. Keep the original
+                // fit as the same-filter fallback if the specialized link failed.
+                val direct = directFit?.takeUnless { ravuActive }
+                if (direct != null) direct.draw(inputTexId, 0f, step2Uniforms)
+                else drawFit(inputTexId, luma?.texture?.takeIf { ravuActive } ?: inputTexId)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
@@ -377,7 +404,11 @@ private class Media3RavuShaderProgram(
 
     override fun release() {
         try {
-            media3ReleaseShaderResources({ super.release() }, { releaseIntermediates() }, { resources.release() })
+            media3ReleaseShaderResources({ super.release() }, { releaseIntermediates() }, {
+                val old = directFit
+                directFit = null
+                old?.release()
+            }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
@@ -549,6 +580,14 @@ void main() {
   float y = uDownscale > 1.001 ? downscaledLuma() : texture2D(uLuma, vTexSamplingCoord).r;
   vec3 color = base + uRavu * (y - lumaOf(base));
   gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+}
+"""
+
+// Separate program: the active fit retains its exact original compiler input.
+private const val RAVU_DIRECT_FIT = """
+void main() {
+  vec3 base = texture2D(uTexSampler, vTexSamplingCoord).rgb;
+  gl_FragColor = vec4(clamp(base, 0.0, 1.0), 1.0);
 }
 """
 

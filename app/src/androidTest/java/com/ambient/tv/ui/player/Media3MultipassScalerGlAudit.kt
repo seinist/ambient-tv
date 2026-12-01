@@ -5,6 +5,7 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.opengl.GLES20
 import android.opengl.GLES30
+import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
@@ -96,8 +97,10 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
                         comparisons++
                         if (label.startsWith("ravu_lite_")) {
                             val active = minOf(ow.toDouble() / w, oh.toDouble() / h) >= MEDIA3_RAVU_MIN_SCALE
-                            val candidateFormat = (program as Media3RavuLumaFormat).lumaFormat
+                            val ravu = program as Media3RavuLumaFormat
+                            val candidateFormat = ravu.lumaFormat
                             if (active) {
+                                check(!ravu.usesDirectFit) { "$label active fit was replaced" }
                                 checkNotNull(candidateFormat)
                                 val original = Media3RavuEffect(label, 32, 32, preferSingleChannelLuma = false)
                                     .toGlShaderProgram(context, false) as BaseGlShaderProgram
@@ -121,7 +124,28 @@ internal fun auditMedia3MultipassScalerTargets(context: Context, log: (String) -
                                 } finally {
                                     original.release()
                                 }
-                            } else check(candidateFormat == null) { "$label inactive path allocated luma" }
+                            } else {
+                                check(candidateFormat == null) { "$label inactive path allocated luma" }
+                                if (!ravu.usesDirectFit) log("SKIP $label direct fit qualification: link unavailable")
+                                var attempts = 0
+                                val legacy = Media3RavuEffect(label, 32, 32, createDirectFit = {
+                                    attempts++
+                                    throw VideoFrameProcessingException("Injected direct fit setup failure")
+                                }).toGlShaderProgram(context, false) as BaseGlShaderProgram
+                                try {
+                                    repeat(2) {
+                                        val legacySize = legacy.configure(w, h)
+                                        check(legacySize.width == ow && legacySize.height == oh)
+                                        check(!(legacy as Media3RavuLumaFormat).usesDirectFit)
+                                        check(reference.contentEquals(render(0, 0, legacy))) {
+                                            "$label inactive direct fit changed output pixels ($w x $h)"
+                                        }
+                                    }
+                                    check(attempts == 1) { "$label retried a failed direct fit link" }
+                                } finally {
+                                    legacy.release()
+                                }
+                            }
                             // New texture, same geometry: the borrowed passes must rebind the
                             // dynamic image/auxiliary inputs without losing static LUT uniforms.
                             val alternate = acquire({ GlUtil.createTexture(w, h, false) }, GlUtil::deleteTexture)
