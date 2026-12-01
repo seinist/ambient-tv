@@ -200,8 +200,10 @@ private class StatisticsCatalog(kind: StatisticsCardKind) {
         // At most one immutable custom selection per card. Never retain oversized or
         // externally supplied mutable sets in the process-wide cache.
         lastCustom?.let { (ids, selection) -> if (ids == custom) return selection }
-        val selection = StatisticsCardSelection(level, metrics, custom)
-        if (custom.size <= metrics.size) lastCustom = custom.toSet() to selection
+        if (custom.size > metrics.size) return StatisticsCardSelection(level, metrics, custom)
+        val ids = custom.toSet()
+        val selection = StatisticsCardSelection(level, metrics, ids)
+        lastCustom = ids to selection
         return selection
     }
 }
