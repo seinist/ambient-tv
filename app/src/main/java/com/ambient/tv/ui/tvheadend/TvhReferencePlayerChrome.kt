@@ -149,12 +149,17 @@ fun BoxScope.TvhReferencePlayerChrome(
 
         // The same controls serve local Timeshift and the growing server recording.
         val livePositionMs = if (source.isLive) positionState?.value ?: positionMs else 0L
-        val nowSeconds = System.currentTimeMillis() / 1000L
+        val timeshiftAnchor = if (source.isLive) com.ambient.tv.livetv.LiveTimeshift.anchor.collectAsState().value else null
+        // The visible live timeline must advance even when the decoder reports the same
+        // position (pause, buffering, or a stream with no meaningful transport clock).
+        val liveClock = if (source.isLive && (nowEvent != null || timeshiftAnchor != null))
+            rememberTvhLiveClock(source.url, timeshiftAnchor).value else null
+        val nowMs = liveClock?.wallMs ?: System.currentTimeMillis()
+        val nowSeconds = nowMs / 1000L
         val liveEventDurationMs = nowEvent?.durationSeconds?.times(1000L) ?: 0L
         val liveEventPositionMs = nowEvent?.let {
             ((nowSeconds - it.startEpochSeconds).coerceAtLeast(0L) * 1000L)
         } ?: 0L
-        val timeshiftAnchor = if (source.isLive) com.ambient.tv.livetv.LiveTimeshift.anchor.collectAsState().value else null
         val timeshiftSeek = if (source.isLive) com.ambient.tv.livetv.LiveTimeshift.seekHandler else null
         val shiftable = source.isLive && timeshiftAnchor != null && timeshiftSeek != null
         val changingChannel = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
@@ -165,14 +170,15 @@ fun BoxScope.TvhReferencePlayerChrome(
         val showTimeshift = shiftable || (source.isLive && changingChannel && hadTimeshift.value)
         // A player that reports stream timestamps instead of time since start would put the picture
         // in the future: the position is bounded by the time since the stream was opened.
-        val sinceAnchor = (System.currentTimeMillis() - (timeshiftAnchor ?: 0L)).coerceAtLeast(0L)
+        val sinceAnchor = (nowMs - (timeshiftAnchor ?: 0L)).coerceAtLeast(0L)
         val watchedWallMs = (timeshiftAnchor ?: 0L) + livePositionMs.coerceIn(0L, sinceAnchor)
         val seekBuffer = com.ambient.tv.livetv.LiveTimeshift.current
         val recordingPlayback = seekBuffer?.recordingId != null
-        val behindMs = if (shiftable) ((seekBuffer?.liveWallMs ?: System.currentTimeMillis()) - watchedWallMs).coerceAtLeast(0L) else 0L
+        val behindMs = if (shiftable) ((seekBuffer?.liveWallMs ?: nowMs) - watchedWallMs).coerceAtLeast(0L) else 0L
         val shifted = behindMs > TIMESHIFT_LIVE_TOLERANCE_MS
         // Ticks with the buffer, so the button turns active while playback is paused.
-        val liveJumpAvailable = if (source.isLive) jumpToLiveAvailable(true, livePositionMs) else false
+        val liveJumpAvailable = canJumpToLive(source.isLive, timeshiftAnchor, livePositionMs,
+            liveClock?.edgeMs, timeshiftSeek != null, liveClock?.finished == true)
         val liveJumpActive = shiftable && liveJumpAvailable && !changingChannel
         // For recordings, the buttons depend only on crossing a timeline endpoint.
         val recordingSeek = if (!source.isLive) {
