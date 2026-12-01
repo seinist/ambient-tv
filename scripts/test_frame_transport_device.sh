@@ -157,6 +157,16 @@ if [[ "${TEST_MEDIA3_SHADER_QUALIFICATION_ONLY:-0}" == 1 ]]; then
         'PASS fsrcnnx16 transactional same-model fallback TARGET' \
         'PASS fsrcnnx16 transactional same-model fallback DRAW' \
         'PASS fsrcnnx16 transactional resize fallback' \
+        'PASS fsrcnnx8 whole-graph MRT parity: 160x90 to 240x135' \
+        'PASS fsrcnnx8 whole-graph MRT timing: 160x90 to 240x135' \
+        'PASS fsrcnnx8 whole-graph MRT parity: 640x360 to 1280x720' \
+        'PASS fsrcnnx8 whole-graph MRT timing: 640x360 to 1280x720' \
+        'PASS fsrcnnx8 whole-graph MRT material gain' \
+        'PASS fsrcnnx16 whole-graph MRT parity: 160x90 to 240x135' \
+        'PASS fsrcnnx16 whole-graph MRT timing: 160x90 to 240x135' \
+        'PASS fsrcnnx16 whole-graph MRT parity: 480x270 to 960x540' \
+        'PASS fsrcnnx16 whole-graph MRT timing: 480x270 to 960x540' \
+        'PASS fsrcnnx16 whole-graph MRT material gain' \
         'PASS Mitchell separable real GLES shader' 'PASS Mitchell downscale real GLES shader' \
         'PASS EWA Lanczos polar real GLES shader' 'PASS Oversample direct real GLES shader' \
         'PASS RAVU Lite active real GLES shader' 'PASS RAVU Lite direct real GLES shader' \

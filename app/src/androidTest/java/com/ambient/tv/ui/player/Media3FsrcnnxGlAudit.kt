@@ -10,6 +10,46 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import java.nio.ByteBuffer
 
+private const val FSRCNNX_TIMING_BATCHES = 5
+private const val FSRCNNX_TIMING_FRAMES = 8
+
+private data class FsrcnnxTimingEvidence(
+    val medianRatio: Double,
+    val maxReferenceNoise: Double,
+    val worstTailRatio: Double,
+    val nonRegressing: Boolean,
+    val materialGain: Boolean,
+)
+
+/** A/B/A brackets each candidate with reference samples. Do not average away a slow tail. */
+private fun fsrcnnxTimingEvidence(batches: List<Triple<LongArray, LongArray, LongArray>>): FsrcnnxTimingEvidence {
+    require(batches.size == FSRCNNX_TIMING_BATCHES)
+    fun median(samples: LongArray): Double {
+        require(samples.size == FSRCNNX_TIMING_FRAMES && samples.all { it > 0 })
+        val sorted = samples.sortedArray()
+        return sorted[3] / 2.0 + sorted[4] / 2.0
+    }
+    var maxNoise = 0.0
+    var worstTail = 0.0
+    var nonRegressing = true
+    val ratios = batches.map { (before, candidate, after) ->
+        val a = median(before)
+        val b = median(candidate)
+        val c = median(after)
+        val reference = a / 2.0 + c / 2.0
+        maxNoise = maxOf(maxNoise, kotlin.math.abs(a - c) / reference)
+        // With eight frames, nearest-rank p95 is the maximum. Use the observed
+        // reference envelope, not a threshold that tolerates arbitrary slowdown.
+        val tail = candidate.max() / maxOf(before.max(), after.max()).toDouble()
+        worstTail = maxOf(worstTail, tail)
+        if (b > maxOf(a, c) || tail > 1.0) nonRegressing = false
+        b / reference
+    }.sorted()
+    val ratio = ratios[ratios.size / 2]
+    return FsrcnnxTimingEvidence(ratio, maxNoise, worstTail, nonRegressing,
+        nonRegressing && ratio <= 0.90 && 1.0 - ratio > maxNoise)
+}
+
 /**
  * Real-device offscreen GLES smoke test. Runs production FSRCNNX multi-pass programs on
  * a known constant-gray input and checks GLSL compilation, FP16 FBOs and readback.
@@ -22,14 +62,14 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
         val fbos = mutableListOf<Int>()
         val programs = mutableListOf<BaseGlShaderProgram>()
 
-        fun inputTexture(width: Int, height: Int, patterned: Boolean): Int {
+        fun inputTexture(width: Int, height: Int, patterned: Boolean, phase: Int = 0): Int {
             val tex = GlUtil.createTexture(width, height, false)
             textures += tex
             val bytes = ByteBuffer.allocateDirect(width * height * 4)
             for (y in 0 until height) for (x in 0 until width) {
-                bytes.put((if (patterned) (17 * x + 31 * y) and 255 else 128).toByte())
-                bytes.put((if (patterned) (43 * x + 11 * y) and 255 else 128).toByte())
-                bytes.put((if (patterned) (7 * x + 53 * y) and 255 else 128).toByte())
+                bytes.put((if (patterned) (17 * x + 31 * y + phase * 43) and 255 else 128).toByte())
+                bytes.put((if (patterned) (43 * x + 11 * y + phase * 71) and 255 else 128).toByte())
+                bytes.put((if (patterned) (7 * x + 53 * y + phase * 19) and 255 else 128).toByte())
                 bytes.put(255.toByte())
             }
             bytes.position(0)
@@ -100,6 +140,125 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
             log("PASS " + label + " real GLES shader, " + width + " to " + expected)
             return result to predictionFormat
         }
+        /** Offscreen shader service-time comparison, never part of playback or production admission. */
+        fun qualifyWholeGraph(key: String, width: Int, height: Int, outWidth: Int,
+            outHeight: Int): FsrcnnxTimingEvidence {
+            val geometry = "${width}x${height} to ${outWidth}x${outHeight}"
+            check(media3FsrcnnxBudgetAllows(key, width, height, outWidth, outHeight, 30f))
+            val textureStart = textures.size
+            val fboStart = fbos.size
+            val programStart = programs.size
+            val reference = Media3FsrcnnxEffect(key, outWidth, outHeight,
+                preferFusedFeatures = false, preferFusedMapping = false, preferFusedResidual = false)
+                .toGlShaderProgram(context, false) as Media3FsrcnnxShaderProgram
+            programs += reference
+            val candidate = Media3FsrcnnxEffect(key, outWidth, outHeight,
+                preferFusedFeatures = true, preferFusedMapping = true, preferFusedResidual = true)
+                .toGlShaderProgram(context, false) as Media3FsrcnnxShaderProgram
+            programs += candidate
+            for (program in listOf(reference, candidate)) {
+                val size = program.configure(width, height)
+                check(size.width == outWidth && size.height == outHeight)
+            }
+            check(reference.predictionFormat == candidate.predictionFormat &&
+                reference.predictionFormat == Media3IntermediateFormat.R16F)
+            val inputs = intArrayOf(inputTexture(width, height, false),
+                inputTexture(width, height, true), inputTexture(width, height, true, phase = 1))
+            val output = GlUtil.createTexture(outWidth, outHeight, false)
+            textures += output
+            val fbo = GlUtil.createFboForTexture(output)
+            fbos += fbo
+
+            fun draw(program: Media3FsrcnnxShaderProgram, index: Int) {
+                GlUtil.focusFramebufferUsingCurrentContext(fbo, outWidth, outHeight)
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
+                GlUtil.checkGlError()
+                program.drawFrame(inputs[index % inputs.size], index * 33333L)
+                if (program === candidate) {
+                    check(program.usesFusedFeatures && program.fusedMappingLayers == 4 &&
+                        program.usesFusedResidual) { "$key full MRT route fell back" }
+                } else {
+                    check(!program.usesFusedFeatures && program.fusedMappingLayers == 0 &&
+                        !program.usesFusedResidual) { "$key reference unexpectedly used MRT" }
+                }
+            }
+
+            // A fence covers only this isolated test stream. Do not add a glFinish or
+            // any per-frame wait to the production graph merely to collect timing.
+            fun awaitDraw() {
+                val fence = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
+                check(fence != 0L)
+                try {
+                    val status = GLES30.glClientWaitSync(fence, GLES30.GL_SYNC_FLUSH_COMMANDS_BIT, 10_000_000_000L)
+                    check(status == GLES30.GL_ALREADY_SIGNALED || status == GLES30.GL_CONDITION_SATISFIED) {
+                        "$key completion fence status=$status"
+                    }
+                    GlUtil.checkGlError()
+                } finally {
+                    GLES30.glDeleteSync(fence)
+                }
+                GlUtil.checkGlError()
+            }
+
+            val pixels = ByteBuffer.allocateDirect(outWidth * outHeight * 4)
+            fun read(program: Media3FsrcnnxShaderProgram, index: Int): ByteArray {
+                draw(program, index)
+                GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, fbo)
+                try {
+                    pixels.clear()
+                    GLES20.glReadPixels(0, 0, outWidth, outHeight,
+                        GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+                    GlUtil.checkGlError()
+                    return ByteArray(pixels.capacity()).also { pixels.position(0); pixels.get(it) }
+                } finally {
+                    GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 0)
+                }
+            }
+
+            // The same scratch slots survive distinct inputs; compare complete RGB output,
+            // not a layer, a compile-success marker or a fallback against itself.
+            repeat(2 * inputs.size) { frame ->
+                val expected = read(reference, frame)
+                val actual = read(candidate, frame)
+                if (frame % inputs.size != 0) {
+                    check((4 until expected.size step 4).any { i ->
+                        expected[i] != expected[0] || expected[i + 1] != expected[1] ||
+                            expected[i + 2] != expected[2]
+                    }) { "$key patterned reference unexpectedly constant" }
+                }
+                check(expected.contentEquals(actual)) { "$key whole-graph pixel mismatch at $geometry frame=$frame" }
+            }
+            log("PASS $key whole-graph MRT parity: $geometry")
+
+            fun sample(program: Media3FsrcnnxShaderProgram): LongArray {
+                repeat(2) { index -> draw(program, index); awaitDraw() }
+                return LongArray(FSRCNNX_TIMING_FRAMES) { index ->
+                    val started = System.nanoTime()
+                    draw(program, index)
+                    awaitDraw()
+                    (System.nanoTime() - started).also { check(it > 0) }
+                }
+            }
+            val batches = List(FSRCNNX_TIMING_BATCHES) { batch ->
+                val before = sample(reference)
+                val optimized = sample(candidate)
+                val after = sample(reference)
+                log("$key $geometry batch=$batch completion_ns " +
+                    "A=${before.joinToString(",")} B=${optimized.joinToString(",")} A2=${after.joinToString(",")}")
+                Triple(before, optimized, after)
+            }
+            val result = fsrcnnxTimingEvidence(batches)
+            log("$key $geometry paired median ratio=${result.medianRatio} " +
+                "reference noise=${result.maxReferenceNoise} worst tail ratio=${result.worstTailRatio}")
+            if (result.nonRegressing) log("PASS $key whole-graph MRT timing: $geometry")
+            else log("SKIP $key whole-graph MRT timing outside paired reference envelope: $geometry")
+            // Bound fixture memory across the cases; failure paths use the enclosing finally.
+            while (programs.size > programStart) programs.removeAt(programs.lastIndex).release()
+            while (fbos.size > fboStart) GlUtil.deleteFbo(fbos.removeAt(fbos.lastIndex))
+            while (textures.size > textureStart) GlUtil.deleteTexture(textures.removeAt(textures.lastIndex))
+            return result
+        }
+
         try {
             val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
             val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
@@ -208,6 +367,15 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                     check(targets == 7 && fallbackReference.second == resized.second &&
                         fallbackReference.first.contentEquals(resized.first))
                     log("PASS $key transactional resize fallback")
+                }
+                for (key in listOf("fsrcnnx8", "fsrcnnx16")) {
+                    val small = qualifyWholeGraph(key, 160, 90, 240, 135)
+                    val maximum = if (key == "fsrcnnx8") qualifyWholeGraph(key, 640, 360, 1280, 720)
+                        else qualifyWholeGraph(key, 480, 270, 960, 540)
+                    if (small.nonRegressing && maximum.nonRegressing &&
+                        (small.materialGain || maximum.materialGain)) {
+                        log("PASS $key whole-graph MRT material gain")
+                    } else log("SKIP $key whole-graph MRT material gain not established")
                 }
             } else log("SKIP FSRCNNX feature MRT: needs GLES3")
             // Use the same offset viewport and independent read-FBO checks for the
