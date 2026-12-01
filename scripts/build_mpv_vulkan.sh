@@ -145,6 +145,7 @@ for arch in $ABIS; do
         -shared -fPIC -O2 -I"$prefix/include" "$ROOT/native/ambientmpv/ambientmpv.c" \
         -L"$prefix/lib" -lmpv -lavcodec -lavutil -ldl -llog -Wl,-z,defs,-z,max-page-size=16384 \
         -Wl,-soname,libambientmpv.so -o "$dest/libambientmpv.so"
+    python3 "$ROOT/scripts/verify_mpv_runtime_elf.py" "$dest" "$abi" "$TOOLCHAIN/bin/llvm-readelf"
     mpv_runtime_publish "$ROOT" "$dest" 1 "$mpv_ref" "$ffmpeg_ref" "$ffmpeg_commit"
 done
 if [[ "$ABIS" == 'arm64 armv7l x86 x86_64' ]]; then

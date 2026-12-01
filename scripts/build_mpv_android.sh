@@ -247,7 +247,7 @@ install_arch() {
     -I"$prefix/include" \
     "$ROOT_DIR/native/ambientmpv/ambientmpv.c" \
     -L"$prefix/lib" -lmpv -lavcodec -lavutil -ldl -llog \
-    -Wl,-z,defs -Wl,-soname,libambientmpv.so \
+    -Wl,-z,defs,-z,max-page-size=16384 -Wl,-soname,libambientmpv.so \
     -o "$dest/libambientmpv.so"
 
   [[ -f "$dest/libmpv.so" && -f "$dest/libambientmpv.so" ]] || {
@@ -256,6 +256,7 @@ install_arch() {
   }
 
   echo "Installed $android_abi native runtime:"
+  python3 "$ROOT_DIR/scripts/verify_mpv_runtime_elf.py" "$dest" "$android_abi" "$TOOLCHAIN/bin/llvm-readelf"
   mpv_runtime_publish "$ROOT_DIR" "$dest" 0 "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT"
   find "$dest" -maxdepth 1 -type f -name '*.so' -printf '  %f\n' 2>/dev/null || ls -1 "$dest"/*.so
 }
