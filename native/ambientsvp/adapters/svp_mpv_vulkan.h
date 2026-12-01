@@ -480,19 +480,46 @@ static bool svp_vk_hdrplus_tracks(struct svp_vk_hdr_track_cache *cache,
 static bool svp_vk_hdrplus_shift(AVHDRPlusColorTransformParams *p,const int32_t shift[2],int width,int height)
 {
     if(!shift||(!shift[0]&&!shift[1]))return true;
-    if(width<2||height<2||abs(shift[0])>16||abs(shift[1])>16)return false;
+    if(width<2||height<2||shift[0]<-16||shift[0]>16||shift[1]<-16||shift[1]>16)return false;
     AVRational *q[]={&p->window_upper_left_corner_x,&p->window_upper_left_corner_y,
         &p->window_lower_right_corner_x,&p->window_lower_right_corner_y};
     for(unsigned k=0;k<4;k++){
         int extent=(k%2?height:width)-1;
         if(q[k]->den<=0||q[k]->num<0||q[k]->num>q[k]->den)return false;
-        int n=(int)llround((double)q[k]->num*extent/q[k]->den)+shift[k%2];
+        int64_t n=llround((double)q[k]->num*extent/q[k]->den)+shift[k%2];
         if(n<0||n>extent)return false;
-        *q[k]=(AVRational){n,extent};
+        *q[k]=(AVRational){(int)n,extent};
     }
     int x=(int)p->center_of_ellipse_x+shift[0],y=(int)p->center_of_ellipse_y+shift[1];
-    if(x<0||x>=width||y<0||y>=height)return false;
+    if(x<0||x>=width||x>UINT16_MAX||y<0||y>=height||y>UINT16_MAX)return false;
     p->center_of_ellipse_x=x;p->center_of_ellipse_y=y;
+    return true;
+}
+static bool svp_vk_hdrplus_geometry(AVHDRPlusColorTransformParams *p,int width,int height,
+    uint64_t pixels,const int32_t *shift,const uint32_t *box,const uint32_t *e,bool elliptic)
+{
+    if(!svp_vk_hdrplus_shift(p,shift,width,height))return false;
+    if(box){
+        if(width<2||height<2||box[2]>(uint32_t)width||box[3]>(uint32_t)height||
+            box[0]>=box[2]||box[1]>=box[3])return false;
+        uint32_t w=box[2]-box[0],h=box[3]-box[1];
+        if(w<2||h<2)return false;
+        uint64_t area=(uint64_t)w*h;
+        if(area<pixels||(!elliptic&&area!=pixels))return false;
+        p->window_upper_left_corner_x=(AVRational){box[0],width-1};
+        p->window_upper_left_corner_y=(AVRational){box[1],height-1};
+        p->window_lower_right_corner_x=(AVRational){box[2]-1,width-1};
+        p->window_lower_right_corner_y=(AVRational){box[3]-1,height-1};
+    }
+    if(e){
+        if(!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||!p->semimajor_axis_external_ellipse)return false;
+        int64_t inner=llround((double)p->semimajor_axis_internal_ellipse*e[0]/p->semimajor_axis_external_ellipse);
+        if(inner<1||inner>e[0])return false;
+        p->semimajor_axis_internal_ellipse=inner;
+        p->semimajor_axis_external_ellipse=e[0];
+        p->semiminor_axis_external_ellipse=e[1];
+        p->rotation_angle=e[2];
+    }
     return true;
 }
 /* Transform ellipse covariance with a bounded phase-weighted affine
@@ -638,30 +665,9 @@ static bool svp_vk_scene_geometry(struct mp_image *img,const AmbientSvpHdrResult
     for(unsigned w=1;w<count;w++){
         const AmbientSvpHdrResult *r=&results[w];
         AVHDRPlusColorTransformParams *p=&updated[w-1];
-        const bool elliptic=true;
-            if(shifts&&!svp_vk_hdrplus_shift(p,shifts[w],img->w,img->h))return false;
-            if(rectangles){
-                const uint32_t *box=rectangles[w];
-                if(img->w<2||img->h<2||box[0]+1>=box[2]||box[1]+1>=box[3]||
-                    box[2]>(uint32_t)img->w||box[3]>(uint32_t)img->h||
-                    (uint64_t)(box[2]-box[0])*(box[3]-box[1])<r->pixels||
-                    (!elliptic&&(uint64_t)(box[2]-box[0])*(box[3]-box[1])!=r->pixels))return false;
-                p->window_upper_left_corner_x=(AVRational){box[0],img->w-1};
-                p->window_upper_left_corner_y=(AVRational){box[1],img->h-1};
-                p->window_lower_right_corner_x=(AVRational){box[2]-1,img->w-1};
-                p->window_lower_right_corner_y=(AVRational){box[3]-1,img->h-1};
-            }
-            if(ellipses){
-                const uint32_t *e=ellipses[w];
-                if(!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||!p->semimajor_axis_external_ellipse)return false;
-                uint32_t inner=(uint32_t)lround((double)p->semimajor_axis_internal_ellipse*e[0]/p->semimajor_axis_external_ellipse);
-                if(!inner||inner>e[0])return false;
-                p->semimajor_axis_internal_ellipse=inner;
-                p->semimajor_axis_external_ellipse=e[0];
-                p->semiminor_axis_external_ellipse=e[1];
-                p->rotation_angle=e[2];
-            }
-
+        if(!svp_vk_hdrplus_geometry(p,img->w,img->h,r->pixels,
+            shifts?shifts[w]:NULL,rectangles?rectangles[w]:NULL,
+            ellipses?ellipses[w]:NULL,true))return false;
     }
     memcpy(m->params+1,updated,bytes);return true;
 }
@@ -677,28 +683,12 @@ static bool svp_vk_hdrplus_measured(struct mp_image *img,const AmbientSvpHdrResu
         for(unsigned w=0;w<count;w++){
             const AmbientSvpHdrResult *r=&results[w];
             AVHDRPlusColorTransformParams *p=&m->params[w];
-            if(w&&shifts&&!svp_vk_hdrplus_shift(p,shifts[w],img->w,img->h))return false;
-            if(w&&rectangles){
-                const uint32_t *box=rectangles[w];
-                if(img->w<2||img->h<2||box[0]+1>=box[2]||box[1]+1>=box[3]||
-                    box[2]>(uint32_t)img->w||box[3]>(uint32_t)img->h||
-                    (uint64_t)(box[2]-box[0])*(box[3]-box[1])<r->pixels||
-                    (!elliptic&&(uint64_t)(box[2]-box[0])*(box[3]-box[1])!=r->pixels))return false;
-                p->window_upper_left_corner_x=(AVRational){box[0],img->w-1};
-                p->window_upper_left_corner_y=(AVRational){box[1],img->h-1};
-                p->window_lower_right_corner_x=(AVRational){box[2]-1,img->w-1};
-                p->window_lower_right_corner_y=(AVRational){box[3]-1,img->h-1};
+            if(w){
+                if(!svp_vk_hdrplus_geometry(p,img->w,img->h,r->pixels,
+                    shifts?shifts[w]:NULL,rectangles?rectangles[w]:NULL,
+                    ellipses?ellipses[w]:NULL,elliptic))return false;
+                if(!ellipses&&gradients)svp_vk_hdrplus_affine(p,gradients[w],phase);
             }
-            if(w&&ellipses){
-                const uint32_t *e=ellipses[w];
-                if(!e[0]||e[0]>65535||!e[1]||e[1]>e[0]||e[2]>180||!p->semimajor_axis_external_ellipse)return false;
-                uint32_t inner=(uint32_t)lround((double)p->semimajor_axis_internal_ellipse*e[0]/p->semimajor_axis_external_ellipse);
-                if(!inner||inner>e[0])return false;
-                p->semimajor_axis_internal_ellipse=inner;
-                p->semimajor_axis_external_ellipse=e[0];
-                p->semiminor_axis_external_ellipse=e[1];
-                p->rotation_angle=e[2];
-            }else if(w&&gradients)svp_vk_hdrplus_affine(p,gradients[w],phase);
             if(!r->pixels||r->brightest>r->pixels||r->average>100000||p->num_distribution_maxrgb_percentiles>15)return false;
             for(unsigned c=0;c<3;c++){
                 if(r->maxscl[c]>100000)return false;
