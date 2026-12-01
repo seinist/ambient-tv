@@ -9,22 +9,18 @@ internal class VlcTrackAccess(private var player: MediaPlayer) {
     data class Track(val id: Int, val name: String?, val language: String? = null, val codec: String? = null, val channels: Int? = null)
     private var methods = player.javaClass.methods.groupBy { it.name to it.parameterCount }
     val modern get() = ("getSelectedTrack" to 1) in methods
-    private val ids = linkedMapOf<String, Int>()
+    private val ids = VlcOpaqueTrackIds()
     fun rebind(player: MediaPlayer) {
         if (this.player.javaClass != player.javaClass) methods = player.javaClass.methods.groupBy { it.name to it.parameterCount }
         this.player = player
     }
     // Same-playback controller replacement must preserve opaque VLC 4 IDs rather
     // than reinterpret an integer using the new controller's discovery order.
-    fun snapshotIds(): Map<String, Int> = ids.toMap()
+    fun snapshotIds(): Map<String, Int> = ids.snapshot()
     fun restoreIds(snapshot: Map<String, Int>) {
-        if (modern && ids.isEmpty()) ids.putAll(snapshot)
+        if (modern) ids.restore(snapshot)
     }
-    private fun id(raw: Any?): Int = when (raw) {
-        is Number -> raw.toInt()
-        is String -> ids.getOrPut(raw) { ids.size }
-        else -> -1
-    }
+    private fun id(raw: Any?): Int = ids.id(raw)
     private fun field(value: Any, name: String): Any? = ReflectiveMembers.value(value, name)
     private fun call(name: String, vararg args: Any): Any? = runCatching {
         methods[name to args.size]?.firstOrNull()?.invoke(player, *args)
@@ -53,7 +49,7 @@ internal class VlcTrackAccess(private var player: MediaPlayer) {
     private fun select(type: Int, selectedId: Int): Boolean {
         if (!modern) return call("set${legacyName(type)}Track", selectedId) as? Boolean ?: false
         if (selectedId < 0) { call("unselectTrackType", type); return true }
-        val rawId = ids.entries.firstOrNull { it.value == selectedId }?.key ?: return false
+        val rawId = ids.raw(selectedId) ?: return false
         return call("selectTrack", rawId) as? Boolean ?: false
     }
     val audioTrack get() = selected(0)
