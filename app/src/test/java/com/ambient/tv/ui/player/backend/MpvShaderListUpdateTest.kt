@@ -27,6 +27,17 @@ class MpvShaderListUpdateTest {
         assertEquals(1, calls)
     }
 
+    @Test fun forcedReloadNeverUsesCoalescibleBatch() {
+        val keys = listOf("a", "b")
+        val files = keys.associateWith { File("/tmp/$it.glsl") }
+        val calls = mutableListOf<String>()
+        val result = mpvReplaceShaderList(keys, files, { error("forced reload must not batch") }, {
+            calls += "clear"; true
+        }, { path -> calls += File(path).nameWithoutExtension; true }, { error("unexpected rejection") }, forceReload = true)
+        assertEquals(keys, result)
+        assertEquals(listOf("clear", "a", "b"), calls)
+    }
+
     @Test fun incompleteAndRejectedBatchPreserveLegacyPartialResultsAndWarnings() {
         val keys = listOf("a", "b", "c")
         val files = keys.associateWith { File("/tmp/$it.glsl") }

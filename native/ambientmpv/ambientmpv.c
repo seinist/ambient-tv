@@ -461,6 +461,24 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeSetShaderList(JNIEnv
         values[filled].format = MPV_FORMAT_STRING;
         values[filled].u.string = (char *)path;
     }
+    // MPV's option cache does not notify the renderer when values are equal.
+    // If the actual native list is identical (including aliased Java keys),
+    // or cannot be inspected, retain the legacy explicit reload behavior.
+    mpv_node current = {0};
+    result = mpv_get_property(ctx->mpv, "glsl-shaders", MPV_FORMAT_NODE, &current);
+    if (result < 0) goto cleanup;
+    bool known = current.format == MPV_FORMAT_NODE_ARRAY && current.u.list;
+    bool same = known && current.u.list->num == count;
+    for (jsize i = 0; same && i < count; ++i) {
+        mpv_node *entry = &current.u.list->values[i];
+        same = entry->format == MPV_FORMAT_STRING && entry->u.string &&
+            strcmp(entry->u.string, values[i].u.string) == 0;
+    }
+    mpv_free_node_contents(&current);
+    if (!known || same) {
+        result = MPV_ERROR_INVALID_PARAMETER;
+        goto cleanup;
+    }
     mpv_node_list list = {.num = count, .values = values, .keys = NULL};
     mpv_node node = {.format = MPV_FORMAT_NODE_ARRAY, .u.list = &list};
     result = mpv_set_property(ctx->mpv, "glsl-shaders", MPV_FORMAT_NODE, &node);

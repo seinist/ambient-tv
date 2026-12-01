@@ -10,10 +10,13 @@ internal fun mpvReplaceShaderList(
     clear: () -> Boolean,
     append: (String) -> Boolean,
     rejected: (String) -> Unit,
+    forceReload: Boolean = false,
 ): List<String>? {
     // Never submit an incomplete list as a successful atomic update. Preserve the old
     // partial-install warnings and retry policy when any materialization failed.
-    if (keys.all { files[it] != null }) {
+    // MPV coalesces identical option values. Explicit reloads must keep the
+    // clear/append sequence even when every path is unchanged.
+    if (!forceReload && keys.all { files[it] != null }) {
         val paths = Array(keys.size) { files.getValue(keys[it])!!.absolutePath }
         if (setAll(paths)) return keys
     }

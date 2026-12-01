@@ -1505,6 +1505,7 @@ internal class MpvPlaybackEngine(
                 clear = { optionalCommand("change-list", "glsl-shaders", "clr", "") },
                 append = { optionalCommand("change-list", "glsl-shaders", "append", it) },
                 rejected = { warnings += it },
+                forceReload = nativeShaderRefreshRequired || shaderKeys == loadedShaderKeys,
             )
             if (installed != null) {
                 loadedShaderKeys = installed
