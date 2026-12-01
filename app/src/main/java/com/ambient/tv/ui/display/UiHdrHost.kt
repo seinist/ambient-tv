@@ -141,7 +141,7 @@ internal class UiHdrState(
         // conversion/restore code merely because a normal SDR/HDR video is playing.
         if (!enabled || nativeOwner != null) {
             stopVideoConversion()
-            if (enabled) sdrToHdrStatus = SdrToHdrStatus.UNAVAILABLE
+            if (enabled && !failed) sdrToHdrStatus = SdrToHdrStatus.UNAVAILABLE
             return
         }
         if (conversionHandle !== handle) stopVideoConversion()
@@ -164,6 +164,8 @@ internal class UiHdrState(
     private fun stopVideoConversion() {
         val handle = conversionHandle
         conversionHandle = null
+        // Preserve the actual cleanup failure across subsequent idle/reset calls.
+        if (handle == null && failed && sdrToHdrStatus == SdrToHdrStatus.FAILED) return
         sdrToHdrStatus = SdrToHdrStatus.OFF
         try { handle?.updateSdrToHdr(null) } catch (e: Exception) {
             failed = true
