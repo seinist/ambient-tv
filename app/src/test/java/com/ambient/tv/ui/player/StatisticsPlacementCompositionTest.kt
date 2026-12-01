@@ -1,6 +1,5 @@
 package com.ambient.tv.ui.player
 
-import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -33,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class, qualifiers = "w960dp-h720dp-land-mdpi")
+@Config(sdk = [35], application = PlaybackSeekStopTest.PreferencesApplication::class, qualifiers = "w960dp-h720dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StatisticsPlacementCompositionTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
