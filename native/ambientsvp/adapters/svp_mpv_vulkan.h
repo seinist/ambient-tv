@@ -21,6 +21,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "svp_hdr_curve.h"
+#include "svp_vk_job_views.h"
 
 #define SVP_VK_PHASES 8
 #define SVP_VK_JOBS 4
@@ -32,7 +33,7 @@ struct svp_vk_job {
     VkFence fence;
     AmbientSvpVkPair *pair;
     AVFrame *frames[SVP_VK_FRAMES];
-    VkImageView views[SVP_VK_IMAGES];
+    SvpVkJobView views[SVP_VK_IMAGES];
     unsigned nframes, nviews, capture_count;
     uint64_t capture_tick;
     bool submitted, sealed, metadata_pending, metadata_scene;
@@ -727,7 +728,7 @@ static void svp_vk_job_free(struct svp_vk_mpv *s,struct svp_vk_job *j)
     // Only after completion/device loss, or before any successful submit.
     if (j->pool) s->destroy_pool(s->device,j->pool,NULL);
     if (j->pair && !j->submitted) s->cancel(j->pair);
-    for (unsigned i=0;i<j->nviews;i++) s->destroy_view(s->device,j->views[i],NULL);
+    svp_vk_job_views_clear(s->device,s->destroy_view,j->views,&j->nviews);
     for (unsigned i=0;i<j->nframes;i++) av_frame_free(&j->frames[i]);
     mp_image_unrefp(&j->fallback);
     if (j->fence) s->destroy_fence(s->device,j->fence,NULL);
@@ -774,7 +775,7 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
             VkResult status=s->wait_fences(s->device,1,&j->fence,VK_TRUE,0);
             if(status==VK_ERROR_DEVICE_LOST)s->gpu_stalled=true;
             if(j->sealed&&s->idle_count<SVP_VK_JOBS&&status==VK_SUCCESS){
-                for(unsigned k=0;k<j->nviews;k++)s->destroy_view(s->device,j->views[k],NULL);
+                svp_vk_job_views_clear(s->device,s->destroy_view,j->views,&j->nviews);
                 for(unsigned k=0;k<j->nframes;k++)av_frame_free(&j->frames[k]);
                 mp_image_unrefp(&j->fallback);
                 VkCommandPool pool=j->pool;VkCommandBuffer cmd=j->cmd;VkFence fence=j->fence;
@@ -1018,13 +1019,7 @@ static bool svp_vk_ref(AVFrame *frame,bool write,struct svp_vk_ref *out)
 }
 static VkImageView svp_vk_view(struct svp_vk_mpv *s,struct svp_vk_job *j,VkImage img,VkFormat format,VkImageAspectFlags aspect)
 {
-    if (j->nviews>=SVP_VK_IMAGES) return VK_NULL_HANDLE;
-    VkImageView view=VK_NULL_HANDLE;
-    VkImageViewCreateInfo info={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=img,
-        .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=format,
-        .subresourceRange={.aspectMask=aspect,.levelCount=1,.layerCount=1}};
-    if (s->create_view(s->device,&info,NULL,&view)!=VK_SUCCESS) return VK_NULL_HANDLE;
-    j->views[j->nviews++]=view;return view;
+    return svp_vk_job_view(s->device,s->create_view,j->views,&j->nviews,SVP_VK_IMAGES,img,format,aspect);
 }
 static bool svp_vk_picture(struct svp_vk_mpv *s,struct svp_vk_job *j,
     struct svp_vk_ref *r,int chroma,AmbientSvpVkPicture *p)

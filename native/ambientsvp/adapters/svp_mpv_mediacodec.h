@@ -25,6 +25,7 @@
 #include "svp_mpv_hdr_metadata.h"
 #include "svp_ahb_field_reference.h"
 #include "svp_avframe_reuse.h"
+#include "svp_vk_job_views.h"
 #include <libavutil/sha.h>
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersrc.h>
@@ -711,13 +712,11 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     VkFormat uv_format=high?VK_FORMAT_R16G16_UNORM:VK_FORMAT_R8G8_UNORM;
     if (!vkf || !vkf->img[0] || v->format[0]!=format ||
         (s->raw_planes?(!vkf->img[1] || vkf->img[2] || v->format[1]!=uv_format):vkf->img[1]!=VK_NULL_HANDLE)) goto fail;
-    VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=vkf->img[0],
-        .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=format,
-        .subresourceRange={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.levelCount=1,.layerCount=1}};
-    if (s->create_view(s->vkdev->act_dev,&vi,NULL,&view)!=VK_SUCCESS) goto fail;
+    view=svp_vk_create_2d_view(s->vkdev->act_dev,s->create_view,vkf->img[0],format,VK_IMAGE_ASPECT_COLOR_BIT);
+    if (!view) goto fail;
     if (s->raw_planes) {
-        vi.image=vkf->img[1];vi.format=uv_format;
-        if (s->create_view(s->vkdev->act_dev,&vi,NULL,&uv_view)!=VK_SUCCESS) goto fail;
+        uv_view=svp_vk_create_2d_view(s->vkdev->act_dev,s->create_view,vkf->img[1],uv_format,VK_IMAGE_ASPECT_COLOR_BIT);
+        if (!uv_view) goto fail;
     }
     if (av_frame_ref(retained,out)<0) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
