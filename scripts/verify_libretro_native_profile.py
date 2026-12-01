@@ -63,9 +63,14 @@ def ninja_target_commands(ninja, directory, root):
     ordered = []
     for raw in query("commands", next(iter(targets))).splitlines():
         matches = by_command.get(raw, set())
-        if len(matches) != 1:
-            raise ValueError("Missing or ambiguous ordered Ninja command")
-        ordered.append(next(iter(matches)))
+        if len(matches) > 1:
+            raise ValueError("Ambiguous ordered Ninja command")
+        # compdb omits edges without explicit inputs (e.g. generated files).
+        # Preserve these raw commands in order. Recognized compiler/archive
+        # commands still undergo strict parsing; missing response files or
+        # unresolved linked inputs cannot silently become accepted evidence.
+        ordered.append(next(iter(matches)) if matches else
+                       "cd " + shlex.quote(str(directory)) + " && " + raw)
     return "\n".join(ordered)
 
 

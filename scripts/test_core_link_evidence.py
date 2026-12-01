@@ -28,7 +28,9 @@ class CoreLinkEvidenceTests(unittest.TestCase):
                 "rule ar\n  command = " + shlex.quote(ar) + " qc $out $in\n"
                 "rule link\n  command = " + shlex.quote(clang) + " -shared @$out.rsp -o $out\n"
                 "  rspfile = $out.rsp\n  rspfile_content = $in\n"
-                "build liblibretrodroid.so: link main.o dep.a\n"
+                "rule generate\n  command = touch $out\n"
+                "build liblibretrodroid.so: link main.o dep.a || generated\n"
+                "build generated: generate\n"
                 "build dep.a: ar dep.o\n"
                 "build dep.o: cc dep.c\n"
                 "build main.o: cc main.c\n")
@@ -36,6 +38,7 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             self.assertFalse((root / "liblibretrodroid.so.rsp").exists())
             commands = ninja_target_commands(Path(ninja), root, root)
             self.assertNotIn("@liblibretrodroid.so.rsp", commands)
+            self.assertIn("touch generated", commands)
             _, evidence = target_commands(commands, root, root, root / "liblibretrodroid.so")
             self.assertEqual(evidence["unresolved_local_inputs"], [])
             self.assertEqual(evidence["linked_source_files"], ["dep.c", "main.c"])
