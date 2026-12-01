@@ -11,6 +11,8 @@ template<class T> T handle(uintptr_t value) {
 }
 int sem_created, sem_destroyed, fence_destroyed, released, fence_resets;
 bool completed;
+bool check_queue_lock, queue_locked;
+int queue_locks;
 VkResult submit_result = VK_SUCCESS, import_result = VK_SUCCESS;
 bool fail_create_sem, fail_create_fence;
 VkResult reset_result = VK_SUCCESS;
@@ -19,23 +21,28 @@ bool expect_wait;
 int last_released_fd = -2;
 VKAPI_ATTR VkResult VKAPI_CALL create_sem(VkDevice, const VkSemaphoreCreateInfo *,
     const VkAllocationCallbacks *, VkSemaphore *out) {
+    assert(!check_queue_lock || !queue_locked);
     if (fail_create_sem) return VK_ERROR_OUT_OF_HOST_MEMORY;
     *out = handle<VkSemaphore>(++sem_created + 10);
     return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL destroy_sem(VkDevice, VkSemaphore, const VkAllocationCallbacks *) {
+    assert(!check_queue_lock || !queue_locked);
     ++sem_destroyed;
 }
 VKAPI_ATTR VkResult VKAPI_CALL create_fence(VkDevice, const VkFenceCreateInfo *,
     const VkAllocationCallbacks *, VkFence *out) {
+    assert(!check_queue_lock || !queue_locked);
     if (fail_create_fence) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
     *out = handle<VkFence>(1);
     return VK_SUCCESS;
 }
 VKAPI_ATTR void VKAPI_CALL destroy_fence(VkDevice, VkFence, const VkAllocationCallbacks *) {
+    assert(!check_queue_lock || !queue_locked);
     ++fence_destroyed;
 }
 VKAPI_ATTR VkResult VKAPI_CALL import_fd(VkDevice, const VkImportSemaphoreFdInfoKHR *info) {
+    assert(!check_queue_lock || !queue_locked);
     // A real producer fence must be imported; ready frames must not import -1.
     assert(expect_wait && info->fd >= 0 && info->semaphore);
     ++fd_imports;
@@ -48,6 +55,7 @@ VKAPI_ATTR VkResult VKAPI_CALL export_fd(VkDevice, const VkSemaphoreGetFdInfoKHR
     return VK_SUCCESS;
 }
 VKAPI_ATTR VkResult VKAPI_CALL queue_submit(VkQueue, uint32_t count, const VkSubmitInfo *info, VkFence) {
+    assert(!check_queue_lock || queue_locked);
     assert(count == 1 && info->signalSemaphoreCount == 1 && info->commandBufferCount == 1);
     assert(info->waitSemaphoreCount == (expect_wait ? 1u : 0u));
     if (expect_wait) {
@@ -63,6 +71,7 @@ VKAPI_ATTR VkResult VKAPI_CALL fence_status(VkDevice, VkFence) {
     return completed ? VK_SUCCESS : VK_NOT_READY;
 }
 VKAPI_ATTR VkResult VKAPI_CALL reset_fences(VkDevice, uint32_t count, const VkFence *) {
+    assert(!check_queue_lock || !queue_locked);
     assert(count == 1); ++fence_resets; completed = false; return reset_result;
 }
 void release(void *, int fd) {
@@ -278,5 +287,53 @@ int main() {
         clear_consumer_reclaim(device, dispatch, semaphore, fence);
         assert(!semaphore && !fence && sem_created == sems + 3 && sem_destroyed == destroyed + 3);
         assert(fence_destroyed == fences + 2 && queue_submissions == before_submit);
+    }
+    {
+        // The shared renderer queue lock protects only the submit, never
+        // slot-local allocations, fence resets or FD imports. A failed
+        // pre-submit operation must not acquire it at all.
+        check_queue_lock = true;
+        Submission submit(device, dispatch, true);
+        auto with_lock = [&](auto operation) {
+            assert(!queue_locked);
+            queue_locked = true;
+            ++queue_locks;
+            auto result = operation();
+            queue_locked = false;
+            return result;
+        };
+        const int before = queue_submissions;
+        {
+            FrameLease ready(&picture, -1, release, false);
+            expect_wait = false;
+            fail_create_sem = true;
+            assert(submit.submit_with_queue_lock(queue, cmd, ready, with_lock) == VK_ERROR_OUT_OF_HOST_MEMORY);
+            assert(queue_locks == 0 && queue_submissions == before && !queue_locked);
+            fail_create_sem = false;
+            assert(submit.submit_with_queue_lock(queue, cmd, ready, with_lock) == VK_SUCCESS);
+            assert(queue_locks == 1 && queue_submissions == before + 1 && !queue_locked);
+            assert(submit.handoff_ready_semaphore());
+            completed = true;
+            assert(submit.poll() == VK_SUCCESS && submit.retire_after_consumer(true));
+        }
+        int fds[2];
+        assert(pipe(fds) == 0);
+        {
+            FrameLease fenced(&picture, fds[0], release, false);
+            expect_wait = true;
+            import_result = VK_ERROR_OUT_OF_HOST_MEMORY;
+            assert(submit.submit_with_queue_lock(queue, cmd, fenced, with_lock) == VK_ERROR_OUT_OF_HOST_MEMORY);
+            assert(queue_locks == 1 && queue_submissions == before + 1 && !queue_locked);
+            import_result = VK_SUCCESS;
+            assert(submit.submit_with_queue_lock(queue, cmd, fenced, with_lock) == VK_SUCCESS);
+            assert(queue_locks == 2 && queue_submissions == before + 2 && !queue_locked);
+            assert(submit.handoff_ready_semaphore());
+            completed = true;
+            assert(submit.poll() == VK_SUCCESS && submit.retire_after_consumer(true));
+        }
+        close(fds[1]);
+        assert(submit.drain_after_idle(true));
+        expect_wait = false;
+        check_queue_lock = false;
     }
 }

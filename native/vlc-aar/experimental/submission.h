@@ -76,6 +76,16 @@ public:
     // cmd must have recorded paired foreign acquire/release barriers around all
     // sampling, and be executable. No caller-owned semaphores are consumed.
     VkResult submit(VkQueue queue, VkCommandBuffer cmd, FrameLease &lease) {
+        return submit_with_queue_lock(queue, cmd, lease, [](auto call) { return call(); });
+    }
+
+    // Slot-owned preparation is already serialized by the owner thread. Only
+    // the actual shared queue operation needs the renderer's queue lock.
+    // with_queue_lock must invoke the supplied operation exactly once,
+    // synchronously, while holding the queue's external synchronization.
+    template <class WithQueueLock>
+    VkResult submit_with_queue_lock(VkQueue queue, VkCommandBuffer cmd, FrameLease &lease,
+                                    WithQueueLock with_queue_lock) {
         if (!device_ || !queue || !cmd || !d_.valid() || submitted_ ||
             (reuse_after_handoff_ ? !d_.reset_fences : !d_.export_fd)) return VK_ERROR_INITIALIZATION_FAILED;
         // The producer semaphore is optional; the ready signal and done
@@ -139,7 +149,7 @@ public:
         if (!lease.begin_submit()) return fail_before_submit(VK_ERROR_INITIALIZATION_FAILED);
         lease_ = &lease;
         submitted_ = true;
-        result = d_.submit(queue, 1, &info, done_);
+        result = with_queue_lock([&] { return d_.submit(queue, 1, &info, done_); });
         accepted_ = result == VK_SUCCESS;
         // A failed/uncertain submission must not cause premature reuse. The
         // owning renderer retains the whole frame until a safe recovery path.

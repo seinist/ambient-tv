@@ -415,10 +415,11 @@ struct ambient_ahb_owner {
             s.recording.publish(exact_cache_hit, in.crop);
         }
         if (!s.submission) s.submission.emplace(c.device, sync, true);
-        {
-            QueueLock lock(c);
-            result = s.submission->submit(queue, s.cmd, *s.lease);
-        }
+        result = s.submission->submit_with_queue_lock(queue, s.cmd, *s.lease,
+            [&](auto submit) {
+                QueueLock lock(c);
+                return submit();
+            });
         if (result != VK_SUCCESS) {
             if (s.submission->uncertain()) {
                 if (result == VK_ERROR_DEVICE_LOST) device_lost = true;
