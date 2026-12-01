@@ -115,7 +115,7 @@ internal fun NextUpOverlay(
         // The label is intentionally rounded; the bar follows the millisecond clock.
         key(candidate.source, candidate.mediaId, creditsCountdown, leadSeconds, countdownSeekVersion, countdownPlaying) {
             val target = nextUpProgressFraction(remainingMs, leadSeconds)
-            val progress by animateFloatAsState(
+            val progress = animateFloatAsState(
                 targetValue = target,
                 animationSpec = if (countdownPlaying && interactive && target > 0f)
                     tween(durationMillis = 250, easing = LinearEasing) else snap(),
