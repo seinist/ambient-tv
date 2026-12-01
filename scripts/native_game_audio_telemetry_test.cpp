@@ -19,11 +19,20 @@ int main() {
     consumer.join();
     s=m.snapshot();
     assert(s[12]==10044 && s[13]==10008);
+    m.recordResampleRatio(441,480);
+    assert(m.snapshot()[16]==-1); // disabled path does not collect timing
+    m.setTimingEnabled(true);
+    m.recordResampleRatio(441,480);
+    m.recordDuration(125000); m.recordDuration(125001);
+    m.recordDuration(128000000); m.recordDuration(128000001);
+    s=m.snapshot();
+    assert(s[16]==918750 && s[17]==1 && s[18]==1 && s[27]==1 && s[28]==1);
     m.inactive(); assert(m.snapshot()[1]==0);
     m.retire(); s=m.snapshot();
     assert(s[0]==1 && s[1]==0 && s[12]==0 && s[13]==0 && s[14]==0);
-    m.publish(48000,48000,2,240,2,0,4800,240,480,0);
+    assert(s[16]==-1 && s[17]==0 && s[28]==0);
+    m.publish(48000,48000,2,240,2,0,4800,240,480,0,2500);
     s=m.snapshot();
-    assert(s[0]==1 && s[1]==1 && s[6]==2 && s[9]==240);
+    assert(s[0]==1 && s[1]==1 && s[6]==2 && s[9]==240 && s[15]==2500);
     std::puts("PASS: game audio telemetry counts, snapshot and retirement");
 }
