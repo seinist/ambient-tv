@@ -174,12 +174,7 @@ internal fun MpvTvheadendPlaybackSurface(
     // Keep native track/diagnostic refreshes while chrome is visible. A hidden player's
     // advancing position alone should not rebuild the rendering surface or panel models.
     val keepClock = controlsVisible || panel != UnifiedPlayerPanel.NONE || controller.audioSession.performanceHint
-    val snapshot by remember(snapshotState, keepClock) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            val current = snapshotState.value
-            if (keepClock || current.positionMs == 0L) current else current.copy(positionMs = 0L)
-        }
-    }
+    val snapshot by rememberTvhChromeSnapshot(snapshotState, keepClock, ::projectTvhMpvChrome)
     val hdrChanged by rememberUpdatedState(onSourceHdrChanged)
     LaunchedEffect(controller, controller.sourceHdrStandard) {
         controller.sourceHdrStandard?.let(hdrChanged)
