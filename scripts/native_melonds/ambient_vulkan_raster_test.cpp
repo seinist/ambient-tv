@@ -1729,7 +1729,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(!lossCapture.hasSubmittedCheckpoint()&&!lossCapture.restoreSubmitted()&&
         !lossCapture.checkpointSubmitted()&&!lossCapture.prepare(lossFrame->command())&&
         !lossDisplay.beginFrame()&&!lossScene.prepare(lossFrame->command()),"capture/display admitted work after loss");
-    DsSpriteConfig lostSprites{};
+    ambient::melonds::DsSpriteConfig lostSprites{};
     require(lossScene.recordSpritePre(lossFrame->command(),lostSprites,0,VK_NULL_HANDLE,VK_NULL_HANDLE,
         lossFrame->uploads(),lossFrame->descriptors())==VK_ERROR_DEVICE_LOST,
         "empty sprite batch masked device loss");

@@ -11,10 +11,11 @@ HERE = Path(__file__).resolve().parent
 
 
 def main():
-    source = ast.parse((ROOT / "scripts/core_melonds_vulkan_wrapper.py").read_text())
+    # Not "source": later loops rebind that name to extracted C++ text.
+    wrapper_module = ast.parse((ROOT / "scripts/core_melonds_vulkan_wrapper.py").read_text())
     assignments = [
         ast.literal_eval(node.value)
-        for node in source.body
+        for node in wrapper_module.body
         if isinstance(node, ast.Assign)
         and any(isinstance(target, ast.Name) and target.id == "NATIVE_ENGINE_PATCHES"
                 for target in node.targets)
@@ -246,7 +247,7 @@ def main():
         # Exercise the production idle-loss predicate and recovery method.
         wrapper_patches = [
             ast.literal_eval(node.value)
-            for node in source.body
+            for node in wrapper_module.body
             if isinstance(node, ast.Assign)
             and any(isinstance(target, ast.Name) and target.id == "PATCHES"
                     for target in node.targets)
