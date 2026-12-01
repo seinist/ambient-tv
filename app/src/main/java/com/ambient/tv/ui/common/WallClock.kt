@@ -93,6 +93,18 @@ fun rememberWallClock(seconds: Boolean = false): State<LocalDateTime> {
     return clock
 }
 
+/** Clock/timezone changes without a periodic wall-clock subscription. */
+@Composable
+internal fun rememberWallTimeChanges(): State<Long> {
+    val context = LocalContext.current.applicationContext
+    val revision = remember(context) { mutableStateOf(0L) }
+    DisposableEffect(context) {
+        val release = wallClockTicker(context).observeTimeChanges { revision.value++ }
+        onDispose { release() }
+    }
+    return revision
+}
+
 @Composable
 fun rememberUse24Hour(settings: ClockSettings = LocalClockSettings.current): Boolean =
     settings.use24Hour(DateFormat.is24HourFormat(LocalContext.current))

@@ -8,17 +8,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import com.ambient.tv.ui.common.relativePublishedLabel
+import com.ambient.tv.ui.common.publicationLabelNeedsPeriodicRefresh
+import com.ambient.tv.ui.common.rememberWallTimeChanges
 import kotlinx.coroutines.delay
 
 /** A relative post/video date changes at age/date boundaries, not at every playback tick. */
 @Composable
 internal fun rememberPlayerPublicationLabel(epochMs: Long): String {
     val configuration = LocalConfiguration.current
-    var label by remember(epochMs, configuration) { mutableStateOf(relativePublishedLabel(epochMs)) }
-    LaunchedEffect(epochMs, configuration) {
+    val timeChange by rememberWallTimeChanges()
+    var label by remember(epochMs, configuration, timeChange) { mutableStateOf(relativePublishedLabel(epochMs)) }
+    LaunchedEffect(epochMs, configuration, timeChange) {
         while (true) {
             val now = System.currentTimeMillis()
             label = relativePublishedLabel(epochMs, now)
+            if (!publicationLabelNeedsPeriodicRefresh(epochMs, now)) return@LaunchedEffect
             delay(playerPublicationRefreshDelayMs(epochMs, now))
         }
     }

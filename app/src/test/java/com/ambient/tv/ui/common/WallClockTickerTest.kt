@@ -103,4 +103,31 @@ class WallClockTickerTest {
         }
         check(f.registrations == 101 && f.removals == 101)
     }
+    @Test fun timeChangeOnlyObserversShareReceiverWithoutPeriodicWork() = runBlocking {
+        val f = Fixture(this)
+        var changes = 0
+        val releaseA = f.ticker.observeTimeChanges { changes++ }
+        val releaseB = f.ticker.observeTimeChanges { changes += 10 }
+        yield()
+        check(f.registrations == 1 && f.pending.isEmpty() && f.reads == 0)
+        f.advance(120_000L)
+        check(changes == 0 && f.reads == 0)
+        f.timeChanged!!()
+        check(changes == 11 && f.reads == 0)
+        val releaseClock = f.ticker.subscribe(true) { }
+        yield()
+        check(f.registrations == 1 && f.pending.size == 1 && f.reads == 1)
+        f.timeChanged!!()
+        yield()
+        check(changes == 22 && f.pending.size == 1 && f.reads == 2)
+        releaseClock()
+        yield()
+        check(f.pending.isEmpty() && f.removals == 0)
+        releaseA(); releaseA()
+        f.timeChanged!!()
+        check(changes == 32 && f.reads == 2)
+        releaseB()
+        check(f.removals == 1 && f.timeChanged == null)
+    }
+
 }

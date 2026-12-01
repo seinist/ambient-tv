@@ -21,12 +21,34 @@ internal class WallClockTicker(
 
     private val minute = Cadence(60_000L)
     private val second = Cadence(1_000L)
+    private val timeChangeListeners = linkedMapOf<Any, () -> Unit>()
     private var unregister: (() -> Unit)? = null
+
+    private fun ensureReceiver() {
+        if (unregister == null) unregister = registerTimeChanges(::timeChanged)
+    }
+
+    private fun releaseReceiverIfUnused() {
+        if (minute.listeners.isEmpty() && second.listeners.isEmpty() && timeChangeListeners.isEmpty()) {
+            unregister?.invoke()
+            unregister = null
+        }
+    }
+
+    /** A static publication label needs clock/zone corrections but no periodic timer. */
+    fun observeTimeChanges(listener: () -> Unit): () -> Unit {
+        ensureReceiver()
+        val key = Any()
+        timeChangeListeners[key] = listener
+        return {
+            if (timeChangeListeners.remove(key) != null) releaseReceiverIfUnused()
+        }
+    }
 
     /** Each subscriber gets a fresh value, including when joining an already-running cadence. */
     fun subscribe(seconds: Boolean, listener: (LocalDateTime) -> Unit): () -> Unit {
         val cadence = if (seconds) second else minute
-        if (unregister == null) unregister = registerTimeChanges(::timeChanged)
+        ensureReceiver()
         val key = Any()
         cadence.listeners[key] = listener
         listener(now())
@@ -37,10 +59,7 @@ internal class WallClockTicker(
                     cadence.job?.cancel()
                     cadence.job = null
                 }
-                if (minute.listeners.isEmpty() && second.listeners.isEmpty()) {
-                    unregister?.invoke()
-                    unregister = null
-                }
+                releaseReceiverIfUnused()
             }
         }
     }
@@ -56,10 +75,12 @@ internal class WallClockTicker(
 
     /** Clock and zone changes realign both cadences, even after a backwards time correction. */
     private fun timeChanged() {
-        if (minute.listeners.isEmpty() && second.listeners.isEmpty()) return
-        val value = now()
-        restart(minute, value)
-        restart(second, value)
+        if (minute.listeners.isNotEmpty() || second.listeners.isNotEmpty()) {
+            val value = now()
+            restart(minute, value)
+            restart(second, value)
+        }
+        timeChangeListeners.values.forEach { it() }
     }
 
     private fun restart(cadence: Cadence, value: LocalDateTime) {
