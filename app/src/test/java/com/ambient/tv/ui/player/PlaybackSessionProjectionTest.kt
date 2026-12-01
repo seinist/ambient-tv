@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.ambient.tv.domain.model.VideoChapter
 import com.ambient.tv.util.createAndroidComposeRule
 import org.junit.Assert.*
 import org.junit.Rule
@@ -105,6 +107,58 @@ class PlaybackSessionProjectionTest {
             assertEquals(SegmentSkipSnapshot(true, 500L, 60_000L, true), latest)
             assertTrue(passes > initial)
         }
+    }
+
+    @Test fun handheldChapterHighlightTracksBoundariesWithoutChangingInitialFocus() {
+        val raw = mutableStateOf(BackgroundPlaybackSession.Snapshot(
+            status = PlaybackStatus(positionMs = 0L, durationMs = 60_000L),
+        ))
+        val offset = mutableStateOf(500L)
+        val chapters = mutableStateOf(listOf(
+            VideoChapter(0L, "A"), VideoChapter(1_000L, "B"), VideoChapter(3_000L, "C"),
+        ))
+        var passes = 0
+        var selected = -1
+        var initialFocus = -1
+        rule.setContent {
+            val current = rememberPlayingChapterIndex(raw, chapters.value, offset.value).value
+            val initial = remember { current }
+            SideEffect { passes++; selected = current; initialFocus = initial }
+        }
+        var initialPasses = 0
+        rule.runOnIdle {
+            assertEquals(0, selected)
+            assertEquals(0, initialFocus)
+            initialPasses = passes
+        }
+        for (position in listOf(100L, 250L, 499L)) {
+            rule.runOnIdle { raw.value = raw.value.copy(status = raw.value.status.copy(positionMs = position)) }
+            rule.runOnIdle { assertEquals(initialPasses, passes); assertEquals(0, selected) }
+        }
+        rule.runOnIdle { raw.value = raw.value.copy(status = raw.value.status.copy(positionMs = 500L)) }
+        rule.runOnIdle {
+            assertEquals(1, selected)
+            assertEquals(0, initialFocus)
+            assertTrue(passes > initialPasses)
+            initialPasses = passes
+            raw.value = raw.value.copy(status = raw.value.status.copy(positionMs = 2_499L))
+        }
+        rule.runOnIdle {
+            assertEquals(1, selected)
+            assertEquals(initialPasses, passes)
+            raw.value = raw.value.copy(status = raw.value.status.copy(positionMs = 2_500L))
+        }
+        rule.runOnIdle {
+            assertEquals(2, selected)
+            assertEquals(0, initialFocus)
+            raw.value = raw.value.copy(status = raw.value.status.copy(positionMs = 0L))
+        }
+        rule.runOnIdle { assertEquals(0, selected); offset.value = 3_000L }
+        rule.runOnIdle {
+            assertEquals(2, selected)
+            chapters.value = chapters.value.take(2)
+        }
+        rule.runOnIdle { assertEquals(1, selected); assertEquals(0, initialFocus) }
     }
 
     @Test fun stableItemActionsReadLatestCallbacksWithoutRetargetingOldGeneration() {
