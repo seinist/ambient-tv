@@ -324,7 +324,39 @@ struct Resources{
     idle:IdlePool<ImageKey,CachedImage>,
     active:ActiveBudget<SourceIdentity>,
 }
+// Conventional VkFormat and Android externalFormat features are independent.
+// This cache is only for the three explicit raw 4:2:0 source formats.
+const RAW_SOURCE_FORMATS:[vk::Format;3]=[
+    vk::Format::G8_B8R8_2PLANE_420_UNORM,
+    vk::Format::G8_B8_R8_3PLANE_420_UNORM,
+    vk::Format::G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16,
+];
+#[derive(Clone,Copy)]
+struct RawFormatCaps{
+    features:vk::FormatFeatureFlags,
+    max_width:u32,max_height:u32,descriptors:u32,
+}
+fn combined_sampler_slots(limits:&vk::PhysicalDeviceLimits)->u32{
+    limits.max_per_stage_descriptor_samplers
+        .min(limits.max_per_stage_descriptor_sampled_images)
+        .min(limits.max_descriptor_set_samplers)
+        .min(limits.max_descriptor_set_sampled_images).min(64)
+}
+impl RawFormatCaps{
+    fn supports(self,width:u32,height:u32,x:vk::ChromaLocation,y:vk::ChromaLocation,slots:u32)->bool{
+        let chroma=|loc|match loc{
+            vk::ChromaLocation::MIDPOINT=>self.features.contains(vk::FormatFeatureFlags::MIDPOINT_CHROMA_SAMPLES),
+            vk::ChromaLocation::COSITED_EVEN=>self.features.contains(vk::FormatFeatureFlags::COSITED_CHROMA_SAMPLES),
+            _=>false,
+        };
+        width>0&&height>0&&width<=self.max_width&&height<=self.max_height&&
+            self.features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE)&&chroma(x)&&chroma(y)&&
+            self.descriptors>0&&self.descriptors<=slots
+    }
+}
 struct Core{
+    instance:ash::Instance,physical:vk::PhysicalDevice,
+    raw_source_caps:Mutex<[Option<RawFormatCaps>;RAW_SOURCE_FORMATS.len()]>,
     device:ash::Device,
     ahb:ash::android::external_memory_android_hardware_buffer::Device,
     fd:ash::khr::external_semaphore_fd::Device,
@@ -337,6 +369,38 @@ struct Core{
     lost:AtomicBool,
 }
 impl Core{
+    fn raw_source_capabilities(&self,format:vk::Format)->Result<RawFormatCaps>{
+        let index=RAW_SOURCE_FORMATS.iter().position(|&f|f==format).ok_or("unsupported raw source format")?;
+        let mut cache=self.raw_source_caps.lock().unwrap_or_else(|e|e.into_inner());
+        if self.lost.load(Ordering::Acquire){return Err("AHB device generation lost".into());}
+        if let Some(caps)=cache[index]{return Ok(caps);}
+        let mut external_info=vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(MEMORY);
+        let info=vk::PhysicalDeviceImageFormatInfo2::default().format(format)
+            .ty(vk::ImageType::TYPE_2D).tiling(vk::ImageTiling::OPTIMAL)
+            .usage(vk::ImageUsageFlags::SAMPLED).push_next(&mut external_info);
+        let mut external=vk::ExternalImageFormatProperties::default();
+        let mut conversion=vk::SamplerYcbcrConversionImageFormatProperties::default();
+        let image_props={
+            let mut props=vk::ImageFormatProperties2::default().push_next(&mut external).push_next(&mut conversion);
+            unsafe{self.instance.get_physical_device_image_format_properties2(self.physical,&info,&mut props)}
+                .map_err(|e|self.vk_error(e))?;
+            props.image_format_properties
+        };
+        let memory=external.external_memory_properties;
+        if !memory.external_memory_features.contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE)||
+            !memory.compatible_handle_types.contains(MEMORY)||
+            !image_props.sample_counts.contains(vk::SampleCountFlags::TYPE_1)||
+            image_props.max_mip_levels<1||image_props.max_array_layers<1||image_props.max_extent.depth<1{
+            return Err("raw AHB image import unsupported".into());
+        }
+        let features=unsafe{self.instance.get_physical_device_format_properties(self.physical,format)}
+            .optimal_tiling_features;
+        let caps=RawFormatCaps{features,max_width:image_props.max_extent.width,
+            max_height:image_props.max_extent.height,descriptors:conversion.combined_image_sampler_descriptor_count};
+        // Cache only successful queries, never a transient failure.
+        cache[index]=Some(caps);
+        Ok(caps)
+    }
     fn vk_error(&self,e:vk::Result)->String{
         if e==vk::Result::ERROR_DEVICE_LOST{self.lost.store(true,Ordering::Release);}
         err(e)
@@ -446,6 +510,31 @@ fn valid_source_format(mode:u32,ahb:u32,format:vk::Format,model:vk::SamplerYcbcr
 }
 #[cfg(test)]
 #[test]
+fn raw_image_preflight_checks_exact_format_limits_and_expanded_descriptors(){
+    let features=vk::FormatFeatureFlags::SAMPLED_IMAGE|vk::FormatFeatureFlags::MIDPOINT_CHROMA_SAMPLES;
+    let caps=RawFormatCaps{features,max_width:4096,max_height:2160,descriptors:3};
+    let m=vk::ChromaLocation::MIDPOINT;
+    let c=vk::ChromaLocation::COSITED_EVEN;
+    assert!(caps.supports(4096,2160,m,m,3));
+    assert!(!caps.supports(4097,2160,m,m,3));
+    assert!(!caps.supports(4096,2161,m,m,3));
+    assert!(!caps.supports(0,2160,m,m,3));
+    assert!(!caps.supports(4096,2160,m,c,3));
+    assert!(!caps.supports(4096,2160,c,m,3));
+    assert!(!caps.supports(4096,2160,m,m,2));
+    assert!(!RawFormatCaps{descriptors:0,..caps}.supports(4096,2160,m,m,3));
+    assert!(!RawFormatCaps{features:vk::FormatFeatureFlags::MIDPOINT_CHROMA_SAMPLES,..caps}.supports(4096,2160,m,m,3));
+    assert!(RawFormatCaps{features:features|vk::FormatFeatureFlags::COSITED_CHROMA_SAMPLES,..caps}.supports(4096,2160,m,c,3));
+    let limits=vk::PhysicalDeviceLimits{max_per_stage_descriptor_samplers:96,
+        max_per_stage_descriptor_sampled_images:80,max_descriptor_set_samplers:48,
+        max_descriptor_set_sampled_images:32,..Default::default()};
+    assert_eq!(combined_sampler_slots(&limits),32);
+    assert_eq!(combined_sampler_slots(&vk::PhysicalDeviceLimits{max_descriptor_set_sampled_images:0,..limits}),0);
+    assert_eq!(combined_sampler_slots(&vk::PhysicalDeviceLimits{max_descriptor_set_samplers:96,
+        max_descriptor_set_sampled_images:96,..limits}),64);
+}
+#[cfg(test)]
+#[test]
 fn explicit_p010_requires_matching_storage_matrix_and_range(){
     let p=vk::Format::G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16;
     let m=vk::SamplerYcbcrModelConversion::YCBCR_2020;
@@ -530,7 +619,7 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
     });
     let memory=OrdinaryMemoryTypes::new(&memory_properties);
     let converters=Mutex::new(ConverterCache::new(d.clone()));
-    Ok(Importer(Arc::new(Core{device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
+    Ok(Importer(Arc::new(Core{instance,physical,raw_source_caps:Mutex::new([None;RAW_SOURCE_FORMATS.len()]),device:d,ahb,fd,memory,limits:properties.limits,high_supported,raw8_supported,raw10_supported,queue,family,in_flight:AtomicU32::new(0),max_jobs:AtomicU32::new(MAX_JOBS),idle_commands:Mutex::new(Vec::new()),
         converters,resources,get_buffer_id:resolve_buffer_id(),lost:AtomicBool::new(false)})))
 }
 
@@ -700,7 +789,9 @@ impl Job{
         if !supported || raw && chroma_siting>2 || raw!=chroma.is_some() || raw && destination.is_none()
             || chroma.is_some_and(|uv|!uv.valid(&core,half) ||
                 destination.is_some_and(|y|y.image==uv.image || y.view==uv.view || y.semaphore==uv.semaphore))
-            || raw && core.limits.max_per_stage_descriptor_storage_images<2
+            || core.limits.max_per_stage_descriptor_storage_images<if raw{2}else{1}
+            || core.limits.max_descriptor_set_storage_images<if raw{2}else{1}
+            || combined_sampler_slots(&core.limits)==0
             || destination.is_some_and(|dst|!dst.valid(&core,info)) || frame.buffer.is_null() || info.buffer_width>core.limits.max_image_dimension2_d
             || info.buffer_height>core.limits.max_image_dimension2_d
             || core.limits.max_push_constants_size<24
@@ -745,7 +836,8 @@ impl Job{
         let mut props=vk::AndroidHardwareBufferPropertiesANDROID::default().push_next(&mut fmt);
         unsafe{self.core.ahb.get_android_hardware_buffer_properties(self.buffer.cast_const(),&mut props)}.map_err(|e|self.core.vk_error(e))?;
         let (size,bits)=(props.allocation_size,props.memory_type_bits);
-        if size==0 || (self.mode==0 && fmt.external_format==0) || !fmt.format_features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE){
+        if size==0 || (self.mode==0 && fmt.external_format==0) ||
+            (!self.raw_planes() && !fmt.format_features.contains(vk::FormatFeatureFlags::SAMPLED_IMAGE)){
             return Err("AHB external format unavailable".into());
         }
         let mut desc=Desc::default();
@@ -761,7 +853,18 @@ impl Job{
             if fmt.suggested_x_chroma_offset!=x || fmt.suggested_y_chroma_offset!=y{
                 return Err("unproven decoder chroma siting".into());
             }
+            // Query the actual conventional VkFormat, not the unrelated
+            // externalFormat's feature bits. All imports still check the
+            // individual AHB descriptor, allocation size and memory mask.
+            let caps=self.core.raw_source_capabilities(fmt.format)?;
+            if !caps.supports(desc.width,desc.height,x,y,combined_sampler_slots(&self.core.limits)){
+                return Err("raw AHB format/descriptor limits".into());
+            }
         }
+        // Reject incompatible memory before cache admission, eviction or
+        // allocating an image. The exact AHB mask remains per allocation.
+        let index=self.core.memory.prefer_device_local(bits)
+            .ok_or("no compatible AHB memory type")?;
         // Use the external-format path even if a conventional VkFormat
         // also exists. Preserve the allocator/decoder's actual format.
         let external=!self.raw_planes() && fmt.external_format!=0;
@@ -803,8 +906,6 @@ impl Job{
             // AHB allocation size and memory type bits come directly from
             // vkGetAndroidHardwareBufferPropertiesANDROID; no pre-bind
             // vkGetImageMemoryRequirements call on an external image.
-            let index=self.core.memory.prefer_device_local(bits)
-                .ok_or("no compatible AHB memory type")?;
             let mut dedicated=vk::MemoryDedicatedAllocateInfo::default().image(self.source);
             let mut import=vk::ImportAndroidHardwareBufferInfoANDROID::default().buffer(self.buffer);
             self.source_memory=self.core.allocate_image_memory(&vk::MemoryAllocateInfo::default().allocation_size(size)
@@ -893,8 +994,7 @@ impl Job{
         // A converted external-format descriptor can consume more than
         // one combined sampler slot. Reserve up to the device stage budget
         // (bounded), and fail cleanly if the implementation requires more.
-        let slots=self.core.limits.max_per_stage_descriptor_samplers
-            .min(self.core.limits.max_per_stage_descriptor_sampled_images).min(64);
+        let slots=combined_sampler_slots(&self.core.limits);
         if slots<1{return Err("combined sampler budget unavailable".into());}
         let sizes=[
             vk::DescriptorPoolSize::default().ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER).descriptor_count(slots),
