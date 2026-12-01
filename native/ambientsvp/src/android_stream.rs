@@ -105,7 +105,7 @@ impl DeviceOwner{
 }
 struct DisplayImage{
     owner:Arc<DeviceOwner>,buffer:*mut c_void,image:vk::Image,view:vk::ImageView,
-    memory:vk::DeviceMemory,signal:vk::Semaphore,leased:bool,
+    memory:vk::DeviceMemory,signal:vk::Semaphore,signal_exported:bool,leased:bool,
 }
 impl Drop for DisplayImage{
     fn drop(&mut self){unsafe{
@@ -116,10 +116,10 @@ impl Drop for DisplayImage{
     }}
 }
 impl DisplayImage{
-    fn new(owner:Arc<DeviceOwner>,width:u32,height:u32,recycled:Option<RecycledBuffer>,high:bool)->Result<Self>{
+    fn new(owner:Arc<DeviceOwner>,width:u32,height:u32,recycled:Option<RecycledBuffer>,high:bool,signal:vk::Semaphore)->Result<Self>{
         let format=if high{vk::Format::R16G16B16A16_SFLOAT}else{vk::Format::R8G8B8A8_UNORM};
         let mut s=Self{owner,buffer:recycled.map_or(ptr::null_mut(),RecycledBuffer::take),image:vk::Image::null(),view:vk::ImageView::null(),
-            memory:vk::DeviceMemory::null(),signal:vk::Semaphore::null(),leased:false};
+            memory:vk::DeviceMemory::null(),signal,signal_exported:false,leased:false};
         // GPU_SAMPLED_IMAGE | GPU_COLOR_OUTPUT | COMPOSER_OVERLAY.
         // Never request CPU-readable/writable allocations.
         let desc=Desc{width,height,layers:1,format:if high{0x16}else{1},usage:(1<<8)|(1<<9)|(1<<11),..Default::default()};
@@ -160,10 +160,25 @@ impl DisplayImage{
             d.bind_image_memory(s.image,s.memory,0).map_err(err)?;
             s.view=d.create_image_view(&vk::ImageViewCreateInfo::default().image(s.image)
                 .view_type(vk::ImageViewType::TYPE_2D).format(format).subresource_range(range()),None).map_err(err)?;
-            let mut export=vk::ExportSemaphoreCreateInfo::default().handle_types(HANDLE);
-            s.signal=d.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export),None).map_err(err)?;
+            if s.signal==vk::Semaphore::null(){
+                let mut export=vk::ExportSemaphoreCreateInfo::default().handle_types(HANDLE);
+                s.signal=d.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut export),None).map_err(err)?;
+            }
         }
         Ok(s)
+    }
+    // A successful SYNC_FD export consumes the binary signal payload.
+    // The semaphore still belongs to the submitted batch until its fence
+    // retires; the compositor owns only the exported FD and AHB reference.
+    fn export_signal(&mut self,fd:&ash::khr::external_semaphore_fd::Device)->Result<i32>{
+        if self.signal_exported||self.signal==vk::Semaphore::null(){
+            return Err("display signal already exported or missing".into());
+        }
+        let fence=unsafe{fd.get_semaphore_fd(&vk::SemaphoreGetFdInfoKHR::default()
+            .semaphore(self.signal).handle_type(HANDLE))}.map_err(err)?;
+        if fence< -1{return Err("invalid display sync_file".into());}
+        self.signal_exported=true;
+        Ok(fence)
     }
 }
 #[repr(C)]
@@ -174,16 +189,21 @@ impl Default for DisplayOutput{fn default()->Self{Self{buffer:ptr::null_mut(),fe
 // GPU fence is needed to recycle them, unlike compositor-owned images.
 struct BatchCommands{
     owner:Arc<DeviceOwner>,pool:vk::CommandPool,command:vk::CommandBuffer,fence:vk::Fence,
+    // At most MAX_PHASES exported, retired binary semaphores per bundle.
+    // No AHB reference, consumer fence or SurfaceControl object is cached.
+    idle_signals:Vec<vk::Semaphore>,
 }
 impl Drop for BatchCommands{
     fn drop(&mut self){unsafe{
         self.owner.d().destroy_command_pool(self.pool,None);
         self.owner.d().destroy_fence(self.fence,None);
+        for signal in self.idle_signals.drain(..){self.owner.d().destroy_semaphore(signal,None);}
     }}
 }
 impl BatchCommands{
     fn new(owner:Arc<DeviceOwner>)->Result<Self>{
-        let mut s=Self{owner,pool:vk::CommandPool::null(),command:vk::CommandBuffer::null(),fence:vk::Fence::null()};
+        let mut s=Self{owner,pool:vk::CommandPool::null(),command:vk::CommandBuffer::null(),fence:vk::Fence::null(),
+            idle_signals:Vec::with_capacity(MAX_PHASES)};
         let d=s.owner.d();
         unsafe{
             s.pool=d.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(s.owner.family)
@@ -193,6 +213,23 @@ impl BatchCommands{
             s.fence=d.create_fence(&Default::default(),None).map_err(err)?;
         }
         Ok(s)
+    }
+    fn take_signal(&mut self)->vk::Semaphore{
+        self.idle_signals.pop().unwrap_or(vk::Semaphore::null())
+    }
+    // The exact batch fence must prove completion (device loss is not
+    // completion). Failed or unattempted exports may retain a signaled
+    // payload and must be destroyed, not signaled again.
+    fn cache_exported_signals(&mut self,images:&mut[DisplayImage])->bool{
+        if !matches!(unsafe{self.owner.d().get_fence_status(self.fence)},Ok(true)){return false;}
+        for img in images{
+            if self.idle_signals.len()>=MAX_PHASES{break;}
+            if img.signal_exported&&img.signal!=vk::Semaphore::null(){
+                self.idle_signals.push(std::mem::replace(&mut img.signal,vk::Semaphore::null()));
+                img.signal_exported=false;
+            }
+        }
+        true
     }
     fn reset(&self)->Result<()>{
         let d=self.owner.d();
@@ -246,7 +283,10 @@ impl Batch{
         // The preflight image has never been submitted or exposed to
         // any consumer. Subsequent output images remain fresh.
         if let Some(img)=preflight{s.images.push(img);}
-        while s.images.len()<phases.len(){s.images.push(DisplayImage::new(s.owner.clone(),width,height,recycled.pop(),high)?);}
+        while s.images.len()<phases.len(){
+            let signal=s.commands.as_mut().unwrap().take_signal();
+            s.images.push(DisplayImage::new(s.owner.clone(),width,height,recycled.pop(),high,signal)?);
+        }
         let d=s.owner.d();
         unsafe{
             d.begin_command_buffer(cmd,&vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).map_err(err)?;
@@ -289,10 +329,9 @@ impl Batch{
         if self.state!=BatchState::Sealed{return Err("compositor pair was not sealed".into());}
         if out.len()!=self.images.len(){return Err("invalid compositor output count".into());}
         let fd=ash::khr::external_semaphore_fd::Device::new(&self.owner.instance,self.owner.d());
-        for (i,img) in self.images.iter().enumerate(){
-            let result=unsafe{fd.get_semaphore_fd(&vk::SemaphoreGetFdInfoKHR::default().semaphore(img.signal).handle_type(HANDLE))};
-            match result{
-                Ok(fence) if fence>=-1=>{
+        for (i,img) in self.images.iter_mut().enumerate(){
+            match img.export_signal(&fd){
+                Ok(fence)=>{
                     unsafe{AHardwareBuffer_acquire(img.buffer);}
                     out[i]=DisplayOutput{buffer:img.buffer,fence_fd:fence};
                 }
@@ -317,10 +356,11 @@ impl Batch{
     }
     fn take_retired_commands(&mut self)->Option<BatchCommands>{
         if !self.state.can_recycle_commands() || !self.pair.is_null(){return None;}
-        let commands=self.commands.as_ref()?;
-        // Release also accepts confirmed device loss. Only a genuinely
-        // signaled fence may enter the cache; never recycle on errors.
-        if !matches!(unsafe{self.owner.d().get_fence_status(commands.fence)},Ok(true)){return None;}
+        let commands=self.commands.as_mut()?;
+        // Pair release also accepts confirmed device loss. Cache only on
+        // a genuinely signaled fence; no exported or unexported signal is
+        // transferred to idle storage on a status error.
+        if !commands.cache_exported_signals(&mut self.images){return None;}
         self.commands.take()
     }
 }
@@ -359,7 +399,7 @@ impl Stream{
             lookahead:ptr::null_mut(),extended,retired:Vec::new(),
             batches:Vec::with_capacity(MAX_BATCHES),idle_commands:Vec::with_capacity(MAX_BATCHES),preflight:None,
             output_pool:Arc::new(Mutex::new(OutputPool::default()))};
-        match DisplayImage::new(s.owner.clone(),width,height,None,mode!=0){
+        match DisplayImage::new(s.owner.clone(),width,height,None,mode!=0,vk::Semaphore::null()){
             Ok(img)=>s.preflight=Some(img),
             Err(e)=>{s.dispose();return Err(e);}
         }
@@ -610,7 +650,7 @@ mod tests{
     #[ignore="requires a physical Android Vulkan device with FP16 compositor AHB storage support"]
     fn hdr_compositor_preflight_uses_explicit_fp16_allocations(){
         let owner=DeviceOwner::new().unwrap();
-        let image=DisplayImage::new(owner.clone(),64,64,None,true).unwrap();
+        let image=DisplayImage::new(owner.clone(),64,64,None,true,vk::Semaphore::null()).unwrap();
         let mut desc=Desc::default();
         unsafe{crate::mediacodec_reader::AHardwareBuffer_describe(image.buffer,&mut desc);}
         assert_eq!((desc.width,desc.height,desc.layers,desc.format),(64,64,1,0x16));
@@ -635,28 +675,56 @@ mod tests{
     #[ignore="requires a physical Android Vulkan device with compositor AHB extensions"]
     fn compositor_allocation_can_be_reimported_after_successful_gpu_sync(){
         let owner=DeviceOwner::new().unwrap();
-        let image=DisplayImage::new(owner.clone(),64,64,None,false).unwrap();
+        let mut image=DisplayImage::new(owner.clone(),64,64,None,false,vk::Semaphore::null()).unwrap();
         let buffer=image.buffer;
+        let signal=image.signal;
         // Submit a real GPU clear-independent handoff semaphore and
         // export its sync_file; no compositor transaction is simulated.
-        let commands=BatchCommands::new(owner.clone()).unwrap();
+        let mut commands=BatchCommands::new(owner.clone()).unwrap();
         let d=owner.d();
+        assert!(!commands.cache_exported_signals(std::slice::from_mut(&mut image)));
+        assert!(commands.idle_signals.is_empty());
         unsafe{
             d.begin_command_buffer(commands.command,&vk::CommandBufferBeginInfo::default()).unwrap();
             d.end_command_buffer(commands.command).unwrap();
             d.queue_submit(owner.queue,&[vk::SubmitInfo::default().command_buffers(&[commands.command])
                 .signal_semaphores(&[image.signal])],commands.fence).unwrap();
         }
-        let fd=unsafe{ash::khr::external_semaphore_fd::Device::new(&owner.instance,d)
-            .get_semaphore_fd(&vk::SemaphoreGetFdInfoKHR::default().semaphore(image.signal).handle_type(HANDLE))}.unwrap();
+        let exporter=ash::khr::external_semaphore_fd::Device::new(&owner.instance,d);
+        let fd=image.export_signal(&exporter).unwrap();
+        assert!(image.export_signal(&exporter).is_err(),"an exported payload cannot be exported twice");
         unsafe{d.wait_for_fences(&[commands.fence],true,20_000_000_000).unwrap();}
         assert!(fence_ready(fd));
         if fd>=0{unsafe{libc::close(fd);}}
+        assert!(commands.cache_exported_signals(std::slice::from_mut(&mut image)));
+        assert_eq!(image.signal,vk::Semaphore::null());
+        assert_eq!(commands.idle_signals.as_slice(),&[signal]);
+        assert!(commands.cache_exported_signals(std::slice::from_mut(&mut image)));
+        assert_eq!(commands.idle_signals.len(),1,"retirement must not duplicate a semaphore");
         unsafe{AHardwareBuffer_acquire(buffer);}
         drop(image);
-        let new=DisplayImage::new(owner.clone(),64,64,Some(RecycledBuffer{
-            buffer:buffer as usize,producer:-1,consumer:-1}),false).unwrap();
+        commands.reset().unwrap();
+        let mut new=DisplayImage::new(owner.clone(),64,64,Some(RecycledBuffer{
+            buffer:buffer as usize,producer:-1,consumer:-1}),false,commands.take_signal()).unwrap();
         assert_eq!(new.buffer,buffer);
+        assert_eq!(new.signal,signal);
+        assert!(!new.signal_exported);
+        unsafe{
+            d.begin_command_buffer(commands.command,&vk::CommandBufferBeginInfo::default()).unwrap();
+            d.end_command_buffer(commands.command).unwrap();
+            d.queue_submit(owner.queue,&[vk::SubmitInfo::default().command_buffers(&[commands.command])
+                .signal_semaphores(&[new.signal])],commands.fence).unwrap();
+            d.wait_for_fences(&[commands.fence],true,20_000_000_000).unwrap();
+        }
+        // A retired signal without export still has a signaled payload.
+        assert!(commands.cache_exported_signals(std::slice::from_mut(&mut new)));
+        assert!(commands.idle_signals.is_empty());
+        assert_eq!(new.signal,signal,"unexported signal must remain image-owned for destruction");
+        let fd=new.export_signal(&exporter).unwrap();
+        assert!(fence_ready(fd));
+        if fd>=0{unsafe{libc::close(fd);}}
+        assert!(commands.cache_exported_signals(std::slice::from_mut(&mut new)));
+        assert_eq!(commands.idle_signals.as_slice(),&[signal]);
     }
     #[test]
     #[ignore="requires a physical Android Vulkan device with compositor AHB extensions"]
