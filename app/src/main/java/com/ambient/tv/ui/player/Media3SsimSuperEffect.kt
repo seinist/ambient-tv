@@ -6,6 +6,7 @@ import android.content.Context
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.Size
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
@@ -25,23 +26,25 @@ internal class Media3SsimSuperEffect(private val upscale: GlEffect) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         media3RequireFragmentHighp("SSimSuperRes")
         if (useHdr) throw VideoFrameProcessingException("SSimSuperRes is SDR only")
-        val program = upscale.toGlShaderProgram(context, false)
-        // GlShaderProgram by itself exposes only queueInputFrame, not configure/drawFrame.
-        // All SSim-compatible scalers implement the synchronous Base subclass.
-        if (program !is BaseGlShaderProgram) {
-            program.release()
-            throw VideoFrameProcessingException("SSimSuperRes needs a synchronous scaler shader")
+        return Media3ShaderResources().build {
+            val program = acquire({ upscale.toGlShaderProgram(context, false) }, { it.release() })
+            // GlShaderProgram by itself exposes only queueInputFrame, not configure/drawFrame.
+            // All SSim-compatible scalers implement the synchronous Base subclass.
+            if (program !is BaseGlShaderProgram)
+                throw VideoFrameProcessingException("SSimSuperRes needs a synchronous scaler shader")
+            Media3SsimSuperShaderProgram(program, this, ssimShader(SSIM_RESIZE_SHADER),
+                ssimShader(SSIM_SUPER_VARIANCE), ssimShader(SSIM_SUPER_CORRECT))
         }
-        return Media3SsimSuperShaderProgram(program)
     }
 }
 
 private class Media3SsimSuperShaderProgram(
     private val upscale: BaseGlShaderProgram,
-) : Media3SsimProgram() {
-    private val resize = shader(SSIM_RESIZE_SHADER)
-    private val variance = shader(SSIM_SUPER_VARIANCE)
-    private val correct = shader(SSIM_SUPER_CORRECT)
+    resources: Media3ShaderResources,
+    private val resize: GlProgram,
+    private val variance: GlProgram,
+    private val correct: GlProgram,
+) : Media3SsimProgram(resources) {
     private var inputWidth = 1
     private var inputHeight = 1
     private var outWidth = 1
@@ -57,6 +60,7 @@ private class Media3SsimSuperShaderProgram(
     private val viewportState = IntArray(4)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        checkOpen()
         // Drop incompatible scratch before configuring the wrapped scaler so
         // a resize does not retain both generations' peak GPU allocation.
         if (configured && (this.inputWidth != inputWidth || this.inputHeight != inputHeight)) {
@@ -100,7 +104,7 @@ private class Media3SsimSuperShaderProgram(
         } catch (t: Throwable) {
             configured = false
             commands = emptyArray()
-            clearTargets()
+            media3ShaderRollback(t) { clearTargets() }
             throw t
         }
     }
@@ -137,12 +141,6 @@ private class Media3SsimSuperShaderProgram(
         configured = false
         commands = emptyArray()
         super.release()
-        upscale.release()
-        try {
-            resize.delete()
-            variance.delete()
-            correct.delete()
-        } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     }
 }
 

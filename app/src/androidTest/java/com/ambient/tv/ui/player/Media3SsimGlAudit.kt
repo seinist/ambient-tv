@@ -77,6 +77,9 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
                 check(size.width == expectedWidth && size.height == expectedHeight) {
                     "$label output ${size.width}x${size.height}, expected ${expectedWidth}x$expectedHeight"
                 }
+                // A compatible configure must keep the same resource generation.
+                val repeated = program.configure(width, height)
+                check(repeated.width == size.width && repeated.height == size.height)
                 var input = 0
                 var output = 0
                 var fbo = 0
@@ -125,7 +128,11 @@ internal fun auditMedia3SsimShaders(context: Context, log: (String) -> Unit) {
             }
         } finally {
             program.release()
+            program.release() // terminal teardown is idempotent
         }
+        check(runCatching { program.configure(sizes.first()[0], sizes.first()[1]) }
+            .exceptionOrNull() is IllegalStateException) { "$label accepted configure after release" }
+        log("PASS $label compatible configure and terminal release lifecycle")
     }
     try {
         val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()

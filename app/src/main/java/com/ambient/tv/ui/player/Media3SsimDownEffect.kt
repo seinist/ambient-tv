@@ -6,6 +6,7 @@ import android.content.Context
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.Size
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
@@ -27,17 +28,22 @@ internal class Media3SsimDownEffect(
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         media3RequireFragmentHighp("SSimDownscaler")
         if (useHdr) throw VideoFrameProcessingException("SSimDownscaler is SDR only")
-        return Media3SsimDownShaderProgram(targetWidth, targetHeight)
+        return Media3ShaderResources().build {
+            Media3SsimDownShaderProgram(targetWidth, targetHeight, this,
+                ssimShader(SSIM_RESIZE_SHADER), ssimShader(SSIM_DOWN_LOCAL),
+                ssimShader(SSIM_DOWN_CORRECT))
+        }
     }
 }
 
 private class Media3SsimDownShaderProgram(
     private val targetWidth: Int,
     private val targetHeight: Int,
-) : Media3SsimProgram() {
-    private val resize = shader(SSIM_RESIZE_SHADER)
-    private val local = shader(SSIM_DOWN_LOCAL)
-    private val correct = shader(SSIM_DOWN_CORRECT)
+    resources: Media3ShaderResources,
+    private val resize: GlProgram,
+    private val local: GlProgram,
+    private val correct: GlProgram,
+) : Media3SsimProgram(resources) {
     private var inputWidth = 1
     private var inputHeight = 1
     private var outWidth = 1
@@ -53,6 +59,7 @@ private class Media3SsimDownShaderProgram(
     private val viewportState = IntArray(4)
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        checkOpen()
         if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
             return Size(outWidth, outHeight)
         configured = false
@@ -88,7 +95,7 @@ private class Media3SsimDownShaderProgram(
             configured = true
         } catch (t: Throwable) {
             commands = emptyArray()
-            clearTargets()
+            media3ShaderRollback(t) { clearTargets() }
             throw t
         }
         return Size(outWidth, outHeight)
@@ -121,11 +128,6 @@ private class Media3SsimDownShaderProgram(
         configured = false
         commands = emptyArray()
         super.release()
-        try {
-            resize.delete()
-            local.delete()
-            correct.delete()
-        } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     }
 }
 
