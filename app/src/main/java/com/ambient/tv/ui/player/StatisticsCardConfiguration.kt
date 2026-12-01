@@ -14,7 +14,7 @@ import com.ambient.tv.ui.settings.SettingsSelect
 import com.ambient.tv.ui.settings.SettingsSelectOption
 
 internal data class StatisticsMetric(val id: String, @StringRes val title: Int, val minimum: Int)
-internal fun statisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric> = when (kind) {
+private fun buildStatisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric> = when (kind) {
     StatisticsCardKind.MOONLIGHT -> listOf(
         StatisticsMetric("callback", R.string.statistics_stream_callback, 0),
         StatisticsMetric("released", R.string.statistics_stream_released, 0),
@@ -160,19 +160,61 @@ internal fun statisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric>
 
 internal class StatisticsCardSelection(
     val level: Int,
-    private val metrics: List<StatisticsMetric>,
-    private val custom: Set<String>?,
+    metrics: List<StatisticsMetric>,
+    custom: Set<String>?,
 ) {
-    fun shows(id: String): Boolean {
-        val spec = metrics.firstOrNull { it.id == id } ?: return level == 3
-        return if (level == 4) custom?.contains(id) ?: (spec.minimum <= 1) else spec.minimum <= level
+    private val visibility = HashMap<String, Boolean>(metrics.size)
+    val collectionLevel: Int
+    val hasMetrics: Boolean
+
+    init {
+        var maximum: Int? = null
+        for (spec in metrics) {
+            // Preserve first-spec precedence even for duplicate IDs, and compute the
+            // collection level using every matching spec, just as the old filter did.
+            val shown = visibility.getOrPut(spec.id) {
+                if (level == 4) custom?.contains(spec.id) ?: (spec.minimum <= 1)
+                else spec.minimum <= level
+            }
+            if (shown) {
+                val minimum = spec.minimum.coerceAtMost(2)
+                maximum = maximum?.let { maxOf(it, minimum) } ?: minimum
+            }
+        }
+        collectionLevel = maximum ?: 0
+        hasMetrics = maximum != null
     }
-    val collectionLevel: Int get() = metrics.filter { shows(it.id) }.maxOfOrNull { it.minimum.coerceAtMost(2) } ?: 0
-    val hasMetrics: Boolean get() = metrics.any { shows(it.id) }
+
+    fun shows(id: String): Boolean = visibility[id] ?: (level == 3)
 }
 
-internal fun statisticsCardSelection(prefs: AppPreferences, kind: StatisticsCardKind): StatisticsCardSelection =
-    StatisticsCardSelection(prefs.statisticsCardLevel(kind.key), statisticsMetrics(kind), prefs.statisticsCardMetricIds(kind.key))
+private class StatisticsCatalog(kind: StatisticsCardKind) {
+    val metrics: List<StatisticsMetric> = java.util.Collections.unmodifiableList(buildStatisticsMetrics(kind))
+    private val presets = Array(5) { level -> lazy { StatisticsCardSelection(level, metrics, null) } }
+    @Volatile private var lastCustom: Pair<Set<String>, StatisticsCardSelection>? = null
+
+    fun selection(level: Int, custom: Set<String>?): StatisticsCardSelection {
+        if (level != 4 || custom == null) {
+            return presets.getOrNull(level)?.value ?: StatisticsCardSelection(level, metrics, null)
+        }
+        // At most one immutable custom selection per card. Never retain oversized or
+        // externally supplied mutable sets in the process-wide cache.
+        lastCustom?.let { (ids, selection) -> if (ids == custom) return selection }
+        val selection = StatisticsCardSelection(level, metrics, custom)
+        if (custom.size <= metrics.size) lastCustom = custom.toSet() to selection
+        return selection
+    }
+}
+
+private val statisticsCatalogs = StatisticsCardKind.entries.map { kind -> lazy { StatisticsCatalog(kind) } }
+internal fun statisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric> = statisticsCatalogs[kind.ordinal].value.metrics
+internal fun statisticsCardSelection(kind: StatisticsCardKind, level: Int, custom: Set<String>? = null): StatisticsCardSelection =
+    statisticsCatalogs[kind.ordinal].value.selection(level, custom)
+
+internal fun statisticsCardSelection(prefs: AppPreferences, kind: StatisticsCardKind): StatisticsCardSelection {
+    val level = prefs.statisticsCardLevel(kind.key)
+    return statisticsCardSelection(kind, level, if (level == 4) prefs.statisticsCardMetricIds(kind.key) else null)
+}
 
 @Composable
 internal fun StatisticsCardDetailControl(
