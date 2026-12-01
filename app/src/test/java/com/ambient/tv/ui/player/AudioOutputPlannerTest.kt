@@ -50,6 +50,21 @@ class AudioOutputPlannerTest {
         assertFalse(native.needsMpv)
     }
 
+    @Test fun decoderOnlyNativeLibraryKeepsPcmAndDoesNotClaimAc3() {
+        val options = AudioOptions(output = "auto", localAc3 = true)
+        val route = AudioRouteCapabilities(setOf("ac3"), 2, false)
+        val pcm = planAudioOutput(options, "eac3", route, "media3", true,
+            media3CanDecode = false, sourceChannels = 6, media3LocalAvailable = true,
+            media3LocalEncoderAvailable = false)
+        assertEquals(AudioOutputMode.PCM, pcm.mode)
+        assertFalse(pcm.needsMpv)
+        val mpv = planAudioOutput(options, "eac3", route.copy(mpvAvailable = true), "media3", true,
+            media3CanDecode = false, sourceChannels = 6, media3LocalAvailable = true,
+            media3LocalEncoderAvailable = false)
+        assertEquals(AudioOutputMode.LOCAL_AC3, mpv.mode)
+        assertTrue(mpv.needsMpv)
+    }
+
     @Test fun autoPcmDoesNotExceedSixChannelRoute() {
         for (backend in listOf("media3", "mpv", "vlc")) {
             val route = AudioRouteCapabilities(pcmChannels = 6)
