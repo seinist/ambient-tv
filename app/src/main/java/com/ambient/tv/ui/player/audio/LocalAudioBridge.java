@@ -14,6 +14,25 @@ public final class LocalAudioBridge {
         AVAILABLE = loaded;
     }
     public static native boolean supports(String codec);
+    private static native boolean supportsAc3Encoder();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> DECODERS =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private static final class EncoderCapability {
+        static final boolean AVAILABLE = query();
+        private static boolean query() {
+            if (!LocalAudioBridge.AVAILABLE) return false;
+            try { return supportsAc3Encoder(); }
+            catch (LinkageError unavailable) { return false; }
+        }
+    }
+    public static boolean canEncodeAc3() { return EncoderCapability.AVAILABLE; }
+    public static boolean canDecode(String codec) {
+        if (!AVAILABLE || codec == null) return false;
+        return DECODERS.computeIfAbsent(codec, name -> {
+            try { return supports(name); }
+            catch (LinkageError unavailable) { return false; }
+        });
+    }
     public static native long create(String codec, byte[] extra, int channels, boolean ac3);
     public static native int send(long handle, ByteBuffer data, int size, long timeUs);
     public static native byte[] receive(long handle);
