@@ -2594,7 +2594,8 @@ mod gpu_tests{
                 image(&d,&props,w,h,vk::Format::R8G8B8A8_UNORM,out),
             ];
             let bytes=u64::from(w*h*4);
-            let readback=d.create_buffer(&vk::BufferCreateInfo::default().size(bytes*3)
+            let readback_capacity=(bytes*3).max(70*100*8);
+            let readback=d.create_buffer(&vk::BufferCreateInfo::default().size(readback_capacity)
                 .usage(vk::BufferUsageFlags::TRANSFER_DST|vk::BufferUsageFlags::TRANSFER_SRC).sharing_mode(vk::SharingMode::EXCLUSIVE),None).unwrap();
             let req=d.get_buffer_memory_requirements(readback);
             let readback_memory=d.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(req.size)
@@ -3006,7 +3007,9 @@ mod gpu_tests{
             // suffix was nonzero. The 66x34 fixture above covers the generic
             // rational path; keep both on the real Vulkan command path.
             {
-                let (pw,ph)=(70u32,40u32);
+                // 280 proxy cells require two brightest-weight groups.
+                // Neither proxy dimension is a multiple of eight.
+                let (pw,ph)=(70u32,100u32);
                 let engine=ambient_svp_vk_create_format(instance.handle(),physical,d.handle(),
                     Some(entry.static_fn().get_instance_proc_addr),pw,ph,3);
                 assert!(!engine.is_null());
@@ -3014,7 +3017,7 @@ mod gpu_tests{
                 let output=image(&d,&props,pw,ph,vk::Format::R16G16B16A16_SFLOAT,out);
                 let picture=rgb(input.view);
                 let size=u64::from(pw)*u64::from(ph)*8;
-                assert!(size<=bytes*3);
+                assert!(size<=readback_capacity);
                 let copy_region=[vk::BufferImageCopy::default().image_subresource(vk::ImageSubresourceLayers::default()
                     .aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
                     .image_extent(vk::Extent3D{width:pw,height:ph,depth:1})];
