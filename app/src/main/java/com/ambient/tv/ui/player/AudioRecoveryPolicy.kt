@@ -61,6 +61,11 @@ internal fun audioConversionRequiresReload(old: AudioOptions, next: AudioOptions
                 old.output != next.output || old.channels != next.channels ||
                 old.allowedCodecs != next.allowedCodecs || old.localFallback != next.localFallback))
 
+/** Android MediaCodec is not authoritative for native renderers. Defer unknown
+ * native decode support to runtime recovery rather than preemptively re-encoding. */
+internal fun serverAudioPreflightSupported(backend: String, platformSupported: Boolean, localDecoderAvailable: Boolean): Boolean =
+    backend in setOf("mpv", "vlc") || platformSupported || localDecoderAvailable
+
 /** Server conversion is an explicit fallback preference, not a request to re-encode
  * audio that the selected renderer can already play at the requested channel width. */
 internal fun shouldConvertAudioOnServer(
@@ -69,14 +74,15 @@ internal fun shouldConvertAudioOnServer(
 ): Boolean {
     val requested = options.normalized()
     if (requested.conversionLocation != "server" || requested.localFallback == "off") return false
-    if (!sourceSupported) return true
-    val source = sourceChannels ?: return false
-    if (source <= 2 || requested.channels in STEREO_MIXES) return false
     val codec = normalizeSourceCodec(sourceCodec)
     val forced = route.forcedBy(requested)
     val rejects = AudioCodecRejects.snapshot()
     if (requested.permitsBitstream(sourcePassthrough) && codec != null &&
         codec in forced.passthrough && codec in requested.allowedCodecs && codec !in rejects) return false
+    // A missing PCM decoder does not rule out a confirmed bitstream transport.
+    if (!sourceSupported) return true
+    val source = sourceChannels ?: return false
+    if (source <= 2 || requested.channels in STEREO_MIXES) return false
     // A supported decoder can mix to PCM locally; a lossy server AAC encode cannot improve
     // that. Only convert a supported source when encoded output preserves additional channels.
     val pcm = requested.pcmChannels(route.pcmChannels)
