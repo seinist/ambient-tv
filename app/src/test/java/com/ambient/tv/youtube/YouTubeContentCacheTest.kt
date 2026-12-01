@@ -132,14 +132,22 @@ class YouTubeContentCacheTest {
     @Test
     fun mergeBoundsRowsAndItems() {
         val cache = YouTubeContentCache()
-        val rows = (0 until 30).map { row ->
-            YouTubeRow("Row $row", (0 until 140).map { item("$row-$it") })
+        // Memory intentionally retains more sections than the persisted first page.
+        // Exceed both actual in-memory limits, including a duplicate before truncation.
+        val rows = (0 until YouTubeContentCache.MAX_MEMORY_ROWS + 6).map { row ->
+            val items = (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW + 20).map { item("$row-$it") }
+            YouTubeRow("Row $row", listOf(items.first()) + items)
         }
 
         val cached = cache.merge("large", rows)
 
-        assertEquals(24, cached.size)
-        assertEquals(120, cached.first().items.size)
+        assertEquals(YouTubeContentCache.MAX_MEMORY_ROWS, cached.size)
+        assertEquals(rows.take(YouTubeContentCache.MAX_MEMORY_ROWS).map { it.id }, cached.map { it.id })
+        cached.forEachIndexed { index, row ->
+            assertEquals(YouTubeContentCache.MAX_ITEMS_PER_ROW, row.items.size)
+            assertEquals((0 until YouTubeContentCache.MAX_ITEMS_PER_ROW).map { "$index-$it" }, row.items.map { it.videoId })
+        }
+        assertEquals(cached, cache.get("large"))
     }
 
     @Test fun completeRefreshRemovesRowsAndVideosWhilePartialRefreshRetainsThem() {
