@@ -95,6 +95,13 @@ internal class DtsHdDecoder(
     override fun queueInputBuffer(inputBuffer: DecoderInputBuffer) {
         delegate?.let { it.queueInputBuffer(inputBuffer); return }
         check(inputBuffer === staging) { "Foreign input" }
+        // An empty non-EOS access unit is not evidence that the stream has a
+        // DTS core. Wait for the first actual packet before locking the path.
+        // Match LocalAudioDecoder's treatment of empty non-EOS packets.
+        if (!inputBuffer.isEndOfStream && inputBuffer.data?.hasRemaining() != true) {
+            staging = null
+            return
+        }
         val local = decodeLocally
         val next = if (local != null && !dtsHdPacketHasCore(inputBuffer)) {
             onCoreMissing()
