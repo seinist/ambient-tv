@@ -115,16 +115,7 @@ private fun RadioPlayerContent(
     val transport = BackgroundPlaybackSession.snapshot.collectAsState()
     // Audio session/seekability can change during decoder setup. Observe those projections
     // along with the transport snapshot, without making its advancing position a root read.
-    val session by remember(transport) {
-        derivedStateOf(structuralEqualityPolicy()) {
-            radioPlayerChromeState(
-                transport.value,
-                BackgroundPlaybackSession.currentAudioSession(),
-                BackgroundPlaybackSession.currentAudioSpectrum(),
-                BackgroundPlaybackSession.canSeekCurrentRadioStream(),
-            )
-        }
-    }
+    val session by rememberRadioPlayerChrome(transport)
     val metadata = session.metadata
     val queueState by viewModel.queueState.collectAsState()
     // Queue replacement/pagination is observable independently of transport ticks.
@@ -698,3 +689,17 @@ internal fun radioTimelinePosition(
 ): Long = if (!switching && snapshot.generation == generation &&
     snapshot.metadata?.source == source && snapshot.metadata?.mediaId == mediaId
 ) snapshot.status.positionMs else 0L
+
+@Composable
+internal fun rememberRadioPlayerChrome(
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+): State<RadioPlayerChromeState> = remember(transport) {
+    derivedStateOf(structuralEqualityPolicy()) {
+        radioPlayerChromeState(
+            transport.value,
+            BackgroundPlaybackSession.currentAudioSession(),
+            BackgroundPlaybackSession.currentAudioSpectrum(),
+            BackgroundPlaybackSession.canSeekCurrentRadioStream(),
+        )
+    }
+}
