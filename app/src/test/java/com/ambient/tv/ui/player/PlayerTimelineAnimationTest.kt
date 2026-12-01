@@ -120,6 +120,20 @@ class PlayerTimelineAnimationTest {
         PlayerOsdProgressTrack(progress, Modifier.testTag("deferred"), height = 8.dp)
     }
 
+    // With autoAdvance disabled, explicitly flush Android snapshot/layout work between
+    // virtual frames. Frame advancement alone need not process an Android looper task
+    // that starts the animation or publishes the newly composed semantics.
+    private fun advancePlayheadUntil(condition: () -> Boolean) {
+        repeat(64) {
+            var reached = false
+            rule.runOnIdle { reached = condition() }
+            if (reached) return
+            rule.mainClock.advanceTimeByFrame()
+            rule.waitForIdle()
+        }
+        rule.runOnIdle { assertTrue("Playhead did not reach the expected boundary in 64 frames", condition()) }
+    }
+
     @Test fun realPlayheadAnimationRetainsExitPositionWithoutRecomposingOnEveryFrame() {
         val target = mutableStateOf<Float?>(null)
         var passes = 0
@@ -138,7 +152,7 @@ class PlayerTimelineAnimationTest {
             // The first animation frame follows snapshot delivery and effect launch.
             // Advance until the actual positive-opacity boundary rather than assuming
             // that a fixed count of virtual frames schedules all three stages.
-            rule.mainClock.advanceTimeUntil(1_000L) { latest?.fraction == .6f && latest?.hasAlpha == true }
+            advancePlayheadUntil { latest?.fraction == .6f && latest?.hasAlpha == true }
             rule.mainClock.advanceTimeByFrame()
             rule.onNodeWithTag("animated-playhead").assertExists()
             var stable = 0
@@ -150,12 +164,12 @@ class PlayerTimelineAnimationTest {
                 rule.mainClock.advanceTimeBy(16)
                 rule.runOnIdle { assertEquals(stable, passes) }
             }
-            rule.mainClock.advanceTimeUntil(1_000L) { latest?.alpha == 1f }
+            advancePlayheadUntil { latest?.alpha == 1f }
             rule.runOnIdle { target.value = null }
-            rule.mainClock.advanceTimeUntil(1_000L) { latest?.alpha?.let { it > 0f && it < 1f } == true }
+            advancePlayheadUntil { latest?.alpha?.let { it > 0f && it < 1f } == true }
             rule.onNodeWithTag("animated-playhead").assertExists()
             rule.runOnIdle { assertEquals(.6f, checkNotNull(latest).fraction, 0f) }
-            rule.mainClock.advanceTimeUntil(1_000L) { latest?.hasAlpha == false }
+            advancePlayheadUntil { latest?.hasAlpha == false }
             rule.mainClock.advanceTimeByFrame()
             rule.onNodeWithTag("animated-playhead").assertDoesNotExist()
         } finally {
