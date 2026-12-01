@@ -25,7 +25,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -45,7 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.ui.mobile.LocalHandheldUi
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -53,33 +54,43 @@ import java.util.Locale
 /** Clock settings shared by the page header, the app home, the player OSD and the screensaver. */
 val LocalClockSettings = staticCompositionLocalOf { ClockSettings() }
 
+// Accessed only by main-thread DisposableEffects. Keep the application context, never an Activity.
+// The scope owns no running work when the last visible clock has disposed its subscription.
+private var sharedWallClockTicker: WallClockTicker? = null
+
+private fun wallClockTicker(context: Context): WallClockTicker =
+    sharedWallClockTicker ?: WallClockTicker(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        wallMillis = System::currentTimeMillis,
+        now = { LocalDateTime.now() },
+        registerTimeChanges = { changed ->
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) { changed() }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            }
+            context.registerReceiver(receiver, filter)
+            val unregister: () -> Unit = { runCatching { context.unregisterReceiver(receiver) }; Unit }
+            unregister
+        },
+    ).also { sharedWallClockTicker = it }
+
 /**
  * Wall time that recomposes once a minute, on the minute ([seconds]: once a second). A time or
- * zone change (TVs often get NTP time only after boot) updates it at once.
+ * zone change (TVs often get NTP time only after boot) updates it at once. All clocks share the
+ * receiver and cadence timers, while each composition keeps its own freshly initialized value.
  */
 @Composable
 fun rememberWallClock(seconds: Boolean = false): State<LocalDateTime> {
-    val context = LocalContext.current
-    val changed = remember { mutableStateOf(0) }
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) { changed.value++ }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-        }
-        context.registerReceiver(receiver, filter)
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    val context = LocalContext.current.applicationContext
+    val clock = remember(context, seconds) { mutableStateOf(LocalDateTime.now()) }
+    DisposableEffect(context, seconds) {
+        val release = wallClockTicker(context).subscribe(seconds) { clock.value = it }
+        onDispose { release() }
     }
-    val step = if (seconds) 1_000L else 60_000L
-    return produceState(LocalDateTime.now(), changed.value, step) {
-        value = LocalDateTime.now()
-        while (true) {
-            delay(step - System.currentTimeMillis() % step)
-            value = LocalDateTime.now()
-        }
-    }
+    return clock
 }
 
 @Composable
