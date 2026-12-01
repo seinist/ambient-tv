@@ -13,3 +13,9 @@ internal fun gameUiHdrTransfer(
     GameVulkanTransferMode.SDR -> null
     null -> NativeUiHdrTransfer.PQ.takeIf { activeGlesPq }
 }
+
+/** Never reuse a sample from the diagnostic surface, a resize or another preset. */
+internal fun isCurrentGameHdrObservation(
+    sampled: GameVulkanPresentationEvidence.Key?,
+    current: GameVulkanPresentationEvidence.Key?,
+): Boolean = sampled != null && sampled == current

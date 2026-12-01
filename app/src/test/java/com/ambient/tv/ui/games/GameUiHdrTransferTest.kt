@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameUiHdrTransferTest {
+    @Test fun fullscreenObservationCannotCrossSurfaceOrPresetGeneration() {
+        val key = GameVulkanPresentationEvidence.Key(1, 2, 3)
+        assertFalse(isCurrentGameHdrObservation(null, null))
+        assertFalse(isCurrentGameHdrObservation(null, key))
+        assertFalse(isCurrentGameHdrObservation(key, null))
+        assertTrue(isCurrentGameHdrObservation(key, key.copy()))
+        assertFalse(isCurrentGameHdrObservation(key, key.copy(generation = 2)))
+        assertFalse(isCurrentGameHdrObservation(key, key.copy(surface = 3)))
+        assertFalse(isCurrentGameHdrObservation(key, key.copy(preset = 4)))
+    }
+
     @Test fun onlyConfirmedOutputCanEnableUiHdr() {
         assertNull(gameUiHdrTransfer(null, false))
         assertEquals(NativeUiHdrTransfer.PQ, gameUiHdrTransfer(null, true))

@@ -774,7 +774,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     ) {
         // The small WSI diagnostic never counts. The host checks full-size
         // surface generation, actual presentation and core transfer evidence.
-        val wsi = vulkanSurfaceHost?.confirmedUiHdrTransfer(nativeSdrStatus)
+        val wsi = vulkanSurfaceHost?.confirmedUiHdrTransfer()
         val glesPq = sdrToHdrSession && retroView.isAttachedToWindow && retroView.isShown &&
             retroView.holder.surface?.isValid == true && retroView.sdrToHdrActive &&
             (vulkanSurfaceHost == null || vulkanSurfaceHost.presentationSurface() === retroView)
