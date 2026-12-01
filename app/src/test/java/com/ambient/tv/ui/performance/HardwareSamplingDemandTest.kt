@@ -42,4 +42,16 @@ class HardwareSamplingDemandTest {
         assertEquals(20L, cache.sample(true, 55_003) { reads++; 20L })
         assertEquals(3, reads)
     }
+
+    @Test fun mediaDemandMatchesTheHardwareMetricCatalog() {
+        val hardwareIds = setOf("appCpu", "appRam", "systemCpu", "gpu", "ram", "thermal", "gpuClock")
+        val specs = com.ambient.tv.ui.player.statisticsMetrics(com.ambient.tv.ui.player.StatisticsCardKind.HARDWARE)
+        for (spec in specs) {
+            assertEquals(spec.id, spec.id !in hardwareIds,
+                hardwareMediaMetricsRequested(true) { it == spec.id })
+            assertFalse(hardwareMediaMetricsRequested(false) { it == spec.id })
+        }
+        assertFalse(hardwareMediaMetricsRequested(true) { false })
+        assertFalse(hardwareMediaMetricsRequested(false) { true })
+    }
 }
