@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the complete resident benchmark runner with controlled tool output."""
+import hashlib
 import os
 import pathlib
 import shutil
@@ -45,14 +46,19 @@ fault="${BENCH_FAULT:-}"
 # Only the final workload is malformed. Earlier valid measurements cannot
 # compensate for absent or incorrect evidence from the final workload.
 [[ "$algo" == 23 ]] || fault=''
+name='Fixture GPU'; vendor=1; device=2; driver=3
 case "$fault" in
     exit) exit 7;;
     empty) exit 0;;
     width) w=$((w+2));;
     runs) runs=$((runs-1));;
     algorithm) algo=11;;
+    gpu_name) name='Other GPU';;
+    vendor) vendor=4;;
+    device) device=5;;
+    driver) driver=6;;
 esac
-printf 'SVP_DEVICE name=Fixture GPU vendor=1 device=2 driver=3 width=%s height=%s runs=%s\n' "$w" "$h" "$runs"
+printf 'SVP_DEVICE name=%s vendor=%s device=%s driver=%s width=%s height=%s runs=%s\n' "$name" "$vendor" "$device" "$driver" "$w" "$h" "$runs"
 modes=(sync_uncached async_uncached async_cached)
 case "$fault" in
     missing_mode) unset 'modes[2]';;
@@ -91,6 +97,13 @@ class ResidentBenchmarkRunnerTest(unittest.TestCase):
             (tools / 'date').chmod(0o755)
             dest = tmp / 'reports'
             env = dict(os.environ, PATH=str(tools)+os.pathsep+os.environ['PATH'])
+            env.pop('CARGO_ENCODED_RUSTFLAGS', None)
+            for encoded in ('', '-Copt-level=3'):
+                result = subprocess.run(['bash', str(runner), 'arm64-v8a', str(dest), 'physical-fixture'],
+                                        env=dict(env, CARGO_ENCODED_RUSTFLAGS=encoded), capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 2, result.stdout+result.stderr)
+                self.assertIn('Unset CARGO_ENCODED_RUSTFLAGS', result.stderr)
+                self.assertFalse(dest.exists())
             def run(fault, ok):
                 before = set(dest.glob('*.log'))
                 result = subprocess.run(['bash', str(runner), 'arm64-v8a', str(dest), 'physical-fixture'],
@@ -100,6 +113,8 @@ class ResidentBenchmarkRunnerTest(unittest.TestCase):
                 content = report.read_text()
                 self.assertEqual(content.count('SVP_BENCHMARK_COMPLETE workloads=5'), int(ok))
                 self.assertEqual(content.count('workload='), 5)
+                digest = hashlib.sha256(b'fixture executable').hexdigest()
+                self.assertEqual(content.count('binary_sha256=' + digest + '\n'), 1)
                 if ok:
                     self.assertEqual(content.count('SVP_BENCH mode='), 15)
                     self.assertEqual(content.count('SVP_PARITY exact'), 5)
@@ -110,11 +125,12 @@ class ResidentBenchmarkRunnerTest(unittest.TestCase):
             saved = first.read_bytes()
             run('', True)
             for fault in ('exit', 'empty', 'width', 'runs', 'algorithm', 'missing_mode',
-                          'duplicate_mode', 'missing_parity', 'duplicate_parity', 'zero_tests'):
+                          'duplicate_mode', 'missing_parity', 'duplicate_parity', 'zero_tests',
+                          'gpu_name', 'vendor', 'device', 'driver'):
                 with self.subTest(fault=fault):
                     run(fault, False)
             self.assertEqual(first.read_bytes(), saved)
-            self.assertEqual(len(list(dest.glob('*.log'))), 12)
+            self.assertEqual(len(list(dest.glob('*.log'))), 16)
 
 
 if __name__ == '__main__':

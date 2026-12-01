@@ -10,6 +10,8 @@ case "$abi" in
     arm64-v8a|armeabi-v7a|x86|x86_64) ;;
     *) echo "Unsupported ABI: $abi" >&2; exit 2;;
 esac
+# Cargo gives encoded flags precedence over RUSTFLAGS, including an empty value.
+[[ -z "${CARGO_ENCODED_RUSTFLAGS+x}" ]] || { echo "Unset CARGO_ENCODED_RUSTFLAGS to preserve required Android link flags" >&2; exit 2; }
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}/ndk/30.0.16248370}"
 adb=(adb -s "$serial")
 "${adb[@]}" get-state >/dev/null
@@ -43,6 +45,12 @@ print(found[0])
 PY
 )"
 [[ -s "$binary" ]]
+binary_sha256="$(python3 - "$binary" <<'PYHASH'
+import hashlib,sys
+with open(sys.argv[1], "rb") as binary:
+    print(hashlib.file_digest(binary, "sha256").hexdigest())
+PYHASH
+)"
 "${adb[@]}" shell mkdir "$remote"
 created=1
 "${adb[@]}" push "$binary" "$remote/test"
@@ -62,7 +70,8 @@ validate_workload() {
     grep -Eq '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; [0-9]+ filtered out; finished in .+$' "$log"
 }
 {
-    printf 'source_fingerprint=%s\nabi=%s\n' "$fingerprint" "$abi"
+    printf 'source_fingerprint=%s\nabi=%s\nbinary_sha256=%s\n' "$fingerprint" "$abi" "$binary_sha256"
+    device_identity=''
     for prop in ro.product.manufacturer ro.product.model ro.build.version.release ro.build.fingerprint; do
         printf '%s=' "$prop"; "${adb[@]}" shell getprop "$prop"
     done
@@ -77,6 +86,13 @@ validate_workload() {
             echo "FAILED workload: $workload (adb status $rc)"
             exit 1
         fi
+        device_line="$(grep '^SVP_DEVICE ' "$log")"
+        identity="${device_line% width=*}"
+        if [[ -n "$device_identity" && "$identity" != "$device_identity" ]]; then
+            echo "FAILED workload: $workload (Vulkan device or driver changed)"
+            exit 1
+        fi
+        device_identity="$identity"
     done
     [[ "$(python3 "$ROOT/scripts/svp_dependency.py" --fingerprint)" == "$fingerprint" ]]
     printf 'SVP_BENCHMARK_COMPLETE workloads=5\n'
