@@ -152,8 +152,8 @@ internal fun auditMedia3FsrcnnxShaders(context: Context, log: (String) -> Unit) 
                 preferFusedFeatures = false, preferFusedMapping = false, preferFusedResidual = false)
                 .toGlShaderProgram(context, false) as Media3FsrcnnxShaderProgram
             programs += reference
-            val candidate = Media3FsrcnnxEffect(key, outWidth, outHeight,
-                preferFusedFeatures = true, preferFusedMapping = true, preferFusedResidual = true)
+            // Ordinary production defaults: the benchmark must measure what playback constructs.
+            val candidate = Media3FsrcnnxEffect(key, outWidth, outHeight)
                 .toGlShaderProgram(context, false) as Media3FsrcnnxShaderProgram
             programs += candidate
             for (program in listOf(reference, candidate)) {

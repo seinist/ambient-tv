@@ -158,6 +158,13 @@ class Media3FsrcnnxTest {
         }
     }
 
+    @Test fun mrtIsRequestedByDefaultButOnlyAdmittedOnGles3() {
+        assertTrue(MEDIA3_FSRCNNX_MRT_DEFAULT)
+        assertTrue(media3FsrcnnxMrtAdmitted(requested = true, es3 = true))
+        assertFalse(media3FsrcnnxMrtAdmitted(requested = true, es3 = false))
+        assertFalse(media3FsrcnnxMrtAdmitted(requested = false, es3 = true))
+    }
+
     @Test fun mrtLimitsCoverAttachmentsAndTheCombinedSamplerSet() {
         for (outputs in 0..6) for (samplers in 0..9) {
             for (draw in 0..6) for (color in 0..6) for (units in 0..9) {

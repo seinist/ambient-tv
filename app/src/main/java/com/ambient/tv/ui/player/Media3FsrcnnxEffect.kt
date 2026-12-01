@@ -345,10 +345,11 @@ internal class Media3FsrcnnxEffect(
     private val outputHeight: Int,
     // The existing device audit compares the original RGBA target to the preferred luma target.
     private val preferRedPrediction: Boolean = true,
-    // Qualification-only until same-device pixel parity and sustained GPU gain are established.
-    private val preferFusedFeatures: Boolean = false,
-    private val preferFusedMapping: Boolean = false,
-    private val preferFusedResidual: Boolean = false,
+    // Requested by default (owner directive); admitted per context, see media3FsrcnnxMrtAdmitted.
+    // Audits pass false to select the separate-pass reference or a partial candidate.
+    private val preferFusedFeatures: Boolean = MEDIA3_FSRCNNX_MRT_DEFAULT,
+    private val preferFusedMapping: Boolean = MEDIA3_FSRCNNX_MRT_DEFAULT,
+    private val preferFusedResidual: Boolean = MEDIA3_FSRCNNX_MRT_DEFAULT,
     private val auditFault: ((Media3FsrcnnxFaultPoint) -> Unit)? = null,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
@@ -427,6 +428,16 @@ internal class Media3FsrcnnxRoute<G : Any>(
     }
 }
 
+/**
+ * All three fused stages are the normal production request. Limits, slot aliasing, RGBA16F
+ * targets and FBO completeness are still verified per graph, and any recoverable candidate
+ * failure rebuilds the unchanged separate-pass reference for the same model.
+ */
+internal const val MEDIA3_FSRCNNX_MRT_DEFAULT = true
+
+/** A GLES2 context selects the reference directly; it never builds a candidate that must fail. */
+internal fun media3FsrcnnxMrtAdmitted(requested: Boolean, es3: Boolean): Boolean = requested && es3
+
 /** MRT also needs enough fragment samplers for the union of a fused group's inputs. */
 internal fun media3FsrcnnxMrtLimitsAllow(
     outputs: Int, samplers: Int, drawBuffers: Int, colorAttachments: Int, textureUnits: Int,
@@ -444,14 +455,15 @@ internal class Media3FsrcnnxShaderProgram(
     targetWidth: Int,
     targetHeight: Int,
     preferRedPrediction: Boolean,
-    preferFusedFeatures: Boolean = false,
-    preferFusedMapping: Boolean = false,
-    preferFusedResidual: Boolean = false,
+    preferFusedFeatures: Boolean = MEDIA3_FSRCNNX_MRT_DEFAULT,
+    preferFusedMapping: Boolean = MEDIA3_FSRCNNX_MRT_DEFAULT,
+    preferFusedResidual: Boolean = MEDIA3_FSRCNNX_MRT_DEFAULT,
     auditFault: ((Media3FsrcnnxFaultPoint) -> Unit)? = null,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
     private val context = EGL14.eglGetCurrentContext()
     private val route = Media3FsrcnnxRoute(
-        preferFusedFeatures || preferFusedMapping || preferFusedResidual,
+        media3FsrcnnxMrtAdmitted(preferFusedFeatures || preferFusedMapping || preferFusedResidual,
+            media3CurrentGlCapabilities().es3),
         { fused -> Media3FsrcnnxGraph(passes, targetWidth, targetHeight, preferRedPrediction,
             fused && preferFusedFeatures, fused && preferFusedMapping, fused && preferFusedResidual,
             if (fused) auditFault else null) },

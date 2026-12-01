@@ -336,7 +336,9 @@ class Media3ShaderQualificationTest(unittest.TestCase):
         self.assert_all_dispatched(trace)
 
     def test_fsrcnnx_all_mrt_layers_and_geometries_are_required(self):
-        indices = [index for index, marker in enumerate(CASES["fsrcnnx"][2]) if " MRT parity:" in marker]
+        # Whole-graph markers have their own test below; this one covers the per-layer stages.
+        indices = [index for index, marker in enumerate(CASES["fsrcnnx"][2])
+                   if " MRT parity:" in marker and " whole-graph " not in marker]
         self.assertEqual(len(indices), 12)
         for index in indices:
             with self.subTest(index=index):
