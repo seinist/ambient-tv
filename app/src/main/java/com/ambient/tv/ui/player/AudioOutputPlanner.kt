@@ -30,6 +30,14 @@ fun AudioRouteCapabilities.forcedBy(options: AudioOptions): AudioRouteCapabiliti
     return copy(pcmChannels = channels, passthrough = passthrough + forcedPassthrough.filterNot { it in passthrough })
 }
 
+/** MPV uses IEC 61937, unlike Media3's direct compressed AudioTrack. Keep
+ * server target selection and the local planner on the same transport constraint. */
+internal fun rendererAudioRoute(route: AudioRouteCapabilities, backend: String, options: AudioOptions): AudioRouteCapabilities =
+    if (backend == "mpv" && !options.forcesPassthrough() &&
+        route.outputTypes.isNotEmpty() && route.outputTypes.all { it == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }) {
+        route.copy(passthrough = emptySet())
+    } else route
+
 /** With a forced layout, "auto" becomes an explicit layout so MPV's auto-safe cannot fall back
  * to the reported stereo. Never invents channels the source does not have. */
 internal fun forcedPcmLayout(sourceChannels: Int?, channels: Int): String = when {
@@ -128,9 +136,9 @@ fun planAudioOutput(
     val forcedRoute = route.forcedBy(requested)
     // MPV sends bitstreams as IEC 61937. A TV's own speakers accept Dolby only as a direct
     // E-AC3/AC3 track (Media3), so MPV's packets stall the output: picture frozen, no sound.
-    val iecUnsupported = backend == "mpv" && !requested.forcesPassthrough() &&
-        route.outputTypes.isNotEmpty() && route.outputTypes.all { it == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-    val liveRoute = forcedRoute.copy(passthrough = if (iecUnsupported) emptySet() else forcedRoute.passthrough - blocked)
+    val liveRoute = rendererAudioRoute(forcedRoute, backend, requested).let {
+        it.copy(passthrough = it.passthrough - blocked)
+    }
     val forcing = forcedRoute.pcmChannels > route.pcmChannels
     val permitted = requested.permitsBitstream(sourcePassthrough)
     val confirmed = AudioCatalog.codecs.filter { it in requested.allowedCodecs && it in liveRoute.passthrough }
