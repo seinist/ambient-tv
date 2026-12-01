@@ -65,12 +65,16 @@ internal class HdrControlDisplayObserver(
     private var observingDisplay = false
     private var ratioDisplay: Display? = null
     private var last: HdrControlDisplayFacts? = null
+    // Raw invalidation also reaches owners which care about display/mode identity,
+    // even if the projected settings facts remain identical.
+    var onInvalidated: (() -> Unit)? = null
     private val ratioListener = Consumer<Display> { changed ->
         val current = ratioDisplay
         if (running && attached && current != null && current.isValid &&
             changed.displayId == current.displayId && view.display?.displayId == current.displayId) {
             // A brightness-only callback must not re-read HDR capabilities.
             last?.let { emit(it.copy(ratio = readRatio(current))) }
+            onInvalidated?.invoke()
         }
     }
 
@@ -93,9 +97,12 @@ internal class HdrControlDisplayObserver(
         refresh()
     }
 
+    fun currentDisplay(): Display? = if (running && attached)
+        view.display?.takeIf { it.isValid && it.displayId != removedDisplayId } else null
+
     fun refresh() {
         if (!running || !attached) return
-        val display = view.display?.takeIf { it.isValid && it.displayId != removedDisplayId }
+        val display = currentDisplay()
         if (Build.VERSION.SDK_INT >= 34) {
             val canObserve = display != null && runCatching { display.isHdrSdrRatioAvailable }.getOrDefault(false)
             if (!canObserve || ratioDisplay?.displayId != display?.displayId) {
@@ -108,6 +115,7 @@ internal class HdrControlDisplayObserver(
             }
         }
         emit(read(display))
+        onInvalidated?.invoke()
     }
 
     private fun emit(facts: HdrControlDisplayFacts) {
@@ -141,7 +149,10 @@ internal class HdrControlDisplayObserver(
     override fun onViewDetachedFromWindow(v: View) {
         attached = false
         stopObserving()
-        if (running) emit(read(null))
+        if (running) {
+            emit(read(null))
+            onInvalidated?.invoke()
+        }
     }
 
     override fun onDisplayAdded(displayId: Int) {
