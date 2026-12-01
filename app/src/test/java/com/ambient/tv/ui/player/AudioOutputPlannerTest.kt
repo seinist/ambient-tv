@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioOutputPlannerTest {
+    private val rejects = AudioCodecRejects()
     @Test fun vlcCannotSilentlyIgnoreAnInheritedFiveOneCap() {
         val route = AudioRouteCapabilities(setOf("truehd"), 8, true)
         val options = AudioOptions(output = "pcm", pcmChannelLimit = 6)
@@ -105,26 +106,26 @@ class AudioOutputPlannerTest {
     }
 
     @Test fun concurrentRejectionsPublishCoherentVersionAndSourceFact() {
-        AudioCodecRejects.clear()
+        rejects.clear()
         try {
-            val initial = AudioCodecRejects.current()
+            val initial = rejects.current()
             val workers = listOf("ac3", "eac3", "dts", "dts-hd", "truehd").map { codec ->
-                Thread { repeat(100) { AudioCodecRejects.reject(codec) } }
-            } + Thread { repeat(100) { AudioCodecRejects.markDtsCoreMissing() } }
+                Thread { repeat(100) { rejects.reject(codec) } }
+            } + Thread { repeat(100) { rejects.markDtsCoreMissing() } }
             workers.forEach(Thread::start)
             workers.forEach { it.join() }
-            val combined = AudioCodecRejects.current()
+            val combined = rejects.current()
             assertEquals(setOf("ac3", "eac3", "dts", "dts-hd", "truehd"), combined.rejected)
             assertTrue(combined.dtsCoreMissing)
             assertEquals(initial.version + 6, combined.version)
-            AudioCodecRejects.clearOutputRejects()
-            val reset = AudioCodecRejects.current()
+            rejects.clearOutputRejects()
+            val reset = rejects.current()
             assertTrue(reset.rejected.isEmpty())
             assertTrue(reset.dtsCoreMissing)
             assertEquals(combined.version + 1, reset.version)
             assertEquals(5, combined.rejected.size)
         } finally {
-            AudioCodecRejects.clear()
+            rejects.clear()
         }
     }
 
