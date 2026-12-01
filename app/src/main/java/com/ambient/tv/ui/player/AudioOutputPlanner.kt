@@ -140,8 +140,14 @@ fun planAudioOutput(
         8 -> "7.1"
         else -> "auto"
     } else requested.channels
-    val clipped = clipChannelMode(pcmMode, requested.pcmChannels(liveRoute.pcmChannels))
-    val channels = if (forcing && clipped == "auto") forcedPcmLayout(sourceChannels, requested.pcmChannels(liveRoute.pcmChannels)) else clipped
+    val pcmWidth = requested.pcmChannels(liveRoute.pcmChannels)
+    val clipped = clipChannelMode(pcmMode, pcmWidth)
+    val channels = when {
+        // Auto cannot hand an eight-channel PCM stream to a six-channel sink.
+        clipped == "auto" && pcmWidth < 8 && (sourceChannels ?: 0) > pcmWidth -> "5.1"
+        forcing && clipped == "auto" -> forcedPcmLayout(sourceChannels, pcmWidth)
+        else -> clipped
+    }
 
     if (permitted && source != null && source in confirmed) {
         return AudioOutputPlan(
