@@ -77,7 +77,13 @@ internal fun GameSelectionDialog(
                 }
                 else -> Unit
             }
-            TvActionButton(stringResource(R.string.back), onClick = onDismiss)
+            // The remote's Back key closes the dialog. Keep a button on handhelds and in the
+            // states that offer no other action to focus.
+            val hasActions = phase == GameSelectionPhase.OPTIONS || phase == GameSelectionPhase.WAKE ||
+                (phase == GameSelectionPhase.FAILED && state.failure != GameSelectionFailure.MISSING)
+            if (com.ambient.tv.ui.mobile.LocalHandheldUi.current || !hasActions) {
+                TvActionButton(stringResource(R.string.back), onClick = onDismiss)
+            }
         },
     )
 }
