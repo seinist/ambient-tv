@@ -50,8 +50,8 @@ fn causal_wave_groups(gw:u32,gh:u32,wave:u32)->u32{
 #[cfg(test)]
 #[test]
 fn compact_causal_dispatch_preserves_cells_and_dependency_order(){
-    for gw in [1,2,3,7,16,31,64,120,240,480]{
-        for gh in [1,2,3,9,17,68,135,270]{
+    for gw in [1u32,2,3,7,16,31,64,120,240,480]{
+        for gh in [1u32,2,3,9,17,68,135,270]{
             let mut covered=vec![false;(gw*gh) as usize];
             for wave in 0..gw+2*(gh-1){
                 let first=wave.saturating_sub(gw-1).div_ceil(2);
