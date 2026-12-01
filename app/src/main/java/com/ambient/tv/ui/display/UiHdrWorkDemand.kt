@@ -28,6 +28,7 @@ private sealed interface UiHdrDemand {
  * Ambient/native presentation owners mask hidden video changes. Force does not subscribe to media.
  * Cancellation belongs to the caller's resumed lifecycle.
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 internal suspend fun observeUiHdrWorkDemand(
     snapshots: Flow<BackgroundPlaybackSession.Snapshot>,
     presentationOwners: Flow<Any?>,
