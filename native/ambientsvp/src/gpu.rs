@@ -1130,6 +1130,55 @@ mod tests {
         assert_eq!(gpu.sources.len(), 1);
     }
 
+    #[test]
+    #[ignore = "requires Vulkan, including software Vulkan"]
+    fn recycled_linear_prepass_matches_fresh_texture_with_new_pixels() {
+        let (w,h)=(64u32,64u32);
+        let mut gpu=Gpu::new(w,h).unwrap();
+        let size=u64::from(w)*u64::from(h)*4;
+        let readback=gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("SVP linear reuse reference"),
+            size: 3*size,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let copy=|encoder:&mut wgpu::CommandEncoder,source:&Source,offset:u64|{
+            encoder.copy_texture_to_buffer(
+                source.linear.as_ref().unwrap().texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo{buffer:&readback,layout:wgpu::TexelCopyBufferLayout{
+                    offset,bytes_per_row:Some(w*4),rows_per_image:Some(h)}},
+                wgpu::Extent3d{width:w,height:h,depth_or_array_layers:1});
+        };
+        let mut first=gpu.device.create_command_encoder(&Default::default());
+        gpu.source(0,&vec![32;(w*h*3/2) as usize],true,&mut first);
+        let original=gpu.sources[&0].linear.as_ref().unwrap().texture.clone();
+        copy(&mut first,&gpu.sources[&0],0);
+        gpu.queue.submit([first.finish()]);
+        gpu.recycle_uploads();
+        gpu.discard_source(0);
+        assert!(gpu.recycled_sources.last().unwrap().prepass_group.is_some());
+        let next=vec![192;(w*h*3/2) as usize];
+        let mut second=gpu.device.create_command_encoder(&Default::default());
+        gpu.source(1,&next,true,&mut second);
+        gpu.source(2,&next,true,&mut second);
+        assert!(gpu.sources[&1].linear.as_ref().unwrap().texture==original);
+        assert!(gpu.sources[&2].linear.as_ref().unwrap().texture!=original);
+        copy(&mut second,&gpu.sources[&1],size);
+        copy(&mut second,&gpu.sources[&2],2*size);
+        gpu.queue.submit([second.finish()]);
+        gpu.recycle_uploads();
+        let (tx,rx)=mpsc::sync_channel(1);
+        readback.slice(..).map_async(wgpu::MapMode::Read,move |r|{tx.send(r).unwrap();});
+        gpu.device.poll(wgpu::Maintain::Wait);
+        rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+        let mapped=readback.slice(..).get_mapped_range();
+        let n=size as usize;
+        assert_ne!(&mapped[..n],&mapped[n..2*n],"prepass must process new pixels");
+        assert_eq!(&mapped[n..2*n],&mapped[2*n..3*n],"reused and fresh prepass differ");
+        drop(mapped);
+        readback.unmap();
+    }
+
     // Also runnable as an Android test executable via cargo ndk test --lib --no-run.
     // The original write_texture path SIGSEGVs on the emulator at 2560x1440.
     #[test]
