@@ -21,6 +21,11 @@ internal fun <T> rememberTvhChromeSnapshot(
     snapshot: State<T>,
     keepClock: Boolean,
     project: (T, Boolean) -> T,
-): State<T> = remember(snapshot, keepClock, project) {
-    derivedStateOf(structuralEqualityPolicy()) { project(snapshot.value, keepClock) }
+): State<T> {
+    // The full snapshot already has structural equality; do not add another observer
+    // or projection while the native tracks/diagnostics need its actual clock.
+    if (keepClock) return snapshot
+    return remember(snapshot, project) {
+        derivedStateOf(structuralEqualityPolicy()) { project(snapshot.value, false) }
+    }
 }
