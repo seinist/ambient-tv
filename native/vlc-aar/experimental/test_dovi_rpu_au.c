@@ -81,7 +81,79 @@ static void test_fel_strip_ranges(void)
         }
     }
 }
+static unsigned pts_released;
+static void *pts_release_order[AMBIENT_RPU_PTS_CAPACITY];
+static void pts_record_release(void *metadata)
+{
+    assert(pts_released<AMBIENT_RPU_PTS_CAPACITY);
+    pts_release_order[pts_released++]=metadata;
+}
+static void test_rpu_pts_slots(void)
+{
+    struct ambient_rpu_pts_queue q={0};
+    struct ambient_rpu_pts_entry expected[AMBIENT_RPU_PTS_CAPACITY]={0};
+    int tokens[128];
+    uint32_t rng=0x5bc7859u;
+    for(unsigned round=0;round<100000;++round){
+        rng^=rng<<13; rng^=rng>>17; rng^=rng<<5;
+        int64_t pts=(int64_t)(rng%128u)-1;
+        if(round%257==0)pts=INT64_MAX;
+        unsigned op=(rng>>16)%64u;
+        size_t match=AMBIENT_RPU_PTS_CAPACITY,free_slot=match;
+        for(size_t i=0;i<AMBIENT_RPU_PTS_CAPACITY;++i){
+            if(expected[i].metadata && expected[i].pts==pts)match=i;
+            if(!expected[i].metadata && free_slot==AMBIENT_RPU_PTS_CAPACITY)free_slot=i;
+        }
+        if(op<36){
+            void *m=(round%113==0)?NULL:&tokens[rng%128u];
+            bool ok=pts>0 && m && match==AMBIENT_RPU_PTS_CAPACITY && free_slot<AMBIENT_RPU_PTS_CAPACITY;
+            assert(ambient_rpu_pts_insert(&q,pts,m)==ok);
+            if(ok)expected[free_slot]=(struct ambient_rpu_pts_entry){pts,m};
+        }else if(op<63){
+            void *m=NULL;
+            if(pts>0 && match<AMBIENT_RPU_PTS_CAPACITY){
+                m=expected[match].metadata;
+                expected[match]=(struct ambient_rpu_pts_entry){0};
+            }
+            assert(ambient_rpu_pts_take(&q,pts)==m);
+        }else{
+            ambient_rpu_pts_clear(&q,NULL);
+            pts_released=0;
+            ambient_rpu_pts_clear(&q,pts_record_release);
+            unsigned n=0;
+            for(size_t i=0;i<AMBIENT_RPU_PTS_CAPACITY;++i){
+                if(expected[i].metadata){assert(n<pts_released);assert(pts_release_order[n++]==expected[i].metadata);}
+                expected[i]=(struct ambient_rpu_pts_entry){0};
+            }
+            assert(n==pts_released);
+        }
+        uint64_t occupied=0;
+        for(size_t i=0;i<AMBIENT_RPU_PTS_CAPACITY;++i){
+            assert(q.entries[i].pts==expected[i].pts);
+            assert(q.entries[i].metadata==expected[i].metadata);
+            if(expected[i].metadata)occupied|=UINT64_C(1)<<i;
+        }
+        assert(q.occupied==occupied);
+    }
+    pts_released=0;
+    ambient_rpu_pts_clear(&q,pts_record_release);
+    assert(!q.occupied);
+    assert(!ambient_rpu_pts_insert(NULL,1,&tokens[0]));
+    assert(!ambient_rpu_pts_take(NULL,1));
+    for(unsigned i=0;i<AMBIENT_RPU_PTS_CAPACITY;++i)
+        assert(ambient_rpu_pts_insert(&q,i+1,&tokens[i]));
+    assert(!ambient_rpu_pts_insert(&q,INT64_MAX,&tokens[64]));
+    for(unsigned i=0;i<63;++i)assert(ambient_rpu_pts_take(&q,i+1)==&tokens[i]);
+    assert(q.occupied==(UINT64_C(1)<<63));
+    assert(!ambient_rpu_pts_insert(&q,64,&tokens[64]));
+    assert(ambient_rpu_pts_insert(&q,INT64_MAX,&tokens[64]));
+    assert(q.occupied==((UINT64_C(1)<<63)|1));
+    assert(ambient_rpu_pts_take(&q,64)==&tokens[63]);
+    assert(ambient_rpu_pts_take(&q,INT64_MAX)==&tokens[64]);
+    assert(!q.occupied);
+}
 int main(void) {
+    test_rpu_pts_slots();
     test_fel_strip_ranges();
     test_payload_start_codes();
     // Ordinary slice, RPU, suffix SEI; both 3- and 4-byte start codes.
