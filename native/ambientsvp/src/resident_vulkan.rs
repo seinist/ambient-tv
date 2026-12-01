@@ -898,15 +898,15 @@ fn new_core(instance:&ash::Instance,physical:vk::PhysicalDevice,device:ash::Devi
     let quality=if let Some(t)=tuning{
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
         let w=weights.unwrap_or_else(||ResidentSearchWeights::legacy(t));
-        Some((Pipeline::new(&device,&types,&quality_spirv_weighted(mode,t,w,"analyse")?,c"analyse")?,
-            Pipeline::new(&device,&types,&quality_spirv_weighted(mode,t,w,"scene")?,c"scene")?,
-            Pipeline::new(&device,&types,&quality_spirv_weighted(mode,t,w,"snapshot")?,c"snapshot")?))
+        Some((Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"analyse")?.as_ref(),c"analyse")?,
+            Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"scene")?.as_ref(),c"scene")?,
+            Pipeline::new(&device,&types,quality_spirv_weighted(mode,t,w,"snapshot")?.as_ref(),c"snapshot")?))
     }else{None};
     let masks=if let Some(t)=tuning{
         let mut types=vec![vk::DescriptorType::SAMPLED_IMAGE;6];types.push(vk::DescriptorType::STORAGE_BUFFER);
-        Some([Pipeline::new(&device,&types,&mask_spirv(mode,t,"clear")?,c"clear")?,
-            Pipeline::new(&device,&types,&mask_spirv(mode,t,"scatter")?,c"scatter")?,
-            Pipeline::new(&device,&types,&mask_spirv(mode,t,"finish")?,c"finish")?])
+        Some([Pipeline::new(&device,&types,mask_spirv(mode,t,"clear")?.as_ref(),c"clear")?,
+            Pipeline::new(&device,&types,mask_spirv(mode,t,"scatter")?.as_ref(),c"scatter")?,
+            Pipeline::new(&device,&types,mask_spirv(mode,t,"finish")?.as_ref(),c"finish")?])
     }else{None};
     Ok(VulkanResident(Arc::new(Core{device,memory,motion,synthesis,quality,tuning,masks,algorithm:AtomicU32::new(0),width,height,gw,gh,field_size,mode,in_flight:AtomicU32::new(0),aux_in_flight:AtomicU32::new(0),idle:Mutex::new(Vec::new()),held_idle:Mutex::new(Vec::new()),held_field:Mutex::new(Vec::new()),adjacent:Mutex::new(AdjacentCache::default()),held_source_ids:Mutex::new(None),lost:AtomicBool::new(false),
         stats_supported:matches!(mode,1..=3)&&limits.max_per_stage_descriptor_storage_buffers>=4&&
@@ -1977,6 +1977,25 @@ mod tests{
         assert!(ResidentOptions{algorithm:12,..q}.resolve(1920,1080).is_none());
         assert!(ResidentOptions{pel:3,..q}.resolve(1920,1080).is_none());
         assert!(ResidentOptions{block:32,..q}.resolve(16,16).is_none());
+    }
+    #[test]
+    fn resident_cached_shader_is_identical_to_uncached_naga_output(){
+        let source=super::MOTION;
+        let uniform="@group(0) @binding(3) var<uniform> geometry:vec4u;";
+        let transformed=source.replace(uniform,"var<push_constant> geometry:vec4u;");
+        let module=naga::front::wgsl::parse_str(&transformed).unwrap();
+        let info=naga::valid::Validator::new(naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::PUSH_CONSTANT|naga::valid::Capabilities::STORAGE_TEXTURE_16BIT_NORM_FORMATS)
+            .validate(&module).unwrap();
+        let reference=naga::back::spv::write_vec(&module,&info,&Default::default(),
+            Some(&naga::back::spv::PipelineOptions{
+                shader_stage:naga::ShaderStage::Compute,entry_point:"analyse".into(),
+            })).unwrap();
+        let cached=super::spirv(source,uniform,"analyse").unwrap();
+        let repeated=super::spirv(source,uniform,"analyse").unwrap();
+        assert_eq!(cached.as_ref(),reference.as_slice());
+        assert_eq!(repeated.as_ref(),reference.as_slice());
+        assert!(super::spirv(source,"missing uniform","analyse").is_err());
     }
     #[test]
     fn resident_native_shaders_compile_to_spirv(){
