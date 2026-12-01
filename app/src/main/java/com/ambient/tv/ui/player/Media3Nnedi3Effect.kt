@@ -31,17 +31,15 @@ internal fun media3Nnedi3Stages(source: String): List<Media3Nnedi3Stage>? {
     if (positions.size != 4) return null
     val expected = listOf("double_y", "combine_y", "double_x", "combine_x")
     val stages = positions.mapIndexed { i, pos ->
-        val block = source.substring(pos, positions.getOrNull(i + 1) ?: source.length)
-        val lines = block.lines()
-        val desc = lines.first()
+        val block = media3HookBlock(source, pos, positions.getOrNull(i + 1) ?: source.length, rawSaves = true)
+        val desc = block.firstLine
         if (!desc.contains("(" + expected[i] + ",")) return null
-        val bindings = lines.filter { it.startsWith("//!BIND ") }
-            .map { it.removePrefix("//!BIND ").trim() }
-        val save = lines.filter { it.startsWith("//!SAVE ") }
+        val bindings = block.bindings
+        val save = block.saves
         val expectedBindings = if (i % 2 == 0) listOf("HOOKED") else listOf("HOOKED", "nnedi3_int")
         if (bindings != expectedBindings || save !=
             (if (i % 2 == 0) listOf("//!SAVE nnedi3_int") else emptyList<String>())) return null
-        val body = lines.filterNot { it.startsWith("//!") }.joinToString("\n").trim()
+        val body = block.body
         if (!body.contains("vec4 hook()") || (i % 2 == 0) != body.contains("intBitsToFloat") ||
             "gl_FragColor" in body || "#version" in body) return null
         Media3Nnedi3Stage(expected[i], body)
