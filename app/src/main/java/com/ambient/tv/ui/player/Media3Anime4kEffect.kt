@@ -38,13 +38,11 @@ internal fun media3Anime4kPasses(source: String): List<Media3Anime4kPass>? {
     if (starts.size !in setOf(5, 9)) return null
     val known = mutableSetOf("MAIN")
     val passes = starts.mapIndexed { i, start ->
-        val lines = source.substring(start, starts.getOrNull(i + 1) ?: source.length).lines()
-        val description = lines.first().removePrefix("//!DESC ").trim()
-        val bindings = lines.filter { it.startsWith("//!BIND ") }
-            .map { it.removePrefix("//!BIND ").trim() }
-        val saves = lines.filter { it.startsWith("//!SAVE ") }
-            .map { it.removePrefix("//!SAVE ").trim() }
-        val code = lines.filterNot { it.startsWith("//!") }.joinToString("\n").trim()
+        val block = media3HookBlock(source, start, starts.getOrNull(i + 1) ?: source.length)
+        val description = block.firstLine.removePrefix("//!DESC ").trim()
+        val bindings = block.bindings
+        val saves = block.saves
+        val code = block.body
         if (!description.startsWith("Anime4K-v3.2-") || bindings.isEmpty() ||
             bindings.any { it !in known || it !in permitted } ||
             saves.size != 1 || saves[0] !in permitted ||
