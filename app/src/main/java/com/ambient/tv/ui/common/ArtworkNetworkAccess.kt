@@ -25,7 +25,10 @@ internal fun rememberArtworkNetworkAccess(model: Any?, headers: Map<String, Stri
     LaunchedEffect(model, headers, access) {
         if (access != null) {
             artworkNetworkAccessChanges(access.changes) { access.blocked(model, headers) }
-                .collect { blocked -> state.value = state.value.update(blocked) }
+                .collect { blocked ->
+                    val current = state.value
+                    if (current.blocked != blocked) state.value = current.update(blocked)
+                }
         }
     }
     return state.value
