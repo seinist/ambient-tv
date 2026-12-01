@@ -5,7 +5,6 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlUtil
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.Size
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
@@ -31,8 +30,12 @@ internal class Media3SsimSuperEffect(private val upscale: GlEffect) : GlEffect {
             // All SSim-compatible scalers implement the synchronous Base subclass.
             if (program !is BaseGlShaderProgram)
                 throw VideoFrameProcessingException("SSimSuperRes needs a synchronous scaler shader")
-            Media3SsimSuperShaderProgram(program, this, ssimShader(SSIM_RESIZE_SHADER),
-                ssimShader(SSIM_SUPER_VARIANCE), ssimShader(SSIM_SUPER_CORRECT))
+            val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+            Media3SsimSuperShaderProgram(program, this, ssimResizeGraphShader(vertices),
+                ssimGraphShader(vertices, SSIM_SUPER_VARIANCE, listOf("uOriginal", "uLow"),
+                    booleanArrayOf(true, false), "uTextureSize"),
+                ssimGraphShader(vertices, SSIM_SUPER_CORRECT, listOf("uEnlarged", "uOriginal", "uLow", "uVariance"),
+                    booleanArrayOf(false, true, false, false), "uSourceSize"))
         }
     }
 }
@@ -40,9 +43,9 @@ internal class Media3SsimSuperEffect(private val upscale: GlEffect) : GlEffect {
 private class Media3SsimSuperShaderProgram(
     private val upscale: BaseGlShaderProgram,
     resources: Media3ShaderResources,
-    private val resize: GlProgram,
-    private val variance: GlProgram,
-    private val correct: GlProgram,
+    private val resize: Media3GraphPass,
+    private val variance: Media3GraphPass,
+    private val correct: Media3GraphPass,
 ) : Media3SsimProgram(resources) {
     private var inputWidth = 1
     private var inputHeight = 1
@@ -93,12 +96,12 @@ private class Media3SsimSuperShaderProgram(
                 SsimResizeCommand(lowHorizontal, low, outWidth, inputHeight,
                     inputWidth, inputHeight, true, 0.334f, 0.333f, 0f, 2f),
             )
-            variance.setSamplerTexIdUniform("uLow", low.texture, 1)
-            variance.setFloatsUniformIfPresent("uTextureSize", dimensions(inputWidth, inputHeight))
-            correct.setSamplerTexIdUniform("uEnlarged", enlarged.texture, 0)
-            correct.setSamplerTexIdUniform("uLow", low.texture, 2)
-            correct.setSamplerTexIdUniform("uVariance", localVariance.texture, 3)
-            correct.setFloatsUniformIfPresent("uSourceSize", dimensions(inputWidth, inputHeight))
+            variance.setTexture(1, low.texture)
+            variance.configure(inputWidth, inputHeight)
+            correct.setTexture(0, enlarged.texture)
+            correct.setTexture(2, low.texture)
+            correct.setTexture(3, localVariance.texture)
+            correct.configure(inputWidth, inputHeight)
             configured = true
             return result
         } catch (t: Throwable) {
@@ -119,13 +122,9 @@ private class Media3SsimSuperShaderProgram(
                 // LOWRES moments, vertical then horizontal.
                 for (command in commands) command.draw(this, resize, inputTexId)
                 focus(localVariance.fbo, inputWidth, inputHeight)
-                variance.use()
-                variance.setSamplerTexIdUniform("uOriginal", inputTexId, 0)
-                media3DrawQuad(variance)
+                variance.draw(inputTexId)
                 output()
-                correct.use()
-                correct.setSamplerTexIdUniform("uOriginal", inputTexId, 1)
-                media3DrawQuad(correct)
+                correct.draw(inputTexId)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
