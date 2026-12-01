@@ -18,10 +18,16 @@ CASES = {
           for label in ("SSimDown", "SSimSuper Cubic", "SSimSuper Lanczos3")],
     ]),
     "anime4k": ("media3Anime4kShaders", "ANIME4K", [
-        "PASS anime4k_m restored 2x real GLES", "PASS anime4k_m recreated 1.5x real GLES",
+        *[f"PASS {key} {phase} real GLES"
+          for key in ("anime4k", "anime4k_denoise", "anime4k_m", "anime4k_denoise_m")
+          for phase in ("2x", "reconfigured", "restored 2x", "recreated 1.5x")],
     ]),
     "fsrcnnx": ("media3FsrcnnxShaders", "FSRCNNX", [
-        "PASS FSRCNNX 8 real GLES shader", "PASS FSRCNNX 16 real GLES shader",
+        *[f"PASS {key} real GLES shader" for key in (
+            "FSRCNNX 8", "FSRCNNX 16", "Mitchell separable", "Mitchell downscale",
+            "EWA Lanczos polar", "Oversample direct", "RAVU Lite active", "RAVU Lite direct",
+        )],
+        "PASS graph binder 48 legacy-vs-retained/delta full-frame comparisons",
         "PASS multipass framebuffer and viewport restoration",
     ]),
     "nnedi3": ("media3Nnedi3Shaders", "NNEDI3", [
@@ -30,10 +36,17 @@ CASES = {
     "lut": ("media3LutResources", "LUT", [
         "PASS LUT GL resources: 32 exact plane readbacks",
         "PASS kernel anti-ringing: 432 exact RGBA8 output comparisons",
-        "PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons",
+        "PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=true",
     ]),
     "neural-compute": ("media3NeuralComputeShaders", "NEURAL COMPUTE", [
         "PASS neural compute FP16 storage-only image binding", "PASS neural luma sampled RGBA parity: R16F",
+        *[f"PASS {key} real GLES shader" for key in (
+            "ArtCNN C4F16", "CuNNy Veryfast SOFT", "artcnn32", "artcnn16_ds", "artcnn16_dn",
+            "artcnn32_ds", "artcnn32_dn", "cunny_fast_ds", "cunny_faster_ds", "cunny_fast_soft",
+            "cunny_faster_soft", "cunny_fast_soft_q", "cunny_faster_soft_q", "cunny_veryfast_soft_q",
+        )],
+        *[f"PASS {key} full-frame repeated configure/resize parity"
+          for key in ("artcnn16", "artcnn32", "cunny_faster_soft_q")],
         *[f"PASS {key} terminal release and successor isolation"
           for key in ("artcnn16", "artcnn32", "cunny_faster_soft_q")],
     ]),
@@ -86,6 +99,14 @@ case "$*" in
                 bad-code) code=0;;
             esac
         fi
+        case "$MOCK_SCENARIO:$name" in
+            missing-anime4k:anime4k) unset 'markers[5]';;
+            missing-graph:fsrcnnx) unset 'markers[8]';;
+            missing-neural-model:neural-compute) unset 'markers[15]';;
+            missing-neural-lifecycle:neural-compute) unset 'markers[16]';;
+            wrong-read-binding:lut) markers[2]='PASS scaler targets: 24 exact viewport comparisons, 12 RAVU rebind comparisons; independent read framebuffer checked=false';;
+            luma-fallback:neural-compute) markers[1]='PASS neural luma sampled RGBA parity: RGBA16F fallback';;
+        esac
         for marker in "${markers[@]}"; do echo "INSTRUMENTATION_STATUS: stream=$marker"; done
         if [[ "$completion" == true ]]; then echo "INSTRUMENTATION_RESULT: stream=MEDIA3 $title GPU AUDIT FINISHED"; fi
         echo "INSTRUMENTATION_CODE: $code";;
@@ -157,6 +178,24 @@ class Media3ShaderQualificationTest(unittest.TestCase):
                 self.assertEqual(statuses["suite"], "FAIL")
                 self.assertEqual(statuses["neural-compute"], "PASS")
                 self.assert_all_dispatched(trace)
+
+    def test_full_catalog_and_es3_evidence_are_required(self):
+        for scenario, case in (("missing-anime4k", "anime4k"), ("missing-graph", "fsrcnnx"),
+                               ("missing-neural-model", "neural-compute"),
+                               ("missing-neural-lifecycle", "neural-compute"), ("wrong-read-binding", "lut")):
+            with self.subTest(scenario=scenario):
+                run, statuses, trace = self.run_suite(scenario)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(statuses[case], "FAIL")
+                self.assertEqual(statuses["suite"], "FAIL")
+                self.assert_all_dispatched(trace)
+
+    def test_luma_fallback_does_not_qualify_r16f(self):
+        run, statuses, trace = self.run_suite("luma-fallback")
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual(statuses["neural-compute"], "BLOCKED")
+        self.assertEqual(statuses["suite"], "BLOCKED")
+        self.assert_all_dispatched(trace)
 
     def test_preflight_invalidates_stale_pass_without_dispatch(self):
         for scenario in ("disconnected", "missing-test"):
