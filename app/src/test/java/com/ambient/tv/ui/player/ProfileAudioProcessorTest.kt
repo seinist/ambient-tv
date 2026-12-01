@@ -110,6 +110,65 @@ class ProfileAudioProcessorTest {
         assertEquals(1400, output[5].toInt())
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun disablingUpmixBeforeSinkReconfigurationKeepsNegotiatedSixChannelFrames() {
+        val session = AudioSession(AppPreferences(memoryPreferences()), "media3", false)
+        session.route = AudioRouteCapabilities(pcmChannels = 8)
+        val options = AudioOptions(output = "pcm", channels = "auto", upmix = true)
+        session.update(options)
+        val processor = ProfileAudioProcessor(session)
+        val format = AudioProcessor.AudioFormat(48000, 2, C.ENCODING_PCM_16BIT)
+        assertEquals(6, processor.configure(format).channelCount)
+        processor.flush()
+        session.update(options.copy(upmix = false))
+        val input = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
+        input.putShort(1000).putShort(2000).flip()
+        processor.queueInput(input)
+        val output = processor.output.order(ByteOrder.nativeOrder())
+        assertEquals(12, output.remaining())
+        assertArrayEquals(shortArrayOf(1000, 2000, 1500, 0, 700, 1400),
+            ShortArray(6) { output.short })
+        assertEquals(2, processor.configure(format).channelCount)
+        processor.flush()
+        input.rewind()
+        processor.queueInput(input)
+        assertEquals(4, processor.output.remaining())
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun splitPcmFramesAreReassembledWithoutLosingBytesAndFlushDiscardsTail() {
+        for (upmix in listOf(false, true)) {
+            val session = AudioSession(AppPreferences(memoryPreferences()), "media3", false)
+            session.route = AudioRouteCapabilities(pcmChannels = 8)
+            val options = AudioOptions(output = "pcm", channels = "auto", upmix = upmix)
+            session.update(options)
+            val processor = ProfileAudioProcessor(session)
+            processor.configure(AudioProcessor.AudioFormat(48000, 2, C.ENCODING_PCM_16BIT))
+            processor.flush()
+            val samples = shortArrayOf(1234, -2345, -32768, 32767)
+            val bytes = ByteBuffer.allocate(8).order(ByteOrder.nativeOrder())
+            samples.forEach(bytes::putShort)
+            val actual = mutableListOf<Short>()
+            fun queue(from: Int, to: Int) {
+                val input = ByteBuffer.wrap(bytes.array().copyOfRange(from, to)).order(ByteOrder.nativeOrder())
+                processor.queueInput(input)
+                assertFalse(input.hasRemaining())
+                val output = processor.output.order(ByteOrder.nativeOrder())
+                while (output.hasRemaining()) actual.add(output.short)
+            }
+            queue(0, 1)
+            assertTrue(actual.isEmpty())
+            queue(1, 5)
+            queue(5, 8)
+            assertArrayEquals(process(samples, 2, options).second, actual.toShortArray())
+            actual.clear()
+            queue(0, 3)
+            processor.flush()
+            queue(4, 8)
+            assertArrayEquals(process(samples.copyOfRange(2, 4), 2, options).second, actual.toShortArray())
+        }
+    }
+
     @Test fun stereoChannelModeKeepsStereoEvenWithUpmix() {
         val (channels, output) = process(shortArrayOf(1000, 0), 2, AudioOptions(output = "pcm", channels = "stereo", upmix = true))
         assertEquals(2, channels)
