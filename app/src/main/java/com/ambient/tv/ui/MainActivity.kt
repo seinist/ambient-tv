@@ -498,9 +498,9 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (com.ambient.tv.ui.games.GameLibraryWork.hasPending(this)) {
-            gameLibraryWork.get().resumePending()
-            gameLibraryWork.get().ensureForeground()
+        lifecycleScope.launch {
+            com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtEntry(
+                this@MainActivity, { gameLibraryWork.get() }, ensureForeground = true)
         }
         // Back via Recents (no launcher intent) continues the previous session.
         leftFromRoot = false
