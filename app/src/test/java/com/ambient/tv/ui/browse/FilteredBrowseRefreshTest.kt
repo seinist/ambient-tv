@@ -32,7 +32,7 @@ class FilteredBrowseRefreshTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val items = List(150) { item("movie-$it", 2000 + it) }
         val preferences = AppPreferences(memoryPreferences())
-        val model = FilteredBrowseViewModel(saved(), preferences, { _, _ -> Result.success(items) }, {})
+        val model = FilteredBrowseViewModel(saved(), preferences, { _, _ -> Result.success(items) }, {}, sortDispatcher = StandardTestDispatcher(testScheduler))
         val store = ViewModelStore().apply { put("browse", model) }
         try {
             model.load()
@@ -53,9 +53,11 @@ class FilteredBrowseRefreshTest {
 
             model.onItemFocused(items[135])
             model.setViewMode(BrowseViewMode.LIST)
+            assertSame((initial as FilteredBrowseUiState.Loaded).items, (model.uiState.value as FilteredBrowseUiState.Loaded).items)
             assertEquals("movie-135", (model.uiState.value as FilteredBrowseUiState.Loaded).focusedRatingKey)
             model.onItemFocused(items[145])
             model.setSort(BrowseSort.YEAR)
+            runCurrent()
             val sorted = model.uiState.value as FilteredBrowseUiState.Loaded
             assertEquals("movie-145", sorted.focusedRatingKey)
             assertEquals("movie-149", sorted.items.first().ratingKey)
@@ -69,7 +71,7 @@ class FilteredBrowseRefreshTest {
         val response = CompletableDeferred<Result<List<MediaItem>>>()
         var reads = 0
         val model = FilteredBrowseViewModel(saved(), AppPreferences(memoryPreferences()),
-            { _, _ -> if (++reads == 1) Result.success(listOf(first, last)) else response.await() }, {},
+            { _, _ -> if (++reads == 1) Result.success(listOf(first, last)) else response.await() }, {}, sortDispatcher = StandardTestDispatcher(testScheduler),
         )
         val store = ViewModelStore().apply { put("browse", model) }
         try {
@@ -104,7 +106,7 @@ class FilteredBrowseRefreshTest {
                 assertEquals("44", id)
                 if (++reads == 1) Result.success(listOf(old)) else response.await()
             },
-            { sources += it; prepared.await() },
+            { sources += it; prepared.await() }, sortDispatcher = StandardTestDispatcher(testScheduler),
         )
         val store = ViewModelStore().apply { put("browse", model) }
         try {
@@ -113,6 +115,7 @@ class FilteredBrowseRefreshTest {
             model.onItemFocused(old)
             model.setViewMode(BrowseViewMode.LIST)
             model.setSort(BrowseSort.YEAR)
+            runCurrent()
             val before = model.uiState.value
 
             model.refresh()
@@ -157,7 +160,7 @@ class FilteredBrowseRefreshTest {
                 2 -> withContext(NonCancellable) { late.await() }
                 else -> fresh.await()
             } },
-            {},
+            {}, sortDispatcher = StandardTestDispatcher(testScheduler),
         )
         val store = ViewModelStore().apply { put("browse", model) }
         try {
@@ -191,7 +194,7 @@ class FilteredBrowseRefreshTest {
         val base = item("base")
         val model = FilteredBrowseViewModel(saved(), AppPreferences(memoryPreferences()),
             { _, _ -> reads++; Result.success(listOf(base)) },
-            { preparations++; error("Cache preparation failed") },
+            { preparations++; error("Cache preparation failed") }, sortDispatcher = StandardTestDispatcher(testScheduler),
         )
         val store = ViewModelStore().apply { put("browse", model) }
         try {
@@ -217,7 +220,7 @@ class FilteredBrowseRefreshTest {
             override fun write(items: List<MediaItem>) { writes++ }
         }
         val model = FilteredBrowseViewModel(saved(), AppPreferences(memoryPreferences()),
-            { _, _ -> Result.failure(java.io.IOException("Offline")) }, {}, cache)
+            { _, _ -> Result.failure(java.io.IOException("Offline")) }, {}, cache, StandardTestDispatcher(testScheduler))
         val store = ViewModelStore().apply { put("browse", model) }
         try {
             model.load(); runCurrent()
@@ -225,6 +228,7 @@ class FilteredBrowseRefreshTest {
             assertNotNull(model.refreshError.value)
             assertEquals(0, writes)
             model.setSort(BrowseSort.YEAR)
+            runCurrent()
             assertEquals("later", (model.uiState.value as FilteredBrowseUiState.Loaded).items.first().ratingKey)
         } finally { store.clear(); Dispatchers.resetMain() }
     }
@@ -232,13 +236,14 @@ class FilteredBrowseRefreshTest {
     @Test fun layoutControlsCannotTurnAnOfflineFailureWithoutCacheIntoAnEmptyCatalog() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val model = FilteredBrowseViewModel(saved(), AppPreferences(memoryPreferences()),
-            { _, _ -> Result.failure(java.io.IOException("Offline")) }, {})
+            { _, _ -> Result.failure(java.io.IOException("Offline")) }, {}, sortDispatcher = StandardTestDispatcher(testScheduler))
         val store = ViewModelStore().apply { put("browse", model) }
         try {
             model.load(); runCurrent()
             assertTrue(model.uiState.value is FilteredBrowseUiState.Error)
             model.setViewMode(BrowseViewMode.LIST)
             model.setSort(BrowseSort.YEAR)
+            runCurrent()
             model.setSortDescending(false)
             assertTrue(model.uiState.value is FilteredBrowseUiState.Error)
         } finally { store.clear(); Dispatchers.resetMain() }
@@ -255,7 +260,7 @@ class FilteredBrowseRefreshTest {
             override fun write(items: List<MediaItem>) = Unit
         }
         val model = FilteredBrowseViewModel(saved(), AppPreferences(memoryPreferences()),
-            { _, _ -> Result.failure(java.io.IOException("Offline")) }, {}, cache)
+            { _, _ -> Result.failure(java.io.IOException("Offline")) }, {}, cache, StandardTestDispatcher(testScheduler))
         val store = ViewModelStore().apply { put("browse", model) }
         try {
             model.load(); runCurrent()
