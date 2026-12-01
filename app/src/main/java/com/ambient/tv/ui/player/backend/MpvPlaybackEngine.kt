@@ -302,6 +302,13 @@ internal class MpvPlaybackEngine(
     private var detachedVideoSelection: String? = null
     private var startupOpenedAt = 0L
     private var startupRestartAt = 0L
+    /**
+     * Set by every loadfile, cleared by mpv's PLAYBACK_RESTART (first decoded frames ready) or a
+     * terminal end. mpv is already unpaused while it opens the file, so `pause=no` alone made
+     * the player report "playing" and hid the buffering spinner over a black surface; a YouTube
+     * live HLS master (all variants probed) made that black phase several seconds long.
+     */
+    @Volatile private var awaitingPlaybackStart = false
     private var loaded = false
     private val deferredSeek = MpvDeferredSeek(initialStartPositionMs.takeIf { !liveStream && it > 0 })
     private val dvResumeWorkaround get() = !liveStream && !gpuQualityMode &&
@@ -793,6 +800,7 @@ internal class MpvPlaybackEngine(
             setProperty("vo", "null")
             setProperty("force-window", "no")
             command("loadfile", playbackUrlForOpen(), "replace")
+            awaitingPlaybackStart = true
             loaded = true
             deferredSeek.takeOpenPosition()
             setProperty("pause", if (nativePlayWanted) "no" else "yes")
@@ -944,6 +952,7 @@ internal class MpvPlaybackEngine(
             if (prime) command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=0")
             else if (resume == null) command("loadfile", playbackUrlForOpen(), "replace")
             else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${resume / 1000.0}")
+            awaitingPlaybackStart = true
             loaded = true
             detachedVideoSelection?.let { setProperty("vid", it) }
             detachedVideoSelection = null
@@ -2654,7 +2663,9 @@ internal class MpvPlaybackEngine(
         val eof = observedFlag("eof-reached") ?: (getPropertyString("eof-reached") == "yes")
         if (!eof) awaitingEofReset = false
         if (loaded && fileReady && !awaitingEofReset && dvPrimeTarget == null && eof && hdrSceneSession?.mode != 1) ended = true
-        return PlaybackStatus(positionMs(), durationMs(), isPlaying(), ended, errorMessage)
+        // Like Media3's isPlaying: an open that has not produced its first frames is not playing
+        // yet, so the players keep their buffering spinner instead of a bare black surface.
+        return PlaybackStatus(positionMs(), durationMs(), isPlaying() && !awaitingPlaybackStart, ended, errorMessage)
     }
     /** First picture shown (or audio file loaded): ends the watchdog's opening phase. */
     fun openingDone(): Boolean = mpvOpeningDone(fileReady, audioOnly,
@@ -3028,6 +3039,7 @@ internal class MpvPlaybackEngine(
                     val nativeError = runCatching { MpvNativeBridge.nativePlaybackError(handle) }.getOrDefault(0)
                     val eof = observedFlag("eof-reached") ?: (getPropertyString("eof-reached") == "yes")
                     if (!mpvTerminalEnd(reason, nativeError, eof)) return@repeat
+                    awaitingPlaybackStart = false
                     val scene = hdrSceneSession
                     if (scene != null) {
                         if (nativeError >= 0 && (eof || reason == 0) && scene.mode == 1 && scene.advance() && restartHdrScenePass()) return@repeat
@@ -3116,6 +3128,7 @@ internal class MpvPlaybackEngine(
                 }
                 MPV_EVENT_SEEK -> resetUnconfirmedZeroCopyWatch()
                 MPV_EVENT_PLAYBACK_RESTART -> {
+                    awaitingPlaybackStart = false
                     // Native playback restart is not a display-present callback, but separates
                     // decoder/cache startup from the earlier FILE_LOADED event.
                     if (fileReady && startupRestartAt != 0L) {
@@ -3247,6 +3260,7 @@ internal class MpvPlaybackEngine(
         startupRestartAt = startupOpenedAt
         if (liveStream) command("loadfile", liveUrlOverride ?: playbackUrlForOpen(), "replace")
         else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${com.ambient.tv.ui.player.rendererReopenPositionMs(false, resumePositionMs) / 1000.0}")
+        awaitingPlaybackStart = true
     }
 
     /**

@@ -1773,8 +1773,28 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
 @Composable
 private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStreamPanel?, startPositionMs: Long, rendererKey: String, bigSeekSeconds: Int, preferences: AppPreferences, onBack: () -> Unit, onCompleted: () -> Unit, onRenderer: (String, Long, Boolean) -> Unit, onVideoFormatChanged: (Float, Int?, Int?) -> Unit, onLiveSourceError: () -> Boolean = { false }, refreshGeneration: Int = 0, onStreamHttpError: (Int) -> Boolean = { false }) {
     val context = LocalContext.current
+    // Live: open the single HLS variant instead of the master (see resolveYouTubeLiveMpvUrl).
+    // Only the first source of this video waits for that; a refreshed live URL opens directly,
+    // so a recovery never tears the running controller down for a manifest round trip.
+    val firstLiveUri = remember(playback.videoId) { playback.uri.takeIf { playback.isLive } }
+    var liveVariant by remember(playback.videoId) { mutableStateOf<String?>(null) }
+    if (firstLiveUri != null) LaunchedEffect(firstLiveUri) {
+        liveVariant = com.ambient.tv.youtube.resolveYouTubeLiveMpvUrl(firstLiveUri, playback.headers, preferences.youtubeMaxVideoHeight)
+            .also { chosen ->
+                if (chosen != firstLiveUri) com.ambient.tv.diagnostics.DiagnosticLog.info("playback", "YouTube live MPV: single HLS variant selected")
+            }
+    }
+    val openUri = when {
+        firstLiveUri == null || playback.uri != firstLiveUri -> playback.uri
+        else -> liveVariant ?: run {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                PlayerBufferingSpinner(visible = true)
+            }
+            return
+        }
+    }
     val controller = rememberMpvPlaybackController(
-        context, playback.uri, startPositionMs, playback.headers,
+        context, openUri, startPositionMs, playback.headers,
         audioPassthroughEnabled = preferences.mediaAudioPassthroughEnabled,
         videoOutputMode = preferences.mpvVideoOutputModeKey,
         networkCache = true,
