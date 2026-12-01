@@ -161,10 +161,11 @@ static inline bool svp_fel_vo_map(struct priv *p,struct vo *vo,struct mp_image *
 {
 #if PL_API_VER >= 367 && defined(PL_HAVE_DOVI) && defined(PL_HAVE_VULKAN)
     const struct svp_fel_pair *pair=svp_fel_get(mpi);
-    if(!pair||!pl_vulkan_get(p->gpu)||!pair->source[0]||!pair->source[1]||
+    const struct svp_fel_sources *sources=svp_fel_sources_get(pair);
+    if(!sources||!pl_vulkan_get(p->gpu)||!sources->source[0]||!sources->source[1]||
         !isfinite(pair->phase)||pair->phase<0||pair->phase>1||
-        mpi->w!=pair->source[0]->w||mpi->h!=pair->source[0]->h||
-        mpi->w!=pair->source[1]->w||mpi->h!=pair->source[1]->h||mpi->params.rotate||mpi->params.vflip||
+        mpi->w!=sources->source[0]->w||mpi->h!=sources->source[0]->h||
+        mpi->w!=sources->source[1]->w||mpi->h!=sources->source[1]->h||mpi->params.rotate||mpi->params.vflip||
         mpi->params.crop.x0||mpi->params.crop.y0||
         (mpi->params.crop.x1&&mpi->params.crop.x1!=mpi->w)||
         (mpi->params.crop.y1&&mpi->params.crop.y1!=mpi->h))return false;
@@ -174,32 +175,32 @@ static inline bool svp_fel_vo_map(struct priv *p,struct vo *vo,struct mp_image *
     svp_fel_vo_reap_outputs(p);
     if(!s->reconstruct)s->reconstruct=pl_renderer_create(p->pllog,p->gpu);
     if(!s->reconstruct)return false;
-    bool extended=ambient_svp_quality_extended(&pair->quality)&&pair->source[2]&&pair->source[3]&&
-        pair->source[2]->w==mpi->w&&pair->source[2]->h==mpi->h&&
-        pair->source[3]->w==mpi->w&&pair->source[3]->h==mpi->h;
+    bool extended=ambient_svp_quality_extended(&sources->quality)&&sources->source[2]&&sources->source[3]&&
+        sources->source[2]->w==mpi->w&&sources->source[2]->h==mpi->h&&
+        sources->source[3]->w==mpi->w&&sources->source[3]->h==mpi->h;
     unsigned count=extended?4:2;
     // Rotate cached reconstruction textures to match the four immutable
     // source IDs before loading missing frames.
     for(unsigned i=0;i<count;i++){
-        for(unsigned j=i+1;j<4&&s->ids[i]!=pair->ids[i];j++){
-            if(s->ids[j]!=pair->ids[i])continue;
+        for(unsigned j=i+1;j<4&&s->ids[i]!=sources->ids[i];j++){
+            if(s->ids[j]!=sources->ids[i])continue;
             pl_tex t=s->sources[i];s->sources[i]=s->sources[j];s->sources[j]=t;
             uint64_t id=s->ids[i];s->ids[i]=s->ids[j];s->ids[j]=id;break;
         }
     }
     for(unsigned i=0;i<count;i++){
-        if(svp_fel_vo_source(p,vo,s,pair->source[i],pair->ids[i],i))continue;
+        if(svp_fel_vo_source(p,vo,s,sources->source[i],sources->ids[i],i))continue;
         if(i<2)return false;
         extended=false;break;
     }
-    memcpy(s->quality.source_ids,pair->ids,sizeof(s->quality.source_ids));
+    memcpy(s->quality.source_ids,sources->ids,sizeof(s->quality.source_ids));
     struct frame_priv *fp=mpi->priv;
     // The full BL/EL reconstruction is complete. Interpolate only
     // canonical RGB; source endpoints or bridge failure keep exact
     // reconstructed originals, never the base layer alone.
     pl_tex output=pair->phase>=1.0f?s->sources[1]:s->sources[0];
     if(pair->phase>0&&pair->phase<1&&svp_placebo_quality_render(p->gpu,&s->quality,
-        s->sources[0],s->sources[1],extended?s->sources[2]:NULL,extended?s->sources[3]:NULL,&fp->svp_fel_output,pair->phase,&pair->quality))
+        s->sources[0],s->sources[1],extended?s->sources[2]:NULL,extended?s->sources[3]:NULL,&fp->svp_fel_output,pair->phase,&sources->quality))
         output=fp->svp_fel_output;
     // Each queue frame must own its output. For source/failure frames
     // use normal MPV mapping instead of exposing a mutable cache slot.
