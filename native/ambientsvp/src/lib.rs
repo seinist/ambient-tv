@@ -22,6 +22,60 @@ mod mediacodec_reader;
 mod ahb_vulkan;
 #[cfg(all(target_os="android",feature="vulkan"))]
 mod android_stream;
+
+#[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
+mod image_memory {
+    use ash::vk;
+
+    // Ordinary sampled/storage images cannot use lazily allocated memory
+    // (reserved for transient attachments) or protected memory. The caller
+    // supplies the resource's actual compatibility mask.
+    pub(crate) fn select(
+        memory: &vk::PhysicalDeviceMemoryProperties,
+        bits: u32,
+        require_local: bool,
+    ) -> Option<u32> {
+        let forbidden = vk::MemoryPropertyFlags::PROTECTED
+            | vk::MemoryPropertyFlags::LAZILY_ALLOCATED;
+        (0..memory.memory_type_count.min(32)).find(|&i| {
+            let flags = memory.memory_types[i as usize].property_flags;
+            bits & (1u32 << i) != 0
+                && !flags.intersects(forbidden)
+                && (!require_local || flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL))
+        })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn ordinary_image_memory_respects_mask_and_rejects_special_heaps() {
+            use vk::MemoryPropertyFlags as F;
+            let mut memory = vk::PhysicalDeviceMemoryProperties::default();
+            memory.memory_type_count = 5;
+            for (i, flags) in [
+                F::DEVICE_LOCAL | F::LAZILY_ALLOCATED,
+                F::DEVICE_LOCAL | F::PROTECTED,
+                F::HOST_VISIBLE,
+                F::DEVICE_LOCAL,
+                F::DEVICE_LOCAL | F::HOST_VISIBLE,
+            ].into_iter().enumerate() {
+                memory.memory_types[i].property_flags = flags;
+            }
+            assert_eq!(select(&memory, 0b11111, true), Some(3));
+            assert_eq!(select(&memory, 0b10111, true), Some(4));
+            assert_eq!(select(&memory, 0b00111, true), None);
+            assert_eq!(select(&memory, 0b00111, false), Some(2));
+            assert_eq!(select(&memory, 0b00011, false), None);
+            assert_eq!(select(&memory, 0, false), None);
+            assert_eq!(select(&memory, 1 << 5, false), None);
+            memory.memory_type_count = 32;
+            memory.memory_types[31].property_flags = F::DEVICE_LOCAL;
+            assert_eq!(select(&memory, 1u32 << 31, true), Some(31));
+        }
+    }
+}
+
 #[cfg(feature = "vulkan")]
 mod pipeline_cache;
 // Experimental reusable exact metric; not a replacement for the upstream analyser.
