@@ -112,26 +112,6 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
             return (size.width to size.height) to result
         }
 
-        fun compareCompactArtCnn(key: String) {
-            for ((width, height) in listOf(16 to 16, 19 to 13)) {
-                fun render(compact: Boolean): Pair<Pair<Int, Int>, ByteArray> {
-                    val program = Media3NeuralComputeEffect(key, 32, 32, preferCompactArtCnn = compact)
-                        .toGlShaderProgram(context, false) as BaseGlShaderProgram
-                    try {
-                        return patternedFrame(program, width, height, 7, 0L, offset = true)
-                    } finally {
-                        program.release()
-                    }
-                }
-                val reference = render(false)
-                val candidate = render(true)
-                check(reference.first == candidate.first && reference.second.contentEquals(candidate.second)) {
-                    "$key compact workgroup changed output pixels"
-                }
-                log("PASS $key compact workgroup parity: ${width}x$height")
-            }
-        }
-
         fun executeLifecycle(key: String) {
             val effect = Media3NeuralComputeEffect(key, 32, 32)
             val reused = effect.toGlShaderProgram(context, false) as BaseGlShaderProgram
@@ -218,17 +198,15 @@ internal fun auditMedia3NeuralComputeShaders(context: Context, log: (String) -> 
             }
             check(!GLES20.glIsTexture(image))
             auditMedia3NeuralLuma(log)
-            for (key in if (full) MEDIA3_ARTCNN_SCALERS else setOf("artcnn16", "artcnn32")) {
-                compareCompactArtCnn(key)
-            }
             execute("ArtCNN C4F16", Media3NeuralComputeEffect("artcnn16", 32, 32), 16, 32)
+            execute("artcnn32", Media3NeuralComputeEffect("artcnn32", 32, 32), 16, 32)
             execute("CuNNy Veryfast SOFT", Media3NeuralComputeEffect("cunny_veryfast_soft", 32, 32), 16, 32)
             if (full) {
-                for (key in MEDIA3_NEURAL_COMPUTE_SCALERS - setOf("artcnn16", "cunny_veryfast_soft")) {
+                for (key in MEDIA3_NEURAL_COMPUTE_SCALERS - setOf("artcnn16", "artcnn32", "cunny_veryfast_soft")) {
                     execute(key, Media3NeuralComputeEffect(key, 32, 32), 16, 32)
                 }
-                // Three actual graphs that reduce the number of intermediate targets.
-                for (key in listOf("artcnn16", "artcnn32", "cunny_faster_soft_q")) {
+                // Retain full-frame lifecycle coverage for every original ArtCNN model.
+                for (key in MEDIA3_ARTCNN_SCALERS + "cunny_faster_soft_q") {
                     executeLifecycle(key)
                 }
             }

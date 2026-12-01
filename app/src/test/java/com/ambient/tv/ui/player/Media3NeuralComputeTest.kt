@@ -71,42 +71,37 @@ class Media3NeuralComputeTest {
         assertNull(media3ComputePasses("cunny_fast_soft_q", syntheticModel("cunny_fast_soft")))
     }
 
-    @Test fun compactArtCnnKeepsSourceWeightsAndExactTileCoverage() {
+    @Test fun bundledArtCnnRetainsOriginalWorkgroupsAndTileCoverage() {
         val files = requireNotNull(File("src/main/res/raw").listFiles())
             .filter { it.name.startsWith("quality_artcnn") && it.name.endsWith(".glsl") }
         assertEquals(6, files.size)
         for (file in files) {
             val key = file.name.substringBeforeLast('_').removePrefix("quality_")
             val original = requireNotNull(media3ComputePasses(key, file.readText()))
-            val compact = requireNotNull(media3ArtCnnCompactPasses(original))
-            assertEquals(original.last(), compact.last())
-            for (index in 0 until 7) {
-                val old = original[index]
-                val next = compact[index]
-                assertEquals(old.source, next.source)
-                assertEquals(8, next.localWidth)
-                assertEquals(8, next.localHeight)
-                assertEquals(old.tileWidth / old.localWidth, next.tileWidth / next.localWidth)
-                assertEquals(old.tileHeight / old.localHeight, next.tileHeight / next.localHeight)
-                assertEquals(old, next.copy(localWidth = old.localWidth, localHeight = old.localHeight,
-                    tileWidth = old.tileWidth, tileHeight = old.tileHeight))
-                for (width in listOf(1, 7, 8, 9, 17, 33)) {
-                    for (height in listOf(1, 7, 8, 9, 13, 35)) {
+            assertEquals(8, original.size)
+            for ((index, pass) in original.withIndex()) {
+                val scaleX = if (index >= 6) 1 else if (key.startsWith("artcnn32")) 4 else 2
+                val scaleY = if (index >= 6) 1 else 2
+                assertEquals(12, pass.localWidth)
+                assertEquals(16, pass.localHeight)
+                assertEquals(12 * scaleX, pass.tileWidth)
+                assertEquals(16 * scaleY, pass.tileHeight)
+                assertTrue(media3ComputeShader(pass).contains("layout(local_size_x = 12, local_size_y = 16"))
+                for (width in listOf(1, 11, 12, 13, 17, 33)) {
+                    for (height in listOf(1, 15, 16, 17, 19, 35)) {
                         val visited = IntArray(width * height)
-                        for (gy in 0 until (height - 1) / 8 + 1)
-                            for (gx in 0 until (width - 1) / 8 + 1)
-                                for (ly in 0 until 8) for (lx in 0 until 8) {
-                                    val x = gx * 8 + lx
-                                    val y = gy * 8 + ly
-                                    if (x < width && y < height) visited[y * width + x]++
-                                }
+                        for (gy in 0 until (height - 1) / pass.tileHeight + 1)
+                            for (gx in 0 until (width - 1) / pass.tileWidth + 1)
+                                for (ly in 0 until pass.localHeight) for (lx in 0 until pass.localWidth)
+                                    for (dy in 0 until scaleY) for (dx in 0 until scaleX) {
+                                        val x = gx * pass.tileWidth + lx * scaleX + dx
+                                        val y = gy * pass.tileHeight + ly * scaleY + dy
+                                        if (x < width && y < height) visited[y * width + x]++
+                                    }
                         assertTrue(visited.all { it == 1 })
                     }
                 }
             }
-            val malformed = original.toMutableList()
-            malformed[0] = malformed[0].copy(tileWidth = 13)
-            assertNull(media3ArtCnnCompactPasses(malformed))
         }
     }
 

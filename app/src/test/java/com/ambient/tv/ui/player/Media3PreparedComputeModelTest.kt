@@ -78,16 +78,13 @@ class Media3PreparedComputeModelTest {
                 pass.copy(source = "", sharedMemoryBytes = expectedShared[index])
             }, prepared.passes)
             if (key in MEDIA3_ARTCNN_SCALERS) {
-                val compact = requireNotNull(media3PrepareComputeModel(
-                    requireNotNull(media3ArtCnnCompactPasses(original))))
-                assertEquals(listOf(400L) + List(6) {
-                    if (key.startsWith("artcnn32")) 12800L else 6400L
-                } + listOf(0L), compact.passes.map { it.sharedMemoryBytes })
                 val limits = Media3NeuralLimits(4096, 8, 1, 128, 128, 1, 192, 65535, 65535, 1, 16384)
                 assertEquals(!key.startsWith("artcnn32"), media3NeuralModelFits(prepared.passes, limits))
-                assertTrue(media3NeuralModelFits(compact.passes, limits))
-                // The unchanged depth-to-space stage still needs 192 invocations.
-                assertTrue(!media3NeuralModelFits(compact.passes, limits.copy(invocations = 128)))
+                val requiredShared = expectedShared.maxOrNull()!!.toInt()
+                val exact = limits.copy(sharedMemoryBytes = requiredShared)
+                assertTrue(media3NeuralModelFits(prepared.passes, exact))
+                assertTrue(!media3NeuralModelFits(prepared.passes, exact.copy(sharedMemoryBytes = requiredShared - 1)))
+                assertTrue(!media3NeuralModelFits(prepared.passes, exact.copy(invocations = 191)))
             }
             assertEquals(original.map(::media3ComputeShader), prepared.sources)
             assertEquals(prepared.sources.sumOf { it.length.toLong() }, prepared.sourceChars)
