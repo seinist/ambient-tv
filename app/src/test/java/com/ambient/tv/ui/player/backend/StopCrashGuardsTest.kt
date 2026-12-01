@@ -88,6 +88,17 @@ class StopCrashGuardsTest {
         assertTrue(detach.contains("rememberTrackSelection()"))
         val configure = vlc.substringAfter("private fun configurePlayer()").substringBefore("appliedAudioDevice = null")
         assertTrue(configure.indexOf("audioSelectionIntent.remember") in 0 until configure.indexOf("cancelAudioTrackCheck()"))
+        val restart = vlc.substringAfter("private fun restartAfterStop(").substringBefore("private fun prepare(")
+        assertTrue(restart.indexOf("rememberTrackSelection()") in 0 until restart.indexOf("restartStop = stop"))
+        assertTrue(vlc.contains("if (nativeMediaOpened) rememberTrackSelection()\n        player.media = media"))
+        val options = vlc.substringAfter("private fun applyAudioLiveOptions()").substringBefore("fun attach(")
+        assertTrue(options.contains("nativeMediaOpened && (pendingAudioTrackId != null || audioSelectionIntent.deferred != null)"))
+        val request = vlc.substringAfter("private fun requestAudioTrackSelection(").substringBefore("fun selectAudioTrack(")
+        val confirm = request.indexOf("audioSelectionIntent.acknowledge")
+        val discover = request.indexOf("refreshSelectedAudioCodec(selected)", confirm)
+        val recheck = request.indexOf("!nativeCommandsBlocked() && player === selectedPlayer && !openingOrRestarting", discover)
+        val apply = request.indexOf("applyAudioLiveOptions()", recheck)
+        assertTrue(confirm >= 0 && discover > confirm && recheck > discover && apply > recheck)
     }
 
     @Test fun vlcTransportAndDiagnosticsRespectTheCompleteNativeOwnershipGate() {
