@@ -576,7 +576,8 @@ fun PlaybackSessionContent(
     SideEffect {
         if (BackgroundPlaybackSession.snapshot.value.metadata?.route == activeMetadata.route) {
             acquired = true
-            BackgroundPlaybackSession.updateMetadata(activeMetadata)
+            // StateFlow already conflates equal metadata; avoid constructing that copy at all.
+            BackgroundPlaybackSession.refreshMetadata(activeMetadata)
         }
     }
 }
