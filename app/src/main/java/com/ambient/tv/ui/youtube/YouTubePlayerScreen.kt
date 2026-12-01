@@ -1241,7 +1241,7 @@ private fun YouTubeMedia3Playback(
             ),
         )
         val ytPlan = ytAudio?.outputPlan()
-        LaunchedEffect(ytPlan?.needsMpv, ytPlan?.mode) {
+        LaunchedEffect(player, playback.uri, ytPlan?.needsMpv, ytPlan?.mode) {
             if (ytPlan?.needsMpv == true && BackgroundPlaybackSession.tryAudioRedirect(Media3PlaybackHandle.forPlayer(player), playback.uri)) {
                 onRenderer("mpv", player.currentPosition.coerceAtLeast(0L), false)
             }
