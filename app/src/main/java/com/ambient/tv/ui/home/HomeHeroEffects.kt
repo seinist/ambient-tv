@@ -43,6 +43,9 @@ internal fun Modifier.fancyHeroAmbient(
     val spread = radiusScale.coerceIn(0.72f, 1.32f)
     val cool = lerp(color, Color(0xFF79AFFF), 0.55f)
     val warm = lerp(color, Color(0xFFFFD394), 0.65f)
+    // Color-space interpolation is invariant across all stars and phase frames until this
+    // draw cache is invalidated by an artwork accent change.
+    val starTint = if (style == HomeHeroStyle.STARDUST) lerp(warm, Color.White, 0.5f) else null
     val ribbons = if (style == HomeHeroStyle.AURORA) List(4) { index ->
         val tint = when (index) {
             0 -> color
@@ -266,6 +269,7 @@ internal fun Modifier.fancyHeroAmbient(
                 }
                 HomeHeroStyle.STARDUST -> {
                     val stars = if (motionStrength < 0.5f) 14 else 26
+                    val tint = checkNotNull(starTint)
                     repeat(stars) { index ->
                         val seed = index * 0.618034f
                         val x = width * (0.04f + (seed % 1f) * 0.92f)
@@ -273,7 +277,7 @@ internal fun Modifier.fancyHeroAmbient(
                         val glow = 0.5f + 0.5f * sin(((t * 3f + seed * 2f) * PI)).toFloat()
                         val radius = (1f + index % 2 * 0.8f) * density
                         drawCircle(Color.White.copy(alpha = 0.03f * glow * strength), radius * 3f, Offset(x, y))
-                        drawCircle(lerp(warm, Color.White, 0.5f).copy(alpha = (0.06f + glow * 0.22f) * strength), radius, Offset(x, y))
+                        drawCircle(tint.copy(alpha = (0.06f + glow * 0.22f) * strength), radius, Offset(x, y))
                     }
                 }
                 HomeHeroStyle.PROJECTOR -> {
