@@ -13,7 +13,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -126,16 +130,26 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        val autoAdvance = rule.mainClock.autoAdvance
-        try {
-            // performScrollTo repeats until layout acknowledges each ScrollBy action.
-            rule.mainClock.autoAdvance = true
-            rule.onNodeWithText(title).performScrollTo()
-        } finally {
-            rule.mainClock.autoAdvance = autoAdvance
-        }
+        val row = rule.onNodeWithText(title)
+        row.assertExists()
+        // The visible statistics sampler keeps scheduling frames. Enabling automatic
+        // advancement inside performScrollTo can spin until Robolectric exhausts its
+        // trace queue. Keep the fixture clock manual and bound actual touch scrolling.
         settle()
-        rule.onNodeWithText(title).assertIsDisplayed().performClick()
+        if (!row.isDisplayed()) {
+            val scroll = rule.onNode(hasScrollAction())
+            repeat(6) {
+                if (row.isDisplayed()) return@repeat
+                scroll.performTouchInput { swipeUp() }
+                settle()
+            }
+            repeat(6) {
+                if (row.isDisplayed()) return@repeat
+                scroll.performTouchInput { swipeDown() }
+                settle()
+            }
+        }
+        row.assertIsDisplayed().performClick()
     }
 
     private fun openDropCard() {
