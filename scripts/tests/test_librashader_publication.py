@@ -56,37 +56,6 @@ class LibrashaderPublicationTest(unittest.TestCase):
     def assert_clean(self):
         self.assertFalse(list(self.dest.parent.glob(".librashader-stage-*")))
 
-    def test_build_abi_preflight_is_literal_and_deduplicated(self):
-        script = Path(__file__).resolve().parents[1] / "build_librashader_android.sh"
-        prefix = script.read_text().split("\nROOT=", 1)[0]
-        env = dict(os.environ)
-        env.pop("CARGO_ENCODED_RUSTFLAGS", None)
-        abis = list(publication.ABI_HEADERS)
-        for abi in abis:
-            (self.root / abi).touch()  # A wildcard must not expand to these filenames.
-        for value, expected in (
-            ("", abis),
-            ("x86 x86_64 x86", ["x86", "x86_64"]),
-            ("arm64-v8a\n\tarmeabi-v7a arm64-v8a", abis[:2]),
-            ("arm64-v8a bad", None),
-            ("bad arm64-v8a", None),
-            ("*", None),
-            ("x86*", None),
-            (" \t\n", None),
-        ):
-            with self.subTest(value=value):
-                env["LIBRASHADER_ABIS"] = value
-                result = subprocess.run(
-                    ["bash", "-c", prefix + '\nprintf "%s\\n" "${abis[@]}"'],
-                    cwd=self.root, env=env, text=True, capture_output=True,
-                )
-                if expected is None:
-                    self.assertEqual(result.returncode, 2, result.stderr)
-                    self.assertEqual(result.stdout, "")
-                else:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(result.stdout.splitlines(), expected)
-
     def test_digest_bound_cache(self):
         self.assertTrue(self.cached())
         original = self.stamp.read_text()
@@ -150,6 +119,48 @@ class LibrashaderPublicationTest(unittest.TestCase):
         self.publish()
         self.assertTrue(self.cached())
 
+
+
+class LibrashaderAbiRequestTest(unittest.TestCase):
+    def test_preflight_validates_entire_request_without_globbing(self):
+        runner = Path(__file__).resolve().parents[1] / "build_librashader_android.sh"
+        # Run the actual entry preflight alone for successful requests; invalid
+        # requests also exercise the complete script before toolchain lookup.
+        prefix, separator, _ = runner.read_text().partition('ROOT="$(cd ')
+        self.assertTrue(separator)
+        defaults = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
+        cases = [
+            (None, defaults), ("", defaults),
+            ("x86 x86 arm64-v8a x86_64 arm64-v8a", ["x86", "arm64-v8a", "x86_64"]),
+            (" \tx86\narm64-v8a\t x86 \n", ["x86", "arm64-v8a"]),
+            ("x86_64", ["x86_64"]),
+            ("armeabi-v7a arm64-v8a", ["armeabi-v7a", "arm64-v8a"]),
+            *[(value, None) for value in (" ", "\t\n", "x86 bogus", "bogus x86",
+                                          "*", "x86*", "x86 ?86", "x86 [a-z]*",
+                                          "x86;echo", "x86 $(touch pwn)")],
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for abi in defaults:
+                (Path(tmp) / abi).touch()
+            for value, expected in cases:
+                with self.subTest(value=value):
+                    env = dict(os.environ)
+                    env.pop("CARGO_ENCODED_RUSTFLAGS", None)
+                    env.pop("LIBRASHADER_ABIS", None)
+                    if value is not None:
+                        env["LIBRASHADER_ABIS"] = value
+                    if expected is None:
+                        run = subprocess.run(["bash", str(runner)], cwd=tmp, env=env,
+                                             capture_output=True, text=True, timeout=10)
+                        self.assertNotEqual(run.returncode, 0)
+                        self.assertRegex(run.stderr, r"Unknown ABI|No librashader ABIs requested")
+                        self.assertEqual(run.stdout, "")
+                    else:
+                        run = subprocess.run(["bash", "-c", prefix + 'printf "%s\\n" "${abis[@]}"'],
+                                             cwd=tmp, env=env, capture_output=True, text=True, timeout=10)
+                        self.assertEqual(run.returncode, 0, run.stderr)
+                        self.assertEqual(run.stdout.splitlines(), expected)
+            self.assertFalse((Path(tmp) / "pwn").exists())
 
 if __name__ == "__main__":
     unittest.main()
