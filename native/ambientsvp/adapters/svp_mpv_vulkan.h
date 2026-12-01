@@ -692,7 +692,7 @@ static bool svp_vk_hdrplus_measured(struct mp_image *img,const AmbientSvpHdrResu
     }
     return false;
 }
-static bool svp_vk_eligible(struct mp_image *img)
+static bool svp_vk_eligible_mode(struct mp_image *img,int *mode_out)
 {
     if (!img || img->imgfmt!=IMGFMT_VULKAN || !img->hwctx
         || img->w<32 || img->h<32 || (img->w|img->h)&1
@@ -710,19 +710,25 @@ static bool svp_vk_eligible(struct mp_image *img)
     if (!fc || !fc->device_ctx || !fc->device_ref || !fc->hwctx
         || fc->device_ctx->type!=AV_HWDEVICE_TYPE_VULKAN
         || fc->format!=AV_PIX_FMT_VULKAN
-        || svp_vk_image_mode(img,fc->sw_format)<0
         || fc->width<img->w || fc->height<img->h)
         return false;
-    if ((fc->sw_format==AV_PIX_FMT_RGBA||fc->sw_format==AV_PIX_FMT_RGBAF16)!=(img->params.repr.sys==PL_COLOR_SYSTEM_RGB)) return false;
     int mode=svp_vk_image_mode(img,fc->sw_format);
+    if (mode<0) return false;
+    if ((fc->sw_format==AV_PIX_FMT_RGBA||fc->sw_format==AV_PIX_FMT_RGBAF16)!=(img->params.repr.sys==PL_COLOR_SYSTEM_RGB)) return false;
     bool hdr=img->params.color.transfer==PL_COLOR_TRC_PQ || img->params.color.transfer==PL_COLOR_TRC_HLG;
     if (svp_vk_hdr10plus(img) && (!mode || mode>=4 || img->params.color.transfer!=PL_COLOR_TRC_PQ)) return false;
     if ((!mode && (hdr || svp_vk_matrix(img)>3)) || (mode<4 && hdr && img->params.repr.sys!=PL_COLOR_SYSTEM_BT_2020_NC && !(mode==3 && img->params.repr.sys==PL_COLOR_SYSTEM_RGB))) return false;
     AVVulkanFramesContext *vfc=fc->hwctx;
-    return vfc->nb_layers==1 && vfc->tiling==VK_IMAGE_TILING_OPTIMAL
+    if (!(vfc->nb_layers==1 && vfc->tiling==VK_IMAGE_TILING_OPTIMAL
         && (vfc->usage&VK_IMAGE_USAGE_SAMPLED_BIT)
         && !(vfc->img_flags&VK_IMAGE_CREATE_PROTECTED_BIT)
-        && vfc->lock_frame && vfc->unlock_frame;
+        && vfc->lock_frame && vfc->unlock_frame)) return false;
+    if (mode_out) *mode_out=mode;
+    return true;
+}
+static bool svp_vk_eligible(struct mp_image *img)
+{
+    return svp_vk_eligible_mode(img,NULL);
 }
 
 /* Only empty AVFrame headers are cached; never keep a decoder or output
@@ -895,7 +901,8 @@ static bool svp_vk_sync_features(const AVVulkanDeviceContext *ctx)
 }
 static struct svp_vk_mpv *svp_vk_new(void *library,struct mp_image *img,double source,double target,const AmbientSvpQuality *quality)
 {
-    if (!library || !svp_vk_eligible(img) || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
+    int mode;
+    if (!library || !svp_vk_eligible_mode(img,&mode) || !(source>0 && target>source && target/source<=SVP_VK_PHASES))
         return NULL;
     struct svp_vk_mpv *s=calloc(1,sizeof(*s));
     if (!s) return NULL;
@@ -952,7 +959,7 @@ static struct svp_vk_mpv *svp_vk_new(void *library,struct mp_image *img,double s
     get_queue(s->device,&qi,&s->queue);
     if (!s->queue) goto fail;
     s->width=img->w;s->height=img->h;s->source_rate=source;s->target_rate=target;
-    s->mode=svp_vk_image_mode(img,fc->sw_format);
+    s->mode=mode;
     if (s->mode>=4) {
         if (!s->vkdev->device_features.features.shaderStorageImageExtendedFormats) goto fail;
         s->render_raw=dlsym(library,"ambient_svp_vk_render_raw");
@@ -1031,9 +1038,10 @@ static bool svp_vk_scene_open(struct svp_vk_mpv *s,void *lib,const struct mp_ima
 }
 static bool svp_vk_matches(struct svp_vk_mpv *s,struct mp_image *img)
 {
-    if (!svp_vk_eligible(img) || img->w!=(int)s->width || img->h!=(int)s->height) return false;
+    int mode;
+    if (!svp_vk_eligible_mode(img,&mode) || img->w!=(int)s->width || img->h!=(int)s->height) return false;
     AVHWFramesContext *fc=(AVHWFramesContext *)img->hwctx->data;
-    return fc->device_ctx==s->avdev && svp_vk_image_mode(img,fc->sw_format)==(int)s->mode;
+    return fc->device_ctx==s->avdev && mode==(int)s->mode;
 }
 static bool svp_vk_ref(AVFrame *frame,bool write,struct svp_vk_ref *out)
 {
