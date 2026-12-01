@@ -16,6 +16,12 @@ internal data class MoonlightDisplayResult(
     val mode: SupportedDisplayMode? = null, val hdr10: Boolean = false, val unavailable: Boolean = false,
 )
 
+/** A matching resolution/rate alone cannot confirm a required HDR-capable mode.
+ * System HDR restrictions and mode capability can change while HDMI settles.
+ */
+internal fun MoonlightDisplayResult.confirms(target: SupportedDisplayMode, requireHdr10: Boolean): Boolean =
+    mode?.key == target.key && (!requireHdr10 || hdr10)
+
 /** Own only this Activity's window preference, not the video or Libretro player's window. */
 internal class MoonlightDisplaySession(private val activity: Activity) {
     private var previousPreference: Int? = null
@@ -41,7 +47,8 @@ internal class MoonlightDisplaySession(private val activity: Activity) {
         val target = selectMoonlightDisplayMode(profile, DisplayRefreshRateMatcher.supportedModes(activity),
             original, handheld = !isTelevision(activity), allowed = allowed, requiredHdrType = hdr)
             ?: return baseline.copy(unavailable = true)
-        if (target.key == original.key) return baseline
+        val requiresHdr10 = hdr == Display.HdrCapabilities.HDR_TYPE_HDR10
+        if (target.key == original.key) return baseline.copy(unavailable = !baseline.confirms(target, requiresHdr10))
         previousPreference = activity.window.attributes.preferredDisplayModeId
         requestedMode = target
         val sent = runCatching {
@@ -50,7 +57,7 @@ internal class MoonlightDisplaySession(private val activity: Activity) {
         if (sent && awaitDisplayMode(activity, target.key, 3_500L)) {
             if (settleMs > 0) delay(settleMs.toLong())
             val actual = snapshot()
-            if (actual.mode?.key == target.key) return actual
+            if (actual.confirms(target, requiresHdr10)) return actual
         }
         // No repeated HDMI requests on a rejected mode; continue with confirmed physical output.
         restore()
