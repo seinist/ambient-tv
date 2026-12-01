@@ -721,12 +721,13 @@ fun ArtworkImage(
     var visibleFraction by remember(currentModel, headers, refreshRevision, address?.imageKey) { mutableStateOf<Float?>(null) }
     var focusRevision by remember(currentModel, headers, refreshRevision, address?.imageKey) { mutableStateOf<String?>(null) }
     val focusModel = (currentModel as? String)?.takeIf { focusCrop && contentScale == ContentScale.Crop }
-    val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, artworkHeadersForModel(focusModel, headers), visibleFraction, focusRevision) else null
+    val focus = if (focusModel != null) rememberArtworkFocusCrop(focusModel, effectiveHeaders,
+        visibleFraction, focusRevision, cacheOnly = cacheOnly) else null
     Box(modifier = if (focusCrop) modifier.onSizeChanged { containerSize = it } else modifier) {
         if (hasModel) {
             if (progressivePreview != null && showProgressiveArtworkPreview(loadAdmitted, loading, fadeBackground, failed)) {
                 ArtworkImage(progressivePreview, title, Modifier.matchParentSize(), contentScale,
-                    alignment = alignment, crossfadeOnLoad = false)
+                    alignment = alignment, crossfadeOnLoad = false, cacheOnly = cacheOnly)
             } else if (loadAdmitted && placeholder && (loading || fadeBackground)) PulsingArtworkPlaceholder()
             if (request != null) com.ambient.tv.ui.display.HdrArtworkImage(
                 model = request,
