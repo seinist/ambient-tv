@@ -26,6 +26,7 @@
 #include "svp_ahb_field_reference.h"
 #include "svp_avframe_reuse.h"
 #include "svp_vk_job_views.h"
+#include "svp_mc_acquire_match.h"
 #include <libavutil/sha.h>
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersrc.h>
@@ -101,6 +102,10 @@ static unsigned svp_mc_reap(struct svp_mc_state *s)
         } else n++;
     }
     return n;
+}
+static void svp_mc_backpressure(void *context)
+{
+    svp_mc_reap(context);
 }
 static void svp_mc_sleep(void)
 {
@@ -723,20 +728,10 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // Both operations must succeed before releasing the decoder picture.
     if (av_frame_ref(retained,out)<0 || av_frame_copy_props(out,src)<0) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
-    AmbientSvpMediaInfo info;
-    for (int i=0;i<200;i++) {
-        int got=s->acquire(s->reader,&frame);
-        if (got<0) goto fail;
-        if (!got) {svp_mc_sleep();continue;}
-        if (s->frame_info(frame,&info)<0) goto fail;
-        if (info.timestamp_ns<0) goto fail;
-        if (info.timestamp_ns<expected-tolerance) {
-            s->discard(frame);frame=NULL;continue;
-        }
-        if (info.timestamp_ns>expected+tolerance || info.width!=s->width || info.height!=s->height ||
-            (s->certified_fields && (info.crop_top&3))) goto fail;
-        break;
-    }
+    // AImageReader max-acquired is transient backpressure, not a bad picture.
+    // Reap retired imports before retrying; no queue/frame lock is held here.
+    frame=svp_mc_acquire_match(s->reader,s->acquire,s->frame_info,s->discard,
+        svp_mc_backpressure,s,svp_mc_sleep,200,expected,tolerance,s->width,s->height,s->certified_fields);
     if (!frame) goto fail;
     v->lock_frame(fc,vkf);
     AmbientSvpAhbDestination dest={vkf->img[0],view,vkf->sem[0],vkf->sem_value[0],vkf->layout[0],
