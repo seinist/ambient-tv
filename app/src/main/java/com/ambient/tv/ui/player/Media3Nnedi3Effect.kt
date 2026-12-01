@@ -117,6 +117,8 @@ internal class Media3Nnedi3Effect(
     private val key: String,
     private val outputWidth: Int,
     private val outputHeight: Int,
+    // Keep an explicit reference path for the same-device GPU parity audit.
+    private val preferSingleChannel: Boolean = true,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight) ==
@@ -137,7 +139,7 @@ internal class Media3Nnedi3Effect(
             throw VideoFrameProcessingException("Invalid NNEDI3 model " + key)
         val stages = media3Nnedi3Stages(text)
             ?: throw VideoFrameProcessingException("Unrecognized NNEDI3 hooks " + key)
-        return Media3Nnedi3Program(stages, outputWidth, outputHeight)
+        return Media3Nnedi3Program(stages, outputWidth, outputHeight, preferSingleChannel)
     }
 }
 
@@ -145,6 +147,7 @@ private class Media3Nnedi3Program(
     stages: List<Media3Nnedi3Stage>,
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val preferSingleChannel: Boolean,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
     private val shaderResources = Media3ShaderResources()
     private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
@@ -197,10 +200,19 @@ void main() {
         try {
             val capabilities = media3CurrentGlCapabilities()
             es3 = capabilities.es3
-            targets += owner.acquire({ media3Intermediate(width, height, false, capabilities) }, Media3Intermediate::release)       // predict missing Y rows
-            targets += owner.acquire({ media3Intermediate(width, height * 2, false, capabilities) }, Media3Intermediate::release)   // interleaved Y
-            targets += owner.acquire({ media3Intermediate(width, height * 2, false, capabilities) }, Media3Intermediate::release)   // predict missing X columns
-            targets += owner.acquire({ media3Intermediate(width * 2, height * 2, false, capabilities) }, Media3Intermediate::release) // interleaved X
+            // The pinned LUMA hooks only consume red: inference reads .x, the
+            // combine passes forward a sample unchanged, and composition reads .r.
+            // R16F retains the exact red precision and filtering contract, while
+            // dropping the three channels that no downstream consumer observes.
+            // If unavailable, keep the same RGBA16F / RGBA8 allocation policy.
+            fun allocate(w: Int, h: Int) = owner.acquire({
+                if (preferSingleChannel) media3NeuralLumaIntermediate(w, h, allowCompatibleFallback = true)
+                else media3Intermediate(w, h, false, capabilities)
+            }, Media3Intermediate::release)
+            targets += allocate(width, height)         // predict missing Y rows
+            targets += allocate(width, height * 2)     // interleaved Y
+            targets += allocate(width, height * 2)     // predict missing X columns
+            targets += allocate(width * 2, height * 2) // interleaved X
             programs.forEachIndexed { i, program ->
                 val sourceHeight = if (i < 2) height else height * 2
                 program.configure(width, sourceHeight, if (i < 2) 1f else 0f)

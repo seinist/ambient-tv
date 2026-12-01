@@ -3,6 +3,7 @@ package com.ambient.tv.ui.player
 import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.data.local.Nnedi3QualityCatalog
 import com.ambient.tv.data.local.VideoImageCatalog
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,6 +35,25 @@ class Media3Nnedi3Test {
         assertTrue(media3Nnedi3Fragment(stages[1]).contains("nnedi3_int_texOff"))
         assertTrue(media3Nnedi3Fragment(stages[3]).contains("uniform sampler2D uPredict;"))
         assertTrue(NNEDI3_VERTEX_ES3.contains("in vec4 aFramePosition;"))
+    }
+
+    @Test fun pinnedModelsOnlyObserveLumaInTheFourIntermediateTargets() {
+        for (preset in Nnedi3QualityCatalog.presets) {
+            val stages = requireNotNull(media3Nnedi3Stages(
+                File("src/main/res/raw/${preset.bundledResourceName}.hook").readText()))
+            for ((index, stage) in stages.withIndex()) {
+                val samples = stage.source.lineSequence().filter { "HOOKED_texOff(" in it }.toList()
+                if (index % 2 == 0) {
+                    assertEquals(if (preset.window == "win8x6") 48 else 32, samples.size)
+                    assertTrue(samples.all { it.trimEnd().endsWith(".x;") })
+                    assertFalse(stage.source.contains("nnedi3_int_texOff("))
+                } else {
+                    assertEquals(listOf("return HOOKED_texOff(-dir);"), samples.map { it.trim() })
+                    assertEquals(listOf("return nnedi3_int_texOff(-dir);"),
+                        stage.source.lineSequence().filter { "nnedi3_int_texOff(" in it }.map { it.trim() }.toList())
+                }
+            }
+        }
     }
 
     @Test fun malformedOrMissingHooksAreRejected() {

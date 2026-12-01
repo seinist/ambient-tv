@@ -59,6 +59,51 @@ internal fun auditMedia3Nnedi3Shaders(context: Context, log: (String) -> Unit, f
             }
             log("PASS " + label + " real GLES shader, " + width + " to " + expected)
         }
+        // Compare both production graphs on the same nonuniform image, including
+        // odd geometry, colored edges, interpolation, and the original RGBA path.
+        fun compareLumaStorage(key: String) {
+            val width = 17
+            val height = 13
+            val outW = width * 2
+            val outH = height * 2
+            val input = GlUtil.createTexture(width, height, false)
+            textures += input
+            val bytes = ByteBuffer.allocateDirect(width * height * 4)
+            for (y in 0 until height) for (x in 0 until width) {
+                bytes.put(((x * 17 + y * 31) and 255).toByte())
+                bytes.put(((x * 43 + y * 11) and 255).toByte())
+                bytes.put(((x * 7 + y * 53) and 255).toByte())
+                bytes.put(255.toByte())
+            }
+            bytes.position(0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+            GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
+                GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
+            GlUtil.checkGlError()
+            val output = GlUtil.createTexture(outW, outH, false)
+            textures += output
+            val fbo = GlUtil.createFboForTexture(output)
+            fbos += fbo
+            fun render(singleChannel: Boolean): ByteArray {
+                val program = Media3Nnedi3Effect(key, outW, outH,
+                    preferSingleChannel = singleChannel).toGlShaderProgram(context, false) as BaseGlShaderProgram
+                try {
+                    val size = program.configure(width, height)
+                    check(size.width == outW && size.height == outH)
+                    GlUtil.focusFramebufferUsingCurrentContext(fbo, outW, outH)
+                    program.drawFrame(input, 0L)
+                    val readback = ByteBuffer.allocateDirect(outW * outH * 4)
+                    GLES20.glReadPixels(0, 0, outW, outH, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, readback)
+                    GlUtil.checkGlError()
+                    return ByteArray(outW * outH * 4).also { readback.position(0); readback.get(it) }
+                } finally {
+                    program.release()
+                }
+            }
+            check(render(false).contentEquals(render(true))) { "$key single-channel pixel parity failed" }
+            log("PASS $key single-channel candidate vs RGBA reference: ${outW}x$outH")
+        }
+
         try {
             val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
             val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
@@ -70,11 +115,16 @@ internal fun auditMedia3Nnedi3Shaders(context: Context, log: (String) -> Unit, f
             }
             execute("NNEDI3 16", Media3Nnedi3Effect("nnedi3_nns16", 32, 32), 16, 32)
             execute("NNEDI3 32", Media3Nnedi3Effect("nnedi3_nns32", 32, 32), 16, 32)
+            compareLumaStorage("nnedi3_nns16")
+            compareLumaStorage("nnedi3_nns32")
             if (full) {
                 execute("NNEDI3 64", Media3Nnedi3Effect("nnedi3_nns64", 32, 32), 16, 32)
                 execute("NNEDI3 128", Media3Nnedi3Effect("nnedi3_nns128", 32, 32), 16, 32)
                 execute("NNEDI3 256", Media3Nnedi3Effect("nnedi3_nns256", 32, 32), 16, 32)
                 execute("NNEDI3 256 win8x6", Media3Nnedi3Effect("nnedi3_nns256_win8x6", 32, 32), 16, 32)
+                for (key in listOf("nnedi3_nns64", "nnedi3_nns128", "nnedi3_nns256", "nnedi3_nns256_win8x6")) {
+                    compareLumaStorage(key)
+                }
             }
         } finally {
             programs.forEach { runCatching { it.release() } }
