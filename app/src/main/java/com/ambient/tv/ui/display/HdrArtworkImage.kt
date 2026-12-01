@@ -56,6 +56,13 @@ internal fun HdrArtworkImage(
     onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null,
     onError: ((AsyncImagePainter.State.Error) -> Unit)? = null,
 ) {
+    if (Build.VERSION.SDK_INT < 35) {
+        // Preserve the original Coil hot path on Android versions without UI HDR.
+        AsyncImage(model = model, contentDescription = contentDescription, imageLoader = imageLoader,
+            modifier = modifier, alignment = alignment, contentScale = contentScale,
+            onLoading = onLoading, onSuccess = onSuccess, onError = onError)
+        return
+    }
     val owner = rememberUpdatedState(LocalUiHdrState.current)
     val transform: (AsyncImagePainter.State) -> AsyncImagePainter.State = remember(owner) {
         { state ->

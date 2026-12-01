@@ -35,13 +35,13 @@ internal fun readHdrControlDisplayFacts(display: Display?): HdrControlDisplayFac
     if (display == null || !display.isValid) return HdrControlDisplayFacts()
     // Some vendor display implementations can fail between hotplug and the next callback.
     val caps = runCatching { display.hdrCapabilities }.getOrNull()
+    val types = com.ambient.tv.ui.display.enabledHdrTypesForDisplay(display, caps)
     return HdrControlDisplayFacts(
-        displayHdr = runCatching { display.isHdr }.getOrDefault(false),
+        displayHdr = types.isNotEmpty() && runCatching { display.isHdr }.getOrDefault(false),
         wideColor = runCatching { display.isWideColorGamut }.getOrDefault(false),
         ratio = readHdrControlRatio(display),
         peakNits = caps?.desiredMaxLuminance,
-        // HdrCapabilities reflects the enabled types rather than just the physical mode.
-        hdr10Supported = caps?.supportedHdrTypes?.contains(Display.HdrCapabilities.HDR_TYPE_HDR10) == true,
+        hdr10Supported = Display.HdrCapabilities.HDR_TYPE_HDR10 in types,
     )
 }
 

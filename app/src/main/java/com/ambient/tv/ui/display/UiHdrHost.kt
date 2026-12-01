@@ -331,7 +331,7 @@ internal fun uiHdrEligibility(window: Window, display: Display?, mode: String, s
         HdrStandard.DOLBY_VISION -> Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION
         null -> null
     }
-    return UiHdrEligibility(sdk, automatic, true, display.isHdr, display.isWideColorGamut,
+    return UiHdrEligibility(sdk, automatic, true, display.isHdr && types.isNotEmpty(), display.isWideColorGamut,
         sourceType != null && sourceType in types,
         if (display.isHdrSdrRatioAvailable) display.hdrSdrRatio else null,
         forced)

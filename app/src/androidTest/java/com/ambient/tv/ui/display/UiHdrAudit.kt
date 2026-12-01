@@ -190,6 +190,9 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
                 }
             }
             Thread.sleep(1_500)
+            // Color-patch tests are independent of whether the target is TV or handset.
+            if (android.os.Build.VERSION.SDK_INT >= 35) main { auditDirectArtworkShader() }
+            if (android.os.Build.VERSION.SDK_INT >= 36) main { auditLinearArtworkFilter() }
             if (!isTelevision(instrumentation.targetContext)) {
                 runHandheldHdrWindowProof(activity)
                 return
@@ -365,8 +368,6 @@ class UiHdrAudit(private val instrumentation: Instrumentation, private val log: 
             } finally {
                 main { activity.setContent {}; isolatedHdr.reset() }
             }
-            if (android.os.Build.VERSION.SDK_INT >= 35) main { auditDirectArtworkShader() }
-            if (android.os.Build.VERSION.SDK_INT >= 36) main { auditLinearArtworkFilter() }
             checkNativeConversionOptions()
             com.ambient.tv.ui.player.SdrHdrOutputAudit(instrumentation, log).run(activity)
             com.ambient.tv.ui.player.auditSdrHdrShader(log)
