@@ -179,7 +179,8 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
         seekBy(deltaMs)
         osd.showSeekFeedback()
     }
-    val projectMBrowser = rememberProjectMBrowser(viewModel.projectmPresetCategoryKey)
+    val projectm by viewModel.projectmSettingsChanges.collectAsState(initial = viewModel.projectmSettings())
+    val projectMBrowser = rememberProjectMBrowser(projectm.categoryKey)
     CompositionLocalProvider(LocalProjectMBrowser provides projectMBrowser, LocalPlayerPanelNavigation provides panelNavigation) {
     Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocusRequester).onPreviewKeyEvent { event ->
         // Shared remote handling (PlayerOsdKeys) for music: −10 s / +30 s jumps, tracks for next/previous.
@@ -211,10 +212,10 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
             "spectrum" -> AudioPlaybackVisualizer(Modifier.fillMaxSize(), analyzer = viewModel.analyzer)
             "projectm" -> ProjectMVisualizer(
                 analyzer = viewModel.analyzer,
-                intervalSeconds = viewModel.projectmPresetIntervalSeconds,
-                transitionSeconds = viewModel.projectmTransitionSeconds,
-                qualityKey = viewModel.projectmQualityKey,
-                categoryKey = viewModel.projectmPresetCategoryKey,
+                intervalSeconds = projectm.intervalSeconds,
+                transitionSeconds = projectm.transitionSeconds,
+                qualityKey = projectm.qualityKey,
+                categoryKey = projectm.categoryKey,
                 showControls = false,
                 browser = projectMBrowser,
                 modifier = Modifier.fillMaxSize(),
