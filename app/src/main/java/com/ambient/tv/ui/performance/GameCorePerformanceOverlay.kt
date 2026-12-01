@@ -125,7 +125,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val transport by GameFrameTransportTelemetry.snapshot.collectAsState()
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
     var audioSample by remember(sessionKey) { mutableStateOf<GameAudioSample?>(null) }
-    val collectAudio by rememberUpdatedState(gameRequested && listOf("audioFormat", "audioQueue", "audioDrops").any { selection.shows(it) })
+    val collectAudio by rememberUpdatedState(gameRequested && listOf("audioFormat", "audioQueue", "audioDrops", "audioTiming").any { selection.shows(it) })
+    val collectAudioTiming by rememberUpdatedState(gameRequested && selection.shows("audioTiming"))
     var timing by remember(sessionKey) { mutableStateOf<CoreFrameIntervalStats?>(null) }
     var intervals by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var points by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
@@ -160,8 +161,13 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         var previous: GameCoreCounter? = null
         var bad = 0
         var good = 0
+        var timingEnabled = false
         try {
             while (isActive) {
+                if (timingEnabled != collectAudioTiming) {
+                    timingEnabled = collectAudioTiming
+                    runCatching { LibretroDroid.setGameAudioTimingEnabled(timingEnabled) }
+                }
                 val now = SystemClock.elapsedRealtime()
                 val counter = runCatching {
                     val raw = LibretroDroid.getCorePerformanceCounters()
@@ -208,6 +214,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 delay(interval)
             }
         } finally {
+            if (timingEnabled) runCatching { LibretroDroid.setGameAudioTimingEnabled(false) }
             runCatching { LibretroDroid.setCorePerformanceEnabled(false) }
         }
     }
@@ -264,6 +271,19 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             if (selection.shows("audioDrops")) {
                 Text(stringResource(R.string.game_audio_drops_line, audio.missingFrames, audio.droppedFrames,
                     audio.xruns?.toString() ?: unknown), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp)
+            }
+            if (selection.shows("audioTiming")) {
+                val delay = audio.estimatedSinkDelayMs?.let { stringResource(R.string.game_audio_ms_value, it) } ?: unknown
+                val ratio = audio.resampleRatio?.let { stringResource(R.string.game_audio_ratio_value, it) } ?: unknown
+                Text(stringResource(R.string.game_audio_timing_line, delay, ratio), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp)
+                audio.callbackTiming?.let { timing ->
+                    val p95 = timing.upperBoundMs(timing.p95Bucket)?.let { stringResource(R.string.game_audio_bound_value, it) }
+                        ?: stringResource(R.string.game_audio_overflow_value)
+                    val p99 = timing.upperBoundMs(timing.p99Bucket)?.let { stringResource(R.string.game_audio_bound_value, it) }
+                        ?: stringResource(R.string.game_audio_overflow_value)
+                    Text(stringResource(R.string.game_audio_callback_line, p95, p99, timing.count),
+                        color = Color.White, fontSize = 11.sp, lineHeight = 14.sp)
+                }
             }
         }
         if (selection.shows("speed")) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
