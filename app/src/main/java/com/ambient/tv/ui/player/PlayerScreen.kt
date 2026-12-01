@@ -451,6 +451,10 @@ private fun PlayerContent(
     }
 
 
+    // The engine may outlive its first item (gapless playback). A READY callback
+    // must use the current metadata rather than overwrite a newer duration with
+    // the state captured when this listener was first installed.
+    val latestState by androidx.compose.runtime.rememberUpdatedState(state)
     Media3VideoTrackGuard(exoPlayer, expectVideo = libraryVideoExpected(state.mediaType, state.videoCodec)) {
         if (viewModel.acceptsPlaybackEvents("media3"))
             viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
@@ -535,7 +539,8 @@ private fun PlayerContent(
                     exoPlayer.videoFormat?.let { format ->
                         requestDisplayMode(format.frameRate.takeIf { it > 0f } ?: 0f, format.width.takeIf { it > 0 }, format.height.takeIf { it > 0 })
                     }
-                    durationMs = (state.durationMs ?: exoPlayer.duration.takeIf { it > 0 }?.plus(state.timelineOffsetMs) ?: 0L)
+                    val current = latestState
+                    durationMs = (current.durationMs ?: exoPlayer.duration.takeIf { it > 0 }?.plus(current.timelineOffsetMs) ?: 0L)
                         .coerceAtLeast(0L)
                     Timber.d(
                         "Playing: decoded audioFormat=${exoPlayer.audioFormat} " +
@@ -646,16 +651,18 @@ private fun PlayerContent(
         }
     }
 
-    // The engine can outlive its first item (gapless music): read the current item's length.
-    val latestState by androidx.compose.runtime.rememberUpdatedState(state)
-    LaunchedEffect(exoPlayer, state.timelineOffsetMs) {
+    // A positive source duration is authoritative. React to metadata changes
+    // instead of waking the UI every 500 ms to assign the same value.
+    // Unknown/dynamic durations still use the existing bounded engine poll.
+    LaunchedEffect(exoPlayer, state.timelineOffsetMs, state.durationMs) {
+        val known = state.durationMs
+        if (known != null && known > 0) {
+            durationMs = known
+            return@LaunchedEffect
+        }
         while (isActive) {
-            val known = latestState.durationMs
-            if (known != null && known > 0) {
-                durationMs = known
-            } else if (exoPlayer.duration > 0) {
-                durationMs = exoPlayer.duration + latestState.timelineOffsetMs
-            }
+            val engineDuration = exoPlayer.duration
+            if (engineDuration > 0) durationMs = engineDuration + state.timelineOffsetMs
             delay(POSITION_REFRESH_INTERVAL_MS)
         }
     }
