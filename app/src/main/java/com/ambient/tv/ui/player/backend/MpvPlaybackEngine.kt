@@ -178,8 +178,9 @@ internal class MpvPlaybackEngine(
     private val networkCacheEnabled = mpvUsesNetworkCache(url, networkCache)
     private var appliedAudioGraph = ""
     private var appliedAc3Filter = false
-    /** True after the first non-empty audio-codec-name has been planned. */
-    private var observedAudioCodecApplied = false
+    /** Audio events are coalesced on the native worker; only a new source format replans. */
+    private var appliedAudioSource: List<String?>? = null
+    private var audioReplanPending = false
     val bitstreamPermitted: Boolean get() = audioSession.bitstreamPermitted
     private val displayHdrStandards = com.ambient.tv.ui.player.HdrSupport.displayStandards(context)
     // Software DV cannot drive a vendor DV surface; output a deliberately tone-mapped picture.
@@ -827,7 +828,7 @@ internal class MpvPlaybackEngine(
     fun applyAudioOptions() {
         if (released) return
         audioSession.sourceChannels = getPropertyDouble("audio-params/channel-count", 0.0).toInt().takeIf { it > 0 }
-        audioSession.refreshRoute(context, audioCodec())
+        audioSession.refreshRoute(context, getPropertyString("audio-codec-name") ?: audioCodec())
         val plan = audioSession.outputPlan()
         val raw = audioSession.options
         val dsp = audioSession.optionsForPcm()
@@ -2420,15 +2421,14 @@ internal class MpvPlaybackEngine(
         setProperty("vid", id?.toString() ?: "auto")
     }
     fun selectAudio(id: Int?) {
-        setProperty("aid", id?.toString() ?: "auto")
-        // A new track gets its own passthrough retry.
+        val selection = id?.toString() ?: "auto"
+        if (!trySetProperty("aid", selection)) return
+        fallbackTrackSelection = fallbackTrackSelection?.mapIndexed { index, value -> if (index == 0) selection else value }
+        // The actual decoder format is asynchronous. Wait for native acknowledgement,
+        // never re-plan against the outgoing track or a fixed timer.
         audioAoInitRetried = false
-        // aid changes audio-codec-name asynchronously. Re-plan once immediately and once after
-        // mpv has switched the decoder so passthrough/DSP/speed reflect the selected track.
-        applyAudioOptions()
-        workerHandler.postDelayed({
-            if (!released) applyAudioOptions()
-        }, 120L)
+        audioDroppedSinceNs = 0L
+        audioReplanPending = true
     }
     fun selectSubtitle(id: Int?) {
         val selection = id?.toString() ?: "no"
@@ -2654,10 +2654,23 @@ internal class MpvPlaybackEngine(
     fun audioCodec(): String? = if (isObserved("audio-codec-name")) (observed["audio-codec-name"] as? String)?.takeIf(String::isNotEmpty)
         else getPropertyString("audio-codec-name")
 
-    /** Re-plan once when mpv first reports a codec. Init often runs before that name exists. */
+    /** Called by both the native event pump and the existing codec discovery path. */
     fun noteAudioCodecName(codec: String?) {
-        if (observedAudioCodecApplied || codec.isNullOrBlank()) return
-        observedAudioCodecApplied = true
+        if (codec.isNullOrBlank()) return
+        audioReplanPending = true
+        replanObservedAudio()
+    }
+
+    private fun replanObservedAudio() {
+        if (!audioReplanPending || !fileReady || nativeCommandsBlocked()) return
+        val id = getPropertyString("current-tracks/audio/id")?.takeIf { it.isNotBlank() } ?: return
+        val codec = getPropertyString("audio-codec-name")?.takeIf { it.isNotBlank() } ?: return
+        val channels = getPropertyString("audio-params/channel-count") ?: return
+        val rate = getPropertyString("audio-params/samplerate") ?: return
+        val signature = listOf(id, codec, channels, rate, getPropertyString("audio-params/format"))
+        audioReplanPending = false
+        if (signature == appliedAudioSource) return
+        appliedAudioSource = signature
         applyAudioOptions()
     }
     fun videoSize(): String? {
@@ -2890,6 +2903,7 @@ internal class MpvPlaybackEngine(
             else -> null
         }
         if (name == "audio-codec-name" || name == "video-codec" || name == "hwdec-current") mediaInfoGeneration++
+        if (name == "audio-codec-name" || name == "aid") audioReplanPending = true
         // Observe even a short seek/cache pause which starts and ends between HDR polls.
         if (observed[name] == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
             conversionSampleStarted = 0L
@@ -2967,7 +2981,10 @@ internal class MpvPlaybackEngine(
             val event = MpvNativeBridge.nativePollEvent(handle)
             if (event == MPV_EVENT_FILE_LOADED || event == MPV_EVENT_END_FILE ||
                 event == MPV_EVENT_VIDEO_RECONFIG || event == MPV_EVENT_AUDIO_RECONFIG) mediaInfoGeneration++
-            if (event == MPV_EVENT_AUDIO_RECONFIG) logAudioOutput()
+            if (event == MPV_EVENT_AUDIO_RECONFIG) {
+                logAudioOutput()
+                audioReplanPending = true
+            }
             if (event != 0) _stateChanges.value++
             if (event == MPV_EVENT_PROPERTY_CHANGE) {
                 recordPropertyChange()
@@ -2975,6 +2992,7 @@ internal class MpvPlaybackEngine(
             }
             when (event) {
                 0 -> {
+                    replanObservedAudio()
                     refreshImageSource()
                     maybeStartHdrScenePass()
                     // mediacodec_embed cannot present software frames. MPV can drop an
@@ -3075,6 +3093,8 @@ internal class MpvPlaybackEngine(
                         return
                     }
                     fileReady = true
+                    appliedAudioSource = null
+                    audioReplanPending = true
                     deferredSeek.takePendingPosition()?.let(::seekTo)
                     if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore) {
                         pendingCpuDeinterlaceRestore = false
