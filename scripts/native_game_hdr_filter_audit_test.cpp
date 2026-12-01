@@ -259,6 +259,35 @@ void auditOutput(Audit& audit) {
             require(ambientShaderFallbacks==before,"xSaL optimization changed the requested filter");
         });
     }
+    // The RGB mask only classifies the three integer column ranges, so the
+    // optimized fragment need not explicitly floor its fragment coordinate.
+    // Reconstruct the prior expression in the actual signed-pack filter chain.
+    const auto lcd=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="pack/lcd-rgb-mask";});
+    require(lcd!=filters.end() && lcd->config.customPasses.size()==1,"missing LCD RGB mask pack filter");
+    auto lcdReference=lcd->config;
+    auto& lcdFragment=lcdReference.customPasses.at(0).fragment;
+    const std::string lcdPhase="mod(gl_FragCoord.x,3.0)";
+    const auto lcdOffset=lcdFragment.find(lcdPhase);
+    require(lcdOffset!=std::string::npos && lcdFragment.find(lcdPhase,lcdOffset+lcdPhase.size())==std::string::npos,
+        "LCD RGB mask must use the optimized phase expression");
+    lcdFragment.replace(lcdOffset,lcdPhase.size(),"mod(floor(gl_FragCoord.x),3.0)");
+    for(int white:{0,100,203,400}) {
+        audit.run("lcd-mask-phase",std::to_string(white),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),lcdReference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),lcd->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:xsalSamples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                expectBorders("LCD mask reference / "+sample.name);
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);const auto actual=readImage();
+                expectBorders("LCD mask optimized / "+sample.name);
+                require(expected==actual,"LCD mask phase full-frame parity / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"LCD mask optimization changed the requested filter");
+        });
+    }
     std::printf("AUDIT: GLES%d SDR/HDR parity complete for 36 filters and %zu intensity variants\n",
         audit.version,variants().size()-36);
 }
