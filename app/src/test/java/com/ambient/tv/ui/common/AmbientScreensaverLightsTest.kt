@@ -5,9 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -37,15 +37,16 @@ import org.robolectric.annotation.GraphicsMode
 class AmbientScreensaverLightsTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun translatedShaderMatchesOriginalGeometryAcrossPhaseAndBrightness() {
+    @Test fun cachedStaticResourcesMatchOriginalGeometryAcrossPhaseAndBrightness() {
         val phase = mutableFloatStateOf(0f)
         val brightness = mutableFloatStateOf(1f)
+        val reference = mutableStateOf(true)
         val primary = Color(0xFFBD87F1)
         val secondary = Color(0xFF31CAA6)
         rule.setContent {
             val b = brightness.floatValue
-            Row {
-                Canvas(Modifier.size(180.dp, 100.dp).background(Color.Black).testTag("reference")) {
+            Box {
+                if (reference.value) Canvas(Modifier.size(180.dp, 100.dp).background(Color.Black).testTag("reference")) {
                     val t = phase.floatValue
                     drawRect(Color(0xFF080B10).copy(alpha = b))
                     val p1 = Offset(size.width * (0.28f + 0.14f * sin(t)), size.height * (0.42f + 0.18f * cos(t)))
@@ -66,20 +67,23 @@ class AmbientScreensaverLightsTest {
                     ), radius = r2, center = p2)
                     drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.40f)))
                 }
-                Box(Modifier.size(180.dp, 100.dp).background(Color.Black).testTag("candidate")
+                else Box(Modifier.size(180.dp, 100.dp).background(Color.Black).testTag("candidate")
                     .ambientScreensaverLights(primary, secondary, b) { phase.floatValue })
             }
         }
         for (b in listOf(1f, 0.55f, 0.2f)) for (t in listOf(0f, 0.75f, 2.5f, 5.7f)) {
-            rule.runOnIdle { phase.floatValue = t; brightness.floatValue = b }
+            // Rasterizer dithering can depend on absolute screen coordinates. Compare
+            // both implementations at the same origin and phase, not adjacent canvases.
+            rule.runOnIdle { phase.floatValue = t; brightness.floatValue = b; reference.value = true }
             val a = rule.onNodeWithTag("reference").captureToImage().toPixelMap()
+            rule.runOnIdle { reference.value = false }
             val c = rule.onNodeWithTag("candidate").captureToImage().toPixelMap()
             assertEquals(a.width, c.width)
             assertEquals(a.height, c.height)
             for (y in 0 until a.height) for (x in 0 until a.width) {
                 val first = a[x, y]
                 val second = c[x, y]
-                // One/two channel quantization steps are allowed for shader matrix rounding.
+                // Retain the original strict per-channel quantization tolerance.
                 assertTrue("brightness=$b phase=$t pixel ($x,$y): $first vs $second",
                     abs(first.red - second.red) <= 2.01f / 255f &&
                     abs(first.green - second.green) <= 2.01f / 255f &&
