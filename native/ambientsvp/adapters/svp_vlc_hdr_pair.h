@@ -50,12 +50,11 @@ static inline void ambient_svp_scene_config_abort(struct ambient_svp_scene_confi
     FILE *f=fopen(path,"wb");
     if(f)fclose(f);
 }
+struct ambient_svp_pair_batch;
 struct ambient_svp_pair {
     picture_t *a,*b,*past,*future;
     uint64_t a_id,b_id,past_id,future_id;
     float phase;
-    // The filter knows the entire immutable phase group before publishing
-    // any picture. The display can pre-submit measured HDR phases safely.
     uint64_t group_first;
     unsigned phase_slot,phase_count;
     float group_phases[8];
@@ -63,41 +62,64 @@ struct ambient_svp_pair {
     struct ambient_svp_scene_config *scene;
     uint64_t scene_index,scene_pair_end;
     bool scene_final;
+    struct ambient_svp_pair_batch *batch;
 };
-static inline void ambient_svp_pair_free(void *opaque)
+// One backing allocation owns all source leases and immutable phase records.
+// Each ancillary keeps an independent reference, including after seek/flush.
+struct ambient_svp_pair_batch {
+    atomic_uint refs;
+    unsigned count;
+    struct ambient_svp_pair phases[];
+};
+static inline void ambient_svp_pair_batch_release(struct ambient_svp_pair_batch *batch)
 {
-    struct ambient_svp_pair *p=opaque;
+    if(!batch||atomic_fetch_sub_explicit(&batch->refs,1,memory_order_acq_rel)!=1)return;
+    const struct ambient_svp_pair *p=&batch->phases[0];
     picture_Release(p->a);picture_Release(p->b);
     if(p->past)picture_Release(p->past);
     if(p->future)picture_Release(p->future);
     ambient_svp_scene_config_release(p->scene);
-    free(p);
+    free(batch);
 }
-static inline bool ambient_svp_attach_pair(picture_t *out,picture_t *a,picture_t *b,
-    uint64_t ai,uint64_t bi,float phase,const AmbientSvpQuality *quality,
-    picture_t *past,uint64_t past_id,picture_t *future,uint64_t future_id)
+static inline void ambient_svp_pair_free(void *opaque)
 {
-    if(!out||!a||!b||!quality||!ai||!bi||!isfinite(phase)||phase<0.f||phase>1.f)return false;
-    struct ambient_svp_pair *p=malloc(sizeof(*p));
-    if(!p)return false;
-    *p=(struct ambient_svp_pair){.a=picture_Hold(a),.b=picture_Hold(b),.a_id=ai,.b_id=bi,.phase=phase,.quality=*quality};
+    struct ambient_svp_pair *p=opaque;
+    ambient_svp_pair_batch_release(p->batch);
+}
+static inline struct ambient_svp_pair_batch *ambient_svp_pair_batch_new(
+    picture_t *a,picture_t *b,uint64_t ai,uint64_t bi,const AmbientSvpQuality *quality,
+    picture_t *past,uint64_t past_id,picture_t *future,uint64_t future_id,
+    struct ambient_svp_scene_config *scene,uint64_t first,const float phases[8],unsigned count,bool final)
+{
+    if(!a||!b||!quality||!ai||!bi||!phases||!count||count>8||first>UINT64_MAX-count)return NULL;
+    for(unsigned i=0;i<count;i++)if(!isfinite(phases[i])||phases[i]<0.f||phases[i]>1.f)return NULL;
+    struct ambient_svp_pair_batch *batch=malloc(sizeof(*batch)+count*sizeof(batch->phases[0]));
+    if(!batch)return NULL;
+    atomic_init(&batch->refs,1);batch->count=count;
+    struct ambient_svp_pair p={.a=picture_Hold(a),.b=picture_Hold(b),.a_id=ai,.b_id=bi,
+        .quality=*quality,.scene=scene,.group_first=first,.phase_count=count,.batch=batch};
     if(past&&future&&past_id&&future_id){
-        p->past=picture_Hold(past);p->future=picture_Hold(future);
-        p->past_id=past_id;p->future_id=future_id;
+        p.past=picture_Hold(past);p.future=picture_Hold(future);
+        p.past_id=past_id;p.future_id=future_id;
     }
+    ambient_svp_scene_config_hold(scene);
+    memcpy(p.group_phases,phases,count*sizeof(*phases));
+    for(unsigned i=0;i<count;i++){
+        p.phase=phases[i];p.phase_slot=i;
+        if(scene){p.scene_index=first+i;p.scene_pair_end=first+count;p.scene_final=final&&i+1==count;}
+        batch->phases[i]=p;
+    }
+    return batch;
+}
+static inline bool ambient_svp_attach_batch_phase(picture_t *out,struct ambient_svp_pair_batch *batch,unsigned slot)
+{
+    if(!out||!batch||slot>=batch->count)return false;
+    struct ambient_svp_pair *p=&batch->phases[slot];
+    atomic_fetch_add_explicit(&batch->refs,1,memory_order_relaxed);
     struct vlc_ancillary *anc=vlc_ancillary_CreateWithFreeCb(p,AMBIENT_SVP_PAIR_ID,ambient_svp_pair_free);
     if(!anc){ambient_svp_pair_free(p);return false;}
     int rc=picture_AttachAncillary(out,anc);
     vlc_ancillary_Release(anc);
     return rc==VLC_SUCCESS;
-}
-static inline bool ambient_svp_attach_scene(picture_t *out,struct ambient_svp_scene_config *c,uint64_t index,bool final)
-{
-    if(!c)return true;
-    struct vlc_ancillary *anc=picture_GetAncillary(out,AMBIENT_SVP_PAIR_ID);
-    if(!anc)return false;
-    struct ambient_svp_pair *p=vlc_ancillary_GetData(anc);
-    if(!p||p->scene)return false;
-    ambient_svp_scene_config_hold(c);p->scene=c;p->scene_index=index;p->scene_final=final;return true;
 }
 #endif

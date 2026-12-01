@@ -131,6 +131,8 @@ static picture_t *svp_hdr_filter(filter_t *f,picture_t *pic)
     if(delta<=0||fabs(delta-expected)>fmax(3000.0,expected*.25))return svp_hdr_fallback(s,pic);
     uint64_t next=s->tick;
     picture_t *head=NULL,**tail=&head;
+    struct ambient_svp_pair_batch *batch=NULL;
+    vlc_tick_t times[8];float phases[8]={0};
     unsigned count=0;
     while(next<UINT64_C(1000000000)){
         vlc_tick_t time=s->origin+VLC_TICK_FROM_US(llround((double)next*1000000.0/s->target));
@@ -139,36 +141,21 @@ static picture_t *svp_hdr_filter(filter_t *f,picture_t *pic)
         if(time>=end-(s->scene?VLC_TICK_FROM_US(1):0))break;
         double phase=(double)(time-s->previous->date)/(double)(end-s->previous->date);
         if(count==8||phase<-.25||phase>1.)goto fail;
-        picture_t *out=picture_Clone(s->previous);
-        if(!out)goto fail;
-        if(!ambient_svp_attach_pair(out,s->previous,center?center:s->previous,s->previous_id,center_id,
-            (float)fmax(0.,phase),&s->quality,extended?s->older:NULL,s->older_id,extended?pic:NULL,id)){
-            picture_Release(out);goto fail;
-        }
-        if(!ambient_svp_attach_scene(out,s->scene,next,false)){picture_Release(out);goto fail;}
-        out->date=time;out->p_next=NULL;
-        *tail=out;tail=&out->p_next;next++;count++;
+        times[count]=time;phases[count++]=(float)fmax(0.,phase);next++;
     }
     if(!count)goto fail;
-    float phases[8]={0};
-    unsigned slot=0;
-    for(picture_t *out=head;out;out=out->p_next){
-        struct vlc_ancillary *anc=picture_GetAncillary(out,AMBIENT_SVP_PAIR_ID);
-        struct ambient_svp_pair *pair=anc?vlc_ancillary_GetData(anc):NULL;
-        if(!pair||slot>=count)goto fail;
-        phases[slot++]=pair->phase;
+    batch=ambient_svp_pair_batch_new(s->previous,center?center:s->previous,s->previous_id,center_id,
+        &s->quality,extended?s->older:NULL,s->older_id,extended?pic:NULL,id,
+        s->scene,s->tick,phases,count,!pic&&!center);
+    if(!batch)goto fail;
+    for(unsigned slot=0;slot<count;slot++){
+        picture_t *out=picture_Clone(s->previous);
+        if(!out)goto fail;
+        if(!ambient_svp_attach_batch_phase(out,batch,slot)){picture_Release(out);goto fail;}
+        out->date=times[slot];out->p_next=NULL;
+        *tail=out;tail=&out->p_next;
     }
-    if(slot!=count)goto fail;
-    slot=0;
-    for(picture_t *out=head;out;out=out->p_next){
-        struct ambient_svp_pair *pair=vlc_ancillary_GetData(picture_GetAncillary(out,AMBIENT_SVP_PAIR_ID));
-        pair->group_first=s->tick;pair->phase_slot=slot++;pair->phase_count=count;
-        memcpy(pair->group_phases,phases,sizeof(phases));
-        if(s->scene){
-            pair->scene_pair_end=next;
-            pair->scene_final=!pic&&!center&&!out->p_next;
-        }
-    }
+    ambient_svp_pair_batch_release(batch);batch=NULL;
     if(extended){
         if(s->older)picture_Release(s->older);
         s->older=s->previous;s->older_id=s->previous_id;
@@ -184,10 +171,13 @@ static picture_t *svp_hdr_filter(filter_t *f,picture_t *pic)
     }
     if(!pic){
         if(s->scene)atomic_store(&s->scene->ended,true);
+        if(s->older)picture_Release(s->older);
+        s->older=NULL;s->older_id=s->lookahead_id=0;
         s->tick=s->previous_id=0;
     }
     return head;
 fail:
+    ambient_svp_pair_batch_release(batch);
     while(head){picture_t *nextpic=head->p_next;head->p_next=NULL;picture_Release(head);head=nextpic;}
     return svp_hdr_fallback(s,pic);
 }
