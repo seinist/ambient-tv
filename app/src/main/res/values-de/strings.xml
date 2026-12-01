@@ -56,9 +56,6 @@
     <string name="nav_settings">Einstellungen</string>
     <string name="nav_menu">Menü</string>
     <string name="nav_opens_submenu">öffnet Untermenü</string>
-    <string name="sidebar_hidden_now">derzeit ausgeblendet</string>
-    <string name="sidebar_divider_add">Trenner darunter einfügen</string>
-    <string name="sidebar_divider_remove">Trenner darunter entfernen</string>
     <string name="nav_configuration">Konfiguration</string>
     <string name="nav_files">Dateien</string>
     <string name="nav_system_settings">%1$s konfigurieren</string>
@@ -1228,12 +1225,20 @@
     <string name="sidebar_customize">Menü bearbeiten</string>
     <string name="sidebar_manage_menu">Menü verwalten</string>
     <string name="sidebar_entry_order_hint">Reihenfolge und Trennlinien.</string>
-    <string name="sidebar_order_hint">Reihenfolge, Namen und Trennlinien. Leer = Standardname.</string>
+    <string name="sidebar_order_hint">So sieht dein Menü aus. Änderungen werden sofort gespeichert.</string>
     <string name="sidebar_customize_name">Anzeigename</string>
-    <string name="sidebar_customize_selected">Ausgewähltes System</string>
-    <string name="sidebar_customize_position">Position %1$d</string>
+    <string name="sidebar_customize_position">Platz %1$d von %2$d</string>
     <string name="sidebar_move_up">Nach oben</string>
     <string name="sidebar_move_down">Nach unten</string>
+    <string name="sidebar_move">Verschieben</string>
+    <string name="sidebar_divider_below">Trennlinie darunter</string>
+    <string name="sidebar_name_reset">Name zurücksetzen auf „%1$s“</string>
+    <string name="sidebar_order_keys_hint">▲▼ Eintrag wählen · OK verschieben · Zurück fertig</string>
+    <string name="sidebar_moving_hint">▲▼ einen Platz weiter · OK hier ablegen · Zurück abbrechen</string>
+    <string name="sidebar_status_offline_title">Server offline</string>
+    <string name="sidebar_status_offline_body">Bleibt im Menü mit Punkt am Symbol. Platz und Name lassen sich trotzdem ändern.</string>
+    <string name="sidebar_status_hidden_title">Gerade nicht im Menü</string>
+    <string name="sidebar_status_hidden_body">Erscheint wieder an diesem Platz, sobald Inhalte verfügbar sind.</string>
     <string name="image_light">Leicht</string>
     <string name="image_medium">Mittel</string>
     <string name="image_strong">Stark</string>
