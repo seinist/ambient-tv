@@ -289,6 +289,7 @@ class AudioSession(
     fun outputPlanFor(
         sourceCodec: String?, sourceChannels: Int?,
         media3CanDecode: Boolean = true, options: AudioOptions = this.options,
+        routeOverride: AudioRouteCapabilities? = null,
     ): AudioOutputPlan {
         val base = if (forcedChannelsFailed) options.withoutForcing() else options
         val effective = when {
@@ -297,10 +298,13 @@ class AudioSession(
             localEncoderFailed -> base.copy(localFallback = "pcm", localAc3 = false)
             else -> base
         }
+        val rejects = AudioCodecRejects.current()
+        val selectedRoute = routeOverride ?: route
+        val planningRoute = if (mpvAllowed || !selectedRoute.mpvAvailable) selectedRoute else selectedRoute.copy(mpvAvailable = false)
         return planAudioOutput(
-            effective, sourceCodec, effectiveRoute, backend, sourcePassthrough, media3CanDecode,
-            AudioCodecRejects.snapshot(), sourceChannels,
-            dtsCoreMissing = AudioCodecRejects.dtsCoreMissing,
+            effective, sourceCodec, planningRoute, backend, sourcePassthrough, media3CanDecode,
+            rejects.rejected, sourceChannels,
+            dtsCoreMissing = rejects.dtsCoreMissing,
             media3LocalAvailable = com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE &&
                 com.ambient.tv.ui.player.audio.localDecodableSourceCodec(sourceCodec),
         )
@@ -345,9 +349,16 @@ class AudioSession(
     /** PCM DSP follows the actual plan, not the mere wish for passthrough. */
     fun optionsForPcm(media3CanDecode: Boolean = true): AudioOptions {
         val plan = outputPlan(media3CanDecode)
-        return options.pcmOptions(sourcePassthrough, encodedOutput = plan.encoded && !plan.applyDsp)
-            .copy(channels = plan.channels)
+        return pcmOptionsForPlan(plan)
     }
+
+    internal fun pcmOptionsForPlan(plan: AudioOutputPlan): AudioOptions =
+        options.pcmOptions(sourcePassthrough, encodedOutput = plan.encoded && !plan.applyDsp)
+            .copy(channels = plan.channels)
+
+    /** PCM input width for an explicit queried format, not a previously selected track. */
+    internal fun pcmPlanForFormat(codec: String?, channels: Int?): AudioOutputPlan =
+        outputPlanFor(codec, channels)
 
     /** Returns true only when the owner accepted a stream reload. */
     var conversionLocationChanged: (AudioSession) -> Boolean = { false }
