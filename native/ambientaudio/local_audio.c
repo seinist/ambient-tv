@@ -119,8 +119,11 @@ static int convert(Audio *a, AVFrame *input) {
 JNIEXPORT jboolean JNICALL JNI(supports)(JNIEnv *env,jclass cls,jstring name) {
     const char *s=(*env)->GetStringUTFChars(env,name,NULL);
     if (!s) return JNI_FALSE;
-    int ok=avcodec_find_decoder_by_name(s)!=NULL && avcodec_find_encoder_by_name("ac3")!=NULL;
+    int ok=avcodec_find_decoder_by_name(s)!=NULL;
     (*env)->ReleaseStringUTFChars(env,name,s); return ok;
+}
+JNIEXPORT jboolean JNICALL JNI(supportsAc3Encoder)(JNIEnv *env,jclass cls) {
+    return avcodec_find_encoder_by_name("ac3")!=NULL;
 }
 JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env,jclass cls,jstring name,jbyteArray extra,jint channels,jboolean ac3) {
     if (channels!=2 && channels!=6 && channels!=8) return 0;
