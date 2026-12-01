@@ -1,4 +1,0 @@
-com.ambient.tv.ui.player.backend.MpvZeroCopyFailureCacheTest
-com.ambient.tv.ui.player.backend.ZeroCopyStartupContinuityTest
-com.ambient.tv.ui.player.backend.ZeroCopy*
-com.ambient.tv.ui.player.backend.Mpv*
