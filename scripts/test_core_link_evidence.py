@@ -87,7 +87,7 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "precompiled header producer"):
                 target_commands("\n".join(log), root, root, root / "core.so")
 
-    def test_pch_prefix_permutation_requires_exact_multiset_and_primary(self):
+    def test_pch_prefix_requires_verified_submultiset_and_primary(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             args = ["-c", "src/live.cpp", "-MD", "-MF", "live.d", "-o", "live.o"]
@@ -96,10 +96,16 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             depfile.write_text("live.o: pch.cxx inner.h std.h src/live.cpp other.h\n")
             self.assertEqual(source_dependencies(args, root, pch_prefix=prefix),
                              set(prefix) | {root / "src/live.cpp", root / "other.h"})
+            # NDK Clang omits PCH inputs that did not affect the PCH.
+            depfile.write_text("live.o: pch.cxx inner.h src/live.cpp std.h\n")
+            self.assertEqual(source_dependencies(args, root, pch_prefix=prefix),
+                             {root / "pch.cxx", root / "inner.h", root / "src/live.cpp", root / "std.h"})
             for invalid in ("pch.cxx inner.h inner.h src/live.cpp std.h",
                             "pch.cxx inner.h unrelated.h src/live.cpp std.h",
                             "pch.cxx inner.h std.h src/foreign.cpp src/live.cpp",
-                            "pch.cxx inner.h src/live.cpp std.h"):
+                            "inner.h pch.cxx src/live.cpp std.h",
+                            "src/live.cpp pch.cxx inner.h std.h",
+                            "pch.cxx inner.h std.h other.h"):
                 with self.subTest(invalid=invalid):
                     depfile.write_text("live.o: " + invalid + "\n")
                     with self.assertRaisesRegex(ValueError, "primary source"):

@@ -378,25 +378,27 @@ def source_dependencies(args, cwd, *, pch_prefix=(), ordered=False):
         targets, prerequisites = depfile_rule(read_depfile(file), file)
         dependencies = [(cwd / value).resolve() for value in prerequisites]
         # Clang normally emits the translation unit first. When a PCH is
-        # loaded it prepends the dependencies of the PCH producer, before
-        # the translation unit. AST deserialization can change their order
-        # (e.g. local headers before standard-library headers). Require the
-        # exact independently verified multiset, then the actual TU. Never
-        # accept an arbitrary prefix or just membership of the source.
-        index = len(pch_prefix)
-        if (primary is None or len(dependencies) <= index
-                or (pch_prefix and (primary in pch_prefix or
-                    Counter(dependencies[:index]) != Counter(pch_prefix)))
-                or dependencies[index] != primary):
-            # Name the observed structure so toolchain-specific depfile layouts
-            # can be diagnosed from CI logs without the build directory.
-            observed = [str(value) for value in dependencies[:index + 2]]
+        # loaded it prepends the PCH producer's dependencies, starting with the
+        # producer's own source. AST deserialization can reorder them, and
+        # newer Clang (NDK 30) omits PCH inputs that did not affect it (e.g. a
+        # libc++ header that is empty in this language mode). Require a
+        # sub-multiset of the independently verified producer rule that starts
+        # with its source, then the actual TU. Never accept a foreign or
+        # duplicated entry, or mere membership of the source.
+        index = 0
+        if pch_prefix:
+            index = dependencies.index(primary) if primary in dependencies else -1
+        valid = primary is not None and index >= 0 and len(dependencies) > index and dependencies[index] == primary
+        if valid and pch_prefix:
+            head = dependencies[:index]
+            valid = (primary not in pch_prefix and bool(head) and head[0] == pch_prefix[0]
+                     and not (Counter(head) - Counter(pch_prefix)))
+        if not valid:
+            observed = [str(value) for value in dependencies[:max(index, 0) + 2]]
             raise ValueError(f"Compiler dependency rule does not name its primary source: {file} "
                              f"(primary={primary}, pch_prefix={len(pch_prefix)}, "
                              f"entries={len(dependencies)}, head={observed[:3]}, "
-                             f"at_prefix_end={observed[max(0, index - 1):index + 2]}, "
-                             f"missing_from_prefix={[str(v) for v in (Counter(pch_prefix) - Counter(dependencies[:index]))][:5]}, "
-                             f"unexpected_in_prefix={[str(v) for v in (Counter(dependencies[:index]) - Counter(pch_prefix))][:5]})")
+                             f"unexpected_in_prefix={[str(v) for v in (Counter(dependencies[:max(index, 0)]) - Counter(pch_prefix))][:5]})")
         output = output_file(args, cwd)
         if (output is not None and not custom_dependency_target(args)
                 and output not in {(cwd / value).resolve() for value in targets}):
