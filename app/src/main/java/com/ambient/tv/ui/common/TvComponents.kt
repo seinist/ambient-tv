@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,6 +27,7 @@ import com.ambient.tv.domain.model.MediaItem
 /** Solid enough to stay readable over faded hero artwork and bright stills. */
 internal val ArtworkChipFill = Color.Black.copy(alpha = 0.82f)
 internal val ArtworkChipBorder = Color.White.copy(alpha = 0.30f)
+private val ArtworkBadgeShape = RoundedCornerShape(6.dp)
 
 @Composable
 fun MetaBadge(
@@ -33,7 +35,7 @@ fun MetaBadge(
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = ArtworkBadgeShape
     val foreground = if (emphasized) MaterialTheme.colorScheme.primary else Color.White
     Box(
         modifier = modifier
@@ -57,7 +59,7 @@ fun ArtworkCornerIconBadge(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = ArtworkBadgeShape
     Box(
         modifier = modifier
             .artworkAccentSurface(shape, MaterialTheme.colorScheme.primary, borderColor = ArtworkChipBorder, emphasized = true)
@@ -78,9 +80,8 @@ fun ContentRatingBadge(
     rating: String,
     modifier: Modifier = Modifier,
 ) {
-    val age = parseContentAge(rating)
-    val display = age?.let { "$it+" } ?: rating.trim()
-    val shape = RoundedCornerShape(6.dp)
+    val display = remember(rating) { parseContentAge(rating)?.let { "$it+" } ?: rating.trim() }
+    val shape = ArtworkBadgeShape
     Row(
         modifier = modifier
             .artworkAccentSurface(shape, MaterialTheme.colorScheme.primary, borderColor = ArtworkChipBorder)
@@ -107,7 +108,7 @@ fun ContentRatingBadge(
 @Composable
 fun WatchedBadge(modifier: Modifier = Modifier) {
     val label = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.media_watched_badge)
-    val shape = RoundedCornerShape(6.dp)
+    val shape = ArtworkBadgeShape
     Row(
         modifier = modifier
             .artworkAccentSurface(shape, MaterialTheme.colorScheme.primary, borderColor = ArtworkChipBorder, emphasized = true)
@@ -134,34 +135,39 @@ fun WatchedBadge(modifier: Modifier = Modifier) {
  * Extracts an explicit minimum age from common media rating strings. We deliberately do not
  * invent ages for classifications such as PG or R where the label itself isn't a strict age.
  */
+// Pattern compilation is independent of the media item. Keep the same Unicode case
+// and whitespace behavior, while bare labels bypass the matcher altogether.
+private val GermanFskPattern = Regex("(?i)^(?:de|fsk(?:\\s*ab)?)[\\/ _-]*(0|6|12|16|18)(?:\\s*(?:jahre?)?\\+?)?$")
+private val InternationalAgePattern = Regex("(?i)^(?:DE[\\/_ -]*|FSK(?:\\s*AB)?[\\/_ -]*|PEGI[\\/_ -]*|USK[\\/_ -]*)(0|3|6|7|12|16|18)(?:\\s*(?:JAHRE?)?\\+?)?$")
+
 internal fun parseGermanFskAge(rating: String): Int? {
     val value = rating.trim()
-    val prefixed = Regex(
-        pattern = "(?i)^(?:de|fsk(?:\\s*ab)?)[\\/ _-]*(0|6|12|16|18)(?:\\s*(?:jahre?)?\\+?)?$",
-    ).matchEntire(value)
-    val age = prefixed?.groupValues?.getOrNull(1)?.toIntOrNull()
-        ?: Regex("^(0|6|12|16|18)$").matchEntire(value)?.value?.toIntOrNull()
-    return age?.takeIf { it in setOf(0, 6, 12, 16, 18) }
+    return when (value) {
+        "0" -> 0
+        "6" -> 6
+        "12" -> 12
+        "16" -> 16
+        "18" -> 18
+        else -> GermanFskPattern.matchEntire(value)?.groups?.get(1)?.value?.toIntOrNull()
+    }
 }
 
 internal fun parseContentAge(rating: String): Int? {
     val value = rating.trim()
     val normalized = value.uppercase()
-
-    val explicit = Regex(
-        pattern = "(?i)^(?:DE[\\/_ -]*|FSK(?:\\s*AB)?[\\/_ -]*|PEGI[\\/_ -]*|USK[\\/_ -]*)(0|3|6|7|12|16|18)(?:\\s*(?:JAHRE?)?\\+?)?$",
-    ).matchEntire(value)?.groupValues?.getOrNull(1)?.toIntOrNull()
-    if (explicit != null) return explicit
-
-    Regex("^(0|3|6|7|12|15|16|18)$").matchEntire(normalized)?.value?.toIntOrNull()?.let { return it }
-    Regex("^(12A|12|15|18)$").matchEntire(normalized)?.value?.removeSuffix("A")?.toIntOrNull()?.let { return it }
-
     return when (normalized) {
+        "0" -> 0
+        "3" -> 3
+        "6" -> 6
+        "7", "TV-Y7" -> 7
+        "12", "12A" -> 12
         "PG-13" -> 13
-        "NC-17" -> 17
-        "TV-Y7" -> 7
         "TV-14" -> 14
-        else -> null
+        "15" -> 15
+        "16" -> 16
+        "NC-17" -> 17
+        "18" -> 18
+        else -> InternationalAgePattern.matchEntire(value)?.groups?.get(1)?.value?.toIntOrNull()
     }
 }
 
@@ -179,7 +185,12 @@ fun RatingScoreBadge(
 ) {
     val fiveStarScore = normalizeRatingToFive(score, maxScore) ?: return
     val roundedStars = kotlin.math.round(fiveStarScore).toInt().coerceIn(0, 5)
-    val shape = RoundedCornerShape(6.dp)
+    // Include the formatting locale rather than assuming it is the UI language.
+    val formatLocale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT)
+    val scoreText = remember(fiveStarScore, formatLocale) { "%.1f/5".format(formatLocale, fiveStarScore) }
+    val labelSmall = MaterialTheme.typography.labelSmall
+    val starStyle = remember(labelSmall) { labelSmall.copy(fontSize = 10.sp) }
+    val shape = ArtworkBadgeShape
     Row(
         modifier = modifier
             .artworkAccentSurface(shape, MaterialTheme.colorScheme.primary, borderColor = ArtworkChipBorder)
@@ -200,13 +211,13 @@ fun RatingScoreBadge(
                 Text(
                     text = if (index < roundedStars) "★" else "☆",
                     color = if (index < roundedStars) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.55f),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = starStyle,
                     maxLines = 1,
                 )
             }
         }
         Text(
-            text = "%.1f/5".format(fiveStarScore),
+            text = scoreText,
             color = Color.White,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
             maxLines = 1,
@@ -245,7 +256,7 @@ fun MetaBadgeRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        badges.take(6).forEach { MetaBadge(it) }
+        for (index in 0 until minOf(badges.size, 6)) MetaBadge(badges[index])
         contentRating?.takeIf { it.isNotBlank() }?.let { ContentRatingBadge(it) }
         rating?.let { RatingScoreBadge(it) }
         audienceRating?.let {
