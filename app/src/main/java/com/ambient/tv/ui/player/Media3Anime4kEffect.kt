@@ -61,12 +61,82 @@ internal fun media3Anime4kPasses(source: String): List<Media3Anime4kPass>? {
     return passes
 }
 
+/** Share positive/negative ReLU input fetches without reordering learned sums.
+ * Strictly recognize the two pinned signed-feature convolution layouts.
+ * A driver may already coalesce these reads; qualify register pressure and timing before enabling.
+ */
+internal fun media3Anime4kSharedReluBody(pass: Media3Anime4kPass): String? {
+    if ("MAIN" in pass.bindings || pass.save == "MAIN") return null
+    val spatial = pass.bindings.size == 1 && pass.description.endsWith("-Conv-4x3x3x8")
+    val pointwise = pass.bindings.size == 7 && pass.description.endsWith("-Conv-4x1x1x56")
+    if (!spatial && !pointwise) return null
+    val lines = pass.body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    val samples = if (spatial) 9 else 7
+    val macroCount = if (spatial) 2 else 2 * samples
+    if (lines.size != macroCount + 2 * samples + 4 || lines[macroCount] != "vec4 hook() {" ||
+        lines[lines.lastIndex - 1] != "return result;" || lines.last() != "}") return null
+    if (spatial) {
+        val name = pass.bindings.single()
+        if (lines[0] != "#define go_0(x_off, y_off) (max((" + name + "_texOff(vec2(x_off, y_off))), 0.0))" ||
+            lines[1] != "#define go_1(x_off, y_off) (max(-(" + name + "_texOff(vec2(x_off, y_off))), 0.0))") return null
+    } else {
+        for ((i, name) in pass.bindings.withIndex()) {
+            val read = name + "_tex(" + name + "_pos)"
+            if (lines[2 * i] != "#define g_" + (2 * i) + " (max((" + read + "), 0.0))" ||
+                lines[2 * i + 1] != "#define g_" + (2 * i + 1) + " (max(-(" + read + "), 0.0))") return null
+        }
+    }
+    val number = """[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"""
+    val matrix = List(16) { number }.joinToString(",\\s*")
+    val bias = List(4) { number }.joinToString(",\\s*")
+    val result = ArrayList<String>(2 * samples)
+    for (i in 0 until 2 * samples) {
+        val tap = if (spatial) i % samples else i / 2
+        val negative = if (spatial) i >= samples else i % 2 == 1
+        val coordinates = (tap / 3 - 1).toString() + ".0, " + (tap % 3 - 1) + ".0"
+        val suffix = if (spatial) "go_" + (if (negative) 1 else 0) + "(" + coordinates + ")"
+            else "g_" + i
+        val line = lines[macroCount + 1 + i]
+        val prefix = if (i == 0) "vec4 result = " else "result += "
+        if (!Regex(Regex.escape(prefix) + """mat4\($matrix\) \* """ + Regex.escape(suffix) + ";").matches(line))
+            return null
+        result += line.removeSuffix(suffix + ";")
+    }
+    val biasLine = lines[macroCount + 1 + 2 * samples]
+    if (!Regex("""result \+= vec4\($bias\);""").matches(biasLine)) return null
+    return buildString {
+        append("vec4 hook() {\n")
+        // In the pointwise layer each +/- pair is adjacent; only one sample stays live.
+        if (pointwise) append("vec4 sharedFeature;\n")
+        for (i in 0 until 2 * samples) {
+            val tap = if (spatial) i % samples else i / 2
+            val negative = if (spatial) i >= samples else i % 2 == 1
+            val variable = if (spatial) "sharedFeature" + tap else "sharedFeature"
+            if (!negative) {
+                if (spatial) {
+                    append("vec4 ").append(variable).append(" = ").append(pass.bindings.single())
+                        .append("_texOff(vec2(").append(tap / 3 - 1).append(".0, ")
+                        .append(tap % 3 - 1).append(".0));\n")
+                } else {
+                    val name = pass.bindings[tap]
+                    append(variable).append(" = ").append(name).append("_tex(")
+                        .append(name).append("_pos);\n")
+                }
+            }
+            append(result[i]).append("max(")
+            if (negative) append("-")
+            append(variable).append(", vec4(0.0));\n")
+        }
+        append(biasLine).append("\nreturn result;\n}\n")
+    }
+}
+
 /**
  * MPV MAIN is gamma-encoded in the bundled model, whereas Media3 feeds linear BT.709 RGB
  * into GlEffect. Encode only the original input samples, and decode the final reconstructed RGB.
  * The learned mat4 weights and all intermediate signed feature values remain unchanged.
  */
-internal fun media3Anime4kFragment(pass: Media3Anime4kPass): String = buildString {
+internal fun media3Anime4kFragment(pass: Media3Anime4kPass, preferSharedRelu: Boolean = false): String = buildString {
     append("#version 100\nprecision highp float;\n")
     append("varying vec2 vTexSamplingCoord;\nuniform vec2 uInputSize;\n")
     // Float arithmetic precision does not set sampler precision. The signed FP16 feature
@@ -95,7 +165,8 @@ vec4 animeInput(vec2 uv) {
                 .append(", vTexSamplingCoord + (offset) / uInputSize)\n")
         }
     }
-    append(anime4kGlesSource(pass.body).replace("vec4 hook()", "vec4 animeHook()")).append('\n')
+    val body = if (preferSharedRelu) media3Anime4kSharedReluBody(pass) ?: pass.body else pass.body
+    append(anime4kGlesSource(body).replace("vec4 hook()", "vec4 animeHook()")).append('\n')
     if (pass.save == "MAIN") {
         append(
             """
@@ -130,6 +201,7 @@ internal class Media3Anime4kEffect(
     private val key: String,
     private val targetWidth: Int,
     private val targetHeight: Int,
+    private val preferSharedRelu: Boolean = false,
 ) : GlEffect {
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean =
         media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight) ==
@@ -144,7 +216,7 @@ internal class Media3Anime4kEffect(
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
         val passes = media3Anime4kPasses(shaderText)
             ?: throw VideoFrameProcessingException("Invalid Anime4K model " + key)
-        return Media3Anime4kProgram(passes, targetWidth, targetHeight)
+        return Media3Anime4kProgram(passes, targetWidth, targetHeight, preferSharedRelu)
     }
 }
 
@@ -152,6 +224,7 @@ private class Media3Anime4kProgram(
     private val passes: List<Media3Anime4kPass>,
     private val targetWidth: Int,
     private val targetHeight: Int,
+    preferSharedRelu: Boolean,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
     private val texturePasses = passes.map {
         Media3TexturePass(it.bindings, it.save.takeUnless { name -> name == "MAIN" })
@@ -163,7 +236,7 @@ private class Media3Anime4kProgram(
     private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
     private val programs: List<Media3GraphPass> = shaderResources.build {
         passes.mapIndexed { index, pass ->
-            Media3GraphPass.create(this, vertices, media3Anime4kFragment(pass), samplerNames[index],
+            Media3GraphPass.create(this, vertices, media3Anime4kFragment(pass, preferSharedRelu), samplerNames[index],
                 BooleanArray(inputSlots[index].size) { inputSlots[index][it] < 0 }, sizeName = "uInputSize")
         }
     }

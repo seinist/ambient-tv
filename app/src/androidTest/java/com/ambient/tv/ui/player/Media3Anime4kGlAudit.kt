@@ -118,6 +118,47 @@ internal fun auditMedia3Anime4kShaders(context: Context, log: (String) -> Unit) 
                 program.release()
             }
         }
+        // Full-frame patterned reference/candidate comparison, including the final fit pass.
+        fun patterned(key: String, preferShared: Boolean, outW: Int, outH: Int): ByteArray {
+            var result: ByteArray? = null
+            withProgram(Media3Anime4kEffect(key, outW, outH, preferSharedRelu = preferShared)) { program ->
+                val width = 17
+                val height = 13
+                val size = program.configure(width, height)
+                var input = 0
+                var output = 0
+                var fbo = 0
+                try {
+                    input = GlUtil.createTexture(width, height, false)
+                    output = GlUtil.createTexture(size.width, size.height, false)
+                    fbo = GlUtil.createFboForTexture(output)
+                    val bytes = ByteBuffer.allocateDirect(width * height * 4)
+                    for (y in 0 until height) for (x in 0 until width) {
+                        bytes.put(((x * 17 + y * 31) and 255).toByte())
+                        bytes.put(((x * 43 + y * 11) and 255).toByte())
+                        bytes.put(((x * 7 + y * 53) and 255).toByte())
+                        bytes.put(255.toByte())
+                    }
+                    bytes.position(0)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, input)
+                    GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height,
+                        GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, bytes)
+                    GlUtil.focusFramebufferUsingCurrentContext(fbo, size.width, size.height)
+                    GLES20.glClearColor(0f, 0f, 1f, 1f)
+                    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                    program.drawFrame(input, frameNumber++ * 33_333L)
+                    val pixels = ByteBuffer.allocateDirect(size.width * size.height * 4)
+                    GLES20.glReadPixels(0, 0, size.width, size.height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+                    GlUtil.checkGlError()
+                    result = ByteArray(pixels.capacity()).also { pixels.position(0); pixels.get(it) }
+                } finally {
+                    if (fbo != 0) GlUtil.deleteFbo(fbo)
+                    if (output != 0) GlUtil.deleteTexture(output)
+                    if (input != 0) GlUtil.deleteTexture(input)
+                }
+            }
+            return checkNotNull(result)
+        }
         val extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS).orEmpty()
         val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
         val hasFp16 = "GL_EXT_color_buffer_half_float" in extensions ||
@@ -127,6 +168,12 @@ internal fun auditMedia3Anime4kShaders(context: Context, log: (String) -> Unit) 
             return
         }
         for (key in MEDIA3_ANIME4K_SCALERS) {
+            for ((w, h) in listOf(34 to 26, 30 to 23)) {
+                check(patterned(key, false, w, h).contentEquals(patterned(key, true, w, h))) {
+                    "$key shared ReLU sampling changed output pixels"
+                }
+                log("PASS $key shared ReLU candidate parity: ${w}x$h")
+            }
             withProgram(Media3Anime4kEffect(key, 32, 24)) { program ->
                 renderFrames(program, "$key 2x", 16, 12, 32, 24)
                 // Reallocate feature maps and enter the final fitting pass on the same program.
