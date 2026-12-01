@@ -115,6 +115,8 @@ internal fun serverAudioTarget(options: AudioOptions, route: AudioRouteCapabilit
     // Multichannel source, PCM output narrower than the source, but the receiver confirms E-AC3:
     // let the server send 5.1 E-AC3 instead of a downmix.
     if (encodedAllowed && source > 2 && pcm < minOf(source, 6) && confirmed("eac3")) return "eac3"
+    // AC3 also preserves surround on intermediate-width PCM routes (e.g. quad).
+    if (encodedAllowed && source > 2 && pcm < minOf(source, 6) && confirmed("ac3")) return "ac3"
     return "aac"
 }
 
