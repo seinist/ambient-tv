@@ -1037,6 +1037,7 @@ class VlcPlaybackController(
                     // or send any more commands to that player in this event.
                     if (nativeCommandsBlocked() || player !== eventPlayer) return@setEventListener
                     applyAudioLiveOptions()
+                    if (nativeCommandsBlocked() || player !== eventPlayer) return@setEventListener
                     logHdrDiagnostics("playing")
                     val wantedSubtitle = requestedSubtitleId ?: pendingImageTrackSelection?.second
                     pendingImageTrackSelection?.let { (audio, _, rate) ->
@@ -1147,28 +1148,50 @@ class VlcPlaybackController(
             runCatching { player.setSpuDelay(subtitleDelayMs * 1000L) }
     }
 
+    private fun requestedAudioDevice(): String =
+        vlcRequestedAudioDevice(audioSession.outputPlan(), audioSession.outputPcmChannels)
+
     private fun applyAudioOutputDevice(): Boolean {
-        val plan = audioSession.outputPlan()
-        val device = if (plan.mode == com.ambient.tv.ui.player.AudioOutputMode.PASSTHROUGH) vlcEncodedDevice(plan.spdifCodecs) else if (
-            plan.channels in setOf("stereo", "mono", "left", "right") || audioSession.outputPcmChannels < 6
-        ) "stereo" else "pcm"
-        if (appliedAudioDevice == device) return true
-        // Explicit devices bypass LibVLC Java's cached digital-output toggle.
-        val accepted = player.setAudioOutputDevice(device)
-        if (accepted) appliedAudioDevice = device
-        return accepted
+        // Only configure the device while opening; an active stream is reopened below.
+        repeat(3) {
+            val device = requestedAudioDevice()
+            if (appliedAudioDevice == device) return true
+            // Explicit devices bypass LibVLC Java's cached digital-output toggle.
+            if (player.setAudioOutputDevice(device)) {
+                appliedAudioDevice = device
+                return true
+            }
+            // A failed call does not confirm that the previous device is still configured.
+            appliedAudioDevice = null
+            Timber.w("VLC audio device refused: %s", device)
+            when (vlcAudioDeviceFallback(device, audioSession.options.localFallback != "off")) {
+                VlcAudioDeviceFallback.PCM -> audioSession.encodedOutputRejected = true
+                VlcAudioDeviceFallback.STEREO -> audioSession.forceStereoPcm = true
+                VlcAudioDeviceFallback.NONE -> return false
+            }
+        }
+        return false
     }
 
     private fun applyAudioLiveOptions() {
         if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending) return
         if (released) return
+        // A transport change needs a fresh AudioTrack, including PCM width changes.
+        // Leave the actual selection and clock intact until the stop/reopen path owns them.
+        if (nativeMediaOpened && appliedAudioDevice != requestedAudioDevice()) {
+            restartAudio()
+            return
+        }
         // Re-applied with the audio options, which run again after every media restart.
         runCatching { player.setSpuDelay(subtitleDelayMs * 1000L) }
+        val errors = mutableListOf<String>()
+        if (!applyAudioOutputDevice()) {
+            audioSession.warning = "audio output"
+            return
+        }
         val plan = audioSession.outputPlan()
         val raw = audioSession.options
         val o = if (plan.applyDsp && !plan.encoded) raw.pcmOptions(audioSession.sourcePassthrough, encodedOutput = false) else raw.pcmOptions(audioSession.sourcePassthrough, encodedOutput = true)
-        val errors = mutableListOf<String>()
-        if (!applyAudioOutputDevice()) errors.add("audio output")
         if (!nightProcessing.apply(o.night)) errors.add("Android DynamicsProcessing")
         if (!player.setAudioDelay(raw.delayMs * 1000L)) errors.add("audio delay")
         val reserve = if (!plan.encoded && appliedAudioDevice == "stereo")
