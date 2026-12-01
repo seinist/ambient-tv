@@ -590,14 +590,14 @@ private fun TelegramPlaybackContent(
     }
     val renderer by viewModel.renderer.collectAsState()
     val startPositionMs by viewModel.startPositionMs.collectAsState()
-    fun audioConfig() = MonogramPlayerAudioConfig(
+    fun readAudioConfig() = MonogramPlayerAudioConfig(
         viewModel.audioPassthroughEnabled, preferences.audioVisualizerModeKey,
         preferences.projectmPresetIntervalSeconds, preferences.projectmTransitionSeconds,
         preferences.projectmQualityKey, preferences.projectmPresetCategoryKey,
     )
     val audioConfig by remember(preferences, viewModel) {
-        preferences.changes().onStart { emit(Unit) }.map { audioConfig() }.distinctUntilChanged()
-    }.collectAsState(initial = audioConfig())
+        preferences.changes().onStart { emit(Unit) }.map { readAudioConfig() }.distinctUntilChanged()
+    }.collectAsState(initial = readAudioConfig())
     val audioPassthrough = audioConfig.passthrough
     val streamUnavailable = stringResource(R.string.monogram_error_stream)
     val rendererUnavailable = stringResource(R.string.monogram_error_renderer)
