@@ -202,11 +202,11 @@ class AudioRouteReconfigurationTest {
     }
 
     @Test fun aFreshPlaybackCanRedirectAgainButOnePlaybackCannotLoop() {
-        AudioEngineRedirectGuard.reset()
-        assertTrue(AudioEngineRedirectGuard.once("same-channel"))
-        assertFalse(AudioEngineRedirectGuard.once("same-channel"))
-        AudioEngineRedirectGuard.reset()
-        assertTrue(AudioEngineRedirectGuard.once("same-channel"))
-        AudioEngineRedirectGuard.reset()
+        val redirects = AudioEngineRedirectGuard()
+        assertTrue(redirects.once("same-channel"))
+        assertFalse(redirects.once("same-channel"))
+        assertTrue(AudioEngineRedirectGuard().once("same-channel"))
+        redirects.reset()
+        assertTrue(redirects.once("same-channel"))
     }
 }
