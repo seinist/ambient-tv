@@ -40,6 +40,36 @@ internal fun SegmentSkipOverlay(
     creditsHandledByNextUp: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    // Keep the full-size renderer a sibling of the transport-driven actions.
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    var viewportOrigin by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        Modifier.fillMaxSize()
+            .onSizeChanged { if (viewport != it) viewport = it }
+            .onGloballyPositioned {
+                val origin = it.positionInRoot()
+                if (viewportOrigin != origin) viewportOrigin = origin
+            },
+    ) {
+        content()
+        SegmentSkipActions(metadata, mediaKey, navigation, onSeek, nextUpVisible,
+            onPlayNext, canAutoAdvance, creditsHandledByNextUp, viewport, viewportOrigin)
+    }
+}
+
+@Composable
+private fun BoxScope.SegmentSkipActions(
+    metadata: PlaybackMetadata,
+    mediaKey: String,
+    navigation: PlaybackNavigationState,
+    onSeek: ((Long) -> Unit)?,
+    nextUpVisible: Boolean,
+    onPlayNext: ((Boolean) -> Unit)?,
+    canAutoAdvance: Boolean,
+    creditsHandledByNextUp: Boolean,
+    viewport: IntSize,
+    viewportOrigin: Offset,
+) {
     val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val controls = LocalSegmentSkipControls.current
@@ -60,8 +90,10 @@ internal fun SegmentSkipOverlay(
         else -> com.ambient.tv.youtube.sponsorCategoryOf(segment.type)
             ?.takeIf { sponsorModes[it] == "button" }?.let { "button" } ?: "off"
     }
-    val segments = navigation.timeline.segments.filter {
-        mode(it) != "off" && (it.endMs >= 0 || onPlayNext != null)
+    val suppliedSegments = navigation.timeline.segments
+    val hasSuccessor = onPlayNext != null
+    val segments = remember(suppliedSegments, metadata.introSkipMode, metadata.creditsSkipMode, sponsorModes, hasSuccessor) {
+        suppliedSegments.filter { mode(it) != "off" && (it.endMs >= 0 || hasSuccessor) }
     }
     val segment = policy.active(segments, position).takeIf { valid }
         ?.takeUnless { creditsHandledByNextUp && it.type == "credits" }
@@ -114,8 +146,6 @@ internal fun SegmentSkipOverlay(
             navigation.skipContextBoundsInRoot = null
         }
     }
-    var viewport by remember { mutableStateOf(IntSize.Zero) }
-    var viewportOrigin by remember { mutableStateOf(Offset.Zero) }
     val actionSize = navigation.skipActionSize
     val ready = viewport.width > 0 && viewport.height > 0 && actionSize.width > 0 && actionSize.height > 0
     val density = LocalDensity.current
@@ -139,88 +169,78 @@ internal fun SegmentSkipOverlay(
             navigation.returnToControls()
         }
     }
-    Box(
-        Modifier.fillMaxSize()
-            .onSizeChanged { if (viewport != it) viewport = it }
-            .onGloballyPositioned {
-                val origin = it.positionInRoot()
-                if (viewportOrigin != origin) viewportOrigin = origin
-            },
-    ) {
-        content()
-        // Register after the player's Back handlers: dismiss the skip action before
-        // leaving playback or closing the OSD, even if its button lost focus.
-        TransientPlayerActionFocus(
-            visible = visible,
-            requester = focus,
-            focusIdentity = segment,
-            hasActionFocus = focused,
-            onDismiss = {
-                dismissed = segment
-                navigation.interact()
-                navigation.returnToControls()
-            },
-        )
-        if (visible) {
-            val sponsorCategory = com.ambient.tv.youtube.sponsorCategoryOf(segment.type)
-            val actionText = stringResource(when {
-                segment.endMs == -1L -> R.string.player_credits_next
-                segment.type == "credits" -> R.string.player_skip_credits
-                sponsorCategory != null -> sponsorSkipLabel(sponsorCategory)
-                else -> R.string.player_skip_intro
-            })
-            val setAutomatic = when (segment.type) {
-                "intro" -> controls?.onIntroModeChanged?.takeIf { controls.introMode == "button" }
-                "credits" -> controls?.onCreditsModeChanged?.takeIf { controls.creditsMode == "button" }
-                else -> null
-            }
-            // The same focus group is placed at either measured OSD context coordinates
-            // or a safe bottom-right floating position. Never lay out two action instances.
-            val focusBehavior = if (handheld) Modifier.fillMaxWidth() else Modifier
-            Box(
-                modifier = Modifier.align(Alignment.TopStart)
-                    .then(if (handheld) Modifier.fillMaxWidth() else Modifier)
-                    .offset { animatedPosition }
-                    .onSizeChanged {
-                        if (navigation.skipActionSize != it) navigation.skipActionSize = it
-                    }
-                    .graphicsLayer { alpha = if (ready) 1f else 0f }
-                    .zIndex(PLAYER_SETTINGS_PANEL_Z_INDEX + 1f)
-                    .onFocusChanged { focused = it.hasFocus }
-                    .focusProperties {
-                        onExit = {
-                            when (requestedFocusDirection) {
-                                FocusDirection.Left, FocusDirection.Right,
-                                FocusDirection.Up, FocusDirection.Down -> cancelFocusChange()
-                                else -> Unit
-                            }
+    // Register after the player's Back handlers: dismiss the skip action before
+    // leaving playback or closing the OSD, even if its button lost focus.
+    TransientPlayerActionFocus(
+        visible = visible,
+        requester = focus,
+        focusIdentity = segment,
+        hasActionFocus = focused,
+        onDismiss = {
+            dismissed = segment
+            navigation.interact()
+            navigation.returnToControls()
+        },
+    )
+    if (visible) {
+        val sponsorCategory = com.ambient.tv.youtube.sponsorCategoryOf(segment.type)
+        val actionText = stringResource(when {
+            segment.endMs == -1L -> R.string.player_credits_next
+            segment.type == "credits" -> R.string.player_skip_credits
+            sponsorCategory != null -> sponsorSkipLabel(sponsorCategory)
+            else -> R.string.player_skip_intro
+        })
+        val setAutomatic = when (segment.type) {
+            "intro" -> controls?.onIntroModeChanged?.takeIf { controls.introMode == "button" }
+            "credits" -> controls?.onCreditsModeChanged?.takeIf { controls.creditsMode == "button" }
+            else -> null
+        }
+        // The same focus group is placed at either measured OSD context coordinates
+        // or a safe bottom-right floating position. Never lay out two action instances.
+        val focusBehavior = if (handheld) Modifier.fillMaxWidth() else Modifier
+        Box(
+            modifier = Modifier.align(Alignment.TopStart)
+                .then(if (handheld) Modifier.fillMaxWidth() else Modifier)
+                .offset { animatedPosition }
+                .onSizeChanged {
+                    if (navigation.skipActionSize != it) navigation.skipActionSize = it
+                }
+                .graphicsLayer { alpha = if (ready) 1f else 0f }
+                .zIndex(PLAYER_SETTINGS_PANEL_Z_INDEX + 1f)
+                .onFocusChanged { focused = it.hasFocus }
+                .focusProperties {
+                    onExit = {
+                        when (requestedFocusDirection) {
+                            FocusDirection.Left, FocusDirection.Right,
+                            FocusDirection.Up, FocusDirection.Down -> cancelFocusChange()
+                            else -> Unit
                         }
                     }
-                    .focusGroup(),
-            ) {
-                DeviceActionRow(
-                    modifier = if (handheld) Modifier.fillMaxWidth().padding(horizontal = 12.dp) else Modifier,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    stack = handheld,
-                ) {
-                    setAutomatic?.let { changeMode ->
-                        TvActionButton(
-                            stringResource(if (segment.type == "intro") R.string.player_always_skip_intros else R.string.player_always_skip_credits),
-                            {
-                                changeMode("auto")
-                                skip(segment)
-                                navigation.returnToControls()
-                            },
-                            focusBehavior,
-                            fillWidth = handheld,
-                        )
-                    }
-                    TvActionButton(actionText, {
-                        skip(segment)
-                        navigation.returnToControls()
-                    }, focusBehavior.focusRequester(focus), fillWidth = handheld)
                 }
+                .focusGroup(),
+        ) {
+            DeviceActionRow(
+                modifier = if (handheld) Modifier.fillMaxWidth().padding(horizontal = 12.dp) else Modifier,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                stack = handheld,
+            ) {
+                setAutomatic?.let { changeMode ->
+                    TvActionButton(
+                        stringResource(if (segment.type == "intro") R.string.player_always_skip_intros else R.string.player_always_skip_credits),
+                        {
+                            changeMode("auto")
+                            skip(segment)
+                            navigation.returnToControls()
+                        },
+                        focusBehavior,
+                        fillWidth = handheld,
+                    )
+                }
+                TvActionButton(actionText, {
+                    skip(segment)
+                    navigation.returnToControls()
+                }, focusBehavior.focusRequester(focus), fillWidth = handheld)
             }
         }
     }
