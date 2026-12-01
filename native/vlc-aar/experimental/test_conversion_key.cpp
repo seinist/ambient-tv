@@ -1,6 +1,7 @@
 #include "conversion_key.h"
 #include "rgb_target.h"
 #include <cassert>
+#include <initializer_list>
 using namespace ambient::vlc_ahb;
 
 namespace {
