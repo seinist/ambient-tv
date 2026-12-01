@@ -13,7 +13,7 @@ static inline AmbientSvpMediaFrame *svp_mc_acquire_match(
     int (*acquire)(const AmbientSvpMediaReader *,AmbientSvpMediaFrame **),
     int (*info)(const AmbientSvpMediaFrame *,AmbientSvpMediaInfo *),
     void (*discard)(AmbientSvpMediaFrame *),
-    void (*on_backpressure)(void *),void *context,void (*wait)(void),
+    bool (*retire_progress)(void *),void *context,void (*wait)(void),
     unsigned attempts,int64_t expected,int64_t tolerance,
     uint32_t width,uint32_t height,bool certified_fields)
 {
@@ -24,8 +24,10 @@ static inline AmbientSvpMediaFrame *svp_mc_acquire_match(
         if(got==0 || got==-2) {
             if(frame) {discard(frame);return NULL;}
             if(i+1==attempts) break;
-            if(got==-2) on_backpressure(context);
-            wait();continue;
+            // An empty reader can also be waiting for a retired producer lease.
+            // Retry immediately only when retirement actually made progress.
+            if(!retire_progress(context)) wait();
+            continue;
         }
         if(got!=1 || !frame) {if(frame) discard(frame);return NULL;}
         AmbientSvpMediaInfo data;

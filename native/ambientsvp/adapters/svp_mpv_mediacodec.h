@@ -88,9 +88,9 @@ struct svp_mc_driver {
     struct mp_hwdec_ctx mc;
 };
 
-static unsigned svp_mc_reap(struct svp_mc_state *s)
+static unsigned svp_mc_reap(struct svp_mc_state *s,unsigned *retired)
 {
-    unsigned n=0;
+    unsigned n=0,done=0;
     for (unsigned i=0;i<MC_SLOTS;i++) {
         struct svp_mc_job *j=&s->jobs[i];
         if (!j->job) continue;
@@ -100,13 +100,17 @@ static unsigned svp_mc_reap(struct svp_mc_state *s)
             // Only confirmed retirement allows dropping the retained image reference.
             svp_avframe_reset(j->frame);
             j->job=NULL;j->view=VK_NULL_HANDLE;j->uv_view=VK_NULL_HANDLE;
+            done++;
         } else n++;
     }
+    if(retired) *retired=done;
     return n;
 }
-static void svp_mc_backpressure(void *context)
+static bool svp_mc_backpressure(void *context)
 {
-    svp_mc_reap(context);
+    unsigned retired=0;
+    svp_mc_reap(context,&retired);
+    return retired!=0;
 }
 static void svp_mc_sleep(void)
 {
@@ -160,10 +164,10 @@ static int svp_mc_submit_attempt(void *opaque)
     c->v->unlock_frame(c->fc,vkf);
     return rc;
 }
-static void svp_mc_submit_reap(void *opaque)
+static bool svp_mc_submit_reap(void *opaque)
 {
     struct svp_mc_submit_context *c=opaque;
-    svp_mc_reap(c->s);
+    return svp_mc_backpressure(c->s);
 }
 static void svp_mc_submit_wait(void *opaque)
 {
@@ -203,8 +207,8 @@ static void svp_mc_free_state(struct svp_mc_state *s)
     if (!s) return;
     svp_mc_weave_reset(s);
     if (s->importer) {
-        for (int i=0;i<3000 && svp_mc_reap(s);i++) svp_mc_sleep();
-        if (svp_mc_reap(s)) {
+        for (int i=0;i<3000 && svp_mc_reap(s,NULL);i++) svp_mc_sleep();
+        if (svp_mc_reap(s,NULL)) {
             // Keep the entire device/frame/reader/library graph alive on a
             // stuck driver; never free native resources still in flight.
             return;
@@ -753,9 +757,10 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // Limit UHD conversion jobs independently of the SVP working set.
     unsigned max_pending=(uint64_t)src->width*src->height>1920u*1080u?2:MC_SLOTS;
     for (int i=0;i<100 && slot==MC_SLOTS;i++) {
-        if (svp_mc_reap(s)<max_pending)
+        unsigned retired=0;
+        if (svp_mc_reap(s,&retired)<max_pending)
             for (unsigned k=0;k<MC_SLOTS;k++) if (!s->jobs[k].job) {slot=k;break;}
-        if (slot==MC_SLOTS) svp_mc_sleep();
+        if (slot==MC_SLOTS && !retired && i+1<100) svp_mc_sleep();
     }
     if (slot==MC_SLOTS || !svp_mc_pool(s,src->width,src->height,high)) return -1;
     // Both headers remain allocated for the decoder lifetime. The slot is free
@@ -786,8 +791,8 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // Both operations must succeed before releasing the decoder picture.
     if (av_frame_ref(retained,out)<0 || av_frame_copy_props(out,src)<0) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
-    // AImageReader max-acquired is transient backpressure, not a bad picture.
-    // Reap retired imports before retrying; no queue/frame lock is held here.
+    // Empty and max-acquired reads may both be waiting for producer leases.
+    // Retry immediately on retirement progress; otherwise sleep outside locks.
     frame=svp_mc_acquire_match(s->reader,s->acquire,s->frame_info,s->discard,
         svp_mc_backpressure,s,svp_mc_sleep,200,expected,tolerance,s->width,s->height,s->certified_fields);
     if (!frame) goto fail;
@@ -797,7 +802,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         .full_range=src->color_range==AVCOL_RANGE_JPEG,
     };
     // Only -2 preserves ownership of the same unsubmitted AImage and permits
-    // retry. Bound extra backpressure to 16 attempts (15 one-ms sleeps).
+    // retry. Bound extra backpressure to 16 attempts (at most 15 one-ms sleeps).
     int rc=svp_mc_submit_retry(&submission,svp_mc_submit_attempt,svp_mc_submit_reap,svp_mc_submit_wait,16);
     if (rc) goto fail;
     pending->job=job;pending->view=view;pending->uv_view=uv_view;

@@ -4,7 +4,7 @@
 #include "../include/svp_mc_acquire_match.h"
 
 struct Frame { AmbientSvpMediaInfo info; int info_result; unsigned discarded; };
-struct Reader { int status[8]; struct Frame frames[8]; unsigned next,count; };
+struct Reader { int status[8]; struct Frame frames[8]; unsigned next,count,retire_budget; };
 static unsigned waits,reaps;
 static int acquire(const AmbientSvpMediaReader *reader,AmbientSvpMediaFrame **out)
 {
@@ -16,7 +16,12 @@ static int acquire(const AmbientSvpMediaReader *reader,AmbientSvpMediaFrame **ou
 static int info(const AmbientSvpMediaFrame *frame,AmbientSvpMediaInfo *out)
 { *out=frame->info;return frame->info_result; }
 static void discard(AmbientSvpMediaFrame *frame) { assert(frame->discarded++==0); }
-static void reap(void *context) { assert(context);reaps++; }
+static bool reap(void *context)
+{
+    struct Reader *r=context;reaps++;
+    if(!r->retire_budget) return false;
+    r->retire_budget--;return true;
+}
 static void wait_once(void) { waits++; }
 static struct Frame frame(int64_t pts,uint32_t crop,uint32_t w,uint32_t h)
 { return (struct Frame){.info={.timestamp_ns=pts,.crop_top=crop,.width=w,.height=h}}; }
@@ -31,9 +36,15 @@ int main(void)
         struct Reader r={.status={0,-2,1,1},.count=4};
         r.frames[2]=frame(1000,0,1920,1080);r.frames[3]=frame(3000,0,1920,1080);
         assert(match(&r,8,3000,0,true)==&r.frames[3]);
-        assert(r.frames[2].discarded==1 && !r.frames[3].discarded && waits==2 && reaps==1);
+        assert(r.frames[2].discarded==1 && !r.frames[3].discarded && waits==2 && reaps==2);
         struct Reader b={.status={-2,-2,-2,1},.count=4};
         assert(!match(&b,3,3000,0,false) && b.next==3 && waits==2 && reaps==2);
+        struct Reader p={.status={0,-2,1},.count=3,.retire_budget=2};
+        p.frames[2]=frame(3000,0,1920,1080);
+        assert(match(&p,3,3000,0,true)==&p.frames[2] && reaps==2 && !waits);
+        struct Reader q={.status={0,-2,0,1},.count=4,.retire_budget=1};
+        q.frames[3]=frame(3000,0,1920,1080);
+        assert(match(&q,4,3000,0,true)==&q.frames[3] && reaps==3 && waits==2);
         struct Reader f={.status={-1,1},.count=2};
         assert(!match(&f,8,3000,0,false) && f.next==1 && !waits && !reaps);
         struct Reader s={.status={1,1},.count=2};
