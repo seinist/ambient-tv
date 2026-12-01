@@ -197,17 +197,7 @@ class MoonlightAudioTrackRenderer internal constructor(
             if (inputChannels != outputChannels && !nativeStereo) {
                 val frames = audioData.size / inputChannels
                 if (frames > frameSamples) return
-                // GameStream PCM uses the AudioTrack channel order: FL, FR, FC, LFE, rear, side.
-                for (i in 0 until frames) {
-                    val j = i * inputChannels
-                    val center = audioData[j + 2] * .707f
-                    val bass = audioData[j + 3] * .25f
-                    var left = audioData[j].toFloat() + center + bass + audioData[j + 4] * .707f
-                    var right = audioData[j + 1].toFloat() + center + bass + audioData[j + 5] * .707f
-                    if (inputChannels == 8) { left += audioData[j + 6] * .5f; right += audioData[j + 7] * .5f }
-                    scratch[i * 2] = (left * .5f).toInt().coerceIn(-32768, 32767).toShort()
-                    scratch[i * 2 + 1] = (right * .5f).toInt().coerceIn(-32768, 32767).toShort()
-                }
+                moonlightDownmixStereo(audioData, scratch, frames, inputChannels)
                 data = scratch
                 length = frames * 2
             } else {
