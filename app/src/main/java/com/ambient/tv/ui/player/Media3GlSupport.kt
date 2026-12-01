@@ -73,8 +73,13 @@ internal fun media3CurrentGlCapabilities(): Media3GlCapabilities = media3GlCapab
 /** Read the current context, not a process-wide result from a possibly destroyed context. */
 internal fun media3HalfFloatRenderable(): Boolean = media3CurrentGlCapabilities().halfFloatPool
 
+/** Format of a successfully allocated and attached intermediate, not a capability prediction. */
+internal enum class Media3IntermediateFormat { R16F, RGBA16F, RGBA_COMPATIBLE }
+
 /** A render target between passes: texture and its framebuffer. */
-internal class Media3Intermediate(val texture: Int, val fbo: Int) {
+internal class Media3Intermediate(
+    val texture: Int, val fbo: Int, val format: Media3IntermediateFormat? = null,
+) {
     private var released = false
 
     fun release() {
@@ -96,7 +101,8 @@ internal fun media3Intermediate(
     if (!highPrecision) halfFloatTexture(width, height, capabilities)?.let { return it }
     return try {
         val texture = media3CreateCompatibleTexture(width, height, highPrecision)
-        media3AttachIntermediate(texture, capabilities.es3)
+        media3AttachIntermediate(texture, capabilities.es3,
+            if (highPrecision) Media3IntermediateFormat.RGBA16F else Media3IntermediateFormat.RGBA_COMPATIBLE)
             ?: throw VideoFrameProcessingException("Intermediate framebuffer incomplete")
     } catch (e: GlUtil.GlException) {
         throw VideoFrameProcessingException(e)
@@ -129,7 +135,7 @@ internal fun media3NeuralLumaIntermediate(
         val texture = media3AllocateHalfFloatTexture(width, height, es3 = true,
             strict = false, internalFormat = GLES30.GL_R16F)
         if (texture != null) {
-            media3AttachIntermediate(texture, es3 = true)?.let { return it }
+            media3AttachIntermediate(texture, es3 = true, format = Media3IntermediateFormat.R16F)?.let { return it }
         }
     }
     return if (allowCompatibleFallback) media3Intermediate(width, height, false, capabilities)
@@ -137,11 +143,13 @@ internal fun media3NeuralLumaIntermediate(
 }
 
 /** Takes ownership of the texture on entry, including on an incomplete FBO or exception. */
-private fun media3AttachIntermediate(texture: Int, es3: Boolean): Media3Intermediate? {
+private fun media3AttachIntermediate(
+    texture: Int, es3: Boolean, format: Media3IntermediateFormat,
+): Media3Intermediate? {
     var fbo = 0
     try {
         fbo = media3CreateFramebuffer(texture, es3) ?: 0
-        if (fbo != 0) return Media3Intermediate(texture, fbo)
+        if (fbo != 0) return Media3Intermediate(texture, fbo, format)
     } catch (failure: Throwable) {
         if (fbo != 0) media3ShaderRollback(failure) { GlUtil.deleteFbo(fbo) }
         media3ShaderRollback(failure) { GlUtil.deleteTexture(texture) }
@@ -157,7 +165,7 @@ private fun halfFloatTexture(
     if (!capabilities.halfFloatTarget) return null
     val texture = media3AllocateHalfFloatTexture(width, height, capabilities.es3, strict = false)
         ?: return null
-    return media3AttachIntermediate(texture, capabilities.es3)
+    return media3AttachIntermediate(texture, capabilities.es3, Media3IntermediateFormat.RGBA16F)
 }
 
 /** Compute images require immutable FP16 storage and must never silently fall back to RGBA8. */
