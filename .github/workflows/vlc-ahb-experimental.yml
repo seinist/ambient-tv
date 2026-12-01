@@ -40,6 +40,7 @@ on:
       - 'scripts/tests/test_vlc_*.py'
       - 'scripts/prepare_vlc_ahb_experimental.sh'
       - 'scripts/build_vlc_vulkan.sh'
+      - 'scripts/prepare_mpv_fel_libplacebo.py'
       - 'scripts/run_vlc_seek_e2e.sh'
       - 'scripts/verify_vlc_cached_aar.py'
       - 'scripts/vlc_ccache_compiler.sh'
@@ -118,6 +119,16 @@ jobs:
           [[ "$first" == "$(sha256sum .ci/vlc/modules/video_output/libplacebo/display.c)" ]]
       - name: Apply experimental libplacebo patches for ABI checks
         run: |
+          # Apply the same generated patch used by both canonical VLC build modes.
+          contrib="$GITHUB_WORKSPACE/.ci/vlc/contrib/src/libplacebo"
+          python3 scripts/prepare_mpv_fel_libplacebo.py --stage-vlc-vertex-cache "$contrib"
+          before="$(sha256sum "$contrib/ambient-vertex-upload-cache.patch" "$contrib/rules.mak")"
+          python3 scripts/prepare_mpv_fel_libplacebo.py --stage-vlc-vertex-cache "$contrib"
+          [[ "$before" == "$(sha256sum "$contrib/ambient-vertex-upload-cache.patch" "$contrib/rules.mak")" ]]
+          test "$(git -C .ci/libplacebo hash-object src/opengl/gpu_pass.c)" = ab99615ff516c9319205665295ba2def1108d1b2
+          git -C .ci/libplacebo apply --check "$contrib/ambient-vertex-upload-cache.patch"
+          git -C .ci/libplacebo apply "$contrib/ambient-vertex-upload-cache.patch"
+          git -C .ci/libplacebo apply --reverse --check "$contrib/ambient-vertex-upload-cache.patch"
           for patch in "$GITHUB_WORKSPACE"/native/vlc-aar/experimental/libplacebo-patches/*.patch; do
             git -C .ci/libplacebo apply --check "$patch"
             git -C .ci/libplacebo apply "$patch"
