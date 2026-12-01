@@ -105,7 +105,8 @@ class AudioSession(
         val sameRenderer = previous.backend == backend
         forceStereoPcm = previous.forceStereoPcm && sameRenderer
         forcedChannelsFailed = previous.forcedChannelsFailed && sameRenderer
-        localEncoderFailed = previous.localEncoderFailed
+        // The native MPV encoder and Media3 FFmpeg encoder fail independently.
+        localEncoderFailed = previous.localEncoderFailed && sameRenderer
         audioOnly = audioOnly || previous.audioOnly
         nightAutomaticDeclined = previous.nightAutomaticDeclined
         nightAutomatic = previous.nightAutomatic
@@ -185,7 +186,11 @@ class AudioSession(
     var forcedChannelsFailed by mutableStateOf(false)
     /** Output channel capacity after the forced PCM channel setting, unless that failed for this playback. */
     val outputPcmChannels: Int get() =
-        if (forcedChannelsFailed || forceStereoPcm) route.pcmChannels else options.forcedChannels(route.pcmChannels)
+        when {
+            forceStereoPcm -> 2
+            forcedChannelsFailed -> route.pcmChannels
+            else -> options.forcedChannels(route.pcmChannels)
+        }
     internal var apply: (AudioOptions, AudioOptions) -> Unit = { _, _ -> }
     internal var routeChanged: (AudioOutputPlan, AudioOutputPlan) -> Unit = { _, _ -> }
     private var routeMonitor: AudioRouteMonitor? = null
