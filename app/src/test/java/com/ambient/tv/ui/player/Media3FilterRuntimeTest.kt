@@ -18,6 +18,7 @@ import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.ui.performance.PerformanceProfileResolver
 import java.lang.reflect.Proxy
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -56,6 +57,7 @@ class Media3FilterRuntimeTest {
         var playWhenReady = true
         var positionMs = 90_000L
         var prepareCount = 0
+        var counterReads = 0
         val effects = mutableListOf<List<Effect>>()
         val analyticsListeners = linkedSetOf<AnalyticsListener>()
         lateinit var processing: Media3ImageProcessing
@@ -73,6 +75,8 @@ class Media3FilterRuntimeTest {
                 "getApplicationLooper" -> Looper.getMainLooper()
                 "getVideoFormat" -> format
                 "addAnalyticsListener" -> { analyticsListeners += args!![0] as AnalyticsListener; null }
+                "removeAnalyticsListener" -> { analyticsListeners -= args!![0] as AnalyticsListener; null }
+                "getVideoDecoderCounters" -> { counterReads++; null }
                 "getMediaItemCount" -> 1
                 "getCurrentMediaItem" -> MediaItem.EMPTY
                 "getCurrentMediaItemIndex" -> 0
@@ -229,4 +233,56 @@ class Media3FilterRuntimeTest {
         // A source-format update replaces the live chain without a user-requested restart.
         assertEquals(1, fixture.prepareCount)
     }
+
+    @Test fun watchdogSleepsWhenInactiveOrSettledAndRearmsOnWorkloadOnlyChange() {
+        val fixture = start(sdr(), Media3ImageOptions())
+        val looper = shadowOf(Looper.getMainLooper())
+        looper.idleFor(5, TimeUnit.SECONDS)
+        assertEquals(0, fixture.counterReads)
+
+        val active = Media3ImageOptions(enabled = true, sharpening = "cas")
+        fixture.processing.restoreAutomaticOptions(active)
+        looper.idle()
+        PlaybackOutputTransition.clear()
+        assertTrue(fixture.processing.effectsActive)
+        looper.idleFor(3, TimeUnit.SECONDS)
+        assertEquals(3, fixture.counterReads)
+
+        fixture.processing.dismissRenderOverload()
+        looper.idleFor(5, TimeUnit.SECONDS)
+        assertEquals(3, fixture.counterReads)
+        val chainUpdates = fixture.effects.size
+
+        fixture.inputFormat(sdr(fps = 24f))
+        looper.idle()
+        assertEquals(chainUpdates, fixture.effects.size)
+        looper.idleFor(2, TimeUnit.SECONDS)
+        assertEquals(5, fixture.counterReads)
+
+        fixture.processing.restoreAutomaticOptions(Media3ImageOptions())
+        looper.idle()
+        assertFalse(fixture.processing.effectsActive)
+        looper.idleFor(5, TimeUnit.SECONDS)
+        assertEquals(5, fixture.counterReads)
+    }
+
+    @Test fun releaseCancelsWatchdogAndDetachesAnalyticsListener() {
+        val fixture = start(sdr(), Media3ImageOptions(enabled = true, sharpening = "cas"))
+        val looper = shadowOf(Looper.getMainLooper())
+        PlaybackOutputTransition.clear()
+        looper.idleFor(1, TimeUnit.SECONDS)
+        assertEquals(1, fixture.counterReads)
+        assertEquals(1, fixture.analyticsListeners.size)
+        val updates = fixture.effects.size
+        Media3ImageProcessing.release(fixture.player)
+        assertTrue(fixture.analyticsListeners.isEmpty())
+        // A retained UI reference cannot restart the detached processor.
+        fixture.processing.attachRenderTarget(Any())
+        fixture.processing.restoreOverloadContinue(null)
+        fixture.inputFormat(sdr(fps = 24f))
+        looper.idleFor(10, TimeUnit.SECONDS)
+        assertEquals(1, fixture.counterReads)
+        assertEquals(updates, fixture.effects.size)
+    }
+
 }

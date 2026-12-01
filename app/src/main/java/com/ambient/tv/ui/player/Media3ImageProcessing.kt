@@ -113,6 +113,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     private var scalerInChain: String? = null
     private var applied: Media3EffectiveChainKey? = null
     private var updatePosted = false
+    private var released = false
     /** Set by a settings change (user or Sparsam); format and surface changes leave it false. */
     private var userChangePending = false
     var options by mutableStateOf(videoImagePreferences(context).media3ImageOptions)
@@ -179,7 +180,16 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     var overloadContinueSignature: String? = null
         private set
     val canReduceAfterOverload: Boolean get() = media3ImageOptionsAfterOverload(options) != null
-    private val renderCheck = Runnable { checkRender() }
+    private val renderWatchdog = Media3RenderWatchdog(
+        postDelayed = { callback, delay -> handler.postDelayed(callback, delay) },
+        remove = { handler.removeCallbacks(it) },
+    ) {
+        try {
+            checkRender()
+        } finally {
+            refreshRenderWatchdog()
+        }
+    }
     private var renderCheckSignature: String? = null
     private var appliedWorkloadSignature: String? = null
     /** Chain which passed its sample, or which the user is adjusting by hand: not sampled again. */
@@ -189,18 +199,21 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
 
     fun restoreOverloadContinue(signature: String?) {
         overloadContinueSignature = signature?.takeIf { it.isNotBlank() }
+        refreshRenderWatchdog()
     }
 
     /** "Settings": the user adjusts by hand; the next chain change re-arms the check. */
     fun dismissRenderOverload() {
         renderOverloaded = false
         settledSignature = renderCheckSignature
+        refreshRenderWatchdog()
     }
 
     fun continueDespiteOverload() {
         overloadContinueSignature = renderCheckSignature
         renderOverloaded = false
         playerRef.get()?.play()
+        refreshRenderWatchdog()
     }
 
     /** One lighter step, kept like a manual change; the changed chain gets a fresh sample. */
@@ -208,6 +221,29 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         renderOverloaded = false
         playerRef.get()?.play()
         media3ImageOptionsAfterOverload(options)?.let(::updateOptions)
+        refreshRenderWatchdog()
+    }
+
+    private fun resetRenderSample() {
+        steadySeconds = 0
+        baselineCounters = null
+    }
+
+    /** Re-evaluate only on workload/acceptance changes or an active sample. */
+    private fun refreshRenderWatchdog() {
+        if (released || playerRef.get() == null) {
+            renderWatchdog.close()
+            return
+        }
+        val signature = if (effectsActive) appliedWorkloadSignature else null
+        if (signature != renderCheckSignature) {
+            renderCheckSignature = signature
+            resetRenderSample()
+        }
+        val sample = media3ShouldSampleRender(signature, settledSignature,
+            overloadContinueSignature, renderOverloaded)
+        if (!sample) resetRenderSample()
+        renderWatchdog.update(sample)
     }
 
     /**
@@ -215,19 +251,11 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
      * over the sample window (6 s, or the configured frame-drop test) pause playback.
      */
     private fun checkRender() {
-        // A collected player ends the loop (release() is the normal way out).
         val player = playerRef.get() ?: return
-        handler.postDelayed(renderCheck, 1_000L)
-        val signature = if (effectsActive) appliedWorkloadSignature else null
-        if (signature != renderCheckSignature) {
-            renderCheckSignature = signature
-            steadySeconds = 0
-            baselineCounters = null
-        }
-        if (signature == null || signature == settledSignature || signature == overloadContinueSignature ||
-            renderOverloaded || !player.isPlaying || PlaybackOutputTransition.active()) {
-            steadySeconds = 0
-            baselineCounters = null
+        val signature = renderCheckSignature
+        if (!media3ShouldSampleRender(signature, settledSignature, overloadContinueSignature, renderOverloaded) ||
+            !player.isPlaying || PlaybackOutputTransition.active()) {
+            resetRenderSample()
             return
         }
         val counters = player.videoDecoderCounters ?: return
@@ -241,8 +269,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         if (steadySeconds < MEDIA3_RENDER_WARMUP_SECONDS + sampleSeconds.toInt()) return
         val droppedInSample = dropped - startDropped
         val renderedInSample = rendered - startRendered
-        steadySeconds = 0
-        baselineCounters = null
+        resetRenderSample()
         // Counters restart with the renderer; that sample says nothing.
         if (droppedInSample < 0 || renderedInSample < 0) return
         if (!media3RenderOverloaded(droppedInSample, renderedInSample)) {
@@ -256,18 +283,29 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         renderOverloaded = true
     }
 
+    private val analyticsListener = object : AnalyticsListener {
+        override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, inputFormat: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
+            if (released) return
+            format = inputFormat
+            scheduleUpdate()
+        }
+        override fun onSurfaceSizeChanged(eventTime: AnalyticsListener.EventTime, width: Int, height: Int) {
+            if (!released && renderGeometry.updateSurface(width, height)) scheduleUpdate()
+        }
+    }
+
     init {
-        player.addAnalyticsListener(object : AnalyticsListener {
-            override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, inputFormat: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
-                format = inputFormat
-                scheduleUpdate()
-            }
-            override fun onSurfaceSizeChanged(eventTime: AnalyticsListener.EventTime, width: Int, height: Int) {
-                if (renderGeometry.updateSurface(width, height)) scheduleUpdate()
-            }
-        })
+        player.addAnalyticsListener(analyticsListener)
         scheduleUpdate()
-        handler.postDelayed(renderCheck, 1_000L)
+    }
+
+    private fun releaseFrom(player: ExoPlayer) {
+        if (released) return
+        released = true
+        renderWatchdog.close()
+        handler.removeCallbacksAndMessages(null)
+        updatePosted = false
+        player.removeAnalyticsListener(analyticsListener)
     }
 
     /** Compose-visible copy of the chain last handed to ExoPlayer. */
@@ -336,11 +374,16 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     }
 
     private fun scheduleUpdate() {
-        if (updatePosted) return
-        updatePosted = true
-        handler.post {
+        if (released || updatePosted) return
+        updatePosted = handler.post {
             updatePosted = false
-            applyOptions()
+            if (released) return@post
+            try {
+                applyOptions()
+            } finally {
+                // Even a chain-key cache hit can represent a new source workload.
+                refreshRenderWatchdog()
+            }
         }
     }
 
@@ -483,7 +526,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
      */
     private fun recover(error: PlaybackException): Boolean {
         val player = playerRef.get() ?: return false
-        if (effectsFailed || !effectsActive || !media3EffectFailure(error.errorCode, error)) return false
+        if (released || effectsFailed || !effectsActive || !media3EffectFailure(error.errorCode, error)) return false
         com.ambient.tv.diagnostics.DiagnosticLog.error("playback",
             "Media3 effects failed (${appliedStages.joinToString { media3StageSummary(it) }}); continuing without them", error)
         effectsFailed = true
@@ -499,6 +542,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         effectReductions = emptyList()
         filtersOverBudget = false
         publishApplied()
+        refreshRenderWatchdog()
         return true
     }
 
@@ -536,7 +580,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         fun get(context: Context, player: ExoPlayer): Media3ImageProcessing =
             instances.getOrPut(player) { Media3ImageProcessing(context.applicationContext, player) }
         fun release(player: ExoPlayer) {
-            instances.remove(player)?.let { it.handler.removeCallbacksAndMessages(null) }
+            instances.remove(player)?.releaseFrom(player)
         }
     }
 }
