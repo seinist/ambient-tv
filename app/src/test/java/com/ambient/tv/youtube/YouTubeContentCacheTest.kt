@@ -1,6 +1,7 @@
 package com.ambient.tv.youtube
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -132,15 +133,23 @@ class YouTubeContentCacheTest {
     @Test
     fun mergeBoundsRowsAndItems() {
         val cache = YouTubeContentCache()
-        // Sections loaded on scroll stay in memory up to MAX_MEMORY_ROWS; disk keeps MAX_ROWS.
+        // Memory intentionally retains more sections than the persisted first page.
+        // Exceed both actual in-memory limits, including a duplicate before truncation.
         val rows = (0 until YouTubeContentCache.MAX_MEMORY_ROWS + 6).map { row ->
-            YouTubeRow("Row $row", (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW + 20).map { item("$row-$it") })
+            val items = (0 until YouTubeContentCache.MAX_ITEMS_PER_ROW + 20).map { item("$row-$it") }
+            YouTubeRow("Row $row", listOf(items.first()) + items)
         }
-
-        val cached = cache.merge("large", rows)
-
-        assertEquals(YouTubeContentCache.MAX_MEMORY_ROWS, cached.size)
-        assertEquals(YouTubeContentCache.MAX_ITEMS_PER_ROW, cached.first().items.size)
+        for (preferIncomingOrder in listOf(false, true)) {
+            val key = "large-$preferIncomingOrder"
+            val cached = cache.merge(key, rows, preferIncomingOrder = preferIncomingOrder)
+            assertEquals(YouTubeContentCache.MAX_MEMORY_ROWS, cached.size)
+            assertEquals(rows.take(YouTubeContentCache.MAX_MEMORY_ROWS).map { it.id }, cached.map { it.id })
+            cached.forEachIndexed { index, row ->
+                assertEquals(YouTubeContentCache.MAX_ITEMS_PER_ROW, row.items.size)
+                assertEquals((0 until YouTubeContentCache.MAX_ITEMS_PER_ROW).map { "$index-$it" }, row.items.map { it.videoId })
+            }
+            assertEquals(cached, cache.get(key))
+        }
     }
 
     @Test fun completeRefreshRemovesRowsAndVideosWhilePartialRefreshRetainsThem() {

@@ -56,6 +56,22 @@ internal class Media3Kernel(
 
     /** Taps per side the shader loops over. */
     val taps: Int get() = ceil(support).toInt().coerceAtLeast(1)
+
+    /** The fixed catalog kernel has one context-independent packed table. */
+    val packedLut: Media3PackedRgLut by lazy { media3PackRgLut(media3KernelLut(this)) }
+
+    // At most three populated variants per kernel; no geometry, driver or GL handle is cached.
+    private val upscaleShader by lazy { generateMedia3KernelShader(this, false, 0, referencePolar = true) }
+    private val upscaleAntiRingShader by lazy { generateMedia3KernelShader(this, false, 1) }
+    private val prunedPolarShader by lazy { generateMedia3KernelShader(this, false, 0) }
+    private val downscaleShader by lazy { generateMedia3KernelShader(this, true, 0) }
+
+    fun shaderSource(downscaling: Boolean, antiring: Int, referencePolar: Boolean = false): String = when {
+        downscaling -> downscaleShader
+        !referencePolar && media3UsePrunedPolarSupport(this, downscaling) -> prunedPolarShader
+        antiring > 0 && (!polar || (!referencePolar && media3ReusePolarCenter(this, downscaling, antiring))) -> upscaleAntiRingShader
+        else -> upscaleShader
+    }
 }
 
 internal const val JINC_R3 = 3.2383154841662362
@@ -178,15 +194,6 @@ internal class Media3KernelEffect(
     }
 }
 
-/** Parameters for one configured pass; the two separable axes share one GL program. */
-private class Media3KernelPassUniforms(
-    val inputSize: FloatArray,
-    val direction: FloatArray,
-    val sigmoid: FloatArray,
-    val filterScale: FloatArray,
-    val antiRing: FloatArray,
-)
-
 private class Media3KernelShaderProgram(
     useHighPrecision: Boolean,
     private val kernel: Media3Kernel,
@@ -197,13 +204,20 @@ private class Media3KernelShaderProgram(
     private val downscaling: Boolean,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
     private val useHighPrecision = media3IntermediatePrecision(useHighPrecision)
-    private val program = media3GlProgram(media3KernelShader(kernel, downscaling))
-    private val planes = media3RavuLutPlanes(media3KernelLut(kernel))
+    private val packedLut = kernel.packedLut
     /** r = high byte, g = low byte; LINEAR stays exact because the decode is linear in both. */
-    private val lut = media3LutTexture(
-        ByteArray(MEDIA3_KERNEL_LUT_SIZE * 4) { i -> when (i % 4) { 0 -> planes.high[i / 4]; 1 -> planes.low[i / 4]; else -> 0 } },
-        MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR,
-    )
+    private val shaderSetup = media3KernelProgramWithFallback(
+        media3ReusePolarCenter(kernel, downscaling, antiring) || media3UsePrunedPolarSupport(kernel, downscaling),
+    ) { referencePolar ->
+        val resources = media3LutGlResources(
+            listOf(media3KernelShader(kernel, downscaling, antiring, referencePolar)),
+            listOf(Media3LutUpload(packedLut.rgba, MEDIA3_KERNEL_LUT_SIZE, 1, android.opengl.GLES20.GL_LINEAR)),
+        )
+        resources to Media3SinglePassProgram.forLuts(resources, listOf("uLut"))
+    }
+    private val resources = shaderSetup.first
+    private val binder = shaderSetup.second
+    private val passState = Media3KernelUniformState()
     private var inputWidth = 1
     private var inputHeight = 1
     private var fitWidth = 1
@@ -211,8 +225,34 @@ private class Media3KernelShaderProgram(
     private var mid: Media3Intermediate? = null
     private lateinit var firstPass: Media3KernelPassUniforms
     private var secondPass: Media3KernelPassUniforms? = null
+    private var configured = false
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
+    private val configureUniforms: () -> Unit = {
+        binder.setVec2("uLutValue", packedLut.min, packedLut.range)
+        if (kernel.polar) {
+            val uniforms = firstPass
+            binder.setVec2("uDir", uniforms.direction[0], uniforms.direction[1])
+            binder.setVec2("uSigmoid", uniforms.sigmoid[0], uniforms.sigmoid[1])
+            binder.setFloat("uFilterScale", uniforms.filterScale[0])
+            binder.setFloat("uAntiRing", uniforms.antiRing[0])
+        }
+    }
+    private val uploadPassUniform: (String, FloatArray) -> Unit = { name, values ->
+        if (values.size == 2) binder.setVec2(name, values[0], values[1])
+        else binder.setFloat(name, values[0])
+    }
+    private val verifyPassUniforms: () -> Unit = { GlUtil.checkGlError() }
+    private val firstPassUniforms: () -> Unit = {
+        passState.apply(firstPass, uploadPassUniform, verifyPassUniforms)
+    }
+    private val secondPassUniforms: () -> Unit = {
+        passState.apply(checkNotNull(secondPass), uploadPassUniform, verifyPassUniforms)
+    }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight)
+            return Size(fitWidth, fitHeight)
         releaseIntermediate()
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
@@ -220,30 +260,42 @@ private class Media3KernelShaderProgram(
             else media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
         fitWidth = width
         fitHeight = height
-        // Horizontal pass result: output width, source height.
-        if (!kernel.polar) mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision)
-        program.setSamplerTexIdUniform("uLut", lut, 1)
-        program.setFloatsUniformIfPresent("uLutValue", floatArrayOf(planes.min, planes.range))
-        firstPass = passUniforms(inputWidth, inputHeight,
-            if (kernel.polar) floatArrayOf(1f, 1f) else floatArrayOf(1f, 0f),
-            pre = true, post = kernel.polar)
-        secondPass = if (kernel.polar) null else
-            passUniforms(fitWidth, inputHeight, floatArrayOf(0f, 1f), pre = false, post = true)
-        return Size(width, height)
+        try {
+            // Horizontal pass result: output width, source height.
+            if (!kernel.polar) {
+                val capabilities = media3CurrentGlCapabilities()
+                mid = media3Intermediate(fitWidth, inputHeight, useHighPrecision, capabilities)
+                es3 = capabilities.es3
+            }
+            firstPass = passUniforms(inputWidth, inputHeight,
+                if (kernel.polar) floatArrayOf(1f, 1f) else floatArrayOf(1f, 0f),
+                pre = true, post = kernel.polar)
+            secondPass = if (kernel.polar) null else
+                passUniforms(fitWidth, inputHeight, floatArrayOf(0f, 1f), pre = false, post = true)
+            // Keep static uniforms resident, with exact per-axis updates on the shared program.
+            binder.configure(inputWidth, inputHeight, 1f)
+            configured = true
+            return Size(width, height)
+        } catch (t: Throwable) {
+            media3ShaderRollback(t) { releaseIntermediate() }
+            throw t
+        }
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        check(configured)
         try {
-            val mid = mid
-            if (kernel.polar || mid == null) {
-                pass(inputTexId, firstPass)
+            if (kernel.polar) {
+                binder.draw(inputTexId, 0f, configureUniforms)
                 return
             }
-            val outputFbo = IntArray(1).also { android.opengl.GLES20.glGetIntegerv(android.opengl.GLES20.GL_FRAMEBUFFER_BINDING, it, 0) }[0]
-            GlUtil.focusFramebufferUsingCurrentContext(mid.fbo, fitWidth, inputHeight)
-            pass(inputTexId, firstPass)
-            GlUtil.focusFramebufferUsingCurrentContext(outputFbo, fitWidth, fitHeight)
-            pass(mid.texture, checkNotNull(secondPass))
+            val mid = checkNotNull(mid)
+            frameTargets.render(es3) {
+                focus(mid.fbo, fitWidth, inputHeight)
+                binder.drawWithPassUniforms(inputTexId, configureUniforms, firstPassUniforms)
+                output()
+                binder.drawWithPassUniforms(mid.texture, configureUniforms, secondPassUniforms)
+            }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
@@ -265,32 +317,22 @@ private class Media3KernelShaderProgram(
         )
     }
 
-    private fun pass(texture: Int, uniforms: Media3KernelPassUniforms) {
-        // Taps sit on texel centers, so the image's own filtering does not change them.
-        program.use()
-        program.setSamplerTexIdUniform("uTexSampler", texture, 0)
-        program.setFloatsUniformIfPresent("uInputSize", uniforms.inputSize)
-        program.setFloatsUniformIfPresent("uDir", uniforms.direction)
-        program.setFloatsUniformIfPresent("uSigmoid", uniforms.sigmoid)
-        program.setFloatsUniformIfPresent("uFilterScale", uniforms.filterScale)
-        program.setFloatsUniformIfPresent("uAntiRing", uniforms.antiRing)
-        media3DrawQuad(program)
-    }
-
     override fun release() {
-        super.release()
         try {
-            releaseIntermediate()
-            GlUtil.deleteTexture(lut)
-            program.delete()
+            media3ReleaseShaderResources({ super.release() }, { releaseIntermediate() },
+                { binder.release() }, { resources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }
     }
 
     private fun releaseIntermediate() {
-        mid?.release()
+        configured = false
+        secondPass = null
+        passState.invalidate()
+        val old = mid
         mid = null
+        old?.release()
     }
 }
 
@@ -300,29 +342,33 @@ private class Media3OversampleShaderProgram(
     private val outputWidth: Int,
     private val outputHeight: Int,
 ) : BaseGlShaderProgram(media3IntermediatePrecision(useHighPrecision), /* texturePoolCapacity= */ 1) {
-    private val program = media3GlProgram(MEDIA3_OVERSAMPLE)
+    private val program = Media3SinglePassProgram.create(MEDIA3_OVERSAMPLE)
+    private var scaleX = 1f
+    private var scaleY = 1f
+    private val configureUniforms: () -> Unit = { program.setVec2("uScale", scaleX, scaleY) }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         val (width, height) = media3FitSize(inputWidth, inputHeight, outputWidth, outputHeight)
-        program.setFloatsUniformIfPresent("uInputSize", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
-        program.setFloatsUniformIfPresent("uScale", floatArrayOf(width.toFloat() / inputWidth, height.toFloat() / inputHeight))
+        scaleX = width.toFloat() / inputWidth
+        scaleY = height.toFloat() / inputHeight
+        program.configure(inputWidth, inputHeight, 1f)
         return Size(width, height)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         try {
-            media3LinearFilter(inputTexId)
-            program.use()
-            program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-            media3DrawQuad(program)
+            program.draw(inputTexId, 0f, configureUniforms)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         }
     }
 
     override fun release() {
-        super.release()
-        try { program.delete() } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
+        try {
+            media3ReleaseShaderResources({ super.release() }, { program.release() })
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
     }
 }
 
@@ -357,8 +403,81 @@ vec3 fromSigmoid(vec3 c) {
 vec3 finishColor(vec3 c) { return uSigmoid.y > 0.5 ? fromSigmoid(c) : clamp(c, 0.0, 1.0); }
 """
 
+// Only the measured 52-of-64 tap row-band family. Lanczos4Sharpest retains
+// its original loop: dropping four zero-weight positions did not pay off.
+internal fun media3UsePrunedPolarSupport(kernel: Media3Kernel, downscaling: Boolean): Boolean =
+    kernel.polar && !downscaling && kernel.taps == 4 && kernel.support + 0.25 < sqrt(13.0)
+
+/** Conservative phase-independent support bounds for wide polar upscaling.
+ * A texel's closest possible distance to any f in [0,1]^2 is the distance
+ * to that unit square. Keep a quarter-pixel safety margin for shader arithmetic.
+ * No dynamic radius test, surviving weight, or accumulation order is changed.
+ */
+internal data class Media3PolarRow(val y: Int, val firstX: Int, val lastX: Int)
+
+internal fun media3PolarSupportRows(kernel: Media3Kernel): List<Media3PolarRow> {
+    require(kernel.polar)
+    val offsets = 1 - kernel.taps..kernel.taps
+    val safeRadius = kernel.support + 0.25
+    fun minDistance(o: Int): Int = maxOf(0, -o, o - 1)
+    return offsets.mapNotNull { y ->
+        val dy = minDistance(y)
+        val xs = offsets.filter { x ->
+            val dx = minDistance(x)
+            dx.toDouble() * dx + dy.toDouble() * dy <= safeRadius * safeRadius
+        }
+        if (xs.isEmpty()) null else Media3PolarRow(y, xs.first(), xs.last())
+    }
+}
+
+/** Generated row bands keep static GLES2 loop bounds. */
+internal fun media3PolarPrunedLoop(kernel: Media3Kernel, accumulation: String): String = buildString {
+    val rows = media3PolarSupportRows(kernel)
+    var i = 0
+    while (i < rows.size) {
+        val first = rows[i]
+        var last = first
+        i++
+        while (i < rows.size && rows[i].y == last.y + 1 &&
+            rows[i].firstX == first.firstX && rows[i].lastX == first.lastX) {
+            last = rows[i++]
+        }
+        append("  for (int y = ").append(first.y).append("; y <= ").append(last.y).append("; y++) {\n")
+        append("    for (int x = ").append(first.firstX).append("; x <= ").append(first.lastX).append("; x++) {\n")
+        append("      vec2 o = vec2(float(x), float(y));\n")
+        append("      float w = weight(length(o - f));\n")
+        append("      if (w != 0.0) {\n").append(accumulation).append('\n')
+        append("        wsum += w;\n      }\n    }\n  }\n")
+    }
+}
+
 /** Shader for [kernel], with its radius and tap loop baked in like MPV's generated code. */
-internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false): String {
+internal fun media3KernelShader(kernel: Media3Kernel, downscaling: Boolean = false, antiring: Int = 0,
+                               referencePolar: Boolean = false): String =
+    kernel.shaderSource(downscaling, antiring, referencePolar)
+
+internal fun media3ReusePolarCenter(kernel: Media3Kernel, downscaling: Boolean, antiring: Int): Boolean =
+    kernel.polar && !downscaling && kernel.taps == 2 && antiring > 0
+
+/** Retry only a recoverable optimized-program setup failure, after transactional rollback. */
+internal fun <T> media3KernelProgramWithFallback(useOptimizedPolar: Boolean, create: (referencePolar: Boolean) -> T): T {
+    try {
+        return create(false)
+    } catch (failure: Exception) {
+        if (!useOptimizedPolar || failure.suppressed.isNotEmpty() ||
+            failure.cause?.suppressed?.isNotEmpty() == true ||
+            (failure !is VideoFrameProcessingException && failure !is IllegalStateException)) throw failure
+        try {
+            return create(true)
+        } catch (fallback: Throwable) {
+            if (fallback !== failure) fallback.addSuppressed(failure)
+            throw fallback
+        }
+    }
+}
+
+internal fun generateMedia3KernelShader(kernel: Media3Kernel, downscaling: Boolean, antiring: Int,
+                                       referencePolar: Boolean = false): String {
     // A 2x reduction needs twice the kernel radius. Beyond 2x the plan uses native Lanczos.
     val taps = kernel.taps * if (downscaling) 2 else 1
     val radius = String.format(java.util.Locale.ROOT, "%.9f", kernel.support)
@@ -387,25 +506,83 @@ vec3 antiRing(vec3 color, vec2 base) {
   return mix(color, clamp(color, lo, hi), uAntiRing);
 }
 """
+    // Only the separable upscale with anti-ringing benefits from retaining both
+    // central taps. Preserve the original shaders for polar/downscale/disabled.
+    val reuseCenter = !kernel.polar && !downscaling && antiring > 0
+    val center = if (reuseCenter) "\n  vec3 center = vec3(0.0), nextCenter = vec3(0.0);" else ""
+    val accumulation = if (reuseCenter) """
+    vec3 sampleColor = texel(across + uDir * (base + float(i)));
+    sum += sampleColor * w;
+    wsum += w;
+    if (i == 0) center = sampleColor;
+    if (i == 1) nextCenter = sampleColor;
+""".trim('\n') else """
+    sum += texel(across + uDir * (base + float(i))) * w;
+    wsum += w;
+""".trim('\n')
+    val output = if (reuseCenter) """
+  if (uAntiRing > 0.0) {
+    vec2 p = across + uDir * base;
+    vec3 a = center;
+    vec3 b = uDir.x > 0.5 ? nextCenter : texel(p + vec2(1.0, 0.0));
+    vec3 c = uDir.y > 0.5 ? nextCenter : texel(p + vec2(0.0, 1.0));
+    vec3 d = texel(p + vec2(1.0, 1.0));
+    vec3 lo = min(min(a, b), min(c, d));
+    vec3 hi = max(max(a, b), max(c, d));
+    color = mix(color, clamp(color, lo, hi), uAntiRing);
+  }
+  gl_FragColor = vec4(finishColor(color), 1.0);
+""".trim('\n') else
+        "  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, across + uDir * base) : color), 1.0);"
+    // The support-2 EWA kernels benefit from reusing their central texels.
+    // Wide EWA timings did not establish a benefit; retain their reference.
+    val reusePolarCenter = !referencePolar && media3ReusePolarCenter(kernel, downscaling, antiring)
+    val polarCenter = if (reusePolarCenter) """
+  vec3 a = texel(base);
+  vec3 b = texel(base + vec2(1.0, 0.0));
+  vec3 c = texel(base + vec2(0.0, 1.0));
+  vec3 d = texel(base + vec2(1.0, 1.0));""" else ""
+    val polarAccumulation = if (reusePolarCenter) """
+        vec3 sampleColor;
+        if (y == 0 && x == 0) sampleColor = a;
+        else if (y == 0 && x == 1) sampleColor = b;
+        else if (y == 1 && x == 0) sampleColor = c;
+        else if (y == 1 && x == 1) sampleColor = d;
+        else sampleColor = texel(base + o);
+        sum += sampleColor * w;""".trim('\n') else
+        "        sum += texel(base + o) * w;"
+    val polarOutput = if (reusePolarCenter) """
+  if (uAntiRing > 0.0) {
+    vec3 lo = min(min(a, b), min(c, d));
+    vec3 hi = max(max(a, b), max(c, d));
+    color = mix(color, clamp(color, lo, hi), uAntiRing);
+  }
+  gl_FragColor = vec4(finishColor(color), 1.0);""".trim('\n') else
+        "  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, base) : color), 1.0);"
+    val polarLoop = if (!referencePolar && media3UsePrunedPolarSupport(kernel, downscaling))
+        media3PolarPrunedLoop(kernel, polarAccumulation).trimEnd()
+    else """
+  for (int y = ${1 - taps}; y <= $taps; y++) {
+    for (int x = ${1 - taps}; x <= $taps; x++) {
+      vec2 o = vec2(float(x), float(y));
+      float w = weight(length(o - f));
+      if (w != 0.0) {
+$polarAccumulation
+        wsum += w;
+      }
+    }
+  }
+""".trim('\n')
     val main = if (kernel.polar) """
 void main() {
   vec2 src = vTexSamplingCoord * uInputSize - 0.5;
   vec2 base = floor(src);
   vec2 f = src - base;
   vec3 sum = vec3(0.0);
-  float wsum = 0.0;
-  for (int y = ${1 - taps}; y <= $taps; y++) {
-    for (int x = ${1 - taps}; x <= $taps; x++) {
-      vec2 o = vec2(float(x), float(y));
-      float w = weight(length(o - f));
-      if (w != 0.0) {
-        sum += texel(base + o) * w;
-        wsum += w;
-      }
-    }
-  }
+  float wsum = 0.0;$polarCenter
+$polarLoop
   vec3 color = wsum > 1e-6 ? sum / wsum : texel(floor(src + 0.5));
-  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, base) : color), 1.0);
+$polarOutput
 }
 """ else """
 void main() {
@@ -416,14 +593,13 @@ void main() {
   // The other axis is not scaled in this pass: its texel row or column.
   vec2 across = (1.0 - uDir) * floor(vTexSamplingCoord * uInputSize);
   vec3 sum = vec3(0.0);
-  float wsum = 0.0;
+  float wsum = 0.0;$center
   for (int i = ${1 - taps}; i <= $taps; i++) {
     float w = weight(abs(float(i) - f));
-    sum += texel(across + uDir * (base + float(i))) * w;
-    wsum += w;
+$accumulation
   }
   vec3 color = abs(wsum) > 1e-6 ? sum / wsum : texel(across + uDir * floor(along + 0.5));
-  gl_FragColor = vec4(finishColor(uAntiRing > 0.0 ? antiRing(color, across + uDir * base) : color), 1.0);
+$output
 }
 """
     return KERNEL_HEADER + weight + main

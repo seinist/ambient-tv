@@ -82,6 +82,7 @@ class GameDirectContentTest {
 
     @Test fun recycledWindowNeverPublishesStaleBytesOnFailureOrPrematureEof() {
         var fail = true
+        var truncated = true
         val media = object : SeekableMedia {
             override val size = 3L * 4096
             override fun read(position: Long, buffer: ByteArray, count: Int): Int {
@@ -89,8 +90,8 @@ class GameDirectContentTest {
                     buffer[0] = 99
                     throw java.io.IOException("read failed")
                 }
-                if (position >= 8192 + 5) return -1
-                val n = if (position == 8192L) 5 else count
+                if (truncated && position >= 8192 + 5) return -1
+                val n = if (truncated && position == 8192L) 5 else count
                 for (i in 0 until n) buffer[i] = (position / 4096 + 1).toByte()
                 return n
             }
@@ -107,11 +108,54 @@ class GameDirectContentTest {
         assertEquals(1, windows.read(4096, byte, 1))
         assertEquals(2, byte[0].toInt())
         val tail = ByteArray(5)
+        assertTrue(runCatching { windows.read(8192, tail, 5) }.exceptionOrNull() is java.io.IOException)
+        assertArrayEquals(ByteArray(5), tail)
+        assertTrue(runCatching { windows.read(8197, byte, 1) }.exceptionOrNull() is java.io.IOException)
+        truncated = false
         assertEquals(5, windows.read(8192, tail, 5))
         assertArrayEquals(ByteArray(5) { 3 }, tail)
-        assertTrue(runCatching { windows.read(8197, byte, 1) }.exceptionOrNull() is java.io.IOException)
         assertEquals(1, windows.read(4096, byte, 1))
         assertEquals(2, byte[0].toInt())
+    }
+
+    @Test fun invalidReadsAreRetryableAndTheAdvertisedSizeIsStable() {
+        val media = object : SeekableMedia {
+            override var size = 8192L
+            var fault: Int? = null
+            var calls = 0
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                calls++
+                if (position == 4096L && fault != null) {
+                    buffer[0] = 99
+                    return fault!!
+                }
+                val n = minOf(count, 7)
+                for (i in 0 until n) buffer[i] = ((position + i) / 257).toByte()
+                return n
+            }
+            override fun close() {}
+        }
+        val windows = GameReadWindows(media, blockBytes = 4096, maxBlocks = 1)
+        for (fault in listOf(0, -1, -2, 4097)) {
+            media.fault = fault
+            val bytes = ByteArray(1) { 42 }
+            assertTrue(runCatching { windows.read(4096, bytes, 1) }.exceptionOrNull() is java.io.IOException)
+            assertEquals(42, bytes[0].toInt())
+            val before = media.calls
+            assertTrue(runCatching { windows.read(4096, bytes, 1) }.exceptionOrNull() is java.io.IOException)
+            assertTrue(media.calls > before)
+            media.fault = null
+            assertEquals(1, windows.read(4096, bytes, 1))
+            assertEquals((4096 / 257).toByte(), bytes[0])
+            assertEquals(1, windows.read(0, bytes, 1)) // Evict the completed block before the next fault.
+        }
+        media.size = 9000L
+        assertEquals(8192L, windows.size)
+        assertEquals(0, windows.read(8192L, ByteArray(1), 1))
+        try {
+            Thread.currentThread().interrupt()
+            assertTrue(runCatching { windows.read(0, ByteArray(1), 1) }.exceptionOrNull() is java.io.InterruptedIOException)
+        } finally { Thread.interrupted() }
     }
 
     @Test fun originalIsoHeadersAndPathsIdentifyThePlatform() {

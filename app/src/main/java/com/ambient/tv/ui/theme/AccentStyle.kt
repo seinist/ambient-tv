@@ -147,13 +147,16 @@ internal fun accentMaterialBrush(stops: List<Pair<Float, Color>>, style: AccentS
  * to white. A selected-only control uses the same material at a thinner stroke; focus adds
  * stroke weight and the optional per-style motion.
  */
-internal fun accentFocusBorderBrush(accent: Color, style: AccentStyle): Brush {
-    if (style == AccentStyle.LIGHT) return SolidColor(accent)
+internal fun accentFocusBorderBrush(accent: Color, style: AccentStyle): Brush =
+    accentFocusBorderBrush(accentFocusBorderStops(accent, style), style)
+
+internal fun accentFocusBorderStops(accent: Color, style: AccentStyle): List<Pair<Float, Color>> {
+    if (style == AccentStyle.LIGHT) return listOf(0f to accent)
     // Retain the hue of the material rim rather than producing a white focus flash.
     val lip = accentLerp(accent, Color.White, .16f)
     val highlight = accentLerp(accent, Color.White, .30f)
     val shadow = accentLerp(accent, Color.Black, .18f)
-    val stops = when (style) {
+    return when (style) {
         AccentStyle.SATIN -> listOf(0f to lip, .45f to accent, 1f to shadow)
         AccentStyle.GLASS -> listOf(0f to highlight, .16f to highlight, .24f to accent, 1f to shadow)
         AccentStyle.GLOW -> listOf(0f to lip)
@@ -167,11 +170,17 @@ internal fun accentFocusBorderBrush(accent: Color, style: AccentStyle): Brush {
         AccentStyle.CHROME -> listOf(
             0f to lip, .30f to shadow, .46f to highlight, .50f to highlight, .62f to shadow, 1f to lip,
         )
-        AccentStyle.FACET -> return facetBrush(lip, accent, shadow, FACET_BORDER_PLANE_PX)
-        AccentStyle.LIGHT -> error("Light is a flat-color border")
+        AccentStyle.FACET -> listOf(0f to lip, .5f to accent, 1f to shadow)
+        AccentStyle.LIGHT -> listOf(0f to accent)
     }
-    return if (style == AccentStyle.GLOW) SolidColor(lip) else Brush.verticalGradient(*stops.toTypedArray())
 }
+
+internal fun accentFocusBorderBrush(stops: List<Pair<Float, Color>>, style: AccentStyle): Brush =
+    when (style) {
+        AccentStyle.LIGHT, AccentStyle.GLOW -> SolidColor(stops.first().second)
+        AccentStyle.FACET -> facetBrush(stops.first().second, stops[1].second, stops.last().second, FACET_BORDER_PLANE_PX)
+        else -> Brush.verticalGradient(*stops.toTypedArray())
+    }
 
 /** Keep unfocused content neutral; only active elements receive a material wash. */
 /**

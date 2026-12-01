@@ -16,9 +16,17 @@ internal fun nextUpTiming(
     segments: List<PlaybackSegment>,
     useCredits: Boolean,
     leadSeconds: Int,
+): NextUpTiming = nextUpTimingForCredits(positionMs, durationMs,
+    if (useCredits) segments.filter { it.type == "credits" } else emptyList(), leadSeconds)
+
+/** Prepared credits list retains provider ordering, including overlapping markers. */
+internal fun nextUpTimingForCredits(
+    positionMs: Long,
+    durationMs: Long,
+    credits: List<PlaybackSegment>,
+    leadSeconds: Int,
 ): NextUpTiming {
     val remaining = (durationMs - positionMs).coerceAtLeast(0)
-    val credits = if (useCredits) segments.filter { it.type == "credits" } else emptyList()
     val active = credits.firstOrNull { positionMs >= it.startMs && (it.endMs < 0 || positionMs < it.endMs) }
     // A gap after a marked credits section may contain a scene: keep the preview out of it.
     val offer = active != null || (credits.isEmpty() && remaining <= leadSeconds.coerceAtLeast(1) * 1_000L)

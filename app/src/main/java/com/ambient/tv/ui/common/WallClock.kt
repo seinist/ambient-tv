@@ -21,12 +21,13 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -43,7 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.ui.mobile.LocalHandheldUi
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -51,33 +54,55 @@ import java.util.Locale
 /** Clock settings shared by the page header, the app home, the player OSD and the screensaver. */
 val LocalClockSettings = staticCompositionLocalOf { ClockSettings() }
 
+// Accessed only by main-thread DisposableEffects. Keep the application context, never an Activity.
+// The scope owns no running work when the last visible clock has disposed its subscription.
+private var sharedWallClockTicker: WallClockTicker? = null
+
+private fun wallClockTicker(context: Context): WallClockTicker =
+    sharedWallClockTicker ?: WallClockTicker(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        wallMillis = System::currentTimeMillis,
+        now = { LocalDateTime.now() },
+        registerTimeChanges = { changed ->
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) { changed() }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            }
+            context.registerReceiver(receiver, filter)
+            val unregister: () -> Unit = { runCatching { context.unregisterReceiver(receiver) }; Unit }
+            unregister
+        },
+    ).also { sharedWallClockTicker = it }
+
 /**
  * Wall time that recomposes once a minute, on the minute ([seconds]: once a second). A time or
- * zone change (TVs often get NTP time only after boot) updates it at once.
+ * zone change (TVs often get NTP time only after boot) updates it at once. All clocks share the
+ * receiver and cadence timers, while each composition keeps its own freshly initialized value.
  */
 @Composable
 fun rememberWallClock(seconds: Boolean = false): State<LocalDateTime> {
-    val context = LocalContext.current
-    val changed = remember { mutableStateOf(0) }
+    val context = LocalContext.current.applicationContext
+    val clock = remember(context, seconds) { mutableStateOf(LocalDateTime.now()) }
+    DisposableEffect(context, seconds) {
+        val release = wallClockTicker(context).subscribe(seconds) { clock.value = it }
+        onDispose { release() }
+    }
+    return clock
+}
+
+/** Clock/timezone changes without a periodic wall-clock subscription. */
+@Composable
+internal fun rememberWallTimeChanges(): State<Long> {
+    val context = LocalContext.current.applicationContext
+    val revision = remember(context) { mutableStateOf(0L) }
     DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) { changed.value++ }
-        }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-        }
-        context.registerReceiver(receiver, filter)
-        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+        val release = wallClockTicker(context).observeTimeChanges { revision.value++ }
+        onDispose { release() }
     }
-    val step = if (seconds) 1_000L else 60_000L
-    return produceState(LocalDateTime.now(), changed.value, step) {
-        value = LocalDateTime.now()
-        while (true) {
-            delay(step - System.currentTimeMillis() % step)
-            value = LocalDateTime.now()
-        }
-    }
+    return revision
 }
 
 @Composable
@@ -120,9 +145,14 @@ fun AmbientClock(
     /** An integrated second-line accessory shares the date baseline without moving the time. */
     dateTrailing: (@Composable () -> Unit)? = null,
 ) {
-    val now by rememberWallClock(settings.seconds)
+    val clock = rememberWallClock(settings.seconds)
     val timeFormatter = rememberTimeFormatter(rememberUse24Hour(settings), settings.seconds)
     val dateFormatter = rememberDateFormatter(settings.date)
+    // The date label must not recompose at the seconds/minutes cadence of the clock.
+    // The date-only projection still changes immediately on midnight and time-zone broadcasts.
+    val calendarDate by remember(clock) {
+        derivedStateOf(structuralEqualityPolicy()) { clock.value.toLocalDate() }
+    }
     val (timeSize, dateSize) = when (settings.size) {
         ClockSettings.SIZE_SMALL -> 18.sp to 11.sp
         ClockSettings.SIZE_LARGE -> 30.sp to 14.sp
@@ -149,7 +179,7 @@ fun AmbientClock(
     val time: @Composable () -> Unit = {
         // Text can shrink before a crowded TV header steals space from the action buttons.
         BasicText(
-            text = now.format(timeFormatter),
+            text = clock.value.format(timeFormatter),
             style = LocalTextStyle.current.merge(style).merge(TextStyle(
                 color = timeColor, fontSize = timeSize, fontWeight = weight, fontFamily = family,
             )),
@@ -161,7 +191,7 @@ fun AmbientClock(
         )
     }
     val date: @Composable (Modifier) -> Unit = { dateModifier ->
-        if (dateFormatter != null) Text(now.format(dateFormatter), modifier = dateModifier, color = dateColor, fontSize = dateSize,
+        if (dateFormatter != null) Text(remember(calendarDate, dateFormatter) { calendarDate.format(dateFormatter) }, modifier = dateModifier, color = dateColor, fontSize = dateSize,
             fontWeight = FontWeight.Medium, fontFamily = family, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
     }
     if (settings.dateBeside) {

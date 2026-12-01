@@ -20,6 +20,9 @@ class GameArtworkThumbnailsTest {
         assertNull(gameArtworkLocalFile(File("/data/user/0/com.ambient.tv/files/photos/a.png")))
         assertNull(gameArtworkLocalFile("/data/user/0/com.ambient.tv/files/game_artwork/not-a-hash/cover.png"))
         assertNull(gameArtworkLocalFile("https://romm.local/assets/cover.png"))
+        assertNull(gameArtworkLocalFile("/data/user/0/com.ambient.tv/files/game_artwork/$hash/.."))
+        assertNull(gameArtworkLocalFile("/data/user/0/com.ambient.tv/files/game_artwork/$hash/."))
+        assertNull(gameArtworkLocalFile("/data/user/0/../0/com.ambient.tv/files/game_artwork/$hash/cover.png"))
         assertNull(gameArtworkLocalFile(null))
     }
 }

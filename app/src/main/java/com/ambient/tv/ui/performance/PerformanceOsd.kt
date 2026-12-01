@@ -49,7 +49,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ambient.tv.ui.player.FrameDropHistoryPoint
 import com.ambient.tv.ui.player.PlaybackFrameDropHistory
-import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
+import com.ambient.tv.ui.player.appendBoundedFrameHistory
 import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.PlayerIconButton
@@ -372,7 +372,9 @@ internal fun BoxScope.PerformanceOsd(
     }
     if (!hardwareVisible && !coreVisible && !threadVisible) return
     val level = selection.collectionLevel
-    val handle = if (mediaPlayback && !gaming && externalContent == null) {
+    val needsMedia = mediaPlayback && !gaming && externalContent == null &&
+        hardwareMediaMetricsRequested(hardwareVisible, selection::shows)
+    val handle = if (needsMedia) {
         val playback by BackgroundPlaybackSession.snapshot.collectAsState()
         if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
     } else null
@@ -386,7 +388,11 @@ internal fun BoxScope.PerformanceOsd(
     val interval = minOf(prefs.statisticsCardInterval("hardware"),
         if (coreVisible && prefs.statisticsGraphMode("cores", 0) != 0) prefs.statisticsCardInterval("cores", 1000L) else Long.MAX_VALUE,
         if (threadVisible && prefs.statisticsGraphMode("threads", 0) != 0) prefs.statisticsCardInterval("threads", 1000L) else Long.MAX_VALUE)
-    val media = rememberMediaPerformance(handle.takeIf { hardwareVisible && selection.hasMetrics }, level, hasVideo, interval)
+    val media = rememberMediaPerformance(handle, level, hasVideo, interval)
+    val demand = remember(hardwareVisible, selection, collectGraphs, coreVisible, threadVisible) {
+        hardwareSamplingDemand(hardwareVisible, selection::shows, collectGraphs, coreVisible, threadVisible)
+    }
+    val currentDemand by rememberUpdatedState(demand)
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
     var history by remember(collectGraphs) { mutableStateOf<Map<String, List<FrameDropHistoryPoint>>>(emptyMap()) }
     LaunchedEffect(interval, level, context, lifecycle, collectGraphs, coreVisible, threadVisible, threadSelection.level, threadGraphsEnabled) {
@@ -399,33 +405,32 @@ internal fun BoxScope.PerformanceOsd(
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         val counters = HardwarePerformanceCounters()
         var previous: PerformanceCpuReading? = null
-        var lastPss = Long.MIN_VALUE
-        var pss: Long? = null
+        val pssCache = PssSampleCache()
         while (isActive) {
+            // Read the latest demand once per sample. Metric toggles do not reset
+            // unrelated graph history or restart the existing lifecycle timer.
+            val requested = currentDemand
             val result = withContext(Dispatchers.IO) {
                 val now = SystemClock.elapsedRealtime()
-                val reading = PerformanceCpuReading(now, Process.getElapsedCpuTime())
-                val cpu = processCpuPercent(previous, reading, cores)
+                val reading = if (requested.appCpu) PerformanceCpuReading(now, Process.getElapsedCpuTime()) else null
+                val cpu = reading?.let { processCpuPercent(previous, it, cores) }
                 previous = reading
-                val collectMemory = level >= 1 || collectGraphs.any { it in setOf("ram", "app_ram") }
-                val memory = if (collectMemory) ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) } else null
-                if (lastPss == Long.MIN_VALUE || now - lastPss >= 5000) {
-                    pss = runCatching { Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss.toLong() }.getOrNull()
-                    lastPss = now
+                val memory = if (requested.systemMemory) ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) } else null
+                val pss = pssCache.sample(requested.appMemory, now) {
+                    runCatching { Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss.toLong() }.getOrNull()
                 }
                 HardwareSample(cpu, memory?.totalMem ?: 0L, memory?.availMem ?: 0L, pss,
-                    if (level >= 1 && android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
-                    counters.sample(now, level == 2 || coreVisible || threadVisible,
-                        coresRequested = coreVisible || collectGraphs.any { it.startsWith("core:") }, threadsRequested = threadVisible,
+                    if (requested.thermal && android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
+                    counters.sample(now, detailed = false,
+                        coresRequested = requested.cores, threadsRequested = requested.threads,
                         allThreads = threadSelection.level in 3..4 || threadGraphsEnabled,
-                        cpuRequested = coreVisible || level >= 1 || collectGraphs.any { it == "system_cpu" || it.startsWith("core:") },
-                        gpuRequested = level >= 1 || "gpu" in collectGraphs))
+                        cpuRequested = requested.cpu, gpuRequested = requested.gpu,
+                        gpuClockRequested = requested.gpuClock, coreClocksRequested = requested.coreClocks))
             }
             sample = result
             val now = SystemClock.elapsedRealtime()
             if (collectGraphs.isNotEmpty()) history = collectGraphs.associateWith { metric ->
-                (history[metric].orEmpty() + FrameDropHistoryPoint(now, result.graphValue(metric), false))
-                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+                appendBoundedFrameHistory(history[metric].orEmpty(), FrameDropHistoryPoint(now, result.graphValue(metric), false))
             }
             delay(interval)
         }
@@ -477,10 +482,11 @@ internal fun BoxScope.PerformanceOsd(
     }
     }
     if (coreVisible) {
-        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.CORES, context,
+        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.CORES, context) {
             current.counters.cores.flatMap { core -> listOf(
                 StatisticsGraphValue("usage:${core.id}", "coreUsage", "CPU ${core.id}", "%", core.busy, issue = (core.busy ?: 0.0) >= 90.0),
-                StatisticsGraphValue("clock:${core.id}", "coreClock", "CPU ${core.id}", "GHz", core.khz?.div(1_000_000.0))) })
+                StatisticsGraphValue("clock:${core.id}", "coreClock", "CPU ${core.id}", "GHz", core.khz?.div(1_000_000.0))) }
+        }
         val visibleCores = current.counters.cores.filter { core ->
             (coreSelection.shows("coreUsage") && core.busy != null) ||
             (coreSelection.shows("coreClock") && core.khz != null) ||
@@ -507,10 +513,11 @@ internal fun BoxScope.PerformanceOsd(
         }
     }
     if (threadVisible) {
-        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.THREADS, context,
+        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.THREADS, context) {
             current.counters.threads.take(if (threadSelection.level in 3..4) 64 else 6).map { thread ->
                 StatisticsGraphValue("thread:${thread.id}:${thread.start}", "threadUsage", "${thread.name} · ${thread.id}", "%", thread.busy, issue = thread.busy >= 90.0)
-            } + StatisticsGraphValue("count", "threadCount", stringResource(R.string.statistics_graph_thread_count), "", current.counters.threadCount?.toDouble()))
+            } + StatisticsGraphValue("count", "threadCount", stringResource(R.string.statistics_graph_thread_count), "", current.counters.threadCount?.toDouble())
+        }
         if (current.counters.threads.isNotEmpty() && threadSelection.hasMetrics || series.isNotEmpty()) {
         val threadPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.THREADS, prefs.statisticsCardPosition("threads"),
             avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)

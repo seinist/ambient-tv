@@ -39,11 +39,16 @@ class Media3TextureSlotsTest {
     ) {
         val contents = IntArray(plan.slotCount) { -1 }
         val producers = mutableMapOf<String, Int>()
+        val external = if (model.startsWith("quality_fsrcnnx")) "LUMA" else "MAIN"
+        val inputSlots = media3TextureInputSlots(passes, plan, external)
         passes.forEachIndexed { index, pass ->
             val output = plan.slotByPass[index]
-            pass.inputs.forEach { name ->
-                producers[name]?.let { producer ->
-                    val input = plan.slotByPass[producer]
+            pass.inputs.forEachIndexed { sampler, name ->
+                val producer = producers[name]
+                assertEquals("$model pass $index sampler $sampler",
+                    producer?.let { plan.slotByPass[it] } ?: -1, inputSlots[index][sampler])
+                producer?.let {
+                    val input = plan.slotByPass[it]
                     assertEquals("$model pass $index overwrote $name before its last read",
                         producer, contents[input])
                     assertTrue("$model pass $index samples its output texture", input != output)

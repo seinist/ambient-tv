@@ -22,6 +22,28 @@ internal fun gameSidecarFilenameFallback(reference: String, localSaf: Boolean): 
     return gameSidecarRelativePath(reference)?.takeIf { '/' !in it }
 }
 
+/** A network path must be relative to the selected root; SAF can expose opaque document IDs. */
+internal fun gameSidecarMediaPath(path: String, folderPath: String, filename: String, localSaf: Boolean): String? {
+    val prefix = folderPath.trimEnd('/') + "/"
+    val rawRelative = when {
+        folderPath.isEmpty() -> path
+        path.startsWith(prefix) -> path.removePrefix(prefix)
+        else -> null
+    }
+    val relative = rawRelative?.let(::gameSidecarRelativePath)
+    // Generated references come from actual filenames, unlike explicit XML references.
+    // Normalizing a real name (e.g. trimming a leading space) can select a different ROM's art.
+    val exact = relative?.takeIf { it == rawRelative && it.substringAfterLast('/') == filename }
+    if (!localSaf || exact != null) return exact
+    // SAF IDs can be opaque; the unique basename fallback must also preserve the actual name.
+    return gameSidecarFilenameFallback(filename, localSaf = true)?.takeIf { it == filename }
+}
+
+internal fun gameSidecarMediaStem(relative: String): String {
+    val name = relative.substringAfterLast('/')
+    return relative.dropLast(name.length) + name.substringBeforeLast('.')
+}
+
 /**
  * Imports sidecars only during an explicit folder scan. One source lease and cached directory
  * listings are reused. Images are copied into app ownership; their originals are never changed.
@@ -36,18 +58,25 @@ class GameMetadataLocalImporter @Inject constructor(
         val folder = library.folders().firstOrNull { it.id == folderId } ?: return
         val source = files.sources().firstOrNull { it.id == folder.sourceId } ?: return
         val originToken = library.folderToken(folderId) ?: return
+        // Do not pair an old folder snapshot with a token from a concurrent edit.
+        if (library.folders().none { it == folder }) return
+        val sourceCurrent = { files.sources().any { it.id == source.id && it.sameLocation(source) } }
+        if (!sourceCurrent()) return
         access.gameScanSession(source).use { session ->
-            val resolver = MediaResolver(session, folder.path, folderId, originToken)
+            val resolver = MediaResolver(session, folder.path, folderId, originToken, source.id,
+                source.kind == "local") { sourceCurrent() && library.folderToken(folderId) == originToken }
             val roots = resolver.directory(folder.path)
-            val xml = roots.values.firstOrNull { !it.directory && it.name.equals("gamelist.xml", true) }
+            val xml = roots.values.singleOrNull { !it.directory && it.name.equals("gamelist.xml", true) }
             val mediaDirectories = roots.values.filter { it.directory && it.name.lowercase(Locale.ROOT) in
                 setOf("images", "covers", "screenshots", "media", "downloaded_media") }
             if (xml == null && mediaDirectories.isEmpty()) return
             if (xml != null) {
                 session.open(xml.path).use { media ->
-                    if (media.size > GameGamelistReader.MAX_BYTES) throw IOException("Game metadata XML exceeds 8 MiB")
-                    GameGamelistReader.parse(SeekableInput(media)) { entry ->
+                    if (media.size > GameGamelistReader.MAX_BYTES || (xml.size > 0 && media.size != xml.size))
+                        throw IOException("Game metadata XML exceeds budget or changed size")
+                    GameGamelistReader.parse(sidecarInput(media)) { entry ->
                         currentCoroutineContext().ensureActive()
+                        if (!resolver.sourceCurrent()) throw IOException("Metadata source or folder changed")
                         val relative = gameSidecarRelativePath(entry.path) ?: return@parse
                         val path = if (folder.path.isEmpty()) relative else folder.path.trimEnd('/') + "/" + relative
                         val game = library.folderGameByPath(folderId, path)
@@ -55,11 +84,10 @@ class GameMetadataLocalImporter @Inject constructor(
                                 ?.let { library.folderGameByUniqueFilename(folderId, it) }
                             ?: return@parse
                         if (systemId != null && game.systemId != systemId) return@parse
-                        if (files.sources().none { it.id == source.id && it.sameLocation(source) }) return@parse
+                        if (!resolver.sourceCurrent()) return@parse
                         val ticket = library.metadataTicket(game.fileId, folderId, originToken) ?: return@parse
-                        val previous = library.metadata(game.fileId)
-                        val imported = mergeLocalFields(previous, entry.metadata)
-                        library.saveMetadata(ticket, imported, imported.lockedFields)
+                        if (!resolver.sourceCurrent()) return@parse
+                        if (!library.saveLocalMetadata(ticket, entry.metadata)) return@parse
                         importImage(game, GameArtworkKind.COVER, entry.cover, resolver)
                         importImage(game, GameArtworkKind.BACKDROP, entry.backdrop, resolver)
                         onProgress()
@@ -72,17 +100,20 @@ class GameMetadataLocalImporter @Inject constructor(
                 var after: String? = null
                 while (true) {
                     currentCoroutineContext().ensureActive()
-                    if (library.folderToken(folderId) != originToken) break
+                    if (!resolver.sourceCurrent()) break
                     val page = library.folderGames(folderId, after, 256, systemId)
                     if (page.isEmpty()) break
                     for (game in page) {
                         currentCoroutineContext().ensureActive()
-                        val relative = relativeGamePath(game, folder.path)
+                        if (!resolver.sourceCurrent()) return
+                        val relative = gameSidecarMediaPath(game.path, folder.path, game.filename,
+                            source.kind == "local") ?: continue
                         // Opaque SAF IDs cannot identify the media subfolder. A duplicate
                         // basename must not attach one region's image to a different ROM.
-                        if (relative == game.filename && source.kind == "local" &&
+                        if ('/' !in relative && source.kind == "local" &&
                             library.folderGameByUniqueFilename(folderId, game.filename)?.fileId != game.fileId) continue
-                        val base = gameSidecarRelativePath(relative)?.substringBeforeLast('.') ?: continue
+                        val base = gameSidecarMediaStem(relative)
+                        if (base.isBlank() || base.endsWith('/')) continue
                         for (kind in listOf(GameArtworkKind.COVER, GameArtworkKind.BACKDROP)) {
                             if (library.artworkPath(game.fileId, kind) != null) continue
                             val directory = if (kind == GameArtworkKind.COVER) "covers" else "screenshots"
@@ -94,7 +125,7 @@ class GameMetadataLocalImporter @Inject constructor(
                                     if (kind == GameArtworkKind.COVER) add("images/$base-image.$ext")
                                 }
                             }
-                            for (reference in alternatives) if (importImage(game, kind, reference, resolver)) break
+                            importImages(game, kind, alternatives, resolver)
                         }
                         onProgress()
                     }
@@ -104,111 +135,124 @@ class GameMetadataLocalImporter @Inject constructor(
         }
     }
 
-    private fun relativeGamePath(game: LibraryGame, folderPath: String): String {
-        if (folderPath.isEmpty()) return game.path
-        val prefix = folderPath.trimEnd('/') + "/"
-        return if (game.path.startsWith(prefix)) game.path.removePrefix(prefix) else game.filename
-    }
-
     private suspend fun importImage(
         game: LibraryGame, kind: GameArtworkKind, reference: String?, resolver: MediaResolver,
     ): Boolean {
-        if (reference.isNullOrBlank()) return false
+        return importImages(game, kind, listOfNotNull(reference), resolver)
+    }
+
+    private suspend fun importImages(
+        game: LibraryGame, kind: GameArtworkKind, references: List<String>, resolver: MediaResolver,
+    ): Boolean {
+        if (references.isEmpty()) return false
+        currentCoroutineContext().ensureActive()
         if (library.artworkPinned(game.fileId, kind)) return true
-        val relative = gameSidecarRelativePath(reference) ?: return false
-        val image = resolver.resolve(relative) ?: return false
-        if (image.directory || image.size > GameArtworkFiles.MAX_IMAGE_BYTES) return false
-        val ticket = library.metadataTicket(game.fileId, resolver.folderId, resolver.originToken) ?: return false
+        for (reference in references) {
+            currentCoroutineContext().ensureActive()
+            val relative = gameSidecarRelativePath(reference) ?: continue
+            val image = resolver.resolve(relative) ?: continue
+            if (image.directory || image.size > GameArtworkFiles.MAX_IMAGE_BYTES) continue
+            if (!resolver.sourceCurrent()) return false
+            val ticket = library.metadataTicket(game.fileId, resolver.folderId, resolver.originToken) ?: return false
+            if (stageImage(game, kind, image, resolver, ticket)) return true
+        }
+        return false
+    }
+
+    private suspend fun stageImage(
+        game: LibraryGame, kind: GameArtworkKind, image: FileEntry, resolver: MediaResolver,
+        ticket: GameMetadataTicket,
+    ): Boolean {
+        var staged: GameArtworkFile? = null
         return try {
             resolver.session.open(image.path).use { media ->
-                if (media.size > GameArtworkFiles.MAX_IMAGE_BYTES) return@use false
-                val staged = library.artworkFiles.stage(SeekableInput(media))
-                try {
-                    currentCoroutineContext().ensureActive()
-                    if (!library.setArtwork(ticket, kind, staged, pinned = true)) return@use false
-                    val previous = library.metadata(game.fileId) ?: GameMetadata(title = game.title)
-                    val updated = previous.withArtwork(kind, null, null, null).copy(
-                        lockedFields = previous.lockedFields + gameArtworkLock(kind))
-                    library.saveMetadata(ticket, updated, updated.lockedFields)
-                } finally { library.artworkFiles.discard(staged) }
+                if (media.size > GameArtworkFiles.MAX_IMAGE_BYTES || (image.size > 0 && media.size != image.size))
+                    return false
+                staged = library.artworkFiles.stage(sidecarInput(media))
             }
+            // The source must close successfully before validated bytes become a visible image.
+            currentCoroutineContext().ensureActive()
+            if (!resolver.sourceCurrent()) return false
+            library.setLocalArtwork(ticket, kind, requireNotNull(staged), game.title)
         } catch (error: CancellationException) { throw error }
-        catch (error: IOException) { false } // One invalid picture does not discard the imported games.
+        catch (error: IOException) {
+            currentCoroutineContext().ensureActive()
+            if (Thread.currentThread().isInterrupted) throw error
+            false // One invalid picture does not discard the imported games.
+        } finally { staged?.let(library.artworkFiles::discard) }
     }
 
     private class MediaResolver(val session: GameScanFileSession, private val root: String,
-                                val folderId: String, val originToken: String) {
-        private val directories = object : LinkedHashMap<String, Map<String, FileEntry>>(16, .75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, FileEntry>>?): Boolean = size > 24
-        }
+                                val folderId: String, val originToken: String,
+                                private val sourceId: String, private val localSaf: Boolean,
+                                val sourceCurrent: () -> Boolean) {
+        private val directories = GameSidecarListingCache<FileEntry>()
         suspend fun directory(path: String): Map<String, FileEntry> {
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
             directories[path]?.let { return it }
+            if (!sourceCurrent()) throw IOException("Metadata source or folder changed")
             val listing = session.list(path, 20_000) { entry ->
                 entry.directory || entry.name.equals("gamelist.xml", true) ||
                     entry.name.substringAfterLast('.').lowercase(Locale.ROOT) in setOf("png", "jpg", "jpeg", "webp")
             }
-            if (listing.more) throw IOException("The metadata media directory contains too many entries")
-            return listing.entries.associateBy { it.name }.also { directories[path] = it }
+            context.ensureActive()
+            if (!sourceCurrent()) throw IOException("Metadata source or folder changed")
+            if (listing.more || listing.entries.size > 20_000)
+                throw IOException("The metadata media directory contains too many entries")
+            return validatedGameSidecarEntries(listing.entries, sourceId, path, localSaf) {
+                context.ensureActive()
+                if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+            }.also {
+                context.ensureActive()
+                if (!sourceCurrent()) throw IOException("Metadata source or folder changed")
+                directories.put(path, it)
+            }
         }
         suspend fun resolve(relative: String): FileEntry? {
             val parts = gameSidecarRelativePath(relative)?.split('/') ?: return null
-            var parent = root
-            for ((index, name) in parts.withIndex()) {
-                val child = directory(parent)[name] ?: return null
-                if (index == parts.lastIndex) return child
-                if (!child.directory) return null
-                parent = child.path
-            }
-            return null
+            return resolveGameSidecarEntry(root, parts, ::directory)
         }
     }
 }
 
 /** Curated local values replace automatic fields while preserving explicit user locks. */
 internal fun mergeLocalFields(previous: GameMetadata?, imported: GameMetadata): GameMetadata {
-    val current = previous ?: imported
+    val current = previous ?: GameMetadata(provider = "local")
+    val incoming = imported.bounded()
     val fields = buildSet {
-        if (imported.title.isNotBlank()) add("title")
-        if (imported.summary.isNotBlank()) add("summary")
-        if (imported.year != null) add("year")
-        if (imported.genres.isNotEmpty()) add("genres")
-        if (imported.developer.isNotBlank()) add("developer")
-        if (imported.publisher.isNotBlank()) add("publisher")
-        if (imported.players.isNotBlank()) add("players")
-        if (imported.region.isNotBlank()) add("region")
+        if (incoming.title.isNotBlank()) add("title")
+        if (incoming.summary.isNotBlank()) add("summary")
+        if (incoming.year != null) add("year")
+        if (incoming.genres.isNotEmpty()) add("genres")
+        if (incoming.developer.isNotBlank()) add("developer")
+        if (incoming.publisher.isNotBlank()) add("publisher")
+        if (incoming.players.isNotBlank()) add("players")
+        if (incoming.region.isNotBlank()) add("region")
     }
     fun takes(field: String): Boolean = field in fields && field !in current.lockedFields
-    val merged = imported.copy(
-        title = if (takes("title")) imported.title else current.title,
-        summary = if (takes("summary")) imported.summary else current.summary,
-        year = if (takes("year")) imported.year else current.year,
-        genres = if (takes("genres")) imported.genres else current.genres,
-        developer = if (takes("developer")) imported.developer else current.developer,
-        publisher = if (takes("publisher")) imported.publisher else current.publisher,
-        players = if (takes("players")) imported.players else current.players,
-        region = if (takes("region")) imported.region else current.region,
-        provider = current.provider.ifBlank { "local" }, providerGameId = current.providerGameId,
-        canonicalTitle = current.canonicalTitle.ifBlank { imported.canonicalTitle }, matchLocked = current.matchLocked,
-        coverUrl = current.coverUrl, backdropUrl = current.backdropUrl, titleScreenUrl = current.titleScreenUrl,
-        sourceUrl = current.sourceUrl, artworkProviders = current.artworkProviders, artworkSources = current.artworkSources,
-        lockedFields = current.lockedFields + fields, updatedAt = System.currentTimeMillis())
-    return merged.bounded()
+    // Copy the current row, not the incoming sidecar. Unrelated identity/artwork/language
+    // fields (including any future additions) must not be reset by a partial local import.
+    return current.copy(
+        title = if (takes("title")) incoming.title else current.title,
+        summary = if (takes("summary")) incoming.summary else current.summary,
+        year = if (takes("year")) incoming.year else current.year,
+        genres = if (takes("genres")) incoming.genres else current.genres,
+        developer = if (takes("developer")) incoming.developer else current.developer,
+        publisher = if (takes("publisher")) incoming.publisher else current.publisher,
+        players = if (takes("players")) incoming.players else current.players,
+        region = if (takes("region")) incoming.region else current.region,
+        provider = if (current.matchLocked) current.provider else current.provider.ifBlank { "local" },
+        canonicalTitle = if (current.matchLocked || current.providerGameId.isNotBlank()) current.canonicalTitle
+            else current.canonicalTitle.ifBlank { incoming.canonicalTitle },
+        lockedFields = current.lockedFields + fields, updatedAt = System.currentTimeMillis(),
+    ).bounded()
 }
 
-private class SeekableInput(private val media: SeekableMedia) : InputStream() {
-    private var position = 0L
-    private val one = ByteArray(1)
-    override fun read(): Int = if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 255
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (length == 0) return 0
-        if (position >= media.size) return -1
-        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-        val count = minOf(length.toLong(), media.size - position).toInt()
-        val target = if (offset == 0) buffer else ByteArray(count)
-        val read = media.read(position, target, count)
-        if (read <= 0) throw IOException("Incomplete metadata file")
-        if (offset != 0) target.copyInto(buffer, offset, 0, read)
-        position += read
-        return read
+private suspend fun sidecarInput(media: SeekableMedia): InputStream {
+    val context = currentCoroutineContext()
+    return GameSidecarInput(media.size, { context.ensureActive() }) { position, buffer, count ->
+        media.read(position, buffer, count)
     }
 }

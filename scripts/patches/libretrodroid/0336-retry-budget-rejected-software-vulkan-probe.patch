@@ -1,0 +1,17 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2083,7 +2083,13 @@
+         nativeSlangFrame = 0;
+     }
+     if (!nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry, transfer)) {
++        // The tiny diagnostic can retry an allocation-budget rejection on
++        // a future source resize without recreating the window or shader.
++        // Never keep a stale fullscreen Surface over the live GLES fallback.
++        if (nativeSlang.retryableGeometryRejection() &&
++                nativeSdrExtent.width == 16 && nativeSdrExtent.height == 16)
++            return !hasFatalError();
+         disableNativeSdrSwapchain("software Vulkan shader unavailable; GLES retained");
+         return !hasFatalError();
+     }
+     const bool normalize = !nativeSlang.supportsSampledOnlySource();

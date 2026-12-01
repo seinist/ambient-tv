@@ -99,4 +99,33 @@ class PlaybackFrameDropHistoryTest {
         assertNull(replacement.record(start.copy(rendered = 80, dropped = 20, realtimeMs = 3_000)))
         assertNull(replacement.points.single().percent)
     }
+
+    @Test fun graphDisabledSamplingRetainsExactlyTheSameHistoryForLaterEnablement() {
+        val eager = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, 500L)
+        val deferred = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, 500L)
+        var published: List<FrameDropHistoryPoint> = emptyList()
+        for (i in 0..400) {
+            val current = start.copy(
+                realtimeMs = 1_000L + i * 500L,
+                positionMs = i * 500L,
+                rendered = i * 25L,
+                dropped = i / 3L,
+                playing = i % 17 != 0,
+                generation = i / 73,
+            )
+            assertEquals(eager.record(current), deferred.record(current))
+            val expected = eager.points
+            val expectedDeficit = eager.deficitPoints
+            if (i % 79 == 0 || i == 400) {
+                val previous = published.toList()
+                val next = deferred.points
+                assertEquals(expected, next)
+                assertEquals(expectedDeficit, deferred.deficitPoints)
+                assertEquals(previous, published)
+                published = next
+            }
+        }
+        assertEquals(241, deferred.points.size)
+    }
+
 }

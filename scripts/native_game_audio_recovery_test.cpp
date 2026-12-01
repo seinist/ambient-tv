@@ -81,8 +81,58 @@ static void testRecoveryCadence() {
     assert(recovery.shouldProbe(true, start + 1252ms));
 }
 
+static void testStartFailureRecovery() {
+    AudioRouteRecovery recovery;
+    using TimePoint = AudioRouteRecovery::TimePoint;
+    const auto now = TimePoint{};
+    // InvalidState may be transient; allow two settling attempts, then reopen.
+    assert(!recovery.startFailed(true, now));
+    assert(!recovery.shouldProbe(true, now + 999ms));
+    assert(recovery.shouldProbe(true, now + 1s));
+    assert(!recovery.startFailed(true, now + 1s));
+    assert(recovery.startFailed(true, now + 2s));
+    assert(!recovery.shouldProbe(true, now + 2999ms));
+    assert(recovery.shouldProbe(true, now + 3s));
+    // A hard error immediately retires the stream; the replacement is a fresh owner.
+    assert(recovery.startFailed(false, now + 3s));
+    assert(!recovery.startFailed(true, now + 4s));
+    recovery.started();
+    assert(!recovery.startFailed(true, now + 5s));
+    assert(!recovery.startFailed(true, now + 6s));
+    recovery.reset();
+    assert(!recovery.startFailed(true, now + 7s));
+}
+
+static void testStalledStartWatchdog() {
+    AudioRouteRecovery recovery;
+    const auto now = AudioRouteRecovery::TimePoint{};
+    // A successful requestStart does not prove that the callback is running.
+    assert(!recovery.startTimedOut(now));
+    for (int i = 250; i < 5000; i += 250)
+        assert(!recovery.startTimedOut(now + i * 1ms));
+    assert(recovery.startTimedOut(now + 5s));
+    recovery.retryLater(now + 5s);
+    assert(!recovery.shouldProbe(true, now + 5999ms));
+    assert(recovery.shouldProbe(true, now + 6s));
+    assert(!recovery.startTimedOut(now + 6s));
+    recovery.started();
+    assert(!recovery.startTimedOut(now + 20s));
+    recovery.reset();
+    assert(!recovery.startTimedOut(now + 30s));
+    assert(!recovery.startTimedOut(now + 34999ms));
+    assert(recovery.startTimedOut(now + 35s));
+    recovery.retired();
+    assert(!recovery.startTimedOut(now + 35s)); // fresh stream, fresh deadline
+    recovery.retryLater(now + 36s);
+    recovery.retired();
+    assert(!recovery.shouldProbe(true, now + 36999ms));
+    assert(recovery.shouldProbe(true, now + 37s));
+}
+
 int main() {
     testGeneration();
     testRecoveryCadence();
+    testStartFailureRecovery();
+    testStalledStartWatchdog();
     std::cout << "PASS: generation retirement, 100000 stale callback rejections, replacement isolation, control exclusion, route probe cadence and retry backoff\n";
 }

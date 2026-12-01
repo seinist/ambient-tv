@@ -53,6 +53,20 @@ class AudioConversionTest {
         assertEquals(12L, audioTrackForConversion(tracks, "de", AudioTrackPreference(), 12)?.id)
         assertThrows(IllegalArgumentException::class.java) { audioTrackForConversion(tracks, "de", AudioTrackPreference(), 99) }
     }
+    @Test fun conversionSelectionNeverSubstitutesAnotherTrackForAnExplicitId() {
+        val tracks = listOf(track(10, "Kommentar", 2), track(11, "Hauptton", 8))
+        val automatic = audioConversionSelection(tracks, "de", AudioTrackPreference(), null)
+        assertEquals(11L, automatic.streamId)
+        assertEquals(8, automatic.track?.channels)
+        val explicit = audioConversionSelection(tracks, "de", AudioTrackPreference(), 10L)
+        assertEquals(10L, explicit.streamId)
+        assertEquals(2, explicit.track?.channels)
+        val stale = audioConversionSelection(tracks, "de", AudioTrackPreference(), 99L)
+        assertEquals(99L, stale.streamId)
+        assertNull(stale.track)
+        assertEquals(99L, audioConversionSelection(emptyList(), "de", AudioTrackPreference(), 99L).streamId)
+    }
+
     @Test fun onlyExplicitServerModeRequestsServerAndHonorsTheOutputRoute() {
         val route = AudioRouteCapabilities(passthrough = setOf("ac3"))
         assertFalse(shouldConvertAudioOnServer(AudioOptions(), "eac3", 8, route, false))

@@ -18,24 +18,43 @@ bios="${CORE_AUDIT_BIOS:-$fixture/bios}"
 options="${CORE_AUDIT_OPTIONS:-$fixture/options.txt}"
 input="${CORE_AUDIT_INPUT:-$fixture/input.txt}"
 [[ -f "$binary" && -d "$content" && -d "$bios" && -f "$options" && -f "$input" && -f "$content/$rom" ]]
-if find "$content" "$bios" -type l -print -quit | grep -q .; then exit 2; fi
-cp "$binary" "$work/core.so"
-cp -R "$content" "$work/content"
-cp -R "$bios" "$work/bios"
-cp "$options" "$work/options.txt"
-cp "$input" "$work/input.txt"
-# Guard against fixture mutation while constructing the staged archive.
-python3 - "$content" "$bios" "$options" "$input" "$work" <<'PY'
+# Snapshot before copying; reject special files and bound the whole tree.
+# The same inventory contract is used by the paired shell runner.
+PYTHONPATH="$PWD/scripts" python3 - "$content" "$bios" "$options" "$input" "$binary" "$work" <<'PY'
 from pathlib import Path
-import hashlib,sys
-def sha(p):
-    with p.open("rb") as stream:
-        return hashlib.file_digest(stream,"sha256").hexdigest()
-def tree(p):
-    return {str(f.relative_to(p)):sha(f) for f in p.rglob("*") if f.is_file()}
-content,bios,options,inputs,work=map(Path,sys.argv[1:])
-assert tree(content)==tree(work/"content") and tree(bios)==tree(work/"bios")
-assert sha(options)==sha(work/"options.txt") and sha(inputs)==sha(work/"input.txt")
+import shutil
+import sys
+import zipfile
+from core_benchmark_fixture import snapshot_tree, validate_output_location
+from run_core_benchmark import sha
+
+content,bios,options,inputs,binary,work=map(Path,sys.argv[1:])
+validate_output_location(work, content, bios)
+trees = [(content, work/"content"), (bios, work/"bios")]
+files = [(binary, work/"core.so"), (options, work/"options.txt"), (inputs, work/"input.txt")]
+before = [snapshot_tree(source) for source, _ in trees]
+digests = [sha(source) for source, _ in files]
+for source, target in trees:
+    shutil.copytree(source, target, symlinks=True)
+for source, target in files:
+    shutil.copyfile(source, target)
+for (source, target), expected in zip(trees, before):
+    if snapshot_tree(source) != expected or snapshot_tree(target) != expected:
+        raise ValueError("App fixture tree changed during staging")
+for (source, target), expected in zip(files, digests):
+    if sha(source) != expected or sha(target) != expected:
+        raise ValueError("App fixture file changed during staging")
+# Python ZIP emits the UTF-8 filename flag for non-ASCII names. Use the
+# already checked inventory, including empty directories, not a second walk.
+with zipfile.ZipFile(work/"fixture.zip", "x", compression=zipfile.ZIP_STORED, strict_timestamps=False) as archive:
+    for (_, target), (entries, directories) in zip(trees, before):
+        archive.write(target, target.name)
+        for name in directories:
+            archive.write(target/name, target.name+"/"+name)
+        for name in entries:
+            archive.write(target/name, target.name+"/"+name)
+    for _, target in files:
+        archive.write(target, target.name)
 PY
 rom64=$(printf '%s' "$rom" | base64 -w0)
 sha=$(sha256sum "$binary" | cut -d ' ' -f1)
@@ -46,12 +65,11 @@ adb -s "$serial" install -r "$test"
 # Instrumentation reads a shell-owned, digest-bound ZIP through UiAutomation.
 # Unlike run-as this works with a non-debuggable target.
 archive="$work/fixture.zip"
-(cd "$work" && zip -q -0 -r "$archive" core.so content bios options.txt input.txt)
 archive_sha=$(sha256sum "$archive" | cut -d ' ' -f1)
 adb -s "$serial" push "$archive" "$remote"
 adb -s "$serial" shell chmod 600 "$remote"
 adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
-result=$(adb -s "$serial" shell am instrument -w -e coreDevice true -e coreSha "$sha" -e rom64 "$rom64" \
+result=$(adb -s "$serial" shell am instrument -w -r -e coreDevice true -e coreSha "$sha" -e rom64 "$rom64" \
     -e renderer "$renderer" -e jit "$jit" -e fixturePath "$remote" -e fixtureArchiveSha "$archive_sha" "$pkg.test/com.ambient.tv.ui.player.PlaybackAuditInstrumentation")
 printf '%s\n' "$result"
 [[ "$result" == *"CORE APP PROCESS AUDIT PASSED"* && "$result" == *"CORE APP EVIDENCE sha=$sha"* && "$result" != *"FAIL:"* ]]

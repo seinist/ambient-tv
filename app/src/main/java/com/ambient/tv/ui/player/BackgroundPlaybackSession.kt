@@ -231,6 +231,8 @@ object BackgroundPlaybackSession {
         val requestedTimelinePositionMs: Long? = null,
         /** An automatic EOF/terminal-segment handoff completed the outgoing item. */
         val completedByNavigation: Boolean = false,
+        /** Changes even if a Pause arrives while the renderer is already focus-paused. */
+        val focusPauseEpoch: Long = 0,
     ) {
         val active get() = metadata != null || replacingSource
         val playing get() = status.playing
@@ -241,6 +243,15 @@ object BackgroundPlaybackSession {
     private val mutableVideoPresentation = MutableStateFlow(VideoPresentation())
     val videoPresentation = mutableVideoPresentation.asStateFlow()
     private var handle by mutableStateOf<PlaybackHandle?>(null)
+    private val audioRedirects = AudioEngineRedirectGuard()
+
+    /** Keep a single handoff budget across same-title renderer rebuilds, but never
+     * consume the current title's budget from a retired player callback. */
+    internal fun tryAudioRedirect(candidate: PlaybackHandle?, streamKey: Any): Boolean {
+        checkThread()
+        return candidate != null && handle === candidate && !snapshot.value.replacingSource &&
+            audioRedirects.once(streamKey)
+    }
     private var subtitlePolicy = SubtitleSessionPolicy()
     private var subtitleReplacementIdentity: Triple<String, String, String>? = null
     private var subtitlePreferences: com.ambient.tv.data.local.AppPreferences? = null
@@ -347,7 +358,10 @@ object BackgroundPlaybackSession {
     private val sleepTarget = object : SleepTarget {
         override fun sleepStatus() = handle?.status() ?: snapshot.value.status
         override fun sleepWantsToPlay() = handle?.wantsToPlay() ?: false
-        override fun sleepPause() { handle?.pause() }
+        override fun sleepPause() {
+            invalidateAudioFocusResume()
+            handle?.pause()
+        }
         override fun sleepPlay() { handle?.play() }
         override fun sleepStop() = stop()
         override fun sleepAllowsDeviceStandby() =
@@ -427,7 +441,7 @@ object BackgroundPlaybackSession {
         }
         lastTitleSettingsSave = SystemClock.elapsedRealtime()
         if (!samePlayback) {
-            AudioEngineRedirectGuard.reset()
+            audioRedirects.reset()
             videoSettingsOverride = null
         }
         // Duration and inactivity timers belong to the listening session, including zapping,
@@ -575,7 +589,7 @@ object BackgroundPlaybackSession {
         }
         lastTitleSettingsSave = SystemClock.elapsedRealtime()
         clearPauseRewind()
-        AudioEngineRedirectGuard.reset()
+        audioRedirects.reset()
         videoSettingsOverride = null
         AbRepeat.clear()
         setVideoPresentation(nextVideoPresentation(appContext, current.metadata, metadata))
@@ -637,7 +651,7 @@ object BackgroundPlaybackSession {
             // Preserve the established TV replacement behaviour.
             mutableVideoPresentation.value = VideoPresentation()
         }
-        AudioEngineRedirectGuard.reset()
+        audioRedirects.reset()
         SleepSession.itemChanged(sleepTarget)
         mutableSnapshot.value = current.copy(
             metadata = replacementMetadata ?: current.metadata,
@@ -877,7 +891,33 @@ object BackgroundPlaybackSession {
         if (snapshot.value.replacingSource) mutableSnapshot.value = snapshot.value.copy(wantsToPlay = true)
         tick()
     }
+    /** Only the focus controller may pause without revoking its pending resume ticket. */
+    internal fun audioFocusResumeOwner(): Pair<Long, Long> =
+        snapshot.value.let { it.generation to it.focusPauseEpoch }
+
+    private fun invalidateAudioFocusResume() {
+        val current = snapshot.value
+        // Publish the revoked intent together with its epoch. A Main.immediate
+        // collector must not see the old wantsToPlay and reacquire focus during Pause.
+        mutableSnapshot.value = current.copy(
+            focusPauseEpoch = current.focusPauseEpoch + 1, wantsToPlay = false,
+        )
+    }
+
+    internal fun resumeAfterAudioFocus(owner: Pair<Long, Long>): Boolean {
+        checkThread()
+        if (!snapshot.value.active || owner != audioFocusResumeOwner()) return false
+        play()
+        return true
+    }
+
     fun pause() {
+        checkThread()
+        invalidateAudioFocusResume()
+        pauseForAudioFocus()
+    }
+
+    internal fun pauseForAudioFocus() {
         checkThread()
         DisplayPlaybackStartup.userOverride(handle)
         DisplaySwitchPlayIntent.cancel(handle)
@@ -919,6 +959,7 @@ object BackgroundPlaybackSession {
     /** Explicit user transport is separate from buffering, audio focus and display-mode pauses. */
     fun userPause() {
         checkThread()
+        invalidateAudioFocusResume()
         resumePreparationPending = false
         resumeRequestVersion++
         registerUserInteraction()
@@ -1142,7 +1183,7 @@ object BackgroundPlaybackSession {
      * a new start; the user's sleep timer survives it for [KEEP_TIMER_WINDOW_MS].
      */
     fun stop(preserveNextUpChain: Boolean = false, keepSleepTimer: Boolean = false) {
-        AudioEngineRedirectGuard.reset()
+        audioRedirects.reset()
         checkThread()
         clearPauseRewind()
         com.ambient.tv.diagnostics.CrashBreadcrumbs.add("session",

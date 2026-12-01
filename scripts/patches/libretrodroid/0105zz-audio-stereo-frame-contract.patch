@@ -1,0 +1,77 @@
+diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
+--- a/src/main/cpp/audio.cpp
++++ b/src/main/cpp/audio.cpp
+@@ -66,7 +66,9 @@
+     if (result == oboe::Result::OK && stream != nullptr) {
+         try {
+             baseConversionFactor = (double) inputSampleRate / stream->getSampleRate();
+-            fifoBuffer = std::make_unique<oboe::FifoBuffer>(2, audioBufferSize);
++            // FIFO indices count complete stereo frames, not individual samples.
++            // Same byte capacity as the previous 2-byte/sample FIFO.
++            fifoBuffer = std::make_unique<oboe::FifoBuffer>(2 * sizeof(int16_t), audioBufferSize / 2);
+             temporaryAudioBuffer = std::unique_ptr<int16_t[]>(new int16_t[audioBufferSize]);
+             latencyTuner = std::make_unique<oboe::LatencyTuner>(*stream);
+ 
+@@ -202,7 +204,7 @@
+ void Audio::write(const int16_t *data, size_t frames) {
+     // An unavailable device must not crash the core or reopen a stream from
+     // inside retro_run. Keep emulating until the owner can recover the route.
+-    if (fifoBuffer) fifoBuffer->write(data, frames * 2);
++    if (fifoBuffer) writeStereoPcm(*fifoBuffer, data, frames);
+ }
+ 
+ void Audio::setPlaybackSpeed(const double newPlaybackSpeed) {
+@@ -310,7 +312,9 @@
+     int32_t currentFramesToSubmit = audioFrameBudget(
+         framesToSubmit, numFrames, fifoReadFactor, stretchBufferFrameCapacity);
+ 
+-    fifoBuffer->readNow(temporaryAudioBuffer.get(), currentFramesToSubmit * 2);
++    // Oboe zero-pads underruns in readNow(); also clear on a negative error
++    // rather than exposing the previous callback's samples.
++    readStereoPcm(*fifoBuffer, temporaryAudioBuffer.get(), currentFramesToSubmit);
+ 
+     auto outputArray = reinterpret_cast<int16_t *>(audioData);
+ 
+diff --git a/src/main/cpp/audiocallbackcontrols.h b/src/main/cpp/audiocallbackcontrols.h
+--- a/src/main/cpp/audiocallbackcontrols.h
++++ b/src/main/cpp/audiocallbackcontrols.h
+@@ -66,6 +66,24 @@
+     return boundedAudioFrameCount(rounded, capacity);
+ }
+ 
++// Oboe FIFO is configured with four bytes per stereo frame. Keep the
++// size_t -> int32_t conversion bounded before publication, including on ARMv7.
++template<class Fifo>
++inline int32_t writeStereoPcm(Fifo& fifo, const int16_t* data, std::size_t frames) {
++    if (!data || frames == 0) return 0;
++    const auto limit = std::min<std::size_t>(fifo.getBufferCapacityInFrames(), INT32_MAX);
++    const int32_t count = static_cast<int32_t>(std::min(frames, limit));
++    return count > 0 ? fifo.write(data, count) : 0;
++}
++
++template<class Fifo>
++inline int32_t readStereoPcm(Fifo& fifo, int16_t* data, int32_t frames) {
++    if (frames <= 0) return 0;
++    const int32_t read = fifo.readNow(data, frames);
++    if (read < 0) std::fill_n(data, static_cast<std::size_t>(frames) * 2, int16_t{0});
++    return read;
++}
++
+ // Apply a single callback's volume after resampling. Muting still consumes the
+ // same audio and preserves the timing controller and time-stretcher state.
+ inline void applyAudioCallbackVolume(int16_t* output, int32_t frames, float volume) {
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -69,7 +69,10 @@
+ void LibretroDroid::callback_audio_sample(int16_t left, int16_t right) {
+-    LOGE("callback audio sample (left, right) has been called");
++    // Some cores use the single-sample ABI instead of (or alongside) batches.
++    // Use the same producer/enable policy and preserve interleaved channel order.
++    const int16_t frame[2] = {left, right};
++    LibretroDroid::getInstance().handleAudioCallback(frame, 1);
+ }
+ 
+ size_t LibretroDroid::callback_set_audio_sample_batch(const int16_t *data, size_t frames) {
+     return LibretroDroid::getInstance().handleAudioCallback(data, frames);
+ }

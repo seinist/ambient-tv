@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -229,6 +230,25 @@ class YouTubeOsdNavigationTest {
             assertEquals(0, fixture.restarts)
             assertEquals(3, fixture.previousVideos)
             assertEquals(3, fixture.advances)
+        }
+    }
+
+    @Test fun retainedModelTracksRendererClockWithoutBeingRepublished() {
+        val fixture = mount()
+        val clock = mutableLongStateOf(0L)
+        rule.runOnIdle {
+            setOsdButtonVisible(videoImagePreferences(rule.activity), OsdPlayer.YOUTUBE, OsdButton.PLAY_FROM_START, true)
+            fixture.model.value = fixture.model.value.copy(position = 0L, duration = 60_000L, positionState = clock)
+        }
+        playFromStartButton().assertIsDisplayed().assertIsNotEnabled()
+        for ((index, backend) in listOf("Media3", "VLC", "MPV").withIndex()) {
+            rule.runOnIdle {
+                fixture.model.value = fixture.model.value.copy(backend = backend)
+                clock.longValue = 15_000L
+            }
+            playFromStartButton().performClick()
+            rule.runOnIdle { assertEquals(index + 1, fixture.starts); clock.longValue = 0L }
+            playFromStartButton().assertIsNotEnabled()
         }
     }
 

@@ -2,9 +2,28 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 
 namespace ambient::vlc_ahb {
+
+// Owner-thread-only executable command cache. The caller must establish full
+// slot retirement and invalidate before mutating ANY recorded resource.
+// A one-time recording or a failed recording must never be resubmitted.
+class RetiredCommandRecording {
+public:
+    void invalidate() { reusable_ = false; }
+    bool matches(const float (&crop)[4]) const {
+        return reusable_ && std::memcmp(crop_, crop, sizeof(crop_)) == 0;
+    }
+    void publish(bool reusable, const float (&crop)[4]) {
+        reusable_ = reusable;
+        if (reusable) std::memcpy(crop_, crop, sizeof(crop_));
+    }
+private:
+    float crop_[4]{};
+    bool reusable_{};
+};
 
 // Owner-thread-only bounded slot scheduler. No frame may overwrite a target
 // still used by either Vulkan conversion or libplacebo. Tickets prevent stale
@@ -18,6 +37,24 @@ public:
         uint64_t generation = 0;
         explicit operator bool() const { return index < N && generation != 0; }
     };
+
+    // Rank eligible free slots; negative ranks exclude a slot. Ties use
+    // the same round-robin order as acquire(), with no allocation or wait.
+    template <class Rank> size_t select_free(Rank rank) const {
+        size_t best = N;
+        int best_rank = std::numeric_limits<int>::max();
+        for (size_t n = 0; n < N; ++n) {
+            const size_t i = (next_ + n) % N;
+            if (slots_[i].state != State::Free) continue;
+            const int r = rank(i);
+            if (r >= 0 && (best == N || r < best_rank)) {
+                best = i;
+                best_rank = r;
+                if (r == 0) break;
+            }
+        }
+        return best;
+    }
 
     // Prefer a fully retired slot with a matching cached decoder buffer.
     // If it is busy, fall back to the normal bounded round-robin policy.
@@ -97,6 +134,19 @@ public:
             if (s.state == State::Ready) s.state = State::Free;
         }
         return true;
+    }
+
+    // Memory-pressure recovery before recording the selected slot. Only
+    // completely retired peers may release their cached resources. Visit
+    // every eligible peer, even if an earlier callback reclaimed memory.
+    template <class Evict> bool trim_other_retired(size_t selected, Evict evict) const {
+        if (state(selected) != State::Recording) return false;
+        bool reclaimed = false;
+        for (size_t i = 0; i < N; ++i) {
+            if (i != selected && slots_[i].state == State::Free && evict(i))
+                reclaimed = true;
+        }
+        return reclaimed;
     }
 
     uint64_t epoch() const { return epoch_; }

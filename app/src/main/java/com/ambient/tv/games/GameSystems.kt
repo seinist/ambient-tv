@@ -37,6 +37,8 @@ data class GameCore(
     val glOptions: Map<String, String> = emptyMap(),
     /** Runs only with one of its system's firmware files (no built-in replacement). */
     val needsBios: Boolean = false,
+    /** Core-specific starting options, overridden by explicit user/game settings. */
+    val defaultOptions: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -62,6 +64,8 @@ data class GameSystem(
     val shortName: String = name,
     /** Touchscreen gesture reaches the core as a Libretro pointer, not a menu tap. */
     val pointerInput: Boolean = false,
+    /** Engine content needs its directory layout and companion files, not a single ROM buffer. */
+    val directoryContent: Boolean = false,
 ) {
     /** Every core for this system, the default first. */
     val cores: List<GameCore> get() = listOf(core) + alternatives
@@ -190,7 +194,7 @@ object GameSystems {
             GameCore("dolphin", "Dolphin", "GPL-2.0", hardware = true, netplay = false, directFile = true,
                 supportedAbis = setOf("arm64-v8a", "x86_64")),
             shortName = "GameCube"),
-        GameSystem("wii", "Nintendo Wii", setOf("wbfs", "ciso", "wad"),
+        GameSystem("wii", "Nintendo Wii", setOf("wbfs", "ciso"),
             GameCore("dolphin", "Dolphin", "GPL-2.0", hardware = true, netplay = false, directFile = true,
                 supportedAbis = setOf("arm64-v8a", "x86_64")),
             shortName = "Wii", pointerInput = true),
@@ -205,7 +209,7 @@ object GameSystems {
                 vulkanOptions = mapOf("ppsspp_rendering_mode" to "Vulkan"),
                 glOptions = mapOf("ppsspp_rendering_mode" to "OpenGL")),
             shortName = "PSP"),
-        GameSystem("dreamcast", "Sega Dreamcast", setOf("gdi", "cdi"),
+        GameSystem("dreamcast", "Sega Dreamcast", setOf("gdi"),
             GameCore("flycast", "Flycast", "GPL-2.0", hardware = true, netplay = false, rewind = false, directFile = true),
             shortName = "Dreamcast"),
         // Disc images shared by multiple systems (.iso/.cue/.chd/.m3u) are selected
@@ -258,6 +262,78 @@ object GameSystems {
         GameSystem("a5200", "Atari 5200", setOf("a52"),
             GameCore("a5200", "a5200", "GPL-2.0"),
             shortName = "Atari 5200"),
+        GameSystem("doom", "Doom", setOf("iwad", "pwad", "pk3"),
+            GameCore("prboom", "PrBoom", "GPL-2.0", saveStates = false, rewind = false,
+                netplay = false, achievements = false),
+            shortName = "Doom", directoryContent = true),
+        GameSystem("quake", "Quake", emptySet(),
+            GameCore("tyrquake", "TyrQuake", "GPL-2.0", saveStates = false, rewind = false,
+                netplay = false, achievements = false),
+            shortName = "Quake", directoryContent = true),
+        GameSystem("quake2", "Quake II", emptySet(),
+            // The upstream Android NDK recipe builds the software renderer. Desktop GL
+            // contexts are not advertised as Android GLES or native Vulkan support.
+            GameCore("vitaquake2", "vitaQuake II", "GPL-2.0", saveStates = false, rewind = false,
+                netplay = false, cheats = false, achievements = false,
+                glOptions = mapOf("vitaquakeii_renderer" to "Software"),
+                vulkanOptions = mapOf("vitaquakeii_renderer" to "Software")),
+            shortName = "Quake II", directoryContent = true),
+        GameSystem("vectrex", "GCE Vectrex", setOf("vec"),
+            GameCore("vecx", "VecX", "GPL-3.0", hardware = true, supportsVulkan = false,
+                cheats = false, netplay = false), shortName = "Vectrex"),
+        GameSystem("odyssey2", "Magnavox Odyssey² / Philips Videopac+", emptySet(),
+            GameCore("o2em", "O2EM", "Artistic License", needsBios = true, cheats = false,
+                achievements = false, netplay = false),
+            bios = listOf(
+                GameBios("o2rom.bin", "562d5ebf9e030a40d6fabfc2f33139fd", "Odyssey² G7000"),
+                GameBios("c52.bin", "f1071cdb0b6b10dde94d3bc8a6146387", "Videopac G7000 (France)"),
+                GameBios("g7400.bin", "c500ff71236068e0dc0d0603d265ae76", "Videopac+ G7400"),
+                GameBios("jopac.bin", "279008e4a0db2dc5f1c048853b033828", "Jopac G7400"),
+            ), shortName = "Odyssey²"),
+        GameSystem("colecovision", "ColecoVision", setOf("col", "cv"),
+            GameCore("gearcoleco", "Gearcoleco", "GPL-3.0", needsBios = true, cheats = false,
+                netplay = false),
+            bios = listOf(GameBios("colecovision.rom", "2c66f5911e5b42b8ebe113403548eee7",
+                "ColecoVision OS-7", emptySet())), shortName = "ColecoVision"),
+        GameSystem("pokemini", "Pokémon Mini", setOf("min"),
+            GameCore("pokemini", "PokeMini", "GPL-3.0", netplay = false, cheats = false),
+            bios = listOf(GameBios("bios.min", "1e4fb124a3a886865acb574f388c803d", "Pokémon Mini")),
+            shortName = "Pokémon Mini"),
+        GameSystem("intellivision", "Mattel Intellivision", setOf("int"),
+            GameCore("freeintv", "FreeIntv", "GPL-2.0-or-later", rewind = false, netplay = false, cheats = false),
+            bios = listOf(
+                GameBios("exec.bin", "62e761035cb657903761800f4437b8af", "Intellivision EXEC", emptySet()),
+                GameBios("grom.bin", "0cd5946c6473e42e8e4c2137785e427f", "Intellivision GROM", emptySet()),
+            ),
+            shortName = "Intellivision"),
+        GameSystem("jaguar", "Atari Jaguar / Jaguar CD", setOf("j64", "jag", "abs", "cof"),
+            GameCore("virtualjaguar", "Virtual Jaguar", "GPL-3.0", netplay = false,
+                defaultOptions = buildMap {
+                    put("virtualjaguar_alt_inputs", "enabled")
+                    for (port in 1..2) {
+                        val prefix = "virtualjaguar_p${port}_retropad_analog_"
+                        put(prefix + "ll", "num_7")
+                        put(prefix + "lu", "num_8")
+                        put(prefix + "lr", "num_9")
+                        put(prefix + "rl", "star")
+                        put(prefix + "rr", "hash")
+                    }
+                }),
+            shortName = "Jaguar"),
+        GameSystem("3do", "3DO Interactive Multiplayer", emptySet(),
+            GameCore("opera", "Opera", "LGPL/Non-commercial", freeLicense = false,
+                needsBios = true, rewind = false, netplay = false, cheats = false, achievements = false),
+            bios = listOf(
+                GameBios("panafz1.bin", "f47264dd47fe30f73ab3c010015c155b", "Panasonic FZ-1"),
+                GameBios("panafz10.bin", "51f2f43ae2f3508a14d9f56597e2d3ce", "Panasonic FZ-10"),
+                GameBios("panafz10-norsa.bin", "1477bda80dc33731a65468c1f5bcbee9", "Panasonic FZ-10 (no RSA)"),
+                GameBios("panafz10e-anvil.bin", "a48e6746bd7edec0f40cff078f0bb19f", "Panasonic FZ-10E"),
+                GameBios("panafz10e-anvil-norsa.bin", "cf11bbb5a16d7af9875cca9de9a15e09", "Panasonic FZ-10E (no RSA)"),
+                GameBios("goldstar.bin", "8639fd5e549bd6238cfee79e3e749114", "GoldStar GDO-101M"),
+                GameBios("sanyotry.bin", "35fa1a1ebaaeea286dc5cd15487c13ea", "Sanyo Try"),
+                GameBios("panafz1j.bin", "a496cfdded3da562759be3561317b605", "Panasonic FZ-1J"),
+                GameBios("panafz1j-norsa.bin", "f6c71de7470d16abe4f71b1444883dc8", "Panasonic FZ-1J (no RSA)"),
+            ), shortName = "3DO"),
         GameSystem("sega32x", "Sega 32X", setOf("32x"),
             GameCore("picodrive", "PicoDrive", "MAME (non-commercial)", freeLicense = false),
             shortName = "32X"),
@@ -284,21 +360,27 @@ object GameSystems {
      * Keep these separate from the unambiguous extension defaults above.
      */
     private val sharedFormats: Map<String, Set<String>> = mapOf(
-        "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii"),
+        "wad" to setOf("doom", "wii"),
+        "pak" to setOf("quake", "quake2"),
+        "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii", "3do"),
         "rvz" to setOf("gamecube", "wii"),
-        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast"),
-        "cue" to setOf("psx", "saturn", "dreamcast"),
-        "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii") + commodoreIds),
+        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar"),
+        "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar"),
+        "cdi" to setOf("dreamcast", "jaguar"),
+        "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "doom") + commodoreIds),
         "pbp" to setOf("psx", "psp"),
         "ciso" to setOf("gamecube", "wii", "ps2"),
         "cso" to setOf("psp", "ps2"),
         "zso" to setOf("psp", "ps2"),
-    ) + all.first { it.id == "c64" }.extensions.associateWith { commodoreIds }
+    ) + all.first { it.id == "c64" }.extensions.associateWith { ext ->
+        if (ext == "prg") commodoreIds + "jaguar" else commodoreIds
+    }
 
-    // Raw dumps have no universal console identity. Offer them only under an explicit
-    // compatible folder assignment; generic Files/auto-detection must not guess from .bin.
+    // Raw dumps have no universal console identity. Require a compatible explicit assignment
+    // or a recognized console directory; generic mixed folders never infer from .bin/.rom.
     private val assignedOnlyFormats = mapOf(
-        "bin" to (setOf("megadrive", "sega32x", "a2600", "a5200", "a7800", "psx", "ps2", "dreamcast") + commodoreIds),
+        "rom" to setOf("intellivision", "jaguar", "colecovision"),
+        "bin" to (setOf("vectrex", "odyssey2", "colecovision", "3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "psx", "ps2", "dreamcast") + commodoreIds),
     )
 
     /** Extensions that belong to several consoles, or need the disc header to identify them. */
@@ -306,9 +388,9 @@ object GameSystems {
 
     /** A concrete ROM/descriptor, never an uninspected archive or a firmware/core file. */
     fun acceptsFile(system: GameSystem, name: String): Boolean =
-        !isBios(name.substringAfterLast('/').substringAfterLast('\\')) && !isCore(name) &&
-            extension(name).let { it in system.extensions || system.id in sharedFormats[it].orEmpty() ||
-                system.id in assignedOnlyFormats[it].orEmpty() }
+        extension(name).let { it in system.extensions || system.id in sharedFormats[it].orEmpty() ||
+            system.id in assignedOnlyFormats[it].orEmpty() } &&
+            !isBios(name) && !isEngineData(name) && !isCore(name)
 
     /**
      * Explicit library assignments are a filter, not a fallback to another console. Shared
@@ -334,17 +416,45 @@ object GameSystems {
      * extensions when no signature is available. No guessing from "game.iso".
      */
     fun forPreparedFile(file: File, originalPath: String = file.name, systemId: String? = null): GameSystem? {
-        val header = if (extension(file.name) == "iso") runCatching {
+        val header = if (requiresHeaderProbe(file.name)) runCatching {
             RandomAccessFile(file, "r").use { disk ->
-                if (disk.length() < 0x20) null else ByteArray(0x20).also(disk::readFully)
+                ByteArray(minOf(disk.length(), 0x20L).toInt()).also(disk::readFully)
             }
         }.getOrNull() else null
-        return forAssignedFile(file.name, systemId, forSourceFile(file.name, originalPath, header),
+        return forAssignedFile(file.name, systemId, forSourceFile(file.name, originalPath, header)
+            ?: forSourceFile(file.name, file.invariantSeparatorsPath, header),
             systemFromHeader = forDiscHeader(file.name, header) != null)
     }
 
-    /** A verified disc signature, kept separate from a folder-name hint. */
+    /** These ambiguous formats have authoritative signatures: no speculative scan preview. */
+    fun requiresHeaderProbe(name: String): Boolean = extension(name) in setOf("iso", "wad")
+
+    /** Read at most 32 bytes even when a remote seekable source returns short chunks. */
+    internal fun readClassificationHeader(readAt: (Long, ByteArray, Int) -> Int): ByteArray? {
+        val header = ByteArray(32)
+        val scratch = ByteArray(32)
+        var offset = 0
+        while (offset < header.size) {
+            val count = readAt(offset.toLong(), scratch, header.size - offset)
+            if (count <= 0) break
+            require(count <= header.size - offset) { "Invalid classification header read" }
+            scratch.copyInto(header, offset, 0, count)
+            offset += count
+        }
+        return header.copyOf(offset).takeIf { it.isNotEmpty() }
+    }
+
+    /** A verified disc or WAD signature, kept separate from a folder-name hint. */
     fun forDiscHeader(name: String, header: ByteArray?): GameSystem? {
+        if (extension(name) == "wad" && header != null && header.size >= 4) {
+            val magic = String(header, 0, 4, Charsets.US_ASCII)
+            if (magic == "IWAD" || magic == "PWAD") return byId("doom")
+            if (header.size >= 8) {
+                val ints = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
+                if (ints.getInt(0) == 0x20 && ints.getShort(4).toInt() in setOf(0x4973, 0x6962, 0x426b))
+                    return byId("wii")
+            }
+        }
         if (extension(name) == "iso" && header != null && header.size >= 0x20) {
             val ints = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
             when {
@@ -359,30 +469,56 @@ object GameSystems {
     fun forSourceFile(name: String, originalPath: String, header: ByteArray? = null): GameSystem? {
         forDiscHeader(name, header)?.let { return it }
         val ext = extension(name)
-        if (ext in ambiguousExtensions) {
+        if (ext in ambiguousExtensions || ext in assignedOnlyFormats) {
             val folders = originalPath.replace('\\', '/').lowercase(Locale.ROOT)
                 .substringBeforeLast('/', "").split('/').filter(String::isNotBlank)
-            val folderIds = mapOf(
-                "c64" to "c64", "commodore 64" to "c64",
-                "c128" to "c128", "commodore 128" to "c128",
-                "vic20" to "vic20", "vic-20" to "vic20",
-                "plus4" to "plus4", "plus-4" to "plus4", "plus 4" to "plus4",
-                "pet" to "pet", "commodore pet" to "pet",
-                "cbm2" to "cbm2", "cbm-ii" to "cbm2",
-                "gamecube" to "gamecube", "game cube" to "gamecube",
-                "wii" to "wii", "wiiu" to "wiiu", "wii u" to "wiiu",
-                "psp" to "psp", "playstation portable" to "psp",
-                "ps2" to "ps2", "playstation 2" to "ps2",
-                "saturn" to "saturn", "sega saturn" to "saturn",
-                "dreamcast" to "dreamcast", "sega dreamcast" to "dreamcast",
-                "psx" to "psx", "ps1" to "psx", "playstation" to "psx",
-            )
             folders.asReversed().firstNotNullOfOrNull { folder ->
                 folderIds[folder]?.let(::byId)?.takeIf { acceptsFile(it, name) }
             }?.let { return it }
         }
         return forFile(name)
     }
+
+    private val folderIds = mapOf(
+        "jaguar" to "jaguar", "atari jaguar" to "jaguar", "jaguar cd" to "jaguar",
+        "atari jaguar cd" to "jaguar", "atari - jaguar" to "jaguar", "atari - jaguar cd" to "jaguar",
+        "3do" to "3do", "3do interactive multiplayer" to "3do", "the 3do company - 3do" to "3do",
+        "vectrex" to "vectrex", "gce vectrex" to "vectrex", "gce - vectrex" to "vectrex",
+        "odyssey2" to "odyssey2", "odyssey 2" to "odyssey2", "odyssey-2" to "odyssey2", "odyssey²" to "odyssey2",
+        "magnavox - odyssey2" to "odyssey2", "magnavox odyssey2" to "odyssey2",
+        "videopac" to "odyssey2", "videopac+" to "odyssey2", "philips - videopac+" to "odyssey2",
+        "videopac-g7400" to "odyssey2", "videopac-g7000" to "odyssey2",
+        "colecovision" to "colecovision", "coleco vision" to "colecovision", "coleco - colecovision" to "colecovision",
+        "intellivision" to "intellivision", "mattel - intellivision" to "intellivision",
+        "doom" to "doom", "doom2" to "doom", "quake" to "quake", "id1" to "quake",
+        "hipnotic" to "quake", "rogue" to "quake", "dopa" to "quake", "quoth" to "quake",
+        "quake1" to "quake", "quake 1" to "quake",
+        "quake2" to "quake2", "quake ii" to "quake2", "quake 2" to "quake2", "baseq2" to "quake2",
+        "c64" to "c64", "commodore 64" to "c64",
+        "c128" to "c128", "commodore 128" to "c128",
+        "vic20" to "vic20", "vic-20" to "vic20",
+        "plus4" to "plus4", "plus-4" to "plus4", "plus 4" to "plus4",
+        "pet" to "pet", "commodore pet" to "pet",
+        "cbm2" to "cbm2", "cbm-ii" to "cbm2",
+        "gamecube" to "gamecube", "game cube" to "gamecube",
+        "wii" to "wii", "wiiu" to "wiiu", "wii u" to "wiiu",
+        "psp" to "psp", "playstation portable" to "psp",
+        "ps2" to "ps2", "playstation 2" to "ps2",
+        "saturn" to "saturn", "sega saturn" to "saturn",
+        "dreamcast" to "dreamcast", "sega dreamcast" to "dreamcast",
+        "psx" to "psx", "ps1" to "psx", "playstation" to "psx",
+    )
+
+    // Static catalog indices are constructed once. ROM browsing and NAS scans should
+    // not rebuild collections proportional to the number of registered cores per file.
+    private val systemsById: Map<String, GameSystem> = all.associateBy { it.id }
+    private val biosByName: Map<String, List<Pair<GameSystem, GameBios>>> =
+        all.flatMap { system -> system.bios.map { system to it } }
+            .groupBy { it.second.file.lowercase(Locale.ROOT) }
+    val cores: List<GameCore> = all.flatMap { it.cores }.distinctBy { it.id }
+    private val coresById: Map<String, GameCore> = cores.associateBy { it.id }
+    private val coreReleaseAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+    private val engineDataNames = setOf("prboom.wad", "gzdoom.pk3", "zdoom.pk3", "eos.rom", "writer.rom")
 
     private val byExtension: Map<String, GameSystem> =
         all.flatMap { system -> system.extensions.map { it to system } }.toMap()
@@ -392,31 +528,43 @@ object GameSystems {
     fun forFile(name: String): GameSystem? = byExtension[extension(name)]
 
     /** Files the browser offers as games (archives included). */
-    fun isGame(name: String): Boolean = !isBios(name) && !isCore(name) && extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions }
+    fun isGame(name: String): Boolean =
+        extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions } &&
+            !isBios(name) && !isEngineData(name) && !isCore(name)
 
-    fun byId(id: String): GameSystem? = all.firstOrNull { it.id == id }
+    /** A recognized directory can disambiguate raw dumps without creating a global default. */
+    fun isGame(name: String, originalPath: String): Boolean = isGame(name) ||
+        (extension(name) in assignedOnlyFormats && forSourceFile(name, originalPath)?.let { acceptsFile(it, name) } == true)
+
+    // Engine resources can be staged alongside content, but are never standalone games.
+    private fun isEngineData(name: String): Boolean =
+        name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT) in engineDataNames
+
+    fun byId(id: String): GameSystem? = systemsById[id]
 
     /** Firmware files by name (case-insensitive), for the file browser and imports. */
-    fun bios(name: String): List<Pair<GameSystem, GameBios>> = all.flatMap { system ->
-        system.bios.filter { it.file.equals(name, ignoreCase = true) }.map { system to it }
-    }
+    fun bios(name: String): List<Pair<GameSystem, GameBios>> =
+        biosByName[name.lowercase(Locale.ROOT)].orEmpty()
 
-    fun isBios(name: String): Boolean = bios(name).isNotEmpty()
-
-    /** Every core, once. */
-    val cores: List<GameCore> get() = all.flatMap { it.cores }.distinctBy { it.id }
+    fun isBios(name: String): Boolean =
+        name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT) in biosByName
 
     /**
      * The core a libretro core file belongs to: "<core>_libretro_android.so" as the buildbot names
-     * it, "<core>_libretro.so" as RetroArch keeps it, each also zipped.
+     * it, "<core>_libretro.so" as RetroArch keeps it, each also zipped. Ambient release assets
+     * use "<abi>--<core>_libretro_android.so.zip". Recognition does not authenticate a local file.
      */
     fun coreForFile(name: String): GameCore? {
-        val lower = name.lowercase(Locale.ROOT).removeSuffix(".zip")
+        val base = name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+        val qualified = "--" in base
+        if (qualified && (!base.endsWith("_libretro_android.so.zip") ||
+            base.substringBefore("--") !in coreReleaseAbis)) return null
+        val lower = (if (qualified) base.substringAfter("--") else base).removeSuffix(".zip")
         if (!lower.endsWith(".so")) return null
         val stem = lower.removeSuffix(".so").removeSuffix("_android")
         if (!stem.endsWith("_libretro")) return null
         val id = stem.removeSuffix("_libretro")
-        return cores.firstOrNull { it.id == id }
+        return coresById[id]
     }
 
     fun isCore(name: String): Boolean = coreForFile(name) != null

@@ -102,4 +102,130 @@ class RommCoreDataTest {
     @Test fun nothingToPackGivesNoArchive() {
         assertNull(RommCoreData.pack(temporary.newFolder("empty"), setOf("missing.bin"), json))
     }
+
+    private fun archive(vararg entries: Pair<String, ByteArray>): ByteArray =
+        ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                for ((name, bytes) in entries) {
+                    zip.putNextEntry(ZipEntry(name).apply {
+                        time = 8_000L
+                        method = ZipEntry.STORED
+                        size = bytes.size.toLong()
+                        compressedSize = size
+                        crc = java.util.zip.CRC32().apply { update(bytes) }.value
+                    })
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+
+    @Test fun malformedLaterEntryDoesNotReplaceAnyLiveSave() {
+        val root = temporary.newFolder("staged")
+        val existing = root.put("card.mcd", "original", 1_000L)
+        val valid = archive("card.mcd" to "new".toByteArray(), "later.bin" to "later-data".toByteArray())
+        val broken = valid.copyOf()
+        val needle = "later-data".toByteArray()
+        val offset = (0..broken.size - needle.size).first { i ->
+            needle.indices.all { j -> broken[i + j] == needle[j] }
+        }
+        broken[offset] = (broken[offset].toInt() xor 1).toByte()
+        for (invalid in listOf(broken, valid.copyOf(valid.size - 22),
+            archive("card.mcd" to "new".toByteArray(), "card.mcd/child" to byteArrayOf(1)),
+            archive("card.mcd" to "new".toByteArray(), ".ambient-data.json" to "{".toByteArray()),
+            archive("card.mcd" to "new".toByteArray(), ".ambient-data.json" to
+                """{"version":1,"files":{"other.bin":8000}}""".toByteArray()))) {
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                RommCoreData.unpack(invalid, root, json)
+            }
+            assertEquals("original", existing.readText())
+            assertEquals(setOf("card.mcd"), root.list().orEmpty().toSet())
+        }
+    }
+
+    @Test fun symlinkAliasesAreNeverUsedForMirrorPackOrRestore() {
+        val root = temporary.newFolder("links")
+        val owned = root.put("real/card.mcd", "owned", 1_000L)
+        java.nio.file.Files.createSymbolicLink(File(root, "alias").toPath(), owned.parentFile.toPath())
+        java.nio.file.Files.createSymbolicLink(File(root, "linked.bin").toPath(), owned.toPath())
+        assertEquals(setOf("real/card.mcd"), RommCoreData.scan(root).keys)
+        for (path in listOf("alias/card.mcd", "linked.bin")) {
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                RommCoreData.pack(root, setOf(path), json)
+            }
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                RommCoreData.digest(root, setOf(path))
+            }
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                RommCoreData.unpack(archive("new.bin" to byteArrayOf(1), path to byteArrayOf(2)), root, json)
+            }
+            assertFalse(File(root, "new.bin").exists())
+            assertEquals("owned", owned.readText())
+            assertFalse(root.list().orEmpty().any { it.startsWith(".romm-stage-") })
+        }
+    }
+
+    @Test fun scanAndArchiveBudgetsFailRatherThanReturnPartialInventory() {
+        val root = temporary.newFolder("budgets")
+        root.put("a.bin", "a", 1_000L)
+        root.put("b.bin", "b", 1_000L)
+        assertEquals(2, scanRommData(root, 2, 2, { true }, { true }).size)
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            scanRommData(root, 1, 2, { true }, { true })
+        }
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            scanRommData(root, 2, 1, { true }, { true })
+        }
+        val payload = archive("ignored.log" to ByteArray(9), "valid.bin" to ByteArray(2))
+        StagedRommData.create(root.toPath()).use { stage ->
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                stage.read(payload, 4096, 10, 4, 10, ".manifest", { it.endsWith(".bin") })
+            }
+        }
+        StagedRommData.create(root.toPath()).use { stage ->
+            stage.read(payload, 4096, 11, 4, 2, ".manifest", { it.endsWith(".bin") })
+            assertEquals(setOf("valid.bin"), stage.members.keys)
+        }
+        assertEquals(setOf("a.bin", "b.bin"), root.list().orEmpty().toSet())
+    }
+
+    @Test fun cooperativeCancellationBeforePublicationLeavesExistingSaveUntouched() {
+        val root = temporary.newFolder("cancel")
+        val existing = root.put("card.mcd", "original", 1_000L)
+        val payload = archive("card.mcd" to "new".toByteArray(), "other.bin" to ByteArray(100_000))
+        var checks = 0
+        org.junit.Assert.assertThrows(java.util.concurrent.CancellationException::class.java) {
+            RommCoreData.unpack(payload, root, json) {
+                if (++checks == 8) throw java.util.concurrent.CancellationException("test")
+            }
+        }
+        assertEquals("original", existing.readText())
+        assertEquals(setOf("card.mcd"), root.list().orEmpty().toSet())
+    }
+
+
+    @Test fun impossibleDestinationsAndOwnershipOverflowAreRejectedBeforeFirstMove() {
+        val root = temporary.newFolder("preflight")
+        val existing = root.put("card.mcd", "original", 1_000L)
+        for (invalid in listOf("x".repeat(256), "界".repeat(86), List(66) { "d" }.joinToString("/"))) {
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                RommCoreData.unpack(archive("card.mcd" to "new".toByteArray(), invalid to byteArrayOf(1)), root, json)
+            }
+            assertEquals("original", existing.readText())
+        }
+        val owned = (0 until RommCoreData.MAX_FILES).mapTo(hashSetOf()) { "owned-$it.bin" }
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            RommCoreData.unpack(archive("card.mcd" to "new".toByteArray()), root, json, existingPaths = owned)
+        }
+        assertEquals("original", existing.readText())
+        assertEquals(setOf("card.mcd"), root.list().orEmpty().toSet())
+    }
+
+    @Test fun uploadRejectsExpandedOversizeBeforeReadingSparsePayload() {
+        val root = temporary.newFolder("oversized")
+        val file = File(root, "large.bin")
+        java.io.RandomAccessFile(file, "rw").use { it.setLength(256L * 1024 * 1024 + 1) }
+        assertNull(RommCoreData.pack(root, setOf("large.bin"), json))
+    }
+
 }

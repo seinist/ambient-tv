@@ -72,6 +72,17 @@ enum class GameHdrToneMap(val key: String, @StringRes val titleRes: Int) {
     }
 }
 
+/** Presentation API preference, independent of the emulation API and transport. */
+enum class GamePresentationRenderer(val key: String, @StringRes val titleRes: Int) {
+    AUTO("auto", R.string.game_picture_output_auto),
+    GLES("gles", R.string.game_picture_output_gles),
+    VULKAN("vulkan", R.string.game_picture_output_vulkan);
+
+    companion object {
+        fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: AUTO
+    }
+}
+
 /** Picture shape. [ratio] null keeps the shape the core reports. */
 /** Whole-number scaling: off, always, or only where it leaves a small border (large screens). */
 enum class GameIntegerScaling(val key: String, @StringRes val titleRes: Int) {
@@ -115,8 +126,8 @@ enum class GameTouchMode(val key: String, @StringRes val titleRes: Int) {
         /** Native console defaults shared by local play and the companion handset. */
         fun defaultForSystem(systemId: String?): GameTouchMode = when (systemId) {
             "n64", "psp", "dreamcast", "n3ds" -> HYBRID
-            "a5200" -> ANALOG
-            "psx", "ps2", "gamecube", "wiiu" -> DUAL
+            "a5200", "vectrex" -> ANALOG
+            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "intellivision", "jaguar", "colecovision" -> DUAL
             else -> DPAD
         }
     }
@@ -133,8 +144,8 @@ enum class GameOptionOrigin { DEFAULT, CORE, GAME }
 private const val NO_EFFECT = "none"
 
 object GamePictureDefaults {
-    private val handhelds = setOf("gb", "gba", "ngp", "wswan", "lynx")
-    private val polygonal = setOf("n64", "gamecube", "wii", "wiiu", "ps2", "psp", "dreamcast")
+    private val handhelds = setOf("gb", "gba", "ngp", "wswan", "lynx", "pokemini")
+    private val polygonal = setOf("n64", "gamecube", "wii", "wiiu", "ps2", "psp", "dreamcast", "quake", "quake2")
 
     fun shader(system: GameSystem): GameShader = when (system.id) {
         "gba" -> GameShader.GBA_COLOR
@@ -326,6 +337,27 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         if (!core.supportsVulkan || core.requiresVulkan) this
         else set("vulkan.${core.id}", "1".takeIf { on })
 
+    fun presentationRenderer(core: GameCore): GamePresentationRenderer =
+        GamePresentationRenderer.fromKey(values["presentation.${core.id}"])
+
+    fun withPresentationRenderer(core: GameCore, renderer: GamePresentationRenderer): GameSettingsState =
+        set("presentation.${core.id}", renderer.key.takeIf { renderer != GamePresentationRenderer.AUTO })
+
+    /** AUTO retains the existing opt-in behavior; explicit Vulkan also
+     * admits copied frames when direct transport was disabled. */
+    fun softwareNativePresentation(core: GameCore, nativeShaders: Boolean): Boolean =
+        !core.hardware && nativeShaders && when (presentationRenderer(core)) {
+            GamePresentationRenderer.AUTO -> softwareFramebufferEnabled
+            GamePresentationRenderer.GLES -> false
+            GamePresentationRenderer.VULKAN -> true
+        }
+
+    /** A GLES hardware context remains independent of the frontend Vulkan
+     * device. The GPU-copy bridge is explicit opt-in, never AUTO. */
+    fun glesNativePresentation(core: GameCore, coreVulkan: Boolean, nativeShaders: Boolean): Boolean =
+        core.hardware && !coreVulkan && nativeShaders &&
+            presentationRenderer(core) == GamePresentationRenderer.VULKAN
+
     /** Prefer the direct bridge copy when the native format and extent allow it. */
     val frameTransportMode: String get() = values["transport.direct"].takeIf { it == "0" || it == "1" } ?: "auto"
     val directBridge: Boolean get() = frameTransportMode != "0"
@@ -334,19 +366,21 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withFrameTransportMode(mode: String): GameSettingsState =
         set("transport.direct", mode.takeIf { it == "0" || it == "1" })
 
-    /** Software cores can explicitly negotiate linear FP16; PQ/HLG remain Vulkan-only. */
+    /** Software PQ requires the independent native output preference. */
     fun hdrToneMap(core: GameCore): GameHdrToneMap {
         val mode = GameHdrToneMap.fromKey(values["hdr.${core.id}"]) ?: GameHdrToneMap.OFF
         return when {
             core.hardware && core.supportsVulkan -> mode
-            !core.hardware && mode == GameHdrToneMap.SCRGB -> mode
+            !core.hardware && (mode == GameHdrToneMap.SCRGB ||
+                ((mode == GameHdrToneMap.PQ || mode == GameHdrToneMap.HLG) && softwareNativePresentation(core, true))) -> mode
             else -> GameHdrToneMap.OFF
         }
     }
 
     fun withHdrToneMap(core: GameCore, mode: GameHdrToneMap): GameSettingsState =
         if ((core.hardware && core.supportsVulkan) ||
-            (!core.hardware && (mode == GameHdrToneMap.OFF || mode == GameHdrToneMap.SCRGB)))
+            (!core.hardware && (mode == GameHdrToneMap.OFF || mode == GameHdrToneMap.SCRGB ||
+                ((mode == GameHdrToneMap.PQ || mode == GameHdrToneMap.HLG) && softwareNativePresentation(core, true)))))
             set("hdr.${core.id}", mode.key.takeIf { mode != GameHdrToneMap.OFF })
         else this
 
@@ -375,63 +409,100 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     fun withRumble(on: Boolean): GameSettingsState = set("rumble", "0".takeIf { !on })
 
-    /** The libretro device type of player [port] with [core] (e.g. analog pad, mouse), null = core default. */
-    fun controllerType(core: GameCore, port: Int): Int? = values["device.${core.id}.$port"]?.toIntOrNull()
+    /** Dolphin shares a binary across Wii and GameCube, but not its controller IDs. */
+    private fun controllerKey(core: GameCore, port: Int, systemId: String?): String =
+        if (core.id == "dolphin" && systemId in setOf("wii", "gamecube"))
+            "device.${core.id}.$systemId.$port"
+        else "device.${core.id}.$port"
 
-    fun withControllerType(core: GameCore, port: Int, type: Int?): GameSettingsState = set("device.${core.id}.$port", type?.toString())
+    /** The libretro device type of player [port]; null means the core's own default. */
+    fun controllerType(core: GameCore, port: Int, systemId: String? = null): Int? {
+        val key = controllerKey(core, port, systemId)
+        if (key in values) return values[key]?.toIntOrNull()
+        val legacy = values["device.${core.id}.$port"]?.toIntOrNull()
+        return when {
+            core.id == "dolphin" && systemId == "gamecube" -> legacy?.takeIf { it == 1 }
+            core.id == "dolphin" && systemId == "wii" -> legacy?.takeIf {
+                it == 1 || it == (6 shl 8) || (it and 255) == 1 && (it shr 8) in 2..11
+            }
+            legacy != null -> legacy
+            // RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 2): modern dual-stick profile.
+            port == 0 && core.id in setOf("prboom", "tyrquake") -> 773
+            else -> null
+        }
+    }
+
+    fun withControllerType(core: GameCore, port: Int, type: Int?, systemId: String? = null): GameSettingsState {
+        val key = controllerKey(core, port, systemId)
+        // Remember explicit Auto for a scoped key rather than falling back to an old
+        // shared preference that the user just cleared.
+        return set(key, type?.toString() ?: "auto".takeIf { key != "device.${core.id}.$port" })
+    }
 
     /** The core [system] plays with unless a game has its own: chosen in settings, else the default. */
     fun systemCore(system: GameSystem): GameCore = system.core(values["syscore.${system.id}"]) ?: system.core
 
     fun withSystemCore(system: GameSystem, core: GameCore): GameSettingsState =
-        set("syscore.${system.id}", core.id.takeIf { core.id != system.core.id && system.core(core.id) != null })
-            .set("syscoreexact.${system.id}", null)
+        withSelectionChanges(mapOf(
+            "syscore.${system.id}" to core.id.takeIf { core.id != system.core.id && system.core(core.id) != null },
+            "syscoreexact.${system.id}" to null,
+        ))
 
     fun withSystemCoreSelection(system: GameSystem, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
-        if (source != null && source !in GameCoreSource.regular) return this
-        return set("syscore.${system.id}", core?.id)
-            .withSystemCoreSource(system, source)
-            .set("syscoreexact.${system.id}", "1".takeIf { core != null && source != null && source != GameCoreSource.AUTO })
+        val publicSource = source?.publicReplacement()
+        return withSelectionChanges(mapOf(
+            "syscore.${system.id}" to core?.id,
+            "syscoresource.${system.id}" to publicSource?.key,
+            "syscoreexact.${system.id}" to "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO },
+        ))
     }
 
-    fun exactSystemCoreSource(system: GameSystem): Boolean = values["syscoreexact.${system.id}"] == "1"
+    fun exactSystemCoreSource(system: GameSystem): Boolean =
+        isExactCoreSelection(values["syscoreexact.${system.id}"], ownSystemCore(system) != null,
+            values["syscoresource.${system.id}"], concreteCoreSourceKeys)
     fun ownSystemCore(system: GameSystem): GameCore? = system.core(values["syscore.${system.id}"])
 
     /** The core for one game ([gameKey]): its own choice, else the system's. */
     fun gameCore(system: GameSystem, gameKey: String): GameCore =
-        ownGameCore(system, gameKey) ?: if (values["gamecoreauto.$gameKey"] == "1") system.core else systemCore(system)
+        ownGameCore(system, gameKey) ?: if (explicitAutomaticCore(gameKey)) system.core else systemCore(system)
 
     /** The game's own core, or null when it follows the system. */
     fun ownGameCore(system: GameSystem, gameKey: String): GameCore? = system.core(values["gamecore.$gameKey"])
 
     fun withGameCore(system: GameSystem, gameKey: String, core: GameCore?): GameSettingsState =
-        set("gamecore.$gameKey", core?.id?.takeIf { system.core(it) != null })
-            .set("gamecoreexact.$gameKey", null)
-            .set("gamecoreauto.$gameKey", null)
+        withSelectionChanges(mapOf(
+            "gamecore.$gameKey" to core?.id?.takeIf { system.core(it) != null },
+            "gamecoreexact.$gameKey" to null,
+            "gamecoreauto.$gameKey" to null,
+        ))
 
     /** Store emulator and build atomically; null/null restores full inheritance. */
     fun withGameCoreSelection(system: GameSystem, gameKey: String, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
-        if (source != null && source !in GameCoreSource.regular) return this
-        return withGameCore(system, gameKey, core).withGameCoreSource(gameKey, source)
-            .set("gamecoreexact.$gameKey", "1".takeIf { core != null && source != null && source != GameCoreSource.AUTO })
-            .set("gamecoreauto.$gameKey", "1".takeIf { core == null && source == GameCoreSource.AUTO })
+        val publicSource = source?.publicReplacement()
+        return withSelectionChanges(mapOf(
+            "gamecore.$gameKey" to core?.id,
+            "gamecoresource.$gameKey" to publicSource?.key,
+            "gamecoreexact.$gameKey" to "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO },
+            "gamecoreauto.$gameKey" to "1".takeIf { core == null && publicSource == GameCoreSource.AUTO },
+        ))
     }
 
     fun exactGameCoreSource(system: GameSystem, gameKey: String): Boolean =
         if (ownGameCore(system, gameKey) != null || ownGameCoreSource(gameKey) != null)
-            ownGameCore(system, gameKey) != null && values["gamecoreexact.$gameKey"] == "1"
+            isExactCoreSelection(values["gamecoreexact.$gameKey"], ownGameCore(system, gameKey) != null,
+                values["gamecoresource.$gameKey"], concreteCoreSourceKeys)
         else exactSystemCoreSource(system)
 
     val coreStrategy: GameCoreStrategy get() = GameCoreStrategy.fromKey(values["core_strategy"])
 
     fun withCoreStrategy(strategy: GameCoreStrategy): GameSettingsState =
-        set("core_strategy", strategy.key).withCoreSource(GameCoreSource.AUTO)
+        withSelectionChanges(mapOf("core_strategy" to strategy.key, "core_source" to null))
 
     fun automaticCoreCandidates(system: GameSystem, gameKey: String, extension: String): List<GameCore> {
         ownGameCore(system, gameKey)?.let { return listOf(it) }
-        val explicitAuto = values["gamecoreauto.$gameKey"] == "1"
+        val explicitAuto = explicitAutomaticCore(gameKey)
         if (!explicitAuto) ownSystemCore(system)?.let { return listOf(it) }
         return if (gameCoreSource(system, gameKey) == GameCoreSource.AUTO)
             GameCoreResolver.cores(system, coreStrategy, extension)
@@ -439,32 +510,41 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     }
 
     /** Where cores are loaded from (the app's signed build, the libretro buildbot, or the first that has it). */
-    val coreSource: GameCoreSource get() = GameCoreSource.fromKey(values["core_source"])
-        .takeIf { it in GameCoreSource.regular } ?: GameCoreSource.AUTO
+    val coreSource: GameCoreSource get() = GameCoreSource.storedSelection(values["core_source"]) ?: GameCoreSource.AUTO
 
     fun withCoreSource(source: GameCoreSource): GameSettingsState =
-        set("core_source", source.key.takeIf { source != GameCoreSource.AUTO && source in GameCoreSource.regular })
+        set("core_source", source.publicReplacement().takeUnless { it == GameCoreSource.AUTO }?.key)
 
     private fun ownCoreSource(key: String): GameCoreSource? =
-        GameCoreSource.regular.firstOrNull { it.key == values[key] }
+        GameCoreSource.storedSelection(values[key])
 
     fun ownSystemCoreSource(system: GameSystem): GameCoreSource? = ownCoreSource("syscoresource.${system.id}")
     fun systemCoreSource(system: GameSystem): GameCoreSource = ownSystemCoreSource(system) ?: coreSource
     fun withSystemCoreSource(system: GameSystem, source: GameCoreSource?): GameSettingsState =
-        set("syscoresource.${system.id}", source?.takeIf { it in GameCoreSource.regular }?.key)
-            .set("syscoreexact.${system.id}", null)
+        withSelectionChanges(mapOf(
+            "syscoresource.${system.id}" to source?.publicReplacement()?.key,
+            "syscoreexact.${system.id}" to null,
+        ))
 
     fun ownGameCoreSource(gameKey: String): GameCoreSource? = ownCoreSource("gamecoresource.$gameKey")
     fun gameCoreSource(system: GameSystem, gameKey: String): GameCoreSource =
         ownGameCoreSource(gameKey) ?: systemCoreSource(system)
     fun withGameCoreSource(gameKey: String, source: GameCoreSource?): GameSettingsState =
-        set("gamecoresource.$gameKey", source?.takeIf { it in GameCoreSource.regular }?.key)
-            .set("gamecoreexact.$gameKey", null)
+        withSelectionChanges(mapOf(
+            "gamecoresource.$gameKey" to source?.publicReplacement()?.key,
+            "gamecoreexact.$gameKey" to null,
+            // A standalone profile setter must not revive an old AUTO-emulator override.
+            "gamecoreauto.$gameKey" to "1".takeIf { source == GameCoreSource.AUTO && explicitAutomaticCore(gameKey) },
+        ))
 
-    internal fun migrateCoreSource(): GameSettingsState =
-        if (GameCoreSource.fromKey(values["core_source"]) !in GameCoreSource.regular) {
-            withCoreSource(GameCoreSource.AUTO).withCoreExperimentsEnabled(true)
-        } else this
+    internal fun migrateCoreSource(): GameSettingsState {
+        // Keep emulator IDs, saves, unrelated settings and inheritance intact.
+        // Old binaries stay in their own origin slots and are not relabeled.
+        val migrated = migrateGameCoreSourceSelections(values, GameCoreSource.entries.associate {
+            it.key to it.publicReplacement().key
+        })
+        return if (migrated === values) this else copy(values = migrated)
+    }
 
     val coreExperimentsEnabled: Boolean get() = values["core_experiments"] == "1"
 
@@ -478,7 +558,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     /** What [core] starts with for [gameKey]: the core's options, the game's own on top. */
     fun effectiveCoreOptions(core: GameCore, gameKey: String?): Map<String, String> =
-        coreOptions(core) + (gameKey?.let { gameCoreOptions(core, it) } ?: emptyMap())
+        core.defaultOptions + coreOptions(core) + (gameKey?.let { gameCoreOptions(core, it) } ?: emptyMap())
 
     fun coreOptionOrigin(core: GameCore, gameKey: String?, key: String): GameOptionOrigin = when {
         gameKey != null && values.containsKey(gamePrefix(core, gameKey) + key) -> GameOptionOrigin.GAME
@@ -506,8 +586,21 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     private fun withPrefix(prefix: String): Map<String, String> =
         values.filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }
 
+    private fun explicitAutomaticCore(gameKey: String): Boolean =
+        isExplicitAutomaticCoreSelection(values["gamecoreauto.$gameKey"],
+            values["gamecoresource.$gameKey"], GameCoreSource.AUTO.key)
+
+    private fun withSelectionChanges(changes: Map<String, String?>): GameSettingsState {
+        val updated = updateGameCoreSelection(values, changes)
+        return if (updated === values) this else copy(values = updated)
+    }
+
     private fun set(key: String, value: String?): GameSettingsState =
         copy(values = if (value == null) values - key else values + (key to value))
+}
+
+private val concreteCoreSourceKeys by lazy {
+    GameCoreSource.regular.filterNot { it == GameCoreSource.AUTO }.map { it.key }.toSet()
 }
 
 /** App-wide game settings; MainActivity attaches storage. Main thread only. */

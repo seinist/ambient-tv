@@ -11,11 +11,13 @@ import re
 import subprocess
 import sys
 import tempfile
-import urllib.parse
 
-from update_external_libraries import get_bytes, github_repo
+from update_external_libraries import github_repo
+from core_update_download import fetch_core_source as get_bytes, SourceDownloadBudget
 from svp_dependency import apply_files
-from core_build_policy import validate_catalog, validate_update_ref
+from core_build_policy import unique_catalog_object, validate_catalog, validate_update_ref
+from core_update_preflight import (required_entrypoints, preflight_public_profiles,
+                                   public_profiles, prepare_public_source, validate_checkout_links)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,9 +48,10 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     patchers on a disposable checkout, without compiling or executing it.
     CI must still build and differentially test the resulting catalog pin.
     """
-    from core_hotpath_patches import prepare_hotpaths, SUPPORTED
+    from core_hotpath_patches import prepare_hotpaths, patched_sources, SUPPORTED
     from core_hotpath_remaining import PATCHES
     from core_build_policy import prepare_cmake, prepare_ndk
+    from core_vulkan_frame_contract import CORE_SOURCES
 
     name = core["core"]
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
@@ -63,8 +66,16 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     # Build-system recipes have their own coverage, independent of the
     # source hotpath registry. Snes9x2010 still has a threaded NDK recipe
     # even after its source-level hotpath patch was removed.
-    build_recipe = name in {"mupen64plus_next_gles3", "snes9x2010", "swanstation"}
-    if name not in SUPPORTED and not build_recipe:
+    ndk_recipes = {"mupen64plus_next_gles3", "snes9x2010", "noods", "parallel_n64", "mednafen_psx_hw"}
+    cmake_recipes = {"swanstation", "melondsds", "flycast", "ppsspp", "dolphin", "panda3ds"}
+    # Real catalog entries drive production dispatch, including future cores.
+    # The named sets retain compatibility with legacy preflight fixtures.
+    build_kind = core.get("build") or ("ndk" if name in ndk_recipes else
+                                      "cmake" if name in cmake_recipes else None)
+    build_recipe = build_kind is not None
+    # The catalog's build entrypoint is part of every real core's contract.
+    # An upstream branch may move or remove it even if the source patch still applies.
+    if name not in SUPPORTED and not build_recipe and not core.get("build"):
         return True
     if name not in SUPPORTED:
         files = set()
@@ -72,37 +83,59 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files = {path for path, _, _ in PATCHES[name]}
     elif name == "bsnes":
         files = {"bsnes/target-libretro/libretro.cpp", "bsnes/target-libretro/program.cpp", "libco/arm.c"}
-    elif name == "mesen":
-        files = {"Libretro/libretro.cpp"}
-    elif name == "sameboy":
-        files = {"libretro/libretro.c"}
-    elif name in {"mednafen_pce_fast", "mednafen_supergrafx"}:
-        files = {"libretro.c" if name == "mednafen_pce_fast" else "libretro.cpp"}
     else:
-        files = {"mednafen/state.h", "mednafen/state.cpp" if name == "mednafen_lynx" else "mednafen/state.c",
-                 "libretro.cpp" if name in {"mednafen_vb", "mednafen_lynx"} else "libretro.c"}
+        # Non-table graphics and fixed-state recipes share the production
+        # linked-source inventory. Collect across every supported ABI.
+        files = set().union(*(patched_sources(name, abi, "optimized")
+                              for abi in core.get("abis", ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))))
+    files.update(CORE_SOURCES.get(name, ()))
+    if core.get("build"):
+        files.update(required_entrypoints(core))
+    if core.get("build") == "ndk":
+        prefix = Path(core["jni"]) / "jni"
+        files.add((prefix / "Android.mk").as_posix())
+        # These reviewed Android recipes ship an Application.mk. Use the
+        # actual catalog build root, including Gearcoleco's nested port.
+        if name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv",
+                    "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco"}:
+            files.add((prefix / "Application.mk").as_posix())
+        if name in {"vecx", "o2em", "gearcoleco"}:
+            files.add((prefix.parent / "Makefile.common").as_posix())
+    elif core.get("build") == "cmake":
+        files.add("CMakeLists.txt")
     # Match the actual optimized profile's additional build-system recipes.
     if name == "mupen64plus_next_gles3":
-        files.update({"libretro/jni/Android.mk", "libretro-common/libco/amd64.c"})
+        files.update({"libretro/jni/Android.mk", "libretro-common/libco/amd64.c",
+                      "mupen64plus-video-paraLLEl/rdp.cpp"})
     elif name == "snes9x2010":
         files.update({"jni/Android.mk", "build/Makefile.common"})
     elif name == "swanstation":
         files.add("CMakeLists.txt")
+    elif name == "melondsds":
+        files.add("src/libretro/render/software.hpp")
+    elif name == "ppsspp":
+        files.update({"libretro/LibretroVulkanPresentation.cpp", "libretro/LibretroVulkanPresentation.h",
+                      "Common/Input/InputState.cpp", "GPU/Common/TextureDecoder.cpp", "CMakeLists.txt"})
+    elif name == "dolphin":
+        files.add("Externals/mbedtls/CMakeLists.txt")
+    elif name == "panda3ds":
+        files.add("CMakeLists.txt")
     upstream = github_repo(core["repo"])
     try:
         with tempfile.TemporaryDirectory(prefix="ambient-core-update-") as directory:
-            root = Path(directory)
-            for relative in sorted(files):
-                path = root / relative
-                path.parent.mkdir(parents=True, exist_ok=True)
-                url = f"https://raw.githubusercontent.com/{upstream}/{revision}/{urllib.parse.quote(relative, safe='/')}"
-                path.write_bytes(get_bytes(url))
-            if name in SUPPORTED:
-                prepare_hotpaths(root, name)
-            if name in {"mupen64plus_next_gles3", "snes9x2010"}:
-                prepare_ndk(root / core["jni"], name, "optimized")
-            elif name == "swanstation":
-                prepare_cmake(root, name, "optimized")
+            root = Path(directory) / "optimized"
+            root.mkdir()
+            SourceDownloadBudget().stage(root, sorted(files), upstream, revision, get_bytes)
+            if core.get("build"):
+                preflight_public_profiles(root, Path(directory) / "public", core)
+            else:
+                # Legacy callers without a catalog build recipe.
+                if name in SUPPORTED:
+                    prepare_hotpaths(root, name)
+                if build_kind == "ndk":
+                    prepare_ndk(root / core.get("jni", "."), name, "optimized")
+                elif build_kind == "cmake":
+                    prepare_cmake(root, name, "optimized")
     except (OSError, ValueError) as error:
         print(f"  MANUAL: {name} remains at {core['commit']}: candidate {revision} source preflight failed ({error}).")
         return False
@@ -137,11 +170,24 @@ def preflight_jit_core(core: dict, revision: str) -> None:
         run("checkout", "--detach", "FETCH_HEAD")
         if run("rev-parse", "HEAD") != revision:
             raise ValueError("Candidate checkout pin mismatch")
+        validate_checkout_links(root, run("ls-files", "--stage", "-z"))
+        # Check all public source recipes as well as the narrow JIT candidate.
+        # The disposable checkout is reset between profiles; never execute
+        # upstream build scripts or reuse the previously patched source tree.
+        for profile in public_profiles(core):
+            prepare_public_source(root, core, profile)
+            run("reset", "--hard", revision)
+            run("clean", "-fdx")
         if name in SUPPORTED:
             prepare_hotpaths(root, name)
         prepare(root)
-        if name == "citra2018":
-            prepare_cmake(root, name, "citra-arm64-jit")
+        if core["core"] == "citra2018":
+            prepare_cmake(root, "citra2018", "citra-arm64-jit")
+        else:
+            from core_build_policy import prepare_ndk, ndk_flags
+            jni = root / core["jni"]
+            prepare_ndk(jni, "yabause", "yabause-arm64-jit")
+            ndk_flags(jni / "jni/Application.mk", "yabause-arm64-jit", core.get("cppflags", ""))
 
 
 def cores_latest(cores: list[dict], withheld: dict[str, str] | None = None,
@@ -188,10 +234,96 @@ def cores_latest(cores: list[dict], withheld: dict[str, str] | None = None,
             else heads[source(c)] for c in cores}
 
 
-def render_cores(data: dict, commits: dict[str, str]) -> bytes:
+def preflight_melonds_pair(core: dict, wrapper_revision: str, engine_revision: str) -> None:
+    """Check both moving revisions against the actual candidate port.
+
+    Fetch source text only; do not execute upstream CMake or build scripts.
+    The existing CI native builds remain the publication gate.
+    """
+    from core_melonds_gles import (ENGINE_SOURCES, WRAPPER_SOURCES,
+                                  prepare_engine_sources, prepare_core_wrapper_sources)
+    from core_melonds_vulkan_wrapper import (NATIVE_WRAPPER_SOURCES, prepare_native_wrapper,
+                                             NATIVE_ENGINE_SOURCES, prepare_native_engine)
+    from core_melonds_vulkan import RASTER_SOURCES, preflight_raster_sources
+    def prepare_wrapper(target):
+        prepare_core_wrapper_sources(target)
+        prepare_native_wrapper(target)
+    def prepare_engine(target):
+        preflight_raster_sources(target)
+        prepare_engine_sources(target)
+        prepare_native_engine(target)
+    wrapper_sources = tuple(dict.fromkeys((*WRAPPER_SOURCES, *NATIVE_WRAPPER_SOURCES)))
+    engine_sources = tuple(dict.fromkeys((*ENGINE_SOURCES, *NATIVE_ENGINE_SOURCES, *RASTER_SOURCES)))
+    with tempfile.TemporaryDirectory(prefix="ambient-melonds-update-") as directory:
+        root = Path(directory)
+        budget = SourceDownloadBudget()
+        for label, repo, revision, sources, prepare in (
+                ("wrapper", core["repo"], wrapper_revision, wrapper_sources, prepare_wrapper),
+                ("engine", core["melonds_engine"]["repo"], engine_revision, engine_sources, prepare_engine)):
+            if not re.fullmatch(r"[0-9a-f]{40}", revision):
+                raise ValueError("Invalid melonDS dependency candidate")
+            upstream = github_repo(repo)
+            target = root / label
+            budget.stage(target, sources, upstream, revision, get_bytes)
+            prepare(target)
+
+
+def resolve_melonds_pair(core: dict, wrapper_revision: str):
+    """Return candidate wrapper, engine and dependency status.
+
+    Either both candidate revisions pass the paired source preflight, or
+    neither is advanced. A remote failure must never silently select HEAD.
+    """
+    engine = core["melonds_engine"]
+    old = core["commit"], engine["commit"]
+    try:
+        candidate = remote_head(engine["repo"], engine["update_ref"])
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"  ERROR: melondsds engine ref unavailable ({error}); retaining pair.")
+        return old[0], old[1], "ERROR", None
+    if (wrapper_revision, candidate) == old:
+        return old[0], old[1], "CURRENT", candidate
+    try:
+        preflight_melonds_pair(core, wrapper_revision, candidate)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"  MANUAL: melondsds paired preflight failed ({error}); retaining pair.")
+        return old[0], old[1], "BLOCKED", candidate
+    return wrapper_revision, candidate, "UPDATE" if candidate != old[1] else "CURRENT", candidate
+
+
+def audit_core_pins(entries: list[dict]) -> int:
+    """Check pinned revisions, including unchanged pins and paired dependencies."""
+    def audit(core):
+        try:
+            if not core_candidate_compatible(core, core["commit"]):
+                return False
+            if core["core"] == "melondsds":
+                preflight_melonds_pair(core, core["commit"], core["melonds_engine"]["commit"])
+            return True
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f"  ERROR: {core['core']}: pinned source audit failed ({error}).")
+            return False
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(audit, entries))
+    print("Pinned Libretro core source audit:")
+    for core, passed in zip(entries, results):
+        profiles = ", ".join(public_profiles(core))
+        print(f"  {core['core']:24} {core['commit']} [{'PASS' if passed else 'FAIL'}] ({profiles})")
+        if core["core"] == "melondsds":
+            print(f"    engine: {core['melonds_engine']['commit']} (paired)")
+    failed = sum(not result for result in results)
+    print(f"Summary: {len(results)-failed}/{len(results)} pinned source recipes passed; {failed} failed.")
+    print("Source preflight only; no native build, device test or pin change performed.")
+    return int(bool(failed))
+
+
+def render_cores(data: dict, commits: dict[str, str], melonds_engine: str | None = None) -> bytes:
     data = json.loads(json.dumps(data))
     for core in data["cores"]:
         core["commit"] = commits.get(core["core"], core["commit"])
+        if core["core"] == "melondsds" and melonds_engine is not None:
+            core["melonds_engine"]["commit"] = melonds_engine
     return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
 
 
@@ -200,11 +332,12 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--audit-pins", action="store_true", help="Audit current pinned source recipes without moving pins")
     parser.add_argument("cores", nargs="?", default="", help="Optional comma-separated core IDs")
     args = parser.parse_args()
     path = cores_path()
     original = path.read_bytes()
-    catalog = json.loads(original)
+    catalog = json.loads(original.decode("utf-8"), object_pairs_hook=unique_catalog_object)
     _, entries, all_ids = validate_catalog(catalog)
     ids = set(all_ids)
     requested = args.cores.split(",") if args.cores else list(ids)
@@ -214,29 +347,56 @@ def main() -> int:
     # a VICE variant therefore also checks its sibling variants.
     sources = {(c["repo"], c.get("update_ref", "HEAD")) for c in entries if c["core"] in requested}
     selected = [c for c in entries if (c["repo"], c.get("update_ref", "HEAD")) in sources]
+    if args.audit_pins:
+        return audit_core_pins(selected)
     withheld = {}
     errors = {}
     latest = cores_latest(selected, withheld, errors)
+    engine_update = None
+    engine_status = None
+    engine_candidate = None
+    melonds = next((c for c in selected if c["core"] == "melondsds"), None)
+    if melonds is not None:
+        if "melondsds" in errors or "melondsds" in withheld:
+            # Do not silently advance the engine against a stale wrapper
+            # when the actual requested wrapper update was unavailable or
+            # failed its production source preflight.
+            engine_update = melonds["melonds_engine"]["commit"]
+            engine_status = "ERROR" if "melondsds" in errors else "BLOCKED"
+        else:
+            old_wrapper = latest["melondsds"]
+            wrapper, engine_update, engine_status, engine_candidate = resolve_melonds_pair(melonds, old_wrapper)
+            latest["melondsds"] = wrapper
+            if engine_status == "ERROR":
+                errors["melondsds"] = "engine ref unavailable"
+            elif engine_status == "BLOCKED":
+                # Engine-only drift also blocks the dependency pair. Report
+                # it in the same manual-review summary as wrapper drift.
+                withheld["melondsds"] = old_wrapper
     changed = [c["core"] for c in selected if c["commit"] != latest[c["core"]]]
+    engine_changed = melonds is not None and engine_update != melonds["melonds_engine"]["commit"]
     print("Managed Libretro cores:")
     for c in selected:
         name, old = c["core"], c["commit"]
         new = latest[name]
         status = "ERROR" if name in errors else "UPDATE" if old != new else "BLOCKED" if name in withheld else "CURRENT"
         print(f"  {name:24} {old} -> {withheld.get(name, new)} [{status}]")
-    print(f"Summary: {len(changed)} compatible updates, {len(withheld)} blocked, "
+    if melonds is not None:
+        print(f"  {'melondsds.engine':24} {melonds['melonds_engine']['commit']} -> "
+              f"{engine_candidate or engine_update} [{engine_status}]")
+    print(f"Summary: {len(changed)} compatible core updates, {len(withheld)} blocked, "
           f"{len(errors)} unavailable, {len(selected)-len(changed)-len(withheld)-len(errors)} current.")
     if withheld:
         print("Manual review required (pins retained): " + ", ".join(sorted(withheld)))
-    if changed and args.apply:
-        apply_files({path: render_cores(catalog, latest)}, {path: original})
-        print("Updated core pins: " + ", ".join(changed))
+    if (changed or engine_changed) and args.apply:
+        apply_files({path: render_cores(catalog, latest, engine_update)}, {path: original})
+        print("Updated core pins: " + ", ".join(changed + (["melondsds.engine"] if engine_changed else [])))
         print("No native build performed. Review, commit and push to main for signed releases.")
-    elif changed:
+    elif changed or engine_changed:
         print("Updates available. Apply with: ./build.sh cores-update" + (f" {args.cores}" if args.cores else ""))
     else:
         print("No compatible core pin updates to apply.")
-    return 1 if errors else 0
+    return 1 if errors or engine_status == "ERROR" else 0
 
 
 if __name__ == "__main__":

@@ -116,7 +116,8 @@ internal fun NextUpOverlay(
                 if (!running || nextUpCountdownNeedsSnap(animated.value, target, leadSeconds)) animated.snapTo(target)
                 if (running) animated.animateTo(0f, tween(nextUpCountdownRunMs(remainingMs), easing = LinearEasing))
             }
-            val progress = animated.value
+            // Read in the track's layout phase (as on main): no recomposition per frame.
+            val progress = animated.asState()
             PlayerOsdProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth())
         }
     }

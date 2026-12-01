@@ -192,6 +192,102 @@ void auditOutput(Audit& audit) {
                 "unexpected filter fallback count="+std::to_string(fallbackDelta));
         });
     }
+    // Exercise the real chain compiler, including the opaque/PQ window wrapper.
+    // A deliberately rejected optimized shader must retry the original weights,
+    // not silently replace the requested filter by the default renderer.
+    const auto filters=gameAuditFilters();
+    const auto bicubic=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="BICUBIC";});
+    require(bicubic!=filters.end(),"missing production Bicubic shader");
+    const std::string marker="#define AMBIENT_GAME_BICUBIC_WEIGHTS 1\n";
+    auto reference=bicubic->config;
+    auto& fragment=reference.customPasses.at(0).fragment;
+    const auto offset=fragment.find(marker);
+    require(offset!=std::string::npos && fragment.find(marker,offset+marker.size())==std::string::npos,
+        "Bicubic weight reuse must be the production default");
+    fragment.replace(offset,marker.size(),"#define AMBIENT_GAME_BICUBIC_WEIGHTS 0\n");
+    auto rejected=bicubic->config;
+    rejected.customPasses.at(0).fragment +=
+        "\n#if AMBIENT_GAME_BICUBIC_WEIGHTS\n#error deliberate_optimized_shader_failure\n#endif\n";
+    for(int white:{0,203}) for(bool failOptimized:{false,true}) {
+        audit.run("bicubic-weights",std::to_string(white)+(failOptimized?"/retry":"/auto"),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),reference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),failOptimized?rejected:bicubic->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:samples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);
+                compareImages(expected,readImage(),0,"Bicubic weight reuse / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"Bicubic optimization changed the requested filter");
+        });
+    }
+    // xSaL is a real three-pass chain: stock normalization, original 2x kernel,
+    // and linear viewport resolve. Compare the entire composed frame, not
+    // just the optimized intermediate or a successful fallback.
+    const auto xsal=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="XSAL_2X";});
+    require(xsal!=filters.end() && xsal->config.customPasses.size()==3,"missing production xSaL chain");
+    auto xsalReference=xsal->config;
+    xsalReference.customPasses.at(1)=gameAuditXsalReferencePass();
+    auto xsalSamples=samples;
+    for(int pattern=0;pattern<3;++pattern) {
+        Pattern sample{"xsal-detail/"+std::to_string(pattern),Image(SOURCE*SOURCE)};
+        for(int y=0;y<SOURCE;++y) for(int x=0;x<SOURCE;++x) {
+            unsigned char v=static_cast<unsigned char>(pattern==0 ? ((x+y)%2 ? 31 : 224) :
+                pattern==1 ? (x>=y ? 224 : 31) : (x*31+y*79+x*y*17)%256);
+            sample.pixels[y*SOURCE+x]={v,static_cast<unsigned char>(255-v),
+                static_cast<unsigned char>((x*53+y*17)%256),255};
+        }
+        xsalSamples.push_back(std::move(sample));
+    }
+    for(int white:{0,100,203,400}) {
+        audit.run("xsal-reciprocal",std::to_string(white),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),xsalReference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),xsal->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:xsalSamples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                expectBorders("xSaL reference / "+sample.name);
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);
+                const auto actual=readImage();
+                expectBorders("xSaL optimized / "+sample.name);
+                require(expected==actual,"xSaL reciprocal full-frame parity / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"xSaL optimization changed the requested filter");
+        });
+    }
+    // The RGB mask only classifies the three integer column ranges, so the
+    // optimized fragment need not explicitly floor its fragment coordinate.
+    // Reconstruct the prior expression in the actual signed-pack filter chain.
+    const auto lcd=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="pack/lcd-rgb-mask";});
+    require(lcd!=filters.end() && lcd->config.customPasses.size()==1,"missing LCD RGB mask pack filter");
+    auto lcdReference=lcd->config;
+    auto& lcdFragment=lcdReference.customPasses.at(0).fragment;
+    const std::string lcdPhase="mod(gl_FragCoord.x,3.0)";
+    const auto lcdOffset=lcdFragment.find(lcdPhase);
+    require(lcdOffset!=std::string::npos && lcdFragment.find(lcdPhase,lcdOffset+lcdPhase.size())==std::string::npos,
+        "LCD RGB mask must use the optimized phase expression");
+    lcdFragment.replace(lcdOffset,lcdPhase.size(),"mod(floor(gl_FragCoord.x),3.0)");
+    for(int white:{0,100,203,400}) {
+        audit.run("lcd-mask-phase",std::to_string(white),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),lcdReference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),lcd->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:xsalSamples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                expectBorders("LCD mask reference / "+sample.name);
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);const auto actual=readImage();
+                expectBorders("LCD mask optimized / "+sample.name);
+                require(expected==actual,"LCD mask phase full-frame parity / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"LCD mask optimization changed the requested filter");
+        });
+    }
     std::printf("AUDIT: GLES%d SDR/HDR parity complete for 36 filters and %zu intensity variants\n",
         audit.version,variants().size()-36);
 }
@@ -388,6 +484,23 @@ Image decodedReference(const Image& raw,bool hlg,int version) {
 
 void auditInput(Audit& audit) {
     const auto samples=patterns();
+    audit.run("transfer-reference", "PQ vector/scalar exact RGBA", [&] {
+        const int before=ambientShaderFallbacks;
+        for(bool linear:{false,true}) {
+            Video scalar(options(audit.version),prefixed(pixel(),gameAuditPqScalarReference(linear)),false,0,false,false,Rect(0,0,1,1),{});
+            Video vector(options(audit.version),prefixed(pixel(),gameAuditHdrPass(false,linear)),false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(scalar);setLayout(vector);
+            for(unsigned transfer:{1u,0u,2u,3u,99u,1u}) {
+                scalar.setSourceTransfer(transfer);vector.setSourceTransfer(transfer);
+                for(const auto& sample:samples) {
+                    uploadImage(scalar,sample.pixels);scalar.renderFrame(true);const auto reference=readImage();
+                    uploadImage(vector,sample.pixels);vector.renderFrame(true);const auto actual=readImage();
+                    require(reference==actual,sample.name+" PQ vector/scalar RGBA parity failed");
+                }
+            }
+        }
+        require(ambientShaderFallbacks==before,"unexpected fallback in PQ vector/scalar comparison");
+    });
     for(bool hlg:{false,true}) {
         std::vector<Image> decoded;
         for(const auto& sample:samples) decoded.push_back(decodedReference(sample.pixels,hlg,audit.version));
@@ -535,6 +648,18 @@ void auditPreciseInput(Audit& audit,bool fp16) {
         video.onNewFrame(pixels.data(),SOURCE,SOURCE,SOURCE*4u);
         require(pixels==original,"HDR10 upload modified the core input");
     };
+    audit.run("precise-transfer-reference", std::string(fp16 ? "FP16/" : "RGB10/")+"PQ vector/scalar exact RGBA", [&] {
+        const int before=ambientShaderFallbacks;
+        Video scalar(inputOptions(),prefixed(pixel(),gameAuditPqScalarReference(false)),fp16,0,false,false,Rect(0,0,1,1),{});
+        Video vector(inputOptions(),prefixed(pixel(),gameAuditHdrPass(false,false)),fp16,0,false,false,Rect(0,0,1,1),{});
+        setLayout(scalar);setLayout(vector);scalar.setSourceTransfer(1);vector.setSourceTransfer(1);
+        for(const auto& sample:samples) {
+            uploadPrecise(scalar,sample);scalar.renderFrame(true);const auto reference=readImage();
+            uploadPrecise(vector,sample);vector.renderFrame(true);const auto actual=readImage();
+            require(reference==actual,sample.name+" precise PQ vector/scalar RGBA parity failed");
+        }
+        require(ambientShaderFallbacks==before,"unexpected fallback in precise PQ vector/scalar comparison");
+    });
     for(bool hlg:{false,true}) {
         std::vector<Image> decoded;
         audit.run("precise-transfer-reference",std::string(fp16 ? "FP16/" : "RGB10/")+(hlg ? "HLG" : "PQ"),[&] {

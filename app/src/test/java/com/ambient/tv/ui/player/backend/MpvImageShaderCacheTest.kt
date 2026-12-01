@@ -239,6 +239,20 @@ class MpvImageShaderCacheTest {
         assertTrue(directory.listFiles()!!.isEmpty())
     }
 
+    @Test fun invalidBundledCasUpdateKeepsPreviouslyValidatedFile() {
+        val shader = MPV_IMAGE_SHADERS.getValue("cas")
+        val profile = mpvCasTransferProfile("bt.1886")!!
+        var bundled = raw(shader.resourceId, shader.resourceName)
+        val directory = temporary.newFolder("preserved")
+        val cache = MpvImageShaderCache(directory) { _, _ -> bundled }
+        val file = cache.materialize(shader, profile, gpuNextVulkan = false)
+        val previous = file.readText()
+        bundled = bundled.replace("#define SOURCE_TRC 4", "#define SOURCE_TRC 99")
+        assertThrows(IllegalStateException::class.java) { cache.materialize(shader, profile, gpuNextVulkan = false) }
+        assertEquals(previous, file.readText())
+        assertFalse(directory.listFiles()!!.any { it.name.endsWith(".pending") })
+    }
+
     @Test fun computeKernelsKeepSeparateRepairedOpenGlAndUnchangedVulkanFiles() {
         val directory = temporary.newFolder("compute-shaders")
         val cache = MpvImageShaderCache(directory, ::raw)

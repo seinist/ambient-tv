@@ -44,8 +44,8 @@ diff --git a/app/src/main/jni/moonlight-core/callbacks.c b/app/src/main/jni/moon
 +#if defined(__clang__)
 +#pragma clang fp contract(off)
 +#endif
-+static int16_t clampStereoSample(float sample) {
-+    int32_t n = (int32_t)(sample * .5f);
++static int16_t clampStereoSample(float sample, float gain) {
++    int32_t n = (int32_t)(sample * gain);
 +    return n < -32768 ? -32768 : n > 32767 ? 32767 : (int16_t)n;
 +}
 +
@@ -62,7 +62,7 @@ diff --git a/app/src/main/jni/moonlight-core/callbacks.c b/app/src/main/jni/moon
 +#endif
 +
 +static void downmixStereo(const int16_t* input, int16_t* output, int frames, int channels) {
-+    int frame = 0;
++    const float gain = channels == 8 ? 1.f / 3.164f : 1.f / 2.664f; int frame = 0;
 +#if defined(__aarch64__) && defined(__ARM_NEON)
 +    for (; frame + 4 <= frames; frame += 4) {
 +        const int16_t* p = input + frame * channels;
@@ -91,8 +91,8 @@ diff --git a/app/src/main/jni/moonlight-core/callbacks.c b/app/src/main/jni/moon
 +            right = vaddq_f32(right, vmulq_n_f32(pcmToFloat(sr), .5f));
 +        }
 +        int16x4x2_t stereo;
-+        stereo.val[0] = vqmovn_s32(vcvtq_s32_f32(vmulq_n_f32(left, .5f)));
-+        stereo.val[1] = vqmovn_s32(vcvtq_s32_f32(vmulq_n_f32(right, .5f)));
++        stereo.val[0] = vqmovn_s32(vcvtq_s32_f32(vmulq_n_f32(left, gain)));
++        stereo.val[1] = vqmovn_s32(vcvtq_s32_f32(vmulq_n_f32(right, gain)));
 +        vst2_s16(output + frame * 2, stereo);
 +    }
 +#endif
@@ -102,8 +102,8 @@ diff --git a/app/src/main/jni/moonlight-core/callbacks.c b/app/src/main/jni/moon
 +        float left = p[0] + center + bass + p[4] * .707f;
 +        float right = p[1] + center + bass + p[5] * .707f;
 +        if (channels == 8) { left += p[6] * .5f; right += p[7] * .5f; }
-+        output[frame * 2] = clampStereoSample(left);
-+        output[frame * 2 + 1] = clampStereoSample(right);
++        output[frame * 2] = clampStereoSample(left, gain);
++        output[frame * 2 + 1] = clampStereoSample(right, gain);
 +    }
 +}
 +#if defined(__clang__)
