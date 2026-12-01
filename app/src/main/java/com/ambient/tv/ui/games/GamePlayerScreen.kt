@@ -2848,7 +2848,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
 @Composable
 private fun PublishCompanionRewind(input: RetroPadInput, available: Boolean, history: State<GameRewindHistory>) {
-    val seconds by rememberGameRewindSeconds(history)
+    // Observe in this small composition, not inside SideEffect (which does not subscribe).
+    val seconds = rememberGameRewindSeconds(history).value
     SideEffect { CompanionGamepadSession.setRewind(input, available, seconds) }
 }
 
