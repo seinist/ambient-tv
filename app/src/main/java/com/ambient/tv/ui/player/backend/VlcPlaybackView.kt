@@ -911,6 +911,11 @@ class VlcPlaybackController(
     private var pendingAudioTrackId: Int? = null
     private var audioTrackCheck: Runnable? = null
     private var audioTrackRequestEpoch = 0L
+    // VLC 3/4 bindings may expose different event sets; use the event when present,
+    // with the bounded selected-ID observation as the compatibility path.
+    private val esSelectedEvent = runCatching {
+        MediaPlayer.Event::class.java.getField("ESSelected").getInt(null)
+    }.getOrNull()
     internal var restoredOutputAudioSelection = false
         private set
 
@@ -953,6 +958,15 @@ class VlcPlaybackController(
             if (nativeCommandsBlocked() || player !== eventPlayer) return@setEventListener
             frameDropSamples.onEvent(event.type,
                 if (event.type == MediaPlayer.Event.Buffering) event.buffering else 100f)
+            if (event.type == esSelectedEvent && nativeMediaOpened && !openingOrRestarting) {
+                val epoch = audioTrackRequestEpoch
+                pendingSeekHandler.post {
+                    if (player === eventPlayer && epoch == audioTrackRequestEpoch && !nativeCommandsBlocked() &&
+                        nativeMediaOpened && !openingOrRestarting && pendingAudioTrackId == null) {
+                        refreshSelectedAudioCodec()
+                    }
+                }
+            }
             when (event.type) {
                 MediaPlayer.Event.EncounteredError -> {
                     if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
