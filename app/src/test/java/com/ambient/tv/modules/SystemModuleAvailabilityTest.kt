@@ -203,4 +203,9 @@ class SystemModuleAvailabilityTest {
         assertEquals(SystemModule.SMARTTUBE, engineOf(com.ambient.tv.ui.common.MediaSystem.YOUTUBE))
         assertEquals(SystemModule.SMARTTUBE, engineOf(com.ambient.tv.ui.common.MediaSystem.TRAILERS))
     }
+
+    @Test fun telegramQuestionEqualsTheBuildFlagInTheFullBuild() {
+        assertEquals(com.ambient.tv.BuildConfig.MONOGRAM_NATIVE, com.ambient.tv.data.telegram.TelegramEngine.available)
+        assertEquals(SystemModule.MONOGRAM, engineOf(com.ambient.tv.ui.common.MediaSystem.TELEGRAM))
+    }
 }

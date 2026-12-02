@@ -1915,7 +1915,7 @@ private fun AmbientTvApp(
         youtube = appPreferences.youtubeEnabled,
         spotify = appPreferences.spotifyEnabled && spotifyRepository.nativeAvailable && spotifyWebAuthorized(tokenStore),
         radio = appPreferences.radioEnabled,
-        telegram = appPreferences.telegramEnabled && com.ambient.tv.BuildConfig.MONOGRAM_NATIVE,
+        telegram = appPreferences.telegramEnabled && com.ambient.tv.data.telegram.TelegramEngine.available,
         files = appPreferences.filesEnabled,
         trailers = appPreferences.trailersEnabled && !tokenStore.tmdbApiKey.isNullOrBlank(),
         iptvSourceId = configuredIptvSourceId,

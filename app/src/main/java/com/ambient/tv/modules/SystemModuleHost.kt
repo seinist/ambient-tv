@@ -49,6 +49,8 @@ internal object SystemModuleHost {
     const val VLC_INTERFACE = 1
     /** JNI between J2V8's Java side (com.eclipsesource.v8) and libj2v8.so. */
     const val SMARTTUBE_INTERFACE = 1
+    /** Monogram's Kotlin binding (uniffi.monogram_mtproto, with the Ambient TV patches) and libmonogram_mtproto.so. */
+    const val MONOGRAM_INTERFACE = 1
 
     /**
      * Packages that must be installed before [module]: they provide libraries it links against.
@@ -141,6 +143,13 @@ internal object SystemModuleHost {
             hostLibraries = emptySet(),
             bundledOverrides = setOf("libj2v8.so"),
             hostInterface = SMARTTUBE_INTERFACE,
+        ))
+        // Telegram's MTProto core. The binding code and JNA's own library stay in the APK.
+        if (BuildConfig.MONOGRAM_NATIVE) put(SystemModule.MONOGRAM, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libmonogram_mtproto.so"),
+            hostLibraries = setOf("libc++_shared.so"),
+            bundledOverrides = setOf("libmonogram_mtproto.so"),
+            hostInterface = MONOGRAM_INTERFACE,
         ))
         // SVP is used from a package only by a build that does not embed it: the mpv/VLC adapters
         // open it by name, and two copies in one process must never happen. No override entry.

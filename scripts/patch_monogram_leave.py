@@ -86,6 +86,8 @@ MODIFICATIONS = {
         "added leaveChat",
     "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeUniFfi.kt":
         "added leaveChat binding",
+    "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeLoader.kt":
+        "added a host hook that decides where libmonogram_mtproto.so is loaded from",
 }
 
 
@@ -2501,6 +2503,34 @@ amend(media_lane,
                 Some(media::download_in_flight().min(4))
             } else { None },
             |_init_first, requests, on_chunk| {""")
+
+# Downloadable system libraries: the host application may provide libmonogram_mtproto.so from a
+# verified engine package. Without a registered hook both load sites behave exactly as before.
+native_loader = "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeLoader.kt"
+amend(native_loader,
+      """    private var platformVerifierInitialized = false
+""",
+      """    private var platformVerifierInitialized = false
+
+    /**
+     * Ambient TV: set by the host before first use. Runs before the UniFFI binding opens the
+     * library and instead of System.loadLibrary; it must load exactly one copy or throw.
+     */
+    @Volatile
+    @JvmField
+    var hostLibraryLoader: Runnable? = null
+""")
+amend(native_loader,
+      """        System.loadLibrary("monogram_mtproto")
+        initPlatformVerifier(context.applicationContext)""",
+      """        hostLibraryLoader?.run() ?: System.loadLibrary("monogram_mtproto")
+        initPlatformVerifier(context.applicationContext)""")
+amend(native_loader,
+      """            val loaded = runCatching {
+                MtprotoNative.UniFfi.also { check(it.libraryVersion().isNotBlank()) }""",
+      """            val loaded = runCatching {
+                hostLibraryLoader?.run()
+                MtprotoNative.UniFfi.also { check(it.libraryVersion().isNotBlank()) }""")
 
 # Commit files only after every source contract has been checked.
 for path, result in changes.items():

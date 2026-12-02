@@ -372,7 +372,7 @@ internal fun SettingsHub(
         // The UPnP receiver only runs on TVs; phones are senders.
         if (category == SettingsCategory.RECEIVER && handheld) return@filter false
         // Monogram needs the optional native core; normal builds show no Telegram page at all.
-        if (category == SettingsCategory.TELEGRAM && !com.ambient.tv.BuildConfig.MONOGRAM_NATIVE) return@filter false
+        if (category == SettingsCategory.TELEGRAM && !com.ambient.tv.data.telegram.TelegramEngine.available) return@filter false
         if (category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable) return@filter false
         // YouTube and the trailers that play through it need the YouTube engine.
         if (category in setOf(SettingsCategory.YOUTUBE, SettingsCategory.TRAILERS) && !com.ambient.tv.youtube.YouTubeEngineModule.present) return@filter false
@@ -1183,7 +1183,7 @@ internal fun sourceConfigured(category: SettingsCategory, state: SettingsUiState
     SettingsCategory.EMBY -> state.embyEnabled && state.embyConfigured
     SettingsCategory.TVHEADEND -> state.tvheadendEnabled && state.tvheadendHost.isNotBlank()
     SettingsCategory.YOUTUBE -> state.youtubeEnabled
-    SettingsCategory.TELEGRAM -> com.ambient.tv.BuildConfig.MONOGRAM_NATIVE && state.telegramEnabled
+    SettingsCategory.TELEGRAM -> com.ambient.tv.data.telegram.TelegramEngine.available && state.telegramEnabled
     SettingsCategory.TRAILERS -> state.trailersConfigured
     SettingsCategory.SPOTIFY -> state.spotifyEnabled && state.spotifyWebAuthorized
     SettingsCategory.RADIO -> state.radioEnabled

@@ -1361,6 +1361,9 @@ PY
     if [[ "${SKIP_YOUTUBE_ENGINE:-0}" != 1 && -f "$j2v8/src/main/java/com/eclipsesource/v8/AmbientNativeLoader.java" ]]; then
         package_one smarttube SMARTTUBE_INTERFACE "$j2v8"/LICENSE*
     fi
+    case "${MONOGRAM_NATIVE:-0}" in 1|true|TRUE|True)
+        package_one monogram MONOGRAM_INTERFACE "$ROOT_DIR"/third_party/monogram/LICENSE* "$ROOT_DIR"/third_party/monogram/COPYING* ;;
+    esac
     package_one libretrodroid LIBRETRODROID_INTERFACE "$ROOT_DIR"/scripts/patches/libretrodroid/ENGINE-NOTICE.txt \
         "$ROOT_DIR"/third_party/libretrodroid/LICENSE*
     [[ "$packaged" == 1 ]] ||

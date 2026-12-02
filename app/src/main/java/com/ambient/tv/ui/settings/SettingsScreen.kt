@@ -1883,7 +1883,7 @@ private fun aboutServiceComponents() = listOf(
     AboutComponent("SP", "Spotify Rusty", BuildConfig.SPOTIFY_RUSTY_VERSION, R.string.settings_about_role_spotify,
         "SerafiniJose/rusty / GitHub").takeIf { com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SPOTIFY) },
     AboutComponent("MG", "Monogram", BuildConfig.MONOGRAM_VERSION, R.string.settings_about_role_telegram,
-        "monogram-android / GitHub", BuildConfig.MONOGRAM_REF.shortRef()).takeIf { BuildConfig.MONOGRAM_NATIVE },
+        "monogram-android / GitHub", BuildConfig.MONOGRAM_REF.shortRef()).takeIf { com.ambient.tv.data.telegram.TelegramEngine.available },
     AboutComponent("ML", "Moonlight", BuildConfig.MOONLIGHT_UPSTREAM_REF.shortRef(), R.string.moonlight_about_role,
         "moonlight-stream / GitHub · GPL-3.0", BuildConfig.MOONLIGHT_UPSTREAM_REF.shortRef()).takeIf { com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable },
 )

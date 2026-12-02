@@ -5,8 +5,8 @@ An engine package is cut out of the matching Full APKs, never built from other b
 package then contains exactly the libraries the Full build ships. This tool writes one ZIP per
 ABI and the catalog (manifest.json). Signing is separate; this tool never handles a private key.
 
-Engines are added here together with their app-side migration (docs/system-modules.md). So far:
-the Spotify receiver, the Moonlight core, the Vulkan Slang runtime, MPV, SVP, projectM, the game engine (LibretroDroid), FFmpeg, VLC and the YouTube engine's JavaScript runtime (J2V8).
+Engines are added here together with their app-side migration (docs/system-modules.md), where
+each engine and what it contains is listed.
 """
 import argparse
 import hashlib
@@ -30,6 +30,7 @@ NATIVE_ROOTS = {
     "libretrodroid": ("liblibretrodroid.so",),
     "vlc": ("libvlc.so", "libvlcjni.so"),
     "smarttube": ("libj2v8.so",),
+    "monogram": ("libmonogram_mtproto.so",),
     "ffmpeg": ("libavcodec.so", "libavformat.so", "libavfilter.so", "libavutil.so", "libswresample.so", "libswscale.so"),
 }
 # Parts of an engine that exist only in some builds; packaged when the Full APK contains them.
@@ -50,6 +51,7 @@ HOST_LIBRARIES = {
     "libretrodroid": {"libc++_shared.so", "libadrenotools.so", "liboboe.so"},
     "vlc": {"libc++_shared.so"},
     "smarttube": set(),
+    "monogram": {"libc++_shared.so"},
     "ffmpeg": {"libc++_shared.so", "libass.so", "libfreetype.so", "libharfbuzz.so", "libfribidi.so",
                "libssl.so", "libcrypto.so"},
 }

@@ -190,11 +190,15 @@ val j2v8HostLoader = rootProject.findProject(":j2v8") != null &&
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular")) { "MODULE_PACKAGING=$modulePackaging is unknown; use \"full\" or \"modular\"" }
+// Same switch as monogramEnabled below, which is declared later in this script.
+val monogramBuilt = providers.gradleProperty("MONOGRAM_NATIVE").orElse(providers.environmentVariable("MONOGRAM_NATIVE"))
+    .orElse("0").get().let { it == "1" || it.equals("true", true) }
 val externalModules: List<String> = if (modulePackaging == "modular")
     listOf("spotify", "moonlight", "shaders", "mpv", "svp", "projectm", "libretrodroid", "ffmpeg") +
         // VLC can leave the APK only with the loader hook; otherwise it stays embedded.
         (if (vlcHostLoader) listOf("vlc") else emptyList()) +
-        (if (j2v8HostLoader) listOf("smarttube") else emptyList())
+        (if (j2v8HostLoader) listOf("smarttube") else emptyList()) +
+        (if (monogramBuilt) listOf("monogram") else emptyList())
 else emptyList()
 // Local testing only: ./build.sh release-modular signs the engine packages it builds with a key
 // that exists only on that machine, and the Modular APK of the same run accepts exactly that key
@@ -622,6 +626,7 @@ android {
             if ("libretrodroid" in externalModules) excludes += "**/liblibretrodroid.so"
             if ("vlc" in externalModules) excludes += setOf("**/libvlc.so", "**/libvlcjni.so")
             if ("smarttube" in externalModules) excludes += "**/libj2v8.so"
+            if ("monogram" in externalModules) excludes += "**/libmonogram_mtproto.so"
             if ("ffmpeg" in externalModules) excludes += listOf("avcodec", "avformat", "avfilter", "avutil", "swresample",
                 "swscale", "avdevice", "postproc", "placebo").map { "**/lib$it.so" }
             // An earlier full Vulkan build may leave a 6+ MB native library in

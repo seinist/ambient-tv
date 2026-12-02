@@ -175,7 +175,7 @@ class SearchViewModel @Inject constructor(
             if (preferences.youtubeEnabled) add("youtube")
             if (preferences.spotifyEnabled) add("spotify")
             if (preferences.radioEnabled) add("radio")
-            if (com.ambient.tv.BuildConfig.MONOGRAM_NATIVE && preferences.telegramEnabled) add("telegram")
+            if (com.ambient.tv.data.telegram.TelegramEngine.available && preferences.telegramEnabled) add("telegram")
         }
 
     private fun availableSearchSources(): Set<SearchSource> {
@@ -188,7 +188,7 @@ class SearchViewModel @Inject constructor(
             if (com.ambient.tv.moonlight.MoonlightFeature.configured(preferences))
                 add(SearchSource.MOONLIGHT)
             if (preferences.trailersEnabled && trailerRepository.configured) add(SearchSource.TRAILERS)
-            if (com.ambient.tv.data.telegram.telegramSearchAvailable(com.ambient.tv.BuildConfig.MONOGRAM_NATIVE,
+            if (com.ambient.tv.data.telegram.telegramSearchAvailable(com.ambient.tv.data.telegram.TelegramEngine.available,
                     preferences.telegramEnabled, telegramRepository.available)) add(SearchSource.TELEGRAM)
             if (preferences.youtubeEnabled && smartTubeEngine.available && youtubeSignedIn) add(SearchSource.YOUTUBE)
             if (preferences.spotifyEnabled && spotifyRepository.nativeAvailable && spotifyRepository.webAuthorized) add(SearchSource.SPOTIFY)

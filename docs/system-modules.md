@@ -341,6 +341,25 @@ lets a Modular build leave the library out.
 
 Stored sign-in and settings are kept while the engine is absent.
 
+### Telegram engine (Monogram): where it becomes visible
+
+Engine: `libmonogram_mtproto.so` (Rust MTProto core), only in builds with
+`MONOGRAM_NATIVE=1`. Monogram's Kotlin binding and JNA's own library stay in the
+APK, so no program code is loaded from a download. Monogram opens the library
+twice: through its generated binding and through `System.loadLibrary`.
+`scripts/patch_monogram_leave.py` adds one host hook that runs before both (the
+three anchors were checked against the pinned source); `TelegramEngineLoader`
+loads the selected package and points the binding at exactly that file.
+
+`TelegramEngine.available` (compiled in **and** engine present) replaces all 17
+direct reads of `BuildConfig.MONOGRAM_NATIVE`: sidebar and handheld navigation,
+start destination, search, the settings page and its shortcuts, "Add system",
+the credits and the repository's own availability. Equal to the build flag in
+the Full build (test).
+
+The patch changes the Monogram source patch set, so the Monogram AAR has to be
+rebuilt once (`./build.sh monogram`); Gradle already refuses a stale one.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of

@@ -26,7 +26,7 @@ import uniffi.monogram_mtproto.UpdateEventDto
  */
 class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore) : MonogramAuthClientPort, TelegramClientPort {
     private val app = context.applicationContext
-    private val native = MtprotoNativeLoader.loadOrStub().also {
+    private val native = TelegramEngineLoader.install().let { MtprotoNativeLoader.loadOrStub() }.also {
         check(it !== MtprotoNative.Stub) { "Monogram native MTProto library is missing" }
         MtprotoNativeLoader.initializePlatformVerifier(app)
     }
