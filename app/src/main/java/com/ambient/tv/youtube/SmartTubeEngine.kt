@@ -306,8 +306,19 @@ class SmartTubeEngine @Inject constructor(
     suspend fun home(onRows: suspend (List<YouTubeRow>) -> Unit = {}): List<YouTubeRow> {
         // First section page only; further sections load on scroll (continueSections). Engines
         // without the paged calls keep the complete observable traversal.
-        val home = pagedHome(onRows)
-            ?: contentRows("getHomeObserve", "getHomeRowObserve", "getHome", onRows = onRows)
+        val paged = pagedHome(onRows)
+        if (!paged.isNullOrEmpty()) return paged
+        // YouTube's TV Home intermittently answers with an empty section list (same symptom as
+        // upstream SmartTube "No recommendations on Home Page"). The paged call has no variants
+        // of its own, so an empty first page is not yet evidence of an account problem: ask once
+        // more, then use the complete observable traversal with its upstream variants.
+        if (paged != null) {
+            Timber.tag("youtube-rows").w("Home first section page empty; retrying, then the complete Home traversal")
+            kotlinx.coroutines.delay(EMPTY_HOME_RETRY_DELAY_MS)
+            pagedHome(onRows)?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        val home = contentRows("getHomeObserve", "getHomeRowObserve", "getHome", onRows = onRows)
+        if (paged != null) Timber.tag("youtube-rows").i("Home complete traversal after an empty first page: %d rows", home.size)
         if (home.isNotEmpty()) return home
 
         // A signed-out YouTube account can legitimately have no personalized Home response on
@@ -1856,6 +1867,9 @@ private class RowContinuationScope(val scope: String) : kotlin.coroutines.Abstra
 }
 
 private const val RENEW_TIMEOUT_MS = 20_000L
+
+/** Pause before asking YouTube once more for an empty first Home page. */
+private const val EMPTY_HOME_RETRY_DELAY_MS = 750L
 /** MediaItem.TYPE_CHANNEL */
 private const val MEDIA_ITEM_TYPE_CHANNEL = 2
 /** MediaGroup.TYPE_CHANNEL_UPLOADS, set as item type on subscribed-channel tabs */
