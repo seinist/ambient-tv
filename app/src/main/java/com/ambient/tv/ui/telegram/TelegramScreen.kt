@@ -129,6 +129,7 @@ import com.ambient.tv.ui.common.rememberPlaybackReturnVisitToken
 import com.ambient.tv.ui.common.rememberPageFocusChain
 import com.ambient.tv.ui.common.rememberRowColumnFocus
 import com.ambient.tv.ui.common.sortDirectionOptions
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.LocalHandheldUi
@@ -561,7 +562,8 @@ fun TelegramScreen(
                 FilterBar(filterModel, focusChain = chain,
                     modifier = Modifier.padding(horizontal = screenGutter(), vertical = 6.dp))
             }
-            Box(Modifier.weight(1f).then(playbackReturn.modifier)) {
+            Box(Modifier.weight(1f).then(playbackReturn.modifier)
+                .skeletonReveal(loading = state.loading && state.rows.isEmpty())) {
                 key(sectionKey, state.playbackReturnRevision) {
                     when {
                         !state.available -> BrowseStatusPanel(

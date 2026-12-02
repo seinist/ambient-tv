@@ -83,6 +83,7 @@ import com.ambient.tv.ui.common.MediaSystem
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.common.LocalNetworkPermissionSetting
 import com.ambient.tv.ui.common.overlayLazyScrollbar
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
@@ -347,7 +348,8 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
                 LazyVerticalGrid(
                     columns = columns,
                     state = contentGrid,
-                    modifier = Modifier.fillMaxSize().then(playbackReturn.modifier).overlayLazyGridScrollbar(contentGrid),
+                    modifier = Modifier.fillMaxSize().skeletonReveal(loading = emptyPending)
+                        .then(playbackReturn.modifier).overlayLazyGridScrollbar(contentGrid),
                     contentPadding = PaddingValues(end = 12.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
