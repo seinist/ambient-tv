@@ -185,12 +185,14 @@ fun SettingsScreen(
         else passphrase?.fill('\u0000')
     }
     // Android TV often has no document picker: tell the user instead of crashing.
-    val pickerUnavailableMessage = stringResource(R.string.settings_backup_picker_unavailable)
     val launchBackupPicker: (() -> Unit) -> Unit = { launch ->
         if (runCatching(launch).isFailure) {
             exportWithCredentials = false
             exportWithSessions = false
-            android.widget.Toast.makeText(displayContext, pickerUnavailableMessage, android.widget.Toast.LENGTH_LONG).show()
+            com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                key = "backup-picker-unavailable", message = R.string.settings_backup_picker_unavailable,
+                phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.SETTINGS,
+            ))
         }
     }
     if (askExportPassphrase) {
