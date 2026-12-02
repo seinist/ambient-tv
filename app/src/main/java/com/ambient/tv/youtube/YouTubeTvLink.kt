@@ -27,8 +27,9 @@ import timber.log.Timber
 /**
  * "Watch on TV" for the phone's YouTube app: after linking with a code (Settings › YouTube) the
  * phone can send videos to this app and steer them (play, pause, seek, stop, volume), and it sees
- * what plays. Runs through SmartTube's lounge client. Off by default; listens while the app is in
- * the foreground or plays YouTube. Only YouTube playback is steered, nothing else.
+ * what plays and how loud the TV is. Runs through SmartTube's lounge client. Off by default;
+ * listens while the app is in the foreground or plays YouTube. Only YouTube playback is steered,
+ * nothing else.
  */
 @Singleton
 class YouTubeTvLink @Inject constructor(
@@ -56,6 +57,7 @@ class YouTubeTvLink @Inject constructor(
     private var reportedState = -1
     private var reportedAt = 0L
     @Volatile private var forceReport = false
+    private val volumeReport = LoungeVolumeReport()
     /** Position the phone asked for, applied once that video plays: videoId to milliseconds. */
     @Volatile private var pendingSeek: Pair<String, Long>? = null
 
@@ -114,6 +116,7 @@ class YouTubeTvLink @Inject constructor(
         // Linked phones see the TV go idle instead of a frozen last state.
         if (reportedVideo != null) runCatching { engine.postLoungeState(0, 0, STATE_IDLE) }
         reportedVideo = null
+        volumeReport.reset()
     }
 
     /** The running YouTube playback (not trailers), if any. */
@@ -150,6 +153,8 @@ class YouTubeTvLink @Inject constructor(
                     interruptPlayback = false,
                 ))
                 forceReport = true
+                // A phone that just linked has no level yet, even if the TV's did not change.
+                if (command.type == YouTubeLinkCommand.CONNECTED) volumeReport.repeat()
             }
             else -> Unit
         }
@@ -175,6 +180,7 @@ class YouTubeTvLink @Inject constructor(
         val metadata = session?.metadata
         if (metadata == null) {
             if (reportedVideo != null) { engine.postLoungeState(0, 0, STATE_IDLE); reportedVideo = null }
+            volumeReport.reset()
             return
         }
         val status = session.status
@@ -184,6 +190,9 @@ class YouTubeTvLink @Inject constructor(
                 main.post { BackgroundPlaybackSession.seekTo(position) }
             }
         }
+        // Once the phone knows this video, it also learns the TV's volume, and every later change
+        // (remote, TV buttons, the phone's own request as the level the TV really took).
+        if (metadata.mediaId == reportedVideo) reportVolume()
         val state = if (status.playing) STATE_PLAYING else STATE_PAUSED
         val now = SystemClock.elapsedRealtime()
         when {
@@ -198,6 +207,14 @@ class YouTubeTvLink @Inject constructor(
         reportedAt = now
     }
 
+    /** Reporter thread. A failed post must not stop the playback report that follows it. */
+    private fun reportVolume() {
+        val audio = context.getSystemService(AudioManager::class.java) ?: return
+        val percent = volumeReport.next(loungeVolumePercent(
+            audio.getStreamVolume(AudioManager.STREAM_MUSIC), audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))) ?: return
+        runCatching { engine.postLoungeVolume(percent) }.onFailure { Timber.d(it, "YouTube link volume report") }
+    }
+
     private companion object {
         // SmartTube RemoteControlService states.
         const val STATE_PLAYING = 1
@@ -206,5 +223,32 @@ class YouTubeTvLink @Inject constructor(
         const val PERIODIC_REPORT_MS = 10_000L
         const val RELISTEN_MS = 30_000L
         const val BACKGROUND_GRACE_MS = 20_000L
+    }
+}
+
+/** A media volume step as the percentage the lounge uses; the inverse of the step a phone's request sets. */
+internal fun loungeVolumePercent(step: Int, maxStep: Int): Int {
+    val max = maxStep.coerceAtLeast(1)
+    return (step.coerceIn(0, max) * 100 + max / 2) / max
+}
+
+/** Decides when linked phones are told the TV's volume: once per cast, then only on change. */
+internal class LoungeVolumeReport {
+    @Volatile private var reported = -1
+    @Volatile private var repeat = false
+
+    /** A new cast starts from an unknown level. */
+    fun reset() { reported = -1 }
+
+    /** The next level is sent even if it did not change. */
+    fun repeat() { repeat = true }
+
+    /** The percentage to send now, or null when linked phones already have it. */
+    fun next(percent: Int): Int? {
+        if (percent !in 0..100) return null
+        if (percent == reported && !repeat) return null
+        repeat = false
+        reported = percent
+        return percent
     }
 }

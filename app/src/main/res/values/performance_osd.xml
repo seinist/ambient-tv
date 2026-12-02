@@ -2,7 +2,6 @@
 <resources>
     <string name="performance_osd_title">Performance overlay</string>
     <string name="performance_osd_button">Performance OSD button</string>
-    <string name="performance_osd_mode">Performance display</string>
     <string name="performance_osd_compact">Compact</string>
     <string name="performance_osd_normal">Normal</string>
     <string name="performance_osd_detailed">Detailed</string>
@@ -48,7 +47,6 @@
     <string name="performance_media_lost_audio">Lost audio buffers</string>
     <string name="performance_media_av_sync">A/V sync</string>
     <string name="performance_media_processing_offset">Video timing offset</string>
-    <string name="performance_graph_history">Performance history</string>
     <string name="performance_graph_metric">Graph metric</string>
     <string name="performance_graph_app_ram_share">App RAM share (PSS)</string>
     <string name="game_frame_core_interval">Core frame interval: %1$.2f ms</string>

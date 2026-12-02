@@ -227,20 +227,8 @@ internal object PlaybackStatsOverlayLayout {
     private var owner: Any? = null
     var fpsBounds by mutableStateOf<IntRect?>(null)
         private set
-    private var nerdOwner: Any? = null
     var nerdBounds by mutableStateOf<IntRect?>(null)
         private set
-
-    fun publishNerd(token: Any, bounds: IntRect) {
-        nerdOwner = token
-        if (nerdBounds != bounds) nerdBounds = bounds
-    }
-
-    fun clearNerd(token: Any) {
-        if (nerdOwner !== token) return
-        nerdOwner = null
-        nerdBounds = null
-    }
 
     fun publish(token: Any, bounds: IntRect) {
         owner = token
@@ -279,8 +267,3 @@ internal fun Modifier.statisticsCardSurface(opacity: Int, combined: Boolean = fa
     .background(Color.Black.copy(alpha = opacity.coerceIn(0, 100) / 100f), RoundedCornerShape(if (combined) 0.dp else 8.dp))
     .then(if (combined) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp)))
     .padding(horizontal = 10.dp, vertical = 8.dp)
-
-/** Only measured, nonempty rectangles may reserve the upper left edge. */
-internal fun statsUpperLeftOccupied(windowWidth: Int, windowHeight: Int, vararg bounds: IntRect?): Boolean =
-    bounds.any { it != null && it.width > 0 && it.height > 0 &&
-        it.left < windowWidth / 2 && it.right > 0 && it.top < windowHeight / 2 && it.bottom > 0 }

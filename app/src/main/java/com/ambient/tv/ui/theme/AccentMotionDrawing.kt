@@ -1,8 +1,5 @@
 package com.ambient.tv.ui.theme
 
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -10,17 +7,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.sin
@@ -266,24 +260,3 @@ internal fun DrawScope.drawAccentProgressMotion(
     fromRight: Boolean = false,
     radius: Float = size.height / 2f,
 ) = paints.drawProgress(this, motion, fraction, fromRight, radius)
-
-/** A material gesture for controls whose base surface is painted by Material 3 itself. */
-internal fun Modifier.accentMotionOutline(shape: Shape, accent: Color, width: Dp = 2.dp): Modifier = composed {
-    val motion = LocalAccentMotionState.current
-    val materialStyle = LocalAccentStyle.current
-    if (motion == null) this else drawWithCache {
-        val strokePx = width.toPx()
-        val outline = shape.createOutline(
-            Size((size.width - strokePx).coerceAtLeast(0f), (size.height - strokePx).coerceAtLeast(0f)),
-            layoutDirection, this,
-        )
-        val paints = AccentMotionPaints(accent, materialStyle)
-        val stroke = Stroke(strokePx)
-        onDrawWithContent {
-            drawContent()
-            if (strokePx > 0f) translate(strokePx / 2f, strokePx / 2f) {
-                paints.drawOutline(this, outline, motion.value, drawStyle = stroke)
-            }
-        }
-    }
-}

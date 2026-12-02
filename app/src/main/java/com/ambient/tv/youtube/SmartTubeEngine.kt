@@ -1596,6 +1596,7 @@ class SmartTubeEngine @Inject constructor(
         loungeService()?.let { YouTubeLoungeBridge.postState(it, positionMs, durationMs, state) }
     }
 
+    /** Tells linked phones the TV's volume in percent, so their slider shows the real level. */
     fun postLoungeVolume(volume: Int) {
         loungeService()?.let { YouTubeLoungeBridge.postVolume(it, volume) }
     }
@@ -1736,8 +1737,6 @@ class SmartTubeEngine @Inject constructor(
             }
         }
     }
-
-    private fun blockingObservable(value: Any?): Any? = unwrapReactive(value)
 
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         YouTubeLocalProgress.awaitReady()

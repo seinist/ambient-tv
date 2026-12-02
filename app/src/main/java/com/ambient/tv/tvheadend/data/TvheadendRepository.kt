@@ -1179,17 +1179,6 @@ class TvheadendRepository @Inject constructor(
     }
 
     /**
-     * Full connect for an entry point that skips Home (a launcher channel): VPN route, then
-     * Wake-on-LAN with the long wait and its notices, then a reachability check.
-     */
-    suspend fun ensureReachable(): Boolean {
-        if (!preferences.isTvheadendConfigured) return false
-        wireGuardRoute.ensureForTvheadend().getOrElse { return false }
-        if (runCatching { ensureAwakeIfNeeded() }.isFailure) return false
-        return isTvheadendReachable().also { if (it) lastReachableAtMs = System.currentTimeMillis() }
-    }
-
-    /**
      * Wake TVHeadend before an API call. The wake itself is the connection manager's: one run per
      * service with its state, card and gate, shared with every other caller - not a second wake
      * of its own next to it. It ends only once TVHeadend's API answers, not merely its port.

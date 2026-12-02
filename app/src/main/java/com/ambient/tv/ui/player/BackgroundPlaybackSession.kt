@@ -262,12 +262,6 @@ object BackgroundPlaybackSession {
     private var otherLiveSyncSeekVersion = -1
     private var lastOtherLiveSyncAt = 0L
     private var lastTitleSettingsSave = 0L
-    /** Defaults changed (e.g. SmartTube's subtitle switch): drop a manual choice, apply them anew. */
-    fun resetSubtitleSelection() {
-        checkThread()
-        subtitlePolicy = SubtitleSessionPolicy()
-        lastSubtitleCheck = 0L
-    }
 
     fun manualSubtitleSelection(key: String? = null) {
         checkThread()

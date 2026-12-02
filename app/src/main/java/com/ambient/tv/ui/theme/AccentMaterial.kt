@@ -3,7 +3,6 @@ package com.ambient.tv.ui.theme
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,49 +41,6 @@ internal fun DrawScope.drawAccentProgress(
         size = Size(fillWidth, size.height),
         cornerRadius = CornerRadius(radius, radius),
     )
-}
-
-/**
- * Small reusable material treatment for buttons and controls. Fill/stroke use
- * cached shaders instead of a blur or a new offscreen layer for each control.
- * Light leaves the original flat background/border rendering untouched.
- */
-fun Modifier.accentMaterialFill(
-    color: Color,
-    shape: Shape,
-    accent: Color,
-    active: Boolean,
-): Modifier = composed {
-    val style = LocalAccentStyle.current
-    val motion = LocalAccentMotionState.current
-    val retained = remember { AccentMotionFrameRetention() }
-    val materialAccent = materialAccentFor(accent)
-    val reduced = LocalPerformanceProfile.current.reducedEffects
-    val reveal by animateFloatAsState(
-        if (active) 1f else 0f,
-        tween(if (reduced) 120 else if (active) 230 else 210,
-            easing = LinearOutSlowInEasing),
-        label = "accent material fill",
-    )
-    if (style == AccentStyle.LIGHT && motion == null && retained.lastFrame.strength <= 0f) {
-        this.background(color, shape)
-    } else {
-        this.drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val material = accentBrush(materialAccent, style)
-            val motionPaints = if (motion != null || retained.lastFrame.strength > 0f)
-                AccentMotionPaints(materialAccent, style) else null
-            onDrawBehind {
-                val frame = transitionedAccentMotionFrame(motion?.value, retained, reveal)
-                drawOutline(outline, color)
-                if (style != AccentStyle.LIGHT && reveal > 0f) {
-                    drawOutline(outline, material, alpha = reveal * accentWashOpacity(style))
-                }
-                motionPaints?.drawOutline(this, outline, frame,
-                    emphasis = CONTROL_ACCENT_MOTION_EMPHASIS * reveal)
-            }
-        }
-    }
 }
 
 fun Modifier.accentMaterialBorder(

@@ -279,36 +279,3 @@ fun MetaBadgeRow(
         }
     }
 }
-
-private fun normalizeDynamicRange(value: String?, profile: String?): String? {
-    val text = listOfNotNull(value, profile).joinToString(" ").lowercase()
-    return when {
-        "dolby vision" in text || "dovi" in text || "dvhe" in text -> "DOLBY VISION"
-        "hdr10+" in text || "hdr10plus" in text -> "HDR10+"
-        "hdr" in text -> "HDR"
-        else -> null
-    }
-}
-
-private fun normalizeVideoCodec(codec: String?): String? = when (codec?.lowercase()) {
-    "hevc", "h265" -> "HEVC"
-    "h264", "avc" -> "H.264"
-    "av1" -> "AV1"
-    "vp9" -> "VP9"
-    else -> codec?.uppercase()?.takeIf { it.isNotBlank() }
-}
-
-private fun normalizeAudioCodec(codec: String?, profile: String?): String? {
-    val c = codec?.lowercase().orEmpty()
-    val p = profile?.lowercase().orEmpty()
-    return when {
-        "truehd" in c || "truehd" in p -> "TRUEHD"
-        c in setOf("eac3", "e-ac-3", "ec-3") -> "E-AC3"
-        c in setOf("ac3", "ac-3") -> "AC3"
-        "dts" in c && ("ma" in p || "hd" in p) -> "DTS-HD"
-        "dts" in c || c == "dca" -> "DTS"
-        c == "aac" -> "AAC"
-        c == "opus" -> "OPUS"
-        else -> codec?.uppercase()?.takeIf { it.isNotBlank() }
-    }
-}

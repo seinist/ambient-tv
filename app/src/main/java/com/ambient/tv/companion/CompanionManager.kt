@@ -740,9 +740,6 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     fun gamepadNavigate(action: String, expected: CompanionGamepadInfo? = mutable.value.remote?.gamepadInfo): Boolean =
         action in COMPANION_GAMEPAD_NAVIGATION && gamepadCommand(action, expected = expected)
 
-    fun gamepadRewind(pressed: Boolean, expected: CompanionGamepadInfo? = mutable.value.remote?.gamepadInfo): Boolean =
-        gamepadCommand("rewind", pressed, expected)
-
     private fun gamepadCommand(action: String, pressed: Boolean = false,
                                expected: CompanionGamepadInfo? = mutable.value.remote?.gamepadInfo): Boolean {
         val info = expected ?: return false

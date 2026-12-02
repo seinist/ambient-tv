@@ -440,9 +440,6 @@ class TelegramRepository @Inject constructor(
     /** Frozen browse returns are invalid after logout, account replacement or channel exit. */
     internal fun playbackRevision(): Long = streamEpoch.get()
 
-    internal fun isPlaybackRevisionCurrent(revision: Long): Boolean =
-        client != null && streamEpoch.get() == revision
-
     internal fun playbackMediaRevision(media: TelegramMedia): Long =
         client?.mediaRevision(media.chatId, media.messageId) ?: -1L
 

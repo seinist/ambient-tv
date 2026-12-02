@@ -15,7 +15,6 @@
     <string name="settings_jellyfin_base_path">Basispfad (optional, z. B. /jellyfin)</string>
     <string name="settings_jellyfin_username">Benutzername</string>
     <string name="settings_jellyfin_password">Passwort</string>
-    <string name="settings_jellyfin_wol">Wake-on-LAN</string>
     <string name="settings_jellyfin_missing_credentials">Jellyfin-Adresse und Benutzername fehlen.</string>
     <string name="settings_jellyfin_quick_connect">Quick Connect</string>
     <string name="settings_jellyfin_quick_connect_hint">Auf einem bereits angemeldeten Jellyfin-Handy oder im Browser Einstellungen → Quick Connect öffnen und diesen Code eingeben.</string>
@@ -36,7 +35,6 @@
     <string name="settings_emby_base_path">Basispfad (optional, z. B. /emby)</string>
     <string name="settings_emby_username">Benutzername</string>
     <string name="settings_emby_password">Passwort</string>
-    <string name="settings_emby_wol">Wake-on-LAN</string>
     <string name="settings_emby_missing_credentials">Emby-Adresse und Benutzername fehlen.</string>
     <string name="settings_emby_connect_pin">Emby Connect</string>
     <string name="settings_emby_connect_pin_hint">QR-Code scannen oder auf einem angemeldeten Handy bzw. im Browser emby.media/pin öffnen und diese PIN eingeben.</string>
@@ -95,7 +93,6 @@
     <string name="settings_link_timeout">Zeitüberschreitung – bitte erneut versuchen</string>
     <string name="home_not_configured">Deine Inhalte warten auf dich</string>
     <string name="home_not_configured_body">Verbinde in den Einstellungen ein Mediensystem oder füge einen Ordner auf deinem Gerät oder im Netzwerk hinzu.</string>
-    <string name="home_open_settings">Einstellungen öffnen</string>
     <string name="home_startup_unreachable">Server nicht erreichbar</string>
     <string name="home_library_empty">Keine Bibliotheken gefunden</string>
     <string name="home_library_empty_body">Aktuell sind keine Bibliotheken verfügbar. Prüfe in den Einstellungen deine Medienquellen, Bibliotheksauswahl und Serververbindung.</string>
@@ -237,7 +234,6 @@
     <string name="settings_seek_page_title">Spulen &amp; Fortsetzen</string>
     <string name="settings_seek_jump">Hoch/Runter-Sprung</string>
     <string name="settings_seek_jump_hint">Sprungweite beim Spulen.</string>
-    <string name="settings_seek_jump_seconds">%1$ds</string>
     <string name="settings_pause_rewind">Nach Pause zurückspringen</string>
     <string name="settings_pause_rewind_hint">Wiederholt beim Fortsetzen nach einer Pause die letzten Sekunden.</string>
     <string name="settings_pause_rewind_always_hint">Springt beim Weiterlaufen %1$d Sekunden zurück.</string>
@@ -343,9 +339,6 @@
     <string name="media_episode_short_label">F%1$d</string>
     <string name="media_remaining">%1$s verbleibend</string>
     <string name="library_default_title">Bibliothek</string>
-    <string name="player_reason_direct">Originalmedium ausgewählt; Server-Transcoding wurde nicht angefordert.</string>
-    <string name="player_reason_audio_fallback">Video bleibt unverändert; inkompatibles Audio wird zu AAC konvertiert.</string>
-    <string name="player_reason_video_fallback">Für eine kompatible Wiedergabe werden Video und Audio vom Server angepasst.</string>
     <string name="server_connection_failed">Verbindung fehlgeschlagen</string>
     <string name="server_not_configured">Server ist nicht konfiguriert</string>
     <string name="library_tab_recommendations">Empfehlungen</string>
@@ -405,9 +398,6 @@
     <string name="player_stream_mode">Stream-Modus</string>
     <string name="player_container">Container</string>
     <string name="player_video">Video</string>
-    <string name="player_direct_play_short">Direct Play</string>
-    <string name="player_direct_stream_short">Direct Stream</string>
-    <string name="player_transcode_short">Transcode</string>
     <string name="player_ends_at">Endet um %1$s</string>
     <string name="settings_layout_title">Layout</string>
     <string name="settings_grid_columns">Poster pro Reihe</string>
@@ -469,9 +459,7 @@
     <string name="settings_view_transition_slide">Überblenden + sanftes Gleiten</string>
     <string name="settings_view_transition_cinematic">Cinematische Überblendung</string>
     <string name="settings_ui_performance">Oberfläche</string>
-    <string name="settings_ui_performance_hint">Weniger Effekte für schwächere Geräte.</string>
     <string name="settings_playback_performance">Wiedergabe</string>
-    <string name="settings_playback_performance_hint">Weniger aufwendige Bildfilter für schwächere Geräte.</string>
     <string name="settings_check_ui">Oberfläche prüfen</string>
     <string name="settings_check_playback">Wiedergabe prüfen</string>
     <string name="settings_performance_probe_ui_title">Oberfläche wird geprüft</string>
@@ -520,10 +508,7 @@
     <string name="saved_profiles_part_subtitle_delay">Untertitel-Versatz</string>
     <string name="settings_playback_overview_global">Standard-Wiedergabeeinstellungen</string>
     <string name="settings_playback_overview_audio">Globale Audioprofile</string>
-    <string name="settings_playback_overview_video_profiles">Breitenprofile für Videos</string>
-    <string name="settings_playback_overview_live_profiles">Breitenprofile für Live-TV</string>
     <string name="settings_playback_overview_empty">Kein Profil gespeichert.</string>
-    <string name="settings_playback_overview_audio_inherited">Audio: übernimmt die globalen Audioprofile (keine eigenen Audiowerte für diese Breite gespeichert).</string>
     <string name="settings_playback_overview_video_renderer">Renderer für Videos</string>
     <string name="settings_playback_overview_live_renderer">Renderer für Live-TV</string>
     <string name="settings_playback_overview_renderer">Renderer</string>
@@ -554,7 +539,6 @@
     <string name="settings_playback_overview_software">Softwareverarbeitung</string>
     <string name="settings_playback_overview_enabled">Filter aktiviert</string>
     <string name="settings_playback_overview_codecs">Erlaubte Bitstream-Codecs</string>
-    <string name="settings_playback_overview_fallback">Alternative Audioausgabe</string>
     <string name="settings_playback_overview_delay">Audioverzögerung</string>
     <string name="settings_playback_overview_channels">Kanäle</string>
     <string name="settings_playback_overview_night">Nachtmodus</string>
@@ -588,9 +572,6 @@
     <string name="add_system_label_tvheadend">TVHeadend</string>
     <string name="add_system_label_files">Dateien, SMB, NFS, WebDAV und SFTP</string>
     <string name="tvh_live">Live</string>
-    <string name="tvh_offline_hint">Server offline – gespeicherte Daten. Wiedergabe und Aufnahme brauchen den Server.</string>
-    <string name="tvh_wake_server">Server aufwecken</string>
-    <string name="tvh_offline_badge">Offline</string>
     <string name="tvh_login_check">Anmeldung prüfen</string>
     <string name="tvh_guide">Programm</string>
     <string name="tvh_recordings">Aufnahmen</string>
@@ -643,12 +624,10 @@
     <string name="tvh_confirm_delete_recording">Diese Aufnahme vom Server löschen?</string>
     <string name="tvh_confirm_cancel_timer">Diesen Timer abbrechen?</string>
     <string name="tvh_confirm_delete_series_timer">Diesen Serien-Timer löschen? Bereits davon geplante Timer können mit entfernt werden.</string>
-    <string name="tvh_zap_hint">Senderwechsel über die eigenen Zurück-/Weiter-Schaltflächen</string>
     <string name="tvh_previous_channel">Vorheriger Sender</string>
     <string name="tvh_next_channel">Nächster Sender</string>
     <string name="settings_player_page_title">Standard-Player</string>
     <string name="settings_display_mode_title">Bildschirmmodus</string>
-    <string name="settings_display_mode_hint">Auflösung und Bildrate ans Video anpassen.</string>
     <string name="settings_display_mode_auto_content">Auto · Videoauflösung + Hz</string>
     <string name="settings_display_mode_auto_display">Auto · volle Displayauflösung + Hz</string>
     <string name="settings_display_mode_auto_hint">Passt die Bildrate an, sofern möglich.</string>
@@ -689,11 +668,9 @@
     <string name="player_next_episode">Nächste Folge</string>
     <string name="home_server_unreachable_title">Medienserver nicht erreichbar</string>
     <string name="home_server_unreachable_body">„%1$s“ antwortet im lokalen Netzwerk nicht. Prüfe, ob der Server eingeschaltet ist und dein Gerät im gleichen Netzwerk ist. Danach kannst du die Verbindung erneut versuchen.</string>
-    <string name="offline_reconnect">Erneut verbinden</string>
     <string name="offline_badge">Offline</string>
     <string name="offline_wake">Aufwecken</string>
     <string name="offline_library_title">%1$s ist nicht erreichbar</string>
-    <string name="offline_library_body">Der Server antwortet nicht. Sobald er wieder erreichbar ist, lädt diese Seite von selbst.</string>
     <string name="home_cancel_wake">Aufwecken abbrechen</string>
     <string name="home_wake_timeout_title">Server wurde nicht rechtzeitig erreichbar</string>
     <string name="home_wake_timeout_body">„%1$s“ wurde per Wake-on-LAN angesprochen, ist aber noch nicht erreichbar. Der Start kann länger dauern – versuche es erneut oder prüfe Netzwerk und Wake-on-LAN-Einstellungen.</string>
@@ -702,26 +679,17 @@
     <string name="home_server_generic_name">Medienserver</string>
     <string name="player_video_settings">Videoeinstellungen</string>
     <string name="player_fit_screen">Einpassen</string>
-    <string name="player_fit_screen_hint">Vollständiges Bild ohne Beschnitt anzeigen</string>
     <string name="player_fill_screen">Ausfüllen</string>
-    <string name="player_fill_screen_hint">Bildschirm füllen; Ränder können beschnitten werden</string>
     <string name="player_speed">Wiedergabegeschwindigkeit</string>
-    <string name="player_video_mode_fit">Einpassen</string>
     <string name="player_scaling_mode">Bildanpassung</string>
     <string name="player_stretch">Strecken</string>
-    <string name="player_stretch_hint">Füllt das Bild, auch wenn es verzerrt.</string>
     <string name="player_aspect_ratio">Seitenverhältnis</string>
     <string name="player_aspect_auto">Auto</string>
     <string name="player_sleep_timer">Sleep-Timer</string>
     <string name="player_sleep_after_time">Beenden nach</string>
-    <string name="player_sleep_behavior">Bei Pause oder Wiedergabeende</string>
     <string name="player_sleep_end_item">Am Ende des aktuellen Titels</string>
-    <string name="player_sleep_end_item_hint">Stoppt nach diesem Film oder dieser Folge.</string>
     <string name="player_sleep_pause_hint">Zählt nur, solange nichts läuft.</string>
     <string name="player_sleep_off">Aus</string>
-    <string name="player_sleep_off_hint">Aktiven Sleep-Timer deaktivieren</string>
-    <string name="player_sleep_remaining">Noch %1$d Min.</string>
-    <string name="player_sleep_pause_summary">Nach %1$d Min. Pause</string>
     <string name="player_zoom_level">Zoom-Stufe</string>
     <string name="settings_screensaver_title">Bildschirmschoner</string>
     <string name="settings_screensaver_enabled">Bildschirmschoner aktivieren</string>
@@ -757,11 +725,8 @@
     <string name="tvh_recording_unavailable_title">Aufnahme nicht verfügbar</string>
     <string name="tvh_recording_unavailable_body">Diese Aufnahme kann gerade nicht wiedergegeben werden. Die Datei ist möglicherweise nicht mehr vorhanden oder TVHeadend kann derzeit nicht darauf zugreifen.</string>
     <string name="tvh_server_unavailable_title">TVHeadend nicht erreichbar</string>
-    <string name="player_duration_value">Dauer: %1$s</string>
-    <string name="player_remaining_value">Rest: %1$s</string>
     <string name="tvh_next_program">Danach %1$s · %2$s</string>
     <string name="settings_audio_visualizer">Audio-Visualisierung</string>
-    <string name="settings_audio_visualizer_hint">Visualisierung für Radio, Musik und andere reine Audio-Wiedergabe.</string>
     <string name="settings_audio_visualizer_projectm">MilkDrop / projectM</string>
     <string name="settings_audio_visualizer_spectrum">Spektrum</string>
     <string name="settings_audio_visualizer_off">Aus</string>
@@ -806,19 +771,16 @@
     <string name="settings_youtube_autoplay_next">Nächstes Video automatisch abspielen</string>
     <string name="settings_youtube_subtitles">Untertitel anzeigen</string>
     <string name="settings_youtube_subtitles_hint">Nur für SmartTube, unabhängig von der allgemeinen Untertitel-Einstellung. Zeigt Untertitel in deiner Sprache, wenn das Video welche hat. Im Player-Panel lassen sie sich pro Video weiter umschalten.</string>
-    <string name="settings_youtube_autoplay_next_hint">Danach das nächste empfohlene Video abspielen.</string>
     <string name="youtube_media_selection_title">Beim Auswählen eines Videos</string>
     <string name="youtube_media_selection_hint">Gilt nur für SmartTube.</string>
     <string name="telegram_media_selection_title">Beim Auswählen eines Beitrags</string>
     <string name="telegram_media_selection_hint">Gilt nur für Monogram und abspielbare Beiträge. YouTube-Links und Fotos öffnen die Beitragsseite.</string>
-    <string name="settings_tvh_mac">TVHeadend-MAC-Adresse für Wake-on-LAN</string>
     <string name="settings_tvh_auto_wake">TVHeadend automatisch aufwecken</string>
     <string name="settings_tvh_auto_wake_hint">Weckt den Server, wenn er nicht erreichbar ist.</string>
     <string name="settings_screensaver_mode_media">Medien</string>
     <string name="settings_screensaver_date">Datum anzeigen</string>
     <string name="settings_screensaver_date_hint">Zeigt das aktuelle Datum unter der Uhr.</string>
     <string name="settings_screensaver_24h">24-Stunden-Format</string>
-    <string name="settings_screensaver_24h_hint">Verwendet die 24-Stunden-Anzeige statt AM/PM.</string>
     <string name="settings_screensaver_artwork">Medien-Artwork verwenden</string>
     <string name="settings_screensaver_artwork_hint">Zuletzt gesehene Cover und Hintergründe.</string>
     <string name="settings_screensaver_artwork_interval">Artwork-Wechsel</string>
@@ -826,7 +788,6 @@
     <string name="settings_screensaver_seconds">%1$d Sek.</string>
     <string name="settings_screensaver_dim">Helligkeit</string>
     <string name="settings_screensaver_dim_hint">Reduziert nur die Helligkeit des Bildschirmschoners, nicht die normale App-Helligkeit.</string>
-    <string name="settings_plex_refresh_title">Plex-Aktualisierung</string>
     <string name="settings_plex_refresh_interval">Automatisch aktualisieren</string>
     <string name="settings_plex_refresh_hint">Startseite und Mediathek neu laden.</string>
     <string name="settings_refresh_off">Aus</string>
@@ -863,7 +824,6 @@
     <string name="nav_spotify_albums">Alben</string>
     <string name="nav_spotify_artists">Künstler</string>
     <string name="nav_spotify_now_playing">Aktuelle Wiedergabe</string>
-    <string name="nav_spotify_sign_in">Anmelden</string>
     <string name="settings_export_safe">Ohne Anmeldungen exportieren</string>
     <string name="settings_export_with_sessions">Mit Anmeldungen exportieren</string>
     <string name="settings_export_with_credentials">Mit Anmeldungen und Passwörtern exportieren</string>
@@ -905,7 +865,6 @@
     <string name="settings_tvh_playback_backend">TVHeadend-Player</string>
     <string name="settings_tvh_playback_backend_hint">Player für Live-TV und Aufnahmen.</string>
     <string name="settings_passthrough_visualizer_hint">Bei direkter Tonausgabe aus.</string>
-    <string name="settings_spotify_web_title">Spotify-Konto</string>
     <string name="settings_spotify_web_subtitle">Mit Spotify anmelden, um deine Bibliothek und Playlists zu verwenden.</string>
     <string name="settings_spotify_redirect">Redirect URI in der Spotify-App (developer.spotify.com, genau so): %1$s</string>
     <string name="settings_spotify_audio_quality">Audioqualität</string>
@@ -919,11 +878,9 @@
     <string name="settings_youtube_feeds">Angezeigte Bereiche</string>
     <string name="settings_youtube_start_feed">Startseite</string>
     <string name="settings_youtube_video_preset">Videoformat (Zielauflösung, Bildrate und Codec)</string>
-    <string name="settings_youtube_video_preset_auto">Automatisch (%1$s)</string>
     <string name="settings_youtube_max_resolution">Maximale Videoauflösung</string>
     <string name="settings_youtube_max_resolution_display">Display (empfohlen)</string>
     <string name="settings_youtube_max_resolution_display_hint">Nie höher als der Fernseher.</string>
-    <string name="settings_youtube_quality_hint">Qualität wählst du im Player.</string>
     <string name="settings_youtube_network_engine">Verbindung</string>
     <string name="settings_youtube_network_engine_default">Android (eingebaut)</string>
     <string name="settings_youtube_network_engine_play">Play-Dienste</string>
@@ -1057,22 +1014,10 @@
     <string name="youtube_stream_failed">SmartTube-Stream konnte nicht aufgelöst werden.</string>
     <string name="youtube_video_unplayable">Dieses Video ist derzeit nicht abspielbar.</string>
     <string name="player_audio_only">Nur Audio</string>
-    <string name="player_video_label">Video</string>
     <string name="player_info_backend">Backend</string>
     <string name="player_info_video_output">Videoausgabe</string>
     <string name="player_info_audio_output">Audioausgabe</string>
-    <string name="player_info_tvh_profile">TVHeadend-Profil</string>
-    <string name="player_info_video_decoder">Video-Decoder</string>
-    <string name="player_info_audio_decoder">Audio-Decoder</string>
     <string name="player_info_frame_rate">Bildrate</string>
-    <string name="player_info_frame_rate_value">%1$.3f fps · Display-Anpassung aktiv</string>
-    <string name="player_info_default">Standard</string>
-    <string name="player_info_no_decoder">Kein kompatibler Decoder erkannt</string>
-    <string name="player_info_hardware_decoder">Hardware · %1$s</string>
-    <string name="player_info_software_decoder">Software-Decodierung · %1$s</string>
-    <string name="player_info_preparing">Wird vorbereitet…</string>
-    <string name="player_info_unknown">Unbekannt</string>
-    <string name="player_info_channels">%1$d Kanäle</string>
     <string name="mpv_shutdown">MPV wurde beendet</string>
     <string name="mpv_shield_broadcast_software">SHIELD: Software-Decoding für Broadcast-GPU-Filter</string>
     <string name="mpv_command_failed">MPV-Befehl fehlgeschlagen (%1$d)</string>
@@ -1148,7 +1093,6 @@
     <string name="next_up_continue">Weiterschauen</string>
     <string name="next_up_play_now">Jetzt abspielen</string>
     <string name="next_up_close">Schließen</string>
-    <string name="settings_next_up_title">Als Nächstes</string>
     <string name="settings_next_up_subtitle">Nächste Folge oder nächster Sammlungstitel vor Wiedergabeende.</string>
     <string name="settings_next_up_enabled">„Als Nächstes“ anzeigen</string>
     <string name="settings_next_up_enabled_hint">Gilt für Plex, Jellyfin und Emby.</string>
@@ -1279,30 +1223,19 @@
     <string name="image_color_matrix">Farbmatrix-Korrektur</string>
     <string name="image_color_matrix_601_to_709">BT.601 → BT.709 (rotstichiges HD/4K)</string>
     <string name="image_color_matrix_709_to_601">BT.709 → BT.601 (blasses SD)</string>
-    <string name="image_tonemap_hint">Wie HDR ohne HDR-Fernseher aussieht.</string>
-    <string name="image_mpv_shader_hint">Bessere Skalierung braucht mehr Leistung. Anime4K für Zeichentrick.</string>
-    <string name="image_mpv_filter_hint">Niedrig anfangen. Hohe Stufen können ruckeln.</string>
     <string name="image_sdr_only">Nur bei normalem SDR-Video.</string>
     <string name="image_mpv_hdr_limited">Bei HDR wirken nur Schärfen, Debanding und einzelne Skalierer.</string>
     <string name="image_scaler_shader_hdr">GPU-Shader · HDR (experimentell)</string>
-    <string name="image_vlc_scaler_bypassed">Die Android-Surface umgeht diesen Scaler.</string>
     <string name="hdr_plays_through_media3">HDR läuft über Media3.</string>
-    <string name="image_nis_compute_unsupported">Der gewählte Filter ist mit dieser Videoausgabe nicht verfügbar. Der Standard-Skalierer wird verwendet.</string>
-    <string name="image_shader_needs_vulkan">Einige ausgewählte Filter benötigen die Vulkan-Ausgabe.</string>
-    <string name="image_rejected">Diese Einstellungen werden vom Player nicht unterstützt: %1$s</string>
     <string name="image_processing">Bildverarbeitung</string>
     <string name="image_vlc_hardware">Hardware · Standard</string>
     <string name="image_vlc_software">Software-Filter · SDR</string>
     <string name="image_vlc_scaler_hint">Wirkt nicht bei jedem Video.</string>
     <string name="image_vlc_cpu_hint">Startet die Wiedergabe neu. Kann ruckeln.</string>
-    <string name="image_media3_hint">Schärfe und Bildanpassung.</string>
     <string name="image_media3_filter_hint">Mit „Leicht“ anfangen. Stark verstärkt Rauschen.</string>
     <string name="image_media3_device_bypass">Bildeffekte sind hier aus, damit das Video nicht hängen bleibt.</string>
     <string name="image_filters_sparsam_hint">Im Sparmodus aus.</string>
-    <string name="image_mpv_sparsam_defaults_hint">Schonende Voreinstellungen. Eigene Werte gelten trotzdem.</string>
-    <string name="image_media3_waiting">Effekte warten auf eine ungeschützte SDR-Videospur.</string>
     <string name="image_media3_active">SDR-Effekte eingeschaltet</string>
-    <string name="image_media3_filters_over_budget">Einige gewählte Bildeffekte wurden wegen der Auflösung oder Bildrate reduziert.</string>
     <string name="image_vlc_fallback">Softwarefilter konnten nicht aktiviert werden. Die Wiedergabe wird ohne sie fortgesetzt.</string>
     <string name="audio_profile">Audio-Profil</string>
     <string name="audio_profile_auto">Automatisch (aktuelle Ausgabe)</string>
@@ -1315,12 +1248,10 @@
     <string name="audio_equalizer">Equalizer</string>
     <string name="audio_track_preferences">Spurvorlieben</string>
     <string name="audio_prefer_bitstream">Passthrough erzwingen</string>
-    <string name="audio_output_hint">Automatisch sendet Dolby und DTS direkt, wenn der Anschluss sie kann.</string>
     <string name="audio_delay">Audioverzögerung</string>
     <string name="audio_reset_delay">Auf 0 ms setzen</string>
     <string name="audio_delay_hint">Plus: Ton später. Minus: früher.</string>
     <string name="audio_codec">Bitstream-Format</string>
-    <string name="audio_codec_allowed">Passthrough erlauben</string>
     <string name="audio_vlc_output_hint">Nutzt die oben gewählten Formate.</string>
     <string name="audio_requires_pcm">Effekte sind bei direkter Ausgabe aus.</string>
     <string name="audio_channels">Kanal-Ausgabe</string>
@@ -1442,7 +1373,6 @@
     <string name="settings_recent_tv_hint">Bis zu 12 zuletzt gesehene Sender.</string>
     <string name="settings_recent_tv_clear">TV-Senderverlauf löschen</string>
     <string name="settings_recent_tv_cleared">TV-Senderverlauf gelöscht.</string>
-    <string name="player_sleep_input_summary">Nach %1$d Min. ohne Eingabe</string>
     <string name="player_sleep_input_hint">Jeder Tastendruck startet neu.</string>
     <string name="player_sleep_action_hint">Beendet die Wiedergabe, nicht den Fernseher.</string>
     <string name="settings_area_start">Darstellung</string>
@@ -1495,7 +1425,6 @@
     <string name="settings_add_system">System hinzufügen</string>
     <string name="settings_add_system_hint">Ein noch nicht eingerichtetes System auswählen.</string>
     <string name="settings_add_system_empty">Alle Systeme sind bereits eingerichtet.</string>
-    <string name="settings_actions_immediate">Änderungen werden sofort gespeichert. Adressen, Ports und Anmeldedaten werden beim Verlassen der Seite gespeichert.</string>
     <string name="settings_defaults_hint">Gilt ab der nächsten Wiedergabe.</string>
     <string name="settings_audio_shared">Die Profile TV, HDMI und Kopfhörer gelten für alle Player und zeigen nur passende Optionen.</string>
     <string name="settings_audio_source_hint">Bei direkter Tonausgabe sind Effekte aus.</string>
@@ -1548,7 +1477,6 @@
     <string name="player_seek_failed">Diese Position konnte nicht geöffnet werden. Bitte erneut versuchen.</string>
     <string name="player_nerd_buffer_health">Pufferstatus</string>
     <string name="settings_auto_wake_needs_mac">Zuerst eine gültige MAC-Adresse eintragen, um automatisches Wecken zu nutzen.</string>
-    <string name="wg_title">WireGuard</string>
     <string name="wg_hint">VPN importieren und pro System einschalten.</string>
     <string name="wg_use_plex">Plex über WireGuard</string>
     <string name="wg_use_jellyfin">Jellyfin über WireGuard</string>
@@ -1597,8 +1525,6 @@
     <string name="photos_folders">Ordner</string>
     <string name="photos_back">Zurück</string>
     <string name="photos_sort_date">Datum</string>
-    <string name="photos_sort_date_desc">Neueste zuerst</string>
-    <string name="photos_sort_date_asc">Älteste zuerst</string>
     <string name="photos_sort_name">Name</string>
     <string name="photos_loading">Fotos werden geladen…</string>
     <string name="photos_error">Fotos konnten nicht geladen werden. Verbindung prüfen und erneut versuchen.</string>
@@ -1763,8 +1689,6 @@
     <string name="next_up_starts_in_short">Start in %1$d s</string>
     <string name="next_up_confirm">Zum Weiterschauen bestätigen</string>
     <string name="next_up_episode_starts_in">Nächste Folge startet in %1$d s</string>
-    <string name="next_up_item_starts_in">Nächster Titel startet in %1$d s</string>
-    <string name="next_up_runtime_minutes">%1$d Min.</string>
     <string name="sleep_prompt_title">Sleep-Timer</string>
     <string name="sleep_prompt_message">Die Wiedergabe ist pausiert und stoppt in %1$d s, wenn du nicht fortfährst.</string>
     <string name="sleep_prompt_continue">Weiterschauen</string>
@@ -1800,7 +1724,6 @@
     <string name="renderer_prompt_play">Abspielen</string>
     <string name="renderer_prompt_always">Immer von diesem Absender</string>
     <string name="renderer_prompt_deny">Ablehnen</string>
-    <string name="renderer_settings_title">Von anderen Apps empfangen (DLNA)</string>
     <string name="renderer_settings_hint">Apps wie BubbleUPnP oder VLC können an diesen Fernseher senden.</string>
     <string name="renderer_enabled">Im Netzwerk als Abspielgerät anbieten</string>
     <string name="renderer_enabled_hint">Nur im Heimnetz sichtbar.</string>
@@ -1894,7 +1817,6 @@
     <string name="settings_image_filters_in_player">Bildfilter stellst du im Player unter Wiedergabeeinstellungen ein.</string>
     <string name="nav_sync_title">Menütöne synchronisieren</string>
     <string name="nav_sync_hint">Klänge und Lautstärke übertragen.</string>
-    <string name="nav_sync_connecting">Verbindung wird hergestellt. Öffne Ambient TV auf beiden Geräten im selben Netzwerk.</string>
     <string name="nav_sync_update">Das Zielgerät meldet noch keine Unterstützung. Öffne Ambient TV dort und aktualisiere bei Bedarf beide Geräte.</string>
     <string name="subtitle_full_on_foreign_audio">Vollständige Untertitel bei fremdsprachigem Audio</string>
     <string name="subtitle_full_on_foreign_audio_hint">Bei Ton in fremder Sprache.</string>
@@ -1965,7 +1887,6 @@
     <string name="iptv_empty">Noch keine Wiedergabeliste.</string>
     <string name="iptv_add">Wiedergabeliste hinzufügen</string>
     <string name="iptv_edit">Wiedergabeliste bearbeiten</string>
-    <string name="iptv_privacy_hint">Wird verschlüsselt gespeichert.</string>
     <string name="iptv_playlist_url">Adresse der Wiedergabeliste (M3U, http/https)</string>
     <string name="iptv_epg_url">Adresse des Programmführers (XMLTV, optional)</string>
     <string name="iptv_epg_hint">Leer = Programmführer aus der Senderliste.</string>
@@ -1996,8 +1917,6 @@
     <string name="reminder_removed">Erinnerung entfernt</string>
     <string name="reminder_channel">Erinnerungen an Sendungen</string>
     <string name="reminder_title">Gleich: %1$s</string>
-    <string name="reminder_switch">Umschalten</string>
-    <string name="reminder_dismiss">Schließen</string>
     <string name="player_record_failed">Aufnahme konnte nicht angelegt werden. Prüfe die Aufnahmeberechtigung und den TV-Server.</string>
     <string name="live_direct_record">Direktaufnahme aktivieren</string>
     <string name="live_direct_record_hint">Schaltet die Aufnahmeaktionen im Player frei</string>
@@ -2088,12 +2007,10 @@
     <string name="renderer_render_resolution_auto">Auto</string>
     <string name="renderer_render_resolution_panel">Bildschirmauflösung</string>
     <string name="renderer_render_resolution_ui">Oberflächenauflösung</string>
-    <string name="renderer_render_resolution_hint">Bildfilter in voller 4K-Auflösung. Ab dem nächsten Start.</string>
     <string name="renderer_sdr_curve">SDR-Kurve</string>
     <string name="renderer_sdr_curve_auto">Auto</string>
     <string name="renderer_sdr_curve_gamma22">Gamma 2.2</string>
     <string name="renderer_sdr_curve_bt1886">BT.1886</string>
-    <string name="renderer_sdr_curve_hint">Helligkeit dunkler Bereiche. Automatisch passt meist.</string>
     <string name="renderer_sdr_curve_auto_legacy">Automatisch erkennt den HDR-Modus erst ab Android 14. Darunter bei blassem Bild Gamma 2.2 wählen.</string>
     <string name="player_nerd_render_resolution">Renderauflösung</string>
     <string name="player_nerd_sdr_curve">SDR-Kurve / Surface</string>
@@ -2158,7 +2075,6 @@
     <string name="settings_clock_weather_motion_hint">Wetteränderungen weich überblenden; im Sparmodus automatisch deaktiviert.</string>
     <string name="settings_clock_end_time">Endzeit im Player</string>
     <string name="settings_clock_end_time_hint">Zeigt „Endet um …“ neben der Restzeit.</string>
-    <string name="subtitle_look_title">Aussehen</string>
     <string name="subtitle_look_hint">Text-Untertitel in allen Playern. ASS/SSA behalten ihren eigenen Stil.</string>
     <string name="subtitle_look_size">Größe</string>
     <string name="subtitle_look_size_small">Klein</string>
@@ -2240,7 +2156,6 @@
     <string name="player_teletext_subtitle_page">Tafel %1$d</string>
     <string name="player_teletext_hearing">für Hörgeschädigte</string>
     <string name="player_teletext_pages">Seiten</string>
-    <string name="player_teletext_index">Index</string>
     <string name="player_teletext_mix">Transparent</string>
     <string name="player_teletext_page">Seite %1$d</string>
     <string name="player_teletext_page_previous">Vorherige Seite</string>
@@ -2257,7 +2172,6 @@
     <string name="player_hbbtv">Rote Taste (HbbTV)</string>
     <string name="player_hbbtv_open">Öffnen</string>
     <string name="player_hbbtv_consent">HbbTV-Angebote kommen direkt vom Sender aus dem Internet. Dabei können der Sender und seine Dienstleister Nutzungsdaten erfassen (z. B. Sender, Uhrzeit, IP-Adresse). Die Funktion ist experimentell: Nicht jedes Angebot funktioniert vollständig. Halte Zurück gedrückt, um die Bedienleiste zu öffnen. Dort kannst du HbbTV schließen.</string>
-    <string name="player_hbbtv_close_hint">Zurück halten: Bedienung</string>
     <string name="player_hbbtv_controls">Bedienung</string>
     <string name="player_hbbtv_controls_hint">Zurück halten: Bedienung · Kurz drücken: im Angebot zurück</string>
     <string name="player_hbbtv_back_to_page">Zurück im Angebot</string>
@@ -2295,7 +2209,6 @@
     <string name="radio_no_recent">Noch keine zuletzt gehörten Sender</string>
     <string name="radio_no_search_results">Keine passenden Sender gefunden</string>
     <string name="radio_error">Radio Browser ist derzeit nicht erreichbar.</string>
-    <string name="radio_load_more">Mehr laden</string>
     <string name="radio_favorites">Favoriten</string>
     <string name="radio_favorite">Favorit</string>
     <string name="radio_recent">Zuletzt gehört</string>
@@ -2325,7 +2238,6 @@
     <string name="settings_page_telegram_hint">Medien, Kanäle und YouTube-Links aus deinem Telegram-Konto anzeigen.</string>
     <string name="settings_telegram_enable">Monogram aktivieren</string>
     <string name="settings_telegram_native_missing">Monogram ist in dieser App-Version nicht verfügbar. Für die Anmeldung und Kanäle wird eine App-Version mit Monogram benötigt.</string>
-    <string name="settings_telegram_notice">Monogram-Medien werden geladen …</string>
     <string name="telegram_recent">Neue Medien</string>
     <string name="telegram_channels">Kanäle</string>
     <string name="telegram_videos">Videos</string>
@@ -2348,7 +2260,6 @@
     <string name="monogram_qr_pending">Warte auf die Bestätigung am Handy …</string>
     <string name="monogram_search_loaded">Geladene Monogram-Medien durchsuchen</string>
     <string name="monogram_resend_code">Anmeldecode erneut senden</string>
-    <string name="monogram_post_detail">Monogram-Beitrag</string>
     <string name="monogram_post_text">Beitragstext</string>
     <string name="monogram_open_photo">Foto öffnen</string>
     <string name="monogram_open_youtube">In SmartTube öffnen</string>
@@ -2424,7 +2335,6 @@
     <string name="input_mapping_controller">Controller</string>
     <string name="input_mapping_remote">Fernbedienung</string>
     <string name="input_mapping_keyboard">Tastatur</string>
-    <string name="input_mapping_press_type">Tastendruck</string>
     <string name="input_mapping_short">Kurz drücken</string>
     <string name="input_mapping_long">Gedrückt halten</string>
     <string name="input_mapping_select_key">Taste auswählen und Funktion zuweisen.</string>
@@ -2440,7 +2350,6 @@
     <string name="input_mapping_core">Emulator</string>
     <string name="input_mapping_game">Aktuelles Spiel</string>
     <string name="input_mapping_no_game">Für eine eigene Spielbelegung zuerst ein Spiel starten.</string>
-    <string name="input_mapping_inherit">Vom übergeordneten Profil übernehmen</string>
     <string name="input_mapping_reset_scope">Dieses Profil zurücksetzen</string>
     <string name="input_mapping_console_preview">Spielcontroller: %1$s</string>
     <string name="input_mapping_attached_preview">Eingabegerät: %1$s</string>
@@ -2459,7 +2368,6 @@
 
     <string name="game_library_title">Spiele</string>
     <string name="game_library_settings_entry">Spieleordner und Quellen verwalten</string>
-    <string name="game_library_settings_entry_hint">Spieleordner hinzufügen, einlesen oder entfernen.</string>
     <string name="game_library_manage">Spielebibliothek</string>
     <string name="game_library_count">%1$d Spiele</string>
     <string name="game_library_all">Alle Spiele</string>
@@ -2471,8 +2379,6 @@
     <string name="game_library_select_system">Ordner einem Retro-System zuweisen</string>
     <string name="game_library_auto">System automatisch erkennen</string>
     <string name="game_library_add_local">Lokalen oder USB-Ordner hinzufügen</string>
-    <string name="game_library_existing_sources">Vorhandene Dateiquellen</string>
-    <string name="game_library_assigned">Zugewiesene Spieleordner</string>
     <string name="game_library_add_network_hint">Für Spiele auf einem vorhandenen Server kannst du dessen Dateiquelle verwenden.</string>
     <string name="game_library_use_folder">Diesen Ordner verwenden</string>
     <string name="game_library_wake">Server wecken</string>
@@ -2487,10 +2393,7 @@
     <string name="game_library_show_in_files">Auch in Dateien anzeigen</string>
     <string name="game_library_source_files_games">Dateien + Spiele</string>
     <string name="game_library_source_games_only">Nur Spiele</string>
-    <string name="game_library_edit_title">Spiel umbenennen</string>
     <string name="game_library_dat_system">Retro-System für diese DAT-Datei auswählen</string>
-    <string name="game_library_custom_title">Angezeigter Titel</string>
-    <string name="game_library_name_hint">Leer lassen, um den ursprünglichen Titel zu verwenden.</string>
     <string name="game_library_sort_name">Spieletitel</string>
     <string name="game_library_sort_system">Retro-System</string>
     <string name="game_library_sort_recent">Zuletzt gespielt</string>
@@ -2513,7 +2416,6 @@
     <string name="settings_vlc_hdr_gpu_unavailable">Die experimentelle HDR-Ausgabe benötigt Android 14 oder neuer und kompatible Vulkan-Hardware.</string>
     <string name="games_core_source_citra_jit">Citra ARM64 JIT</string>
     <string name="games_core_source_yabause_jit">Yabause ARM64 JIT</string>
-    <string name="games_core_source_jit_hint">Experimentelle ARM64-Version mit dynamischer Codeübersetzung. Ist keine signierte Version verfügbar, wird der optimierte Core verwendet.</string>
     <string name="game_view_cover">Cover</string>
     <string name="game_view_cover_list">Cover-Liste</string>
     <string name="game_view_cover_info">Cover-Info-Liste</string>

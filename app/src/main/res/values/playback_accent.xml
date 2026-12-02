@@ -12,7 +12,6 @@
     <string name="settings_dual_accent">Separate playback color</string>
     <string name="settings_dual_accent_hint">Use a second color for playback status and progress. Off: everything uses the main color.</string>
     <string name="settings_accent_style">Accent style</string>
-    <string name="settings_accent_style_hint">Styles focus, buttons, card badges, poster overlays, playback progress and scrollbars.</string>
     <string name="settings_accent_style_satin">Satin</string>
     <string name="settings_accent_style_glass">Glass</string>
     <string name="settings_accent_style_glow">Glow</string>

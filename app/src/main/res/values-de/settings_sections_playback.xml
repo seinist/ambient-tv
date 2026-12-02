@@ -11,7 +11,6 @@
     <string name="settings_playback_section_controls">Bedienung</string>
     <string name="settings_playback_section_streaming">Streaming &amp; Puffer</string>
     <string name="settings_playback_section_renderer">Renderer &amp; Ausgabe</string>
-    <string name="settings_playback_section_audio_defaults">Globale Audio-Vorgaben</string>
     <string name="settings_playback_section_device_profile">Gerät &amp; Profil</string>
     <string name="settings_playback_section_profile_scope">Profil &amp; Geltungsbereich</string>
     <string name="settings_playback_section_audio_output">Ausgabe &amp; Kanäle</string>

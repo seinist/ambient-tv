@@ -429,20 +429,6 @@ class SectionViewModel @Inject constructor(
         rebuild()
     }
 
-    fun cycleSort() {
-        val values = SectionSort.entries
-        val next = values[(values.indexOf(sort()).coerceAtLeast(0) + 1) % values.size]
-        setSort(next)
-    }
-
-    fun toggleViewMode() {
-        val modes = SELECTABLE_VIEW_MODES
-        val current = viewMode()
-        val next = modes[(modes.indexOf(current).coerceAtLeast(0) + 1) % modes.size]
-        preferences.setSectionViewMode(stateKey(), next.name)
-        rebuild()
-    }
-
     fun selectLetter(letter: Char?) {
         if (!scopeCurrent()) {
             load(force = false)

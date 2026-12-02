@@ -22,7 +22,6 @@
     <string name="image_mpv_hdr_passthrough">Bei HDR wirken Schärfen, Debanding und einzelne Skalierer.</string>
     <string name="player_output_hdr_gpu_no_effects">Ohne passende Filter geht HDR direkt an den Fernseher.</string>
     <string name="settings_mpv_hdr_gpu_direct_hint">HDR wird bei gewähltem Filter über die GPU verarbeitet. Mit direkter Ausgabe wird HDR ohne Bildfilter ausgegeben.</string>
-    <string name="image_mpv_hdr_shader_hint">Bei HDR wirken nur Schärfen, Debanding und einzelne Skalierer.</string>
     <string name="player_output_hdr_gpu_surface_unverifiable">HDR wird ohne GPU-Bildverarbeitung ausgegeben.</string>
     <string name="settings_mpv_zero_copy_locked">Zero-Copy ist bei einer früheren Wiedergabe fehlgeschlagen und für betroffene Videos vorübergehend deaktiviert.</string>
     <string name="settings_mpv_zero_copy_reset">Sperre aufheben</string>

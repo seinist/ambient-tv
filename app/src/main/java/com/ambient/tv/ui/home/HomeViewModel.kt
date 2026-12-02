@@ -260,7 +260,6 @@ class HomeViewModel @Inject constructor(
     private val _overviewViewMode = MutableStateFlow(HomeRowDefinition.DISPLAY_POSTER)
     /** Poster, landscape or list for the open system overview. Unused on the app home screen. */
     val overviewViewMode: StateFlow<String> = _overviewViewMode.asStateFlow()
-    private var homeEntranceAnimationConsumed = false
     private var jellyfinCollectionJob: Job? = null
     private var embyCollectionJob: Job? = null
     private var loadJob: Job? = null
@@ -333,17 +332,7 @@ class HomeViewModel @Inject constructor(
     private var tvPreviewComplete = false
     private var tvPreviewScope: String? = null
     private val savedTvSourceIds = mutableSetOf<String>()
-    private var tvRetryJob: Job? = null
 
-    fun retrySavedLiveSources() {
-        if (tvRetryJob?.isActive == true) return
-        val sources = (_uiState.value as? HomeUiState.Loaded)?.savedLiveSources?.keys.orEmpty()
-        if (sources.isEmpty()) return
-        tvRetryJob = viewModelScope.launch {
-            sources.map { source -> async { playbackAvailability.retryLive(source) } }.awaitAll()
-            startTvPreview()
-        }
-    }
     private var activeFocusKnown = false
     private var activeFocusedRatingKey: String? = null
     private var activeFocusedRowId: String? = null
@@ -754,12 +743,6 @@ class HomeViewModel @Inject constructor(
                     wasOnline = online
                 }
         }
-    }
-
-    fun consumeHomeEntranceAnimation(): Boolean {
-        if (homeEntranceAnimationConsumed) return false
-        homeEntranceAnimationConsumed = true
-        return true
     }
 
     /** The entry hook expires caches first; adopt this page's context before starting any reads. */
@@ -3178,10 +3161,6 @@ class HomeViewModel @Inject constructor(
         const val EMBY_HOME_PREVIEW_LIMIT = 48
         const val EMBY_HOME_RELEASE_PREVIEW_LIMIT = 32
         const val MAX_COLLECTION_ROWS = 6
-        const val PREFETCH_ITEMS_PER_ROW = 4
-        const val PREFETCH_TOTAL_LIMIT = 12
-        const val LIVE_TV_PREFETCH_TOTAL_LIMIT = 12
-        const val LIVE_TV_PREFETCH_SIZE = 160
         /** Parallel Home metadata fetches (section/ranked/hubs) across backends. */
         const val HOME_LIVE_TV_LIMIT = 12
     }

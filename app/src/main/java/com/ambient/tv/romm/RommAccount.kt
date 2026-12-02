@@ -126,19 +126,6 @@ class RommAccountStore @Inject constructor(
         revision.value++
     }
 
-    /**
-     * A new address. The sign-in belongs to the old server: it is dropped, so a token or a password is
-     * never sent to another host.
-     */
-    fun setServerUrl(value: String) {
-        if (RommKeys.sameAddress(value, preferences.rommServerUrl)) return
-        tokens.rommToken = null
-        tokens.rommPassword = null
-        preferences.rommAuthMode = ""
-        preferences.rommServerUrl = value.trim()
-        revision.value++
-    }
-
     /** Stores a verified sign-in. */
     fun signedIn(baseUrl: HttpUrl, auth: RommAuth, username: String, version: String) {
         preferences.rommServerUrl = baseUrl.toString().trimEnd('/')

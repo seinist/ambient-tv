@@ -10,7 +10,6 @@
     <string name="vulkan_mpv_api">Die Grafik unterstützt diese MPV-Ausgabe nicht.</string>
     <string name="vulkan_decode_unavailable">Auf diesem Gerät nicht verfügbar.</string>
     <string name="vulkan_decoder_hint">Vulkan-Video braucht die Ausgabe Automatisch oder Vulkan.</string>
-    <string name="vulkan_auto_hint">Direkte Ausgabe, bis Bildfilter nötig sind.</string>
     <string name="vulkan_mpv_output">MPV-Videoausgabe</string>
     <string name="renderer_output_direct">Android (direkt)</string>
     <string name="renderer_output_android">Android-Ausgabe (Surface / OpenGL ES)</string>
@@ -18,7 +17,6 @@
     <string name="renderer_output_vulkan">Vulkan</string>
     <string name="renderer_decoder_mediacodec">MediaCodec (Hardware)</string>
     <string name="renderer_decoder_vulkan">Vulkan Video (Hardware)</string>
-    <string name="renderer_mpv_output_hint">Direkt zeigt das Bild ohne Filter; OpenGL und Vulkan erlauben Bildbearbeitung.</string>
     <string name="renderer_vlc_output_hint">Wähle zwischen Android-Ausgabe und Vulkan.</string>
     <string name="renderer_media3_hint">Media3 hat keine Vulkan-Ausgabe.</string>
     <string name="renderer_test_title">Vulkan-Prüfung · ausgewählter Player</string>
@@ -53,6 +51,4 @@
     <string name="vulkan_probe_failed">Native Geräteprüfung fehlt oder ist fehlgeschlagen · Unterstützung unbekannt</string>
     <string name="vulkan_device_creation_failed">Der Treiber konnte das benötigte Vulkan-Gerät nicht erstellen</string>
     <string name="vulkan_missing_host_query">Der Grafiktreiber unterstützt MPV hier nicht.</string>
-    <string name="renderer_mpv_output_basic_hint">Direkt zeigt das Bild ohne Filter; OpenGL erlaubt Bildbearbeitung.</string>
-    <string name="renderer_vlc_output_basic_hint">Android verwendet die normale Bildausgabe.</string>
 </resources>

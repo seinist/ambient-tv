@@ -470,5 +470,3 @@ internal fun VlcPlayerContent(
     }
     }
 }
-
-private fun formatVlcPlexDuration(ms: Long): String = com.ambient.tv.ui.common.formatPlaybackClock(ms)

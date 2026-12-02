@@ -314,9 +314,6 @@ object DisplayRefreshRateMatcher {
         window.attributes = params
     }
 
-    @Deprecated("Use restoreMode with the mode captured at playback start")
-    fun clearPreference(activity: Activity?) = restoreMode(activity, null)
-
     private fun findMode(activity: Activity?, key: String): SupportedDisplayMode? {
         if (key == "system") return null
         val display = activity?.let(::getDisplayCompat) ?: return null
