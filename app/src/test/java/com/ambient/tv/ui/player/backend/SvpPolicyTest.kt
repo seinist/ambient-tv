@@ -20,6 +20,28 @@ class SvpPolicyTest {
         assertFalse(svpMpvHdrResident(null, "vulkan"))
     }
 
+    @Test fun qualityProbeVerdictSurvivesOnlyEditsTheProbeDoesNotSee() {
+        val svp = com.ambient.tv.data.local.SvpOptions()
+        val quality = MpvImageOptions(svpMode = "quality", svp = svp)
+        // Detail values are dropped by svpProbeOptions: the probe filter would be identical.
+        for (edited in listOf(svp.copy(artifacts = 3), svp.copy(scene = 1), svp.copy(algorithm = 13),
+            svp.copy(block = 8), svp.copy(overlap = 3), svp.copy(pel = 2), svp.copy(search = 3))) {
+            assertEquals(svpProbeOptions(svp), svpProbeOptions(edited))
+            assertTrue(mpvSvpQualityProbeStillValid(quality, quality.copy(svp = edited)))
+        }
+        // Everything the probe runs with needs a new probe.
+        for (edited in listOf(svp.copy(rateDivisor = 2), svp.copy(backend = 1), svp.copy(threads = 2),
+            svp.copy(maxHeight = 2160), svp.copy(filmOnly = false), svp.copy(hardwareResident = true),
+            svp.copy(hdrTwoPass = true))) {
+            assertFalse(mpvSvpQualityProbeStillValid(quality, quality.copy(svp = edited)))
+        }
+        assertFalse(mpvSvpQualityProbeStillValid(quality, quality.copy(frameTransport = "copy")))
+        // A mode change always probes again, in both directions.
+        assertFalse(mpvSvpQualityProbeStillValid(quality.copy(svpMode = "light"), quality))
+        assertFalse(mpvSvpQualityProbeStillValid(quality, quality.copy(svpMode = "balanced")))
+        assertFalse(mpvSvpQualityProbeStillValid(quality.copy(svpMode = "off"), quality.copy(svpMode = "off")))
+    }
+
     @Test fun adaptiveIsExplicitAndReachesBothNativePlayers() {
         assertEquals("light", MpvImageOptions(svpMode = "auto").normalized().svpMode)
         assertEquals("adaptive", MpvImageOptions(svpMode = "adaptive").normalized().svpMode)
