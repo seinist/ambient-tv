@@ -678,6 +678,17 @@ tasks.configureEach {
     }
 }
 
+// Opt-in Compose compiler reports for UI performance work: which composables are skippable and
+// which parameters are unstable. Off by default, so normal and CI builds are unchanged.
+//   ./gradlew :app:compileReleaseKotlin -PCOMPOSE_REPORTS=true
+// writes *-composables.txt, *-classes.txt and *-module.json to app/build/compose_compiler/.
+if (providers.gradleProperty("COMPOSE_REPORTS").orNull == "true") {
+    composeCompiler {
+        reportsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+        metricsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
