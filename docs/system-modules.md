@@ -99,6 +99,23 @@ Every screen asks `MoonlightFeature` instead of the build flags:
 
 Paired hosts stay stored while the engine is absent; they are only not shown.
 
+### Vulkan Slang runtime: where it becomes visible
+
+Engine: `liblibrashader_capi.so`, only in builds with `LIBRASHADER_NATIVE=1`.
+The shader presets stay in the APK. The game renderer opens the library by
+name; `GameShaderRuntime.prepare()` loads a selected package before a game view
+is created so that this open finds the package's copy.
+
+`GameShaderRuntime.nativeAvailable` replaces the build flag in the game player
+(eight places: native presentation for software and GLES cores, native-only
+presets and transfers) and in the credits under About. Absent engine in a
+Modular build: the player behaves exactly like a build without the runtime,
+which is an existing configuration (`SKIP_LIBRASHADER_NATIVE=1`).
+
+Open: `prepare()` verifies the package on the thread that creates the game
+view; and that the renderer's open-by-name picks up a library loaded from the
+package folder is the documented linker behaviour but not device-tested.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of

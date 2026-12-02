@@ -398,10 +398,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // of the core's graphics API and any live direct-transport changes.
     val sessionOutputRenderer = remember(session) { settings.presentationRenderer(core) }
     val softwareNativeOutput = remember(session) {
-        !session.vulkan && settings.softwareNativePresentation(core, BuildConfig.LIBRASHADER_NATIVE)
+        !session.vulkan && settings.softwareNativePresentation(core, com.ambient.tv.games.GameShaderRuntime.nativeAvailable)
     }
     val glesNativeOutput = remember(session) {
-        settings.glesNativePresentation(core, session.vulkan, BuildConfig.LIBRASHADER_NATIVE)
+        settings.glesNativePresentation(core, session.vulkan, com.ambient.tv.games.GameShaderRuntime.nativeAvailable)
     }
     // Pixel-format negotiation and the matching GLES conversion are fixed at
     // core startup. Live frame-transport changes may change the copying path,
@@ -429,7 +429,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Extract and verify only the selected, eligible built-in preset off the UI thread.
     // Key the result to the request so a previous shader can never be presented as the new one.
     val nativeSlangRequest = shader.takeIf {
-        BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible && effect == null &&
+        com.ambient.tv.games.GameShaderRuntime.nativeAvailable && nativeOutputEligible && effect == null &&
             (!GameRetroShaders.isCustom(shader) || kotlin.math.abs(shaderIntensity - 1f) < 0.0001f) &&
             GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer, frontendNativeOutput)
     }
@@ -440,7 +440,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         GameVulkanTransferMode.SCRGB_LINEAR -> "scrgb"
     }
     val nativePackRequest = selectedPack?.takeIf {
-        BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible && effect == null &&
+        com.ambient.tv.games.GameShaderRuntime.nativeAvailable && nativeOutputEligible && effect == null &&
             selectedPackConfig != null &&
             selectedPackDigest != null && !selectedPackPending
     }
@@ -701,6 +701,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         LibretroDroid.setSoftwareVulkanOutputEnabled(frontendNativeOutput)
         LibretroDroid.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
         LibretroDroid.resetSoftwareFramebufferStatus()
+        com.ambient.tv.games.GameShaderRuntime.prepare()
         GLRetroView(context, GLRetroViewData(context).apply {
             coreFilePath = session.coreFile.absolutePath
             if (game.direct) {
@@ -2381,7 +2382,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             GamePanelHeading(stringResource(R.string.game_picture_output))
                             GamePresentationRenderer.entries.forEach { choice ->
                                 val available = choice != GamePresentationRenderer.VULKAN ||
-                                    session.vulkan || BuildConfig.LIBRASHADER_NATIVE
+                                    session.vulkan || com.ambient.tv.games.GameShaderRuntime.nativeAvailable
                                 GamePanelChoice(
                                     text = stringResource(choice.titleRes),
                                     subtitle = stringResource(if (available) R.string.game_picture_output_hint
@@ -2493,7 +2494,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 shader = shader,
                                 selectedPack = selectedPack,
                                 installedPresets = installedShaders.filter {
-                                    !it.nativeOnly || (BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible &&
+                                    !it.nativeOnly || (com.ambient.tv.games.GameShaderRuntime.nativeAvailable && nativeOutputEligible &&
                                         packTransfer in it.nativeTransfers) || it.selection == selectedPack
                                 },
                                 onShaderSelected = { choice ->
@@ -2513,7 +2514,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             // next to a selected Vulkan-capable pack. Never arm WSI merely
                             // because a filter was downloaded or selected from a backup.
                             if (activeExternal != null && nativeOutputEligible &&
-                                BuildConfig.LIBRASHADER_NATIVE && packTransfer in activeExternal.nativeTransfers) {
+                                com.ambient.tv.games.GameShaderRuntime.nativeAvailable && packTransfer in activeExternal.nativeTransfers) {
                                 val transferSupported = nativeSourceContract.supports(nativeTransfer) &&
                                     GameVulkanTransferGate.supported(nativeTransfer, displayHdr, vulkanSurfaceFormats)
                                 if (nativeSlangPending) {
@@ -2638,7 +2639,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GameHdrToneMap.entries.filter {
                                     if (!core.hardware) GameVulkanTransferGate.softwareInputChoiceAvailable(
                                         it, toneMap,
-                                        settings.softwareNativePresentation(core, BuildConfig.LIBRASHADER_NATIVE),
+                                        settings.softwareNativePresentation(core, com.ambient.tv.games.GameShaderRuntime.nativeAvailable),
                                         displayHdr,
                                     ) else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
                                 }.forEach { choice ->

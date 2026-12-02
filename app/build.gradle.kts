@@ -175,7 +175,7 @@ val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular")) { "MODULE_PACKAGING=$modulePackaging is unknown; use \"full\" or \"modular\"" }
-val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify", "moonlight") else emptyList()
+val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify", "moonlight", "shaders") else emptyList()
 // Local testing only: ./build.sh release-modular signs the engine packages it builds with a key
 // that exists only on that machine, and the Modular APK of the same run accepts exactly that key
 // instead of the release key. Never in CI, never in a Full build.
@@ -597,7 +597,7 @@ android {
             val includeNativeSlang = providers.gradleProperty("LIBRASHADER_NATIVE")
                 .orElse(providers.environmentVariable("LIBRASHADER_NATIVE"))
                 .orElse("0").get() == "1"
-            if (!includeNativeSlang) excludes += "**/liblibrashader_capi.so"
+            if (!includeNativeSlang || "shaders" in externalModules) excludes += "**/liblibrashader_capi.so"
 
             // AGP's llvm-strip rejects these prebuilt ELFs and would keep their debug info.
             // The release strip below still runs llvm-strip --strip-unneeded on every .so.

@@ -1298,8 +1298,17 @@ package_engine_packages() {
         local moonlight="$ROOT_DIR/third_party/moonlight-android/app/protocol-only-assets/moonlight-licenses"
         package_one moonlight MOONLIGHT_INTERFACE "$moonlight"/*.txt "$moonlight"/native-artifacts.git-blobs
     fi
+    if [[ "${LIBRASHADER_NATIVE:-0}" == 1 ]]; then
+        if [[ -n "${SHADERS_ENGINE_LICENSES:-}" ]]; then
+            # shellcheck disable=SC2086
+            package_one shaders SHADERS_INTERFACE $SHADERS_ENGINE_LICENSES
+        else
+            package_one shaders SHADERS_INTERFACE "$ROOT_DIR"/third_party/.librashader-src/LICENSE* \
+                "$ROOT_DIR"/third_party/.librashader-src/COPYING*
+        fi
+    fi
     [[ "$packaged" == 1 ]] ||
-        log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1); nothing packaged."
+        log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1, Slang runtime); nothing packaged."
 }
 
 # Modular build: first the unchanged Full APKs and, cut out of them, the engine packages; then the

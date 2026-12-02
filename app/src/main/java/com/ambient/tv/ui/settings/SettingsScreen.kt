@@ -1862,7 +1862,8 @@ private fun aboutGameComponents(): List<AboutComponent> {
             "RetroAchievements / GitHub", BuildConfig.RCHEEVOS_REF.shortRef()).takeIf { libretro },
         AboutComponent("SL", "librashader", BuildConfig.LIBRASHADER_VERSION, R.string.settings_about_role_librashader,
             "SnowflakePowered/librashader / GitHub", BuildConfig.LIBRASHADER_REF.shortRef())
-            .takeIf { BuildConfig.LIBRASHADER_NATIVE && shipsNativeLibrary("librashader_capi") },
+            .takeIf { com.ambient.tv.games.GameShaderRuntime.nativeAvailable && (shipsNativeLibrary("librashader_capi") ||
+                com.ambient.tv.modules.SystemModuleAvailability.external(com.ambient.tv.modules.SystemModule.SHADERS)) },
     )
 }
 

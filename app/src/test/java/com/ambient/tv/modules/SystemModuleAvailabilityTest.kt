@@ -148,4 +148,8 @@ class SystemModuleAvailabilityTest {
         assertEquals(com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE, com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable)
         assertEquals(com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL, com.ambient.tv.moonlight.MoonlightFeature.setupAvailable)
     }
+
+    @Test fun shaderRuntimeQuestionEqualsTheBuildFlagInTheFullBuild() {
+        assertEquals(com.ambient.tv.BuildConfig.LIBRASHADER_NATIVE, com.ambient.tv.games.GameShaderRuntime.nativeAvailable)
+    }
 }

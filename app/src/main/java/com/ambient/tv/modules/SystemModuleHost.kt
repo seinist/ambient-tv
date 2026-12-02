@@ -30,6 +30,8 @@ internal object SystemModuleHost {
     const val SPOTIFY_INTERFACE = 1
     /** JNI between MoonBridge and libmoonlight-core.so (including the Ambient TV patches). */
     const val MOONLIGHT_INTERFACE = 1
+    /** librashader's C API as the game renderer uses it (scripts/native_libretro_vulkan/librashader.h). */
+    const val SHADERS_INTERFACE = 1
     @Volatile private var app: Context? = null
 
     // Only engines with a migrated first-load path are exposed. More contracts
@@ -50,6 +52,13 @@ internal object SystemModuleHost {
             hostLibraries = emptySet(),
             bundledOverrides = setOf("libmoonlight-core.so"),
             hostInterface = MOONLIGHT_INTERFACE,
+        ))
+        // The Vulkan Slang runtime: one library the game renderer opens by name. Presets stay in the APK.
+        if (BuildConfig.LIBRASHADER_NATIVE) put(SystemModule.SHADERS, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("liblibrashader_capi.so"),
+            hostLibraries = emptySet(),
+            bundledOverrides = setOf("liblibrashader_capi.so"),
+            hostInterface = SHADERS_INTERFACE,
         ))
     }
     val supported: Set<SystemModule> get() = contracts.keys
