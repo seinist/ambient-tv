@@ -1,7 +1,6 @@
 package com.ambient.tv.ui.settings
 
 import android.content.ClipData
-import android.widget.Toast
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.rememberScrollState
@@ -94,7 +93,6 @@ internal fun DiagnosticLogViewer(
     val detailFocus = remember { FocusRequester() }
     val detailScroll = rememberScrollState()
     val clipboard = LocalClipboard.current
-    val context = LocalContext.current
     var focusedEntryKey by remember { mutableStateOf<String?>(null) }
     var refreshGeneration by remember { mutableIntStateOf(0) }
     val scroll = rememberLazyListState()
@@ -200,7 +198,10 @@ internal fun DiagnosticLogViewer(
                                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, entry.copyText())))
                             }.onFailure { if (it is CancellationException) throw it }
                                 .onSuccess {
-                                    Toast.makeText(context, R.string.diagnostics_viewer_copied, Toast.LENGTH_SHORT).show()
+                                    com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                                        key = "diagnostics-copied", message = R.string.diagnostics_viewer_copied,
+                                        phase = com.ambient.tv.notifications.NoticePhase.SUCCESS, kind = com.ambient.tv.notifications.NoticeKind.SETTINGS,
+                                    ))
                                 }
                         }
                     },

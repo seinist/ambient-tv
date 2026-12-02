@@ -2216,10 +2216,11 @@ class HomeViewModel @Inject constructor(
                     }.awaitAll()
                 }
                 // The rows stay on their cached state: say why instead of failing silently.
-                if (floodSeconds > 0 && generation == telegramRowsGeneration) android.widget.Toast.makeText(
-                    context, context.getString(com.ambient.tv.R.string.monogram_error_flood_wait, floodSeconds),
-                    android.widget.Toast.LENGTH_LONG,
-                ).show()
+                if (floodSeconds > 0 && generation == telegramRowsGeneration) com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                    key = "telegram-flood-wait", message = com.ambient.tv.R.string.monogram_notice_flood_wait,
+                    phase = com.ambient.tv.notifications.NoticePhase.INFO, kind = com.ambient.tv.notifications.NoticeKind.LIBRARY,
+                    args = listOf(floodSeconds.toString()),
+                ))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
