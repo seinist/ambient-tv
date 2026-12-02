@@ -315,8 +315,11 @@ selection and `switchToVlcOrError`. The remaining direct switches now ask
 - Live TV: a stored VLC choice is reported as "unavailable", not as Dolby Vision
 - YouTube stream relay warm-up
 
-With VLC absent, playback therefore stays on the standard player or MPV; where
-neither can play a stream, the normal playback error appears.
+With VLC absent, MPV takes over the two roles VLC has as compatibility player:
+after a Media3 failure under "Auto" (`switchToVlcOrError`, with its own notice)
+and for PCM audio Media3 cannot decode. The Full build always uses VLC there,
+as before. Where neither MPV nor the standard player can play a stream, the
+normal playback error appears.
 
 ## Interface numbers instead of source fingerprints
 

@@ -1220,8 +1220,13 @@ class PlayerViewModel @Inject constructor(
             requested in setOf("auto", "media3") && audioPlan.mode == AudioOutputMode.DTS_CORE -> requested
             audioPlan.needsMpv && MpvBackendAvailability.isAvailable -> "mpv"
             audioPlan.mode == AudioOutputMode.PCM && !media3CanDecode &&
-                requested in setOf("auto", "media3") && appPreferences.audioSettings.currentForRoute(route.profile).localFallback != "off" &&
-                com.ambient.tv.ui.player.backend.VlcEngine.present -> "vlc"
+                requested in setOf("auto", "media3") && appPreferences.audioSettings.currentForRoute(route.profile).localFallback != "off" ->
+                // VLC, or MPV on an installation without the VLC engine; else the request stands.
+                when {
+                    com.ambient.tv.ui.player.backend.VlcEngine.present -> "vlc"
+                    MpvBackendAvailability.isAvailable -> "mpv"
+                    else -> requested
+                }
             else -> requested
         }
         Timber.i(
@@ -2006,15 +2011,24 @@ class PlayerViewModel @Inject constructor(
     private fun switchToVlcOrError(message: String) {
         val current = _uiState.value as? PlayerUiState.Ready
         if (current != null && tryLocalDolbyVisionFallback(current, current.startPositionMs, message)) return
-        if (current != null && requestedBackendKey == "auto" && current.playbackBackendKey != "vlc" &&
+        // The compatibility player after a Media3 failure: VLC, or MPV on an installation
+        // without the VLC engine (Modular build). Always VLC in the Full build.
+        val fallback = when {
+            com.ambient.tv.ui.player.backend.VlcEngine.present -> "vlc"
+            MpvBackendAvailability.isAvailable -> "mpv"
+            else -> null
+        }
+        if (current != null && fallback != null && requestedBackendKey == "auto" && current.playbackBackendKey != fallback &&
             !RendererCapabilityPolicy.nativeDolbyVisionAllowed(current.videoCodec, current.videoDynamicRange, current.videoProfile,
                 current.runtimeHdrStandard == HdrStandard.DOLBY_VISION, current.playbackMode == PlaybackMode.TRANSCODE) &&
-            RendererCapabilityPolicy.effectiveBackend("vlc", current.videoCodec, current.videoDynamicRange, current.videoProfile,
+            RendererCapabilityPolicy.effectiveBackend(fallback, current.videoCodec, current.videoDynamicRange, current.videoProfile,
                 detectedDolbyVision = current.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
-                videoTranscoded = current.playbackMode == PlaybackMode.TRANSCODE) == "vlc") {
-            Timber.w("Media3 playback failed; AUTO is switching to VLC: %s", message)
+                videoTranscoded = current.playbackMode == PlaybackMode.TRANSCODE) == fallback) {
+            Timber.w("Media3 playback failed; AUTO is switching to %s: %s", fallback, message)
             com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
-                "playback:backend-switch", R.string.notice_switched_to_vlc, kind = NoticeKind.PLAYBACK,
+                "playback:backend-switch",
+                if (fallback == "vlc") R.string.notice_switched_to_vlc else R.string.notice_switched_to_mpv,
+                kind = NoticeKind.PLAYBACK,
                 interruptPlayback = false,
             ))
             // Keep the engine clock so VLC does not reopen at the original startPositionMs.
@@ -2023,9 +2037,9 @@ class PlayerViewModel @Inject constructor(
                 current.startPositionMs, rendererZeroPositionReady(BackgroundPlaybackSession.activeHandle()),
             )
             _uiState.value = current.copy(
-                playbackBackendKey = "vlc",
+                playbackBackendKey = fallback,
                 startPositionMs = resumeMs,
-                playbackReason = "$message; VLC compatibility fallback",
+                playbackReason = "$message; ${fallback.uppercase()} compatibility fallback",
             )
         } else if (current != null && libraryVideoExpected(current.mediaType, current.videoCodec)) {
             terminalVideoFailure(current, message)

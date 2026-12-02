@@ -56,6 +56,7 @@
     <string name="notice_progress_not_saved">Fortsetzungspunkt nicht auf dem Server gespeichert</string>
     <string name="notice_watched_not_saved">Konnte auf dem Server nicht als gesehen markiert werden</string>
     <string name="notice_switched_to_vlc">Wiedergabe wechselt auf VLC</string>
+    <string name="notice_switched_to_mpv">Wiedergabe wechselt auf MPV</string>
     <string name="notice_vulkan_unavailable">Vulkan nicht verfügbar – Standard-Videoausgabe wird verwendet</string>
     <string name="notice_sleep_stopped">Sleep-Timer hat die Wiedergabe beendet</string>
     <string name="notice_stream_http_error">Wiedergabe beendet: Der Stream-Server antwortet mit HTTP %1$s</string>
