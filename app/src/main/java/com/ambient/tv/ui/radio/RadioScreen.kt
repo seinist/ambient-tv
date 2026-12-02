@@ -115,6 +115,7 @@ import com.ambient.tv.ui.common.LocalBrowseRightIndexFocus
 import com.ambient.tv.ui.common.pageFocusStage
 import com.ambient.tv.ui.common.PageFocusLevel
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.deviceDp
@@ -494,6 +495,9 @@ fun RadioScreen(
                 }
             }
 
+            // The page content takes the rest of the column; loaded stations and categories
+            // ease in over their skeleton instead of replacing it in a single frame.
+            Box(Modifier.weight(1f).fillMaxWidth().skeletonReveal(loading = requestedPagePending)) {
             when {
                 requestedPagePending -> RadioLoadingContent(
                     layout = state.requestedLoadingLayout(requestedSection),
@@ -717,6 +721,7 @@ fun RadioScreen(
                         )
                     }
                 }
+            }
             }
         }
 

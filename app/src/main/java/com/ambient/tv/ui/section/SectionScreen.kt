@@ -179,6 +179,7 @@ import com.ambient.tv.ui.common.handheldSwipeTabs
 import com.ambient.tv.ui.common.formatDuration
 import com.ambient.tv.ui.common.noSurfaceScale
 import com.ambient.tv.ui.common.rememberUhdScale
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.rememberArtworkAccent
 import com.ambient.tv.ui.theme.LocalAccentModeKey
 import com.ambient.tv.ui.common.transparentSurfaceColors
@@ -251,7 +252,8 @@ fun SectionScreen(
         if (uiState is SectionUiState.Loaded && contentUnconfirmed) listOf(source) else emptyList())
     Column(modifier = Modifier.fillMaxSize()) {
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalPageOfflineStatus provides sectionOfflineStatus) {
-    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    Box(modifier = Modifier.weight(1f).fillMaxWidth()
+        .skeletonReveal(loading = uiState is SectionUiState.Loading)) {
         when (val state = uiState) {
             SectionUiState.Loading -> LibraryLoadingState(
                 viewModel.loadingViewMode,
