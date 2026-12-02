@@ -1,4 +1,4 @@
-package com.ambient.tv.data.emby
+package com.ambient.tv.data.legacy.emby
 
 import com.ambient.tv.domain.model.CastMember
 import com.ambient.tv.domain.model.LibrarySection
