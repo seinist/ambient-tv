@@ -140,7 +140,7 @@ class SidebarViewModel @Inject constructor(
             moonlightEnabled = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
                 moonlightHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MOONLIGHT },
                 moonlightPairedHosts = appPreferences.moonlightHosts.filter { moonlightStore.peerIdentity(it.id) != null }.map { it.id }.toSet(),
-            moonlightHosts = if (com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE)
+            moonlightHosts = if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable)
                 appPreferences.moonlightHosts else emptyList(),
             weatherEnabled = appPreferences.weatherSettings.let { it.enabled && it.showInSidebar },
             telegramEnabled = appPreferences.telegramEnabled,
@@ -525,7 +525,7 @@ class SidebarViewModel @Inject constructor(
                 moonlightEnabled = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
                 moonlightHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MOONLIGHT },
                 moonlightPairedHosts = appPreferences.moonlightHosts.filter { moonlightStore.peerIdentity(it.id) != null }.map { it.id }.toSet(),
-                moonlightHosts = if (com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE)
+                moonlightHosts = if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable)
                     appPreferences.moonlightHosts else emptyList(),
                 weatherEnabled = appPreferences.weatherSettings.let { it.enabled && it.showInSidebar },
             telegramEnabled = appPreferences.telegramEnabled,

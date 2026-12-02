@@ -28,22 +28,30 @@ internal object SystemModuleHost {
      * the same number; an engine update that keeps the interface keeps the number.
      */
     const val SPOTIFY_INTERFACE = 1
+    /** JNI between MoonBridge and libmoonlight-core.so (including the Ambient TV patches). */
+    const val MOONLIGHT_INTERFACE = 1
     @Volatile private var app: Context? = null
 
     // Only engines with a migrated first-load path are exposed. More contracts
     // are added as their actual adapter/build/release pipeline is migrated.
     // So far this is the Spotify receiver only: a single library that no other engine links
     // against. ProjectM, SVP and MPV share native interfaces with VLC and follow with those.
-    private val contracts: Map<SystemModule, SystemModuleRuntime.Contract> =
-        // Only a build that contains the receiver's Kotlin side can use a receiver package.
-        if (BuildConfig.SPOTIFY_ENABLED) mapOf(
-            SystemModule.SPOTIFY to SystemModuleRuntime.Contract(
-                nativeRoots = setOf("libspotify_receiver_core.so"),
-                hostLibraries = setOf("libc++_shared.so"),
-                bundledOverrides = setOf("libspotify_receiver_core.so"),
-                hostInterface = SPOTIFY_INTERFACE,
-            ),
-        ) else emptyMap()
+    private val contracts: Map<SystemModule, SystemModuleRuntime.Contract> = buildMap {
+        // Only a build that contains an engine's Kotlin/Java side can use a package of it.
+        if (BuildConfig.SPOTIFY_ENABLED) put(SystemModule.SPOTIFY, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libspotify_receiver_core.so"),
+            hostLibraries = setOf("libc++_shared.so"),
+            bundledOverrides = setOf("libspotify_receiver_core.so"),
+            hostInterface = SPOTIFY_INTERFACE,
+        ))
+        // One self-contained library (Opus, OpenSSL, ENet are linked in); nothing links against it.
+        if (BuildConfig.MOONLIGHT_NATIVE) put(SystemModule.MOONLIGHT, SystemModuleRuntime.Contract(
+            nativeRoots = setOf("libmoonlight-core.so"),
+            hostLibraries = emptySet(),
+            bundledOverrides = setOf("libmoonlight-core.so"),
+            hostInterface = MOONLIGHT_INTERFACE,
+        ))
+    }
     val supported: Set<SystemModule> get() = contracts.keys
 
     /** The module storage root is created by the first settings visit or download, never by a load. */

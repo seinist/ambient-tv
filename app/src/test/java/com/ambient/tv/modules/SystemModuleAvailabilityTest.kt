@@ -136,10 +136,16 @@ class SystemModuleAvailabilityTest {
         // Full: nothing is installable-instead-of-embedded, so "Add system" behaves exactly as before.
         SystemModule.entries.forEach { assertFalse(it.id, SystemModuleHost.offered(it)) }
         com.ambient.tv.ui.common.MediaSystem.entries.forEach { system ->
-            val engine = engineOf(system)
-            if (engine == null) assertNull(system.key, missingEngine(system))
-            else assertEquals(system.key, !SystemModuleAvailability.bundled(engine), missingEngine(system) != null)
+            // Also for an engine this build does not contain (Spotify off, Moonlight experimental
+            // only): choosing the system must never open an install dialog in the Full build.
+            assertNull(system.key, missingEngine(system))
         }
         assertEquals(SystemModule.SPOTIFY, engineOf(com.ambient.tv.ui.common.MediaSystem.SPOTIFY))
+        assertEquals(SystemModule.MOONLIGHT, engineOf(com.ambient.tv.ui.common.MediaSystem.MOONLIGHT))
+    }
+
+    @Test fun moonlightQuestionsEqualTheBuildFlagsInTheFullBuild() {
+        assertEquals(com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE, com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable)
+        assertEquals(com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL, com.ambient.tv.moonlight.MoonlightFeature.setupAvailable)
     }
 }

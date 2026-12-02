@@ -175,7 +175,7 @@ val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular")) { "MODULE_PACKAGING=$modulePackaging is unknown; use \"full\" or \"modular\"" }
-val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify") else emptyList()
+val externalModules: List<String> = if (modulePackaging == "modular") listOf("spotify", "moonlight") else emptyList()
 // Local testing only: ./build.sh release-modular signs the engine packages it builds with a key
 // that exists only on that machine, and the Modular APK of the same run accepts exactly that key
 // instead of the release key. Never in CI, never in a Full build.
@@ -591,6 +591,7 @@ android {
             // An earlier build may have left the Spotify core in jniLibs: never ship it when disabled.
             // A Modular build leaves it out as well: there it is a downloaded engine package.
             if (!spotifyEnabled || "spotify" in externalModules) excludes += "**/libspotify_receiver_core.so"
+            if ("moonlight" in externalModules) excludes += "**/libmoonlight-core.so"
             // An earlier full Vulkan build may leave a 6+ MB native library in
             // jniLibs. A later GLES-only build must never accidentally ship it.
             val includeNativeSlang = providers.gradleProperty("LIBRASHADER_NATIVE")

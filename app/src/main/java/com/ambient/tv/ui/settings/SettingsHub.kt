@@ -373,7 +373,7 @@ internal fun SettingsHub(
         if (category == SettingsCategory.RECEIVER && handheld) return@filter false
         // Monogram needs the optional native core; normal builds show no Telegram page at all.
         if (category == SettingsCategory.TELEGRAM && !com.ambient.tv.BuildConfig.MONOGRAM_NATIVE) return@filter false
-        if (category == SettingsCategory.MOONLIGHT && !com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL) return@filter false
+        if (category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable) return@filter false
         if (category == SettingsCategory.SPOTIFY && !com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SPOTIFY)) return@filter false
         // A renamed system is still found under its provider name.
         val haystack = buildString {

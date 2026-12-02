@@ -1260,33 +1260,46 @@ package_engine_packages() {
     local out_root="$DIST_DIR/engines"
     local version="${ENGINE_PACKAGE_VERSION:-${AMBIENT_TV_LOCAL_BUILD_CODE:-${ORG_GRADLE_PROJECT_versionCode:-$(date +%s)}}}"
     local host="$ROOT_DIR/app/src/main/java/com/ambient/tv/modules/SystemModuleHost.kt"
-    local -a apk_args=() abi_args=() license_args=()
+    local -a apk_args=() abi_args=()
     local item
     for item in "${UPDATE_APKS[@]}"; do apk_args+=(--apk "$item"); done
     for item in "${UPDATE_ABIS[@]}"; do abi_args+=(--abi "$item"); done
 
-    # Spotify receiver. Only when this build contains it.
-    if [[ "${SPOTIFY_NATIVE:-0}" == 1 && "${SKIP_SPOTIFY_ENGINE:-0}" != 1 ]]; then
-        local interface
-        interface="$(sed -n 's/^ *const val SPOTIFY_INTERFACE = \([0-9][0-9]*\)$/\1/p' "$host")"
-        [[ "$interface" =~ ^[1-9][0-9]*$ ]] || fail "Cannot read SPOTIFY_INTERFACE from SystemModuleHost.kt."
-        if [[ -n "${SPOTIFY_ENGINE_LICENSES:-}" ]]; then
-            for item in $SPOTIFY_ENGINE_LICENSES; do license_args+=(--license "$item"); done
-        else
-            for item in "$ROOT_DIR"/third_party/spotify/rusty-src/LICENSE* "$ROOT_DIR"/third_party/spotify/rusty-src/COPYING*; do
-                [[ -f "$item" ]] && license_args+=(--license "$item")
-            done
-        fi
-        [[ ${#license_args[@]} -gt 0 ]] || fail "No licence notice for the Spotify engine package; set SPOTIFY_ENGINE_LICENSES."
-        rm -rf "$out_root/spotify"
+    local packaged=0
+    # package_one <engine> <INTERFACE constant in SystemModuleHost.kt> <licence files...>
+    package_one() {
+        local module="$1" constant="$2" interface
+        shift 2
+        local -a license_args=()
+        for item in "$@"; do [[ -f "$item" ]] && license_args+=(--license "$item"); done
+        [[ ${#license_args[@]} -gt 0 ]] || fail "No licence notice for the $module engine package."
+        interface="$(sed -n "s/^ *const val $constant = \\([0-9][0-9]*\\)\$/\\1/p" "$host")"
+        [[ "$interface" =~ ^[1-9][0-9]*$ ]] || fail "Cannot read $constant from SystemModuleHost.kt."
+        rm -rf "$out_root/$module"
         mkdir -p "$out_root"
-        python3 "$ROOT_DIR/scripts/package_system_modules.py" --module spotify \
-            --tag "modules-spotify-local-$version" --version "$version" --interface "$interface" \
-            --output "$out_root/spotify" "${apk_args[@]}" "${abi_args[@]}" "${license_args[@]}"
-        log "Spotify engine packages (${UPDATE_ABIS[*]}): $out_root/spotify"
-    else
-        log "ENGINE_PACKAGES=1: this build contains no migrated engine (Spotify needs SPOTIFY_NATIVE=1); nothing packaged."
+        python3 "$ROOT_DIR/scripts/package_system_modules.py" --module "$module" \
+            --tag "modules-$module-local-$version" --version "$version" --interface "$interface" \
+            --output "$out_root/$module" "${apk_args[@]}" "${abi_args[@]}" "${license_args[@]}"
+        log "$module engine packages (${UPDATE_ABIS[*]}): $out_root/$module"
+        packaged=1
+    }
+
+    # Only engines this build contains.
+    if [[ "${SPOTIFY_NATIVE:-0}" == 1 && "${SKIP_SPOTIFY_ENGINE:-0}" != 1 ]]; then
+        if [[ -n "${SPOTIFY_ENGINE_LICENSES:-}" ]]; then
+            # shellcheck disable=SC2086
+            package_one spotify SPOTIFY_INTERFACE $SPOTIFY_ENGINE_LICENSES
+        else
+            package_one spotify SPOTIFY_INTERFACE "$ROOT_DIR"/third_party/spotify/rusty-src/LICENSE* \
+                "$ROOT_DIR"/third_party/spotify/rusty-src/COPYING*
+        fi
     fi
+    if moonlight_native_enabled; then
+        local moonlight="$ROOT_DIR/third_party/moonlight-android/app/protocol-only-assets/moonlight-licenses"
+        package_one moonlight MOONLIGHT_INTERFACE "$moonlight"/*.txt "$moonlight"/native-artifacts.git-blobs
+    fi
+    [[ "$packaged" == 1 ]] ||
+        log "ENGINE_PACKAGES=1: this build contains no migrated engine (SPOTIFY_NATIVE=1, MOONLIGHT_NATIVE=1); nothing packaged."
 }
 
 # Modular build: first the unchanged Full APKs and, cut out of them, the engine packages; then the

@@ -76,6 +76,29 @@ Through `AppPreferences.spotifyEnabled`:
 
 Not yet checked on a device with the engine absent; that needs the Modular build.
 
+### Moonlight core: where it becomes visible
+
+Engine: `libmoonlight-core.so` (one self-contained library), only in builds with
+`MOONLIGHT_NATIVE=1`. Reviewed patch `scripts/patches/moonlight/0023` lets the
+app choose where Moonlight's JNI bridge loads it from
+(`MoonlightNativeLoader`); without a selected package it loads from the APK as
+before.
+
+Every screen asks `MoonlightFeature` instead of the build flags:
+`nativeAvailable` (backend compiled in and engine present) and `setupAvailable`
+(setup shown). In the Full build both equal the former flags.
+
+- "Add system" list and its Settings category (`SystemIdentity`, `SettingsHub`, `SettingsNavigation`)
+- sidebar entry, hosts and start destination (`SidebarViewModel`, `MainActivity`)
+- Home rows and search (`HomeViewModel`, `SearchViewModel`)
+- settings state (`SettingsViewModel`), credits under About (`SettingsScreen`)
+- stream start (`MoonlightStreamActivity`, `PlaybackAvailability`)
+- wake, reachability and reconnect of paired hosts (`WakeMachines`, `HostConnectivity`, `BrowseReconnects`)
+- local-network permission reason (`LocalNetworkAccess`), preloader at app start (`AmbientTvApplication`)
+- `AppPreferences` (whether any system is configured)
+
+Paired hosts stay stored while the engine is absent; they are only not shown.
+
 ## Interface numbers instead of source fingerprints
 
 A package is bound to the app by a small number per engine, not by a hash of

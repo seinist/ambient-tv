@@ -133,6 +133,8 @@ for patch in "${PATCHES[@]}"; do
     git -C "$patch_root" apply "$patch"
 done
 NVHTTP="$WORK/app/src/main/java/com/limelight/nvstream/http/NvHTTP.java"
+grep -q 'AmbientNativeLoader.loader' "$WORK/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java" ||
+    die "host-selected native library patch did not apply"
 grep -q 'this.uniqueId = uniqueId;' "$NVHTTP" || die "client identity patch did not apply"
 grep -q 'Pinned host certificate changed' "$NVHTTP" || die "strict certificate pin patch did not apply"
 grep -q 'A previously paired host must never be silently downgraded' "$NVHTTP" || die "HTTPS anti-downgrade patch did not apply"

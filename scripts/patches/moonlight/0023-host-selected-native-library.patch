@@ -1,0 +1,35 @@
+diff --git a/app/src/main/java/com/limelight/nvstream/jni/AmbientNativeLoader.java b/app/src/main/java/com/limelight/nvstream/jni/AmbientNativeLoader.java
+new file mode 100644
+index 0000000..3b8ef5e
+--- /dev/null
++++ b/app/src/main/java/com/limelight/nvstream/jni/AmbientNativeLoader.java
+@@ -0,0 +1,12 @@
++package com.limelight.nvstream.jni;
++
++/**
++ * Ambient TV: lets the host application decide where libmoonlight-core.so is loaded from.
++ * Kept outside MoonBridge so that registering a loader does not initialize MoonBridge.
++ * The loader must load exactly one copy of the library or throw UnsatisfiedLinkError.
++ */
++public final class AmbientNativeLoader {
++    public static volatile Runnable loader;
++
++    private AmbientNativeLoader() {}
++}
+diff --git a/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java b/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
+index 8b7934c..58f0d20 100644
+--- a/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
++++ b/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
+@@ -131,7 +131,11 @@ public class MoonBridge {
+     private static NvConnectionListener connectionListener;
+ 
+     static {
+-        System.loadLibrary("moonlight-core");
++        // Ambient TV: the host may provide the library from a verified engine package instead of
++        // the APK. Without a registered loader the library loads from the APK as before.
++        Runnable ambientLoader = AmbientNativeLoader.loader;
++        if (ambientLoader != null) ambientLoader.run();
++        else System.loadLibrary("moonlight-core");
+         init();
+     }
+ 

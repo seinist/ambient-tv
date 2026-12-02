@@ -29,6 +29,6 @@ object LocalNetworkAccess {
             (preferences.embyEnabled && preferences.isEmbyConfigured) ||
             (preferences.tvheadendEnabled && preferences.isTvheadendConfigured) ||
             preferences.spotifyEnabled ||
-            (com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL && preferences.hasMoonlightHosts) ||
+            (com.ambient.tv.moonlight.MoonlightFeature.setupAvailable && preferences.hasMoonlightHosts) ||
             preferences.activeConnectivityFileSources().any { it.network }
 }

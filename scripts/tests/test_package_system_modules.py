@@ -149,6 +149,29 @@ class SystemModulePackageTest(unittest.TestCase):
             with dependencies({}), self.assertRaisesRegex(ValueError, "duplicate APK ABI"):
                 packages.native_module(out, "spotify", 1, [first, second], [notice], 1)
 
+    def test_moonlight_is_one_self_contained_library(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = root / "full.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                for abi in packages.ABIS:
+                    archive.writestr(f"lib/{abi}/libmoonlight-core.so", f"moon-{abi}".encode())
+                    archive.writestr(f"lib/{abi}/libc++_shared.so", b"cxx")
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            out = root / "out"
+            out.mkdir()
+            with dependencies({"libmoonlight-core.so": {"liblog.so", "libc.so"}}):
+                entries = packages.native_module(out, "moonlight", 3, [apk], [notice], 1)
+            for entry in entries:
+                self.assertEqual(entry["hostNativeSha256"], {})
+                self.assertEqual(entry["asset"], f"moonlight--{entry['abi']}--baseline.zip")
+            # It may not start depending on an APK library unnoticed.
+            other = root / "other"
+            other.mkdir()
+            with dependencies({"libmoonlight-core.so": {"libc++_shared.so"}}), self.assertRaisesRegex(ValueError, "unapproved"):
+                packages.native_module(other, "moonlight", 3, [apk], [notice], 1)
+
     def test_catalog_matches_the_app_side_schema(self):
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)

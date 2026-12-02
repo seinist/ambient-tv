@@ -32,13 +32,17 @@ internal fun SystemModuleSettingsCard() {
 @Composable
 internal fun SystemModuleInstallDialog(module: SystemModule, dismiss: () -> Unit) = ModuleDialog(dismiss, module)
 
-/** The engine [system] cannot work without and that is absent right now; null otherwise. */
+/**
+ * The engine [system] cannot work without, that is absent right now and that this build can
+ * install; null otherwise. Never non-null in the Full build.
+ */
 internal fun missingEngine(system: com.ambient.tv.ui.common.MediaSystem): SystemModule? =
-    engineOf(system)?.takeIf { !SystemModuleAvailability.present(it) }
+    engineOf(system)?.takeIf { SystemModuleHost.offered(it) && !SystemModuleAvailability.present(it) }
 
 /** Engines whose absence hides a whole system. Extended with each migrated engine. */
 internal fun engineOf(system: com.ambient.tv.ui.common.MediaSystem): SystemModule? = when (system) {
     com.ambient.tv.ui.common.MediaSystem.SPOTIFY -> SystemModule.SPOTIFY
+    com.ambient.tv.ui.common.MediaSystem.MOONLIGHT -> SystemModule.MOONLIGHT
     else -> null
 }
 
@@ -110,6 +114,7 @@ private fun ModuleDialog(dismiss: () -> Unit, initial: SystemModule? = null) {
                     SystemModule.MPV -> "MPV"
                     SystemModule.VLC -> "VLC"
                     SystemModule.SPOTIFY -> "Spotify (Rusty)"
+                    SystemModule.MOONLIGHT -> "Moonlight"
                     SystemModule.MONOGRAM -> "Monogram"
                     else -> module.id
                 }

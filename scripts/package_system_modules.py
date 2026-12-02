@@ -6,7 +6,7 @@ package then contains exactly the libraries the Full build ships. This tool writ
 ABI and the catalog (manifest.json). Signing is separate; this tool never handles a private key.
 
 Engines are added here together with their app-side migration (docs/system-modules.md). So far:
-the Spotify receiver.
+the Spotify receiver and the Moonlight core.
 """
 import argparse
 import hashlib
@@ -21,9 +21,11 @@ SEGMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_. -]{0,127}\Z")
 # Libraries the package provides, and APK-owned libraries it may link against.
 NATIVE_ROOTS = {
     "spotify": ("libspotify_receiver_core.so",),
+    "moonlight": ("libmoonlight-core.so",),
 }
 HOST_LIBRARIES = {
     "spotify": {"libc++_shared.so"},
+    "moonlight": set(),
 }
 PLATFORM = {
     "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",

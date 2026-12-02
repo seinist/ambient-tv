@@ -1921,7 +1921,7 @@ private fun AmbientTvApp(
         iptvSourceId = configuredIptvSourceId,
     ) ?: Destinations.GAME_LIBRARY.takeIf { gameLibraryRepository.hasConfiguredFolders() }
         ?: Destinations.ROMM.takeIf { appPreferences.isRommConfigured }
-        ?: Destinations.MOONLIGHT.takeIf { com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE && appPreferences.hasMoonlightHosts }
+        ?: Destinations.MOONLIGHT.takeIf { com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && appPreferences.hasMoonlightHosts }
     val rootRoute = if (appPreferences.needsInitialSetup) Destinations.INITIAL_SETUP
         else configuredStartDestination() ?: Destinations.INITIAL_SETUP
     val startDestination = if (appPreferences.isConfigured && startupState.shouldChooseAtStartup)

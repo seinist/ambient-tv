@@ -290,7 +290,7 @@ class PlaybackAvailability @Inject constructor(
         val system = "moonlight:$hostId"
         val name = host?.let { it.name.ifBlank { it.host } } ?: "Moonlight"
         fun answer(ok: Boolean, auth: Boolean = false) = PlaybackAccessResult(ok, system, name, auth)
-        if (!com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE || host == null || appId <= 0) return answer(false)
+        if (!com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable || host == null || appId <= 0) return answer(false)
         val identity = moonlightIdentity(hostId, appId)
         fun current() = moonlightIdentity(hostId, appId) == identity
         if (!moonlight.get().locallyPaired(hostId)) return answer(false, true)
