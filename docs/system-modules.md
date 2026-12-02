@@ -181,8 +181,7 @@ one version: the unchanged Full APKs into `dist/`, the engine packages cut out
 of them into `dist/engines/`, then the Modular APKs into `dist/modular/`.
 
 Still open:
-- Publishing: a workflow that signs the packages with the release key and
-  publishes them. Until then only the local test path below exists.
+- The release workflow does not build Modular APKs yet.
 - The app update channel does not distinguish Modular from Full yet.
 
 "Add system" (first-run setup and Settings) lists a system whose engine is
@@ -212,3 +211,20 @@ At app start a Modular build reads which packages are selected, so an installed
 engine is visible from the first frame. The Full build skips this.
 
 Not tested on a device yet.
+
+## Publishing
+
+`.github/workflows/system-modules.yml` (manual, main only, with the reviewed box
+ticked) takes the Full APKs of one successful "Build release" run of the same
+commit, cuts the chosen engine's packages for all four ABIs out of them, builds
+them twice to prove they are reproducible, signs the catalog with
+`CORES_SIGNING_KEY` and publishes the release `modules-<engine>-v<run id>`. The
+app finds releases by that tag prefix. Licence notices come from the Full APK
+(Moonlight) or the pinned upstream source (Spotify receiver, Slang runtime).
+
+A package pins the APK libraries it links against by hash, so it belongs to the
+Full/Modular APKs of that build. The engine must be part of that release run
+(`moonlight_native` for Moonlight; Spotify needs a build with `SPOTIFY_NATIVE=1`,
+which the release workflow does not offer yet).
+
+Not run yet: the workflow can only be started once it is on main.

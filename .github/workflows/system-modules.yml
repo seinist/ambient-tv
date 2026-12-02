@@ -1,0 +1,140 @@
+name: System library packages
+
+# Signs and publishes engine packages for the downloadable system libraries
+# (docs/system-modules.md). A package is cut out of the Full APKs of one "Build release" run of
+# this exact commit, so it contains exactly what that Full build ships. The catalog is signed with
+# the key whose public half the app pins (cores/signing-public.pem, secret CORES_SIGNING_KEY).
+# Manual only, main only, and only with the reviewed box ticked.
+
+on:
+  workflow_dispatch:
+    inputs:
+      module:
+        description: Engine to publish
+        type: choice
+        options: [spotify, moonlight, shaders]
+      release_run_id:
+        description: Run ID of a successful "Build release" run of this commit (its Full APKs are the source)
+        type: string
+        required: true
+      reviewed:
+        description: Tested on a device, and the licence notices of this engine were checked
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: system-modules-${{ inputs.module }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.reviewed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    env:
+      MODULE: ${{ inputs.module }}
+      RELEASE_RUN: ${{ inputs.release_run_id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Check that the release run built this commit
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_RUN" =~ ^[1-9][0-9]{0,17}$ ]] || { echo "::error::release_run_id is not a run ID"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN" | jq -e --arg sha "$GITHUB_SHA" \
+            '.path == ".github/workflows/release.yml" and .conclusion == "success" and .head_sha == $sha' >/dev/null ||
+            { echo "::error::Run $RELEASE_RUN is not a successful Build release run of $GITHUB_SHA"; exit 1; }
+
+      - name: Check the signing key before anything is built
+        env:
+          SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$SIGNING_KEY" ] || { echo "::error::CORES_SIGNING_KEY is missing"; exit 1; }
+          key="$RUNNER_TEMP/key.pem"; pub="$RUNNER_TEMP/pub.pem"
+          trap 'rm -f "$key" "$pub"' EXIT
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          openssl pkey -in "$key" -pubout -out "$pub"
+          cmp -s "$pub" cores/signing-public.pem || { echo "::error::CORES_SIGNING_KEY does not match cores/signing-public.pem"; exit 1; }
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: ambient-tv-release-${{ inputs.release_run_id }}
+          run-id: ${{ inputs.release_run_id }}
+          github-token: ${{ github.token }}
+          path: release-apks
+
+      - name: Collect the engine's licence notices
+        run: |
+          set -euo pipefail
+          prop() { sed -n "s/^$1=//p" gradle/external-versions.properties | head -n1; }
+          mkdir -p licences src
+          case "$MODULE" in
+            moonlight)
+              # The Full APK carries the exact notices of the Moonlight build it contains.
+              apk="$(ls release-apks/*.apk | head -n1)"
+              unzip -j -q "$apk" 'assets/moonlight-licenses/*.txt' 'assets/moonlight-licenses/native-artifacts.git-blobs' -d licences
+              ;;
+            spotify)
+              ref="$(prop SPOTIFY_RUSTY_COMMIT)"; [ -n "$ref" ]
+              curl -fsSL --retry 3 "https://codeload.github.com/SerafiniJose/rusty/tar.gz/$ref" | tar -xz -C src --strip-components=1
+              find src -maxdepth 1 -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cp {} licences/ \;
+              ;;
+            shaders)
+              repo="$(prop LIBRASHADER_REPO)"; ref="$(prop LIBRASHADER_COMMIT)"; [ -n "$repo" ] && [ -n "$ref" ]
+              git init -q src && git -C src fetch -q --depth 1 "$repo" "$ref" && git -C src checkout -q --detach FETCH_HEAD
+              find src -maxdepth 1 -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cp {} licences/ \;
+              ;;
+          esac
+          [ -n "$(ls -A licences)" ] || { echo "::error::No licence notices found for $MODULE"; exit 1; }
+          ls -l licences
+
+      - name: Build the packages (twice, must be identical)
+        run: |
+          set -euo pipefail
+          constant="$(printf '%s' "$MODULE" | tr '[:lower:]' '[:upper:]')_INTERFACE"
+          interface="$(sed -n "s/^ *const val $constant = \([0-9][0-9]*\)\$/\1/p" app/src/main/java/com/ambient/tv/modules/SystemModuleHost.kt)"
+          [[ "$interface" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Cannot read $constant"; exit 1; }
+          tag="modules-$MODULE-v$GITHUB_RUN_ID"
+          args=(--module "$MODULE" --tag "$tag" --version "$GITHUB_RUN_ID" --interface "$interface")
+          for apk in release-apks/*.apk; do args+=(--apk "$apk"); done
+          for notice in licences/*; do args+=(--license "$notice"); done
+          # All four ABIs or nothing: the script fails if the release run lacks one or the engine.
+          python3 scripts/package_system_modules.py "${args[@]}" --output module-release
+          python3 scripts/package_system_modules.py "${args[@]}" --output module-repeat
+          diff -r module-release module-repeat
+          for zip in module-release/*.zip; do python3 -m zipfile -t "$zip" >/dev/null; done
+          echo "tag=$tag" >> "$GITHUB_ENV"
+
+      - name: Sign and publish
+        env:
+          SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/key.pem"
+          trap 'rm -f "$key"' EXIT
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          # Never publish from a commit that is no longer main.
+          test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          openssl dgst -sha256 -sign "$key" -out module-release/manifest.json.sig module-release/manifest.json
+          openssl dgst -sha256 -verify cores/signing-public.pem -signature module-release/manifest.json.sig module-release/manifest.json
+          # Draft first, so the app never sees a release whose files are still uploading.
+          gh release create "$tag" module-release/* --draft --target "$GITHUB_SHA" \
+            --title "System library: $MODULE" \
+            --notes "Signed engine package for Ambient TV, cut from the Full APKs of build run $RELEASE_RUN."
+          expected="$(ls module-release | sort)"
+          actual="$(gh release view "$tag" --json assets --jq '.assets[].name' | sort)"
+          [ "$expected" = "$actual" ] || { echo "::error::Uploaded files differ from the package"; exit 1; }
+          gh release edit "$tag" --draft=false --latest=false
+          echo "Published $tag" >> "$GITHUB_STEP_SUMMARY"
