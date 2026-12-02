@@ -79,7 +79,12 @@ class MoonlightNativeTransport @Inject constructor(
         val host = requireHost(hostId)
         val epoch = trust.epoch(hostId)
         if (trust.isPaired(hostId)) return@withLock MoonlightPairResult.AlreadyPaired
-        val result = withHttp(host, null) { http ->
+        // A client key that cannot sign for TLS 1.3 fails the last, HTTPS pairing step.
+        val legacyInUse = prefs.moonlightHosts.any { trust.isPaired(it.id) }
+        if (withContext(Dispatchers.IO) { clientIdentity.retireUnusedLegacyIdentity(legacyInUse) }) {
+            timber.log.Timber.tag("moonlight").i("Pairing: replaced the unused v1 client key with a TLS-capable key")
+        }
+        val result = withHttp(host, null, stage = "pair") { http ->
             val raw = http.getServerInfo(false)
             val server = parseMoonlightServerInfo(raw.toByteArray())
             val state = http.pairingManager.pair(raw, pin)
@@ -91,7 +96,7 @@ class MoonlightNativeTransport @Inject constructor(
         when (result.first) {
             PairingManager.PairState.PAIRED -> {
                 val certificate = requireNotNull(result.third)
-                val authenticated = withHttp(host, certificate, result.second.httpsPort) { http ->
+                val authenticated = withHttp(host, certificate, result.second.httpsPort, stage = "pair-verify") { http ->
                     val raw = http.getServerInfo(true)
                     if (http.getPairState(raw) != PairingManager.PairState.PAIRED)
                         throw SecurityException("Moonlight pairing not confirmed")
@@ -108,7 +113,10 @@ class MoonlightNativeTransport @Inject constructor(
             }
             PairingManager.PairState.PIN_WRONG -> MoonlightPairResult.IncorrectPin
             PairingManager.PairState.ALREADY_IN_PROGRESS -> MoonlightPairResult.Busy
-            else -> MoonlightPairResult.Rejected
+            else -> {
+                timber.log.Timber.tag("moonlight").w("Pairing: host answered %s", result.first)
+                MoonlightPairResult.Rejected
+            }
         }
     }
 
@@ -203,7 +211,7 @@ class MoonlightNativeTransport @Inject constructor(
 
     private suspend fun <T> withHttp(
         host: MoonlightHost, certificate: java.security.cert.X509Certificate?, httpsPort: Int = 0,
-        reuse: NvHTTP? = null, action: (NvHTTP) -> T,
+        reuse: NvHTTP? = null, stage: String? = null, action: (NvHTTP) -> T,
     ): T = coroutineScope {
         suspendCancellableCoroutine { continuation ->
             val current = AtomicReference<NvHTTP?>()
@@ -217,6 +225,9 @@ class MoonlightNativeTransport @Inject constructor(
                     }
                     continuation.resume(action(http))
                 } catch (error: Exception) {
+                    // Exception types only: host messages can carry addresses or server text.
+                    if (stage != null) timber.log.Timber.tag("moonlight").w("Pairing step %s failed: %s%s", stage,
+                        error.javaClass.simpleName, error.cause?.let { " (${it.javaClass.simpleName})" }.orEmpty())
                     val identityFailure = certificate != null &&
                         (error is javax.net.ssl.SSLHandshakeException ||
                             error is javax.net.ssl.SSLPeerUnverifiedException ||
