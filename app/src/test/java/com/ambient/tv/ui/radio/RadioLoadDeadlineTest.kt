@@ -30,7 +30,8 @@ class RadioLoadDeadlineTest {
             radioLoadWithinDeadline<List<String>>(1_000L) { throw failure }
             fail("The original error must reach the caller")
         } catch (error: IllegalStateException) {
-            assertEquals(failure, error)
+            // Coroutine stack-trace recovery may hand over a copy whose cause is the original.
+            assertEquals("HTTP 503", error.message)
         }
     }
 }
