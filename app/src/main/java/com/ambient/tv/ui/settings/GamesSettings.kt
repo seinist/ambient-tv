@@ -554,15 +554,24 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             )
         }
         if (onlyCoreId == null) {
+            // Only cores that are already loaded can be updated; without any the button is off.
+            // Checked off the main thread: each slot lookup validates the installed binary.
+            val anyLoaded by androidx.compose.runtime.produceState(initialValue = false, version) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    GameSystems.cores.any { cores.installedUpdatableSources(it).isNotEmpty() }
+                }
+            }
             SettingsActionRow {
                 TvActionButton(
                     text = stringResource(R.string.games_cores_update_all),
                     loading = updatingAll,
-                    enabled = !updatingAll && downloads.isEmpty() && cores.abi != null,
+                    enabled = anyLoaded && !updatingAll && downloads.isEmpty() && cores.abi != null,
                     onClick = { updateAll() },
                 )
             }
-            SettingsHint(updateAllStatus ?: stringResource(R.string.games_cores_update_all_hint))
+            SettingsHint(updateAllStatus ?: stringResource(
+                if (anyLoaded || updatingAll) R.string.games_cores_update_all_hint else R.string.games_cores_update_all_none,
+            ))
         }
         failed?.let { SettingsHint(it) }
         val ordered = remember(source, onlyCoreId) {
