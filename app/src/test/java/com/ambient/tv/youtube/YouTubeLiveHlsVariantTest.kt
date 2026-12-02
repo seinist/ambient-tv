@@ -40,4 +40,23 @@ class YouTubeLiveHlsVariantTest {
         assertNull(selectYouTubeLiveHlsVariant("#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5.0,\nseg1.ts", base, 0))
         assertNull(selectYouTubeLiveHlsVariant("not a playlist", base, 0))
     }
+
+    @Test fun describesTheWindowOfALiveMediaPlaylist() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-TARGETDURATION:5
+            #EXT-X-MEDIA-SEQUENCE:1200
+            #EXT-X-PROGRAM-DATE-TIME:2026-12-02T16:00:00.000+00:00
+            #EXTINF:5.0,
+            https://example.com/sq/1200
+            #EXTINF:5.0,
+            https://example.com/sq/1201
+            #EXTINF:4.5,
+            https://example.com/sq/1202
+        """.trimIndent()
+        assertEquals("segments=3 window_s=14 target_s=5 first_sequence=1200 type=none ended=false dated=true",
+            describeYouTubeLiveWindow(playlist))
+        assertNull(describeYouTubeLiveWindow(master))
+        assertNull(describeYouTubeLiveWindow("not a playlist"))
+    }
 }
