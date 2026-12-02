@@ -151,6 +151,7 @@
     <string name="games_cores_update_all_done">%1$d aktualisiert, %2$d bereits aktuell.</string>
     <string name="games_cores_update_all_failed">%1$d aktualisiert, %2$d bereits aktuell. Fehlgeschlagen: %3$s</string>
     <string name="games_updates_cores">Core-Updates verfügbar: %1$d</string>
+    <string name="games_updates_available">Updates verfügbar</string>
     <string name="games_updates_shaders">Shader-Update verfügbar</string>
     <string name="notice_game_updates_cores">Retro-Core-Updates verfügbar: %1$s</string>
     <string name="notice_game_updates_shaders">Update für das Shader-Paket verfügbar</string>
