@@ -30,7 +30,7 @@ internal fun SystemModuleSettingsCard() {
  * that engine. After the installation and an app restart the system is set up as usual.
  */
 @Composable
-internal fun SystemModuleInstallDialog(module: SystemModule, dismiss: () -> Unit) = ModuleDialog(dismiss, module)
+internal fun SystemModuleInstallDialog(module: SystemModule, dismiss: () -> Unit) = ModuleDialog(module, dismiss)
 
 /**
  * The engine [system] cannot work without, that is absent right now and that this build can
@@ -47,7 +47,7 @@ internal fun engineOf(system: com.ambient.tv.ui.common.MediaSystem): SystemModul
 }
 
 @Composable
-private fun ModuleDialog(dismiss: () -> Unit, initial: SystemModule? = null) {
+private fun ModuleDialog(initial: SystemModule? = null, dismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val states by SystemModuleAvailability.states.collectAsState()
     val modules = remember { SystemModuleHost.supported.sortedBy { it.id } }
