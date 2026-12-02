@@ -19,6 +19,15 @@ import com.ambient.tv.ui.performance.LocalPerformanceProfile
 internal const val SKELETON_REVEAL_MS = 160
 
 /**
+ * Content starts partly visible, not transparent: the skeleton is gone in the same frame, and a
+ * start at zero would show the bare page background for a moment, most noticeably on detail pages.
+ */
+internal const val SKELETON_REVEAL_START_ALPHA = 0.4f
+
+internal fun skeletonRevealAlpha(progress: Float): Float =
+    SKELETON_REVEAL_START_ALPHA + (1f - SKELETON_REVEAL_START_ALPHA) * progress.coerceIn(0f, 1f)
+
+/**
  * Reports the one composition in which loaded content replaces a loading skeleton. A page that
  * opens with its content already available (cache, back navigation) never reports it, so only a
  * real skeleton-to-content swap is eased in.
@@ -45,7 +54,7 @@ internal fun Modifier.skeletonReveal(loading: Boolean): Modifier {
     val progress = remember { mutableFloatStateOf(1f) }
     var run by remember { mutableIntStateOf(0) }
     if (tracker.contentArrived(loading) && !reducedEffects) {
-        // Start transparent in this very composition, so the content never shows a full frame first.
+        // Start faded in this very composition, so the content never shows a full frame first.
         progress.floatValue = 0f
         run++
     }
@@ -58,7 +67,7 @@ internal fun Modifier.skeletonReveal(loading: Boolean): Modifier {
         ) { value, _ -> progress.floatValue = value }
     }
     return graphicsLayer {
-        alpha = progress.floatValue
+        alpha = skeletonRevealAlpha(progress.floatValue)
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }
 }
