@@ -1,7 +1,6 @@
 package com.ambient.tv.ui.radio
 
 import java.io.IOException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
