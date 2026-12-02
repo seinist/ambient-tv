@@ -5,6 +5,7 @@ import java.security.MessageDigest
 import java.net.URI
 import java.util.Properties
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 
 plugins {
     alias(libs.plugins.android.application)
@@ -176,7 +177,8 @@ val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
 // lets the app choose where libVLC loads its libraries from. The Maven fallback cannot.
 val vlcHostLoader = vulkanVlcAar.isFile && ZipFile(vulkanVlcAar).use { aar ->
     aar.getEntry("classes.jar")?.let { jar ->
-        java.util.zip.ZipInputStream(aar.getInputStream(jar)).use { classes ->
+        // (A bare "java." here would resolve to Gradle's java extension, hence the import.)
+        ZipInputStream(aar.getInputStream(jar)).use { classes ->
             generateSequence { classes.nextEntry }.any { it.name == "org/videolan/libvlc/AmbientNativeLoader.class" }
         }
     } == true
