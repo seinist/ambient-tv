@@ -437,6 +437,9 @@ internal fun SettingsHub(
         SettingsCategory.entries.firstOrNull { settingsSystem(it) == system }
     }.filter { !systemListed(it, state) }
     val showsAddRow = !search && !addingSystems && area.groupsMediaSources()
+    // A card whose engine is not on this device yet (Modular build) installs the engine first.
+    var engineToInstall by remember { mutableStateOf<com.ambient.tv.modules.SystemModule?>(null) }
+    engineToInstall?.let { module -> com.ambient.tv.modules.SystemModuleInstallDialog(module) { engineToInstall = null } }
 
     // LazyColumn index of a category row, or of its card row on the logo catalog.
     val cardColumns = if (handheld) 1 else 2
@@ -859,7 +862,10 @@ internal fun SettingsHub(
                                                 Modifier.weight(1f).focusRequester(pageFocus.getValue(category)),
                                                 onFocused = {},
                                                 selected = category == lastPage && !panelHasFocus,
-                                            ) { openPage(category) }
+                                            ) {
+                                                val missing = com.ambient.tv.modules.missingEngine(settingsSystem(category)!!)
+                                                if (missing != null) engineToInstall = missing else openPage(category)
+                                            }
                                         }
                                         if (row.size == 1 && !handheld) Spacer(Modifier.weight(1f))
                                     }

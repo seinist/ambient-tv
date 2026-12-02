@@ -25,12 +25,29 @@ internal fun SystemModuleSettingsCard() {
     if (open) ModuleDialog { open = false }
 }
 
+/**
+ * "Add system" for a system whose engine is not on this device yet: the same dialog, opened on
+ * that engine. After the installation and an app restart the system is set up as usual.
+ */
 @Composable
-private fun ModuleDialog(dismiss: () -> Unit) {
+internal fun SystemModuleInstallDialog(module: SystemModule, dismiss: () -> Unit) = ModuleDialog(dismiss, module)
+
+/** The engine [system] cannot work without and that is absent right now; null otherwise. */
+internal fun missingEngine(system: com.ambient.tv.ui.common.MediaSystem): SystemModule? =
+    engineOf(system)?.takeIf { !SystemModuleAvailability.present(it) }
+
+/** Engines whose absence hides a whole system. Extended with each migrated engine. */
+internal fun engineOf(system: com.ambient.tv.ui.common.MediaSystem): SystemModule? = when (system) {
+    com.ambient.tv.ui.common.MediaSystem.SPOTIFY -> SystemModule.SPOTIFY
+    else -> null
+}
+
+@Composable
+private fun ModuleDialog(dismiss: () -> Unit, initial: SystemModule? = null) {
     val scope = rememberCoroutineScope()
     val states by SystemModuleAvailability.states.collectAsState()
     val modules = remember { SystemModuleHost.supported.sortedBy { it.id } }
-    var selected by remember { mutableStateOf(modules.first()) }
+    var selected by remember { mutableStateOf(initial?.takeIf { it in modules } ?: modules.first()) }
     var installed by remember { mutableStateOf<SystemModuleBuild?>(null) }
     var busy by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<Int?>(null) }

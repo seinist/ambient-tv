@@ -166,6 +166,13 @@ internal object SystemModuleHost {
         return result
     }
 
+    /**
+     * This build can install [module] and does not embed it (Modular). "Add system" offers the
+     * system of such an engine even while the engine is absent. Never true in the Full build.
+     */
+    fun offered(module: SystemModule): Boolean =
+        module in supported && downloadsEnabled && SystemModuleAvailability.external(module)
+
     /** Local test build: packages are installed from a folder on the device instead of GitHub. */
     val localInstall: Boolean get() = BuildConfig.MODULES_LOCAL_KEY
 

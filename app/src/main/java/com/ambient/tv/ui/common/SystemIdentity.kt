@@ -99,7 +99,9 @@ enum class MediaSystem(
         val addOrder: List<MediaSystem> = listOf(
             PLEX, JELLYFIN, EMBY, DLNA, ROMM, MOONLIGHT, TVHEADEND, IPTV, YOUTUBE, TELEGRAM, SPOTIFY, RADIO, TRAILERS, FILES,
         ).filter { it != TELEGRAM || com.ambient.tv.BuildConfig.MONOGRAM_NATIVE }
-            .filter { it != SPOTIFY || com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SPOTIFY) }
+            // Shown when the engine is present, or (Modular build) when it can be installed from here.
+            .filter { it != SPOTIFY || com.ambient.tv.modules.SystemModuleAvailability.present(com.ambient.tv.modules.SystemModule.SPOTIFY) ||
+                com.ambient.tv.modules.SystemModuleHost.offered(com.ambient.tv.modules.SystemModule.SPOTIFY) }
             .filter { it != MOONLIGHT || com.ambient.tv.moonlight.MoonlightFeature.setupAvailable }
 
         fun fromKey(key: String?): MediaSystem? = when (key?.lowercase()) {

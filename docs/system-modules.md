@@ -144,8 +144,11 @@ Still open:
 - Publishing: a workflow that signs the packages with the release key and
   publishes them. Until then only the local test path below exists.
 - The app update channel does not distinguish Modular from Full yet.
-- "Add system" does not offer an absent engine yet; it is installed from the
-  system libraries card in Settings.
+
+"Add system" (first-run setup and Settings) lists a system whose engine is
+absent when this build can install it (`SystemModuleHost.offered()`). Choosing
+it opens the engine's install dialog; after the installation and an app restart
+the system is set up as usual. In the Full build `offered()` is always false.
 
 ## Local test installation
 

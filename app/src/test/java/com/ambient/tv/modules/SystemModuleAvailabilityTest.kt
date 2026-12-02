@@ -131,4 +131,15 @@ class SystemModuleAvailabilityTest {
         listOf(SystemModule.PROJECTM, SystemModule.MPV, SystemModule.SVP, SystemModule.VLC, SystemModule.LIBRETRODROID)
             .forEach { assertTrue(it.id, SystemModuleAvailability.bundled(it)) }
     }
+
+    @Test fun fullBuildNeverOffersOrMissesAnEngine() {
+        // Full: nothing is installable-instead-of-embedded, so "Add system" behaves exactly as before.
+        SystemModule.entries.forEach { assertFalse(it.id, SystemModuleHost.offered(it)) }
+        com.ambient.tv.ui.common.MediaSystem.entries.forEach { system ->
+            val engine = engineOf(system)
+            if (engine == null) assertNull(system.key, missingEngine(system))
+            else assertEquals(system.key, !SystemModuleAvailability.bundled(engine), missingEngine(system) != null)
+        }
+        assertEquals(SystemModule.SPOTIFY, engineOf(com.ambient.tv.ui.common.MediaSystem.SPOTIFY))
+    }
 }

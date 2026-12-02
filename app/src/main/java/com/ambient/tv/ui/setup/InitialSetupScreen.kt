@@ -59,6 +59,9 @@ fun InitialSetupScreen(
     val state by viewModel.uiState.collectAsState()
     var youtubeStep by rememberSaveable { mutableStateOf(false) }
     var telegramStep by rememberSaveable { mutableStateOf(false) }
+    // A system whose engine is not on this device yet (Modular build) installs the engine first.
+    var engineToInstall by remember { mutableStateOf<com.ambient.tv.modules.SystemModule?>(null) }
+    engineToInstall?.let { module -> com.ambient.tv.modules.SystemModuleInstallDialog(module) { engineToInstall = null } }
     val telegramFocus = remember { FocusRequester() }
     val telegramBackFocus = remember { FocusRequester() }
     var lastSystem by rememberSaveable { mutableStateOf(MediaSystem.PLEX.key) }
@@ -130,7 +133,9 @@ fun InitialSetupScreen(
                             row.forEach { system -> key(system.key) {
                                 SetupSystemCard(system, Modifier.weight(1f).focusRequester(requesters.getValue(system)),
                                     onFocused = { lastSystem = system.key }) {
-                                    when (system) {
+                                    val missing = com.ambient.tv.modules.missingEngine(system)
+                                    if (missing != null) engineToInstall = missing
+                                    else when (system) {
                                         MediaSystem.PLEX -> onSetupPlex()
                                         MediaSystem.JELLYFIN -> onSetupJellyfin()
                                         MediaSystem.EMBY -> onSetupEmby()
