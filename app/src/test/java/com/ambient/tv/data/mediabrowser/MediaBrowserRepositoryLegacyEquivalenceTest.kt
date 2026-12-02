@@ -30,6 +30,7 @@ import javax.inject.Provider
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -152,6 +153,20 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
     }
 
     private class Side(val repository: MediaRepository, val server: FakeServer)
+
+    /**
+     * Runs each request where it is started. Parallel requests on real threads would be recorded
+     * in a different order, and a failing one would cancel a different set of siblings, on every run.
+     */
+    private class InlineExecutor : java.util.concurrent.AbstractExecutorService() {
+        @Volatile private var stopped = false
+        override fun execute(command: Runnable) = command.run()
+        override fun shutdown() { stopped = true }
+        override fun shutdownNow(): MutableList<Runnable> { stopped = true; return mutableListOf() }
+        override fun isShutdown(): Boolean = stopped
+        override fun isTerminated(): Boolean = stopped
+        override fun awaitTermination(timeout: Long, unit: java.util.concurrent.TimeUnit): Boolean = true
+    }
 
     private fun preferences(): AppPreferences {
         val storage = memoryPreferences()
@@ -305,7 +320,7 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
         tokens.setEmbyTokenForServer("s", "token-1")
         val server = FakeServer(mode)
         val api = Retrofit.Builder().baseUrl("http://emby.local.invalid/")
-            .client(OkHttpClient.Builder().addInterceptor(server).build())
+            .client(OkHttpClient.Builder().dispatcher(Dispatcher(InlineExecutor())).addInterceptor(server).build())
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build().create(EmbyApiService::class.java)
         val urls = EmbyUrlBuilder(preferences, tokens, PerformanceProfileResolver(RuntimeEnvironment.getApplication(), preferences))
@@ -321,7 +336,7 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
     fun `emby sends the same requests and returns the same results`() {
         val disk = BrowseDiskStore(RuntimeEnvironment.getApplication())
         for (mode in modes) {
-            val (requests, results) = compare("emby on a $mode server", "e:", embySide(mode, legacy = true, disk), embySide(mode, legacy = false, disk))
+            val (requests, results) = compare("emby, $mode", "e:", embySide(mode, legacy = true, disk), embySide(mode, legacy = false, disk))
             when (mode) {
                 "current" -> {
                     assertTrue("emby: the script reaches the server (${requests.size})", requests.size >= 60)
@@ -334,9 +349,9 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
                     assertTrue("emby: playback is reported", requests.any { it.startsWith("POST /Sessions/Playing/Stopped") })
                 }
                 "old server", "refusing" -> {
-                    assertEquals("emby on a $mode server: marking still works", "Success(kotlin.Unit)", results.getValue("mark watched"))
-                    assertEquals("emby on a $mode server: unmarking still works", "Success(kotlin.Unit)", results.getValue("mark unwatched"))
-                    assertTrue("emby on a $mode server: the user-scoped path is used", requests.any { it.startsWith("POST /Users/user-1/PlayedItems/") })
+                    assertEquals("emby, $mode: marking still works", "Success(kotlin.Unit)", results.getValue("mark watched"))
+                    assertEquals("emby, $mode: unmarking still works", "Success(kotlin.Unit)", results.getValue("mark unwatched"))
+                    assertTrue("emby, $mode: the user-scoped path is used", requests.any { it.startsWith("POST /Users/user-1/PlayedItems/") })
                 }
                 "failing" -> assertTrue("emby: a failing server fails every load", results.getValue("sections").startsWith("Failure("))
                 "no user" -> assertTrue("emby: no user is reported: ${results["sections"]}", "user is not configured" in results.getValue("sections"))
@@ -355,7 +370,7 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
         tokens.setJellyfinTokenForServer("s", "token-1")
         val server = FakeServer(mode)
         val api = Retrofit.Builder().baseUrl("http://jellyfin.local.invalid/")
-            .client(OkHttpClient.Builder().addInterceptor(server).build())
+            .client(OkHttpClient.Builder().dispatcher(Dispatcher(InlineExecutor())).addInterceptor(server).build())
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build().create(JellyfinApiService::class.java)
         val urls = JellyfinUrlBuilder(preferences, tokens, PerformanceProfileResolver(RuntimeEnvironment.getApplication(), preferences))
@@ -371,7 +386,7 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
     fun `jellyfin sends the same requests and returns the same results`() {
         val disk = BrowseDiskStore(RuntimeEnvironment.getApplication())
         for (mode in modes) {
-            val (requests, results) = compare("jellyfin on a $mode server", "j:", jellyfinSide(mode, legacy = true, disk), jellyfinSide(mode, legacy = false, disk))
+            val (requests, results) = compare("jellyfin, $mode", "j:", jellyfinSide(mode, legacy = true, disk), jellyfinSide(mode, legacy = false, disk))
             when (mode) {
                 "current" -> {
                     assertTrue("jellyfin: the script reaches the server (${requests.size})", requests.size >= 60)
@@ -384,9 +399,9 @@ class MediaBrowserRepositoryLegacyEquivalenceTest {
                     assertTrue("jellyfin: playback is reported", requests.any { it.startsWith("POST /Sessions/Playing/Stopped") })
                 }
                 "old server", "refusing" -> {
-                    assertEquals("jellyfin on a $mode server: marking still works", "Success(kotlin.Unit)", results.getValue("mark watched"))
-                    assertEquals("jellyfin on a $mode server: unmarking still works", "Success(kotlin.Unit)", results.getValue("mark unwatched"))
-                    assertTrue("jellyfin on a $mode server: the user-scoped path is used", requests.any { it.startsWith("POST /Users/user-1/PlayedItems/") })
+                    assertEquals("jellyfin, $mode: marking still works", "Success(kotlin.Unit)", results.getValue("mark watched"))
+                    assertEquals("jellyfin, $mode: unmarking still works", "Success(kotlin.Unit)", results.getValue("mark unwatched"))
+                    assertTrue("jellyfin, $mode: the user-scoped path is used", requests.any { it.startsWith("POST /Users/user-1/PlayedItems/") })
                 }
                 "failing" -> assertTrue("jellyfin: a failing server fails every load", results.getValue("sections").startsWith("Failure("))
                 "no user" -> assertTrue("jellyfin: no user is reported: ${results["sections"]}", "user is not configured" in results.getValue("sections"))
