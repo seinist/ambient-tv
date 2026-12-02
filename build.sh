@@ -5,6 +5,8 @@
 #   ./build.sh debug          # MPV (if needed) + debug APK
 #   ./build.sh release        # release APKs for all ABIs, including Monogram
 #   ./build.sh release-arm    # release APKs for arm64-v8a and armeabi-v7a only
+#                             ENGINE_PACKAGES=1 with release/release-arm also writes the engine
+#                             packages of the downloadable system libraries to dist/engines/.
 #   ./build.sh arm64          # arm64-v8a release APK only
 #   ./build.sh armv7          # armeabi-v7a release APK only
 #   ./build.sh x86            # x86 release APK only (emulator)
@@ -1243,6 +1245,46 @@ build_release() {
         UPDATE_APKS+=("$LAST_BUILT_APK")
     done
     generate_release_update_manifest
+    package_engine_packages
+}
+
+# Engine packages for the downloadable system libraries (docs/system-modules.md), cut out of the
+# Full APKs this build just produced, so a package holds exactly what the Full build ships.
+# Opt-in with ENGINE_PACKAGES=1; without it a release build is unchanged. The catalog is not
+# signed here: signing is a separate step with the release key.
+package_engine_packages() {
+    [[ "${ENGINE_PACKAGES:-0}" == 1 ]] || return 0
+    command -v readelf >/dev/null 2>&1 || fail "ENGINE_PACKAGES=1 needs readelf (binutils)."
+    local out_root="$DIST_DIR/engines"
+    local version="${ENGINE_PACKAGE_VERSION:-${AMBIENT_TV_LOCAL_BUILD_CODE:-${ORG_GRADLE_PROJECT_versionCode:-$(date +%s)}}}"
+    local host="$ROOT_DIR/app/src/main/java/com/ambient/tv/modules/SystemModuleHost.kt"
+    local -a apk_args=() abi_args=() license_args=()
+    local item
+    for item in "${UPDATE_APKS[@]}"; do apk_args+=(--apk "$item"); done
+    for item in "${UPDATE_ABIS[@]}"; do abi_args+=(--abi "$item"); done
+
+    # Spotify receiver. Only when this build contains it.
+    if [[ "${SPOTIFY_NATIVE:-0}" == 1 && "${SKIP_SPOTIFY_ENGINE:-0}" != 1 ]]; then
+        local interface
+        interface="$(sed -n 's/^ *const val SPOTIFY_INTERFACE = \([0-9][0-9]*\)$/\1/p' "$host")"
+        [[ "$interface" =~ ^[1-9][0-9]*$ ]] || fail "Cannot read SPOTIFY_INTERFACE from SystemModuleHost.kt."
+        if [[ -n "${SPOTIFY_ENGINE_LICENSES:-}" ]]; then
+            for item in $SPOTIFY_ENGINE_LICENSES; do license_args+=(--license "$item"); done
+        else
+            for item in "$ROOT_DIR"/third_party/spotify/rusty-src/LICENSE* "$ROOT_DIR"/third_party/spotify/rusty-src/COPYING*; do
+                [[ -f "$item" ]] && license_args+=(--license "$item")
+            done
+        fi
+        [[ ${#license_args[@]} -gt 0 ]] || fail "No licence notice for the Spotify engine package; set SPOTIFY_ENGINE_LICENSES."
+        rm -rf "$out_root/spotify"
+        mkdir -p "$out_root"
+        python3 "$ROOT_DIR/scripts/package_system_modules.py" --module spotify \
+            --tag "modules-spotify-local-$version" --version "$version" --interface "$interface" \
+            --output "$out_root/spotify" "${apk_args[@]}" "${abi_args[@]}" "${license_args[@]}"
+        log "Spotify engine packages (${UPDATE_ABIS[*]}): $out_root/spotify"
+    else
+        log "ENGINE_PACKAGES=1: this build contains no migrated engine (Spotify needs SPOTIFY_NATIVE=1); nothing packaged."
+    fi
 }
 
 gen_keystore() {

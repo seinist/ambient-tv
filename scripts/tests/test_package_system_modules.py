@@ -1,0 +1,175 @@
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+import sys
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import package_system_modules as packages  # noqa: E402
+
+
+def full_apk(path, abis, extra=None):
+    """A stand-in Full APK that ships the receiver and libc++ for [abis]."""
+    with zipfile.ZipFile(path, "w") as archive:
+        for abi in abis:
+            archive.writestr(f"lib/{abi}/libspotify_receiver_core.so", f"receiver-{abi}".encode())
+            archive.writestr(f"lib/{abi}/libc++_shared.so", f"cxx-{abi}".encode())
+            for name, data in (extra or {}).items():
+                archive.writestr(f"lib/{abi}/{name}", data)
+    return path
+
+
+def dependencies(mapping):
+    """readelf stand-in: NEEDED entries by library name."""
+    return mock.patch.object(packages, "native_dependencies", side_effect=lambda data, name: set(mapping.get(name, ())))
+
+
+class SystemModulePackageTest(unittest.TestCase):
+    def test_deterministic_regular_file_zip_and_digest(self):
+        with tempfile.TemporaryDirectory() as root:
+            a = Path(root) / "a"
+            b = Path(root) / "b"
+            a.mkdir()
+            b.mkdir()
+            files = {"assets/other presets/a.slang": b"shader", "licenses/NOTICE": b"notice"}
+            first = packages.write_package(a, "shaders", "any", 1, files)
+            second = packages.write_package(b, "shaders", "any", 1, dict(reversed(list(files.items()))))
+            self.assertEqual(first, second)
+            raw = (a / first["asset"]).read_bytes()
+            self.assertEqual(raw, (b / second["asset"]).read_bytes())
+            self.assertEqual(first["sha256"], hashlib.sha256(raw).hexdigest())
+            self.assertEqual(first["size"], len(raw))
+            with zipfile.ZipFile(a / first["asset"]) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertEqual(archive.comment, b"")
+                self.assertTrue(all(info.external_attr >> 16 == 0o100444 for info in archive.infolist()))
+
+    def test_reject_unsafe_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            for files in (
+                {"assets/../bad": b"x"},
+                {"assets/libc++_shared.so": b"x"},
+                {"lib/libother+runtime.so": b"x"},
+                {"assets/foo ": b"x"},
+                {"assets/A": b"x", "assets/a": b"x"},
+                {"assets/foo\\bar": b"x"},
+            ):
+                with self.assertRaises(ValueError):
+                    packages.write_package(Path(root), "shaders", "any", 1, files)
+
+    def test_path_policy_matches_runtime_roots_and_collisions(self):
+        for names in (["assets/a", "assets/A/b"], ["unknown/file"], ["code/classes1.dex"],
+                      ["lib/libnested.so/file"], ["lib/libnative.so"], ["licenses/NOTICE"]):
+            with self.assertRaises(ValueError):
+                packages.validate_package_paths(names, "any")
+        packages.validate_package_paths(["lib/libc++_shared.so", "code/classes.dex"], "arm64-v8a")
+
+    def test_interface_number_is_required_and_signed_into_every_entry(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = full_apk(root / "full.apk", packages.ABIS)
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            for bad in (None, 0, -1, True, "1"):
+                with self.subTest(interface=bad), self.assertRaisesRegex(ValueError, "interface number"):
+                    packages.native_module(root / "none", "spotify", 1, [apk], [notice], bad)
+            out = root / "out"
+            out.mkdir()
+            with dependencies({"libspotify_receiver_core.so": {"libc++_shared.so", "liblog.so"}}):
+                entries = packages.native_module(out, "spotify", 7, [apk], [notice], 3)
+            self.assertEqual({e["abi"] for e in entries}, set(packages.ABIS))
+            for entry in entries:
+                self.assertEqual(entry["hostInterface"], 3)
+                self.assertEqual(entry["version"], 7)
+                self.assertNotIn("hostBindingSha256", entry)
+                # The APK-owned C++ runtime is pinned by hash, not packaged.
+                self.assertEqual(entry["hostNativeSha256"],
+                                 {"libc++_shared.so": hashlib.sha256(f"cxx-{entry['abi']}".encode()).hexdigest()})
+                with zipfile.ZipFile(out / entry["asset"]) as archive:
+                    self.assertEqual(sorted(archive.namelist()), ["lib/libspotify_receiver_core.so", "licenses/NOTICE"])
+                    self.assertEqual(archive.read("lib/libspotify_receiver_core.so"), f"receiver-{entry['abi']}".encode())
+
+    def test_publication_needs_all_four_abis(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = full_apk(root / "arm.apk", ("arm64-v8a", "armeabi-v7a"))
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            out = root / "out"
+            out.mkdir()
+            with dependencies({}), self.assertRaisesRegex(ValueError, "exactly"):
+                packages.native_module(out, "spotify", 1, [apk], [notice], 1)
+
+    def test_local_build_packages_exactly_the_abis_it_built(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = full_apk(root / "arm.apk", ("arm64-v8a", "armeabi-v7a"))
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            out = root / "out"
+            out.mkdir()
+            with dependencies({}):
+                entries = packages.native_module(out, "spotify", 1, [apk], [notice], 1, ("arm64-v8a", "armeabi-v7a"))
+            self.assertEqual(sorted(e["abi"] for e in entries), ["arm64-v8a", "armeabi-v7a"])
+            # Asking for an ABI the APKs do not contain fails instead of publishing a partial set.
+            other = root / "other"
+            other.mkdir()
+            with dependencies({}), self.assertRaisesRegex(ValueError, "exactly"):
+                packages.native_module(other, "spotify", 1, [apk], [notice], 1, ("arm64-v8a", "x86"))
+            with self.assertRaisesRegex(ValueError, "unknown ABI"):
+                packages.native_module(other, "spotify", 1, [apk], [notice], 1, ("mips",))
+
+    def test_unapproved_or_circular_native_dependency_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = full_apk(root / "full.apk", packages.ABIS, {"libother.so": b"other"})
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            for index, mapping in enumerate((
+                {"libspotify_receiver_core.so": {"libother.so"}},
+                {"libspotify_receiver_core.so": {"libc++_shared.so"}, "libc++_shared.so": {"libspotify_receiver_core.so"}},
+            )):
+                out = root / f"out{index}"
+                out.mkdir()
+                with self.subTest(mapping=mapping), dependencies(mapping), self.assertRaises(ValueError):
+                    packages.native_module(out, "spotify", 1, [apk], [notice], 1)
+
+    def test_duplicate_abi_across_apks_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            first = full_apk(root / "a.apk", packages.ABIS)
+            second = full_apk(root / "b.apk", ("arm64-v8a",))
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            out = root / "out"
+            out.mkdir()
+            with dependencies({}), self.assertRaisesRegex(ValueError, "duplicate APK ABI"):
+                packages.native_module(out, "spotify", 1, [first, second], [notice], 1)
+
+    def test_catalog_matches_the_app_side_schema(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            apk = full_apk(root / "full.apk", packages.ABIS)
+            notice = root / "NOTICE"
+            notice.write_text("licence")
+            out = root / "out"
+            argv = ["package_system_modules.py", "--module", "spotify", "--tag", "modules-spotify-test1",
+                    "--version", "2", "--interface", "1", "--output", str(out), "--apk", str(apk), "--license", str(notice)]
+            with dependencies({}), mock.patch("sys.argv", argv):
+                packages.main()
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertEqual(manifest["schema"], 1)
+            self.assertEqual(manifest["tag"], "modules-spotify-test1")
+            # Field names of SystemModuleBuild in the app.
+            self.assertEqual(set(manifest["modules"][0]), {
+                "module", "abi", "profile", "version", "hostApi", "minSdk", "asset", "size", "sha256",
+                "hostNativeSha256", "hostInterface"})
+            self.assertEqual({m["asset"] for m in manifest["modules"]},
+                             {f"spotify--{abi}--baseline.zip" for abi in packages.ABIS})
+
+
+if __name__ == "__main__":
+    unittest.main()

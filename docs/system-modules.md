@@ -115,3 +115,18 @@ SystemModuleRuntime activates a host-approved entrypoint. The caller must supply
 the pinned key, process ABI, host API, and module contracts. The first production paths now consult the loader; release discovery and
 process-lease garbage collection are implemented for the migrated modules.
 
+## Building engine packages
+
+`scripts/package_system_modules.py` cuts an engine package out of the matching
+Full APKs, one ZIP per ABI, and writes the catalog (`manifest.json`) with the
+app's interface number for that engine. It refuses libraries the engine is not
+allowed to link against, and pins the APK-owned libraries it uses by hash. It
+never signs; signing the catalog is a separate step.
+
+Locally: `ENGINE_PACKAGES=1 ./build.sh release` (or `release-arm`) builds the
+Full APKs as before and then writes the packages for the ABIs it built to
+`dist/engines/<engine>/`. Without `ENGINE_PACKAGES=1` nothing changes. The
+Spotify receiver is only part of a build with `SPOTIFY_NATIVE=1`.
+
+Still open: the Modular APK itself (engines left out of the APK) and installing
+a locally built package on a device.
