@@ -5,7 +5,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -20,8 +19,8 @@ class RadioLoadDeadlineTest {
             radioLoadWithinDeadline<List<String>>(50L) { awaitCancellation() }
             fail("A silent mirror must not keep the page loading")
         } catch (error: IOException) {
-            // The page's failure branch only runs for non-cancellation errors.
-            assertFalse(error is CancellationException)
+            // The page's failure branch only runs for non-cancellation errors; an IOException
+            // can never be a CancellationException, so catching it proves exactly that.
             assertTrue(error.message.orEmpty().contains("did not answer"))
         }
     }
